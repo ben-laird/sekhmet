@@ -833,4 +833,20 @@ export const FEATURES: readonly Feature[] = [
 			'assertEquals(Blocked(["lint"]).toResult().isErr(), true);',
 		].join("\n"),
 	},
+	{
+		entrypoint: "@sekhmet/nun/signal",
+		mini: "packages/nun/src/signal/mini/mod.ts",
+		output: "packages/nun/src/signal/main/mod.ts",
+		primary: "Signal",
+		construct: "variant",
+		mappers: ["map"],
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Closed, Next } from "@sekhmet/nun/signal";',
+			"",
+			"assertEquals(Next(21).map((n) => n * 2).unwrapNext(), 42);",
+			'assertEquals(Closed({ by: "sender" }).closed().isSome(), true);',
+		].join("\n"),
+	},
 ];

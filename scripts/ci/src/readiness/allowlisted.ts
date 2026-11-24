@@ -1,5 +1,33 @@
 import type { AllowlistEntry } from "./allowlist.ts";
 
+/** Each nun file, its public type, and the cross-package type it names. */
+const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
+	["signal/mini/core.ts", "Variants", "Split"],
+	["signal/mini/core.ts", "Signal", "Enum"],
+	["signal/mini/core.ts", "Terminal", "Enum"],
+	["signal/mini/core.ts", "Terminal", "Eliminate"],
+	["signal/main/mod.ts", "Signal.prototype.next", "Option"],
+	["signal/main/mod.ts", "Signal.prototype.isNext", "Enum"],
+	["signal/main/mod.ts", "Signal.prototype.isNext", "Isolate"],
+	["signal/mini/accessors.ts", "next", "Option"],
+	["signal/mini/accessors.ts", "failed", "Option"],
+	["signal/mini/accessors.ts", "closed", "Option"],
+	["signal/mini/predicates.ts", "isNext", "Enum"],
+	["signal/mini/predicates.ts", "isNext", "Isolate"],
+	["signal/mini/predicates.ts", "isNextAnd", "Enum"],
+	["signal/mini/predicates.ts", "isNextAnd", "Isolate"],
+	["signal/mini/predicates.ts", "isDone", "Enum"],
+	["signal/mini/predicates.ts", "isDone", "Isolate"],
+	["signal/mini/predicates.ts", "isFailed", "Enum"],
+	["signal/mini/predicates.ts", "isFailed", "Isolate"],
+	["signal/mini/predicates.ts", "isFailedAnd", "Enum"],
+	["signal/mini/predicates.ts", "isFailedAnd", "Isolate"],
+	["signal/mini/predicates.ts", "isClosed", "Enum"],
+	["signal/mini/predicates.ts", "isClosed", "Isolate"],
+	["signal/mini/predicates.ts", "isClosedAnd", "Enum"],
+	["signal/mini/predicates.ts", "isClosedAnd", "Isolate"],
+];
+
 /**
  * Readiness failures known on `main` that wait on tracked work. Each entry
  * names its issue; remove it when the issue lands (a stale entry fails the
@@ -305,6 +333,11 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			privateTypeRef("vow/src/mini/predicates.ts", predicate, "Enum"),
 			privateTypeRef("vow/src/mini/predicates.ts", predicate, "Isolate"),
 		];
+	}),
+	// @sekhmet/nun (prototype): its enums and views name enum's, option's,
+	// result's and lifetime's types, which it doesn't re-export
+	...NUN_PRIVATE_TYPE_REFS.map(([file, publicType, privateType]) => {
+		return privateTypeRef(`nun/src/${file}`, publicType, privateType);
 	}),
 	// The workflow guards narrow to @sekhmet/panic's Panic<Cause> (#38)
 	privateTypeRef(

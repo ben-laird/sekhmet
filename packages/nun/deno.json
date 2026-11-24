@@ -1,0 +1,22 @@
+{
+	"name": "@sekhmet/nun",
+	"version": "0.1.0",
+	"license": "MIT",
+	"publish": false,
+
+	"exports": {
+		".": "./mod.ts",
+
+		"./signal": "./src/signal/main/mod.ts",
+		"./signal/mini": "./src/signal/mini/mod.ts",
+		"./signal/mini/accessors": "./src/signal/mini/accessors.ts",
+		"./signal/mini/core": "./src/signal/mini/core.ts",
+		"./signal/mini/predicates": "./src/signal/mini/predicates.ts",
+		"./signal/mini/transform": "./src/signal/mini/transform.ts",
+		"./signal/mini/unwrap": "./src/signal/mini/unwrap.ts"
+	},
+
+	"imports": {
+		"@/": "./"
+	}
+}

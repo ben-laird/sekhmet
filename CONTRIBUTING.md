@@ -228,6 +228,7 @@ sekhmet/
 │   ├── job/          # CI-runner-style job graphs (plans, runIf conditions, typed outcomes)
 │   ├── lifetime/     # RAII: Resource (init/deinit) and Lifetime ownership trees
 │   ├── matrix/       # Cartesian-product test case generation
+│   ├── nun/          # Synchronous push streams: Sender, Receiver, combinators, schedulers (prototype, unpublished)
 │   ├── panic/        # Panic errors and the panic runtime (hook, catchUnwind)
 │   ├── primordials/  # Core primitives (Struct, Subtle, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
@@ -607,6 +608,7 @@ Use package names as scopes:
 - `@sekhmet/job`
 - `@sekhmet/lifetime`
 - `@sekhmet/matrix`
+- `@sekhmet/nun`
 - `@sekhmet/panic`
 - `@sekhmet/primordials`
 - `@sekhmet/schema`

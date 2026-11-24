@@ -35,7 +35,7 @@ CI_AI=true deno task ci
 #   published entrypoint, a code example in every published README, no
 #   external imports, tests excluded from publish, Given/When/Then
 #   comments, README/JSDoc import specifiers, no module-level mutable
-#   state in schema source, no todo from @sekhmet/workflow in package
+#   state in schema and nun source, no todo from @sekhmet/workflow in package
 #   source (known failures: scripts/ci/src/readiness/allowlisted.ts)
 # - JSR publish dry run (fails on slow types)
 # - All tests, with coverage (CI: a per-package table on the GitHub job
@@ -118,6 +118,16 @@ Packages (`packages/`):
   adopted children, released in reverse acquisition order; `using` and
   `await using`); enums `Registration`, `Adoption`, `Phase` and
   `SetupEnd`; classes only, no main/mini split
+- `@sekhmet/nun` (prototype, `"publish": false`): synchronous push streams
+  inside one realm. One kernel node (the Nun, never exported) delivers a
+  `Signal` (`Next | Done | Failed | Closed({ by })`, Option-style, main/mini)
+  in order through a trampoline; users hold only its views, a `Sender<in T>`
+  and a `Receiver<out T>` (`channel({ panics })` returns `{ sender, receiver }`),
+  each its own `@sekhmet/lifetime` `Lifetime`, as is every `Subscription`.
+  Combinators on the receiver (main/mini): `map`, `filter`, `merge`,
+  `debounce`, `let`, `stamp`/`unwrap`; a `Scheduler` is always passed in
+  (`realScheduler()`, `VirtualScheduler`). Its decision record is
+  `docs/decisions/nun.md`
 - `@sekhmet/matrix`: `matrix()` builds the Cartesian product of value arrays for
   parameterized tests
 - `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()`, a Rust-style
@@ -310,7 +320,7 @@ fix(@sekhmet/primordials): correct Struct type inference
 **Types**: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `perf`
 
 **Scopes**: Use package names: `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
-`@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/matrix`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
+`@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/matrix`, `@sekhmet/nun`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
 `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,
 `@sekhmet/release` for scripts
