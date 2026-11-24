@@ -1258,6 +1258,67 @@ function renderMethod({
 	});
 }
 
+/**
+ * The type arguments a wrapper passes its mini call explicitly: all of its
+ * own, when one without a default appears in no parameter, so the call
+ * can't infer it (`stamp<P>(options): (source: Box<P>) => …`); otherwise
+ * none, and the call infers them.
+ */
+function explicitTypeArgs(signature: FunctionDeclaration): string {
+	const used = new Set(
+		signature.params.flatMap((param) => {
+			return param.type === undefined ? [] : typeParamRefs(param.type);
+		}),
+	);
+	const uninferable = signature.typeParams.some((typeParam) => {
+		return typeParam.default === undefined && !used.has(typeParam.name);
+	});
+	if (!uninferable) return "";
+	const names = signature.typeParams.map((typeParam) => typeParam.name);
+	return `<${names.join(", ")}>`;
+}
+
+/** The names of the type parameters a type refers to, anywhere in it. */
+function typeParamRefs(type: TypeNode): readonly string[] {
+	switch (type.kind) {
+		case "keyword":
+		case "literal":
+		case "this":
+			return [];
+		case "ref": {
+			const own = type.resolution.kind === "typeParam" ? [type.name] : [];
+			return [...own, ...type.args.flatMap(typeParamRefs)];
+		}
+		case "union":
+		case "intersection":
+			return type.types.flatMap(typeParamRefs);
+		case "array":
+			return typeParamRefs(type.element);
+		case "tuple":
+			return type.elements.flatMap(typeParamRefs);
+		case "rest":
+		case "optional":
+		case "parenthesized":
+		case "typeOperator":
+			return typeParamRefs(type.type);
+		case "indexedAccess":
+			return [...typeParamRefs(type.object), ...typeParamRefs(type.index)];
+		case "function":
+			return [
+				...type.params.flatMap((param) => {
+					return param.type === undefined ? [] : typeParamRefs(param.type);
+				}),
+				...typeParamRefs(type.returnType),
+			];
+		case "predicate":
+			return type.type === undefined ? [] : typeParamRefs(type.type);
+		case "object":
+			return type.properties.flatMap((property) => {
+				return property.type === undefined ? [] : typeParamRefs(property.type);
+			});
+	}
+}
+
 /** Renders a non-`self` function whose return needs converting as a main wrapper. */
 function renderWrapper({
 	module,
@@ -1347,7 +1408,7 @@ function renderWrapper({
 		});
 		if (!identity.ok) return identity;
 		const body = convertedBody({
-			call: `mini.${symbol.name}(${args})`,
+			call: `mini.${symbol.name}${explicitTypeArgs(onlySignature)}(${args})`,
 			conversion: only.conversion,
 			isVoid: false,
 			indent: "\t",

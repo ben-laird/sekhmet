@@ -526,6 +526,40 @@ Deno.test("generateMain wraps non-self functions that return the primary", () =>
 	assertStringIncludes(output, 'export { size } from "../mini/mod.ts";');
 });
 
+Deno.test("generateMain passes a wrapper's type arguments when its call can't infer them", () => {
+	// Given: a curried function whose type parameter appears in no parameter,
+	// and a constructor whose type parameter its parameter fixes
+	const curried = fn(
+		"stamp",
+		signature({
+			typeParams: ["P"],
+			params: [param("options", keyword("object"))],
+			returnType: {
+				kind: "function",
+				constructor: false,
+				typeParams: [],
+				params: [param("source", named("Box", [typeParam("P")]))],
+				returnType: named("Box", [typeParam("P")]),
+			},
+		}),
+	);
+	const full = fn(
+		"Full",
+		signature({
+			typeParams: ["T"],
+			params: [param("value", typeParam("T"))],
+			returnType: named("Box", [typeParam("T")]),
+		}),
+	);
+
+	// When: generating
+	const output = source([curried, full]);
+
+	// Then: only the call that can't infer its type argument is given it
+	assertStringIncludes(output, "const $converted = mini.stamp<P>(options);");
+	assertStringIncludes(output, "return Box.fromMini(mini.Full(value));");
+});
+
 Deno.test("generateMain converts configured wrap targets and aliases clashing imports", () => {
 	// Given: a Bag wrap target, a method returning Bag, and one taking a mini Bag
 	const feature: Feature = {
