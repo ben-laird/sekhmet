@@ -2,6 +2,15 @@ import type { AllowlistEntry } from "./allowlist.ts";
 
 /** Each nun file, its public type, and the cross-package type it names. */
 const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
+	["channel/channel.ts", "channel", "LifetimePanics"],
+	["receiver/mini/core.ts", 'ReceiverParams["lifetime"]', "Lifetime"],
+	["receiver/mini/core.ts", 'ReceiverParams["panics"]', "LifetimePanics"],
+	["receiver/mini/core.ts", "Receiver", "Struct"],
+	["receiver/mini/core.ts", "lifetime", "Lifetime"],
+	["receiver/main/mod.ts", "Receiver.prototype.lifetime", "Lifetime"],
+	["sender/sender.ts", "Deliver", "Result"],
+	["sender/sender.ts", "Sender.prototype.send", "Result"],
+	["sender/sender.ts", "Sender.prototype.lifetime", "Lifetime"],
 	["signal/mini/core.ts", "Variants", "Split"],
 	["signal/mini/core.ts", "Signal", "Enum"],
 	["signal/mini/core.ts", "Terminal", "Enum"],
@@ -9,6 +18,17 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["signal/main/mod.ts", "Signal.prototype.next", "Option"],
 	["signal/main/mod.ts", "Signal.prototype.isNext", "Enum"],
 	["signal/main/mod.ts", "Signal.prototype.isNext", "Isolate"],
+	["status/mini/core.ts", "Variants", "Split"],
+	["status/mini/core.ts", "SubscriptionStatus", "Enum"],
+	["status/main/mod.ts", "SubscriptionStatus.prototype.ended", "Option"],
+	["status/main/mod.ts", "SubscriptionStatus.prototype.isActive", "Enum"],
+	["status/main/mod.ts", "SubscriptionStatus.prototype.isActive", "Isolate"],
+	[
+		"subscription/subscription.ts",
+		"Subscription.prototype.lifetime",
+		"Lifetime",
+	],
+	["receiver/mini/channel.ts", "channel", "LifetimePanics"],
 	["signal/mini/accessors.ts", "next", "Option"],
 	["signal/mini/accessors.ts", "failed", "Option"],
 	["signal/mini/accessors.ts", "closed", "Option"],
@@ -26,6 +46,15 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["signal/mini/predicates.ts", "isClosed", "Isolate"],
 	["signal/mini/predicates.ts", "isClosedAnd", "Enum"],
 	["signal/mini/predicates.ts", "isClosedAnd", "Isolate"],
+	["status/mini/accessors.ts", "ended", "Option"],
+	["status/mini/predicates.ts", "isActive", "Enum"],
+	["status/mini/predicates.ts", "isActive", "Isolate"],
+	["status/mini/predicates.ts", "isEnded", "Enum"],
+	["status/mini/predicates.ts", "isEnded", "Isolate"],
+	["status/mini/predicates.ts", "isEndedAnd", "Enum"],
+	["status/mini/predicates.ts", "isEndedAnd", "Isolate"],
+	["status/mini/predicates.ts", "isUnsubscribed", "Enum"],
+	["status/mini/predicates.ts", "isUnsubscribed", "Isolate"],
 ];
 
 /**

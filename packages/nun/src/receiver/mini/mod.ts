@@ -1,0 +1,34 @@
+/**
+ * Tree-shakable `Receiver`: the read-only view of a node, and every
+ * combinator as a free function taking the receiver first (`channel`,
+ * `subscribe`, `close`, `iterate`, `map`, `filter`, `merge`, `debounce`,
+ * `let`, `stamp`, `unwrap`); for method chaining, import
+ * `@sekhmet/nun/receiver` instead.
+ *
+ * @example
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { channel, filter, map, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+ * const heard: number[] = [];
+ * subscribe(filter(map(receiver, (n) => n * 10), (n) => n > 10), (signal) => {
+ * 	if (isNext(signal)) heard.push(unwrapNext(signal));
+ * });
+ *
+ * for (const n of [1, 2, 3]) sender.send(n);
+ * assertEquals(heard, [20, 30]);
+ * ```
+ *
+ * @module
+ */
+
+export * from "./channel.ts";
+export * from "./core.ts";
+export * from "./debounce.ts";
+export * from "./envelope.ts";
+export * from "./let.ts";
+export * from "./merge.ts";
+export * from "./transform.ts";

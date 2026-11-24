@@ -1,0 +1,122 @@
+import { match } from "@sekhmet/enum/core/mini";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
+import type { Signal } from "@/src/signal/mini/core.ts";
+import { channel } from "./channel.ts";
+import { close, type Receiver, subscribe } from "./core.ts";
+import { merge } from "./merge.ts";
+
+function describe(signal: Signal<unknown>): string {
+	return match(signal)({
+		Next: (value) => `next ${String(value)}`,
+		Done: () => "done",
+		Failed: (error) => `failed ${String(error)}`,
+		Closed: ({ by }) => `closed by ${by}`,
+	});
+}
+
+function heardOf<T>(receiver: Receiver<T>): string[] {
+	const heard: string[] = [];
+	subscribe(receiver, (signal) => void heard.push(describe(signal)));
+	return heard;
+}
+
+function arms(): {
+	readonly left: ReturnType<typeof channel<number>>;
+	readonly right: ReturnType<typeof channel<string>>;
+} {
+	const panics = definePanicRuntime();
+	return {
+		left: channel<number>({ panics }),
+		right: channel<string>({ panics }),
+	};
+}
+
+Deno.test("merge interleaves its arms' values in arrival order, typed as their union", () => {
+	// Given: a merge of a number arm and a string arm
+	const { left, right } = arms();
+	const merged = merge(left.receiver, right.receiver);
+	const heard = heardOf(merged);
+
+	// When: values arrive alternately
+	left.sender.send(1);
+	right.sender.send("two");
+	left.sender.send(3);
+
+	// Then: they came out in arrival order
+	assertEquals(heard, ["next 1", "next two", "next 3"]);
+	assertType<IsExact<typeof merged, Receiver<number | string>>>(true);
+});
+
+Deno.test("an arm's Done or Closed retires it; the last arm's terminal ends the merge, by intact", () => {
+	// Given: a merge of two arms
+	const { left, right } = arms();
+	const heard = heardOf(merge(left.receiver, right.receiver));
+
+	// When: one arm finishes, the other keeps sending, then its sender closes
+	left.sender.done();
+	right.sender.send("still here");
+	right.sender.close();
+
+	// Then: the merge ended only with the last arm, as Closed by sender
+	assertEquals(heard, ["next still here", "closed by sender"]);
+});
+
+Deno.test("the merge ends with Done when its last arm is done", () => {
+	// Given: a merge of two arms
+	const { left, right } = arms();
+	const heard = heardOf(merge(left.receiver, right.receiver));
+
+	// When: one is closed by its receiver, then the other finishes
+	close(left.receiver);
+	right.sender.done();
+
+	// Then: the merge ended with the last arm's Done
+	assertEquals(heard, ["done"]);
+});
+
+Deno.test("an arm's Failed ends the merge at once and stops it hearing the other arms", () => {
+	// Given: a merge of two arms, with a direct subscriber on the right arm
+	const { left, right } = arms();
+	const heard = heardOf(merge(left.receiver, right.receiver));
+	const rightDirect = heardOf(right.receiver);
+
+	// When: the left arm fails, then the right arm sends
+	left.sender.fail("offline");
+	const sent = right.sender.send("after");
+
+	// Then: the merge ended with the failure; the right arm itself flows on
+	assertEquals(heard, ["failed offline"]);
+	assertEquals(rightDirect, ["next after"]);
+	assertEquals(match(sent)({ Ok: () => "ok", Err: () => "err" }), "ok");
+});
+
+Deno.test("an arm that already failed fails the merge as it is built", () => {
+	// Given: an arm that failed before the merge
+	const { left, right } = arms();
+	left.sender.fail("early");
+
+	// When: the merge is built and subscribed
+	const heard = heardOf(merge(left.receiver, right.receiver));
+	right.sender.send("ignored");
+
+	// Then: the merge's subscriber heard only the failure
+	assertEquals(heard, ["failed early"]);
+});
+
+Deno.test("closing the merge severs its subscribers and leaves its arms alone", () => {
+	// Given: a merge, and a direct subscriber on one arm
+	const { left, right } = arms();
+	const merged = merge(left.receiver, right.receiver);
+	const heard = heardOf(merged);
+	const leftDirect = heardOf(left.receiver);
+
+	// When: the merge is closed, then the arm sends
+	close(merged);
+	left.sender.send(1);
+
+	// Then: the merge's subscriber heard Closed by receiver; the arm flows on
+	assertEquals(heard, ["closed by receiver"]);
+	assertEquals(leftDirect, ["next 1"]);
+});

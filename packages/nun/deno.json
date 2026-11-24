@@ -7,13 +7,41 @@
 	"exports": {
 		".": "./mod.ts",
 
+		"./channel": "./src/channel/mod.ts",
+		"./channel/channel": "./src/channel/channel.ts",
+
+		"./receiver": "./src/receiver/main/mod.ts",
+		"./receiver/mini": "./src/receiver/mini/mod.ts",
+		"./receiver/mini/channel": "./src/receiver/mini/channel.ts",
+		"./receiver/mini/core": "./src/receiver/mini/core.ts",
+		"./receiver/mini/debounce": "./src/receiver/mini/debounce.ts",
+		"./receiver/mini/envelope": "./src/receiver/mini/envelope.ts",
+		"./receiver/mini/let": "./src/receiver/mini/let.ts",
+		"./receiver/mini/merge": "./src/receiver/mini/merge.ts",
+		"./receiver/mini/transform": "./src/receiver/mini/transform.ts",
+
+		"./scheduler": "./src/scheduler/mod.ts",
+		"./scheduler/scheduler": "./src/scheduler/scheduler.ts",
+
+		"./sender": "./src/sender/mod.ts",
+		"./sender/sender": "./src/sender/sender.ts",
+
 		"./signal": "./src/signal/main/mod.ts",
 		"./signal/mini": "./src/signal/mini/mod.ts",
 		"./signal/mini/accessors": "./src/signal/mini/accessors.ts",
 		"./signal/mini/core": "./src/signal/mini/core.ts",
 		"./signal/mini/predicates": "./src/signal/mini/predicates.ts",
 		"./signal/mini/transform": "./src/signal/mini/transform.ts",
-		"./signal/mini/unwrap": "./src/signal/mini/unwrap.ts"
+		"./signal/mini/unwrap": "./src/signal/mini/unwrap.ts",
+
+		"./status": "./src/status/main/mod.ts",
+		"./status/mini": "./src/status/mini/mod.ts",
+		"./status/mini/accessors": "./src/status/mini/accessors.ts",
+		"./status/mini/core": "./src/status/mini/core.ts",
+		"./status/mini/predicates": "./src/status/mini/predicates.ts",
+
+		"./subscription": "./src/subscription/mod.ts",
+		"./subscription/subscription": "./src/subscription/subscription.ts"
 	},
 
 	"imports": {
