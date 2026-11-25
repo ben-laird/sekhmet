@@ -6,6 +6,7 @@ import type { Signal } from "@/src/signal/mini/core.ts";
 import { type Channel, channel } from "./channel.ts";
 import { close, type Receiver, subscribe } from "./core.ts";
 import { merge } from "./merge.ts";
+import { map } from "./transform.ts";
 
 function describe(signal: Signal<unknown, unknown>): string {
 	return match(signal)({
@@ -13,6 +14,7 @@ function describe(signal: Signal<unknown, unknown>): string {
 		Done: () => "done",
 		Failed: (error) => `failed ${String(error)}`,
 		Closed: ({ by }) => `closed by ${by}`,
+		Panicked: (payload) => `panicked ${String(payload)}`,
 	});
 }
 
@@ -119,4 +121,25 @@ Deno.test("closing the merge severs its subscribers and leaves its arms alone", 
 	// Then: the merge's subscriber heard Closed by receiver; the arm flows on
 	assertEquals(heard, ["closed by receiver"]);
 	assertEquals(leftDirect, ["next 1"]);
+});
+
+Deno.test("an arm's Panicked ends the merge at once, like a failure", () => {
+	// Given: a merge whose left arm is a mapping that throws on 2
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	const left = channel<number, string>({ panics });
+	const right = channel<string, string>({ panics });
+	const buggy = map(left.receiver, (n) => {
+		if (n === 2) throw "bad mapping";
+		return n;
+	});
+	const heard = heardOf(merge(buggy, right.receiver));
+
+	// When: the bug fires, then the right arm sends
+	left.sender.send(1);
+	left.sender.send(2);
+	right.sender.send("after");
+
+	// Then: the merge ended with the panic, and heard nothing more
+	assertEquals(heard, ["next 1", "panicked bad mapping"]);
 });

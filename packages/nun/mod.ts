@@ -35,6 +35,7 @@
  * 			Done: () => "done",
  * 			Failed: () => "failed",
  * 			Closed: ({ by }) => `closed by ${by}`,
+ * 			Panicked: () => "panicked",
  * 		}));
  * 	});
  *

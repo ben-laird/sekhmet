@@ -13,6 +13,7 @@ function describe(signal: Signal<unknown, unknown>): string {
 		Done: () => "done",
 		Failed: (error) => `failed ${String(error)}`,
 		Closed: ({ by }) => `closed by ${by}`,
+		Panicked: (payload) => `panicked ${String(payload)}`,
 	});
 }
 
@@ -75,7 +76,7 @@ Deno.test("map obeys the functor laws over a stream", () => {
 	assertEquals(chained, composed);
 });
 
-Deno.test("a mapping that throws is a reported panic that ends the mapped stream as closed by its sender", () => {
+Deno.test("a mapping that throws is reported once and ends the mapped stream with Panicked", () => {
 	// Given: a quiet runtime and a mapping that throws on 2
 	const panics = definePanicRuntime();
 	const reported: unknown[] = [];
@@ -93,7 +94,7 @@ Deno.test("a mapping that throws is a reported panic that ends the mapped stream
 
 	// Then: the mapped stream ended at the panic, reported once; the source
 	// and its other subscribers flowed on; the mapped receiver stays alive
-	assertEquals(heard, ["next 1", "closed by sender"]);
+	assertEquals(heard, ["next 1", "panicked Error: bad value"]);
 	assertEquals(direct, ["next 1", "next 2", "next 3"]);
 	assertEquals(reported.length, 1);
 	assertEquals(unionKinds(lifetime(mapped).phase()), "Alive");
@@ -145,4 +146,23 @@ Deno.test("closing a derived receiver severs only its own subscribers", () => {
 	assertEquals(direct, ["next 1"]);
 	assertEquals(unionKinds(sent), "Ok");
 	assertEquals(unionKinds(lifetime(receiver).phase()), "Alive");
+});
+
+Deno.test("a predicate that throws ends the filtered stream with Panicked", () => {
+	// Given: a quiet runtime and a predicate that throws on 2
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	const { sender, receiver } = channel<number>({ panics });
+	const heard = heardOf(
+		filter(receiver, (n) => {
+			if (n === 2) throw "bad predicate";
+			return true;
+		}),
+	);
+
+	// When: three values flow
+	for (const n of [1, 2, 3]) sender.send(n);
+
+	// Then: the filter stopped at the panic, and said so downstream
+	assertEquals(heard, ["next 1", "panicked bad predicate"]);
 });

@@ -1,6 +1,7 @@
 /**
  * Taking what a signal holds, or panicking: `expectNext`, `unwrapNext`,
- * `unwrapNextOr`, `unwrapNextOrElse`, and `expectFailed`, `unwrapFailed`.
+ * `unwrapNextOr`, `unwrapNextOrElse`; `expectFailed`, `unwrapFailed`; and
+ * `expectPanicked`, `unwrapPanicked`.
  *
  * @module
  */
@@ -32,6 +33,7 @@ export function expectNext<T, E>(self: Signal<T, E>, message: string): T {
 		Done: () => panic({ message, cause: self }),
 		Failed: () => panic({ message, cause: self }),
 		Closed: () => panic({ message, cause: self }),
+		Panicked: () => panic({ message, cause: self }),
 	});
 }
 
@@ -79,6 +81,7 @@ export function unwrapNextOr<T, E>(self: Signal<T, E>, fallback: T): T {
 		Done: () => fallback,
 		Failed: () => fallback,
 		Closed: () => fallback,
+		Panicked: () => fallback,
 	});
 }
 
@@ -109,6 +112,7 @@ export function unwrapNextOrElse<T, E>(
 		Done: () => fallback(),
 		Failed: () => fallback(),
 		Closed: () => fallback(),
+		Panicked: () => fallback(),
 	});
 }
 
@@ -135,6 +139,7 @@ export function expectFailed<T, E>(self: Signal<T, E>, message: string): E {
 		Done: () => panic({ message, cause: self }),
 		Failed: (error) => error,
 		Closed: () => panic({ message, cause: self }),
+		Panicked: () => panic({ message, cause: self }),
 	});
 }
 
@@ -156,4 +161,54 @@ export function expectFailed<T, E>(self: Signal<T, E>, message: string): E {
  */
 export function unwrapFailed<T, E>(self: Signal<T, E>): E {
 	return expectFailed(self, "Signal unwrapFailed failed!");
+}
+
+/**
+ * Takes what a bug upstream threw, or panics with `message`.
+ *
+ * @template T The type of the values
+ * @template E The type of the error a failure holds
+ * @param self The signal
+ * @param message The panic's message when it is not `Panicked`
+ * @returns What was thrown
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { expectPanicked, Panicked } from "@sekhmet/nun/signal/mini";
+ *
+ * assertEquals(expectPanicked(Panicked("bug"), "a panic"), "bug");
+ * ```
+ */
+export function expectPanicked<T, E>(
+	self: Signal<T, E>,
+	message: string,
+): unknown {
+	return match(self)({
+		Next: () => panic({ message, cause: self }),
+		Done: () => panic({ message, cause: self }),
+		Failed: () => panic({ message, cause: self }),
+		Closed: () => panic({ message, cause: self }),
+		Panicked: (payload) => payload,
+	});
+}
+
+/**
+ * Takes what a bug upstream threw, or panics.
+ *
+ * @template T The type of the values
+ * @template E The type of the error a failure holds
+ * @param self The signal
+ * @returns What was thrown
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Panicked, unwrapPanicked } from "@sekhmet/nun/signal/mini";
+ *
+ * assertEquals(unwrapPanicked(Panicked("bug")), "bug");
+ * ```
+ */
+export function unwrapPanicked<T, E>(self: Signal<T, E>): unknown {
+	return expectPanicked(self, "Signal unwrapPanicked failed!");
 }

@@ -1,9 +1,10 @@
-import { unionKinds } from "@sekhmet/enum/core/mini";
+import { union, unionKinds } from "@sekhmet/enum/core/mini";
 import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { channel } from "@/src/receiver/mini/channel.ts";
 import { subscribe } from "@/src/receiver/mini/core.ts";
+import { isPanicked } from "@/src/signal/mini/predicates.ts";
 import { SubscriptionStatus } from "@/src/status/main/mod.ts";
 import { Unsubscribed } from "@/src/status/mini/core.ts";
 
@@ -111,7 +112,7 @@ Deno.test("a subscription's lifetime can be adopted into a tree of your own", ()
 	assertEquals(heard, []);
 });
 
-Deno.test("an observer that throws is unsubscribed with a Panicked status, and the others still hear", () => {
+Deno.test("an observer that throws is unsubscribed, ended with Panicked, and the others still hear", () => {
 	// Given: a quiet runtime, a throwing subscriber and a listening one
 	const panics = definePanicRuntime();
 	const reported: unknown[] = [];
@@ -133,8 +134,9 @@ Deno.test("an observer that throws is unsubscribed with a Panicked status, and t
 	// Then: the thrower ran once and was unsubscribed with what it threw;
 	// the panic was reported once; the other heard everything
 	assertEquals(calls, 1);
-	assertEquals(thrower.status().isPanicked(), true);
-	assertEquals(thrower.status().panicked().unwrap() instanceof Error, true);
+	const terminal = thrower.status().unwrapEnded();
+	assertEquals(isPanicked(terminal), true);
+	assertEquals(isPanicked(terminal) && union(terminal) instanceof Error, true);
 	assertEquals(reported.length, 1);
 	assertEquals(heard, ["Next", "Next", "Done"]);
 });

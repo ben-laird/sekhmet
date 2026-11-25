@@ -1,4 +1,4 @@
-import { match } from "@sekhmet/enum/core/mini";
+import { match, unionKinds } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
@@ -7,6 +7,7 @@ import type { Signal } from "@/src/signal/mini/core.ts";
 import { channel } from "./channel.ts";
 import { close, type Receiver, subscribe } from "./core.ts";
 import { debounce } from "./debounce.ts";
+import { map } from "./transform.ts";
 
 /** A debounced channel on virtual time, and what its subscriber heard, stamped with the time. */
 function debounced(): {
@@ -28,6 +29,7 @@ function debounced(): {
 			Done: () => "done",
 			Failed: (error) => `failed ${String(error)}`,
 			Closed: ({ by }) => `closed by ${by}`,
+			Panicked: (payload) => `panicked ${String(payload)}`,
 		});
 		heard.push(`${what}@${scheduler.now()}`);
 	});
@@ -93,4 +95,28 @@ Deno.test("closing the debounced receiver cancels its wait", () => {
 	// Then: the subscriber heard only the close, and nothing fired later
 	assertEquals(heard, ["closed by receiver@10"]);
 	assertEquals(scheduler.now(), 10);
+});
+
+Deno.test("Panicked drops a waiting value, like a failure", () => {
+	// Given: a debounce over a mapping that throws on "boom"
+	const scheduler = new VirtualScheduler();
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	const { sender, receiver } = channel<string, string>({ panics });
+	const buggy = map(receiver, (text) => {
+		if (text === "boom") throw "bad mapping";
+		return text;
+	});
+	const heard: string[] = [];
+	subscribe(debounce(buggy, { delay: 40, scheduler }), (signal) => {
+		heard.push(`${unionKinds(signal)}@${scheduler.now()}`);
+	});
+
+	// When: a value waits, then the bug fires
+	scheduler.schedule({ work: () => void sender.send("lost"), delay: 0 });
+	scheduler.schedule({ work: () => void sender.send("boom"), delay: 10 });
+	scheduler.run();
+
+	// Then: only the panic passed, at once
+	assertEquals(heard, ["Panicked@10"]);
 });

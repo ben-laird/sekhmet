@@ -9,7 +9,7 @@
 import { Lifetime, type LifetimePanics } from "@sekhmet/lifetime";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { Nun, type Observer } from "@/src/kernel/nun.ts";
-import { Closed, type Closer } from "@/src/signal/mini/core.ts";
+import { Closed, type Closer, Panicked } from "@/src/signal/mini/core.ts";
 import { attach } from "./attach.ts";
 import { Receiver } from "./core.ts";
 
@@ -53,8 +53,8 @@ export function receiverOf<T, E>({
  * `source`. `step` gets the node and returns that observer, and what else
  * closing the output releases. Closing the output stops it hearing
  * `source`; `source` itself is untouched. If the observer throws (a
- * mapping or predicate panicked), the panic is reported, the output stops
- * hearing `source`, and its subscribers get `Closed({ by: "sender" })`.
+ * mapping or predicate panicked), the panic is reported once, the output
+ * stops hearing `source`, and its subscribers get `Panicked(payload)`.
  *
  * @param options The source, and how each of its signals feeds the node
  * @returns The output receiver
@@ -73,13 +73,13 @@ export function lift<A, B, E, F = E>({
 	const node = new Nun<B, F>(panics.catchUnwind);
 	const { observer, release } = step(node);
 	const { observe } = getStructParams(source);
-	// A throwing step is a bug: its output ends as a sender that stopped.
+	// A throwing step is a bug: the combinator stops, and says so downstream.
 	const upstream = attach({
 		observe,
 		observer,
 		panics,
-		onPanic: () => {
-			node.deliver(Closed({ by: "sender" }));
+		onPanic: (payload) => {
+			node.deliver(Panicked(payload));
 		},
 	});
 	return receiverOf({

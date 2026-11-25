@@ -1,6 +1,6 @@
 /**
- * Testing a signal: `isNext`, `isDone`, `isFailed`, `isClosed` and
- * `isTerminal`, with an `…And` form for each variant that holds something.
+ * Testing a signal: `isNext`, `isDone`, `isFailed`, `isClosed`,
+ * `isPanicked` and `isTerminal`, with an `…And` form for each variant that holds something.
  *
  * @module
  */
@@ -194,7 +194,59 @@ export function isClosedAnd<T, E>(
 }
 
 /**
- * Checks whether the signal ends the stream: `Done`, `Failed` or `Closed`.
+ * Checks whether a bug upstream threw.
+ *
+ * Narrows the variant, so what was thrown can be read directly.
+ *
+ * @template T The type of the values
+ * @template E The type of the error a failure holds
+ * @param self The signal to check
+ * @returns Whether it is `Panicked`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Done, isPanicked, Panicked } from "@sekhmet/nun/signal/mini";
+ *
+ * assertEquals(isPanicked(Panicked("bug")), true);
+ * assertEquals(isPanicked(Done()), false);
+ * ```
+ */
+export function isPanicked<T, E>(
+	self: Signal<T, E>,
+): self is Enum<Isolate<SignalVariants<T, E>, "Panicked">> & Signal<never> {
+	return isolate(self, "Panicked");
+}
+
+/**
+ * Checks whether a bug upstream threw, and what it threw satisfies a
+ * predicate.
+ *
+ * @template T The type of the values
+ * @template E The type of the error a failure holds
+ * @param self The signal to check
+ * @param predicate Tests what was thrown
+ * @returns Whether it is `Panicked` and the predicate holds
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isPanickedAnd, Panicked } from "@sekhmet/nun/signal/mini";
+ *
+ * assertEquals(isPanickedAnd(Panicked("bug"), (p) => p === "bug"), true);
+ * assertEquals(isPanickedAnd(Panicked("bug"), (p) => p === "other"), false);
+ * ```
+ */
+export function isPanickedAnd<T, E>(
+	self: Signal<T, E>,
+	predicate: (payload: unknown) => boolean,
+): self is Enum<Isolate<SignalVariants<T, E>, "Panicked">> & Signal<never> {
+	return isolateAnd(self, "Panicked", predicate);
+}
+
+/**
+ * Checks whether the signal ends the stream: `Done`, `Failed`, `Closed` or
+ * `Panicked`.
  * Nothing is delivered after one.
  *
  * @template T The type of the values

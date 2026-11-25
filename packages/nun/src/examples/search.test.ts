@@ -77,6 +77,7 @@ function render(signal: Signal<Envelope<Query>>): string {
 		Done: () => "(done)",
 		Failed: (error) => `upstream failed: ${String(error)}`,
 		Closed: ({ by }) => `severed by ${by}`,
+		Panicked: (payload) => `a bug upstream: ${String(payload)}`,
 	});
 }
 

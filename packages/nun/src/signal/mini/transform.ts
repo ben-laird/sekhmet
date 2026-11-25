@@ -5,7 +5,7 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini";
-import { Closed, Done, Failed, Next, type Signal } from "./core.ts";
+import { Closed, Done, Failed, Next, Panicked, type Signal } from "./core.ts";
 
 /**
  * Maps a `Next` signal's value, and passes a terminal through unchanged.
@@ -35,5 +35,6 @@ export function map<T, E, U>(
 		Done: () => Done(),
 		Failed: (error) => Failed(error),
 		Closed: (closing) => Closed(closing),
+		Panicked: (payload) => Panicked(payload),
 	});
 }

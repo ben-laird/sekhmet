@@ -40,15 +40,19 @@ export interface Closing {
  * - `Next`: a value;
  * - `Done`: the producer finished, so no more values come;
  * - `Failed`: the producer failed with an error;
- * - `Closed`: the connection was severed, by the closer it names.
+ * - `Closed`: the connection was severed, by the closer it names;
+ * - `Panicked`: a bug upstream (a combinator's callback, or an observer
+ *   further up) threw; it holds what was thrown.
  *
- * `Done` and `Failed` are stream terminals; `Closed` is the connection's.
+ * `Done` and `Failed` are stream terminals; `Closed` is the connection's;
+ * `Panicked` is a bug's.
  */
 type Variants<T, E> = Split<{
 	Next: [value: T];
 	Done: [];
 	Failed: [error: E];
 	Closed: [closing: Closing];
+	Panicked: [payload: unknown];
 }>;
 
 export type { Variants as SignalVariants };
@@ -76,6 +80,7 @@ export type { Variants as SignalVariants };
  * 		Done: () => "done",
  * 		Failed: (error) => `failed: ${error.message}`,
  * 		Closed: ({ by }) => `closed by ${by}`,
+ * 		Panicked: () => "panicked",
  * 	});
  *
  * assertEquals(describe(Next(1)), "next 1");
@@ -85,7 +90,8 @@ export type { Variants as SignalVariants };
 export class Signal<out T, out E = never> extends Enum<Variants<T, E>> {}
 
 /**
- * A signal that ends a stream: `Done`, `Failed` or `Closed`, never `Next`.
+ * A signal that ends a stream: `Done`, `Failed`, `Closed` or `Panicked`,
+ * never `Next`.
  * It holds no value, so it fits a signal of any value type with the same
  * error type.
  *
@@ -178,4 +184,25 @@ export function Failed<T = never, E = unknown>(error: E): Signal<T, E> {
  */
 export function Closed<T = never, E = never>(closing: Closing): Signal<T, E> {
 	return new Signal<T, E>("Closed", closing);
+}
+
+/**
+ * Constructs the signal that a bug upstream threw (the `Panicked` variant):
+ * a combinator's callback panicked, so the combinator reported it and
+ * stopped. It is never an expected failure, so it holds no `E`.
+ *
+ * @template T The type of the values it stands in for
+ * @template E The type of the error a failure would hold
+ * @param payload What was thrown
+ * @returns A `Panicked` signal holding `payload`
+ *
+ * @example
+ * ```ts
+ * import { Panicked, type Signal } from "@sekhmet/nun/signal/mini";
+ *
+ * const signal: Signal<number> = Panicked(new Error("bad mapping"));
+ * ```
+ */
+export function Panicked<T = never, E = never>(payload: unknown): Signal<T, E> {
+	return new Signal<T, E>("Panicked", payload);
 }

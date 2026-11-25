@@ -103,8 +103,8 @@ export class Receiver<out T, out E = never> extends Struct<
  * The subscription's status leads the stream: a terminal ends the
  * subscription (`Ended(terminal)`) before the observer hears it. An
  * observer that throws is a panic, reported through the runtime's hook,
- * and is unsubscribed: its status becomes `Panicked(payload)` and it hears
- * nothing more. The other observers still hear the signal.
+ * and is unsubscribed: its status becomes `Ended(Panicked(payload))` and it
+ * hears nothing more. The other observers still hear the signal.
  *
  * @template T The type of the values
  * @template E The type of the error a failure holds

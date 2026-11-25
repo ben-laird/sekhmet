@@ -32,6 +32,7 @@ Deno.test("matching a Signal is exhaustive over its four variants", () => {
 			Done: () => "done",
 			Failed: (error) => `failed ${String(error)}`,
 			Closed: ({ by }) => `closed by ${by}`,
+			Panicked: () => "panicked",
 		});
 	};
 

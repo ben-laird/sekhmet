@@ -19,8 +19,8 @@ import { receiverOf } from "./node.ts";
  * - **An arm's `Done` or `Closed` retires that arm.** The merge ends when
  *   its last arm does, with that arm's terminal as is: `Done`, or
  *   `Closed` with its `by` intact.
- * - **An arm's `Failed` ends the merge at once** with that failure, and
- *   the merge stops hearing its other arms.
+ * - **An arm's `Failed` or `Panicked` ends the merge at once** with that
+ *   terminal, and the merge stops hearing its other arms.
  *
  * Closing the merged receiver stops it hearing every arm; the arms
  * themselves are untouched. It runs under `self`'s panic runtime.
@@ -51,6 +51,7 @@ import { receiverOf } from "./node.ts";
  * 		Done: () => "done",
  * 		Failed: () => "failed",
  * 		Closed: ({ by }) => `closed by ${by}`,
+ * 		Panicked: () => "panicked",
  * 	}));
  * });
  *
@@ -84,6 +85,11 @@ export function merge<T, E, U = T, F = E>(
 						node.deliver(signal);
 					},
 					Failed: () => {
+						failed = true;
+						node.deliver(signal);
+						closeArms();
+					},
+					Panicked: () => {
 						failed = true;
 						node.deliver(signal);
 						closeArms();

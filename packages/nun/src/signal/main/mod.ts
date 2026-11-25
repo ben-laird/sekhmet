@@ -50,6 +50,7 @@ export type { Closer, Closing, SignalVariants, Terminal } from "../mini/mod.ts";
  * 		Done: () => "done",
  * 		Failed: (error) => `failed: ${error.message}`,
  * 		Closed: ({ by }) => `closed by ${by}`,
+ * 		Panicked: () => "panicked",
  * 	});
  *
  * assertEquals(describe(Next(1)), "next 1");
@@ -128,6 +129,25 @@ export class Signal<out T, out E = never> extends mini.Signal<T, E> {
 	 */
 	closed(): Option<mini.Closing> {
 		return Option.fromMini(mini.closed(this));
+	}
+
+	/**
+	 * Reads what a bug upstream threw.
+	 *
+	 * @returns `Some(payload)` for `Panicked`, otherwise `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Done, Panicked } from "@sekhmet/nun/signal";
+	 *
+	 * assertEquals(unwrap(Panicked("bug").panicked()), "bug");
+	 * assertEquals(isNone(Done().panicked()), true);
+	 * ```
+	 * @see {@link mini.panicked}
+	 */
+	panicked(): Option<unknown> {
+		return Option.fromMini(mini.panicked(this));
 	}
 
 	/**
@@ -285,7 +305,52 @@ export class Signal<out T, out E = never> extends mini.Signal<T, E> {
 	}
 
 	/**
-	 * Checks whether the signal ends the stream: `Done`, `Failed` or `Closed`.
+	 * Checks whether a bug upstream threw.
+	 *
+	 * Narrows the variant, so what was thrown can be read directly.
+	 *
+	 * @returns Whether it is `Panicked`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Done, Panicked } from "@sekhmet/nun/signal";
+	 *
+	 * assertEquals(Panicked("bug").isPanicked(), true);
+	 * assertEquals(Done().isPanicked(), false);
+	 * ```
+	 * @see {@link mini.isPanicked}
+	 */
+	isPanicked(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Panicked">> &
+		Signal<never> {
+		return mini.isPanicked(this);
+	}
+
+	/**
+	 * Checks whether a bug upstream threw, and what it threw satisfies a
+	 * predicate.
+	 *
+	 * @param predicate - Tests what was thrown
+	 * @returns Whether it is `Panicked` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Panicked } from "@sekhmet/nun/signal";
+	 *
+	 * assertEquals(Panicked("bug").isPanickedAnd((p) => p === "bug"), true);
+	 * assertEquals(Panicked("bug").isPanickedAnd((p) => p === "other"), false);
+	 * ```
+	 * @see {@link mini.isPanickedAnd}
+	 */
+	isPanickedAnd(
+		predicate: (payload: unknown) => boolean,
+	): this is Enum<Isolate<mini.SignalVariants<T, E>, "Panicked">> &
+		Signal<never> {
+		return mini.isPanickedAnd(this, predicate);
+	}
+
+	/**
+	 * Checks whether the signal ends the stream: `Done`, `Failed`, `Closed` or
+	 * `Panicked`.
 	 * Nothing is delivered after one.
 	 *
 	 * @returns Whether it is a {@linkcode Terminal}
@@ -431,6 +496,41 @@ export class Signal<out T, out E = never> extends mini.Signal<T, E> {
 	unwrapFailed(): E {
 		return mini.unwrapFailed(this);
 	}
+
+	/**
+	 * Takes what a bug upstream threw, or panics with `message`.
+	 *
+	 * @param message - The panic's message when it is not `Panicked`
+	 * @returns What was thrown
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Panicked } from "@sekhmet/nun/signal";
+	 *
+	 * assertEquals(Panicked("bug").expectPanicked("a panic"), "bug");
+	 * ```
+	 * @see {@link mini.expectPanicked}
+	 */
+	expectPanicked(message: string): unknown {
+		return mini.expectPanicked(this, message);
+	}
+
+	/**
+	 * Takes what a bug upstream threw, or panics.
+	 *
+	 * @returns What was thrown
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Panicked } from "@sekhmet/nun/signal";
+	 *
+	 * assertEquals(Panicked("bug").unwrapPanicked(), "bug");
+	 * ```
+	 * @see {@link mini.unwrapPanicked}
+	 */
+	unwrapPanicked(): unknown {
+		return mini.unwrapPanicked(this);
+	}
 }
 
 /**
@@ -505,4 +605,24 @@ export function Closed<T = never, E = never>(
 	closing: mini.Closing,
 ): Signal<T, E> {
 	return Signal.fromMini(mini.Closed(closing));
+}
+
+/**
+ * Constructs the signal that a bug upstream threw (the `Panicked` variant):
+ * a combinator's callback panicked, so the combinator reported it and
+ * stopped. It is never an expected failure, so it holds no `E`.
+ *
+ * @template T - The type of the values it stands in for
+ * @template E - The type of the error a failure would hold
+ * @param payload - What was thrown
+ * @returns A `Panicked` signal holding `payload`
+ * @example
+ * ```ts
+ * import { Panicked, type Signal } from "@sekhmet/nun/signal";
+ *
+ * const signal: Signal<number> = Panicked(new Error("bad mapping"));
+ * ```
+ */
+export function Panicked<T = never, E = never>(payload: unknown): Signal<T, E> {
+	return Signal.fromMini(mini.Panicked(payload));
 }

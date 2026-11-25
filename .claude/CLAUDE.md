@@ -120,7 +120,7 @@ Packages (`packages/`):
   `SetupEnd`; classes only, no main/mini split
 - `@sekhmet/nun` (prototype, `"publish": false`): synchronous push streams
   inside one realm. One kernel node (the Nun, never exported) delivers a
-  `Signal<T, E>` (`Next | Done | Failed(E) | Closed({ by })`, Option-style, main/mini)
+  `Signal<T, E>` (`Next | Done | Failed(E) | Closed({ by }) | Panicked`, Option-style, main/mini)
   in order through a trampoline; users hold only its views, a `Sender<in T, in E>`
   and a `Receiver<out T, out E>` (`channel({ panics })` returns `{ sender, receiver }`;
   `E = never` is a stream that can't fail),

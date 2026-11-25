@@ -1,12 +1,16 @@
-import { union } from "@sekhmet/enum/core/mini";
-import { assertEquals } from "@std/assert";
+import { union, unionKinds } from "@sekhmet/enum/core/mini";
+import { unwrap } from "@sekhmet/enum/option/mini";
+import { Panic } from "@sekhmet/panic";
+import { assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
+import { panicked } from "./accessors.ts";
 import {
 	Closed,
 	type Closing,
 	Done,
 	Failed,
 	Next,
+	Panicked,
 	type Signal,
 } from "./core.ts";
 import {
@@ -17,8 +21,12 @@ import {
 	isFailedAnd,
 	isNext,
 	isNextAnd,
+	isPanicked,
+	isPanickedAnd,
 	isTerminal,
 } from "./predicates.ts";
+import { map } from "./transform.ts";
+import { unwrapNextOr, unwrapPanicked } from "./unwrap.ts";
 
 const ALL: Signal<number, string>[] = [
 	Next(2),
@@ -104,4 +112,27 @@ Deno.test("the predicates narrow the variant so its payload reads directly", () 
 		assertType<IsExact<typeof closing, Closing>>(true);
 		assertEquals(closing.by, "receiver");
 	}
+});
+
+Deno.test("Panicked is a terminal holding what a bug threw", () => {
+	// Given: a panicked signal
+	const signal: Signal<number, string> = Panicked("bug");
+
+	// When: it is tested, read, unwrapped and mapped
+	// Then: only the Panicked readers see it, and map passes it through
+	assertEquals(isPanicked(signal), true);
+	assertEquals(
+		isPanickedAnd(signal, (p) => p === "bug"),
+		true,
+	);
+	assertEquals(isTerminal(signal), true);
+	assertEquals(
+		isNext(signal) || isDone(signal) || isFailed(signal) || isClosed(signal),
+		false,
+	);
+	assertEquals(unwrap(panicked(signal)), "bug");
+	assertEquals(unwrapPanicked(signal), "bug");
+	assertEquals(unwrapNextOr(signal, 0), 0);
+	assertEquals(unionKinds(map(signal, (n) => n + 1)), "Panicked");
+	assertThrows(() => unwrapPanicked(Next(1)), Panic);
 });

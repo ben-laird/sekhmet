@@ -101,8 +101,8 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * The subscription's status leads the stream: a terminal ends the
 	 * subscription (`Ended(terminal)`) before the observer hears it. An
 	 * observer that throws is a panic, reported through the runtime's hook,
-	 * and is unsubscribed: its status becomes `Panicked(payload)` and it hears
-	 * nothing more. The other observers still hear the signal.
+	 * and is unsubscribed: its status becomes `Ended(Panicked(payload))` and it
+	 * hears nothing more. The other observers still hear the signal.
 	 *
 	 * @param observer - What hears each signal
 	 * @returns The subscription
@@ -230,8 +230,8 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * value restarts the wait, and only the last one before the quiet passes.
 	 *
 	 * On `Done` or `Closed`, a value still waiting is passed on first, then
-	 * the terminal. On `Failed`, a waiting value is dropped and the failure
-	 * passes at once. Closing the receiver cancels the wait.
+	 * the terminal. On `Failed` or `Panicked`, a waiting value is dropped and
+	 * the terminal passes at once. Closing the receiver cancels the wait.
 	 *
 	 * @param options - The quiet time, and the scheduler to wait on
 	 * @returns A receiver of the values that survived the wait
@@ -315,8 +315,8 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * - **An arm's `Done` or `Closed` retires that arm.** The merge ends when
 	 *   its last arm does, with that arm's terminal as is: `Done`, or
 	 *   `Closed` with its `by` intact.
-	 * - **An arm's `Failed` ends the merge at once** with that failure, and
-	 *   the merge stops hearing its other arms.
+	 * - **An arm's `Failed` or `Panicked` ends the merge at once** with that
+	 *   terminal, and the merge stops hearing its other arms.
 	 *
 	 * Closing the merged receiver stops it hearing every arm; the arms
 	 * themselves are untouched. It runs under `self`'s panic runtime.
@@ -342,6 +342,7 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * 		Done: () => "done",
 	 * 		Failed: () => "failed",
 	 * 		Closed: ({ by }) => `closed by ${by}`,
+	 * 		Panicked: () => "panicked",
 	 * 	}));
 	 * });
 	 *

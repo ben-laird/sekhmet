@@ -1,6 +1,6 @@
 /**
- * Reading what a signal holds as an `Option`: `next`, `failed` and
- * `closed`.
+ * Reading what a signal holds as an `Option`: `next`, `failed`, `closed`
+ * and `panicked`.
  *
  * @module
  */
@@ -33,6 +33,7 @@ export function next<T, E>(self: Signal<T, E>): Option<T> {
 		Done: () => None<T>(),
 		Failed: () => None<T>(),
 		Closed: () => None<T>(),
+		Panicked: () => None<T>(),
 	});
 }
 
@@ -60,6 +61,7 @@ export function failed<T, E>(self: Signal<T, E>): Option<E> {
 		Done: () => None<E>(),
 		Failed: (error) => Some(error),
 		Closed: () => None<E>(),
+		Panicked: () => None<E>(),
 	});
 }
 
@@ -87,5 +89,34 @@ export function closed<T, E>(self: Signal<T, E>): Option<Closing> {
 		Done: () => None<Closing>(),
 		Failed: () => None<Closing>(),
 		Closed: (closing) => Some(closing),
+		Panicked: () => None<Closing>(),
+	});
+}
+
+/**
+ * Reads what a bug upstream threw.
+ *
+ * @template T The type of the values
+ * @template E The type of the error a failure holds
+ * @param self The signal to read
+ * @returns `Some(payload)` for `Panicked`, otherwise `None`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+ * import { Done, Panicked, panicked } from "@sekhmet/nun/signal/mini";
+ *
+ * assertEquals(unwrap(panicked(Panicked("bug"))), "bug");
+ * assertEquals(isNone(panicked(Done())), true);
+ * ```
+ */
+export function panicked<T, E>(self: Signal<T, E>): Option<unknown> {
+	return match(self)({
+		Next: () => None<unknown>(),
+		Done: () => None<unknown>(),
+		Failed: () => None<unknown>(),
+		Closed: () => None<unknown>(),
+		Panicked: (payload) => Some(payload),
 	});
 }

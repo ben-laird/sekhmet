@@ -194,14 +194,18 @@ which would turn `channel()`'s `{ sender, receiver }` into a vow of a result.
 - `using` works on all three (`Symbol.dispose` is installed only where the
   runtime has it, as `@sekhmet/lifetime` does).
 
-### P10. The subscription status: `Active | Ended(terminal) | Unsubscribed | Panicked(payload)`
+### P10. The subscription status: `Active | Ended(terminal) | Unsubscribed`
 
 It is an Option-style enum (#110) and leads the stream: the subscription ends
 before its observer hears the terminal. `Ended` takes any `Signal<never, E>`
 and holds it as a `Terminal<E>`, panicking on a `Next` (which no
 `Signal<never, E>` can be without a cast). Closing a subscription delivers
-nothing to its own observer; its subscriber already knows. `Panicked` came
-with P11.
+nothing to its own observer; its subscriber already knows.
+
+For a short while the status had a `Panicked(payload)` variant of its own,
+for an observer that threw (P11). Once `Signal` gained `Panicked` (P21),
+that was two names for one concept, so it was folded into
+`Ended(Panicked(payload))` (see P21).
 
 ### P11. A throwing observer is unsubscribed (owner, 2026-11-24)
 
@@ -210,21 +214,15 @@ The owner decided that it is unsubscribed:
 
 - **Every observer runs in `catchUnwind`** (`channel({ panics })` gives the
   runtime), so a throw is reported once through the runtime's hook.
-- **Its subscription ends with `Panicked(payload)`,** holding what was
-  thrown, and it hears nothing further. The other observers still hear the
-  signal. An observer that throws while handling a terminal keeps `Ended`
-  as its status: the terminal ended it first, and the first end wins.
+- **Its subscription ends with `Ended(Panicked(payload))`,** holding what
+  was thrown, and it hears nothing further. The other observers still hear
+  the signal. An observer that throws while handling a terminal keeps that
+  terminal as its status: the terminal ended it first, and the first end
+  wins.
 - **The kernel does the same** for an observer attached directly through a
   receiver's params: it is detached after its first throw.
-- **A throwing mapping or predicate inside a combinator** (prototype
-  choice, yours to confirm): the combinator's own subscription to its
-  source ends `Panicked`, and its output's subscribers get
-  `Closed({ by: "sender" })`, since the combinator is its output's sender
-  and it stopped. The source and its other subscribers flow on, and the
-  output receiver itself stays alive, as after any sender closes.
-  Alternatives: a `Panicked` signal variant, as `Outcome` has, that carries
-  the panic downstream; or `Failed`, which would need the panic to be an
-  `E`.
+- **A throwing mapping or predicate inside a combinator** delivers
+  `Panicked(payload)` downstream (P21).
 - Every combinator runs under its source's runtime (`merge`: under
   `self`'s).
 
@@ -237,6 +235,7 @@ Merge is a sum, so values need no policy. Its terminals do:
   never lost (the sketch collapsed it into `Done`).
 - **`Failed` from an arm ends the merge at once,** and the merge stops
   hearing its other arms (the sketch did the first, and kept hearing).
+- **`Panicked` from an arm does the same** (P21).
 
 _Owner-decided:_ keep it. The first `Failed` ends the merge at once and
 unsubscribes the other arms.
@@ -244,8 +243,8 @@ unsubscribes the other arms.
 ### P13. `debounce`'s terminals
 
 On `Done` or `Closed`, a value still waiting passes first, then the terminal
-(as RxJS does on completion). On `Failed`, a waiting value is dropped
-(likewise). Closing the debounced receiver cancels its wait. Its options are
+(as RxJS does on completion). On `Failed` or `Panicked`, a waiting value is
+dropped (likewise). Closing the debounced receiver cancels its wait. Its options are
 one object, `debounce({ delay, scheduler })`.
 
 ### P14. `stamp` counts per receiver
@@ -316,6 +315,35 @@ The sketch's `channel({ buffer })` was accepted and ignored. v1 takes only
   produces"). Only nun's output changed.
 - Nun's cross-package type references (`Enum`, `Option`, `Lifetime`, …) are
   allowlisted under #11, as every other package's are.
+
+### P21. A combinator's panic goes downstream as `Panicked` (owner, 2026-11-24)
+
+_Owner-decided._ The prototype first ended a combinator's output with
+`Closed({ by: "sender" })` when its callback threw. The owner added a
+terminal `Panicked(payload: unknown)` variant to `Signal`:
+`Next | Done | Failed(E) | Closed | Panicked`, Option-style, with its
+constructor, `isPanicked`, `isPanickedAnd`, the `panicked` accessor and the
+`expectPanicked`/`unwrapPanicked` unwraps. It holds no `E`: a panic is a bug,
+never an expected failure.
+
+- **A combinator whose callback throws** (a `map` mapping, a `filter`
+  predicate) reports the panic once, stops hearing its source, and delivers
+  `Panicked(payload)` to its own subscribers. The source and its other
+  subscribers flow on, and the output receiver stays alive.
+- **`merge`** (prototype choice, yours to confirm): an arm's `Panicked` ends
+  the merge at once and unsubscribes the other arms, as `Failed` does.
+- **`debounce`** (prototype choice, yours to confirm): `Panicked` drops a
+  waiting value and passes at once, as `Failed` does.
+- **`map`, `filter` and `stamp`** pass a `Panicked` through untouched, like
+  every terminal.
+- **One name for one concept** (prototype choice, flagged): a subscription a
+  panic ends, whether a bug upstream (a `Panicked` signal reached it) or
+  its own observer threw, reads `Ended(Panicked(payload))`. The
+  subscription status no longer has a `Panicked` variant of its own. The
+  cost: the status no longer says _whose_ bug it was. The panic hook saw
+  both, and an observer that hears a `Panicked` signal knows it came from
+  upstream. The alternative keeps the two apart, with a status variant
+  under another name (`ObserverPanicked`).
 
 ## How the sketch's departures were resolved
 

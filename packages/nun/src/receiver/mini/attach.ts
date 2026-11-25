@@ -7,13 +7,16 @@
 
 import { isolate } from "@sekhmet/enum/core/mini";
 import { Lifetime, type LifetimePanics } from "@sekhmet/lifetime";
-import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
+import {
+	isPanicked as threw,
+	unwrapPanicked as thrown,
+} from "@sekhmet/panic/outcome/mini";
 import type { Detach, Observer } from "@/src/kernel/nun.ts";
+import { Panicked } from "@/src/signal/mini/core.ts";
 import { isTerminal } from "@/src/signal/mini/predicates.ts";
 import {
 	Active,
 	Ended,
-	Panicked,
 	type SubscriptionStatus,
 	Unsubscribed,
 } from "@/src/status/mini/core.ts";
@@ -22,8 +25,9 @@ import { Subscription } from "@/src/subscription/subscription.ts";
 /**
  * Subscribes `observer` through `observe`. The subscription ends, before
  * the observer hears it, on a terminal (`Ended(terminal)`); it ends with
- * `Panicked(payload)` when the observer throws, which `catchUnwind` reports
- * and `onPanic` then hears; and it ends with `Unsubscribed()` when closed.
+ * `Ended(Panicked(payload))` when the observer throws, which `catchUnwind`
+ * reports and `onPanic` then hears; and it ends with `Unsubscribed()` when
+ * closed.
  * Once ended, it hears nothing more.
  *
  * @param options Where to attach, the observer, the panic runtime, and what
@@ -64,9 +68,9 @@ export function attach<T, E>({
 		const heard = panics.catchUnwind(() => {
 			observer(signal);
 		});
-		if (isPanicked(heard)) {
-			const payload = unwrapPanicked(heard);
-			end(Panicked(payload));
+		if (threw(heard)) {
+			const payload = thrown(heard);
+			end(Ended(Panicked(payload)));
 			onPanic?.(payload);
 		}
 	});

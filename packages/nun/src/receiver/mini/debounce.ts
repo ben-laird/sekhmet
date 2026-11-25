@@ -24,8 +24,8 @@ export interface DebounceOptions {
  * value restarts the wait, and only the last one before the quiet passes.
  *
  * On `Done` or `Closed`, a value still waiting is passed on first, then
- * the terminal. On `Failed`, a waiting value is dropped and the failure
- * passes at once. Closing the receiver cancels the wait.
+ * the terminal. On `Failed` or `Panicked`, a waiting value is dropped and
+ * the terminal passes at once. Closing the receiver cancels the wait.
  *
  * @template T The type of the values
  * @template E The type of the error a failure holds
@@ -93,6 +93,10 @@ export function debounce<T, E>(
 							node.deliver(signal);
 						},
 						Failed: () => {
+							pending = None();
+							node.deliver(signal);
+						},
+						Panicked: () => {
 							pending = None();
 							node.deliver(signal);
 						},
