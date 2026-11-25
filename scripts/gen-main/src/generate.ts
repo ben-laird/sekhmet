@@ -699,6 +699,8 @@ function exactReceiverType(receiver: Receiver): string {
 }
 
 interface MethodHead {
+	/** Whether a callback parameter converts what it is called with. */
+	readonly convertsParams: boolean;
 	readonly head: string;
 	readonly body: string;
 	readonly doc: string;
@@ -1004,14 +1006,31 @@ function methodHead({
 		constrained === undefined
 			? []
 			: [`this: ${renderWrapped({ module, type: constrained, context })}`];
+	const callbacks = new Map<Param, Callback>();
+	if (field === undefined && !curried) {
+		for (const param of methodParams) {
+			const callback = callbackOf({ module, context, param });
+			if (!callback.ok) {
+				return failure({ feature, symbol: name, message: callback.error });
+			}
+			if (callback.value !== undefined) callbacks.set(param, callback.value);
+		}
+	}
 	const paramList = [
 		...thisParam,
-		...methodParams.map((param) => renderParam({ param, context })),
+		...methodParams.map((param) => {
+			return (
+				callbacks.get(param)?.declaration ?? renderParam({ param, context })
+			);
+		}),
 	].join(", ");
+	const forward = (param: Param): string => {
+		return callbacks.get(param)?.forward ?? forwardParam(param);
+	};
 
 	const outerArgs =
 		field === undefined
-			? [receiver.self, ...params.map(forwardParam)].join(", ")
+			? [receiver.self, ...params.map(forward)].join(", ")
 			: `{ ${[`${field}: ${receiver.self}`, ...params.map(forwardParam)].join(", ")} }`;
 	const call = curried
 		? `${receiver.callee}(${outerArgs})(${methodParams.map(forwardParam).join(", ")})`
@@ -1049,6 +1068,7 @@ function methodHead({
 		if (!identity.ok) return identity;
 
 		return ok({
+			convertsParams: callbacks.size > 0,
 			head: `${generatorStar(conversion)}${name}${typeParams}(${paramList}): ${text}`,
 			body: convertedBody({
 				call,
@@ -1071,6 +1091,7 @@ function methodHead({
 	const asserts = finalReturn.asserts ? "asserts " : "";
 
 	return ok({
+		convertsParams: callbacks.size > 0,
 		head: `${name}${typeParams}(${paramList}): ${asserts}${subject}${target}`,
 		body: finalReturn.asserts ? `${call};` : `return ${call};`,
 		doc,
@@ -1237,6 +1258,14 @@ function renderMethod({
 			message: `an overloaded function can't fill \`${receiver.field}\``,
 		});
 	}
+	if (heads.some((head) => head.convertsParams)) {
+		return failure({
+			feature: module.feature,
+			symbol: symbol.name,
+			message:
+				"an overloaded function can't take a callback whose parameters convert",
+		});
+	}
 
 	const impl = overloadImplementation({
 		feature: module.feature,
@@ -1317,6 +1346,115 @@ function typeParamRefs(type: TypeNode): readonly string[] {
 				return property.type === undefined ? [] : typeParamRefs(property.type);
 			});
 	}
+}
+
+/**
+ * The `[Symbol.asyncIterator]` a feature configures (`asyncIterator`): it
+ * returns the named method's main iterator, so `for await` over a main
+ * value yields what that method yields. The method must take no
+ * parameters.
+ */
+function asyncIteratorMember({
+	feature,
+	methods,
+}: {
+	feature: Feature;
+	methods: readonly Member[];
+}): Generated<Member | undefined> {
+	const name = isClassFeature(feature) ? feature.asyncIterator : undefined;
+	if (name === undefined) return ok(undefined);
+
+	const method = methods.find((member) => member.name === name);
+	const returned = method?.source.match(
+		new RegExp(`\\n\\t${name}\\(\\): ([^{]+) \\{`),
+	)?.[1];
+	if (returned === undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"`asyncIterator` must name a method of the primary that takes no parameters",
+		});
+	}
+	const doc = `\t/**\n\t * Iterates with \`for await\`: the same iterator as {@linkcode ${feature.primary}.${name}}.\n\t *\n\t * @returns The iterator\n\t */\n`;
+
+	return ok({
+		name: "[Symbol.asyncIterator]",
+		source: `${doc}\toverride [Symbol.asyncIterator](): ${returned.trim()} {\n\t\treturn this.${name}();\n\t}\n`,
+	});
+}
+
+/** A callback parameter whose own parameters name wrap targets. */
+interface Callback {
+	/** The parameter declared with main types (`observer: (signal: Signal<T>) => void`). */
+	readonly declaration: string;
+	/** The argument that converts each call (`($arg0) => observer(Signal.fromMini($arg0))`). */
+	readonly forward: string;
+}
+
+/**
+ * A parameter of a non-generic function type whose own parameters name a
+ * wrap target at their top level (`observer: (signal: Signal<T>) => void`):
+ * main declares it with the main types, and passes mini a function that
+ * converts what mini calls it with, so a callback given to a main method
+ * hears main values. Any other parameter is `undefined`, and keeps its mini
+ * type.
+ */
+function callbackOf({
+	module,
+	context,
+	param,
+}: {
+	module: Module;
+	context: RenderContext;
+	param: Param;
+}): Result<Callback | undefined, string> {
+	const type = param.type;
+	if (
+		param.kind !== "identifier" ||
+		param.optional ||
+		type?.kind !== "function" ||
+		type.constructor ||
+		type.typeParams.length > 0
+	) {
+		return ok(undefined);
+	}
+
+	const declarations: string[] = [];
+	const locals: string[] = [];
+	const args: string[] = [];
+	let converts = false;
+	for (const [i, inner] of type.params.entries()) {
+		const name = `${GENERATED_PREFIX}arg${i}`;
+		if (inner.kind !== "identifier" || inner.type === undefined) {
+			return ok(undefined);
+		}
+		const converted = convertReturn({
+			type: inner.type,
+			context: convertContextFor({ module, context }),
+		});
+		if (!converted.ok) return err(converted.error);
+		const { text, conversion } = converted.value;
+		if (conversion.kind === "value" && !conversion.named) {
+			converts = true;
+			declarations.push(`${inner.name}: ${text}`);
+			args.push(conversion.apply(name));
+		} else {
+			declarations.push(
+				`${inner.name}: ${renderType({ type: inner.type, context })}`,
+			);
+			args.push(name);
+		}
+		locals.push(name);
+	}
+	if (!converts) return ok(undefined);
+
+	const returned = renderType({ type: type.returnType, context });
+
+	return ok({
+		declaration: `${param.name}: (${declarations.join(", ")}) => ${returned}`,
+		forward: `(${locals.join(", ")}) => ${param.name}(${args.join(", ")})`,
+	});
 }
 
 /** Renders a non-`self` function whose return needs converting as a main wrapper. */
@@ -2341,6 +2479,10 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		members.push(method.value);
 		namespaced.set(namespace.name, members);
 	}
+
+	const asyncIterator = asyncIteratorMember({ feature, methods });
+	if (!asyncIterator.ok) return asyncIterator;
+	if (asyncIterator.value !== undefined) methods.push(asyncIterator.value);
 
 	const wrappers: Member[] = [];
 	for (const symbol of wrapperSymbols) {

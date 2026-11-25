@@ -374,6 +374,106 @@ Deno.test("generateMain re-yields generators of the primary lazily as main", () 
 	);
 });
 
+const watchBox = (): DocSymbol => {
+	return fn(
+		"watch",
+		signature({
+			typeParams: ["A"],
+			params: [
+				selfBox(),
+				param("observer", {
+					kind: "function",
+					constructor: false,
+					typeParams: [],
+					params: [param("box", named("Box", [typeParam("A")]))],
+					returnType: keyword("void"),
+				}),
+			],
+			returnType: keyword("void"),
+		}),
+	);
+};
+
+const streamBox = (): DocSymbol => {
+	return fn(
+		"stream",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox()],
+			returnType: {
+				kind: "ref",
+				name: "AsyncIterableIterator",
+				args: [named("Box", [typeParam("A")]), keyword("undefined")],
+				resolution: { kind: "global" },
+			},
+		}),
+	);
+};
+
+Deno.test("generateMain converts what a callback parameter is called with", () => {
+	// Given: a method taking a callback that hears the primary
+	// When: generating
+	const output = source([watchBox()]);
+
+	// Then: main declares the callback with the main class, and converts each call
+	assertStringIncludes(
+		output,
+		"watch(observer: (box: Box<T>) => void): void {",
+	);
+	assertStringIncludes(
+		output,
+		"mini.watch(this, ($arg0) => observer(Box.fromMini($arg0)));",
+	);
+});
+
+Deno.test("generateMain wraps a returned async iterator eagerly, converting what it yields", () => {
+	// Given: a method returning an async iterator of the primary
+	// When: generating
+	const output = source([streamBox()]);
+
+	// Then: main makes the mini iterator at once and converts each value
+	assertStringIncludes(
+		output,
+		"stream(): AsyncIterableIterator<Box<T>, undefined> {",
+	);
+	assertStringIncludes(output, "const $iterator = mini.stream(this);");
+	assertStringIncludes(output, "value: Box.fromMini($step.value)");
+});
+
+Deno.test("generateMain gives the main class the configured async iterator", () => {
+	// Given: a feature whose async iterator is its stream method
+	const feature: Feature = { ...FEATURE, asyncIterator: "stream" };
+
+	// When: generating, and generating with a method that doesn't exist
+	const output = source([streamBox()], feature);
+	const missing = generate([watchBox()], feature);
+
+	// Then: for await over a main Box uses main stream, and a missing method fails
+	assertStringIncludes(
+		output,
+		"override [Symbol.asyncIterator](): AsyncIterableIterator<Box<T>, undefined> {\n\t\treturn this.stream();",
+	);
+	assert(!missing.ok);
+	assertStringIncludes(missing.error.message, "`asyncIterator` must name");
+});
+
+Deno.test("generateMain rejects overloads taking a converting callback", () => {
+	// Given: an overloaded function whose overloads take a converting callback
+	const [declaration] = watchBox().declarations;
+	assert(declaration !== undefined && declaration.kind === "function");
+	const overloaded = fn("watch", declaration, declaration);
+
+	// When: generating
+	const result = generate([overloaded]);
+
+	// Then: generation fails, naming the reason
+	assert(!result.ok);
+	assertStringIncludes(
+		result.error.message,
+		"callback whose parameters convert",
+	);
+});
+
 Deno.test("generateMain converts primary types in returned tuples", () => {
 	// Given: a free function returning a labeled-free tuple of Boxes
 	const split = fn(

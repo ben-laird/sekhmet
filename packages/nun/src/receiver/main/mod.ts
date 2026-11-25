@@ -285,8 +285,8 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * @returns What `fn` returned
 	 * @see {@link mini.let}
 	 */
-	let<U>(fn: (receiver: mini.Receiver<T, E>) => U): U {
-		return mini.let(this, fn);
+	let<U>(fn: (receiver: Receiver<T, E>) => U): U {
+		return mini.let(this, ($arg0) => fn(Receiver.fromMini($arg0)));
 	}
 
 	/**

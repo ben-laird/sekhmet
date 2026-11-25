@@ -419,7 +419,21 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     function whose every call converts; a curried function is bound the same
     way at every level. It forwards arguments but not `this`.
 
-  Parameters keep their mini types (they accept main and mini values alike),
+  - the yielded values of a returned `AsyncIterableIterator` whose return
+    type is `void` or `undefined` (`iterate` returns
+    `AsyncIterableIterator<Signal<T, E>, undefined>`). The method makes the
+    mini iterator at once (so whatever it starts, a subscription, starts when
+    the method is called) and wraps it so `next` converts each value. A
+    feature can set `asyncIterator: "<method>"` so the main class's
+    `[Symbol.asyncIterator]` returns that method's main iterator, and
+    `for await` over a main value yields main values.
+
+  A callback parameter of a non-generic function type whose own parameters
+  name a wrap target or the primary (`observer: (signal: Signal<T, E>) =>
+  void`) is the one parameter that converts: main declares it with the main
+  types and passes mini a function converting each call, so a callback given
+  to a main method hears main values. Overloads can't take one. Other
+  parameters keep their mini types (they accept main and mini values alike),
   as do positions the generator can't convert without changing behaviour:
   unions, tuples with optional elements, generators with a non-`void` return
   value, generic function types (their wrapper couldn't stay generic),

@@ -188,6 +188,12 @@ export interface ClassFeature extends FeatureBase {
 	readonly borrows?: readonly Borrow[];
 	/** How the primary carries views (only with `construct: "params"`). */
 	readonly views?: Views;
+	/**
+	 * A method of the primary (taking no parameters) whose main iterator
+	 * the main class's `[Symbol.asyncIterator]` returns, overriding mini's,
+	 * so `for await` over a main value yields main values.
+	 */
+	readonly asyncIterator?: string;
 }
 
 /**
@@ -206,6 +212,8 @@ export interface FunctionFeature extends FeatureBase {
 	readonly borrows?: never;
 	/** Absent: there is no primary class to carry views. */
 	readonly views?: never;
+	/** Absent: there is no primary class to iterate. */
+	readonly asyncIterator?: never;
 }
 
 /** One feature whose main entrypoint is generated from its mini barrel. */

@@ -10,6 +10,10 @@
  * - the plain elements of a returned tuple (`[Option<T>, Option<U>]`)
  * - the yielded type of a returned `Generator`/`IterableIterator` whose return
  *   type is `void`, by re-yielding lazily
+ * - the yielded type of a returned `AsyncIterableIterator` whose return type
+ *   is `void` or `undefined`, by wrapping the mini iterator eagerly, so it is
+ *   made (and anything it starts, such as a subscription) when the method is
+ *   called
  * - the one wrap target of a returned intersection with a view
  *   (`Schema<I, O, E> & ObjectView<S>`), through the target's `fromMiniView`,
  *   which keeps the view's own properties
@@ -68,7 +72,9 @@ export type Conversion =
 				readonly apply: Apply | undefined;
 			}[];
 	  }
-	| { readonly kind: "iterable"; readonly apply: Apply };
+	| { readonly kind: "iterable"; readonly apply: Apply }
+	| { readonly kind: "asyncIterable"; readonly apply: Apply };
+// {}
 
 /** A return type spelled for main, with the conversion its value needs. */
 export interface Converted {
@@ -539,6 +545,26 @@ export function convertReturn({
 		}
 	}
 
+	if (
+		type.kind === "ref" &&
+		type.resolution.kind === "global" &&
+		type.name === "AsyncIterableIterator"
+	) {
+		const [yielded, returned, ...rest] = type.args;
+		if (yielded !== undefined && isVoidLike(returned) && rest.length === 0) {
+			const planned = planValue({ type: yielded, context, depth: 0 });
+			if (!planned.ok) return planned;
+
+			const { apply } = planned.value;
+			if (apply !== undefined) {
+				const others = returned === undefined ? [] : [context.render(returned)];
+				const text = `${type.name}<${[planned.value.text, ...others].join(", ")}>`;
+
+				return ok({ text, conversion: { kind: "asyncIterable", apply } });
+			}
+		}
+	}
+
 	const planned = planTopLevel({ type, context });
 	if (!planned.ok) return planned;
 
@@ -591,6 +617,8 @@ export function convertedBody({
 
 			return `for (const ${item} of ${call}) {\n${indent}\tyield ${conversion.apply(item)};\n${indent}}`;
 		}
+		case "asyncIterable":
+			return asyncIterableBody({ call, apply: conversion.apply, indent });
 		case "tuple": {
 			const names = conversion.elements.map(({ rest }, i) => {
 				return `${rest ? "..." : ""}${local(`element${i}`)}`;
@@ -606,6 +634,49 @@ export function convertedBody({
 			return `const [${names.join(", ")}] = ${call};\n${indent}return [${values.join(", ")}];`;
 		}
 	}
+}
+
+/**
+ * The body that wraps a mini async iterator so each yielded value converts:
+ * the mini iterator is made at once, `next` converts what it yields, and
+ * `return` forwards to it.
+ */
+function asyncIterableBody({
+	call,
+	apply,
+	indent,
+}: {
+	call: string;
+	apply: Apply;
+	indent: string;
+}): string {
+	const iterator = local("iterator");
+	const mapped = local("mapped");
+	const step = local("step");
+	const i1 = `${indent}\t`;
+	const i2 = `${indent}\t\t`;
+	const i3 = `${indent}\t\t\t`;
+
+	return [
+		`const ${iterator} = ${call};`,
+		`${indent}const ${mapped} = {`,
+		`${i1}next: async () => {`,
+		`${i2}const ${step} = await ${iterator}.next();`,
+		`${i2}if (${step}.done === true) {`,
+		`${i3}return ${step};`,
+		`${i2}}`,
+		`${i2}return { done: false as const, value: ${apply(`${step}.value`)} };`,
+		`${i1}},`,
+		`${i1}return: async () => {`,
+		`${i2}await ${iterator}.return?.();`,
+		`${i2}return { done: true as const, value: undefined };`,
+		`${i1}},`,
+		`${i1}[Symbol.asyncIterator]() {`,
+		`${i2}return this;`,
+		`${i1}},`,
+		`${indent}};`,
+		`${indent}return ${mapped};`,
+	].join("\n");
 }
 
 /**
@@ -646,6 +717,8 @@ export function conversionKey(conversion: Conversion): string {
 			return `value:${conversion.named}:${conversion.apply("x")}`;
 		case "iterable":
 			return `iterable:${conversion.apply("x")}`;
+		case "asyncIterable":
+			return `asyncIterable:${conversion.apply("x")}`;
 		case "tuple":
 			return `tuple:${conversion.elements.map((e) => `${e.rest}:${e.apply?.("x") ?? ""}`).join(",")}`;
 	}
