@@ -33,8 +33,9 @@
 import type { Lifetime } from "@sekhmet/lifetime";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Scheduler } from "@/src/scheduler/scheduler.ts";
-import type { Closer, Signal } from "@/src/signal/mini/core.ts";
+import type { Closer } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
+import { Signal } from "../../signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
 export type {
@@ -123,8 +124,8 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * ```
 	 * @see {@link mini.subscribe}
 	 */
-	subscribe(observer: mini.Observer<T, E>): Subscription<E> {
-		return mini.subscribe(this, observer);
+	subscribe(observer: (signal: Signal<T, E>) => void): Subscription<E> {
+		return mini.subscribe(this, ($arg0) => observer(Signal.fromMini($arg0)));
 	}
 
 	/**
@@ -204,7 +205,24 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * @see {@link mini.iterate}
 	 */
 	iterate(): AsyncIterableIterator<Signal<T, E>, undefined> {
-		return mini.iterate(this);
+		const $iterator = mini.iterate(this);
+		const $mapped = {
+			next: async () => {
+				const $step = await $iterator.next();
+				if ($step.done === true) {
+					return $step;
+				}
+				return { done: false as const, value: Signal.fromMini($step.value) };
+			},
+			return: async () => {
+				await $iterator.return?.();
+				return { done: true as const, value: undefined };
+			},
+			[Symbol.asyncIterator]() {
+				return this;
+			},
+		};
+		return $mapped;
 	}
 
 	/**
@@ -426,6 +444,18 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 		return Receiver.fromMini(
 			Reflect.apply(mini.filter, undefined, [this, ...args]),
 		);
+	}
+
+	/**
+	 * Iterates with `for await`: the same iterator as {@linkcode Receiver.iterate}.
+	 *
+	 * @returns The iterator
+	 */
+	override [Symbol.asyncIterator](): AsyncIterableIterator<
+		Signal<T, E>,
+		undefined
+	> {
+		return this.iterate();
 	}
 }
 

@@ -882,6 +882,15 @@ export const FEATURES: readonly Feature[] = [
 		mappers: ["map", undefined],
 		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver.
 		omit: ["channel", "Channel"],
+		// Observers and `for await` over a main Receiver get main Signals.
+		wraps: [
+			{
+				type: "Signal",
+				from: "../../signal/main/mod.ts",
+				mappers: ["map", undefined],
+			},
+		],
+		asyncIterator: "iterate",
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { definePanicRuntime } from "@sekhmet/panic";',

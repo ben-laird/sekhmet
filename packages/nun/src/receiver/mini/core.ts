@@ -132,7 +132,7 @@ export class Receiver<out T, out E = never> extends Struct<
  */
 export function subscribe<T, E>(
 	self: Receiver<T, E>,
-	observer: Observer<T, E>,
+	observer: (signal: Signal<T, E>) => void,
 ): Subscription<E> {
 	const { observe, panics } = getStructParams(self);
 	return attach({ observe, observer, panics });

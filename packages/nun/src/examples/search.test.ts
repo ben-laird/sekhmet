@@ -13,10 +13,11 @@ import {
 	type Receiver,
 	type Scheduler,
 	type Sender,
+	type Signal,
 	stamp,
 	VirtualScheduler,
 } from "@sekhmet/nun";
-import type { Signal } from "@sekhmet/nun/signal/mini";
+
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 

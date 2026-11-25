@@ -280,14 +280,24 @@ is made, buffers without bound (against a synchronous producer, the edge can
 only drop or expand, and v1 has no buffer config), yields the terminal as a
 value, then finishes. `break` closes its subscription. It never rejects.
 
-### P18. Observers hear mini signals
+### P18. Main hands out main signals (owner, 2026-11-24)
 
-The kernel builds mini `Signal`s, and a `Receiver`'s `subscribe` is a mini
-function, so an observer gets a mini `Signal` even through the main API:
-`match(signal)(…)` and the mini predicates work, but `signal.isNext()` needs
-`Signal.fromMini(signal)` first. Handing out main signals means the kernel
-building main ones, so the mini receiver would pull in the main `Signal`.
-Open, under #109.
+_Owner-decided:_ the prototype's mini signals through the main API were a bug
+against #109. The main API hands out main values, so an observer subscribed
+through a main `Receiver` hears main `Signal`s (`signal.isNext()` works), and
+its async iterator, `iterate()` or `for await`, yields main `Signal`s. Mini
+delivers mini.
+
+- The kernel still builds mini signals, so the mini receiver never loads the
+  main `Signal`. Conversion happens at the main edge, in the generated main
+  `Receiver`: `subscribe` wraps its observer in one that converts each
+  signal, and `iterate` wraps the mini iterator eagerly (it subscribes when
+  called, as mini's does).
+- This took two `gen-main` features (see P20): converting a callback
+  parameter's arguments, and converting a returned async iterator, with an
+  `asyncIterator` option for the main class's `[Symbol.asyncIterator]`.
+- `let` hands its function a main `Receiver` too, from the same callback
+  conversion.
 
 ### P19. No buffer config, no default scheduler
 
@@ -300,6 +310,10 @@ The sketch's `channel({ buffer })` was accepted and ignored. v1 takes only
   type parameter appears in no parameter (`stamp<P>(options)`) generated a
   call inferring `unknown`. It now passes them when one without a default
   can't be inferred. Only nun's output changed.
+- `gen-main` converts a callback parameter whose parameters name a wrap
+  target or the primary, and a returned `AsyncIterableIterator`, and takes
+  an `asyncIterator` option (`.claude/patterns.md`, "What the generator
+  produces"). Only nun's output changed.
 - Nun's cross-package type references (`Enum`, `Option`, `Lifetime`, …) are
   allowlisted under #11, as every other package's are.
 

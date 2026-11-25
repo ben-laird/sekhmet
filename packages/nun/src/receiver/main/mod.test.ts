@@ -10,6 +10,7 @@ import {
 import { assertType, type IsExact } from "@std/testing/types";
 import { channel } from "@/src/channel/channel.ts";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
+import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { type Envelope, Receiver, stamp } from "./mod.ts";
 
@@ -83,6 +84,61 @@ Deno.test("let(stamp(...)) chains a userland combinator and stays main", () => {
 	assertInstanceOf(stamped, Receiver);
 	assertType<IsExact<typeof stamped, Receiver<Envelope<string>>>>(true);
 	assertEquals(values, [{ seq: 0, time: 0, payload: "a" }]);
+});
+
+Deno.test("observers of a main Receiver hear main Signals; mini observers hear mini ones", () => {
+	// Given: a main channel, with one observer through main and one through mini
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const heardMain: boolean[] = [];
+	const heardMini: boolean[] = [];
+	const values: number[] = [];
+	receiver
+		.map((n) => n * 2)
+		.subscribe((signal) => {
+			heardMain.push(signal instanceof Signal);
+			if (signal.isNext()) values.push(signal.unwrapNext());
+		});
+	mini.subscribe(receiver, (signal) => {
+		heardMini.push(signal instanceof Signal);
+	});
+
+	// When: a value and a terminal are sent
+	sender.send(21);
+	sender.done();
+
+	// Then: the main observer got main Signals, with their methods; mini got mini
+	assertEquals(heardMain, [true, true]);
+	assertEquals(heardMini, [false, false]);
+	assertEquals(values, [42]);
+});
+
+Deno.test("for await over a main Receiver yields main Signals", async () => {
+	// Given: a main receiver iterated before anything is sent, both ways
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const viaMethod = receiver.iterate();
+	const viaLoop = receiver[Symbol.asyncIterator]();
+	sender.send(1);
+	sender.close();
+
+	// When: both are drained
+	const method: string[] = [];
+	for await (const signal of viaMethod) {
+		method.push(signal instanceof Signal ? "main" : "mini");
+	}
+	const loop: boolean[] = [];
+	for await (const signal of { [Symbol.asyncIterator]: () => viaLoop }) {
+		loop.push(
+			signal instanceof Signal && (signal.isNext() || signal.isClosed()),
+		);
+	}
+
+	// Then: both yielded main Signals, the terminal last
+	assertEquals(method, ["main", "main"]);
+	assertEquals(loop, [true, true]);
 });
 
 Deno.test("unwrap is a method only for a receiver of envelopes", () => {
