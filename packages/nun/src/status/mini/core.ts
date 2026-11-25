@@ -16,9 +16,9 @@ import { isTerminal } from "@/src/signal/mini/predicates.ts";
  * - `Ended`: a terminal reached it, which it holds;
  * - `Unsubscribed`: its subscriber closed it first.
  */
-type Variants = Split<{
+type Variants<E> = Split<{
 	Active: [];
-	Ended: [terminal: Terminal];
+	Ended: [terminal: Terminal<E>];
 	Unsubscribed: [];
 }>;
 
@@ -28,6 +28,8 @@ export type { Variants as SubscriptionStatusVariants };
  * Where a subscription is, queryable at any time. It leads the stream: a
  * terminal ends the subscription before its observer hears it, so the
  * observer already reads `Ended` while it handles the terminal.
+ *
+ * @template E The type of the error a failure holds
  *
  * @example
  * ```ts
@@ -47,12 +49,13 @@ export type { Variants as SubscriptionStatusVariants };
  * assertEquals(describe(Ended(Done())), "ended");
  * ```
  */
-export class SubscriptionStatus extends Enum<Variants> {}
+export class SubscriptionStatus<out E = never> extends Enum<Variants<E>> {}
 
 /**
  * Constructs the status of a subscription that still hears its receiver
  * (the `Active` variant).
  *
+ * @template E The type of the error a failure holds
  * @returns An `Active` status
  *
  * @example
@@ -62,8 +65,8 @@ export class SubscriptionStatus extends Enum<Variants> {}
  * const status: SubscriptionStatus = Active();
  * ```
  */
-export function Active(): SubscriptionStatus {
-	return new SubscriptionStatus("Active");
+export function Active<E = never>(): SubscriptionStatus<E> {
+	return new SubscriptionStatus<E>("Active");
 }
 
 /**
@@ -72,6 +75,7 @@ export function Active(): SubscriptionStatus {
  * and `Closed(closing)` are, and holds it as a {@linkcode Terminal}; a
  * `Next` (which no `Signal<never>` can be without a cast) panics.
  *
+ * @template E The type of the error a failure holds
  * @param terminal The terminal that reached it
  * @returns An `Ended` status holding `terminal`
  *
@@ -83,18 +87,21 @@ export function Active(): SubscriptionStatus {
  * const status: SubscriptionStatus = Ended(Closed({ by: "sender" }));
  * ```
  */
-export function Ended(terminal: Signal<never>): SubscriptionStatus {
+export function Ended<E = never>(
+	terminal: Signal<never, E>,
+): SubscriptionStatus<E> {
 	invariant(isTerminal(terminal), {
 		expectedBehavior: "a subscription should end only with a terminal",
 	});
-	const held: Terminal = terminal;
-	return new SubscriptionStatus("Ended", held);
+	const held: Terminal<E> = terminal;
+	return new SubscriptionStatus<E>("Ended", held);
 }
 
 /**
  * Constructs the status of a subscription its subscriber closed (the
  * `Unsubscribed` variant).
  *
+ * @template E The type of the error a failure holds
  * @returns An `Unsubscribed` status
  *
  * @example
@@ -104,6 +111,6 @@ export function Ended(terminal: Signal<never>): SubscriptionStatus {
  * const status: SubscriptionStatus = Unsubscribed();
  * ```
  */
-export function Unsubscribed(): SubscriptionStatus {
-	return new SubscriptionStatus("Unsubscribed");
+export function Unsubscribed<E = never>(): SubscriptionStatus<E> {
+	return new SubscriptionStatus<E>("Unsubscribed");
 }

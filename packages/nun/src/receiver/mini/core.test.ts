@@ -171,3 +171,27 @@ Deno.test("breaking out of for await closes its subscription", async () => {
 	// Then: the iterator is finished and buffered nothing more
 	assertEquals(after.done, true);
 });
+
+Deno.test("a Receiver is covariant in its error type, and E = never can't fail", () => {
+	// Given: a receiver that can't fail, and one failing with a narrow error
+	const panics = definePanicRuntime();
+	const infallible = channel<number>({ panics });
+	const narrow = channel<number, "offline">({ panics });
+
+	// When: each is widened to a wider error type, and a wide one narrowed (never run)
+	const widened: Receiver<number, string> = narrow.receiver;
+	const anyError: Receiver<number, string> = infallible.receiver;
+	const misuse = (): void => {
+		// @ts-expect-error: narrowing a receiver's error type is rejected
+		const _narrowed: Receiver<number, "offline"> = widened;
+		// @ts-expect-error: a sender that can't fail has no error to fail with
+		infallible.sender.fail("offline");
+	};
+
+	// Then: both widenings hold, and the misuses never compiled
+	assertEquals(
+		[widened, anyError].every((r) => r instanceof Receiver),
+		true,
+	);
+	assertEquals(typeof misuse, "function");
+});

@@ -20,15 +20,15 @@ import { Receiver, subscribe } from "./core.ts";
  * @param options The node, the panic runtime, and what closing releases
  * @returns The receiver
  */
-export function receiverOf<T>({
+export function receiverOf<T, E>({
 	node,
 	panics,
 	release,
 }: {
-	readonly node: Nun<T>;
+	readonly node: Nun<T, E>;
 	readonly panics: LifetimePanics;
 	readonly release: () => void;
-}): Receiver<T> {
+}): Receiver<T, E> {
 	const lifetime = new Lifetime<undefined, Closer>({
 		value: undefined,
 		panics,
@@ -40,7 +40,7 @@ export function receiverOf<T>({
 	lifetime.defer(() => {
 		release();
 	});
-	return new Receiver<T>({
+	return new Receiver<T, E>({
 		observe: (observer) => node.observe(observer),
 		lifetime,
 		panics,
@@ -56,18 +56,18 @@ export function receiverOf<T>({
  * @param options The source, and how each of its signals feeds the node
  * @returns The output receiver
  */
-export function lift<A, B>({
+export function lift<A, B, E, F = E>({
 	source,
 	step,
 }: {
-	readonly source: Receiver<A>;
-	readonly step: (node: Nun<B>) => {
-		readonly observer: Observer<A>;
+	readonly source: Receiver<A, E>;
+	readonly step: (node: Nun<B, F>) => {
+		readonly observer: Observer<A, E>;
 		readonly release?: () => void;
 	};
-}): Receiver<B> {
+}): Receiver<B, F> {
 	const { panics } = getStructParams(source);
-	const node = new Nun<B>(panics.catchUnwind);
+	const node = new Nun<B, F>(panics.catchUnwind);
 	const { observer, release } = step(node);
 	const upstream = subscribe(source, observer);
 	return receiverOf({

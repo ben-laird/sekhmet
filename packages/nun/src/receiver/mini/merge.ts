@@ -13,7 +13,7 @@ import { receiverOf } from "./node.ts";
 
 /**
  * Merges receivers into one, interleaving their values in the order they
- * arrive. A sum, so it never glitches and needs no policy for values.
+ * arrive. Its error type is the union of its arms'. A sum, so it never glitches and needs no policy for values.
  * Its terminals:
  *
  * - **An arm's `Done` or `Closed` retires that arm.** The merge ends when
@@ -26,7 +26,9 @@ import { receiverOf } from "./node.ts";
  * themselves are untouched. It runs under `self`'s panic runtime.
  *
  * @template T The type of `self`'s values
+ * @template E The type of `self`'s errors
  * @template U The type of the other arms' values
+ * @template F The type of the other arms' errors
  * @param self The first arm
  * @param others The other arms
  * @returns A receiver of every arm's values
@@ -59,14 +61,14 @@ import { receiverOf } from "./node.ts";
  * assertEquals(heard, ["1", "two", "closed by sender"]);
  * ```
  */
-export function merge<T, U = T>(
-	self: Receiver<T>,
-	...others: readonly Receiver<U>[]
-): Receiver<T | U> {
+export function merge<T, E, U = T, F = E>(
+	self: Receiver<T, E>,
+	...others: readonly Receiver<U, F>[]
+): Receiver<T | U, E | F> {
 	const { panics } = getStructParams(self);
-	const node = new Nun<T | U>(panics.catchUnwind);
-	const arms: readonly Receiver<T | U>[] = [self, ...others];
-	const subscriptions: Subscription[] = [];
+	const node = new Nun<T | U, E | F>(panics.catchUnwind);
+	const arms: readonly Receiver<T | U, E | F>[] = [self, ...others];
+	const subscriptions: Subscription<E | F>[] = [];
 	let live = arms.length;
 	let failed = false;
 	const closeArms = (): void => {

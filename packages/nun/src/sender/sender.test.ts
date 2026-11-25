@@ -43,7 +43,7 @@ Deno.test("a sender's deliveries return main Results: Ok until the node closes",
 
 Deno.test("fail ends the stream with the producer's error", () => {
 	// Given: a channel with a subscriber
-	const { sender, receiver } = channel<number>({
+	const { sender, receiver } = channel<number, string>({
 		panics: definePanicRuntime(),
 	});
 	const errors: unknown[] = [];
@@ -126,5 +126,21 @@ Deno.test("a Sender is contravariant in its value type", () => {
 
 	// Then: the narrowed sender still sends
 	assertEquals(unionKinds(narrow.send("a")), "Ok");
+	assertEquals(typeof misuse, "function");
+});
+
+Deno.test("a Sender is contravariant in its error type", () => {
+	// Given: a sender that may fail with any string
+	const { sender } = channel<number, string>({ panics: definePanicRuntime() });
+
+	// When: it is narrowed to one error, and widened (never run)
+	const narrow: Sender<number, "offline"> = sender;
+	const misuse = (): void => {
+		// @ts-expect-error: widening a sender's error type is rejected
+		const _wide: Sender<number, string | number> = sender;
+	};
+
+	// Then: the narrowed sender still fails with its error
+	assertEquals(unionKinds(narrow.fail("offline")), "Ok");
 	assertEquals(typeof misuse, "function");
 });

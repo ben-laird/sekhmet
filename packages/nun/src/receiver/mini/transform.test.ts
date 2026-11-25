@@ -7,7 +7,7 @@ import { channel } from "./channel.ts";
 import { close, lifetime, type Receiver, subscribe } from "./core.ts";
 import { filter, map } from "./transform.ts";
 
-function describe(signal: Signal<unknown>): string {
+function describe(signal: Signal<unknown, unknown>): string {
 	return match(signal)({
 		Next: (value) => `next ${String(value)}`,
 		Done: () => "done",
@@ -16,7 +16,7 @@ function describe(signal: Signal<unknown>): string {
 	});
 }
 
-function heardOf<T>(receiver: Receiver<T>): string[] {
+function heardOf<T>(receiver: Receiver<T, unknown>): string[] {
 	const heard: string[] = [];
 	subscribe(receiver, (signal) => void heard.push(describe(signal)));
 	return heard;
@@ -41,7 +41,7 @@ Deno.test("map passes Done and Failed through", () => {
 	// Given: two mapped channels
 	const panics = definePanicRuntime();
 	const finished = channel<number>({ panics });
-	const failing = channel<number>({ panics });
+	const failing = channel<number, string>({ panics });
 	const done = heardOf(map(finished.receiver, String));
 	const failed = heardOf(map(failing.receiver, String));
 

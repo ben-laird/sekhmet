@@ -13,6 +13,7 @@ import type { Closing, Signal } from "./core.ts";
  * Reads the signal's value.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to read
  * @returns `Some(value)` for `Next`, otherwise `None`
  *
@@ -26,7 +27,7 @@ import type { Closing, Signal } from "./core.ts";
  * assertEquals(isNone(next(Done())), true);
  * ```
  */
-export function next<T>(self: Signal<T>): Option<T> {
+export function next<T, E>(self: Signal<T, E>): Option<T> {
 	return match(self)({
 		Next: (value) => Some(value),
 		Done: () => None<T>(),
@@ -39,6 +40,7 @@ export function next<T>(self: Signal<T>): Option<T> {
  * Reads the error the producer failed with.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to read
  * @returns `Some(error)` for `Failed`, otherwise `None`
  *
@@ -52,12 +54,12 @@ export function next<T>(self: Signal<T>): Option<T> {
  * assertEquals(isNone(failed(Next(1))), true);
  * ```
  */
-export function failed<T>(self: Signal<T>): Option<unknown> {
+export function failed<T, E>(self: Signal<T, E>): Option<E> {
 	return match(self)({
-		Next: () => None<unknown>(),
-		Done: () => None<unknown>(),
+		Next: () => None<E>(),
+		Done: () => None<E>(),
 		Failed: (error) => Some(error),
-		Closed: () => None<unknown>(),
+		Closed: () => None<E>(),
 	});
 }
 
@@ -65,6 +67,7 @@ export function failed<T>(self: Signal<T>): Option<unknown> {
  * Reads who severed the connection.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to read
  * @returns `Some(closing)` for `Closed`, otherwise `None`
  *
@@ -78,7 +81,7 @@ export function failed<T>(self: Signal<T>): Option<unknown> {
  * assertEquals(isNone(closed(Done())), true);
  * ```
  */
-export function closed<T>(self: Signal<T>): Option<Closing> {
+export function closed<T, E>(self: Signal<T, E>): Option<Closing> {
 	return match(self)({
 		Next: () => None<Closing>(),
 		Done: () => None<Closing>(),

@@ -15,12 +15,16 @@ import type { Receiver } from "./core.ts";
  * `import { let as apply } from "@sekhmet/nun/receiver/mini"`.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @template U What `fn` returns
  * @param self The receiver
  * @param fn What to apply to it
  * @returns What `fn` returned
  */
-function letIn<T, U>(self: Receiver<T>, fn: (receiver: Receiver<T>) => U): U {
+function letIn<T, E, U>(
+	self: Receiver<T, E>,
+	fn: (receiver: Receiver<T, E>) => U,
+): U {
 	return fn(self);
 }
 

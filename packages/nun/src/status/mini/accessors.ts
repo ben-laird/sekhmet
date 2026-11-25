@@ -14,6 +14,7 @@ import type { SubscriptionStatus } from "./core.ts";
 /**
  * Reads the terminal that reached the subscription.
  *
+ * @template E The type of the error a failure holds
  * @param self The status to read
  * @returns `Some(terminal)` for `Ended`, otherwise `None`
  *
@@ -28,11 +29,11 @@ import type { SubscriptionStatus } from "./core.ts";
  * assertEquals(isNone(ended(Active())), true);
  * ```
  */
-export function ended(self: SubscriptionStatus): Option<Terminal> {
+export function ended<E>(self: SubscriptionStatus<E>): Option<Terminal<E>> {
 	return match(self)({
-		Active: () => None<Terminal>(),
+		Active: () => None<Terminal<E>>(),
 		Ended: (terminal) => Some(terminal),
-		Unsubscribed: () => None<Terminal>(),
+		Unsubscribed: () => None<Terminal<E>>(),
 	});
 }
 
@@ -40,6 +41,7 @@ export function ended(self: SubscriptionStatus): Option<Terminal> {
  * Takes the terminal that reached the subscription, or panics with
  * `message`.
  *
+ * @template E The type of the error a failure holds
  * @param self The status
  * @param message The panic's message when it is not `Ended`
  * @returns The terminal
@@ -54,10 +56,10 @@ export function ended(self: SubscriptionStatus): Option<Terminal> {
  * assertEquals(unionKinds(expectEnded(Ended(Done()), "ended")), "Done");
  * ```
  */
-export function expectEnded(
-	self: SubscriptionStatus,
+export function expectEnded<E>(
+	self: SubscriptionStatus<E>,
 	message: string,
-): Terminal {
+): Terminal<E> {
 	return match(self)({
 		Active: () => panic({ message, cause: self }),
 		Ended: (terminal) => terminal,
@@ -68,6 +70,7 @@ export function expectEnded(
 /**
  * Takes the terminal that reached the subscription, or panics.
  *
+ * @template E The type of the error a failure holds
  * @param self The status
  * @returns The terminal
  *
@@ -81,6 +84,6 @@ export function expectEnded(
  * assertEquals(unionKinds(unwrapEnded(Ended(Failed("x")))), "Failed");
  * ```
  */
-export function unwrapEnded(self: SubscriptionStatus): Terminal {
+export function unwrapEnded<E>(self: SubscriptionStatus<E>): Terminal<E> {
 	return expectEnded(self, "SubscriptionStatus unwrapEnded failed!");
 }

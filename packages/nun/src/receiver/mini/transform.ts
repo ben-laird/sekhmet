@@ -15,6 +15,7 @@ import { lift } from "./node.ts";
  * runtime's hook, and that value is dropped.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @template U The type of the mapped values
  * @param self The source
  * @param mapping Maps each value
@@ -38,11 +39,11 @@ import { lift } from "./node.ts";
  * assertEquals(heard, ["#1"]);
  * ```
  */
-export function map<T, U>(
-	self: Receiver<T>,
+export function map<T, E, U>(
+	self: Receiver<T, E>,
 	mapping: (value: T) => U,
-): Receiver<U> {
-	return lift<T, U>({
+): Receiver<U, E> {
+	return lift<T, U, E>({
 		source: self,
 		step: (node) => {
 			return {
@@ -59,6 +60,7 @@ export function map<T, U>(
  * A type-guard predicate narrows the values' type.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @template U The type a type-guard predicate guards
  * @param self The source
  * @param predicate Tests each value
@@ -82,15 +84,16 @@ export function map<T, U>(
  * assertEquals(heard, [2, 4]);
  * ```
  */
-export function filter<T, U extends T>(
-	self: Receiver<T>,
+export function filter<T, E, U extends T>(
+	self: Receiver<T, E>,
 	predicate: (value: T) => value is U,
-): Receiver<U>;
+): Receiver<U, E>;
 /**
  * Keeps the values a boolean predicate holds for; every terminal passes
  * through.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The source
  * @param predicate Tests each value
  * @returns A receiver of the values kept
@@ -113,15 +116,15 @@ export function filter<T, U extends T>(
  * assertEquals(count, 1);
  * ```
  */
-export function filter<T>(
-	self: Receiver<T>,
+export function filter<T, E>(
+	self: Receiver<T, E>,
 	predicate: (value: T) => boolean,
-): Receiver<T>;
-export function filter<T>(
-	self: Receiver<T>,
+): Receiver<T, E>;
+export function filter<T, E>(
+	self: Receiver<T, E>,
 	predicate: (value: T) => boolean,
-): Receiver<T> {
-	return lift<T, T>({
+): Receiver<T, E> {
+	return lift<T, T, E>({
 		source: self,
 		step: (node) => {
 			return {

@@ -78,10 +78,10 @@ assertEquals(heard, ["#0 @60 text", "#1 @100 filter", "closed by sender"]);
 | **Island**             | An interactive region of a page treated as its own node in a distributed system inside one realm.                                    | (user code)                                 |
 | **Nun**, **node**      | The kernel: an observer set with synchronous, trampolined delivery. It knows nothing of sending or receiving, and is never exported. | `Nun` (internal)                            |
 | **View**               | A narrow capability onto a node. Views attenuate, never amplify: a receiver can't lead back to the node's write side.                | `Sender`, `Receiver`                        |
-| **Sender**             | The write-only view: sends values, ends the stream, closes. Contravariant.                                                           | `Sender<in T>`                              |
-| **Receiver**           | The read-only view, and the grouping: anyone may subscribe. Carries every combinator. Covariant.                                     | `Receiver<out T>`                           |
+| **Sender**             | The write-only view: sends values, ends the stream, closes. Contravariant in its values and errors.                                  | `Sender<in T, in E>`                        |
+| **Receiver**           | The read-only view, and the grouping: anyone may subscribe. Carries every combinator. Covariant in its values and errors.            | `Receiver<out T, out E>`                    |
 | **Channel**            | Making a node and handing out its two views, never the node.                                                                         | `channel({ panics })`                       |
-| **Signal**             | What a node delivers: values, then at most one terminal, matched exhaustively.                                                       | `Signal<T>`                                 |
+| **Signal**             | What a node delivers: values, then at most one terminal, matched exhaustively. `E` is what a failure holds; `never` can't fail.      | `Signal<T, E>`                              |
 | **Terminal**           | A signal that ends the stream: `Done`, `Failed` or `Closed`. Nothing is delivered after one.                                         | `Terminal`, `isTerminal`                    |
 | **Done** / **Failed**  | Stream terminals: the producer finished, or failed with an error.                                                                    | `Done()`, `Failed(error)`                   |
 | **Closed**, **closer** | The connection terminal: a connection was severed, by whom (`by`). The receiver decides whether that is an error or a clean end.     | `Closed({ by })`, `Closer`                  |
@@ -98,20 +98,20 @@ assertEquals(heard, ["#0 @60 text", "#1 @100 filter", "closed by sender"]);
 
 ## API
 
-| Export                                                | Does                                                                                    |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `channel<T>({ panics })`                              | a new node as `{ sender, receiver }`                                                    |
-| `sender.send(value)`, `.done()`, `.fail(error)`       | deliver `Next`, `Done` or `Failed`; `Ok`, or `Err(terminal)` once the node is closed    |
-| `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Closed({ by })`; idempotent                       |
-| `receiver.subscribe(observer)`                        | a `Subscription`; the observer hears every signal from now on                           |
-| `subscription.status()`, `.close()`                   | `Active`, `Ended(terminal)` or `Unsubscribed`; stop hearing                             |
-| `for await (const signal of receiver)`                | the async edge: every signal, the terminal last; `break` unsubscribes                   |
-| `.map(f)`, `.filter(p)`                               | map values, keep values; terminals pass through                                         |
-| `.merge(...others)`                                   | fan-in; ends with the last arm's terminal, or at once on a `Failed`                     |
-| `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                  |
-| `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                |
-| `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously     |
-| `Signal`, `SubscriptionStatus`                        | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini |
+| Export                                                | Does                                                                                                      |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `channel<T, E = never>({ panics })`                   | a new node as `{ sender, receiver }`; `E = never` is a stream that can't fail                             |
+| `sender.send(value)`, `.done()`, `.fail(error)`       | deliver `Next`, `Done` or `Failed`; `Ok`, or `Err(terminal)` once the node is closed                      |
+| `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Closed({ by })`; idempotent                                         |
+| `receiver.subscribe(observer)`                        | a `Subscription`; the observer hears every signal from now on                                             |
+| `subscription.status()`, `.close()`                   | `Active`, `Ended(terminal)` or `Unsubscribed`; stop hearing                                               |
+| `for await (const signal of receiver)`                | the async edge: every signal, the terminal last; `break` unsubscribes                                     |
+| `.map(f)`, `.filter(p)`                               | map values, keep values; terminals pass through                                                           |
+| `.merge(...others)`                                   | fan-in, unioning the arms' values and errors; ends with the last arm's terminal, or at once on a `Failed` |
+| `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                    |
+| `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                  |
+| `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                       |
+| `Signal`, `SubscriptionStatus`                        | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini                   |
 
 Every combinator also has a tree-shakable form: `@sekhmet/nun/receiver/mini`
 exports `map(receiver, f)` and the rest as free functions, and

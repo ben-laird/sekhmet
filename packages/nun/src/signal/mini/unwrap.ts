@@ -13,6 +13,7 @@ import type { Signal } from "./core.ts";
  * Takes the signal's value, or panics with `message`.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal
  * @param message The panic's message when it is not `Next`
  * @returns The value
@@ -25,7 +26,7 @@ import type { Signal } from "./core.ts";
  * assertEquals(expectNext(Next(1), "a value"), 1);
  * ```
  */
-export function expectNext<T>(self: Signal<T>, message: string): T {
+export function expectNext<T, E>(self: Signal<T, E>, message: string): T {
 	return match(self)({
 		Next: (value) => value,
 		Done: () => panic({ message, cause: self }),
@@ -38,6 +39,7 @@ export function expectNext<T>(self: Signal<T>, message: string): T {
  * Takes the signal's value, or panics.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal
  * @returns The value
  *
@@ -49,7 +51,7 @@ export function expectNext<T>(self: Signal<T>, message: string): T {
  * assertEquals(unwrapNext(Next(1)), 1);
  * ```
  */
-export function unwrapNext<T>(self: Signal<T>): T {
+export function unwrapNext<T, E>(self: Signal<T, E>): T {
 	return expectNext(self, "Signal unwrapNext failed!");
 }
 
@@ -57,6 +59,7 @@ export function unwrapNext<T>(self: Signal<T>): T {
  * Takes the signal's value, or `fallback` for a terminal.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal
  * @param fallback What a terminal gives
  * @returns The value, or `fallback`
@@ -70,7 +73,7 @@ export function unwrapNext<T>(self: Signal<T>): T {
  * assertEquals(unwrapNextOr(Done<number>(), 0), 0);
  * ```
  */
-export function unwrapNextOr<T>(self: Signal<T>, fallback: T): T {
+export function unwrapNextOr<T, E>(self: Signal<T, E>, fallback: T): T {
 	return match(self)({
 		Next: (value) => value,
 		Done: () => fallback,
@@ -83,6 +86,7 @@ export function unwrapNextOr<T>(self: Signal<T>, fallback: T): T {
  * Takes the signal's value, or computes one for a terminal.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal
  * @param fallback Computes what a terminal gives
  * @returns The value, or what `fallback` computed
@@ -96,7 +100,10 @@ export function unwrapNextOr<T>(self: Signal<T>, fallback: T): T {
  * assertEquals(unwrapNextOrElse(Failed<number>("x"), () => 0), 0);
  * ```
  */
-export function unwrapNextOrElse<T>(self: Signal<T>, fallback: () => T): T {
+export function unwrapNextOrElse<T, E>(
+	self: Signal<T, E>,
+	fallback: () => T,
+): T {
 	return match(self)({
 		Next: (value) => value,
 		Done: () => fallback(),
@@ -109,6 +116,7 @@ export function unwrapNextOrElse<T>(self: Signal<T>, fallback: () => T): T {
  * Takes the error the producer failed with, or panics with `message`.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal
  * @param message The panic's message when it is not `Failed`
  * @returns The error
@@ -121,7 +129,7 @@ export function unwrapNextOrElse<T>(self: Signal<T>, fallback: () => T): T {
  * assertEquals(expectFailed(Failed("offline"), "an error"), "offline");
  * ```
  */
-export function expectFailed<T>(self: Signal<T>, message: string): unknown {
+export function expectFailed<T, E>(self: Signal<T, E>, message: string): E {
 	return match(self)({
 		Next: () => panic({ message, cause: self }),
 		Done: () => panic({ message, cause: self }),
@@ -134,6 +142,7 @@ export function expectFailed<T>(self: Signal<T>, message: string): unknown {
  * Takes the error the producer failed with, or panics.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal
  * @returns The error
  *
@@ -145,6 +154,6 @@ export function expectFailed<T>(self: Signal<T>, message: string): unknown {
  * assertEquals(unwrapFailed(Failed("offline")), "offline");
  * ```
  */
-export function unwrapFailed<T>(self: Signal<T>): unknown {
+export function unwrapFailed<T, E>(self: Signal<T, E>): E {
 	return expectFailed(self, "Signal unwrapFailed failed!");
 }

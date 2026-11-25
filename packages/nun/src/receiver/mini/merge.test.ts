@@ -3,11 +3,11 @@ import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type { Signal } from "@/src/signal/mini/core.ts";
-import { channel } from "./channel.ts";
+import { type Channel, channel } from "./channel.ts";
 import { close, type Receiver, subscribe } from "./core.ts";
 import { merge } from "./merge.ts";
 
-function describe(signal: Signal<unknown>): string {
+function describe(signal: Signal<unknown, unknown>): string {
 	return match(signal)({
 		Next: (value) => `next ${String(value)}`,
 		Done: () => "done",
@@ -16,20 +16,20 @@ function describe(signal: Signal<unknown>): string {
 	});
 }
 
-function heardOf<T>(receiver: Receiver<T>): string[] {
+function heardOf<T>(receiver: Receiver<T, unknown>): string[] {
 	const heard: string[] = [];
 	subscribe(receiver, (signal) => void heard.push(describe(signal)));
 	return heard;
 }
 
 function arms(): {
-	readonly left: ReturnType<typeof channel<number>>;
-	readonly right: ReturnType<typeof channel<string>>;
+	readonly left: Channel<number, string>;
+	readonly right: Channel<string, string>;
 } {
 	const panics = definePanicRuntime();
 	return {
-		left: channel<number>({ panics }),
-		right: channel<string>({ panics }),
+		left: channel<number, string>({ panics }),
+		right: channel<string, string>({ panics }),
 	};
 }
 
@@ -46,7 +46,7 @@ Deno.test("merge interleaves its arms' values in arrival order, typed as their u
 
 	// Then: they came out in arrival order
 	assertEquals(heard, ["next 1", "next two", "next 3"]);
-	assertType<IsExact<typeof merged, Receiver<number | string>>>(true);
+	assertType<IsExact<typeof merged, Receiver<number | string, string>>>(true);
 });
 
 Deno.test("an arm's Done or Closed retires it; the last arm's terminal ends the merge, by intact", () => {

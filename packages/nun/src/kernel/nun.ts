@@ -15,8 +15,9 @@ import { isTerminal } from "@/src/signal/mini/predicates.ts";
  * A synchronous sink: it hears each signal as it is delivered.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  */
-export type Observer<T> = (signal: Signal<T>) => void;
+export type Observer<T, E = never> = (signal: Signal<T, E>) => void;
 
 /** Stops an observer hearing a node. Calling it again does nothing. */
 export type Detach = () => void;
@@ -25,8 +26,8 @@ export type Detach = () => void;
 export type CatchUnwind = PanicRuntime["catchUnwind"];
 
 /** One observer's place in a node; two observes of the same function are two entries. */
-interface Entry<T> {
-	readonly observer: Observer<T>;
+interface Entry<T, E> {
+	readonly observer: Observer<T, E>;
 }
 
 /**
@@ -45,12 +46,13 @@ interface Entry<T> {
  *   nothing more, not even the rest of that delivery.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  */
-export class Nun<T> {
+export class Nun<T, E> {
 	readonly #catchUnwind: CatchUnwind;
-	readonly #entries: Set<Entry<T>> = new Set();
-	readonly #mailbox: Signal<T>[] = [];
-	#terminal: Terminal | undefined;
+	readonly #entries: Set<Entry<T, E>> = new Set();
+	readonly #mailbox: Signal<T, E>[] = [];
+	#terminal: Terminal<E> | undefined;
 	#terminated = false;
 	#delivering = false;
 
@@ -68,13 +70,13 @@ export class Nun<T> {
 	 * @param observer The observer
 	 * @returns Detaches it
 	 */
-	observe(observer: Observer<T>): Detach {
+	observe(observer: Observer<T, E>): Detach {
 		const terminal = this.#terminal;
 		if (this.#terminated && terminal !== undefined) {
 			this.#call({ observer, signal: terminal });
 			return () => {};
 		}
-		const entry: Entry<T> = { observer };
+		const entry: Entry<T, E> = { observer };
 		this.#entries.add(entry);
 		return () => {
 			this.#entries.delete(entry);
@@ -89,7 +91,7 @@ export class Nun<T> {
 	 * @returns `Ok` if the node took it, or `Err` of the terminal that
 	 *   closed the node
 	 */
-	deliver(signal: Signal<T>): Result<void, Terminal> {
+	deliver(signal: Signal<T, E>): Result<void, Terminal<E>> {
 		const closedWith = this.#terminal;
 		if (closedWith !== undefined) {
 			return Err(closedWith);
@@ -143,8 +145,8 @@ export class Nun<T> {
 		observer,
 		signal,
 	}: {
-		readonly observer: Observer<T>;
-		readonly signal: Signal<T>;
+		readonly observer: Observer<T, E>;
+		readonly signal: Signal<T, E>;
 	}): void {
 		this.#catchUnwind(() => {
 			observer(signal);

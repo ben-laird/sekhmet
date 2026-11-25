@@ -30,6 +30,8 @@ export interface Envelope<P> {
  * own. Chain it with `let`: `receiver.let(stamp({ scheduler }))`.
  *
  * @template P The type of the payloads
+ * @template E The type of the error a failure holds; pass it for a
+ *   stream that can fail (`stamp<Query, HttpError>`)
  * @param options The scheduler whose clock stamps the time
  * @returns The combinator
  *
@@ -54,9 +56,9 @@ export interface Envelope<P> {
  * assertEquals(heard, [{ seq: 0, time: 5, payload: "a" }]);
  * ```
  */
-export function stamp<P>(options: {
+export function stamp<P, E = never>(options: {
 	readonly scheduler: Scheduler;
-}): (source: Receiver<P>) => Receiver<Envelope<P>> {
+}): (source: Receiver<P, E>) => Receiver<Envelope<P>, E> {
 	const { scheduler } = options;
 	return (source) => {
 		let seq = 0;
@@ -72,6 +74,7 @@ export function stamp<P>(options: {
  * Takes each envelope's payload back out.
  *
  * @template P The type of the payloads
+ * @template E The type of the error a failure holds
  * @param self A receiver of envelopes
  * @returns A receiver of their payloads
  *
@@ -93,6 +96,6 @@ export function stamp<P>(options: {
  * assertEquals(heard, ["a"]);
  * ```
  */
-export function unwrap<P>(self: Receiver<Envelope<P>>): Receiver<P> {
+export function unwrap<P, E>(self: Receiver<Envelope<P>, E>): Receiver<P, E> {
 	return map(self, (envelope) => envelope.payload);
 }

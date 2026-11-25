@@ -13,6 +13,7 @@ import type { Detach, Observer } from "@/src/kernel/nun.ts";
 import type { Closer, Signal } from "@/src/signal/mini/core.ts";
 import { isTerminal } from "@/src/signal/mini/predicates.ts";
 import {
+	Active,
 	Ended,
 	type SubscriptionStatus,
 	Unsubscribed,
@@ -27,10 +28,11 @@ export type { Detach, Observer } from "@/src/kernel/nun.ts";
  * read capabilities only, so a receiver never leads back to its node.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  */
-export interface ReceiverParams<T> {
+export interface ReceiverParams<T, E = never> {
 	/** Attaches an observer to the node, with no lifetime of its own. */
-	readonly observe: (observer: Observer<T>) => Detach;
+	readonly observe: (observer: Observer<T, E>) => Detach;
 	/**
 	 * The receiver's own lifetime; ending it closes the receiver, with the
 	 * cause as the `Closed` signal's `by`.
@@ -54,6 +56,7 @@ export interface ReceiverParams<T> {
  * async edge). Every combinator returns a new receiver.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  *
  * @example
  * ```ts
@@ -73,14 +76,16 @@ export interface ReceiverParams<T> {
  * assertEquals(heard, [42]);
  * ```
  */
-export class Receiver<out T> extends Struct<ReceiverParams<T>> {
+export class Receiver<out T, out E = never> extends Struct<
+	ReceiverParams<T, E>
+> {
 	/**
 	 * Iterates the receiver's signals: `for await (const signal of
 	 * receiver)`. See {@linkcode iterate}.
 	 *
 	 * @returns An async iterator over its signals
 	 */
-	[Symbol.asyncIterator](): AsyncIterableIterator<Signal<T>, undefined> {
+	[Symbol.asyncIterator](): AsyncIterableIterator<Signal<T, E>, undefined> {
 		return iterate(this);
 	}
 
@@ -90,7 +95,7 @@ export class Receiver<out T> extends Struct<ReceiverParams<T>> {
 	static {
 		installDispose({
 			target: Receiver.prototype,
-			dispose: function (this: Receiver<unknown>): void {
+			dispose: function (this: Receiver<unknown, unknown>): void {
 				close(this);
 			},
 		});
@@ -108,6 +113,7 @@ export class Receiver<out T> extends Struct<ReceiverParams<T>> {
  * the other observers still hear the signal.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The receiver
  * @param observer What hears each signal
  * @returns The subscription
@@ -130,29 +136,40 @@ export class Receiver<out T> extends Struct<ReceiverParams<T>> {
  * assertEquals(unionKinds(subscription.status()), "Ended");
  * ```
  */
-export function subscribe<T>(
-	self: Receiver<T>,
-	observer: Observer<T>,
-): Subscription {
+export function subscribe<T, E>(
+	self: Receiver<T, E>,
+	observer: Observer<T, E>,
+): Subscription<E> {
 	const { observe, panics } = getStructParams(self);
-	const lifetime = new Lifetime<undefined, SubscriptionStatus>({
+	const lifetime = new Lifetime<undefined, SubscriptionStatus<unknown>>({
 		value: undefined,
 		panics,
 		disposeCause: Unsubscribed(),
 	});
+	let ending: SubscriptionStatus<E> | undefined;
+	const alive = (): boolean => isolate(lifetime.phase(), "Alive");
 	const detach = observe((signal) => {
-		if (!isolate(lifetime.phase(), "Alive")) {
+		if (!alive()) {
 			return;
 		}
 		if (isTerminal(signal)) {
-			lifetime.end(Ended(signal));
+			ending = Ended(signal);
+			lifetime.end(ending);
 		}
 		observer(signal);
 	});
 	lifetime.defer(() => {
 		detach();
 	});
-	return new Subscription(lifetime);
+	return new Subscription<E>({
+		lifetime,
+		status: () => {
+			if (alive()) {
+				return Active();
+			}
+			return ending ?? Unsubscribed();
+		},
+	});
 }
 
 /**
@@ -163,6 +180,7 @@ export function subscribe<T>(
  * then on.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The receiver
  *
  * @example
@@ -183,7 +201,7 @@ export function subscribe<T>(
  * assertEquals(unionKinds(sender.send(1)), "Err");
  * ```
  */
-export function close<T>(self: Receiver<T>): void {
+export function close<T, E>(self: Receiver<T, E>): void {
 	getStructParams(self).lifetime.end("receiver");
 }
 
@@ -192,6 +210,7 @@ export function close<T>(self: Receiver<T>): void {
  * defer cleanups on. Its cause is who closed it.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The receiver
  * @returns The lifetime
  *
@@ -208,7 +227,9 @@ export function close<T>(self: Receiver<T>): void {
  * assertEquals(unionKinds(lifetime(receiver).phase()), "Ended");
  * ```
  */
-export function lifetime<T>(self: Receiver<T>): Lifetime<undefined, Closer> {
+export function lifetime<T, E>(
+	self: Receiver<T, E>,
+): Lifetime<undefined, Closer> {
 	return getStructParams(self).lifetime;
 }
 
@@ -219,6 +240,7 @@ export function lifetime<T>(self: Receiver<T>): Lifetime<undefined, Closer> {
  * closes its subscription. It never rejects.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The receiver
  * @returns An async iterator over its signals
  *
@@ -240,10 +262,10 @@ export function lifetime<T>(self: Receiver<T>): Lifetime<undefined, Closer> {
  * assertEquals(kinds, ["Next", "Closed"]);
  * ```
  */
-export function iterate<T>(
-	self: Receiver<T>,
-): AsyncIterableIterator<Signal<T>, undefined> {
-	const queue: Signal<T>[] = [];
+export function iterate<T, E>(
+	self: Receiver<T, E>,
+): AsyncIterableIterator<Signal<T, E>, undefined> {
+	const queue: Signal<T, E>[] = [];
 	const waiting: (() => void)[] = [];
 	const subscription = subscribe(self, (signal) => {
 		queue.push(signal);
@@ -255,7 +277,7 @@ export function iterate<T>(
 		done: true,
 		value: undefined,
 	};
-	const iterator: AsyncIterableIterator<Signal<T>, undefined> = {
+	const iterator: AsyncIterableIterator<Signal<T, E>, undefined> = {
 		next: async () => {
 			for (;;) {
 				const signal = queue.shift();

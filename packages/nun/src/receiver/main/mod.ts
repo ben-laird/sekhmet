@@ -61,6 +61,7 @@ export type {
  * This is the main, method-chaining `Receiver`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Receiver` return this class. It extends the mini {@linkcode mini.Receiver}, so instances work with the mini functions too.
  *
  * @template T - The type of the values
+ * @template E - The type of the error a failure holds
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
@@ -78,14 +79,14 @@ export type {
  * assertEquals(heard, [42]);
  * ```
  */
-export class Receiver<out T> extends mini.Receiver<T> {
+export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	/**
 	 * Views a mini {@linkcode mini.Receiver} as a main `Receiver`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The Receiver to convert
 	 * @returns A main `Receiver` built from `self`'s params
 	 */
-	static fromMini<T>(self: mini.Receiver<T>): Receiver<T> {
+	static fromMini<T, E = never>(self: mini.Receiver<T, E>): Receiver<T, E> {
 		if (self instanceof Receiver) return self;
 
 		return new Receiver(getStructParams(self));
@@ -121,7 +122,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * ```
 	 * @see {@link mini.subscribe}
 	 */
-	subscribe(observer: mini.Observer<T>): Subscription {
+	subscribe(observer: mini.Observer<T, E>): Subscription<E> {
 		return mini.subscribe(this, observer);
 	}
 
@@ -201,7 +202,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * ```
 	 * @see {@link mini.iterate}
 	 */
-	iterate(): AsyncIterableIterator<Signal<T>, undefined> {
+	iterate(): AsyncIterableIterator<Signal<T, E>, undefined> {
 		return mini.iterate(this);
 	}
 
@@ -238,7 +239,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * ```
 	 * @see {@link mini.debounce}
 	 */
-	debounce(options: mini.DebounceOptions): Receiver<T> {
+	debounce(options: mini.DebounceOptions): Receiver<T, E> {
 		return Receiver.fromMini(mini.debounce(this, options));
 	}
 
@@ -246,6 +247,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * Takes each envelope's payload back out.
 	 *
 	 * @template P - The type of the payloads
+	 * @template E - The type of the error a failure holds
 	 * @returns A receiver of their payloads
 	 * @example
 	 * ```ts
@@ -266,7 +268,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * ```
 	 * @see {@link mini.unwrap}
 	 */
-	unwrap<P>(this: Receiver<mini.Envelope<P>>): Receiver<P> {
+	unwrap<P, E>(this: Receiver<mini.Envelope<P>, E>): Receiver<P, E> {
 		return Receiver.fromMini(mini.unwrap(this));
 	}
 
@@ -282,13 +284,13 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * @returns What `fn` returned
 	 * @see {@link mini.let}
 	 */
-	let<U>(fn: (receiver: mini.Receiver<T>) => U): U {
+	let<U>(fn: (receiver: mini.Receiver<T, E>) => U): U {
 		return mini.let(this, fn);
 	}
 
 	/**
 	 * Merges receivers into one, interleaving their values in the order they
-	 * arrive. A sum, so it never glitches and needs no policy for values.
+	 * arrive. Its error type is the union of its arms'. A sum, so it never glitches and needs no policy for values.
 	 * Its terminals:
 	 *
 	 * - **An arm's `Done` or `Closed` retires that arm.** The merge ends when
@@ -301,6 +303,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * themselves are untouched. It runs under `self`'s panic runtime.
 	 *
 	 * @template U - The type of the other arms' values
+	 * @template F - The type of the other arms' errors
 	 * @param others - The other arms
 	 * @returns A receiver of every arm's values
 	 * @example
@@ -331,7 +334,9 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * ```
 	 * @see {@link mini.merge}
 	 */
-	merge<U = T>(...others: readonly mini.Receiver<U>[]): Receiver<T | U> {
+	merge<U = T, F = E>(
+		...others: readonly mini.Receiver<U, F>[]
+	): Receiver<T | U, E | F> {
 		return Receiver.fromMini(mini.merge(this, ...others));
 	}
 
@@ -361,7 +366,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * ```
 	 * @see {@link mini.map}
 	 */
-	map<U>(mapping: (value: T) => U): Receiver<U> {
+	map<U>(mapping: (value: T) => U): Receiver<U, E> {
 		return Receiver.fromMini(mini.map(this, mapping));
 	}
 
@@ -390,7 +395,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * ```
 	 * @see {@link mini.filter}
 	 */
-	filter<U extends T>(predicate: (value: T) => value is U): Receiver<U>;
+	filter<U extends T>(predicate: (value: T) => value is U): Receiver<U, E>;
 	/**
 	 * Keeps the values a boolean predicate holds for; every terminal passes
 	 * through.
@@ -415,7 +420,7 @@ export class Receiver<out T> extends mini.Receiver<T> {
 	 * ```
 	 * @see {@link mini.filter}
 	 */
-	filter(predicate: (value: T) => boolean): Receiver<T>;
+	filter(predicate: (value: T) => boolean): Receiver<T, E>;
 	filter(...args: unknown[]): unknown {
 		return Receiver.fromMini(
 			Reflect.apply(mini.filter, undefined, [this, ...args]),
@@ -429,6 +434,8 @@ export class Receiver<out T> extends mini.Receiver<T> {
  * own. Chain it with `let`: `receiver.let(stamp({ scheduler }))`.
  *
  * @template P - The type of the payloads
+ * @template E - The type of the error a failure holds; pass it for a
+ * stream that can fail (`stamp<Query, HttpError>`)
  * @param options - The scheduler whose clock stamps the time
  * @returns The combinator
  * @example
@@ -452,10 +459,10 @@ export class Receiver<out T> extends mini.Receiver<T> {
  * assertEquals(heard, [{ seq: 0, time: 5, payload: "a" }]);
  * ```
  */
-export function stamp<P>(options: {
+export function stamp<P, E = never>(options: {
 	readonly scheduler: Scheduler;
-}): (source: mini.Receiver<P>) => Receiver<mini.Envelope<P>> {
-	const $converted = mini.stamp<P>(options);
+}): (source: mini.Receiver<P, E>) => Receiver<mini.Envelope<P>, E> {
+	const $converted = mini.stamp<P, E>(options);
 	return (...$args0) => {
 		return Receiver.fromMini($converted(...$args0));
 	};

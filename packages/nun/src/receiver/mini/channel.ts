@@ -14,12 +14,13 @@ import { receiverOf } from "./node.ts";
  * What `channel` hands out: the node's two views, never the node.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  */
-export interface Channel<T> {
+export interface Channel<T, E = never> {
 	/** The write-only view. */
-	readonly sender: Sender<T>;
+	readonly sender: Sender<T, E>;
 	/** The read-only view. */
-	readonly receiver: Receiver<T>;
+	readonly receiver: Receiver<T, E>;
 }
 
 /**
@@ -29,6 +30,7 @@ export interface Channel<T> {
  * `Closed({ by })` to the receiver's subscribers.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param options The panic runtime the node's observers and the views'
  *   lifetimes run under
  * @returns The sender and the receiver
@@ -49,13 +51,13 @@ export interface Channel<T> {
  * assertEquals(heard, ["Next", "Closed"]);
  * ```
  */
-export function channel<T>(options: {
+export function channel<T, E = never>(options: {
 	readonly panics: LifetimePanics;
-}): Channel<T> {
+}): Channel<T, E> {
 	const { panics } = options;
-	const node = new Nun<T>(panics.catchUnwind);
+	const node = new Nun<T, E>(panics.catchUnwind);
 	return {
-		sender: new Sender<T>({
+		sender: new Sender<T, E>({
 			deliver: (signal) => node.deliver(signal),
 			panics,
 		}),

@@ -96,11 +96,34 @@ The sketch's `error` variant is `Failed`, because a constructor function per
 variant (#110) named `Error` would shadow the global `Error`. `Failed(error)`
 still holds the error.
 
-### P3. A failure's error is `unknown`
+### P3. Typed errors: `Signal<T, E>` (owner, 2026-11-24)
 
-`Signal<T>` has one type parameter; `Failed` holds `unknown`, as the sketch's
-did. A typed error (`Signal<T, E>`) would ripple through every combinator and
-merge (`E | F`). Open: do you want `E`?
+_Owner-decided._ The prototype first held `unknown` in `Failed`. The owner
+chose typed errors: `Signal<T, E>` with `Failed(error: E)`, carried by every
+view and combinator.
+
+- **The types:** `Signal<out T, out E>`, `Terminal<E>`,
+  `SubscriptionStatus<out E>`, `Subscription<out E>`, `Sender<in T, in E>`,
+  `Receiver<out T, out E>` and `Channel<T, E>`.
+- **Defaults (prototype choice, yours to confirm):** `E = never` everywhere a
+  type or `channel` names it, so `channel<number>()` is a stream that can't
+  fail: its `Failed` arm is never reached, and `sender.fail(…)` doesn't
+  compile. The constructors infer it: `Failed(error)` takes `E` from its
+  argument (defaulting to `unknown` when given explicit value types only),
+  and `Next`, `Done` and `Closed` default it to `never`, which fits any
+  error type.
+- **Combinators carry `E`:** `map`, `filter`, `debounce`, `let` and `unwrap`
+  keep it; `merge` unions its arms' (`Receiver<T | U, E | F>`); `stamp`
+  takes it as a second type argument, defaulting to `never`
+  (`stamp<Query, HttpError>({ scheduler })`), since its curried form can't
+  infer it.
+- **A sender's refusals erase `E`:** `send`, `done` and `fail` return
+  `Result<void, Terminal<unknown>>` (see P7), since a `Terminal<E>` in a
+  return would make `Sender` covariant in `E`.
+- **A subscription's lifetime erases `E`** in its cause
+  (`Lifetime<undefined, SubscriptionStatus<unknown>>`), since `Lifetime` is
+  invariant in its cause and a `Subscription` should be covariant. Ending
+  that lifetime from outside unsubscribes it, whatever the cause.
 
 ### P4. `Closer` is `"sender" | "receiver"` (owner, 2026-11-24)
 
@@ -130,12 +153,13 @@ the stream terminals `Done` and `Failed`. `done()` (the producer finished)
 and `fail(error)` (it failed) end the stream without ending the sender's
 lifetime; `close()` severs the connection and ends it.
 
-### P7. Each delivery returns `Result<void, Terminal>`
+### P7. Each delivery returns `Result<void, Terminal<unknown>>`
 
 `send`, `done` and `fail` return a main `Result` (#109): `Ok`, or `Err` of the
 terminal that already closed the node, so a sender learns why its value went
 nowhere (`Done`, `Failed`, or `Closed` with its `by`). The terminal holds no
-`T`, so `Sender` stays contravariant.
+`T`, and its error type is erased to `unknown`, so `Sender` stays
+contravariant in both `T` and `E`.
 
 ### P8. The views' encapsulation
 

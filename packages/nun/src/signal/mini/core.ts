@@ -44,10 +44,10 @@ export interface Closing {
  *
  * `Done` and `Failed` are stream terminals; `Closed` is the connection's.
  */
-type Variants<T> = Split<{
+type Variants<T, E> = Split<{
 	Next: [value: T];
 	Done: [];
-	Failed: [error: unknown];
+	Failed: [error: E];
 	Closed: [closing: Closing];
 }>;
 
@@ -58,7 +58,11 @@ export type { Variants as SignalVariants };
  * terminal. Match it exhaustively with `match` from `@sekhmet/enum/core`,
  * so the `Closed` case is never forgotten.
  *
+ * Its error type `E` is what a `Failed` holds. It defaults to `never`: a
+ * stream that can't fail, whose `Failed` arm is never reached.
+ *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  *
  * @example
  * ```ts
@@ -66,11 +70,11 @@ export type { Variants as SignalVariants };
  * import { match } from "@sekhmet/enum/core/mini";
  * import { Closed, Next, type Signal } from "@sekhmet/nun/signal/mini";
  *
- * const describe = (signal: Signal<number>): string =>
+ * const describe = (signal: Signal<number, Error>): string =>
  * 	match(signal)({
  * 		Next: (value) => `next ${value}`,
  * 		Done: () => "done",
- * 		Failed: (error) => `failed: ${String(error)}`,
+ * 		Failed: (error) => `failed: ${error.message}`,
  * 		Closed: ({ by }) => `closed by ${by}`,
  * 	});
  *
@@ -78,11 +82,14 @@ export type { Variants as SignalVariants };
  * assertEquals(describe(Closed({ by: "sender" })), "closed by sender");
  * ```
  */
-export class Signal<out T> extends Enum<Variants<T>> {}
+export class Signal<out T, out E = never> extends Enum<Variants<T, E>> {}
 
 /**
  * A signal that ends a stream: `Done`, `Failed` or `Closed`, never `Next`.
- * It holds no value, so it fits a signal of any type.
+ * It holds no value, so it fits a signal of any value type with the same
+ * error type.
+ *
+ * @template E The type of the error a failure holds
  *
  * @example
  * ```ts
@@ -94,12 +101,14 @@ export class Signal<out T> extends Enum<Variants<T>> {}
  * }
  * ```
  */
-export type Terminal = Enum<Eliminate<Variants<never>, "Next">> & Signal<never>;
+export type Terminal<E = never> = Enum<Eliminate<Variants<never, E>, "Next">> &
+	Signal<never, E>;
 
 /**
  * Constructs a signal carrying a value (the `Next` variant).
  *
  * @template T The type of the value
+ * @template E The type of the error a failure would hold
  * @param value The value
  * @returns A `Next` signal holding `value`
  *
@@ -110,14 +119,15 @@ export type Terminal = Enum<Eliminate<Variants<never>, "Next">> & Signal<never>;
  * const signal: Signal<number> = Next(42);
  * ```
  */
-export function Next<T>(value: T): Signal<T> {
-	return new Signal<T>("Next", value);
+export function Next<T, E = never>(value: T): Signal<T, E> {
+	return new Signal<T, E>("Next", value);
 }
 
 /**
  * Constructs the signal that the producer finished (the `Done` variant).
  *
  * @template T The type of the values it stands in for
+ * @template E The type of the error a failure would hold
  * @returns A `Done` signal
  *
  * @example
@@ -127,8 +137,8 @@ export function Next<T>(value: T): Signal<T> {
  * const signal: Signal<number> = Done();
  * ```
  */
-export function Done<T = never>(): Signal<T> {
-	return new Signal<T>("Done");
+export function Done<T = never, E = never>(): Signal<T, E> {
+	return new Signal<T, E>("Done");
 }
 
 /**
@@ -136,17 +146,18 @@ export function Done<T = never>(): Signal<T> {
  *
  * @param error What it failed with
  * @template T The type of the values it stands in for
+ * @template E The type of the error, inferred from `error`
  * @returns A `Failed` signal
  *
  * @example
  * ```ts
  * import { Failed, type Signal } from "@sekhmet/nun/signal/mini";
  *
- * const signal: Signal<number> = Failed(new Error("offline"));
+ * const signal: Signal<number, Error> = Failed(new Error("offline"));
  * ```
  */
-export function Failed<T = never>(error: unknown): Signal<T> {
-	return new Signal<T>("Failed", error);
+export function Failed<T = never, E = unknown>(error: E): Signal<T, E> {
+	return new Signal<T, E>("Failed", error);
 }
 
 /**
@@ -155,6 +166,7 @@ export function Failed<T = never>(error: unknown): Signal<T> {
  *
  * @param closing Who severed it
  * @template T The type of the values it stands in for
+ * @template E The type of the error a failure would hold
  * @returns A `Closed` signal
  *
  * @example
@@ -164,6 +176,6 @@ export function Failed<T = never>(error: unknown): Signal<T> {
  * const signal: Signal<number> = Closed({ by: "receiver" });
  * ```
  */
-export function Closed<T = never>(closing: Closing): Signal<T> {
-	return new Signal<T>("Closed", closing);
+export function Closed<T = never, E = never>(closing: Closing): Signal<T, E> {
+	return new Signal<T, E>("Closed", closing);
 }

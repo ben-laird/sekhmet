@@ -28,6 +28,7 @@ export interface DebounceOptions {
  * passes at once. Closing the receiver cancels the wait.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The source
  * @param options The quiet time, and the scheduler to wait on
  * @returns A receiver of the values that survived the wait
@@ -55,12 +56,12 @@ export interface DebounceOptions {
  * assertEquals(heard, ["re@50", "react@140"]);
  * ```
  */
-export function debounce<T>(
-	self: Receiver<T>,
+export function debounce<T, E>(
+	self: Receiver<T, E>,
 	options: DebounceOptions,
-): Receiver<T> {
+): Receiver<T, E> {
 	const { delay, scheduler } = options;
-	return lift<T, T>({
+	return lift<T, T, E>({
 		source: self,
 		step: (node) => {
 			let pending: Option<T> = None();

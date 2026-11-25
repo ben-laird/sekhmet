@@ -24,13 +24,13 @@ function quietRuntime(): { panics: PanicRuntime; reported: unknown[] } {
 	return { panics, reported };
 }
 
-function describe(signal: Signal<unknown>): string {
+function describe(signal: Signal<unknown, unknown>): string {
 	return unionKinds(signal);
 }
 
 Deno.test("a node delivers every signal to every observer, in order", () => {
 	// Given: a node with two observers
-	const node = new Nun<number>(quietRuntime().panics.catchUnwind);
+	const node = new Nun<number, string>(quietRuntime().panics.catchUnwind);
 	const heard: string[] = [];
 	node.observe((signal) => void heard.push(`a:${describe(signal)}`));
 	node.observe((signal) => void heard.push(`b:${describe(signal)}`));
@@ -53,7 +53,7 @@ Deno.test("a node delivers every signal to every observer, in order", () => {
 
 Deno.test("a delivery made while delivering is queued, not recursed into", () => {
 	// Given: a node whose first observer delivers 2 when it hears 1
-	const node = new Nun<number>(quietRuntime().panics.catchUnwind);
+	const node = new Nun<number, string>(quietRuntime().panics.catchUnwind);
 	const heard: string[] = [];
 	node.observe((signal) => {
 		const value = unwrapNextOr(signal, 0);
@@ -73,7 +73,7 @@ Deno.test("a delivery made while delivering is queued, not recursed into", () =>
 
 Deno.test("nothing is delivered after a terminal, and later deliveries are refused with it", () => {
 	// Given: a node closed by the sender
-	const node = new Nun<number>(quietRuntime().panics.catchUnwind);
+	const node = new Nun<number, string>(quietRuntime().panics.catchUnwind);
 	const heard: string[] = [];
 	node.observe((signal) => void heard.push(describe(signal)));
 	const first = node.deliver(Closed({ by: "sender" }));
@@ -95,7 +95,7 @@ Deno.test("nothing is delivered after a terminal, and later deliveries are refus
 
 Deno.test("an observer added after the terminal hears it at once", () => {
 	// Given: a node that already finished
-	const node = new Nun<number>(quietRuntime().panics.catchUnwind);
+	const node = new Nun<number, string>(quietRuntime().panics.catchUnwind);
 	node.deliver(Done());
 
 	// When: an observer is added
@@ -109,7 +109,7 @@ Deno.test("an observer added after the terminal hears it at once", () => {
 
 Deno.test("an observer detached during a delivery hears nothing more", () => {
 	// Given: two observers, the first detaching the second
-	const node = new Nun<number>(quietRuntime().panics.catchUnwind);
+	const node = new Nun<number, string>(quietRuntime().panics.catchUnwind);
 	const heard: string[] = [];
 	let detachSecond = (): void => {};
 	node.observe(() => {
@@ -127,7 +127,7 @@ Deno.test("an observer detached during a delivery hears nothing more", () => {
 Deno.test("one observer that throws is a reported panic; the rest still hear the signal", () => {
 	// Given: a quiet runtime and a throwing observer before a listening one
 	const { panics, reported } = quietRuntime();
-	const node = new Nun<number>(panics.catchUnwind);
+	const node = new Nun<number, string>(panics.catchUnwind);
 	const heard: string[] = [];
 	node.observe(() => {
 		throw new Error("observer bug");
@@ -145,7 +145,7 @@ Deno.test("one observer that throws is a reported panic; the rest still hear the
 
 Deno.test("observing the same function twice is two observers", () => {
 	// Given: one function observed twice
-	const node = new Nun<number>(quietRuntime().panics.catchUnwind);
+	const node = new Nun<number, string>(quietRuntime().panics.catchUnwind);
 	let count = 0;
 	const observer = (): void => {
 		count += 1;

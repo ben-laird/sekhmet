@@ -35,6 +35,7 @@ export type { SubscriptionStatusVariants } from "../mini/mod.ts";
  *
  * This is the main, method-chaining `SubscriptionStatus`: every `self`-first function of the mini API is a method, and methods whose mini form returns `SubscriptionStatus` return this class. It extends the mini {@linkcode mini.SubscriptionStatus}, so instances work with the mini functions too.
  *
+ * @template E - The type of the error a failure holds
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
@@ -53,18 +54,22 @@ export type { SubscriptionStatusVariants } from "../mini/mod.ts";
  * assertEquals(describe(Ended(Done())), "ended");
  * ```
  */
-export class SubscriptionStatus extends mini.SubscriptionStatus {
+export class SubscriptionStatus<
+	out E = never,
+> extends mini.SubscriptionStatus<E> {
 	/**
 	 * Views a mini {@linkcode mini.SubscriptionStatus} as a main `SubscriptionStatus`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The SubscriptionStatus to convert
 	 * @returns A main `SubscriptionStatus` built from `self`'s params
 	 */
-	static fromMini(self: mini.SubscriptionStatus): SubscriptionStatus {
+	static fromMini<E = never>(
+		self: mini.SubscriptionStatus<E>,
+	): SubscriptionStatus<E> {
 		if (self instanceof SubscriptionStatus) return self;
 
 		const params = getStructParams(self);
-		const view = new SubscriptionStatus(...params.variant);
+		const view = new SubscriptionStatus<E>(...params.variant);
 		view[struct] = params;
 
 		return view;
@@ -86,7 +91,7 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
 	 * ```
 	 * @see {@link mini.ended}
 	 */
-	ended(): Option<Terminal> {
+	ended(): Option<Terminal<E>> {
 		return Option.fromMini(mini.ended(this));
 	}
 
@@ -107,7 +112,7 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
 	 * ```
 	 * @see {@link mini.expectEnded}
 	 */
-	expectEnded(message: string): Terminal {
+	expectEnded(message: string): Terminal<E> {
 		return mini.expectEnded(this, message);
 	}
 
@@ -126,7 +131,7 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
 	 * ```
 	 * @see {@link mini.unwrapEnded}
 	 */
-	unwrapEnded(): Terminal {
+	unwrapEnded(): Terminal<E> {
 		return mini.unwrapEnded(this);
 	}
 
@@ -144,8 +149,10 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
 	 * ```
 	 * @see {@link mini.isActive}
 	 */
-	isActive(): this is Enum<Isolate<mini.SubscriptionStatusVariants, "Active">> &
-		SubscriptionStatus {
+	isActive(): this is Enum<
+		Isolate<mini.SubscriptionStatusVariants<E>, "Active">
+	> &
+		SubscriptionStatus<E> {
 		return mini.isActive(this);
 	}
 
@@ -166,8 +173,10 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
 	 * ```
 	 * @see {@link mini.isEnded}
 	 */
-	isEnded(): this is Enum<Isolate<mini.SubscriptionStatusVariants, "Ended">> &
-		SubscriptionStatus {
+	isEnded(): this is Enum<
+		Isolate<mini.SubscriptionStatusVariants<E>, "Ended">
+	> &
+		SubscriptionStatus<E> {
 		return mini.isEnded(this);
 	}
 
@@ -189,9 +198,9 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
 	 * @see {@link mini.isEndedAnd}
 	 */
 	isEndedAnd(
-		predicate: (terminal: Terminal) => boolean,
-	): this is Enum<Isolate<mini.SubscriptionStatusVariants, "Ended">> &
-		SubscriptionStatus {
+		predicate: (terminal: Terminal<E>) => boolean,
+	): this is Enum<Isolate<mini.SubscriptionStatusVariants<E>, "Ended">> &
+		SubscriptionStatus<E> {
 		return mini.isEndedAnd(this, predicate);
 	}
 
@@ -210,9 +219,9 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
 	 * @see {@link mini.isUnsubscribed}
 	 */
 	isUnsubscribed(): this is Enum<
-		Isolate<mini.SubscriptionStatusVariants, "Unsubscribed">
+		Isolate<mini.SubscriptionStatusVariants<E>, "Unsubscribed">
 	> &
-		SubscriptionStatus {
+		SubscriptionStatus<E> {
 		return mini.isUnsubscribed(this);
 	}
 }
@@ -221,6 +230,7 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
  * Constructs the status of a subscription that still hears its receiver
  * (the `Active` variant).
  *
+ * @template E - The type of the error a failure holds
  * @returns An `Active` status
  * @example
  * ```ts
@@ -229,7 +239,7 @@ export class SubscriptionStatus extends mini.SubscriptionStatus {
  * const status: SubscriptionStatus = Active();
  * ```
  */
-export function Active(): SubscriptionStatus {
+export function Active<E = never>(): SubscriptionStatus<E> {
 	return SubscriptionStatus.fromMini(mini.Active());
 }
 
@@ -239,6 +249,7 @@ export function Active(): SubscriptionStatus {
  * and `Closed(closing)` are, and holds it as a {@linkcode Terminal}; a
  * `Next` (which no `Signal<never>` can be without a cast) panics.
  *
+ * @template E - The type of the error a failure holds
  * @param terminal - The terminal that reached it
  * @returns An `Ended` status holding `terminal`
  * @example
@@ -249,7 +260,9 @@ export function Active(): SubscriptionStatus {
  * const status: SubscriptionStatus = Ended(Closed({ by: "sender" }));
  * ```
  */
-export function Ended(terminal: Signal<never>): SubscriptionStatus {
+export function Ended<E = never>(
+	terminal: Signal<never, E>,
+): SubscriptionStatus<E> {
 	return SubscriptionStatus.fromMini(mini.Ended(terminal));
 }
 
@@ -257,6 +270,7 @@ export function Ended(terminal: Signal<never>): SubscriptionStatus {
  * Constructs the status of a subscription its subscriber closed (the
  * `Unsubscribed` variant).
  *
+ * @template E - The type of the error a failure holds
  * @returns An `Unsubscribed` status
  * @example
  * ```ts
@@ -265,6 +279,6 @@ export function Ended(terminal: Signal<never>): SubscriptionStatus {
  * const status: SubscriptionStatus = Unsubscribed();
  * ```
  */
-export function Unsubscribed(): SubscriptionStatus {
+export function Unsubscribed<E = never>(): SubscriptionStatus<E> {
 	return SubscriptionStatus.fromMini(mini.Unsubscribed());
 }

@@ -17,6 +17,7 @@ import type { SubscriptionStatus, SubscriptionStatusVariants } from "./core.ts";
 /**
  * Checks whether the subscription still hears its receiver.
  *
+ * @template E The type of the error a failure holds
  * @param self The status to check
  * @returns Whether it is `Active`
  *
@@ -29,10 +30,10 @@ import type { SubscriptionStatus, SubscriptionStatusVariants } from "./core.ts";
  * assertEquals(isActive(Unsubscribed()), false);
  * ```
  */
-export function isActive(
-	self: SubscriptionStatus,
-): self is Enum<Isolate<SubscriptionStatusVariants, "Active">> &
-	SubscriptionStatus {
+export function isActive<E>(
+	self: SubscriptionStatus<E>,
+): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Active">> &
+	SubscriptionStatus<E> {
 	return isolate(self, "Active");
 }
 
@@ -41,6 +42,7 @@ export function isActive(
  *
  * Narrows the variant, so the terminal can be read directly.
  *
+ * @template E The type of the error a failure holds
  * @param self The status to check
  * @returns Whether it is `Ended`
  *
@@ -54,10 +56,10 @@ export function isActive(
  * assertEquals(isEnded(Active()), false);
  * ```
  */
-export function isEnded(
-	self: SubscriptionStatus,
-): self is Enum<Isolate<SubscriptionStatusVariants, "Ended">> &
-	SubscriptionStatus {
+export function isEnded<E>(
+	self: SubscriptionStatus<E>,
+): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Ended">> &
+	SubscriptionStatus<E> {
 	return isolate(self, "Ended");
 }
 
@@ -65,6 +67,7 @@ export function isEnded(
  * Checks whether a terminal that satisfies a predicate reached the
  * subscription.
  *
+ * @template E The type of the error a failure holds
  * @param self The status to check
  * @param predicate Tests the terminal
  * @returns Whether it is `Ended` and the predicate holds
@@ -79,17 +82,18 @@ export function isEnded(
  * assertEquals(isEndedAnd(Ended(Done()), (t) => isClosed(t)), false);
  * ```
  */
-export function isEndedAnd(
-	self: SubscriptionStatus,
-	predicate: (terminal: Terminal) => boolean,
-): self is Enum<Isolate<SubscriptionStatusVariants, "Ended">> &
-	SubscriptionStatus {
+export function isEndedAnd<E>(
+	self: SubscriptionStatus<E>,
+	predicate: (terminal: Terminal<E>) => boolean,
+): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Ended">> &
+	SubscriptionStatus<E> {
 	return isolateAnd(self, "Ended", predicate);
 }
 
 /**
  * Checks whether the subscriber closed the subscription first.
  *
+ * @template E The type of the error a failure holds
  * @param self The status to check
  * @returns Whether it is `Unsubscribed`
  *
@@ -102,9 +106,9 @@ export function isEndedAnd(
  * assertEquals(isUnsubscribed(Active()), false);
  * ```
  */
-export function isUnsubscribed(
-	self: SubscriptionStatus,
-): self is Enum<Isolate<SubscriptionStatusVariants, "Unsubscribed">> &
-	SubscriptionStatus {
+export function isUnsubscribed<E>(
+	self: SubscriptionStatus<E>,
+): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Unsubscribed">> &
+	SubscriptionStatus<E> {
 	return isolate(self, "Unsubscribed");
 }

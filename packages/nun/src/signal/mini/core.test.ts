@@ -6,7 +6,7 @@ import { isTerminal } from "./predicates.ts";
 
 Deno.test("each constructor builds its variant of Signal", () => {
 	// Given: one signal of each kind
-	const signals: Signal<number>[] = [
+	const signals: Signal<number, string>[] = [
 		Next(1),
 		Done(),
 		Failed("offline"),
@@ -26,7 +26,7 @@ Deno.test("each constructor builds its variant of Signal", () => {
 
 Deno.test("matching a Signal is exhaustive over its four variants", () => {
 	// Given: a describer that matches every variant
-	const describe = (signal: Signal<number>): string => {
+	const describe = (signal: Signal<number, string>): string => {
 		return match(signal)({
 			Next: (value) => `next ${value}`,
 			Done: () => "done",
@@ -45,7 +45,7 @@ Deno.test("matching a Signal is exhaustive over its four variants", () => {
 
 	// Then: each arm ran, and leaving out the Closed arm does not compile
 	assertEquals(described, ["next 1", "done", "failed x", "closed by receiver"]);
-	const misuse = (signal: Signal<number>): string => {
+	const misuse = (signal: Signal<number, string>): string => {
 		// @ts-expect-error: the Closed arm is missing
 		return match(signal)({
 			Next: () => "",
@@ -74,12 +74,12 @@ Deno.test("a Signal is covariant in its value type", () => {
 
 Deno.test("a terminal fits a signal of any type, but a Next is not a terminal", () => {
 	// Given: a done signal narrowed to a terminal
-	const signal: Signal<number> = Done();
+	const signal: Signal<number, string> = Done();
 
 	// When: it is narrowed and widened again
 	assert(isTerminal(signal));
-	const terminal: Terminal = signal;
-	const asStrings: Signal<string> = terminal;
+	const terminal: Terminal<string> = signal;
+	const asStrings: Signal<string, string> = terminal;
 
 	// Then: it keeps its kind, and a Next can't be called a terminal
 	assertEquals(unionKinds(asStrings), "Done");

@@ -26,7 +26,7 @@ Deno.test("main Signal is a mini one, and fromMini views a mini one", () => {
 
 Deno.test("main Signal methods read it and return main values", () => {
 	// Given: one main signal of each kind
-	const signals: Signal<number>[] = [
+	const signals: Signal<number, string>[] = [
 		Next(21),
 		Done(),
 		Failed("x"),

@@ -839,7 +839,7 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/nun/src/signal/main/mod.ts",
 		primary: "Signal",
 		construct: "variant",
-		mappers: ["map"],
+		mappers: ["map", undefined],
 		wraps: [ENUM_OPTION],
 		example: [
 			'import { assertEquals } from "@std/assert";',
@@ -871,7 +871,7 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/nun/src/receiver/main/mod.ts",
 		primary: "Receiver",
 		construct: "params",
-		mappers: ["map"],
+		mappers: ["map", undefined],
 		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver.
 		omit: ["channel", "Channel"],
 		example: [

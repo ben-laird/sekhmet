@@ -19,6 +19,7 @@ import type { Closing, Signal, SignalVariants, Terminal } from "./core.ts";
  * Narrows the variant, so its value can be read directly.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to check
  * @returns Whether it is `Next`
  *
@@ -31,9 +32,9 @@ import type { Closing, Signal, SignalVariants, Terminal } from "./core.ts";
  * assertEquals(isNext(Done()), false);
  * ```
  */
-export function isNext<T>(
-	self: Signal<T>,
-): self is Enum<Isolate<SignalVariants<T>, "Next">> & Signal<T> {
+export function isNext<T, E>(
+	self: Signal<T, E>,
+): self is Enum<Isolate<SignalVariants<T, E>, "Next">> & Signal<T, E> {
 	return isolate(self, "Next");
 }
 
@@ -43,6 +44,7 @@ export function isNext<T>(
  * Narrows the variant, and the type a type-guard predicate guards.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @template U The type the predicate guards
  * @param self The signal to check
  * @param predicate Tests the value
@@ -58,10 +60,10 @@ export function isNext<T>(
  * assertEquals(isNextAnd(Done(), () => true), false);
  * ```
  */
-export function isNextAnd<T, U extends T>(
-	self: Signal<T>,
+export function isNextAnd<T, E, U extends T>(
+	self: Signal<T, E>,
 	predicate: ((value: T) => value is U) | ((value: T) => boolean),
-): self is Enum<Isolate<SignalVariants<U>, "Next">> & Signal<U> {
+): self is Enum<Isolate<SignalVariants<U, E>, "Next">> & Signal<U, E> {
 	return isolateAnd(self, "Next", predicate);
 }
 
@@ -69,6 +71,7 @@ export function isNextAnd<T, U extends T>(
  * Checks whether the producer finished.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to check
  * @returns Whether it is `Done`
  *
@@ -81,9 +84,9 @@ export function isNextAnd<T, U extends T>(
  * assertEquals(isDone(Next(1)), false);
  * ```
  */
-export function isDone<T>(
-	self: Signal<T>,
-): self is Enum<Isolate<SignalVariants<T>, "Done">> & Signal<never> {
+export function isDone<T, E>(
+	self: Signal<T, E>,
+): self is Enum<Isolate<SignalVariants<T, E>, "Done">> & Signal<never> {
 	return isolate(self, "Done");
 }
 
@@ -93,6 +96,7 @@ export function isDone<T>(
  * Narrows the variant, so its error can be read directly.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to check
  * @returns Whether it is `Failed`
  *
@@ -105,9 +109,9 @@ export function isDone<T>(
  * assertEquals(isFailed(Next(1)), false);
  * ```
  */
-export function isFailed<T>(
-	self: Signal<T>,
-): self is Enum<Isolate<SignalVariants<T>, "Failed">> & Signal<never> {
+export function isFailed<T, E>(
+	self: Signal<T, E>,
+): self is Enum<Isolate<SignalVariants<T, E>, "Failed">> & Signal<never, E> {
 	return isolate(self, "Failed");
 }
 
@@ -116,6 +120,7 @@ export function isFailed<T>(
  * predicate.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to check
  * @param predicate Tests the error
  * @returns Whether it is `Failed` and the predicate holds
@@ -129,10 +134,10 @@ export function isFailed<T>(
  * assertEquals(isFailedAnd(Failed("offline"), (e) => e === "timeout"), false);
  * ```
  */
-export function isFailedAnd<T>(
-	self: Signal<T>,
-	predicate: (error: unknown) => boolean,
-): self is Enum<Isolate<SignalVariants<T>, "Failed">> & Signal<never> {
+export function isFailedAnd<T, E>(
+	self: Signal<T, E>,
+	predicate: (error: E) => boolean,
+): self is Enum<Isolate<SignalVariants<T, E>, "Failed">> & Signal<never, E> {
 	return isolateAnd(self, "Failed", predicate);
 }
 
@@ -142,6 +147,7 @@ export function isFailedAnd<T>(
  * Narrows the variant, so who closed it can be read directly.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to check
  * @returns Whether it is `Closed`
  *
@@ -154,9 +160,9 @@ export function isFailedAnd<T>(
  * assertEquals(isClosed(Done()), false);
  * ```
  */
-export function isClosed<T>(
-	self: Signal<T>,
-): self is Enum<Isolate<SignalVariants<T>, "Closed">> & Signal<never> {
+export function isClosed<T, E>(
+	self: Signal<T, E>,
+): self is Enum<Isolate<SignalVariants<T, E>, "Closed">> & Signal<never> {
 	return isolate(self, "Closed");
 }
 
@@ -165,6 +171,7 @@ export function isClosed<T>(
  * a predicate.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to check
  * @param predicate Tests who closed it
  * @returns Whether it is `Closed` and the predicate holds
@@ -179,10 +186,10 @@ export function isClosed<T>(
  * assertEquals(isClosedAnd(signal, ({ by }) => by === "sender"), false);
  * ```
  */
-export function isClosedAnd<T>(
-	self: Signal<T>,
+export function isClosedAnd<T, E>(
+	self: Signal<T, E>,
 	predicate: (closing: Closing) => boolean,
-): self is Enum<Isolate<SignalVariants<T>, "Closed">> & Signal<never> {
+): self is Enum<Isolate<SignalVariants<T, E>, "Closed">> & Signal<never> {
 	return isolateAnd(self, "Closed", predicate);
 }
 
@@ -191,6 +198,7 @@ export function isClosedAnd<T>(
  * Nothing is delivered after one.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @param self The signal to check
  * @returns Whether it is a {@linkcode Terminal}
  *
@@ -204,6 +212,8 @@ export function isClosedAnd<T>(
  * assertEquals(isTerminal(Next(1)), false);
  * ```
  */
-export function isTerminal<T>(self: Signal<T>): self is Terminal & Signal<T> {
+export function isTerminal<T, E>(
+	self: Signal<T, E>,
+): self is Terminal<E> & Signal<T, E> {
 	return !isolate(self, "Next");
 }

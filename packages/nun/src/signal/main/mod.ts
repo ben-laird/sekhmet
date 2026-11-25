@@ -31,20 +31,24 @@ export type { Closer, Closing, SignalVariants, Terminal } from "../mini/mod.ts";
  * terminal. Match it exhaustively with `match` from `@sekhmet/enum/core`,
  * so the `Closed` case is never forgotten.
  *
+ * Its error type `E` is what a `Failed` holds. It defaults to `never`: a
+ * stream that can't fail, whose `Failed` arm is never reached.
+ *
  * This is the main, method-chaining `Signal`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Signal` return this class. It extends the mini {@linkcode mini.Signal}, so instances work with the mini functions too.
  *
  * @template T - The type of the values
+ * @template E - The type of the error a failure holds
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini";
  * import { Closed, Next, type Signal } from "@sekhmet/nun/signal";
  *
- * const describe = (signal: Signal<number>): string =>
+ * const describe = (signal: Signal<number, Error>): string =>
  * 	match(signal)({
  * 		Next: (value) => `next ${value}`,
  * 		Done: () => "done",
- * 		Failed: (error) => `failed: ${String(error)}`,
+ * 		Failed: (error) => `failed: ${error.message}`,
  * 		Closed: ({ by }) => `closed by ${by}`,
  * 	});
  *
@@ -52,18 +56,18 @@ export type { Closer, Closing, SignalVariants, Terminal } from "../mini/mod.ts";
  * assertEquals(describe(Closed({ by: "sender" })), "closed by sender");
  * ```
  */
-export class Signal<out T> extends mini.Signal<T> {
+export class Signal<out T, out E = never> extends mini.Signal<T, E> {
 	/**
 	 * Views a mini {@linkcode mini.Signal} as a main `Signal`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The Signal to convert
 	 * @returns A main `Signal` built from `self`'s params
 	 */
-	static fromMini<T>(self: mini.Signal<T>): Signal<T> {
+	static fromMini<T, E = never>(self: mini.Signal<T, E>): Signal<T, E> {
 		if (self instanceof Signal) return self;
 
 		const params = getStructParams(self);
-		const view = new Signal<T>(...params.variant);
+		const view = new Signal<T, E>(...params.variant);
 		view[struct] = params;
 
 		return view;
@@ -103,7 +107,7 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.failed}
 	 */
-	failed(): Option<unknown> {
+	failed(): Option<E> {
 		return Option.fromMini(mini.failed(this));
 	}
 
@@ -142,7 +146,8 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.isNext}
 	 */
-	isNext(): this is Enum<Isolate<mini.SignalVariants<T>, "Next">> & Signal<T> {
+	isNext(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Next">> &
+		Signal<T, E> {
 		return mini.isNext(this);
 	}
 
@@ -167,7 +172,7 @@ export class Signal<out T> extends mini.Signal<T> {
 	 */
 	isNextAnd<U extends T>(
 		predicate: ((value: T) => value is U) | ((value: T) => boolean),
-	): this is Enum<Isolate<mini.SignalVariants<U>, "Next">> & Signal<U> {
+	): this is Enum<Isolate<mini.SignalVariants<U, E>, "Next">> & Signal<U, E> {
 		return mini.isNextAnd(this, predicate);
 	}
 
@@ -185,7 +190,7 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.isDone}
 	 */
-	isDone(): this is Enum<Isolate<mini.SignalVariants<T>, "Done">> &
+	isDone(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Done">> &
 		Signal<never> {
 		return mini.isDone(this);
 	}
@@ -206,8 +211,8 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.isFailed}
 	 */
-	isFailed(): this is Enum<Isolate<mini.SignalVariants<T>, "Failed">> &
-		Signal<never> {
+	isFailed(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Failed">> &
+		Signal<never, E> {
 		return mini.isFailed(this);
 	}
 
@@ -228,8 +233,9 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * @see {@link mini.isFailedAnd}
 	 */
 	isFailedAnd(
-		predicate: (error: unknown) => boolean,
-	): this is Enum<Isolate<mini.SignalVariants<T>, "Failed">> & Signal<never> {
+		predicate: (error: E) => boolean,
+	): this is Enum<Isolate<mini.SignalVariants<T, E>, "Failed">> &
+		Signal<never, E> {
 		return mini.isFailedAnd(this, predicate);
 	}
 
@@ -249,7 +255,7 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.isClosed}
 	 */
-	isClosed(): this is Enum<Isolate<mini.SignalVariants<T>, "Closed">> &
+	isClosed(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Closed">> &
 		Signal<never> {
 		return mini.isClosed(this);
 	}
@@ -273,7 +279,8 @@ export class Signal<out T> extends mini.Signal<T> {
 	 */
 	isClosedAnd(
 		predicate: (closing: mini.Closing) => boolean,
-	): this is Enum<Isolate<mini.SignalVariants<T>, "Closed">> & Signal<never> {
+	): this is Enum<Isolate<mini.SignalVariants<T, E>, "Closed">> &
+		Signal<never> {
 		return mini.isClosedAnd(this, predicate);
 	}
 
@@ -293,7 +300,7 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.isTerminal}
 	 */
-	isTerminal(): this is mini.Terminal & Signal<T> {
+	isTerminal(): this is mini.Terminal<E> & Signal<T, E> {
 		return mini.isTerminal(this);
 	}
 
@@ -313,7 +320,7 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.map}
 	 */
-	map<U>(mapping: (value: T) => U): Signal<U> {
+	map<U>(mapping: (value: T) => U): Signal<U, E> {
 		return Signal.fromMini(mini.map(this, mapping));
 	}
 
@@ -404,7 +411,7 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.expectFailed}
 	 */
-	expectFailed(message: string): unknown {
+	expectFailed(message: string): E {
 		return mini.expectFailed(this, message);
 	}
 
@@ -421,7 +428,7 @@ export class Signal<out T> extends mini.Signal<T> {
 	 * ```
 	 * @see {@link mini.unwrapFailed}
 	 */
-	unwrapFailed(): unknown {
+	unwrapFailed(): E {
 		return mini.unwrapFailed(this);
 	}
 }
@@ -430,6 +437,7 @@ export class Signal<out T> extends mini.Signal<T> {
  * Constructs a signal carrying a value (the `Next` variant).
  *
  * @template T - The type of the value
+ * @template E - The type of the error a failure would hold
  * @param value - The value
  * @returns A `Next` signal holding `value`
  * @example
@@ -439,7 +447,7 @@ export class Signal<out T> extends mini.Signal<T> {
  * const signal: Signal<number> = Next(42);
  * ```
  */
-export function Next<T>(value: T): Signal<T> {
+export function Next<T, E = never>(value: T): Signal<T, E> {
 	return Signal.fromMini(mini.Next(value));
 }
 
@@ -447,6 +455,7 @@ export function Next<T>(value: T): Signal<T> {
  * Constructs the signal that the producer finished (the `Done` variant).
  *
  * @template T - The type of the values it stands in for
+ * @template E - The type of the error a failure would hold
  * @returns A `Done` signal
  * @example
  * ```ts
@@ -455,7 +464,7 @@ export function Next<T>(value: T): Signal<T> {
  * const signal: Signal<number> = Done();
  * ```
  */
-export function Done<T = never>(): Signal<T> {
+export function Done<T = never, E = never>(): Signal<T, E> {
 	return Signal.fromMini(mini.Done());
 }
 
@@ -464,15 +473,16 @@ export function Done<T = never>(): Signal<T> {
  *
  * @param error - What it failed with
  * @template T - The type of the values it stands in for
+ * @template E - The type of the error, inferred from `error`
  * @returns A `Failed` signal
  * @example
  * ```ts
  * import { Failed, type Signal } from "@sekhmet/nun/signal";
  *
- * const signal: Signal<number> = Failed(new Error("offline"));
+ * const signal: Signal<number, Error> = Failed(new Error("offline"));
  * ```
  */
-export function Failed<T = never>(error: unknown): Signal<T> {
+export function Failed<T = never, E = unknown>(error: E): Signal<T, E> {
 	return Signal.fromMini(mini.Failed(error));
 }
 
@@ -482,6 +492,7 @@ export function Failed<T = never>(error: unknown): Signal<T> {
  *
  * @param closing - Who severed it
  * @template T - The type of the values it stands in for
+ * @template E - The type of the error a failure would hold
  * @returns A `Closed` signal
  * @example
  * ```ts
@@ -490,6 +501,8 @@ export function Failed<T = never>(error: unknown): Signal<T> {
  * const signal: Signal<number> = Closed({ by: "receiver" });
  * ```
  */
-export function Closed<T = never>(closing: mini.Closing): Signal<T> {
+export function Closed<T = never, E = never>(
+	closing: mini.Closing,
+): Signal<T, E> {
 	return Signal.fromMini(mini.Closed(closing));
 }

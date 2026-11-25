@@ -20,7 +20,7 @@ import {
 	isTerminal,
 } from "./predicates.ts";
 
-const ALL: Signal<number>[] = [
+const ALL: Signal<number, string>[] = [
 	Next(2),
 	Done(),
 	Failed("offline"),
@@ -87,14 +87,14 @@ Deno.test("the …And predicates test what the variant holds", () => {
 		false,
 	);
 	if (isNextAnd(value, (v): v is number => typeof v === "number")) {
-		const narrowed: Signal<number> = value;
+		const narrowed: Signal<number, string> = value;
 		assertEquals(union(narrowed), 2);
 	}
 });
 
 Deno.test("the predicates narrow the variant so its payload reads directly", () => {
 	// Given: a closed signal typed as any signal
-	const signal: Signal<number> = Closed({ by: "receiver" });
+	const signal: Signal<number, string> = Closed({ by: "receiver" });
 
 	// When: it is narrowed
 	if (isClosed(signal)) {

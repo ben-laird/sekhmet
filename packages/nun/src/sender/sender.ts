@@ -24,8 +24,11 @@ import {
  * terminal that closed it.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  */
-export type Deliver<T> = (signal: Signal<T>) => MiniResult<void, Terminal>;
+export type Deliver<T, E = never> = (
+	signal: Signal<T, E>,
+) => MiniResult<void, Terminal<unknown>>;
 
 /**
  * The write-only view of a node: it sends values, ends the stream, and
@@ -48,6 +51,7 @@ export type Deliver<T> = (signal: Signal<T>) => MiniResult<void, Terminal>;
  * Get one from `channel`.
  *
  * @template T The type of the values it sends
+ * @template E The type of the error a failure holds
  *
  * @example
  * ```ts
@@ -66,8 +70,8 @@ export type Deliver<T> = (signal: Signal<T>) => MiniResult<void, Terminal>;
  * assertEquals(heard, ["Next", "Closed"]);
  * ```
  */
-export class Sender<in T> {
-	readonly #deliver: Deliver<T>;
+export class Sender<in T, in E = never> {
+	readonly #deliver: Deliver<T, E>;
 	readonly #lifetime: Lifetime<undefined, Closer>;
 
 	/**
@@ -82,7 +86,7 @@ export class Sender<in T> {
 		deliver,
 		panics,
 	}: {
-		readonly deliver: Deliver<T>;
+		readonly deliver: Deliver<T, E>;
 		readonly panics: LifetimePanics;
 	}) {
 		this.#deliver = deliver;
@@ -102,7 +106,7 @@ export class Sender<in T> {
 	 * @param value The value
 	 * @returns `Ok`, or `Err` of the terminal that already closed the node
 	 */
-	send(value: T): Result<void, Terminal> {
+	send(value: T): Result<void, Terminal<unknown>> {
 		return this.#send(Next(value));
 	}
 
@@ -111,7 +115,7 @@ export class Sender<in T> {
 	 *
 	 * @returns `Ok`, or `Err` of the terminal that already closed the node
 	 */
-	done(): Result<void, Terminal> {
+	done(): Result<void, Terminal<unknown>> {
 		return this.#send(Done());
 	}
 
@@ -121,7 +125,7 @@ export class Sender<in T> {
 	 * @param error What it failed with
 	 * @returns `Ok`, or `Err` of the terminal that already closed the node
 	 */
-	fail(error: unknown): Result<void, Terminal> {
+	fail(error: E): Result<void, Terminal<unknown>> {
 		return this.#send(Failed(error));
 	}
 
@@ -151,13 +155,13 @@ export class Sender<in T> {
 	static {
 		installDispose({
 			target: Sender.prototype,
-			dispose: function (this: Sender<never>): void {
+			dispose: function (this: Sender<never, never>): void {
 				this.close();
 			},
 		});
 	}
 
-	#send(signal: Signal<T>): Result<void, Terminal> {
+	#send(signal: Signal<T, E>): Result<void, Terminal<unknown>> {
 		const delivered = this.#deliver(signal);
 		if (isErr(delivered)) {
 			return Err(unwrapErr(delivered));

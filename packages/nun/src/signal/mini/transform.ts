@@ -11,6 +11,7 @@ import { Closed, Done, Failed, Next, type Signal } from "./core.ts";
  * Maps a `Next` signal's value, and passes a terminal through unchanged.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds
  * @template U The type of the mapped values
  * @param self The signal
  * @param mapping Maps the value
@@ -25,12 +26,12 @@ import { Closed, Done, Failed, Next, type Signal } from "./core.ts";
  * assertEquals(map(Done(), (n: number) => n * 2), Done());
  * ```
  */
-export function map<T, U>(
-	self: Signal<T>,
+export function map<T, E, U>(
+	self: Signal<T, E>,
 	mapping: (value: T) => U,
-): Signal<U> {
+): Signal<U, E> {
 	return match(self)({
-		Next: (value): Signal<U> => Next(mapping(value)),
+		Next: (value): Signal<U, E> => Next(mapping(value)),
 		Done: () => Done(),
 		Failed: (error) => Failed(error),
 		Closed: (closing) => Closed(closing),

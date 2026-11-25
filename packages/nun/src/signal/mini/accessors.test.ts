@@ -3,7 +3,7 @@ import { assertEquals } from "@std/assert";
 import { closed, failed, next } from "./accessors.ts";
 import { Closed, Done, Failed, Next, type Signal } from "./core.ts";
 
-const ALL: Signal<number>[] = [
+const ALL: Signal<number, string>[] = [
 	Next(2),
 	Done(),
 	Failed("offline"),

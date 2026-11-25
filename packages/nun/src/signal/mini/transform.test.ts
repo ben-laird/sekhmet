@@ -4,7 +4,7 @@ import { map } from "./transform.ts";
 
 Deno.test("map maps a Next's value and passes every terminal through", () => {
 	// Given: one signal of each kind
-	const signals: Signal<number>[] = [
+	const signals: Signal<number, string>[] = [
 		Next(21),
 		Done(),
 		Failed("x"),

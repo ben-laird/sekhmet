@@ -2,26 +2,27 @@ import { match } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
+import type { Sender } from "@/src/sender/sender.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import { channel } from "./channel.ts";
-import { close, subscribe } from "./core.ts";
+import { close, type Receiver, subscribe } from "./core.ts";
 import { debounce } from "./debounce.ts";
 
 /** A debounced channel on virtual time, and what its subscriber heard, stamped with the time. */
 function debounced(): {
 	readonly scheduler: VirtualScheduler;
-	readonly sender: ReturnType<typeof channel<string>>["sender"];
-	readonly output: ReturnType<typeof debounce<string>>;
+	readonly sender: Sender<string, string>;
+	readonly output: Receiver<string, string>;
 	readonly heard: string[];
 	readonly at: (time: number, work: () => void) => void;
 } {
 	const scheduler = new VirtualScheduler();
-	const { sender, receiver } = channel<string>({
+	const { sender, receiver } = channel<string, string>({
 		panics: definePanicRuntime(),
 	});
 	const output = debounce(receiver, { delay: 40, scheduler });
 	const heard: string[] = [];
-	subscribe(output, (signal: Signal<string>) => {
+	subscribe(output, (signal: Signal<string, string>) => {
 		const what = match(signal)({
 			Next: (value) => value,
 			Done: () => "done",

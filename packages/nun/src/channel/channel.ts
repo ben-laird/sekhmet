@@ -14,12 +14,14 @@ import type { Sender } from "@/src/sender/sender.ts";
  * What `channel` hands out: the node's two views, never the node.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds; `never`, the default,
+ *   for a stream that can't fail
  */
-export interface Channel<T> {
+export interface Channel<T, E = never> {
 	/** The write-only view. */
-	readonly sender: Sender<T>;
+	readonly sender: Sender<T, E>;
 	/** The read-only view, with every combinator as a method. */
-	readonly receiver: Receiver<T>;
+	readonly receiver: Receiver<T, E>;
 }
 
 /**
@@ -29,6 +31,8 @@ export interface Channel<T> {
  * connection, delivering `Closed({ by })` to the receiver's subscribers.
  *
  * @template T The type of the values
+ * @template E The type of the error a failure holds; `never`, the default,
+ *   for a stream that can't fail
  * @param options The panic runtime the node's observers and the views'
  *   lifetimes run under
  * @returns The sender and the receiver
@@ -50,9 +54,9 @@ export interface Channel<T> {
  * assertEquals(heard, [42]);
  * ```
  */
-export function channel<T>(options: {
+export function channel<T, E = never>(options: {
 	readonly panics: LifetimePanics;
-}): Channel<T> {
-	const { sender, receiver } = miniChannel<T>(options);
+}): Channel<T, E> {
+	const { sender, receiver } = miniChannel<T, E>(options);
 	return { sender, receiver: Receiver.fromMini(receiver) };
 }

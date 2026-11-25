@@ -5,14 +5,9 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import type { EndReport, Lifetime } from "@sekhmet/lifetime";
+import type { Lifetime } from "@sekhmet/lifetime";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import {
-	Active,
-	SubscriptionStatus,
-	Unsubscribed,
-} from "@/src/status/main/mod.ts";
+import { SubscriptionStatus, Unsubscribed } from "@/src/status/main/mod.ts";
 import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/mini/core.ts";
 
 /**
@@ -21,7 +16,9 @@ import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/
  * {@linkcode Subscription.close} ends it with `Unsubscribed()`, whichever
  * comes first. Either way its observer is detached and hears nothing more.
  *
- * Get one from a receiver's `subscribe`.
+ * Get one from a receiver's `subscribe`. It is covariant in `E`.
+ *
+ * @template E The type of the error a failure holds
  *
  * @example
  * ```ts
@@ -43,17 +40,25 @@ import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/
  * assertEquals(heard, [1]);
  * ```
  */
-export class Subscription {
-	readonly #lifetime: Lifetime<undefined, MiniSubscriptionStatus>;
+export class Subscription<out E = never> {
+	readonly #lifetime: Lifetime<undefined, MiniSubscriptionStatus<unknown>>;
+	readonly #status: () => MiniSubscriptionStatus<E>;
 
 	/**
-	 * Wraps a subscription's lifetime. A receiver's `subscribe` builds it;
-	 * the lifetime's cause is the status it ends in.
+	 * Wraps a subscription's lifetime and the status it reads. A receiver's
+	 * `subscribe` builds it.
 	 *
-	 * @param lifetime The subscription's lifetime
+	 * @param options The subscription's lifetime, and what reads its status
 	 */
-	constructor(lifetime: Lifetime<undefined, MiniSubscriptionStatus>) {
+	constructor({
+		lifetime,
+		status,
+	}: {
+		readonly lifetime: Lifetime<undefined, MiniSubscriptionStatus<unknown>>;
+		readonly status: () => MiniSubscriptionStatus<E>;
+	}) {
 		this.#lifetime = lifetime;
+		this.#status = status;
 	}
 
 	/**
@@ -63,12 +68,8 @@ export class Subscription {
 	 *
 	 * @returns The status
 	 */
-	status(): SubscriptionStatus {
-		return match(this.#lifetime.phase())({
-			Alive: () => Active(),
-			Ending: (cause) => SubscriptionStatus.fromMini(cause),
-			Ended: (report) => SubscriptionStatus.fromMini(causeOf(report)),
-		});
+	status(): SubscriptionStatus<E> {
+		return SubscriptionStatus.fromMini(this.#status());
 	}
 
 	/**
@@ -83,11 +84,14 @@ export class Subscription {
 
 	/**
 	 * The subscription's own lifetime, to adopt into a tree of your own or
-	 * to defer cleanups on. Its cause is the status it ends in.
+	 * to defer cleanups on. Its cause is the status it ended with, its
+	 * error type erased (so a `Subscription` stays covariant in `E`).
+	 * Ending it from outside, whatever the cause, unsubscribes it: the
+	 * status reads `Unsubscribed()`.
 	 *
 	 * @returns The lifetime
 	 */
-	lifetime(): Lifetime<undefined, MiniSubscriptionStatus> {
+	lifetime(): Lifetime<undefined, MiniSubscriptionStatus<unknown>> {
 		return this.#lifetime;
 	}
 
@@ -97,16 +101,9 @@ export class Subscription {
 	static {
 		installDispose({
 			target: Subscription.prototype,
-			dispose: function (this: Subscription): void {
+			dispose: function (this: Subscription<unknown>): void {
 				this.close();
 			},
 		});
 	}
-}
-
-function causeOf<C>(report: EndReport<C>): C {
-	return match(report)({
-		Ok: (cause) => cause,
-		Err: (failure) => failure.cause,
-	});
 }
