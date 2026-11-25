@@ -48,6 +48,7 @@ export type { SubscriptionStatusVariants } from "../mini/mod.ts";
  * 		Active: () => "active",
  * 		Ended: () => "ended",
  * 		Unsubscribed: () => "unsubscribed",
+ * 		Panicked: () => "panicked",
  * 	});
  *
  * assertEquals(describe(Active()), "active");
@@ -133,6 +134,25 @@ export class SubscriptionStatus<
 	 */
 	unwrapEnded(): Terminal<E> {
 		return mini.unwrapEnded(this);
+	}
+
+	/**
+	 * Reads what the subscription's observer threw.
+	 *
+	 * @returns `Some(payload)` for `Panicked`, otherwise `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Active, Panicked } from "@sekhmet/nun/status";
+	 *
+	 * assertEquals(unwrap(Panicked("bug").panicked()), "bug");
+	 * assertEquals(isNone(Active().panicked()), true);
+	 * ```
+	 * @see {@link mini.panicked}
+	 */
+	panicked(): Option<unknown> {
+		return Option.fromMini(mini.panicked(this));
 	}
 
 	/**
@@ -224,6 +244,29 @@ export class SubscriptionStatus<
 		SubscriptionStatus<E> {
 		return mini.isUnsubscribed(this);
 	}
+
+	/**
+	 * Checks whether the subscription's observer threw, which unsubscribed it.
+	 *
+	 * Narrows the variant, so what was thrown can be read directly.
+	 *
+	 * @returns Whether it is `Panicked`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Active, Panicked } from "@sekhmet/nun/status";
+	 *
+	 * assertEquals(Panicked("bug").isPanicked(), true);
+	 * assertEquals(Active().isPanicked(), false);
+	 * ```
+	 * @see {@link mini.isPanicked}
+	 */
+	isPanicked(): this is Enum<
+		Isolate<mini.SubscriptionStatusVariants<E>, "Panicked">
+	> &
+		SubscriptionStatus<E> {
+		return mini.isPanicked(this);
+	}
 }
 
 /**
@@ -281,4 +324,23 @@ export function Ended<E = never>(
  */
 export function Unsubscribed<E = never>(): SubscriptionStatus<E> {
 	return SubscriptionStatus.fromMini(mini.Unsubscribed());
+}
+
+/**
+ * Constructs the status of a subscription whose observer threw (the
+ * `Panicked` variant): the panic was reported through the runtime's hook,
+ * and the subscription was unsubscribed.
+ *
+ * @template E - The type of the error a failure holds
+ * @param payload - What the observer threw
+ * @returns A `Panicked` status holding `payload`
+ * @example
+ * ```ts
+ * import { Panicked, type SubscriptionStatus } from "@sekhmet/nun/status";
+ *
+ * const status: SubscriptionStatus = Panicked(new Error("observer bug"));
+ * ```
+ */
+export function Panicked<E = never>(payload: unknown): SubscriptionStatus<E> {
+	return SubscriptionStatus.fromMini(mini.Panicked(payload));
 }

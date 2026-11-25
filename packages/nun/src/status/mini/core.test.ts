@@ -3,14 +3,27 @@ import { isNone, isSome, unwrap } from "@sekhmet/enum/option/mini";
 import { Panic } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
 import { Closed, Done, Failed, Next } from "@/src/signal/mini/core.ts";
-import { ended, expectEnded, unwrapEnded } from "./accessors.ts";
-import { Active, Ended, SubscriptionStatus, Unsubscribed } from "./core.ts";
-import { isActive, isEnded, isEndedAnd, isUnsubscribed } from "./predicates.ts";
+import { ended, expectEnded, panicked, unwrapEnded } from "./accessors.ts";
+import {
+	Active,
+	Ended,
+	Panicked,
+	SubscriptionStatus,
+	Unsubscribed,
+} from "./core.ts";
+import {
+	isActive,
+	isEnded,
+	isEndedAnd,
+	isPanicked,
+	isUnsubscribed,
+} from "./predicates.ts";
 
 const ALL: SubscriptionStatus[] = [
 	Active(),
 	Ended(Closed({ by: "receiver" })),
 	Unsubscribed(),
+	Panicked("bug"),
 ];
 
 Deno.test("each constructor builds its variant of SubscriptionStatus", () => {
@@ -23,7 +36,7 @@ Deno.test("each constructor builds its variant of SubscriptionStatus", () => {
 		assertInstanceOf(status, SubscriptionStatus);
 		assertInstanceOf(status, Enum);
 	}
-	assertEquals(kinds, ["Active", "Ended", "Unsubscribed"]);
+	assertEquals(kinds, ["Active", "Ended", "Unsubscribed", "Panicked"]);
 });
 
 Deno.test("Ended holds any terminal, and takes no Next", () => {
@@ -48,15 +61,16 @@ Deno.test("Ended holds any terminal, and takes no Next", () => {
 Deno.test("each predicate holds for exactly its own variant", () => {
 	// Given: one status of each kind
 	// When: every predicate tests every status
-	const table = [isActive, isEnded, isUnsubscribed].map((is) => {
+	const table = [isActive, isEnded, isUnsubscribed, isPanicked].map((is) => {
 		return ALL.map((status) => is(status));
 	});
 
 	// Then: the table is the identity, and isEndedAnd tests the terminal
 	assertEquals(table, [
-		[true, false, false],
-		[false, true, false],
-		[false, false, true],
+		[true, false, false, false],
+		[false, true, false, false],
+		[false, false, true, false],
+		[false, false, false, true],
 	]);
 	assertEquals(
 		isEndedAnd(ALL[1] ?? Active(), (t) => unionKinds(t) === "Closed"),
@@ -85,4 +99,12 @@ Deno.test("ended reads the terminal, and the unwraps take it or panic", () => {
 		"wanted an end",
 	);
 	assertThrows(() => unwrapEnded(Unsubscribed()), Panic);
+});
+
+Deno.test("panicked reads what an observer threw", () => {
+	// Given: a panicked and an ended status
+	// When: each is read
+	// Then: only the panicked one gives its payload
+	assertEquals(unwrap(panicked(Panicked("bug"))), "bug");
+	assertEquals(isNone(panicked(Ended(Done()))), true);
 });

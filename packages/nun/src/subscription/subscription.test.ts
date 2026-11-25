@@ -110,3 +110,47 @@ Deno.test("a subscription's lifetime can be adopted into a tree of your own", ()
 	assertEquals(subscription.status().isUnsubscribed(), true);
 	assertEquals(heard, []);
 });
+
+Deno.test("an observer that throws is unsubscribed with a Panicked status, and the others still hear", () => {
+	// Given: a quiet runtime, a throwing subscriber and a listening one
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => void reported.push(payload));
+	const { sender, receiver } = channel<number>({ panics });
+	let calls = 0;
+	const thrower = subscribe(receiver, () => {
+		calls += 1;
+		throw new Error("observer bug");
+	});
+	const heard: string[] = [];
+	subscribe(receiver, (signal) => void heard.push(unionKinds(signal)));
+
+	// When: two values and a terminal arrive
+	sender.send(1);
+	sender.send(2);
+	sender.done();
+
+	// Then: the thrower ran once and was unsubscribed with what it threw;
+	// the panic was reported once; the other heard everything
+	assertEquals(calls, 1);
+	assertEquals(thrower.status().isPanicked(), true);
+	assertEquals(thrower.status().panicked().unwrap() instanceof Error, true);
+	assertEquals(reported.length, 1);
+	assertEquals(heard, ["Next", "Next", "Done"]);
+});
+
+Deno.test("an observer that throws on the terminal keeps the terminal as its status", () => {
+	// Given: a subscriber that throws when it hears the end
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	const { sender, receiver } = channel<number>({ panics });
+	const subscription = subscribe(receiver, (signal) => {
+		if (unionKinds(signal) === "Done") throw new Error("bug at the end");
+	});
+
+	// When: the stream ends
+	sender.done();
+
+	// Then: the terminal ended it first, and the first end wins
+	assertEquals(subscription.status().isEnded(), true);
+});

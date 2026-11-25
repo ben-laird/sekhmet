@@ -1,6 +1,6 @@
 /**
- * Testing a subscription's status: `isActive`, `isEnded`, `isEndedAnd` and
- * `isUnsubscribed`.
+ * Testing a subscription's status: `isActive`, `isEnded`, `isEndedAnd`,
+ * `isUnsubscribed` and `isPanicked`.
  *
  * @module
  */
@@ -111,4 +111,29 @@ export function isUnsubscribed<E>(
 ): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Unsubscribed">> &
 	SubscriptionStatus<E> {
 	return isolate(self, "Unsubscribed");
+}
+
+/**
+ * Checks whether the subscription's observer threw, which unsubscribed it.
+ *
+ * Narrows the variant, so what was thrown can be read directly.
+ *
+ * @template E The type of the error a failure holds
+ * @param self The status to check
+ * @returns Whether it is `Panicked`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Active, isPanicked, Panicked } from "@sekhmet/nun/status/mini";
+ *
+ * assertEquals(isPanicked(Panicked("bug")), true);
+ * assertEquals(isPanicked(Active()), false);
+ * ```
+ */
+export function isPanicked<E>(
+	self: SubscriptionStatus<E>,
+): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Panicked">> &
+	SubscriptionStatus<E> {
+	return isolate(self, "Panicked");
 }

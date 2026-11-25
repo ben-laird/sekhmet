@@ -14,12 +14,15 @@ import { isTerminal } from "@/src/signal/mini/predicates.ts";
  * The variant types for a SubscriptionStatus:
  * - `Active`: the subscription still hears its receiver;
  * - `Ended`: a terminal reached it, which it holds;
- * - `Unsubscribed`: its subscriber closed it first.
+ * - `Unsubscribed`: its subscriber closed it first;
+ * - `Panicked`: its observer threw, so it was unsubscribed; it holds what
+ *   was thrown.
  */
 type Variants<E> = Split<{
 	Active: [];
 	Ended: [terminal: Terminal<E>];
 	Unsubscribed: [];
+	Panicked: [payload: unknown];
 }>;
 
 export type { Variants as SubscriptionStatusVariants };
@@ -43,6 +46,7 @@ export type { Variants as SubscriptionStatusVariants };
  * 		Active: () => "active",
  * 		Ended: () => "ended",
  * 		Unsubscribed: () => "unsubscribed",
+ * 		Panicked: () => "panicked",
  * 	});
  *
  * assertEquals(describe(Active()), "active");
@@ -113,4 +117,24 @@ export function Ended<E = never>(
  */
 export function Unsubscribed<E = never>(): SubscriptionStatus<E> {
 	return new SubscriptionStatus<E>("Unsubscribed");
+}
+
+/**
+ * Constructs the status of a subscription whose observer threw (the
+ * `Panicked` variant): the panic was reported through the runtime's hook,
+ * and the subscription was unsubscribed.
+ *
+ * @template E The type of the error a failure holds
+ * @param payload What the observer threw
+ * @returns A `Panicked` status holding `payload`
+ *
+ * @example
+ * ```ts
+ * import { Panicked, type SubscriptionStatus } from "@sekhmet/nun/status/mini";
+ *
+ * const status: SubscriptionStatus = Panicked(new Error("observer bug"));
+ * ```
+ */
+export function Panicked<E = never>(payload: unknown): SubscriptionStatus<E> {
+	return new SubscriptionStatus<E>("Panicked", payload);
 }

@@ -47,6 +47,7 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["signal/mini/predicates.ts", "isClosedAnd", "Enum"],
 	["signal/mini/predicates.ts", "isClosedAnd", "Isolate"],
 	["status/mini/accessors.ts", "ended", "Option"],
+	["status/mini/accessors.ts", "panicked", "Option"],
 	["status/mini/predicates.ts", "isActive", "Enum"],
 	["status/mini/predicates.ts", "isActive", "Isolate"],
 	["status/mini/predicates.ts", "isEnded", "Enum"],
@@ -55,6 +56,8 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["status/mini/predicates.ts", "isEndedAnd", "Isolate"],
 	["status/mini/predicates.ts", "isUnsubscribed", "Enum"],
 	["status/mini/predicates.ts", "isUnsubscribed", "Isolate"],
+	["status/mini/predicates.ts", "isPanicked", "Enum"],
+	["status/mini/predicates.ts", "isPanicked", "Isolate"],
 ];
 
 /**

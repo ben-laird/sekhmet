@@ -5,21 +5,14 @@
  * @module
  */
 
-import { isolate } from "@sekhmet/enum/core/mini";
-import { Lifetime, type LifetimePanics } from "@sekhmet/lifetime";
+import type { Lifetime, LifetimePanics } from "@sekhmet/lifetime";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import { installDispose } from "@/src/kernel/dispose.ts";
 import type { Detach, Observer } from "@/src/kernel/nun.ts";
 import type { Closer, Signal } from "@/src/signal/mini/core.ts";
-import { isTerminal } from "@/src/signal/mini/predicates.ts";
-import {
-	Active,
-	Ended,
-	type SubscriptionStatus,
-	Unsubscribed,
-} from "@/src/status/mini/core.ts";
 import { isActive } from "@/src/status/mini/predicates.ts";
-import { Subscription } from "@/src/subscription/subscription.ts";
+import type { Subscription } from "@/src/subscription/subscription.ts";
+import { attach } from "./attach.ts";
 
 export type { Detach, Observer } from "@/src/kernel/nun.ts";
 
@@ -109,8 +102,9 @@ export class Receiver<out T, out E = never> extends Struct<
  *
  * The subscription's status leads the stream: a terminal ends the
  * subscription (`Ended(terminal)`) before the observer hears it. An
- * observer that throws is a panic, reported through the runtime's hook;
- * the other observers still hear the signal.
+ * observer that throws is a panic, reported through the runtime's hook,
+ * and is unsubscribed: its status becomes `Panicked(payload)` and it hears
+ * nothing more. The other observers still hear the signal.
  *
  * @template T The type of the values
  * @template E The type of the error a failure holds
@@ -141,35 +135,7 @@ export function subscribe<T, E>(
 	observer: Observer<T, E>,
 ): Subscription<E> {
 	const { observe, panics } = getStructParams(self);
-	const lifetime = new Lifetime<undefined, SubscriptionStatus<unknown>>({
-		value: undefined,
-		panics,
-		disposeCause: Unsubscribed(),
-	});
-	let ending: SubscriptionStatus<E> | undefined;
-	const alive = (): boolean => isolate(lifetime.phase(), "Alive");
-	const detach = observe((signal) => {
-		if (!alive()) {
-			return;
-		}
-		if (isTerminal(signal)) {
-			ending = Ended(signal);
-			lifetime.end(ending);
-		}
-		observer(signal);
-	});
-	lifetime.defer(() => {
-		detach();
-	});
-	return new Subscription<E>({
-		lifetime,
-		status: () => {
-			if (alive()) {
-				return Active();
-			}
-			return ending ?? Unsubscribed();
-		},
-	});
+	return attach({ observe, observer, panics });
 }
 
 /**

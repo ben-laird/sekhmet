@@ -8,6 +8,7 @@
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import type { PanicRuntime } from "@sekhmet/panic";
+import { isOk } from "@sekhmet/panic/outcome/mini";
 import type { Signal, Terminal } from "@/src/signal/mini/core.ts";
 import { isTerminal } from "@/src/signal/mini/predicates.ts";
 
@@ -41,7 +42,8 @@ interface Entry<T, E> {
  *   delivered, its observers are released, and a late observer hears the
  *   terminal at once.
  * - **Isolated observers.** Each observer runs inside `catchUnwind`, so one
- *   that throws is reported as a panic and the rest still hear the signal.
+ *   that throws is reported as a panic and detached, and the rest still
+ *   hear the signal.
  * - **Detached means deaf.** An observer detached during a delivery hears
  *   nothing more, not even the rest of that delivery.
  *
@@ -128,8 +130,11 @@ export class Nun<T, E> {
 					this.#terminated = true;
 				}
 				for (const entry of [...this.#entries]) {
-					if (this.#entries.has(entry)) {
-						this.#call({ observer: entry.observer, signal });
+					if (
+						this.#entries.has(entry) &&
+						!this.#call({ observer: entry.observer, signal })
+					) {
+						this.#entries.delete(entry);
 					}
 				}
 				if (terminal) {
@@ -147,9 +152,11 @@ export class Nun<T, E> {
 	}: {
 		readonly observer: Observer<T, E>;
 		readonly signal: Signal<T, E>;
-	}): void {
-		this.#catchUnwind(() => {
-			observer(signal);
-		});
+	}): boolean {
+		return isOk(
+			this.#catchUnwind(() => {
+				observer(signal);
+			}),
+		);
 	}
 }

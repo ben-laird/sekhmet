@@ -194,23 +194,41 @@ which would turn `channel()`'s `{ sender, receiver }` into a vow of a result.
 - `using` works on all three (`Symbol.dispose` is installed only where the
   runtime has it, as `@sekhmet/lifetime` does).
 
-### P10. The subscription status: `Active | Ended(terminal) | Unsubscribed`
+### P10. The subscription status: `Active | Ended(terminal) | Unsubscribed | Panicked(payload)`
 
 It is an Option-style enum (#110) and leads the stream: the subscription ends
-before its observer hears the terminal. `Ended` takes any `Signal<never>` and
-holds it as a `Terminal`, panicking on a `Next` (which no `Signal<never>` can
-be without a cast). Closing a subscription delivers nothing to its own
-observer; its subscriber already knows.
+before its observer hears the terminal. `Ended` takes any `Signal<never, E>`
+and holds it as a `Terminal<E>`, panicking on a `Next` (which no
+`Signal<never, E>` can be without a cast). Closing a subscription delivers
+nothing to its own observer; its subscriber already knows. `Panicked` came
+with P11.
 
-### P11. Panics: `channel({ panics })`, and every observer in `catchUnwind`
+### P11. A throwing observer is unsubscribed (owner, 2026-11-24)
 
-A node runs each observer inside its panic runtime's `catchUnwind`, so an
-observer or a mapping that throws is reported through the runtime's hook,
-and the rest still hear the signal (the sketch's gap 16). That observer stays
-subscribed, and a mapping that throws drops only that value. Every
-combinator runs under its source's runtime (`merge`: under `self`'s).
+_Owner-decided._ The prototype first kept a throwing observer subscribed.
+The owner decided that it is unsubscribed:
 
-### P12. `merge`'s terminals
+- **Every observer runs in `catchUnwind`** (`channel({ panics })` gives the
+  runtime), so a throw is reported once through the runtime's hook.
+- **Its subscription ends with `Panicked(payload)`,** holding what was
+  thrown, and it hears nothing further. The other observers still hear the
+  signal. An observer that throws while handling a terminal keeps `Ended`
+  as its status: the terminal ended it first, and the first end wins.
+- **The kernel does the same** for an observer attached directly through a
+  receiver's params: it is detached after its first throw.
+- **A throwing mapping or predicate inside a combinator** (prototype
+  choice, yours to confirm): the combinator's own subscription to its
+  source ends `Panicked`, and its output's subscribers get
+  `Closed({ by: "sender" })`, since the combinator is its output's sender
+  and it stopped. The source and its other subscribers flow on, and the
+  output receiver itself stays alive, as after any sender closes.
+  Alternatives: a `Panicked` signal variant, as `Outcome` has, that carries
+  the panic downstream; or `Failed`, which would need the panic to be an
+  `E`.
+- Every combinator runs under its source's runtime (`merge`: under
+  `self`'s).
+
+### P12. `merge`'s terminals (owner, 2026-11-24)
 
 Merge is a sum, so values need no policy. Its terminals do:
 
@@ -220,8 +238,8 @@ Merge is a sum, so values need no policy. Its terminals do:
 - **`Failed` from an arm ends the merge at once,** and the merge stops
   hearing its other arms (the sketch did the first, and kept hearing).
 
-Alternatives: end on the first `Closed` too; or end with `Closed` if any arm
-was closed, whatever the last one was. Open.
+_Owner-decided:_ keep it. The first `Failed` ends the merge at once and
+unsubscribes the other arms.
 
 ### P13. `debounce`'s terminals
 
@@ -307,7 +325,8 @@ The sketch's `channel({ buffer })` was accepted and ignored. v1 takes only
 13. No sender sugar: not needed.
 14. A module-level mutable default scheduler: gone (P16).
 15. No `using`: every view and subscription supports it.
-16. A throwing observer broke delivery: isolated (P11).
+16. A throwing observer broke delivery: it is unsubscribed, and the rest
+    still hear (P11).
 
 ## Deferred (#113)
 

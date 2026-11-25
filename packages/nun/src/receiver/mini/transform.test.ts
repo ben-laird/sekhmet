@@ -75,25 +75,28 @@ Deno.test("map obeys the functor laws over a stream", () => {
 	assertEquals(chained, composed);
 });
 
-Deno.test("a mapping that throws is a reported panic, and only that value is lost", () => {
+Deno.test("a mapping that throws is a reported panic that ends the mapped stream as closed by its sender", () => {
 	// Given: a quiet runtime and a mapping that throws on 2
 	const panics = definePanicRuntime();
 	const reported: unknown[] = [];
 	panics.setHook(({ payload }) => void reported.push(payload));
 	const { sender, receiver } = channel<number>({ panics });
-	const heard = heardOf(
-		map(receiver, (n) => {
-			if (n === 2) throw new Error("bad value");
-			return n;
-		}),
-	);
+	const mapped = map(receiver, (n) => {
+		if (n === 2) throw new Error("bad value");
+		return n;
+	});
+	const heard = heardOf(mapped);
+	const direct = heardOf(receiver);
 
 	// When: three values flow
 	for (const n of [1, 2, 3]) sender.send(n);
 
-	// Then: 2 was dropped and reported, the rest went through
-	assertEquals(heard, ["next 1", "next 3"]);
+	// Then: the mapped stream ended at the panic, reported once; the source
+	// and its other subscribers flowed on; the mapped receiver stays alive
+	assertEquals(heard, ["next 1", "closed by sender"]);
+	assertEquals(direct, ["next 1", "next 2", "next 3"]);
 	assertEquals(reported.length, 1);
+	assertEquals(unionKinds(lifetime(mapped).phase()), "Alive");
 });
 
 Deno.test("filter keeps the values a predicate holds for, and every terminal", () => {

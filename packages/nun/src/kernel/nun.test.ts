@@ -124,7 +124,7 @@ Deno.test("an observer detached during a delivery hears nothing more", () => {
 	assertEquals(heard, []);
 });
 
-Deno.test("one observer that throws is a reported panic; the rest still hear the signal", () => {
+Deno.test("an observer that throws is a reported panic and is detached; the rest still hear", () => {
 	// Given: a quiet runtime and a throwing observer before a listening one
 	const { panics, reported } = quietRuntime();
 	const node = new Nun<number, string>(panics.catchUnwind);
@@ -138,9 +138,10 @@ Deno.test("one observer that throws is a reported panic; the rest still hear the
 	node.deliver(Next(1));
 	node.deliver(Next(2));
 
-	// Then: the second observer heard both, and each throw was reported
+	// Then: the second observer heard both; the first threw once, was
+	// reported once, and heard nothing after
 	assertEquals(heard, ["Next", "Next"]);
-	assertEquals(reported.length, 2);
+	assertEquals(reported.length, 1);
 });
 
 Deno.test("observing the same function twice is two observers", () => {
