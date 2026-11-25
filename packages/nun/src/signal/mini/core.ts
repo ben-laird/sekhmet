@@ -12,12 +12,13 @@ import { type Eliminate, Enum, type Split } from "@sekhmet/enum/core/mini";
  * decides whether that is an error or a clean end.
  *
  * - `"sender"`: the sender closed;
- * - `"receiver"`: the receiver closed;
- * - `"channel"`: the channel was disposed. Nothing in this version
- *   disposes a channel, since `channel()` hands out only its two views; the
- *   name is reserved for it.
+ * - `"receiver"`: the receiver closed.
+ *
+ * A channel is never closed as a whole: `channel()` hands out only its two
+ * views. To tear one down, close both, or adopt both into one `Lifetime`
+ * and end that.
  */
-export type Closer = "channel" | "sender" | "receiver";
+export type Closer = "sender" | "receiver";
 
 /**
  * What a `Closed` signal holds: who severed the connection.

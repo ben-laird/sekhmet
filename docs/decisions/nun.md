@@ -102,12 +102,17 @@ still holds the error.
 did. A typed error (`Signal<T, E>`) would ripple through every combinator and
 merge (`E | F`). Open: do you want `E`?
 
-### P4. `Closer` is `"channel" | "sender" | "receiver"`, and nothing says `"channel"` yet
+### P4. `Closer` is `"sender" | "receiver"` (owner, 2026-11-24)
 
-Decision 4 says disposing a channel severs everything, but decision 12 hands
-out no channel to dispose. v1 keeps `"channel"` in the type, reserved for
-channel disposal, and nothing emits it. Open: how is a channel disposed when
-only its views exist (a third handle, or disposal once both views close)?
+_Owner-decided._ The prototype first kept a `"channel"` closer, reserved for
+channel disposal (decision 4), though decision 12 hands out no channel to
+dispose and nothing emitted it. The owner dropped it for v1:
+`Closer = "sender" | "receiver"`.
+
+- **Tearing a channel down** is closing both views, or adopting both into
+  one `Lifetime` and ending that.
+- **`"channel"` returns** if channels become named or get a handle of their
+  own (both deferred).
 
 ### P5. One sender per channel, so its close ends the stream; the receiver lives on
 
@@ -258,7 +263,8 @@ The sketch's `channel({ buffer })` was accepted and ignored. v1 takes only
 
 ## How the sketch's departures were resolved
 
-1. No channel disposal: still open (P4).
+1. No channel disposal: by design; close both views, or adopt both into one
+   lifetime (P4).
 2. A sender's close ended the node for everyone: with one sender per channel
    that is the stream's end; the receiver lives on (P5).
 3. No `Receiver.close()`: added; it delivers `Closed({ by: "receiver" })`.
