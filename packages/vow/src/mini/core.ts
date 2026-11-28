@@ -63,7 +63,7 @@ type Phase<T> =
  *
  * @example
  * ```ts
- * import { map, Vow, vowWithResolver, wait } from "@sekhmet/vow";
+ * import { map, Vow, vowWithResolver, wait } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * // Create a vow that resolves immediately

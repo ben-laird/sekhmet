@@ -32,7 +32,7 @@ returns:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver } from "@sekhmet/vow";
+import { map, vowWithResolver } from "@sekhmet/vow/mini";
 
 const order: string[] = [];
 const { vow, resolve } = vowWithResolver<string>();
@@ -81,7 +81,7 @@ do nothing: the value does not change and dependents are not called again.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, wait } from "@sekhmet/vow";
+import { map, vowWithResolver, wait } from "@sekhmet/vow/mini";
 
 const { vow, resolve } = vowWithResolver<number>();
 const seen: number[] = [];
@@ -119,7 +119,7 @@ thrown error. The vow itself is resolved either way.
 
 ```ts
 import { assertEquals, assertThrows } from "@std/assert";
-import { map, vowWithResolver, wait } from "@sekhmet/vow";
+import { map, vowWithResolver, wait } from "@sekhmet/vow/mini";
 
 const { vow, resolve } = vowWithResolver<number>();
 const seen: number[] = [];

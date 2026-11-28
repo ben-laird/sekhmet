@@ -1,7 +1,7 @@
 import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { resume } from "@sekhmet/panic/outcome/mini";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { InvalidValue } from "@/src/core/mini/issue.ts";

@@ -43,7 +43,7 @@ function oneOf<T extends Literal>(
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { enumOf } from "@sekhmet/schema/composites/mini";
  * import { formatIssue, parse, parseSync } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *

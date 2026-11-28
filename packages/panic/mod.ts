@@ -26,7 +26,7 @@
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { expectReady } from "@sekhmet/enum/poll/mini";
  * import { Ok } from "@sekhmet/panic/outcome/mini";
- * import { poll } from "@sekhmet/vow";
+ * import { poll } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const main = (): number => 42;

@@ -3,7 +3,7 @@ import { Err, isOk, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Panicked, resume } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 import {
 	assert,
 	assertEquals,

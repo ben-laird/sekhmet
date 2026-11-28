@@ -32,7 +32,7 @@ export interface VowWithResolver<T> {
  *
  * @example
  * ```ts
- * import { map, vowWithResolver, wait } from "@sekhmet/vow";
+ * import { map, vowWithResolver, wait } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow, resolve } = vowWithResolver<string>();
@@ -67,7 +67,7 @@ export function vowWithResolver<T>(): VowWithResolver<T> {
  *
  * @example
  * ```ts
- * import { map, resolved } from "@sekhmet/vow";
+ * import { map, resolved } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const vow = resolved(42);
@@ -97,7 +97,7 @@ export function resolved<T>(value: T): Vow<T> {
  *
  * @example
  * ```ts
- * import { map, resolved, wait } from "@sekhmet/vow";
+ * import { map, resolved, wait } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const numberVow = resolved(5);
@@ -136,7 +136,7 @@ export function map<T, U>(self: Vow<T>, mapping: (value: T) => U): Vow<U> {
  *
  * @example
  * ```ts
- * import { andThen, map, resolved, vowWithResolver } from "@sekhmet/vow";
+ * import { andThen, map, resolved, vowWithResolver } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow: userId, resolve: setUserId } = vowWithResolver<number>();
@@ -195,7 +195,7 @@ export function andThen<T, U>(
  *
  * @example
  * ```ts
- * import { resolved, vowWithResolver, wait, zip } from "@sekhmet/vow";
+ * import { resolved, vowWithResolver, wait, zip } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const nameVow = resolved("Alice");
@@ -247,7 +247,7 @@ export function zip<T, U>(
  *
  * @example
  * ```ts
- * import { resolved, wait, zipWith } from "@sekhmet/vow";
+ * import { resolved, wait, zipWith } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const priceVow = resolved(100);
@@ -279,7 +279,7 @@ export function zipWith<T, U, V>(
  *
  * @example
  * ```ts
- * import { all, resolved, value, vowWithResolver, wait } from "@sekhmet/vow";
+ * import { all, resolved, value, vowWithResolver, wait } from "@sekhmet/vow/mini";
  * import { Some } from "@sekhmet/enum/option/mini";
  * import { assertEquals } from "@std/assert";
  *
@@ -326,7 +326,7 @@ export function all<T>(vows: readonly Vow<T>[]): Vow<T[]> {
  *
  * @example
  * ```ts
- * import { resolved, wait } from "@sekhmet/vow";
+ * import { resolved, wait } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const vow = resolved(42);

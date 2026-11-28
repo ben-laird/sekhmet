@@ -39,7 +39,7 @@ import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { Schema } from "@sekhmet/schema/core";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 

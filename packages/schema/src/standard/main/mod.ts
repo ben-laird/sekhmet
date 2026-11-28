@@ -76,7 +76,7 @@ export { EMPTY_FAILURE_MESSAGE, toStandard } from "../mini/mod.ts";
  * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { entries, parse } from "@sekhmet/schema/core/mini";
  * import { fromStandard, type StandardSchemaV1 } from "@sekhmet/schema/standard";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const text: StandardSchemaV1<unknown, string> = {
  * 	"~standard": {

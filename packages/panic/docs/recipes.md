@@ -24,7 +24,7 @@ everything inside its boundary.
 import { definePanicRuntime } from "@sekhmet/panic";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Ok } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const main = (): number => 0;
@@ -134,7 +134,7 @@ import { Err } from "@sekhmet/enum/result/mini/core";
 import { intoInner } from "@sekhmet/enum/either/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { intoResult, mapErr, recover } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -168,7 +168,7 @@ the vow with `wait` from `@sekhmet/vow`; until it settles, `poll` reads it as
 ```ts
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
 import { mapPanic, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -205,7 +205,7 @@ Two things follow from adopting a thenable:
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Err as ResultErr, Ok as ResultOk } from "@sekhmet/enum/result/mini";
 import { Err, fromCaught } from "@sekhmet/panic/outcome/mini";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -243,7 +243,7 @@ again:
 import { definePanicRuntime, panic } from "@sekhmet/panic";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -325,7 +325,7 @@ import {
 } from "@sekhmet/panic";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assert, assertEquals } from "@std/assert";
 
 interface PanicMeta {
@@ -368,7 +368,7 @@ cast:
 import { definePanicRuntime, isPanicHookFailure, panic } from "@sekhmet/panic";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assert, assertEquals } from "@std/assert";
 
 const outer = definePanicRuntime();

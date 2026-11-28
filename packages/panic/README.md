@@ -48,7 +48,7 @@ import { Err as ResultErr } from "@sekhmet/enum/result/mini/core";
 import { intoInner } from "@sekhmet/enum/either/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, mapErr, recover } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();

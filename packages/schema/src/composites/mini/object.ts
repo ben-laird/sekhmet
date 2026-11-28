@@ -392,7 +392,7 @@ function planOf([key, entry]: [string, Entry]): Plan {
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { object } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const text = new Schema({
  * 	parse: (input: unknown) => {
@@ -448,7 +448,7 @@ function planOf([key, entry]: [string, Entry]): Plan {
  * import { object } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { string } from "@sekhmet/schema/primitives/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *

@@ -7,7 +7,7 @@ import {
 	Ok as OutcomeOk,
 } from "@sekhmet/panic/outcome";
 import { resume } from "@sekhmet/panic/outcome/mini";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { type Branded, brand as brandSchema } from "@/src/algebra/main/mod.ts";

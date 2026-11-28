@@ -125,7 +125,7 @@ export function brand<
  * import { or } from "@sekhmet/schema/algebra";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { boolean, number, string } from "@sekhmet/schema/primitives/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *

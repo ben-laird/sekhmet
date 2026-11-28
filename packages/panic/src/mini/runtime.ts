@@ -126,7 +126,7 @@ export interface PanicRuntime {
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { expectReady } from "@sekhmet/enum/poll/mini";
 	 * import { isPanicked, Ok, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-	 * import { poll, wait } from "@sekhmet/vow";
+	 * import { poll, wait } from "@sekhmet/vow/mini";
 	 * import { assert, assertEquals, assertInstanceOf } from "@std/assert";
 	 *
 	 * const runtime = definePanicRuntime();
@@ -303,7 +303,7 @@ function errorReport({
  * import { intoInner } from "@sekhmet/enum/either/mini";
  * import { expectReady } from "@sekhmet/enum/poll/mini";
  * import { Err, mapErr, recover } from "@sekhmet/panic/outcome/mini";
- * import { poll } from "@sekhmet/vow";
+ * import { poll } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const runtime = definePanicRuntime();
@@ -413,7 +413,7 @@ export function definePanicRuntime(): PanicRuntime {
  * import { definePanicRuntime, isPanicHookFailure, panic } from "@sekhmet/panic";
  * import { expectReady } from "@sekhmet/enum/poll/mini";
  * import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
- * import { poll } from "@sekhmet/vow";
+ * import { poll } from "@sekhmet/vow/mini";
  * import { assert, assertEquals } from "@std/assert";
  *
  * const outer = definePanicRuntime();

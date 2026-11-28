@@ -91,7 +91,7 @@ import { toStandard as miniToStandard } from "@sekhmet/schema/standard/mini";
 import { fromStandard as miniFromStandard } from "@sekhmet/schema/standard/mini/from-standard";
 import type { StandardSchemaV1 } from "@sekhmet/schema/standard/mini/spec";
 import { toStandard as toStandardOf } from "@sekhmet/schema/standard/mini/to-standard";
-import { isPending, isResolved, wait } from "@sekhmet/vow";
+import { isPending, isResolved, wait } from "@sekhmet/vow/mini";
 import { expectEqual } from "../check.ts";
 
 const panics = definePanicRuntime();
