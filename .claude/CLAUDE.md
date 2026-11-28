@@ -135,7 +135,10 @@ Packages (`packages/`):
   `parseSync` for a sync `Result`), with primitives, composites, an algebra
   (`or`, `brand`, `readonly`, shape reshapers), a Standard Schema bridge, and
   its structure and annotations carried as data
-- `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`
+- `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
+  the root is the main, method-chaining `Vow` (generated), `./mini` the
+  tree-shakable free functions. Its decision record is
+  `docs/decisions/vow.md`
 - `@sekhmet/workflow`: workflow helpers that panic through `@sekhmet/panic`:
   `todo`/`unimplemented`, `unreachable` (compile-time exhaustiveness) and
   the invariant checks `invariant`, `invariantEqual`, `defined` and

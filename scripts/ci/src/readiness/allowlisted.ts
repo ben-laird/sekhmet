@@ -311,6 +311,10 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			privateTypeRef("vow/src/mini/predicates.ts", predicate, "Isolate"),
 		];
 	}),
+	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.value", "Option"),
+	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.poll", "Poll"),
+	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.isResolved", "Enum"),
+	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.isResolved", "Isolate"),
 	// The workflow guards narrow to @sekhmet/panic's Panic<Cause> (#38)
 	privateTypeRef(
 		"workflow/src/invariant/invariant.ts",

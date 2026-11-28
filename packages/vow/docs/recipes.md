@@ -21,7 +21,7 @@ as an event, into a vow.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, wait } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const target = new EventTarget();
 const { vow: ready, resolve } = vowWithResolver<string>();
@@ -29,10 +29,10 @@ target.addEventListener("ready", (event) => resolve(event.type), {
 	once: true,
 });
 
-const status = map(ready, (type) => `got ${type}`);
+const status = ready.map((type) => `got ${type}`);
 target.dispatchEvent(new Event("ready"));
 
-assertEquals(await wait(status), "got ready");
+assertEquals(await status.wait(), "got ready");
 ```
 
 A vow resolves once, so if the callback can fire more than once, only the first
@@ -49,7 +49,7 @@ is made, as with `new Promise`.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, Vow } from "@sekhmet/vow/mini";
+import { Vow } from "@sekhmet/vow";
 
 const config = new Vow<{ retries: number }>((resolve) => {
 	const retries = Number("3");
@@ -57,7 +57,7 @@ const config = new Vow<{ retries: number }>((resolve) => {
 });
 
 const seen: number[] = [];
-map(config, ({ retries }) => seen.push(retries));
+config.map(({ retries }) => seen.push(retries));
 
 assertEquals(seen, [3]);
 ```
@@ -71,10 +71,10 @@ This guide shows you how to feed a known value into code that expects a vow.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, resolved } from "@sekhmet/vow/mini";
+import { resolved } from "@sekhmet/vow";
 
 const seen: number[] = [];
-map(resolved(2), (n) => seen.push(n));
+resolved(2).map((n) => seen.push(n));
 
 assertEquals(seen, [2]);
 ```
@@ -90,22 +90,16 @@ either order.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import {
-	resolved,
-	vowWithResolver,
-	wait,
-	zip,
-	zipWith,
-} from "@sekhmet/vow/mini";
+import { resolved, vowWithResolver } from "@sekhmet/vow";
 
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
-const total = zipWith(resolved(100), quantity, (price, qty) => price * qty);
-const pair = zip(resolved("widget"), quantity);
+const total = resolved(100).zipWith(quantity, (price, qty) => price * qty);
+const pair = resolved("widget").zip(quantity);
 
 setQuantity(3);
 
-assertEquals(await wait(total), 300);
-assertEquals(await wait(pair), ["widget", 3]);
+assertEquals(await total.wait(), 300);
+assertEquals(await pair.wait(), ["widget", 3]);
 ```
 
 ## How to chain vows
@@ -119,20 +113,14 @@ returns a vow, without ending up with a vow of a vow.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import {
-	andThen,
-	map,
-	resolved,
-	type Vow,
-	vowWithResolver,
-} from "@sekhmet/vow/mini";
+import { resolved, type Vow, vowWithResolver } from "@sekhmet/vow";
 
 const { vow: userId, resolve: setUserId } = vowWithResolver<number>();
 const names = new Map<number, Vow<string>>([[7, resolved("Ada")]]);
 
-const name = andThen(userId, (id) => names.get(id) ?? resolved("unknown"));
+const name = userId.andThen((id) => names.get(id) ?? resolved("unknown"));
 const seen: string[] = [];
-map(name, (value) => seen.push(value));
+name.map((value) => seen.push(value));
 
 setUserId(7);
 
@@ -153,33 +141,32 @@ when it may already have resolved.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { None, Some } from "@sekhmet/enum/option/mini";
-import { andThen, resolved, value, vowWithResolver } from "@sekhmet/vow/mini";
+import { None, Some } from "@sekhmet/enum/option";
+import { resolved, vowWithResolver } from "@sekhmet/vow";
 
-const sync = andThen(resolved(2), (n) => resolved(n * 10));
-assertEquals(value(sync), Some(20)); // every step was resolved
+const sync = resolved(2).andThen((n) => resolved(n * 10));
+assertEquals(sync.value(), Some(20)); // every step was resolved
 
 const { vow, resolve } = vowWithResolver<number>();
-assertEquals(value(vow), None()); // still pending
+assertEquals(vow.value(), None()); // still pending
 resolve(1);
-assertEquals(value(vow), Some(1));
+assertEquals(vow.value().unwrapOr(0), 1);
 ```
 
 To read the state as a `Poll` instead, call `poll`: it returns `Ready(value)`
-or `Pending()`, and `expectReady` from `@sekhmet/enum/poll/mini` unwraps work
-you know settled synchronously.
+or `Pending()`, and the `Poll`'s `expectReady` unwraps work you know settled
+synchronously.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { expectReady } from "@sekhmet/enum/poll/mini";
-import { andThen, poll, resolved } from "@sekhmet/vow/mini";
+import { resolved } from "@sekhmet/vow";
 
-const sync = andThen(resolved(2), (n) => resolved(n * 10));
-assertEquals(expectReady(poll(sync), "every step was resolved"), 20);
+const sync = resolved(2).andThen((n) => resolved(n * 10));
+assertEquals(sync.poll().expectReady("every step was resolved"), 20);
 ```
 
 To branch on the state without reading the value, use the type guards
-`isResolved` and `isPending`.
+`isResolved`, `isResolvedAnd` and `isPending`.
 
 ## How to await a vow in async code
 
@@ -190,10 +177,10 @@ This guide shows you how to hand a vow's value to code that works with promises.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { vowWithResolver, wait } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow, resolve } = vowWithResolver<string>();
-const pending = wait(vow);
+const pending = vow.wait();
 
 resolve("hello");
 
@@ -215,11 +202,12 @@ rejection is a throw, and a throw means panic.
 2. When a rejection is an expected failure, classify it first, as a `Result`
    (`promise.then(Ok, Err)`), and flatten what the boundary caught with
    `fromCaught`. Any other rejection is `Panicked`, reported to the hook.
-3. `map` the vow and `match` on the `Outcome` to handle each case.
+3. View the vow as a main `Vow` with `Vow.fromMini` (`catchUnwind` returns a
+   mini one), then `map` it and `match` on the `Outcome` to handle each case.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, wait } from "@sekhmet/vow/mini";
+import { Vow } from "@sekhmet/vow";
 import { match } from "@sekhmet/enum/core/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
@@ -230,7 +218,7 @@ const request: Promise<number> = Promise.reject(new Error("offline"));
 const loaded = panics.catchUnwind(() => {
 	return request.then(Ok<number, unknown>, Err<number, unknown>);
 });
-const message = map(loaded, (caught) => {
+const message = Vow.fromMini(loaded).map((caught) => {
 	return match(fromCaught(caught))({
 		Ok: (value) => `loaded ${String(value)}`,
 		Err: (reason) => {
@@ -243,7 +231,7 @@ const message = map(loaded, (caught) => {
 	});
 });
 
-assertEquals(await wait(message), "failed: offline");
+assertEquals(await message.wait(), "failed: offline");
 ```
 
 The reason is typed `unknown`, since a promise can reject with anything, so
@@ -263,10 +251,10 @@ throw.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow, resolve } = vowWithResolver<number>();
-map(vow, () => {
+vow.map(() => {
 	throw new Error("bad dependent");
 });
 
@@ -296,7 +284,7 @@ dependents' errors go to the panic runtime whose `catchUnwind` made it.
 
 ```ts
 import { assertEquals, assertInstanceOf } from "@std/assert";
-import { map, wait } from "@sekhmet/vow/mini";
+import { Vow } from "@sekhmet/vow";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Ok } from "@sekhmet/panic/outcome/mini";
 
@@ -304,12 +292,12 @@ const panics = definePanicRuntime();
 const reported: unknown[] = [];
 panics.setHook(({ payload }) => reported.push(payload)); // stands in for a real reporter
 
-const loaded = panics.catchUnwind(() => Promise.resolve(1));
-map(loaded, () => {
+const loaded = Vow.fromMini(panics.catchUnwind(() => Promise.resolve(1)));
+loaded.map(() => {
 	throw new Error("bad dependent");
 });
 
-assertEquals(await wait(loaded), Ok(1));
+assertEquals(await loaded.wait(), Ok(1));
 assertEquals(reported.length, 1);
 assertInstanceOf(reported[0], Error);
 ```
