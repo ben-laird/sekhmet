@@ -266,6 +266,71 @@ Deno.test("generateMain re-exports an interface no function returns, or one a fu
 	}
 });
 
+Deno.test("generateMain re-exports an interface named anywhere inside a parameter's type", () => {
+	// Given: a constructor returning Pair and a function taking `readonly Pair<T>[] | undefined`
+	const pair = fn(
+		"pair",
+		signature({
+			typeParams: ["T"],
+			params: [param("value", typeParam("T"))],
+			returnType: named("Pair", [typeParam("T")]),
+		}),
+	);
+	const useAll = fn(
+		"useAll",
+		signature({
+			typeParams: ["T"],
+			params: [
+				param("pairs", {
+					kind: "union",
+					types: [
+						{
+							kind: "typeOperator",
+							operator: "readonly",
+							type: {
+								kind: "array",
+								element: named("Pair", [typeParam("T")]),
+							},
+						},
+						keyword("undefined"),
+					],
+				}),
+			],
+			returnType: keyword("void"),
+		}),
+	);
+
+	// When: generating main
+	const output = source([PAIR_INTERFACE, pair, useAll]);
+
+	// Then: Pair keeps its mini form, so useAll still accepts mini values
+	assertStringIncludes(output, 'export type { Pair } from "../mini/mod.ts";');
+	assert(!output.includes("export interface Pair"));
+});
+
+Deno.test("generateMain passes type arguments to a method's mini call that returns a record", () => {
+	// Given: a self-first function `pairUp<A>(self: Box<A>): Pair<A>`
+	const pairUp = fn(
+		"pairUp",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox("A")],
+			returnType: named("Pair", [typeParam("A")]),
+		}),
+	);
+
+	// When: generating main
+	const output = source([PAIR_INTERFACE, pairUp]);
+
+	// Then: the method passes the class's T to the bound mini call
+	assertStringIncludes(output, "pairUp(): Pair<T> {");
+	assertStringIncludes(output, "const $converted = mini.pairUp<T>(this);");
+	assertStringIncludes(
+		output,
+		"return { ...$converted, box: Box.fromMini($converted.box) };",
+	);
+});
+
 Deno.test("generateMain re-exports an interface whose fields hold no main class", () => {
 	// Given: an interface of plain properties naming no wrap target
 	const plain: DocSymbol = {

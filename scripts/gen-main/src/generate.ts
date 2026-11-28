@@ -1058,9 +1058,12 @@ function methodHead({
 		field === undefined
 			? [receiver.self, ...params.map(forwardParam)].join(", ")
 			: `{ ${[`${field}: ${receiver.self}`, ...params.map(forwardParam)].join(", ")} }`;
-	const call = curried
-		? `${receiver.callee}(${outerArgs})(${methodParams.map(forwardParam).join(", ")})`
-		: `${receiver.callee}(${outerArgs})`;
+	const callWith = (typeArgs: string): string => {
+		const outer = `${receiver.callee}${typeArgs}(${outerArgs})`;
+		if (!curried) return outer;
+
+		return `${outer}(${methodParams.map(forwardParam).join(", ")})`;
+	};
 	const doc = renderJsDoc({
 		jsDoc: methodDoc({
 			name,
@@ -1096,7 +1099,7 @@ function methodHead({
 		return ok({
 			head: `${generatorStar(conversion)}${name}${typeParams}(${paramList}): ${text}`,
 			body: convertedBody({
-				call,
+				call: callWith(boundTypeArgs({ signature, conversion, rename })),
 				conversion,
 				isVoid,
 				indent: "\t\t",
@@ -1117,7 +1120,7 @@ function methodHead({
 
 	return ok({
 		head: `${name}${typeParams}(${paramList}): ${asserts}${subject}${target}`,
-		body: finalReturn.asserts ? `${call};` : `return ${call};`,
+		body: finalReturn.asserts ? `${callWith("")};` : `return ${callWith("")};`,
 		doc,
 		conversion: { kind: "none" },
 		isPredicate: true,
@@ -1423,24 +1426,31 @@ function renderWrapper({
 }
 
 /**
- * The type arguments a wrapper passes its mini call when it converts a
- * returned record, whose value is bound to a name first. A bound call has
- * no contextual return type, so a type parameter only its return names
- * (`vowWithResolver<T>()`) would infer as `unknown`; passing the wrapper's
- * own parameters keeps it.
+ * The type arguments a wrapper or method passes its mini call when it
+ * converts a returned record, whose value is bound to a name first. A bound
+ * call has no contextual return type, so a type parameter only its return
+ * names (`vowWithResolver<T>()`) would infer as `unknown`; passing the
+ * caller's own parameters keeps it. A method passes each mini parameter
+ * under its `rename` (the class's name for one the receiver fixes).
  */
 function boundTypeArgs({
 	signature,
 	conversion,
+	rename = EMPTY_RENAME,
 }: {
 	signature: FunctionDeclaration;
 	conversion: Conversion;
+	rename?: ReadonlyMap<string, string>;
 }): string {
 	if (conversion.kind !== "record" || signature.typeParams.length === 0) {
 		return "";
 	}
 
-	return `<${signature.typeParams.map((tp) => tp.name).join(", ")}>`;
+	const names = signature.typeParams.map(
+		(tp) => rename.get(tp.name) ?? tp.name,
+	);
+
+	return `<${names.join(", ")}>`;
 }
 
 /** How a class generic over the primary's type parameters spells them. */
@@ -2150,9 +2160,51 @@ function borrowedMethods({
 }
 
 /**
- * The primary class, with a getter for each namespace, then each
- * namespace's class; nothing for a feature without a primary.
+ * Every name a type references, at any depth: type arguments, array and
+ * tuple elements, union and intersection members, object members, function
+ * parameters and returns, and the rest. Type parameters are not names.
  */
+function namesIn(type: TypeNode | undefined): string[] {
+	if (type === undefined) return [];
+
+	switch (type.kind) {
+		case "keyword":
+		case "literal":
+		case "this":
+			return [];
+		case "ref": {
+			const own = interfaceName(type);
+			return [
+				...(own === undefined ? [] : [own]),
+				...type.args.flatMap(namesIn),
+			];
+		}
+		case "union":
+		case "intersection":
+			return type.types.flatMap(namesIn);
+		case "array":
+			return namesIn(type.element);
+		case "tuple":
+			return type.elements.flatMap(namesIn);
+		case "rest":
+		case "optional":
+		case "parenthesized":
+		case "typeOperator":
+			return namesIn(type.type);
+		case "indexedAccess":
+			return [...namesIn(type.object), ...namesIn(type.index)];
+		case "function":
+			return [
+				...type.params.flatMap((param) => namesIn(param.type)),
+				...namesIn(type.returnType),
+			];
+		case "predicate":
+			return namesIn(type.type);
+		case "object":
+			return type.properties.flatMap((property) => namesIn(property.type));
+	}
+}
+
 /** The barrel interface a top-level type names, if it names one by name. */
 function interfaceName(type: TypeNode | undefined): string | undefined {
 	if (type?.kind !== "ref" || type.resolution.kind === "typeParam") {
@@ -2167,8 +2219,10 @@ function interfaceName(type: TypeNode | undefined): string | undefined {
  * properties, at least one of whose types converts (a field holding the
  * primary or a wrap target), and returned at the top level by a function
  * of the barrel. Main spells those fields as main classes, so the function
- * returns main values in them. An interface a function also takes as a
- * parameter keeps its mini form, since parameters accept mini values.
+ * returns main values in them. An interface named anywhere in a
+ * parameter's type (`readonly Pair<T>[]`, `Box<Pair<T>> | undefined`, a
+ * callback's parameter) keeps its mini form, since parameters accept mini
+ * values.
  */
 function recordsOf({
 	symbols,
@@ -2192,7 +2246,7 @@ function recordsOf({
 	);
 	const taken = new Set(
 		signatures.flatMap((signature) => {
-			return signature.params.map((param) => interfaceName(param.type));
+			return signature.params.flatMap((param) => namesIn(param.type));
 		}),
 	);
 	const records = new Map<string, InterfaceShape>();
@@ -2290,6 +2344,10 @@ function renderRecord({
 	});
 }
 
+/**
+ * The primary class, with a getter for each namespace, then each
+ * namespace's class; nothing for a feature without a primary.
+ */
 function renderClasses({
 	module,
 	primary,
