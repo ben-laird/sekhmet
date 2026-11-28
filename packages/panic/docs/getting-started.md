@@ -28,7 +28,7 @@ boundary:
 import { definePanicRuntime } from "@sekhmet/panic";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Ok } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -55,7 +55,7 @@ Now let's make the function panic, as it would if its config had no port:
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assert, assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -119,7 +119,7 @@ import { definePanicRuntime, panic } from "@sekhmet/panic";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Ok } from "@sekhmet/enum/result/mini/core";
 import { recover, unwrap } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();

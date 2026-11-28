@@ -3,7 +3,7 @@ import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { resume } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { nodeOf } from "@/src/core/mini/node.ts";

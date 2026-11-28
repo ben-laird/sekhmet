@@ -89,7 +89,7 @@ export interface UnionView<T extends readonly AnySchema[]> {
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { union } from "@sekhmet/schema/composites/mini";
  * import { entries, formatIssue, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *

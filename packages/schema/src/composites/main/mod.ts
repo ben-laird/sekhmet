@@ -107,7 +107,7 @@ export type {
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { array } from "@sekhmet/schema/composites";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const positive = new Schema({
  * 	parse: (input: unknown) => {
@@ -128,7 +128,7 @@ export type {
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { array } from "@sekhmet/schema/composites";
  * import { entries, formatIssue, parse, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const anything = new Schema({ parse: (input: unknown) => Ok(input) });
  * const pair = array({ item: anything, minItems: 1, maxItems: 2 });
@@ -173,7 +173,7 @@ export function array<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { discriminatedUnion, object } from "@sekhmet/schema/composites";
  * import { entries, formatIssue, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *
@@ -233,7 +233,7 @@ export function discriminatedUnion<
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { enumOf } from "@sekhmet/schema/composites";
  * import { formatIssue, parse, parseSync } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *
@@ -403,7 +403,7 @@ export function optional<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { object } from "@sekhmet/schema/composites";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const text = new Schema({
  * 	parse: (input: unknown) => {
@@ -457,7 +457,7 @@ export function optional<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { object } from "@sekhmet/schema/composites";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { string } from "@sekhmet/schema/primitives/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *
@@ -603,7 +603,7 @@ export function tuple<const T extends readonly AnySchema[]>(
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { union } from "@sekhmet/schema/composites";
  * import { entries, formatIssue, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *

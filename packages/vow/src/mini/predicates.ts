@@ -24,7 +24,7 @@ import type { Vow, VowVariants } from "./core.ts";
  * @example
  * ```ts
  * import { union } from "@sekhmet/enum/core/mini";
- * import { isResolved, resolved, vowWithResolver } from "@sekhmet/vow";
+ * import { isResolved, resolved, vowWithResolver } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const vow = resolved(42);
@@ -54,7 +54,7 @@ export function isResolved<T>(
  *
  * @example
  * ```ts
- * import { isPending, vowWithResolver } from "@sekhmet/vow";
+ * import { isPending, vowWithResolver } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow, resolve } = vowWithResolver<string>();

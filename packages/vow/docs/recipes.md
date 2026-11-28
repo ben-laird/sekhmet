@@ -21,7 +21,7 @@ as an event, into a vow.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, wait } from "@sekhmet/vow";
+import { map, vowWithResolver, wait } from "@sekhmet/vow/mini";
 
 const target = new EventTarget();
 const { vow: ready, resolve } = vowWithResolver<string>();
@@ -49,7 +49,7 @@ is made, as with `new Promise`.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, Vow } from "@sekhmet/vow";
+import { map, Vow } from "@sekhmet/vow/mini";
 
 const config = new Vow<{ retries: number }>((resolve) => {
 	const retries = Number("3");
@@ -71,7 +71,7 @@ This guide shows you how to feed a known value into code that expects a vow.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, resolved } from "@sekhmet/vow";
+import { map, resolved } from "@sekhmet/vow/mini";
 
 const seen: number[] = [];
 map(resolved(2), (n) => seen.push(n));
@@ -90,7 +90,13 @@ either order.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { resolved, vowWithResolver, wait, zip, zipWith } from "@sekhmet/vow";
+import {
+	resolved,
+	vowWithResolver,
+	wait,
+	zip,
+	zipWith,
+} from "@sekhmet/vow/mini";
 
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
 const total = zipWith(resolved(100), quantity, (price, qty) => price * qty);
@@ -119,7 +125,7 @@ import {
 	resolved,
 	type Vow,
 	vowWithResolver,
-} from "@sekhmet/vow";
+} from "@sekhmet/vow/mini";
 
 const { vow: userId, resolve: setUserId } = vowWithResolver<number>();
 const names = new Map<number, Vow<string>>([[7, resolved("Ada")]]);
@@ -148,7 +154,7 @@ when it may already have resolved.
 ```ts
 import { assertEquals } from "@std/assert";
 import { None, Some } from "@sekhmet/enum/option/mini";
-import { andThen, resolved, value, vowWithResolver } from "@sekhmet/vow";
+import { andThen, resolved, value, vowWithResolver } from "@sekhmet/vow/mini";
 
 const sync = andThen(resolved(2), (n) => resolved(n * 10));
 assertEquals(value(sync), Some(20)); // every step was resolved
@@ -166,7 +172,7 @@ you know settled synchronously.
 ```ts
 import { assertEquals } from "@std/assert";
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import { andThen, poll, resolved } from "@sekhmet/vow";
+import { andThen, poll, resolved } from "@sekhmet/vow/mini";
 
 const sync = andThen(resolved(2), (n) => resolved(n * 10));
 assertEquals(expectReady(poll(sync), "every step was resolved"), 20);
@@ -184,7 +190,7 @@ This guide shows you how to hand a vow's value to code that works with promises.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { vowWithResolver, wait } from "@sekhmet/vow";
+import { vowWithResolver, wait } from "@sekhmet/vow/mini";
 
 const { vow, resolve } = vowWithResolver<string>();
 const pending = wait(vow);
@@ -213,7 +219,7 @@ rejection is a throw, and a throw means panic.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, wait } from "@sekhmet/vow";
+import { map, wait } from "@sekhmet/vow/mini";
 import { match } from "@sekhmet/enum/core/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
@@ -257,7 +263,7 @@ throw.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver } from "@sekhmet/vow";
+import { map, vowWithResolver } from "@sekhmet/vow/mini";
 
 const { vow, resolve } = vowWithResolver<number>();
 map(vow, () => {
@@ -290,7 +296,7 @@ dependents' errors go to the panic runtime whose `catchUnwind` made it.
 
 ```ts
 import { assertEquals, assertInstanceOf } from "@std/assert";
-import { map, wait } from "@sekhmet/vow";
+import { map, wait } from "@sekhmet/vow/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Ok } from "@sekhmet/panic/outcome/mini";
 

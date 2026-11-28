@@ -46,7 +46,7 @@ export const EMPTY_FAILURE_MESSAGE: string = "Validation failed without issues";
  * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { entries, parse } from "@sekhmet/schema/core/mini";
  * import { fromStandard, type StandardSchemaV1 } from "@sekhmet/schema/standard/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const text: StandardSchemaV1<unknown, string> = {
  * 	"~standard": {

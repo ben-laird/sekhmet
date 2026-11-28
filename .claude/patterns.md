@@ -728,7 +728,7 @@ import {
 	Err as OutcomeErr,
 	Ok as OutcomeOk,
 } from "@sekhmet/panic/outcome/mini";
-import { poll, wait } from "@sekhmet/vow";
+import { poll, wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 // An API that runs user code later takes the runtime, narrowed

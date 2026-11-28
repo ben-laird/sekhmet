@@ -195,7 +195,7 @@ export interface DiscriminatedUnionView<K extends string, M> {
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { discriminatedUnion, object } from "@sekhmet/schema/composites/mini";
  * import { entries, formatIssue, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  *

@@ -542,7 +542,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { isPanicked, unwrap } from "@sekhmet/panic/outcome/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
-	 * import { isPending, value, wait } from "@sekhmet/vow";
+	 * import { isPending, value, wait } from "@sekhmet/vow/mini";
 	 *
 	 * const panics = definePanicRuntime();
 	 * const now = new Schema({ parse: (input: string) => ResultOk(input) });

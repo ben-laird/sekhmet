@@ -3,7 +3,7 @@ import { Some } from "@sekhmet/enum/option/mini";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Panicked, resume } from "@sekhmet/panic/outcome/mini";
-import { value, wait } from "@sekhmet/vow";
+import { value, wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type { SchemaIssue } from "@/src/core/mini/issue.ts";

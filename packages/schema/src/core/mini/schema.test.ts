@@ -15,7 +15,7 @@ import {
 	Panicked,
 	resume,
 } from "@sekhmet/panic/outcome/mini";
-import { isPending, value, wait } from "@sekhmet/vow";
+import { isPending, value, wait } from "@sekhmet/vow/mini";
 import {
 	assertEquals,
 	assertExists,

@@ -7,7 +7,7 @@
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { map, vowWithResolver } from "@sekhmet/vow";
+ * import { map, vowWithResolver } from "@sekhmet/vow/mini";
  *
  * const { vow, resolve } = vowWithResolver<number>();
  * const seen: number[] = [];

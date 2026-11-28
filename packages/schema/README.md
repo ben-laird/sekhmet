@@ -53,7 +53,7 @@ import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { entries, formatIssue } from "@sekhmet/schema/core";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 

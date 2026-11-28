@@ -25,7 +25,7 @@ import { isResolved } from "./predicates.ts";
  * @example
  * ```ts
  * import { None, Some } from "@sekhmet/enum/option/mini";
- * import { map, value, vowWithResolver } from "@sekhmet/vow";
+ * import { map, value, vowWithResolver } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow, resolve } = vowWithResolver<number>();
@@ -56,7 +56,7 @@ export function value<T>(self: Vow<T>): Option<T> {
  * @example
  * ```ts
  * import { Pending, Ready } from "@sekhmet/enum/poll/mini";
- * import { map, poll, vowWithResolver } from "@sekhmet/vow";
+ * import { map, poll, vowWithResolver } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow, resolve } = vowWithResolver<number>();

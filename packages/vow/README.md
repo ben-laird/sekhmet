@@ -29,7 +29,7 @@ bunx jsr add @sekhmet/vow     # bun
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, wait, zipWith } from "@sekhmet/vow";
+import { map, vowWithResolver, wait, zipWith } from "@sekhmet/vow/mini";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();

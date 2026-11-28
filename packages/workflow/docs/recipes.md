@@ -291,7 +291,7 @@ import { definePanicRuntime } from "@sekhmet/panic";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
 import { isPanicAnd, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow";
+import { poll } from "@sekhmet/vow/mini";
 import { assert, assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();

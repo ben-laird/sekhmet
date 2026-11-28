@@ -37,7 +37,7 @@ import {
 	type SchemaIssue,
 } from "@sekhmet/schema/core";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -119,7 +119,7 @@ import { definePanicRuntime } from "@sekhmet/panic";
 import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { number, string, stringbool } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -175,7 +175,7 @@ import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { array, discriminatedUnion, object } from "@sekhmet/schema/composites";
 import { entries, formatIssue } from "@sekhmet/schema/core";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -227,7 +227,7 @@ import { definePanicRuntime } from "@sekhmet/panic";
 import { unwrap } from "@sekhmet/panic/outcome/mini";
 import type { Branded } from "@sekhmet/schema/algebra";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -266,7 +266,7 @@ import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { omit, partial } from "@sekhmet/schema/algebra";
 import { object, type Shape } from "@sekhmet/schema/composites";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -322,7 +322,7 @@ import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { array, lazy, object } from "@sekhmet/schema/composites";
 import type { Issues, Schema, SchemaIssue } from "@sekhmet/schema/core";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -366,7 +366,7 @@ import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -402,7 +402,7 @@ import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -524,7 +524,7 @@ import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { string } from "@sekhmet/schema/primitives";
 import { fromStandard, toStandard } from "@sekhmet/schema/standard";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 

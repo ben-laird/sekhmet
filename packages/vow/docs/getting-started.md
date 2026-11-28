@@ -24,7 +24,7 @@ callback that records it:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver } from "@sekhmet/vow";
+import { map, vowWithResolver } from "@sekhmet/vow/mini";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const seen: number[] = [];
@@ -47,7 +47,7 @@ callback's result:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver } from "@sekhmet/vow";
+import { map, vowWithResolver } from "@sekhmet/vow/mini";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const withFee = map(price, (value) => value + 1);
@@ -68,7 +68,7 @@ both vows and combines their values:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, zipWith } from "@sekhmet/vow";
+import { map, vowWithResolver, zipWith } from "@sekhmet/vow/mini";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
@@ -94,7 +94,7 @@ Let's try to set the quantity a second time:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, zipWith } from "@sekhmet/vow";
+import { map, vowWithResolver, zipWith } from "@sekhmet/vow/mini";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
@@ -120,7 +120,7 @@ into a `Promise` of its value:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, wait, zipWith } from "@sekhmet/vow";
+import { map, vowWithResolver, wait, zipWith } from "@sekhmet/vow/mini";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
