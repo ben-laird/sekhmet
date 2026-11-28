@@ -231,6 +231,7 @@ sekhmet/
 │   ├── panic/        # Panic errors and the panic runtime (hook, catchUnwind)
 │   ├── primordials/  # Core primitives (Struct, Subtle, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
+│   ├── sync/         # Prototype: Semaphore and Pool, with Lifetime guards
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)
 ├── scripts/          # Build and development scripts
@@ -650,6 +651,7 @@ Use package names as scopes:
 - `@sekhmet/panic`
 - `@sekhmet/primordials`
 - `@sekhmet/schema`
+- `@sekhmet/sync`
 - `@sekhmet/vow`
 - `@sekhmet/workflow`
 - `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/playground` (scripts)

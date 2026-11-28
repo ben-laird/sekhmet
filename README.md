@@ -18,6 +18,7 @@ with TypeScript's strictest settings, including `isolatedDeclarations`.
 | [`@sekhmet/job`](packages/job/README.md)                 | Named jobs run as a dependency graph, like GitHub Actions: `runIf` conditions and typed outcomes                       |
 | [`@sekhmet/lifetime`](packages/lifetime/README.md)       | RAII: a `Resource` acquires and releases, a `Lifetime` owns the value and guarantees its teardown                      |
 | [`@sekhmet/vow`](packages/vow/README.md)                 | `Vow`, a promise-like value that resolves synchronously                                                                |
+| [`@sekhmet/sync`](packages/sync/README.md)               | Prototype, unpublished: a FIFO-fair `Semaphore` and a resource `Pool`, whose guards are lifetimes `using` gives back   |
 | [`@sekhmet/matrix`](packages/matrix/README.md)           | `matrix()`, every combination of a set of values, for parameterized tests                                              |
 | [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic)        | Rust-style panics: a reporting hook, a catchUnwind boundary and `Outcome`, with no global state                        |
 | [`@sekhmet/schema`](packages/schema/README.md)           | Typed validation and transformation: `Schema<I, O, E>` parses to a `Vow` of an `Outcome`, and describes itself as data |

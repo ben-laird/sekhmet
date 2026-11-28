@@ -135,6 +135,16 @@ Packages (`packages/`):
   `parseSync` for a sync `Result`), with primitives, composites, an algebra
   (`or`, `brand`, `readonly`, shape reshapers), a Standard Schema bridge, and
   its structure and annotations carried as data
+- `@sekhmet/sync` (prototype, `"publish": false`): concurrency primitives
+  on `@sekhmet/lifetime`, whose guards are `Lifetime`s (`using` gives them
+  back). `Semaphore<C>`: `n` permits, a FIFO-fair queue, `acquire({ signal? })`
+  returning a `Vow` of an `Acquisition` (`Acquired(permit) | Cancelled(reason)`)
+  and `tryAcquire()` an `Option`. `Pool<I, T, C>`: lazy, reused `Resource`s
+  up to `max`, `checkout({ signal? })` returning a `Vow` of a `Checkout`
+  (`CheckedOut | Cancelled | Refused | Panicked`), and a `pool.lifetime`
+  whose end refuses checkouts, revokes guards and tears resources down
+  newest first. Classes, with each result enum a main/mini feature; its
+  decision record is `docs/decisions/sync.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`
 - `@sekhmet/workflow`: workflow helpers that panic through `@sekhmet/panic`:
   `todo`/`unimplemented`, `unreachable` (compile-time exhaustiveness) and
@@ -314,7 +324,7 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 **Scopes**: Use package names: `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
 `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/matrix`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
-`@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
+`@sekhmet/sync`, `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,
 `@sekhmet/release` for scripts
 
