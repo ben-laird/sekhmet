@@ -179,9 +179,12 @@ export interface ClassFeature extends FeatureBase {
 	/**
 	 * How the primary class is rebuilt from a mini instance's struct params:
 	 * `variant` spreads an Enum's variant tuple into the constructor, `params`
-	 * passes a Struct's params through unchanged.
+	 * passes a Struct's params through unchanged, and `executor` builds a
+	 * class whose constructor takes an executor (`new Vow(executor)`) with
+	 * one that does nothing. `variant` and `executor` then rebind the view
+	 * to the mini instance's params.
 	 */
-	readonly construct: "variant" | "params";
+	readonly construct: "variant" | "params" | "executor";
 	/** The primary's mapper per type argument; see {@linkcode WrapTarget.mappers}. */
 	readonly mappers?: readonly (string | undefined)[];
 	/** Methods taken from other features' mini barrels. */

@@ -337,7 +337,7 @@ To give a new feature a generated main, add an entry to `FEATURES` in
 	mini: "packages/enum/src/option/mini/mod.ts", // the mini barrel
 	output: "packages/enum/src/option/main/mod.ts", // the generated file
 	primary: "Option", // the mini class main extends
-	construct: "variant", // "variant" for Enum subclasses, "params" for plain Structs
+	construct: "variant", // "variant" for Enum subclasses, "params" for plain Structs, "executor" for Vow
 	mappers: ["map"], // optional: the main method mapping each type argument
 	wraps: [{ type: "Result", from: "../../result/main/mod.ts", mappers: ["map", "mapErr"] }], // optional
 	uncurry: [], // optional: curried functions whose method takes the inner parameters
@@ -383,8 +383,9 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   main instance (so methods that return `self` keep its identity) and
   otherwise returns a main view built from the mini instance's struct params
   (Struct-based classes pass the params to the constructor; Enum-based ones
-  are built from the variant and then rebound to the same params through the
-  `struct` symbol). Most views share the params object, so a change through
+  are built from the variant, and `Vow`, whose constructor takes an
+  executor, with an executor that does nothing; both are then rebound to the
+  same params through the `struct` symbol). Most views share the params object, so a change through
   either is visible through both. A class whose constructor builds its own
   params object, such as schema's `Schema` (whose constructor takes a
   `SchemaInit` and fills in its defaults), copies them instead: the view holds

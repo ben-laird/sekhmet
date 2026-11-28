@@ -147,6 +147,24 @@ Deno.test("generateMain emits the header, mini import and class extending mini",
 	);
 });
 
+Deno.test("generateMain rebuilds executor classes with an executor that does nothing", () => {
+	// Given: a feature whose primary's constructor takes an executor, like Vow
+	const feature: Feature = { ...FEATURE, construct: "executor" };
+
+	// When: generating its main module
+	const output = source([], feature);
+
+	// Then: fromMini builds a view that never resolves itself and rebinds it to self's params
+	assertStringIncludes(
+		output,
+		'import { getStructParams, struct } from "@sekhmet/primordials/struct";',
+	);
+	assertStringIncludes(
+		output,
+		"const view = new Box<T>(() => {});\n\t\tview[struct] = getStructParams(self);\n\n\t\treturn view;",
+	);
+});
+
 Deno.test("generateMain rebuilds Struct-based classes from their params", () => {
 	// Given: a feature whose primary is a plain Struct
 	const feature: Feature = { ...FEATURE, construct: "params" };

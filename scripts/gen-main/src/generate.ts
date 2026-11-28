@@ -1586,12 +1586,7 @@ function renderClass({
 		context,
 		indent: "\t",
 	});
-	// An Enum's constructor takes the variant, not the struct params, so the
-	// view is built from the variant and then rebound to the source's params.
-	const rebuilt =
-		construct === "variant"
-			? `const params = getStructParams(self);\n\t\tconst view = new ${primary}${applied}(...params.variant);\n\t\tview[struct] = params;\n\n\t\treturn view;`
-			: `return new ${primary}(getStructParams(self));`;
+	const rebuilt = rebuiltFromMini({ construct, primary, applied });
 	const fromMini = `${fromMiniDoc}\tstatic fromMini${staticTypeParams}(self: mini.${primary}${applied}): ${primary}${applied} {\n\t\tif (self instanceof ${primary}) return self;\n\n\t\t${rebuilt}\n\t}\n`;
 
 	const body = [
@@ -1604,6 +1599,32 @@ function renderClass({
 	].join("\n");
 
 	return `${classDoc}export class ${primary}${classTypeParams} extends mini.${primary}${applied} {\n${body}}\n`;
+}
+
+/**
+ * The body of `fromMini` that builds a main view of a mini instance `self`.
+ * An Enum's constructor takes the variant, not the struct params, so its
+ * view is built from the variant; an executor class's (`Vow`'s) takes an
+ * executor, so its view is built with one that does nothing. Either is then
+ * rebound to the source's params, so it sees the same state.
+ */
+function rebuiltFromMini({
+	construct,
+	primary,
+	applied,
+}: {
+	construct: ClassFeature["construct"];
+	primary: string;
+	applied: string;
+}): string {
+	switch (construct) {
+		case "variant":
+			return `const params = getStructParams(self);\n\t\tconst view = new ${primary}${applied}(...params.variant);\n\t\tview[struct] = params;\n\n\t\treturn view;`;
+		case "executor":
+			return `const view = new ${primary}${applied}(() => {});\n\t\tview[struct] = getStructParams(self);\n\n\t\treturn view;`;
+		case "params":
+			return `return new ${primary}(getStructParams(self));`;
+	}
 }
 
 /**
@@ -1711,9 +1732,9 @@ function renderImports({
 		...(construct === undefined
 			? []
 			: [
-					construct === "variant"
-						? 'import { getStructParams, struct } from "@sekhmet/primordials/struct";'
-						: 'import { getStructParams } from "@sekhmet/primordials/struct";',
+					construct === "params"
+						? 'import { getStructParams } from "@sekhmet/primordials/struct";'
+						: 'import { getStructParams, struct } from "@sekhmet/primordials/struct";',
 				]),
 		`import * as mini from "${miniSpecifier}";`,
 		...module.barrelImports.map(
