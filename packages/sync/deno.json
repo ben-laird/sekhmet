@@ -1,0 +1,28 @@
+{
+	"name": "@sekhmet/sync",
+	"version": "0.1.0",
+	"license": "MIT",
+	"publish": false,
+
+	"exports": {
+		".": "./mod.ts",
+
+		"./acquisition": "./src/acquisition/main/mod.ts",
+		"./acquisition/mini": "./src/acquisition/mini/mod.ts",
+		"./acquisition/mini/accessors": "./src/acquisition/mini/accessors.ts",
+		"./acquisition/mini/core": "./src/acquisition/mini/core.ts",
+		"./acquisition/mini/predicates": "./src/acquisition/mini/predicates.ts",
+		"./acquisition/mini/unwrap": "./src/acquisition/mini/unwrap.ts",
+
+		"./checkout": "./src/checkout/main/mod.ts",
+		"./checkout/mini": "./src/checkout/mini/mod.ts",
+		"./checkout/mini/accessors": "./src/checkout/mini/accessors.ts",
+		"./checkout/mini/core": "./src/checkout/mini/core.ts",
+		"./checkout/mini/predicates": "./src/checkout/mini/predicates.ts",
+		"./checkout/mini/unwrap": "./src/checkout/mini/unwrap.ts"
+	},
+
+	"imports": {
+		"@/": "./"
+	}
+}
