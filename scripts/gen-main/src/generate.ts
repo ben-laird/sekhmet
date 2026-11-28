@@ -14,6 +14,10 @@
  *   converted with its static `fromMini` (see `convert.ts`), so calls chain.
  * - Other functions whose return needs converting (constructors such as
  *   `Some`) are re-declared as wrappers returning main classes.
+ * - An interface of plain properties whose field names a main class
+ *   (`VowWithResolver<T>`, holding a `Vow<T>`) is re-declared with that
+ *   field spelled as the main class, and a returned value of it converts
+ *   field by field.
  * - Everything else is re-exported from mini unchanged.
  *
  * @module
@@ -36,15 +40,19 @@ import {
 	conversionKey,
 	convertedBody,
 	convertReturn,
+	convertValue,
 	GENERATED_PREFIX,
+	type RecordPlan,
 } from "./convert.ts";
 import { moduleScopeValueUses } from "./cycle.ts";
 import type {
 	ClassDeclaration,
 	DocSymbol,
 	FunctionDeclaration,
+	InterfaceShape,
 	JsDoc,
 	JsDocTag,
+	Location,
 	Param,
 	TypeNode,
 	TypeParam,
@@ -142,6 +150,8 @@ interface Module {
 	readonly views: ReadonlySet<string>;
 	/** Each carrier's local map function, by the carrier's mini name. */
 	readonly carriers: ReadonlyMap<string, string>;
+	/** The barrel's interfaces main re-declares, by name (see {@linkcode recordsOf}). */
+	readonly records: ReadonlyMap<string, InterfaceShape>;
 	readonly localNames: ReadonlySet<string>;
 	readonly sources: ReadonlyMap<string, string>;
 	readonly outputUrl: string;
@@ -151,6 +161,7 @@ interface Module {
 
 const EMPTY_RENAME: ReadonlyMap<string, string> = new Map();
 const EMPTY_SET: ReadonlySet<string> = new Set();
+const EMPTY_RECORDS: ReadonlyMap<string, InterfaceShape> = new Map();
 
 function failure({
 	feature,
@@ -230,6 +241,7 @@ function contextFor({
 			if (ref.resolution.kind === "global") return ref.name;
 
 			const name = originalName(ref);
+			if (module.records.has(name)) return name;
 			if (module.miniNames.has(name)) return `mini.${name}`;
 			if (barrel?.names.has(name)) return `${barrel.namespace}.${name}`;
 
@@ -266,6 +278,23 @@ function wrapTargetOf({
 	const name = originalName({ name: type.name, resolution: type.resolution });
 
 	return wrapNames.has(name) ? name : undefined;
+}
+
+/** The interface main re-declares that a top-level type names, if any. */
+function recordOf({
+	records,
+	type,
+}: {
+	records: ReadonlyMap<string, InterfaceShape>;
+	type: TypeNode;
+}): InterfaceShape | undefined {
+	if (type.kind !== "ref" || type.resolution.kind === "typeParam") {
+		return undefined;
+	}
+
+	return records.get(
+		originalName({ name: type.name, resolution: type.resolution }),
+	);
 }
 
 /** The local map function of the carrier a top-level type names, if any. */
@@ -319,28 +348,38 @@ function renderWrapped({
 	return args.length === 0 ? target : `${target}<${args.join(", ")}>`;
 }
 
+/** What deciding whether a type converts needs: no rendering, only names. */
+interface Probe {
+	readonly wrapNames: ReadonlySet<string>;
+	readonly carriers: ReadonlyMap<string, string>;
+	readonly records: ReadonlyMap<string, InterfaceShape>;
+}
+
+/** A conversion context that only answers whether a type converts. */
+function probeContext({ wrapNames, carriers, records }: Probe): ConvertContext {
+	return {
+		render: () => "",
+		wrapTarget: (inner) => wrapTargetOf({ wrapNames, type: inner }),
+		mappers: () => [],
+		views: () => true,
+		carrier: (inner) => carrierOf({ carriers, type: inner }),
+		record: (inner) => {
+			const shape = recordOf({ records, type: inner });
+			return shape === undefined
+				? undefined
+				: { text: "", fields: shape.fields };
+		},
+	};
+}
+
 /** Whether a return type names a wrap target anywhere main converts it. */
 function needsConversion({
-	wrapNames,
-	carriers,
 	type,
-}: {
-	wrapNames: ReadonlySet<string>;
-	carriers: ReadonlyMap<string, string>;
-	type: TypeNode | undefined;
-}): boolean {
+	...probe
+}: Probe & { type: TypeNode | undefined }): boolean {
 	if (type === undefined) return false;
 
-	const planned = convertReturn({
-		type,
-		context: {
-			render: () => "",
-			wrapTarget: (inner) => wrapTargetOf({ wrapNames, type: inner }),
-			mappers: () => [],
-			views: () => true,
-			carrier: (inner) => carrierOf({ carriers, type: inner }),
-		},
-	});
+	const planned = convertReturn({ type, context: probeContext(probe) });
 
 	// A plan that fails (a missing mapper) still needs converting; rendering
 	// the wrapper reports the failure.
@@ -544,7 +583,7 @@ function labelled(
 
 function modifiersOf(
 	module: Module,
-	declaration: FunctionDeclaration | ClassDeclaration,
+	declaration: { readonly location: Location },
 ): TypeParamModifiers {
 	const source = module.sources.get(declaration.location.filename);
 	if (source === undefined) return new Map();
@@ -720,6 +759,12 @@ function convertContextFor({
 		mappers: (target) => module.mappers.get(target) ?? [],
 		views: (target) => module.views.has(target),
 		carrier: (type) => carrierOf({ carriers: module.carriers, type }),
+		record: (type): RecordPlan | undefined => {
+			const shape = recordOf({ records: module.records, type });
+			if (shape === undefined) return undefined;
+
+			return { text: renderType({ type, context }), fields: shape.fields };
+		},
 	};
 }
 
@@ -2087,6 +2132,143 @@ function borrowedMethods({
  * The primary class, with a getter for each namespace, then each
  * namespace's class; nothing for a feature without a primary.
  */
+/** The barrel interface a top-level type names, if it names one by name. */
+function interfaceName(type: TypeNode | undefined): string | undefined {
+	if (type?.kind !== "ref" || type.resolution.kind === "typeParam") {
+		return undefined;
+	}
+
+	return originalName({ name: type.name, resolution: type.resolution });
+}
+
+/**
+ * The interfaces of the barrel main re-declares: each made of plain
+ * properties, at least one of whose types converts (a field holding the
+ * primary or a wrap target), and returned at the top level by a function
+ * of the barrel. Main spells those fields as main classes, so the function
+ * returns main values in them. An interface a function also takes as a
+ * parameter keeps its mini form, since parameters accept mini values.
+ */
+function recordsOf({
+	symbols,
+	omitted,
+	wrapNames,
+	carriers,
+}: {
+	symbols: readonly DocSymbol[];
+	omitted: ReadonlySet<string>;
+	wrapNames: ReadonlySet<string>;
+	carriers: ReadonlyMap<string, string>;
+}): ReadonlyMap<string, InterfaceShape> {
+	const context = probeContext({
+		wrapNames,
+		carriers,
+		records: EMPTY_RECORDS,
+	});
+	const signatures = symbols.flatMap(signaturesOf);
+	const returned = new Set(
+		signatures.map((signature) => interfaceName(signature.returnType)),
+	);
+	const taken = new Set(
+		signatures.flatMap((signature) => {
+			return signature.params.map((param) => interfaceName(param.type));
+		}),
+	);
+	const records = new Map<string, InterfaceShape>();
+	for (const symbol of symbols) {
+		const [declaration, ...others] = symbol.declarations;
+		if (omitted.has(symbol.name) || others.length > 0) continue;
+		if (!returned.has(symbol.name) || taken.has(symbol.name)) continue;
+		if (declaration?.kind !== "other" || declaration.shape === undefined) {
+			continue;
+		}
+
+		const converts = declaration.shape.fields.some((field) => {
+			if (field.type === undefined) return false;
+
+			const planned = convertValue({ type: field.type, context });
+			return !planned.ok || planned.value.converts;
+		});
+		if (converts) records.set(symbol.name, declaration.shape);
+	}
+
+	return records;
+}
+
+/** Re-declares an interface of the barrel with its fields spelled for main. */
+function renderRecord({
+	module,
+	name,
+	shape,
+}: {
+	module: Module;
+	name: string;
+	shape: InterfaceShape;
+}): Generated<Member> {
+	const { feature } = module;
+	const context = contextFor({
+		module,
+		fileUrl: shape.location.filename,
+		rename: EMPTY_RENAME,
+	});
+	const convert = convertContextFor({ module, context });
+	const typeParams = renderTypeParams({
+		typeParams: shape.typeParams,
+		context,
+		modifiers: modifiersOf(module, shape),
+	});
+	const jsDoc = shape.jsDoc ?? { doc: "", tags: [] };
+	const doc = renderJsDoc({
+		jsDoc: mainExamples({
+			jsDoc: {
+				doc: [
+					jsDoc.doc.trim(),
+					`This is the main form: fields holding a mini class hold its main class here, so a main value of it is also a mini {@linkcode mini.${name}}.`,
+				]
+					.filter((part) => part !== "")
+					.join("\n\n"),
+				tags: jsDoc.tags,
+			},
+			module,
+		}),
+		context,
+	});
+
+	const fields: string[] = [];
+	for (const field of shape.fields) {
+		if (field.type === undefined) {
+			return failure({
+				feature,
+				symbol: name,
+				message: `the field \`${field.name}\` must be annotated`,
+			});
+		}
+		const planned = convertValue({ type: field.type, context: convert });
+		if (!planned.ok) {
+			return failure({ feature, symbol: name, message: planned.error });
+		}
+
+		const fieldDoc =
+			field.doc.trim() === ""
+				? ""
+				: renderJsDoc({
+						jsDoc: { doc: field.doc, tags: [] },
+						context,
+						indent: "\t",
+					});
+		const modifier = field.readonly ? "readonly " : "";
+		const optional = field.optional ? "?" : "";
+		fields.push(
+			`${fieldDoc}\t${modifier}${field.name}${optional}: ${planned.value.text};\n`,
+		);
+	}
+
+	return ok({
+		name,
+		source: `${doc}export interface ${name}${typeParams} {\n${fields.join("")}}\n`,
+	});
+}
+
 function renderClasses({
 	module,
 	primary,
@@ -2178,6 +2360,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			return [carrier.type, carrierLocal(carrier)] as const;
 		}),
 	);
+	const records = recordsOf({ symbols, omitted, wrapNames, carriers });
 
 	const methodSymbols: DocSymbol[] = [];
 	const wrapperSymbols: DocSymbol[] = [];
@@ -2186,6 +2369,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 
 	for (const symbol of symbols) {
 		if (symbol.name === feature.primary || omitted.has(symbol.name)) continue;
+		if (records.has(symbol.name)) continue;
 
 		const signatures = signaturesOf(symbol);
 		if (signatures.length > 0) {
@@ -2204,7 +2388,12 @@ export function generateMain(input: GenerateInput): Generated<string> {
 				});
 			}
 			const returnsWrapped = signatures.map((sig) =>
-				needsConversion({ wrapNames, carriers, type: sig.returnType }),
+				needsConversion({
+					wrapNames,
+					carriers,
+					records,
+					type: sig.returnType,
+				}),
 			);
 			if (returnsWrapped.some(Boolean)) {
 				wrapperSymbols.push(symbol);
@@ -2226,6 +2415,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		...borrows.map((borrow) => borrow.namespace),
 		...wrapNames,
 		...carriers.values(),
+		...records.keys(),
 		...wrapperSymbols.map((symbol) => symbol.name),
 	]);
 	const borrowed = borrowedMethods({
@@ -2267,6 +2457,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		mappers,
 		views: viewTargets(feature),
 		carriers,
+		records,
 		sources,
 		outputUrl,
 		typeImports: new Map(),
@@ -2309,6 +2500,13 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		wrappers.push(wrapper.value);
 	}
 
+	const recordSources: Member[] = [];
+	for (const [name, shape] of records) {
+		const record = renderRecord({ module, name, shape });
+		if (!record.ok) return record;
+		recordSources.push(record.value);
+	}
+
 	const classSources = renderClasses({
 		module,
 		primary: primary.value,
@@ -2323,6 +2521,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		renderImports({ module, miniSpecifier }),
 		renderReExports({ values, types, miniSpecifier }),
 		...classSources,
+		...recordSources.map((record) => record.source),
 		...wrappers.map((wrapper) => wrapper.source),
 	].filter((part) => part !== "");
 

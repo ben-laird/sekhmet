@@ -131,6 +131,96 @@ Deno.test("decodeDocJson records an interface's own property names", () => {
 	]);
 });
 
+Deno.test("decodeDocJson keeps the shape of an interface of plain properties", () => {
+	// Given: `interface Pair<T> { /** The box. */ box: Box<T>; readonly label?: string }`
+	const json = docJson([
+		{
+			location: { filename: FILE, line: 1, col: 0, byteIndex: 4 },
+			jsDoc: { doc: "A pair." },
+			kind: "interface",
+			def: {
+				typeParams: [{ name: "T" }],
+				properties: [
+					{
+						name: "box",
+						jsDoc: { doc: "The box." },
+						tsType: {
+							repr: "Box",
+							kind: "typeRef",
+							value: {
+								typeName: "Box",
+								typeParams: [ref("T", { kind: "typeParam" })],
+							},
+						},
+					},
+					{
+						name: "label",
+						optional: true,
+						readonly: true,
+						tsType: { repr: "string", kind: "keyword", value: "string" },
+					},
+				],
+			},
+		},
+	]);
+
+	// When: decoding it
+	const decoded = decodeDocJson(json);
+
+	// Then: its fields keep their types, flags and docs
+	assert(decoded.ok);
+	const [declaration] = decoded.value.get(FILE)?.[0]?.declarations ?? [];
+	assert(declaration?.kind === "other");
+	assertEquals(declaration.properties, ["box", "label"]);
+	assertEquals(declaration.shape?.location, { filename: FILE, byteIndex: 4 });
+	assertEquals(declaration.shape?.jsDoc, { doc: "A pair.", tags: [] });
+	assertEquals(
+		declaration.shape?.typeParams.map((tp) => tp.name),
+		["T"],
+	);
+	assertEquals(
+		declaration.shape?.fields.map(({ name, optional, readonly, doc }) => {
+			return { name, optional, readonly, doc };
+		}),
+		[
+			{ name: "box", optional: false, readonly: false, doc: "The box." },
+			{ name: "label", optional: true, readonly: true, doc: "" },
+		],
+	);
+	assertEquals(declaration.shape?.fields[1]?.type, {
+		kind: "keyword",
+		keyword: "string",
+	});
+});
+
+Deno.test("decodeDocJson keeps no shape for an interface that extends another", () => {
+	// Given: an interface with a property that also extends another interface
+	const json = docJson([
+		{
+			location: { filename: FILE, line: 1, col: 0, byteIndex: 0 },
+			kind: "interface",
+			def: {
+				extends: [ref("Base")],
+				properties: [
+					{
+						name: "label",
+						tsType: { repr: "string", kind: "keyword", value: "string" },
+					},
+				],
+			},
+		},
+	]);
+
+	// When: decoding it
+	const decoded = decodeDocJson(json);
+
+	// Then: only its property names are kept, so main re-exports it as is
+	assert(decoded.ok);
+	assertEquals(decoded.value.get(FILE)?.[0]?.declarations, [
+		{ kind: "other", typeOnly: true, properties: ["label"] },
+	]);
+});
+
 Deno.test("decodeDocJson rejects an unknown format version", () => {
 	// Given: output in a format this decoder doesn't know
 	const json = { version: 1, nodes: {} };

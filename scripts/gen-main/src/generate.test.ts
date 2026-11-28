@@ -165,6 +165,127 @@ Deno.test("generateMain rebuilds executor classes with an executor that does not
 	);
 });
 
+/** `interface Pair<T> { box: Box<T>; readonly label: string }`, with docs. */
+const PAIR_INTERFACE: DocSymbol = {
+	name: "Pair",
+	declarations: [
+		{
+			kind: "other",
+			typeOnly: true,
+			properties: ["box", "label"],
+			shape: {
+				location: { filename: OPS, byteIndex: 0 },
+				jsDoc: { doc: "A box and its label.", tags: [] },
+				typeParams: [declare("T")],
+				fields: [
+					{
+						name: "box",
+						optional: false,
+						readonly: false,
+						type: named("Box", [typeParam("T")]),
+						doc: "The box.",
+					},
+					{
+						name: "label",
+						optional: false,
+						readonly: true,
+						type: keyword("string"),
+						doc: "",
+					},
+				],
+			},
+		},
+	],
+};
+
+Deno.test("generateMain re-declares a returned interface whose field holds the primary", () => {
+	// Given: the Pair interface and a constructor returning one
+	const pair = fn(
+		"pair",
+		signature({
+			typeParams: ["T"],
+			params: [param("value", typeParam("T"))],
+			returnType: named("Pair", [typeParam("T")]),
+		}),
+	);
+
+	// When: generating main
+	const output = source([PAIR_INTERFACE, pair]);
+
+	// Then: Pair is declared with a main Box, and pair converts only that field
+	assertStringIncludes(output, "export interface Pair<T> {");
+	assertStringIncludes(output, "\t/**\n\t * The box.\n\t */\n\tbox: Box<T>;\n");
+	assertStringIncludes(output, "\treadonly label: string;\n");
+	assertStringIncludes(output, "a mini {@linkcode mini.Pair}");
+	assertStringIncludes(output, "export function pair<T>(value: T): Pair<T> {");
+	assertStringIncludes(
+		output,
+		"return { ...$converted, box: Box.fromMini($converted.box) };",
+	);
+	assert(!output.includes("export type { Pair }"));
+});
+
+Deno.test("generateMain re-exports an interface no function returns, or one a function takes", () => {
+	// Given: the Pair interface, first returned by nothing, then also taken as a parameter
+	const unpair = fn(
+		"unpair",
+		signature({
+			typeParams: ["T"],
+			params: [param("pair", named("Pair", [typeParam("T")]))],
+			returnType: named("Pair", [typeParam("T")]),
+		}),
+	);
+
+	// When: generating main for each
+	const unreturned = source([PAIR_INTERFACE]);
+	const taken = source([PAIR_INTERFACE, unpair]);
+
+	// Then: both keep mini's Pair, so parameters still accept mini values
+	for (const output of [unreturned, taken]) {
+		assertStringIncludes(output, 'export type { Pair } from "../mini/mod.ts";');
+		assert(!output.includes("export interface Pair"));
+	}
+});
+
+Deno.test("generateMain re-exports an interface whose fields hold no main class", () => {
+	// Given: an interface of plain properties naming no wrap target
+	const plain: DocSymbol = {
+		name: "Plain",
+		declarations: [
+			{
+				kind: "other",
+				typeOnly: true,
+				properties: ["label"],
+				shape: {
+					location: { filename: OPS, byteIndex: 0 },
+					jsDoc: undefined,
+					typeParams: [],
+					fields: [
+						{
+							name: "label",
+							optional: false,
+							readonly: false,
+							type: keyword("string"),
+							doc: "",
+						},
+					],
+				},
+			},
+		],
+	};
+
+	// When: generating main with a function returning it
+	const plainOf = fn(
+		"plainOf",
+		signature({ params: [], returnType: named("Plain") }),
+	);
+	const output = source([plain, plainOf]);
+
+	// Then: it is re-exported from mini, not re-declared
+	assertStringIncludes(output, 'export type { Plain } from "../mini/mod.ts";');
+	assert(!output.includes("export interface Plain"));
+});
+
 Deno.test("generateMain rebuilds Struct-based classes from their params", () => {
 	// Given: a feature whose primary is a plain Struct
 	const feature: Feature = { ...FEATURE, construct: "params" };

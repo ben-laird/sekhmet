@@ -3,8 +3,10 @@
  * reads, and a decoder from the raw JSON into it.
  *
  * Only the signatures of functions and the headers of classes are decoded in
- * full. Type aliases and interfaces are recorded by name and kind alone, since
- * the generator only re-exports them.
+ * full. Type aliases are recorded by name and kind alone, since the
+ * generator only re-exports them. An interface made of plain properties
+ * also keeps its shape, which main re-declares when a field names a main
+ * class.
  *
  * @module
  */
@@ -175,6 +177,30 @@ export interface OtherDeclaration {
 	readonly typeOnly: boolean;
 	/** An interface's own property names (not inherited ones); absent otherwise. */
 	readonly properties?: readonly string[];
+	/**
+	 * An interface's shape, when it is made of plain properties only (no
+	 * `extends`, methods, call or index signatures) and every one decodes;
+	 * absent otherwise.
+	 */
+	readonly shape?: InterfaceShape;
+}
+
+/** A property of an interface, with its docs. */
+export interface InterfaceField extends Property {
+	/** The property's JSDoc description (empty when it has none). */
+	readonly doc: string;
+}
+
+/** An interface made of plain properties: what main needs to re-declare it. */
+export interface InterfaceShape {
+	/** Where it starts. */
+	readonly location: Location;
+	/** Its JSDoc, if any. */
+	readonly jsDoc: JsDoc | undefined;
+	/** Its type parameters. */
+	readonly typeParams: readonly TypeParam[];
+	/** Its properties, in source order. */
+	readonly fields: readonly InterfaceField[];
 }
 
 /** One declaration of an exported symbol. */
@@ -694,7 +720,75 @@ function propertyName(value: unknown, path: string): Decoded<string> {
 	return string(field(property.value, "name"), `${path}.name`);
 }
 
-/** An interface, kept by its own property names (to check borrowed fields). */
+/** An interface property with its JSDoc description. */
+function decodeField(value: unknown, path: string): Decoded<InterfaceField> {
+	const property = decodeProperty(value, path);
+	if (!property.ok) return property;
+	const raw = object(value, path);
+	if (!raw.ok) return raw;
+	const jsDoc = decodeJsDoc(field(raw.value, "jsDoc"), `${path}.jsDoc`);
+	if (!jsDoc.ok) return jsDoc;
+
+	return ok({ ...property.value, doc: jsDoc.value?.doc ?? "" });
+}
+
+const NON_PROPERTY_MEMBERS = [
+	"extends",
+	"methods",
+	"callSignatures",
+	"indexSignatures",
+] as const;
+
+/**
+ * An interface's shape, or `undefined` when it isn't made of plain
+ * properties only.
+ */
+function decodeShape({
+	decl,
+	def,
+	path,
+}: {
+	decl: object;
+	def: object;
+	path: string;
+}): Decoded<InterfaceShape | undefined> {
+	const plain = NON_PROPERTY_MEMBERS.every((key) => {
+		const members = field(def, key);
+		return !Array.isArray(members) || members.length === 0;
+	});
+	if (!plain) return ok(undefined);
+
+	const location = decodeLocation(field(decl, "location"), `${path}.location`);
+	if (!location.ok) return location;
+	const jsDoc = decodeJsDoc(field(decl, "jsDoc"), `${path}.jsDoc`);
+	if (!jsDoc.ok) return jsDoc;
+	const typeParams = list(
+		field(def, "typeParams"),
+		`${path}.def.typeParams`,
+		decodeTypeParam,
+	);
+	if (!typeParams.ok) return typeParams;
+	const fields = list(
+		field(def, "properties"),
+		`${path}.def.properties`,
+		decodeField,
+	);
+	if (!fields.ok) return fields;
+
+	return ok({
+		location: location.value,
+		jsDoc: jsDoc.value,
+		typeParams: typeParams.value,
+		fields: fields.value,
+	});
+}
+
+/**
+ * An interface, kept by its own property names (to check borrowed fields)
+ * and, when it is made of plain properties, by its shape (to re-declare it
+ * in main). A shape that doesn't decode is left out rather than failing, so
+ * an interface main only re-exports may use any type.
+ */
 function decodeInterface(decl: object, path: string): Decoded<Declaration> {
 	const def = object(field(decl, "def"), `${path}.def`);
 	if (!def.ok) return def;
@@ -704,8 +798,17 @@ function decodeInterface(decl: object, path: string): Decoded<Declaration> {
 		propertyName,
 	);
 	if (!properties.ok) return properties;
+	const shape = decodeShape({ decl, def: def.value, path });
+	if (!shape.ok || shape.value === undefined) {
+		return ok({ kind: "other", typeOnly: true, properties: properties.value });
+	}
 
-	return ok({ kind: "other", typeOnly: true, properties: properties.value });
+	return ok({
+		kind: "other",
+		typeOnly: true,
+		properties: properties.value,
+		shape: shape.value,
+	});
 }
 
 function decodeDeclaration(value: unknown, path: string): Decoded<Declaration> {
