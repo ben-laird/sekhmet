@@ -24,11 +24,11 @@ callback that records it:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const seen: number[] = [];
-map(price, (value) => seen.push(value));
+price.map((value) => seen.push(value));
 
 assertEquals(seen, []);
 
@@ -47,13 +47,13 @@ callback's result:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
-const withFee = map(price, (value) => value + 1);
+const withFee = price.map((value) => value + 1);
 
 const seen: number[] = [];
-map(withFee, (value) => seen.push(value));
+withFee.map((value) => seen.push(value));
 
 setPrice(5);
 assertEquals(seen, [6]);
@@ -64,19 +64,21 @@ Resolving the price resolved `withFee` too, in the same call: `seen` is `[6]`.
 ## Combine it with a quantity
 
 Now let's bring in the quantity, which arrives on its own. `zipWith` waits for
-both vows and combines their values:
+both vows and combines their values. Each method returns a new vow, so the
+steps chain:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, zipWith } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
-const withFee = map(price, (value) => value + 1);
-const total = zipWith(withFee, quantity, (each, count) => each * count);
+const total = price
+	.map((value) => value + 1)
+	.zipWith(quantity, (each, count) => each * count);
 
 const seen: number[] = [];
-map(total, (value) => seen.push(value));
+total.map((value) => seen.push(value));
 
 setPrice(5);
 assertEquals(seen, []);
@@ -94,15 +96,16 @@ Let's try to set the quantity a second time:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, zipWith } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
-const withFee = map(price, (value) => value + 1);
-const total = zipWith(withFee, quantity, (each, count) => each * count);
+const total = price
+	.map((value) => value + 1)
+	.zipWith(quantity, (each, count) => each * count);
 
 const seen: number[] = [];
-map(total, (value) => seen.push(value));
+total.map((value) => seen.push(value));
 
 setPrice(5);
 setQuantity(3);
@@ -120,20 +123,21 @@ into a `Promise` of its value:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, wait, zipWith } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
-const withFee = map(price, (value) => value + 1);
-const total = zipWith(withFee, quantity, (each, count) => each * count);
+const total = price
+	.map((value) => value + 1)
+	.zipWith(quantity, (each, count) => each * count);
 
 setPrice(5);
 setQuantity(3);
 
-assertEquals(await wait(total), 18);
+assertEquals(await total.wait(), 18);
 ```
 
-`await wait(total)` gives `18`, the same value the callbacks saw.
+`await total.wait()` gives `18`, the same value the callbacks saw.
 
 ## What we built
 
@@ -150,4 +154,5 @@ From here:
 - [Concepts](./concepts.md) explain when to use a vow rather than a promise,
   why resolution is synchronous, and what happens when a dependent throws.
 - The [API reference on JSR](https://jsr.io/@sekhmet/vow/doc) documents every
-  export.
+  export. `@sekhmet/vow/mini` has the same operations as tree-shakable free
+  functions (`map(vow, f)`), for when bundle size matters.

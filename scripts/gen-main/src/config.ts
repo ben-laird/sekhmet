@@ -247,6 +247,12 @@ const ENUM_EITHER: WrapTarget = {
 	from: "@sekhmet/enum/either",
 	mappers: ["mapLeft", "mapRight"],
 };
+/** Enum's main `Poll`, imported from another package through its entrypoint. */
+const ENUM_POLL: WrapTarget = {
+	type: "Poll",
+	from: "@sekhmet/enum/poll",
+	mappers: ["map"],
+};
 /** Panic's main `Outcome`, imported from another package through its entrypoint. */
 const PANIC_OUTCOME: WrapTarget = {
 	type: "Outcome",
@@ -619,6 +625,30 @@ export const FEATURES: readonly Feature[] = [
 			"assertEquals(failed.unwrapOr(0), 0);",
 			"// A panic is never an expected error: mapErr passes it through",
 			"assertEquals(bug.mapErr((e) => e.length).isPanicked(), true);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/vow",
+		mini: "packages/vow/src/mini/mod.ts",
+		output: "packages/vow/src/main/mod.ts",
+		primary: "Vow",
+		construct: "executor",
+		mappers: ["map"],
+		wraps: [ENUM_OPTION, ENUM_POLL],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { vowWithResolver } from "@sekhmet/vow";',
+			"",
+			"const { vow: price, resolve: setPrice } = vowWithResolver<number>();",
+			"const seen: number[] = [];",
+			"const total = price",
+			"\t.zipWith(vowWithResolver<number>().vow, (p, q) => p * q)",
+			"\t.map((n) => n + 1);",
+			"price.map((p) => seen.push(p));",
+			"",
+			"setPrice(5);",
+			"assertEquals(seen, [5]); // ran synchronously inside setPrice",
+			"assertEquals(total.isPending(), true); // the quantity never arrived",
 		].join("\n"),
 	},
 	{

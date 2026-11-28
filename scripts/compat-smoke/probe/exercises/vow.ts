@@ -1,14 +1,14 @@
 /**
- * Exercises `@sekhmet/vow`: vows resolved synchronously through the root,
+ * Exercises `@sekhmet/vow`: main vows chained with methods through the root,
  * and read now with `poll` and awaited with `wait` through mini.
  *
  * @module
  */
 
 import { Ready } from "@sekhmet/enum/poll/mini";
-import { map, vowWithResolver, wait, zipWith } from "@sekhmet/vow";
+import { Vow, vowWithResolver } from "@sekhmet/vow";
 import { all, wait as miniWait, poll, resolved } from "@sekhmet/vow/mini";
-import { Vow } from "@sekhmet/vow/mini/core";
+import { Vow as MiniVow } from "@sekhmet/vow/mini/core";
 import { map as miniMap } from "@sekhmet/vow/mini/impl";
 import { expectEqual } from "../check.ts";
 
@@ -18,8 +18,8 @@ export async function exercise(): Promise<void> {
 	const { vow: quantity, resolve: setQuantity } = vowWithResolver<number>();
 
 	const seen: number[] = [];
-	const total = zipWith(price, quantity, (p, q) => p * q);
-	map(total, (value) => seen.push(value));
+	const total = price.zipWith(quantity, (p, q) => p * q);
+	total.map((value) => seen.push(value));
 
 	setPrice(5);
 	expectEqual({ label: "waits for both", actual: seen, expected: [] });
@@ -29,7 +29,12 @@ export async function exercise(): Promise<void> {
 		actual: seen,
 		expected: [15],
 	});
-	expectEqual({ label: "wait", actual: await wait(total), expected: 15 });
+	expectEqual({ label: "wait", actual: await total.wait(), expected: 15 });
+	expectEqual({
+		label: "main vow",
+		actual: [total instanceof Vow, total instanceof MiniVow],
+		expected: [true, true],
+	});
 
 	expectEqual({
 		label: "poll",
@@ -40,7 +45,7 @@ export async function exercise(): Promise<void> {
 	const doubled = miniMap(resolved(21), (n) => n * 2);
 	expectEqual({
 		label: "mini map",
-		actual: [doubled instanceof Vow, await miniWait(doubled)],
+		actual: [doubled instanceof MiniVow, await miniWait(doubled)],
 		expected: [true, 42],
 	});
 

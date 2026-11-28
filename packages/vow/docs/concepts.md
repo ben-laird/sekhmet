@@ -32,12 +32,12 @@ returns:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const order: string[] = [];
 const { vow, resolve } = vowWithResolver<string>();
 
-map(vow, (value) => order.push(`mapped ${value}`));
+vow.map((value) => order.push(`mapped ${value}`));
 order.push("before resolve");
 resolve("x");
 order.push("after resolve");
@@ -74,6 +74,14 @@ an output, so a vow is covariant in it, like a `Promise`: a `Vow<"a" | "b">` is
 a `Vow<string>`, and a `Vow<undefined>` is a `Vow<void>`. The type is declared
 `Vow<out T>`, so TypeScript checks this.
 
+Like `Option` and `Result`, a vow comes in two forms. The mini `Vow` from
+`@sekhmet/vow/mini` is the enum alone, with every operation a free function
+taking the vow first, so a bundle keeps only the functions it imports. The main
+`Vow` from `@sekhmet/vow` extends it with each operation as a method, so calls
+chain (`vow.map(f).zip(other)`). A main vow is a mini vow too, so every mini
+function accepts it, and `Vow.fromMini` views a mini vow, such as the one a
+panic runtime's `catchUnwind` returns, as a main one over the same state.
+
 ## A vow resolves once
 
 The first call to a vow's resolver wins. Once the vow is `Resolved`, later calls
@@ -81,17 +89,17 @@ do nothing: the value does not change and dependents are not called again.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { map, vowWithResolver, wait } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow, resolve } = vowWithResolver<number>();
 const seen: number[] = [];
-map(vow, (n) => seen.push(n));
+vow.map((n) => seen.push(n));
 
 resolve(1);
 resolve(2);
 
 assertEquals(seen, [1]);
-assertEquals(await wait(vow), 1);
+assertEquals(await vow.wait(), 1);
 ```
 
 A vow is a value that becomes known once, not a stream of values. For a value
@@ -119,20 +127,20 @@ thrown error. The vow itself is resolved either way.
 
 ```ts
 import { assertEquals, assertThrows } from "@std/assert";
-import { map, vowWithResolver, wait } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow, resolve } = vowWithResolver<number>();
 const seen: number[] = [];
 
-map(vow, () => {
+vow.map(() => {
 	throw new Error("bad dependent");
 });
-map(vow, (n) => seen.push(n));
+vow.map((n) => seen.push(n));
 
 const thrown = assertThrows(() => resolve(1), AggregateError);
 assertEquals(thrown.errors.length, 1);
 assertEquals(seen, [1]);
-assertEquals(await wait(vow), 1);
+assertEquals(await vow.wait(), 1);
 ```
 
 Running every dependent keeps one faulty callback from starving the rest of the

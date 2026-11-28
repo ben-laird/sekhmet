@@ -24,16 +24,16 @@ import { isResolved } from "./predicates.ts";
  *
  * @example
  * ```ts
- * import { None, Some } from "@sekhmet/enum/option/mini";
+ * import { isNone, unwrapOr } from "@sekhmet/enum/option/mini";
  * import { map, value, vowWithResolver } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow, resolve } = vowWithResolver<number>();
  * const doubled = map(vow, (n) => n * 2);
- * assertEquals(value(doubled), None());
+ * assertEquals(isNone(value(doubled)), true);
  *
  * resolve(21);
- * assertEquals(value(doubled), Some(42));
+ * assertEquals(unwrapOr(value(doubled), 0), 42);
  * ```
  */
 export function value<T>(self: Vow<T>): Option<T> {
@@ -55,16 +55,16 @@ export function value<T>(self: Vow<T>): Option<T> {
  *
  * @example
  * ```ts
- * import { Pending, Ready } from "@sekhmet/enum/poll/mini";
+ * import { expectReady, isReady } from "@sekhmet/enum/poll/mini";
  * import { map, poll, vowWithResolver } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow, resolve } = vowWithResolver<number>();
  * const doubled = map(vow, (n) => n * 2);
- * assertEquals(poll(doubled), Pending());
+ * assertEquals(isReady(poll(doubled)), false);
  *
  * resolve(21);
- * assertEquals(poll(doubled), Ready(42));
+ * assertEquals(expectReady(poll(doubled), "resolved above"), 42);
  * ```
  */
 export function poll<T>(self: Vow<T>): Poll<T> {

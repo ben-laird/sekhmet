@@ -280,11 +280,11 @@ export function zipWith<T, U, V>(
  * @example
  * ```ts
  * import { all, resolved, value, vowWithResolver, wait } from "@sekhmet/vow/mini";
- * import { Some } from "@sekhmet/enum/option/mini";
+ * import { unwrapOr } from "@sekhmet/enum/option/mini";
  * import { assertEquals } from "@std/assert";
  *
  * // Every input already resolved: the join resolves inside the call
- * assertEquals(value(all([resolved(1), resolved(2)])), Some([1, 2]));
+ * assertEquals(unwrapOr(value(all([resolved(1), resolved(2)])), []), [1, 2]);
  *
  * const { vow: later, resolve } = vowWithResolver<number>();
  * const joined = all([resolved(1), later]);
