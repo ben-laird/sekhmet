@@ -1392,7 +1392,7 @@ function renderWrapper({
 		});
 		if (!identity.ok) return identity;
 		const body = convertedBody({
-			call: `mini.${symbol.name}(${args})`,
+			call: `mini.${symbol.name}${boundTypeArgs({ signature: onlySignature, conversion: only.conversion })}(${args})`,
 			conversion: only.conversion,
 			isVoid: false,
 			indent: "\t",
@@ -1420,6 +1420,27 @@ function renderWrapper({
 		name: symbol.name,
 		source: `${overloads}export function ${impl.value.signature} {\n\t${impl.value.body}\n}\n`,
 	});
+}
+
+/**
+ * The type arguments a wrapper passes its mini call when it converts a
+ * returned record, whose value is bound to a name first. A bound call has
+ * no contextual return type, so a type parameter only its return names
+ * (`vowWithResolver<T>()`) would infer as `unknown`; passing the wrapper's
+ * own parameters keeps it.
+ */
+function boundTypeArgs({
+	signature,
+	conversion,
+}: {
+	signature: FunctionDeclaration;
+	conversion: Conversion;
+}): string {
+	if (conversion.kind !== "record" || signature.typeParams.length === 0) {
+		return "";
+	}
+
+	return `<${signature.typeParams.map((tp) => tp.name).join(", ")}>`;
 }
 
 /** How a class generic over the primary's type parameters spells them. */

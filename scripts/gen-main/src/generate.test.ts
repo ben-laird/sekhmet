@@ -218,11 +218,30 @@ Deno.test("generateMain re-declares a returned interface whose field holds the p
 	assertStringIncludes(output, "\treadonly label: string;\n");
 	assertStringIncludes(output, "a mini {@linkcode mini.Pair}");
 	assertStringIncludes(output, "export function pair<T>(value: T): Pair<T> {");
+	assertStringIncludes(output, "const $converted = mini.pair<T>(value);");
 	assertStringIncludes(
 		output,
 		"return { ...$converted, box: Box.fromMini($converted.box) };",
 	);
 	assert(!output.includes("export type { Pair }"));
+});
+
+Deno.test("generateMain passes type arguments to a record's mini call, whose return alone names them", () => {
+	// Given: a constructor generic only in its return, `pairOf<T>(): Pair<T>`
+	const pairOf = fn(
+		"pairOf",
+		signature({
+			typeParams: ["T"],
+			params: [],
+			returnType: named("Pair", [typeParam("T")]),
+		}),
+	);
+
+	// When: generating main, which binds the mini call to convert its fields
+	const output = source([PAIR_INTERFACE, pairOf]);
+
+	// Then: the call names T, so it isn't inferred as unknown
+	assertStringIncludes(output, "const $converted = mini.pairOf<T>();");
 });
 
 Deno.test("generateMain re-exports an interface no function returns, or one a function takes", () => {
