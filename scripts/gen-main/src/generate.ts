@@ -581,10 +581,14 @@ function labelled(
 	});
 }
 
-function modifiersOf(
-	module: Module,
-	declaration: { readonly location: Location },
-): TypeParamModifiers {
+/** The `in`/`out`/`const` modifiers of a declaration's type parameters, read from its source. */
+function modifiersOf({
+	module,
+	declaration,
+}: {
+	module: Module;
+	declaration: { readonly location: Location };
+}): TypeParamModifiers {
 	const source = module.sources.get(declaration.location.filename);
 	if (source === undefined) return new Map();
 
@@ -1043,7 +1047,7 @@ function methodHead({
 	const typeParams = renderTypeParams({
 		typeParams: methodTypeParams,
 		context,
-		modifiers: modifiersOf(module, signature),
+		modifiers: modifiersOf({ module, declaration: signature }),
 	});
 	const thisParam =
 		constrained === undefined
@@ -1346,7 +1350,7 @@ function renderWrapper({
 		const typeParams = renderTypeParams({
 			typeParams: signature.typeParams,
 			context,
-			modifiers: modifiersOf(module, signature),
+			modifiers: modifiersOf({ module, declaration: signature }),
 		});
 		const params = signature.params
 			.map((param) => renderParam({ param, context }))
@@ -1478,7 +1482,7 @@ function classHeader({
 	const typeParams = renderTypeParams({
 		typeParams: declaration.typeParams,
 		context,
-		modifiers: modifiersOf(module, declaration),
+		modifiers: modifiersOf({ module, declaration }),
 	});
 	const args = declaration.typeParams.map((tp) => tp.name).join(", ");
 
@@ -1616,7 +1620,7 @@ function renderClass({
 	getters: readonly Member[];
 }): string {
 	const { primary, construct } = feature;
-	const modifiers = modifiersOf(module, declaration);
+	const modifiers = modifiersOf({ module, declaration });
 	const {
 		context,
 		typeParams: classTypeParams,
@@ -2290,7 +2294,7 @@ function renderRecord({
 	const typeParams = renderTypeParams({
 		typeParams: shape.typeParams,
 		context,
-		modifiers: modifiersOf(module, shape),
+		modifiers: modifiersOf({ module, declaration: shape }),
 	});
 	const jsDoc = shape.jsDoc ?? { doc: "", tags: [] };
 	const doc = renderJsDoc({
