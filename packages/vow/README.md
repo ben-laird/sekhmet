@@ -64,6 +64,7 @@ assertEquals(await wait(total), 15);
 | `value(vow)`                        | `Some(value)` once resolved, `None` while pending, read now  |
 | `poll(vow)`                         | `Ready(value)` once resolved, `Pending()` while pending, now |
 | `isResolved(vow)`, `isPending(vow)` | type guards for the vow's current state                      |
+| `isResolvedAnd(vow, f)`             | whether the vow has resolved with a value that passes `f`    |
 
 ## Learn more
 
