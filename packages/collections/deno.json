@@ -1,0 +1,43 @@
+{
+	"name": "@sekhmet/collections",
+	"version": "0.1.0",
+	"license": "MIT",
+	"publish": false,
+
+	"exports": {
+		".": "./mod.ts",
+
+		"./dict": "./src/dict/main/mod.ts",
+		"./dict/mini": "./src/dict/mini/mod.ts",
+		"./dict/mini/access": "./src/dict/mini/access.ts",
+		"./dict/mini/convert": "./src/dict/mini/convert.ts",
+		"./dict/mini/core": "./src/dict/mini/core.ts",
+		"./dict/mini/entry": "./src/dict/mini/entry.ts",
+		"./dict/mini/mutation": "./src/dict/mini/mutation.ts",
+
+		"./entry": "./src/entry/main/mod.ts",
+		"./entry/mini": "./src/entry/mini/mod.ts",
+		"./entry/mini/accessors": "./src/entry/mini/accessors.ts",
+		"./entry/mini/core": "./src/entry/mini/core.ts",
+		"./entry/mini/mutation": "./src/entry/mini/mutation.ts",
+		"./entry/mini/predicates": "./src/entry/mini/predicates.ts",
+
+		"./list": "./src/list/main/mod.ts",
+		"./list/mini": "./src/list/mini/mod.ts",
+		"./list/mini/access": "./src/list/mini/access.ts",
+		"./list/mini/convert": "./src/list/mini/convert.ts",
+		"./list/mini/core": "./src/list/mini/core.ts",
+		"./list/mini/mutation": "./src/list/mini/mutation.ts",
+		"./list/mini/search": "./src/list/mini/search.ts",
+
+		"./list-error": "./src/list-error/main/mod.ts",
+		"./list-error/mini": "./src/list-error/mini/mod.ts",
+		"./list-error/mini/accessors": "./src/list-error/mini/accessors.ts",
+		"./list-error/mini/core": "./src/list-error/mini/core.ts",
+		"./list-error/mini/predicates": "./src/list-error/mini/predicates.ts"
+	},
+
+	"imports": {
+		"@/": "./"
+	}
+}

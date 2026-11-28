@@ -91,6 +91,17 @@ collection. The workspace is defined in the root `deno.json` with packages under
 
 Packages (`packages/`):
 
+- `@sekhmet/collections` (prototype, `"publish": false`): mutable,
+  Option-first collections, each a `Struct` over a private native
+  `Array`/`Map`, with a main/mini split per feature: `List<T>` (`get`,
+  `first`, `last`, `pop`, `shift`, `find` → `Option`; `push`/`set` → a
+  `Result` whose `ListError`, `OutOfBounds | Full`, hands the value back;
+  `binarySearch({ target, compare })` → `Ok(index) | Err(insertAt)` over
+  `Ordering`), `Dict<K, V>` (`get`/`insert`/`remove` → `Option`; keys
+  compared as `Map` does, or by a projection with `keyedBy({ key })`) and
+  `Entry` (`Occupied | Vacant`, which switches in place: `orInsert`,
+  `orInsertWith`, `andModify`, …). Its decision record is
+  `docs/decisions/collections.md`
 - `@sekhmet/dispatch`: a typed one-shot signal, `AbortController`/
   `AbortSignal` with a typed value: `DispatchController<T>` (built with a
   `PanicBoundary`, `{ panics }`; `dispatch` returns the value already
@@ -315,7 +326,7 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 **Types**: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `perf`
 
-**Scopes**: Use package names: `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
+**Scopes**: Use package names: `@sekhmet/collections`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
 `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/matrix`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
 `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,
