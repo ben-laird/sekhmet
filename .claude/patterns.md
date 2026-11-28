@@ -407,6 +407,14 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     produced by that mapper rather than a view of the mini one;
   - the plain elements of a returned tuple (`unzip` returns
     `[first: Option<T>, second: Option<U>]`);
+  - the required fields of a returned interface of the barrel
+    (`vowWithResolver` returns `VowWithResolver<T>`, whose `vow` is a
+    `Vow<T>`). Main re-declares the interface with those fields spelled as
+    main classes, and converts a returned value by spreading it and
+    replacing each one. Only an interface of plain properties (no `extends`,
+    methods, call or index signatures) that a function of the barrel returns
+    and none takes as a parameter is re-declared; an optional field that
+    would convert fails generation;
   - the yielded values of a returned `Generator`/`IterableIterator` whose
     return type is `void`; the method becomes a generator that re-yields each
     value, so it stays lazy (`Enum.iterAnyIsolated`);

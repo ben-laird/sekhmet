@@ -27,6 +27,7 @@ const enumRef = (args: TypeNode[]): TypeNode => ({
 });
 
 const CONTEXT: ConvertContext = {
+	record: () => undefined,
 	render: (type) => (type.kind === "ref" ? `mini.${type.name}` : "?"),
 	wrapTarget: (type) =>
 		type.kind === "ref" && ["Option", "Result"].includes(type.name)
@@ -36,6 +37,81 @@ const CONTEXT: ConvertContext = {
 	views: (target) => target === "Option",
 	carrier: () => undefined,
 };
+
+/** `Pair<A>`, an interface main re-declares, with an `Option<A>` field. */
+const PAIR_CONTEXT: ConvertContext = {
+	...CONTEXT,
+	record: (type) => {
+		if (type.kind !== "ref" || type.name !== "Pair") return undefined;
+
+		return {
+			text: "Pair<A>",
+			fields: [
+				{
+					name: "option",
+					optional: false,
+					readonly: false,
+					type: ref("Option", [ref("A")]),
+				},
+				{ name: "label", optional: false, readonly: false, type: ref("Label") },
+			],
+		};
+	},
+};
+
+Deno.test("convertReturn converts a returned record's converting fields", () => {
+	// Given: a function returning Pair<A>, whose option field is an Option
+	const type = ref("Pair", [ref("A")]);
+
+	// When: planning it and rendering the body of its wrapper
+	const planned = convertReturn({ type, context: PAIR_CONTEXT });
+	assert(planned.ok);
+	const body = convertedBody({
+		call: "mini.pair(a)",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "\t",
+	});
+
+	// Then: it keeps main's name and replaces only option on a spread of the mini value
+	assertEquals(planned.value.text, "Pair<A>");
+	assertEquals(
+		body,
+		"const $converted = mini.pair(a);\n\treturn { ...$converted, option: Option.fromMini($converted.option) };",
+	);
+	assertEquals(
+		conversionKey(planned.value.conversion),
+		"record:option:Option.fromMini(x)",
+	);
+});
+
+Deno.test("convertReturn rejects a returned record's optional converting field", () => {
+	// Given: a record whose Option field is optional
+	const context: ConvertContext = {
+		...CONTEXT,
+		record: () => ({
+			text: "Pair<A>",
+			fields: [
+				{
+					name: "option",
+					optional: true,
+					readonly: false,
+					type: ref("Option", [ref("A")]),
+				},
+			],
+		}),
+	};
+
+	// When: planning a return of it
+	const planned = convertReturn({ type: ref("Pair"), context });
+
+	// Then: it fails, naming the field
+	assert(!planned.ok);
+	assertEquals(
+		planned.error,
+		"the returned interface's optional field `option` names a main class, which can't be converted; make it required",
+	);
+});
 
 Deno.test("convertReturn leaves types without wrap targets alone", () => {
 	// Given: a return type naming no wrap target

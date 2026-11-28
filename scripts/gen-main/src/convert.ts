@@ -8,6 +8,9 @@
  * - wrap-target type arguments of a wrap target (`Result<Option<T>, E>`),
  *   through the outer class's mapper for that argument (`.map`)
  * - the plain elements of a returned tuple (`[Option<T>, Option<U>]`)
+ * - the required fields of a returned interface that main re-declares
+ *   (`VowWithResolver<T>`, whose `vow` is a `Vow<T>`), by spreading the mini
+ *   value and replacing each converted field
  * - the yielded type of a returned `Generator`/`IterableIterator` whose return
  *   type is `void`, by re-yielding lazily
  * - the one wrap target of a returned intersection with a view
@@ -31,7 +34,7 @@
  * @module
  */
 
-import type { TypeNode } from "./doc.ts";
+import type { Property, TypeNode } from "./doc.ts";
 import { renderTuple } from "./render.ts";
 import { err, ok, type Result } from "./result.ts";
 
@@ -68,7 +71,26 @@ export type Conversion =
 				readonly apply: Apply | undefined;
 			}[];
 	  }
-	| { readonly kind: "iterable"; readonly apply: Apply };
+	| { readonly kind: "iterable"; readonly apply: Apply }
+	| {
+			readonly kind: "record";
+			/** The fields that convert; the others are spread on unchanged. */
+			readonly fields: readonly {
+				readonly name: string;
+				readonly apply: Apply;
+			}[];
+	  };
+
+/**
+ * A returned interface of the mini barrel that main re-declares because a
+ * field names a main class (see `generate.ts`).
+ */
+export interface RecordPlan {
+	/** The main spelling of the reference (`VowWithResolver<T>`). */
+	readonly text: string;
+	/** Its fields, as the interface declares them. */
+	readonly fields: readonly Property[];
+}
 
 /** A return type spelled for main, with the conversion its value needs. */
 export interface Converted {
@@ -93,6 +115,8 @@ export interface ConvertContext {
 	 * top level, if it names one (see `CarrierTarget`).
 	 */
 	readonly carrier: (type: TypeNode) => string | undefined;
+	/** The interface main re-declares that a type names at its top level, if any. */
+	readonly record: (type: TypeNode) => RecordPlan | undefined;
 }
 
 const ITERABLES: ReadonlySet<string> = new Set([
@@ -468,6 +492,75 @@ function planTopLevel({
 	return planValue({ type, context, depth: 0 });
 }
 
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/**
+ * Plans a returned interface that main re-declares: each required field
+ * whose type converts is replaced on a spread of the mini value. An
+ * optional field can't convert (`exactOptionalPropertyTypes` forbids
+ * writing it as `undefined`), so one that would fails generation.
+ */
+function planRecord({
+	record,
+	context,
+}: {
+	record: RecordPlan;
+	context: ConvertContext;
+}): Result<Converted, string> {
+	const fields: { name: string; apply: Apply }[] = [];
+	for (const field of record.fields) {
+		if (field.type === undefined) continue;
+
+		const planned = planValue({ type: field.type, context, depth: 0 });
+		if (!planned.ok) return planned;
+		const { apply } = planned.value;
+		if (apply === undefined) continue;
+
+		if (field.optional) {
+			return err(
+				`the returned interface's optional field \`${field.name}\` names a main class, which can't be converted; make it required`,
+			);
+		}
+		if (!IDENTIFIER.test(field.name)) {
+			return err(
+				`the returned interface's field \`${field.name}\` names a main class but isn't an identifier`,
+			);
+		}
+		fields.push({ name: field.name, apply });
+	}
+
+	if (fields.length === 0) {
+		return ok({ text: record.text, conversion: { kind: "none" } });
+	}
+
+	return ok({ text: record.text, conversion: { kind: "record", fields } });
+}
+
+/**
+ * Plans how a type in a converted position outside a return type (a field
+ * of an interface main re-declares) is spelled in main.
+ *
+ * @param options.type - The mini type
+ * @param options.context - The generated module's wrap targets and renderer
+ * @returns The main spelling and whether a value of it converts, or why a
+ *   wrap target can't be converted
+ */
+export function convertValue({
+	type,
+	context,
+}: {
+	type: TypeNode;
+	context: ConvertContext;
+}): Result<{ readonly text: string; readonly converts: boolean }, string> {
+	const planned = planValue({ type, context, depth: 0 });
+	if (!planned.ok) return planned;
+
+	return ok({
+		text: planned.value.text,
+		converts: planned.value.apply !== undefined,
+	});
+}
+
 function isVoidLike(type: TypeNode | undefined): boolean {
 	return (
 		type === undefined ||
@@ -539,6 +632,9 @@ export function convertReturn({
 		}
 	}
 
+	const record = context.record(type);
+	if (record !== undefined) return planRecord({ record, context });
+
 	const planned = planTopLevel({ type, context });
 	if (!planned.ok) return planned;
 
@@ -605,6 +701,14 @@ export function convertedBody({
 
 			return `const [${names.join(", ")}] = ${call};\n${indent}return [${values.join(", ")}];`;
 		}
+		case "record": {
+			const converted = local("converted");
+			const fields = conversion.fields.map(({ name, apply }) => {
+				return `${name}: ${apply(`${converted}.${name}`)}`;
+			});
+
+			return `const ${converted} = ${call};\n${indent}return { ...${converted}, ${fields.join(", ")} };`;
+		}
 	}
 }
 
@@ -648,5 +752,7 @@ export function conversionKey(conversion: Conversion): string {
 			return `iterable:${conversion.apply("x")}`;
 		case "tuple":
 			return `tuple:${conversion.elements.map((e) => `${e.rest}:${e.apply?.("x") ?? ""}`).join(",")}`;
+		case "record":
+			return `record:${conversion.fields.map((f) => `${f.name}:${f.apply("x")}`).join(",")}`;
 	}
 }
