@@ -96,6 +96,24 @@ Deno.test("Vow.fromMini views a pending mini vow, resolution and dependents incl
 	assertEquals(view.value(), Some(7));
 });
 
+Deno.test("Vow.fromMini views an already-resolved mini vow", () => {
+	// Given: a mini vow resolved before any view of it exists
+	const source = mini.resolved(5);
+	const seen: number[] = [];
+
+	// When: viewing it as main and chaining off the view
+	const view = Vow.fromMini(source);
+	const doubled = view.map((n) => n * 2);
+	view.map((n) => seen.push(n));
+
+	// Then: the view reads as resolved, and its dependents ran at once
+	assertInstanceOf(view, Vow);
+	assert(view.isResolved());
+	assertEquals(view.value(), Some(5));
+	assertEquals(doubled.poll(), Ready(10));
+	assertEquals(seen, [5]);
+});
+
 Deno.test("Vow.fromMini returns a main vow unchanged", () => {
 	// Given: a main vow
 	const vow = resolved(1);
