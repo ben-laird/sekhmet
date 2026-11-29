@@ -305,7 +305,7 @@ export class Lifetime<T, C> {
 	 * ```
 	 */
 	value(): Option<T> {
-		return match(this.phase())({
+		return match(this.#phase())({
 			Alive: (value) => Some(value),
 			Ending: () => None(),
 			Ended: () => None(),
@@ -539,11 +539,11 @@ export class Lifetime<T, C> {
 		if (this.#ownedBy(child)) {
 			return new Adoption("WouldCycle");
 		}
-		if (!isolate(child.phase(), "Alive")) {
+		if (!isolate(child.#phase(), "Alive")) {
 			return new Adoption("ChildEnded");
 		}
 		const panics = this.#panics;
-		return match(this.phase())({
+		return match(this.#phase())({
 			Alive: () => {
 				let remove: Unsubscribe = () => false;
 				// A fromParent panic leaves the child a root: no owner, no entry.
@@ -830,7 +830,7 @@ export class Lifetime<T, C> {
 	 * ```
 	 */
 	end(cause: C): DispatchSignal<EndReport<C>> {
-		if (!isolate(this.phase(), "Alive")) {
+		if (!isolate(this.#phase(), "Alive")) {
 			return this.ended;
 		}
 		this.#value = None();
@@ -983,7 +983,7 @@ export class Lifetime<T, C> {
 	}
 
 	#dispose(): void {
-		if (!isolate(this.phase(), "Alive")) {
+		if (!isolate(this.#phase(), "Alive")) {
 			return;
 		}
 		const polled = this.end(this.#requireDisposeCause()).poll();
@@ -999,7 +999,7 @@ export class Lifetime<T, C> {
 	}
 
 	async #asyncDispose(): Promise<void> {
-		if (!isolate(this.phase(), "Alive")) {
+		if (!isolate(this.#phase(), "Alive")) {
 			await this.ended.wait();
 			return;
 		}
