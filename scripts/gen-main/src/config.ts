@@ -191,6 +191,44 @@ export interface ClassFeature extends FeatureBase {
 	readonly borrows?: readonly Borrow[];
 	/** How the primary carries views (only with `construct: "params"`). */
 	readonly views?: Views;
+	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
+	readonly payloads?: Payloads;
+}
+
+/** One variant of a primary whose payload main converts. */
+export interface PayloadVariant {
+	/** The variant's kind (`Occupied`). */
+	readonly kind: string;
+	/** The payload's tuple label (`occupied`). */
+	readonly label: string;
+	/**
+	 * The barrel interface the payload is (`EntrySlot`), taking the
+	 * primary's type parameters in order.
+	 */
+	readonly record: string;
+}
+
+/**
+ * How an Enum primary's variants carry payloads that hold main classes
+ * (`Entry`'s `EntrySlot`, holding a `Dict`). Main then:
+ *
+ * - re-declares each payload interface with its fields spelled as main
+ *   classes, and the variants alias over them, so `match` arms, accessors
+ *   and unwraps see main values;
+ * - declares the main class's struct params with those variants;
+ * - converts the payload in `fromMini` (and so in every main constructor);
+ * - spells a payload interface as main in return types only: parameters
+ *   (including a callback's) keep the mini interface, so they accept mini
+ *   values.
+ */
+export interface Payloads {
+	/**
+	 * The mini variants alias the barrel exports (`EntryVariants`), taking
+	 * the primary's type parameters in order.
+	 */
+	readonly variants: string;
+	/** Every variant, in order; each holds one payload interface. */
+	readonly kinds: readonly PayloadVariant[];
 }
 
 /**
@@ -209,6 +247,8 @@ export interface FunctionFeature extends FeatureBase {
 	readonly borrows?: never;
 	/** Absent: there is no primary class to carry views. */
 	readonly views?: never;
+	/** Absent: there is no primary class whose variants carry payloads. */
+	readonly payloads?: never;
 }
 
 /** One feature whose main entrypoint is generated from its mini barrel. */

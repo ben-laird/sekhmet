@@ -33,12 +33,14 @@ import {
 	isClassFeature,
 	type MethodDoc,
 	type NamespaceProperty,
+	type Payloads,
 } from "./config.ts";
 import {
 	type Conversion,
 	type ConvertContext,
 	conversionKey,
 	convertedBody,
+	convertRecord,
 	convertReturn,
 	convertValue,
 	GENERATED_PREFIX,
@@ -152,6 +154,8 @@ interface Module {
 	readonly carriers: ReadonlyMap<string, string>;
 	/** The barrel's interfaces main re-declares, by name (see {@linkcode recordsOf}). */
 	readonly records: ReadonlyMap<string, InterfaceShape>;
+	/** The primary's variant payloads main converts (see {@linkcode payloadsOf}). */
+	readonly payloads: PayloadPlan | undefined;
 	readonly localNames: ReadonlySet<string>;
 	readonly sources: ReadonlyMap<string, string>;
 	readonly outputUrl: string;
@@ -162,6 +166,13 @@ interface Module {
 const EMPTY_RENAME: ReadonlyMap<string, string> = new Map();
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_RECORDS: ReadonlyMap<string, InterfaceShape> = new Map();
+
+/** A primary's variant payloads, with each payload interface's shape. */
+interface PayloadPlan {
+	readonly config: Payloads;
+	/** The payload interfaces main re-declares, by name. */
+	readonly records: ReadonlyMap<string, InterfaceShape>;
+}
 
 function failure({
 	feature,
@@ -242,6 +253,7 @@ function contextFor({
 
 			const name = originalName(ref);
 			if (module.records.has(name)) return name;
+			if (module.payloads?.config.variants === name) return name;
 			if (module.miniNames.has(name)) return `mini.${name}`;
 			if (barrel?.names.has(name)) return `${barrel.namespace}.${name}`;
 
@@ -765,9 +777,45 @@ function convertContextFor({
 		carrier: (type) => carrierOf({ carriers: module.carriers, type }),
 		record: (type): RecordPlan | undefined => {
 			const shape = recordOf({ records: module.records, type });
-			if (shape === undefined) return undefined;
+			if (shape !== undefined) {
+				return { text: renderType({ type, context }), fields: shape.fields };
+			}
 
-			return { text: renderType({ type, context }), fields: shape.fields };
+			const payload = recordOf({
+				records: module.payloads?.records ?? EMPTY_RECORDS,
+				type,
+			});
+			if (payload === undefined) return undefined;
+
+			return {
+				text: renderType({ type, context: mainPayloads({ module, context }) }),
+				fields: payload.fields,
+			};
+		},
+	};
+}
+
+/**
+ * A render context that spells the primary's payload interfaces as main's
+ * re-declared ones: for return types only, since parameters keep accepting
+ * the mini interface.
+ */
+function mainPayloads({
+	module,
+	context,
+}: {
+	module: Module;
+	context: RenderContext;
+}): RenderContext {
+	const records = module.payloads?.records ?? EMPTY_RECORDS;
+
+	return {
+		...context,
+		reference(ref) {
+			if (ref.resolution.kind === "global") return context.reference(ref);
+
+			const name = originalName(ref);
+			return records.has(name) ? name : context.reference(ref);
 		},
 	};
 }
@@ -1612,12 +1660,14 @@ function renderClass({
 	declaration,
 	methods,
 	getters,
+	payloads,
 }: {
 	module: Module;
 	feature: ClassFeature;
 	declaration: ClassDeclaration;
 	methods: readonly Member[];
 	getters: readonly Member[];
+	payloads?: ClassPayloads | undefined;
 }): string {
 	const { primary, construct } = feature;
 	const modifiers = modifiersOf({ module, declaration });
@@ -1666,7 +1716,8 @@ function renderClass({
 		context,
 		indent: "\t",
 	});
-	const rebuilt = rebuiltFromMini({ construct, primary, applied });
+	const rebuilt =
+		payloads?.rebuilt ?? rebuiltFromMini({ construct, primary, applied });
 	const fromMini = `${fromMiniDoc}\tstatic fromMini${staticTypeParams}(self: mini.${primary}${applied}): ${primary}${applied} {\n\t\tif (self instanceof ${primary}) return self;\n\n\t\t${rebuilt}\n\t}\n`;
 
 	const body = [
@@ -1678,7 +1729,24 @@ function renderClass({
 		...getters.map((getter) => getter.source),
 	].join("\n");
 
-	return `${classDoc}export class ${primary}${classTypeParams} extends mini.${primary}${applied} {\n${body}}\n`;
+	const merged =
+		payloads === undefined
+			? ""
+			: "// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface types the struct params, as Struct's does, since isolatedDeclarations forbids a computed class key\n";
+
+	return `${classDoc}${merged}export class ${primary}${classTypeParams} extends mini.${primary}${applied} {\n${body}}\n`;
+}
+
+/** What a primary whose payloads convert adds to its class. */
+interface ClassPayloads {
+	/**
+	 * An interface merged into the class that types its struct params with
+	 * the main variants (a class can't declare a computed key under
+	 * `isolatedDeclarations`, so `Struct` merges one the same way).
+	 */
+	readonly declared: string;
+	/** The body of `fromMini`, which converts the payload. */
+	readonly rebuilt: string;
 }
 
 /**
@@ -1816,6 +1884,9 @@ function renderImports({
 						? 'import { getStructParams } from "@sekhmet/primordials/struct";'
 						: 'import { getStructParams, struct } from "@sekhmet/primordials/struct";',
 				]),
+		...(module.payloads === undefined
+			? []
+			: [`import { match as ${MATCH_LOCAL} } from "@sekhmet/enum/core/mini";`]),
 		`import * as mini from "${miniSpecifier}";`,
 		...module.barrelImports.map(
 			({ namespace, specifier }) =>
@@ -2349,6 +2420,201 @@ function renderRecord({
 }
 
 /**
+ * The primary's variant payloads, checked against the barrel: the feature
+ * must rebuild from the variant, export the variants alias, and export each
+ * payload interface as plain properties taking the primary's type
+ * parameters.
+ */
+function payloadsOf({
+	primary,
+	symbols,
+}: {
+	primary: Primary | undefined;
+	symbols: readonly DocSymbol[];
+}): Generated<PayloadPlan | undefined> {
+	const config = primary?.feature.payloads;
+	if (primary === undefined || config === undefined) return ok(undefined);
+
+	const { feature, declaration } = primary;
+	if (feature.construct !== "variant") {
+		return failure({
+			feature,
+			symbol: feature.primary,
+			message:
+				'`payloads` needs `construct: "variant"`: a payload is a variant\'s value',
+		});
+	}
+	if (!symbols.some((symbol) => symbol.name === config.variants)) {
+		return failure({
+			feature,
+			symbol: config.variants,
+			message:
+				"the mini barrel must export the variants alias `payloads` names",
+		});
+	}
+
+	const records = new Map<string, InterfaceShape>();
+	for (const { record } of config.kinds) {
+		const shape = symbols
+			.find((symbol) => symbol.name === record)
+			?.declarations.flatMap((decl) => {
+				if (decl.kind !== "other" || decl.shape === undefined) return [];
+
+				return [decl.shape];
+			})[0];
+		if (shape === undefined) {
+			return failure({
+				feature,
+				symbol: record,
+				message:
+					"a payload must be an interface of plain properties the mini barrel exports",
+			});
+		}
+		if (shape.typeParams.length !== declaration.typeParams.length) {
+			return failure({
+				feature,
+				symbol: record,
+				message: `a payload must take the primary's ${declaration.typeParams.length} type parameters in order`,
+			});
+		}
+		records.set(record, shape);
+	}
+
+	return ok({ config, records });
+}
+
+/**
+ * Re-declares the primary's variants alias over the main payload
+ * interfaces, so `match` on a main value sees main payloads.
+ */
+function renderPayloadVariants({
+	module,
+	declaration,
+	plan,
+}: {
+	module: Module;
+	declaration: ClassDeclaration;
+	plan: PayloadPlan;
+}): string {
+	const { context, applied } = classHeader({ module, declaration });
+	const typeParams = renderTypeParams({
+		typeParams: declaration.typeParams,
+		context,
+		modifiers: new Map(),
+	});
+	const split = importType({
+		module,
+		specifier: "@sekhmet/enum/core/mini",
+		name: "Split",
+	});
+	const variants = plan.config.kinds.map(({ kind, label, record }) => {
+		return `${kind}: [${label}: ${record}${applied}]`;
+	});
+	const { variants: name } = plan.config;
+	const doc = renderJsDoc({
+		jsDoc: {
+			doc: `The variants of a main \`${module.feature.primary ?? ""}\`: mini's {@linkcode mini.${name}} with each payload spelled as its main interface, so \`match\` arms, accessors and unwraps see main values.`,
+			tags: [],
+		},
+		context,
+	});
+
+	return `${doc}export type ${name}${typeParams} = ${split}<{ ${variants.join("; ")} }>;\n`;
+}
+
+/** The local name of enum's `match`, which `fromMini` converts payloads with. */
+const MATCH_LOCAL = `${GENERATED_PREFIX}match`;
+
+/** A payload's main value: the mini one spread, with converting fields replaced. */
+function payloadValue({
+	module,
+	label,
+	record,
+	shape,
+	applied,
+}: {
+	module: Module;
+	label: string;
+	record: string;
+	shape: InterfaceShape;
+	applied: string;
+}): Generated<string> {
+	const converted = convertRecord({
+		record: { text: `${record}${applied}`, fields: shape.fields },
+		context: convertContextFor({
+			module,
+			context: contextFor({
+				module,
+				fileUrl: shape.location.filename,
+				rename: EMPTY_RENAME,
+			}),
+		}),
+	});
+	if (!converted.ok) {
+		return failure({
+			feature: module.feature,
+			symbol: record,
+			message: converted.error,
+		});
+	}
+
+	const { conversion } = converted.value;
+	if (conversion.kind !== "record") return ok(label);
+
+	const fields = conversion.fields.map(({ name, apply }) => {
+		return `${name}: ${apply(`${label}.${name}`)}`;
+	});
+
+	return ok(`{ ...${label}, ${fields.join(", ")} }`);
+}
+
+/**
+ * The body of `fromMini` for a primary whose payloads convert: the mini
+ * variant is matched, each payload converted to its main interface, and
+ * the source's params rebound to the converted variant, so the view and
+ * the source still share one state.
+ */
+function rebuiltWithPayloads({
+	module,
+	plan,
+	applied,
+}: {
+	module: Module;
+	plan: PayloadPlan;
+	applied: string;
+}): Generated<string> {
+	const primary = module.feature.primary ?? "";
+	const arms: string[] = [];
+	for (const { kind, label, record } of plan.config.kinds) {
+		const shape = plan.records.get(record);
+		if (shape === undefined) {
+			return failure({
+				feature: module.feature,
+				symbol: record,
+				message: "a payload interface is missing",
+			});
+		}
+		const value = payloadValue({ module, label, record, shape, applied });
+		if (!value.ok) return value;
+
+		arms.push(
+			`\t\t\t${kind}: (${label}): ${plan.config.variants}${applied} => {\n\t\t\t\treturn ["${kind}", ${value.value}];\n\t\t\t},\n`,
+		);
+	}
+
+	return ok(
+		[
+			"const params = getStructParams(self);",
+			`const variant = ${MATCH_LOCAL}(self)({\n${arms.join("")}\t\t});`,
+			`const view = new ${primary}${applied}(...variant);`,
+			"view[struct] = Object.assign(params, { variant });",
+			"",
+			"return view;",
+		].join("\n\t\t"),
+	);
+}
+
+/**
  * The primary class, with a getter for each namespace, then each
  * namespace's class; nothing for a feature without a primary.
  */
@@ -2362,8 +2628,8 @@ function renderClasses({
 	primary: Primary | undefined;
 	methods: readonly Member[];
 	namespaced: ReadonlyMap<string, readonly Member[]>;
-}): string[] {
-	if (primary === undefined) return [];
+}): Generated<string[]> {
+	if (primary === undefined) return ok([]);
 
 	const { feature, declaration } = primary;
 	const header = classHeader({ module, declaration });
@@ -2386,7 +2652,66 @@ function renderClasses({
 		});
 	});
 
-	return [renderClass({ module, ...primary, methods, getters }), ...classes];
+	const payloads = classPayloads({ module, declaration, header });
+	if (!payloads.ok) return payloads;
+
+	return ok([
+		renderClass({
+			module,
+			...primary,
+			methods,
+			getters,
+			payloads: payloads.value,
+		}),
+		...(payloads.value === undefined
+			? []
+			: [payloads.value.declared, payloads.value.variants]),
+		...classes,
+	]);
+}
+
+/**
+ * The payload additions to the primary class (the struct params typed
+ * with the main variants, and a converting `fromMini`), and the re-declared
+ * variants alias; nothing when its payloads don't convert.
+ */
+function classPayloads({
+	module,
+	declaration,
+	header,
+}: {
+	module: Module;
+	declaration: ClassDeclaration;
+	header: ClassHeader;
+}): Generated<(ClassPayloads & { readonly variants: string }) | undefined> {
+	const plan = module.payloads;
+	if (plan === undefined) return ok(undefined);
+
+	const rebuilt = rebuiltWithPayloads({
+		module,
+		plan,
+		applied: header.applied,
+	});
+	if (!rebuilt.ok) return rebuilt;
+	const rawEnum = importType({
+		module,
+		specifier: "@sekhmet/enum/core/mini",
+		name: "RawEnum",
+	});
+	const primary = module.feature.primary ?? "";
+	const declared = [
+		`/** A main \`${primary}\`'s struct params, whose variant holds main payloads. */`,
+		`export interface ${primary}${header.typeParams} {`,
+		`\t[struct]: ${rawEnum}<${plan.config.variants}${header.applied}>;`,
+		"}",
+		"",
+	].join("\n");
+
+	return ok({
+		declared,
+		rebuilt: rebuilt.value,
+		variants: renderPayloadVariants({ module, declaration, plan }),
+	});
 }
 
 /** The wrap targets, the primary included, whose main class has `fromMiniView`. */
@@ -2443,6 +2768,13 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			return [carrier.type, carrierLocal(carrier)] as const;
 		}),
 	);
+	const payloads = payloadsOf({ primary: primary.value, symbols });
+	if (!payloads.ok) return payloads;
+	const payloadNames = new Set(
+		payloads.value === undefined
+			? []
+			: [payloads.value.config.variants, ...payloads.value.records.keys()],
+	);
 	const records = recordsOf({ symbols, omitted, wrapNames, carriers });
 
 	const methodSymbols: DocSymbol[] = [];
@@ -2452,7 +2784,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 
 	for (const symbol of symbols) {
 		if (symbol.name === feature.primary || omitted.has(symbol.name)) continue;
-		if (records.has(symbol.name)) continue;
+		if (records.has(symbol.name) || payloadNames.has(symbol.name)) continue;
 
 		const signatures = signaturesOf(symbol);
 		if (signatures.length > 0) {
@@ -2499,6 +2831,8 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		...wrapNames,
 		...carriers.values(),
 		...records.keys(),
+		...payloadNames,
+		...(payloads.value === undefined ? [] : [MATCH_LOCAL]),
 		...wrapperSymbols.map((symbol) => symbol.name),
 	]);
 	const borrowed = borrowedMethods({
@@ -2541,6 +2875,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		views: viewTargets(feature),
 		carriers,
 		records,
+		payloads: payloads.value,
 		sources,
 		outputUrl,
 		typeImports: new Map(),
@@ -2584,7 +2919,10 @@ export function generateMain(input: GenerateInput): Generated<string> {
 	}
 
 	const recordSources: Member[] = [];
-	for (const [name, shape] of records) {
+	for (const [name, shape] of [
+		...records,
+		...(payloads.value?.records ?? EMPTY_RECORDS),
+	]) {
 		const record = renderRecord({ module, name, shape });
 		if (!record.ok) return record;
 		recordSources.push(record.value);
@@ -2596,6 +2934,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		methods,
 		namespaced,
 	});
+	if (!classSources.ok) return classSources;
 	const miniSpecifier = specifierFor({ from: outputUrl, to: miniUrl });
 
 	const parts = [
@@ -2603,7 +2942,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		renderModuleDoc(feature, miniSpecifier),
 		renderImports({ module, miniSpecifier }),
 		renderReExports({ values, types, miniSpecifier }),
-		...classSources,
+		...classSources.value,
 		...recordSources.map((record) => record.source),
 		...wrappers.map((wrapper) => wrapper.source),
 	].filter((part) => part !== "");

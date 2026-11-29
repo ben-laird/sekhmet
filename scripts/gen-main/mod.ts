@@ -14,6 +14,8 @@ export type {
 	FunctionFeature,
 	MethodDoc,
 	NamespaceProperty,
+	Payloads,
+	PayloadVariant,
 	Views,
 	WrapTarget,
 } from "./src/config.ts";
