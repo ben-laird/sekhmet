@@ -10,7 +10,7 @@ import { isolate, union } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option";
 import { Lifetime } from "@sekhmet/lifetime";
 import { type PanicBoundary, panic } from "@sekhmet/panic";
-import { resolved, type Vow, vowWithResolver } from "@sekhmet/vow/mini";
+import { resolved, type Vow, vowWithResolver } from "@sekhmet/vow";
 import {
 	Acquired,
 	type Acquisition,

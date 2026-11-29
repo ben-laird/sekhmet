@@ -45,9 +45,13 @@ have a `Cancelled`.
 
 - **Handed out:** main `Acquisition`, main `Checkout` and main `Option`
   (#109).
-- **Known #109 gap:** the `Vow`s are mini, since `@sekhmet/vow` has no main
-  yet (#111). The guards' own `Option`s and `Result`s are mini too, which
-  is `@sekhmet/lifetime`'s #109 gap, not this package's.
+- **Main `Vow`s too** (since the rebase onto vow's main, #111,
+  2026-11-28): `acquire` and `checkout` return main `Vow`s, so
+  `.map`/`.wait()` chain. _This replaces the first slice's "known #109
+  gap", which handed out mini `Vow`s while vow had no main._
+- **Still mini:** the guards' own `Option`s and `Result`s, and
+  `Resource.start`'s vow, which are `@sekhmet/lifetime`'s #109 gap, not
+  this package's.
 - **Not yet in the set:** `is…And` predicates and `unwrap…Or`/`…OrElse`.
   `main`'s `gen-main` has no narrowed-receiver support yet (it is on
   `proto/breaker`), which the `is…And` overloads need.
@@ -219,6 +223,5 @@ too, and none is needed).
   idle resource when the policy allows.
 - **`Mutex<T>`** on a one-permit semaphore, with the poisoning question of
   #120, and **`OnceCell<T>`**.
-- **Graduation:** regenerate on vow's main (#111) to hand out main `Vow`s,
-  add the `is…And` and `unwrap…Or` sets once `gen-main` supports narrowed
+- **Graduation:** add the `is…And` and `unwrap…Or` sets once `gen-main` supports narrowed
   receivers, and add a compat-smoke exercise when it is published.

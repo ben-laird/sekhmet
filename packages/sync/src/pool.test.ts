@@ -10,7 +10,8 @@ import {
 	panic,
 } from "@sekhmet/panic";
 import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { map, type Vow, value as vowValue, wait } from "@sekhmet/vow/mini";
+import type { Vow } from "@sekhmet/vow";
+import { map, value as vowValue, wait } from "@sekhmet/vow/mini";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { Checkout } from "@/src/checkout/main/mod.ts";

@@ -8,7 +8,8 @@ import {
 	panic,
 } from "@sekhmet/panic";
 import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { map, poll, type Vow, value as vowValue } from "@sekhmet/vow/mini";
+import type { Vow } from "@sekhmet/vow";
+import { map, poll, value as vowValue } from "@sekhmet/vow/mini";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { Acquisition } from "@/src/acquisition/main/mod.ts";
@@ -234,9 +235,7 @@ Deno.test("a waiter's continuation that panics is reported once, and the release
 	// Then: the releaser's teardown is clean, and the panic was reported once
 	assert(isolate(report.poll(), "Ready"));
 	assertEquals(report.poll(), held.ended.poll());
-	assertEquals(reported.length, 1);
-	assert(reported[0] instanceof AggregateError);
-	assertEquals(reported[0].errors, [bug]);
+	assertEquals(reported, [bug]);
 
 	// When: the broken waiter's permit is released too
 	broken?.end("released");

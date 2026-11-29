@@ -16,13 +16,8 @@ import {
 	unwrap,
 	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
-import {
-	map,
-	resolved,
-	type Vow,
-	vowWithResolver,
-	wait,
-} from "@sekhmet/vow/mini";
+import { resolved, type Vow, vowWithResolver } from "@sekhmet/vow";
+import { type Vow as MiniVow, map, wait } from "@sekhmet/vow/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
 import {
 	Cancelled,
@@ -125,7 +120,7 @@ export class Pool<I, T, C> {
 	readonly #panics: PanicBoundary;
 	readonly #disposeCause: C;
 	readonly #semaphore: Semaphore<C>;
-	readonly #start: () => Vow<Outcome<Lifetime<T, C>, never, unknown>>;
+	readonly #start: () => MiniVow<Outcome<Lifetime<T, C>, never, unknown>>;
 	readonly #idle: Lifetime<T, C>[] = [];
 	#size = 0;
 
