@@ -2659,7 +2659,15 @@ function barePayloadsOf({
 	}
 
 	for (const { kind } of kinds) {
-		const tuple = variants.find((variant) => variant.name === kind)?.type;
+		const variant = variants.find((property) => property.name === kind);
+		if (variant === undefined) {
+			return failure({
+				feature,
+				symbol: config.variants,
+				message: `the variants alias \`${config.variants}\` has no variant \`${kind}\``,
+			});
+		}
+		const tuple = variant.type;
 		const [type, ...rest] = tuple?.kind === "tuple" ? tuple.elements : [];
 		if (type === undefined || rest.length > 0) {
 			return failure({
