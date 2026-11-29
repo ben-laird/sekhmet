@@ -1,13 +1,17 @@
+import { match } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
+import { isInvariantPanic } from "@sekhmet/workflow/invariant/invariant";
 import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
 	assertThrows,
 } from "@std/assert";
-import { dict } from "@/src/dict/main/mod.ts";
+import { assertType, type IsExact } from "@std/testing/types";
+import { Dict, dict } from "@/src/dict/main/mod.ts";
+import * as miniDict from "@/src/dict/mini/mod.ts";
 import * as mini from "../mini/mod.ts";
-import { Entry, Occupied, Vacant } from "./mod.ts";
+import { Entry, type EntrySlot, Occupied, Vacant } from "./mod.ts";
 
 Deno.test("main Entry methods chain, and switch the entry in place", () => {
 	// Given: a main Vacant entry
@@ -46,6 +50,66 @@ Deno.test("main Entries unwrap their slot through methods", () => {
 	// Then: each method ran, panicking on the wrong variant
 	assertEquals(read, ["http", "ftp", "?", "http!"]);
 	assertThrows(() => missing.unwrapOccupied(), Error, "unwrapOccupied failed!");
+});
+
+Deno.test("match arms on a main Entry receive a main Dict (#130)", () => {
+	// Given: a main dict holding ada, and her entry
+	const users = dict<string, number>();
+	users.insert({ key: "ada", value: 36 });
+	const ada = users.entry("ada");
+
+	// When: matching it and reading the dict from the slot with main methods
+	const read = match(ada)({
+		Occupied: ({ dict: slotDict, key }) => {
+			assertType<IsExact<typeof slotDict, Dict<string, number>>>(true);
+			return slotDict.get(key).unwrapOr(0) + 1;
+		},
+		Vacant: () => 0,
+	});
+
+	// Then: the slot's dict is a main Dict, and the arm ran on it
+	assertEquals(read, 37);
+	assertInstanceOf(ada.unwrapOccupied().dict, Dict);
+	assertType<
+		IsExact<ReturnType<typeof ada.unwrapOccupied>, EntrySlot<string, number>>
+	>(true);
+});
+
+Deno.test("a main slot's Dict shares state with the outer dict", () => {
+	// Given: a main dict, and a Vacant entry of it
+	const users = dict<string, number>();
+	const bob = users.entry("bob");
+
+	// When: inserting through the slot's dict, then reading the outer dict
+	match(bob)({
+		Occupied: () => {},
+		Vacant: ({ dict: slotDict, key }) => {
+			slotDict.insert({ key, value: 1 });
+		},
+	});
+
+	// Then: the outer dict sees it, and the now-stale entry still panics
+	assertEquals(users.get("bob").unwrapOr(0), 1);
+	const thrown = assertThrows(() => bob.orInsert(2));
+	assertEquals(isInvariantPanic(thrown), true);
+});
+
+Deno.test("fromMini converts a mini entry's slot to a main Dict", () => {
+	// Given: an entry of a mini dict
+	const source = miniDict.dict<string, number>();
+	miniDict.insert(source, { key: "ada", value: 36 });
+	const miniEntry = miniDict.entry(source, "ada");
+
+	// When: viewing it as a main Entry
+	const view = Entry.fromMini(miniEntry);
+
+	// Then: its slot holds a main Dict over the same storage, and both views agree
+	const slot = view.unwrapOccupied();
+	assertInstanceOf(slot.dict, Dict);
+	slot.dict.insert({ key: "ada", value: 37 });
+	assertEquals(miniDict.get(source, "ada"), miniDict.get(slot.dict, "ada"));
+	view.remove();
+	assertEquals(mini.isVacant(miniEntry), true);
 });
 
 Deno.test("main constructors return main Entries, which are mini Entries", () => {

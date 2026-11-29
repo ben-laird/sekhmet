@@ -349,6 +349,9 @@ function collectionsTypeRefs(): AllowlistEntry[] {
 			["Entry.prototype.isOccupied", "Enum"],
 			["Entry.prototype.isOccupied", "Isolate"],
 			["Entry.prototype.value", "Option"],
+			["Entry.prototype.struct", "RawEnum"],
+			["Entry.prototype.struct", "struct"],
+			["EntryVariants", "Split"],
 		],
 		"entry/mini/accessors.ts": [["value", "Option"]],
 		"entry/mini/core.ts": [

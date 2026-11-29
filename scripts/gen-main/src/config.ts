@@ -304,6 +304,11 @@ const COLLECTIONS_LIST_ERROR: WrapTarget = {
 	type: "ListError",
 	from: "../../list-error/main/mod.ts",
 };
+/** Collections' main `Dict`, imported from a sibling feature. */
+const COLLECTIONS_DICT: WrapTarget = {
+	type: "Dict",
+	from: "../../dict/main/mod.ts",
+};
 /** Collections' main `Entry`, imported from a sibling feature. */
 const COLLECTIONS_ENTRY: WrapTarget = {
 	type: "Entry",
@@ -996,7 +1001,14 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/collections/src/entry/main/mod.ts",
 		primary: "Entry",
 		construct: "variant",
-		wraps: [ENUM_OPTION],
+		wraps: [ENUM_OPTION, COLLECTIONS_DICT],
+		payloads: {
+			variants: "EntryVariants",
+			kinds: [
+				{ kind: "Occupied", label: "occupied", record: "EntrySlot" },
+				{ kind: "Vacant", label: "vacant", record: "EntrySlot" },
+			],
+		},
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { dict } from "@sekhmet/collections/dict";',

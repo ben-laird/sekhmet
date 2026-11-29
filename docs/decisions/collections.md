@@ -270,7 +270,13 @@ Found by the playground examples (2026-11-28).
 2. **`EntrySlot.dict` is the mini `Dict` (2026-11-28).** Inside a `match`
    arm, `({ dict }) => dict.get(key)` doesn't type-check on main. Either main
    hands out a main `Dict` in the slot (#109), or the slot is re-declared in
-   main.
+   main. **Resolved (2026-11-28, #130):** the owner chose the re-declared
+   slot. `gen-main` gained variant-payload conversion (`payloads` in its
+   config), so main's `EntrySlot` and `EntryVariants` hold a main `Dict`:
+   `match` arms and the `expect…`/`unwrap…` set see it, and `fromMini` (so every main constructor and
+   `Dict.entry`) converts the slot over the same storage. Mini is
+   unchanged, and a stale entry still panics (decision 7). Parameters keep
+   the mini slot, so the `unwrap…OrElse` callbacks are still typed with it.
 
 ## Deferred
 

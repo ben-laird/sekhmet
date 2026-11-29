@@ -24,12 +24,12 @@
  * @module
  */
 
-import type { Enum, Isolate } from "@sekhmet/enum/core/mini";
+import type { Enum, Isolate, RawEnum, Split } from "@sekhmet/enum/core/mini";
+import { match as $match } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
+import { Dict } from "../../dict/main/mod.ts";
 import * as mini from "../mini/mod.ts";
-
-export type { EntrySlot, EntryVariants } from "../mini/mod.ts";
 
 /**
  * One key's place in a dict, as Rust's `HashMap::entry` gives it:
@@ -66,6 +66,7 @@ export type { EntrySlot, EntryVariants } from "../mini/mod.ts";
  * assertEquals(said, "first time for ada");
  * ```
  */
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface types the struct params, as Struct's does, since isolatedDeclarations forbids a computed class key
 export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	/**
 	 * Views a mini {@linkcode mini.Entry} as a main `Entry`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
@@ -77,8 +78,19 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 		if (self instanceof Entry) return self;
 
 		const params = getStructParams(self);
-		const view = new Entry<K, V>(...params.variant);
-		view[struct] = params;
+		const variant = $match(self)({
+			Occupied: (occupied): EntryVariants<K, V> => {
+				return [
+					"Occupied",
+					{ ...occupied, dict: Dict.fromMini(occupied.dict) },
+				];
+			},
+			Vacant: (vacant): EntryVariants<K, V> => {
+				return ["Vacant", { ...vacant, dict: Dict.fromMini(vacant.dict) }];
+			},
+		});
+		const view = new Entry<K, V>(...variant);
+		view[struct] = Object.assign(params, { variant });
 
 		return view;
 	}
@@ -300,7 +312,7 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * ```
 	 * @see {@link mini.isOccupied}
 	 */
-	isOccupied(): this is Enum<Isolate<mini.EntryVariants<K, V>, "Occupied">> &
+	isOccupied(): this is Enum<Isolate<EntryVariants<K, V>, "Occupied">> &
 		Entry<K, V> {
 		return mini.isOccupied(this);
 	}
@@ -326,7 +338,7 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 */
 	isOccupiedAnd(
 		predicate: (value: V) => boolean,
-	): this is Enum<Isolate<mini.EntryVariants<K, V>, "Occupied">> & Entry<K, V> {
+	): this is Enum<Isolate<EntryVariants<K, V>, "Occupied">> & Entry<K, V> {
 		return mini.isOccupiedAnd(this, predicate);
 	}
 
@@ -347,7 +359,7 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * ```
 	 * @see {@link mini.isVacant}
 	 */
-	isVacant(): this is Enum<Isolate<mini.EntryVariants<K, V>, "Vacant">> &
+	isVacant(): this is Enum<Isolate<EntryVariants<K, V>, "Vacant">> &
 		Entry<K, V> {
 		return mini.isVacant(this);
 	}
@@ -371,7 +383,7 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 */
 	isVacantAnd(
 		predicate: (key: K) => boolean,
-	): this is Enum<Isolate<mini.EntryVariants<K, V>, "Vacant">> & Entry<K, V> {
+	): this is Enum<Isolate<EntryVariants<K, V>, "Vacant">> & Entry<K, V> {
 		return mini.isVacantAnd(this, predicate);
 	}
 
@@ -393,8 +405,9 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * ```
 	 * @see {@link mini.expectOccupied}
 	 */
-	expectOccupied(message: string): mini.EntrySlot<K, V> {
-		return mini.expectOccupied(this, message);
+	expectOccupied(message: string): EntrySlot<K, V> {
+		const $converted = mini.expectOccupied<K, V>(this, message);
+		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 
 	/**
@@ -416,8 +429,9 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * ```
 	 * @see {@link mini.unwrapOccupied}
 	 */
-	unwrapOccupied(): mini.EntrySlot<K, V> {
-		return mini.unwrapOccupied(this);
+	unwrapOccupied(): EntrySlot<K, V> {
+		const $converted = mini.unwrapOccupied<K, V>(this);
+		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 
 	/**
@@ -437,8 +451,9 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * ```
 	 * @see {@link mini.unwrapOccupiedOr}
 	 */
-	unwrapOccupiedOr(fallback: mini.EntrySlot<K, V>): mini.EntrySlot<K, V> {
-		return mini.unwrapOccupiedOr(this, fallback);
+	unwrapOccupiedOr(fallback: mini.EntrySlot<K, V>): EntrySlot<K, V> {
+		const $converted = mini.unwrapOccupiedOr<K, V>(this, fallback);
+		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 
 	/**
@@ -461,8 +476,9 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 */
 	unwrapOccupiedOrElse(
 		fallback: (vacant: mini.EntrySlot<K, V>) => mini.EntrySlot<K, V>,
-	): mini.EntrySlot<K, V> {
-		return mini.unwrapOccupiedOrElse(this, fallback);
+	): EntrySlot<K, V> {
+		const $converted = mini.unwrapOccupiedOrElse<K, V>(this, fallback);
+		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 
 	/**
@@ -483,8 +499,9 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * ```
 	 * @see {@link mini.expectVacant}
 	 */
-	expectVacant(message: string): mini.EntrySlot<K, V> {
-		return mini.expectVacant(this, message);
+	expectVacant(message: string): EntrySlot<K, V> {
+		const $converted = mini.expectVacant<K, V>(this, message);
+		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 
 	/**
@@ -505,8 +522,9 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * ```
 	 * @see {@link mini.unwrapVacant}
 	 */
-	unwrapVacant(): mini.EntrySlot<K, V> {
-		return mini.unwrapVacant(this);
+	unwrapVacant(): EntrySlot<K, V> {
+		const $converted = mini.unwrapVacant<K, V>(this);
+		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 
 	/**
@@ -526,8 +544,9 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * ```
 	 * @see {@link mini.unwrapVacantOr}
 	 */
-	unwrapVacantOr(fallback: mini.EntrySlot<K, V>): mini.EntrySlot<K, V> {
-		return mini.unwrapVacantOr(this, fallback);
+	unwrapVacantOr(fallback: mini.EntrySlot<K, V>): EntrySlot<K, V> {
+		const $converted = mini.unwrapVacantOr<K, V>(this, fallback);
+		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 
 	/**
@@ -550,9 +569,40 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 */
 	unwrapVacantOrElse(
 		fallback: (occupied: mini.EntrySlot<K, V>) => mini.EntrySlot<K, V>,
-	): mini.EntrySlot<K, V> {
-		return mini.unwrapVacantOrElse(this, fallback);
+	): EntrySlot<K, V> {
+		const $converted = mini.unwrapVacantOrElse<K, V>(this, fallback);
+		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
+}
+
+/** A main `Entry`'s struct params, whose variant holds main payloads. */
+export interface Entry<in out K, in out V> {
+	/** The struct params, whose variant holds main payloads. */
+	[struct]: RawEnum<EntryVariants<K, V>>;
+}
+
+/**
+ * The variants of a main `Entry`: mini's {@linkcode mini.EntryVariants} with each payload spelled as its main interface, so `match` arms, accessors and unwraps see main values.
+ */
+export type EntryVariants<K, V> = Split<{
+	Occupied: [occupied: EntrySlot<K, V>];
+	Vacant: [vacant: EntrySlot<K, V>];
+}>;
+
+/**
+ * Where an entry points: a dict, and a key in it.
+ *
+ * This is the main form: fields holding a mini class hold its main class here, so a main value of it is also a mini {@linkcode mini.EntrySlot}.
+ */
+export interface EntrySlot<K, V> {
+	/**
+	 * The dict the entry reads and writes
+	 */
+	readonly dict: Dict<K, V>;
+	/**
+	 * The key the entry was made for
+	 */
+	readonly key: K;
 }
 
 /**
