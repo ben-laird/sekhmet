@@ -195,6 +195,63 @@ Deno.test("defer hands out a main Registration, whose AfterEnd vow is main", asy
 	assertEquals(outcome.isOk(), true);
 });
 
+/** A promise a test settles by hand, for a cleanup that waits on it. */
+function closingGate(): {
+	readonly closing: Promise<void>;
+	readonly close: () => void;
+} {
+	let close!: () => void;
+	const closing = new Promise<void>((resolve) => {
+		close = resolve;
+	});
+	return { closing, close };
+}
+
+Deno.test("phase and defer hand out main Ending and DuringEnd while a teardown runs", async () => {
+	// Given: a lifetime whose only cleanup waits on a promise the test settles
+	const conn = app().child({ value: "conn" });
+	const { closing, close } = closingGate();
+	conn.defer(() => closing);
+
+	// When: it ends, and a cleanup is deferred while the teardown runs
+	conn.end("done");
+	const ending = conn.phase();
+	const joined = conn.defer(() => {});
+
+	// Then: the phase is a main Ending, and the registration a main DuringEnd
+	assertInstanceOf(ending, Phase);
+	assert(isolate(ending, "Ending"));
+	assertInstanceOf(joined, Registration);
+	assert(isolate(joined, "DuringEnd"));
+	close();
+	await conn.ended.wait();
+});
+
+Deno.test("a pending AfterEnd vow is a main Vow that settles to a main Result", async () => {
+	// Given: a lifetime that has ended, and an async cleanup the test settles
+	const conn = app().child({ value: "conn" });
+	conn.end("done");
+	const { closing, close } = closingGate();
+
+	// When: the cleanup is deferred after the end
+	const late = conn.defer(() => closing);
+
+	// Then: AfterEnd holds a main Vow, pending until the cleanup settles
+	assertInstanceOf(late, Registration);
+	assert(isolate(late, "AfterEnd"));
+	const ran = union(late);
+	assertInstanceOf(ran, Vow);
+	assert(ran.value().isNone());
+
+	// When: the cleanup settles
+	close();
+	const outcome = await ran.wait();
+
+	// Then: the vow settles to a main Result
+	assertInstanceOf(outcome, Result);
+	assertEquals(outcome.isOk(), true);
+});
+
 Deno.test("the phase is Ending while an async teardown runs", async () => {
 	// Given: a lifetime whose cleanup awaits
 	const root = app();
