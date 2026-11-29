@@ -202,12 +202,11 @@ rejection is a throw, and a throw means panic.
 2. When a rejection is an expected failure, classify it first, as a `Result`
    (`promise.then(Ok, Err)`), and flatten what the boundary caught with
    `fromCaught`. Any other rejection is `Panicked`, reported to the hook.
-3. View the vow as a main `Vow` with `Vow.fromMini` (`catchUnwind` returns a
-   mini one), then `map` it and `match` on the `Outcome` to handle each case.
+3. `map` the vow (the root runtime's `catchUnwind` returns a main `Vow`) and
+   `match` on the `Outcome` to handle each case.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Vow } from "@sekhmet/vow";
 import { match } from "@sekhmet/enum/core/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
@@ -218,7 +217,7 @@ const request: Promise<number> = Promise.reject(new Error("offline"));
 const loaded = panics.catchUnwind(() => {
 	return request.then(Ok<number, unknown>, Err<number, unknown>);
 });
-const message = Vow.fromMini(loaded).map((caught) => {
+const message = loaded.map((caught) => {
 	return match(fromCaught(caught))({
 		Ok: (value) => `loaded ${String(value)}`,
 		Err: (reason) => {

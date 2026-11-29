@@ -80,7 +80,8 @@ taking the vow first, so a bundle keeps only the functions it imports. The main
 `Vow` from `@sekhmet/vow` extends it with each operation as a method, so calls
 chain (`vow.map(f).zip(other)`). A main vow is a mini vow too, so every mini
 function accepts it, and `Vow.fromMini` views a mini vow, such as the one a
-panic runtime's `catchUnwind` returns, as a main one over the same state.
+mini panic runtime's `catchUnwind` returns (`@sekhmet/panic/mini`), as a main
+one over the same state.
 
 ## A vow resolves once
 
