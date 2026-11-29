@@ -28,16 +28,14 @@ it:
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
 const name = string();
-const parsed = await wait(name.parse({ input: "Ada", panics }));
+const parsed = await name.parse({ input: "Ada", panics }).wait();
 
-assertEquals(unwrap(parsed), "Ada");
+assertEquals(parsed.unwrap(), "Ada");
 ```
 
 `parse` returns a `Vow` of an `Outcome`, and `wait` gives us a `Promise` of
@@ -50,19 +48,17 @@ Now let's give it something that isn't a string:
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isErr, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { formatIssue } from "@sekhmet/schema/core";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
 const name = string();
-const parsed = await wait(name.parse({ input: 42, panics }));
+const parsed = await name.parse({ input: 42, panics }).wait();
 
-assertEquals(isErr(parsed), true);
+assertEquals(parsed.isErr(), true);
 assertEquals(
-	formatIssue(unwrapErr(parsed)),
+	formatIssue(parsed.unwrapErr()),
 	"Expected string, received number",
 );
 ```
@@ -78,21 +74,20 @@ A member has a name and an age, so we put two schemas together with `object`:
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
 const member = object({
 	shape: { name: string(), age: number() },
 });
-const parsed = await wait(
-	member.parse({ input: { name: "Ada", age: 36 }, panics }),
-);
+const parsed = await member
+	.parse({ input: { name: "Ada", age: 36 }, panics })
+	.wait();
+// {}
 
-assertEquals(unwrap(parsed), { name: "Ada", age: 36 });
+assertEquals(parsed.unwrap(), { name: "Ada", age: 36 });
 ```
 
 The output is `{ name: "Ada", age: 36 }`, and TypeScript knows its type:
@@ -106,20 +101,18 @@ all:
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { entries, formatIssue } from "@sekhmet/schema/core";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
 const member = object({
 	shape: { name: string(), age: number() },
 });
-const issues = unwrapErr(
-	await wait(member.parse({ input: { name: 1 }, panics })),
-);
+const issues = (
+	await member.parse({ input: { name: 1 }, panics }).wait()
+).unwrapErr();
 
 const report = entries(issues).map(({ path, error }) => {
 	return `${path.join(".")}: ${formatIssue(error)}`;
@@ -148,11 +141,9 @@ negative. Each check is an option of the schema it refines:
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { entries, formatIssue } from "@sekhmet/schema/core";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -163,14 +154,15 @@ const member = object({
 	},
 });
 
-const good = await wait(
-	member.parse({ input: { name: "Ada", age: 36 }, panics }),
-);
-assertEquals(unwrap(good), { name: "Ada", age: 36 });
+const good = await member
+	.parse({ input: { name: "Ada", age: 36 }, panics })
+	.wait();
+// {}
+assertEquals(good.unwrap(), { name: "Ada", age: 36 });
 
-const issues = unwrapErr(
-	await wait(member.parse({ input: { name: "", age: 1.5 }, panics })),
-);
+const issues = (
+	await member.parse({ input: { name: "", age: 1.5 }, panics }).wait()
+).unwrapErr();
 const report = entries(issues).map(({ path, error }) => {
 	return `${path.join(".")}: ${formatIssue(error)}`;
 });
@@ -197,10 +189,8 @@ so it always receives a valid member:
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -213,15 +203,17 @@ const member = object({
 	return { ...valid, adult: valid.age >= 18 };
 });
 
-const parsed = await wait(
-	member.parse({ input: { name: "Ada", age: 36 }, panics }),
-);
-assertEquals(unwrap(parsed), { name: "Ada", age: 36, adult: true });
+const parsed = await member
+	.parse({ input: { name: "Ada", age: 36 }, panics })
+	.wait();
+// {}
+assertEquals(parsed.unwrap(), { name: "Ada", age: 36, adult: true });
 
-const rejected = await wait(
-	member.parse({ input: { name: "Ada", age: -1 }, panics }),
-);
-assertEquals(isErr(rejected), true);
+const rejected = await member
+	.parse({ input: { name: "Ada", age: -1 }, panics })
+	.wait();
+// {}
+assertEquals(rejected.isErr(), true);
 ```
 
 The output is `{ name: "Ada", age: 36, adult: true }`, while an age of `-1`

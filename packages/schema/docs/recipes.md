@@ -25,7 +25,6 @@ or a list of messages to send back.
 import { assertEquals } from "@std/assert";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import {
 	Custom,
@@ -37,7 +36,6 @@ import {
 	type SchemaIssue,
 } from "@sekhmet/schema/core";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -67,25 +65,25 @@ const messages = (issues: Issues<SchemaIssue>): string[] => {
 };
 
 assertEquals(
-	unwrap(
-		await wait(body.parse({ input: '{"sku":"A1","quantity":2}', panics })),
-	),
+	(
+		await body.parse({ input: '{"sku":"A1","quantity":2}', panics }).wait()
+	).unwrap(),
 	{
 		sku: "A1",
 		quantity: 2,
 	},
 );
 assertEquals(
-	messages(unwrapErr(await wait(body.parse({ input: "{", panics })))),
+	messages((await body.parse({ input: "{", panics }).wait()).unwrapErr()),
 	["(body): Invalid JSON"],
 );
 assertEquals(
 	messages(
-		unwrapErr(
-			await wait(
-				body.parse({ input: '{"sku":"","quantity":0,"x":1}', panics }),
-			),
-		),
+		(
+			await body
+				.parse({ input: '{"sku":"","quantity":0,"x":1}', panics })
+				.wait()
+		).unwrapErr(),
 	),
 	[
 		"sku: Too small: expected string to have >= 1 characters",
@@ -116,10 +114,8 @@ guide shows you how to read them as numbers and booleans.
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { number, string, stringbool } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -134,22 +130,20 @@ const search = object({
 	},
 });
 const read = (query: string) => {
-	return wait(
-		search.parse({
-			input: Object.fromEntries(new URLSearchParams(query)),
-			panics,
-		}),
-	);
+	return search
+		.parse({ input: Object.fromEntries(new URLSearchParams(query)), panics })
+		.wait();
+	// {}
 };
 
-assertEquals(unwrap(await read("q=+tea+&page=2&archived=yes")), {
+assertEquals((await read("q=+tea+&page=2&archived=yes")).unwrap(), {
 	q: "tea",
 	page: 2,
 	archived: true,
 });
-assertEquals(unwrap(await read("q=tea")), { q: "tea" });
-assertEquals(isErr(await read("q=tea&page=")), true);
-assertEquals(isErr(await read("q=tea&archived=maybe")), true);
+assertEquals((await read("q=tea")).unwrap(), { q: "tea" });
+assertEquals((await read("q=tea&page=")).isErr(), true);
+assertEquals((await read("q=tea&archived=maybe")).isErr(), true);
 ```
 
 If a form uses other words for a checkbox, pass them:
@@ -171,11 +165,9 @@ case's.
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { array, discriminatedUnion, object } from "@sekhmet/schema/composites";
 import { entries, formatIssue } from "@sekhmet/schema/core";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -190,20 +182,20 @@ const response = discriminatedUnion({
 });
 
 assertEquals(
-	unwrap(
-		await wait(
-			response.parse({ input: { status: "ok", items: ["a"] }, panics }),
-		),
-	),
+	(
+		await response
+			.parse({ input: { status: "ok", items: ["a"] }, panics })
+			.wait()
+	).unwrap(),
 	{
 		status: "ok",
 		items: ["a"],
 	},
 );
 
-const failed = unwrapErr(
-	await wait(response.parse({ input: { status: "teapot" }, panics })),
-);
+const failed = (
+	await response.parse({ input: { status: "teapot" }, panics }).wait()
+).unwrapErr();
 assertEquals(
 	entries(failed).map(({ path, error }) => [path, formatIssue(error)]),
 	[[["status"], 'Expected one of "ok", "error"']],
@@ -224,10 +216,8 @@ schema has the branded type.
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import type { Branded } from "@sekhmet/schema/algebra";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -237,7 +227,7 @@ const userId = string({ startsWith: "u_" }).with.brand("UserId");
 
 const findUser = (id: UserId): string => `user ${id}`;
 
-const id = unwrap(await wait(userId.parse({ input: "u_42", panics })));
+const id = (await userId.parse({ input: "u_42", panics }).wait()).unwrap();
 assertEquals(findUser(id), "user u_42");
 
 // @ts-expect-error: a plain string is not a UserId
@@ -262,11 +252,9 @@ public view, an update patch) from one shape.
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { omit, partial } from "@sekhmet/schema/algebra";
 import { object, type Shape } from "@sekhmet/schema/composites";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -281,23 +269,23 @@ const visible = object({ shape: omit({ shape: account, keys: ["password"] }) });
 const patch = object({ shape: partial(account) });
 
 assertEquals(
-	isErr(
-		await wait(stored.parse({ input: { name: "Ada", password: "x" }, panics })),
-	),
+	(
+		await stored.parse({ input: { name: "Ada", password: "x" }, panics }).wait()
+	).isErr(),
 	true,
 );
 assertEquals(
-	unwrap(
-		await wait(
-			visible.parse({ input: { name: "Ada", password: "secret!!" }, panics }),
-		),
-	),
+	(
+		await visible
+			.parse({ input: { name: "Ada", password: "secret!!" }, panics })
+			.wait()
+	).unwrap(),
 	{
 		name: "Ada",
 	},
 );
 assertEquals(
-	unwrap(await wait(patch.parse({ input: { nickname: "ada" }, panics }))),
+	(await patch.parse({ input: { nickname: "ada" }, panics }).wait()).unwrap(),
 	{
 		nickname: "ada",
 	},
@@ -318,11 +306,9 @@ infer for a recursive value.
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { array, lazy, object } from "@sekhmet/schema/composites";
 import type { Issues, Schema, SchemaIssue } from "@sekhmet/schema/core";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -340,13 +326,13 @@ const comment: Schema<unknown, Comment, Issues<SchemaIssue>> = object({
 
 const thread = { text: "a", replies: [{ text: "b", replies: [] }] };
 assertEquals(
-	unwrap(await wait(comment.parse({ input: thread, panics }))),
+	(await comment.parse({ input: thread, panics }).wait()).unwrap(),
 	thread,
 );
 assertEquals(
-	isErr(
-		await wait(comment.parse({ input: { text: "a", replies: [{}] }, panics })),
-	),
+	(
+		await comment.parse({ input: { text: "a", replies: [{}] }, panics }).wait()
+	).isErr(),
 	true,
 );
 ```
@@ -364,9 +350,7 @@ chain the `Result`-style transforms:
 import { assertEquals } from "@std/assert";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -382,8 +366,14 @@ const port = string({ trim: true })
 	.orElse(() => Ok(8080));
 // {}
 
-assertEquals(unwrap(await wait(port.parse({ input: " 3000 ", panics }))), 3000);
-assertEquals(unwrap(await wait(port.parse({ input: "http", panics }))), 8080);
+assertEquals(
+	(await port.parse({ input: " 3000 ", panics }).wait()).unwrap(),
+	3000,
+);
+assertEquals(
+	(await port.parse({ input: "http", panics }).wait()).unwrap(),
+	8080,
+);
 ```
 
 A callback may return a promise, which makes the parse asynchronous. For a
@@ -400,9 +390,7 @@ parameter type becomes the new schema's input type.
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isErr, unwrap } from "@sekhmet/panic/outcome/mini";
 import { string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -411,12 +399,12 @@ const tags = string({ trim: true, minLength: 1 })
 	.preprocess((input: string) => input.split(","));
 // {}
 
-assertEquals(unwrap(await wait(tags.parse({ input: "tea, cake", panics }))), [
-	"tea",
-	"cake",
-]);
 assertEquals(
-	isErr(await wait(tags.parse({ input: "tea,,cake", panics }))),
+	(await tags.parse({ input: "tea, cake", panics }).wait()).unwrap(),
+	["tea", "cake"],
+);
+assertEquals(
+	(await tags.parse({ input: "tea,,cake", panics }).wait()).isErr(),
 	true,
 );
 ```
@@ -520,11 +508,9 @@ Valibot, ArkType and many form and router libraries share.
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { string } from "@sekhmet/schema/primitives";
 import { fromStandard, toStandard } from "@sekhmet/schema/standard";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -538,7 +524,7 @@ assertEquals(standard["~standard"].validate({ name: 1 }), {
 // Any Standard schema, such as a Zod or Valibot one, wraps the same way.
 const wrapped = fromStandard(standard);
 assertEquals(
-	unwrap(await wait(wrapped.parse({ input: { name: "Ada" }, panics }))),
+	(await wrapped.parse({ input: { name: "Ada" }, panics }).wait()).unwrap(),
 	{
 		name: "Ada",
 	},

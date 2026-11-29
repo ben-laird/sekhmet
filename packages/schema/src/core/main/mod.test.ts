@@ -7,6 +7,7 @@ import {
 	Ok as OutcomeOk,
 } from "@sekhmet/panic/outcome";
 import { resume } from "@sekhmet/panic/outcome/mini";
+import { Vow } from "@sekhmet/vow";
 import { wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -32,6 +33,24 @@ import {
 } from "./mod.ts";
 
 const panics = definePanicRuntime();
+
+Deno.test("parse hands out a main Vow of a main Outcome, so it chains", async () => {
+	// Given: a sync schema and an async one
+	const now = string();
+	const later = string().andThen((s) => Promise.resolve(Ok(s.length)));
+
+	// When: each parses
+	const settled = now.parse({ input: "Ada", panics });
+	const pending = later.parse({ input: "Ada", panics });
+
+	// Then: both vows are main, read with methods, and settle to main Outcomes
+	assertInstanceOf(settled, Vow);
+	assertInstanceOf(pending, Vow);
+	const outcome = settled.poll().expectReady("a sync parse settles at once");
+	assertInstanceOf(outcome, Outcome);
+	assertEquals(outcome.unwrap(), "Ada");
+	assertEquals((await pending.wait()).unwrap(), 3);
+});
 
 Deno.test("variance holds with views, checked narrowing-first (#31 was order-dependent)", () => {
 	// Given: schemas and namespaces with narrow and wide outputs, some with views

@@ -137,8 +137,8 @@ Packages (`packages/`):
 - `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
   `define`)
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
-  parses under a panic runtime to a `Vow<Outcome<O, E, unknown>>`;
-  `parseSync` for a sync `Result`), with primitives, composites, an algebra
+  parses under a panic runtime to a `Vow<Outcome<O, E, unknown>>`, both
+  main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
   (`or`, `brand`, `readonly`, shape reshapers), a Standard Schema bridge, and
   its structure and annotations carried as data
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;

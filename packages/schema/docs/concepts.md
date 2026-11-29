@@ -37,9 +37,7 @@ produces.
 import { assertEquals } from "@std/assert";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { Schema } from "@sekhmet/schema/core";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -50,7 +48,7 @@ const digits = new Schema({
 	},
 });
 
-assertEquals(unwrap(await wait(digits.parse({ input: "42", panics }))), 42);
+assertEquals((await digits.parse({ input: "42", panics }).wait()).unwrap(), 42);
 ```
 
 Because the input and the error are typed, a sekhmet schema says more than a
