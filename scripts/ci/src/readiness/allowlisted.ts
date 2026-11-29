@@ -8,6 +8,7 @@ import type { AllowlistEntry } from "./allowlist.ts";
 export const ALLOWLIST: readonly AllowlistEntry[] = [
 	// Cross-package types (Struct, Enum, Split, Result) in public signatures
 	// that the package does not re-export; how to resolve them is undecided
+	...collectionsTypeRefs(),
 	privateTypeRef(
 		"dispatch/src/controller.ts",
 		"DispatchController.prototype.dispatch",
@@ -378,6 +379,99 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"Panic",
 	),
 ];
+
+/**
+ * `@sekhmet/collections`' cross-package types (`Struct`, `Enum`, `Split`,
+ * `Isolate`, `Option`, `Result`, `Ordering`), by file: the same class of
+ * failure as the rest of #11.
+ */
+function collectionsTypeRefs(): AllowlistEntry[] {
+	const byFile: Record<string, readonly (readonly [string, string])[]> = {
+		"dict/main/mod.ts": [["Dict.prototype.get", "Option"]],
+		"dict/mini/access.ts": [["get", "Option"]],
+		"dict/mini/core.ts": [["Dict", "Struct"]],
+		"dict/mini/mutation.ts": [
+			["insert", "Option"],
+			["remove", "Option"],
+		],
+		"entry/main/mod.ts": [
+			["Entry.prototype.isOccupied", "Enum"],
+			["Entry.prototype.isOccupied", "Isolate"],
+			["Entry.prototype.value", "Option"],
+		],
+		"entry/mini/accessors.ts": [["value", "Option"]],
+		"entry/mini/core.ts": [
+			["Entry", "Enum"],
+			["Variants", "Split"],
+		],
+		"entry/mini/mutation.ts": [
+			["insert", "Option"],
+			["remove", "Option"],
+		],
+		"entry/mini/predicates.ts": [
+			"isOccupied",
+			"isOccupiedAnd",
+			"isVacant",
+			"isVacantAnd",
+		].flatMap((predicate) => {
+			return [
+				[predicate, "Enum"],
+				[predicate, "Isolate"],
+			] as const;
+		}),
+		"list-error/main/mod.ts": [
+			["ListError.prototype.isOutOfBounds", "Enum"],
+			["ListError.prototype.isOutOfBounds", "Isolate"],
+			["ListError.prototype.outOfBounds", "Option"],
+		],
+		"list-error/mini/accessors.ts": [
+			["full", "Option"],
+			["outOfBounds", "Option"],
+		],
+		"list-error/mini/core.ts": [
+			["ListError", "Enum"],
+			["Variants", "Split"],
+		],
+		"list-error/mini/predicates.ts": [
+			"isFull",
+			"isFullAnd",
+			"isOutOfBounds",
+			"isOutOfBoundsAnd",
+		].flatMap((predicate) => {
+			return [
+				[predicate, "Enum"],
+				[predicate, "Isolate"],
+			] as const;
+		}),
+		"list/main/mod.ts": [
+			["List.prototype.get", "Option"],
+			["List.prototype.push", "Result"],
+		],
+		"list/mini/access.ts": [
+			["first", "Option"],
+			["get", "Option"],
+			["last", "Option"],
+		],
+		"list/mini/core.ts": [["List", "Struct"]],
+		"list/mini/mutation.ts": [
+			["pop", "Option"],
+			["push", "Result"],
+			["set", "Result"],
+			["shift", "Option"],
+		],
+		"list/mini/search.ts": [
+			['BinarySearchOptions["compare"]', "Ordering"],
+			["binarySearch", "Result"],
+			["find", "Option"],
+			["position", "Option"],
+		],
+	};
+	return Object.entries(byFile).flatMap(([file, refs]) => {
+		return refs.map(([publicType, privateType]) => {
+			return privateTypeRef(`collections/src/${file}`, publicType, privateType);
+		});
+	});
+}
 
 function privateTypeRef(
 	file: string,

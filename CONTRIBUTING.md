@@ -222,6 +222,7 @@ them with the local source, and works for unpublished packages too:
 ```txt
 sekhmet/
 ├── packages/         # Framework packages
+│   ├── collections/  # Option-first List and Dict, with an Entry enum (prototype, unpublished)
 │   ├── dispatch/     # Typed one-shot signals (DispatchController, DispatchSignal)
 │   ├── effect/       # Effect system (effects, fibers, runtime, scheduler)
 │   ├── enum/         # Enum framework (core, option, result, either, latch, poll, ordering, control-flow)
@@ -642,6 +643,7 @@ type(scope): description
 
 Use package names as scopes:
 
+- `@sekhmet/collections`
 - `@sekhmet/dispatch`
 - `@sekhmet/effect`
 - `@sekhmet/enum`
