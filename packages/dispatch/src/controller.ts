@@ -8,7 +8,7 @@
 import { isolate, union } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
 import { Pending, type Poll, Ready } from "@sekhmet/enum/poll/mini";
-import type { PanicBoundary } from "@sekhmet/panic";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
 import { BUILT_HERE, DispatchSignal, type Listener } from "./signal.ts";
 

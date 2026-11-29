@@ -96,7 +96,7 @@ export function panic<T>(source: PanicSource<T>): never {
  *
  * @example
  * ```ts
- * import { definePanicRuntime, Panic } from "@sekhmet/panic";
+ * import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
  * import { expectReady } from "@sekhmet/enum/poll/mini";
  * import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
  * import { poll } from "@sekhmet/vow/mini";

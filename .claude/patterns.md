@@ -521,6 +521,27 @@ Functions whose first parameter is not `self` of the primary type (e.g.
 `fork(self: Runtime, …)` in fiber, whose primary is `Fiber`) never become
 methods.
 
+**A hand-written main: panic's core** (`packages/panic/src/main/mod.ts`).
+Its runtime doesn't fit the generator, for two reasons:
+
+- `definePanicRuntime` returns a record of functions, not a class, and the
+  member to convert, `catchUnwind`, is a _generic_ function type
+  (`<T>(fn) => Vow<Outcome<T, never, unknown>>`). A converting wrapper
+  couldn't stay generic, so the generator leaves such positions mini (see
+  "Where conversion applies"), and main would re-export the mini runtime.
+- The barrel's `defaultPanicHook` takes a destructured parameter, which the
+  generator rejects.
+
+So main is written by hand and is not listed in `config.ts`. It re-exports
+mini's `Panic`, registry and hook types unchanged, and re-declares only
+`PanicRuntime`, `PanicBoundary` and `definePanicRuntime`. Its
+`definePanicRuntime` wraps a mini runtime (one hook, one report-once record)
+and converts `catchUnwind`'s vow the way the generator converts a carrier:
+`Vow.fromMini(vow).map(Outcome.fromMini)`. A main vow's dependents still run
+inside the boundary, since they run inside the mini vow's. Change it by hand
+when the mini runtime's surface changes, and keep its tests
+(`src/main/mod.test.ts`) in step.
+
 ### Writing mini so main generates cleanly
 
 - Name the receiver `self` and type it as the primary class with each of the
@@ -711,12 +732,19 @@ that combinators pass through untouched.
    panic into an `Outcome`: a `Panicked` that nobody reported vanishes
    silently if dropped. The only two legal moves are to propagate the panic,
    or to catch it at a boundary that reports it.
-4. **The boundary that catches a panic reports it, exactly once,** and hands
-   back a `Vow<Outcome<T, never, unknown>>`. Once is per runtime: another
-   runtime the same payload passes through reports it again, once. A
-   primitive payload (a string, `undefined`) can't be recorded, so every
+4. **The boundary that catches a panic reports it once, by identity,** and
+   hands back a `Vow<Outcome<T, never, unknown>>`. Once is per runtime:
+   another runtime the same payload passes through reports it again, once.
+   A primitive payload (a string, `undefined`) can't be recorded, so every
    boundary that catches one reports it, even after `resumeUnwind`; throw a
-   `Panic` for the once-only guarantee.
+   `Panic` for the once-only guarantee. **A vow's dependents:** a single
+   throw in a `resolve` comes out unchanged, through any chain of derived
+   vows, so `panics.catchUnwind(() => resolve(x))` reports a single throwing
+   waiter once, even one that unwraps an already-reported `Panicked`. A panic
+   that is one of several thrown in the same `resolve` may be reported
+   again, inside an `AggregateError`: no error class is treated specially,
+   so the aggregate is one payload. _Report-once was given up there on
+   purpose (owner, 2026-11-28; `docs/decisions/vow.md`, decision 5)._
 5. **After that, a panic is a value.** In a result it is `Outcome`'s
    `Panicked(payload)`. An enum with its own terminal for it uses a variant
    named `Panicked` with an `unknown` payload and the same meaning.
@@ -731,16 +759,14 @@ that combinators pass through untouched.
 ```ts
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime, type PanicBoundary } from "@sekhmet/panic";
-import {
-	fromCaught,
-	Err as OutcomeErr,
-	Ok as OutcomeOk,
-} from "@sekhmet/panic/outcome/mini";
+import { definePanicRuntime } from "@sekhmet/panic";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { fromCaught, unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { poll, wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
-// An API that runs user code later takes the runtime, narrowed
+// An API that runs user code later takes the runtime, narrowed to the mini
+// boundary, which a main runtime and a mini one both satisfy
 function later({ panics }: { readonly panics: PanicBoundary }) {
 	// Sync work settles at once; read it with poll and expectReady
 	const now = expectReady(poll(panics.catchUnwind(() => 1)), "sync");
@@ -755,9 +781,17 @@ function later({ panics }: { readonly panics: PanicBoundary }) {
 }
 
 const { now, fetched } = later({ panics: definePanicRuntime() });
-assertEquals(now, OutcomeOk(1));
-assertEquals(fromCaught(await wait(fetched)), OutcomeErr("offline"));
+assertEquals(unwrap(now), 1);
+assertEquals(unwrapErr(fromCaught(await wait(fetched))), "offline");
 ```
+
+- **Type the parameter with the mini `PanicBoundary`** (`@sekhmet/panic/mini`),
+  the widest. The root's runtime is the main one: its `catchUnwind` settles a
+  main `Vow` of a main `Outcome`, which subclass the mini ones, so a main
+  boundary is a mini boundary and passes as is. The main `PanicBoundary`
+  (`@sekhmet/panic`) accepts only a main runtime; take it only where the API
+  needs main values back. Inside, read the vow with mini functions, which
+  accept both, or convert with `Vow.fromMini`.
 
 - **`catchUnwind` always returns a `Vow`.** A returned thenable is adopted,
   as `await` does, so a thenable returned as _data_ is flattened: box it

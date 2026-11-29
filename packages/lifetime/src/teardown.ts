@@ -13,7 +13,7 @@ import {
 	type Result,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { Panic, type PanicBoundary } from "@sekhmet/panic";
+import { Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { map, type Vow } from "@sekhmet/vow/mini";
 import { invariant } from "@sekhmet/workflow/invariant";

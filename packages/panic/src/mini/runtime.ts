@@ -86,7 +86,9 @@ export interface PanicRuntime {
 	 * `AggregateError` of yours is one payload too.
 	 *
 	 * Here the vow and the `Outcome` in it are the mini forms, from
-	 * `@sekhmet/vow/mini` and `@sekhmet/panic/outcome/mini`.
+	 * `@sekhmet/vow/mini` and `@sekhmet/panic/outcome/mini`. The root's
+	 * `definePanicRuntime` (`@sekhmet/panic`) returns a runtime whose
+	 * `catchUnwind` settles main ones, which every mini function accepts.
 	 *
 	 * A returned thenable is adopted, as `await` does: its value is the `Ok`,
 	 * and its rejection, or a `then` that throws, is `Panicked`, matching

@@ -13,7 +13,7 @@
 
 import { isolate, union } from "@sekhmet/enum/core/mini";
 import { Pending, type Poll, Ready } from "@sekhmet/enum/poll/mini";
-import type { PanicBoundary } from "@sekhmet/panic";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
 import { once } from "./memo.ts";

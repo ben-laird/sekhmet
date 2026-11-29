@@ -9,7 +9,7 @@
 import { Enum, isolate, type Split, union } from "@sekhmet/enum/core/mini";
 import { isReady } from "@sekhmet/enum/poll/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
-import { Panic, type PanicBoundary } from "@sekhmet/panic";
+import { Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	isPanicked,
 	type Outcome,

@@ -22,15 +22,13 @@ everything inside its boundary.
 
 ```ts
 import { definePanicRuntime } from "@sekhmet/panic";
-import { expectReady } from "@sekhmet/enum/poll/mini";
-import { Ok } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow/mini";
+import { Ok } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 const main = (): number => 0;
 
 const runtime = definePanicRuntime();
-const exit = expectReady(poll(runtime.catchUnwind(main)), "main is sync");
+const exit = runtime.catchUnwind(main).poll().expectReady("main is sync");
 
 assertEquals(exit, Ok(0));
 ```
