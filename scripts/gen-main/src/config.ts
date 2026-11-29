@@ -744,7 +744,7 @@ export const FEATURES: readonly Feature[] = [
 		construct: "params",
 		mappers: SCHEMA_MAPPERS,
 		views: { any: "AnySchema" },
-		wraps: [ENUM_RESULT, PANIC_OUTCOME, VOW],
+		wraps: [ENUM_OPTION, ENUM_RESULT, PANIC_OUTCOME, VOW],
 		// The shape modifiers belong to composites but read best chained.
 		borrows: [
 			{

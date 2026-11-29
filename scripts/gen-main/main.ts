@@ -155,6 +155,9 @@ async function generateFeature({
 		miniUrl,
 		outputUrl,
 		borrowed,
+		functionFeatures: FEATURES.flatMap((other) => {
+			return isClassFeature(other) ? [] : [other];
+		}),
 	});
 	if (!generated.ok) return generated;
 

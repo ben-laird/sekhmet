@@ -1398,6 +1398,67 @@ Deno.test("generateMain wraps non-self functions that return the primary", () =>
 	assertStringIncludes(output, 'export { size } from "../mini/mod.ts";');
 });
 
+Deno.test("generateMain wraps a primary's non-self functions that return another package's wrap target", () => {
+	// Given: a Box feature with an Option wrap target from another package, and
+	// free functions returning Option<T> and Option<Result<T, E>>
+	const feature: Feature = {
+		...FEATURE,
+		wraps: [
+			{ type: "Option", from: "@pkg/enum/option", mappers: ["map"] },
+			{
+				type: "Result",
+				from: "@pkg/enum/result",
+				mappers: ["map", "mapErr"],
+			},
+		],
+	};
+	const fromEnum = (name: string, args: TypeNode[]): TypeNode => ({
+		kind: "ref",
+		name,
+		args,
+		resolution: {
+			kind: "import",
+			specifier: `@pkg/enum/${name.toLowerCase()}/mini`,
+			name,
+		},
+	});
+	const lookup = fn(
+		"lookup",
+		signature({
+			typeParams: ["T"],
+			params: [param("options", named("LookupOptions", [typeParam("T")]))],
+			returnType: fromEnum("Option", [typeParam("T")]),
+		}),
+	);
+	const tryLookup = fn(
+		"tryLookup",
+		signature({
+			typeParams: ["T", "E"],
+			params: [param("key", keyword("string"))],
+			returnType: fromEnum("Option", [
+				fromEnum("Result", [typeParam("T"), typeParam("E")]),
+			]),
+		}),
+	);
+
+	// When: generating
+	const output = source([lookup, tryLookup], feature);
+
+	// Then: each becomes a wrapper returning the main Option, whose Result
+	// value converts through the option's map, and neither is re-exported
+	assertStringIncludes(output, 'import { Option } from "@pkg/enum/option";');
+	assertStringIncludes(
+		output,
+		"export function lookup<T>(options: LookupOptions<T>): Option<T> {\n\treturn Option.fromMini(mini.lookup(options));\n}",
+	);
+	assertStringIncludes(
+		output,
+		"export function tryLookup<T, E>(key: string): Option<Result<T, E>> {\n\treturn Option.fromMini(mini.tryLookup(key)).map(($value0) => { return Result.fromMini($value0); });\n}",
+	);
+	assert(!/export \{[^}]*\blookup\b/.test(output));
+	assert(!/export \{[^}]*\btryLookup\b/.test(output));
+});
+
 Deno.test("generateMain converts configured wrap targets and aliases clashing imports", () => {
 	// Given: a Bag wrap target, a method returning Bag, and one taking a mini Bag
 	const feature: Feature = {
@@ -1557,6 +1618,89 @@ Deno.test("generateMain rewrites examples and drops self docs", () => {
 	assertStringIncludes(output, "@see {@link mini.get}");
 	assertEquals(output.includes("The box"), false);
 	assertEquals(output.includes("The value type"), false);
+});
+
+Deno.test("generateMain points example imports from a function feature's mini at its main", () => {
+	// Given: a method whose example builds its receiver with a function
+	// feature's mini constructor, and that feature omitting one name
+	const get = fn(
+		"get",
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T")],
+			returnType: typeParam("T"),
+			jsDoc: {
+				doc: "",
+				tags: [
+					{
+						kind: "example",
+						doc: [
+							"```ts",
+							'import { get } from "@pkg/box/mini";',
+							'import { boxed, raw } from "@pkg/boxes/mini/boxed";',
+							'import { other } from "@pkg/other/mini";',
+							"",
+							"get(boxed(raw(1), other));",
+							"```",
+						].join("\n"),
+					},
+				],
+			},
+		}),
+	);
+	const boxes: Feature = {
+		entrypoint: "@pkg/boxes",
+		mini: "pkg/src/boxes/mini/mod.ts",
+		output: "pkg/src/boxes/main/mod.ts",
+		omit: ["raw"],
+	};
+
+	// When: generating with the function features listed
+	const result = generateMain({
+		feature: FEATURE,
+		symbols: [BOX_CLASS, get],
+		sources: SOURCES,
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+		functionFeatures: [boxes],
+	});
+
+	// Then: the call is in method form on a receiver imported from the
+	// feature's main; its omitted name and other packages stay where they were
+	assert(result.ok);
+	const output = result.value;
+	assertStringIncludes(output, "(boxed(raw(1), other)).get();");
+	assertStringIncludes(output, 'import { boxed } from "@pkg/boxes";');
+	assertStringIncludes(output, 'import { raw } from "@pkg/boxes/mini/boxed";');
+	assertStringIncludes(output, 'import { other } from "@pkg/other/mini";');
+	assertEquals(output.includes('from "@pkg/box/mini"'), false);
+});
+
+Deno.test("generateMain leaves an example's function feature imports alone without the list", () => {
+	// Given: the same kind of example, with no function features listed
+	const get = fn(
+		"get",
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T")],
+			returnType: typeParam("T"),
+			jsDoc: {
+				doc: "",
+				tags: [
+					{
+						kind: "example",
+						doc: '```ts\nimport { boxed } from "@pkg/boxes/mini";\n\nget(boxed(1));\n```',
+					},
+				],
+			},
+		}),
+	);
+
+	// When: generating
+	const output = source([get]);
+
+	// Then: the import keeps its mini specifier
+	assertStringIncludes(output, 'import { boxed } from "@pkg/boxes/mini";');
 });
 
 Deno.test("generateMain points example imports at the main entrypoint", () => {

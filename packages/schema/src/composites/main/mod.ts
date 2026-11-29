@@ -428,7 +428,7 @@ export function optional<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { isErr, unwrap } from "@sekhmet/enum/result/mini";
  * import { object, optional } from "@sekhmet/schema/composites";
  * import { parseSync } from "@sekhmet/schema/core/mini";
- * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { string } from "@sekhmet/schema/primitives";
  * import { definePanicRuntime } from "@sekhmet/panic";
  *
  * const panics = definePanicRuntime();
@@ -456,7 +456,7 @@ export function optional<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { object } from "@sekhmet/schema/composites";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
- * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { string } from "@sekhmet/schema/primitives";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
