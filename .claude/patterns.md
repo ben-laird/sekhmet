@@ -442,7 +442,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     `Dict`). A listed variant's payload is a barrel interface (`record`) or
     bare: a wrap target itself, read from the variants alias
     (`Split<{ … }>`) and spelled out there, since wrap targets match by name
-    (`Result<C, EndFailure<C>>`, not an alias of it). Main re-declares each
+    (`Result<C, EndFailure<C>>`, not an alias of it); only the listed
+    variants of that alias need to decode. Main re-declares each
     payload interface, and the variants alias as the listed variants over
     their main payloads plus mini's others (`Eliminate`), types the main
     class's struct params with those variants (through a merged interface,

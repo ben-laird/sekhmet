@@ -183,7 +183,10 @@ export interface OtherDeclaration {
 	 * absent otherwise.
 	 */
 	readonly shape?: InterfaceShape;
-	/** A type alias's definition, when it decodes; absent otherwise. */
+	/**
+	 * A type alias's definition, when its location and type parameters
+	 * decode; absent otherwise.
+	 */
 	readonly aliased?: TypeAliasShape;
 }
 
@@ -193,8 +196,20 @@ export interface TypeAliasShape {
 	readonly location: Location;
 	/** Its type parameters. */
 	readonly typeParams: readonly TypeParam[];
-	/** The type it names. */
-	readonly type: TypeNode;
+	/**
+	 * Its variants, when it names enum's `Split<{ … }>`; absent otherwise.
+	 * Each decodes on its own, so a variant main can't read spoils only
+	 * itself.
+	 */
+	readonly split?: readonly SplitVariant[];
+}
+
+/** A variant of a `Split<{ … }>` alias. */
+export interface SplitVariant {
+	/** Its kind, the property's name. */
+	readonly kind: string;
+	/** Its tuple type, or why it doesn't decode. */
+	readonly type: Decoded<TypeNode>;
 }
 
 /** A property of an interface, with its docs. */
@@ -823,9 +838,82 @@ function decodeInterface(decl: object, path: string): Decoded<Declaration> {
 	});
 }
 
+/** A variant of a `Split<{ … }>` spec: its kind, and its type decoded alone. */
+function decodeSplitVariant(
+	value: unknown,
+	path: string,
+): SplitVariant | undefined {
+	const prop = object(value, path);
+	if (!prop.ok) return undefined;
+	const kind = string(field(prop.value, "name"), `${path}.name`);
+	if (!kind.ok || field(prop.value, "computed") === true) return undefined;
+
+	const tsType = field(prop.value, "tsType");
+	if (tsType === undefined) {
+		return { kind: kind.value, type: fail(path, "expected a variant tuple") };
+	}
+
+	return { kind: kind.value, type: decodeType(tsType, `${path}.tsType`) };
+}
+
 /**
- * A type alias's definition, or `undefined` when it doesn't decode: an
- * alias main only re-exports may use any type.
+ * The variants of a `Split<{ … }>`, enum's spelling of a variants alias,
+ * or `undefined` for any other type. Only the reference and the spec's
+ * property names must decode; each variant's type decodes on its own.
+ */
+function decodeSplit(
+	value: unknown,
+	path: string,
+): readonly SplitVariant[] | undefined {
+	const type = object(value, path);
+	if (!type.ok || field(type.value, "kind") !== "typeRef") return undefined;
+	const at = `${path}.value`;
+	const ref = object(field(type.value, "value"), at);
+	if (!ref.ok) return undefined;
+
+	const name = string(field(ref.value, "typeName"), `${at}.typeName`);
+	const resolution = decodeResolution(
+		field(ref.value, "resolution"),
+		`${at}.resolution`,
+	);
+	if (!name.ok || !resolution.ok) return undefined;
+	const original =
+		resolution.value.kind === "import" ? resolution.value.name : name.value;
+	if (resolution.value.kind === "typeParam" || original !== "Split") {
+		return undefined;
+	}
+
+	const args = array(field(ref.value, "typeParams"), `${at}.typeParams`);
+	if (!args.ok) return undefined;
+	const specAt = `${at}.typeParams[0]`;
+	const spec = object(args.value[0], specAt);
+	if (!spec.ok || field(spec.value, "kind") !== "typeLiteral") {
+		return undefined;
+	}
+	const members = object(field(spec.value, "value"), `${specAt}.value`);
+	if (!members.ok) return undefined;
+	for (const key of ["methods", "callSignatures", "indexSignatures"]) {
+		const other = field(members.value, key);
+		if (Array.isArray(other) && other.length > 0) return undefined;
+	}
+
+	const propertiesAt = `${specAt}.value.properties`;
+	const properties = array(field(members.value, "properties"), propertiesAt);
+	if (!properties.ok) return undefined;
+	const variants: SplitVariant[] = [];
+	for (const [i, property] of properties.value.entries()) {
+		const variant = decodeSplitVariant(property, `${propertiesAt}[${i}]`);
+		if (variant === undefined) return undefined;
+
+		variants.push(variant);
+	}
+
+	return variants;
+}
+
+/**
+ * A type alias's definition, or `undefined` when its location or type
+ * parameters don't decode: an alias main only re-exports may use any type.
  */
 function decodeAliasShape(
 	decl: object,
@@ -840,13 +928,14 @@ function decodeAliasShape(
 		`${path}.def.typeParams`,
 		decodeTypeParam,
 	);
-	const type = decodeType(field(def.value, "tsType"), `${path}.def.tsType`);
-	if (!location.ok || !typeParams.ok || !type.ok) return undefined;
+	if (!location.ok || !typeParams.ok) return undefined;
+
+	const split = decodeSplit(field(def.value, "tsType"), `${path}.def.tsType`);
 
 	return {
 		location: location.value,
 		typeParams: typeParams.value,
-		type: type.value,
+		...(split === undefined ? {} : { split }),
 	};
 }
 

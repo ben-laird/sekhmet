@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { decodeDocJson, decodeType } from "./doc.ts";
 
 const FILE = "file:///repo/mini/ops.ts";
@@ -112,7 +112,88 @@ Deno.test("decodeDocJson records type aliases as type-only", () => {
 	]);
 });
 
-Deno.test("decodeDocJson keeps a type alias's definition", () => {
+Deno.test("decodeDocJson keeps a Split alias's variants, each decoded on its own", () => {
+	// Given: `type V<T> = Split<{ Full: [value: T]; Odd: <a conditional type> }>`
+	const property = (name: string, tsType: unknown): unknown => ({
+		name,
+		optional: false,
+		readonly: false,
+		computed: false,
+		tsType,
+	});
+	const json = docJson([
+		{
+			location: { filename: FILE, line: 1, col: 0, byteIndex: 8 },
+			kind: "typeAlias",
+			def: {
+				typeParams: [{ name: "T" }],
+				tsType: {
+					kind: "typeRef",
+					value: {
+						typeName: "Split",
+						typeParams: [
+							{
+								kind: "typeLiteral",
+								value: {
+									properties: [
+										property("Full", {
+											kind: "tuple",
+											value: [ref("T", { kind: "typeParam" })],
+										}),
+										property("Odd", { kind: "conditional", value: {} }),
+									],
+								},
+							},
+						],
+						resolution: {
+							kind: "import",
+							specifier: "@sekhmet/enum/core/mini",
+							name: "Split",
+						},
+					},
+				},
+			},
+		},
+	]);
+
+	// When: decoding it
+	const decoded = decodeDocJson(json);
+
+	// Then: it keeps its location and type parameters, Full's tuple, and why Odd doesn't decode
+	assert(decoded.ok);
+	const [declaration] = decoded.value.get(FILE)?.[0]?.declarations ?? [];
+	assert(declaration?.kind === "other");
+	assertEquals(declaration.typeOnly, true);
+	assertEquals(declaration.aliased?.location, { filename: FILE, byteIndex: 8 });
+	assertEquals(
+		declaration.aliased?.typeParams.map((tp) => tp.name),
+		["T"],
+	);
+	const [full, odd] = declaration.aliased?.split ?? [];
+	assertEquals(full, {
+		kind: "Full",
+		type: {
+			ok: true,
+			value: {
+				kind: "tuple",
+				elements: [
+					{
+						kind: "ref",
+						name: "T",
+						args: [],
+						resolution: { kind: "typeParam" },
+					},
+				],
+			},
+		},
+	});
+	assertEquals(odd?.kind, "Odd");
+	assert(odd !== undefined && !odd.type.ok);
+	assertStringIncludes(odd.type.error.message, "conditional");
+	assertStringIncludes(odd.type.error.path, ".properties[1].tsType");
+});
+
+Deno.test("decodeDocJson keeps no variants for a type alias that isn't a Split", () => {
 	// Given: `type Pair<T> = [first: T]`
 	const json = docJson([
 		{
@@ -128,36 +209,30 @@ Deno.test("decodeDocJson keeps a type alias's definition", () => {
 	// When: decoding it
 	const decoded = decodeDocJson(json);
 
-	// Then: it is type-only, with its location, type parameters and type
+	// Then: it keeps its location and type parameters, and no variants
 	assert(decoded.ok);
-	const [declaration] = decoded.value.get(FILE)?.[0]?.declarations ?? [];
-	assert(declaration?.kind === "other");
-	assertEquals(declaration.typeOnly, true);
-	assertEquals(declaration.aliased?.location, { filename: FILE, byteIndex: 8 });
-	assertEquals(
-		declaration.aliased?.typeParams.map((tp) => tp.name),
-		["T"],
-	);
-	assertEquals(declaration.aliased?.type, {
-		kind: "tuple",
-		elements: [
-			{
-				kind: "ref",
-				name: "T",
-				args: [],
-				resolution: { kind: "typeParam" },
+	assertEquals(decoded.value.get(FILE)?.[0]?.declarations, [
+		{
+			kind: "other",
+			typeOnly: true,
+			aliased: {
+				location: { filename: FILE, byteIndex: 8 },
+				typeParams: [{ name: "T", constraint: undefined, default: undefined }],
 			},
-		],
-	});
+		},
+	]);
 });
 
 Deno.test("decodeDocJson keeps no definition for a type alias it can't decode", () => {
-	// Given: a type alias whose type is a kind the decoder doesn't know
+	// Given: a type alias whose type parameters don't decode
 	const json = docJson([
 		{
 			location: { filename: FILE, line: 1, col: 0, byteIndex: 0 },
 			kind: "typeAlias",
-			def: { tsType: { kind: "conditional", value: {} } },
+			def: {
+				typeParams: "T",
+				tsType: { kind: "keyword", value: "string" },
+			},
 		},
 	]);
 

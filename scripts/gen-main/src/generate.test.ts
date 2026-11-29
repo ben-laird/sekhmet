@@ -6,11 +6,12 @@ import type {
 	FunctionDeclaration,
 	JsDoc,
 	Param,
-	Property,
+	SplitVariant,
 	TypeNode,
 	TypeParam,
 } from "./doc.ts";
 import { GENERATED_HEADER, generateMain } from "./generate.ts";
+import { err, ok } from "./result.ts";
 
 const MINI_DIR = "file:///repo/pkg/src/box/mini/";
 const CORE = `${MINI_DIR}core.ts`;
@@ -517,23 +518,22 @@ Deno.test("generateMain leaves a primary without payloads as it was", () => {
 	assert(!output.includes("$variant"));
 });
 
-/** A variant tuple's property in a `Split<{ … }>` spec. */
-const variantOf = (name: string, elements: TypeNode[]): Property => ({
-	name,
-	optional: false,
-	readonly: false,
-	type: { kind: "tuple", elements },
+/** A variant of a `Split<{ … }>` spec, holding the given tuple. */
+const variantOf = (kind: string, elements: TypeNode[]): SplitVariant => ({
+	kind,
+	type: ok({ kind: "tuple", elements }),
 });
 
 /**
  * `type BoxVariants<…> = Split<{ … }>`, decoded with its definition, over
- * the given type parameters.
+ * the given type parameters; with no variants, an alias that isn't a
+ * `Split`.
  */
 const variantsAlias = ({
 	variants,
 	typeParams = ["T"],
 }: {
-	variants: Property[];
+	variants: SplitVariant[] | undefined;
 	typeParams?: string[];
 }): DocSymbol => ({
 	name: "BoxVariants",
@@ -544,19 +544,20 @@ const variantsAlias = ({
 			aliased: {
 				location: { filename: CORE, byteIndex: 0 },
 				typeParams: typeParams.map(declare),
-				type: {
-					kind: "ref",
-					name: "Split",
-					args: [{ kind: "object", properties: variants }],
-					resolution: {
-						kind: "import",
-						specifier: "@sekhmet/enum/core/mini",
-						name: "Split",
-					},
-				},
+				...(variants === undefined ? {} : { split: variants }),
 			},
 		},
 	],
+});
+
+/** A variant of a `Split<{ … }>` spec whose type doesn't decode. */
+const undecodedVariant = (kind: string): SplitVariant => ({
+	kind,
+	type: err({
+		kind: "decode",
+		path: "$.def.tsType",
+		message: "unsupported type kind conditional",
+	}),
 });
 
 /** `Split<{ Full: [bag: Bag<T>]; Empty: [] }>`: `Full`'s payload is a bare Bag. */
@@ -609,6 +610,28 @@ Deno.test("generateMain converts a bare payload in fromMini and keeps the rest",
 		output,
 		"view[struct] = Object.assign(params, { variant });",
 	);
+});
+
+Deno.test("generateMain reads only the listed variants of the variants alias", () => {
+	// Given: a bare Bag in Full, and an unlisted Odd whose type doesn't decode
+	const symbols = [
+		variantsAlias({
+			variants: [
+				variantOf("Full", [named("Bag", [typeParam("T")])]),
+				undecodedVariant("Odd"),
+			],
+		}),
+	];
+
+	// When: generating main
+	const output = source(symbols, BARE_FEATURE);
+
+	// Then: Full converts, and Odd is left to mini's alias
+	assertStringIncludes(
+		output,
+		'export type BoxVariants<T> =\n\t| Split<{ Full: [bag: Bag<T>] }>\n\t| Eliminate<mini.BoxVariants<T>, "Full">;',
+	);
+	assertStringIncludes(output, 'return ["Full", Bag.fromMini(bag)];');
 });
 
 Deno.test("generateMain converts a wrap target nested in a bare payload", () => {
@@ -684,7 +707,18 @@ Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
 		{
 			name: "a variants alias that doesn't decode",
 			symbols: [BOX_VARIANTS],
+			message: "needs the variants alias to be a type alias",
+		},
+		{
+			name: "a variants alias that isn't a Split",
+			symbols: [variantsAlias({ variants: undefined })],
 			message: "needs the variants alias to be `Split<{ … }>`",
+		},
+		{
+			name: "a listed variant that doesn't decode",
+			symbols: [variantsAlias({ variants: [undecodedVariant("Full")] })],
+			message:
+				"the variant `Full` of `BoxVariants` doesn't decode: unsupported type kind conditional (at $.def.tsType)",
 		},
 		{
 			name: "a variants alias over other type parameters",
