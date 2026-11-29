@@ -57,7 +57,6 @@ import type {
 	JsDocTag,
 	Location,
 	Param,
-	Property,
 	TypeNode,
 	TypeParam,
 } from "./doc.ts";
@@ -2606,25 +2605,10 @@ function payloadsOf({
 }
 
 /**
- * The variants of a `Split<{ … }>`, enum's spelling of a variants alias, as
- * the object type's properties; `undefined` for any other type.
- */
-function splitVariants(type: TypeNode): readonly Property[] | undefined {
-	if (type.kind !== "ref" || type.resolution.kind === "typeParam") {
-		return undefined;
-	}
-	const [spec] = type.args;
-	const name =
-		type.resolution.kind === "import" ? type.resolution.name : type.name;
-	if (name !== "Split" || spec?.kind !== "object") return undefined;
-
-	return spec.properties;
-}
-
-/**
  * Each bare payload's mini type, read from the variants alias: the alias
  * must be `Split<{ … }>` over the primary's type parameters, and each bare
- * variant's tuple must hold exactly one value.
+ * variant must be one of its variants, decode, and hold exactly one value.
+ * Unlisted variants pass through as mini's, so they need not decode.
  */
 function barePayloadsOf({
 	primary,
@@ -2648,14 +2632,20 @@ function barePayloadsOf({
 
 			return [decl.aliased];
 		})[0];
-	const variants =
-		aliased === undefined ? undefined : splitVariants(aliased.type);
-	if (aliased === undefined || variants === undefined) {
+	if (aliased === undefined) {
 		return failure({
 			feature,
 			symbol: config.variants,
 			message:
-				"a bare payload needs the variants alias to be `Split<{ … }>`, read from the mini barrel",
+				"a bare payload needs the variants alias to be a type alias the mini barrel exports, whose type parameters decode",
+		});
+	}
+	const variants = aliased.split;
+	if (variants === undefined) {
+		return failure({
+			feature,
+			symbol: config.variants,
+			message: "a bare payload needs the variants alias to be `Split<{ … }>`",
 		});
 	}
 	const names = aliased.typeParams.map((typeParam) => typeParam.name);
@@ -2669,7 +2659,7 @@ function barePayloadsOf({
 	}
 
 	for (const { kind } of kinds) {
-		const variant = variants.find((property) => property.name === kind);
+		const variant = variants.find((split) => split.kind === kind);
 		if (variant === undefined) {
 			return failure({
 				feature,
@@ -2677,8 +2667,16 @@ function barePayloadsOf({
 				message: `the variants alias \`${config.variants}\` has no variant \`${kind}\``,
 			});
 		}
-		const tuple = variant.type;
-		const [type, ...rest] = tuple?.kind === "tuple" ? tuple.elements : [];
+		if (!variant.type.ok) {
+			const { path, message } = variant.type.error;
+			return failure({
+				feature,
+				symbol: config.variants,
+				message: `the variant \`${kind}\` of \`${config.variants}\` doesn't decode: ${message} (at ${path})`,
+			});
+		}
+		const tuple = variant.type.value;
+		const [type, ...rest] = tuple.kind === "tuple" ? tuple.elements : [];
 		if (type === undefined || rest.length > 0) {
 			return failure({
 				feature,
