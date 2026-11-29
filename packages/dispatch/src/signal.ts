@@ -12,9 +12,9 @@
  */
 
 import { isolate, union } from "@sekhmet/enum/core/mini";
-import { Pending, type Poll, Ready } from "@sekhmet/enum/poll/mini";
+import { Pending, type Poll, Ready } from "@sekhmet/enum/poll";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
+import { type Vow, vowWithResolver } from "@sekhmet/vow";
 import { invariant } from "@sekhmet/workflow/invariant";
 import { once } from "./memo.ts";
 
@@ -110,7 +110,7 @@ export interface SignalSource<T> {
  *
  * @example
  * ```ts
- * import { Ready } from "@sekhmet/enum/poll/mini";
+ * import { Ready } from "@sekhmet/enum/poll";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { DispatchController, type DispatchSignal } from "@sekhmet/dispatch";
  * import { assertEquals } from "@std/assert";
@@ -162,13 +162,13 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isPending, Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assert, assertEquals } from "@std/assert";
 	 *
 	 * const controller = new DispatchController<number>({ panics: definePanicRuntime() });
-	 * assert(isPending(controller.signal.poll()));
+	 * assert(controller.signal.poll().isPending());
 	 *
 	 * controller.dispatch(1);
 	 * assertEquals(controller.signal.poll(), Ready(1));
@@ -246,14 +246,13 @@ export class DispatchSignal<out T> {
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
-	 * import { isResolved } from "@sekhmet/vow/mini";
 	 * import { assert } from "@std/assert";
 	 *
 	 * const controller = new DispatchController<number>({ panics: definePanicRuntime() });
 	 * const vow = controller.signal.toVow();
 	 *
 	 * controller.dispatch(42);
-	 * assert(isResolved(vow));
+	 * assert(vow.isResolved());
 	 * ```
 	 */
 	toVow(): Vow<T> {
@@ -308,7 +307,7 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assertEquals } from "@std/assert";
@@ -352,7 +351,7 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isPending, Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assert, assertEquals } from "@std/assert";
@@ -363,7 +362,7 @@ export class DispatchSignal<out T> {
 	 * const address = host.signal.zip(port.signal);
 	 *
 	 * host.dispatch("localhost");
-	 * assert(isPending(address.poll()));
+	 * assert(address.poll().isPending());
 	 * port.dispatch(8080);
 	 * assertEquals(address.poll(), Ready(["localhost", 8080] as const));
 	 * ```
@@ -420,7 +419,7 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController, DispatchSignal } from "@sekhmet/dispatch";
 	 * import { assertEquals } from "@std/assert";
@@ -525,7 +524,7 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { DispatchSignal } from "@sekhmet/dispatch";
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 *
@@ -562,12 +561,11 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isPending } from "@sekhmet/enum/poll/mini";
 	 * import { DispatchSignal } from "@sekhmet/dispatch";
 	 * import { assert } from "@std/assert";
 	 *
 	 * const forever = DispatchSignal.never<string>();
-	 * assert(isPending(forever.poll()));
+	 * assert(forever.poll().isPending());
 	 * ```
 	 */
 	static never<T = never>(): DispatchSignal<T> {
@@ -590,7 +588,7 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchSignal } from "@sekhmet/dispatch";
 	 * import { assertEquals } from "@std/assert";

@@ -438,7 +438,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -481,7 +481,7 @@ export class Lifetime<T, C> {
 	 * @example
 	 * ```ts
 	 * import { isolate } from "@sekhmet/enum/core/mini";
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert, assertEquals } from "@std/assert";
@@ -656,7 +656,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -689,7 +689,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -740,7 +740,7 @@ export class Lifetime<T, C> {
 	 * @example
 	 * ```ts
 	 * import { DispatchController } from "@sekhmet/dispatch";
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -804,7 +804,7 @@ export class Lifetime<T, C> {
 	 * @example
 	 * ```ts
 	 * import { Ok } from "@sekhmet/enum/result/mini";
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert, assertEquals } from "@std/assert";

@@ -1,5 +1,5 @@
-import { isNone, Some } from "@sekhmet/enum/option/mini";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Option, Some } from "@sekhmet/enum/option";
+import { Poll, Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime, Panic, type PanicRuntime } from "@sekhmet/panic";
 import {
 	assert,
@@ -37,7 +37,7 @@ Deno.test("a dispatch carries a typed value, and the first one wins", () => {
 	const second = controller.dispatch({ kind: "done" });
 
 	// Then: each returns the value already there; the first value stays
-	assert(isNone(first));
+	assert(first.isNone());
 	assertEquals(second, Some({ kind: "cancelled", by: "user" }));
 	assertEquals(
 		controller.signal.poll(),
@@ -101,7 +101,7 @@ Deno.test("a throwing listener is a reported panic; the others still run and dis
 	const result = controller.dispatch("go");
 
 	// Then: dispatch succeeded, both other listeners ran, and the throw reached the hook
-	assert(isNone(result));
+	assert(result.isNone());
 	assertEquals(heard, ["first", "third"]);
 	assertEquals(reported.length, 1);
 	assert(
@@ -206,4 +206,22 @@ Deno.test("a throwing panic hook (a double fault) propagates, but the dispatch s
 	assertEquals(heard, ["first", "third", "late"]);
 	assertEquals(controller.signal.poll(), Ready("go"));
 	assertEquals(controller.dispatch("next"), Some("go"));
+});
+
+Deno.test("a controller hands out main values, so they chain", () => {
+	// Given: a controller
+	const { panics } = recordingPanics();
+	const controller = new DispatchController<string>({ panics });
+
+	// When: it dispatches twice and its signal is polled
+	const first = controller.dispatch("first");
+	const second = controller.dispatch("second");
+	const polled = controller.signal.poll();
+
+	// Then: each is a main value, read with methods
+	assertInstanceOf(first, Option);
+	assertInstanceOf(second, Option);
+	assertInstanceOf(polled, Poll);
+	assertEquals(second.unwrapOr("none"), "first");
+	assertEquals(polled.expectReady("dispatched"), "first");
 });

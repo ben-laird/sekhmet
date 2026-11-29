@@ -1,8 +1,12 @@
-import { isolate, union } from "@sekhmet/enum/core/mini";
-import { isPending, isReady, Pending, Ready } from "@sekhmet/enum/poll/mini";
+import { Pending, Poll, Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime, Panic, type PanicRuntime } from "@sekhmet/panic";
-import { isResolved } from "@sekhmet/vow/mini";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { Vow } from "@sekhmet/vow";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertThrows,
+} from "@std/assert";
 import { DispatchController, DispatchSignal } from "@/mod.ts";
 
 /** A panic runtime whose reports the test can read. */
@@ -82,7 +86,7 @@ Deno.test("map and zip derive new signals", () => {
 	port.dispatch(8080);
 
 	// Then: the derived signal waits for both
-	assert(isPending(halfway));
+	assert(halfway.isPending());
 	assertEquals(url.poll(), Ready("http://localhost:8080"));
 	assertEquals(heard, "http://localhost:8080");
 });
@@ -261,7 +265,7 @@ Deno.test("any dispatches with the first source and lets go of the rest", () => 
 	// Then: the first one decided it, once
 	assertEquals(stop.poll(), Ready("user pressed stop"));
 	assertEquals(heard, ["user pressed stop"]);
-	assert(isPending(DispatchSignal.any<string>([]).poll()));
+	assert(DispatchSignal.any<string>([]).poll().isPending());
 });
 
 Deno.test("an Unsubscribe reports true only the first time it removes a waiting listener", () => {
@@ -404,7 +408,7 @@ Deno.test("toVow makes a new Vow, settled synchronously", () => {
 
 	// Then: each call made its own vow, and both resolved with no microtask in between
 	assert(first !== second);
-	assert(isResolved(first) && isResolved(second));
+	assert(first.isResolved() && second.isResolved());
 });
 
 Deno.test("dispatched runs a listener in the caller's call, so its throw propagates", async (t) => {
@@ -456,12 +460,8 @@ Deno.test("dispatched and never are signals with no controller", () => {
 	const polled = [done.poll(), forever.poll()];
 
 	// Then: one is ready, the other pending
-	assert(isReady(polled[0] ?? Pending()));
-	const value = polled[0];
-	assert(
-		value !== undefined && isolate(value, "Ready") && union(value) === "done",
-	);
-	assert(isPending(polled[1] ?? Ready("")));
+	assertEquals(polled[0]?.expectReady("dispatched is ready"), "done");
+	assert(polled[1]?.isPending());
 });
 
 Deno.test("an async listener is a compile error", () => {
@@ -502,4 +502,32 @@ Deno.test("DispatchSignal is covariant", () => {
 	// @ts-expect-error: a DispatchSignal<string> is not a DispatchSignal<"done" | "cancelled">
 	const back: DispatchSignal<"done" | "cancelled"> = wide;
 	assert(back === narrow);
+});
+
+Deno.test("every signal polls a main Poll, and toVow hands out a main Vow", () => {
+	// Given: a dispatched controller and each kind of signal
+	const { panics } = recordingPanics();
+	const controller = new DispatchController<number>({ panics });
+	controller.dispatch(1);
+	const platform = new AbortController();
+	const signals: readonly DispatchSignal<unknown>[] = [
+		controller.signal,
+		controller.signal.map((n) => n + 1),
+		controller.signal.zip(controller.signal),
+		DispatchSignal.any([controller.signal]),
+		DispatchSignal.dispatched({ value: "done" }),
+		DispatchSignal.never(),
+		DispatchSignal.fromAbortSignal({ signal: platform.signal, panics }),
+	];
+
+	// When: each is polled, and the controller's signal is turned into a vow
+	const polls = signals.map((signal) => signal.poll());
+	const vow = controller.signal.toVow();
+
+	// Then: every value is the main class, so it chains
+	for (const polled of polls) {
+		assertInstanceOf(polled, Poll);
+	}
+	assertInstanceOf(vow, Vow);
+	assertEquals(vow.poll().expectReady("dispatched"), 1);
 });

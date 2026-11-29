@@ -124,7 +124,7 @@ for a platform `AbortSignal`, adapt it with `DispatchSignal.fromAbortSignal`.
 
 ```ts
 import { DispatchController, DispatchSignal } from "@sekhmet/dispatch";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
@@ -154,7 +154,7 @@ does. Give it its own cause type, and map the app's cause into it with
 not before, and not at all if the request has already ended.
 
 ```ts
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
