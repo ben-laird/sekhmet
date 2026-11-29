@@ -179,13 +179,13 @@ export interface ClassFeature extends FeatureBase {
 
 /** One variant of a primary whose payload main converts. */
 export interface PayloadVariant {
-	/** The variant's kind (`Occupied`). */
+	/** The variant's kind (lifetime's `Phase`: `Ended`). */
 	readonly kind: string;
-	/** The payload's tuple label (`occupied`). */
+	/** The payload's tuple label (`report`). */
 	readonly label: string;
 	/**
-	 * The barrel interface the payload is (`EntrySlot`), taking the
-	 * primary's type parameters in order. Absent, the payload is bare: its
+	 * The barrel interface the payload is, taking the primary's type
+	 * parameters in order. Absent, the payload is bare (as `Phase`'s is): its
 	 * type is read from the variants alias (`Split<{ … }>`), and must name
 	 * a wrap target at its top level, spelled out rather than through an
 	 * alias (`Result<C, EndFailure<C>>`, not `EndReport<C>`), since wrap
@@ -195,10 +195,10 @@ export interface PayloadVariant {
 }
 
 /**
- * How an Enum primary's variants carry payloads that hold main classes
- * (`Entry`'s `EntrySlot`, holding a `Dict`), or that are one (a bare
- * `Result`). Only the listed variants convert; the others pass through
- * unchanged. Main then:
+ * How an Enum primary's variants carry payloads that are main classes (a
+ * bare `Result`, as lifetime's `Phase` holds in `Ended`), or interfaces
+ * whose fields hold them. Only the listed variants convert; the others
+ * (`Phase`'s `Alive` and `Ending`) pass through unchanged. Main then:
  *
  * - re-declares each payload interface with its fields spelled as main
  *   classes, and the variants alias over them and a bare payload's main
@@ -212,7 +212,7 @@ export interface PayloadVariant {
  */
 export interface Payloads {
 	/**
-	 * The mini variants alias the barrel exports (`EntryVariants`), taking
+	 * The mini variants alias the barrel exports (`PhaseVariants`), taking
 	 * the primary's type parameters in order.
 	 */
 	readonly variants: string;

@@ -438,9 +438,10 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     and none takes as a parameter is re-declared; an optional field that
     would convert fails generation;
   - an Enum primary's variant payloads, when its feature declares
-    `payloads` (`Entry`'s variants hold an `EntrySlot`, whose `dict` is a
-    `Dict`). A listed variant's payload is a barrel interface (`record`) or
-    bare: a wrap target itself, read from the variants alias
+    `payloads` (lifetime's `Phase` holds its `EndReport` in `Ended`, and
+    `Registration` a `Vow` of a `Result` in `AfterEnd`). A listed variant's
+    payload is a barrel interface (`record`) or bare: a wrap target itself,
+    read from the variants alias
     (`Split<{ … }>`) and spelled out there, since wrap targets match by name
     (`Result<C, EndFailure<C>>`, not an alias of it); only the listed
     variants of that alias need to decode. Main re-declares each
@@ -453,14 +454,15 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     main values. A payload interface is spelled as main in return types and
     in a callback's arguments (below); other parameters keep the mini one,
     so they accept mini values;
-  - the arguments a method's callback receives
-    (`unwrapOccupiedOrElse(fallback)`'s `fallback` takes an `EntrySlot`).
-    The main method types each argument that has a main form (a wrap
-    target, a re-declared interface or payload) as main, and passes the mini
-    function an adapter, `($arg0) => { return fallback(convert($arg0)); }`,
+  - the arguments a method's callback receives (a `Phase` method taking
+    `onEnded: (report: EndReport<C>) => R` would hand it a main `Result`;
+    no generated main has one yet). The main method types each argument
+    that has a main form (a wrap target, a re-declared interface or
+    payload) as main, and passes the mini
+    function an adapter, `($arg0) => { return onEnded(convert($arg0)); }`,
     that converts it with the same `fromMini` view or field replacement a
     return type gets, so it shares state. An optional callback is adapted
-    only when given (`fallback && (…)`). A callback's return flows back
+    only when given (`onEnded && (…)`). A callback's return flows back
     into mini unconverted, since a main value is a mini one; a generic
     callback, one with a rest or destructured argument, or one whose
     argument converts as a tuple or iterable is passed through as it is;
