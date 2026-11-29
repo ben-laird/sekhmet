@@ -5,6 +5,7 @@ import {
 	failureMode,
 	inspectClosed,
 	inspectOpen,
+	map,
 	mapClosed,
 	mapOpen,
 } from "@sekhmet/enum/failure-mode/mini";
@@ -57,4 +58,18 @@ Deno.test("inspectOpen and inspectClosed see only their side, and return the val
 	assertEquals(seen, ["open cache", "closed 503"]);
 	assertStrictEquals(results[0], open);
 	assertStrictEquals(results[1], closed);
+});
+
+Deno.test("map maps both sides of a failure mode whose sides share a type", () => {
+	// Given: one failure mode of each kind, with details of the same type
+	const sameOpen: FailureMode<string, string> = FailedOpen("cache");
+	const sameClosed: FailureMode<string, string> = FailedClosed("503");
+
+	// When: each is mapped with the same function
+	const mapped = [sameOpen, sameClosed].map((mode) => {
+		return map(mode, (details) => details.length);
+	});
+
+	// Then: the details are mapped and each keeps its variant
+	assertEquals(mapped, [FailedOpen(5), FailedClosed(3)]);
 });

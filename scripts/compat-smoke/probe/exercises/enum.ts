@@ -90,8 +90,12 @@ function exerciseFailureMode(): void {
 				.closed()
 				.unwrapOr(0),
 			onOutage(false).toEither().leftOr(""),
+			onOutage(true)
+				.mapOpen((source) => source.length)
+				.map((n) => n * 2)
+				.closedOr(0),
 		],
-		expected: [504, "stale cache"],
+		expected: [504, "stale cache", 1006],
 	});
 	expectEqual({
 		label: "failure-mode mini chain",

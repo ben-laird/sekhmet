@@ -1,6 +1,7 @@
 /**
- * Transforming a failure mode: `mapOpen`, `mapClosed`, collapsing it with
- * `failureMode`, and looking at one side (`inspectOpen`, `inspectClosed`).
+ * Transforming a failure mode: `map` (both sides), `mapOpen`, `mapClosed`,
+ * collapsing it with `failureMode`, and looking at one side (`inspectOpen`,
+ * `inspectClosed`).
  *
  * @module
  */
@@ -8,6 +9,45 @@
 import { match } from "@/src/core/mini/exit.ts";
 import { inspectIsolated } from "@/src/core/mini/isolate.ts";
 import { FailedClosed, FailedOpen, type FailureMode } from "./core.ts";
+
+/**
+ * Maps the details of a failure mode whose sides share a type, keeping the
+ * variant, as `Either`'s `map` does: neither side is the success, so `map`
+ * maps both (owner, 2026-11-29).
+ *
+ * In main, this is a method of a `FailureMode<T, T>` alone: TypeScript
+ * widens `FailureMode<O, C>` to `FailureMode<O | C, O | C>`, so `mapping`
+ * must accept both sides' details.
+ *
+ * @template T The details on either side
+ * @template U The mapped details
+ * @param self A failure mode whose sides share a type
+ * @param mapping Transforms the details
+ * @returns The mapped details, in the variant the original was in
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { type FailureMode, FailedClosed, FailedOpen, map } from "@sekhmet/enum/failure-mode/mini";
+ *
+ * const open: FailureMode<string, string> = FailedOpen("cache");
+ * const closed: FailureMode<string, string> = FailedClosed("503");
+ *
+ * assertEquals(map(open, (s) => s.length), FailedOpen(5));
+ * assertEquals(map(closed, (s) => s.length), FailedClosed(3));
+ * ```
+ */
+export function map<T, U>(
+	self: FailureMode<T, T>,
+	mapping: (details: T) => U,
+): FailureMode<U, U> {
+	return match(self)({
+		FailedOpen: (details): FailureMode<U, U> => FailedOpen(mapping(details)),
+		FailedClosed: (details): FailureMode<U, U> => {
+			return FailedClosed(mapping(details));
+		},
+	});
+}
 
 /**
  * Maps the details of failing open, leaving a `FailedClosed` unchanged.

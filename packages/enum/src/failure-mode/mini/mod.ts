@@ -5,8 +5,10 @@
  * `@sekhmet/enum/failure-mode` instead.
  *
  * Its two variants are symmetric, as `Either`'s are, so its names follow
- * `Either`: `open`/`closed` read a side as an `Option`, and the fallbacks
- * are `openOr`/`closedOr`, not `unwrapOpenOr` (owner, 2026-11-29).
+ * `Either`: `open`/`closed` read a side as an `Option`, the fallbacks are
+ * `openOr`/`closedOr`, not `unwrapOpenOr`, `map` maps both sides of a
+ * `FailureMode<T, T>`, and there is no `or`/`orElse`, which would need a
+ * success side (owner, 2026-11-29).
  *
  * @example
  * ```ts

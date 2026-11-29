@@ -297,6 +297,39 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	}
 
 	/**
+	 * Maps the details of a failure mode whose sides share a type, keeping the
+	 * variant, as `Either`'s `map` does: neither side is the success, so `map`
+	 * maps both (owner, 2026-11-29).
+	 *
+	 * In main, this is a method of a `FailureMode<T, T>` alone: TypeScript
+	 * widens `FailureMode<O, C>` to `FailureMode<O | C, O | C>`, so `mapping`
+	 * must accept both sides' details.
+	 *
+	 * @template T - The details on either side
+	 * @template U - The mapped details
+	 * @param mapping - Transforms the details
+	 * @returns The mapped details, in the variant the original was in
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { type FailureMode, FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";
+	 *
+	 * const open: FailureMode<string, string> = FailedOpen("cache");
+	 * const closed: FailureMode<string, string> = FailedClosed("503");
+	 *
+	 * assertEquals(open.map((s) => s.length), FailedOpen(5));
+	 * assertEquals(closed.map((s) => s.length), FailedClosed(3));
+	 * ```
+	 * @see {@link mini.map}
+	 */
+	map<T, U>(
+		this: FailureMode<T, T>,
+		mapping: (details: T) => U,
+	): FailureMode<U, U> {
+		return FailureMode.fromMini(mini.map(this, mapping));
+	}
+
+	/**
 	 * Maps the details of failing open, leaving a `FailedClosed` unchanged.
 	 *
 	 * @template P - The mapped details

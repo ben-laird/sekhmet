@@ -33,6 +33,18 @@ Deno.test("main guards narrow, and the …And form keeps its false branch", () =
 	assertInstanceOf(mode, FailureMode);
 });
 
+Deno.test("main map maps either side and hands out a main FailureMode", () => {
+	// Given: a main failure mode whose sides share a type
+	const mode: FailureMode<string, string> = FailedClosed("503");
+
+	// When: it is mapped by method
+	const mapped = mode.map((details) => Number(details));
+
+	// Then: the result is a main FailureMode, still FailedClosed
+	assertInstanceOf(mapped, FailureMode);
+	assertEquals(mapped.closedOr(0), 503);
+});
+
 Deno.test("main open and closed hand out a main Option", () => {
 	// Given: a main failure mode that failed open
 	const mode = FailedOpen<string, number>("cache");
