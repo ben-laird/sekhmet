@@ -11,7 +11,11 @@ import {
 	failureMode,
 	type FailureMode as MiniFailureMode,
 } from "@sekhmet/enum/failure-mode/mini";
-import { Err as ResultErr, Ok as ResultOk } from "@sekhmet/enum/result/mini";
+import {
+	type Result,
+	Err as ResultErr,
+	Ok as ResultOk,
+} from "@sekhmet/enum/result/mini";
 import { Recovery } from "@sekhmet/issue/recovery";
 import {
 	type Recovery as MiniRecovery,
@@ -28,6 +32,7 @@ import {
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	Err,
+	fromCaught,
 	isOk,
 	isPanicked,
 	mapErr,
@@ -79,6 +84,14 @@ export interface Turnaway {
  * `FailureMode<never, C>` and fits any guard, since `FailureMode` is
  * covariant. A policy may answer with a mini or a main `FailureMode`.
  *
+ * A policy that throws is a panic: the guard runs it under the breaker's
+ * panic boundary, which reports it once, and the guarded call settles
+ * `Panicked` with it, whether the call was turned away at once or later,
+ * from inside the machine's queue. If the boundary's hook throws too (a
+ * double fault), the `Panic (PanicHook)` escapes: out of the guarded
+ * call's `run` when it was turned away at once, or else out of the send
+ * whose turn turned it away, once the machine's queue has drained.
+ *
  * @template R The guarded recovery's residue, which a stand-in must have
  * @template C The details of blocking
  */
@@ -103,7 +116,10 @@ export function failClosed(turnaway: Turnaway): FailureMode<never, Turnaway> {
 export interface GuardOptions<T, R, E, C> {
 	/** The call the breaker guards */
 	readonly recovery: MiniRecovery<T, R, E>;
-	/** What to do with a call the breaker turns away */
+	/**
+	 * What to do with a call the breaker turns away; it runs under the
+	 * breaker's panic boundary, so a throw settles the call `Panicked`
+	 */
 	readonly whenOpen: OpenPolicy<NoInfer<R>, C>;
 }
 
@@ -111,7 +127,7 @@ export interface GuardOptions<T, R, E, C> {
 export interface BreakerOptions {
 	/** The time now; never `Date.now()` unless you pass it */
 	readonly clock: Clock;
-	/** The boundary the breaker's own rules run under */
+	/** The boundary the breaker's rules, clock and open-state policies run under */
 	readonly panics: PanicBoundary;
 	/** Should `Closed` open? By default, after 5 failures in a row */
 	readonly trips?: TripRule;
@@ -165,6 +181,7 @@ export interface BreakerOptions {
 export class Breaker {
 	readonly #machine: Machine<BreakerSpec>;
 	readonly #writer: Writer<BreakerSpec>;
+	readonly #panics: PanicBoundary;
 
 	/**
 	 * A closed breaker.
@@ -185,6 +202,7 @@ export class Breaker {
 		});
 		this.#machine = machine;
 		this.#writer = writer;
+		this.#panics = panics;
 	}
 
 	/**
@@ -243,7 +261,7 @@ export class Breaker {
 			return andThen(this.#admit(), (admission) => {
 				return match(admission)({
 					Ok: (admitted) => this.#call({ recovery, value, admitted }),
-					Err: (turnaway) => resolved(answer({ whenOpen, turnaway })),
+					Err: (turnaway) => this.#answer({ whenOpen, turnaway }),
 					Panicked: (payload) => {
 						return resolved(Panicked<R, GuardError<E, C>>(payload));
 					},
@@ -272,6 +290,20 @@ export class Breaker {
 				return mapErr(outcome, (error) => Failed<E, C>(error));
 			});
 		});
+	}
+
+	/** Answers a turnaway with the open-state policy, under the boundary. */
+	#answer<R, E, C>({
+		whenOpen,
+		turnaway,
+	}: {
+		readonly whenOpen: OpenPolicy<R, C>;
+		readonly turnaway: Turnaway;
+	}): Vow<Outcome<R, GuardError<E, C>, unknown>> {
+		const answered = this.#panics.catchUnwind(() => {
+			return answer<R, E, C>({ whenOpen, turnaway });
+		});
+		return map(answered, fromCaught);
 	}
 
 	/** Lets a call through: `Closed` always, `Open` and `HalfOpen` as the trial. */
@@ -347,10 +379,10 @@ function answer<R, E, C>({
 }: {
 	readonly whenOpen: OpenPolicy<R, C>;
 	readonly turnaway: Turnaway;
-}): Outcome<R, GuardError<E, C>, unknown> {
+}): Result<R, GuardError<E, C>> {
 	return failureMode(whenOpen(turnaway), {
-		onOpen: (residue): Outcome<R, GuardError<E, C>, unknown> => Ok(residue),
-		onClosed: (details) => Err(Blocked<E, C>(details)),
+		onOpen: (residue): Result<R, GuardError<E, C>> => ResultOk(residue),
+		onClosed: (details) => ResultErr(Blocked<E, C>(details)),
 	});
 }
 
