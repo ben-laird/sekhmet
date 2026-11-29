@@ -1,6 +1,8 @@
 /**
  * Mini entrypoint for `@sekhmet/lifetime/phase`: the tree-shakable
- * {@linkcode Phase} enum and its {@linkcode EndFailure}. A lifetime hands
+ * {@linkcode Phase} enum and its {@linkcode EndFailure}, and the
+ * {@linkcode EndReport} `Ended` holds (a type alias over the main
+ * `Result`, which is what a lifetime hands out). A lifetime hands
  * out the main `Phase` (`@sekhmet/lifetime/phase`, and the package root),
  * generated from this one; it extends this `Phase`, so it works with every
  * mini function too.
@@ -18,4 +20,5 @@
  * @module
  */
 
+export type { EndReport } from "../../end-report.ts";
 export { type EndFailure, Phase, type PhaseVariants } from "./phase.ts";

@@ -8,7 +8,7 @@
 import { match } from "@sekhmet/enum/core/mini";
 import type { Result } from "@sekhmet/enum/result";
 import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
-import type { EndFailure } from "./phase/main/mod.ts";
+import type { EndFailure } from "./phase/mini/phase.ts";
 
 /**
  * How ending went: `Ok(cause)` when every cleanup succeeded, or
