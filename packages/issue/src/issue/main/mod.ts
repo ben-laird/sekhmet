@@ -29,7 +29,6 @@
 
 import { Option } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
-import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { Vow } from "@sekhmet/vow";
@@ -42,6 +41,7 @@ export type {
 	IssueInput,
 	IssueParams,
 	IssueWording,
+	RecoverWithOptions,
 	Wrapped,
 } from "../mini/mod.ts";
 
@@ -728,8 +728,8 @@ export function issue<T, R>(input: mini.IssueInput<T>): Issue<T, R> {
  * @template T - The typed facts about the problem
  * @template R - The residue handling yields
  * @template E - The error the recovery fails with
- * @param result - A residue, or the issue that stands in for it
- * @param recovery - The repair to run on the issue's value
+ * @param options - The result to recover, and the recovery to attempt its
+ * issue with
  * @returns A vow of the residue as `Ok`, the still unhandled issue as `Err`,
  * or a panic as `Panicked`
  * @example
@@ -745,14 +745,13 @@ export function issue<T, R>(input: mini.IssueInput<T>): Issue<T, R> {
  * 	issue({ value: "app.json", code: "config/NotFound", message: "No config file." }),
  * );
  *
- * assertEquals(unwrap(await wait(recoverWith(loaded, succeed(8080)))), 8080);
+ * assertEquals(unwrap(await wait(recoverWith({ result: loaded, recovery: succeed(8080) }))), 8080);
  * ```
  */
 export function recoverWith<T, R, E>(
-	result: MiniResult<R, mini.Issue<T, R>>,
-	recovery: Recovery<T, R, E>,
+	options: mini.RecoverWithOptions<T, R, E>,
 ): Vow<Outcome<R, Issue<T, R>, unknown>> {
-	return Vow.fromMini(mini.recoverWith(result, recovery)).map(($value0) => {
+	return Vow.fromMini(mini.recoverWith(options)).map(($value0) => {
 		return Outcome.fromMini($value0).mapErr(($value1) => {
 			return Issue.fromMini($value1);
 		});

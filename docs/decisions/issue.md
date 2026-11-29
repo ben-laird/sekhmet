@@ -357,6 +357,11 @@ above; it changed how they are built:
   no unwraps for its value, the side handling drops. The issue builds its
   states with the constructors. _(The names were chosen in the port, to
   match the issue's; open to the owner's review.)_
+- **`recoverWith` takes one object, `{ result, recovery }`.** Its first
+  parameter is a `Result`, not the issue, so it never becomes a method, and
+  the rule that a multi-parameter function takes one object (patterns.md,
+  "Parameters: one object, except the receiver", confirmed 2026-11-16)
+  applies. Its semantics are decision 18's, unchanged.
 
 ## Later
 

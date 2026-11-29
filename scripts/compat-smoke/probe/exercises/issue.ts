@@ -228,13 +228,13 @@ async function exerciseMini(): Promise<void> {
 	});
 
 	const loaded = await wait(
-		recoverWith(
-			Err<Config, Issue<string, Config>>(notFound("app.json")),
-			firstOf([
+		recoverWith({
+			result: Err<Config, Issue<string, Config>>(notFound("app.json")),
+			recovery: firstOf([
 				fail<string, string>("no"),
 				succeed<string, Config>({ port: 3 }),
 			]),
-		),
+		}),
 	);
 	const recovered = notFound("app.json");
 	await wait(attempt(recovered, or(fail("no"), succeed({ port: 4 }))));
