@@ -218,6 +218,7 @@ const repository = new Resource<string, { readonly table: string }, Cause>({
 			.poll()
 			.expectReady("a sync init settles at once")
 			.unwrap();
+		// {}
 		setup.adopt({
 			child: conn,
 			fromParent: (end) => (isolate(end, "Ended") ? "closed" : "aborted"),
@@ -232,6 +233,7 @@ const users = repository
 	.poll()
 	.expectReady("a sync init settles at once")
 	.unwrap();
+// {}
 users.end("done");
 
 assertEquals(order, ["flush users", "disconnect db://main (closed)"]);
