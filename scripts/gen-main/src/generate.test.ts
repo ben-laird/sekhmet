@@ -636,10 +636,51 @@ Deno.test("generateMain converts a wrap target nested in a bare payload", () => 
 	);
 });
 
+Deno.test("generateMain converts record and bare payloads listed together", () => {
+	// Given: a Box whose Full variant holds a Slot record and whose Loose holds a bare Bag
+	const symbols = [
+		SLOT_INTERFACE,
+		variantsAlias({
+			variants: [
+				variantOf("Full", [named("Slot", [typeParam("T")])]),
+				variantOf("Loose", [named("Bag", [typeParam("T")])]),
+			],
+		}),
+	];
+	const feature: Feature = {
+		...BARE_FEATURE,
+		payloads: {
+			variants: "BoxVariants",
+			kinds: [
+				{ kind: "Full", label: "full", record: "Slot" },
+				{ kind: "Loose", label: "bag" },
+			],
+		},
+	};
+
+	// When: generating main
+	const output = source(symbols, feature);
+
+	// Then: both are spelled as main, and each converts in fromMini
+	assertStringIncludes(
+		output,
+		'export type BoxVariants<T> =\n\t| Split<{ Full: [full: Slot<T>]; Loose: [bag: Bag<T>] }>\n\t| Eliminate<mini.BoxVariants<T>, "Full" | "Loose">;',
+	);
+	assertStringIncludes(
+		output,
+		'return ["Full", { ...full, bag: Bag.fromMini(full.bag) }];',
+	);
+	assertStringIncludes(output, 'return ["Loose", Bag.fromMini(bag)];');
+});
+
 Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
-	// Given: each way a bare payload can't be read or converted
-	const cases: { name: string; symbols: DocSymbol[] }[] = [
-		{ name: "a variants alias that doesn't decode", symbols: [BOX_VARIANTS] },
+	// Given: each way a bare payload can't be read or converted, and what the error says
+	const cases: { name: string; symbols: DocSymbol[]; message: string }[] = [
+		{
+			name: "a variants alias that doesn't decode",
+			symbols: [BOX_VARIANTS],
+			message: "needs the variants alias to be `Split<{ … }>`",
+		},
 		{
 			name: "a variants alias over other type parameters",
 			symbols: [
@@ -648,6 +689,7 @@ Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
 					typeParams: ["U"],
 				}),
 			],
+			message: "must take the primary's type parameters in order (T)",
 		},
 		{
 			name: "a listed variant that holds no value",
@@ -656,6 +698,21 @@ Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
 					variants: [variantOf("Full", []), variantOf("Empty", [])],
 				}),
 			],
+			message: "the variant `Full` must hold exactly one value",
+		},
+		{
+			name: "a listed variant that holds two values",
+			symbols: [
+				variantsAlias({
+					variants: [
+						variantOf("Full", [
+							named("Bag", [typeParam("T")]),
+							keyword("string"),
+						]),
+					],
+				}),
+			],
+			message: "the variant `Full` must hold exactly one value",
 		},
 		{
 			name: "a payload that names an alias, not a wrap target",
@@ -664,18 +721,57 @@ Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
 					variants: [variantOf("Full", [named("Report", [typeParam("T")])])],
 				}),
 			],
+			message: "the bare payload of `Full` names no wrap target",
 		},
 	];
-	for (const { name, symbols } of cases) {
+	for (const { name, symbols, message } of cases) {
 		await t.step(name, () => {
 			// When: generating main
 			const result = generate(symbols, BARE_FEATURE);
 
-			// Then: generation fails, naming the payload feature
+			// Then: generation fails for that reason, naming the payload feature
 			assert(!result.ok);
 			assertEquals(result.error.entrypoint, "@pkg/box");
+			assertStringIncludes(result.error.message, message);
 		});
 	}
+});
+
+Deno.test("generateMain rejects a variants alias that swaps the primary's type parameters", () => {
+	// Given: a primary `Box<T, C>` whose variants alias is `BoxVariants<C, T>`
+	const box: DocSymbol = {
+		name: "Box",
+		declarations: [
+			{
+				kind: "class",
+				location: { filename: CORE, byteIndex: 0 },
+				jsDoc: { doc: "A box.", tags: [] },
+				typeParams: [declare("T"), declare("C")],
+			},
+		],
+	};
+	const variants = variantsAlias({
+		variants: [variantOf("Full", [named("Bag", [typeParam("T")])])],
+		typeParams: ["C", "T"],
+	});
+
+	// When: generating main
+	const result = generateMain({
+		feature: BARE_FEATURE,
+		symbols: [box, variants],
+		sources: new Map([
+			[CORE, "export class Box<out T, out C> extends Enum<V<T, C>> {}"],
+		]),
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+	});
+
+	// Then: generation fails, naming the order the alias must take
+	assert(!result.ok);
+	assertStringIncludes(
+		result.error.message,
+		"must take the primary's type parameters in order (T, C)",
+	);
 });
 
 /** A callback type `(…params) => returnType` with no type parameters. */
