@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { probe, success } from "./core.ts";
+import { probe, release, success } from "./core.ts";
 import {
 	expectAdmission,
 	unwrapAdmission,
@@ -50,4 +50,15 @@ Deno.test("the Admission unwraps return its admission, or panic or fall back oth
 			fallback,
 		);
 	});
+});
+
+Deno.test("the Admission unwraps read a release's admission too", () => {
+	// Given: a release of a trial
+	const released = release({ through: "trial", generation: 4 });
+
+	// When: it is unwrapped
+	const unwrapped = unwrapAdmission(released);
+
+	// Then: it gives the admission it holds
+	assertEquals(unwrapped, { through: "trial", generation: 4 });
 });

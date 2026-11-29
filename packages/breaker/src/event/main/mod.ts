@@ -31,8 +31,10 @@ export type { Admission, BreakerEventVariants } from "../mini/mod.ts";
 /**
  * An event a breaker's machine is sent: `success(admitted)` or
  * `failure(admitted)`, the result of a call let through as `admitted`;
- * `probe()`, asking an open breaker whether a trial may run yet; or
- * `trial()`, asking a half-open breaker to let one trial through.
+ * `probe()`, asking an open breaker whether a trial may run yet;
+ * `trial()`, asking a half-open breaker to let one trial through; or
+ * `release(admitted)`, freeing the trial slot of a call whose report
+ * panicked, without reading the clock or a rule.
  *
  * Each constructor returns its own variant, so an event can be sent from a
  * narrowed snapshot (`sendFrom`), whose state accepts only some kinds.
@@ -51,6 +53,7 @@ export type { Admission, BreakerEventVariants } from "../mini/mod.ts";
  * 	failure: ({ through }) => `${through} call failed`,
  * 	probe: () => "probe",
  * 	trial: () => "trial",
+ * 	release: ({ through }) => `${through} call released`,
  * });
  *
  * assertEquals(line, "trial call succeeded");
@@ -74,9 +77,9 @@ export class BreakerEvent extends mini.BreakerEvent {
 	}
 
 	/**
-	 * How the call whose result this is got through: `Some` of its admission for `success` or `failure`, else `None`.
+	 * How the call this event is about got through: `Some` of its admission for `success`, `failure` or `release`, else `None`.
 	 *
-	 * @returns `Some(admission)` for `success` or `failure`, else `None`
+	 * @returns `Some(admission)` for `success`, `failure` or `release`, else `None`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
@@ -255,9 +258,72 @@ export class BreakerEvent extends mini.BreakerEvent {
 	}
 
 	/**
-	 * Returns the admission of `success` or `failure`, or panics with `message` otherwise.
+	 * Checks whether an event releases the trial slot of a call whose report
+	 * panicked.
 	 *
-	 * @param message - The panic's message if it is not `success` or `failure`
+	 * Narrows the variant, so its admission can be read directly.
+	 *
+	 * @returns Whether it is `release`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { release, trial } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(release({ through: "trial", generation: 5 }).isRelease(), true);
+	 * assertEquals(trial().isRelease(), false);
+	 * ```
+	 * @see {@link mini.isRelease}
+	 */
+	isRelease(): this is Enum<Isolate<mini.BreakerEventVariants, "release">> &
+		BreakerEvent {
+		return mini.isRelease(this);
+	}
+
+	/**
+	 * Checks whether an event is a `release`, with an admission that satisfies
+	 * a predicate.
+	 *
+	 * On an event already narrowed to that variant, it returns a plain
+	 * boolean, so a failing predicate leaves the event as it was instead of
+	 * collapsing it to `never` in the false branch; otherwise it narrows the
+	 * variant, as the guard below does.
+	 *
+	 * @param predicate - Tests the admission
+	 * @returns Whether it is `release` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { release } from "@sekhmet/breaker/event";
+	 *
+	 * const event = release({ through: "trial", generation: 5 });
+	 * assertEquals(event.isReleaseAnd(({ through }) => through === "trial"), true);
+	 * ```
+	 * @see {@link mini.isReleaseAnd}
+	 */
+	isReleaseAnd(
+		this: Enum<Isolate<mini.BreakerEventVariants, "release">> & BreakerEvent,
+		predicate: (admitted: mini.Admission) => boolean,
+	): boolean;
+	/**
+	 * Checks whether an event is `release`, with an admission that satisfies a
+	 * predicate, narrowing the variant when it is: the form for an event not
+	 * yet narrowed to `release`.
+	 *
+	 * @param predicate - Tests the admission
+	 * @returns Whether it is `release` and the predicate holds
+	 * @see {@link mini.isReleaseAnd}
+	 */
+	isReleaseAnd(
+		predicate: (admitted: mini.Admission) => boolean,
+	): this is Enum<Isolate<mini.BreakerEventVariants, "release">> & BreakerEvent;
+	isReleaseAnd(...args: unknown[]): unknown {
+		return Reflect.apply(mini.isReleaseAnd, undefined, [this, ...args]);
+	}
+
+	/**
+	 * Returns the admission of `success`, `failure` or `release`, or panics with `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `success`, `failure` or `release`
 	 * @returns The admission
 	 * @throws {Panic} With `message`, and the value as its cause, otherwise
 	 * @example
@@ -275,8 +341,8 @@ export class BreakerEvent extends mini.BreakerEvent {
 	}
 
 	/**
-	 * Returns the admission of `success` or `failure`, or panics otherwise. Prefer
-	 * {@linkcode expectAdmission}, whose message says why it should be `success` or `failure`.
+	 * Returns the admission of `success`, `failure` or `release`, or panics otherwise. Prefer
+	 * {@linkcode expectAdmission}, whose message says why it should be `success`, `failure` or `release`.
 	 *
 	 * @returns The admission
 	 * @throws {Panic} BreakerEvent unwrapAdmission failed!, with the value as its cause, otherwise
@@ -295,9 +361,9 @@ export class BreakerEvent extends mini.BreakerEvent {
 	}
 
 	/**
-	 * Returns the admission of `success` or `failure`, or `fallback` otherwise.
+	 * Returns the admission of `success`, `failure` or `release`, or `fallback` otherwise.
 	 *
-	 * @param fallback - The admission to return if it is not `success` or `failure`
+	 * @param fallback - The admission to return if it is not `success`, `failure` or `release`
 	 * @returns The admission, or `fallback`
 	 * @example
 	 * ```ts
@@ -314,10 +380,10 @@ export class BreakerEvent extends mini.BreakerEvent {
 	}
 
 	/**
-	 * Returns the admission of `success` or `failure`, or computes one from the value
+	 * Returns the admission of `success`, `failure` or `release`, or computes one from the value
 	 * otherwise.
 	 *
-	 * @param fallback - Computes the admission from the value, if it is not `success` or `failure`
+	 * @param fallback - Computes the admission from the value, if it is not `success`, `failure` or `release`
 	 * @returns The admission, or `fallback`'s
 	 * @example
 	 * ```ts
@@ -410,5 +476,28 @@ export function probe(): Enum<Isolate<mini.BreakerEventVariants, "probe">> &
 export function trial(): Enum<Isolate<mini.BreakerEventVariants, "trial">> &
 	BreakerEvent {
 	const $converted = mini.trial();
+	return Object.assign(BreakerEvent.fromMini($converted), $converted);
+}
+
+/**
+ * Frees the trial slot of a call let through as `admitted` whose result
+ * panicked while being reported (a clock or rule that threw). A half-open
+ * breaker goes back to no trial in flight; no other state takes it. It
+ * reads neither the clock nor a rule, so it can't panic the same way.
+ *
+ * @param admitted - How the call got through
+ * @returns The `release` event, narrowed to its variant
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { release } from "@sekhmet/breaker/event";
+ *
+ * assertEquals(release({ through: "trial", generation: 5 }).isRelease(), true);
+ * ```
+ */
+export function release(
+	admitted: mini.Admission,
+): Enum<Isolate<mini.BreakerEventVariants, "release">> & BreakerEvent {
+	const $converted = mini.release(admitted);
 	return Object.assign(BreakerEvent.fromMini($converted), $converted);
 }

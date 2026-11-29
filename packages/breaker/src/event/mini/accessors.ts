@@ -9,10 +9,10 @@ import { None, type Option, Some } from "@sekhmet/enum/option/mini";
 import type { Admission, BreakerEvent } from "./core.ts";
 
 /**
- * How the call whose result this is got through: `Some` of its admission for `success` or `failure`, else `None`.
+ * How the call this event is about got through: `Some` of its admission for `success`, `failure` or `release`, else `None`.
  *
  * @param self The value to read
- * @returns `Some(admission)` for `success` or `failure`, else `None`
+ * @returns `Some(admission)` for `success`, `failure` or `release`, else `None`
  *
  * @example
  * ```ts
@@ -30,5 +30,6 @@ export function admission(self: BreakerEvent): Option<Admission> {
 		failure: (value) => Some(value),
 		probe: () => None<Admission>(),
 		trial: () => None<Admission>(),
+		release: (value) => Some(value),
 	});
 }

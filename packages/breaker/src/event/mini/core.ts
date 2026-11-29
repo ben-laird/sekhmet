@@ -1,6 +1,6 @@
 /**
- * The {@linkcode BreakerEvent} class and its `success`, `failure`, `probe`
- * and `trial` constructors.
+ * The {@linkcode BreakerEvent} class and its `success`, `failure`, `probe`,
+ * `trial` and `release` constructors.
  *
  * @module
  */
@@ -40,13 +40,20 @@ export type BreakerEventVariants = Split<{
 	probe: [];
 	/** A half-open breaker is asked to let one trial through. */
 	trial: [];
+	/**
+	 * A call let through as `admitted` panicked while its result was being
+	 * reported, so its trial slot is released.
+	 */
+	release: [admitted: Admission];
 }>;
 
 /**
  * An event a breaker's machine is sent: `success(admitted)` or
  * `failure(admitted)`, the result of a call let through as `admitted`;
- * `probe()`, asking an open breaker whether a trial may run yet; or
- * `trial()`, asking a half-open breaker to let one trial through.
+ * `probe()`, asking an open breaker whether a trial may run yet;
+ * `trial()`, asking a half-open breaker to let one trial through; or
+ * `release(admitted)`, freeing the trial slot of a call whose report
+ * panicked, without reading the clock or a rule.
  *
  * Each constructor returns its own variant, so an event can be sent from a
  * narrowed snapshot (`sendFrom`), whose state accepts only some kinds.
@@ -63,6 +70,7 @@ export type BreakerEventVariants = Split<{
  * 	failure: ({ through }) => `${through} call failed`,
  * 	probe: () => "probe",
  * 	trial: () => "trial",
+ * 	release: ({ through }) => `${through} call released`,
  * });
  *
  * assertEquals(line, "trial call succeeded");
@@ -162,4 +170,30 @@ export function probe(): Enum<Isolate<BreakerEventVariants, "probe">> &
 export function trial(): Enum<Isolate<BreakerEventVariants, "trial">> &
 	BreakerEvent {
 	return narrowed({ kind: "trial", event: new BreakerEvent("trial") });
+}
+
+/**
+ * Frees the trial slot of a call let through as `admitted` whose result
+ * panicked while being reported (a clock or rule that threw). A half-open
+ * breaker goes back to no trial in flight; no other state takes it. It
+ * reads neither the clock nor a rule, so it can't panic the same way.
+ *
+ * @param admitted How the call got through
+ * @returns The `release` event, narrowed to its variant
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isRelease, release } from "@sekhmet/breaker/event/mini";
+ *
+ * assertEquals(isRelease(release({ through: "trial", generation: 5 })), true);
+ * ```
+ */
+export function release(
+	admitted: Admission,
+): Enum<Isolate<BreakerEventVariants, "release">> & BreakerEvent {
+	return narrowed({
+		kind: "release",
+		event: new BreakerEvent("release", admitted),
+	});
 }

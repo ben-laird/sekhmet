@@ -31,7 +31,7 @@ export type BreakerSpec = Spec<
 	{
 		Closed: "success" | "failure";
 		Open: "probe";
-		HalfOpen: "trial" | "success" | "failure";
+		HalfOpen: "trial" | "success" | "failure" | "release";
 	},
 	BreakerRefusal
 >;

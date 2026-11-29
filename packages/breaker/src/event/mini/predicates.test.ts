@@ -1,11 +1,20 @@
 import { union } from "@sekhmet/enum/core/mini";
 import { assert, assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { type BreakerEvent, failure, probe, success, trial } from "./core.ts";
+import {
+	type BreakerEvent,
+	failure,
+	probe,
+	release,
+	success,
+	trial,
+} from "./core.ts";
 import {
 	isFailure,
 	isFailureAnd,
 	isProbe,
+	isRelease,
+	isReleaseAnd,
 	isSuccess,
 	isSuccessAnd,
 	isTrial,
@@ -20,19 +29,23 @@ Deno.test("each predicate holds for its own kind only", () => {
 		failure(closedCall),
 		probe(),
 		trial(),
+		release(closedCall),
 	];
 
 	// When: each predicate tests every event
-	const table = [isSuccess, isFailure, isProbe, isTrial].map((is) => {
-		return events.map((event) => is(event));
-	});
+	const table = [isSuccess, isFailure, isProbe, isTrial, isRelease].map(
+		(is) => {
+			return events.map((event) => is(event));
+		},
+	);
 
 	// Then: each holds on the diagonal alone
 	assertEquals(table, [
-		[true, false, false, false],
-		[false, true, false, false],
-		[false, false, true, false],
-		[false, false, false, true],
+		[true, false, false, false, false],
+		[false, true, false, false, false],
+		[false, false, true, false, false],
+		[false, false, false, true, false],
+		[false, false, false, false, true],
 	]);
 });
 
@@ -96,4 +109,27 @@ Deno.test("an …And test on a narrowed event keeps its false branch", () => {
 		assertType<IsExact<typeof event, never>>(false);
 		assertEquals(union(event).through, "closed");
 	}
+});
+
+Deno.test("isRelease narrows to the admission, and isReleaseAnd tests it", () => {
+	// Given: a release of a trial, and an event of another kind
+	const released: BreakerEvent = release({ through: "trial", generation: 3 });
+	const other: BreakerEvent = probe();
+
+	// When: each is tested, the admission by its predicate too
+	const isTrialRelease = (event: BreakerEvent): boolean => {
+		return isReleaseAnd(event, ({ through }) => through === "trial");
+	};
+
+	// Then: only the release passes, and its admission reads directly
+	assert(isRelease(released));
+	assertEquals(union(released), { through: "trial", generation: 3 });
+	assertEquals(
+		[isTrialRelease(released), isTrialRelease(other)],
+		[true, false],
+	);
+	assertEquals(
+		isReleaseAnd(release(closedCall), ({ through }) => through === "trial"),
+		false,
+	);
 });
