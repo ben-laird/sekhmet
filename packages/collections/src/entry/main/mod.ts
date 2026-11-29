@@ -475,9 +475,11 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * @see {@link mini.unwrapOccupiedOrElse}
 	 */
 	unwrapOccupiedOrElse(
-		fallback: (vacant: mini.EntrySlot<K, V>) => mini.EntrySlot<K, V>,
+		fallback: (vacant: EntrySlot<K, V>) => mini.EntrySlot<K, V>,
 	): EntrySlot<K, V> {
-		const $converted = mini.unwrapOccupiedOrElse<K, V>(this, fallback);
+		const $converted = mini.unwrapOccupiedOrElse<K, V>(this, ($arg0) => {
+			return fallback({ ...$arg0, dict: Dict.fromMini($arg0.dict) });
+		});
 		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 
@@ -568,9 +570,11 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	 * @see {@link mini.unwrapVacantOrElse}
 	 */
 	unwrapVacantOrElse(
-		fallback: (occupied: mini.EntrySlot<K, V>) => mini.EntrySlot<K, V>,
+		fallback: (occupied: EntrySlot<K, V>) => mini.EntrySlot<K, V>,
 	): EntrySlot<K, V> {
-		const $converted = mini.unwrapVacantOrElse<K, V>(this, fallback);
+		const $converted = mini.unwrapVacantOrElse<K, V>(this, ($arg0) => {
+			return fallback({ ...$arg0, dict: Dict.fromMini($arg0.dict) });
+		});
 		return { ...$converted, dict: Dict.fromMini($converted.dict) };
 	}
 }

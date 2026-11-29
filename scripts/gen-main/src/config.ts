@@ -217,9 +217,10 @@ export interface PayloadVariant {
  *   and unwraps see main values;
  * - declares the main class's struct params with those variants;
  * - converts the payload in `fromMini` (and so in every main constructor);
- * - spells a payload interface as main in return types only: parameters
- *   (including a callback's) keep the mini interface, so they accept mini
- *   values.
+ * - spells a payload interface as main in return types and in the
+ *   arguments a method's callback receives (through an adapter that
+ *   converts them); other parameters keep the mini interface, so they
+ *   accept mini values.
  */
 export interface Payloads {
 	/**
