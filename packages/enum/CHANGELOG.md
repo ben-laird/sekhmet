@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-11-29
+
+### Added
+
+- Add FailureMode (FailedOpen/FailedClosed), the decision a failing guard makes (#101), at @sekhmet/enum/failure-mode: predicates with their …And forms, open and closed accessors returning an Option, unwraps, map (both sides of a FailureMode<T, T>), mapOpen and mapClosed, and toEither/fromEither. Its two variants are symmetric, so its names follow Either: the fallbacks are openOr and closedOr, not unwrapOpenOr, and it has no or/orElse (owner, 2026-11-29)
+
 ## [0.7.0] - 2026-11-29
 
 ### Added
