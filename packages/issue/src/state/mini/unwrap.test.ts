@@ -3,9 +3,13 @@ import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { Handled, Unhandled } from "./core.ts";
 import {
 	expectResidue,
+	expectValue,
 	residueOr,
 	residueOrElse,
 	unwrapResidue,
+	unwrapValue,
+	valueOr,
+	valueOrElse,
 } from "./unwrap.ts";
 
 Deno.test("expectResidue and unwrapResidue return a Handled state's residue", () => {
@@ -55,5 +59,55 @@ Deno.test("residueOr and residueOrElse fall back for an Unhandled state only", (
 	assertEquals(
 		residueOrElse(done, () => 80),
 		8080,
+	);
+});
+
+Deno.test("expectValue and unwrapValue return an Unhandled state's value", () => {
+	// Given: an unhandled state
+	const pending = Unhandled<string, number>("app.json");
+
+	// When: its value is unwrapped both ways
+	// Then: both give the value
+	assertEquals(expectValue(pending, "still missing"), "app.json");
+	assertEquals(unwrapValue(pending), "app.json");
+});
+
+Deno.test("expectValue and unwrapValue panic on a Handled state, with it as the cause", () => {
+	// Given: a handled state
+	const done = Handled<string, number>(8080);
+
+	// When: its value is unwrapped both ways
+	const expected = assertThrows(
+		() => expectValue(done, "the config must still be missing"),
+		Panic,
+		"the config must still be missing",
+	);
+	const unwrapped = assertThrows(
+		() => unwrapValue(done),
+		Panic,
+		"IssueState unwrap failed!",
+	);
+
+	// Then: each panic carries the state as its cause
+	assertStrictEquals(expected.cause, done);
+	assertStrictEquals(unwrapped.cause, done);
+});
+
+Deno.test("valueOr and valueOrElse fall back for a Handled state only", () => {
+	// Given: an unhandled and a handled state
+	const pending = Unhandled<string, number>("dev.json");
+	const done = Handled<string, number>(8080);
+
+	// When: each is read with a fallback
+	// Then: the unhandled one gives its value, the handled one the fallback
+	assertEquals(valueOr(pending, "app.json"), "dev.json");
+	assertEquals(valueOr(done, "app.json"), "app.json");
+	assertEquals(
+		valueOrElse(pending, () => "app.json"),
+		"dev.json",
+	);
+	assertEquals(
+		valueOrElse(done, (port) => `port ${port}`),
+		"port 8080",
 	);
 });

@@ -115,4 +115,6 @@ Deno.test("main IssueState reads its value and residue as main Options", () => {
 	assertEquals(pending.value(), Some("app.json"));
 	assertEquals(done.unwrapResidue(), 8080);
 	assertEquals(pending.residueOr(80), 80);
+	assertEquals(pending.unwrapValue(), "app.json");
+	assertEquals(done.valueOr("dev.json"), "dev.json");
 });

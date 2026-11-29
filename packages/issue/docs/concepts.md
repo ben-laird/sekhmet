@@ -48,7 +48,9 @@ issue a new state and never changes an old one. So the state's own
 and their narrowing stays true. `IssueState` is structured like `Option`:
 the `Unhandled` and `Handled` constructors build one, `value` and `residue`
 read it as an `Option`, and `expectResidue`, `unwrapResidue`, `residueOr`
-and `residueOrElse` unwrap it, with the issue's own names.
+and `residueOrElse` (for a `Handled` state) and `expectValue`,
+`unwrapValue`, `valueOr` and `valueOrElse` (for an `Unhandled` one) unwrap
+it, with the issue's own names.
 
 ```ts
 import { union } from "@sekhmet/enum/core/mini";

@@ -375,6 +375,96 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	residueOrElse(fallback: (value: T) => R): R {
 		return mini.residueOrElse(this, fallback);
 	}
+
+	/**
+	 * Returns the value of an `Unhandled` state, or panics with `message` on a
+	 * `Handled` one.
+	 *
+	 * @param message - The panic's message if the state is `Handled`
+	 * @returns The value
+	 * @throws {Panic} With `message`, and the state as its cause, if it is `Handled`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Handled, type IssueState, Unhandled } from "@sekhmet/issue/state";
+	 *
+	 * const pending: IssueState<string, number> = Unhandled("app.json");
+	 * const done: IssueState<string, number> = Handled(8080);
+	 *
+	 * assertEquals(pending.expectValue("the config must still be missing"), "app.json");
+	 * assertThrows(() => done.expectValue("the config must still be missing"), Error, "the config must still be missing");
+	 * ```
+	 * @see {@link mini.expectValue}
+	 */
+	expectValue(message: string): T {
+		return mini.expectValue(this, message);
+	}
+
+	/**
+	 * Returns the value of an `Unhandled` state, or panics on a `Handled` one.
+	 * Prefer {@linkcode expectValue}, whose message says why it should still be
+	 * unhandled.
+	 *
+	 * @returns The value
+	 * @throws {Panic} "IssueState unwrap failed!", with the state as its cause, if it is `Handled`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Handled, type IssueState, Unhandled } from "@sekhmet/issue/state";
+	 *
+	 * const pending: IssueState<string, number> = Unhandled("app.json");
+	 * const done: IssueState<string, number> = Handled(8080);
+	 *
+	 * assertEquals(pending.unwrapValue(), "app.json");
+	 * assertThrows(() => done.unwrapValue(), Error, "IssueState unwrap failed!");
+	 * ```
+	 * @see {@link mini.unwrapValue}
+	 */
+	unwrapValue(): T {
+		return mini.unwrapValue(this);
+	}
+
+	/**
+	 * Returns the value of an `Unhandled` state, or `fallback` for a `Handled`
+	 * one.
+	 *
+	 * @param fallback - The value to return for a `Handled` state
+	 * @returns The value, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Handled, type IssueState } from "@sekhmet/issue/state";
+	 *
+	 * const done: IssueState<string, number> = Handled(8080);
+	 *
+	 * assertEquals(done.valueOr("app.json"), "app.json");
+	 * ```
+	 * @see {@link mini.valueOr}
+	 */
+	valueOr(fallback: T): T {
+		return mini.valueOr(this, fallback);
+	}
+
+	/**
+	 * Returns the value of an `Unhandled` state, or computes one from the
+	 * residue a `Handled` one holds.
+	 *
+	 * @param fallback - Turns the residue into a value
+	 * @returns The value, or `fallback`'s value
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Handled, type IssueState } from "@sekhmet/issue/state";
+	 *
+	 * const done: IssueState<string, number> = Handled(8080);
+	 *
+	 * assertEquals(done.valueOrElse((port) => `port ${port}`), "port 8080");
+	 * ```
+	 * @see {@link mini.valueOrElse}
+	 */
+	valueOrElse(fallback: (residue: R) => T): T {
+		return mini.valueOrElse(this, fallback);
+	}
 }
 
 /**

@@ -108,7 +108,7 @@ Packages (`packages/`):
   place, once; `attempt`, `handle`, `wrap`, `render`, `recoverWith`),
   `state` (`IssueState`, the immutable snapshot `Unhandled(value) |
   Handled(residue)`, structured like `Option`: constructors, narrowing
-  predicates, accessors and residue unwraps), `recovery`
+  predicates, accessors, and residue and value unwraps), `recovery`
   (`Recovery<T, R, E>`, a `Struct` wrapping
   `(value: T) => Vow<Outcome<R, E, unknown>>`; `or`, `orElse`, `firstOf`,
   `retry`, `when`, `fromPromise`) and `attempt` (the `Attempt<R, E>` enum:

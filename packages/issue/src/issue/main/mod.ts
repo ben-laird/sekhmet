@@ -686,6 +686,98 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	residueOrElse(fallback: (value: T) => R): R {
 		return mini.residueOrElse(this, fallback);
 	}
+
+	/**
+	 * Returns the value of an unhandled issue, or panics with `message` once it
+	 * is handled, since handling drops the value.
+	 *
+	 * @param message - The panic's message if the issue is handled
+	 * @returns The value
+	 * @throws {Panic} With `message`, and the issue as its cause, if it is handled
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { issue } from "@sekhmet/issue/issue";
+	 *
+	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
+	 * assertEquals(notFound.expectValue("the config must still be missing"), "app.json");
+	 *
+	 * notFound.handle(8080);
+	 * assertThrows(() => notFound.expectValue("the config must still be missing"), Error, "the config must still be missing");
+	 * ```
+	 * @see {@link mini.expectValue}
+	 */
+	expectValue(message: string): T {
+		return mini.expectValue(this, message);
+	}
+
+	/**
+	 * Returns the value of an unhandled issue, or panics once it is handled.
+	 * Prefer {@linkcode expectValue}, whose message says why it should still be
+	 * unhandled.
+	 *
+	 * @returns The value
+	 * @throws {Panic} "Issue unwrap failed!", with the issue as its cause, if it is handled
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { issue } from "@sekhmet/issue/issue";
+	 *
+	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
+	 * assertEquals(notFound.unwrapValue(), "app.json");
+	 *
+	 * notFound.handle(8080);
+	 * assertThrows(() => notFound.unwrapValue(), Error, "Issue unwrap failed!");
+	 * ```
+	 * @see {@link mini.unwrapValue}
+	 */
+	unwrapValue(): T {
+		return mini.unwrapValue(this);
+	}
+
+	/**
+	 * Returns the value of an unhandled issue, or `fallback` once it is
+	 * handled.
+	 *
+	 * @param fallback - The value to return once it is handled
+	 * @returns The value, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { issue } from "@sekhmet/issue/issue";
+	 *
+	 * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
+	 * notFound.handle(8080);
+	 *
+	 * assertEquals(notFound.valueOr("app.json"), "app.json");
+	 * ```
+	 * @see {@link mini.valueOr}
+	 */
+	valueOr(fallback: T): T {
+		return mini.valueOr(this, fallback);
+	}
+
+	/**
+	 * Returns the value of an unhandled issue, or computes one from its residue
+	 * once it is handled.
+	 *
+	 * @param fallback - Turns the residue into a value
+	 * @returns The value, or `fallback`'s value
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { issue } from "@sekhmet/issue/issue";
+	 *
+	 * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
+	 * notFound.handle(8080);
+	 *
+	 * assertEquals(notFound.valueOrElse((port) => `port ${port}`), "port 8080");
+	 * ```
+	 * @see {@link mini.valueOrElse}
+	 */
+	valueOrElse(fallback: (residue: R) => T): T {
+		return mini.valueOrElse(this, fallback);
+	}
 }
 
 /**

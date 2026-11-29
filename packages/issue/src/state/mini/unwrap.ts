@@ -1,7 +1,8 @@
 /**
- * Getting the residue out of an issue state, with the issue's own names:
- * `expectResidue`/`unwrapResidue` panic on an `Unhandled` state;
- * `residueOr` and `residueOrElse` take a fallback.
+ * Getting the residue or the value out of an issue state, with the issue's
+ * own names: `expectResidue`/`unwrapResidue` panic on an `Unhandled` state,
+ * and `expectValue`/`unwrapValue` on a `Handled` one; `residueOr`,
+ * `residueOrElse`, `valueOr` and `valueOrElse` take a fallback.
  *
  * @module
  */
@@ -124,5 +125,119 @@ export function residueOrElse<T, R>(
 	return match(self)({
 		Unhandled: fallback,
 		Handled: (held) => held,
+	});
+}
+
+/**
+ * Returns the value of an `Unhandled` state, or panics with `message` on a
+ * `Handled` one.
+ *
+ * @template T The typed facts about the problem
+ * @template R The residue handling yields
+ * @param self The state to unwrap
+ * @param message The panic's message if the state is `Handled`
+ * @returns The value
+ * @throws {Panic} With `message`, and the state as its cause, if it is `Handled`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { expectValue, Handled, type IssueState, Unhandled } from "@sekhmet/issue/state/mini";
+ *
+ * const pending: IssueState<string, number> = Unhandled("app.json");
+ * const done: IssueState<string, number> = Handled(8080);
+ *
+ * assertEquals(expectValue(pending, "the config must still be missing"), "app.json");
+ * assertThrows(() => expectValue(done, "the config must still be missing"), Error, "the config must still be missing");
+ * ```
+ */
+export function expectValue<T, R>(self: IssueState<T, R>, message: string): T {
+	return match(self)({
+		Unhandled: (held) => held,
+		Handled: () => panic({ message, cause: self }),
+	});
+}
+
+/**
+ * Returns the value of an `Unhandled` state, or panics on a `Handled` one.
+ * Prefer {@linkcode expectValue}, whose message says why it should still be
+ * unhandled.
+ *
+ * @template T The typed facts about the problem
+ * @template R The residue handling yields
+ * @param self The state to unwrap
+ * @returns The value
+ * @throws {Panic} "IssueState unwrap failed!", with the state as its cause, if it is `Handled`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Handled, type IssueState, Unhandled, unwrapValue } from "@sekhmet/issue/state/mini";
+ *
+ * const pending: IssueState<string, number> = Unhandled("app.json");
+ * const done: IssueState<string, number> = Handled(8080);
+ *
+ * assertEquals(unwrapValue(pending), "app.json");
+ * assertThrows(() => unwrapValue(done), Error, "IssueState unwrap failed!");
+ * ```
+ */
+export function unwrapValue<T, R>(self: IssueState<T, R>): T {
+	return expectValue(self, "IssueState unwrap failed!");
+}
+
+/**
+ * Returns the value of an `Unhandled` state, or `fallback` for a `Handled`
+ * one.
+ *
+ * @template T The typed facts about the problem
+ * @template R The residue handling yields
+ * @param self The state to read
+ * @param fallback The value to return for a `Handled` state
+ * @returns The value, or `fallback`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Handled, type IssueState, valueOr } from "@sekhmet/issue/state/mini";
+ *
+ * const done: IssueState<string, number> = Handled(8080);
+ *
+ * assertEquals(valueOr(done, "app.json"), "app.json");
+ * ```
+ */
+export function valueOr<T, R>(self: IssueState<T, R>, fallback: T): T {
+	return match(self)({
+		Unhandled: (held) => held,
+		Handled: () => fallback,
+	});
+}
+
+/**
+ * Returns the value of an `Unhandled` state, or computes one from the
+ * residue a `Handled` one holds.
+ *
+ * @template T The typed facts about the problem
+ * @template R The residue handling yields
+ * @param self The state to read
+ * @param fallback Turns the residue into a value
+ * @returns The value, or `fallback`'s value
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Handled, type IssueState, valueOrElse } from "@sekhmet/issue/state/mini";
+ *
+ * const done: IssueState<string, number> = Handled(8080);
+ *
+ * assertEquals(valueOrElse(done, (port) => `port ${port}`), "port 8080");
+ * ```
+ */
+export function valueOrElse<T, R>(
+	self: IssueState<T, R>,
+	fallback: (residue: R) => T,
+): T {
+	return match(self)({
+		Unhandled: (held) => held,
+		Handled: fallback,
 	});
 }

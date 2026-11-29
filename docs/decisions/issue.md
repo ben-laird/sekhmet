@@ -351,12 +351,18 @@ above; it changed how they are built:
   stay mini, so a mini vow or recovery is still accepted.
 - **`IssueState` is structured like `Option` (#110).** It gains the
   `Unhandled` and `Handled` constructors, the accessors `value` and
-  `residue` (an `Option` each; main hands out main ones), and the unwraps
-  `expectResidue`, `unwrapResidue`, `residueOr` and `residueOrElse`, which
-  take the issue's own names for its residue. Like the issue, a state has
-  no unwraps for its value, the side handling drops. The issue builds its
-  states with the constructors. _(The names were chosen in the port, to
-  match the issue's; open to the owner's review.)_
+  `residue` (an `Option` each; main hands out main ones), and unwraps for
+  both sides, under the issue's own names: `expectResidue`,
+  `unwrapResidue`, `residueOr` and `residueOrElse` for a `Handled` state,
+  and `expectValue`, `unwrapValue`, `valueOr` and `valueOrElse` for an
+  `Unhandled` one (`valueOrElse` computes the value from the residue). The
+  issue builds its states with the constructors. _Owner, 2026-11-29: a
+  state gets value unwraps too, per #110's default._
+- **`Issue` gains the same value unwraps,** for consistency with its
+  state: `expectValue` and `unwrapValue` panic once the issue is handled
+  (handling drops the value), with the issue as the cause and
+  `"Issue unwrap failed!"` as `unwrapValue`'s message, as Result uses one
+  message for both of its sides.
 - **`recoverWith` takes one object, `{ result, recovery }`.** Its first
   parameter is a `Result`, not the issue, so it never becomes a method, and
   the rule that a multi-parameter function takes one object (patterns.md,
