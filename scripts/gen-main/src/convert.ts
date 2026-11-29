@@ -591,7 +591,8 @@ function planMapped({
 	const variantArg = variants.args[index];
 	if (
 		variantArg === undefined ||
-		context.render(variantArg) !== context.render(arg)
+		// Compared as data: rendering would import a mini name main never spells.
+		JSON.stringify(variantArg) !== JSON.stringify(arg)
 	) {
 		return err(
 			`the narrowing's variants must take ${primary}'s type argument ${index} at the same position`,
