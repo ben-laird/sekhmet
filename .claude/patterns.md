@@ -230,8 +230,12 @@ value.
 
 **Use flat structure (no main/mini) when:**
 
-- The feature has only one implementation file (e.g. `continuation`, `runtime`)
+- The feature has only one implementation file (e.g. `runtime`)
 - The feature has a small, cohesive set of exports that don't need individual splitting (e.g. `scheduler`)
+
+An enum is never flat: it always gets a mini core and a generated main, even
+in a flat feature or package (see "Every enum is structured like `Option` and
+`Result`" below).
 
 **Flat feature structure:**
 
@@ -253,9 +257,9 @@ feature/
 
 **Real examples in `@sekhmet/effect`:**
 
-- `continuation/` — flat (single file, no tree-shaking benefit)
+- `continuation/` — flat today, but its `Continuation` is an enum, so it moves to the `Option` shape (#110)
 - `runtime/` — flat (single file, no tree-shaking benefit)
-- `scheduler/` — flat (cohesive scheduler + schedules, no benefit to splitting further)
+- `scheduler/` — flat (cohesive scheduler + schedules, no benefit to splitting further); its `SchedulerState` enum moves to the `Option` shape (#110)
 - `effect/` — main/mini split: `./effect` → generated method-chaining `Effect` class; `./effect/mini` → functional API
 - `fiber/` — main/mini split: `./fiber` → generated method-chaining `Fiber` class; `./fiber/mini` → functional API
 
@@ -276,10 +280,91 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   `Vow.fromMini(started).map(Outcome.fromMini)`). A generated main gets this
   from gen-main's `wraps`.
 - **An enum's own definition is built only from mini enums** (#110): its
-  variants, and anything it holds inside it.
+  variants, and anything it holds inside it, so a variant holding an `Option`
+  holds the mini `Option`. The mini core then never depends on a main module;
+  main converts across types through gen-main's `wraps`.
 - **Compare with main constructors.** `assertEquals` checks the class, so a
   test or example compares a handed-out value with the main `Some`, `Ready`
   or `Ok`, not the mini one.
+
+### Every enum is structured like `Option` and `Result`
+
+**Every enum has the shape of `Option` and `Result` in `@sekhmet/enum`, whether
+or not its package has a main/mini split, and whether or not it is exported.**
+A private enum follows the rule too. Its variants are values as well as
+types, and every enum gets the same predicates, unwraps and main/mini interop.
+_Decided by the owner, 2026-11-24 (#110)._
+
+**Mini** (`option/mini/core.ts` holds the first three; the functions live in
+sibling files such as `predicates.ts` and `unwrap.ts`):
+
+- a `Variants` type built with `Split`, exported under the enum's name
+  (`export type { Variants as OptionVariants }`);
+- a class extending `Enum<Variants>`
+  (`export class Option<out T> extends Enum<Variants<T>> {}`);
+- a constructor function per variant, named after it and returning the class
+  (`Some(value)`, `None()`; `Ok(value)`, `Err(err)`);
+- predicates (`isSome`, `isSomeAnd`, `isNone`), accessors and unwraps as free
+  functions taking `self` first.
+
+**Almost every enum gets the `expect…`/`unwrap…` set**, like `Option` and
+`Result`: `expect` and `unwrap` (`expectErr` and `unwrapErr` for a second
+payload), with `unwrapOr` and `unwrapOrElse` where they apply. An exception
+needs a reason in the package's decision record: `Vow` has no `unwrap`,
+because a pending vow has no value, and `vow.poll().expectReady(…)` covers it.
+_Decided by the owner, 2026-11-28 (#110)._
+
+```ts ignore
+// status/mini/core.ts
+import { Enum, type Split } from "@sekhmet/enum/core/mini";
+
+/** Constructs a Status that is still loading. */
+export function Loading(): Status {
+	return new Status("Loading");
+}
+
+/** Constructs a Status holding its data. */
+export function Success(data: string): Status {
+	return new Status("Success", data);
+}
+
+/** Constructs a Status holding the error that ended the load. */
+export function Failed(error: Error): Status {
+	return new Status("Failed", error);
+}
+
+type Variants = Split<{
+	Loading: [];
+	Success: [data: string];
+	Failed: [error: Error];
+}>;
+
+export type { Variants as StatusVariants };
+
+/** A load that is still running, succeeded with its data, or failed. */
+export class Status extends Enum<Variants> {}
+
+// status/mini/predicates.ts
+import { type Enum, type Isolate, isolate } from "@sekhmet/enum/core/mini";
+import type { Status, StatusVariants } from "./core.ts";
+
+/** Whether the Status is Success, narrowing it to that variant. */
+export function isSuccess(
+	self: Status,
+): self is Enum<Isolate<StatusVariants, "Success">> & Status {
+	return isolate(self, "Success");
+}
+```
+
+**Main** is a class extending the mini one, with a method per `self`-first
+function, a static `fromMini`, and the variant constructors re-declared to
+return it. It is generated, never hand-written: give the enum a `FEATURES`
+entry with `construct: "variant"` and run `deno task gen:main` (see "Main is
+generated from mini" below).
+
+A flat enum (a bare `class X extends Enum<…> {}` with no constructors,
+predicates or main class) is the retired pattern, tracked in
+[legacy.md](rules/legacy.md).
 
 ### Granular exports in deno.json
 
