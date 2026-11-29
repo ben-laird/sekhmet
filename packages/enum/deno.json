@@ -21,6 +21,7 @@
 
 		"./failure-mode": "./src/failure-mode/main/mod.ts",
 		"./failure-mode/mini": "./src/failure-mode/mini/mod.ts",
+		"./failure-mode/mini/accessors": "./src/failure-mode/mini/accessors.ts",
 		"./failure-mode/mini/convert": "./src/failure-mode/mini/convert.ts",
 		"./failure-mode/mini/core": "./src/failure-mode/mini/core.ts",
 		"./failure-mode/mini/predicates": "./src/failure-mode/mini/predicates.ts",

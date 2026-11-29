@@ -561,7 +561,7 @@ export const FEATURES: readonly Feature[] = [
 		primary: "FailureMode",
 		construct: "variant",
 		mappers: ["mapOpen", "mapClosed"],
-		wraps: [EITHER],
+		wraps: [EITHER, OPTION],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { type FailureMode, FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";',

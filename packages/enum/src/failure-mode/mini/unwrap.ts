@@ -3,6 +3,10 @@
  * `closedOr` and their `…Else` forms), or panicking on the other side
  * (`expectOpen`, `unwrapOpen`, `expectClosed`, `unwrapClosed`).
  *
+ * The fallbacks are named as `Either`'s are (`leftOr`, `rightOr`), not
+ * `unwrapOpenOr`: neither variant is the success, so neither side gets
+ * `Option`'s or `Result`'s `unwrapOr` (owner, 2026-11-29).
+ *
  * @module
  */
 
