@@ -303,9 +303,11 @@ the mini one, so the mini functions still take it.
 - **Kept mini:** the guard the handlers run under is internal and still
   builds mini outcomes; the engine builds a main one from each as it
   settles a send.
-  `Vow` has no main form, so a send is still a `Vow`. _Superseded by
-  [decision 18](#18-replayed-onto-mains-protocols-2026-11-29): `Vow` has a
-  main form now, and a send is one; the private guard is gone._
+  `Vow` has no main form, so a send is still a `Vow`. _This whole bullet is
+  superseded by
+  [decision 18](#18-replayed-onto-mains-protocols-2026-11-29): the private
+  guard is gone and internals still build mini vows, but `Vow` has a main
+  form now, and a send is one._
 - **Pinned** in `src/machine.test.ts` ("a send settles with a main
   Outcome").
 
