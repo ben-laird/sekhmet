@@ -21,19 +21,23 @@
  * in JavaScript, a hook that throws makes the boundary throw a
  * `Panic (PanicHook)` instead of aborting the process.
  *
+ * This is the main API: its runtime's `catchUnwind` settles a main,
+ * method-chaining `Vow` (from `@sekhmet/vow`) of a main `Outcome` (from
+ * `@sekhmet/panic/outcome`). The tree-shakable mini forms, whose runtime
+ * settles mini values, are at `@sekhmet/panic/mini`. A main runtime passes
+ * wherever a mini one is expected.
+ *
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { expectReady } from "@sekhmet/enum/poll/mini";
- * import { Ok } from "@sekhmet/panic/outcome/mini";
- * import { poll } from "@sekhmet/vow/mini";
+ * import { Ok } from "@sekhmet/panic/outcome";
  * import { assertEquals } from "@std/assert";
  *
  * const main = (): number => 42;
  *
  * const runtime = definePanicRuntime();
  * // Sync work settles the boundary's vow before catchUnwind returns
- * const result = expectReady(poll(runtime.catchUnwind(main)), "main is sync");
+ * const result = runtime.catchUnwind(main).poll().expectReady("main is sync");
  *
  * assertEquals(result, Ok(42));
  * ```
@@ -41,4 +45,4 @@
  * @module
  */
 
-export * from "./src/mini/mod.ts";
+export * from "./src/main/mod.ts";

@@ -26,16 +26,14 @@ boundary:
 
 ```ts
 import { definePanicRuntime } from "@sekhmet/panic";
-import { expectReady } from "@sekhmet/enum/poll/mini";
-import { Ok } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow/mini";
+import { Ok } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
 
 const port = (): number => 8080;
 const caught = runtime.catchUnwind(port);
-const result = expectReady(poll(caught), "port is sync");
+const result = caught.poll().expectReady("port is sync");
 
 assertEquals(result, Ok(8080));
 ```
@@ -43,7 +41,9 @@ assertEquals(result, Ok(8080));
 A boundary hands back a `Vow`, a value that may settle now or later, since
 the work may be sync or async. `port` is sync, so the vow settled before
 `catchUnwind` returned: `poll` reads it as `Ready`, and `expectReady`
-unwraps that. What settled is an `Outcome`: `Ok` when the work returned, or
+unwraps that. The vow and the `Outcome` in it are the main,
+method-chaining forms; the free functions in the examples below accept them
+too. What settled is an `Outcome`: `Ok` when the work returned, or
 `Panicked` when it threw. A boundary catches only throws, so it never
 settles the `Outcome`'s third variant, an expected `Err`.
 

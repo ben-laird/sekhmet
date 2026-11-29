@@ -21,7 +21,7 @@ import {
 	unwrap,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { type Panic, type PanicBoundary, panic } from "@sekhmet/panic";
+import { type Panic, type PanicBoundary, panic } from "@sekhmet/panic/mini";
 import {
 	isPanicked,
 	unwrap as unwrapOutcome,

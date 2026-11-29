@@ -288,15 +288,15 @@ dependents' errors go to the panic runtime whose `catchUnwind` made it.
 
 ```ts
 import { assertEquals, assertInstanceOf } from "@std/assert";
-import { Vow } from "@sekhmet/vow";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { Ok } from "@sekhmet/panic/outcome/mini";
+import { Ok } from "@sekhmet/panic/outcome";
 
 const panics = definePanicRuntime();
 const reported: unknown[] = [];
 panics.setHook(({ payload }) => reported.push(payload)); // stands in for a real reporter
 
-const loaded = Vow.fromMini(panics.catchUnwind(() => Promise.resolve(1)));
+// The root runtime's catchUnwind settles a main Vow of a main Outcome
+const loaded = panics.catchUnwind(() => Promise.resolve(1));
 loaded.map(() => {
 	throw new Error("bad dependent");
 });

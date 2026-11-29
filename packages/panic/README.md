@@ -44,11 +44,8 @@ bunx jsr add @sekhmet/panic     # bun
 
 ```ts
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
-import { Err as ResultErr } from "@sekhmet/enum/result/mini/core";
-import { intoInner } from "@sekhmet/enum/either/mini";
-import { expectReady } from "@sekhmet/enum/poll/mini";
-import { Err, mapErr, recover } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow/mini";
+import { Err as ResultErr } from "@sekhmet/enum/result";
+import { Err } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -61,16 +58,26 @@ function main(): number {
 // then settled as Panicked; main is sync, so the vow is settled at once.
 // recover turns the panic into an app error, kept in an Either apart from
 // the outcome's own errors; a boundary has none.
-const exit = expectReady(poll(runtime.catchUnwind(main)), "main is sync");
-const recovered = recover(exit, (payload) => {
-	return ResultErr(
-		payload instanceof Panic ? payload.message : "unknown failure",
-	);
-});
-const result = mapErr(recovered, intoInner);
+const result = runtime
+	.catchUnwind(main)
+	.poll()
+	.expectReady("main is sync")
+	.recover((payload) => {
+		return ResultErr(
+			payload instanceof Panic ? payload.message : "unknown failure",
+		);
+	})
+	.mapErr((either) => either.intoInner());
+// {}
 
 assertEquals(result, Err("config is missing a port"));
 ```
+
+The root is the main, method-chaining API: its runtime's `catchUnwind`
+settles a main `Vow` of a main `Outcome`. `@sekhmet/panic/mini` has the
+tree-shakable forms, whose runtime settles mini values. A main runtime passes
+wherever a mini `PanicBoundary` is expected, so an API that takes a boundary
+types it with the mini one and accepts both.
 
 ### Outcome
 

@@ -171,11 +171,13 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			privateType,
 		);
 	}),
-	privateTypeRef(
-		"panic/src/mini/runtime.ts",
-		'PanicRuntime["catchUnwind"]',
-		"Vow",
-	),
+	...["mini/runtime.ts", "main/mod.ts"].map((file) => {
+		return privateTypeRef(
+			`panic/src/${file}`,
+			'PanicRuntime["catchUnwind"]',
+			"Vow",
+		);
+	}),
 	privateTypeRef("panic/src/outcome/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("panic/src/outcome/mini/core.ts", "Outcome", "Enum"),
 	...[
