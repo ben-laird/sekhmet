@@ -458,7 +458,7 @@ Deno.test("generateMain re-declares variant payloads as main interfaces", () => 
 	);
 	assertStringIncludes(
 		output,
-		"export interface Box<out T> {\n\t[struct]: RawEnum<BoxVariants<T>>;\n}",
+		"export interface Box<out T> {\n\t/** The struct params, whose variant holds main payloads. */\n\t[struct]: RawEnum<BoxVariants<T>>;\n}",
 	);
 	assertStringIncludes(
 		output,
