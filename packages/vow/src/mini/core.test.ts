@@ -4,6 +4,7 @@ import {
 	assert,
 	assertEquals,
 	assertInstanceOf,
+	assertStrictEquals,
 	assertThrows,
 } from "@std/assert";
 import { type Resolver, type Subscribe, Vow } from "@/src/mini/core.ts";
@@ -147,10 +148,9 @@ Deno.test("Vow queues a dependent subscribed during resolution after the waiting
 	// When: resolving it
 	const thrown = assertThrows(() => resolve(1));
 
-	// Then: the late dependent ran last, and its throw joined the vow's error
+	// Then: the late dependent ran last, and its one throw came out unchanged
 	assertEquals(order, ["A", "B", "C"]);
-	assertInstanceOf(thrown, AggregateError);
-	assertEquals(thrown.errors, [late]);
+	assertStrictEquals(thrown, late);
 });
 
 Deno.test("Vow is covariant in its value type", () => {
@@ -177,4 +177,36 @@ Deno.test("Vow is not contravariant in its value type", () => {
 
 	// Then: only the type checker objects; the value is the same vow
 	assertEquals(narrow, wide);
+});
+
+Deno.test("Vow rethrows a single dependent's throw unchanged", async (t) => {
+	const payloads: readonly [kind: string, payload: unknown][] = [
+		["an Error", new TypeError("bug")],
+		["a user's AggregateError", new AggregateError([new Error("a")])],
+		["a primitive", "boom"],
+	];
+	for (const [kind, payload] of payloads) {
+		await t.step(kind, () => {
+			// Given: a pending vow with one throwing dependent and a healthy one
+			let resolve!: Resolver<number>;
+			const vow = new Vow<number>((r) => {
+				resolve = r;
+			});
+			let healthyRan = false;
+			subscribeOf(vow)(() => {
+				throw payload;
+			});
+			subscribeOf(vow)(() => {
+				healthyRan = true;
+			});
+
+			// When: resolving it
+			const thrown = assertThrows(() => resolve(1));
+
+			// Then: the very value it threw comes out, after every dependent ran
+			assertStrictEquals(thrown, payload);
+			assert(healthyRan);
+			assert(isolate(vow, "Resolved"));
+		});
+	}
 });

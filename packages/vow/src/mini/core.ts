@@ -93,9 +93,13 @@ export class Vow<out T> extends Enum<Variants<T>> {
 	 * Resolving runs every dependent once, in registration order. A
 	 * dependent subscribed while the vow is resolving joins the end of that
 	 * queue; one subscribed after resolution finishes runs at once. If any
-	 * dependents throw, the rest still run, the vow is still resolved, and the
-	 * errors are thrown to the caller of `resolve` as one `AggregateError`.
-	 * Only the first call to `resolve` has any effect.
+	 * dependents throw, the rest still run and the vow is still resolved; then
+	 * `resolve` throws to its caller. One throw is rethrown unchanged, so its
+	 * identity survives (a panic boundary recognizes a payload it already
+	 * reported). Two or more are thrown as one plain `AggregateError` of them,
+	 * in order. A vow derived with `map` and the like follows the same rule, so
+	 * a single throw anywhere in a chain surfaces unchanged at the top. Only
+	 * the first call to `resolve` has any effect.
 	 *
 	 * @param executor Function that receives the resolve callback
 	 */
@@ -120,27 +124,24 @@ export class Vow<out T> extends Enum<Variants<T>> {
 			phase = { kind: "Resolving" };
 			getStructParams(this).variant = ["Resolved", value];
 
-			let aggregate: AggregateError | undefined;
+			const thrown: unknown[] = [];
 
 			// The array iterator is live, so dependents subscribed meanwhile run too
 			for (const dependent of dependents) {
 				try {
 					dependent(value);
 				} catch (cause: unknown) {
-					if (!aggregate) {
-						aggregate = new AggregateError([]);
-					}
-
-					aggregate.errors.push(cause);
+					thrown.push(cause);
 				}
 			}
 
 			dependents.length = 0;
 			phase = { kind: "Settled", value };
 
-			if (aggregate) {
-				throw aggregate;
-			}
+			// One throw keeps its identity, so a boundary still recognizes it
+			const [single, ...rest] = thrown;
+			if (thrown.length === 1) throw single;
+			if (rest.length > 0) throw new AggregateError(thrown);
 		});
 	}
 }
