@@ -370,6 +370,206 @@ Deno.test("generateMain re-exports an interface whose fields hold no main class"
 	assert(!output.includes("export interface Plain"));
 });
 
+/** `interface Slot<T> { readonly bag: Bag<T>; readonly label: string }`. */
+const SLOT_INTERFACE: DocSymbol = {
+	name: "Slot",
+	declarations: [
+		{
+			kind: "other",
+			typeOnly: true,
+			properties: ["bag", "label"],
+			shape: {
+				location: { filename: CORE, byteIndex: 0 },
+				jsDoc: { doc: "Where a box points.", tags: [] },
+				typeParams: [declare("T")],
+				fields: [
+					{
+						name: "bag",
+						optional: false,
+						readonly: true,
+						type: named("Bag", [typeParam("T")]),
+						doc: "The bag.",
+					},
+					{
+						name: "label",
+						optional: false,
+						readonly: true,
+						type: keyword("string"),
+						doc: "",
+					},
+				],
+			},
+		},
+	],
+};
+
+/** The variants alias the payload feature names. */
+const BOX_VARIANTS: DocSymbol = {
+	name: "BoxVariants",
+	declarations: [{ kind: "other", typeOnly: true }],
+};
+
+/** A `Box` whose `Full` and `Empty` variants each hold a `Slot`. */
+const PAYLOAD_FEATURE: Feature = {
+	...FEATURE,
+	wraps: [{ type: "Bag", from: "../../bag/main/mod.ts" }],
+	payloads: {
+		variants: "BoxVariants",
+		kinds: [
+			{ kind: "Full", label: "full", record: "Slot" },
+			{ kind: "Empty", label: "empty", record: "Slot" },
+		],
+	},
+};
+
+/** `slot(self)` returns the payload; `fill(self, fallback)` also takes one. */
+const PAYLOAD_FUNCTIONS: DocSymbol[] = [
+	fn(
+		"slot",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox()],
+			returnType: named("Slot", [typeParam("A")]),
+		}),
+	),
+	fn(
+		"fill",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), param("fallback", named("Slot", [typeParam("A")]))],
+			returnType: named("Slot", [typeParam("A")]),
+		}),
+	),
+];
+
+Deno.test("generateMain re-declares variant payloads as main interfaces", () => {
+	// Given: a Box whose variants hold a Slot, which holds a Bag
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+
+	// When: generating main
+	const output = source(symbols, PAYLOAD_FEATURE);
+
+	// Then: Slot and the variants alias are main's, and the class's params use them
+	assertStringIncludes(output, "export interface Slot<out T> {");
+	assertStringIncludes(output, "\treadonly bag: Bag<T>;\n");
+	assertStringIncludes(
+		output,
+		"export type BoxVariants<T> = Split<{ Full: [full: Slot<T>]; Empty: [empty: Slot<T>] }>;",
+	);
+	assertStringIncludes(
+		output,
+		"export interface Box<out T> {\n\t[struct]: RawEnum<BoxVariants<T>>;\n}",
+	);
+	assertStringIncludes(
+		output,
+		"// biome-ignore lint/suspicious/noUnsafeDeclarationMerging",
+	);
+	assert(!output.includes("export type { BoxVariants"));
+	assert(!output.includes("Slot } from"));
+});
+
+Deno.test("generateMain converts variant payloads in fromMini, sharing the params", () => {
+	// Given: a Box whose variants hold a Slot
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+
+	// When: generating main
+	const output = source(symbols, PAYLOAD_FEATURE);
+
+	// Then: each payload converts its Bag, and the source's params are rebound to it
+	assertStringIncludes(
+		output,
+		'import { match as $match } from "@sekhmet/enum/core/mini";',
+	);
+	assertStringIncludes(
+		output,
+		'Full: (full): BoxVariants<T> => {\n\t\t\t\treturn ["Full", { ...full, bag: Bag.fromMini(full.bag) }];',
+	);
+	assertStringIncludes(
+		output,
+		"const view = new Box<T>(...variant);\n\t\tview[struct] = Object.assign(params, { variant });",
+	);
+});
+
+Deno.test("generateMain spells a payload as main in returns and mini in parameters", () => {
+	// Given: one function returning a Slot and one also taking one
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+
+	// When: generating main
+	const output = source(symbols, PAYLOAD_FEATURE);
+
+	// Then: returns are main Slots, converted; the parameter keeps mini's
+	assertStringIncludes(output, "slot(): Slot<T> {");
+	assertStringIncludes(
+		output,
+		"return { ...$converted, bag: Bag.fromMini($converted.bag) };",
+	);
+	assertStringIncludes(output, "fill(fallback: mini.Slot<T>): Slot<T> {");
+});
+
+Deno.test("generateMain leaves a primary without payloads as it was", () => {
+	// Given: the same barrel, with no payloads configured
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+	const { payloads: _payloads, ...feature } = PAYLOAD_FEATURE;
+
+	// When: generating main
+	const output = source(symbols, feature);
+
+	// Then: the variant is spread and the payload types stay mini
+	assertStringIncludes(output, "view[struct] = params;");
+	assertStringIncludes(output, "slot(): mini.Slot<T> {");
+	assert(!output.includes("$match"));
+});
+
+Deno.test("generateMain rejects payloads it can't convert", async (t) => {
+	// Given: a barrel with payloads, and each way a payloads config can be wrong
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+	const cases: { name: string; feature: Feature; symbols: DocSymbol[] }[] = [
+		{
+			name: "a primary not rebuilt from its variant",
+			feature: { ...PAYLOAD_FEATURE, construct: "params" },
+			symbols,
+		},
+		{
+			name: "a variants alias the barrel doesn't export",
+			feature: PAYLOAD_FEATURE,
+			symbols: [SLOT_INTERFACE, ...PAYLOAD_FUNCTIONS],
+		},
+		{
+			name: "a payload that is no interface of the barrel",
+			feature: PAYLOAD_FEATURE,
+			symbols: [BOX_VARIANTS, ...PAYLOAD_FUNCTIONS],
+		},
+		{
+			name: "a payload whose type parameters don't match the primary's",
+			feature: PAYLOAD_FEATURE,
+			symbols: [
+				{
+					...SLOT_INTERFACE,
+					declarations: SLOT_INTERFACE.declarations.map((decl) => {
+						if (decl.kind !== "other" || decl.shape === undefined) {
+							return decl;
+						}
+
+						return { ...decl, shape: { ...decl.shape, typeParams: [] } };
+					}),
+				},
+				BOX_VARIANTS,
+				...PAYLOAD_FUNCTIONS,
+			],
+		},
+	];
+	for (const { name, feature, symbols: barrel } of cases) {
+		await t.step(name, () => {
+			// When: generating main
+			const result = generate(barrel, feature);
+
+			// Then: generation fails, naming the payload feature
+			assert(!result.ok);
+			assertEquals(result.error.entrypoint, "@pkg/box");
+		});
+	}
+});
+
 Deno.test("generateMain rebuilds Struct-based classes from their params", () => {
 	// Given: a feature whose primary is a plain Struct
 	const feature: Feature = { ...FEATURE, construct: "params" };

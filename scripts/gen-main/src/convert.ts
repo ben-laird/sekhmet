@@ -489,6 +489,26 @@ function planRecord({
 }
 
 /**
+ * Plans how a value of an interface main re-declares converts: each
+ * required field naming a main class is replaced on a spread of the mini
+ * value (a variant payload, as `fromMini` converts it).
+ *
+ * @param options.record - The interface's main spelling and fields
+ * @param options.context - The generated module's wrap targets and renderer
+ * @returns The main spelling and the record conversion, or why a field
+ *   can't be converted
+ */
+export function convertRecord({
+	record,
+	context,
+}: {
+	record: RecordPlan;
+	context: ConvertContext;
+}): Result<Converted, string> {
+	return planRecord({ record, context });
+}
+
+/**
  * Plans how a type in a converted position outside a return type (a field
  * of an interface main re-declares) is spelled in main.
  *

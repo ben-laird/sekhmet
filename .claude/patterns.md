@@ -437,6 +437,15 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     methods, call or index signatures) that a function of the barrel returns
     and none takes as a parameter is re-declared; an optional field that
     would convert fails generation;
+  - an Enum primary's variant payloads, when its feature declares
+    `payloads` (`Entry`'s variants hold an `EntrySlot`, whose `dict` is a
+    `Dict`). Main re-declares each payload interface and the variants alias
+    over them, types the main class's struct params with those variants
+    (through a merged interface, as `Struct` does), and converts the payload
+    in `fromMini`, rebinding the source's params so both still share one
+    state. `match` arms, accessors and unwraps then see main values. A
+    payload interface is spelled as main in return types only: parameters,
+    a callback's included, keep the mini one, so they accept mini values;
   - the yielded values of a returned `Generator`/`IterableIterator` whose
     return type is `void`; the method becomes a generator that re-yields each
     value, so it stays lazy (`Enum.iterAnyIsolated`);
