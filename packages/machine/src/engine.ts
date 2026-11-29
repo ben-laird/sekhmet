@@ -15,13 +15,17 @@ import {
 	unwrap,
 } from "@sekhmet/enum/option/mini";
 import type { Result } from "@sekhmet/enum/result/mini";
-import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
+import {
+	isPanicHookFailure,
+	type PanicBoundary,
+} from "@sekhmet/panic/mini/runtime";
 import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { fromCaught } from "@sekhmet/panic/outcome/mini/convert";
 import { Vow } from "@sekhmet/vow";
 import {
 	type Vow as MiniVow,
 	map,
+	resolved,
 	value,
 	vowWithResolver,
 } from "@sekhmet/vow/mini";
@@ -120,25 +124,47 @@ export class Engine<in out M extends SomeSpec> {
 		return Vow.fromMini(vow);
 	}
 
+	/**
+	 * Takes queued events until the queue is empty or a handler is in flight.
+	 * A double fault (a throwing hook) still lets the queue drain and leaves
+	 * no send pending; the first one is rethrown once the drain stops.
+	 */
 	#drain(): void {
 		this.#busy = true;
+		let doubleFault: { readonly thrown: unknown } | undefined;
+		const surviving = (work: () => void): void => {
+			try {
+				work();
+			} catch (thrown: unknown) {
+				doubleFault ??= { thrown };
+			}
+		};
 		for (;;) {
 			const next = this.#queue.shift();
 			if (next === undefined) {
 				this.#busy = false;
-				return;
+				break;
 			}
-			const attempt = this.#attempt(next);
+			let attempt: MiniVow<Outcome<Transition<M>, Rejection<M>, unknown>>;
+			try {
+				attempt = this.#attempt(next);
+			} catch (thrown: unknown) {
+				doubleFault ??= { thrown };
+				attempt = resolved(Panicked(payloadOf(thrown)));
+			}
 			const now = value(attempt);
 			if (isNone(now)) {
 				map(attempt, (outcome) => {
-					this.#settle({ queued: next, outcome });
-					this.#drain();
+					allOf([
+						() => this.#settle({ queued: next, outcome }),
+						() => this.#drain(),
+					]);
 				});
-				return;
+				break;
 			}
-			this.#settle({ queued: next, outcome: unwrap(now) });
+			surviving(() => this.#settle({ queued: next, outcome: unwrap(now) }));
 		}
+		if (doubleFault !== undefined) throw doubleFault.thrown;
 	}
 
 	#settle({
@@ -213,6 +239,30 @@ export class Engine<in out M extends SomeSpec> {
 			});
 		});
 	}
+}
+
+/**
+ * Runs every piece of work even when one throws (a double fault), then
+ * rethrows the first throw.
+ */
+function allOf(works: readonly (() => void)[]): void {
+	let first: { readonly thrown: unknown } | undefined;
+	for (const work of works) {
+		try {
+			work();
+		} catch (thrown: unknown) {
+			first ??= { thrown };
+		}
+	}
+	if (first !== undefined) throw first.thrown;
+}
+
+/**
+ * What a send that met a double fault settles with: the payload the hook
+ * was reporting, as an async double fault's send settles with it.
+ */
+function payloadOf(thrown: unknown): unknown {
+	return isPanicHookFailure(thrown) ? thrown.cause.payload : thrown;
 }
 
 /**
