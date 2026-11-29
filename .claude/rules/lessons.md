@@ -33,9 +33,9 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   and write `Refs #N` for partial work. _Why: #116's description closed #105
   while only one of its two holes was fixed; the other moved to #127
   (2026-11-28)._
-- **`git cherry-pick`, `revert`, `merge` and `rebase` commit without the
-  pre-commit hook,** so the commit gate never sees their trees. Pass `-n`
-  (`--no-commit`; `merge --no-commit`, and `rebase --exec` for each step),
-  stage, run `deno task ci`, then commit. _Why: an agent's plain cherry-pick
-  committed an ungated tree while extracting gen-main's variant-payload
-  conversion (2026-11-29)._
+- **`git cherry-pick`, `revert` and `rebase` commit without the pre-commit
+  hook,** so the commit gate never sees their trees (`merge` is gated by the
+  `pre-merge-commit` shim). Cherry-pick and revert with `-n`, stage, run
+  `deno task ci`, then commit; after a rebase, run the gate on the result
+  before pushing. _Why: an agent's plain cherry-pick committed an ungated tree
+  while extracting gen-main's variant-payload conversion (2026-11-29)._
