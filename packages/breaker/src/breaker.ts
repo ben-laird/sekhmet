@@ -458,6 +458,7 @@ function breakerTable({
 				return ResultOk(Open(clock()));
 			},
 			release: ({ event }) => {
+				// Defensive: a closed call's report only panics in Closed.
 				if (union(event).through !== "trial") return ResultErr("not the trial");
 				return ResultOk(HalfOpen(0));
 			},

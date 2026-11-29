@@ -308,15 +308,22 @@ turned every later call away as `"trial in flight"`, against decision 5.
   sends `release`, a fifth `BreakerEvent` variant whose handler reads
   neither the clock nor a rule, so it can't panic the same way. `HalfOpen`
   takes a trial's release and goes to `HalfOpen(0)`, so the next call runs
-  as the trial; it refuses a closed call's as `"not the trial"`. No other
-  state handles it, so in `Closed` a failure whose trip rule panicked
-  leaves the count as it was, with no second `trips` call.
+  as the trial. Its refusal of a closed call's release (`"not the trial"`)
+  is defensive: a closed call's report only panics in `Closed`, so that
+  release never reaches `HalfOpen`.
+- **`release` is unhandled in `Closed`** (owner decided, 2026-11-29): the
+  send comes back `Unhandled`, and the failure count and the generation
+  stay as they were, with no second `trips` call. A release in `Closed`
+  has nothing to free, and the failure whose report panicked isn't
+  counted.
 - **Not chosen:** a trial lease (`HalfOpen({ trials, since })`, reclaiming
   a trial that hasn't reported in time), which would also cover a guarded
   recovery that never settles. That still holds its slot.
 - **Pinned** in `src/breaker.test.ts` ("a trial whose report panics
   settles Panicked and releases its slot", "a closed call whose trip rule
-  panics settles Panicked and leaves the count").
+  panics settles Panicked and leaves the count", "an async trial that
+  panicked keeps its own panic when its report panics too", "an async
+  trial that failed settles with its report's panic").
 
 ### 17. The open-state policy runs under the panic boundary (owner decided, 2026-11-29)
 
