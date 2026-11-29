@@ -10,14 +10,21 @@ import { Enum, isolate, type Split, union } from "@sekhmet/enum/core/mini";
 import { isReady } from "@sekhmet/enum/poll/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
 import { Panic, type PanicBoundary } from "@sekhmet/panic/mini";
+import { Outcome } from "@sekhmet/panic/outcome";
 import {
 	isPanicked,
-	type Outcome,
+	type Outcome as MiniOutcome,
 	Ok as OutcomeOk,
 	unwrap as unwrapOutcome,
 	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
-import { andThen, poll, resolved, type Vow } from "@sekhmet/vow/mini";
+import { Vow } from "@sekhmet/vow";
+import {
+	andThen,
+	type Vow as MiniVow,
+	poll,
+	resolved,
+} from "@sekhmet/vow/mini";
 import { Lifetime } from "./lifetime.ts";
 import type { EndReport } from "./phase.ts";
 import { asPanic } from "./teardown.ts";
@@ -91,12 +98,9 @@ export class SetupEnd<out C> extends Enum<Variants<C>> {}
  *
  * @example
  * ```ts
- * import { isolate, union } from "@sekhmet/enum/core/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { value } from "@sekhmet/vow/mini";
  * import { Resource } from "@sekhmet/lifetime";
- * import { assert, assertEquals } from "@std/assert";
+ * import { assertEquals } from "@std/assert";
  *
  * const log: string[] = [];
  * const database = new Resource<string, { readonly url: string }, string>({
@@ -109,11 +113,11 @@ export class SetupEnd<out C> extends Enum<Variants<C>> {}
  * 	},
  * });
  *
- * const started = value(
- * 	database.start({ input: "postgres://a", panics: definePanicRuntime() }),
- * );
- * assert(isolate(started, "Some")); // a sync init settles at once
- * const db = unwrap(union(started));
+ * const db = database
+ * 	.start({ input: "postgres://a", panics: definePanicRuntime() })
+ * 	.poll()
+ * 	.expectReady("a sync init settles at once")
+ * 	.unwrap();
  * db.end("done");
  *
  * assertEquals(log, ["open postgres://a", "close postgres://a: done"]);
@@ -186,8 +190,6 @@ export class Resource<I, T, C> {
 	 * @example
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { unwrap } from "@sekhmet/panic/outcome/mini";
-	 * import { wait } from "@sekhmet/vow/mini";
 	 * import { Resource } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
 	 *
@@ -204,15 +206,12 @@ export class Resource<I, T, C> {
 	 * });
 	 *
 	 * {
-	 * 	await using connections = unwrap(
-	 * 		await wait(
-	 * 			pool.start({
-	 * 				input: 4,
-	 * 				panics: definePanicRuntime(),
-	 * 				disposeCause: "shutdown",
-	 * 			}),
-	 * 		),
-	 * 	);
+	 * 	const starting = pool.start({
+	 * 		input: 4,
+	 * 		panics: definePanicRuntime(),
+	 * 		disposeCause: "shutdown",
+	 * 	});
+	 * 	await using connections = (await starting.wait()).unwrap();
 	 * 	connections.with((p) => void log.push(`size ${p.size}`));
 	 * }
 	 * assertEquals(log, ["size 4", "drained: shutdown"]);
@@ -227,7 +226,25 @@ export class Resource<I, T, C> {
 		readonly panics: PanicBoundary;
 		readonly disposeCause?: C;
 	}): Vow<Outcome<Lifetime<T, C>, never, unknown>> {
-		type Started = Outcome<Lifetime<T, C>, never, unknown>;
+		const started = this.#start({
+			input,
+			panics,
+			...(disposeCause === undefined ? {} : { disposeCause }),
+		});
+		return Vow.fromMini(started).map(Outcome.fromMini);
+	}
+
+	/** `start`, settling mini values; `start` converts them to main. */
+	#start({
+		input,
+		panics,
+		disposeCause,
+	}: {
+		readonly input: I;
+		readonly panics: PanicBoundary;
+		readonly disposeCause?: C;
+	}): MiniVow<MiniOutcome<Lifetime<T, C>, never, unknown>> {
+		type Started = MiniOutcome<Lifetime<T, C>, never, unknown>;
 		const setup = new Lifetime<undefined, SetupEnd<C>>({
 			value: undefined,
 			panics,
@@ -253,19 +270,19 @@ export class Resource<I, T, C> {
 		// Settles as Panicked once setup is torn down, with its failures too. The
 		// carrier holds panics already reported, so it is resumed into the
 		// boundary: recorded as reported without reaching the hook again.
-		const afterSetup = (failure: Panic<unknown>): Vow<Started> => {
+		const afterSetup = (failure: Panic<unknown>): MiniVow<Started> => {
 			return andThen(setup.ended.toVow(), (report) => {
 				const payload = withSetupFailures({ init: failure, report });
 				return panics.catchUnwind(() => panics.resumeUnwind(payload));
 			});
 		};
 		// Tears setup down; throws only on a synchronous double fault in it.
-		const fail = (failure: Panic<unknown>): Vow<Started> => {
+		const fail = (failure: Panic<unknown>): MiniVow<Started> => {
 			setup.end(new SetupEnd<C>("InitPanicked", failure));
 			return afterSetup(failure);
 		};
 
-		let caught: Vow<Outcome<T, never, unknown>>;
+		let caught: MiniVow<MiniOutcome<T, never, unknown>>;
 		try {
 			// init's panic is thrown as its wrapper, so the wrapper is what's reported
 			caught = panics.catchUnwind(
@@ -348,10 +365,7 @@ function throwingInitFailed<T>(
  *
  * @example
  * ```ts
- * import { isolate, union } from "@sekhmet/enum/core/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
- * import { value } from "@sekhmet/vow/mini";
  * import { isSetupTeardownPanic, Resource } from "@sekhmet/lifetime";
  * import { assert, assertEquals } from "@std/assert";
  *
@@ -367,11 +381,12 @@ function throwingInitFailed<T>(
  * 	deinit: () => {},
  * });
  *
- * const started = value(flaky.start({ input: undefined, panics }));
- * assert(isolate(started, "Some"));
- * const result = union(started);
- * assert(isPanicked(result));
- * const failure = unwrapPanicked(result);
+ * const result = flaky
+ * 	.start({ input: undefined, panics })
+ * 	.poll()
+ * 	.expectReady("a sync init settles at once");
+ * assert(result.isPanicked());
+ * const failure = result.unwrapPanicked();
  * assert(isSetupTeardownPanic(failure));
  * assertEquals(failure.cause.init.message, "handshake failed");
  * assertEquals(

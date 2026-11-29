@@ -1,24 +1,25 @@
 import { isolate, match, union } from "@sekhmet/enum/core/mini";
-import { Some } from "@sekhmet/enum/option/mini";
+import { Some } from "@sekhmet/enum/option";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
 	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic";
+import { Outcome } from "@sekhmet/panic/outcome";
 import {
 	isPanicked,
-	type Outcome,
 	unwrap,
 	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
+import { Vow } from "@sekhmet/vow";
+import { isResolved, value as vowValue, wait } from "@sekhmet/vow/mini";
 import {
-	isResolved,
-	type Vow,
-	value as vowValue,
-	wait,
-} from "@sekhmet/vow/mini";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertThrows,
+} from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
 	isSetupTeardownPanic,
@@ -491,4 +492,40 @@ Deno.test("a double fault in an async init is never thrown: init's panic is the 
 	assertEquals(payload.cause, timedOut);
 	assertEquals(released.length, 1);
 	assert(isPanicHookFailure(await escaped));
+});
+
+Deno.test("start hands out a main Vow of a main Outcome, so it chains", async () => {
+	// Given: a resource with a sync init, and one with an async init
+	const panics = recordingPanics().panics;
+	const sync = new Resource<string, string, Cause>({
+		init: (input) => input,
+		deinit: () => {},
+	});
+	const later = new Resource<string, string, Cause>({
+		init: async (input) => {
+			await Promise.resolve();
+			return input;
+		},
+		deinit: () => {},
+	});
+
+	// When: each is started
+	const now = sync.start({ input: "a", panics });
+	const pending = later.start({ input: "b", panics });
+
+	// Then: both vows and what they settle with are main values, read with methods
+	assertInstanceOf(now, Vow);
+	assertInstanceOf(pending, Vow);
+	const settledNow = now.poll().expectReady("a sync init settles at once");
+	const settledLater = await pending.wait();
+	assertInstanceOf(settledNow, Outcome);
+	assertInstanceOf(settledLater, Outcome);
+	assertEquals(settledNow.unwrap().value().unwrapOr("ended"), "a");
+	assertEquals(
+		settledLater
+			.unwrap()
+			.with((value) => value)
+			.unwrapOr(""),
+		"b",
+	);
 });

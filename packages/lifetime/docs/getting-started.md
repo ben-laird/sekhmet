@@ -64,7 +64,7 @@ a child: a lifetime of its own, holding its value, that the app ends when it
 ends:
 
 ```ts
-import { None, Some } from "@sekhmet/enum/option/mini";
+import { None, Some } from "@sekhmet/enum/option";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
@@ -107,12 +107,9 @@ is released the same way. Its `start` returns a vow, settled at once when
 `init` is synchronous:
 
 ```ts
-import { isolate, union } from "@sekhmet/enum/core/mini";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { value } from "@sekhmet/vow/mini";
 import { Resource } from "@sekhmet/lifetime";
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 
 type AppCause = "shutdown" | "crashed";
 
@@ -127,11 +124,11 @@ const database = new Resource<string, { readonly url: string }, AppCause>({
 	},
 });
 
-const started = value(
-	database.start({ input: "postgres://orders", panics: definePanicRuntime() }),
-);
-assert(isolate(started, "Some"));
-const db = unwrap(union(started));
+const db = database
+	.start({ input: "postgres://orders", panics: definePanicRuntime() })
+	.poll()
+	.expectReady("a sync init settles at once")
+	.unwrap();
 db.end("shutdown");
 
 assertEquals(log, [
@@ -140,8 +137,10 @@ assertEquals(log, [
 ]);
 ```
 
-`start` gave back an `Outcome` from `@sekhmet/panic`: `Ok` with the
-connection's lifetime, or `Panicked` with the panic if `init` had thrown.
+`start` gave back a `Vow` of an `Outcome` from `@sekhmet/panic`: `Ok` with
+the connection's lifetime, or `Panicked` with the panic if `init` had thrown.
+Both are main values, so they read with methods: `poll().expectReady(…)`
+reads the settled vow, and `unwrap()` the lifetime.
 Here it was `Ok`, and ending the lifetime ran `deinit` with the cause.
 
 ## Tear down with await using
@@ -151,9 +150,7 @@ before it runs the next one, and `await using` ends it when the block exits.
 For that, the lifetime needs a dispose cause, the cause `using` ends it with:
 
 ```ts
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { wait } from "@sekhmet/vow/mini";
 import { Lifetime, Resource } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
 
@@ -179,9 +176,8 @@ const database = new Resource<string, { readonly url: string }, AppCause>({
 		disposeCause: "shutdown",
 	});
 	app.defer(() => void log.push("log file closed"));
-	const db = unwrap(
-		await wait(database.start({ input: "postgres://orders", panics })),
-	);
+	const starting = database.start({ input: "postgres://orders", panics });
+	const db = (await starting.wait()).unwrap();
 	app.adopt({ child: db });
 	db.with((conn) => void log.push(`serving from ${conn.url}`));
 }
