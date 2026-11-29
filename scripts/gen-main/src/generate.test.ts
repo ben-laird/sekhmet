@@ -675,7 +675,12 @@ Deno.test("generateMain converts record and bare payloads listed together", () =
 
 Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
 	// Given: each way a bare payload can't be read or converted, and what the error says
-	const cases: { name: string; symbols: DocSymbol[]; message: string }[] = [
+	const cases: {
+		name: string;
+		symbols: DocSymbol[];
+		feature?: Feature;
+		message: string;
+	}[] = [
 		{
 			name: "a variants alias that doesn't decode",
 			symbols: [BOX_VARIANTS],
@@ -723,11 +728,23 @@ Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
 			],
 			message: "the bare payload of `Full` names no wrap target",
 		},
+		{
+			name: "a listed kind the variants alias doesn't have",
+			symbols: [BARE_VARIANTS],
+			feature: {
+				...BARE_FEATURE,
+				payloads: {
+					variants: "BoxVariants",
+					kinds: [{ kind: "Ful", label: "bag" }],
+				},
+			},
+			message: "the variants alias `BoxVariants` has no variant `Ful`",
+		},
 	];
-	for (const { name, symbols, message } of cases) {
+	for (const { name, symbols, feature = BARE_FEATURE, message } of cases) {
 		await t.step(name, () => {
 			// When: generating main
-			const result = generate(symbols, BARE_FEATURE);
+			const result = generate(symbols, feature);
 
 			// Then: generation fails for that reason, naming the payload feature
 			assert(!result.ok);
