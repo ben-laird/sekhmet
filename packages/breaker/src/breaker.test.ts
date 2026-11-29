@@ -526,3 +526,86 @@ Deno.test("a closed call whose trip rule panics settles Panicked and leaves the 
 		assertEquals(breaker.state(), Closed({ failures: 2, era: 0 }));
 	});
 });
+
+Deno.test("a whenOpen that throws settles the turned-away call Panicked", async (t) => {
+	// Given: an open breaker, and a guard whose open-state policy throws
+	const { panics, reported } = recordingPanics();
+	const offline = new Error("cache offline");
+	const breaker = new Breaker({
+		clock: () => 0,
+		panics,
+		trips: consecutiveFailures(1),
+		probes: cooldown(500),
+	});
+	await trip(breaker);
+	const guarded = breaker.guard({
+		recovery: pong,
+		whenOpen: () => {
+			throw offline;
+		},
+	});
+
+	// When: a call is turned away while cooling down
+	const turnedAway = guarded.run("ping");
+
+	// Then: it settles at once with the policy's panic, reported once
+	await t.step("the call settles Panicked with the policy's panic", () => {
+		const settled = value(turnedAway);
+		assert(isSome(settled), "a sync guard should settle at once");
+		const outcome = unwrapOption(settled);
+		assert(isPanicked(outcome));
+		assertStrictEquals(unwrapPanicked(outcome), offline);
+		assertEquals(reported, [offline]);
+	});
+	await t.step("the breaker is left as it was", () => {
+		assert(breaker.isOpen());
+	});
+});
+
+Deno.test("a whenOpen that throws for a call turned away later settles it Panicked", async () => {
+	// Given: an open breaker whose probe rule, once armed, makes one guarded
+	// call from inside the machine's queue, and a policy that always throws
+	const { panics, reported } = recordingPanics();
+	const thrown: Error[] = [];
+	let armed = false;
+	let inner:
+		| Vow<Outcome<string, GuardError<string, never>, unknown>>
+		| undefined;
+	const breaker: Breaker = new Breaker({
+		clock: () => 0,
+		panics,
+		trips: consecutiveFailures(1),
+		probes: () => {
+			if (armed && inner === undefined) inner = guarded.run("inner");
+			return false;
+		},
+	});
+	const guarded = breaker.guard({
+		recovery: pong,
+		whenOpen: () => {
+			const error = new Error(`cache offline ${thrown.length}`);
+			thrown.push(error);
+			throw error;
+		},
+	});
+	await trip(breaker);
+	armed = true;
+
+	// When: an outer call is turned away, and its probe queues the inner call
+	const outer = await wait(guarded.run("outer"));
+
+	// Then: both calls settle Panicked, each with its own policy panic,
+	// reported once each; nothing escapes the outer call
+	assert(inner !== undefined, "the probe rule should have made the call");
+	const settled = value(inner);
+	assert(isSome(settled), "the inner call should have settled");
+	const outcomes = [outer, unwrapOption(settled)];
+	const payloads = outcomes.map((outcome) => {
+		assert(isPanicked(outcome));
+		return unwrapPanicked(outcome);
+	});
+	assertEquals(thrown.length, 2);
+	assertEquals(new Set(payloads), new Set(thrown));
+	assertEquals(new Set(reported), new Set(thrown));
+	assertEquals(reported.length, 2);
+});

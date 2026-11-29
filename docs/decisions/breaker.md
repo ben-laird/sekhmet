@@ -102,7 +102,9 @@ breaker. `probe` and `trial` carry nothing.
 _Extended by
 [decision 16](#16-a-report-that-panics-releases-the-trial-owner-decided-2026-11-29):
 a panic while the result is being reported (the clock or a rule throwing)
-settles the call `Panicked` too, and releases the trial's slot._
+settles the call `Panicked` too, and releases the trial's slot; and by
+[decision 17](#17-the-open-state-policy-runs-under-the-panic-boundary-owner-decided-2026-11-29):
+an open-state policy that throws settles the turned-away call `Panicked`._
 
 A guarded call whose recovery settles `Panicked` reports a `failure` (so a
 panicking trial releases its slot and reopens the breaker), and the guard
@@ -269,7 +271,8 @@ change follows a rule the owner set for every package:
 - **`PanicBoundary`** (#114, #125): `BreakerOptions["panics"]` is
   `@sekhmet/panic/mini`'s `PanicBoundary`, which the root's runtime
   satisfies, since the machine no longer exports its own alias. The
-  breaker catches nothing itself: its rules run as the machine's handlers,
+  breaker catches nothing itself (_until decision 17, which runs
+  `whenOpen` under it_): its rules run as the machine's handlers,
   under the machine's one `catchUnwind` (machine decision 18), and a
   guarded recovery's panic still settles `Panicked` and counts as a
   failure (decision 5).
@@ -314,6 +317,36 @@ turned every later call away as `"trial in flight"`, against decision 5.
 - **Pinned** in `src/breaker.test.ts` ("a trial whose report panics
   settles Panicked and releases its slot", "a closed call whose trip rule
   panics settles Panicked and leaves the count").
+
+### 17. The open-state policy runs under the panic boundary (owner decided, 2026-11-29)
+
+A guard answers a turnaway by calling `whenOpen`. It used to call it bare:
+when the call was turned away at once, a throw came straight out of the
+guarded call's `run`; when it was turned away later, from inside the
+machine's queue (a call made re-entrantly, from a rule), the throw landed
+in the machine's drain, unreported and not a `Panicked`, and escaped
+whichever send drove the drain, against the panic rules ("catch where no
+caller is waiting").
+
+- **The guard runs `whenOpen` under the breaker's `panics`**
+  (`catchUnwind`, flattened with `fromCaught`): a throw is reported once
+  and the guarded call settles `Panicked` with it, whether the turnaway
+  came at once or later. A policy that answers is unchanged: `FailedOpen`
+  settles `Ok(residue)`, `FailedClosed` settles `Err(Blocked(details))`
+  (decision 2).
+- **A double fault still escapes.** If the hook throws while reporting the
+  policy's panic, `catchUnwind` throws the `Panic (PanicHook)`: out of the
+  guarded call's `run` when the turnaway came at once, or out of the send
+  whose turn turned it away, once the machine's queue has drained (machine
+  decision 18). A report's double fault (decision 16) behaves the same for
+  a synchronous recovery; for an asynchronous one it is thrown where the
+  recovery's vow settles, outside any caller, where it becomes an
+  unhandled rejection, and the guarded call may never settle.
+- **Documented** in `OpenPolicy`'s and `GuardOptions["whenOpen"]`'s TSDoc.
+- **Pinned** in `src/breaker.test.ts` ("a whenOpen that throws settles the
+  turned-away call Panicked", "a whenOpen that throws for a call turned
+  away later settles it Panicked"), both on the synchronous path; both fail
+  without the boundary.
 
 ## How the machine carried it (2026-11-21)
 
