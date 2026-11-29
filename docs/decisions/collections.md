@@ -258,6 +258,20 @@ root entrypoint can re-export both features without a collision.
   allowlisted under #11, where that question is open, as the machine
   prototype's are.
 
+## Open items
+
+Found by the playground examples (2026-11-28).
+
+1. **`List` has no insert or remove at an index (2026-11-28).** So
+   `binarySearch`'s `Err(insertAt)` can't be used directly: the example had
+   to rebuild the list with `fromArray(xs.toArray().toSpliced(at, 0, v))`.
+   Proposed as the next surface: `insert(self, { index, value })` →
+   `Result<void, ListError<T>>`, and `removeAt(index)` → `Option<T>`.
+2. **`EntrySlot.dict` is the mini `Dict` (2026-11-28).** Inside a `match`
+   arm, `({ dict }) => dict.get(key)` doesn't type-check on main. Either main
+   hands out a main `Dict` in the slot (#109), or the slot is re-declared in
+   main.
+
 ## Deferred
 
 - Persistent collections (owner, 2026-11-28: a separate issue).
