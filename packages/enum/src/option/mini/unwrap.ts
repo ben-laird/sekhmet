@@ -1,6 +1,6 @@
 /**
  * Getting the value out of an option: `unwrap`/`expect` panic on `None`;
- * `unwrapOr` takes a default.
+ * `unwrapOr` takes a default, and `unwrapOrElse` computes one lazily.
  *
  * @module
  */
@@ -77,5 +77,31 @@ export function unwrapOr<T>(self: Option<T>, defaultValue: T): T {
 	return match(self)({
 		Some: (value) => value,
 		None: () => defaultValue,
+	});
+}
+
+/**
+ * Returns the contained value if Some, or computes a fallback if None.
+ *
+ * This is like `unwrapOr`, but the fallback is computed lazily: it is called
+ * only when self is None.
+ *
+ * @param self - The Option to unwrap
+ * @param fallback - A function that returns the fallback value
+ * @returns The contained value if self is Some, otherwise the result of fallback
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { None, Some, unwrapOrElse } from "@sekhmet/enum/option/mini";
+ *
+ * assertEquals(unwrapOrElse(Some(42), () => 0), 42); // fallback not called
+ * assertEquals(unwrapOrElse(None<number>(), () => 0), 0);
+ * ```
+ */
+export function unwrapOrElse<T>(self: Option<T>, fallback: () => T): T {
+	return match(self)({
+		Some: (value) => value,
+		None: fallback,
 	});
 }
