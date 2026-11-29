@@ -1073,14 +1073,29 @@ function methodHead({
 		constrained === undefined
 			? []
 			: [`this: ${renderWrapped({ module, type: constrained, context })}`];
+	const adapted = new Map<Param, AdaptedCallback>();
+	if (field === undefined && !curried) {
+		for (const param of params) {
+			const callback = adaptedCallback({ module, context, param });
+			if (!callback.ok) {
+				return failure({ feature, symbol: name, message: callback.error });
+			}
+			if (callback.value !== undefined) adapted.set(param, callback.value);
+		}
+	}
 	const paramList = [
 		...thisParam,
-		...methodParams.map((param) => renderParam({ param, context })),
+		...methodParams.map((param) => {
+			return adapted.get(param)?.param ?? renderParam({ param, context });
+		}),
 	].join(", ");
+	const forward = (param: Param): string => {
+		return adapted.get(param)?.argument ?? forwardParam(param);
+	};
 
 	const outerArgs =
 		field === undefined
-			? [receiver.self, ...params.map(forwardParam)].join(", ")
+			? [receiver.self, ...params.map(forward)].join(", ")
 			: `{ ${[`${field}: ${receiver.self}`, ...params.map(forwardParam)].join(", ")} }`;
 	const callWith = (typeArgs: string): string => {
 		const outer = `${receiver.callee}${typeArgs}(${outerArgs})`;
@@ -1149,6 +1164,125 @@ function methodHead({
 		conversion: { kind: "none" },
 		isPredicate: true,
 	});
+}
+
+/**
+ * A callback parameter whose arguments main converts: the parameter as the
+ * main method declares it, and the adapter it forwards in its place.
+ */
+interface AdaptedCallback {
+	/** The parameter, its callback's arguments spelled as main types. */
+	readonly param: string;
+	/** The adapter passed to the mini call, converting each argument. */
+	readonly argument: string;
+}
+
+/** A callback's function type, if a parameter's type is one (parenthesized or not). */
+function callbackType(
+	type: TypeNode | undefined,
+): Extract<TypeNode, { kind: "function" }> | undefined {
+	if (type?.kind === "parenthesized") return callbackType(type.type);
+	if (type?.kind !== "function" || type.constructor) return undefined;
+
+	return type;
+}
+
+/**
+ * Adapts a callback parameter whose arguments have main forms: the main
+ * method types those arguments as main, and hands the mini function an
+ * adapter that converts each one (through the same conversions as return
+ * types: `fromMini` views and re-declared interfaces) before calling the
+ * caller's callback. Its return flows back into mini unconverted, since a
+ * main value is a mini one. A callback that is generic, takes a rest or a
+ * destructured argument, or has no argument that converts is left as is.
+ */
+function adaptedCallback({
+	module,
+	context,
+	param,
+}: {
+	module: Module;
+	context: RenderContext;
+	param: Param;
+}): Result<AdaptedCallback | undefined, string> {
+	if (param.kind !== "identifier") return ok(undefined);
+	const callback = callbackType(param.type);
+	if (callback === undefined || callback.typeParams.length > 0) {
+		return ok(undefined);
+	}
+	if (callback.params.some((arg) => arg.kind !== "identifier")) {
+		return ok(undefined);
+	}
+
+	const convert = convertContextFor({ module, context });
+	const declared: string[] = [];
+	const passed: string[] = [];
+	for (const [index, arg] of callback.params.entries()) {
+		const local = `${GENERATED_PREFIX}arg${index}`;
+		const optional = arg.kind === "identifier" && arg.optional ? "?" : "";
+		const planned =
+			arg.type === undefined
+				? undefined
+				: convertReturn({ type: arg.type, context: convert });
+		if (planned !== undefined && !planned.ok) return planned;
+
+		const conversion = planned?.value.conversion ?? { kind: "none" };
+		const value = argumentValue({ conversion, local });
+		if (value === undefined) return ok(undefined);
+
+		if (planned === undefined || conversion.kind === "none") {
+			declared.push(renderParam({ param: arg, context }));
+		} else {
+			declared.push(`${arg.name}${optional}: ${planned.value.text}`);
+		}
+		passed.push(value);
+	}
+	if (
+		passed.every((value, index) => value === `${GENERATED_PREFIX}arg${index}`)
+	) {
+		return ok(undefined);
+	}
+
+	const returned = renderType({ type: callback.returnType, context });
+	const locals = callback.params.map((_, index) => {
+		return `${GENERATED_PREFIX}arg${index}`;
+	});
+	const adapter = `(${locals.join(", ")}) => {\n\t\t\treturn ${param.name}(${passed.join(", ")});\n\t\t}`;
+	const optional = param.optional ? "?" : "";
+
+	return ok({
+		param: `${param.name}${optional}: (${declared.join(", ")}) => ${returned}`,
+		argument: param.optional ? `${param.name} && (${adapter})` : adapter,
+	});
+}
+
+/**
+ * A callback argument converted for the caller's callback, or `undefined`
+ * when its conversion has no expression form (a tuple or an iterable).
+ */
+function argumentValue({
+	conversion,
+	local,
+}: {
+	conversion: Conversion;
+	local: string;
+}): string | undefined {
+	switch (conversion.kind) {
+		case "none":
+			return local;
+		case "value":
+			return conversion.apply(local);
+		case "record": {
+			const fields = conversion.fields.map(({ name, apply }) => {
+				return `${name}: ${apply(`${local}.${name}`)}`;
+			});
+
+			return `{ ...${local}, ${fields.join(", ")} }`;
+		}
+		case "tuple":
+		case "iterable":
+			return undefined;
+	}
 }
 
 /**
