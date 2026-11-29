@@ -246,41 +246,45 @@ This guide shows you how to resolve a vow when a dependent's callback might
 throw.
 
 1. Call `resolve` inside a `try`, or wherever your program reports faults.
-2. Catch the `AggregateError` it throws; its `errors` hold what each failing
-   dependent threw.
+2. Catch what it throws: the one dependent's throw itself, or, when several
+   threw, a plain `AggregateError` whose `errors` hold each one.
 
 ```ts
 import { assertEquals } from "@std/assert";
 import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow, resolve } = vowWithResolver<number>();
+const bug = new Error("bad dependent");
 vow.map(() => {
-	throw new Error("bad dependent");
+	throw bug;
 });
 
-let reported: unknown[] = [];
+let caught: unknown;
 try {
 	resolve(1);
 } catch (error: unknown) {
-	if (error instanceof AggregateError) {
-		reported = error.errors;
-	}
+	caught = error;
 }
 
-assertEquals(reported.length, 1);
+assertEquals(caught, bug);
 ```
 
 The vow is resolved and every other dependent has run by the time the error
 reaches you. See [errors in dependents](./concepts.md#errors-in-dependents) for
 why.
 
+If you run inside a panic runtime, resolve inside its boundary instead:
+`panics.catchUnwind(() => resolve(1))` reports what `resolve` throws through
+the runtime's hook. A single throw keeps its identity, so one the runtime has
+already reported isn't reported again.
+
 A vow made from a promise is different: you never call its resolver, the
 promise's `then` callback does, so there is no `try` to put it in. Its
 dependents' errors go to the panic runtime whose `catchUnwind` made it.
 
 1. Make the vow with `catchUnwind` on the panic runtime your program runs in.
-2. Set that runtime's hook to report faults; it receives each dependent's
-   throw on its own, unwrapped from the `AggregateError`.
+2. Set that runtime's hook to report faults; it receives what each
+   resolution's dependents threw.
 
 ```ts
 import { assertEquals, assertInstanceOf } from "@std/assert";

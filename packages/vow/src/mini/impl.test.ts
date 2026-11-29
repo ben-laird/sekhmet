@@ -1,6 +1,6 @@
 import { union } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
-import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
+import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import type { Vow } from "@/src/mini/core.ts";
 import {
 	all,
@@ -97,10 +97,10 @@ Deno.test("map() propagates a throwing mapping to the resolver", () => {
 	});
 
 	// When: resolving the source
-	const thrown = assertThrows(() => resolve(1), AggregateError);
+	const thrown = assertThrows(() => resolve(1));
 
-	// Then: the error surfaces and the mapped vow stays pending
-	assertEquals(thrown.errors, [error]);
+	// Then: the error surfaces unchanged and the mapped vow stays pending
+	assertStrictEquals(thrown, error);
 	assertEquals(peek(mapped), ["Pending"]);
 });
 
@@ -187,10 +187,10 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 		});
 
 		// When: resolving the source
-		const thrown = assertThrows(() => resolve(1), AggregateError);
+		const thrown = assertThrows(() => resolve(1));
 
-		// Then: the error surfaces and the chained vow stays pending
-		assertEquals(thrown.errors, [error]);
+		// Then: the error surfaces unchanged and the chained vow stays pending
+		assertStrictEquals(thrown, error);
 		assertEquals(peek(chained), ["Pending"]);
 	});
 
@@ -210,7 +210,7 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 	});
 
 	await t.step(
-		"nests dependents' errors when the inner vow resolves later",
+		"surfaces a dependent's single throw unchanged when the inner vow resolves later",
 		() => {
 			// Given: a chain whose inner vow is pending, with a throwing dependent
 			const inner = vowWithResolver<number>();
@@ -221,16 +221,98 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 			});
 
 			// When: resolving the inner vow
-			const thrown = assertThrows(() => inner.resolve(2), AggregateError);
+			const thrown = assertThrows(() => inner.resolve(2));
 
-			// Then: the error is wrapped by the chained vow, then by the inner one
-			assertEquals(thrown.errors.length, 1);
-			const [nested] = thrown.errors;
-			assertInstanceOf(nested, AggregateError);
-			assertEquals(nested.errors, [error]);
+			// Then: the one throw passes both vows unchanged
+			assertStrictEquals(thrown, error);
 			assertEquals(peek(chained), ["Resolved", 2]);
 		},
 	);
+});
+
+Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async (t) => {
+	const chains: readonly [
+		kind: string,
+		derive: (source: Vow<number>) => Vow<unknown>,
+	][] = [
+		[
+			"map of map",
+			(source) =>
+				map(
+					map(source, (n) => n + 1),
+					(n) => n * 2,
+				),
+		],
+		["zip", (source) => zip(source, resolved("x"))],
+		["zipWith", (source) => zipWith(source, resolved(2), (a, b) => a * b)],
+		["all", (source) => all([source, resolved(0)])],
+		[
+			"andThen of zip of map",
+			(source) => andThen(zip(map(source, String), resolved(1)), resolved),
+		],
+	];
+	for (const [kind, deriveFrom] of chains) {
+		await t.step(kind, () => {
+			// Given: one throwing dependent at the end of a derived chain
+			const { vow, resolve } = vowWithResolver<number>();
+			const bug = new TypeError("bug");
+			map(deriveFrom(vow), () => {
+				throw bug;
+			});
+
+			// When: resolving the source
+			const thrown = assertThrows(() => resolve(1));
+
+			// Then: the very throw comes out of the source's resolve
+			assertStrictEquals(thrown, bug);
+		});
+	}
+
+	await t.step("several throws at one level are one AggregateError", () => {
+		// Given: two throwing dependents of a mapped vow
+		const { vow, resolve } = vowWithResolver<number>();
+		const derived = map(vow, (n) => n);
+		const [first, second] = [new Error("first"), new Error("second")];
+		map(derived, () => {
+			throw first;
+		});
+		map(derived, () => {
+			throw second;
+		});
+
+		// When: resolving the source
+		const thrown = assertThrows(() => resolve(1), AggregateError);
+
+		// Then: the derived vow's plain AggregateError comes out unchanged, as the one throw
+		assertStrictEquals(Object.getPrototypeOf(thrown), AggregateError.prototype);
+		assertEquals(thrown.errors, [first, second]);
+	});
+
+	await t.step("several throws at two levels nest", () => {
+		// Given: two throwing dependents of a mapped vow, and one of the source
+		const { vow, resolve } = vowWithResolver<number>();
+		const derived = map(vow, (n) => n);
+		const [a, b, c] = [new Error("a"), new Error("b"), new Error("c")];
+		map(derived, () => {
+			throw a;
+		});
+		map(derived, () => {
+			throw b;
+		});
+		map(vow, () => {
+			throw c;
+		});
+
+		// When: resolving the source
+		const thrown = assertThrows(() => resolve(1), AggregateError);
+
+		// Then: AggregateError([AggregateError([a, b]), c]), both plain
+		assertStrictEquals(Object.getPrototypeOf(thrown), AggregateError.prototype);
+		const [inner, last] = thrown.errors;
+		assertStrictEquals(Object.getPrototypeOf(inner), AggregateError.prototype);
+		assertEquals(inner.errors, [a, b]);
+		assertStrictEquals(last, c);
+	});
 });
 
 Deno.test("andThen() obeys the monad laws", async (t) => {

@@ -122,60 +122,74 @@ every dependent decides what to do with it.
 
 A vow cannot fail, but the code that runs when it resolves can throw. If a
 callback attached to a vow throws while the vow resolves, the other callbacks
-still run, and the `resolve` call throws an `AggregateError` that holds every
-thrown error. The vow itself is resolved either way.
+still run, and the vow itself is resolved either way. Then `resolve` throws to
+its caller:
+
+- **One throw is rethrown unchanged.** It is the very value the callback
+  threw, so its identity survives: a panic boundary recognizes a payload it
+  has already reported.
+- **Two or more are thrown as one plain `AggregateError`** of them, in the
+  order the callbacks ran.
 
 ```ts
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { vowWithResolver } from "@sekhmet/vow";
 
 const { vow, resolve } = vowWithResolver<number>();
+const bug = new Error("bad dependent");
 const seen: number[] = [];
 
 vow.map(() => {
-	throw new Error("bad dependent");
+	throw bug;
 });
 vow.map((n) => seen.push(n));
 
-const thrown = assertThrows(() => resolve(1), AggregateError);
-assertEquals(thrown.errors.length, 1);
+assertStrictEquals(
+	assertThrows(() => resolve(1)),
+	bug,
+);
 assertEquals(seen, [1]);
 assertEquals(await vow.wait(), 1);
 ```
 
-Running every dependent keeps one faulty callback from starving the rest of the
-graph, and throwing at the end keeps the fault from passing silently. The error
-surfaces in whoever called `resolve`, since that is the call stack the
+Running every dependent keeps one faulty callback from starving the rest of
+the graph, and throwing at the end keeps the fault from passing silently. The
+error surfaces in whoever called `resolve`, since that is the call stack the
 dependents ran in.
 
-For a vow made from a promise, whoever called `resolve` is the promise's `then`
-callback, not your code, so no caller could catch the `AggregateError`, and it
-would become an unhandled promise rejection. That is why the bridge from a
-promise lives in `@sekhmet/panic`: its `catchUnwind` resolves the vow inside the
-boundary, so the runtime's hook reports each throw in the `AggregateError`
-instead. A
-dependent that throws is a bug, which is what a panic means. Every other
-dependent still runs and the vow still resolves, just as with `resolve`.
+**Derived vows follow the same rule at each level.** A vow made with `map`,
+`andThen`, `zip`, `zipWith` or `all` is resolved inside a dependent of the vow
+it comes from. So a single throw anywhere down a chain passes each level
+unchanged and comes out of the source's `resolve` as itself. Several throws at
+one level become that level's `AggregateError`, which then passes up as one
+throw.
 
-The one exception is a hook that itself throws. That is a panic while panicking,
-so the runtime throws a `Panic (PanicHook)`, which escapes the `then` callback
-as an unhandled rejection and, under the Deno and Node defaults, crashes the
-process, the way Rust aborts. The default hook never throws, so this can only
-happen with a hook of your own that does.
+For a vow made from a promise, whoever resolves it is the promise's `then`
+callback, not your code, so no caller could catch the error, and it would
+become an unhandled promise rejection. That is why the bridge from a promise
+lives in `@sekhmet/panic`: its `catchUnwind` resolves the vow inside the
+boundary, so the runtime's hook reports what `resolve` throws instead. A
+single throw keeps its identity, so a throw the runtime has already reported
+(a dependent that unwraps a `Panicked`) isn't reported again. The same holds
+when you resolve a vow yourself on someone else's stack:
+`panics.catchUnwind(() => resolve(x))` reports a single throwing waiter once.
+Several throws in one `resolve` are reported as one `AggregateError`, and a
+panic inside it may have been reported before: the price of keeping vow
+minimal and treating no error specially. A dependent that throws is a bug,
+which is what a panic means.
+
+The one exception is a hook that itself throws. That is a panic while
+panicking, so the runtime throws a `Panic (PanicHook)`, which escapes the
+`then` callback as an unhandled rejection and, under the Deno and Node
+defaults, crashes the process, the way Rust aborts. The default hook never
+throws, so this can only happen with a hook of your own that does.
 
 A few consequences follow from where the mapping runs:
 
-- The vow `map` returned for a throwing mapping has no value to resolve with, so
-  it stays `Pending`, and so does everything derived from it.
+- The vow `map` returned for a throwing mapping has no value to resolve with,
+  so it stays `Pending`, and so does everything derived from it. A `Vow<U>` has
+  no way to hold a failure in place of a `U`.
 - Mapping an already-resolved vow runs the mapping inside `map`, so a throw
-  comes straight out of the `map` call, not wrapped in an `AggregateError`. The
-  same holds for `andThen`: a step that throws on an already-resolved vow throws
-  straight out of the `andThen` call.
-- A throw further down a chain is wrapped once per vow it passes through: the
-  `resolve` call throws an `AggregateError` whose error is the `AggregateError`
-  thrown by the intermediate vow's resolution. `zipWith` is `map` over `zip`, so
-  a throw in its mapping passes through two vows and is wrapped one level deeper
-  than a throw in a `map` would be. Likewise, when the vow a step of `andThen`
-  returns resolves later, a throwing dependent of the chained vow reaches that
-  inner vow's `resolve` wrapped twice: once by the chained vow, once by the
-  inner one.
+  comes straight out of the `map` call. The same holds for `andThen`: a step
+  that throws on an already-resolved vow throws straight out of the `andThen`
+  call.
