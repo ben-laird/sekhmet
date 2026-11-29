@@ -112,9 +112,10 @@ Packages (`packages/`):
   (`Recovery<T, R, E>`, a `Struct` wrapping
   `(value: T) => Vow<Outcome<R, E, unknown>>`; `or`, `orElse`, `firstOf`,
   `retry`, `when`, `fromPromise`) and `attempt` (the `Attempt<R, E>` enum:
-  `AlreadyHandled | Handled | Failed | Panicked`; a panic in a repair is
-  reported once and settles as `Panicked`). A cause lives in the value, not a
-  field. Its decision record is `docs/decisions/issue.md`
+  `AlreadyHandled | Handled | Failed | Panicked`; a `Panic` that an async
+  `fromPromise` repair rejects with is reported once and settles as
+  `Panicked`, while a sync repair's panic propagates). A cause lives in the
+  value, not a field. Its decision record is `docs/decisions/issue.md`
 - `@sekhmet/job`: named jobs run as a
   dependency graph on promises and `AbortSignal`: `defineJobs(factory)`
   (a context factory building each job's `ctx` from the run's `meta`, with

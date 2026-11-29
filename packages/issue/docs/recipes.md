@@ -92,15 +92,14 @@ assertEquals(app.isUnhandled(), true);
 
 A wrapped issue's value is `{ cause }`. Recover the cause, then hand its
 residue up: attempt the cause inside a recovery of the wrapper, and turn how
-that attempt ended into the wrapper's outcome with `toOutcome`. `mapInput`
-adapts a recovery of the cause's value to the wrapper's.
+that attempt ended into the wrapper's outcome with `toOutcome`. The cause is
+held as a mini `Issue`, so view it as a main one with `Issue.fromMini` (the
+view shares its state) to chain. `mapInput` adapts a recovery of the cause's
+value to the wrapper's.
 
 ```ts
-import { toOutcome } from "@sekhmet/issue/attempt/mini";
-import { attempt } from "@sekhmet/issue/issue/mini";
-import { issue, type Wrapped } from "@sekhmet/issue/issue";
+import { Issue, issue, type Wrapped } from "@sekhmet/issue/issue";
 import { Recovery, succeed } from "@sekhmet/issue/recovery";
-import { map } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
 const notFound = issue<string, number>({
@@ -114,7 +113,10 @@ const loadFailed = notFound.wrap({
 });
 
 const viaCause = new Recovery(({ cause }: Wrapped<string, number>) => {
-	return map(attempt(cause, succeed(8080)), toOutcome);
+	return Issue.fromMini(cause)
+		.attempt(succeed(8080))
+		.map((ended) => ended.toOutcome());
+	// {}
 });
 
 await loadFailed.attempt(viaCause).wait();
