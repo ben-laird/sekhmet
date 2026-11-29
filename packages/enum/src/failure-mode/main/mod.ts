@@ -30,6 +30,7 @@ import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Either as MiniEither } from "@/src/either/mini/core.ts";
 import { Either } from "../../either/main/mod.ts";
+import { Option } from "../../option/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
 export type { FailureModeVariants } from "../mini/mod.ts";
@@ -91,6 +92,44 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 		view[struct] = params;
 
 		return view;
+	}
+
+	/**
+	 * The details of failing open, if the guard failed open.
+	 *
+	 * @returns `Some(details)` if `FailedOpen`, `None` if `FailedClosed`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 *
+	 * assertEquals(unwrap(FailedOpen("stale cache").open()), "stale cache");
+	 * assertEquals(isNone(FailedClosed(503).open()), true);
+	 * ```
+	 * @see {@link mini.open}
+	 */
+	open(): Option<O> {
+		return Option.fromMini(mini.open(this));
+	}
+
+	/**
+	 * The details of failing closed, if the guard failed closed.
+	 *
+	 * @returns `Some(details)` if `FailedClosed`, `None` if `FailedOpen`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 *
+	 * assertEquals(unwrap(FailedClosed(503).closed()), 503);
+	 * assertEquals(isNone(FailedOpen("stale cache").closed()), true);
+	 * ```
+	 * @see {@link mini.closed}
+	 */
+	closed(): Option<C> {
+		return Option.fromMini(mini.closed(this));
 	}
 
 	/**

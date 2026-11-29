@@ -4,6 +4,10 @@
  * function taking the failure mode first; for method chaining, import
  * `@sekhmet/enum/failure-mode` instead.
  *
+ * Its two variants are symmetric, as `Either`'s are, so its names follow
+ * `Either`: `open`/`closed` read a side as an `Option`, and the fallbacks
+ * are `openOr`/`closedOr`, not `unwrapOpenOr` (owner, 2026-11-29).
+ *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
@@ -22,6 +26,7 @@
  * @module
  */
 
+export * from "./accessors.ts";
 export * from "./convert.ts";
 export * from "./core.ts";
 export * from "./predicates.ts";
