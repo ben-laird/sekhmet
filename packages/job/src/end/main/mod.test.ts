@@ -2,8 +2,13 @@
 
 import { match, union } from "@sekhmet/enum/core/mini";
 import { Result } from "@sekhmet/enum/result";
-import { isOk, unwrap } from "@sekhmet/enum/result/mini";
-import { assert, assertEquals, assertInstanceOf } from "@std/assert";
+import { isOk, Ok as MiniOk, unwrap } from "@sekhmet/enum/result/mini";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertStrictEquals,
+} from "@std/assert";
 import * as mini from "../mini/mod.ts";
 import {
 	all,
@@ -139,12 +144,15 @@ Deno.test("catchFailure folds Failed into the value, and out of the type", () =>
 });
 
 Deno.test("catchFailure hands out a main Result, leaving the value inside alone", () => {
-	// Given: a success holding a mini Result of its own, and a failure
+	// Given: a success holding a mini JobEnd of its own, one holding a mini
+	// Result of its own, and a failure
 	const own = mini.Succeeded(mini.Failed<number>(new Error("inner")));
+	const ownResult = MiniOk<number, string>(7);
 	const failed = Failed<number>(new Error("boom"));
 
 	// When: each has its failure caught
 	const kept = Succeeded(own).catchFailure();
+	const keptOwnResult = Succeeded(ownResult).catchFailure();
 	const caught = failed.catchFailure();
 
 	// Then: the Result catchFailure built is main, read with methods, and the
@@ -154,9 +162,16 @@ Deno.test("catchFailure hands out a main Result, leaving the value inside alone"
 	assertInstanceOf(keptResult, Result);
 	assertInstanceOf(caughtResult, Result);
 	assertEquals(caughtResult.isErr(), true);
-	assertEquals(keptResult.unwrap() === own, true);
+	assertStrictEquals(keptResult.unwrap(), own);
 	assertEquals(keptResult.unwrap() instanceof JobEnd, false);
 	assertInstanceOf(kept, JobEnd);
+
+	// Then: a user's own mini Result is wrapped, not converted: only the
+	// outer Result is main, and the inner one is the identical mini value
+	const outer = keptOwnResult.value().unwrap();
+	assertInstanceOf(outer, Result);
+	assertStrictEquals(outer.unwrap(), ownResult);
+	assertEquals(outer.unwrap() instanceof Result, false);
 });
 
 Deno.test("constructors take the success type, as None<T>() does", () => {
