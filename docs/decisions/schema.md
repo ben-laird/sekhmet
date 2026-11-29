@@ -631,6 +631,8 @@ module-level state.
   `Optional`, `Nullable` and `Readonly` only, so a field's `.optional()`
   keeps its label. `description` and `title` are the well-known keys, as
   JSON Schema's.
+  (#109, 2026-11-29: main's `annotation` and `customData` return enum's
+  main `Option`, so a read chains: `annotation({ schema, key }).unwrapOr(…)`.)
 - **Why no fourth type parameter.** Metadata in the type
   (`Schema<I, O, E, M>`) would thread through every signature, every
   `Input`/`Output`/`ErrorOf`, and every composite's inference, for values

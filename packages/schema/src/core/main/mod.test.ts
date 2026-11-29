@@ -1,3 +1,4 @@
+import { None, Option, Some } from "@sekhmet/enum/option";
 import { Ok as MainOk, Result } from "@sekhmet/enum/result";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
@@ -16,6 +17,10 @@ import { object, union } from "@/src/composites/main/mod.ts";
 import * as mini from "@/src/core/mini/mod.ts";
 import { boolean, number, string } from "@/src/primitives/main/mod.ts";
 import {
+	annotation,
+	annotationKey,
+	custom,
+	customData,
 	type ErrorOf,
 	entries,
 	formatIssue,
@@ -23,7 +28,9 @@ import {
 	type Issues,
 	isSchemaIssue,
 	type MainSchemaMember,
+	nodeKind,
 	nodeOf,
+	Opaque,
 	type Output,
 	ParseError,
 	Schema,
@@ -50,6 +57,30 @@ Deno.test("parse hands out a main Vow of a main Outcome, so it chains", async ()
 	assertInstanceOf(outcome, Outcome);
 	assertEquals(outcome.unwrap(), "Ada");
 	assertEquals((await pending.wait()).unwrap(), 3);
+});
+
+Deno.test("annotation and customData hand out main Options, read with methods", () => {
+	// Given: a schema annotated with a label, and a custom node of a kind
+	const label = annotationKey<string>({ name: "label" });
+	const name = string().annotate([label("Full name")]);
+	const money = nodeKind<string>({ name: "money" });
+	const node = custom({ kind: money, data: "EUR" });
+
+	// When: reading the label and the node's data, and each from where it is absent
+	const found = annotation({ schema: name, key: label });
+	const missing = annotation({ schema: string(), key: label });
+	const data = customData({ node, kind: money });
+	const other = customData({ node: Opaque(), kind: money });
+
+	// Then: each is a main Option, equal to the main constructors
+	assertInstanceOf(found, Option);
+	assertInstanceOf(missing, Option);
+	assertInstanceOf(data, Option);
+	assertInstanceOf(other, Option);
+	assertEquals(found, Some("Full name"));
+	assertEquals(missing.unwrapOr("name"), "name");
+	assertEquals(data.unwrap(), "EUR");
+	assertEquals(other, None());
 });
 
 Deno.test("variance holds with views, checked narrowing-first (#31 was order-dependent)", () => {

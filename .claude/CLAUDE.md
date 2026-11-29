@@ -144,7 +144,8 @@ Packages (`packages/`):
   parses under a panic runtime to a `Vow<Outcome<O, E, unknown>>`, both
   main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
   (`or`, `brand`, `readonly`, shape reshapers), a Standard Schema bridge, and
-  its structure and annotations carried as data
+  its structure and annotations carried as data (main's `annotation` and
+  `customData` read main `Option`s)
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a
