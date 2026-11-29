@@ -129,6 +129,7 @@ const db = database
 	.poll()
 	.expectReady("a sync init settles at once")
 	.unwrap();
+// {}
 db.end("shutdown");
 
 assertEquals(log, [

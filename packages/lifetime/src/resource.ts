@@ -118,6 +118,7 @@ export class SetupEnd<out C> extends Enum<Variants<C>> {}
  * 	.poll()
  * 	.expectReady("a sync init settles at once")
  * 	.unwrap();
+ * // {}
  * db.end("done");
  *
  * assertEquals(log, ["open postgres://a", "close postgres://a: done"]);
@@ -385,6 +386,7 @@ function throwingInitFailed<T>(
  * 	.start({ input: undefined, panics })
  * 	.poll()
  * 	.expectReady("a sync init settles at once");
+ * // {}
  * assert(result.isPanicked());
  * const failure = result.unwrapPanicked();
  * assert(isSetupTeardownPanic(failure));
