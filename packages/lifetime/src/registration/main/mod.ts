@@ -9,7 +9,7 @@
  *
  * @example
  * ```ts
- * import { assertInstanceOf } from "@std/assert";
+ * import { assert, assertInstanceOf } from "@std/assert";
  * import { isolate, union } from "@sekhmet/enum/core/mini";
  * import { Result } from "@sekhmet/enum/result";
  * import { definePanicRuntime } from "@sekhmet/panic";
@@ -22,9 +22,8 @@
  * lifetime.end("done");
  *
  * const late = lifetime.defer(() => {});
- * if (isolate(late, "AfterEnd")) {
- * 	assertInstanceOf(union(late).value().unwrap(), Result);
- * }
+ * assert(isolate(late, "AfterEnd"));
+ * assertInstanceOf(union(late).value().unwrap(), Result);
  * ```
  *
  * @module
