@@ -7,7 +7,7 @@ import {
 } from "@sekhmet/enum/core/mini";
 import { isSome, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime, isPanicHookFailure } from "@sekhmet/panic";
 import { Outcome } from "@sekhmet/panic/outcome";
 import {
 	isErr,
@@ -26,7 +26,12 @@ import {
 	vowWithResolver,
 	wait,
 } from "@sekhmet/vow/mini";
-import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 import {
 	type EventOf,
 	type MachineWithWriter,
@@ -457,6 +462,71 @@ Deno.test("events sent during an async handler wait their turn, in order", async
 			["Open", "Closed", "Open"],
 		);
 		assert(!machine.isBusy());
+	});
+});
+
+Deno.test("a sync double fault escapes the send, and the machine keeps draining", async (t) => {
+	// Given: a door whose lock handler throws, whose close handler also locks
+	// it from inside, and a panic hook that throws too; each lock throws a
+	// fresh error, since a runtime reports a payload only once
+	const panics = definePanicRuntime();
+	const failures: Error[] = [];
+	panics.setHook(() => {
+		throw new Error("reporter offline");
+	});
+	const queued: Vow<Sent>[] = [];
+	const { machine, writer }: MachineWithWriter<Door> = machineWithWriter<Door>({
+		initial: Closed(),
+		table: {
+			...DOOR,
+			Open: {
+				close: () => {
+					queued.push(writer.send(lock(1)));
+					return Ok(Closed());
+				},
+			},
+			Closed: {
+				...DOOR.Closed,
+				lock: () => {
+					const failure = new Error("jammed");
+					failures.push(failure);
+					throw failure;
+				},
+			},
+		},
+		panics,
+	});
+
+	// When: the closed door is locked directly
+	const thrown = assertThrows(() => writer.send(lock(1)));
+
+	// Then: the hook's failure escapes the send, and nothing is left busy
+	await t.step("the double fault escapes the send", () => {
+		assert(isPanicHookFailure(thrown));
+		assertStrictEquals(thrown.cause.payload, failures[0]);
+		assert(!machine.isBusy());
+	});
+
+	// When: it is opened, then closed, and the lock queued from inside
+	// double faults
+	const opened = settledNow(writer.send(open()));
+	const closeThrown = assertThrows(() => writer.send(close()));
+
+	// Then: the queued lock settled Panicked with the handler's payload, and
+	// a later send still settles
+	await t.step("a queued send settles Panicked, and later sends settle", () => {
+		assert(isOk(opened));
+		assert(isPanicHookFailure(closeThrown));
+		assertEquals(queued.length, 1);
+		const [lockSent] = queued;
+		assert(lockSent !== undefined);
+		const locked = settledNow(lockSent);
+		assert(isPanicked(locked));
+		assertStrictEquals(unwrapPanicked(locked), failures[1]);
+		assert(!machine.isBusy());
+		assertEquals(unionKinds(machine.state()), "Closed");
+		assert(isOk(settledNow(writer.send(open()))));
+		assertEquals(unionKinds(machine.state()), "Open");
 	});
 });
 
