@@ -100,8 +100,9 @@ Packages (`packages/`):
   main values (`Option`, `Poll`, `Vow`)
 - `@sekhmet/effect`: effect system (effects, fibers, continuations, runtime,
   scheduler)
-- `@sekhmet/enum`: enum framework plus `option`, `result`, `either`, `latch`,
-  `poll`, `ordering` and `control-flow` built on it
+- `@sekhmet/enum`: enum framework plus `option`, `result`, `either`,
+  `failure-mode` (`FailedOpen`/`FailedClosed`), `latch`, `poll`, `ordering`
+  and `control-flow` built on it
 - `@sekhmet/issue`: issues and typed recoveries, four main/mini features
   with no root export: `issue` (`Issue<in out T, in out R>`, invariant: a
   code, message, optional hint and docs, and a state that switches in

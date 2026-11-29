@@ -1,8 +1,8 @@
 # @sekhmet/enum
 
 Rust-style enums for TypeScript: an `Enum` base class whose variants are tuples,
-plus the types built on it: `Option`, `Result`, `Either`, `Ordering`, `Latch`,
-`Poll` and `ControlFlow`.
+plus the types built on it: `Option`, `Result`, `Either`, `FailureMode`,
+`Ordering`, `Latch`, `Poll` and `ControlFlow`.
 
 Each value is a class instance holding one variant, `[kind]` or `[kind, value]`.
 You narrow it with type guards (`isolate`, `isSome`, `isOk`) or handle every
@@ -28,16 +28,17 @@ bunx jsr add @sekhmet/enum     # bun
 
 The package has no root export: import the feature you need.
 
-| Entrypoint                   | What it holds                                      |
-| ---------------------------- | -------------------------------------------------- |
-| `@sekhmet/enum/core`         | `Enum`, `Split`, `Isolate`, `Eliminate`            |
-| `@sekhmet/enum/option`       | `Option`: `Some(value)` or `None()`                |
-| `@sekhmet/enum/result`       | `Result`: `Ok(value)` or `Err(error)`              |
-| `@sekhmet/enum/either`       | `Either`: `Left(value)` or `Right(value)`          |
-| `@sekhmet/enum/ordering`     | `Ordering`: `Less()`, `Equal()`, `Greater()`       |
-| `@sekhmet/enum/latch`        | `Latch`: `Active(a)` or `Inactive(i)`              |
-| `@sekhmet/enum/poll`         | `Poll`: `Ready(value)` or `Pending()`              |
-| `@sekhmet/enum/control-flow` | `ControlFlow`: `Continue(value)` or `Break(value)` |
+| Entrypoint                   | What it holds                                       |
+| ---------------------------- | --------------------------------------------------- |
+| `@sekhmet/enum/core`         | `Enum`, `Split`, `Isolate`, `Eliminate`             |
+| `@sekhmet/enum/option`       | `Option`: `Some(value)` or `None()`                 |
+| `@sekhmet/enum/result`       | `Result`: `Ok(value)` or `Err(error)`               |
+| `@sekhmet/enum/either`       | `Either`: `Left(value)` or `Right(value)`           |
+| `@sekhmet/enum/failure-mode` | `FailureMode`: `FailedOpen(o)` or `FailedClosed(c)` |
+| `@sekhmet/enum/ordering`     | `Ordering`: `Less()`, `Equal()`, `Greater()`        |
+| `@sekhmet/enum/latch`        | `Latch`: `Active(a)` or `Inactive(i)`               |
+| `@sekhmet/enum/poll`         | `Poll`: `Ready(value)` or `Pending()`               |
+| `@sekhmet/enum/control-flow` | `ControlFlow`: `Continue(value)` or `Break(value)`  |
 
 ## Main and mini
 
@@ -148,6 +149,33 @@ assertEquals(
 	"port 8080",
 );
 assertEquals(lookup("host").flip().leftOr("none"), "unknown key: host");
+```
+
+## FailureMode
+
+A `FailureMode` is the decision a guard makes when it fails: `FailedOpen(o)`
+lets the request through, `FailedClosed(c)` blocks it. It records which mode
+a guard failed into, not what caused the failure (the FMEA sense of "failure
+mode" is different). It is shaped like `Either`, with its own variants, and
+`toEither`/`fromEither` convert, `FailedOpen` on the left.
+
+Failing **open** lets the call through (the security sense); an **open**
+circuit breaker blocks calls (the electrical sense).
+
+```ts
+import { assertEquals } from "@std/assert";
+import {
+	type FailureMode,
+	FailedClosed,
+	FailedOpen,
+} from "@sekhmet/enum/failure-mode";
+
+function onAuthOutage(route: string): FailureMode<string, number> {
+	return route.startsWith("/public") ? FailedOpen(route) : FailedClosed(503);
+}
+
+assertEquals(onAuthOutage("/admin").closedOr(200), 503);
+assertEquals(onAuthOutage("/public/logo.png").isFailedOpen(), true);
 ```
 
 ## ControlFlow

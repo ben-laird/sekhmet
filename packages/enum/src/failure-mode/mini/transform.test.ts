@@ -1,0 +1,60 @@
+import {
+	FailedClosed,
+	FailedOpen,
+	type FailureMode,
+	failureMode,
+	inspectClosed,
+	inspectOpen,
+	mapClosed,
+	mapOpen,
+} from "@sekhmet/enum/failure-mode/mini";
+import { assertEquals, assertStrictEquals } from "@std/assert";
+
+const open: FailureMode<string, number> = FailedOpen("cache");
+const closed: FailureMode<string, number> = FailedClosed(503);
+
+Deno.test("mapOpen and mapClosed map only their own side", () => {
+	// Given: one failure mode of each kind
+	const length = (details: string): number => details.length;
+	const describe = (status: number): string => `HTTP ${status}`;
+
+	// When: each side is mapped
+	const opened = [mapOpen(open, length), mapOpen(closed, length)];
+	const closedOnes = [mapClosed(open, describe), mapClosed(closed, describe)];
+
+	// Then: each mapping touches only its side
+	assertEquals(opened, [FailedOpen(5), FailedClosed(503)]);
+	assertEquals(closedOnes, [FailedOpen("cache"), FailedClosed("HTTP 503")]);
+});
+
+Deno.test("failureMode collapses either side to one value", () => {
+	// Given: handlers for both sides
+	const handlers = {
+		onOpen: (details: string) => `through: ${details}`,
+		onClosed: (status: number) => `blocked: ${status}`,
+	};
+
+	// When: each is collapsed
+	const said = [failureMode(open, handlers), failureMode(closed, handlers)];
+
+	// Then: the handler for its side ran
+	assertEquals(said, ["through: cache", "blocked: 503"]);
+});
+
+Deno.test("inspectOpen and inspectClosed see only their side, and return the value", () => {
+	// Given: a log
+	const seen: string[] = [];
+
+	// When: both sides are inspected on both values
+	const results = [open, closed].map((mode) => {
+		return inspectClosed(
+			inspectOpen(mode, (details) => seen.push(`open ${details}`)),
+			(status) => seen.push(`closed ${status}`),
+		);
+	});
+
+	// Then: each inspector ran once, and the values are unchanged
+	assertEquals(seen, ["open cache", "closed 503"]);
+	assertStrictEquals(results[0], open);
+	assertStrictEquals(results[1], closed);
+});

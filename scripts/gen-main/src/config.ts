@@ -291,6 +291,12 @@ const OPTION: WrapTarget = {
 	from: "../../option/main/mod.ts",
 	mappers: ["map"],
 };
+/** Enum's main `Either`, for features in the same package. */
+const EITHER: WrapTarget = {
+	type: "Either",
+	from: "../../either/main/mod.ts",
+	mappers: ["mapLeft", "mapRight"],
+};
 const RESULT: WrapTarget = {
 	type: "Result",
 	from: "../../result/main/mod.ts",
@@ -546,6 +552,29 @@ export const FEATURES: readonly Feature[] = [
 			"\t.unwrapOr(0);",
 			"",
 			"assertEquals(port, 8081);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/enum/failure-mode",
+		mini: "packages/enum/src/failure-mode/mini/mod.ts",
+		output: "packages/enum/src/failure-mode/main/mod.ts",
+		primary: "FailureMode",
+		construct: "variant",
+		mappers: ["mapOpen", "mapClosed"],
+		wraps: [EITHER],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { type FailureMode, FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";',
+			"",
+			"const onOutage = (critical: boolean): FailureMode<string, number> =>",
+			'\tcritical ? FailedClosed(503) : FailedOpen("stale cache");',
+			"",
+			"const status = onOutage(true)",
+			"\t.mapClosed((code) => code + 1)",
+			"\t.toEither() // a main Either",
+			"\t.rightOr(0);",
+			"",
+			"assertEquals(status, 504);",
 		].join("\n"),
 	},
 	{
