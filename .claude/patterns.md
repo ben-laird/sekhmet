@@ -974,7 +974,7 @@ enum of your own follows "Every enum is structured like `Option` and
 import { match } from "@sekhmet/enum/core/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 
-function divide(a: number, b: number): Result<number, string> {
+function divide({ a, b }: { a: number; b: number }): Result<number, string> {
 	if (b === 0) {
 		return Err("Division by zero");
 	}
@@ -982,7 +982,7 @@ function divide(a: number, b: number): Result<number, string> {
 }
 
 // Pattern match on result
-const result = divide(10, 2);
+const result = divide({ a: 10, b: 2 });
 const message = match(result)({
 	Ok: (value) => `Result: ${value}`,
 	Err: (error) => `Error: ${error}`,
