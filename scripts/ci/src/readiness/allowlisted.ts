@@ -8,6 +8,143 @@ import type { AllowlistEntry } from "./allowlist.ts";
 export const ALLOWLIST: readonly AllowlistEntry[] = [
 	// Cross-package types (Struct, Enum, Split, Result) in public signatures
 	// that the package does not re-export; how to resolve them is undecided
+	...[
+		["OpenPolicy", "FailureMode"],
+		["failClosed", "FailureMode"],
+		['GuardOptions["recovery"]', "Recovery"],
+		['BreakerOptions["panics"]', "PanicBoundary"],
+		["Breaker.prototype.guard", "Recovery"],
+	].map(([publicType = "", privateType = ""]) => {
+		return privateTypeRef("breaker/src/breaker.ts", publicType, privateType);
+	}),
+	privateTypeRef("breaker/src/spec.ts", "BreakerSpec", "Spec"),
+	...[
+		["event/mini/accessors.ts", "admission"],
+		["event/main/mod.ts", "BreakerEvent.prototype.admission"],
+		["guard-error/mini/accessors.ts", "error"],
+		["guard-error/mini/accessors.ts", "details"],
+		["guard-error/main/mod.ts", "GuardError.prototype.error"],
+		["state/mini/accessors.ts", "count"],
+		["state/mini/accessors.ts", "since"],
+		["state/mini/accessors.ts", "trials"],
+		["state/main/mod.ts", "BreakerState.prototype.count"],
+	].map(([file = "", publicType = ""]) => {
+		return privateTypeRef(`breaker/src/${file}`, publicType, "Option");
+	}),
+	...[
+		["BreakerEventVariants", "Split"],
+		["BreakerEvent", "Enum"],
+	].map(([publicType = "", privateType = ""]) => {
+		return privateTypeRef(
+			"breaker/src/event/mini/core.ts",
+			publicType,
+			privateType,
+		);
+	}),
+	...["success", "failure", "probe", "trial"].flatMap((predicate) => {
+		return [
+			privateTypeRef("breaker/src/event/mini/core.ts", predicate, "Enum"),
+			privateTypeRef("breaker/src/event/mini/core.ts", predicate, "Isolate"),
+		];
+	}),
+	...[
+		"isSuccess",
+		"isSuccessAnd",
+		"isFailure",
+		"isFailureAnd",
+		"isProbe",
+		"isTrial",
+	].flatMap((predicate) => {
+		return [
+			privateTypeRef("breaker/src/event/mini/predicates.ts", predicate, "Enum"),
+			privateTypeRef(
+				"breaker/src/event/mini/predicates.ts",
+				predicate,
+				"Isolate",
+			),
+		];
+	}),
+	...[
+		"BreakerEvent.prototype.isSuccess",
+		"success",
+		"failure",
+		"probe",
+		"trial",
+	].flatMap((predicate) => {
+		return [
+			privateTypeRef("breaker/src/event/main/mod.ts", predicate, "Enum"),
+			privateTypeRef("breaker/src/event/main/mod.ts", predicate, "Isolate"),
+		];
+	}),
+	...[
+		["Variants", "Split"],
+		["GuardError", "Enum"],
+	].map(([publicType = "", privateType = ""]) => {
+		return privateTypeRef(
+			"breaker/src/guard-error/mini/core.ts",
+			publicType,
+			privateType,
+		);
+	}),
+	...["isFailed", "isFailedAnd", "isBlocked", "isBlockedAnd"].flatMap(
+		(predicate) => {
+			return [
+				privateTypeRef(
+					"breaker/src/guard-error/mini/predicates.ts",
+					predicate,
+					"Enum",
+				),
+				privateTypeRef(
+					"breaker/src/guard-error/mini/predicates.ts",
+					predicate,
+					"Isolate",
+				),
+			];
+		},
+	),
+	...["GuardError.prototype.isFailed"].flatMap((predicate) => {
+		return [
+			privateTypeRef("breaker/src/guard-error/main/mod.ts", predicate, "Enum"),
+			privateTypeRef(
+				"breaker/src/guard-error/main/mod.ts",
+				predicate,
+				"Isolate",
+			),
+		];
+	}),
+	...[
+		["Variants", "Split"],
+		["BreakerState", "Enum"],
+	].map(([publicType = "", privateType = ""]) => {
+		return privateTypeRef(
+			"breaker/src/state/mini/core.ts",
+			publicType,
+			privateType,
+		);
+	}),
+	...[
+		"isClosed",
+		"isClosedAnd",
+		"isOpen",
+		"isOpenAnd",
+		"isHalfOpen",
+		"isHalfOpenAnd",
+	].flatMap((predicate) => {
+		return [
+			privateTypeRef("breaker/src/state/mini/predicates.ts", predicate, "Enum"),
+			privateTypeRef(
+				"breaker/src/state/mini/predicates.ts",
+				predicate,
+				"Isolate",
+			),
+		];
+	}),
+	...["BreakerState.prototype.isClosed"].flatMap((predicate) => {
+		return [
+			privateTypeRef("breaker/src/state/main/mod.ts", predicate, "Enum"),
+			privateTypeRef("breaker/src/state/main/mod.ts", predicate, "Isolate"),
+		];
+	}),
 	privateTypeRef(
 		"dispatch/src/controller.ts",
 		"DispatchController.prototype.dispatch",

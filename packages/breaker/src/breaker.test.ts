@@ -1,0 +1,429 @@
+import { isolate, union, unionKinds } from "@sekhmet/enum/core/mini";
+import { FailedOpen, FailureMode } from "@sekhmet/enum/failure-mode";
+import { isSome } from "@sekhmet/enum/option/mini";
+import type { Recovery as MainRecovery } from "@sekhmet/issue/recovery";
+import { fail, Recovery, succeed } from "@sekhmet/issue/recovery/mini";
+import { definePanicRuntime } from "@sekhmet/panic";
+// Main outcomes, since a guard is a main Recovery and settles with them.
+import {
+	Err,
+	Outcome as MainOutcome,
+	Ok,
+	Panicked,
+} from "@sekhmet/panic/outcome";
+import {
+	isErr,
+	isPanicked,
+	type Outcome,
+	unwrapErr,
+	unwrapPanicked,
+} from "@sekhmet/panic/outcome/mini";
+import { Vow as MainVow } from "@sekhmet/vow";
+import {
+	resolved,
+	type Vow,
+	value,
+	vowWithResolver,
+	wait,
+} from "@sekhmet/vow/mini";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertStrictEquals,
+} from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
+import {
+	Breaker,
+	Closed,
+	consecutiveFailures,
+	cooldown,
+	failClosed,
+	type GuardError,
+	HalfOpen,
+	Open,
+	type Turnaway,
+} from "@/mod.ts";
+
+/** A breaker on a fake clock, opening after 3 failures for 500 ms. */
+function fakeBreaker(): {
+	readonly breaker: Breaker;
+	readonly advance: (ms: number) => void;
+} {
+	let now = 1_000;
+	const breaker = new Breaker({
+		clock: () => now,
+		panics: definePanicRuntime(),
+		trips: consecutiveFailures(3),
+		probes: cooldown(500),
+	});
+	return {
+		breaker,
+		advance: (ms) => {
+			now += ms;
+		},
+	};
+}
+
+/** A recovery whose outcome the test settles later. */
+function pending<R, E>(): {
+	readonly recovery: Recovery<string, R, E>;
+	readonly settle: (outcome: Outcome<R, E, unknown>) => void;
+} {
+	let settle = (_: Outcome<R, E, unknown>): void => {};
+	const recovery = new Recovery<string, R, E>(() => {
+		const { vow, resolve } = vowWithResolver<Outcome<R, E, unknown>>();
+		settle = resolve;
+		return vow;
+	});
+	return { recovery, settle: (outcome) => settle(outcome) };
+}
+
+const timeout = fail<string, string>("timeout");
+const pong = succeed<string, string>("pong");
+
+async function trip(breaker: Breaker): Promise<void> {
+	const failing = breaker.guard({ recovery: timeout, whenOpen: failClosed });
+	for (let i = 0; i < 3; i++) await wait(failing.run("ping"));
+}
+
+function blocked<R, E>(
+	outcome: Outcome<R, GuardError<E, Turnaway>, unknown>,
+): Turnaway {
+	assert(isErr(outcome));
+	const error = unwrapErr(outcome);
+	assert(isolate(error, "Blocked"));
+	return union(error);
+}
+
+Deno.test("Closed counts failures in a row and opens on the trip rule", async (t) => {
+	// Given: a closed breaker, and a guarded call that fails
+	const { breaker } = fakeBreaker();
+	const failing = breaker.guard({ recovery: timeout, whenOpen: failClosed });
+	const healthy = breaker.guard({ recovery: pong, whenOpen: failClosed });
+
+	// When: it fails twice, then succeeds
+	await wait(failing.run("ping"));
+	await wait(failing.run("ping"));
+	await t.step("failures are counted", () => {
+		assertEquals(breaker.state(), Closed({ failures: 2, era: 0 }));
+	});
+	await wait(healthy.run("ping"));
+
+	// Then: the success resets the count
+	await t.step("a success resets it", () => {
+		assertEquals(breaker.state(), Closed({ failures: 0, era: 0 }));
+	});
+
+	// When: it fails three times in a row
+	await trip(breaker);
+
+	// Then: it opened at the clock's time
+	await t.step("three in a row open it", () => {
+		assertEquals(breaker.state(), Open(1_000));
+		assert(breaker.isOpen() && !breaker.isClosed() && !breaker.isHalfOpen());
+	});
+});
+
+Deno.test("an open breaker turns calls away without running them", async (t) => {
+	// Given: an open breaker, and a call that counts its runs
+	const { breaker } = fakeBreaker();
+	await trip(breaker);
+	let runs = 0;
+	const counted = new Recovery<string, string, never>(() => {
+		runs += 1;
+		return resolved(Ok("pong"));
+	});
+
+	// When: the call is guarded with a policy that fails closed
+	const closedOutcome = await wait(
+		breaker.guard({ recovery: counted, whenOpen: failClosed }).run("ping"),
+	);
+
+	// Then: it is blocked, naming the snapshot and the reason
+	await t.step("failing closed blocks it", () => {
+		const turnaway = blocked(closedOutcome);
+		assertEquals(turnaway.reason, "cooling down");
+		assertEquals(turnaway.state, Open(1_000));
+	});
+
+	// When: the call is guarded with a policy that fails open with a stand-in
+	const openOutcome = await wait(
+		breaker
+			.guard({ recovery: counted, whenOpen: () => FailedOpen("cached") })
+			.run("ping"),
+	);
+
+	// Then: the stand-in answers it, and the call never ran either time
+	await t.step("failing open answers with the stand-in", () => {
+		assertEquals(openOutcome, Ok("cached"));
+		assertEquals(runs, 0);
+		assert(breaker.isOpen());
+	});
+});
+
+Deno.test("after the cooldown, one call runs as the trial and its result decides", async (t) => {
+	// Given: an open breaker whose cooldown has passed
+	const { breaker, advance } = fakeBreaker();
+	await trip(breaker);
+	advance(500);
+
+	// When: a call comes in, and is held in flight
+	const { recovery, settle } = pending<string, string>();
+	const first = breaker.guard({ recovery, whenOpen: failClosed }).run("ping");
+
+	// Then: it is the trial, and the breaker is half open with it in flight
+	await t.step("the call is admitted as the trial", () => {
+		assertEquals(breaker.state(), HalfOpen(1));
+	});
+
+	// When: a second call comes in while the trial is in flight
+	const second = await wait(
+		breaker.guard({ recovery: pong, whenOpen: failClosed }).run("ping"),
+	);
+
+	// Then: it is turned away, one trial at a time
+	await t.step("a second trial is turned away", () => {
+		assertEquals(blocked(second).reason, "trial in flight");
+	});
+
+	// When: the trial succeeds
+	settle(Ok("pong"));
+
+	// Then: the breaker closes, in a new era: three failures, a probe, the
+	// trial and its success are generations 1 to 6
+	await t.step("a successful trial closes it", async () => {
+		assertEquals(await wait(first), Ok("pong"));
+		assertEquals(breaker.state(), Closed({ failures: 0, era: 6 }));
+	});
+});
+
+Deno.test("a failed trial opens the breaker again, from the trial's time", async () => {
+	// Given: a breaker opened at 1 000 whose cooldown has passed
+	const { breaker, advance } = fakeBreaker();
+	await trip(breaker);
+	advance(600);
+
+	// When: the trial fails
+	const outcome = await wait(
+		breaker.guard({ recovery: timeout, whenOpen: failClosed }).run("ping"),
+	);
+
+	// Then: the call's own error comes back, and the breaker reopened now
+	assert(isErr(outcome));
+	const error = unwrapErr(outcome);
+	assert(isolate(error, "Failed"));
+	assertEquals(union(error), "timeout");
+	assertEquals(breaker.state(), Open(1_600));
+});
+
+Deno.test("a call let through while closed is never taken for the trial", async () => {
+	// Given: a slow call let through while closed, then the breaker trips
+	const { breaker, advance } = fakeBreaker();
+	const slow = pending<string, string>();
+	const straggler = breaker
+		.guard({ recovery: slow.recovery, whenOpen: failClosed })
+		.run("ping");
+	await trip(breaker);
+	advance(500);
+
+	// When: a trial is in flight, and the slow call then succeeds
+	const trialCall = pending<string, string>();
+	const trialRun = breaker
+		.guard({ recovery: trialCall.recovery, whenOpen: failClosed })
+		.run("ping");
+	slow.settle(Ok("late pong"));
+
+	// Then: the straggler's success did not close the breaker
+	assertEquals(await wait(straggler), Ok("late pong"));
+	assertEquals(breaker.state(), HalfOpen(1));
+
+	// When: the trial itself fails
+	trialCall.settle(Err("timeout"));
+	await wait(trialRun);
+
+	// Then: only the trial decided
+	assertEquals(breaker.state(), Open(1_500));
+});
+
+Deno.test("a call let through in an earlier closed era doesn't count in a later one", async (t) => {
+	// Given: a slow call let through while closed, then the breaker trips and
+	// a successful trial closes it again, in a new era
+	const { breaker, advance } = fakeBreaker();
+	const slow = pending<string, string>();
+	const straggler = breaker
+		.guard({ recovery: slow.recovery, whenOpen: failClosed })
+		.run("ping");
+	await trip(breaker);
+	advance(500);
+	await wait(
+		breaker.guard({ recovery: pong, whenOpen: failClosed }).run("ping"),
+	);
+	const reclosed = breaker.state();
+	assertEquals(reclosed, Closed({ failures: 0, era: 6 }));
+
+	// When: the slow call from the first era fails
+	slow.settle(Err("timeout"));
+
+	// Then: its own error comes back, and the new era did not count it
+	await t.step("the straggler's failure is not counted", async () => {
+		const outcome = await wait(straggler);
+		assert(isErr(outcome));
+		assertStrictEquals(breaker.state(), reclosed);
+	});
+
+	// When: two calls are let through in the new era, and fail one after another
+	const first = pending<string, string>();
+	const second = pending<string, string>();
+	const firstRun = breaker
+		.guard({ recovery: first.recovery, whenOpen: failClosed })
+		.run("ping");
+	const secondRun = breaker
+		.guard({ recovery: second.recovery, whenOpen: failClosed })
+		.run("ping");
+	first.settle(Err("timeout"));
+	await wait(firstRun);
+	second.settle(Err("timeout"));
+	await wait(secondRun);
+
+	// Then: both count, though the first moved the generation past the second's
+	await t.step("results from the current era still count", () => {
+		assertEquals(breaker.state(), Closed({ failures: 2, era: 6 }));
+	});
+});
+
+Deno.test("a panic in the call passes through, and counts as a failure", async () => {
+	// Given: a closed breaker that opens on the first failure, and a call that panics
+	const breaker = new Breaker({
+		clock: () => 0,
+		panics: definePanicRuntime(),
+		trips: consecutiveFailures(1),
+	});
+	const bug = new Error("bug");
+	const panicking = new Recovery<string, string, never>(() => {
+		return resolved(Panicked(bug));
+	});
+
+	// When: the call runs
+	const outcome = await wait(
+		breaker.guard({ recovery: panicking, whenOpen: failClosed }).run("ping"),
+	);
+
+	// Then: the panic comes back as it was, and the breaker opened
+	assert(isPanicked(outcome));
+	assertEquals(unionKinds(breaker.state()), "Open");
+	assertStrictEquals(unwrapPanicked(outcome), bug);
+});
+
+Deno.test("a guard over a synchronous recovery settles synchronously", () => {
+	// Given: a closed breaker and a synchronous recovery
+	const { breaker } = fakeBreaker();
+
+	// When: the guarded call runs
+	const running: Vow<Outcome<string, GuardError<string, Turnaway>, unknown>> =
+		breaker.guard({ recovery: pong, whenOpen: failClosed }).run("ping");
+
+	// Then: it has already settled
+	const now = value(running);
+	assert(isSome(now));
+	assertEquals(union(now), Ok("pong"));
+});
+
+Deno.test("the v1 defaults open after 5 failures and probe after 30 seconds", async () => {
+	// Given: a breaker with the default rules, on a fake clock
+	let now = 0;
+	const breaker = new Breaker({
+		clock: () => now,
+		panics: definePanicRuntime(),
+	});
+	const failing = breaker.guard({ recovery: timeout, whenOpen: failClosed });
+
+	// When: it fails four, then five times
+	for (let i = 0; i < 4; i++) await wait(failing.run("ping"));
+	const afterFour = breaker.state();
+	await wait(failing.run("ping"));
+
+	// Then: the fifth opened it
+	assertEquals(afterFour, Closed({ failures: 4, era: 0 }));
+	assertEquals(breaker.state(), Open(0));
+
+	// When: a call comes in just before, then at, 30 seconds
+	now = 29_999;
+	const early = await wait(failing.run("ping"));
+	now = 30_000;
+	await wait(failing.run("ping"));
+
+	// Then: the first was turned away, the second ran as the trial and failed
+	assertEquals(blocked(early).reason, "cooling down");
+	assertEquals(breaker.state(), Open(30_000));
+});
+
+Deno.test("state() is a snapshot that stays narrowed", async () => {
+	// Given: a closed breaker's snapshot, narrowed
+	const { breaker } = fakeBreaker();
+	const snapshot = breaker.state();
+	assert(isolate(snapshot, "Closed"));
+
+	// When: the breaker trips
+	await trip(breaker);
+
+	// Then: the snapshot still holds its count, and the breaker moved on
+	const { failures }: { failures: number } = union(snapshot);
+	assertEquals(failures, 0);
+	assert(breaker.isOpen());
+});
+
+Deno.test("a stand-in has the guarded recovery's own residue type", () => {
+	// Given: a breaker and a recovery with a number residue
+	const { breaker } = fakeBreaker();
+	const price = succeed<string, number>(42);
+
+	// When: it is guarded with a number stand-in, and with failClosed
+	const cached = breaker.guard({
+		recovery: price,
+		whenOpen: () => FailedOpen(40),
+	});
+	const strict = breaker.guard({ recovery: price, whenOpen: failClosed });
+
+	// Then: the residue stays a number, never a union
+	assertType<
+		IsExact<
+			typeof cached,
+			MainRecovery<string, number, GuardError<never, never>>
+		>
+	>(true);
+	assertType<
+		IsExact<
+			typeof strict,
+			MainRecovery<string, number, GuardError<never, Turnaway>>
+		>
+	>(true);
+
+	// Then: a stand-in of another type is rejected
+	// @ts-expect-error a string stand-in for a number residue
+	breaker.guard({ recovery: price, whenOpen: () => FailedOpen("40") });
+});
+
+Deno.test("a breaker hands out main values", async (t) => {
+	// Given: a breaker and a guarded call that fails
+	const { breaker } = fakeBreaker();
+	const failing = breaker.guard({ recovery: timeout, whenOpen: failClosed });
+
+	// When: the call runs, and the v1 policy answers a turnaway
+	const running = failing.run("ping");
+	const outcome = await running.wait();
+	const policy = failClosed({ state: breaker.state(), reason: "busy" });
+
+	// Then: they are main values, methods and all
+	await t.step("a guarded call is a main Vow", () => {
+		assertInstanceOf(running, MainVow);
+	});
+	await t.step("a guarded call settles with a main Outcome", () => {
+		assertInstanceOf(outcome, MainOutcome);
+		assert(outcome.isErr());
+	});
+	await t.step("failClosed answers with a main FailureMode", () => {
+		assertInstanceOf(policy, FailureMode);
+		assert(policy.isFailedClosed());
+	});
+});
