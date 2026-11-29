@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-29
+
+### Changed
+
+- **BREAKING** The main Schema's parse now returns a main Vow (from @sekhmet/vow) of a main Outcome, instead of a mini Vow of a main Outcome, so a parse chains end to end: (await schema.parse({ input, panics }).wait()).unwrap(), or schema.parse({ input, panics }).poll().expectReady("sync"). A main Vow subclasses the mini one, so wait and the other @sekhmet/vow/mini functions still accept it. The mini parse from @sekhmet/schema/core/mini is unchanged (#109)
+
 ## [0.3.0] - 2026-11-28
 
 ### Changed
