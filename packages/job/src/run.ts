@@ -5,7 +5,8 @@
  */
 
 import { union } from "@sekhmet/enum/core/mini";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
+import { isErr, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import { panic } from "@sekhmet/panic/mini/core";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { cleanupStack } from "@/src/cleanup.ts";
@@ -240,13 +241,11 @@ export async function runJobs<M, J extends Roots<M>>({
 	// An omitted meta is undefined, which the overloads admit only for roots
 	// whose metadata accepts it
 	const given = unerased<M>(meta);
-	const planned = Result.fromMini(
-		planGraph(
-			Object.values(jobs).map((job) => getStructParams(job).bind(given)),
-		),
+	const planned = planGraph(
+		Object.values(jobs).map((job) => getStructParams(job).bind(given)),
 	);
-	if (planned.isErr()) return Err(planned.unwrapErr());
-	const graph = planned.unwrap();
+	if (isErr(planned)) return Err(unwrapErr(planned));
+	const graph = unwrap(planned);
 
 	const cancel = new AbortController();
 	let bug: { readonly error: unknown } | undefined;
