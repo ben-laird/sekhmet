@@ -3,7 +3,14 @@ import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err as ResultErr } from "@sekhmet/enum/result/mini/core";
 import { poll } from "@sekhmet/vow/mini/accessors";
 import type { Vow } from "@sekhmet/vow/mini/core";
-import { map, wait } from "@sekhmet/vow/mini/impl";
+import {
+	andThen,
+	map,
+	resolved,
+	vowWithResolver,
+	wait,
+	zip,
+} from "@sekhmet/vow/mini/impl";
 import { isPending, isResolved } from "@sekhmet/vow/mini/predicates";
 import {
 	assert,
@@ -901,6 +908,43 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 	assertEquals(String(reason.cause.payload), "Error: bad dependent");
 });
 
+Deno.test("A hook that throws on a rejection and a dependent lets the first escape", async () => {
+	// Given: a runtime whose hook always throws, async work that will reject,
+	// and a dependent that throws too
+	const runtime = definePanicRuntime();
+	const seen: unknown[] = [];
+	runtime.setHook(({ payload }) => {
+		seen.push(payload);
+		throw new Error("reporter offline");
+	});
+	const rejection = new Error("rejected");
+	const bug = new Error("bad dependent");
+	let fail!: (reason: unknown) => void;
+	const source = new WatchedPromise<number>((_, reject) => {
+		fail = reject;
+	});
+	const caught = runtime.catchUnwind(() => source);
+	map(caught, () => {
+		throw bug;
+	});
+
+	// When: the promise rejects, with the callback's promise caught here
+	const [callback] = source.derived;
+	assert(callback !== undefined);
+	const escaped = callback.then(
+		() => undefined,
+		(reason: unknown) => reason,
+	);
+	fail(rejection);
+	const reason = await escaped;
+
+	// Then: both were reported, the vow settled, and the rejection's failure escaped
+	assertEquals(seen, [rejection, bug]);
+	assert(isPanicked(settledNow(caught)));
+	assert(isPanicHookFailure(reason));
+	assertStrictEquals(reason.cause.payload, rejection);
+});
+
 Deno.test("Dependents of an async boundary's vow run inside it", async () => {
 	// Given: a runtime with a recording hook and async work
 	const { runtime, reports } = recordingRuntime();
@@ -931,32 +975,168 @@ Deno.test("A dependent that unwraps a Panicked doesn't report it again", async (
 	// When: the work settles, and the dependent rethrows the same payload
 	await wait(caught);
 
-	// Then: the hook saw the payload once, never the vow's AggregateError around it
+	// Then: the hook saw the payload once; the single throw kept its identity
 	assertEquals(reports.length, 1);
 	assertStrictEquals(reports[0]?.payload, payload);
 });
 
-Deno.test("Several throwing dependents are each reported once", async () => {
-	// Given: async work with two dependents that throw different payloads
-	const { runtime, reports } = recordingRuntime();
-	const first = new Error("first");
-	const second = "second";
-	const caught = runtime.catchUnwind(() => Promise.resolve(1));
-	map(caught, () => {
-		throw first;
-	});
-	map(caught, () => {
-		throw second;
+Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", async (t) => {
+	await t.step("a waiter that unwraps a reported Panicked", () => {
+		// Given: a payload this runtime already reported, and a waiter that
+		// unwraps the Panicked it was caught into
+		const { runtime, reports } = recordingRuntime();
+		const payload = boom();
+		const exit = settledNow(
+			runtime.catchUnwind((): number => {
+				throw payload;
+			}),
+		);
+		const { vow, resolve } = vowWithResolver<number>();
+		map(vow, () => unwrapOk(exit));
+
+		// When: waking the waiter inside a boundary
+		const caught = settledNow(runtime.catchUnwind(() => resolve(1)));
+
+		// Then: the payload was reported once, and is the one caught
+		assertEquals(reports.length, 1);
+		assertStrictEquals(unwrapPanicked(caught), payload);
 	});
 
-	// When: the work settles
-	await wait(caught);
+	await t.step("a single throw at the end of a nested derived chain", () => {
+		// Given: one throwing waiter three derivations down
+		const { runtime, reports } = recordingRuntime();
+		const bug = new TypeError("bug");
+		const { vow, resolve } = vowWithResolver<number>();
+		map(
+			andThen(
+				zip(
+					map(vow, (n) => n * 2),
+					resolved("x"),
+				),
+				([n]) => {
+					return resolved(n);
+				},
+			),
+			() => {
+				throw bug;
+			},
+		);
 
-	// Then: each throw was reported on its own, in order
-	assertEquals(
-		reports.map(({ payload }) => payload),
-		[first, second],
-	);
+		// When: resolving the source inside a boundary
+		runtime.catchUnwind(() => resolve(1));
+
+		// Then: the throw surfaced unchanged and was reported once
+		assertEquals(
+			reports.map(({ payload }) => payload),
+			[bug],
+		);
+	});
+
+	await t.step("async work's single throw down a derived chain", async () => {
+		// Given: async work and one throwing waiter two derivations down
+		const { runtime, reports } = recordingRuntime();
+		const payload = boom();
+		const caught = runtime.catchUnwind(() => Promise.reject(payload));
+		map(
+			map(caught, (outcome) => outcome),
+			(outcome) => unwrapOk(outcome),
+		);
+
+		// When: the work settles, and the waiter rethrows the payload
+		await wait(caught);
+
+		// Then: the payload was reported once
+		assertEquals(
+			reports.map(({ payload: reported }) => reported),
+			[payload],
+		);
+	});
+});
+
+Deno.test("Several throwing dependents are one AggregateError report", async (t) => {
+	await t.step("fresh throws", async () => {
+		// Given: async work with two dependents that throw different payloads
+		const { runtime, reports } = recordingRuntime();
+		const first = new Error("first");
+		const second = "second";
+		const caught = runtime.catchUnwind(() => Promise.resolve(1));
+		map(caught, () => {
+			throw first;
+		});
+		map(caught, () => {
+			throw second;
+		});
+
+		// When: the work settles
+		await wait(caught);
+
+		// Then: one report, of a plain AggregateError holding both, in order
+		assertEquals(reports.length, 1);
+		const [report] = reports;
+		assertInstanceOf(report?.payload, AggregateError);
+		assertEquals(report.payload.errors, [first, second]);
+	});
+
+	await t.step("an entry reported before is accepted again", () => {
+		// Given: a payload already reported, and two waiters, one unwrapping it
+		const { runtime, reports } = recordingRuntime();
+		const payload = boom();
+		const exit = settledNow(
+			runtime.catchUnwind((): number => {
+				throw payload;
+			}),
+		);
+		const other = new Error("other");
+		const { vow, resolve } = vowWithResolver<number>();
+		map(vow, () => unwrapOk(exit));
+		map(vow, () => {
+			throw other;
+		});
+
+		// When: waking both inside a boundary
+		runtime.catchUnwind(() => resolve(1));
+
+		// Then: the payload, then the AggregateError holding it again
+		assertEquals(reports.length, 2);
+		assertStrictEquals(reports[0]?.payload, payload);
+		const second = reports[1]?.payload;
+		assertInstanceOf(second, AggregateError);
+		assertEquals(second.errors, [payload, other]);
+	});
+});
+
+Deno.test("A user's own AggregateError is reported as one payload", async (t) => {
+	await t.step("thrown by sync work", () => {
+		// Given: work that throws a plain AggregateError
+		const { runtime, reports } = recordingRuntime();
+		const aggregate = new AggregateError([new Error("a"), new Error("b")]);
+
+		// When: catching it
+		runtime.catchUnwind(() => {
+			throw aggregate;
+		});
+
+		// Then: the hook saw it once, whole
+		assertEquals(reports.length, 1);
+		assertStrictEquals(reports[0]?.payload, aggregate);
+	});
+
+	await t.step("thrown by a single dependent", async () => {
+		// Given: async work whose one dependent throws a plain AggregateError
+		const { runtime, reports } = recordingRuntime();
+		const aggregate = new AggregateError([new Error("a"), new Error("b")]);
+		const caught = runtime.catchUnwind(() => Promise.resolve(1));
+		map(caught, () => {
+			throw aggregate;
+		});
+
+		// When: the work settles
+		await wait(caught);
+
+		// Then: the hook saw that very error once, untouched
+		assertEquals(reports.length, 1);
+		assertStrictEquals(reports[0]?.payload, aggregate);
+	});
 });
 
 Deno.test("recover() converts a caught payload into an app error", () => {
