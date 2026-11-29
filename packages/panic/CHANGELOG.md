@@ -4,6 +4,13 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-29
+
+### Changed
+
+- **BREAKING** This reverses 0.3.0's promise that a throwing dependent of an async catchUnwind vow is "reported throw by throw, not as the vow's AggregateError". The runtime no longer unpacks any AggregateError: reporting is once per boundary by identity, and no error class is treated specially. With @sekhmet/vow rethrowing a single dependent's throw unchanged, one throwing dependent is still reported as itself, so one that unwraps an already-reported Panicked is not reported again, and panics.catchUnwind(() => resolve(x)) now reports a single throwing waiter once. Two or more throws in one resolve now reach the hook as one AggregateError, and a panic inside it may be reported again. Also fixed: in an async double fault (the hook throws for a rejection, then for a dependent), the first Panic (PanicHook) is the one that escapes; later hook failures are dropped, though their payloads were still passed to the hook (#125)
+- **BREAKING** The root is now panic's main: definePanicRuntime returns a runtime whose catchUnwind settles a main Vow (from @sekhmet/vow) of a main Outcome (from @sekhmet/panic/outcome), so its result chains (runtime.catchUnwind(fn).poll().expectReady("sync")). PanicRuntime and PanicBoundary at the root are the main types; a main runtime still passes wherever @sekhmet/panic/mini's PanicRuntime or PanicBoundary is expected, since main values subclass mini ones. Code that compares the root runtime's outcomes with mini Ok or Panicked values (assertEquals checks the class) must use @sekhmet/panic/outcome's, or take the runtime from @sekhmet/panic/mini, which is unchanged (#125, #109)
+
 ## [0.3.0] - 2026-11-28
 
 ### Added
