@@ -1,11 +1,12 @@
 /**
- * Where a lifetime stands: {@linkcode Phase}, and the
- * {@linkcode EndReport} its teardown ends with.
+ * Where a lifetime stands, as mini enums: {@linkcode Phase}, and the
+ * {@linkcode EndFailure} its teardown can end with. Lifetime hands out the
+ * main `Phase`, generated from this one.
  *
  * @module
  */
 
-import { Enum, match, type Split } from "@sekhmet/enum/core/mini";
+import { Enum, type Split } from "@sekhmet/enum/core/mini";
 import type { Result } from "@sekhmet/enum/result/mini";
 import type { Panic } from "@sekhmet/panic";
 
@@ -17,7 +18,6 @@ import type { Panic } from "@sekhmet/panic";
  *
  * @example
  * ```ts
- * import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { type EndFailure, Lifetime } from "@sekhmet/lifetime";
  * import { assert, assertEquals } from "@std/assert";
@@ -30,8 +30,8 @@ import type { Panic } from "@sekhmet/panic";
  * });
  *
  * const report = await lifetime.end("done").wait();
- * assert(isErr(report));
- * const failure: EndFailure<string> = unwrapErr(report);
+ * assert(report.isErr());
+ * const failure: EndFailure<string> = report.unwrapErr();
  * assertEquals(failure.cause, "done");
  * assertEquals(failure.panics.length, 1);
  * ```
@@ -44,34 +44,8 @@ export interface EndFailure<C> {
 }
 
 /**
- * How ending went: `Ok(cause)` when every cleanup succeeded, or
- * `Err(failure)` with the cause and each cleanup's panic.
- *
- * @template C The type of the cause
- *
- * @example
- * ```ts
- * import { Ok } from "@sekhmet/enum/result/mini";
- * import { Ready } from "@sekhmet/enum/poll";
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import { type EndReport, Lifetime } from "@sekhmet/lifetime";
- * import { assertEquals } from "@std/assert";
- *
- * const lifetime = new Lifetime<undefined, string>({
- * 	value: undefined,
- * 	panics: definePanicRuntime(),
- * });
- * lifetime.defer(() => {});
- *
- * const polled = lifetime.end("done").poll();
- * const expected: EndReport<string> = Ok("done");
- * assertEquals(polled, Ready(expected));
- * ```
- */
-export type EndReport<C> = Result<C, EndFailure<C>>;
-
-/**
- * The variants of {@linkcode Phase}.
+ * The variants of {@linkcode Phase}. `Ended`'s report is spelled out as a
+ * `Result`, not through `EndReport`, so gen-main converts it to main.
  *
  * @template T The type of the value the lifetime holds
  * @template C The type of the cause
@@ -82,7 +56,7 @@ type Variants<T, C> = Split<{
 	/** It has started ending, with this cause: its teardown is running. */
 	Ending: [cause: C];
 	/** Its teardown has finished, with this report. */
-	Ended: [report: EndReport<C>];
+	Ended: [report: Result<C, EndFailure<C>>];
 }>;
 
 export type { Variants as PhaseVariants };
@@ -110,25 +84,13 @@ export type { Variants as PhaseVariants };
  * 	return match(lifetime.phase())({
  * 		Alive: (port) => `serving on ${port}`,
  * 		Ending: (cause) => `stopping: ${cause}`,
- * 		Ended: () => "stopped",
+ * 		Ended: (report) => `stopped: ${report.unwrap()}`,
  * 	});
  * };
  *
  * assertEquals(describe(), "serving on 5432");
  * lifetime.end("done");
- * assertEquals(describe(), "stopped");
+ * assertEquals(describe(), "stopped: done");
  * ```
  */
 export class Phase<out T, out C> extends Enum<Variants<T, C>> {}
-
-/**
- * The cause a report carries, whether ending went cleanly or not.
- *
- * @internal
- */
-export function causeOf<C>(report: EndReport<C>): C {
-	return match(report)({
-		Ok: (cause) => cause,
-		Err: (failure) => failure.cause,
-	});
-}

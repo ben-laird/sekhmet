@@ -1,5 +1,6 @@
 /**
- * What registering a cleanup did: {@linkcode Registration}.
+ * What registering a cleanup did, as a mini enum: {@linkcode Registration}.
+ * Lifetime hands out the main `Registration`, generated from this one.
  *
  * @module
  */

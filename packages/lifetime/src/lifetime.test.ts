@@ -2,13 +2,15 @@ import { DispatchController, DispatchSignal } from "@sekhmet/dispatch";
 import { isolate, match, union } from "@sekhmet/enum/core/mini";
 import { None, Option, Some } from "@sekhmet/enum/option";
 import { Ready } from "@sekhmet/enum/poll";
-import { isErr, isOk, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
+import { Ok, Result } from "@sekhmet/enum/result";
+import { isErr, isOk, unwrapErr } from "@sekhmet/enum/result/mini";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
 	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic";
+import { Vow } from "@sekhmet/vow";
 import { wait } from "@sekhmet/vow/mini";
 import {
 	assert,
@@ -16,7 +18,7 @@ import {
 	assertInstanceOf,
 	assertThrows,
 } from "@std/assert";
-import { type EndReport, Lifetime } from "@/mod.ts";
+import { type EndReport, Lifetime, Phase, Registration } from "@/mod.ts";
 
 type Cause = "done" | "cancelled" | "shutdown";
 
@@ -128,6 +130,69 @@ Deno.test("value and with hand out main Options, so they chain", () => {
 	assertInstanceOf(port, Option);
 	assertEquals(port.map((p) => p + 1).unwrapOr(0), 5433);
 	assertEquals(value.isSome(), true);
+});
+
+Deno.test("phase hands out a main Phase, whose Ended report is a main Result", () => {
+	// Given: a lifetime with one cleanup
+	const conn = app().child({ value: "conn" });
+	conn.defer(() => {});
+
+	// When: its phase is read before and after it ends
+	const alive = conn.phase();
+	conn.end("done");
+	const ended = conn.phase();
+
+	// Then: both are main Phases, and Ended holds the very report ended dispatched
+	assertInstanceOf(alive, Phase);
+	assertInstanceOf(ended, Phase);
+	const report = match(ended)({
+		Alive: () => undefined,
+		Ending: () => undefined,
+		Ended: (report) => report,
+	});
+	assertInstanceOf(report, Result);
+	assertEquals(report.unwrapOr("cancelled"), "done");
+	const dispatched = conn.ended.poll();
+	assert(isolate(dispatched, "Ready"));
+	assert(report === union(dispatched));
+});
+
+Deno.test("ended and end hand out main Result reports", async () => {
+	// Given: a lifetime whose cleanup throws, under a quiet runtime
+	const { panics } = recordingPanics();
+	const conn = new Lifetime<undefined, Cause>({ value: undefined, panics });
+	conn.defer(() => {
+		throw new Error("socket already closed");
+	});
+
+	// When: it ends, and its report is awaited
+	const report = await conn.end("done").wait();
+
+	// Then: the report is a main Result, read with methods
+	assertInstanceOf(report, Result);
+	assertEquals(report.isErr(), true);
+	assertEquals(report.unwrapErr().cause, "done");
+	assertInstanceOf(await conn.ended.wait(), Result);
+});
+
+Deno.test("defer hands out a main Registration, whose AfterEnd vow is main", async () => {
+	// Given: a lifetime that has ended
+	const conn = app().child({ value: "conn" });
+	const early = conn.defer(() => {});
+	conn.end("done");
+
+	// When: a cleanup is deferred after the end
+	const late = conn.defer(() => {});
+
+	// Then: both registrations are main, and AfterEnd's vow settles a main Result
+	assertInstanceOf(early, Registration);
+	assertInstanceOf(late, Registration);
+	assert(isolate(late, "AfterEnd"));
+	const ran = union(late);
+	assertInstanceOf(ran, Vow);
+	const outcome = await ran.wait();
+	assertInstanceOf(outcome, Result);
+	assertEquals(outcome.isOk(), true);
 });
 
 Deno.test("the phase is Ending while an async teardown runs", async () => {

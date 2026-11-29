@@ -25,8 +25,8 @@ import {
 	poll,
 	resolved,
 } from "@sekhmet/vow/mini";
+import type { EndReport } from "./end-report.ts";
 import { Lifetime } from "./lifetime.ts";
-import type { EndReport } from "./phase.ts";
 import { asPanic } from "./teardown.ts";
 
 /**

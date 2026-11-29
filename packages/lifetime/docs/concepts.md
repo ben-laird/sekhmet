@@ -57,12 +57,16 @@ but it can be made explicit. `value()` returns `Some(value)` only while
 Alive, and `with(fn)` runs `fn` only while Alive, so the value stays inside
 the callback rather than escaping into a variable that outlives it.
 
-The package has no main/mini split, so it hands out main values: `value()`
-and `with(fn)` return a main `Option` (`@sekhmet/enum/option`),
-`resource.start` a main `Vow` (`@sekhmet/vow`) of a main `Outcome`
-(`@sekhmet/panic/outcome`), and the `ending` and `ended` signals poll main
-`Poll`s. So `lifetime.with((conn) => conn.port).unwrapOr(0)` reads without a
-mini import, and mini functions still accept these values.
+The package hands out main values: `value()` and `with(fn)` return a main
+`Option` (`@sekhmet/enum/option`), `resource.start` a main `Vow`
+(`@sekhmet/vow`) of a main `Outcome` (`@sekhmet/panic/outcome`), and the
+`ending` and `ended` signals poll main `Poll`s. Every `EndReport` is a main
+`Result` (`@sekhmet/enum/result`): the one `ended` dispatches, `Ended`'s in
+`phase()`, and the one `AfterEnd`'s vow settles in a `Registration`.
+`Phase` and `Registration` are main enums generated from their mini ones
+(`@sekhmet/lifetime/phase/mini`, `@sekhmet/lifetime/registration/mini`), so
+`(await lifetime.end("done").wait()).isOk()` reads without a mini import,
+and mini functions still accept these values.
 
 ## One stack, in reverse acquisition order
 

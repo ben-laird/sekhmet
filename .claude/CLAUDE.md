@@ -119,8 +119,12 @@ Packages (`packages/`):
   its `ending` and `ended` signals; one teardown stack of cleanups and
   adopted children, released in reverse acquisition order; `using` and
   `await using`); enums `Registration`, `Adoption`, `Phase` and
-  `SetupEnd`; classes only, no main/mini split, so `start`, `value` and
-  `with` hand out main values (`Vow`, `Outcome`, `Option`)
+  `SetupEnd`. `Phase` (`@sekhmet/lifetime/phase`) and `Registration`
+  (`@sekhmet/lifetime/registration`) are main/mini features whose
+  generated mains convert their variant payloads; the rest is classes
+  only. It hands out main values: `start`, `value` and `with` (`Vow`,
+  `Outcome`, `Option`), and every `EndReport` (a main `Result`) from
+  `ended`, `end`, `phase()` and `defer`'s `AfterEnd`
 - `@sekhmet/matrix`: `matrix()` builds the Cartesian product of value arrays for
   parameterized tests
 - `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()`, a Rust-style
