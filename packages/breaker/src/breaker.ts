@@ -29,7 +29,7 @@ import {
 	type Table,
 	type Writer,
 } from "@sekhmet/machine";
-import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { isPanicHookFailure, type PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	Err,
 	fromCaught,
@@ -41,7 +41,13 @@ import {
 	Panicked,
 	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
-import { andThen, map, resolved, type Vow } from "@sekhmet/vow/mini";
+import {
+	andThen,
+	map,
+	resolved,
+	type Vow,
+	vowWithResolver,
+} from "@sekhmet/vow/mini";
 import {
 	type Admission,
 	failure,
@@ -87,10 +93,12 @@ export interface Turnaway {
  * A policy that throws is a panic: the guard runs it under the breaker's
  * panic boundary, which reports it once, and the guarded call settles
  * `Panicked` with it, whether the call was turned away at once or later,
- * from inside the machine's queue. If the boundary's hook throws too (a
- * double fault), the `Panic (PanicHook)` escapes: out of the guarded
- * call's `run` when it was turned away at once, or else out of the send
- * whose turn turned it away, once the machine's queue has drained.
+ * from inside the machine's queue (a call made from inside a rule). If the
+ * boundary's hook throws too (a double fault), the call still settles
+ * `Panicked` with the policy's own panic, and the `Panic (PanicHook)`
+ * escapes, never reported again: out of the guarded call's `run` when it
+ * was turned away at once (so the caller gets the throw), or else out of
+ * whichever send drained the machine's queue, once the queue has drained.
  *
  * @template R The guarded recovery's residue, which a stand-in must have
  * @template C The details of blocking
@@ -258,15 +266,22 @@ export class Breaker {
 		whenOpen,
 	}: GuardOptions<T, R, E, C>): Recovery<T, R, GuardError<E, C>> {
 		return new Recovery<T, R, GuardError<E, C>>((value) => {
-			return andThen(this.#admit(), (admission) => {
-				return match(admission)({
+			// Its own vow, so a double fault can settle it before it escapes.
+			const { vow, resolve } =
+				vowWithResolver<Outcome<R, GuardError<E, C>, unknown>>();
+			const guarded = andThen(this.#admit(), (admission) => {
+				return match(admission)<Vow<Outcome<R, GuardError<E, C>, unknown>>>({
 					Ok: (admitted) => this.#call({ recovery, value, admitted }),
-					Err: (turnaway) => this.#answer({ whenOpen, turnaway }),
+					Err: (turnaway) => {
+						return this.#answer({ whenOpen, turnaway, settle: resolve });
+					},
 					Panicked: (payload) => {
 						return resolved(Panicked<R, GuardError<E, C>>(payload));
 					},
 				});
 			});
+			map(guarded, resolve);
+			return vow;
 		});
 	}
 
@@ -292,18 +307,28 @@ export class Breaker {
 		});
 	}
 
-	/** Answers a turnaway with the open-state policy, under the boundary. */
+	/**
+	 * Answers a turnaway with the open-state policy, under the boundary. On a
+	 * double fault it settles the call with the policy's panic, then rethrows.
+	 */
 	#answer<R, E, C>({
 		whenOpen,
 		turnaway,
+		settle,
 	}: {
 		readonly whenOpen: OpenPolicy<R, C>;
 		readonly turnaway: Turnaway;
+		readonly settle: (outcome: Outcome<R, GuardError<E, C>, unknown>) => void;
 	}): Vow<Outcome<R, GuardError<E, C>, unknown>> {
-		const answered = this.#panics.catchUnwind(() => {
-			return answer<R, E, C>({ whenOpen, turnaway });
-		});
-		return map(answered, fromCaught);
+		try {
+			const answered = this.#panics.catchUnwind(() => {
+				return answer<R, E, C>({ whenOpen, turnaway });
+			});
+			return map(answered, fromCaught);
+		} catch (thrown: unknown) {
+			if (isPanicHookFailure(thrown)) settle(Panicked(thrown.cause.payload));
+			throw thrown;
+		}
 	}
 
 	/** Lets a call through: `Closed` always, `Open` and `HalfOpen` as the trial. */
