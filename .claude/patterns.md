@@ -444,8 +444,20 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     (through a merged interface, as `Struct` does), and converts the payload
     in `fromMini`, rebinding the source's params so both still share one
     state. `match` arms, accessors and unwraps then see main values. A
-    payload interface is spelled as main in return types only: parameters,
-    a callback's included, keep the mini one, so they accept mini values;
+    payload interface is spelled as main in return types and in a
+    callback's arguments (below); other parameters keep the mini one, so
+    they accept mini values;
+  - the arguments a method's callback receives
+    (`unwrapOccupiedOrElse(fallback)`'s `fallback` takes an `EntrySlot`).
+    The main method types each argument that has a main form (a wrap
+    target, a re-declared interface or payload) as main, and passes the mini
+    function an adapter, `($arg0) => { return fallback(convert($arg0)); }`,
+    that converts it with the same `fromMini` view or field replacement a
+    return type gets, so it shares state. An optional callback is adapted
+    only when given (`fallback && (…)`). A callback's return flows back
+    into mini unconverted, since a main value is a mini one; a generic
+    callback, one with a rest or destructured argument, or one whose
+    argument converts as a tuple or iterable is passed through as it is;
   - the yielded values of a returned `Generator`/`IterableIterator` whose
     return type is `void`; the method becomes a generator that re-yields each
     value, so it stays lazy (`Enum.iterAnyIsolated`);
@@ -460,7 +472,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     way at every level. It forwards arguments but not `this`.
 
   Parameters keep their mini types (they accept main and mini values alike),
-  as do positions the generator can't convert without changing behaviour:
+  except a method callback's arguments (above), as do positions the generator can't convert without changing behaviour:
   unions, tuples with optional elements, generators with a non-`void` return
   value, generic function types (their wrapper couldn't stay generic),
   `PromiseLike`s other than `Promise`, and other generic containers.

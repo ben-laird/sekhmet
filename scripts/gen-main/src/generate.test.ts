@@ -520,6 +520,135 @@ Deno.test("generateMain leaves a primary without payloads as it was", () => {
 	assert(!output.includes("$match"));
 });
 
+/** A callback type `(…params) => returnType` with no type parameters. */
+const callbackOf = (params: Param[], returnType: TypeNode): TypeNode => ({
+	kind: "function",
+	constructor: false,
+	typeParams: [],
+	params,
+	returnType,
+});
+
+/** A self-first method of Box taking one callback parameter. */
+const withCallback = ({
+	name,
+	callback,
+	optional = false,
+}: {
+	name: string;
+	callback: TypeNode;
+	optional?: boolean;
+}): DocSymbol => {
+	return fn(
+		name,
+		signature({
+			typeParams: ["A"],
+			params: [
+				selfBox(),
+				{ kind: "identifier", name: "callback", optional, type: callback },
+			],
+			returnType: typeParam("A"),
+		}),
+	);
+};
+
+Deno.test("generateMain hands a callback main values through an adapter", () => {
+	// Given: an …OrElse-style method whose callback takes a Box
+	const orElse = withCallback({
+		name: "orElse",
+		callback: callbackOf(
+			[param("other", named("Box", [typeParam("A")]))],
+			typeParam("A"),
+		),
+	});
+
+	// When: generating main
+	const output = source([orElse]);
+
+	// Then: the callback takes a main Box, and an adapter converts the mini one
+	assertStringIncludes(output, "orElse(callback: (other: Box<T>) => T): T {");
+	assertStringIncludes(
+		output,
+		"return mini.orElse(this, ($arg0) => {\n\t\t\treturn callback(Box.fromMini($arg0));\n\t\t});",
+	);
+});
+
+Deno.test("generateMain adapts an optional callback only when it is given", () => {
+	// Given: a method whose optional callback takes a Box
+	const visit = withCallback({
+		name: "visit",
+		callback: callbackOf(
+			[param("box", named("Box", [typeParam("A")]))],
+			typeParam("A"),
+		),
+		optional: true,
+	});
+
+	// When: generating main
+	const output = source([visit]);
+
+	// Then: the parameter stays optional, and undefined passes through
+	assertStringIncludes(output, "visit(callback?: (box: Box<T>) => T): T {");
+	assertStringIncludes(
+		output,
+		"return mini.visit(this, callback && (($arg0) => {",
+	);
+});
+
+Deno.test("generateMain converts each of a callback's arguments that has a main form", () => {
+	// Given: a callback taking a Box, a string and a Bag
+	const feature: Feature = {
+		...FEATURE,
+		wraps: [{ type: "Bag", from: "../../bag/main/mod.ts" }],
+	};
+	const combine = withCallback({
+		name: "combine",
+		callback: callbackOf(
+			[
+				param("left", named("Box", [typeParam("A")])),
+				param("label", keyword("string")),
+				param("bag", named("Bag", [typeParam("A")])),
+			],
+			typeParam("A"),
+		),
+	});
+
+	// When: generating main
+	const output = source([combine], feature);
+
+	// Then: the Box and the Bag convert, and the string passes through
+	assertStringIncludes(
+		output,
+		"combine(callback: (left: Box<T>, label: string, bag: Bag<T>) => T): T {",
+	);
+	assertStringIncludes(
+		output,
+		"return callback(Box.fromMini($arg0), $arg1, Bag.fromMini($arg2));",
+	);
+});
+
+Deno.test("generateMain leaves a callback with no main argument as it is", () => {
+	// Given: a callback taking the generic value and a string
+	const fold = withCallback({
+		name: "fold",
+		callback: callbackOf(
+			[param("value", typeParam("A")), param("label", keyword("string"))],
+			typeParam("A"),
+		),
+	});
+
+	// When: generating main
+	const output = source([fold]);
+
+	// Then: it is forwarded unchanged, with no adapter
+	assertStringIncludes(
+		output,
+		"fold(callback: (value: T, label: string) => T): T {",
+	);
+	assertStringIncludes(output, "return mini.fold(this, callback);");
+	assert(!output.includes("$arg0"));
+});
+
 Deno.test("generateMain rejects payloads it can't convert", async (t) => {
 	// Given: a barrel with payloads, and each way a payloads config can be wrong
 	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
