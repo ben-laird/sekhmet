@@ -455,7 +455,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     in a callback's arguments (below); other parameters keep the mini one,
     so they accept mini values;
   - the arguments a method's callback receives (a `Phase` method taking
-    `onEnded: (report: EndReport<C>) => R` would hand it a main `Result`;
+    `onEnded: (report: Result<C, EndFailure<C>>) => R`, spelled out as a
+    wrap target must be, would hand it a main `Result`;
     no generated main has one yet). The main method types each argument
     that has a main form (a wrap target, a re-declared interface or
     payload) as main, and passes the mini
