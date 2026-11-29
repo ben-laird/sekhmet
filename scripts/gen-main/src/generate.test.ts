@@ -3360,3 +3360,158 @@ Deno.test("generateMain rejects returning the receiver from a function it doesn'
 	assertEquals(result.error.symbol, "label");
 	assertStringIncludes(result.error.message, "returns its receiver");
 });
+
+/** A Box feature whose `caught` builds the Result its narrowed return holds. */
+const CAUGHT_FEATURE: Feature = {
+	...FEATURE,
+	mappers: ["map"],
+	wraps: [
+		{ type: "Result", from: "@pkg/enum/result", mappers: ["map", "mapErr"] },
+	],
+	returnMappers: [{ name: "caught", map: "map", target: "Result" }],
+};
+
+/** `caught(self: Box<T>): Enum<Eliminate<BoxVariants<Result<T, unknown>>, "Lost">> & Box<Result<T, unknown>>`. */
+function caughtSymbol(): DocSymbol {
+	const fromEnum = (name: string, args: TypeNode[]): TypeNode => ({
+		kind: "ref",
+		name,
+		args,
+		resolution: {
+			kind: "import",
+			specifier: "@sekhmet/enum/core/mini",
+			name,
+		},
+	});
+	const result: TypeNode = {
+		kind: "ref",
+		name: "Result",
+		args: [typeParam("T"), keyword("unknown")],
+		resolution: {
+			kind: "import",
+			specifier: "@pkg/enum/result/mini",
+			name: "Result",
+		},
+	};
+
+	return fn(
+		"caught",
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T")],
+			returnType: {
+				kind: "intersection",
+				types: [
+					fromEnum("Enum", [
+						fromEnum("Eliminate", [
+							named("BoxVariants", [result]),
+							{ kind: "literal", text: '"Lost"' },
+						]),
+					]),
+					named("Box", [result]),
+				],
+			},
+		}),
+	);
+}
+
+Deno.test("generateMain maps a return mapper's target and re-narrows the returned primary", () => {
+	// Given: a Box feature with a return mapper for caught's Result
+
+	// When: generating
+	const output = source([caughtSymbol()], CAUGHT_FEATURE);
+
+	// Then: the method spells Result as main, maps the Box's Result to main,
+	// and re-applies the narrowing, importing what that calls
+	assertStringIncludes(
+		output,
+		'import { eliminate } from "@sekhmet/enum/core/mini";',
+	);
+	assertStringIncludes(
+		output,
+		'import { panicWithoutCause } from "@sekhmet/panic/mini/core";',
+	);
+	assertStringIncludes(
+		output,
+		'caught(): Enum<Eliminate<BoxVariants<Result<T, unknown>>, "Lost">> & Box<Result<T, unknown>> {',
+	);
+	assertStringIncludes(
+		output,
+		"const $mapped = Box.fromMini(mini.caught(this)).map(($value0) => { return Result.fromMini($value0); });",
+	);
+	assertStringIncludes(
+		output,
+		'if (eliminate($mapped, "Lost")) return $mapped;\n\n\t\treturn panicWithoutCause({ name: "Unreachable", message: "caught produced a Lost variant" });',
+	);
+});
+
+Deno.test("generateMain imports nothing for narrowings without a return mapper", () => {
+	// Given: the same function, with no return mapper configured
+	const { returnMappers: _, ...feature } = CAUGHT_FEATURE;
+
+	// When: generating
+	const output = source([caughtSymbol()], feature);
+
+	// Then: the narrowing keeps its mini Result, and nothing is re-narrowed
+	assertEquals(output.includes("eliminate"), false);
+	assertEquals(output.includes("panicWithoutCause"), false);
+	assertStringIncludes(
+		output,
+		"Object.assign(Box.fromMini($converted), $converted)",
+	);
+});
+
+Deno.test("generateMain rejects return mappers it can't apply", async (t) => {
+	const cases: {
+		name: string;
+		feature: Feature;
+		extra: DocSymbol[];
+		message: string;
+	}[] = [
+		{
+			name: "a function the barrel doesn't export",
+			feature: {
+				...CAUGHT_FEATURE,
+				returnMappers: [{ name: "missing", map: "map", target: "Result" }],
+			},
+			extra: [],
+			message:
+				"a return mapper names a function the mini barrel doesn't export",
+		},
+		{
+			name: "a target outside the feature's wraps",
+			feature: {
+				...CAUGHT_FEATURE,
+				returnMappers: [{ name: "caught", map: "map", target: "Option" }],
+			},
+			extra: [],
+			message:
+				"a return mapper's target `Option` must be one of the feature's `wraps`",
+		},
+		{
+			name: "a barrel exporting a name the narrowing imports",
+			feature: CAUGHT_FEATURE,
+			extra: [
+				fn(
+					"eliminate",
+					signature({ params: [], returnType: keyword("number") }),
+				),
+			],
+			message:
+				"a return mapper imports this name, which the mini barrel also exports",
+		},
+	];
+
+	for (const { name, feature, extra, message } of cases) {
+		await t.step(name, () => {
+			// Given: the feature and caught, with any extra exports
+
+			// When: generating
+			const result = generate([caughtSymbol(), ...extra], feature);
+
+			// Then: generation fails, saying why
+			assert(!result.ok);
+			assertStringIncludes(result.error.message, message);
+		});
+	}
+});
