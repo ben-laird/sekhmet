@@ -79,6 +79,7 @@ its `/mini` barrel (and `/mini/<module>`) for tree-shakable free functions.
 | `attempt(issue, recovery)`                          | a `Vow<Attempt>`; switches the issue in place on success                      |
 | `handle(issue, residue)`                            | handles it directly: `Handled`, or `AlreadyHandled`                           |
 | `expectResidue`, `unwrapResidue`, `residueOr(Else)` | get the residue out; the first two panic while unhandled                      |
+| `expectValue`, `unwrapValue`, `valueOr(Else)`       | get the value out; the first two panic once handled                           |
 | `toResult`, `wrap`, `render`, `recoverWith`         | as a `Result`; as a new issue's cause; as text; recover an `Err`'s issue      |
 | `new Recovery(fn)`, `succeed`, `fail`, `sync`       | build a recovery, `(value: T) => Vow<Outcome<R, E, unknown>>`                 |
 | `fromPromise({ repair, panics })`                   | a recovery from a promise; a rejection is `Err`, a `Panic` settles `Panicked` |
