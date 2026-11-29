@@ -9,8 +9,8 @@
  *
  * @example
  * ```ts
- * import { assertInstanceOf } from "@std/assert";
- * import { match } from "@sekhmet/enum/core/mini";
+ * import { assert, assertInstanceOf } from "@std/assert";
+ * import { isolate, union } from "@sekhmet/enum/core/mini";
  * import { Result } from "@sekhmet/enum/result";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Lifetime } from "@sekhmet/lifetime";
@@ -21,11 +21,9 @@
  * });
  * lifetime.end("done");
  *
- * match(lifetime.phase())({
- * 	Alive: () => {},
- * 	Ending: () => {},
- * 	Ended: (report) => assertInstanceOf(report, Result),
- * });
+ * const phase = lifetime.phase();
+ * assert(isolate(phase, "Ended"));
+ * assertInstanceOf(union(phase), Result);
  * ```
  *
  * @module
