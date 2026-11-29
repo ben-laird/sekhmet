@@ -119,11 +119,6 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"JobEnd.prototype.catchFailure",
 		"Eliminate",
 	),
-	privateTypeRef(
-		"job/src/end/main/mod.ts",
-		"JobEnd.prototype.catchFailure",
-		"Result",
-	),
 	privateTypeRef("job/src/plan.ts", "planJobs", "Result"),
 	privateTypeRef("job/src/run.ts", "runJobs", "Result"),
 	privateTypeRef("lifetime/src/adoption.ts", "Variants", "Split"),
