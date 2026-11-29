@@ -7,7 +7,11 @@ import {
 	type PanicRuntime,
 	panic,
 } from "@sekhmet/panic";
-import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
+import {
+	isPanicked,
+	unwrap as unwrapOutcome,
+	unwrapPanicked,
+} from "@sekhmet/panic/outcome/mini";
 import type { Vow } from "@sekhmet/vow";
 import { map, poll, value as vowValue } from "@sekhmet/vow/mini";
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -242,6 +246,29 @@ Deno.test("a waiter's continuation that panics is reported once, and the release
 
 	// Then: the next waiter is served
 	assert(settled(after).isAcquired());
+});
+
+Deno.test("a woken waiter that unwraps an already-reported Panicked is not reported again", () => {
+	// Given: a panic already caught and reported, and a waiter that unwraps it when woken
+	const { semaphore: subject, panics, reported } = semaphore(1);
+	const held = subject.tryAcquire().unwrap();
+	const failed = settled(
+		panics.catchUnwind(() => {
+			panic({ name: "Bug", message: "load failed", cause: undefined });
+		}),
+	);
+	map(subject.acquire(), (acquisition) => {
+		acquisition.unwrapAcquired().end("released");
+		unwrapOutcome(failed);
+	});
+
+	// When: the holder releases, waking the waiter, whose unwrap rethrows the payload
+	held.end("released");
+
+	// Then: the hook saw the panic exactly once
+	assert(isPanicked(failed));
+	assertEquals(reported, [unwrapPanicked(failed)]);
+	assertEquals(subject.available(), 1);
 });
 
 Deno.test("a permit adopted into a parent is released when the parent ends", () => {

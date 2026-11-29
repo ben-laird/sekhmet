@@ -128,8 +128,18 @@ canceller's) stack, where nobody waits for them. Each wake runs inside
 release goes on; the releaser's teardown report stays clean. `Pool` does
 the same for its checkouts.
 
-- **Reported as what:** a vow aggregates its dependents' throws, so the
-  hook sees an `AggregateError` holding the panic.
+- **Reported as what** (_updated 2026-11-28 for vow's decision 5, #125;
+  this first said the hook saw an `AggregateError` holding the panic,
+  which reported an already-reported panic twice, #126_): a single
+  throwing dependent's throw is rethrown by `resolve` unchanged, so the
+  boundary reports the payload itself, and the runtime's identity dedup
+  keeps a panic already reported (a waiter that unwraps a `Panicked`
+  checkout or outcome) from being reported again. Regression tests cover
+  both wake paths.
+- **Several throwing dependents** in one wake surface as one plain
+  `AggregateError`, which is a new object, so a panic inside it that was
+  already reported is reported again. That is vow's accepted trade-off,
+  and sync does nothing special with `AggregateError`.
 - **A panic inside a guarded section** is not the semaphore's: it
   propagates to the caller, and `using` gives the permit back on the way
   out (the test catches it at its own boundary and sees it reported once).

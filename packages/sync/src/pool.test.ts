@@ -249,6 +249,25 @@ Deno.test("a start that panics is reported once and leaks no permit", () => {
 	assertEquals(failing.reported.length, 1);
 });
 
+Deno.test("a dependent that unwraps a Panicked checkout is not reported again", async () => {
+	// Given: a pool whose start rejects later, and a dependent that unwraps the checkout
+	const { pool, reported, nextInit } = connections({ max: 1 });
+	const start = deferred<Connection>();
+	nextInit(() => start.promise);
+	const checkout = pool.checkout();
+	map(checkout, (settled) => settled.unwrapCheckedOut());
+
+	// When: the start rejects, and the dependent rethrows its payload
+	start.reject(
+		new Panic({ name: "Bug", message: "refused", cause: undefined }),
+	);
+	const settled = await wait(checkout);
+
+	// Then: the hook saw the panic exactly once
+	assert(settled.isPanicked());
+	assertEquals(reported, [settled.panicked().unwrap()]);
+});
+
 Deno.test("an async start that panics leaks no permit either", async () => {
 	// Given: a pool of one connection whose first start rejects later
 	const { pool, reported, nextInit } = connections({ max: 1 });
