@@ -56,3 +56,143 @@ _Decided by the owner on 2026-11-24 (needed now, not later) and 2026-11-28
 Why: #109's rule is that a package with no main/mini split hands out main
 values, and `Vow` is the most common of them, since every maybe-async API
 returns one. Its root re-exporting mini left no main form to hand out.
+
+## 3. Dependents' throws are a branded DependentsThrew (superseded)
+
+_Superseded by
+[decision 4](#4-whoever-resolves-a-vow-routes-each-dependents-throw-superseded) on
+2026-11-28 (#125): the brand never shipped. Decided by the owner earlier the
+same day._
+
+- **When dependents throw, `resolve` throws vow's own `AggregateError`,**
+  `DependentsThrew`, holding each throw unchanged, in the order the
+  dependents ran. It is still an `AggregateError`.
+- **A `DependentsThrew` built by anyone is treated the same.** The package
+  exports the `DependentsThrew` type and the guard `isDependentsThrew` (a
+  private brand, so the check runs no Proxy trap), but no constructor. The
+  class is still reachable through a wrapper's `constructor`, and the owner
+  chose not to seal it (2026-11-28): errors get no special protection, and
+  code shouldn't care who made one. A user's plain `AggregateError`, or one
+  merely named `DependentsThrew`, is never one.
+- **A boundary reads `errors` defensively.** A wrapper whose entries are
+  empty or not an array (emptied, replaced, built by hand) is reported
+  itself, so no report is lost and `catchUnwind` never throws reading it.
+- **The brand is per copy of the package.** An app with two copies of
+  `@sekhmet/vow` has two brands. A wrapper from the other copy's vow fails
+  this copy's check, so a boundary built on this copy reports it whole, and
+  a payload in it that was already reported can be reported twice. Keep one
+  copy of the package for report-once to hold.
+- **A panic boundary unpacks it:** `@sekhmet/panic`'s `catchUnwind` reports
+  each entry on its own, on its sync and its async path, flattening nested
+  ones, with report-once dedup per entry. A user's own `AggregateError` stays
+  one payload.
+
+Why: when code resolves a vow itself on someone else's stack (waking a
+waiter), `resolve` threw a fresh `AggregateError`, and `catchUnwind` reported
+that wrapper. A dependent that rethrew an already-reported payload
+(unwrapping a `Panicked`) was then reported twice, since the runtime's
+report-once record never saw the payload itself. A plain `AggregateError`
+couldn't be unpacked safely, since a user may throw one as a single payload.
+
+Why the brand was rejected:
+
+- **It gave one error class special treatment.** A boundary behaved
+  differently depending on which class built an error, which the owner ruled
+  out: code must never care who made an error.
+- **It was forgeable.** The class was reachable through a wrapper's
+  `constructor`, and sealing it would have given errors special protection,
+  which the owner declined. A hand-made or tampered wrapper then needed a
+  defensive read of `errors` in the boundary.
+- **It broke with two copies of the package.** Each copy of `@sekhmet/vow`
+  had its own brand, so a wrapper from the other copy was reported whole, and
+  a payload in it could be reported twice.
+- **It treated the symptom.** The root cause was bundling: `resolve` made a
+  new object that hid the identities report-once needs. Unpacking that object
+  afterwards fixed the effect, not the cause.
+
+## 4. Whoever resolves a vow routes each dependent's throw (superseded)
+
+_Superseded by
+[decision 5](#5-a-single-throw-unchanged-several-as-an-aggregateerror-125)
+on 2026-11-28 (#125): routing never shipped. Decided by the owner earlier the
+same day, with the name `onDependentThrow` provisional._
+
+The principle: no error gets special treatment. So the throws are never
+bundled on their way to whoever handles them.
+
+- **A per-throw handler on the resolver.** `vowWithResolver({
+  onDependentThrow })` and `new Vow({ executor, onDependentThrow })` (a bare
+  executor still works) take an `OnDependentThrow = (thrown: unknown) =>
+  void`. `resolve` runs every dependent and hands the handler each throw, on
+  its own, in order. Whatever the handler throws back is gathered, and
+  `resolve` throws it at the end as one plain `AggregateError`.
+- **Without a handler, the behaviour from before #125 holds:** each throw is
+  gathered, and `resolve` throws a plain `AggregateError` of them all (even
+  for one throw), nested once per derived vow a throw passed through.
+- **Derived vows inherit.** `map`, `andThen`, `zip`, `zipWith` and `all`
+  build their vow with a forwarding handler. Each subscribes to its sources
+  through one private helper that, when a source's dependent fires, records
+  that source's handler before resolving the derived vow. So a derived vow's
+  dependents' throws go to the handler of the vow whose dependent resolved it,
+  through any depth of derivation: the source's for `map`, `zip` and `all`,
+  and the chained vow's when an `andThen` step's vow resolves later. To make
+  that handler readable, the `Pending` variant holds a `PendingVow` (`{
+  subscribe, onDependentThrow }`) instead of the bare `subscribe`. A main
+  view from `fromMini` shares the mini vow's variant, so it shares the
+  handler too.
+- **Panic's vows route to the boundary.** The vow `catchUnwind` hands back
+  is made with a handler that reports each throw once, by identity; panic
+  no longer unpacks anything. Code that resolves a vow on someone else's
+  stack routes it with `onDependentThrow: (thrown) =>
+  panics.catchUnwind(() => { throw thrown; })`.
+
+Why: it removed the cause, not the symptom. Each throw kept its identity, so
+report-once needed no help.
+
+Why routing was dropped:
+
+- **It added an option to vow,** plus the machinery to inherit it: a
+  `PendingVow` in place of the bare `subscribe`, a `ThrowRoute`, and an
+  `inherit` path through every combinator. Vow is meant to stay minimal.
+- **It had a re-delivery bug.** A handler that threw back was called again
+  once per derivation level: a derived vow gathered the throw-back, threw it
+  out as an `AggregateError`, and its source routed that to the same handler.
+  The fix needed still more machinery.
+
+## 5. A single throw unchanged, several as an AggregateError (#125)
+
+_Decided by the owner on 2026-11-28._
+
+- **`resolve` runs every dependent, then:** if none threw, it returns; if
+  exactly one threw, it rethrows that value unchanged; if two or more threw,
+  it throws a plain `AggregateError` of them, in order.
+- **Derived vows follow the same rule at each level,** since each is resolved
+  inside a dependent of its source. So a single throw anywhere in a chain
+  surfaces unchanged at the top, and several throws at one level become one
+  `AggregateError` that passes up as a single throw.
+- **Vow stays minimal:** no handler option, no inheritance, no error class of
+  its own. Panic's `report` stays plain: it deduplicates by identity and
+  unpacks nothing.
+
+The trade-off: four properties were wanted, and they can't all hold.
+
+1. Every dependent runs, even after one throws.
+2. Vow stays minimal.
+3. No error is treated specially.
+4. Report-once.
+
+When several dependents throw in one `resolve`, one value has to carry them
+out. That value is a new object, so unless a boundary looks inside it (special
+treatment) or vow routes each throw elsewhere (not minimal), a panic inside it
+that was already reported is reported again. Report-once is the property given
+up, and only in that case: a single throw keeps its identity, and a panic that
+several parts of the code hit at once may reasonably be reported more than
+once, as long as that isn't confusing.
+
+Still open (#105's second hole): a vow derived from a throwing dependent
+(`map(vow, unwrap)` over a `Panicked`) stays `Pending`. The throw is reported
+once, but the derived vow doesn't settle: the mapping threw before producing a
+value, and a `Vow<U>` has no state for a failure in place of a `U`. Settling it
+would take a vow whose value can carry the panic (a
+`Vow<Outcome<U, E, unknown>>` built under a boundary), which is the
+boundary-aware combinator #105 left open.
