@@ -243,11 +243,10 @@ assertEquals(order, ["flush users", "disconnect db://main (closed)"]);
 
 A cleanup that throws or rejects never stops the others: it becomes a
 `Panic` in the report `ended` dispatches, and the panic runtime's hook
-reports it. Read the report with `isErr` and `unwrapErr`; its `panics` are
-in the order the cleanups ran.
+reports it. The report is a main `Result`: read it with `isErr()` and
+`unwrapErr()`; its `panics` are in the order the cleanups ran.
 
 ```ts
-import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assert, assertEquals } from "@std/assert";
@@ -262,8 +261,8 @@ lifetime.defer(() => {
 
 const report = await lifetime.end("shutdown").wait();
 
-assert(isErr(report));
-const { cause, panics: failures } = unwrapErr(report);
+assert(report.isErr());
+const { cause, panics: failures } = report.unwrapErr();
 assertEquals(cause, "shutdown");
 assertEquals(
 	failures.map((failure) => failure.message),

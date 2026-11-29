@@ -143,18 +143,50 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"Lifetime.prototype.endWhen",
 		"Unsubscribe",
 	),
-	privateTypeRef("lifetime/src/phase.ts", 'EndFailure["panics"]', "Panic"),
-	privateTypeRef("lifetime/src/phase.ts", "EndReport", "Result"),
-	privateTypeRef("lifetime/src/phase.ts", "Variants", "Split"),
-	privateTypeRef("lifetime/src/phase.ts", "Phase", "Enum"),
-	...["Split", "Unsubscribe", "Vow", "Result", "Panic"].map((privateType) => {
+	privateTypeRef("lifetime/src/end-report.ts", "EndReport", "Result"),
+	privateTypeRef(
+		"lifetime/src/phase/mini/phase.ts",
+		'EndFailure["panics"]',
+		"Panic",
+	),
+	...["Split", "Result"].map((privateType) => {
 		return privateTypeRef(
-			"lifetime/src/registration.ts",
+			"lifetime/src/phase/mini/phase.ts",
 			"Variants",
 			privateType,
 		);
 	}),
-	privateTypeRef("lifetime/src/registration.ts", "Registration", "Enum"),
+	privateTypeRef("lifetime/src/phase/mini/phase.ts", "Phase", "Enum"),
+	...[
+		{ file: "phase", primary: "Phase", variants: ["Split", "Result"] },
+		{
+			file: "registration",
+			primary: "Registration",
+			variants: ["Split", "Vow", "Result", "Panic"],
+		},
+	].flatMap(({ file, primary, variants }) => {
+		const path = `lifetime/src/${file}/main/mod.ts`;
+		return [
+			...["RawEnum", "struct"].map((privateType) => {
+				return privateTypeRef(path, `${primary}.prototype.struct`, privateType);
+			}),
+			...[...variants, "Eliminate"].map((privateType) => {
+				return privateTypeRef(path, `${primary}Variants`, privateType);
+			}),
+		];
+	}),
+	...["Split", "Unsubscribe", "Vow", "Result", "Panic"].map((privateType) => {
+		return privateTypeRef(
+			"lifetime/src/registration/mini/registration.ts",
+			"Variants",
+			privateType,
+		);
+	}),
+	privateTypeRef(
+		"lifetime/src/registration/mini/registration.ts",
+		"Registration",
+		"Enum",
+	),
 	privateTypeRef("lifetime/src/resource.ts", "Variants", "Split"),
 	privateTypeRef("lifetime/src/resource.ts", "Variants", "Panic"),
 	privateTypeRef("lifetime/src/resource.ts", "SetupEnd", "Enum"),

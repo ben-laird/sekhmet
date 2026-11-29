@@ -13,6 +13,7 @@ import {
 import { isolate, match, union } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option";
 import { expectReady } from "@sekhmet/enum/poll/mini";
+import { Result as MainResult } from "@sekhmet/enum/result";
 import {
 	Err,
 	isErr,
@@ -37,8 +38,11 @@ import {
 } from "@sekhmet/vow/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
 import { Adoption } from "./adoption.ts";
-import { causeOf, type EndReport, Phase } from "./phase.ts";
-import { Registration } from "./registration.ts";
+import { causeOf, type EndReport } from "./end-report.ts";
+import { type EndFailure, Phase } from "./phase/main/mod.ts";
+import { Phase as MiniPhase } from "./phase/mini/mod.ts";
+import { Registration } from "./registration/main/mod.ts";
+import { Registration as MiniRegistration } from "./registration/mini/mod.ts";
 import {
 	asPanic,
 	installDisposers,
@@ -176,11 +180,11 @@ export class Lifetime<T, C> {
 	readonly ending: DispatchSignal<C>;
 	/**
 	 * Dispatches the report once the teardown has finished: `Ok(cause)`, or
-	 * `Err` with the cause and every cleanup's panic.
+	 * `Err` with the cause and every cleanup's panic. The report is a main
+	 * `Result`, so it has methods.
 	 *
 	 * @example
 	 * ```ts
-	 * import { isOk } from "@sekhmet/enum/result/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert } from "@std/assert";
@@ -192,7 +196,7 @@ export class Lifetime<T, C> {
 	 * lifetime.defer(() => Promise.resolve());
 	 *
 	 * lifetime.end("done");
-	 * assert(isOk(await lifetime.ended.wait()));
+	 * assert((await lifetime.ended.wait()).isOk());
 	 * ```
 	 */
 	readonly ended: DispatchSignal<EndReport<C>>;
@@ -257,20 +261,24 @@ export class Lifetime<T, C> {
 	 * ```
 	 */
 	phase(): Phase<T, C> {
+		return Phase.fromMini(this.#phase());
+	}
+
+	#phase(): MiniPhase<T, C> {
 		const ended = this.ended.poll();
 		if (isolate(ended, "Ready")) {
-			return new Phase<T, C>("Ended", union(ended));
+			return new MiniPhase<T, C>("Ended", union(ended));
 		}
 		const ending = this.ending.poll();
 		if (isolate(ending, "Ready")) {
-			return new Phase<T, C>("Ending", union(ending));
+			return new MiniPhase<T, C>("Ending", union(ending));
 		}
 		const value = this.#value;
 		invariant(isolate(value, "Some"), {
 			expectedBehavior:
 				"a lifetime should hold its value until it starts ending",
 		});
-		return new Phase<T, C>("Alive", union(value));
+		return new MiniPhase<T, C>("Alive", union(value));
 	}
 
 	/**
@@ -391,19 +399,20 @@ export class Lifetime<T, C> {
 				}
 			},
 		};
-		return match(this.phase())({
-			Alive: () => new Registration("Registered", this.#push(entry)),
+		const registration = match(this.#phase())({
+			Alive: () => new MiniRegistration("Registered", this.#push(entry)),
 			Ending: () => {
 				this.#stack.push(entry);
-				return new Registration("DuringEnd");
+				return new MiniRegistration("DuringEnd");
 			},
 			Ended: (report) => {
-				return new Registration(
+				return new MiniRegistration(
 					"AfterEnd",
 					runCleanup({ cleanup: () => cleanup(causeOf(report)), panics }),
 				);
 			},
 		});
+		return Registration.fromMini(registration);
 	}
 
 	#push(entry: Entry<C>): Unsubscribe {
@@ -803,7 +812,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ok } from "@sekhmet/enum/result";
 	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
@@ -844,12 +853,14 @@ export class Lifetime<T, C> {
 			onDoubleFault(thrown);
 		}
 		const finish = (): void => {
-			const report = block((): EndReport<C> => {
-				if (failures.length === 0) {
-					return Ok(cause);
-				}
-				return Err({ cause, panics: failures });
-			});
+			const report: EndReport<C> = MainResult.fromMini(
+				block((): Result<C, EndFailure<C>> => {
+					if (failures.length === 0) {
+						return Ok(cause);
+					}
+					return Err({ cause, panics: failures });
+				}),
+			);
 			try {
 				this.#endedController.dispatch(report);
 			} catch (thrown: unknown) {

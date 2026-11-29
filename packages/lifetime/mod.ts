@@ -49,14 +49,17 @@
  */
 
 export { Adoption, type AdoptionVariants } from "./src/adoption.ts";
+export type { EndReport } from "./src/end-report.ts";
 export { type Cleanup, Lifetime } from "./src/lifetime.ts";
 export {
 	type EndFailure,
-	type EndReport,
 	Phase,
 	type PhaseVariants,
-} from "./src/phase.ts";
-export { Registration, type RegistrationVariants } from "./src/registration.ts";
+} from "./src/phase/main/mod.ts";
+export {
+	Registration,
+	type RegistrationVariants,
+} from "./src/registration/main/mod.ts";
 export {
 	isSetupTeardownPanic,
 	Resource,

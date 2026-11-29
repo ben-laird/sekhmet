@@ -4,7 +4,13 @@
 	"license": "MIT",
 
 	"exports": {
-		".": "./mod.ts"
+		".": "./mod.ts",
+		"./phase": "./src/phase/main/mod.ts",
+		"./phase/mini": "./src/phase/mini/mod.ts",
+		"./phase/mini/phase": "./src/phase/mini/phase.ts",
+		"./registration": "./src/registration/main/mod.ts",
+		"./registration/mini": "./src/registration/mini/mod.ts",
+		"./registration/mini/registration": "./src/registration/mini/registration.ts"
 	},
 
 	"imports": {

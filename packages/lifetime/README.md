@@ -65,8 +65,12 @@ assertEquals(order, ["close db: shutdown", "close logs"]);
 | `lifetime.child({ value, fromParent? })`               | `new Lifetime` plus `adopt`                                                  |
 | `lifetime.endWhen(signal)`                             | ends the lifetime when an outside `DispatchSignal` dispatches                |
 | `lifetime.end(cause)`                                  | ends it once, drains the stack LIFO; returns `ended`                         |
-| `lifetime.ending`, `lifetime.ended`                    | signals of the cause, and of the `EndReport`                                 |
+| `lifetime.ending`, `lifetime.ended`                    | signals of the cause, and of the `EndReport` (a main `Result`)               |
 | `using`, `await using`                                 | end it with its dispose cause, and throw its cleanups' panics                |
+
+Lifetime hands out main values. `Phase` and `Registration` are also at
+`@sekhmet/lifetime/phase` and `@sekhmet/lifetime/registration`, with their
+tree-shakable mini enums at `…/phase/mini` and `…/registration/mini`.
 
 ## Learn more
 
