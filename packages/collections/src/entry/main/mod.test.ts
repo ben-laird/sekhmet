@@ -94,6 +94,30 @@ Deno.test("a main slot's Dict shares state with the outer dict", () => {
 	assertEquals(isInvariantPanic(thrown), true);
 });
 
+Deno.test("…OrElse callbacks on a main Entry receive a main slot", () => {
+	// Given: a main dict holding ada, and an entry of each variant
+	const users = dict<string, number>();
+	users.insert({ key: "ada", value: 36 });
+	const ada = users.entry("ada");
+	const bob = users.entry("bob");
+
+	// When: each …OrElse fallback reads the other variant's dict with main methods
+	const occupied = bob.unwrapOccupiedOrElse(({ dict: slotDict, key }) => {
+		assertType<IsExact<typeof slotDict, Dict<string, number>>>(true);
+		return { dict: slotDict, key: slotDict.has(key) ? key : "ada" };
+	});
+	const vacant = ada.unwrapVacantOrElse(({ dict: slotDict }) => {
+		slotDict.insert({ key: "cy", value: 1 });
+		return { dict: slotDict, key: "cy" };
+	});
+
+	// Then: the fallbacks ran on main dicts that share the outer dict's state
+	assertEquals(occupied.key, "ada");
+	assertEquals(vacant.key, "cy");
+	assertEquals(users.get("cy").unwrapOr(0), 1);
+	assertEquals(users.get(occupied.key).unwrapOr(0), 36);
+});
+
 Deno.test("fromMini converts a mini entry's slot to a main Dict", () => {
 	// Given: an entry of a mini dict
 	const source = miniDict.dict<string, number>();

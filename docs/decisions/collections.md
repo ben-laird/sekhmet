@@ -275,8 +275,11 @@ Found by the playground examples (2026-11-28).
    config), so main's `EntrySlot` and `EntryVariants` hold a main `Dict`:
    `match` arms and the `expect…`/`unwrap…` set see it, and `fromMini` (so every main constructor and
    `Dict.entry`) converts the slot over the same storage. Mini is
-   unchanged, and a stale entry still panics (decision 7). Parameters keep
-   the mini slot, so the `unwrap…OrElse` callbacks are still typed with it.
+   unchanged, and a stale entry still panics (decision 7). Plain parameters
+   keep the mini slot, so they accept mini values. Since gen-main converts
+   callback arguments (owner, 2026-11-28), the `unwrap…OrElse` fallbacks
+   receive a main slot too: `({ dict }) => dict.get(…)` type-checks there,
+   and the adapter's `Dict` shares the outer dict's state.
 
 ## Deferred
 
