@@ -890,6 +890,28 @@ export class Option<out T> extends mini.Option<T> {
 	unwrapOr(defaultValue: T): T {
 		return mini.unwrapOr(this, defaultValue);
 	}
+
+	/**
+	 * Returns the contained value if Some, or computes a fallback if None.
+	 *
+	 * This is like `unwrapOr`, but the fallback is computed lazily: it is called
+	 * only when self is None.
+	 *
+	 * @param fallback - A function that returns the fallback value
+	 * @returns The contained value if self is Some, otherwise the result of fallback
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { None, Some } from "@sekhmet/enum/option";
+	 *
+	 * assertEquals(Some(42).unwrapOrElse(() => 0), 42); // fallback not called
+	 * assertEquals(None<number>().unwrapOrElse(() => 0), 0);
+	 * ```
+	 * @see {@link mini.unwrapOrElse}
+	 */
+	unwrapOrElse(fallback: () => T): T {
+		return mini.unwrapOrElse(this, fallback);
+	}
 }
 
 /**

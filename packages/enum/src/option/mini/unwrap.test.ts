@@ -124,3 +124,30 @@ Deno.test("unwrapOr() default value is eagerly evaluated", () => {
 	// Then: the wrapped value is returned (default is still evaluated eagerly)
 	assertEquals(subject, 42);
 });
+
+Deno.test("unwrapOrElse() returns the value for Some without calling the fallback", () => {
+	// Given: an Option with Some variant, and a fallback that counts its calls
+	const option = Some(42);
+	let calls = 0;
+
+	// When: calling unwrapOrElse()
+	const subject = TestSubject.unwrapOrElse(option, () => {
+		calls += 1;
+		return 0;
+	});
+
+	// Then: the wrapped value is returned and the fallback never ran
+	assertEquals(subject, 42);
+	assertEquals(calls, 0);
+});
+
+Deno.test("unwrapOrElse() computes the fallback for None", () => {
+	// Given: an Option with None variant
+	const option = None<number>();
+
+	// When: calling unwrapOrElse() with a fallback
+	const subject = TestSubject.unwrapOrElse(option, () => 7);
+
+	// Then: the fallback's value is returned
+	assertEquals(subject, 7);
+});
