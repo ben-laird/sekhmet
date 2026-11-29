@@ -94,6 +94,20 @@ independent: a hook set on one never sees a panic that only another runtime
 catches. Tests can each create their own runtime without interfering, and a
 library can keep its own runtime without touching yours.
 
+## Main and mini runtimes
+
+`definePanicRuntime` comes in two forms. The root's (`@sekhmet/panic`) is the
+main one: its `catchUnwind` settles a main, method-chaining `Vow` of a main
+`Outcome`, so you write `runtime.catchUnwind(main).poll().expectReady(…)`. The
+one in `@sekhmet/panic/mini` settles mini values, for code that tree-shakes.
+The main runtime wraps a mini one, so the hook, the report-once record and
+`resumeUnwind` behave the same.
+
+A main value subclasses the mini one, so a main runtime is a mini runtime too.
+That is why an API that takes a boundary types it with the mini
+`PanicBoundary`: you can pass it either runtime. The reverse doesn't hold, so
+the main `PanicBoundary` takes only a main runtime.
+
 ## Reported once per runtime
 
 A payload may pass through several boundaries on its way out: a nested
@@ -110,6 +124,22 @@ from another library is safe to record.
 
 `resumeUnwind` re-throws a caught payload without reporting it, and records
 it too, so no boundary of the same runtime reports it afterwards.
+
+A vow's dependents keep this whole in the common case. When one dependent
+throws, a vow's `resolve` rethrows that value unchanged, through any chain of
+derived vows, so a boundary that catches it recognizes a payload already
+reported (a dependent that unwraps a `Panicked`). Wrap a resolve that may wake
+a waiter in the boundary, `panics.catchUnwind(() => resolve(x))`, and a single
+throwing waiter is reported once.
+
+When several dependents throw in one `resolve`, the vow throws a plain
+`AggregateError` of them, and the boundary reports it as one payload, like any
+`AggregateError`: no error class is treated specially. A panic inside it that
+was already reported is then reported a second time, inside the aggregate.
+That is the one place report-once gives way. Keeping it would mean either
+treating one error class specially or giving vows a routing option, and a
+panic that several parts of the code hit at once may reasonably show up more
+than once.
 
 The record belongs to the runtime, so reporting is per runtime. A payload
 that passes through a library's runtime and then yours is reported once by
@@ -146,8 +176,11 @@ callback, and a `Vow` cannot reject. So the vow settles as `Panicked` with
 the payload first, and its dependents see it; only then does the
 `Panic (PanicHook)` escape that callback, as an unhandled rejection, which the Deno and Node defaults treat as fatal: the
 closest JavaScript comes to Rust's abort. A hook that throws while reporting
-a throwing dependent of the vow escapes the same way. Before the boundary
-was one `catchUnwind`, its async form rejected its promise instead.
+a throwing dependent of the vow escapes the same way. Only the first
+`Panic (PanicHook)` of an async double fault escapes: when the hook throws for
+a rejection and again for a dependent, the later failure is dropped, though
+its payload was still passed to the hook. Before the boundary was one
+`catchUnwind`, its async form rejected its promise instead.
 
 This is the second difference from Rust: a throwing hook doesn't abort, it
 escalates to the next boundary out, or, on async work, settles the vow first

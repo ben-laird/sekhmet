@@ -127,7 +127,11 @@ Packages (`packages/`):
   that runs user callbacks takes the narrowed `PanicBoundary`), a metadata
   registry, and `Outcome<T, E, P>`
   (`@sekhmet/panic/outcome`, a main/mini feature): `Ok | Err | Panicked`,
-  whose ordinary combinators pass a panic through untouched
+  whose ordinary combinators pass a panic through untouched. The root is
+  the main core (hand-written, not generated): its runtime's `catchUnwind`
+  settles a main `Vow` of a main `Outcome`; `./mini` is the mini core.
+  APIs take the mini `PanicBoundary`, which both runtimes satisfy.
+  Reporting is once per boundary, by identity; no error class is special
 - `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
   `define`)
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
@@ -137,8 +141,9 @@ Packages (`packages/`):
   its structure and annotations carried as data
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
-  tree-shakable free functions. Its decision record is
-  `docs/decisions/vow.md`
+  tree-shakable free functions. When dependents throw, `resolve` rethrows a
+  single throw unchanged, and several as one plain `AggregateError`. Its
+  decision record is `docs/decisions/vow.md`
 - `@sekhmet/workflow`: workflow helpers that panic through `@sekhmet/panic`:
   `todo`/`unimplemented`, `unreachable` (compile-time exhaustiveness) and
   the invariant checks `invariant`, `invariantEqual`, `defined` and
