@@ -21,12 +21,22 @@ import type { Transition } from "./transition.ts";
 
 /**
  * A send, settled or in flight: a main `Vow` (`@sekhmet/vow`) of a main
- * `Outcome` (`@sekhmet/panic/outcome`), so their methods are at hand: `Ok(transition)` when the machine moved,
- * `Err(rejection)` when it did not take the event, or `Panicked` with what
- * the handler threw or rejected with. A panic is reported to the panic
- * runtime's hook exactly once, when the handler throws or rejects, and the
- * machine stays where it was. It settles synchronously when the handler is
- * synchronous and nothing was queued ahead of it.
+ * `Outcome` (`@sekhmet/panic/outcome`), so their methods are at hand:
+ * `Ok(transition)` when the machine moved, `Err(rejection)` when it did not
+ * take the event, or `Panicked` with what the handler threw or rejected
+ * with. A panic is reported to the panic runtime's hook exactly once, when
+ * the handler throws or rejects, and the machine stays where it was. It
+ * settles synchronously when the handler is synchronous and nothing was
+ * queued ahead of it.
+ *
+ * A double fault, a hook that throws while it reports a handler's panic,
+ * follows `catchUnwind`'s contract. On a synchronous handler the
+ * `Panic (PanicHook)` escapes the call that drained the queue (the send
+ * itself, unless something was queued ahead of it), and the machine still
+ * takes every queued event: the send settles `Panicked` with the handler's
+ * payload, and later sends settle as usual. On an asynchronous handler the
+ * send settles `Panicked` with the handler's payload, and the
+ * `Panic (PanicHook)` escapes as an unhandled rejection.
  */
 export type Sending<M extends SomeSpec> = Vow<
 	Outcome<Transition<M>, Rejection<M>, unknown>
