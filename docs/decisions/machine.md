@@ -427,3 +427,40 @@ answered in decisions 10 and 11. Still open:
   would run (pinned in `src/types.test.ts`): a row's keys are all it has at
   run time.
 - **Deferred:** queue bounds and cancelling queued events (decision 3).
+
+## Findings from the breaker (2026-11-21)
+
+`@sekhmet/breaker` (#103, on `proto/breaker`) is the first real client. What
+it showed, for the owner to weigh before the machine graduates:
+
+- **Carried well.** The table reads as the state diagram, refusals carry
+  the breaker's reasons, `sendFrom` made admission compare-and-swap, and the
+  writer stays private to the breaker, so its callers can only read. A
+  synchronous table kept the guarded call synchronous through `andThen`.
+- **Events need typed constructors** (_answered by
+  [#110](https://github.com/ben-laird/sekhmet/issues/110), 2026-11-24: a
+  machine's states and events are ordinary enums, structured like `Option`
+  and `Result`, with runtime constructors; there is no `eventsOf` helper.
+  The breaker's `BreakerEvent` constructors return their own variant, so
+  they fit `sendFrom`_). Inside `sendFrom`, `new Enum("probe")`
+  is not narrowed to `EventOf<M, "probe">`, because the event's type depends
+  on the inferred snapshot kind; the breaker writes `probe()`, `trial()`,
+  `success(admitted)` and `failure(admitted)`. A spec-level helper (say
+  `eventsOf<M>()`, or constructors generated from the variants) would save
+  every client writing them.
+- **A result needs to know which state let its call through** (_answered
+  by [decision 13](#13-a-generation-counter-owner-decided-2026-11-24) and
+  breaker decision 10, 2026-11-24_). The breaker's
+  sketch took a closed-era result for the trial's; the fix is a payload on
+  the event (breaker decision 4). A machine-level generation (a counter that
+  every transition bumps, readable from the snapshot) would let any client
+  tie later events to the state that started them, without its own payload.
+- **Main and mini outcomes mix** (_answered by
+  [#109](https://github.com/ben-laird/sekhmet/issues/109) and
+  [decision 15](#15-sends-settle-with-main-values-owner-decided-2026-11-24),
+  2026-11-24: a package with no split hands out main values_). A writer's sends settle with mini
+  `Outcome`s while `@sekhmet/issue`'s main `Recovery` settles with main
+  ones, so `assertEquals` between the two fails on the prototype. This is a
+  repo-wide main/mini question, not the machine's; it showed up here first.
+- **`Stale` and `Unhandled` collapse to one reason for the client.** The
+  breaker maps both to `"busy"`; nothing in it needed them apart.
