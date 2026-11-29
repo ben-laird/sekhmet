@@ -3291,6 +3291,48 @@ Deno.test("generateMain rejects return mappers it can't apply", async (t) => {
 			message:
 				"a return mapper imports this name, which the mini barrel also exports",
 		},
+		{
+			name: "a function main re-exports unchanged",
+			feature: {
+				...CAUGHT_FEATURE,
+				returnMappers: [{ name: "size", map: "map", target: "Result" }],
+			},
+			extra: [
+				fn(
+					"size",
+					signature({
+						params: [param("n", keyword("number"))],
+						returnType: keyword("number"),
+					}),
+				),
+			],
+			message:
+				"a return mapper names a function main re-exports unchanged, so it would never apply",
+		},
+		{
+			name: "a method returning a type predicate",
+			feature: {
+				...CAUGHT_FEATURE,
+				returnMappers: [{ name: "isFull", map: "map", target: "Result" }],
+			},
+			extra: [
+				fn(
+					"isFull",
+					signature({
+						typeParams: ["T"],
+						params: [selfBox("T")],
+						returnType: {
+							kind: "predicate",
+							asserts: false,
+							subject: "self",
+							type: named("Box", [typeParam("T")]),
+						},
+					}),
+				),
+			],
+			message:
+				"a return mapper names a type predicate, whose return it can't map",
+		},
 	];
 
 	for (const { name, feature, extra, message } of cases) {

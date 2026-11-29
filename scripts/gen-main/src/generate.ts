@@ -1148,12 +1148,26 @@ function methodHead({
 		indent: "\t",
 	});
 
+	const returnMapper = returnMapperOf({
+		feature,
+		name,
+		barrel: receiver.barrel,
+	});
+	if (finalReturn.kind === "predicate" && returnMapper !== undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"a return mapper names a type predicate, whose return it can't map",
+		});
+	}
+
 	if (finalReturn.kind !== "predicate") {
 		const converted = convertReturn({
 			type: finalReturn,
 			context: convertContextFor({ module, context }),
 			// A borrowed method's function belongs to another feature's config.
-			returnMapper: returnMapperOf({ feature, name, barrel: receiver.barrel }),
+			returnMapper,
 		});
 		if (!converted.ok) {
 			return failure({ feature, symbol: name, message: converted.error });
@@ -3248,6 +3262,22 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			(decl) => decl.kind === "other" && decl.typeOnly,
 		);
 		(typeOnly ? types : values).push(symbol.name);
+	}
+
+	// A mapper's function must be rendered, as a method or a wrapper, to apply.
+	const rendered = new Set(
+		[...methodSymbols, ...wrapperSymbols].map((symbol) => symbol.name),
+	);
+	const unapplied = (feature.returnMappers ?? []).find((mapper) => {
+		return !rendered.has(mapper.name);
+	});
+	if (unapplied !== undefined) {
+		return failure({
+			feature,
+			symbol: unapplied.name,
+			message:
+				"a return mapper names a function main re-exports unchanged, so it would never apply",
+		});
 	}
 
 	const borrows = isClassFeature(feature) ? (feature.borrows ?? []) : [];
