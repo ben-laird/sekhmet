@@ -2665,6 +2665,7 @@ function classPayloads({
 	const declared = [
 		`/** A main \`${primary}\`'s struct params, whose variant holds main payloads. */`,
 		`export interface ${primary}${header.typeParams} {`,
+		"\t/** The struct params, whose variant holds main payloads. */",
 		`\t[struct]: ${rawEnum}<${plan.config.variants}${header.applied}>;`,
 		"}",
 		"",
