@@ -521,14 +521,16 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     the main class makes TypeScript's variance measurement circular (#31).
 - **Enum narrowings.** A returned intersection of one wrap target that has
   no views with enum's own `Enum`s only (imported from `@sekhmet/enum/core`
-  or one of its subpaths) (`catchFailure` returns
-  `Enum<Eliminate<JobEndVariants<Result<T, unknown>>, "Failed">> &
-  JobEnd<Result<T, unknown>>`) is a narrowing of the target's variants.
-  Main spells the target as its main class with its type arguments as they
-  are (the narrowing names them in mini, so they are not converted), and
-  converts through `Object.assign(Target.fromMini(value), value)`, which
-  keeps the narrowing's type with no cast. Any other member beside a target
-  without views still fails generation.
+  or one of its subpaths), such as
+  `Enum<Eliminate<JobEndVariants<T>, "Failed">> & JobEnd<T>`, is a
+  narrowing of the target's variants. Main spells the target as its main
+  class with its type arguments as they are (the narrowing names them in
+  mini, so they are not converted), and converts through
+  `Object.assign(Target.fromMini(value), value)`, which keeps the
+  narrowing's type with no cast. No generated main uses this path today:
+  job's `catchFailure`, the one narrowing, converts its `Result` through a
+  return mapper (below). Any other member beside a target without views
+  still fails generation.
 - **Return mappers.** When the function built the wrap target in a
   narrowing's type argument itself (`catchFailure`'s `Succeeded(Ok(value))`),
   its feature lists it under `returnMappers`
