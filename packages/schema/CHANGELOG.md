@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-11-29
+
+### Changed
+
+- **BREAKING** The main annotation and customData from @sekhmet/schema/core now return a main Option (from @sekhmet/enum/option) instead of a mini one, so a read chains: annotation({ schema, key }).unwrapOr(fallback). A main Option subclasses the mini one, so the @sekhmet/enum/option/mini functions still accept it. The mini functions from @sekhmet/schema/core/mini are unchanged, and so, for now, are the Annotation.find and CustomNodeDetails.dataOf statics that core main re-exports, which still return a mini Option (#109)
+
 ## [0.4.0] - 2026-11-29
 
 ### Changed
