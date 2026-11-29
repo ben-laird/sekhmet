@@ -11,7 +11,7 @@ import {
 	type Unsubscribe,
 } from "@sekhmet/dispatch";
 import { isolate, match, union } from "@sekhmet/enum/core/mini";
-import { None, type Option, Some } from "@sekhmet/enum/option/mini";
+import { None, type Option, Some } from "@sekhmet/enum/option";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import {
 	Err,
@@ -126,7 +126,7 @@ interface OwnerLink<out C> {
  *
  * @example
  * ```ts
- * import { None, Some } from "@sekhmet/enum/option/mini";
+ * import { None, Some } from "@sekhmet/enum/option";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Lifetime } from "@sekhmet/lifetime";
  * import { assertEquals } from "@std/assert";
@@ -281,7 +281,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { None, Some } from "@sekhmet/enum/option/mini";
+	 * import { None, Some } from "@sekhmet/enum/option";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -315,7 +315,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { None, Some } from "@sekhmet/enum/option/mini";
+	 * import { None, Some } from "@sekhmet/enum/option";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";

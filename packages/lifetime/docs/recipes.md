@@ -22,9 +22,7 @@ connected first.
    everything, last connected first.
 
 ```ts
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { wait } from "@sekhmet/vow/mini";
 import { Lifetime, Resource } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
 
@@ -69,9 +67,8 @@ const database = new Resource<string, FakeClient, Cause>({
 		disposeCause: "shutdown",
 	});
 	for (const url of ["postgres://primary", "postgres://replica"]) {
-		const connection = unwrap(
-			await wait(database.start({ input: url, panics })),
-		);
+		const starting = database.start({ input: url, panics });
+		const connection = (await starting.wait()).unwrap();
 		app.adopt({ child: connection });
 	}
 	log.push("serving");
@@ -201,20 +198,12 @@ a `SetupEnd`: `Ended(cause)` after a normal end, or `InitPanicked(panic)` if
 `init` failed partway.
 
 ```ts
-import { isolate, union } from "@sekhmet/enum/core/mini";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
+import { isolate } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { value, type Vow } from "@sekhmet/vow/mini";
 import { Resource } from "@sekhmet/lifetime";
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 
 type Cause = "done";
-
-function now<T>(vow: Vow<T>): T {
-	const settled = value(vow);
-	assert(isolate(settled, "Some"));
-	return union(settled);
-}
 
 const panics = definePanicRuntime();
 const order: string[] = [];
@@ -224,7 +213,11 @@ const connection = new Resource<string, string, "closed" | "aborted">({
 });
 const repository = new Resource<string, { readonly table: string }, Cause>({
 	init: (table, setup) => {
-		const conn = unwrap(now(connection.start({ input: "db://main", panics })));
+		const conn = connection
+			.start({ input: "db://main", panics })
+			.poll()
+			.expectReady("a sync init settles at once")
+			.unwrap();
 		setup.adopt({
 			child: conn,
 			fromParent: (end) => (isolate(end, "Ended") ? "closed" : "aborted"),
@@ -234,7 +227,11 @@ const repository = new Resource<string, { readonly table: string }, Cause>({
 	deinit: (repo) => void order.push(`flush ${repo.table}`),
 });
 
-const users = unwrap(now(repository.start({ input: "users", panics })));
+const users = repository
+	.start({ input: "users", panics })
+	.poll()
+	.expectReady("a sync init settles at once")
+	.unwrap();
 users.end("done");
 
 assertEquals(order, ["flush users", "disconnect db://main (closed)"]);

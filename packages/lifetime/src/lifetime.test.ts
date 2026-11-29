@@ -1,6 +1,6 @@
 import { DispatchController, DispatchSignal } from "@sekhmet/dispatch";
 import { isolate, match, union } from "@sekhmet/enum/core/mini";
-import { None, type Option, Some } from "@sekhmet/enum/option/mini";
+import { None, Option, Some } from "@sekhmet/enum/option";
 import { Ready } from "@sekhmet/enum/poll";
 import { isErr, isOk, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
 import {
@@ -10,7 +10,12 @@ import {
 	type PanicRuntime,
 } from "@sekhmet/panic";
 import { wait } from "@sekhmet/vow/mini";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertThrows,
+} from "@std/assert";
 import { type EndReport, Lifetime } from "@/mod.ts";
 
 type Cause = "done" | "cancelled" | "shutdown";
@@ -108,6 +113,21 @@ Deno.test("the value exists only while Alive", () => {
 	assertEquals(after, None());
 	assertEquals(conn.value(), None());
 	assert(isolate(conn.phase(), "Ended"));
+});
+
+Deno.test("value and with hand out main Options, so they chain", () => {
+	// Given: a child holding a connection-like value
+	const conn = app().child({ value: { port: 5432 } });
+
+	// When: it's read with value and with
+	const value = conn.value();
+	const port = conn.with((c) => c.port);
+
+	// Then: both are main Options, read with methods
+	assertInstanceOf(value, Option);
+	assertInstanceOf(port, Option);
+	assertEquals(port.map((p) => p + 1).unwrapOr(0), 5433);
+	assertEquals(value.isSome(), true);
 });
 
 Deno.test("the phase is Ending while an async teardown runs", async () => {

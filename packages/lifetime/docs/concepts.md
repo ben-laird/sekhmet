@@ -57,6 +57,13 @@ but it can be made explicit. `value()` returns `Some(value)` only while
 Alive, and `with(fn)` runs `fn` only while Alive, so the value stays inside
 the callback rather than escaping into a variable that outlives it.
 
+The package has no main/mini split, so it hands out main values: `value()`
+and `with(fn)` return a main `Option` (`@sekhmet/enum/option`),
+`resource.start` a main `Vow` (`@sekhmet/vow`) of a main `Outcome`
+(`@sekhmet/panic/outcome`), and the `ending` and `ended` signals poll main
+`Poll`s. So `lifetime.with((conn) => conn.port).unwrapOr(0)` reads without a
+mini import, and mini functions still accept these values.
+
 ## One stack, in reverse acquisition order
 
 Teardown is one stack. Every cleanup registered with `defer` and every
