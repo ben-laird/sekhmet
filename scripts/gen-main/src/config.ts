@@ -1015,6 +1015,8 @@ export const FEATURES: readonly Feature[] = [
 		construct: "variant",
 		mappers: ["map"],
 		wraps: [ENUM_OPTION, ENUM_RESULT],
+		// catchFailure builds the Result its Succeeded holds.
+		returnMappers: [{ name: "catchFailure", map: "map", target: "Result" }],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Blocked, Succeeded } from "@sekhmet/job/end";',

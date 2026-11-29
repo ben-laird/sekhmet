@@ -255,7 +255,8 @@ Sketched in the playground first, then implemented on `feat/job` (#67).
   - `value()`, `error()`, `blockedBy()` as `Option`s; `map`;
     `toResult(): Result<T, JobOutcome<never>>`;
     `catchFailure(): JobOutcome<Result<T, unknown>>` with `Failed` eliminated
-    from the type;
+    from the type (#109, 2026-11-29: main's holds a main `Result`, which
+    gen-main's return mapper converts, re-applying the narrowing);
   - `all(record)`, a function: every success gives the values keyed the
     same, else unhealthy (`Blocked`, naming the keys) beats `Cancelled` beats
     `Skipped`. The default `runIf` is built on it;

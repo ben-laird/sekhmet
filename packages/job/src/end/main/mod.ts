@@ -20,9 +20,10 @@
  */
 
 import type { Eliminate, Enum, Isolate } from "@sekhmet/enum/core/mini";
+import { eliminate } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
-import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
+import { panicWithoutCause } from "@sekhmet/panic/mini/core";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -419,11 +420,18 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * @see {@link mini.catchFailure}
 	 */
 	catchFailure(): Enum<
-		Eliminate<mini.JobEndVariants<MiniResult<T, unknown>>, "Failed">
+		Eliminate<mini.JobEndVariants<Result<T, unknown>>, "Failed">
 	> &
-		JobEnd<MiniResult<T, unknown>> {
-		const $converted = mini.catchFailure(this);
-		return Object.assign(JobEnd.fromMini($converted), $converted);
+		JobEnd<Result<T, unknown>> {
+		const $mapped = JobEnd.fromMini(mini.catchFailure(this)).map(($value0) => {
+			return Result.fromMini($value0);
+		});
+		if (eliminate($mapped, "Failed")) return $mapped;
+
+		return panicWithoutCause({
+			name: "Unreachable",
+			message: "catchFailure produced a Failed variant",
+		});
 	}
 }
 
