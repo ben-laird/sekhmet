@@ -29,6 +29,7 @@
  * @module
  */
 
+import { Option } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { getStructParams } from "@sekhmet/primordials/struct";
@@ -99,14 +100,12 @@ export type {
 } from "../mini/mod.ts";
 export {
 	Annotation,
-	annotation,
 	annotationKey,
 	Custom,
 	CustomNodeDetails,
 	children,
 	concat,
 	custom,
-	customData,
 	description,
 	entries,
 	formatIssue,
@@ -927,6 +926,83 @@ export class SchemaWith<
 }
 
 /**
+ * The value of `key` on `schema`: the last annotation for it, or, when the
+ * schema has none, the one on the schema it wraps, through `optional`,
+ * `nullable` and `readonly` only (a field's `.optional()` keeps its label,
+ * a `map` doesn't). `None` when there is none.
+ *
+ * @template T - The type of the key's values
+ * @param options - The schema, and the key to read
+ * @returns The key's value, typed by the key
+ * @example
+ * A form generator reads each field's label from an object's shape:
+ *
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { union } from "@sekhmet/enum/core/mini/exit";
+ * import { isolate } from "@sekhmet/enum/core/mini/isolate";
+ * import { unwrapOr } from "@sekhmet/enum/option/mini";
+ * import { object } from "@sekhmet/schema/composites";
+ * import { nodeOf } from "@sekhmet/schema/core";
+ * import { annotation, annotationKey } from "@sekhmet/schema/core";
+ * import { string } from "@sekhmet/schema/primitives";
+ *
+ * const label = annotationKey<string>({ name: "label" });
+ * const signUp = object({
+ * 	shape: {
+ * 		name: string({ minLength: 1 }).annotate([label("Full name")]),
+ * 		email: string({ format: "email" }).annotate([label("Email")]),
+ * 		referrer: (string().annotate([label("Who sent you?")])).optional(),
+ * 		notes: string(),
+ * 	},
+ * });
+ *
+ * const node = nodeOf(signUp);
+ * const fields: { key: string; label: string }[] = [];
+ * if (isolate(node, "Object")) {
+ * 	for (const [key, entry] of Object.entries(union(node).shape)) {
+ * 		const schema = "schema" in entry ? entry.schema : entry;
+ * 		const text = unwrapOr(annotation({ schema, key: label }), key);
+ * 		fields.push({ key, label: text });
+ * 	}
+ * }
+ *
+ * assertEquals(fields, [
+ * 	{ key: "name", label: "Full name" },
+ * 	{ key: "email", label: "Email" },
+ * 	{ key: "referrer", label: "Who sent you?" },
+ * 	{ key: "notes", label: "notes" },
+ * ]);
+ * ```
+ */
+export function annotation<T>(options: mini.AnnotationOptions<T>): Option<T> {
+	return Option.fromMini(mini.annotation(options));
+}
+
+/**
+ * The data of a `Custom` node of `kind`; `None` for a node of another kind
+ * or variant.
+ *
+ * @template D - The kind's data type
+ * @param options - The node, and the kind to read it as
+ * @returns The node's data, when it is of `kind`
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+ * import { custom, customData, nodeKind, Opaque } from "@sekhmet/schema/core";
+ *
+ * const money = nodeKind<string>({ name: "money" });
+ *
+ * assertEquals(unwrap(customData({ node: custom({ kind: money, data: "EUR" }), kind: money })), "EUR");
+ * assertEquals(isNone(customData({ node: Opaque(), kind: money })), true);
+ * ```
+ */
+export function customData<D>(options: mini.CustomDataOptions<D>): Option<D> {
+	return Option.fromMini(mini.customData(options));
+}
+
+/**
  * A schema with a view: `new Schema(init)` with `view`'s own properties
  * copied onto it, so the schema exposes its children typed as passed. A
  * view holds no state of its own; pass the same children the schema's node
@@ -949,7 +1025,7 @@ export class SchemaWith<
  * import { getStructParams } from "@sekhmet/primordials/struct";
  * import { custom, nodeKind } from "@sekhmet/schema/core";
  * import { viewed } from "@sekhmet/schema/core";
- * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { string } from "@sekhmet/schema/primitives";
  *
  * const Labelled = nodeKind<{ readonly label: string }>({ name: "Labelled" });
  * const text = string();

@@ -29,6 +29,7 @@ import {
 	type BorrowedMethod,
 	type ClassFeature,
 	type Feature,
+	type FunctionFeature,
 	isClassFeature,
 	type MethodDoc,
 	type NamespaceProperty,
@@ -108,6 +109,13 @@ export interface GenerateInput {
 	readonly outputUrl: string;
 	/** The symbols of each barrel the feature borrows methods from. */
 	readonly borrowed?: readonly BorrowedBarrel[];
+	/**
+	 * Every generated feature with no primary class. Its main exports every
+	 * name its mini does (bar `omit`), so an example's imports from its mini
+	 * move to its main, and a call rewritten to method form gets a main
+	 * receiver (`string().annotate(…)` with main primitives' `string`).
+	 */
+	readonly functionFeatures?: readonly FunctionFeature[];
 }
 
 /** A barrel a feature borrows methods from, with its exported symbols. */
@@ -139,6 +147,8 @@ interface Module {
 	readonly fieldMethods: ReadonlyMap<string, string>;
 	/** What the feature borrows from other barrels. */
 	readonly borrows: readonly Borrow[];
+	/** The other generated features with no primary class (see {@linkcode GenerateInput.functionFeatures}). */
+	readonly functionFeatures: readonly FunctionFeature[];
 	/** The borrowed barrels' namespace imports. */
 	readonly barrelImports: readonly {
 		readonly namespace: string;
@@ -606,7 +616,8 @@ function isCalled({ code, name }: { code: string; name: string }): boolean {
 /**
  * Rewrites a mini JSDoc's examples for main: calls of every function that
  * became a method move to method form, and imports from mini move to the
- * main entrypoint (which no longer exports those functions).
+ * main entrypoint (which no longer exports those functions), as do imports
+ * from a function feature's mini, so a moved call's receiver is main too.
  */
 function mainExamples({
 	jsDoc,
@@ -642,6 +653,14 @@ function mainExamples({
 						.filter((name) => !isCalled({ code: doc, name })),
 				),
 				omitted: EMPTY_SET,
+			});
+		}
+		for (const sibling of module.functionFeatures) {
+			doc = toMainImports({
+				code: doc,
+				entrypoint: sibling.entrypoint,
+				methods: EMPTY_SET,
+				omitted: new Set(sibling.omit ?? []),
 			});
 		}
 
@@ -3177,6 +3196,9 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			}),
 		),
 		borrows,
+		functionFeatures: (input.functionFeatures ?? []).filter((sibling) => {
+			return sibling.entrypoint !== feature.entrypoint;
+		}),
 		barrelImports: borrowed.value.imports.map(({ namespace, url }) => ({
 			namespace,
 			specifier: specifierFor({ from: outputUrl, to: url }),

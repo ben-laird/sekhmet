@@ -66,7 +66,7 @@ export { BRAND, omit, partial, pick, required } from "../mini/mod.ts";
  * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { brand, type Branded } from "@sekhmet/schema/algebra";
  * import { parseSync } from "@sekhmet/schema/core/mini";
- * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { string } from "@sekhmet/schema/primitives";
  * import { definePanicRuntime } from "@sekhmet/panic";
  *
  * const panics = definePanicRuntime();
@@ -124,7 +124,7 @@ export function brand<
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { or } from "@sekhmet/schema/algebra";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
- * import { boolean, number, string } from "@sekhmet/schema/primitives/mini";
+ * import { boolean, number, string } from "@sekhmet/schema/primitives";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
@@ -174,9 +174,9 @@ export function or<I, O, E, J, P, F>(
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { readonly } from "@sekhmet/schema/algebra";
- * import { object } from "@sekhmet/schema/composites/mini";
+ * import { object } from "@sekhmet/schema/composites";
  * import { parseSync } from "@sekhmet/schema/core/mini";
- * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { string } from "@sekhmet/schema/primitives";
  * import { definePanicRuntime } from "@sekhmet/panic";
  *
  * const panics = definePanicRuntime();

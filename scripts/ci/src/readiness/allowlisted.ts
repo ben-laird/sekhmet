@@ -294,6 +294,9 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"Schema.prototype.parseSync",
 		"Result",
 	),
+	...["annotation", "customData"].map((publicType) => {
+		return privateTypeRef("schema/src/core/main/mod.ts", publicType, "Option");
+	}),
 	privateTypeRef(
 		"schema/src/core/mini/issue.ts",
 		"SchemaIssueVariants",

@@ -150,6 +150,28 @@ Deno.test("convertReturn maps wrap targets in each mapped type argument", () => 
 	);
 });
 
+Deno.test("convertReturn converts an Option's value through the option's map", () => {
+	// Given: Option<Result<A, E>>, Option's one mapper being map
+	const type = ref("Option", [ref("Result", [ref("A"), ref("E")])]);
+
+	// When: planning it and rendering its body
+	const planned = convertReturn({ type, context: CONTEXT });
+	assert(planned.ok);
+	const body = convertedBody({
+		call: "f()",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "",
+	});
+
+	// Then: the option becomes main, and its result converts through its map
+	assertEquals(planned.value.text, "Option<Result<mini.A, mini.E>>");
+	assertEquals(
+		body,
+		"return Option.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
+	);
+});
+
 Deno.test("convertReturn leaves tuples with optional elements unconverted", () => {
 	// Given: a tuple whose second element is optional
 	const type: TypeNode = {
