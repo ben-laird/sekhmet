@@ -3,7 +3,7 @@ import { FailedOpen, FailureMode } from "@sekhmet/enum/failure-mode";
 import { isSome, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
 import type { Recovery as MainRecovery } from "@sekhmet/issue/recovery";
 import { fail, Recovery, succeed } from "@sekhmet/issue/recovery/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime, isPanicHookFailure } from "@sekhmet/panic";
 // Main outcomes, since a guard is a main Recovery and settles with them.
 import {
 	Err,
@@ -31,6 +31,7 @@ import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
+	assertThrows,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
@@ -608,4 +609,112 @@ Deno.test("a whenOpen that throws for a call turned away later settles it Panick
 	assertEquals(new Set(payloads), new Set(thrown));
 	assertEquals(new Set(reported), new Set(thrown));
 	assertEquals(reported.length, 2);
+});
+
+Deno.test("a whenOpen double fault settles the call with the policy's panic and escapes", async (t) => {
+	// Given: an open breaker, a policy that throws a fresh error, and a hook
+	// that throws while it reports the first one
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => {
+		reported.push(payload);
+		if (reported.length === 1) throw new Error("reporter offline");
+	});
+	const thrown: Error[] = [];
+	const breaker = new Breaker({
+		clock: () => 0,
+		panics,
+		trips: consecutiveFailures(1),
+		probes: cooldown(500),
+	});
+	await trip(breaker);
+	const guarded = breaker.guard({
+		recovery: pong,
+		whenOpen: () => {
+			const error = new Error(`cache offline ${thrown.length}`);
+			thrown.push(error);
+			throw error;
+		},
+	});
+
+	// When: a call is turned away at once
+	const escaped = assertThrows(() => guarded.run("ping"));
+
+	// Then: the hook's failure escapes the call, the policy's panic reported once
+	await t.step("the double fault escapes the call", () => {
+		assert(isPanicHookFailure(escaped));
+		assertStrictEquals(escaped.cause.payload, thrown[0]);
+		assertEquals(reported, [thrown[0]]);
+	});
+	await t.step("a later call is answered as usual", () => {
+		const later = value(guarded.run("ping"));
+		assert(isSome(later));
+		const outcome = unwrapOption(later);
+		assert(isPanicked(outcome));
+		assertStrictEquals(unwrapPanicked(outcome), thrown[1]);
+	});
+});
+
+Deno.test("a queued whenOpen double fault settles that call, escapes once, and strands nothing", async (t) => {
+	// Given: an open breaker whose probe rule, once armed, makes one guarded
+	// call from inside the machine's queue; a policy that throws a fresh error;
+	// and a hook that throws while it reports the first one: the queued call's,
+	// whose policy runs first, inside the drain
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => {
+		reported.push(payload);
+		if (reported.length === 1) throw new Error("reporter offline");
+	});
+	const thrown: Error[] = [];
+	let armed = false;
+	let inner:
+		| Vow<Outcome<string, GuardError<string, never>, unknown>>
+		| undefined;
+	const breaker: Breaker = new Breaker({
+		clock: () => 0,
+		panics,
+		trips: consecutiveFailures(1),
+		probes: () => {
+			if (armed && inner === undefined) inner = guarded.run("inner");
+			return false;
+		},
+	});
+	const guarded = breaker.guard({
+		recovery: pong,
+		whenOpen: () => {
+			const error = new Error(`cache offline ${thrown.length}`);
+			thrown.push(error);
+			throw error;
+		},
+	});
+	await trip(breaker);
+	armed = true;
+
+	// When: an outer call is turned away, and its probe queues the inner call,
+	// whose policy panic the hook fails to report
+	const escaped = assertThrows(() => guarded.run("outer"));
+
+	// Then: the double fault escapes once the queue drained, and the hook saw
+	// only the policies' panics, never its own failure
+	await t.step("the double fault escapes, not reported again", () => {
+		assert(isPanicHookFailure(escaped));
+		assertStrictEquals(escaped.cause.payload, thrown[0]);
+		assertEquals(reported, thrown);
+	});
+	// Then: the queued call settled Panicked with its policy's own panic
+	await t.step("the queued call settles with the policy's panic", () => {
+		assert(inner !== undefined, "the probe rule should have made the call");
+		const settled = value(inner);
+		assert(isSome(settled), "the queued call should have settled");
+		const outcome = unwrapOption(settled);
+		assert(isPanicked(outcome));
+		assertStrictEquals(unwrapPanicked(outcome), thrown[0]);
+	});
+	await t.step("the breaker isn't stranded", () => {
+		armed = false;
+		const later = value(guarded.run("later"));
+		assert(isSome(later), "a later call should settle at once");
+		assert(breaker.isOpen());
+	});
 });
