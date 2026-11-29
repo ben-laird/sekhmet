@@ -172,6 +172,9 @@ record.
 
 ### Main
 
+Only an exported enum gets a main; an unexported one stops at the mini core,
+since nothing outside its package can reach it.
+
 Add the enum to `FEATURES` in `scripts/gen-main/src/config.ts` with
 `primary: "MyEnum"` and `construct: "variant"`, then run `deno task gen:main`.
 It writes `packages/package-name/src/my-enum/main/mod.ts`: a `MyEnum` extending
