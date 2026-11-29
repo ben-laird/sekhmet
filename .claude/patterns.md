@@ -547,6 +547,17 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   converts through `Object.assign(Target.fromMini(value), value)`, which
   keeps the narrowing's type with no cast. Any other member beside a target
   without views still fails generation.
+- **Return mappers.** When the function built the wrap target in a
+  narrowing's type argument itself (`catchFailure`'s `Succeeded(Ok(value))`),
+  its feature lists it under `returnMappers`
+  (`{ name: "catchFailure", map: "map", target: "Result" }`). Main then
+  spells that argument as main in both members, converts with
+  `Target.fromMini(value).map(($value0) => { return Result.fromMini($value0); })`
+  (the primary's mapper for that argument, which leaves the user's value
+  inside alone), and re-applies the narrowing the mapping widened with
+  `eliminate`, panicking as unreachable otherwise, as mini does. Only a
+  narrowing of one string-literal kind (`Enum<Eliminate<V, "K">> & P<…>`)
+  whose variants take the same argument can be mapped.
 - **Functions that return their receiver.** A mini function that returns
   its first argument itself, retyped (`brand`), is declared in the config:
   `identities: ["brand"]` on its feature, `identity: true` on a borrowed

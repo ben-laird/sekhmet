@@ -35,6 +35,7 @@ import {
 	type NamespaceProperty,
 	type Payloads,
 	type PayloadVariant,
+	type ReturnMapper,
 } from "./config.ts";
 import {
 	type Apply,
@@ -1212,6 +1213,8 @@ function methodHead({
 		const converted = convertReturn({
 			type: finalReturn,
 			context: convertContextFor({ module, context }),
+			// A borrowed method's function belongs to another feature's config.
+			returnMapper: returnMapperOf({ feature, name, barrel: receiver.barrel }),
 		});
 		if (!converted.ok) {
 			return failure({ feature, symbol: name, message: converted.error });
@@ -1373,6 +1376,7 @@ function argumentValue({
 		}
 		case "tuple":
 		case "iterable":
+		case "narrowed":
 			return undefined;
 	}
 }
@@ -1465,6 +1469,85 @@ function overloadImplementation({
 			identity: checked.value,
 		}),
 	});
+}
+
+/**
+ * The return mapper a feature configures for its own function `name`; a
+ * function borrowed from another `barrel` has none.
+ */
+function returnMapperOf({
+	feature,
+	name,
+	barrel,
+}: {
+	feature: Feature;
+	name: string;
+	barrel?: Barrel | undefined;
+}): ReturnMapper | undefined {
+	if (barrel !== undefined) return undefined;
+
+	return feature.returnMappers?.find((mapper) => mapper.name === name);
+}
+
+/** The imports a feature's re-applied narrowings need: none without a return mapper. */
+function narrowingImports(feature: Feature): string[] {
+	if ((feature.returnMappers ?? []).length === 0) return [];
+
+	return NARROWING_IMPORTS.map(({ name, from }) => {
+		return `import { ${name} } from "${from}";`;
+	});
+}
+
+/**
+ * The values a re-applied narrowing calls (see {@linkcode ReturnMapper}),
+ * imported when the feature configures a return mapper.
+ */
+const NARROWING_IMPORTS: readonly { name: string; from: string }[] = [
+	{ name: "eliminate", from: "@sekhmet/enum/core/mini" },
+	{ name: "panicWithoutCause", from: "@sekhmet/panic/mini/core" },
+];
+
+/** Why a feature's return mappers can't be generated, if they can't. */
+function returnMapperError({
+	feature,
+	miniNames,
+	functionNames,
+}: {
+	feature: Feature;
+	miniNames: ReadonlySet<string>;
+	functionNames: ReadonlySet<string>;
+}): Generated<undefined> {
+	const wrapped = new Set((feature.wraps ?? []).map((target) => target.type));
+	for (const mapper of feature.returnMappers ?? []) {
+		if (!functionNames.has(mapper.name)) {
+			return failure({
+				feature,
+				symbol: mapper.name,
+				message:
+					"a return mapper names a function the mini barrel doesn't export",
+			});
+		}
+		if (!wrapped.has(mapper.target)) {
+			return failure({
+				feature,
+				symbol: mapper.name,
+				message: `a return mapper's target \`${mapper.target}\` must be one of the feature's \`wraps\``,
+			});
+		}
+	}
+	if ((feature.returnMappers ?? []).length === 0) return ok(undefined);
+
+	const clash = NARROWING_IMPORTS.find(({ name }) => miniNames.has(name));
+	if (clash !== undefined) {
+		return failure({
+			feature,
+			symbol: clash.name,
+			message:
+				"a return mapper imports this name, which the mini barrel also exports",
+		});
+	}
+
+	return ok(undefined);
 }
 
 /** Whether a feature declares its own function `name` to return its receiver. */
@@ -1615,6 +1698,7 @@ function renderWrapper({
 		const converted = convertReturn({
 			type: returnType,
 			context: convertContextFor({ module, context }),
+			returnMapper: returnMapperOf({ feature, name: symbol.name }),
 		});
 		if (!converted.ok) {
 			return failure({
@@ -2090,6 +2174,7 @@ function renderImports({
 		...(module.feature.wraps ?? []).map(
 			(target) => `import { ${target.type} } from "${target.from}";`,
 		),
+		...narrowingImports(module.feature),
 		...[...module.typeImports].map(([specifier, names]) => {
 			const list = [...names]
 				.map(([name, local]) => (name === local ? name : `${name} as ${local}`))
@@ -3155,6 +3240,16 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		...(feature.wraps ?? []).map((t) => t.type),
 	]);
 	const miniNames = new Set(symbols.map((symbol) => symbol.name));
+	const mappedReturns = returnMapperError({
+		feature,
+		miniNames,
+		functionNames: new Set(
+			symbols.flatMap((symbol) => {
+				return signaturesOf(symbol).length > 0 ? [symbol.name] : [];
+			}),
+		),
+	});
+	if (!mappedReturns.ok) return mappedReturns;
 	const mappers = new Map<string, readonly (string | undefined)[]>([
 		...(isClassFeature(feature)
 			? [[feature.primary, feature.mappers ?? []] as const]

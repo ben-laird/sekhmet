@@ -19,7 +19,10 @@
  * - the one wrap target of a returned intersection that narrows it
  *   (`Enum<Eliminate<V, "Failed">> & JobEnd<T>`, the target having no
  *   views), through `fromMini` with the mini value's own properties
- *   assigned on; its type arguments keep their mini spelling
+ *   assigned on; its type arguments keep their mini spelling, unless the
+ *   function has a {@linkcode ReturnMapper}: then the one it names converts
+ *   through the primary's mapper, and the narrowing is re-applied with
+ *   `eliminate` (an unreachable panic otherwise), as mini built it
  * - the fulfilled value of a `Promise<X>` in any converted position, through
  *   `.then` (`Promise<Result<T, E>>`)
  * - the return value of a non-generic function type in any converted position
@@ -32,6 +35,7 @@
  * @module
  */
 
+import type { ReturnMapper } from "./config.ts";
 import type { Property, TypeNode } from "./doc.ts";
 import { renderTuple } from "./render.ts";
 import { err, ok, type Result } from "./result.ts";
@@ -70,6 +74,15 @@ export type Conversion =
 			}[];
 	  }
 	| { readonly kind: "iterable"; readonly apply: Apply }
+	| {
+			readonly kind: "narrowed";
+			/** Converts the value, mapping its payload; the result is wider. */
+			readonly apply: Apply;
+			/** The function, named in the unreachable panic. */
+			readonly name: string;
+			/** The variant kind the narrowing eliminates, re-eliminated. */
+			readonly eliminated: string;
+	  }
 	| {
 			readonly kind: "record";
 			/** The fields that convert; the others are spread on unchanged. */
@@ -488,6 +501,145 @@ function planRecord({
 	return ok({ text: record.text, conversion: { kind: "record", fields } });
 }
 
+/** An `Enum<Eliminate<V, "K">>`'s parts: the `Eliminate`, its variants and its kind. */
+interface Elimination {
+	readonly eliminate: Extract<TypeNode, { kind: "ref" }>;
+	readonly variants: Extract<TypeNode, { kind: "ref" }>;
+	readonly kind: string;
+}
+
+/** Reads `Enum<Eliminate<V, "K">>`, eliminating one string-literal kind. */
+function eliminationOf(type: TypeNode): Elimination | undefined {
+	if (type.kind !== "ref" || !isEnum(type)) return undefined;
+
+	const [eliminate] = type.args;
+	if (eliminate?.kind !== "ref" || eliminate.name !== "Eliminate") {
+		return undefined;
+	}
+	const [variants, kind] = eliminate.args;
+	if (variants?.kind !== "ref" || kind?.kind !== "literal") return undefined;
+	if (!/^"[^"\\]*"$/.test(kind.text)) return undefined;
+
+	return { eliminate, variants, kind: kind.text.slice(1, -1) };
+}
+
+/** `type` with its type argument at `index` spelled as `text`. */
+function withArg({
+	type,
+	index,
+	text,
+}: {
+	type: Extract<TypeNode, { kind: "ref" }>;
+	index: number;
+	text: string;
+}): Extract<TypeNode, { kind: "ref" }> {
+	const args = type.args.map((arg, i) => (i === index ? verbatim(text) : arg));
+
+	return { ...type, args };
+}
+
+/**
+ * Plans a return with a {@linkcode ReturnMapper}: a narrowing of the primary
+ * (`Enum<Eliminate<V<A>, "K">> & P<A>`) whose type argument `A`, at the
+ * position the mapper's method maps, is the wrap target the function built
+ * itself. `A` is spelled as its main class in both members, the value
+ * converts through `fromMini` and then the mapper, and the body re-applies
+ * the narrowing the mapping widened.
+ */
+function planMapped({
+	type,
+	context,
+	returnMapper,
+}: {
+	type: TypeNode;
+	context: ConvertContext;
+	returnMapper: ReturnMapper;
+}): Result<Converted, string> {
+	const { name, map, target } = returnMapper;
+	const shape = `a return mapper needs a narrowing return, \`Enum<Eliminate<V, "Kind">> & Primary<…>\``;
+	if (type.kind !== "intersection" || type.types.length !== 2) {
+		return err(shape);
+	}
+	const member = type.types.find((part) => {
+		return context.wrapTarget(part) !== undefined;
+	});
+	const primary = member === undefined ? undefined : context.wrapTarget(member);
+	const narrowing = type.types.find((part) => part !== member);
+	const elimination = narrowing && eliminationOf(narrowing);
+	if (
+		member?.kind !== "ref" ||
+		primary === undefined ||
+		narrowing?.kind !== "ref" ||
+		elimination === undefined
+	) {
+		return err(shape);
+	}
+
+	const index = context.mappers(primary).indexOf(map);
+	const arg = member.args[index];
+	if (arg === undefined) {
+		return err(
+			`${primary} has no mapper \`${map}\` for a type argument; add it to its \`mappers\``,
+		);
+	}
+	if (context.wrapTarget(arg) !== target) {
+		return err(
+			`${primary}'s type argument ${index} isn't \`${target}\`, the return mapper's target`,
+		);
+	}
+	const { eliminate, variants, kind } = elimination;
+	const variantArg = variants.args[index];
+	if (
+		variantArg === undefined ||
+		context.render(variantArg) !== context.render(arg)
+	) {
+		return err(
+			`the narrowing's variants must take ${primary}'s type argument ${index} at the same position`,
+		);
+	}
+
+	const planned = planValue({ type: arg, context, depth: 0 });
+	if (!planned.ok) return planned;
+	const { text: argText, apply: convertArg } = planned.value;
+	if (convertArg === undefined) return err(`${target} has no main class`);
+
+	const spelledVariants = withArg({ type: variants, index, text: argText });
+	const spelledNarrowing: TypeNode = {
+		...narrowing,
+		args: [
+			{
+				...eliminate,
+				args: eliminate.args.map((part) => {
+					return part === variants ? spelledVariants : part;
+				}),
+			},
+		],
+	};
+	const args = member.args.map((part, i) => {
+		return i === index ? argText : context.render(part);
+	});
+	const spelled = `${primary}<${args.join(", ")}>`;
+	const text = type.types
+		.map((part) => {
+			return part === member ? spelled : context.render(spelledNarrowing);
+		})
+		.join(" & ");
+	// {}
+	const item = local("value0");
+
+	return ok({
+		text,
+		conversion: {
+			kind: "narrowed",
+			apply: (expression) => {
+				return `${primary}.fromMini(${expression}).${map}(${arrow({ params: item, body: convertArg(item) })})`;
+			},
+			name,
+			eliminated: kind,
+		},
+	});
+}
+
 /**
  * Plans how a value of an interface main re-declares converts: each
  * required field naming a main class is replaced on a spread of the mini
@@ -546,15 +698,22 @@ function isVoidLike(type: TypeNode | undefined): boolean {
  *
  * @param options.type - The mini return type
  * @param options.context - The generated module's wrap targets and renderer
+ * @param options.returnMapper - The function's return mapper, if it has one
  * @returns The plan, or why a wrap target can't be converted
  */
 export function convertReturn({
 	type,
 	context,
+	returnMapper,
 }: {
 	type: TypeNode;
 	context: ConvertContext;
+	returnMapper?: ReturnMapper | undefined;
 }): Result<Converted, string> {
+	if (returnMapper !== undefined) {
+		return planMapped({ type, context, returnMapper });
+	}
+
 	if (type.kind === "tuple") {
 		const elements: { rest: boolean; apply: Apply | undefined }[] = [];
 		const texts = new Map<TypeNode, string>();
@@ -654,6 +813,12 @@ export function convertedBody({
 
 			return `return ${conversion.apply(call)};`;
 		}
+		case "narrowed": {
+			const mapped = local("mapped");
+			const unreachable = `panicWithoutCause({ name: "Unreachable", message: "${conversion.name} produced a ${conversion.eliminated} variant" })`;
+
+			return `const ${mapped} = ${conversion.apply(call)};\n${indent}if (eliminate(${mapped}, "${conversion.eliminated}")) return ${mapped};\n\n${indent}return ${unreachable};`;
+		}
 		case "iterable": {
 			const item = local("item");
 
@@ -720,6 +885,8 @@ export function conversionKey(conversion: Conversion): string {
 			return "none";
 		case "value":
 			return `value:${conversion.named}:${conversion.apply("x")}`;
+		case "narrowed":
+			return `narrowed:${conversion.eliminated}:${conversion.apply("x")}`;
 		case "iterable":
 			return `iterable:${conversion.apply("x")}`;
 		case "tuple":

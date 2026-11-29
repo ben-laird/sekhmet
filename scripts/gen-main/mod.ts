@@ -15,6 +15,7 @@ export type {
 	NamespaceProperty,
 	Payloads,
 	PayloadVariant,
+	ReturnMapper,
 	Views,
 	WrapTarget,
 } from "./src/config.ts";

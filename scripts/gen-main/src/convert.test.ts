@@ -584,3 +584,161 @@ Deno.test("convertReturn rejects intersections it can't convert", async (t) => {
 		});
 	}
 });
+
+/** Renders a type with its arguments, a global (verbatim) name unprefixed. */
+function renderDeep(type: TypeNode): string {
+	if (type.kind === "literal") return type.text;
+	if (type.kind !== "ref") return "?";
+
+	const global = type.resolution.kind === "global";
+	const name = global ? type.name : `mini.${type.name}`;
+	if (type.args.length === 0) return name;
+
+	return `${name}<${type.args.map(renderDeep).join(", ")}>`;
+}
+
+/** Box<A>, a primary mapped by `map`, beside the Option and Result targets. */
+const BOX_CONTEXT: ConvertContext = {
+	...CONTEXT,
+	render: renderDeep,
+	wrapTarget: (type) => {
+		if (type.kind !== "ref") return undefined;
+
+		if (!["Box", "Option", "Result"].includes(type.name)) return undefined;
+
+		return type.name;
+	},
+	mappers: (target) => {
+		if (target === "Box") return ["map"];
+
+		return CONTEXT.mappers(target);
+	},
+	views: () => false,
+};
+
+/** `Enum<Eliminate<BoxVariants<arg>, kind>> & Box<arg>`, catchFailure's shape. */
+const narrowedBox = ({
+	arg,
+	kind = '"Failed"',
+}: {
+	arg: TypeNode;
+	kind?: string;
+}): TypeNode => ({
+	kind: "intersection",
+	types: [
+		enumRef([
+			ref("Eliminate", [
+				ref("BoxVariants", [arg]),
+				{ kind: "literal", text: kind },
+			]),
+		]),
+		ref("Box", [arg]),
+	],
+});
+
+const CATCH_FAILURE = { name: "catchFailure", map: "map", target: "Result" };
+
+Deno.test("convertReturn maps a return mapper's target and re-applies the narrowing", () => {
+	// Given: a narrowed Box<Result<A, E>> and a return mapper for its Result
+	const type = narrowedBox({ arg: ref("Result", [ref("A"), ref("E")]) });
+
+	// When: planning it with the mapper and rendering its body
+	const planned = convertReturn({
+		type,
+		context: BOX_CONTEXT,
+		returnMapper: CATCH_FAILURE,
+	});
+	assert(planned.ok);
+	const body = convertedBody({
+		call: "f()",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "",
+	});
+
+	// Then: Result is main in both members, the Box maps it to main, and the
+	// narrowing is re-applied, an escaped Failed panicking as unreachable
+	assertEquals(
+		planned.value.text,
+		'mini.Enum<mini.Eliminate<mini.BoxVariants<Result<mini.A, mini.E>>, "Failed">> & Box<Result<mini.A, mini.E>>',
+	);
+	assertEquals(
+		body,
+		[
+			"const $mapped = Box.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
+			'if (eliminate($mapped, "Failed")) return $mapped;',
+			"",
+			'return panicWithoutCause({ name: "Unreachable", message: "catchFailure produced a Failed variant" });',
+		].join("\n"),
+	);
+});
+
+Deno.test("convertReturn rejects a return mapper it can't apply", async (t) => {
+	const result = ref("Result", [ref("A"), ref("E")]);
+	const cases: {
+		name: string;
+		type: TypeNode;
+		mapper?: { name: string; map: string; target: string };
+		message: string;
+	}[] = [
+		{
+			name: "a return that isn't a narrowing",
+			type: ref("Box", [result]),
+			message:
+				'a return mapper needs a narrowing return, `Enum<Eliminate<V, "Kind">> & Primary<…>`',
+		},
+		{
+			name: "a narrowing eliminating a union of kinds",
+			type: narrowedBox({ arg: result, kind: '"A" | "B"' }),
+			message:
+				'a return mapper needs a narrowing return, `Enum<Eliminate<V, "Kind">> & Primary<…>`',
+		},
+		{
+			name: "a mapper the primary doesn't have",
+			type: narrowedBox({ arg: result }),
+			mapper: { ...CATCH_FAILURE, map: "mapErr" },
+			message:
+				"Box has no mapper `mapErr` for a type argument; add it to its `mappers`",
+		},
+		{
+			name: "a type argument that isn't the target",
+			type: narrowedBox({ arg: ref("Option", [ref("A")]) }),
+			message:
+				"Box's type argument 0 isn't `Result`, the return mapper's target",
+		},
+		{
+			name: "variants that take another type argument",
+			type: {
+				kind: "intersection",
+				types: [
+					enumRef([
+						ref("Eliminate", [
+							ref("BoxVariants", [ref("A")]),
+							{ kind: "literal", text: '"Failed"' },
+						]),
+					]),
+					ref("Box", [result]),
+				],
+			},
+			message:
+				"the narrowing's variants must take Box's type argument 0 at the same position",
+		},
+	];
+
+	for (const { name, type, mapper = CATCH_FAILURE, message } of cases) {
+		await t.step(name, () => {
+			// Given: the return type and the mapper above
+
+			// When: planning it
+			const planned = convertReturn({
+				type,
+				context: BOX_CONTEXT,
+				returnMapper: mapper,
+			});
+
+			// Then: it fails, saying why
+			assert(!planned.ok);
+			assertEquals(planned.error, message);
+		});
+	}
+});
