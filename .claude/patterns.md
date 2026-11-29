@@ -8,23 +8,17 @@ Recurring implementation patterns found throughout Sekhmet.
 
 ```ts ignore
 import { isolate, union } from "@sekhmet/enum/core/mini";
+import type { Result } from "@sekhmet/enum/result/mini";
 
-type Result = Split<{
-	Ok: [value: number];
-	Err: [error: string];
-}>;
-
-class ResultEnum extends Enum<Result> {}
-
-function processResult(result: ResultEnum): void {
+function processResult(result: Result<number, string>): void {
 	// Type guard narrows the enum type
 	if (isolate(result, "Ok")) {
-		// result is now Enum<Isolate<Result, "Ok">>
+		// result is now Enum<Isolate<ResultVariants<number, string>, "Ok">>
 		const value = union(result); // type: number
 		console.log(`Success: ${value}`);
-	} else {
-		// result is narrowed to Enum<Eliminate<Result, "Ok">>
-		// which is Enum<[kind: "Err", error: string]>
+	} else if (isolate(result, "Err")) {
+		// Result is one class, not a union, so a bare else doesn't narrow;
+		// here result is Enum<Isolate<ResultVariants<number, string>, "Err">>
 		const error = union(result); // type: string
 		console.log(`Error: ${error}`);
 	}
@@ -36,11 +30,11 @@ function processResult(result: ResultEnum): void {
 ```ts ignore
 import { assertIsolated, union } from "@sekhmet/enum/core/mini";
 
-function mustBeSuccess(result: ResultEnum): number {
+function mustBeSuccess(result: Result<number, string>): number {
 	// Throws if not "Ok", otherwise narrows type
 	assertIsolated(result, "Ok", "Expected successful result");
 
-	// result is asserted to be Enum<Isolate<Result, "Ok">>
+	// result is asserted to be Enum<Isolate<ResultVariants<number, string>, "Ok">>
 	return union(result); // type: number
 }
 ```
@@ -50,11 +44,11 @@ function mustBeSuccess(result: ResultEnum): number {
 ```ts ignore
 import { eliminate, union } from "@sekhmet/enum/core/mini";
 
-function isNotPending(result: ResultEnum): boolean {
-	// Returns true if NOT "Pending"
-	if (eliminate(result, "Pending")) {
-		// result is Enum<Eliminate<Result, "Pending">>
-		// Could be "Ok" or "Err" but definitely not "Pending"
+function isSettled(status: Status): boolean {
+	// Returns true if NOT "Loading"
+	if (eliminate(status, "Loading")) {
+		// status is Enum<Eliminate<StatusVariants, "Loading">>
+		// Could be "Success" or "Failed" but definitely not "Loading"
 		return true;
 	}
 	return false;
@@ -66,7 +60,7 @@ function isNotPending(result: ResultEnum): boolean {
 ```ts ignore
 import { inspectIsolated } from "@sekhmet/enum/core/mini";
 
-function logIfError(result: ResultEnum): void {
+function logIfError(result: Result<number, string>): void {
 	// Only runs callback if the variant matches
 	inspectIsolated(result, "Err", (error) => {
 		// error has type: string
@@ -80,7 +74,7 @@ function logIfError(result: ResultEnum): void {
 ```ts ignore
 import { iterIsolated } from "@sekhmet/enum/core/mini";
 
-function processSuccesses(results: ResultEnum[]): number[] {
+function processSuccesses(results: Result<number, string>[]): number[] {
 	const values: number[] = [];
 
 	for (const result of results) {
@@ -100,21 +94,16 @@ function processSuccesses(results: ResultEnum[]): number[] {
 
 ```ts ignore
 import { match } from "@sekhmet/enum/core/mini";
+// Status: an enum with Loading, Success(data) and Failed(error) variants,
+// structured as in "Every enum is structured like Option and Result"
+import type { Status } from "./status/mini/core.ts";
 
-type Status = Split<{
-	Loading: [];
-	Success: [data: string];
-	Error: [error: Error];
-}>;
-
-class StatusEnum extends Enum<Status> {}
-
-function renderStatus(status: StatusEnum): string {
+function renderStatus(status: Status): string {
 	// All arms must be present - TypeScript enforces exhaustiveness
 	return match(status)({
 		Loading: () => "Loading...",
 		Success: (data) => `Success: ${data}`,
-		Error: (error) => `Error: ${error.message}`,
+		Failed: (error) => `Failed: ${error.message}`,
 	});
 }
 ```
@@ -122,21 +111,24 @@ function renderStatus(status: StatusEnum): string {
 ### Manual pattern matching
 
 ```ts ignore
-import { unionKinds, union } from "@sekhmet/enum/core/mini";
+import { assertIsolated, union, unionKinds } from "@sekhmet/enum/core/mini";
 
-function manualMatch(status: StatusEnum): string {
+function manualMatch(status: Status): string {
 	const kind = unionKinds(status);
 
 	switch (kind) {
 		case "Loading":
 			return "Loading...";
 		case "Success": {
+			// The switch narrows kind, not status; assertIsolated narrows status
+			assertIsolated(status, kind);
 			const data = union(status);
 			return `Success: ${data}`;
 		}
-		case "Error": {
+		case "Failed": {
+			assertIsolated(status, kind);
 			const error = union(status);
-			return `Error: ${error.message}`;
+			return `Failed: ${error.message}`;
 		}
 		default:
 			// Exhaustiveness check
@@ -768,11 +760,10 @@ type ValueOfA = Values<Isolate<MyVariants, "A">>; // string
 
 ```ts ignore
 import type { InferEnum } from "@sekhmet/enum/core/mini";
-
-class MyEnum extends Enum<MyVariants> {}
+import type { Option } from "@sekhmet/enum/option/mini";
 
 // Extract the variant type from an Enum class
-type ExtractedVariants = InferEnum<MyEnum>; // MyVariants
+type ExtractedVariants = InferEnum<Option<number>>; // OptionVariants<number>
 ```
 
 ### Split helper for ergonomic variants
@@ -805,7 +796,7 @@ import { assertType, type IsExact } from "@std/testing/types";
 
 Deno.test("validates type inference", () => {
 	// Given
-	const input = new MyEnum("Success", "data");
+	const input: Status = Success("data");
 
 	// When
 	if (isolate(input, "Success")) {
@@ -959,32 +950,19 @@ assertEquals(unwrapErr(fromCaught(await wait(fetched))), "offline");
 
 ### Using enums for result types
 
+Use `Result` from `@sekhmet/enum/result` rather than hand-rolling one; a new
+enum of your own follows "Every enum is structured like `Option` and
+`Result`".
+
 ```ts ignore
-import { Enum, type Split } from "@sekhmet/enum/core/mini";
 import { match } from "@sekhmet/enum/core/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 
-type Result<T, E = Error> = Split<{
-	Ok: [value: T];
-	Err: [error: E];
-}>;
-
-class ResultEnum<T, E = Error> extends Enum<Result<T, E>> {}
-
-// Factory functions
-function ok<T>(value: T): ResultEnum<T, never> {
-	return new ResultEnum("Ok", value);
-}
-
-function err<E>(error: E): ResultEnum<never, E> {
-	return new ResultEnum("Err", error);
-}
-
-// Usage
-function divide(a: number, b: number): ResultEnum<number, string> {
+function divide(a: number, b: number): Result<number, string> {
 	if (b === 0) {
-		return err("Division by zero");
+		return Err("Division by zero");
 	}
-	return ok(a / b);
+	return Ok(a / b);
 }
 
 // Pattern match on result
@@ -1019,11 +997,11 @@ const combined: Enum<VariantA | VariantB> = either;
 ```ts ignore
 import { isolate, union, eliminate } from "@sekhmet/enum/core/mini";
 
-function processChain(input: ResultEnum): string | null {
+function processChain(input: Status): string | null {
 	// Chain guards and extractions
-	if (eliminate(input, "Pending")) {
-		if (isolate(input, "Ok")) {
-			return union(input).toString();
+	if (eliminate(input, "Loading")) {
+		if (isolate(input, "Success")) {
+			return union(input);
 		}
 	}
 	return null;
