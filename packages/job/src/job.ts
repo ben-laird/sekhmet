@@ -350,7 +350,6 @@ export type Roots<M> = { readonly [key: string]: Job<unknown, M> };
  * @example
  * ```ts
  * import { defineJobs, runJobs } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs((meta: { readonly greeting: string }, { job }) => {
@@ -364,9 +363,9 @@ export type Roots<M> = { readonly [key: string]: Job<unknown, M> };
  * 	run: (r, { who }) => `${r.ctx.prefix}, ${who}`,
  * });
  *
- * const report = unwrap(
- * 	await runJobs({ jobs: { greet }, meta: { greeting: "hello" } }),
- * );
+ * const report = (
+ * 	await runJobs({ jobs: { greet }, meta: { greeting: "hello" } })
+ * ).unwrap();
  * assertEquals(report.outcomes.greet.value().unwrap(), "[greet] hello, world");
  * ```
  */

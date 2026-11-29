@@ -6,9 +6,7 @@
  * @module
  */
 
-import { Ok, type Result } from "@sekhmet/enum/result/mini";
-import { isErr } from "@sekhmet/enum/result/mini/predicates";
-import { unwrap } from "@sekhmet/enum/result/mini/unwrap";
+import { Result } from "@sekhmet/enum/result";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { unerased } from "@/src/erasure.ts";
 import { planGraph } from "@/src/graph.ts";
@@ -93,7 +91,6 @@ export interface OptionalMetaPlanOptions<J extends Roots<undefined>>
  *
  * @example
  * ```ts
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { always, defineJobs, planJobs } from "@sekhmet/job";
  * import { assertEquals } from "@std/assert";
  *
@@ -106,7 +103,7 @@ export interface OptionalMetaPlanOptions<J extends Roots<undefined>>
  * 	run: () => {},
  * });
  *
- * const graph = unwrap(planJobs({ jobs: { cleanup } }));
+ * const graph = planJobs({ jobs: { cleanup } }).unwrap();
  * assertEquals([...graph.jobs.keys()], ["cleanup", "build"]);
  * assertEquals(graph.jobs.get("cleanup")?.runIf, "always()");
  * ```
@@ -125,7 +122,6 @@ export function planJobs<J extends Roots<undefined>>(
  *
  * @example
  * ```ts
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { defineJobs, planJobs } from "@sekhmet/job";
  * import { assertEquals } from "@std/assert";
  *
@@ -137,7 +133,7 @@ export function planJobs<J extends Roots<undefined>>(
  * 	run: () => {},
  * });
  *
- * const graph = unwrap(planJobs({ jobs: { ship }, meta: { release: false } }));
+ * const graph = planJobs({ jobs: { ship }, meta: { release: false } }).unwrap();
  * assertEquals([...graph.jobs.keys()], ["ship"]);
  * ```
  */
@@ -157,22 +153,21 @@ export function planJobs<M, J extends Roots<M>>({
 	const roots = Object.values(jobs).map((job) => {
 		return getStructParams(job).bind(given);
 	});
-	const planned = planGraph(roots);
-	if (isErr(planned)) return planned;
-
-	const found = unwrap(planned).nodes.map(({ job, plan, needs }) => {
-		const planned: PlannedJob = {
-			runIf: job.runIf.describe,
-			continueOnError: job.continueOnError,
-			plan,
-			needs: needs.map(({ need, node }) => {
-				return {
-					job: node.job.name,
-					when: getStructParams(need).guard?.describe,
-				};
-			}),
-		};
-		return [job.name, planned] as const;
+	return Result.fromMini(planGraph(roots)).map(({ nodes }) => {
+		const found = nodes.map(({ job, plan, needs }) => {
+			const planned: PlannedJob = {
+				runIf: job.runIf.describe,
+				continueOnError: job.continueOnError,
+				plan,
+				needs: needs.map(({ need, node }) => {
+					return {
+						job: node.job.name,
+						when: getStructParams(need).guard?.describe,
+					};
+				}),
+			};
+			return [job.name, planned] as const;
+		});
+		return { jobs: new Map(found) };
 	});
-	return Ok({ jobs: new Map(found) });
 }

@@ -5,9 +5,7 @@
  */
 
 import { union } from "@sekhmet/enum/core/mini";
-import { Ok, type Result } from "@sekhmet/enum/result/mini";
-import { isErr } from "@sekhmet/enum/result/mini/predicates";
-import { unwrap } from "@sekhmet/enum/result/mini/unwrap";
+import { Err, Ok, Result } from "@sekhmet/enum/result";
 import { panic } from "@sekhmet/panic/mini/core";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { cleanupStack } from "@/src/cleanup.ts";
@@ -170,7 +168,6 @@ export interface JobMisuseCause {
  *
  * @example
  * ```ts
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { always, defineJobs, runJobs } from "@sekhmet/job";
  * import { assert, assertEquals } from "@std/assert";
  *
@@ -193,9 +190,7 @@ export interface JobMisuseCause {
  * 	run: (_r, { test }) => test.isBlocked(),
  * });
  *
- * const report = unwrap(
- * 	await runJobs({ jobs: { test, cleanup } }),
- * );
+ * const report = (await runJobs({ jobs: { test, cleanup } })).unwrap();
  * assertEquals(report.passed, false);
  * assert(report.outcomes.test.isBlocked());
  * assertEquals(report.outcomes.cleanup.value().unwrap(), true);
@@ -217,16 +212,15 @@ export function runJobs<J extends Roots<undefined>>(
  *
  * @example
  * ```ts
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { defineJobs, runJobs } from "@sekhmet/job";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs((meta: { readonly version: string }) => meta);
  * const tag = job({ name: "tag", run: (r) => `v${r.ctx.version}` });
  *
- * const report = unwrap(
- * 	await runJobs({ jobs: { tag }, meta: { version: "1.2.0" } }),
- * );
+ * const report = (
+ * 	await runJobs({ jobs: { tag }, meta: { version: "1.2.0" } })
+ * ).unwrap();
  * assertEquals(report.outcomes.tag.value().unwrap(), "v1.2.0");
  * ```
  */
@@ -246,11 +240,13 @@ export async function runJobs<M, J extends Roots<M>>({
 	// An omitted meta is undefined, which the overloads admit only for roots
 	// whose metadata accepts it
 	const given = unerased<M>(meta);
-	const planned = planGraph(
-		Object.values(jobs).map((job) => getStructParams(job).bind(given)),
+	const planned = Result.fromMini(
+		planGraph(
+			Object.values(jobs).map((job) => getStructParams(job).bind(given)),
+		),
 	);
-	if (isErr(planned)) return planned;
-	const graph = unwrap(planned);
+	if (planned.isErr()) return Err(planned.unwrapErr());
+	const graph = planned.unwrap();
 
 	const cancel = new AbortController();
 	let bug: { readonly error: unknown } | undefined;

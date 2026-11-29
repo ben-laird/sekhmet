@@ -19,7 +19,6 @@ import type { Guard, Need } from "@/src/need.ts";
  * @example
  * ```ts
  * import { defineJobs, planJobs, succeeded } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs(() => ({}));
@@ -34,7 +33,7 @@ import type { Guard, Need } from "@/src/need.ts";
  * 	run: () => {},
  * });
  *
- * const graph = unwrap(planJobs({ jobs: { release } }));
+ * const graph = planJobs({ jobs: { release } }).unwrap();
  * assertEquals(graph.jobs.get("release")?.needs[1]?.when, "build succeeded");
  * ```
  */
@@ -56,7 +55,6 @@ export function succeeded<T>(need: Need<T, boolean>): Guard {
  * @example
  * ```ts
  * import { always, defineJobs, failed, runJobs } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs(() => ({}));
@@ -77,7 +75,7 @@ export function succeeded<T>(need: Need<T, boolean>): Guard {
  * 	run: (_r, { logs }) => logs?.value().unwrap() ?? "no logs",
  * });
  *
- * const ran = unwrap(await runJobs({ jobs: { report } }));
+ * const ran = (await runJobs({ jobs: { report } })).unwrap();
  * assertEquals(ran.outcomes.report.value().unwrap(), "build.log");
  * ```
  */
@@ -113,7 +111,6 @@ export interface SucceededWithOptions<T> {
  * @example
  * ```ts
  * import { defineJobs, runJobs, succeededWith } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs(() => ({}));
@@ -133,7 +130,7 @@ export interface SucceededWithOptions<T> {
  * 	run: (_r, { version, signature }) => `${version} ${signature ?? "unsigned"}`,
  * });
  *
- * const report = unwrap(await runJobs({ jobs: { publish } }));
+ * const report = (await runJobs({ jobs: { publish } })).unwrap();
  * assertEquals(report.outcomes.publish.value().unwrap(), "1.2.0 signature");
  * ```
  */

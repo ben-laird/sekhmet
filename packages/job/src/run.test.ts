@@ -1,10 +1,6 @@
 import { isolate, match } from "@sekhmet/enum/core/mini";
-import {
-	isErr,
-	type Result,
-	unwrap,
-	unwrapErr,
-} from "@sekhmet/enum/result/mini";
+import { Result } from "@sekhmet/enum/result";
+import { isErr, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import {
 	always,
 	Blocked,
@@ -139,6 +135,33 @@ Deno.test("the report mirrors the roots, typed per key", async () => {
 	assertEquals(number, Succeeded(3));
 	assertEquals([...report.all.keys()].sort(), ["count", "version"]);
 	assert(report.passed);
+});
+
+Deno.test("runJobs hands out a main Result, read with methods", async (t) => {
+	await t.step("a graph that runs is a main Ok", async () => {
+		// Given: one job
+		const build = job({ name: "build", run: () => "dist" });
+
+		// When: it runs
+		const result = await runJobs({ jobs: { build }, meta: null });
+
+		// Then: a main Result, whose methods read the report
+		assertInstanceOf(result, Result);
+		assertEquals(result.map((report) => report.passed).unwrap(), true);
+	});
+
+	await t.step("an invalid graph is a main Err", async () => {
+		// Given: two jobs sharing a name
+		const first = job({ name: "build", run: () => {} });
+		const second = job({ name: "build", run: () => {} });
+
+		// When: both run
+		const result = await runJobs({ jobs: { first, second }, meta: null });
+
+		// Then: a main Result holding the graph error
+		assertInstanceOf(result, Result);
+		assertEquals(result.unwrapErr(), DuplicateName("build"));
+	});
 });
 
 Deno.test("each job runs once per run, and dependents share its result", async () => {

@@ -29,7 +29,6 @@ bunx jsr add @sekhmet/job     # bun
 ## Example
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, Blocked, defineJobs, runJobs } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -62,9 +61,9 @@ const cleanup = job({
 });
 
 const log: string[] = [];
-const report = unwrap(
-	await runJobs({ jobs: { deploy, cleanup }, meta: { log } }),
-);
+const report = (
+	await runJobs({ jobs: { deploy, cleanup }, meta: { log } })
+).unwrap();
 
 assertEquals(report.outcomes.deploy, Blocked(["lint"]));
 assertEquals(log, ["cleaned up after a block"]);

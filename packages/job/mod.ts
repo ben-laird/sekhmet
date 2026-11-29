@@ -22,7 +22,6 @@
  * @example
  * ```ts
  * import { always, defineJobs, runJobs } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assert, assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs((meta: { readonly release: boolean }) => {
@@ -44,9 +43,9 @@
  * 	run: (_r, { publish }) => publish.isSucceeded(),
  * });
  *
- * const report = unwrap(
- * 	await runJobs({ jobs: { publish, cleanup }, meta: { release: false } }),
- * );
+ * const report = (
+ * 	await runJobs({ jobs: { publish, cleanup }, meta: { release: false } })
+ * ).unwrap();
  * assert(report.passed);
  * assertEquals(report.outcomes.publish.value().unwrap(), "would publish 1.2.0");
  * ```
