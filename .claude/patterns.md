@@ -439,14 +439,19 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     would convert fails generation;
   - an Enum primary's variant payloads, when its feature declares
     `payloads` (`Entry`'s variants hold an `EntrySlot`, whose `dict` is a
-    `Dict`). Main re-declares each payload interface and the variants alias
-    over them, types the main class's struct params with those variants
-    (through a merged interface, as `Struct` does), and converts the payload
-    in `fromMini`, rebinding the source's params so both still share one
-    state. `match` arms, accessors and unwraps then see main values. A
-    payload interface is spelled as main in return types and in a
-    callback's arguments (below); other parameters keep the mini one, so
-    they accept mini values;
+    `Dict`). A listed variant's payload is a barrel interface (`record`) or
+    bare: a wrap target itself, read from the variants alias
+    (`Split<{ … }>`) and spelled out there, since wrap targets match by name
+    (`Result<C, EndFailure<C>>`, not an alias of it). Main re-declares each
+    payload interface, and the variants alias as the listed variants over
+    their main payloads plus mini's others (`Eliminate`), types the main
+    class's struct params with those variants (through a merged interface,
+    as `Struct` does), and converts each listed payload in `fromMini`,
+    passing the others through and rebinding the source's params so both
+    still share one state. `match` arms, accessors and unwraps then see
+    main values. A payload interface is spelled as main in return types and
+    in a callback's arguments (below); other parameters keep the mini one,
+    so they accept mini values;
   - the arguments a method's callback receives
     (`unwrapOccupiedOrElse(fallback)`'s `fallback` takes an `EntrySlot`).
     The main method types each argument that has a main form (a wrap

@@ -112,6 +112,65 @@ Deno.test("decodeDocJson records type aliases as type-only", () => {
 	]);
 });
 
+Deno.test("decodeDocJson keeps a type alias's definition", () => {
+	// Given: `type Pair<T> = [first: T]`
+	const json = docJson([
+		{
+			location: { filename: FILE, line: 1, col: 0, byteIndex: 8 },
+			kind: "typeAlias",
+			def: {
+				typeParams: [{ name: "T" }],
+				tsType: { kind: "tuple", value: [ref("T", { kind: "typeParam" })] },
+			},
+		},
+	]);
+
+	// When: decoding it
+	const decoded = decodeDocJson(json);
+
+	// Then: it is type-only, with its location, type parameters and type
+	assert(decoded.ok);
+	const [declaration] = decoded.value.get(FILE)?.[0]?.declarations ?? [];
+	assert(declaration?.kind === "other");
+	assertEquals(declaration.typeOnly, true);
+	assertEquals(declaration.aliased?.location, { filename: FILE, byteIndex: 8 });
+	assertEquals(
+		declaration.aliased?.typeParams.map((tp) => tp.name),
+		["T"],
+	);
+	assertEquals(declaration.aliased?.type, {
+		kind: "tuple",
+		elements: [
+			{
+				kind: "ref",
+				name: "T",
+				args: [],
+				resolution: { kind: "typeParam" },
+			},
+		],
+	});
+});
+
+Deno.test("decodeDocJson keeps no definition for a type alias it can't decode", () => {
+	// Given: a type alias whose type is a kind the decoder doesn't know
+	const json = docJson([
+		{
+			location: { filename: FILE, line: 1, col: 0, byteIndex: 0 },
+			kind: "typeAlias",
+			def: { tsType: { kind: "conditional", value: {} } },
+		},
+	]);
+
+	// When: decoding it
+	const decoded = decodeDocJson(json);
+
+	// Then: it is kept only by kind, so main re-exports it as is
+	assert(decoded.ok);
+	assertEquals(decoded.value.get(FILE)?.[0]?.declarations, [
+		{ kind: "other", typeOnly: true },
+	]);
+});
+
 Deno.test("decodeDocJson records an interface's own property names", () => {
 	// Given: an interface declaring two properties
 	const json = docJson([

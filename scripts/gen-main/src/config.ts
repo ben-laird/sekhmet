@@ -185,18 +185,24 @@ export interface PayloadVariant {
 	readonly label: string;
 	/**
 	 * The barrel interface the payload is (`EntrySlot`), taking the
-	 * primary's type parameters in order.
+	 * primary's type parameters in order. Absent, the payload is bare: its
+	 * type is read from the variants alias (`Split<{ … }>`), and must name
+	 * a wrap target at its top level, spelled out rather than through an
+	 * alias (`Result<C, EndFailure<C>>`, not `EndReport<C>`), since wrap
+	 * targets are matched by name.
 	 */
-	readonly record: string;
+	readonly record?: string;
 }
 
 /**
  * How an Enum primary's variants carry payloads that hold main classes
- * (`Entry`'s `EntrySlot`, holding a `Dict`). Main then:
+ * (`Entry`'s `EntrySlot`, holding a `Dict`), or that are one (a bare
+ * `Result`). Only the listed variants convert; the others pass through
+ * unchanged. Main then:
  *
  * - re-declares each payload interface with its fields spelled as main
- *   classes, and the variants alias over them, so `match` arms, accessors
- *   and unwraps see main values;
+ *   classes, and the variants alias over them and a bare payload's main
+ *   spelling, so `match` arms, accessors and unwraps see main values;
  * - declares the main class's struct params with those variants;
  * - converts the payload in `fromMini` (and so in every main constructor);
  * - spells a payload interface as main in return types and in the
@@ -210,7 +216,10 @@ export interface Payloads {
 	 * the primary's type parameters in order.
 	 */
 	readonly variants: string;
-	/** Every variant, in order; each holds one payload interface. */
+	/**
+	 * The variants whose payload converts, in order; each holds one payload
+	 * interface or one bare payload. Unlisted variants pass through.
+	 */
 	readonly kinds: readonly PayloadVariant[];
 }
 
