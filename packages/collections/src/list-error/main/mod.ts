@@ -220,6 +220,176 @@ export class ListError<out T> extends mini.ListError<T> {
 	): this is Enum<Isolate<mini.ListErrorVariants<T>, "Full">> & ListError<T> {
 		return mini.isFullAnd(this, predicate);
 	}
+
+	/**
+	 * Returns the out-of-bounds write of `OutOfBounds`, or panics with
+	 * `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `OutOfBounds`
+	 * @returns The index, the length and the value
+	 * @throws {Error} With `message`, if it is `Full`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Full, OutOfBounds } from "@sekhmet/collections/list-error";
+	 *
+	 * assertEquals(OutOfBounds({ index: 4, len: 1, value: "a" }).expectOutOfBounds("a set failed").index, 4);
+	 * assertThrows(() => Full({ len: 2 ** 32 - 1, value: "a" }).expectOutOfBounds("a set failed"), Error, "a set failed");
+	 * ```
+	 * @see {@link mini.expectOutOfBounds}
+	 */
+	expectOutOfBounds(message: string): mini.OutOfBoundsWrite<T> {
+		return mini.expectOutOfBounds(this, message);
+	}
+
+	/**
+	 * Returns the out-of-bounds write of `OutOfBounds`, or panics otherwise.
+	 * Prefer {@linkcode expectOutOfBounds}, whose message says why it should be
+	 * `OutOfBounds`.
+	 *
+	 * @returns The index, the length and the value
+	 * @throws {Error} "ListError unwrapOutOfBounds failed!", if it is `Full`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Full, OutOfBounds } from "@sekhmet/collections/list-error";
+	 *
+	 * assertEquals(OutOfBounds({ index: 4, len: 1, value: "a" }).unwrapOutOfBounds().len, 1);
+	 * assertThrows(() => Full({ len: 2 ** 32 - 1, value: "a" }).unwrapOutOfBounds(), Error, "ListError unwrapOutOfBounds failed!");
+	 * ```
+	 * @see {@link mini.unwrapOutOfBounds}
+	 */
+	unwrapOutOfBounds(): mini.OutOfBoundsWrite<T> {
+		return mini.unwrapOutOfBounds(this);
+	}
+
+	/**
+	 * Returns the out-of-bounds write of `OutOfBounds`, or `fallback` otherwise.
+	 *
+	 * @param fallback - The write to return if it is `Full`
+	 * @returns The out-of-bounds write, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Full } from "@sekhmet/collections/list-error";
+	 *
+	 * const fallback = { index: -1, len: 0, value: "?" };
+	 *
+	 * assertEquals(Full({ len: 2 ** 32 - 1, value: "a" }).unwrapOutOfBoundsOr(fallback), fallback);
+	 * ```
+	 * @see {@link mini.unwrapOutOfBoundsOr}
+	 */
+	unwrapOutOfBoundsOr(
+		fallback: mini.OutOfBoundsWrite<T>,
+	): mini.OutOfBoundsWrite<T> {
+		return mini.unwrapOutOfBoundsOr(this, fallback);
+	}
+
+	/**
+	 * Returns the out-of-bounds write of `OutOfBounds`, or computes one from
+	 * the `Full` write otherwise.
+	 *
+	 * @param fallback - Computes the write from the `Full` write
+	 * @returns The out-of-bounds write, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Full } from "@sekhmet/collections/list-error";
+	 *
+	 * const write = Full({ len: 3, value: "a" }).unwrapOutOfBoundsOrElse(({ len, value }) => ({ index: len, len, value }));
+	 *
+	 * assertEquals(write, { index: 3, len: 3, value: "a" });
+	 * ```
+	 * @see {@link mini.unwrapOutOfBoundsOrElse}
+	 */
+	unwrapOutOfBoundsOrElse(
+		fallback: (full: mini.FullWrite<T>) => mini.OutOfBoundsWrite<T>,
+	): mini.OutOfBoundsWrite<T> {
+		return mini.unwrapOutOfBoundsOrElse(this, fallback);
+	}
+
+	/**
+	 * Returns the full write of `Full`, or panics with `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Full`
+	 * @returns The length and the value
+	 * @throws {Error} With `message`, if it is `OutOfBounds`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Full, OutOfBounds } from "@sekhmet/collections/list-error";
+	 *
+	 * assertEquals(Full({ len: 2 ** 32 - 1, value: "a" }).expectFull("a push failed").value, "a");
+	 * assertThrows(() => OutOfBounds({ index: 4, len: 1, value: "a" }).expectFull("a push failed"), Error, "a push failed");
+	 * ```
+	 * @see {@link mini.expectFull}
+	 */
+	expectFull(message: string): mini.FullWrite<T> {
+		return mini.expectFull(this, message);
+	}
+
+	/**
+	 * Returns the full write of `Full`, or panics otherwise. Prefer
+	 * {@linkcode expectFull}, whose message says why it should be `Full`.
+	 *
+	 * @returns The length and the value
+	 * @throws {Error} "ListError unwrapFull failed!", if it is `OutOfBounds`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Full, OutOfBounds } from "@sekhmet/collections/list-error";
+	 *
+	 * assertEquals(Full({ len: 2 ** 32 - 1, value: "a" }).unwrapFull().value, "a");
+	 * assertThrows(() => OutOfBounds({ index: 4, len: 1, value: "a" }).unwrapFull(), Error, "ListError unwrapFull failed!");
+	 * ```
+	 * @see {@link mini.unwrapFull}
+	 */
+	unwrapFull(): mini.FullWrite<T> {
+		return mini.unwrapFull(this);
+	}
+
+	/**
+	 * Returns the full write of `Full`, or `fallback` otherwise.
+	 *
+	 * @param fallback - The write to return if it is `OutOfBounds`
+	 * @returns The full write, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { OutOfBounds } from "@sekhmet/collections/list-error";
+	 *
+	 * const fallback = { len: 0, value: "?" };
+	 *
+	 * assertEquals(OutOfBounds({ index: 4, len: 1, value: "a" }).unwrapFullOr(fallback), fallback);
+	 * ```
+	 * @see {@link mini.unwrapFullOr}
+	 */
+	unwrapFullOr(fallback: mini.FullWrite<T>): mini.FullWrite<T> {
+		return mini.unwrapFullOr(this, fallback);
+	}
+
+	/**
+	 * Returns the full write of `Full`, or computes one from the out-of-bounds
+	 * write otherwise.
+	 *
+	 * @param fallback - Computes the write from the out-of-bounds write
+	 * @returns The full write, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { OutOfBounds } from "@sekhmet/collections/list-error";
+	 *
+	 * const write = OutOfBounds({ index: 4, len: 1, value: "a" }).unwrapFullOrElse(({ len, value }) => ({ len, value }));
+	 *
+	 * assertEquals(write, { len: 1, value: "a" });
+	 * ```
+	 * @see {@link mini.unwrapFullOrElse}
+	 */
+	unwrapFullOrElse(
+		fallback: (outOfBounds: mini.OutOfBoundsWrite<T>) => mini.FullWrite<T>,
+	): mini.FullWrite<T> {
+		return mini.unwrapFullOrElse(this, fallback);
+	}
 }
 
 /**

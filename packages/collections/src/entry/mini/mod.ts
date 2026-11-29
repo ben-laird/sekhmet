@@ -25,3 +25,4 @@ export * from "./accessors.ts";
 export * from "./core.ts";
 export * from "./mutation.ts";
 export * from "./predicates.ts";
+export * from "./unwrap.ts";

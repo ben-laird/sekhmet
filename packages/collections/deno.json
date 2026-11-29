@@ -21,6 +21,7 @@
 		"./entry/mini/core": "./src/entry/mini/core.ts",
 		"./entry/mini/mutation": "./src/entry/mini/mutation.ts",
 		"./entry/mini/predicates": "./src/entry/mini/predicates.ts",
+		"./entry/mini/unwrap": "./src/entry/mini/unwrap.ts",
 
 		"./list": "./src/list/main/mod.ts",
 		"./list/mini": "./src/list/mini/mod.ts",
@@ -34,7 +35,8 @@
 		"./list-error/mini": "./src/list-error/mini/mod.ts",
 		"./list-error/mini/accessors": "./src/list-error/mini/accessors.ts",
 		"./list-error/mini/core": "./src/list-error/mini/core.ts",
-		"./list-error/mini/predicates": "./src/list-error/mini/predicates.ts"
+		"./list-error/mini/predicates": "./src/list-error/mini/predicates.ts",
+		"./list-error/mini/unwrap": "./src/list-error/mini/unwrap.ts"
 	},
 
 	"imports": {

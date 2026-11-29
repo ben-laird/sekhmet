@@ -143,7 +143,7 @@ more and makes the answer deterministic. A property test checks it against a
 linear scan over 500 random sorted lists with repeats. On a list not sorted
 by `compare`, the answer is unspecified but always an index in `[0, len]`.
 
-### 7. `Entry`: a live view that switches in place, and panics when stale (provisional, 2026-11-28)
+### 7. `Entry`: a live view that switches in place, and panics when stale (owner-decided, 2026-11-28)
 
 `entry(dict, key)` returns `Occupied(slot)` or `Vacant(slot)`; both variants
 hold an `EntrySlot`, `{ dict, key }`, so the variants are values that exist
@@ -162,9 +162,17 @@ at run time.
   `Panic (Invariant)`, through `@sekhmet/workflow`'s `invariant`. The
   constructors `Occupied`/`Vacant` don't check, so an entry built for the
   wrong variant is stale from the start and panics on first use.
-- **Alternative:** re-read the dict on every operation and silently follow
-  it, making the variant only a hint. That never panics, but a `match` on a
-  stale entry would run the wrong arm with no warning. **Owner to confirm.**
+- **Why a panic (owner, 2026-11-28).** Changing a key behind its own entry
+  is always a bug, never an expected outcome, and the panic protocol says a
+  bug panics. Only the operations that touch the dict check: reading the
+  variant (`match`, the predicates, the `unwrap…` family of decision 9)
+  doesn't.
+- **Rejected:** silently following the dict, re-reading it on every
+  operation so the variant is only a hint. It never panics, but a `match`
+  on a stale entry runs the wrong arm with no warning.
+- **Rejected:** a snapshot entry whose operations return a `Result` with a
+  stale error. It makes every caller handle a failure that only a bug can
+  cause.
 - **Invariant,** in `K` and `V`: it writes to a mutable dict. For the same
   reason `isOccupiedAnd` takes a boolean predicate on the value and never
   narrows `V`.
@@ -189,12 +197,29 @@ Every helper takes at most one argument besides the entry, so none needs an
 object parameter. A property test drives 2000 random entry operations
 against a `Map` model.
 
-### 9. No `expect…`/`unwrap…` on `ListError` and `Entry` yet (provisional, 2026-11-28)
+### 9. `ListError` and `Entry` have the `expect…`/`unwrap…` set (owner-decided, 2026-11-28)
 
-Issue #110 lists unwraps in an enum's mini core. These enums' accessors return an
-`Option` (`outOfBounds()`, `full()`, `value()`), whose `unwrap`/`expect`
-cover the same ground, so the first slice leaves the per-variant unwraps
-out. **Owner to confirm** whether #110 requires them here.
+The owner decided (2026-11-28) that enums get unwraps, almost always. The
+first slice had left them out as provisional, since the accessors return an
+`Option` that covers the same ground; that is replaced. Each variant has the
+`Option`-style set, built on `assertIsolated` as `Option`'s and `Result`'s
+are:
+
+- `expect…(message)` returns the variant's payload, or throws with
+  `message`; `unwrap…()` does the same with a standard message
+  (`"ListError unwrapOutOfBounds failed!"`, `"Entry unwrapVacant failed!"`).
+- `unwrap…Or(fallback)` returns `fallback` on the other variant, and
+  `unwrap…OrElse(fallback)` computes it from the other variant's payload,
+  as `Result`'s `unwrapOrElse` does from the error.
+- `ListError`: `expectOutOfBounds`, `unwrapOutOfBounds`,
+  `unwrapOutOfBoundsOr`, `unwrapOutOfBoundsOrElse`, and the same four for
+  `Full`, returning `OutOfBoundsWrite`/`FullWrite`.
+- `Entry`: the same four for `Occupied` and for `Vacant`, returning the
+  `EntrySlot`. They read the variant only, so a stale entry unwraps without
+  the panic of decision 7.
+
+`gen-main` generates the `…Or` and `…OrElse` methods on main without the
+narrowed-receiver overloads of decision 10.
 
 ### 10. `…And` predicates: one narrowing signature (provisional, 2026-11-28)
 

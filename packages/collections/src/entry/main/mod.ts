@@ -374,6 +374,185 @@ export class Entry<in out K, in out V> extends mini.Entry<K, V> {
 	): this is Enum<Isolate<mini.EntryVariants<K, V>, "Vacant">> & Entry<K, V> {
 		return mini.isVacantAnd(this, predicate);
 	}
+
+	/**
+	 * Returns the slot of `Occupied`, or panics with `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Occupied`
+	 * @returns The dict and the key
+	 * @throws {Error} With `message`, if it is `Vacant`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { fromEntries } from "@sekhmet/collections/dict";
+	 *
+	 * const ports = fromEntries([["http", 80]]);
+	 *
+	 * assertEquals(ports.entry("http").expectOccupied("http is configured").key, "http");
+	 * assertThrows(() => ports.entry("ftp").expectOccupied("ftp is configured"), Error, "ftp is configured");
+	 * ```
+	 * @see {@link mini.expectOccupied}
+	 */
+	expectOccupied(message: string): mini.EntrySlot<K, V> {
+		return mini.expectOccupied(this, message);
+	}
+
+	/**
+	 * Returns the slot of `Occupied`, or panics otherwise. Prefer
+	 * {@linkcode expectOccupied}, whose message says why it should be
+	 * `Occupied`.
+	 *
+	 * @returns The dict and the key
+	 * @throws {Error} "Entry unwrapOccupied failed!", if it is `Vacant`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { fromEntries } from "@sekhmet/collections/dict";
+	 *
+	 * const ports = fromEntries([["http", 80]]);
+	 *
+	 * assertEquals(ports.entry("http").unwrapOccupied().key, "http");
+	 * assertThrows(() => ports.entry("ftp").unwrapOccupied(), Error, "Entry unwrapOccupied failed!");
+	 * ```
+	 * @see {@link mini.unwrapOccupied}
+	 */
+	unwrapOccupied(): mini.EntrySlot<K, V> {
+		return mini.unwrapOccupied(this);
+	}
+
+	/**
+	 * Returns the slot of `Occupied`, or `fallback` otherwise.
+	 *
+	 * @param fallback - The slot to return if it is `Vacant`
+	 * @returns The `Occupied` slot, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { fromEntries } from "@sekhmet/collections/dict";
+	 *
+	 * const ports = fromEntries([["http", 80]]);
+	 * const fallback = { dict: ports, key: "http" };
+	 *
+	 * assertEquals(ports.entry("ftp").unwrapOccupiedOr(fallback).key, "http");
+	 * ```
+	 * @see {@link mini.unwrapOccupiedOr}
+	 */
+	unwrapOccupiedOr(fallback: mini.EntrySlot<K, V>): mini.EntrySlot<K, V> {
+		return mini.unwrapOccupiedOr(this, fallback);
+	}
+
+	/**
+	 * Returns the slot of `Occupied`, or computes one from the `Vacant` slot
+	 * otherwise.
+	 *
+	 * @param fallback - Computes the slot from the `Vacant` one
+	 * @returns The `Occupied` slot, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { fromEntries } from "@sekhmet/collections/dict";
+	 *
+	 * const ports = fromEntries([["http", 80]]);
+	 * const slot = ports.entry("ftp").unwrapOccupiedOrElse(({ dict }) => ({ dict, key: "http" }));
+	 *
+	 * assertEquals(slot.key, "http");
+	 * ```
+	 * @see {@link mini.unwrapOccupiedOrElse}
+	 */
+	unwrapOccupiedOrElse(
+		fallback: (vacant: mini.EntrySlot<K, V>) => mini.EntrySlot<K, V>,
+	): mini.EntrySlot<K, V> {
+		return mini.unwrapOccupiedOrElse(this, fallback);
+	}
+
+	/**
+	 * Returns the slot of `Vacant`, or panics with `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Vacant`
+	 * @returns The dict and the key
+	 * @throws {Error} With `message`, if it is `Occupied`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { fromEntries } from "@sekhmet/collections/dict";
+	 *
+	 * const ports = fromEntries([["http", 80]]);
+	 *
+	 * assertEquals(ports.entry("ftp").expectVacant("ftp is new").key, "ftp");
+	 * assertThrows(() => ports.entry("http").expectVacant("http is new"), Error, "http is new");
+	 * ```
+	 * @see {@link mini.expectVacant}
+	 */
+	expectVacant(message: string): mini.EntrySlot<K, V> {
+		return mini.expectVacant(this, message);
+	}
+
+	/**
+	 * Returns the slot of `Vacant`, or panics otherwise. Prefer
+	 * {@linkcode expectVacant}, whose message says why it should be `Vacant`.
+	 *
+	 * @returns The dict and the key
+	 * @throws {Error} "Entry unwrapVacant failed!", if it is `Occupied`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { fromEntries } from "@sekhmet/collections/dict";
+	 *
+	 * const ports = fromEntries([["http", 80]]);
+	 *
+	 * assertEquals(ports.entry("ftp").unwrapVacant().key, "ftp");
+	 * assertThrows(() => ports.entry("http").unwrapVacant(), Error, "Entry unwrapVacant failed!");
+	 * ```
+	 * @see {@link mini.unwrapVacant}
+	 */
+	unwrapVacant(): mini.EntrySlot<K, V> {
+		return mini.unwrapVacant(this);
+	}
+
+	/**
+	 * Returns the slot of `Vacant`, or `fallback` otherwise.
+	 *
+	 * @param fallback - The slot to return if it is `Occupied`
+	 * @returns The `Vacant` slot, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { fromEntries } from "@sekhmet/collections/dict";
+	 *
+	 * const ports = fromEntries([["http", 80]]);
+	 * const fallback = { dict: ports, key: "ftp" };
+	 *
+	 * assertEquals(ports.entry("http").unwrapVacantOr(fallback).key, "ftp");
+	 * ```
+	 * @see {@link mini.unwrapVacantOr}
+	 */
+	unwrapVacantOr(fallback: mini.EntrySlot<K, V>): mini.EntrySlot<K, V> {
+		return mini.unwrapVacantOr(this, fallback);
+	}
+
+	/**
+	 * Returns the slot of `Vacant`, or computes one from the `Occupied` slot
+	 * otherwise.
+	 *
+	 * @param fallback - Computes the slot from the `Occupied` one
+	 * @returns The `Vacant` slot, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { fromEntries } from "@sekhmet/collections/dict";
+	 *
+	 * const ports = fromEntries([["http", 80]]);
+	 * const slot = ports.entry("http").unwrapVacantOrElse(({ dict }) => ({ dict, key: "ftp" }));
+	 *
+	 * assertEquals(slot.key, "ftp");
+	 * ```
+	 * @see {@link mini.unwrapVacantOrElse}
+	 */
+	unwrapVacantOrElse(
+		fallback: (occupied: mini.EntrySlot<K, V>) => mini.EntrySlot<K, V>,
+	): mini.EntrySlot<K, V> {
+		return mini.unwrapVacantOrElse(this, fallback);
+	}
 }
 
 /**
