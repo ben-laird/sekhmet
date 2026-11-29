@@ -380,6 +380,17 @@ set for every package:
 - **Main values** (#109, decision 15): a send (`Sending<M>`) is a main
   `Vow` (`@sekhmet/vow`) of a main `Outcome`, converted once, as the send
   is made, with `Vow.fromMini`. Internals still build mini vows.
+- **Double faults** (a hook that throws while it reports a handler's
+  panic) follow main's `catchUnwind` contract. Sync: the
+  `Panic (PanicHook)` escapes the call that drained the queue, usually the
+  send, and the machine keeps draining: the send settles
+  `Panicked(<handler's payload>)`, `isBusy()` clears and later sends
+  settle, as `@sekhmet/dispatch` drains its listeners. Async: the send
+  settles `Panicked(<handler's payload>)` and the `Panic (PanicHook)`
+  escapes as an unhandled rejection. The old `boundary.ts` instead settled
+  an async double fault as `Panicked(Panic (PanicHook))`. Pinned in
+  `src/machine.test.ts` ("a sync double fault escapes the send, and the
+  machine keeps draining"), on the sync path only.
 - **Generated main `Rejection`** regenerated with main's gen-main: its
   `unwrap…OrElse` fallbacks are now given a main `Rejection`.
 - **Pinned** in `src/machine.test.ts` ("a send is a main Vow, settled or in
