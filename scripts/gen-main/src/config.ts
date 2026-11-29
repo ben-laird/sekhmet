@@ -1047,6 +1047,7 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/issue/src/state/main/mod.ts",
 		primary: "IssueState",
 		construct: "variant",
+		wraps: [ENUM_OPTION],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { union } from "@sekhmet/enum/core/mini";',

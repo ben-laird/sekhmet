@@ -107,7 +107,8 @@ Packages (`packages/`):
   code, message, optional hint and docs, and a state that switches in
   place, once; `attempt`, `handle`, `wrap`, `render`, `recoverWith`),
   `state` (`IssueState`, the immutable snapshot `Unhandled(value) |
-  Handled(residue)` with narrowing predicates), `recovery`
+  Handled(residue)`, structured like `Option`: constructors, narrowing
+  predicates, accessors and residue unwraps), `recovery`
   (`Recovery<T, R, E>`, a `Struct` wrapping
   `(value: T) => Vow<Outcome<R, E, unknown>>`; `or`, `orElse`, `firstOf`,
   `retry`, `when`, `fromPromise`) and `attempt` (the `Attempt<R, E>` enum:

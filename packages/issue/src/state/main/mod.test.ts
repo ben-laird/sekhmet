@@ -1,6 +1,7 @@
 /** The main IssueState, and the main Issue's `state()`. */
 
 import { union, unionKinds } from "@sekhmet/enum/core/mini";
+import { Some } from "@sekhmet/enum/option";
 import {
 	assert,
 	assertEquals,
@@ -9,7 +10,7 @@ import {
 } from "@std/assert";
 import { issue } from "@/src/issue/main/mod.ts";
 import * as mini from "../mini/mod.ts";
-import { IssueState } from "./mod.ts";
+import { Handled, IssueState, Unhandled } from "./mod.ts";
 
 Deno.test("main IssueState is a mini one, and fromMini views a mini one", () => {
 	// Given: a mini state, its main view, and a main state
@@ -100,4 +101,18 @@ Deno.test("main …And methods keep a narrowed state in their false branch", () 
 	} else {
 		assert(false, "app.json isn't a .toml path");
 	}
+});
+
+Deno.test("main IssueState reads its value and residue as main Options", () => {
+	// Given: main states built with the main constructors
+	const pending = Unhandled<string, number>("app.json");
+	const done = Handled<string, number>(8080);
+
+	// When: they are read with methods
+	// Then: the accessors give main Options, and the unwraps the residue
+	assertInstanceOf(pending, IssueState);
+	assertEquals(done.residue(), Some(8080));
+	assertEquals(pending.value(), Some("app.json"));
+	assertEquals(done.unwrapResidue(), 8080);
+	assertEquals(pending.residueOr(80), 80);
 });

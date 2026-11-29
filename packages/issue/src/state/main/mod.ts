@@ -28,6 +28,7 @@
  */
 
 import type { Enum, Isolate } from "@sekhmet/enum/core/mini";
+import { Option } from "@sekhmet/enum/option";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -36,8 +37,9 @@ export type { IssueStateVariants } from "../mini/mod.ts";
 /**
  * Where an issue stands: `Unhandled(value)`, holding the typed facts about
  * the problem, or `Handled(residue)`, holding what handling yielded. Read it
- * from an issue with `state`, and test it with enum's `match` or this
- * feature's predicates.
+ * from an issue with `state`, build one with {@linkcode Unhandled} or
+ * {@linkcode Handled}, and test it with enum's `match` or this feature's
+ * predicates.
  *
  * A state is an immutable snapshot: handling never changes one, it gives
  * the issue a new state. Its issue switches states in place, so it is
@@ -82,6 +84,50 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 		view[struct] = params;
 
 		return view;
+	}
+
+	/**
+	 * The value an `Unhandled` state holds.
+	 *
+	 * @returns `Some(value)` when `Unhandled`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Handled, type IssueState, Unhandled } from "@sekhmet/issue/state";
+	 *
+	 * const pending: IssueState<string, number> = Unhandled("app.json");
+	 * const done: IssueState<string, number> = Handled(8080);
+	 *
+	 * assertEquals(unwrap(pending.value()), "app.json");
+	 * assertEquals(isNone(done.value()), true);
+	 * ```
+	 * @see {@link mini.value}
+	 */
+	value(): Option<T> {
+		return Option.fromMini(mini.value(this));
+	}
+
+	/**
+	 * The residue a `Handled` state holds.
+	 *
+	 * @returns `Some(residue)` when `Handled`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Handled, type IssueState, Unhandled } from "@sekhmet/issue/state";
+	 *
+	 * const pending: IssueState<string, number> = Unhandled("app.json");
+	 * const done: IssueState<string, number> = Handled(8080);
+	 *
+	 * assertEquals(unwrap(done.residue()), 8080);
+	 * assertEquals(isNone(pending.residue()), true);
+	 * ```
+	 * @see {@link mini.residue}
+	 */
+	residue(): Option<R> {
+		return Option.fromMini(mini.residue(this));
 	}
 
 	/**
@@ -239,4 +285,140 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	isHandledAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isHandledAnd, undefined, [this, ...args]);
 	}
+
+	/**
+	 * Returns the residue of a `Handled` state, or panics with `message` on an
+	 * `Unhandled` one.
+	 *
+	 * @param message - The panic's message if the state is `Unhandled`
+	 * @returns The residue
+	 * @throws {Panic} With `message`, and the state as its cause, if it is `Unhandled`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Handled, type IssueState, Unhandled } from "@sekhmet/issue/state";
+	 *
+	 * const pending: IssueState<string, number> = Unhandled("app.json");
+	 * const done: IssueState<string, number> = Handled(8080);
+	 *
+	 * assertThrows(() => pending.expectResidue("the config must be loaded"), Error, "the config must be loaded");
+	 * assertEquals(done.expectResidue("the config must be loaded"), 8080);
+	 * ```
+	 * @see {@link mini.expectResidue}
+	 */
+	expectResidue(message: string): R {
+		return mini.expectResidue(this, message);
+	}
+
+	/**
+	 * Returns the residue of a `Handled` state, or panics on an `Unhandled`
+	 * one. Prefer {@linkcode expectResidue}, whose message says why it should
+	 * have been handled.
+	 *
+	 * @returns The residue
+	 * @throws {Panic} "IssueState unwrap failed!", with the state as its cause, if it is `Unhandled`
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Handled, type IssueState, Unhandled } from "@sekhmet/issue/state";
+	 *
+	 * const pending: IssueState<string, number> = Unhandled("app.json");
+	 * const done: IssueState<string, number> = Handled(8080);
+	 *
+	 * assertThrows(() => pending.unwrapResidue(), Error, "IssueState unwrap failed!");
+	 * assertEquals(done.unwrapResidue(), 8080);
+	 * ```
+	 * @see {@link mini.unwrapResidue}
+	 */
+	unwrapResidue(): R {
+		return mini.unwrapResidue(this);
+	}
+
+	/**
+	 * Returns the residue of a `Handled` state, or `fallback` for an
+	 * `Unhandled` one.
+	 *
+	 * @param fallback - The value to return for an `Unhandled` state
+	 * @returns The residue, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { type IssueState, Unhandled } from "@sekhmet/issue/state";
+	 *
+	 * const pending: IssueState<string, number> = Unhandled("app.json");
+	 *
+	 * assertEquals(pending.residueOr(8080), 8080);
+	 * ```
+	 * @see {@link mini.residueOr}
+	 */
+	residueOr(fallback: R): R {
+		return mini.residueOr(this, fallback);
+	}
+
+	/**
+	 * Returns the residue of a `Handled` state, or computes one from the value
+	 * an `Unhandled` one holds.
+	 *
+	 * @param fallback - Turns the value into a residue
+	 * @returns The residue, or `fallback`'s value
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { type IssueState, Unhandled } from "@sekhmet/issue/state";
+	 *
+	 * const pending: IssueState<string, number> = Unhandled("dev.json");
+	 *
+	 * assertEquals(pending.residueOrElse((path) => (path === "dev.json" ? 3000 : 80)), 3000);
+	 * ```
+	 * @see {@link mini.residueOrElse}
+	 */
+	residueOrElse(fallback: (value: T) => R): R {
+		return mini.residueOrElse(this, fallback);
+	}
+}
+
+/**
+ * Constructs the state of an issue not yet handled, holding its value (the
+ * `Unhandled` variant).
+ *
+ * @template T - The typed facts about the problem
+ * @template R - The residue handling yields
+ * @param value - The typed facts about the problem
+ * @returns An `Unhandled` state holding `value`
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { union, unionKinds } from "@sekhmet/enum/core/mini";
+ * import { type IssueState, Unhandled } from "@sekhmet/issue/state";
+ *
+ * const pending: IssueState<string, number> = Unhandled("app.json");
+ *
+ * assertEquals([unionKinds(pending), union(pending)], ["Unhandled", "app.json"]);
+ * ```
+ */
+export function Unhandled<T, R>(value: T): IssueState<T, R> {
+	return IssueState.fromMini(mini.Unhandled(value));
+}
+
+/**
+ * Constructs the state of a handled issue, holding the residue handling
+ * yielded (the `Handled` variant).
+ *
+ * @template T - The typed facts about the problem
+ * @template R - The residue handling yields
+ * @param residue - What handling yielded
+ * @returns A `Handled` state holding `residue`
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { union, unionKinds } from "@sekhmet/enum/core/mini";
+ * import { Handled, type IssueState } from "@sekhmet/issue/state";
+ *
+ * const done: IssueState<string, number> = Handled(8080);
+ *
+ * assertEquals([unionKinds(done), union(done)], ["Handled", 8080]);
+ * ```
+ */
+export function Handled<T, R>(residue: R): IssueState<T, R> {
+	return IssueState.fromMini(mini.Handled(residue));
 }

@@ -31,8 +31,10 @@
 
 		"./state": "./src/state/main/mod.ts",
 		"./state/mini": "./src/state/mini/mod.ts",
+		"./state/mini/accessors": "./src/state/mini/accessors.ts",
 		"./state/mini/core": "./src/state/mini/core.ts",
-		"./state/mini/predicates": "./src/state/mini/predicates.ts"
+		"./state/mini/predicates": "./src/state/mini/predicates.ts",
+		"./state/mini/unwrap": "./src/state/mini/unwrap.ts"
 	},
 
 	"imports": {
