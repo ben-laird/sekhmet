@@ -360,7 +360,7 @@ Deno.test("recoverWith(): an Ok passes through without running the recovery", ()
 	const loaded: Result<Config, Issue<Path, Config>> = ResultOk(DEFAULT_CONFIG);
 
 	// When: it is recovered
-	const result = settled(recoverWith(loaded, counting));
+	const result = settled(recoverWith({ result: loaded, recovery: counting }));
 
 	// Then: it is the same residue, and the recovery never ran
 	assertEquals(result, Ok(DEFAULT_CONFIG));
@@ -373,7 +373,7 @@ Deno.test("recoverWith(): an Err becomes Ok once the recovery handles its issue"
 	const loaded: Result<Config, Issue<Path, Config>> = ResultErr(notFoundIssue);
 
 	// When: it is recovered with useDefault
-	const result = settled(recoverWith(loaded, useDefault));
+	const result = settled(recoverWith({ result: loaded, recovery: useDefault }));
 
 	// Then: it is Ok with the residue, and the issue switched in place
 	assertEquals(result, Ok(DEFAULT_CONFIG));
@@ -387,7 +387,7 @@ Deno.test("recoverWith(): an Err whose issue was already handled becomes Ok", ()
 	const loaded: Result<Config, Issue<Path, Config>> = ResultErr(notFoundIssue);
 
 	// When: it is recovered with a recovery that would fail
-	const result = settled(recoverWith(loaded, readBackup));
+	const result = settled(recoverWith({ result: loaded, recovery: readBackup }));
 
 	// Then: the earlier residue is the Ok
 	assertEquals(result, Ok({ port: 1 }));
@@ -400,7 +400,7 @@ Deno.test("recoverWith(): a failed recovery keeps the same, unhandled issue", as
 	const remote = deferred<string>();
 
 	// When: it is recovered, and the recovery fails
-	const pending = recoverWith(loaded, remote.recovery);
+	const pending = recoverWith({ result: loaded, recovery: remote.recovery });
 	remote.settle(Err("offline"));
 	const result = await wait(pending);
 
@@ -482,7 +482,9 @@ Deno.test("recoverWith(): a panicking recovery resurfaces as Panicked", () => {
 	const bug = new Error("bad cache");
 
 	// When: it is recovered
-	const result = settled(recoverWith(loaded, panicking(bug)));
+	const result = settled(
+		recoverWith({ result: loaded, recovery: panicking(bug) }),
+	);
 
 	// Then: the outcome is Panicked with the payload, and the issue unhandled
 	assertEquals(result, Panicked(bug));

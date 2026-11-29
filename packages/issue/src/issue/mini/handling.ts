@@ -140,6 +140,20 @@ export function handle<T, R>(self: Issue<T, R>, residue: R): Attempt<R, never> {
 }
 
 /**
+ * What {@linkcode recoverWith} takes.
+ *
+ * @template T The typed facts about the problem
+ * @template R The residue handling yields
+ * @template E The error the recovery fails with
+ */
+export interface RecoverWithOptions<T, R, E> {
+	/** A residue, or the issue that stands in for it */
+	readonly result: Result<R, Issue<T, R>>;
+	/** The repair to run on the issue's value */
+	readonly recovery: Recovery<T, R, E>;
+}
+
+/**
  * Attempts the issue in a `Result`'s `Err` with a recovery, settling as an
  * `Outcome`. An `Ok` passes through. An `Err` becomes `Ok(residue)` once its
  * issue is handled, during this attempt or before it; if the recovery
@@ -152,8 +166,8 @@ export function handle<T, R>(self: Issue<T, R>, residue: R): Attempt<R, never> {
  * @template T The typed facts about the problem
  * @template R The residue handling yields
  * @template E The error the recovery fails with
- * @param result A residue, or the issue that stands in for it
- * @param recovery The repair to run on the issue's value
+ * @param options The result to recover, and the recovery to attempt its
+ *   issue with
  * @returns A vow of the residue as `Ok`, the still unhandled issue as `Err`,
  *   or a panic as `Panicked`
  *
@@ -170,13 +184,13 @@ export function handle<T, R>(self: Issue<T, R>, residue: R): Attempt<R, never> {
  * 	issue({ value: "app.json", code: "config/NotFound", message: "No config file." }),
  * );
  *
- * assertEquals(unwrap(await wait(recoverWith(loaded, succeed(8080)))), 8080);
+ * assertEquals(unwrap(await wait(recoverWith({ result: loaded, recovery: succeed(8080) }))), 8080);
  * ```
  */
 export function recoverWith<T, R, E>(
-	result: Result<R, Issue<T, R>>,
-	recovery: Recovery<T, R, E>,
+	options: RecoverWithOptions<T, R, E>,
 ): Vow<Outcome<R, Issue<T, R>, unknown>> {
+	const { result, recovery } = options;
 	type Recovered = Outcome<R, Issue<T, R>, unknown>;
 
 	return match(result)({

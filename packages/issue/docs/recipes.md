@@ -143,7 +143,10 @@ function readPort(path: string): Result<number, Issue<string, number>> {
 	);
 }
 
-const port = await recoverWith(readPort("dev.json"), succeed(3000)).wait();
+const port = await recoverWith({
+	result: readPort("dev.json"),
+	recovery: succeed(3000),
+}).wait();
 
 assertEquals(port.unwrap(), 3000);
 ```

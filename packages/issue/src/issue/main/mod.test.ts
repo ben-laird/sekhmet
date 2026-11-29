@@ -82,7 +82,9 @@ Deno.test("recoverWith resolves with a main Outcome", async () => {
 	const loaded: MiniResult<number, Issue<string, number>> = Err(subject);
 
 	// When: it is recovered
-	const result = await wait(recoverWith(loaded, fail<string, string>("no")));
+	const result = await wait(
+		recoverWith({ result: loaded, recovery: fail<string, string>("no") }),
+	);
 
 	// Then: a main Outcome whose Err is the same issue, viewed as main
 	assertInstanceOf(result, Outcome);
