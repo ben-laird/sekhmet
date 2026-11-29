@@ -139,6 +139,17 @@ Packages (`packages/`):
   only. It hands out main values: `start`, `value` and `with` (`Vow`,
   `Outcome`, `Option`), and every `EndReport` (a main `Result`) from
   `ended`, `end`, `phase()` and `defer`'s `AfterEnd`
+- `@sekhmet/machine` (prototype, `"publish": false`): state machines over
+  enums. A `Machine<Spec<S, E, A, R>>` is covariant and the one mutable
+  thing, readable only (`state()`, `generation()`, `isBusy()`,
+  `isTerminal()`); a `Table` keyed by state kind × event kind replaces its
+  immutable snapshot. Its invariant `Writer` (`send`/`sendFrom`), handed
+  out once by `machineWithWriter` or the constructor's `withWriter`,
+  returns a main `Vow` of a main `Outcome` (`Transition`, `Rejection` or
+  a panic); handlers run under a `PanicBoundary`. `Rejection`
+  (`@sekhmet/machine/rejection`) is a main/mini feature structured like
+  `Option`; the rest is classes only. Its decision record is
+  `docs/decisions/machine.md`
 - `@sekhmet/matrix`: `matrix()` builds the Cartesian product of value arrays for
   parameterized tests
 - `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()`, a Rust-style
@@ -342,7 +353,7 @@ fix(@sekhmet/primordials): correct Struct type inference
 **Types**: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `perf`
 
 **Scopes**: Use package names: `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
-`@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/matrix`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
+`@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/machine`, `@sekhmet/matrix`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
 `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,
 `@sekhmet/release` for scripts

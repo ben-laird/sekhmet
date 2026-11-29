@@ -1,0 +1,21 @@
+{
+	"name": "@sekhmet/machine",
+	"version": "0.1.0",
+	"license": "MIT",
+	"publish": false,
+
+	"exports": {
+		".": "./mod.ts",
+
+		"./rejection": "./src/rejection/main/mod.ts",
+		"./rejection/mini": "./src/rejection/mini/mod.ts",
+		"./rejection/mini/accessors": "./src/rejection/mini/accessors.ts",
+		"./rejection/mini/core": "./src/rejection/mini/core.ts",
+		"./rejection/mini/predicates": "./src/rejection/mini/predicates.ts",
+		"./rejection/mini/unwrap": "./src/rejection/mini/unwrap.ts"
+	},
+
+	"imports": {
+		"@/": "./"
+	}
+}

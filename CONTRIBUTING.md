@@ -228,6 +228,7 @@ sekhmet/
 │   ├── issue/        # Issues that switch in place once handled, typed recoveries, attempts
 │   ├── job/          # CI-runner-style job graphs (plans, runIf conditions, typed outcomes)
 │   ├── lifetime/     # RAII: Resource (init/deinit) and Lifetime ownership trees
+│   ├── machine/      # State machines over enums (prototype, unpublished)
 │   ├── matrix/       # Cartesian-product test case generation
 │   ├── panic/        # Panic errors and the panic runtime (hook, catchUnwind)
 │   ├── primordials/  # Core primitives (Struct, Subtle, scoping helpers)
@@ -673,6 +674,7 @@ Use package names as scopes:
 - `@sekhmet/issue`
 - `@sekhmet/job`
 - `@sekhmet/lifetime`
+- `@sekhmet/machine`
 - `@sekhmet/matrix`
 - `@sekhmet/panic`
 - `@sekhmet/primordials`
