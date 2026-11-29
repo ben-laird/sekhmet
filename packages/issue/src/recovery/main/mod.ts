@@ -55,7 +55,7 @@ export type {
  * `fromPromise` one fails), the callback runs inside a vow dependent: the
  * throw reaches the panic hook of `fromPromise`'s boundary, unchanged and
  * once, and that attempt never settles (a derived vow has no state for a
- * throw in place of a value; tracked in `@sekhmet/vow`'s #127).
+ * throw in place of a value; tracked in #127).
  *
  * Its type decides which issues it fits (their value type `T` and residue
  * type `R`), so it never needs to decline at runtime. Build one with
