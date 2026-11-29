@@ -19,6 +19,7 @@ with TypeScript's strictest settings, including `isolatedDeclarations`.
 | [`@sekhmet/lifetime`](packages/lifetime/README.md)       | RAII: a `Resource` acquires and releases, a `Lifetime` owns the value and guarantees its teardown                      |
 | [`@sekhmet/issue`](packages/issue/README.md)             | Issues that describe a problem and switch in place once handled, and typed recoveries, sync or async, that handle them |
 | [`@sekhmet/vow`](packages/vow/README.md)                 | `Vow`, a promise-like value that resolves synchronously                                                                |
+| [`@sekhmet/machine`](packages/machine/README.md)         | Prototype, unpublished: state machines over enums, a read-only `Machine` and the `Writer` that moves it                |
 | [`@sekhmet/matrix`](packages/matrix/README.md)           | `matrix()`, every combination of a set of values, for parameterized tests                                              |
 | [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic)        | Rust-style panics: a reporting hook, a catchUnwind boundary and `Outcome`, with no global state                        |
 | [`@sekhmet/schema`](packages/schema/README.md)           | Typed validation and transformation: `Schema<I, O, E>` parses to a `Vow` of an `Outcome`, and describes itself as data |

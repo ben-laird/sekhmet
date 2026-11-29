@@ -335,6 +335,72 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			"Vow",
 		);
 	}),
+	privateTypeRef(
+		"machine/src/machine.ts",
+		'MachineOptions["panics"]',
+		"PanicBoundary",
+	),
+	...["Outcome", "Vow"].map((privateType) => {
+		return privateTypeRef("machine/src/writer.ts", "Sending", privateType);
+	}),
+	privateTypeRef("machine/src/rejection/mini/core.ts", "Variants", "Split"),
+	privateTypeRef("machine/src/rejection/mini/core.ts", "Rejection", "Enum"),
+	...["refusal", "unhandled", "refused", "stale"].map((accessor) => {
+		return privateTypeRef(
+			"machine/src/rejection/mini/accessors.ts",
+			accessor,
+			"Option",
+		);
+	}),
+	...[
+		"isUnhandled",
+		"isUnhandledAnd",
+		"isRefused",
+		"isRefusedAnd",
+		"isStale",
+		"isStaleAnd",
+	].flatMap((predicate) => {
+		return [
+			privateTypeRef(
+				"machine/src/rejection/mini/predicates.ts",
+				predicate,
+				"Enum",
+			),
+			privateTypeRef(
+				"machine/src/rejection/mini/predicates.ts",
+				predicate,
+				"Isolate",
+			),
+		];
+	}),
+	...[
+		["Rejection.prototype.isUnhandled", "Enum"],
+		["Rejection.prototype.isUnhandled", "Isolate"],
+		["Rejection.prototype.refusal", "Option"],
+	].map(([publicType = "", privateType = ""]) => {
+		return privateTypeRef(
+			"machine/src/rejection/main/mod.ts",
+			publicType,
+			privateType,
+		);
+	}),
+	...[
+		["Accepts", "Kinds"],
+		["Accepts", "SomeVariant"],
+		["Spec", "SomeVariant"],
+		["SomeSpec", "SomeVariant"],
+		["StateKind", "Kinds"],
+		["EventKind", "Kinds"],
+		["State", "Enum"],
+		["StateOf", "Enum"],
+		["StateOf", "SomeVariant"],
+		["Event", "Enum"],
+		["EventOf", "Enum"],
+		["EventOf", "SomeVariant"],
+		["Handler", "Result"],
+	].map(([publicType = "", privateType = ""]) => {
+		return privateTypeRef("machine/src/spec.ts", publicType, privateType);
+	}),
 	privateTypeRef("panic/src/outcome/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("panic/src/outcome/mini/core.ts", "Outcome", "Enum"),
 	...[

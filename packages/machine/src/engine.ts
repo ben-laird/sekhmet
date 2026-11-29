@@ -1,0 +1,272 @@
+/**
+ * The machine's engine: its snapshot, its queue of events and its table.
+ * Internal: a {@linkcode Machine} reads it and a {@linkcode Writer} drives
+ * it, and neither hands it out.
+ *
+ * @module
+ */
+
+import { isolate, match, unionKinds } from "@sekhmet/enum/core/mini";
+import {
+	isNone,
+	None,
+	type Option,
+	Some,
+	unwrap,
+} from "@sekhmet/enum/option/mini";
+import type { Result } from "@sekhmet/enum/result/mini";
+import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
+import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+import { fromCaught } from "@sekhmet/panic/outcome/mini/convert";
+import { Vow } from "@sekhmet/vow";
+import {
+	type Vow as MiniVow,
+	map,
+	value,
+	vowWithResolver,
+} from "@sekhmet/vow/mini";
+import { unreachable } from "@sekhmet/workflow/unreachable";
+import {
+	Refused,
+	type Rejection,
+	Stale,
+	Unhandled,
+} from "./rejection/main/mod.ts";
+import type {
+	Accepted,
+	Arrival,
+	Event,
+	EventKind,
+	MaybePromise,
+	Refusal,
+	Row,
+	SomeSpec,
+	State,
+	StateKind,
+	Table,
+} from "./spec.ts";
+import type { Transition } from "./transition.ts";
+import type { Sending, Writer } from "./writer.ts";
+
+interface Queued<M extends SomeSpec> {
+	readonly event: Event<M>;
+	readonly expected: Option<State<M>>;
+	readonly resolve: (
+		outcome: Outcome<Transition<M>, Rejection<M>, unknown>,
+	) => void;
+}
+
+/** The snapshot, queue and table one machine and its writer share. */
+export class Engine<in out M extends SomeSpec> {
+	#current: State<M>;
+	#generation = 0;
+	#busy = false;
+	readonly #table: Table<M>;
+	readonly #panics: PanicBoundary;
+	readonly #queue: Queued<M>[] = [];
+
+	constructor({
+		initial,
+		table,
+		panics,
+	}: {
+		readonly initial: State<M>;
+		readonly table: Table<M>;
+		readonly panics: PanicBoundary;
+	}) {
+		this.#current = initial;
+		this.#table = table;
+		this.#panics = panics;
+	}
+
+	state(): State<M> {
+		return this.#current;
+	}
+
+	generation(): number {
+		return this.#generation;
+	}
+
+	isBusy(): boolean {
+		return this.#busy;
+	}
+
+	isTerminal(): boolean {
+		return Object.keys(this.#table[unionKinds(this.#current)]).length === 0;
+	}
+
+	/** The writer for this engine: two functions, sharing nothing else. */
+	writer(): Writer<M> {
+		return {
+			send: (event) => this.#enqueue({ event, expected: None() }),
+			sendFrom: ({ state, event }) => {
+				return this.#enqueue({ event, expected: Some(state) });
+			},
+		};
+	}
+
+	#enqueue({
+		event,
+		expected,
+	}: {
+		readonly event: Event<M>;
+		readonly expected: Option<State<M>>;
+	}): Sending<M> {
+		const { vow, resolve } =
+			vowWithResolver<Outcome<Transition<M>, Rejection<M>, unknown>>();
+		this.#queue.push({ event, expected, resolve });
+		if (!this.#busy) this.#drain();
+
+		return Vow.fromMini(vow);
+	}
+
+	#drain(): void {
+		this.#busy = true;
+		for (;;) {
+			const next = this.#queue.shift();
+			if (next === undefined) {
+				this.#busy = false;
+				return;
+			}
+			const attempt = this.#attempt(next);
+			const now = value(attempt);
+			if (isNone(now)) {
+				map(attempt, (outcome) => {
+					this.#settle({ queued: next, outcome });
+					this.#drain();
+				});
+				return;
+			}
+			this.#settle({ queued: next, outcome: unwrap(now) });
+		}
+	}
+
+	#settle({
+		queued,
+		outcome,
+	}: {
+		readonly queued: Queued<M>;
+		readonly outcome: Outcome<Transition<M>, Rejection<M>, unknown>;
+	}): void {
+		match(outcome)({
+			Ok: ({ to, toGeneration }) => {
+				this.#current = to;
+				this.#generation = toGeneration;
+			},
+			Err: () => {},
+			Panicked: () => {},
+		});
+		// The machine moves first; a dependent that throws is reported, not lost.
+		this.#panics.catchUnwind(() => queued.resolve(outcome));
+	}
+
+	#attempt({
+		event,
+		expected,
+	}: Queued<M>): MiniVow<Outcome<Transition<M>, Rejection<M>, unknown>> {
+		const state = this.#current;
+		const fromGeneration = this.#generation;
+		const settled = (
+			outcome: Outcome<Transition<M>, Rejection<M>, unknown>,
+		): MiniVow<Outcome<Transition<M>, Rejection<M>, unknown>> => {
+			const { vow, resolve } =
+				vowWithResolver<Outcome<Transition<M>, Rejection<M>, unknown>>();
+			resolve(outcome);
+			return vow;
+		};
+
+		if (!isNone(expected) && unwrap(expected) !== state) {
+			return settled(
+				Err(Stale<M>({ expected: unwrap(expected), state, event })),
+			);
+		}
+
+		const handling = arrive({
+			table: this.#table,
+			state,
+			kind: unionKinds(state),
+			event,
+			generation: fromGeneration,
+		});
+		if (isNone(handling)) {
+			return settled(Err(Unhandled<M>({ state, event })));
+		}
+
+		// A throw or a rejection unwinds to the boundary, which reports it once.
+		const caught = map(this.#panics.catchUnwind(unwrap(handling)), fromCaught);
+		// The caught outcome is mini; a send settles with a main one.
+		return map(caught, (outcome) => {
+			return match(outcome)<Outcome<Transition<M>, Rejection<M>, unknown>>({
+				Ok: (to) => {
+					return Ok({
+						from: state,
+						event,
+						to,
+						fromGeneration,
+						toGeneration: fromGeneration + 1,
+					});
+				},
+				Err: (refusal) => {
+					return Err(Refused<M>({ state, event, refusal }));
+				},
+				Panicked: (payload) => Panicked(payload),
+			});
+		});
+	}
+}
+
+/**
+ * The handler for `event` in `state`, ready to run, or `None` when the
+ * state has no handler for it. Generic in the state kind, so the row,
+ * the narrowed snapshot and the narrowed event correlate without a cast.
+ */
+function arrive<M extends SomeSpec, K extends StateKind<M>>({
+	table,
+	state,
+	kind,
+	event,
+	generation,
+}: {
+	readonly table: Table<M>;
+	readonly state: State<M>;
+	readonly kind: K;
+	readonly event: Event<M>;
+	readonly generation: number;
+}): Option<() => MaybePromise<Result<State<M>, Refusal<M>>>> {
+	if (!isolate(state, kind)) unreachable();
+	const row: Row<M, K> = table[kind];
+	const eventKind = unionKinds(event);
+	if (!accepts(row, eventKind)) return None();
+	if (!isolate(event, eventKind)) unreachable();
+
+	return Some(() => {
+		return fire<M, K, typeof eventKind>({
+			row,
+			kind: eventKind,
+			arrival: { state, event, generation },
+		});
+	});
+}
+
+function accepts<M extends SomeSpec, K extends StateKind<M>>(
+	row: Row<M, K>,
+	kind: EventKind<M>,
+): kind is Accepted<M, K> {
+	return Object.hasOwn(row, kind);
+}
+
+function fire<
+	M extends SomeSpec,
+	K extends StateKind<M>,
+	J extends Accepted<M, K>,
+>({
+	row,
+	kind,
+	arrival,
+}: {
+	readonly row: Row<M, K>;
+	readonly kind: J;
+	readonly arrival: Arrival<M, K, J>;
+}): MaybePromise<Result<State<M>, Refusal<M>>> {
+	return row[kind](arrival);
+}
