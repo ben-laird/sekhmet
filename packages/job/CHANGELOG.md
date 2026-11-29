@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-11-29
+
+### Changed
+
+- **BREAKING** The main JobEnd's catchFailure (from @sekhmet/job/end) now holds a main Result (from @sekhmet/enum/result) in its Succeeded, instead of a mini one, so the caught outcome reads with methods: caught.value().unwrap().isErr(). Failed stays eliminated from its type. Only the Result catchFailure builds changes; the job's own value inside it is untouched. A main Result subclasses the mini one, so the @sekhmet/enum/result/mini functions still accept it. Code that compares it with mini Ok or Err (assertEquals checks the class) must use the main constructors instead. The mini catchFailure from @sekhmet/job/end/mini is unchanged (#109)
+
 ## [0.4.0] - 2026-11-29
 
 ### Changed
