@@ -536,8 +536,8 @@ So main is written by hand and is not listed in `config.ts`. It re-exports
 mini's `Panic`, registry and hook types unchanged, and re-declares only
 `PanicRuntime`, `PanicBoundary` and `definePanicRuntime`. Its
 `definePanicRuntime` wraps a mini runtime (one hook, one report-once record)
-and converts `catchUnwind`'s vow the way the generator converts a carrier:
-`Vow.fromMini(vow).map(Outcome.fromMini)`. A main vow's dependents still run
+and converts `catchUnwind`'s vow the way the generator converts a `Vow` wrap
+target (schema's `parse`): `Vow.fromMini(vow).map(Outcome.fromMini)`. A main vow's dependents still run
 inside the boundary, since they run inside the mini vow's. Change it by hand
 when the mini runtime's surface changes, and keep its tests
 (`src/main/mod.test.ts`) in step.

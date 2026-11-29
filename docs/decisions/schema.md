@@ -873,7 +873,10 @@ those sections are kept as history.
   receiver, so main's method is `schema.parse({ input, panics })`. It
   returns a `Vow` of panic's main `Outcome` class, with its methods:
   gen-main converts a carrier's value (`Vow` is one, mapped with vow's
-  `map`) as it converts a `Promise`'s.
+  `map`) as it converts a `Promise`'s. (Superseded by #109, 2026-11-28:
+  `Vow` has a main class since #111, so gen-main lists it as a wrap target
+  and the carrier is gone. Main's `parse` returns a main `Vow` of a main
+  `Outcome`: `schema.parse({ input, panics }).wait()` chains.)
 - **A schema holds a runner.** `SchemaParams.run` is a `Runner<I, O, E>`:
   `(options: ParseOptions<I>) => Vow<Outcome<O, E, unknown>>`.
   `new Schema({ parse })` still takes a user `Parser` (a `Result` or a

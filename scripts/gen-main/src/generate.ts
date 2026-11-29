@@ -27,7 +27,6 @@ import { dirname, relative } from "@std/path/posix";
 import {
 	type Borrow,
 	type BorrowedMethod,
-	type CarrierTarget,
 	type ClassFeature,
 	type Feature,
 	isClassFeature,
@@ -148,8 +147,6 @@ interface Module {
 	readonly mappers: ReadonlyMap<string, readonly (string | undefined)[]>;
 	/** The wrap targets whose main class has a `fromMiniView` static. */
 	readonly views: ReadonlySet<string>;
-	/** Each carrier's local map function, by the carrier's mini name. */
-	readonly carriers: ReadonlyMap<string, string>;
 	/** The barrel's interfaces main re-declares, by name (see {@linkcode recordsOf}). */
 	readonly records: ReadonlyMap<string, InterfaceShape>;
 	readonly localNames: ReadonlySet<string>;
@@ -297,28 +294,6 @@ function recordOf({
 	);
 }
 
-/** The local map function of the carrier a top-level type names, if any. */
-function carrierOf({
-	carriers,
-	type,
-}: {
-	carriers: ReadonlyMap<string, string>;
-	type: TypeNode;
-}): string | undefined {
-	if (type.kind !== "ref" || type.resolution.kind === "typeParam") {
-		return undefined;
-	}
-
-	return carriers.get(
-		originalName({ name: type.name, resolution: type.resolution }),
-	);
-}
-
-/** The local name a carrier's map function is imported under (`mapVow`). */
-function carrierLocal(carrier: CarrierTarget): string {
-	return `${carrier.map}${carrier.type}`;
-}
-
 /**
  * Renders a type, spelling a top-level wrap target as its main class. Each
  * member of a top-level intersection counts as top-level.
@@ -351,18 +326,16 @@ function renderWrapped({
 /** What deciding whether a type converts needs: no rendering, only names. */
 interface Probe {
 	readonly wrapNames: ReadonlySet<string>;
-	readonly carriers: ReadonlyMap<string, string>;
 	readonly records: ReadonlyMap<string, InterfaceShape>;
 }
 
 /** A conversion context that only answers whether a type converts. */
-function probeContext({ wrapNames, carriers, records }: Probe): ConvertContext {
+function probeContext({ wrapNames, records }: Probe): ConvertContext {
 	return {
 		render: () => "",
 		wrapTarget: (inner) => wrapTargetOf({ wrapNames, type: inner }),
 		mappers: () => [],
 		views: () => true,
-		carrier: (inner) => carrierOf({ carriers, type: inner }),
 		record: (inner) => {
 			const shape = recordOf({ records, type: inner });
 			return shape === undefined
@@ -762,7 +735,6 @@ function convertContextFor({
 		wrapTarget: (type) => wrapTargetOf({ wrapNames: module.wrapNames, type }),
 		mappers: (target) => module.mappers.get(target) ?? [],
 		views: (target) => module.views.has(target),
-		carrier: (type) => carrierOf({ carriers: module.carriers, type }),
 		record: (type): RecordPlan | undefined => {
 			const shape = recordOf({ records: module.records, type });
 			if (shape === undefined) return undefined;
@@ -1824,9 +1796,6 @@ function renderImports({
 		...(module.feature.wraps ?? []).map(
 			(target) => `import { ${target.type} } from "${target.from}";`,
 		),
-		...(module.feature.carriers ?? []).map((carrier) => {
-			return `import { ${carrier.map} as ${carrierLocal(carrier)} } from "${carrier.from}";`;
-		}),
 		...[...module.typeImports].map(([specifier, names]) => {
 			const list = [...names]
 				.map(([name, local]) => (name === local ? name : `${name} as ${local}`))
@@ -2232,18 +2201,12 @@ function recordsOf({
 	symbols,
 	omitted,
 	wrapNames,
-	carriers,
 }: {
 	symbols: readonly DocSymbol[];
 	omitted: ReadonlySet<string>;
 	wrapNames: ReadonlySet<string>;
-	carriers: ReadonlyMap<string, string>;
 }): ReadonlyMap<string, InterfaceShape> {
-	const context = probeContext({
-		wrapNames,
-		carriers,
-		records: EMPTY_RECORDS,
-	});
+	const context = probeContext({ wrapNames, records: EMPTY_RECORDS });
 	const signatures = symbols.flatMap(signaturesOf);
 	const returned = new Set(
 		signatures.map((signature) => interfaceName(signature.returnType)),
@@ -2438,12 +2401,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			(target) => [target.type, target.mappers ?? []] as const,
 		),
 	]);
-	const carriers = new Map(
-		(feature.carriers ?? []).map((carrier) => {
-			return [carrier.type, carrierLocal(carrier)] as const;
-		}),
-	);
-	const records = recordsOf({ symbols, omitted, wrapNames, carriers });
+	const records = recordsOf({ symbols, omitted, wrapNames });
 
 	const methodSymbols: DocSymbol[] = [];
 	const wrapperSymbols: DocSymbol[] = [];
@@ -2473,7 +2431,6 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			const returnsWrapped = signatures.map((sig) =>
 				needsConversion({
 					wrapNames,
-					carriers,
 					records,
 					type: sig.returnType,
 				}),
@@ -2497,7 +2454,6 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		"struct",
 		...borrows.map((borrow) => borrow.namespace),
 		...wrapNames,
-		...carriers.values(),
 		...records.keys(),
 		...wrapperSymbols.map((symbol) => symbol.name),
 	]);
@@ -2539,7 +2495,6 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		wrapNames,
 		mappers,
 		views: viewTargets(feature),
-		carriers,
 		records,
 		sources,
 		outputUrl,

@@ -35,7 +35,6 @@ const CONTEXT: ConvertContext = {
 			: undefined,
 	mappers: (target) => (target === "Result" ? ["map", "mapErr"] : ["map"]),
 	views: (target) => target === "Option",
-	carrier: () => undefined,
 };
 
 /** `Pair<A>`, an interface main re-declares, with an `Option<A>` field. */
@@ -274,23 +273,21 @@ const vow = (inner: TypeNode): TypeNode => ({
 	},
 });
 
-/** FUNCTION_CONTEXT, with `Vow` a carrier mapped by `mapVow`. */
-const CARRIER_CONTEXT: ConvertContext = {
+/** FUNCTION_CONTEXT, with `Vow` a wrap target mapped by its `map`. */
+const VOW_CONTEXT: ConvertContext = {
 	...FUNCTION_CONTEXT,
-	render: (type) => {
-		if (type.kind === "ref" && type.name === "Vow") {
-			return `Vow<${type.args.map(CARRIER_CONTEXT.render).join(", ")}>`;
-		}
+	wrapTarget: (type) => {
+		if (type.kind === "ref" && type.name === "Vow") return "Vow";
 
-		return FUNCTION_CONTEXT.render(type);
+		return FUNCTION_CONTEXT.wrapTarget(type);
 	},
-	carrier: (type) => {
-		return type.kind === "ref" && type.name === "Vow" ? "mapVow" : undefined;
+	mappers: (target) => {
+		return target === "Vow" ? ["map"] : FUNCTION_CONTEXT.mappers(target);
 	},
 };
 
-const carriedBodyOf = (type: TypeNode): { text: string; body: string } => {
-	const planned = convertReturn({ type, context: CARRIER_CONTEXT });
+const vowBodyOf = (type: TypeNode): { text: string; body: string } => {
+	const planned = convertReturn({ type, context: VOW_CONTEXT });
 	assert(planned.ok);
 
 	return {
@@ -304,45 +301,45 @@ const carriedBodyOf = (type: TypeNode): { text: string; body: string } => {
 	};
 };
 
-Deno.test("convertReturn converts a carrier's carried value through its map", () => {
-	// Given: Vow<Result<A, E>>, Vow a carrier
+Deno.test("convertReturn converts a Vow and its value through the vow's map", () => {
+	// Given: Vow<Result<A, E>>, Vow a wrap target
 	const type = vow(ref("Result", [ref("A"), ref("E")]));
 
 	// When: planning it and rendering its body
-	const { text, body } = carriedBodyOf(type);
+	const { text, body } = vowBodyOf(type);
 
-	// Then: the carried result converts through mapVow, keeping the Vow
+	// Then: the vow becomes main, and its result converts through its map
 	assertEquals(text, "Vow<Result<mini.A, mini.E>>");
 	assertEquals(
 		body,
-		"return mapVow(f(), ($value0) => { return Result.fromMini($value0); });",
+		"return Vow.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
 	);
 });
 
-Deno.test("convertReturn converts a carrier nested in a wrap target", () => {
+Deno.test("convertReturn converts a Vow nested in a wrap target", () => {
 	// Given: Result<Vow<Option<A>>, E>
 	const type = ref("Result", [vow(ref("Option", [ref("A")])), ref("E")]);
 
 	// When: planning it and rendering its body
-	const { body } = carriedBodyOf(type);
+	const { body } = vowBodyOf(type);
 
-	// Then: the result's value maps the vow, whose value converts in turn
+	// Then: the result's value maps to a main vow, whose value converts in turn
 	assertEquals(
 		body,
-		"return Result.fromMini(f()).map(($value0) => { return mapVow($value0, ($value1) => { return Option.fromMini($value1); }); });",
+		"return Result.fromMini(f()).map(($value0) => { return Vow.fromMini($value0).map(($value1) => { return Option.fromMini($value1); }); });",
 	);
 });
 
-Deno.test("convertReturn leaves a carrier of a plain value alone", () => {
+Deno.test("convertReturn converts a Vow of a plain value to the main Vow", () => {
 	// Given: Vow<A>, whose value names no wrap target
 	const type = vow(ref("A"));
 
-	// When: planning it
-	const planned = convertReturn({ type, context: CARRIER_CONTEXT });
+	// When: planning it and rendering its body
+	const { text, body } = vowBodyOf(type);
 
-	// Then: nothing converts
-	assert(planned.ok);
-	assertEquals(planned.value.conversion, { kind: "none" });
+	// Then: the vow itself still becomes main
+	assertEquals(text, "Vow<mini.A>");
+	assertEquals(body, "return Vow.fromMini(f());");
 });
 
 Deno.test("convertReturn converts what a returned function returns", () => {
