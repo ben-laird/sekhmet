@@ -798,12 +798,14 @@ Deno.test("generateMain converts configured wrap targets and aliases clashing im
 	assertStringIncludes(output, "fill(from: MiniBag<T>): void {");
 });
 
-Deno.test("generateMain converts a carrier's value through its imported map function", () => {
-	// Given: a Bag wrap target, a Vow carrier, and a method returning Vow<Bag<T>>
+Deno.test("generateMain converts a vow from another package to its main class, value and all", () => {
+	// Given: Bag and Vow wrap targets, and a method returning Vow<Bag<T>>
 	const feature: Feature = {
 		...FEATURE,
-		wraps: [{ type: "Bag", from: "../../bag/main/mod.ts" }],
-		carriers: [{ type: "Vow", from: "@pkg/vow/mini/impl", map: "map" }],
+		wraps: [
+			{ type: "Bag", from: "../../bag/main/mod.ts" },
+			{ type: "Vow", from: "@pkg/vow", mappers: ["map"] },
+		],
 	};
 	const bag = (arg: string): TypeNode => ({
 		kind: "ref",
@@ -837,19 +839,12 @@ Deno.test("generateMain converts a carrier's value through its imported map func
 	// When: generating
 	const output = source([later], feature);
 
-	// Then: map is imported under the carrier's local name, and the vow's
-	// value converts to the main Bag
+	// Then: the main Vow is imported, and the vow converts to it before its
+	// value converts to the main Bag through its map
+	assertStringIncludes(output, 'import { Vow } from "@pkg/vow";');
 	assertStringIncludes(
 		output,
-		'import { map as mapVow } from "@pkg/vow/mini/impl";',
-	);
-	assertStringIncludes(
-		output,
-		'import type { Vow } from "@pkg/vow/mini/core";',
-	);
-	assertStringIncludes(
-		output,
-		"later(): Vow<Bag<T>> {\n\t\treturn mapVow(mini.later(this), ($value0) => { return Bag.fromMini($value0); });",
+		"later(): Vow<Bag<T>> {\n\t\treturn Vow.fromMini(mini.later(this)).map(($value0) => { return Bag.fromMini($value0); });",
 	);
 });
 

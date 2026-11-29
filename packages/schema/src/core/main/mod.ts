@@ -32,8 +32,7 @@
 import { Result } from "@sekhmet/enum/result";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import type { Vow } from "@sekhmet/vow/mini/core";
-import { map as mapVow } from "@sekhmet/vow/mini/impl";
+import { Vow } from "@sekhmet/vow";
 import * as algebra from "../../algebra/mini/mod.ts";
 import * as composites from "../../composites/mini/mod.ts";
 import * as mini from "../mini/mod.ts";
@@ -569,7 +568,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * @see {@link mini.parse}
 	 */
 	parse(options: mini.ParseOptions<I>): Vow<Outcome<O, E, unknown>> {
-		return mapVow(mini.parse(this, options), ($value0) => {
+		return Vow.fromMini(mini.parse(this, options)).map(($value0) => {
 			return Outcome.fromMini($value0);
 		});
 	}
