@@ -175,11 +175,37 @@ record.
 Only an exported enum gets a main; an unexported one stops at the mini core,
 since nothing outside its package can reach it.
 
-Add the enum to `FEATURES` in `scripts/gen-main/src/config.ts` with
-`primary: "MyEnum"` and `construct: "variant"`, then run `deno task gen:main`.
-It writes `packages/package-name/src/my-enum/main/mod.ts`: a `MyEnum` extending
-the mini one, with a method per `self`-first function, `fromMini`, and the
-constructors returning it.
+Collect the mini files in a barrel, `src/my-enum/mini/mod.ts`:
+
+```ts ignore
+/**
+ * The `MyEnum` enum and its functions, tree-shakable.
+ *
+ * @module
+ */
+
+export * from "./core.ts";
+export * from "./predicates.ts";
+export * from "./unwrap.ts";
+```
+
+Then add the enum to `FEATURES` in `scripts/gen-main/src/config.ts` (the
+optional fields are in patterns.md, "Main is generated from mini"):
+
+```ts ignore
+{
+	entrypoint: "@sekhmet/package-name/my-enum", // the public main entrypoint
+	mini: "packages/package-name/src/my-enum/mini/mod.ts", // the mini barrel
+	output: "packages/package-name/src/my-enum/main/mod.ts", // the generated file
+	primary: "MyEnum", // the mini class main extends
+	construct: "variant",
+}
+```
+
+Run `deno task gen:main`. It writes
+`packages/package-name/src/my-enum/main/mod.ts`: a `MyEnum` extending the mini
+one, with a method per `self`-first function, `fromMini`, and the constructors
+returning it.
 
 ## Working with Struct
 
