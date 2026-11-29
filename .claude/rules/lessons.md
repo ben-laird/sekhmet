@@ -26,3 +26,10 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   package test on seven runtimes, and a green `deno task ci` doesn't prove
   it's portable. _Why: nine schema test files used `Deno.inspect` and failed
   compat on Node and Bun while preparing the 0.1.0 release (2026-11-18)._
+- **A closing keyword next to an issue number closes it,** wherever it sits in
+  a PR description or commit message, even mid-sentence ("this fixes #105's
+  double report"). The keywords are fix/fixes/fixed, close/closes/closed and
+  resolve/resolves/resolved. Use one only when the change finishes that issue,
+  and write `Refs #N` for partial work. _Why: #116's description closed #105
+  while only one of its two holes was fixed; the other moved to #127
+  (2026-11-28)._
