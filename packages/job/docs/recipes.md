@@ -23,7 +23,6 @@ stable.
    didn't.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, runJobs, Succeeded, succeededWith } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -46,14 +45,14 @@ const publish = job({
 	run: (_r, { version, signature }) => `${version} ${signature ?? "unsigned"}`,
 });
 
-const stable = unwrap(
-	await runJobs({ jobs: { publish }, meta: { version: "1.4.0" } }),
-);
+const stable = (
+	await runJobs({ jobs: { publish }, meta: { version: "1.4.0" } })
+).unwrap();
 assertEquals(stable.outcomes.publish, Succeeded("1.4.0 signature"));
 
-const early = unwrap(
-	await runJobs({ jobs: { publish }, meta: { version: "0.3.0" } }),
-);
+const early = (
+	await runJobs({ jobs: { publish }, meta: { version: "0.3.0" } })
+).unwrap();
 assertEquals(early.outcomes.publish, Succeeded("0.3.0 unsigned"));
 assertEquals(early.all.has("sign"), false);
 ```
@@ -67,7 +66,6 @@ the returned plan doesn't count, and neither does another `needsIf`. Reading
 one is a graph error, reported before anything runs:
 
 ```ts
-import { unwrapErr } from "@sekhmet/enum/result/mini";
 import {
 	defineJobs,
 	runJobs,
@@ -93,7 +91,7 @@ const publish = job({
 
 const result = await runJobs({ jobs: { publish } });
 assertEquals(
-	unwrapErr(result),
+	result.unwrapErr(),
 	UndeclaredGuardRead({
 		job: "publish",
 		guard: "version succeeded",
@@ -124,7 +122,6 @@ whatever happened.
    the run.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, defineJobs, failure, runJobs, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -156,9 +153,9 @@ const cleanup = job({
 });
 
 const log: string[] = [];
-const report = unwrap(
-	await runJobs({ jobs: { notify, cleanup }, meta: { log } }),
-);
+const report = (
+	await runJobs({ jobs: { notify, cleanup }, meta: { log } })
+).unwrap();
 
 assertEquals(log, ["paged: Error: compile error", "removed dist"]);
 assertEquals(report.outcomes.notify, Succeeded(undefined));
@@ -190,7 +187,6 @@ resource the whole run shares belongs.
    return value after the job's cleanup has run.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -242,7 +238,9 @@ const migrate = job({
 
 {
 	await using pool = openPool();
-	const report = unwrap(await runJobs({ jobs: { migrate }, meta: { pool } }));
+	const report = (
+		await runJobs({ jobs: { migrate }, meta: { pool } })
+	).unwrap();
 	assertEquals(report.outcomes.migrate, Succeeded("migrate ran migrations"));
 }
 
@@ -283,7 +281,6 @@ the run's metadata asks for it.
    default.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { all, defineJobs, runJobs, Skipped, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -302,14 +299,14 @@ const coverage = job({
 	run: (_r, { test }) => `${test.value().unwrapOr(0) * 100}%`,
 });
 
-const ci = unwrap(
-	await runJobs({ jobs: { coverage }, meta: { reportsCoverage: true } }),
-);
+const ci = (
+	await runJobs({ jobs: { coverage }, meta: { reportsCoverage: true } })
+).unwrap();
 assertEquals(ci.outcomes.coverage, Succeeded("92%"));
 
-const local = unwrap(
-	await runJobs({ jobs: { coverage }, meta: { reportsCoverage: false } }),
-);
+const local = (
+	await runJobs({ jobs: { coverage }, meta: { reportsCoverage: false } })
+).unwrap();
 assertEquals(local.outcomes.coverage, Skipped());
 ```
 
@@ -333,7 +330,6 @@ jobs.
    plain arrays and records.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, type Job, planJobs } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -360,7 +356,7 @@ const publish: (pkg: Package) => Job<string, unknown> = family({
 	},
 });
 
-const graph = unwrap(planJobs({ jobs: { schema: publish(schema) } }));
+const graph = planJobs({ jobs: { schema: publish(schema) } }).unwrap();
 assertEquals(
 	[...graph.jobs.keys()],
 	["publish schema", "publish enum", "publish primordials", "publish panic"],
@@ -373,7 +369,6 @@ same job for its key, so it appears and runs once.
 A matrix is the same tool over a list of cases:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -413,7 +408,7 @@ const summary = job({
 });
 
 const meta: { readonly broken: Runtime } = { broken: "bun" };
-const report = unwrap(await runJobs({ jobs: { summary }, meta }));
+const report = (await runJobs({ jobs: { summary }, meta })).unwrap();
 assertEquals(
 	report.outcomes.summary,
 	Succeeded(["pass node", "FAIL bun", "pass deno"]),
@@ -436,7 +431,6 @@ a `--dry-run` flag or a test of the graph's shape.
    description in `when`.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, defineJobs, planJobs, succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -466,7 +460,7 @@ const cleanup = job({
 	run: () => {},
 });
 
-const graph = unwrap(planJobs({ jobs: { cleanup } }));
+const graph = planJobs({ jobs: { cleanup } }).unwrap();
 
 assertEquals([...graph.jobs.keys()], ["cleanup", "deploy", "build", "smoke"]);
 assertEquals(graph.jobs.get("cleanup")?.runIf, "always()");
@@ -494,7 +488,6 @@ failure, and keep a failure from stopping it.
    ends `Cancelled`. Any other error is `Failed`, even after the abort.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, Cancelled, defineJobs, runJobs } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -535,12 +528,12 @@ const cleanup = job({
 const controller = new AbortController();
 setTimeout(() => controller.abort(new Error("interrupted")), 10);
 
-const report = unwrap(
+const report = (
 	await runJobs({
 		jobs: { cleanup },
 		signal: controller.signal,
-	}),
-);
+	})
+).unwrap();
 
 assertEquals(report.all.get("download"), Cancelled());
 assertEquals(report.outcomes.cleanup.value().unwrap(), [true, true]);
@@ -553,7 +546,6 @@ cancels the run, as if you had aborted the run's signal. A job with
 doesn't fail the run's verdict.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { Cancelled, defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assert, assertEquals } from "@std/assert";
 
@@ -585,12 +577,14 @@ const flaky = job({
 	},
 });
 
-const strict = unwrap(await runJobs({ jobs: { lint, slow }, failFast: true }));
+const strict = (
+	await runJobs({ jobs: { lint, slow }, failFast: true })
+).unwrap();
 assertEquals(strict.outcomes.slow, Cancelled());
 
-const lenient = unwrap(
-	await runJobs({ jobs: { flaky, slow }, failFast: true }),
-);
+const lenient = (
+	await runJobs({ jobs: { flaky, slow }, failFast: true })
+).unwrap();
 assertEquals(lenient.outcomes.slow, Succeeded("done"));
 assert(lenient.outcomes.flaky.isFailed());
 assert(lenient.passed);
@@ -613,15 +607,15 @@ This guide shows you how to pass a job's outcome to code that speaks
 
 ```ts
 import { match } from "@sekhmet/enum/core/mini";
-import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
+import { isErr } from "@sekhmet/enum/result/mini";
 import { Blocked, Failed, Succeeded } from "@sekhmet/job/end";
 import { assert, assertEquals } from "@std/assert";
 
 assertEquals(Succeeded("dist").toResult().unwrap(), "dist");
 
 const blocked = Blocked<string>(["lint"]).toResult();
-assert(isErr(blocked));
-assertEquals(unwrapErr(blocked).blockedBy().unwrap(), ["lint"]);
+assert(blocked.isErr());
+assertEquals(blocked.unwrapErr().blockedBy().unwrap(), ["lint"]);
 
 const caught = Failed<string>(new Error("boom")).catchFailure();
 const line = match(caught)({
@@ -651,7 +645,6 @@ for a CLI that prints a line per step.
 
 ```ts
 import { match } from "@sekhmet/enum/core/mini";
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, type JobEvent, runJobs } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -681,12 +674,12 @@ const render = (event: JobEvent): string => {
 	});
 };
 
-unwrap(
+(
 	await runJobs({
 		jobs: { build },
 		onEvent: (event) => lines.push(render(event)),
-	}),
-);
+	})
+).unwrap();
 
 assertEquals(lines, [
 	"▶ build",

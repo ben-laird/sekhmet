@@ -1,3 +1,4 @@
+import { Result } from "@sekhmet/enum/result";
 import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import {
 	always,
@@ -8,7 +9,7 @@ import {
 	succeededWith,
 	UndeclaredGuardRead,
 } from "@sekhmet/job";
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertInstanceOf } from "@std/assert";
 
 /** The jobs the context factory was called for. */
 const built: string[] = [];
@@ -120,4 +121,36 @@ Deno.test("a dry run reports a guard reading outside its plan", () => {
 			read: "version",
 		}),
 	);
+});
+
+Deno.test("planJobs hands out a main Result, read with methods", async (t) => {
+	await t.step("a valid graph is a main Ok", () => {
+		// Given: one job
+		const build = job({ name: "build", run: () => {} });
+
+		// When: it is planned
+		const result = planJobs({ jobs: { build }, meta: { release: true } });
+
+		// Then: a main Result, whose methods read the graph
+		assertInstanceOf(result, Result);
+		assertEquals(result.map(({ jobs }) => [...jobs.keys()]).unwrap(), [
+			"build",
+		]);
+	});
+
+	await t.step("an invalid graph is a main Err", () => {
+		// Given: two jobs sharing a name
+		const first = job({ name: "build", run: () => {} });
+		const second = job({ name: "build", run: () => {} });
+
+		// When: they are planned
+		const result = planJobs({
+			jobs: { first, second },
+			meta: { release: true },
+		});
+
+		// Then: a main Result holding the graph error
+		assertInstanceOf(result, Result);
+		assertEquals(result.unwrapErr(), DuplicateName("build"));
+	});
 });

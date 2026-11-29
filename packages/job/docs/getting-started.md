@@ -13,9 +13,8 @@ run.
 
 ## Install
 
-Add the package, `@sekhmet/enum`, whose `Result` helpers we will use to read
-what a run returns, and `@std/assert`, which each step uses to check its
-output:
+Add the package, `@sekhmet/enum`, whose `match` we will use to read the
+report, and `@std/assert`, which each step uses to check its output:
 
 ```sh
 deno add jsr:@sekhmet/job jsr:@sekhmet/enum jsr:@std/assert
@@ -28,7 +27,6 @@ hand every run a shell with a `sh` function. Here it only records each
 command, which keeps the tutorial runnable anywhere:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -46,7 +44,7 @@ const shell: Shell = {
 		ran.push(command);
 	},
 };
-const report = unwrap(await runJobs({ jobs: { lint }, meta: shell }));
+const report = (await runJobs({ jobs: { lint }, meta: shell })).unwrap();
 
 assertEquals(report.outcomes.lint, Succeeded(undefined));
 assertEquals(ran, ["deno lint"]);
@@ -61,7 +59,7 @@ one's outcome under the same key. The lint job returned nothing, so it
 `Succeeded` with `undefined`.
 
 `runJobs` returns a `Result`, because a set of jobs might not form a valid
-graph. Ours does, so we `unwrap` it.
+graph. Ours does, so we call its `unwrap()` method.
 
 ## Connect jobs through what they need
 
@@ -69,7 +67,6 @@ Next, we add the tests, the build and the deploy. A job declares what it
 needs in its `plan`, and its `run` receives what those jobs returned:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -108,7 +105,7 @@ const shell: Shell = {
 		ran.push(command);
 	},
 };
-const report = unwrap(await runJobs({ jobs: { deploy }, meta: shell }));
+const report = (await runJobs({ jobs: { deploy }, meta: shell })).unwrap();
 
 assertEquals(report.outcomes.deploy, Succeeded(undefined));
 assertEquals(ran.length, 4);
@@ -130,7 +127,6 @@ Now let's make the tests fail. Our shell throws for `deno test`, as a real
 one would on a non-zero exit:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { Blocked, defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assert, assertEquals } from "@std/assert";
 
@@ -170,7 +166,7 @@ const shell: Shell = {
 		if (command === "deno test") throw new Error("deno test exited 1");
 	},
 };
-const report = unwrap(await runJobs({ jobs: { deploy }, meta: shell }));
+const report = (await runJobs({ jobs: { deploy }, meta: shell })).unwrap();
 
 assert(report.all.get("test")?.isFailed());
 assertEquals(report.all.get("build"), Succeeded("dist"));
@@ -195,7 +191,6 @@ needs have settled. The default is `success()`, which runs only when every
 need succeeded. A cleanup wants `always()`:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, defineJobs, runJobs } from "@sekhmet/job";
 import { assert, assertEquals } from "@std/assert";
 
@@ -245,9 +240,9 @@ const shell: Shell = {
 		if (command === "deno test") throw new Error("deno test exited 1");
 	},
 };
-const report = unwrap(
-	await runJobs({ jobs: { deploy, cleanup }, meta: shell }),
-);
+const report = (
+	await runJobs({ jobs: { deploy, cleanup }, meta: shell })
+).unwrap();
 
 assertEquals(report.outcomes.cleanup.value().unwrap(), false);
 assert(ran.includes("rm -rf dist"));
@@ -268,7 +263,6 @@ typed by its job, and enum's `match` makes us handle every way a job can end:
 
 ```ts
 import { match } from "@sekhmet/enum/core/mini";
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, defineJobs, type JobEnd, runJobs } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -316,9 +310,9 @@ const shell: Shell = {
 		if (command === "deno test") throw new Error("deno test exited 1");
 	},
 };
-const report = unwrap(
-	await runJobs({ jobs: { deploy, cleanup }, meta: shell }),
-);
+const report = (
+	await runJobs({ jobs: { deploy, cleanup }, meta: shell })
+).unwrap();
 
 const deployed: JobEnd<void> = report.outcomes.deploy;
 const cleanedUp: JobEnd<boolean> = report.outcomes.cleanup;
