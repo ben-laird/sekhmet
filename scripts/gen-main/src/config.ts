@@ -175,6 +175,27 @@ export interface ClassFeature extends FeatureBase {
 	readonly views?: Views;
 	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
 	readonly payloads?: Payloads;
+	/** Functions whose returned primary carries a wrap target they built themselves. */
+	readonly returnMappers?: readonly ReturnMapper[];
+}
+
+/**
+ * A function whose mini form returns a narrowing of the primary
+ * (`Enum<Eliminate<V<A>, "K">> & JobEnd<A>`) whose type argument `A` is a
+ * wrap target it built itself (job's `catchFailure`: `Succeeded(Ok(value))`).
+ * Main maps the returned primary through the target's `fromMini` with the
+ * primary's `map` method (which only touches the variants holding `A`), then
+ * re-applies the narrowing with `eliminate`, as mini does; a value the
+ * mapping moved out of it panics as unreachable. The user's values inside
+ * `A` are left as they are.
+ */
+export interface ReturnMapper {
+	/** The function, its mini name. */
+	readonly name: string;
+	/** The primary's main method mapping `A`, one of its `mappers` (`map`). */
+	readonly map: string;
+	/** The wrap target `A` is, one of the feature's `wraps` (`Result`). */
+	readonly target: string;
 }
 
 /** One variant of a primary whose payload main converts. */
@@ -241,6 +262,8 @@ export interface FunctionFeature extends FeatureBase {
 	readonly views?: never;
 	/** Absent: there is no primary class whose variants carry payloads. */
 	readonly payloads?: never;
+	/** Absent: there is no primary class to map. */
+	readonly returnMappers?: never;
 }
 
 /** One feature whose main entrypoint is generated from its mini barrel. */
