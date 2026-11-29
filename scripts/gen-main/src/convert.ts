@@ -514,8 +514,8 @@ export function convertRecord({
  *
  * @param options.type - The mini type
  * @param options.context - The generated module's wrap targets and renderer
- * @returns The main spelling and whether a value of it converts, or why a
- *   wrap target can't be converted
+ * @returns The main spelling and, when a value of it converts, how, or why
+ *   a wrap target can't be converted
  */
 export function convertValue({
 	type,
@@ -523,14 +523,14 @@ export function convertValue({
 }: {
 	type: TypeNode;
 	context: ConvertContext;
-}): Result<{ readonly text: string; readonly converts: boolean }, string> {
+}): Result<
+	{ readonly text: string; readonly apply: Apply | undefined },
+	string
+> {
 	const planned = planValue({ type, context, depth: 0 });
 	if (!planned.ok) return planned;
 
-	return ok({
-		text: planned.value.text,
-		converts: planned.value.apply !== undefined,
-	});
+	return ok({ text: planned.value.text, apply: planned.value.apply });
 }
 
 function isVoidLike(type: TypeNode | undefined): boolean {

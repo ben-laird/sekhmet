@@ -183,6 +183,18 @@ export interface OtherDeclaration {
 	 * absent otherwise.
 	 */
 	readonly shape?: InterfaceShape;
+	/** A type alias's definition, when it decodes; absent otherwise. */
+	readonly aliased?: TypeAliasShape;
+}
+
+/** A type alias's definition: what main needs to read a variants alias. */
+export interface TypeAliasShape {
+	/** Where it starts. */
+	readonly location: Location;
+	/** Its type parameters. */
+	readonly typeParams: readonly TypeParam[];
+	/** The type it names. */
+	readonly type: TypeNode;
 }
 
 /** A property of an interface, with its docs. */
@@ -811,12 +823,48 @@ function decodeInterface(decl: object, path: string): Decoded<Declaration> {
 	});
 }
 
+/**
+ * A type alias's definition, or `undefined` when it doesn't decode: an
+ * alias main only re-exports may use any type.
+ */
+function decodeAliasShape(
+	decl: object,
+	path: string,
+): TypeAliasShape | undefined {
+	const def = object(field(decl, "def"), `${path}.def`);
+	if (!def.ok || field(def.value, "tsType") === undefined) return undefined;
+
+	const location = decodeLocation(field(decl, "location"), `${path}.location`);
+	const typeParams = list(
+		field(def.value, "typeParams"),
+		`${path}.def.typeParams`,
+		decodeTypeParam,
+	);
+	const type = decodeType(field(def.value, "tsType"), `${path}.def.tsType`);
+	if (!location.ok || !typeParams.ok || !type.ok) return undefined;
+
+	return {
+		location: location.value,
+		typeParams: typeParams.value,
+		type: type.value,
+	};
+}
+
+/** A type alias, kept by its definition when that decodes. */
+function decodeTypeAlias(decl: object, path: string): Declaration {
+	const aliased = decodeAliasShape(decl, path);
+	if (aliased === undefined) return { kind: "other", typeOnly: true };
+
+	return { kind: "other", typeOnly: true, aliased };
+}
+
 function decodeDeclaration(value: unknown, path: string): Decoded<Declaration> {
 	const decl = object(value, path);
 	if (!decl.ok) return decl;
 
 	const kind = field(decl.value, "kind");
 	if (kind === "interface") return decodeInterface(decl.value, path);
+	if (kind === "typeAlias") return ok(decodeTypeAlias(decl.value, path));
 	if (kind !== "function" && kind !== "class") {
 		return ok({ kind: "other", typeOnly: TYPE_ONLY_KINDS.has(kind) });
 	}

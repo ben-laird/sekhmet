@@ -6,6 +6,7 @@ import type {
 	FunctionDeclaration,
 	JsDoc,
 	Param,
+	Property,
 	TypeNode,
 	TypeParam,
 } from "./doc.ts";
@@ -454,7 +455,7 @@ Deno.test("generateMain re-declares variant payloads as main interfaces", () => 
 	assertStringIncludes(output, "\treadonly bag: Bag<T>;\n");
 	assertStringIncludes(
 		output,
-		"export type BoxVariants<T> = Split<{ Full: [full: Slot<T>]; Empty: [empty: Slot<T>] }>;",
+		'export type BoxVariants<T> =\n\t| Split<{ Full: [full: Slot<T>]; Empty: [empty: Slot<T>] }>\n\t| Eliminate<mini.BoxVariants<T>, "Full" | "Empty">;',
 	);
 	assertStringIncludes(
 		output,
@@ -478,11 +479,7 @@ Deno.test("generateMain converts variant payloads in fromMini, sharing the param
 	// Then: each payload converts its Bag, and the source's params are rebound to it
 	assertStringIncludes(
 		output,
-		'import { match as $match } from "@sekhmet/enum/core/mini";',
-	);
-	assertStringIncludes(
-		output,
-		'Full: (full): BoxVariants<T> => {\n\t\t\t\treturn ["Full", { ...full, bag: Bag.fromMini(full.bag) }];',
+		'if ($variant[0] === "Full") {\n\t\t\t\tconst full = $variant[1];\n\t\t\t\treturn ["Full", { ...full, bag: Bag.fromMini(full.bag) }];',
 	);
 	assertStringIncludes(
 		output,
@@ -517,7 +514,168 @@ Deno.test("generateMain leaves a primary without payloads as it was", () => {
 	// Then: the variant is spread and the payload types stay mini
 	assertStringIncludes(output, "view[struct] = params;");
 	assertStringIncludes(output, "slot(): mini.Slot<T> {");
-	assert(!output.includes("$match"));
+	assert(!output.includes("$variant"));
+});
+
+/** A variant tuple's property in a `Split<{ … }>` spec. */
+const variantOf = (name: string, elements: TypeNode[]): Property => ({
+	name,
+	optional: false,
+	readonly: false,
+	type: { kind: "tuple", elements },
+});
+
+/**
+ * `type BoxVariants<…> = Split<{ … }>`, decoded with its definition, over
+ * the given type parameters.
+ */
+const variantsAlias = ({
+	variants,
+	typeParams = ["T"],
+}: {
+	variants: Property[];
+	typeParams?: string[];
+}): DocSymbol => ({
+	name: "BoxVariants",
+	declarations: [
+		{
+			kind: "other",
+			typeOnly: true,
+			aliased: {
+				location: { filename: CORE, byteIndex: 0 },
+				typeParams: typeParams.map(declare),
+				type: {
+					kind: "ref",
+					name: "Split",
+					args: [{ kind: "object", properties: variants }],
+					resolution: {
+						kind: "import",
+						specifier: "@sekhmet/enum/core/mini",
+						name: "Split",
+					},
+				},
+			},
+		},
+	],
+});
+
+/** `Split<{ Full: [bag: Bag<T>]; Empty: [] }>`: `Full`'s payload is a bare Bag. */
+const BARE_VARIANTS: DocSymbol = variantsAlias({
+	variants: [
+		variantOf("Full", [named("Bag", [typeParam("T")])]),
+		variantOf("Empty", []),
+	],
+});
+
+/** A `Box` whose `Full` variant holds a bare `Bag`, and whose `Empty` holds nothing. */
+const BARE_FEATURE: Feature = {
+	...FEATURE,
+	wraps: [{ type: "Bag", from: "../../bag/main/mod.ts" }],
+	payloads: {
+		variants: "BoxVariants",
+		kinds: [{ kind: "Full", label: "bag" }],
+	},
+};
+
+Deno.test("generateMain spells a bare payload as main and passes other variants through", () => {
+	// Given: a Box whose Full variant holds a bare Bag, and an unlisted Empty
+	const symbols = [BARE_VARIANTS];
+
+	// When: generating main
+	const output = source(symbols, BARE_FEATURE);
+
+	// Then: Full holds a main Bag, and every other variant is mini's
+	assertStringIncludes(
+		output,
+		'export type BoxVariants<T> =\n\t| Split<{ Full: [bag: Bag<T>] }>\n\t| Eliminate<mini.BoxVariants<T>, "Full">;',
+	);
+	assertStringIncludes(output, "\t[struct]: RawEnum<BoxVariants<T>>;\n");
+});
+
+Deno.test("generateMain converts a bare payload in fromMini and keeps the rest", () => {
+	// Given: a Box whose Full variant holds a bare Bag, and an unlisted Empty
+	const symbols = [BARE_VARIANTS];
+
+	// When: generating main
+	const output = source(symbols, BARE_FEATURE);
+
+	// Then: Full's Bag converts through its fromMini, and Empty is returned as it is
+	assertStringIncludes(
+		output,
+		'if ($variant[0] === "Full") {\n\t\t\t\tconst bag = $variant[1];\n\t\t\t\treturn ["Full", Bag.fromMini(bag)];\n\t\t\t}',
+	);
+	assertStringIncludes(output, "\n\t\t\treturn $variant;\n\t\t})();");
+	assertStringIncludes(
+		output,
+		"view[struct] = Object.assign(params, { variant });",
+	);
+});
+
+Deno.test("generateMain converts a wrap target nested in a bare payload", () => {
+	// Given: a bare payload `Bag<Bag<T>>`, whose Bag maps with `map`
+	const symbols = [
+		variantsAlias({
+			variants: [
+				variantOf("Full", [named("Bag", [named("Bag", [typeParam("T")])])]),
+			],
+		}),
+	];
+	const feature: Feature = {
+		...BARE_FEATURE,
+		wraps: [{ type: "Bag", from: "../../bag/main/mod.ts", mappers: ["map"] }],
+	};
+
+	// When: generating main
+	const output = source(symbols, feature);
+
+	// Then: the outer Bag converts, then maps its inner one
+	assertStringIncludes(output, "Full: [bag: Bag<Bag<T>>]");
+	assertStringIncludes(
+		output,
+		'return ["Full", Bag.fromMini(bag).map(($value0) => { return Bag.fromMini($value0); })];',
+	);
+});
+
+Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
+	// Given: each way a bare payload can't be read or converted
+	const cases: { name: string; symbols: DocSymbol[] }[] = [
+		{ name: "a variants alias that doesn't decode", symbols: [BOX_VARIANTS] },
+		{
+			name: "a variants alias over other type parameters",
+			symbols: [
+				variantsAlias({
+					variants: [variantOf("Full", [named("Bag", [typeParam("U")])])],
+					typeParams: ["U"],
+				}),
+			],
+		},
+		{
+			name: "a listed variant that holds no value",
+			symbols: [
+				variantsAlias({
+					variants: [variantOf("Full", []), variantOf("Empty", [])],
+				}),
+			],
+		},
+		{
+			name: "a payload that names an alias, not a wrap target",
+			symbols: [
+				variantsAlias({
+					variants: [variantOf("Full", [named("Report", [typeParam("T")])])],
+				}),
+			],
+		},
+	];
+	for (const { name, symbols } of cases) {
+		await t.step(name, () => {
+			// When: generating main
+			const result = generate(symbols, BARE_FEATURE);
+
+			// Then: generation fails, naming the payload feature
+			assert(!result.ok);
+			assertEquals(result.error.entrypoint, "@pkg/box");
+		});
+	}
 });
 
 /** A callback type `(…params) => returnType` with no type parameters. */
