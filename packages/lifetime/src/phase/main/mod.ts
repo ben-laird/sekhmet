@@ -34,7 +34,7 @@ import { Result } from "@sekhmet/enum/result";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
-export type { EndFailure } from "../mini/mod.ts";
+export type { EndFailure, EndReport } from "../mini/mod.ts";
 
 /**
  * A lifetime's phase, `Alive(value) → Ending(cause) → Ended(report)`. It is

@@ -49,10 +49,10 @@
  */
 
 export { Adoption, type AdoptionVariants } from "./src/adoption.ts";
-export type { EndReport } from "./src/end-report.ts";
 export { type Cleanup, Lifetime } from "./src/lifetime.ts";
 export {
 	type EndFailure,
+	type EndReport,
 	Phase,
 	type PhaseVariants,
 } from "./src/phase/main/mod.ts";
