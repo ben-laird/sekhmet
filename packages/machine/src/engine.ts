@@ -182,8 +182,18 @@ export class Engine<in out M extends SomeSpec> {
 			Err: () => {},
 			Panicked: () => {},
 		});
-		// The machine moves first; a dependent that throws is reported, not lost.
-		this.#panics.catchUnwind(() => queued.resolve(outcome));
+		// The machine moves first; a dependent that throws is reported, not lost,
+		// and a double fault one met passes through, held, never reported again.
+		let doubleFault: { readonly thrown: unknown } | undefined;
+		this.#panics.catchUnwind(() => {
+			try {
+				queued.resolve(outcome);
+			} catch (thrown: unknown) {
+				if (!isPanicHookFailure(thrown)) throw thrown;
+				doubleFault = { thrown };
+			}
+		});
+		if (doubleFault !== undefined) throw doubleFault.thrown;
 	}
 
 	#attempt({

@@ -393,6 +393,12 @@ set for every package:
   an async double fault as `Panicked(Panic (PanicHook))`. Pinned in
   `src/machine.test.ts` ("a sync double fault escapes the send, and the
   machine keeps draining"), on the sync path only.
+  _A send's dependent that meets a double fault of its own (2026-11-29, a
+  breaker policy under its own boundary) is held the same way: its
+  `Panic (PanicHook)` passes through the boundary a send settles under,
+  never reported again, and escapes once the queue has drained. Pinned in
+  "a double fault a send's dependent met escapes once, not reported
+  again"._
 - **Generated main `Rejection`** regenerated with main's gen-main: its
   `unwrap…OrElse` fallbacks are now given a main `Rejection`.
 - **Pinned** in `src/machine.test.ts` ("a send is a main Vow, settled or in

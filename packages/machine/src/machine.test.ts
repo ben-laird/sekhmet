@@ -530,6 +530,56 @@ Deno.test("a sync double fault escapes the send, and the machine keeps draining"
 	});
 });
 
+Deno.test("a double fault a send's dependent met escapes once, not reported again", async (t) => {
+	// Given: a door whose close handler queues an open, whose dependent panics
+	// under a boundary with a throwing hook: a double fault of its own
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => {
+		reported.push(payload);
+		throw new Error("reporter offline");
+	});
+	const failure = new Error("dependent jammed");
+	const queued: Vow<Sent>[] = [];
+	const { machine, writer }: MachineWithWriter<Door> = machineWithWriter<Door>({
+		initial: Open(),
+		table: {
+			...DOOR,
+			Open: {
+				close: () => {
+					const reopening = writer.send(open());
+					map(reopening, () => {
+						panics.catchUnwind(() => {
+							throw failure;
+						});
+					});
+					queued.push(reopening);
+					return Ok(Closed());
+				},
+			},
+		},
+		panics,
+	});
+
+	// When: the door is closed, and the queued open's dependent double faults
+	const thrown = assertThrows(() => writer.send(close()));
+
+	// Then: the dependent's own double fault escapes, reported only once
+	await t.step("the double fault escapes, not reported again", () => {
+		assert(isPanicHookFailure(thrown));
+		assertStrictEquals(thrown.cause.payload, failure);
+		assertEquals(reported, [failure]);
+	});
+	// Then: the queued open settled, and the machine isn't left busy
+	await t.step("the queued send settled, and nothing is busy", () => {
+		const [reopened] = queued;
+		assert(reopened !== undefined);
+		assert(isOk(settledNow(reopened)));
+		assert(!machine.isBusy());
+		assertEquals(unionKinds(machine.state()), "Open");
+	});
+});
+
 Deno.test("a handler that throws is Panicked, and the machine stays put", () => {
 	// Given: a door whose lock handler throws, and a quiet panic hook
 	const { panics, reported } = quietPanics();
