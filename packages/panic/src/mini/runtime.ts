@@ -70,16 +70,23 @@ export interface PanicRuntime {
 	 *
 	 * It always returns a `Vow`, since a `Vow` means "sync or async, I don't
 	 * know which". Sync work settles the vow before `catchUnwind` returns, so
-	 * read it right after the call with `poll` from `@sekhmet/vow` and
+	 * read it right after the call with `poll` from `@sekhmet/vow/mini` and
 	 * `expectReady` from `@sekhmet/enum/poll/mini`. Async work settles it
 	 * later, and the vow's dependents then run inside this boundary: one that
-	 * throws is reported through the hook. Each throw is reported on its own,
-	 * not as the vow's `AggregateError`, so a dependent that rethrows a
-	 * payload already reported (unwrapping a `Panicked`) is not reported
-	 * again.
-	 * The vow and the `Outcome` in it are the mini forms, from
-	 * `@sekhmet/vow` and `@sekhmet/panic/outcome/mini`; a method-chaining
-	 * main `Vow` waits on #111.
+	 * throws is reported through the hook.
+	 *
+	 * Reporting is by identity, and no error is treated specially. A vow's
+	 * `resolve` rethrows a single dependent's throw unchanged, so a dependent
+	 * that rethrows a payload already reported (unwrapping a `Panicked`) is
+	 * not reported again, through any chain of derived vows, and
+	 * `panics.catchUnwind(() => resolve(x))` reports a single throwing waiter
+	 * once. Two or more throws in one `resolve` come out as a plain
+	 * `AggregateError`, which is one payload like any other: it is reported
+	 * once, and a payload inside it may have been reported before. An
+	 * `AggregateError` of yours is one payload too.
+	 *
+	 * Here the vow and the `Outcome` in it are the mini forms, from
+	 * `@sekhmet/vow/mini` and `@sekhmet/panic/outcome/mini`.
 	 *
 	 * A returned thenable is adopted, as `await` does: its value is the `Ok`,
 	 * and its rejection, or a `then` that throws, is `Panicked`, matching
@@ -110,9 +117,12 @@ export interface PanicRuntime {
 	 * `Panic (PanicHook)` escape the settle callback, as an unhandled
 	 * rejection, which crashes the process under the Deno and Node defaults.
 	 * Its dependents see the `Panicked` either way. The same goes for a hook
-	 * that throws while reporting a throwing dependent. This order is the
-	 * contract, and a change from the old `catchUnwindAsync`, which rejected
-	 * its promise. The default hook never throws. A thenable that
+	 * that throws while reporting a throwing dependent. Only the first
+	 * `Panic (PanicHook)` of an async double fault escapes: later hook
+	 * failures are dropped, though their payloads were still passed to the
+	 * hook. This order is the contract, and a change from the old
+	 * `catchUnwindAsync`, which rejected its promise. The default hook never
+	 * throws. A thenable that
 	 * rejects inside its own `then` call, or a `then` that throws, has a
 	 * caller: then the `Panic (PanicHook)` escapes `catchUnwind` itself.
 	 *
@@ -123,7 +133,7 @@ export interface PanicRuntime {
 	 *
 	 * @example
 	 * ```ts
-	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { definePanicRuntime } from "@sekhmet/panic/mini";
 	 * import { expectReady } from "@sekhmet/enum/poll/mini";
 	 * import { isPanicked, Ok, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 	 * import { poll, wait } from "@sekhmet/vow/mini";
@@ -195,7 +205,10 @@ export interface PanicRuntime {
  *    panic into an `Outcome`, since an unreported `Panicked` that is dropped
  *    vanishes silently.
  * 4. The boundary that catches a panic reports it, exactly once, and hands
- *    back a `Vow<Outcome<T, never, unknown>>`.
+ *    back a `Vow<Outcome<T, never, unknown>>`. Once is per boundary, by
+ *    identity: a vow's single throw keeps its identity, but a panic that is
+ *    one of several thrown in the same `resolve` may be reported again,
+ *    inside an `AggregateError`.
  * 5. After that, a panic is a value: `Outcome`'s `Panicked(payload)`, or a
  *    variant named `Panicked` with an `unknown` payload in an enum with its
  *    own terminal for it.
@@ -207,7 +220,7 @@ export interface PanicRuntime {
  *
  * @example
  * ```ts
- * import { definePanicRuntime, type PanicBoundary } from "@sekhmet/panic";
+ * import { definePanicRuntime, type PanicBoundary } from "@sekhmet/panic/mini";
  *
  * const runtime = definePanicRuntime();
  * const panics: PanicBoundary = runtime;
@@ -298,7 +311,7 @@ function errorReport({
  *
  * @example
  * ```ts
- * import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
+ * import { definePanicRuntime, Panic, panic } from "@sekhmet/panic/mini";
  * import { Err as ResultErr } from "@sekhmet/enum/result/mini/core";
  * import { intoInner } from "@sekhmet/enum/either/mini";
  * import { expectReady } from "@sekhmet/enum/poll/mini";
@@ -379,7 +392,7 @@ export function definePanicRuntime(): PanicRuntime {
 					try {
 						resolve(outcome);
 					} catch (thrown: unknown) {
-						reportEach({ thrown, report });
+						report(thrown);
 					}
 				},
 			});
@@ -410,7 +423,7 @@ export function definePanicRuntime(): PanicRuntime {
  *
  * @example
  * ```ts
- * import { definePanicRuntime, isPanicHookFailure, panic } from "@sekhmet/panic";
+ * import { definePanicRuntime, isPanicHookFailure, panic } from "@sekhmet/panic/mini";
  * import { expectReady } from "@sekhmet/enum/poll/mini";
  * import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
  * import { poll } from "@sekhmet/vow/mini";
@@ -457,31 +470,6 @@ class HookFailurePanic extends Panic<PanicHookFailure> {
 }
 
 /**
- * Reports what a vow's `resolve` threw: the `AggregateError` of its
- * dependents' throws, entry by entry, so a payload already reported (a
- * dependent that unwrapped a `Panicked`) is not reported again. Every entry
- * is reported even if the hook throws; the first such failure is rethrown.
- */
-function reportEach({
-	thrown,
-	report,
-}: {
-	readonly thrown: unknown;
-	readonly report: (payload: unknown) => void;
-}): void {
-	const entries = thrown instanceof AggregateError ? thrown.errors : [thrown];
-	let doubleFault: { readonly thrown: unknown } | undefined;
-	for (const entry of entries) {
-		try {
-			report(entry);
-		} catch (failure: unknown) {
-			doubleFault ??= { thrown: failure };
-		}
-	}
-	if (doubleFault !== undefined) throw doubleFault.thrown;
-}
-
-/**
  * Adopts `thenable` as `await` does: it calls `then` once, follows a
  * thenable it fulfils with, and heeds only the first callback of each. A
  * rejection, or a `then` that throws, is reported and settled as `Panicked`.
@@ -506,7 +494,12 @@ function adopt<T>({
 		} catch (thrown: unknown) {
 			doubleFault = { thrown };
 		}
-		settle(Panicked(payload));
+		// The payload's own failure came first, so it wins over a dependent's
+		try {
+			settle(Panicked(payload));
+		} catch (later: unknown) {
+			doubleFault ??= { thrown: later };
+		}
 		if (doubleFault !== undefined) throw doubleFault.thrown;
 	};
 	const follow = (next: Then<T>): void => {
