@@ -445,13 +445,12 @@ schemas and read the annotations back when you render the form.
    `description`.
 2. Annotate each field: `.annotate([label("Email")])`.
 3. Walk the object's node and read each field's annotation with
-   `annotation({ schema, key })`, which returns an `Option`.
+   `annotation({ schema, key })`, which returns a main `Option`.
 
 ```ts
 import { assertEquals } from "@std/assert";
 import { union } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
-import { unwrapOr } from "@sekhmet/enum/option/mini";
 import { object } from "@sekhmet/schema/composites";
 import {
 	annotation,
@@ -481,7 +480,7 @@ const labels: string[] = [];
 if (isolate(node, "Object")) {
 	for (const [key, entry] of Object.entries(union(node).shape)) {
 		const schema = "schema" in entry ? entry.schema : entry;
-		labels.push(unwrapOr(annotation({ schema, key: label }), key));
+		labels.push(annotation({ schema, key: label }).unwrapOr(key));
 	}
 }
 
