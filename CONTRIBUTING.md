@@ -416,6 +416,14 @@ holds the instance (`schema.with.or(other)`). Every namespace method needs
 its own `doc`, since the function's examples aren't rewritten for it, and
 gen-main rejects a getter, class or method name that is already taken.
 
+#### A package hands out main values
+
+A package with no main/mini split hands out main values, and so does a split
+package's main: return the main `Option`, `Result`, `Poll`, `Vow` or
+`Outcome`, never the mini one, so a main user never reaches for mini.
+Parameters keep their mini types, which accept both. See
+[patterns.md](.claude/patterns.md), "What a package hands out" (#109).
+
 ### Panics and panic boundaries
 
 `throw` means panic. The protocol is in

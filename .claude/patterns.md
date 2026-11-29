@@ -259,6 +259,28 @@ feature/
 - `effect/` — main/mini split: `./effect` → generated method-chaining `Effect` class; `./effect/mini` → functional API
 - `fiber/` — main/mini split: `./fiber` → generated method-chaining `Fiber` class; `./fiber/mini` → functional API
 
+### What a package hands out: main values (#109)
+
+**A package with no main/mini split hands out main values,** and so does a
+split package's main: its API returns the method-chaining `Option`, `Result`,
+`Poll`, `Vow` and `Outcome` (from `@sekhmet/enum/option`, `@sekhmet/vow`,
+`@sekhmet/panic/outcome` and so on), never the mini ones, so a main user never
+reaches for mini. A package with no split chooses for its callers, who aren't
+tree-shaking it. _Decided by the owner, 2026-11-24._
+
+- **Parameters stay mini.** A main value is a subclass of the mini one, so a
+  parameter typed with the mini type accepts both. Never narrow one to main.
+- **Only what is handed out changes.** Internals may build and read mini
+  values; convert once at the public boundary with the class's `fromMini`
+  (lifetime's `Resource.start` returns
+  `Vow.fromMini(started).map(Outcome.fromMini)`). A generated main gets this
+  from gen-main's `wraps`.
+- **An enum's own definition is built only from mini enums** (#110): its
+  variants, and anything it holds inside it.
+- **Compare with main constructors.** `assertEquals` checks the class, so a
+  test or example compares a handed-out value with the main `Some`, `Ready`
+  or `Ok`, not the mini one.
+
 ### Granular exports in deno.json
 
 ```json
