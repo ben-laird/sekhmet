@@ -740,6 +740,21 @@ Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
 			},
 			message: "the variants alias `BoxVariants` has no variant `Ful`",
 		},
+		{
+			name: "a kind listed twice",
+			symbols: [BARE_VARIANTS],
+			feature: {
+				...BARE_FEATURE,
+				payloads: {
+					variants: "BoxVariants",
+					kinds: [
+						{ kind: "Full", label: "bag" },
+						{ kind: "Full", label: "other" },
+					],
+				},
+			},
+			message: "`payloads` lists the variant `Full` more than once",
+		},
 	];
 	for (const { name, symbols, feature = BARE_FEATURE, message } of cases) {
 		await t.step(name, () => {

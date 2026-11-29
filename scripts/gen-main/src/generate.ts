@@ -2559,6 +2559,16 @@ function payloadsOf({
 				"the mini barrel must export the variants alias `payloads` names",
 		});
 	}
+	const duplicate = config.kinds.find(({ kind }, index) => {
+		return config.kinds.findIndex((other) => other.kind === kind) !== index;
+	});
+	if (duplicate !== undefined) {
+		return failure({
+			feature,
+			symbol: config.variants,
+			message: `\`payloads\` lists the variant \`${duplicate.kind}\` more than once`,
+		});
+	}
 
 	const bare = barePayloadsOf({ primary, symbols });
 	if (!bare.ok) return bare;
