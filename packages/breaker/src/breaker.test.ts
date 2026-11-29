@@ -718,3 +718,88 @@ Deno.test("a queued whenOpen double fault settles that call, escapes once, and s
 		assert(breaker.isOpen());
 	});
 });
+
+Deno.test("an async trial that panicked keeps its own panic when its report panics too", async (t) => {
+	// Given: a breaker whose clock panics on its third read, the one the
+	// trial's failure reopens with, and a trial whose recovery is pending
+	const { panics, reported } = recordingPanics();
+	const offline = new Error("clock offline");
+	let now = 1_000;
+	let reads = 0;
+	const breaker = new Breaker({
+		clock: () => {
+			reads += 1;
+			if (reads === 3) throw offline;
+			return now;
+		},
+		panics,
+		trips: consecutiveFailures(1),
+		probes: cooldown(500),
+	});
+	await wait(
+		breaker.guard({ recovery: timeout, whenOpen: failClosed }).run("a"),
+	);
+	now += 500;
+	const { recovery, settle } = pending<string, string>();
+	const tried = breaker.guard({ recovery, whenOpen: failClosed }).run("trial");
+
+	// When: a call races the trial in flight
+	const raced = await wait(
+		breaker.guard({ recovery: pong, whenOpen: failClosed }).run("race"),
+	);
+
+	// Then: it is turned away, the trial's slot still taken
+	await t.step("a racing call is turned away", () => {
+		assertEquals(blocked(raced).reason, "trial in flight");
+		assertEquals(breaker.state(), HalfOpen(1));
+	});
+
+	// When: the trial's recovery panics, and its report panics on the clock
+	const own = new Error("trial panicked");
+	settle(Panicked(own));
+	const outcome = await wait(tried);
+
+	// Then: it keeps its own panic, the hook saw only the report's, and the
+	// slot is free
+	await t.step("the call keeps its own panic", () => {
+		assert(isPanicked(outcome));
+		assertStrictEquals(unwrapPanicked(outcome), own);
+		assertEquals(reported, [offline]);
+		assertEquals(breaker.state(), HalfOpen(0));
+	});
+});
+
+Deno.test("an async trial that failed settles with its report's panic", async () => {
+	// Given: a breaker whose clock panics on its third read, and a pending trial
+	const { panics, reported } = recordingPanics();
+	const offline = new Error("clock offline");
+	let now = 1_000;
+	let reads = 0;
+	const breaker = new Breaker({
+		clock: () => {
+			reads += 1;
+			if (reads === 3) throw offline;
+			return now;
+		},
+		panics,
+		trips: consecutiveFailures(1),
+		probes: cooldown(500),
+	});
+	await wait(
+		breaker.guard({ recovery: timeout, whenOpen: failClosed }).run("a"),
+	);
+	now += 500;
+	const { recovery, settle } = pending<string, string>();
+	const tried = breaker.guard({ recovery, whenOpen: failClosed }).run("trial");
+
+	// When: the trial fails later, and its report panics on the clock
+	settle(Err("timeout"));
+	const outcome = await wait(tried);
+
+	// Then: the call settles with the report's panic, reported once, and the
+	// slot is free
+	assert(isPanicked(outcome));
+	assertStrictEquals(unwrapPanicked(outcome), offline);
+	assertEquals(reported, [offline]);
+	assertEquals(breaker.state(), HalfOpen(0));
+});
