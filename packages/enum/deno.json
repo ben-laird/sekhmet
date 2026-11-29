@@ -19,6 +19,14 @@
 		"./either/mini/transform": "./src/either/mini/transform.ts",
 		"./either/mini/unwrap": "./src/either/mini/unwrap.ts",
 
+		"./failure-mode": "./src/failure-mode/main/mod.ts",
+		"./failure-mode/mini": "./src/failure-mode/mini/mod.ts",
+		"./failure-mode/mini/convert": "./src/failure-mode/mini/convert.ts",
+		"./failure-mode/mini/core": "./src/failure-mode/mini/core.ts",
+		"./failure-mode/mini/predicates": "./src/failure-mode/mini/predicates.ts",
+		"./failure-mode/mini/transform": "./src/failure-mode/mini/transform.ts",
+		"./failure-mode/mini/unwrap": "./src/failure-mode/mini/unwrap.ts",
+
 		"./latch": "./src/latch/main/mod.ts",
 		"./latch/mini": "./src/latch/mini/mod.ts",
 		"./latch/mini/core": "./src/latch/mini/core.ts",
