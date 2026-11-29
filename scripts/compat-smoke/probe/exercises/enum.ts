@@ -1,7 +1,7 @@
 /**
  * Exercises `@sekhmet/enum`: every feature through its main entrypoint, and
- * Option, Result, ControlFlow (0.4.0) and Either (0.5.0) again through mini
- * barrels and single-function paths, including the 0.2.0 additions `maybe`,
+ * Option, Result, ControlFlow (0.4.0), Either (0.5.0) and FailureMode (its
+ * first release) again through mini barrels and single-function paths, including the 0.2.0 additions `maybe`,
  * `fallible`, `fallibleAsync` and `promiseResult`. Every rejection they meet
  * is captured as an `Err`, so the exercise never leaves an unhandled
  * rejection behind.
@@ -23,6 +23,19 @@ import { type Either, Left, Right } from "@sekhmet/enum/either";
 import { either, Left as MiniLeft, mapLeft } from "@sekhmet/enum/either/mini";
 import { flip } from "@sekhmet/enum/either/mini/transform";
 import { unwrapRight } from "@sekhmet/enum/either/mini/unwrap";
+import {
+	FailedClosed,
+	FailedOpen,
+	type FailureMode,
+} from "@sekhmet/enum/failure-mode";
+import {
+	failureMode,
+	FailedOpen as MiniFailedOpen,
+	mapClosed,
+} from "@sekhmet/enum/failure-mode/mini";
+import { closed } from "@sekhmet/enum/failure-mode/mini/accessors";
+import { FailedClosed as MiniFailedClosed } from "@sekhmet/enum/failure-mode/mini/core";
+import { isFailedOpen } from "@sekhmet/enum/failure-mode/mini/predicates";
 import { Active, type Latch } from "@sekhmet/enum/latch";
 import { maybe, None, type Option, Some } from "@sekhmet/enum/option";
 import { filter, Some as MiniSome } from "@sekhmet/enum/option/mini";
@@ -62,6 +75,36 @@ function lookup(key: string): Either<number, string> {
 
 function check(n: number): ControlFlow<string, number> {
 	return n < 0 ? Break(`negative: ${n}`) : Continue(n);
+}
+
+function onOutage(critical: boolean): FailureMode<string, number> {
+	return critical ? FailedClosed(503) : FailedOpen("stale cache");
+}
+
+function exerciseFailureMode(): void {
+	expectEqual({
+		label: "failure-mode main chain",
+		actual: [
+			onOutage(true)
+				.mapClosed((status) => status + 1)
+				.closed()
+				.unwrapOr(0),
+			onOutage(false).toEither().leftOr(""),
+		],
+		expected: [504, "stale cache"],
+	});
+	expectEqual({
+		label: "failure-mode mini chain",
+		actual: [
+			failureMode(mapClosed(MiniFailedClosed<string, number>(503), String), {
+				onOpen: (source) => `served from ${source}`,
+				onClosed: (status) => `refused with ${status}`,
+			}),
+			unwrapOr(closed(MiniFailedOpen<string, number>("cache")), 0),
+			isFailedOpen(MiniFailedOpen("cache")),
+		],
+		expected: ["refused with 503", 0, true],
+	});
 }
 
 function exerciseEitherAndControlFlow(): void {
@@ -293,5 +336,6 @@ export async function exercise(): Promise<void> {
 	expectEqual({ label: "core match", actual: area(square), expected: 9 });
 
 	exerciseEitherAndControlFlow();
+	exerciseFailureMode();
 	await exerciseAdditions();
 }
