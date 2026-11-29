@@ -3232,6 +3232,8 @@ Deno.test("generateMain maps a return mapper's target and re-narrows the returne
 		output,
 		'if (eliminate($mapped, "Lost")) return $mapped;\n\n\t\treturn panicWithoutCause({ name: "Unreachable", message: "caught produced a Lost variant" });',
 	);
+	// Then: the mini Result, which main no longer spells, isn't imported
+	assertEquals(output.includes("@pkg/enum/result/mini"), false);
 });
 
 Deno.test("generateMain imports nothing for narrowings without a return mapper", () => {
