@@ -427,3 +427,53 @@ Deno.test("a breaker hands out main values", async (t) => {
 		assert(policy.isFailedClosed());
 	});
 });
+
+Deno.test({
+	name: "a trial whose report panics still releases its slot",
+	// Known bug (#103): the guard drops its report's send, so a clock or rule
+	// that panics while reporting leaves the trial slot taken for good.
+	ignore: true,
+	fn: async () => {
+		// Given: a breaker whose clock panics on its third read, the one the
+		// trial's failure reopens the breaker with
+		const panics = definePanicRuntime();
+		const reported: unknown[] = [];
+		panics.setHook(({ payload }) => {
+			reported.push(payload);
+		});
+		let now = 1_000;
+		let reads = 0;
+		const breaker = new Breaker({
+			clock: () => {
+				reads += 1;
+				if (reads === 3) throw new Error("clock offline");
+				return now;
+			},
+			panics,
+			trips: consecutiveFailures(1),
+			probes: cooldown(500),
+		});
+		const failing = breaker.guard({ recovery: timeout, whenOpen: failClosed });
+
+		// When: it trips, then a trial after the cooldown fails and its report
+		// panics on the clock, then a call comes after another cooldown
+		await wait(failing.run("ping"));
+		now += 500;
+		await wait(failing.run("ping"));
+		now += 500;
+		const later = await wait(failing.run("ping"));
+
+		// Then: the panic was reported once, and the later call isn't turned
+		// away as "trial in flight": the panicking trial released its slot
+		assertEquals(reported.length, 1);
+		assert(isErr(later));
+		const error = unwrapErr(later);
+		const stuck =
+			isolate(error, "Blocked") && union(error).reason === "trial in flight";
+		const state = breaker.state();
+		assert(
+			!stuck,
+			`the trial slot is still taken: ${unionKinds(state)}(${union(state)})`,
+		);
+	},
+});
