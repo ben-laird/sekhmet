@@ -5,7 +5,7 @@
  */
 
 import { Struct } from "@sekhmet/primordials/struct";
-import { IssueState } from "@/src/state/mini/core.ts";
+import { type IssueState, Unhandled } from "@/src/state/mini/core.ts";
 
 /**
  * The words that describe an issue to a person: a permanent `code`, a
@@ -116,7 +116,7 @@ export function issue<T, R>(input: IssueInput<T>): Issue<T, R> {
 	const { value, ...wording } = input;
 
 	return new Issue<T, R>({
-		state: new IssueState<T, R>("Unhandled", value),
+		state: Unhandled<T, R>(value),
 		...wording,
 	});
 }

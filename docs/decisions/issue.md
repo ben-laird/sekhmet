@@ -349,6 +349,14 @@ above; it changed how they are built:
   return a main `Vow` of a main `Attempt` or `Outcome` (`recoverWith`'s
   `Err` holds a main `Issue`), read with methods (`.wait()`). Parameters
   stay mini, so a mini vow or recovery is still accepted.
+- **`IssueState` is structured like `Option` (#110).** It gains the
+  `Unhandled` and `Handled` constructors, the accessors `value` and
+  `residue` (an `Option` each; main hands out main ones), and the unwraps
+  `expectResidue`, `unwrapResidue`, `residueOr` and `residueOrElse`, which
+  take the issue's own names for its residue. Like the issue, a state has
+  no unwraps for its value, the side handling drops. The issue builds its
+  states with the constructors. _(The names were chosen in the port, to
+  match the issue's; open to the owner's review.)_
 
 ## Later
 

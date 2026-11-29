@@ -1,8 +1,10 @@
 /**
  * Tree-shakable `IssueState`: where an issue stands, `Unhandled(value)` or
- * `Handled(residue)`. A state is an immutable snapshot read from an issue
- * with `state`, so `isUnhandled` and `isHandled` narrow it soundly; for
- * method chaining, import `@sekhmet/issue/state` instead.
+ * `Handled(residue)`, built with the `Unhandled` and `Handled` constructors
+ * and read with `value`, `residue` and the residue unwraps. A state is an
+ * immutable snapshot read from an issue with `state`, so `isUnhandled` and
+ * `isHandled` narrow it soundly; for method chaining, import
+ * `@sekhmet/issue/state` instead.
  *
  * @example
  * ```ts
@@ -26,5 +28,7 @@
  * @module
  */
 
+export * from "./accessors.ts";
 export * from "./core.ts";
 export * from "./predicates.ts";
+export * from "./unwrap.ts";

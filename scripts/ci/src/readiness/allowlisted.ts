@@ -169,6 +169,13 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	}),
 	privateTypeRef("issue/src/state/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("issue/src/state/mini/core.ts", "IssueState", "Enum"),
+	privateTypeRef("issue/src/state/mini/accessors.ts", "value", "Option"),
+	privateTypeRef("issue/src/state/mini/accessors.ts", "residue", "Option"),
+	privateTypeRef(
+		"issue/src/state/main/mod.ts",
+		"IssueState.prototype.value",
+		"Option",
+	),
 	...["isUnhandled", "isUnhandledAnd", "isHandled", "isHandledAnd"].flatMap(
 		(predicate) => {
 			return [

@@ -1,6 +1,6 @@
 import { Enum, union, unionKinds } from "@sekhmet/enum/core/mini";
 import { assert, assertEquals, assertInstanceOf } from "@std/assert";
-import { IssueState } from "./core.ts";
+import { Handled, IssueState, Unhandled } from "./core.ts";
 
 Deno.test("an IssueState is an Enum holding its variant", () => {
 	// Given: an unhandled and a handled state
@@ -38,4 +38,19 @@ Deno.test("an IssueState is invariant in both type parameters", () => {
 
 	// Then: none of it type-checks
 	assert(typeof misuses === "function");
+});
+
+Deno.test("Unhandled and Handled construct their variants", () => {
+	// Given: a value and a residue
+	const path = "app.json";
+	const port = 8080;
+
+	// When: each is built into a state with its constructor
+	const pending = Unhandled<string, number>(path);
+	const done = Handled<string, number>(port);
+
+	// Then: each is an IssueState of that variant, holding what it was given
+	assertInstanceOf(pending, IssueState);
+	assertEquals([unionKinds(pending), union(pending)], ["Unhandled", path]);
+	assertEquals([unionKinds(done), union(done)], ["Handled", port]);
 });

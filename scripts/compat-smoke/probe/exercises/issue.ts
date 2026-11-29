@@ -9,6 +9,7 @@
  */
 
 import { unionKinds } from "@sekhmet/enum/core/mini";
+import { isSome } from "@sekhmet/enum/option/mini";
 import { Err, unwrap } from "@sekhmet/enum/result/mini";
 import {
 	Panicked as AttemptPanicked,
@@ -43,10 +44,12 @@ import {
 } from "@sekhmet/issue/recovery/mini/core";
 import { fromPromise } from "@sekhmet/issue/recovery/mini/promise";
 import { map as mapRecovery } from "@sekhmet/issue/recovery/mini/transform";
-import { IssueState } from "@sekhmet/issue/state";
+import { Handled as HandledState, IssueState } from "@sekhmet/issue/state";
 import { isUnhandledAnd as isStateUnhandledAnd } from "@sekhmet/issue/state/mini";
+import { value as stateValue } from "@sekhmet/issue/state/mini/accessors";
 import { IssueState as MiniIssueState } from "@sekhmet/issue/state/mini/core";
 import { isHandled as isStateHandled } from "@sekhmet/issue/state/mini/predicates";
+import { residueOr as stateResidueOr } from "@sekhmet/issue/state/mini/unwrap";
 import { definePanicRuntime, panic } from "@sekhmet/panic";
 import {
 	isPanicked as isOutcomePanicked,
@@ -109,8 +112,25 @@ async function exerciseMain(): Promise<void> {
 			subject.state().isHandledAnd((c) => c.port === 8080),
 			isStateUnhandledAnd(before, (path) => path === "app.json"),
 			isStateHandled(subject.state()),
+			before.value().unwrap(),
+			isSome(stateValue(before)),
+			stateResidueOr(before, { port: 1 }),
+			HandledState<string, Config>({ port: 2 }).unwrapResidue(),
 		],
-		expected: [true, true, "Unhandled", "Handled", true, true, true, true],
+		expected: [
+			true,
+			true,
+			"Unhandled",
+			"Handled",
+			true,
+			true,
+			true,
+			true,
+			"app.json",
+			true,
+			{ port: 1 },
+			{ port: 2 },
+		],
 	});
 }
 

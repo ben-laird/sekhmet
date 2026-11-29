@@ -45,7 +45,10 @@ issue would go stale and let you read a value it no longer holds.
 A state read with `state()` is an immutable `IssueState`: handling gives the
 issue a new state and never changes an old one. So the state's own
 `isUnhandled` and `isHandled` (from `@sekhmet/issue/state`) are type guards,
-and their narrowing stays true:
+and their narrowing stays true. `IssueState` is structured like `Option`:
+the `Unhandled` and `Handled` constructors build one, `value` and `residue`
+read it as an `Option`, and `expectResidue`, `unwrapResidue`, `residueOr`
+and `residueOrElse` unwrap it, with the issue's own names.
 
 ```ts
 import { union } from "@sekhmet/enum/core/mini";

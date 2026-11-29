@@ -24,7 +24,7 @@ import {
 	Panicked,
 } from "@/src/attempt/mini/core.ts";
 import { type Recovery, run } from "@/src/recovery/mini/core.ts";
-import { IssueState } from "@/src/state/mini/core.ts";
+import { Handled as HandledState } from "@/src/state/mini/core.ts";
 import type { Issue } from "./core.ts";
 
 /**
@@ -43,7 +43,7 @@ function settle<T, R, E>({
 	return match(params.state)({
 		Handled: (existing) => AlreadyHandled<R, E>(existing),
 		Unhandled: () => {
-			params.state = new IssueState<T, R>("Handled", residue);
+			params.state = HandledState<T, R>(residue);
 			return Handled<R, E>(residue);
 		},
 	});
