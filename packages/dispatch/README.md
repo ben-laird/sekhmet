@@ -29,7 +29,7 @@ bunx jsr add @sekhmet/dispatch     # bun
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { isNone, Some } from "@sekhmet/enum/option/mini";
+import { Some } from "@sekhmet/enum/option";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
 
@@ -47,7 +47,7 @@ end.signal.whenDispatched((cause) => {
 });
 const forFetch = end.signal.toAbortSignal();
 
-assert(isNone(end.dispatch({ kind: "cancelled", by: "user" })));
+assert(end.dispatch({ kind: "cancelled", by: "user" }).isNone());
 assertEquals(
 	end.dispatch({ kind: "done" }), // too late: the first dispatch wins
 	Some({ kind: "cancelled", by: "user" }),

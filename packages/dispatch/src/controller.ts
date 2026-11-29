@@ -6,8 +6,8 @@
  */
 
 import { isolate, union } from "@sekhmet/enum/core/mini";
-import { None, type Option, Some } from "@sekhmet/enum/option/mini";
-import { Pending, type Poll, Ready } from "@sekhmet/enum/poll/mini";
+import { None, type Option, Some } from "@sekhmet/enum/option";
+import { Pending, type Poll, Ready } from "@sekhmet/enum/poll";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
 import { BUILT_HERE, DispatchSignal, type Listener } from "./signal.ts";
@@ -26,7 +26,7 @@ import { BUILT_HERE, DispatchSignal, type Listener } from "./signal.ts";
  *
  * @example
  * ```ts
- * import { isNone, Some } from "@sekhmet/enum/option/mini";
+ * import { Some } from "@sekhmet/enum/option";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { DispatchController } from "@sekhmet/dispatch";
  * import { assert, assertEquals } from "@std/assert";
@@ -42,7 +42,7 @@ import { BUILT_HERE, DispatchSignal, type Listener } from "./signal.ts";
  * 	heard.push(cause);
  * });
  *
- * assert(isNone(controller.dispatch({ kind: "cancelled", by: "user" })));
+ * assert(controller.dispatch({ kind: "cancelled", by: "user" }).isNone());
  * assertEquals(
  * 	controller.dispatch({ kind: "done" }),
  * 	Some({ kind: "cancelled", by: "user" }),
@@ -158,13 +158,13 @@ export class DispatchController<T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isNone, Some } from "@sekhmet/enum/option/mini";
+	 * import { Some } from "@sekhmet/enum/option";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assert, assertEquals } from "@std/assert";
 	 *
 	 * const controller = new DispatchController<string>({ panics: definePanicRuntime() });
-	 * assert(isNone(controller.dispatch("first")));
+	 * assert(controller.dispatch("first").isNone());
 	 * assertEquals(controller.dispatch("second"), Some("first"));
 	 * ```
 	 */

@@ -70,7 +70,7 @@ and `map` to shape the pair:
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
@@ -91,7 +91,7 @@ framework hands you, as a dispatch of its abort reason:
 
 ```ts
 import { DispatchSignal } from "@sekhmet/dispatch";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
@@ -116,7 +116,6 @@ the dispatch, with no microtask in between:
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isResolved } from "@sekhmet/vow/mini";
 import { assert, assertEquals } from "@std/assert";
 
 const ready = new DispatchController<string>({ panics: definePanicRuntime() });
@@ -124,7 +123,7 @@ const promise = ready.signal.wait();
 const vow = ready.signal.toVow();
 
 ready.dispatch("listening");
-assert(isResolved(vow));
+assert(vow.isResolved());
 assertEquals(await promise, "listening");
 ```
 
@@ -138,14 +137,14 @@ know it will never come), use the statics instead of a controller:
 
 ```ts
 import { DispatchSignal } from "@sekhmet/dispatch";
-import { isPending, Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { assert, assertEquals } from "@std/assert";
 
 const done = DispatchSignal.dispatched({ value: "done" });
 const forever = DispatchSignal.never<string>();
 
 assertEquals(done.poll(), Ready("done"));
-assert(isPending(forever.poll()));
+assert(forever.poll().isPending());
 ```
 
 ## How to catch a throwing listener

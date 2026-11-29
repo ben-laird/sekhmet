@@ -96,7 +96,8 @@ Packages (`packages/`):
   `PanicBoundary`, `{ panics }`; `dispatch` returns the value already
   there as an `Option`) and its `DispatchSignal<T>` (`poll`,
   `whenDispatched`, `map`, `zip`, `any`, and bridges to promises, `Vow`
-  and `AbortSignal`); classes only, no main/mini split
+  and `AbortSignal`); classes only, no main/mini split, so it hands out
+  main values (`Option`, `Poll`, `Vow`)
 - `@sekhmet/effect`: effect system (effects, fibers, continuations, runtime,
   scheduler)
 - `@sekhmet/enum`: enum framework plus `option`, `result`, `either`, `latch`,

@@ -52,7 +52,7 @@ export interface EndFailure<C> {
  * @example
  * ```ts
  * import { Ok } from "@sekhmet/enum/result/mini";
- * import { Ready } from "@sekhmet/enum/poll/mini";
+ * import { Ready } from "@sekhmet/enum/poll";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { type EndReport, Lifetime } from "@sekhmet/lifetime";
  * import { assertEquals } from "@std/assert";

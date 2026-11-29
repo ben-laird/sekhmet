@@ -27,7 +27,7 @@ will run in:
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { isPending, Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
 
@@ -39,7 +39,7 @@ type EndCause =
 const runtime = definePanicRuntime();
 const end = new DispatchController<EndCause>({ panics: runtime });
 
-assert(isPending(end.signal.poll()));
+assert(end.signal.poll().isPending());
 
 end.dispatch({ kind: "finished" });
 assertEquals(end.signal.poll(), Ready({ kind: "finished" }));
@@ -89,7 +89,7 @@ first dispatch counts, and each call tells us what happened:
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { isNone, Some } from "@sekhmet/enum/option/mini";
+import { Some } from "@sekhmet/enum/option";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
 
@@ -104,7 +104,7 @@ const end = new DispatchController<EndCause>({ panics: runtime });
 const first = end.dispatch({ kind: "cancelled", by: "user" });
 const second = end.dispatch({ kind: "finished" });
 
-assert(isNone(first));
+assert(first.isNone());
 assertEquals(second, Some({ kind: "cancelled", by: "user" }));
 
 const log: string[] = [];

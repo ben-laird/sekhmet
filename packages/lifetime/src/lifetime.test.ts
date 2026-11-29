@@ -1,7 +1,7 @@
 import { DispatchController, DispatchSignal } from "@sekhmet/dispatch";
 import { isolate, match, union } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { isErr, isOk, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
 import {
 	definePanicRuntime,

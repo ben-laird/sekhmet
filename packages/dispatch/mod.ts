@@ -24,7 +24,7 @@
  *
  * @example
  * ```ts
- * import { isNone, Some } from "@sekhmet/enum/option/mini";
+ * import { Some } from "@sekhmet/enum/option";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { DispatchController } from "@sekhmet/dispatch";
  * import { assert, assertEquals } from "@std/assert";
@@ -36,7 +36,7 @@
  * });
  * const forFetch = cancel.signal.toAbortSignal();
  *
- * assert(isNone(cancel.dispatch("user cancelled")));
+ * assert(cancel.dispatch("user cancelled").isNone());
  * assertEquals(cancel.dispatch("timed out"), Some("user cancelled"));
  * assertEquals(heard, ["user cancelled"]);
  * assertEquals(forFetch.reason, "user cancelled");

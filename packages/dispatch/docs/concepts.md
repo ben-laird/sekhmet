@@ -60,6 +60,12 @@ That return is an `Option` rather than a `Poll` on purpose: it answers "was
 something already there?", not "is it ready yet?". Only `signal.poll()`
 returns a `Poll`: `Ready(value)` once dispatched, `Pending` before.
 
+Both are the method-chaining main classes (`@sekhmet/enum/option` and
+`@sekhmet/enum/poll`), as is `toVow()`'s `Vow` (`@sekhmet/vow`): the package
+has no main/mini split, so it hands out main values, and
+`end.dispatch(value).isNone()` reads without importing a mini function. A
+main value is a mini one too, so mini functions still accept it.
+
 ## Listeners never miss it
 
 `whenDispatched(listener)` runs the listener when the signal dispatches, or
