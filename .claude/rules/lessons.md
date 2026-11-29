@@ -39,3 +39,9 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   `deno task ci`, then commit; after a rebase, run the gate on the result
   before pushing. _Why: an agent's plain cherry-pick committed an ungated tree
   while extracting gen-main's variant-payload conversion (2026-11-29)._
+- **Agents never write shared scratch files under generic names** (`msg.txt`,
+  `msg2.txt`): the session's scratchpad is shared by every agent running in
+  parallel. Use a name unique to the agent (prefix it with the branch or agent
+  id), or pass a commit message with `-m`. _Why: two parallel agents overwrote
+  each other's commit-message files, and a breaker commit landed with the
+  machine fix's message (2026-11-29)._
