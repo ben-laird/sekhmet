@@ -29,16 +29,19 @@ import type { PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	Err,
 	isOk,
+	isPanicked,
 	mapErr,
 	Ok,
 	type Outcome,
 	Panicked,
+	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
 import { andThen, map, resolved, type Vow } from "@sekhmet/vow/mini";
 import {
 	type Admission,
 	failure,
 	probe,
+	release,
 	success,
 	trial,
 } from "./event/main/mod.ts";
@@ -126,7 +129,9 @@ export interface BreakerOptions {
  * - **`Open(since)`** turns calls away until the probe rule allows a trial,
  *   then moves to `HalfOpen`.
  * - **`HalfOpen(trials)`** lets one trial through at a time: its success
- *   closes the breaker, its failure (or panic) opens it again.
+ *   closes the breaker, its failure (or panic) opens it again. A trial
+ *   whose report panics (a clock or rule that throws) settles `Panicked`
+ *   and frees its slot.
  *
  * Its predicates are booleans, since its state moves; `state()` returns a
  * snapshot to narrow.
@@ -256,9 +261,16 @@ export class Breaker {
 		readonly value: T;
 		readonly admitted: Admission;
 	}): Vow<Outcome<R, GuardError<E, C>, unknown>> {
-		return map(run(recovery, value), (outcome) => {
-			this.#writer.send(isOk(outcome) ? success(admitted) : failure(admitted));
-			return mapErr(outcome, (error) => Failed<E, C>(error));
+		return andThen(run(recovery, value), (outcome) => {
+			const report = isOk(outcome) ? success(admitted) : failure(admitted);
+			return map(this.#writer.send(report), (reported) => {
+				if (isPanicked(reported)) {
+					// Its handler reads no clock or rule, so it can't panic the same way.
+					this.#writer.send(release(admitted));
+					if (!isPanicked(outcome)) return Panicked(unwrapPanicked(reported));
+				}
+				return mapErr(outcome, (error) => Failed<E, C>(error));
+			});
 		});
 	}
 
@@ -387,6 +399,10 @@ function breakerTable({
 			failure: ({ event }) => {
 				if (union(event).through !== "trial") return ResultErr("not the trial");
 				return ResultOk(Open(clock()));
+			},
+			release: ({ event }) => {
+				if (union(event).through !== "trial") return ResultErr("not the trial");
+				return ResultOk(HalfOpen(0));
 			},
 		},
 	};

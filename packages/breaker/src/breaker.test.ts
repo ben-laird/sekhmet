@@ -1,6 +1,6 @@
 import { isolate, union, unionKinds } from "@sekhmet/enum/core/mini";
 import { FailedOpen, FailureMode } from "@sekhmet/enum/failure-mode";
-import { isSome } from "@sekhmet/enum/option/mini";
+import { isSome, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
 import type { Recovery as MainRecovery } from "@sekhmet/issue/recovery";
 import { fail, Recovery, succeed } from "@sekhmet/issue/recovery/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
@@ -428,52 +428,101 @@ Deno.test("a breaker hands out main values", async (t) => {
 	});
 });
 
-Deno.test({
-	name: "a trial whose report panics still releases its slot",
-	// Known bug (#103): the guard drops its report's send, so a clock or rule
-	// that panics while reporting leaves the trial slot taken for good.
-	ignore: true,
-	fn: async () => {
-		// Given: a breaker whose clock panics on its third read, the one the
-		// trial's failure reopens the breaker with
-		const panics = definePanicRuntime();
-		const reported: unknown[] = [];
-		panics.setHook(({ payload }) => {
-			reported.push(payload);
-		});
-		let now = 1_000;
-		let reads = 0;
-		const breaker = new Breaker({
-			clock: () => {
-				reads += 1;
-				if (reads === 3) throw new Error("clock offline");
-				return now;
-			},
-			panics,
-			trips: consecutiveFailures(1),
-			probes: cooldown(500),
-		});
-		const failing = breaker.guard({ recovery: timeout, whenOpen: failClosed });
+/** A panic runtime whose hook records each payload it reports. */
+function recordingPanics(): {
+	readonly panics: ReturnType<typeof definePanicRuntime>;
+	readonly reported: unknown[];
+} {
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => {
+		reported.push(payload);
+	});
+	return { panics, reported };
+}
 
-		// When: it trips, then a trial after the cooldown fails and its report
-		// panics on the clock, then a call comes after another cooldown
-		await wait(failing.run("ping"));
-		now += 500;
-		await wait(failing.run("ping"));
-		now += 500;
-		const later = await wait(failing.run("ping"));
+Deno.test("a trial whose report panics settles Panicked and releases its slot", async (t) => {
+	// Given: a breaker whose clock panics on its third read, the one the
+	// trial's failure reopens the breaker with
+	const { panics, reported } = recordingPanics();
+	const offline = new Error("clock offline");
+	let now = 1_000;
+	let reads = 0;
+	const breaker = new Breaker({
+		clock: () => {
+			reads += 1;
+			if (reads === 3) throw offline;
+			return now;
+		},
+		panics,
+		trips: consecutiveFailures(1),
+		probes: cooldown(500),
+	});
+	const failing = breaker.guard({ recovery: timeout, whenOpen: failClosed });
+	await wait(failing.run("ping"));
+	now += 500;
 
-		// Then: the panic was reported once, and the later call isn't turned
-		// away as "trial in flight": the panicking trial released its slot
-		assertEquals(reported.length, 1);
+	// When: a trial fails, and its report panics on the clock
+	const tried = failing.run("ping");
+
+	// Then: the trial settles at once with the clock's panic, reported once
+	await t.step("the call settles Panicked with the report's panic", () => {
+		const settled = value(tried);
+		assert(isSome(settled), "a sync guard should settle at once");
+		const outcome = unwrapOption(settled);
+		assert(isPanicked(outcome));
+		assertStrictEquals(unwrapPanicked(outcome), offline);
+		assertEquals(reported, [offline]);
+	});
+	await t.step("the slot is free, without reading the clock", () => {
+		assertEquals(breaker.state(), HalfOpen(0));
+		assertEquals(reads, 3);
+	});
+
+	// When: another call comes
+	const later = await wait(failing.run("ping"));
+
+	// Then: it runs as the trial, and its failure reopens the breaker
+	await t.step("the next call runs as the trial", () => {
 		assert(isErr(later));
-		const error = unwrapErr(later);
-		const stuck =
-			isolate(error, "Blocked") && union(error).reason === "trial in flight";
-		const state = breaker.state();
-		assert(
-			!stuck,
-			`the trial slot is still taken: ${unionKinds(state)}(${union(state)})`,
-		);
-	},
+		assert(isolate(unwrapErr(later), "Failed"));
+		assert(breaker.isOpen());
+	});
+});
+
+Deno.test("a closed call whose trip rule panics settles Panicked and leaves the count", async (t) => {
+	// Given: a closed breaker with one failure counted, whose trip rule
+	// panics when it is asked again
+	const { panics, reported } = recordingPanics();
+	const broken = new Error("trip rule broken");
+	let asked = 0;
+	const breaker = new Breaker({
+		clock: () => 0,
+		panics,
+		trips: ({ failures }) => {
+			asked += 1;
+			if (asked === 2) throw broken;
+			return failures >= 3;
+		},
+	});
+	const failing = breaker.guard({ recovery: timeout, whenOpen: failClosed });
+	await wait(failing.run("ping"));
+	const before = breaker.state();
+
+	// When: another call fails, and its report panics in the trip rule
+	const outcome = await wait(failing.run("ping"));
+
+	// Then: the call settles with the panic, reported once
+	await t.step("the call settles Panicked with the rule's panic", () => {
+		assert(isPanicked(outcome));
+		assertStrictEquals(unwrapPanicked(outcome), broken);
+		assertEquals(reported, [broken]);
+	});
+	// Then: the count is unchanged, and the next failure counts as usual
+	await t.step("the count is left as it was", async () => {
+		assertEquals(before, Closed({ failures: 1, era: 0 }));
+		assertEquals(breaker.state(), before);
+		await wait(failing.run("ping"));
+		assertEquals(breaker.state(), Closed({ failures: 2, era: 0 }));
+	});
 });

@@ -99,6 +99,11 @@ breaker. `probe` and `trial` carry nothing.
 
 ### 5. A panic counts as a failure, and passes through
 
+_Extended by
+[decision 16](#16-a-report-that-panics-releases-the-trial-owner-decided-2026-11-29):
+a panic while the result is being reported (the clock or a rule throwing)
+settles the call `Panicked` too, and releases the trial's slot._
+
 A guarded call whose recovery settles `Panicked` reports a `failure` (so a
 panicking trial releases its slot and reopens the breaker), and the guard
 settles with the same `Panicked`.
@@ -109,7 +114,10 @@ settles with the same `Panicked`.
 ### 6. The guard stays synchronous when the recovery is
 
 Admission is a chain of `Vow`s on the machine's sends, so a synchronous
-recovery's guarded call settles at once.
+recovery's guarded call settles at once. Since
+[decision 16](#16-a-report-that-panics-releases-the-trial-owner-decided-2026-11-29)
+(owner, 2026-11-29) the report's send is in the chain too: the guarded call
+settles once its report has, which for a synchronous table is at once.
 
 ### 7. Turnaway reasons
 
@@ -217,6 +225,10 @@ The root export hands out the main forms
   own variant** (`Enum<Isolate<BreakerEventVariants, "probe">> &
   BreakerEvent`), not the whole enum as `Option`'s do, so it fits
   `sendFrom` from a narrowed snapshot, whose state accepts only some kinds.
+  _A fifth variant, `release(admitted)`, with `isRelease(And)`, came with
+  [decision 16](#16-a-report-that-panics-releases-the-trial-owner-decided-2026-11-29)
+  (owner, 2026-11-29); `admission` and the `Admission` unwraps read it
+  too._
 - `@sekhmet/breaker/guard-error`: `Failed(error)`, `Blocked(details)`;
   `isFailed(And)`, `isBlocked(And)`.
 - `BreakerSpec` and `BreakerRefusal` live in `src/spec.ts`;
@@ -273,6 +285,35 @@ change follows a rule the owner set for every package:
   isn't on main yet, and already had the `Option`-style structure (#110).
 - **Pinned** in `src/breaker.test.ts` ("a breaker hands out main values":
   a guarded call is a main `Vow`).
+
+### 16. A report that panics releases the trial (owner decided, 2026-11-29)
+
+A guarded call reports its result to the machine, and the handler that
+takes the report may read the clock or a rule (`HalfOpen`'s `failure`
+reopens at `clock()`; `Closed`'s `failure` asks `trips`). If one throws,
+the machine reports the panic once and settles that send `Panicked`,
+leaving its state as it was. The guard used to drop the report's send, so
+a panicking trial kept its slot: the breaker stayed `HalfOpen(1)` and
+turned every later call away as `"trial in flight"`, against decision 5.
+
+- **The guard reads the report's outcome.** A `Panicked` report settles
+  the guarded call `Panicked` with the same payload, passed through and
+  never reported again. When the call itself panicked, its own panic is
+  the one it settles with. The guard stays synchronous for a synchronous
+  recovery (decision 6).
+- **`release(admitted)` frees the slot.** On a `Panicked` report the guard
+  sends `release`, a fifth `BreakerEvent` variant whose handler reads
+  neither the clock nor a rule, so it can't panic the same way. `HalfOpen`
+  takes a trial's release and goes to `HalfOpen(0)`, so the next call runs
+  as the trial; it refuses a closed call's as `"not the trial"`. No other
+  state handles it, so in `Closed` a failure whose trip rule panicked
+  leaves the count as it was, with no second `trips` call.
+- **Not chosen:** a trial lease (`HalfOpen({ trials, since })`, reclaiming
+  a trial that hasn't reported in time), which would also cover a guarded
+  recovery that never settles. That still holds its slot.
+- **Pinned** in `src/breaker.test.ts` ("a trial whose report panics
+  settles Panicked and releases its slot", "a closed call whose trip rule
+  panics settles Panicked and leaves the count").
 
 ## How the machine carried it (2026-11-21)
 

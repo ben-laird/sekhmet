@@ -1,6 +1,6 @@
 /**
- * Testing a breaker event: `isSuccess`, `isFailure`, `isProbe` and
- * `isTrial`, with an `…And` form for the two that hold an admission.
+ * Testing a breaker event: `isSuccess`, `isFailure`, `isProbe`, `isTrial`
+ * and `isRelease`, with an `…And` form for the three that hold an admission.
  *
  * @module
  */
@@ -191,4 +191,74 @@ export function isTrial(
 	self: BreakerEvent,
 ): self is Enum<Isolate<BreakerEventVariants, "trial">> & BreakerEvent {
 	return isolate(self, "trial");
+}
+
+/**
+ * Checks whether an event releases the trial slot of a call whose report
+ * panicked.
+ *
+ * Narrows the variant, so its admission can be read directly.
+ *
+ * @param self The event to check
+ * @returns Whether it is `release`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isRelease, release, trial } from "@sekhmet/breaker/event/mini";
+ *
+ * assertEquals(isRelease(release({ through: "trial", generation: 5 })), true);
+ * assertEquals(isRelease(trial()), false);
+ * ```
+ */
+export function isRelease(
+	self: BreakerEvent,
+): self is Enum<Isolate<BreakerEventVariants, "release">> & BreakerEvent {
+	return isolate(self, "release");
+}
+
+/**
+ * Checks whether an event is a `release`, with an admission that satisfies
+ * a predicate.
+ *
+ * On an event already narrowed to that variant, it returns a plain
+ * boolean, so a failing predicate leaves the event as it was instead of
+ * collapsing it to `never` in the false branch; otherwise it narrows the
+ * variant, as the guard below does.
+ *
+ * @param self The event to check
+ * @param predicate Tests the admission
+ * @returns Whether it is `release` and the predicate holds
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isReleaseAnd, release } from "@sekhmet/breaker/event/mini";
+ *
+ * const event = release({ through: "trial", generation: 5 });
+ * assertEquals(isReleaseAnd(event, ({ through }) => through === "trial"), true);
+ * ```
+ */
+export function isReleaseAnd(
+	self: Enum<Isolate<BreakerEventVariants, "release">> & BreakerEvent,
+	predicate: (admitted: Admission) => boolean,
+): boolean;
+/**
+ * Checks whether an event is `release`, with an admission that satisfies a
+ * predicate, narrowing the variant when it is: the form for an event not
+ * yet narrowed to `release`.
+ *
+ * @param self The event to check
+ * @param predicate Tests the admission
+ * @returns Whether it is `release` and the predicate holds
+ */
+export function isReleaseAnd(
+	self: BreakerEvent,
+	predicate: (admitted: Admission) => boolean,
+): self is Enum<Isolate<BreakerEventVariants, "release">> & BreakerEvent;
+export function isReleaseAnd(
+	self: BreakerEvent,
+	predicate: (admitted: Admission) => boolean,
+): boolean {
+	return isolateAnd(self, "release", predicate);
 }
