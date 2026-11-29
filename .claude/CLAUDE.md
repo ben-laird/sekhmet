@@ -91,6 +91,16 @@ collection. The workspace is defined in the root `deno.json` with packages under
 
 Packages (`packages/`):
 
+- `@sekhmet/breaker` (prototype, `"publish": false`): a circuit breaker on
+  `@sekhmet/machine`: `Closed({ failures, era })`, `Open(since)`,
+  `HalfOpen(trials)`, with the trip rule, probe rule and clock as
+  parameters, and `breaker.guard({ recovery, whenOpen })` over an
+  `@sekhmet/issue` `Recovery`, whose open-state policy answers with a
+  `FailureMode`; a guard is a main `Recovery`, settling a main `Vow` of a
+  main `Outcome`. A `Breaker` class at the root, and its enums
+  `BreakerState`, `BreakerEvent` and `GuardError` as main/mini features
+  (`./state`, `./event`, `./guard-error`); its decision record is
+  `docs/decisions/breaker.md`
 - `@sekhmet/dispatch`: a typed one-shot signal, `AbortController`/
   `AbortSignal` with a typed value: `DispatchController<T>` (built with a
   `PanicBoundary`, `{ panics }`; `dispatch` returns the value already
@@ -353,7 +363,7 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 **Types**: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `perf`
 
-**Scopes**: Use package names: `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
+**Scopes**: Use package names: `@sekhmet/breaker`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
 `@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/machine`, `@sekhmet/matrix`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
 `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,

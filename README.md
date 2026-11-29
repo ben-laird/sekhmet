@@ -14,6 +14,7 @@ with TypeScript's strictest settings, including `isolatedDeclarations`.
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [`@sekhmet/enum`](packages/enum/README.md)               | Rust-style enums: `Enum`, `Option`, `Result`, `Either`, `FailureMode`, `Ordering`, `Latch`, `Poll` and `ControlFlow`   |
 | [`@sekhmet/effect`](packages/effect/README.md)           | Effects run on fibers: typed errors, schedulers, concurrency, cancellation with cleanup                                |
+| [`@sekhmet/breaker`](packages/breaker/README.md)         | Prototype, unpublished: a circuit breaker on `@sekhmet/machine` that guards an `@sekhmet/issue` `Recovery`             |
 | [`@sekhmet/dispatch`](packages/dispatch/README.md)       | A typed one-shot signal: `AbortController`/`AbortSignal` with a typed value instead of `reason: any`                   |
 | [`@sekhmet/job`](packages/job/README.md)                 | Named jobs run as a dependency graph, like GitHub Actions: `runIf` conditions and typed outcomes                       |
 | [`@sekhmet/lifetime`](packages/lifetime/README.md)       | RAII: a `Resource` acquires and releases, a `Lifetime` owns the value and guarantees its teardown                      |

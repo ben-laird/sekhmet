@@ -1,0 +1,283 @@
+# Breaker design
+
+> The decision record for `@sekhmet/breaker`, kept as project history. The
+> user docs are the package's [README](../../packages/breaker/README.md).
+
+Status: **Proposed** (2026-11-21). The package is an unpublished prototype
+(`"publish": false`) on the `proto/breaker-v3` branch, built on
+`proto/machine-v2` and replayed onto main's protocols on 2026-11-29
+([decision 15](#15-replayed-onto-mains-protocols-2026-11-29)).
+[#103](https://github.com/ben-laird/sekhmet/issues/103) is the tracker; this
+file is the source of truth for the decisions. Every choice below is a first
+choice made while prototyping, for the owner to accept or replace.
+
+The decisions are numbered in the order they were made. Later ones refine or
+replace earlier ones; where they do, the earlier text stays, marked
+_superseded_ with a link to its successor.
+
+## Given (owner, 2026-11-21)
+
+- States `Closed(failures)` (now `Closed({ failures, era })`, see
+  [decision 10](#10-an-admission-records-its-generation-owner-decided-2026-11-24)),
+  `Open(since)` and `HalfOpen(trials)`; events
+  `success`, `failure`, `probe`, and `trial` as its own event.
+- The trip rule, the probe rule and the clock are parameters (seams now);
+  v1 rules are consecutive failures and a cooldown read from the clock.
+- One trial at a time in `HalfOpen`.
+- Built on `@sekhmet/machine`: predicates are booleans, `state()` is a
+  narrowable snapshot.
+- `breaker.guard(recovery)` wraps an `@sekhmet/issue` `Recovery`, with an
+  open-state policy that answers `FailedOpen`/`FailedClosed`
+  (`@sekhmet/enum/failure-mode`, #101).
+
+## Decisions (prototype, 2026-11-21)
+
+### 1. A guard takes the recovery and its open-state policy
+
+_The residue union is superseded by [decision 9](#9-the-stand-in-has-the-residues-own-type-owner-2026-11-21);
+the rest stands._
+
+`breaker.guard({ recovery, whenOpen })` returns a `Recovery<T, R | S,
+GuardError<E, C>>` (the main class, so it chains). `whenOpen` is an
+`OpenPolicy<S, C>`, `(turnaway) => FailureMode<S, C>`, given per guard
+because a stand-in residue belongs to the call; `failClosed` is the v1
+default to pass.
+
+- **Alternative:** the policy on the breaker (`new Breaker({ whenOpen })`):
+  one policy for every guarded call, but it can't know each call's residue
+  type.
+- **Alternative:** `guard(recovery)` with an optional policy defaulting to
+  `failClosed`; the type of `C` without the argument needs overloads.
+
+### 2. What a guard answers while open
+
+A call the breaker turns away never runs. `whenOpen(turnaway)` decides:
+
+- **`FailedOpen(residue)`:** the guard settles `Ok(residue)`, a stand-in (a
+  cache, a default), so the caller goes on without the dependency.
+- **`FailedClosed(details)`:** the guard settles `Err(Blocked(details))`.
+
+`GuardError<E, C>` keeps the two failures apart: `Failed(error)` when the
+call ran and its recovery failed, `Blocked(details)` when it was turned
+away.
+
+- **Alternative for `FailedOpen`:** let the call through to the dependency
+  anyway (a "shadow" breaker that only observes). It fits "failed open"
+  literally, but defeats the breaker's purpose; it could come later as a
+  separate mode.
+- **Alternative for the error:** a plain union `E | Blocked<C>`; the enum
+  keeps a `match` exhaustive and needs no `instanceof`.
+
+### 3. Only `Recovery` is guarded
+
+Plain async functions are adapted with `@sekhmet/issue`'s `fromPromise` or
+`sync` first, so one path handles every outcome, panics included.
+
+- **Alternative:** a `breaker.call(fn)` for `() => PromiseLike<Result>`.
+
+### 4. A result carries how its call got through
+
+_The admission also records its generation since
+[decision 10](#10-an-admission-records-its-generation-owner-decided-2026-11-24),
+which closes the gap noted below._
+
+`success` and `failure` carry an `Admission`, `"closed"` or `"trial"`. A
+call let through while closed can finish after the breaker opened and went
+half open; without the admission, its result would be taken for the
+trial's. `HalfOpen` refuses a closed-era result (`"not the trial"`), and
+`Open` has no handler for one (`Unhandled`), so a straggler never moves the
+breaker. `probe` and `trial` carry nothing.
+
+- **Found while building it:** the sketch in `@sekhmet/machine`'s examples
+  had this bug; the "a call let through while closed is never taken for the
+  trial" test pins the fix.
+- **Not covered** (_fixed in decision 10, 2026-11-24_): a straggler from
+  an earlier closed era, arriving in a later one, still counts there. An
+  era counter in the admission would fix it.
+- **Alternative:** `failure` carries the error, so a trip rule could ignore
+  some errors. Deferred with the failure-rate window.
+
+### 5. A panic counts as a failure, and passes through
+
+A guarded call whose recovery settles `Panicked` reports a `failure` (so a
+panicking trial releases its slot and reopens the breaker), and the guard
+settles with the same `Panicked`.
+
+- **Alternative:** a panic doesn't count (a bug is not the dependency's
+  health); a panicking trial would then need another way to free its slot.
+
+### 6. The guard stays synchronous when the recovery is
+
+Admission is a chain of `Vow`s on the machine's sends, so a synchronous
+recovery's guarded call settles at once.
+
+### 7. Turnaway reasons
+
+`Turnaway` is `{ state, reason }`, with `reason` `"cooling down"` (open,
+before the probe rule allows a trial), `"trial in flight"` (half open) or
+`"busy"` (the breaker moved while the call was being admitted, which only a
+re-entrant call can cause).
+
+### 8. Defaults
+
+`trips` defaults to `consecutiveFailures(5)` and `probes` to
+`cooldown(30_000)`. `clock` has no default: it is never `Date.now()` unless
+passed.
+
+### 9. The stand-in has the residue's own type (owner, 2026-11-21)
+
+No union in a guard's residue. `guard<T, R, E, C>({ recovery:
+Recovery<T, R, E>, whenOpen: OpenPolicy<R, C> }): Recovery<T, R,
+GuardError<E, C>>`: the policy's stand-in has the recovery's residue type
+`R` (inferred from the recovery alone, through `NoInfer`), so a stand-in of
+another type is a type error rather than a widened `R | S`. `failClosed`, a
+`FailureMode<never, Turnaway>`, still fits any guard, since `FailureMode` is
+covariant in its open side. Pinned in `src/breaker.test.ts` ("a stand-in
+has the guarded recovery's own residue type").
+
+### 10. An admission records its generation (owner decided, 2026-11-24)
+
+An `Admission` is `{ through, generation }`: `through` is `"closed"` or
+`"trial"` as before, and `generation` is the machine's generation
+([machine decision 13](./machine.md)) when the call was let through:
+`machine.generation()` for a closed call, the trial transition's
+`toGeneration` for the trial. `Closed` holds `{ failures, era }`, where the
+**era** is the generation the breaker closed at (`0` for a new breaker).
+In `Closed`, a result whose admission generation is below the era is
+refused as `"earlier era"`, so a straggler from an earlier closed era never
+counts in a later one; a result admitted in the current era counts, though
+every counted result moves the generation past it.
+
+- **Why the era lives in `Closed`:** every transition moves the generation,
+  self-transitions included, so the generation alone can't say whether the
+  breaker left `Closed` since a call was admitted; the start of the current
+  closed era has to be held somewhere, and the snapshot is the breaker's
+  only state. This changes the given `Closed(failures)` to
+  `Closed({ failures, era })`.
+- **How the era is found:** a successful trial closes the breaker at the
+  closing transition's own generation, read from the handler's arrival
+  ([decision 11](#11-the-trial-closes-at-the-generation-its-handler-sees-owner-decided-2026-11-24)).
+- **Alternative:** the breaker's own era counter in `Closed`, not tied to
+  the machine. It works, but the owner chose the machine's generation.
+- **Pinned** in `src/breaker.test.ts` ("a call let through in an earlier
+  closed era doesn't count in a later one"), which fails with the era
+  check removed.
+
+### 11. The trial closes at the generation its handler sees (owner decided, 2026-11-24)
+
+A handler's `Arrival` carries the machine's `generation`
+([machine decision 14](./machine.md)), so `HalfOpen`'s `success` handler
+closes the breaker at `generation + 1`: the `toGeneration` of the
+transition it makes, which is the generation the new `Closed` snapshot
+holds. The era no longer depends on the trial's admission generation
+still being the machine's when its result arrives.
+
+- **Why:** the era is read from the machine at the moment it closes,
+  instead of reasoned from what `HalfOpen` refuses in between.
+- **Unchanged:** the era is still the generation of the `Closed` snapshot
+  that began it, so the `Closed({ failures: 0, era: 6 })` assertions
+  stand.
+
+### 12. The breaker hands out main values (owner decided, 2026-11-24)
+
+The breaker has no main/mini split, so what it returns is the main form
+([#109](https://github.com/ben-laird/sekhmet/issues/109)): a guard is a
+main `Recovery`, which settles with main `Outcome`s, and `failClosed`
+answers with a main `FailureMode`. An `OpenPolicy` may still answer with a
+mini `FailureMode`, since a policy is the caller's input and a main value
+subclasses the mini one.
+
+- **Why:** a package with no split chooses for its callers; with the
+  machine's sends now main too ([machine decision 15](./machine.md)),
+  the breaker's and the machine's outcomes compare equal.
+- **Kept mini:** the guard's internal outcomes; the main `Recovery`
+  converts them as it settles.
+- **Pinned** in `src/breaker.test.ts` ("a breaker hands out main values").
+
+### 13. The breaker's enums are structured like `Option` (owner decided, 2026-11-24)
+
+`BreakerState`, `GuardError` and the new `BreakerEvent` are each a
+main/mini feature with its own export paths
+([#110](https://github.com/ben-laird/sekhmet/issues/110)), as
+`@sekhmet/issue`'s `attempt` and `state` are: a mini core (the exported
+variants type, the class, a constructor per variant), mini predicates
+(`isX`, and `isXAnd` for a variant that holds a value, with the
+false-branch overload pair), and a main class generated by `gen-main`.
+The root export hands out the main forms
+([decision 12](#12-the-breaker-hands-out-main-values-owner-decided-2026-11-24)).
+
+- `@sekhmet/breaker/state`: `Closed({ failures, era })`, `Open(since)`,
+  `HalfOpen(trials)`; `isClosed(And)`, `isOpen(And)`, `isHalfOpen(And)`.
+  The era stays on the snapshot (owner, 2026-11-24). `breaker.state()`
+  and a `Turnaway`'s `state` are main `BreakerState`s.
+- `@sekhmet/breaker/event`: `success(admitted)`, `failure(admitted)`,
+  `probe()`, `trial()`; `isSuccess(And)`, `isFailure(And)`, `isProbe`,
+  `isTrial`. It replaces the hand-written event constructors and the
+  `BreakerEvent = Event<BreakerSpec>` alias. **Each constructor returns its
+  own variant** (`Enum<Isolate<BreakerEventVariants, "probe">> &
+  BreakerEvent`), not the whole enum as `Option`'s do, so it fits
+  `sendFrom` from a narrowed snapshot, whose state accepts only some kinds.
+- `@sekhmet/breaker/guard-error`: `Failed(error)`, `Blocked(details)`;
+  `isFailed(And)`, `isBlocked(And)`.
+- `BreakerSpec` and `BreakerRefusal` live in `src/spec.ts`;
+  `BreakerSnapshot` is gone (`BreakerState` is the snapshot).
+- **Pinned** in each feature's `*.test.ts`; the event constructors' fit to
+  `sendFrom` in `src/event/mini/core.test.ts`.
+
+### 14. The breaker's enums get the full `Option`-style set (owner decided, 2026-11-24)
+
+Beside their cores and predicates
+([decision 13](#13-the-breakers-enums-are-structured-like-option-owner-decided-2026-11-24)),
+`BreakerState`, `BreakerEvent` and `GuardError` have what `Option` and
+`Result` have, laid out the same way (`accessors.ts`, `unwrap.ts`,
+`transform.ts`), each with its own export path:
+
+- **Accessors**, named for what the variant holds, as an `Option`:
+  `count`, `since` and `trials` (`BreakerState`); `admission`
+  (`BreakerEvent`, for `success` or `failure`); `error` and `details`
+  (`GuardError`).
+- **Unwraps**, per variant that holds a value:
+  `expect…`/`unwrap…`/`unwrap…Or`/`unwrap…OrElse` for `Closed`, `Open` and
+  `HalfOpen`; for `Admission` (either result event); for `Failed` and
+  `Blocked`. The `…OrElse` fallback is given the whole value;
+  `unwrap…` panics with `"<Enum> unwrap<Variant> failed!"`.
+- **Transforms** where a variant's type is a type parameter:
+  `mapFailed` and `mapBlocked` on `GuardError` (its main class's mappers).
+  `BreakerState` and `BreakerEvent` hold fixed types, so a `map` would
+  only return the same type; none is added.
+- **Pinned** in each feature's `accessors.test.ts`, `unwrap.test.ts` and
+  `transform.test.ts`.
+
+### 15. Replayed onto main's protocols (2026-11-29)
+
+`proto/breaker-v3` replays the breaker onto `proto/machine-v2` (the machine
+on main) and brings it to main's rules. No numbered decision changed; each
+change follows a rule the owner set for every package:
+
+- **`PanicBoundary`** (#114, #125): `BreakerOptions["panics"]` is
+  `@sekhmet/panic/mini`'s `PanicBoundary`, which the root's runtime
+  satisfies, since the machine no longer exports its own alias. The
+  breaker catches nothing itself: its rules run as the machine's handlers,
+  under the machine's one `catchUnwind` (machine decision 18), and a
+  guarded recovery's panic still settles `Panicked` and counts as a
+  failure (decision 5).
+- **Main values** (#109, decision 12): a guard is main
+  `@sekhmet/issue`'s `Recovery`, so a guarded call is a main `Vow` of a
+  main `Outcome`; the machine's sends are main too. Examples and the
+  README read them with methods (`.wait()`, `.unwrap()`). Internals still
+  read vows and outcomes with mini functions.
+- **Generated mains** regenerated with main's gen-main: the
+  `unwrap…OrElse` fallbacks of `BreakerState` and `GuardError` are now
+  given a main value.
+- **`FailureMode`** comes with it, as `@sekhmet/enum/failure-mode`: it
+  isn't on main yet, and already had the `Option`-style structure (#110).
+- **Pinned** in `src/breaker.test.ts` ("a breaker hands out main values":
+  a guarded call is a main `Vow`).
+
+## How the machine carried it (2026-11-21)
+
+- **Well:** the table reads as the state diagram; refusals carry the
+  reasons; `sendFrom` made admission compare-and-swap; the writer stays
+  private to the breaker, so callers can only read the state.
+- **Friction:** see the "Findings from the breaker" section of
+  [`machine.md`](./machine.md).

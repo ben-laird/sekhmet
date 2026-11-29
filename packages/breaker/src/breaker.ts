@@ -1,0 +1,393 @@
+/**
+ * {@linkcode Breaker}: a circuit breaker on `@sekhmet/machine`, and its
+ * {@linkcode Breaker.guard} over an `@sekhmet/issue` `Recovery`.
+ *
+ * @module
+ */
+
+import { isolate, match, union } from "@sekhmet/enum/core/mini";
+import { FailedClosed, type FailureMode } from "@sekhmet/enum/failure-mode";
+import {
+	failureMode,
+	type FailureMode as MiniFailureMode,
+} from "@sekhmet/enum/failure-mode/mini";
+import { Err as ResultErr, Ok as ResultOk } from "@sekhmet/enum/result/mini";
+import { Recovery } from "@sekhmet/issue/recovery";
+import {
+	type Recovery as MiniRecovery,
+	run,
+} from "@sekhmet/issue/recovery/mini";
+import {
+	type Machine,
+	machineWithWriter,
+	type Rejection,
+	type State,
+	type Table,
+	type Writer,
+} from "@sekhmet/machine";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
+import {
+	Err,
+	isOk,
+	mapErr,
+	Ok,
+	type Outcome,
+	Panicked,
+} from "@sekhmet/panic/outcome/mini";
+import { andThen, map, resolved, type Vow } from "@sekhmet/vow/mini";
+import {
+	type Admission,
+	failure,
+	probe,
+	success,
+	trial,
+} from "./event/main/mod.ts";
+import { Blocked, Failed, type GuardError } from "./guard-error/main/mod.ts";
+import {
+	type Clock,
+	consecutiveFailures,
+	cooldown,
+	type ProbeRule,
+	type TripRule,
+} from "./rules.ts";
+import type { BreakerRefusal, BreakerSpec } from "./spec.ts";
+import { BreakerState, Closed, HalfOpen, Open } from "./state/main/mod.ts";
+
+/**
+ * Why a guarded call was turned away without running: the snapshot that
+ * turned it away, and why. `"cooling down"` while open, before the probe
+ * rule allows a trial; `"trial in flight"` while half open, since one trial
+ * runs at a time; `"busy"` when the breaker moved while the call was being
+ * admitted.
+ */
+export interface Turnaway {
+	/** The snapshot that turned the call away */
+	readonly state: BreakerState;
+	/** Why */
+	readonly reason: "cooling down" | "trial in flight" | "busy";
+}
+
+/**
+ * What a guard does with a call the breaker turns away: `FailedOpen(residue)`
+ * answers it with a stand-in residue (a cache, a default), so the caller goes
+ * on; `FailedClosed(details)` blocks it, and the guard fails with
+ * `Blocked(details)`. The stand-in has the guarded recovery's own residue
+ * type; a policy that only blocks, like {@linkcode failClosed}, is a
+ * `FailureMode<never, C>` and fits any guard, since `FailureMode` is
+ * covariant. A policy may answer with a mini or a main `FailureMode`.
+ *
+ * @template R The guarded recovery's residue, which a stand-in must have
+ * @template C The details of blocking
+ */
+export type OpenPolicy<R, C> = (turnaway: Turnaway) => MiniFailureMode<R, C>;
+
+/**
+ * The v1 open-state policy: block every call turned away, with the
+ * {@linkcode Turnaway} as the details.
+ *
+ * @param turnaway Why the call was turned away
+ * @returns `FailedClosed(turnaway)`, a main `FailureMode`
+ */
+export function failClosed(turnaway: Turnaway): FailureMode<never, Turnaway> {
+	return FailedClosed(turnaway);
+}
+
+/**
+ * What a guard is given: the recovery, and the open-state policy. The
+ * policy's stand-in has the recovery's own residue type `R`, so a guarded
+ * recovery's residue is never widened to a union.
+ */
+export interface GuardOptions<T, R, E, C> {
+	/** The call the breaker guards */
+	readonly recovery: MiniRecovery<T, R, E>;
+	/** What to do with a call the breaker turns away */
+	readonly whenOpen: OpenPolicy<NoInfer<R>, C>;
+}
+
+/** What a breaker is built from. */
+export interface BreakerOptions {
+	/** The time now; never `Date.now()` unless you pass it */
+	readonly clock: Clock;
+	/** The boundary the breaker's own rules run under */
+	readonly panics: PanicBoundary;
+	/** Should `Closed` open? By default, after 5 failures in a row */
+	readonly trips?: TripRule;
+	/** May `Open` try a trial? By default, after a 30-second cooldown */
+	readonly probes?: ProbeRule;
+}
+
+/**
+ * A circuit breaker: it stops calling a dependency that keeps failing,
+ * waits, then lets one trial through to probe it again.
+ *
+ * - **`Closed({ failures, era })`** lets calls through and counts failures
+ *   in a row; the trip rule decides when it opens. A result whose call was
+ *   let through in an earlier closed era doesn't count.
+ * - **`Open(since)`** turns calls away until the probe rule allows a trial,
+ *   then moves to `HalfOpen`.
+ * - **`HalfOpen(trials)`** lets one trial through at a time: its success
+ *   closes the breaker, its failure (or panic) opens it again.
+ *
+ * Its predicates are booleans, since its state moves; `state()` returns a
+ * snapshot to narrow.
+ *
+ * @example
+ * ```ts
+ * import { FailedOpen } from "@sekhmet/enum/failure-mode/mini";
+ * import { Err } from "@sekhmet/enum/result/mini";
+ * import { sync } from "@sekhmet/issue/recovery/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { Breaker, consecutiveFailures } from "@sekhmet/breaker";
+ * import { assert, assertEquals } from "@std/assert";
+ *
+ * let now = 0;
+ * const breaker = new Breaker({
+ * 	clock: () => now,
+ * 	panics: definePanicRuntime(),
+ * 	trips: consecutiveFailures(2),
+ * });
+ * const flaky = breaker.guard({
+ * 	recovery: sync<string, number, string>(() => Err("timeout")),
+ * 	whenOpen: () => FailedOpen(0), // a stand-in of the residue's own type
+ * });
+ *
+ * await flaky.run("ping").wait();
+ * await flaky.run("ping").wait();
+ * assert(breaker.isOpen());
+ * assertEquals((await flaky.run("ping").wait()).unwrap(), 0);
+ * ```
+ */
+export class Breaker {
+	readonly #machine: Machine<BreakerSpec>;
+	readonly #writer: Writer<BreakerSpec>;
+
+	/**
+	 * A closed breaker.
+	 *
+	 * @param options The clock, the panic boundary, and the trip and probe
+	 *   rules (v1 defaults: 5 failures in a row; a 30-second cooldown)
+	 */
+	constructor({
+		clock,
+		panics,
+		trips = consecutiveFailures(5),
+		probes = cooldown(30_000),
+	}: BreakerOptions) {
+		const { machine, writer } = machineWithWriter<BreakerSpec>({
+			initial: Closed({ failures: 0, era: 0 }),
+			table: breakerTable({ trips, probes, clock }),
+			panics,
+		});
+		this.#machine = machine;
+		this.#writer = writer;
+	}
+
+	/**
+	 * The current snapshot, to narrow: it never changes.
+	 *
+	 * @returns The snapshot the breaker holds now, a main `BreakerState`
+	 */
+	state(): BreakerState {
+		return BreakerState.fromMini(this.#machine.state());
+	}
+
+	/**
+	 * Whether the breaker is closed now.
+	 *
+	 * @returns A boolean, not a guard: the state may move after the check
+	 */
+	isClosed(): boolean {
+		return isolate(this.#machine.state(), "Closed");
+	}
+
+	/**
+	 * Whether the breaker is open now.
+	 *
+	 * @returns A boolean, not a guard: the state may move after the check
+	 */
+	isOpen(): boolean {
+		return isolate(this.#machine.state(), "Open");
+	}
+
+	/**
+	 * Whether the breaker is half open now.
+	 *
+	 * @returns A boolean, not a guard: the state may move after the check
+	 */
+	isHalfOpen(): boolean {
+		return isolate(this.#machine.state(), "HalfOpen");
+	}
+
+	/**
+	 * Wraps a recovery in the breaker. A call the breaker lets through runs
+	 * the recovery, and its outcome is reported: `Ok` as a success, `Err` or
+	 * `Panicked` as a failure. A call it turns away never runs; `whenOpen`
+	 * answers it with a stand-in residue (`FailedOpen`) or blocks it
+	 * (`FailedClosed`, settling `Err(Blocked(details))`).
+	 *
+	 * The guarded recovery stays synchronous when the recovery is.
+	 *
+	 * @param options The recovery, and the open-state policy
+	 * @returns The guarded recovery
+	 */
+	guard<T, R, E, C = never>({
+		recovery,
+		whenOpen,
+	}: GuardOptions<T, R, E, C>): Recovery<T, R, GuardError<E, C>> {
+		return new Recovery<T, R, GuardError<E, C>>((value) => {
+			return andThen(this.#admit(), (admission) => {
+				return match(admission)({
+					Ok: (admitted) => this.#call({ recovery, value, admitted }),
+					Err: (turnaway) => resolved(answer({ whenOpen, turnaway })),
+					Panicked: (payload) => {
+						return resolved(Panicked<R, GuardError<E, C>>(payload));
+					},
+				});
+			});
+		});
+	}
+
+	#call<T, R, E, C>({
+		recovery,
+		value,
+		admitted,
+	}: {
+		readonly recovery: MiniRecovery<T, R, E>;
+		readonly value: T;
+		readonly admitted: Admission;
+	}): Vow<Outcome<R, GuardError<E, C>, unknown>> {
+		return map(run(recovery, value), (outcome) => {
+			this.#writer.send(isOk(outcome) ? success(admitted) : failure(admitted));
+			return mapErr(outcome, (error) => Failed<E, C>(error));
+		});
+	}
+
+	/** Lets a call through: `Closed` always, `Open` and `HalfOpen` as the trial. */
+	#admit(): Vow<Outcome<Admission, Turnaway, unknown>> {
+		const state = this.#machine.state();
+		if (isolate(state, "Closed")) {
+			const generation = this.#machine.generation();
+			return resolved(Ok({ through: "closed", generation }));
+		}
+		if (isolate(state, "Open")) {
+			return andThen(
+				this.#writer.sendFrom({ state, event: probe() }),
+				(probed) => {
+					return match(probed)({
+						Ok: () => this.#trial(),
+						Err: (rejection) => resolved(Err(turnaway(rejection))),
+						Panicked: (payload) => resolved(Panicked(payload)),
+					});
+				},
+			);
+		}
+
+		return this.#trial();
+	}
+
+	#trial(): Vow<Outcome<Admission, Turnaway, unknown>> {
+		const state = this.#machine.state();
+		if (!isolate(state, "HalfOpen")) {
+			return resolved(Err(turnawayAt({ state, reason: "busy" })));
+		}
+
+		return map(this.#writer.sendFrom({ state, event: trial() }), (tried) => {
+			return match(tried)<Outcome<Admission, Turnaway, unknown>>({
+				Ok: ({ toGeneration }) => {
+					return Ok({ through: "trial", generation: toGeneration });
+				},
+				Err: (rejection) => Err(turnaway(rejection)),
+				Panicked: (payload) => Panicked(payload),
+			});
+		});
+	}
+}
+
+function turnaway(rejection: Rejection<BreakerSpec>): Turnaway {
+	return match(rejection)<Turnaway>({
+		Refused: ({ state, refusal }) => {
+			return turnawayAt({ state, reason: reasonOf(refusal) });
+		},
+		Unhandled: ({ state }) => turnawayAt({ state, reason: "busy" }),
+		Stale: ({ state }) => turnawayAt({ state, reason: "busy" }),
+	});
+}
+
+function reasonOf(refusal: BreakerRefusal): Turnaway["reason"] {
+	if (refusal === "not the trial" || refusal === "earlier era") return "busy";
+	return refusal;
+}
+
+/** A turnaway naming the machine's snapshot as a main `BreakerState`. */
+function turnawayAt({
+	state,
+	reason,
+}: {
+	readonly state: State<BreakerSpec>;
+	readonly reason: Turnaway["reason"];
+}): Turnaway {
+	return { state: BreakerState.fromMini(state), reason };
+}
+
+function answer<R, E, C>({
+	whenOpen,
+	turnaway,
+}: {
+	readonly whenOpen: OpenPolicy<R, C>;
+	readonly turnaway: Turnaway;
+}): Outcome<R, GuardError<E, C>, unknown> {
+	return failureMode(whenOpen(turnaway), {
+		onOpen: (residue): Outcome<R, GuardError<E, C>, unknown> => Ok(residue),
+		onClosed: (details) => Err(Blocked<E, C>(details)),
+	});
+}
+
+function breakerTable({
+	trips,
+	probes,
+	clock,
+}: {
+	readonly trips: TripRule;
+	readonly probes: ProbeRule;
+	readonly clock: Clock;
+}): Table<BreakerSpec> {
+	return {
+		Closed: {
+			success: ({ state, event }) => {
+				const { era } = union(state);
+				if (union(event).generation < era) return ResultErr("earlier era");
+				return ResultOk(Closed({ failures: 0, era }));
+			},
+			failure: ({ state, event }) => {
+				const { failures: before, era } = union(state);
+				if (union(event).generation < era) return ResultErr("earlier era");
+				const failures = before + 1;
+				if (trips({ failures })) return ResultOk(Open(clock()));
+				return ResultOk(Closed({ failures, era }));
+			},
+		},
+		Open: {
+			probe: ({ state }) => {
+				if (!probes({ since: union(state), now: clock() })) {
+					return ResultErr("cooling down");
+				}
+				return ResultOk(HalfOpen(0));
+			},
+		},
+		HalfOpen: {
+			trial: ({ state }) => {
+				if (union(state) > 0) return ResultErr("trial in flight");
+				return ResultOk(HalfOpen(union(state) + 1));
+			},
+			success: ({ event, generation }) => {
+				if (union(event).through !== "trial") return ResultErr("not the trial");
+				// The era is the closing transition's toGeneration.
+				return ResultOk(Closed({ failures: 0, era: generation + 1 }));
+			},
+			failure: ({ event }) => {
+				if (union(event).through !== "trial") return ResultErr("not the trial");
+				return ResultOk(Open(clock()));
+			},
+		},
+	};
+}
