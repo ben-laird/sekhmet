@@ -603,11 +603,11 @@ This guide shows you how to pass a job's outcome to code that speaks
    anything else becomes `Err` holding the outcome, so the reason survives.
 2. To keep the outcome but treat a failure as data, call `catchFailure()`.
    A success holds `Ok(value)`, a failure becomes a success holding
-   `Err(error)`, and `Failed` is gone from the type.
+   `Err(error)`, and `Failed` is gone from the type. The `Result` it holds
+   is a main one, read with methods.
 
 ```ts
 import { match } from "@sekhmet/enum/core/mini";
-import { isErr } from "@sekhmet/enum/result/mini";
 import { Blocked, Failed, Succeeded } from "@sekhmet/job/end";
 import { assert, assertEquals } from "@std/assert";
 
@@ -619,7 +619,7 @@ assertEquals(blocked.unwrapErr().blockedBy().unwrap(), ["lint"]);
 
 const caught = Failed<string>(new Error("boom")).catchFailure();
 const line = match(caught)({
-	Succeeded: (result) => (isErr(result) ? "failed, caught" : "built"),
+	Succeeded: (result) => (result.isErr() ? "failed, caught" : "built"),
 	Skipped: () => "skipped",
 	Blocked: () => "blocked",
 	Cancelled: () => "cancelled",

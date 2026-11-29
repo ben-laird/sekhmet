@@ -1,6 +1,7 @@
 /** The outcome algebra's laws, in method form. */
 
 import { match, union } from "@sekhmet/enum/core/mini";
+import { Result } from "@sekhmet/enum/result";
 import { isOk, unwrap } from "@sekhmet/enum/result/mini";
 import { assert, assertEquals, assertInstanceOf } from "@std/assert";
 import * as mini from "../mini/mod.ts";
@@ -135,6 +136,27 @@ Deno.test("catchFailure folds Failed into the value, and out of the type", () =>
 		"cancelled",
 	]);
 	assert(Failed(new Error("boom")).catchFailure().isSucceeded());
+});
+
+Deno.test("catchFailure hands out a main Result, leaving the value inside alone", () => {
+	// Given: a success holding a mini Result of its own, and a failure
+	const own = mini.Succeeded(mini.Failed<number>(new Error("inner")));
+	const failed = Failed<number>(new Error("boom"));
+
+	// When: each has its failure caught
+	const kept = Succeeded(own).catchFailure();
+	const caught = failed.catchFailure();
+
+	// Then: the Result catchFailure built is main, read with methods, and the
+	// user's value inside it is the same value, unconverted
+	const keptResult = kept.value().unwrap();
+	const caughtResult = caught.value().unwrap();
+	assertInstanceOf(keptResult, Result);
+	assertInstanceOf(caughtResult, Result);
+	assertEquals(caughtResult.isErr(), true);
+	assertEquals(keptResult.unwrap() === own, true);
+	assertEquals(keptResult.unwrap() instanceof JobEnd, false);
+	assertInstanceOf(kept, JobEnd);
 });
 
 Deno.test("constructors take the success type, as None<T>() does", () => {
