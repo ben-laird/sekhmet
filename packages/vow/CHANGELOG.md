@@ -4,6 +4,16 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-29
+
+### Added
+
+- isResolvedAnd(vow, predicate) tests a resolved vow's value, narrowing the vow to Vow<U> for a type guard, like Option's isSomeAnd (#111)
+
+### Changed
+
+- **BREAKING** @sekhmet/vow is now the main, method-chaining Vow: a class extending the mini Vow with every operation as a method (map, andThen, zip, zipWith, wait, value, poll, isResolved, isResolvedAnd, isPending) and Vow.fromMini. resolved, vowWithResolver, all and new Vow return main vows, and value and poll return enum's main Option and Poll. The root no longer exports the free functions that became methods: call the method (vow.map(f)), or import the function from @sekhmet/vow/mini, which is unchanged (#111)
+
 ## [0.5.0] - 2026-11-28
 
 ### Added
