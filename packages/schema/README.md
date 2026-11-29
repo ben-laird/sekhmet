@@ -49,11 +49,9 @@ mini entrypoint of tree-shakable functions, with a subpath per module (e.g.
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
 import { entries, formatIssue } from "@sekhmet/schema/core";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow/mini";
 
 const panics = definePanicRuntime();
 
@@ -65,10 +63,10 @@ const member = object({
 });
 
 const ada = member.parse({ input: { name: " Ada ", age: 36 }, panics });
-assertEquals(unwrap(await wait(ada)), { name: "Ada", age: 36 });
+assertEquals((await ada.wait()).unwrap(), { name: "Ada", age: 36 });
 
 const bad = member.parse({ input: { name: "", age: 1.5 }, panics });
-const issues = unwrapErr(await wait(bad));
+const issues = (await bad.wait()).unwrapErr();
 assertEquals(
 	entries(issues).map(({ path, error }) => [path, formatIssue(error)]),
 	[
