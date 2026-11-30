@@ -418,7 +418,10 @@ When adding new functionality to a package, first decide the structure (see
 4. **Update package `deno.json`**: Add explicit export path if it's a new mini
    entry point
 5. **Write tests**: Place `function.test.ts` next to `function.ts`
-6. **Document**: Add JSDoc comments to all exported functions and types
+6. **Document**: Add JSDoc comments to all exported functions and types, and
+   update the README, guides, glossary and decision record of every public
+   surface you change in the same PR (CONTRIBUTING.md, "Documenting your
+   change")
 
 **For flat features (no main/mini split):**
 
@@ -426,7 +429,10 @@ When adding new functionality to a package, first decide the structure (see
 2. **Create `src/feature/mod.ts`**: Barrel re-exporting from the implementation
 3. **Update package `deno.json`**: Add `./feature` and `./feature/feature` export paths
 4. **Write tests**: Place `feature.test.ts` next to `feature.ts`
-5. **Document**: Add JSDoc comments to all exported functions and types
+5. **Document**: Add JSDoc comments to all exported functions and types, and
+   update the README, guides, glossary and decision record of every public
+   surface you change in the same PR (CONTRIBUTING.md, "Documenting your
+   change")
 
 ## Working with Enums
 
