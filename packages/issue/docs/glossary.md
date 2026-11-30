@@ -63,7 +63,8 @@ as it does.
 - **Recovery** (`Recovery<T, R, E>`): a typed repair, sync or async, that
   turns an issue's value into its residue: a `Struct` wrapping
   `(value: T) => Vow<Outcome<R, E, unknown>>`. Its type says which issues it
-  fits, so it never declines one at runtime.
+  fits, so it never declines one at runtime. It is contravariant in what it
+  repairs, and covariant in its residue and error.
 - **Repair**: the function a recovery wraps, or the promise-returning one
   `fromPromise` takes, which does the work of handling.
 - **Attempting** (`attempt`): run a recovery on an issue's value and, if it

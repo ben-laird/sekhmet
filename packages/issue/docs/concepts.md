@@ -174,6 +174,15 @@ join, with no union. A recovery is covariant in its residue, and one built with
 with no wider one but a union, such as `number` and `Config`, don't
 type-check: a union of residues couldn't be told apart again.
 
+The rest of a chain infers the same way, from the recovery and the argument
+together, in method chaining as in the free functions. `andThen` shares its
+error, so a step that can fail may follow a `succeed`; `when` shares its
+input, so `succeed(3000).when({ test: (path: string) => …, otherwise })`
+repairs paths. Two errors with no wider type, such as a `number` and an
+object, don't type-check: map one with `mapErr` first. An attempt's
+`unwrapOr` and `unwrapOrElse` take the wider of the residue and the fallback,
+so annotate the result when a fallback must not widen it.
+
 ## How an attempt ends
 
 `attempt(issue, recovery)` returns a `Vow<Attempt<R, E>>`:

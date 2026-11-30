@@ -321,6 +321,9 @@ So gen-main gained a per-feature `constrained` list that forces the
 `this`-parameter form, and recovery lists `orElse`:
 `orElse<T, R, E, F>(this: Recovery<T, R, E>, next: (error: E) =>
 mini.Recovery<T, R, F>): Recovery<T, R, F>`. `firstOf` stays an eager list.
+_The `constrained` list and this signature were superseded by
+[25](#25-mains-combinators-and-attempts-unwraps-infer-as-minis-do-owner-decided-2026-11-30)
+on 2026-11-30: `orElse` infers through `joint`. What it accepts is kept._
 
 ### 22. Enum accessors are named after their variant (owner decided, 2026-11-30)
 
@@ -385,6 +388,45 @@ two names for one reading made the pair harder to learn. So `Issue` takes
   what the issue is built from rather than reading a variant, and
   `handle(issue, residue)`, an operation. `Attempt`'s `residue()` stays: it
   spans both handled variants (patterns.md, "A helper may span variants").
+
+### 25. Main's combinators and Attempt's unwraps infer as mini's do (owner decided, 2026-11-30)
+
+[#237](https://github.com/ben-laird/sekhmet/issues/237) applies to issue what
+[enum's decision 3](enum.md#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15)
+decided for `Option` and `Result`: a type parameter that both the receiver
+and the argument supply is inferred from the two together, through gen-main's
+`joint` (`.claude/patterns.md`, "Joint type parameters").
+
+- **`Recovery.orElse`** is joint in `T` and `R`, and gen-main's `constrained`
+  list, which only it used, is deleted:
+  `orElse<F, SelfT = T, SelfR = R>(this: Recovery<SelfT, SelfR, unknown>,
+  next: (error: E) => mini.Recovery<SelfT, SelfR, F>): Recovery<SelfT, SelfR, F>`.
+  It accepts what it did (`fail("x").orElse(() => useDefault)`, a `succeed |
+  fail` receiver, a receiver that repairs more than the fallback), and still
+  rejects an unrelated residue. It now also takes a receiver whose arms fail
+  with unrelated errors, and one explicit type argument, the built recovery's
+  error. **The cost:** four explicit type arguments in the old order
+  (`T, R, E, F`) stop compiling.
+- **`Recovery.andThen`** is joint in `E`, so a step that can fail follows a
+  recovery that can't. **`Recovery.when`** is joint in `T`, so
+  `succeed(3000).when({ test: (path: string) => …, otherwise })` repairs
+  paths.
+- **`Recovery` is declared `in T`,** in mini and main: the variance it
+  already had, written down because `joint` erases a parameter by it.
+- **`Attempt.unwrapOr` and `unwrapOrElse`** are joint in `R`, read through
+  `residue()`: from the class, an attempt narrowed by `isFailed()` would take
+  `R` from its error.
+- **The costs of the form,** which mini has too. A union of recoveries that
+  fail with unrelated errors no longer takes `andThen`, nor one that repairs
+  unrelated inputs `when`; an annotation gives the first one type. A fallback
+  that TypeScript can join widens the result: `unwrapOr(null)` yields
+  `R | null`, and an object literal of one case of a discriminated union
+  (`unwrapOr({ kind: "a" })`) yields `{ kind: string }` unless the result, or
+  the type argument, says otherwise, so a misspelled `kind` is reported only
+  where the result is used. A subclass that overrides one repeats its
+  signature.
+- **Left as they are:** `Issue` and `IssueState`, whose methods a typed `this`
+  would worsen (#237).
 
 ## Ported to main's protocols (2026-11-29)
 

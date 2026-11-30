@@ -79,6 +79,7 @@ There is no root export, since names like `map` clash across features.
 Import a feature: `@sekhmet/issue/issue`, `@sekhmet/issue/state`,
 `@sekhmet/issue/recovery` or `@sekhmet/issue/attempt` for method chaining, or
 its `/mini` barrel (and `/mini/<module>`) for tree-shakable free functions.
+Both infer alike: the types come from the receiver and the argument together.
 
 | Export                                                    | Does                                                                          |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------- |

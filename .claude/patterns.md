@@ -579,8 +579,11 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     without an `in` or `out` annotation can't have a reader, so generation
     doesn't ask: pin its narrowed receivers with type tests.
   - **Terminals** (`unwrapOr`) take the same form, naming their joint
-    parameter only. Schema's exact receivers (`this & Schema<…>`) don't:
-    `joint` takes plain receivers, so they would need a form of their own.
+    parameter only. A fresh object literal given to one widens a
+    discriminated union, as in mini: `unwrapOr({ kind: "a" })` infers
+    `{ kind: string }` unless the result is annotated. Schema's exact
+    receivers (`this & Schema<…>`) don't take the form: `joint` takes plain
+    receivers, so they would need one of their own.
   - **What joins:** one candidate must hold the other, so a `number` and a
     `string`, or two unrelated classes, are a mismatch. Literal types of one
     primitive join into a union, so does `null` or `undefined`, and of two
