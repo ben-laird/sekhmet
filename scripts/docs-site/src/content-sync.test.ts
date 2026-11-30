@@ -98,6 +98,7 @@ Deno.test("siteTree holds every page plus the navigation file", () => {
 		pages: [{ path: "index.md", text: "# Sekhmet" }],
 		sidebar: {},
 		nav: [{ text: "Vow", link: "/vow/" }],
+		glossary: { text: "Glossary", link: "/glossary" },
 	};
 
 	// When: turning it into a content tree
@@ -108,7 +109,14 @@ Deno.test("siteTree holds every page plus the navigation file", () => {
 		tree,
 		new Map([
 			["index.md", "# Sekhmet"],
-			[SITE_JSON, JSON.stringify({ sidebar: {}, nav: site.nav }, null, "\t")],
+			[
+				SITE_JSON,
+				JSON.stringify(
+					{ sidebar: {}, nav: site.nav, glossary: site.glossary },
+					null,
+					"\t",
+				),
+			],
 		]),
 	);
 });

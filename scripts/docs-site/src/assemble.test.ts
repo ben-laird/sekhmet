@@ -3,8 +3,11 @@ import {
 	apiReferenceLink,
 	describePageError,
 	docLinks,
+	GLOSSARY_LINK,
+	glossaryLinks,
 	planSite,
 	prototypeBanner,
+	REPOSITORY_BLOB,
 	readmeLinks,
 	rootLinks,
 	titleOf,
@@ -153,6 +156,7 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
 		includeUnpublished: false,
 	});
@@ -170,6 +174,7 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 			"enum/getting-started.md",
 			"enum/migrate.md",
 			"enum/recipes.md",
+			"glossary.md",
 		],
 	);
 
@@ -229,6 +234,7 @@ Deno.test("planSite leads each group with getting-started, then sorts by title",
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
 		includeUnpublished: false,
 	});
@@ -268,6 +274,7 @@ Deno.test("planSite lists untagged pages after the overview, before the kind gro
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
 		includeUnpublished: false,
 	});
@@ -310,6 +317,7 @@ Deno.test("planSite rejects every page with an invalid kind, naming its file", (
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
 		includeUnpublished: false,
 	});
@@ -338,6 +346,7 @@ Deno.test("planSite gives a docs-only package a placeholder overview", () => {
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
 		includeUnpublished: false,
 	});
@@ -367,6 +376,7 @@ Deno.test("planSite leaves out unpublished packages unless previewing them", () 
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
 		includeUnpublished: false,
 	});
@@ -376,7 +386,7 @@ Deno.test("planSite leaves out unpublished packages unless previewing them", () 
 	// Then: the prototype has no pages, no nav entry and no dead JSR link
 	assertEquals(
 		planned.value.pages.map((page) => page.path),
-		["index.md", "enum/index.md"],
+		["index.md", "enum/index.md", "glossary.md"],
 	);
 
 	assertEquals(
@@ -412,7 +422,12 @@ Deno.test("planSite's home page links an unpublished package to the repository",
 		"See [job](packages/job/README.md) and [enum](packages/enum/README.md).";
 
 	// When: planning the site
-	const planned = planSite({ rootReadme, packages, includeUnpublished: false });
+	const planned = planSite({
+		rootReadme,
+		rootGlossary: "# Glossary",
+		packages,
+		includeUnpublished: false,
+	});
 
 	assert(planned.ok);
 
@@ -446,6 +461,7 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 	// When: planning the site with unpublished packages included
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
 		includeUnpublished: true,
 	});
@@ -462,6 +478,7 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 			"job/index.md",
 			"job/concepts.md",
 			"job/recipes.md",
+			"glossary.md",
 		],
 	);
 
@@ -527,7 +544,12 @@ Deno.test("planSite's preview links the home page into an unpublished package's 
 		"See [job](packages/job/README.md), [recipes](packages/job/docs/recipes.md) and [enum](packages/enum/README.md).";
 
 	// When: planning the site with unpublished packages included
-	const planned = planSite({ rootReadme, packages, includeUnpublished: true });
+	const planned = planSite({
+		rootReadme,
+		rootGlossary: "# Glossary",
+		packages,
+		includeUnpublished: true,
+	});
 
 	assert(planned.ok);
 
@@ -557,4 +579,134 @@ Deno.test("prototypeBanner is a VitePress warning naming the package", () => {
 	assert(banner.includes("isn't on JSR"));
 
 	assert(banner.includes("`deno task docs:dev`"));
+});
+
+Deno.test("planSite publishes the root glossary as a top-level page", () => {
+	// Given: a root glossary tagged as reference, with a title
+	/** The root glossary's title, which names its nav entry. */
+	const TITLE = "Glossary";
+
+	/** The root glossary, as `docs/glossary.md` holds it. */
+	const GLOSSARY = `---\nkind: reference\n---\n\n# ${TITLE}\n\nShared terms.\n`;
+
+	const packages = [
+		{ dir: "enum", readme: "# Enum", docs: [], published: true },
+	];
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: GLOSSARY,
+		packages,
+		includeUnpublished: false,
+	});
+
+	assert(planned.ok, "a reference glossary should plan");
+
+	const site = planned.value;
+
+	// Then: it is a page at the content root, frontmatter kept, with a nav entry of its own
+	assertEquals(
+		site.pages.find((page) => page.path === "glossary.md")?.text,
+		GLOSSARY,
+		"the glossary page should hold the glossary's markdown",
+	);
+
+	assertEquals(
+		site.glossary,
+		{ text: TITLE, link: GLOSSARY_LINK },
+		"the glossary's nav entry should carry its title and link its page",
+	);
+
+	assertEquals(
+		Object.keys(site.sidebar),
+		["/enum/"],
+		"the glossary should not join a package's sidebar",
+	);
+});
+
+Deno.test("planSite rejects a root glossary with an unknown kind, naming its file", () => {
+	// Given: a root glossary whose kind is not a Diátaxis kind
+	const glossary = "---\nkind: glossary\n---\n# Glossary";
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: glossary,
+		packages: [],
+		includeUnpublished: false,
+	});
+
+	// Then: planning fails, naming docs/glossary.md
+	assert(!planned.ok, "an unknown kind should fail the plan");
+
+	assertEquals(
+		planned.error.map(describePageError),
+		[
+			'docs/glossary.md: unknown kind "glossary"; expected one of tutorial, how-to, explanation, reference',
+		],
+		"the error should name the root glossary's file",
+	);
+});
+
+Deno.test("docLinks points a link to the root glossary at its page", () => {
+	// Given: a package guide linking the root glossary, once at a term
+	const text =
+		"[terms](../../../docs/glossary.md) [vow](../../../docs/glossary.md#vow)";
+
+	// When: rewriting it for the site
+	const rewritten = docLinks({ text, dir: "enum" });
+
+	// Then: both point at the glossary page, the anchor kept
+	assertEquals(
+		rewritten,
+		"[terms](/glossary) [vow](/glossary#vow)",
+		"a guide's glossary links should point at the glossary page",
+	);
+});
+
+Deno.test("readmeLinks points a link to the root glossary at its page", () => {
+	// Given: a package README linking the root glossary
+	const text = "[terms](../../docs/glossary.md)";
+
+	// When: rewriting it for the site
+	const rewritten = readmeLinks({ text, dir: "enum" });
+
+	// Then: it points at the glossary page
+	assertEquals(
+		rewritten,
+		"[terms](/glossary)",
+		"a README's glossary link should point at the glossary page",
+	);
+});
+
+Deno.test("rootLinks points the glossary at its page and a decision log at the repository", () => {
+	// Given: the root README linking the glossary and a decision log
+	const text = "[g](docs/glossary.md) [d](docs/decisions/vow.md)";
+
+	// When: rewriting it for the site
+	const rewritten = rootLinks({ text, offSite: new Set() });
+
+	// Then: the glossary is a site page, and the decision log stays off the site
+	assertEquals(
+		rewritten,
+		`[g](/glossary) [d](${REPOSITORY_BLOB}docs/decisions/vow.md)`,
+		"only the glossary should become a site page",
+	);
+});
+
+Deno.test("glossaryLinks resolves the root glossary's links from docs/", () => {
+	// Given: the root glossary linking the README, a package, a decision log, an anchor and a URL
+	const text =
+		"[home](../README.md) [enum](../packages/enum/README.md) [d](decisions/vow.md) [t](#vow) [jsr](https://jsr.io/@sekhmet)";
+
+	// When: rewriting it for the site
+	const rewritten = glossaryLinks({ text, offSite: new Set() });
+
+	// Then: the README is home, the package its section, the log in the repository, and the rest untouched
+	assertEquals(
+		rewritten,
+		`[home](/) [enum](/enum/) [d](${REPOSITORY_BLOB}docs/decisions/vow.md) [t](#vow) [jsr](https://jsr.io/@sekhmet)`,
+		"each glossary link should resolve from docs/ to its site page or file",
+	);
 });

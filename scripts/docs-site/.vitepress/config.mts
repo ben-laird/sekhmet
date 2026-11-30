@@ -5,6 +5,7 @@ import type { DefaultTheme, UserConfig } from "vitepress";
 interface SiteNavigation {
 	sidebar: DefaultTheme.SidebarMulti;
 	nav: DefaultTheme.NavItemWithLink[];
+	glossary: DefaultTheme.NavItemWithLink;
 }
 
 const navigation: SiteNavigation = JSON.parse(
@@ -22,6 +23,7 @@ const config: UserConfig<DefaultTheme.Config> = {
 	lastUpdated: false,
 	themeConfig: {
 		nav: [
+			navigation.glossary,
 			{ text: "Packages", items: navigation.nav },
 			{ text: "API (JSR)", link: "https://jsr.io/@sekhmet" },
 		],
