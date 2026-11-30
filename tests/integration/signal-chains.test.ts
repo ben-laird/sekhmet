@@ -10,7 +10,8 @@
 
 import { Pending, Ready } from "@sekhmet/enum/poll";
 import { Ok } from "@sekhmet/enum/result";
-import { Lifetime, Phase } from "@sekhmet/lifetime";
+import { Lifetime } from "@sekhmet/lifetime";
+import { Alive } from "@sekhmet/lifetime/phase";
 import { Panic } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
 import { recordingPanicRuntime } from "../support/mod.ts";
@@ -97,7 +98,7 @@ Deno.test("a lifetime set to end on a throwing map of another's ending stays ali
 	// Pinned, not decided: nothing ends the child once its trigger is poisoned.
 	assertEquals(
 		child.phase(),
-		new Phase<string, Cause>("Alive", CONNECTION),
+		Alive<string, Cause>(CONNECTION),
 		"the child should stay alive when the signal it ends on is poisoned",
 	);
 });

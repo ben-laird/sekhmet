@@ -37,7 +37,8 @@ import {
 	runJobs,
 	Succeeded,
 } from "@sekhmet/job";
-import { Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
+import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
+import { Adopted } from "@sekhmet/lifetime/adoption";
 import { matrix } from "@sekhmet/matrix";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { object } from "@sekhmet/schema/composites";
@@ -455,7 +456,7 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 	// first, with its cause
 	assertEquals(
 		adoptions,
-		rollout.map(() => new Adoption("Adopted")),
+		rollout.map(() => Adopted()),
 		"the app should adopt each target's connection",
 	);
 

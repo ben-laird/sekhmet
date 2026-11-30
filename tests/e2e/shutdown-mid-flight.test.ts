@@ -29,7 +29,8 @@ import { None, type Option, Some } from "@sekhmet/enum/option";
 import { Ok } from "@sekhmet/enum/result";
 import { fail, fromPromise, type Recovery } from "@sekhmet/issue/recovery";
 import { Cancelled, defineJobs, type Job, runJobs } from "@sekhmet/job";
-import { Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
+import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
+import { Adopted, ParentEnded } from "@sekhmet/lifetime/adoption";
 import type { PanicBoundary } from "@sekhmet/panic";
 import { Err, type Outcome } from "@sekhmet/panic/outcome";
 import { assertEquals, assertFalse } from "@std/assert";
@@ -366,7 +367,7 @@ Deno.test("SIGINT mid-deploy cancels every deploy with its cause, waits for thei
 	// Then: web's late connection found the app ending, and was released at once
 	assertEquals(
 		observed.adoptions,
-		{ [API]: new Adoption("Adopted"), [WEB]: new Adoption("ParentEnded") },
+		{ [API]: Adopted(), [WEB]: ParentEnded() },
 		"api's connection should join the app, and web's late one be refused",
 	);
 

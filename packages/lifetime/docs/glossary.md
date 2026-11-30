@@ -11,6 +11,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 [boundary](../../../docs/glossary.md#panic-boundary), [double fault](../../../docs/glossary.md#double-fault),
 [`Outcome`](../../../docs/glossary.md#outcome), [`Vow`](../../../docs/glossary.md#vow),
 [`Option`](../../../docs/glossary.md#option), [`Result`](../../../docs/glossary.md#result),
+[unwrap](../../../docs/glossary.md#unwrap),
 [`Poll`](../../../docs/glossary.md#poll), [enum](../../../docs/glossary.md#enum) and
 [variant](../../../docs/glossary.md#variant), [`Struct`](../../../docs/glossary.md#struct), and
 [main and mini](../../../docs/glossary.md#main-and-mini), live in the
@@ -40,7 +41,9 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   what `init` acquired outlives `deinit`.
 - **Setup end** (`SetupEnd<C>`): why a setup was torn down, its cause:
   `Ended(cause)` after a normal end, or `InitPanicked(panic)` when `init`
-  panicked before the resource existed.
+  panicked before the resource existed. Its constructors are at
+  `@sekhmet/lifetime/setup-end`; `cause` and `panic` read it as an
+  `Option`.
 - **Setup teardown failure** (`SetupTeardownFailure`,
   `isSetupTeardownPanic`): the `Panic (SetupTeardownFailed)` a start
   settles with when `init` panicked and setup's teardown failed too. Its
@@ -55,6 +58,8 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 - **Phase** (`Phase<T, C>`): where a lifetime is, read from its two
   signals, never kept by hand: `Alive(value)`, `Ending(cause)` while its
   teardown runs, or `Ended(report)`. There is no phase before `Alive`.
+  Its constructors are at `@sekhmet/lifetime/phase`; `value`, `cause` and
+  `report` read it as an `Option`, and `unwrapEnded` takes the report.
 - **Cause** (`C`): why a lifetime ends, the value `end` takes. Each
   cleanup receives it, and the first cause wins.
 - **End** (`end(cause)`): starts a lifetime's teardown with a cause and
@@ -92,7 +97,9 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   cleanup will run: `Registered(unregister)` while the lifetime is alive,
   `DuringEnd` when it joins a teardown already running, or `AfterEnd(vow)`
   when it ran at once because the lifetime had ended, with a vow of how it
-  ran: `Ok`, or `Err` of its panic.
+  ran: `Ok`, or `Err` of its panic. Its constructors are at
+  `@sekhmet/lifetime/registration`; `unregister` and `ran` read it as an
+  `Option`.
 - **Unregister** (the `Unsubscribe` that `Registered` holds): removes a
   cleanup from the stack while the lifetime is alive, reporting whether it
   removed anything.
@@ -114,7 +121,9 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 - **Adoption** (`Adoption`): what `adopt` returns: `Adopted`, or why not:
   `AlreadyOwned`, `WouldCycle` (the child is the parent or one of its
   owners), `ChildEnded`, or `ParentEnded` when the parent is ending or has
-  ended and the child was ended at once.
+  ended and the child was ended at once. Its constructors are at
+  `@sekhmet/lifetime/adoption`; no variant holds a value, so it has
+  predicates (`isAdopted`, …) and no accessors or unwraps.
 - **Born dead**: a child adopted into a parent that is ending or has ended.
   It is ended at once with the parent's cause, so it never leaks, and a
   parent still ending awaits it.

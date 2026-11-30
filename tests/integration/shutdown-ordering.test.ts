@@ -12,7 +12,8 @@ import { None, Some } from "@sekhmet/enum/option";
 import { Ready } from "@sekhmet/enum/poll";
 import { Ok } from "@sekhmet/enum/result";
 import { Cancelled, defineJobs, type Job, runJobs } from "@sekhmet/job";
-import { Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
+import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
+import { ParentEnded } from "@sekhmet/lifetime/adoption";
 import { assertEquals } from "@std/assert";
 import { recordingPanicRuntime, untilAborted } from "../support/mod.ts";
 
@@ -163,7 +164,7 @@ Deno.test("a resource still starting when the app ends is released at once with 
 	// with the app's cause, before adopt returned
 	assertEquals(
 		adoptions,
-		[new Adoption("ParentEnded")],
+		[ParentEnded()],
 		"adopting into an ended app should answer ParentEnded",
 	);
 

@@ -217,7 +217,6 @@ a `SetupEnd`: `Ended(cause)` after a normal end, or `InitPanicked(panic)` if
 `init` failed partway.
 
 ```ts
-import { isolate } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Resource } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
@@ -240,7 +239,7 @@ const repository = new Resource<string, { readonly table: string }, Cause>({
 		// {}
 		setup.adopt({
 			child: conn,
-			fromParent: (end) => (isolate(end, "Ended") ? "closed" : "aborted"),
+			fromParent: (end) => (end.isEnded() ? "closed" : "aborted"),
 		});
 		return { table };
 	},
@@ -303,10 +302,11 @@ panic as it is, several chained as `SuppressedError`s, the latest outermost.
 
 `defer` returns a `Registration`. While the lifetime is alive, it is
 `Registered(unregister)`; call `unregister` to remove the cleanup, for
-instance once you have released the resource yourself.
+instance once you have released the resource yourself. `unwrapRegisteredOr`
+reads it, with a stand-in for the other variants, whose cleanup can't be
+taken back.
 
 ```ts
-import { match } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assert, assertEquals } from "@std/assert";
@@ -318,11 +318,7 @@ const lifetime = new Lifetime<undefined, string>({
 const ran: string[] = [];
 const registration = lifetime.defer(() => void ran.push("close temp file"));
 
-const removed = match(registration)({
-	Registered: (unregister) => unregister(),
-	DuringEnd: () => false,
-	AfterEnd: () => false,
-});
+const removed = registration.unwrapRegisteredOr(() => false)();
 lifetime.end("done");
 
 assert(removed, "unregister should remove a cleanup while the lifetime lives");
