@@ -1,3 +1,11 @@
+/**
+ * A state machine owned by an app's lifetime, whose handler panics during
+ * teardown: whether a cleanup ignores or unwraps its send decides the
+ * teardown's report, and the panic is reported once either way. The
+ * scenarios exercise `@sekhmet/machine` and `@sekhmet/lifetime` under one
+ * `@sekhmet/panic` runtime, with `@sekhmet/workflow`'s `unreachable`.
+ */
+
 import { Enum, type Split } from "@sekhmet/enum/core";
 import * as mini from "@sekhmet/enum/core/mini";
 import { Ok } from "@sekhmet/enum/result";
@@ -31,6 +39,12 @@ type Connection = Spec<
 
 /** What the app's lifetime ends with. */
 type AppCause = "shutdown";
+
+/** The cause the app ends with. */
+const SHUTDOWN: AppCause = "shutdown";
+
+/** Config with a transport the connection's types rule out. */
+const CONFIG = '{ "transport": "quic" }';
 
 /**
  * A connection machine whose `close` handler switches over its transport,
@@ -66,32 +80,39 @@ function connection({
 	});
 }
 
+/**
+ * A {@linkcode connection} whose transport is parsed from `config`, untyped,
+ * so it may be one the close handler rules out.
+ */
+function connectionFromConfig({
+	config,
+	panics,
+}: {
+	readonly config: string;
+	readonly panics: PanicBoundary;
+}) {
+	const { transport } = JSON.parse(config);
+	return connection({ transport, panics });
+}
+
 /** The kind of state the machine holds now. */
 function kindOf(machine: Machine<Connection>): string {
 	return mini.unionKinds(machine.state());
 }
 
 Deno.test("a cleanup that ignores its send leaves a clean report, and the handler's panic is reported once", async () => {
-	// Given: an app lifetime owning a connection machine whose transport,
-	// read from untyped config, is one its close handler rules out, and a
-	// cleanup that sends close and ignores the send
-	/** Config with a transport the connection's types rule out. */
-	const CONFIG = '{ "transport": "quic" }';
-
-	/** The cause the app ends with. */
-	const SHUTDOWN: AppCause = "shutdown";
-
+	// Given: a connection whose transport, from config, its handler rules out
 	const { panics, reported } = recordingPanicRuntime();
-	const { transport } = JSON.parse(CONFIG);
-	const { machine, writer } = connection({ transport, panics });
+	const { machine, writer } = connectionFromConfig({ config: CONFIG, panics });
+
+	// Given: an app lifetime owning it, with a cleanup that ignores its send
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
 	app.defer(() => void writer.send(new Enum("close")));
 
 	// When: the app ends
 	const report = await app.end(SHUTDOWN).wait();
 
-	// Then: the handler's unreachable panic was reported once, the machine
-	// stayed where it was, and the app's teardown is clean
+	// Then: the handler's unreachable panic was reported once
 	assertEquals(
 		reported.length,
 		1,
@@ -103,12 +124,14 @@ Deno.test("a cleanup that ignores its send leaves a clean report, and the handle
 		"the reported panic should be the handler's unreachable",
 	);
 
+	// Then: the machine stayed where it was
 	assertEquals(
 		kindOf(machine),
 		"Connected",
 		"a panicking handler should leave the machine where it was",
 	);
 
+	// Then: the app's teardown is clean
 	assert(
 		report.isOk(),
 		"a cleanup that ignores its send should leave the report Ok",
@@ -116,23 +139,18 @@ Deno.test("a cleanup that ignores its send leaves a clean report, and the handle
 });
 
 Deno.test("a cleanup that unwraps its send fails the report with the handler's panic, reported once", async () => {
-	// Given: an app lifetime owning a connection machine whose transport,
-	// read from untyped config, is one its close handler rules out, and a
-	// cleanup that sends close and unwraps the send
-	/** Config with a transport the connection's types rule out. */
-	const CONFIG = '{ "transport": "quic" }';
-
-	/** The cause the app ends with. */
-	const SHUTDOWN: AppCause = "shutdown";
-
+	// Given: a connection whose transport, from config, its handler rules out
 	const { panics, reported } = recordingPanicRuntime();
-	const { transport } = JSON.parse(CONFIG);
-	const { machine, writer } = connection({ transport, panics });
+	const { machine, writer } = connectionFromConfig({ config: CONFIG, panics });
+
+	// Given: an app lifetime owning it, with a cleanup that unwraps its send
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
 	const sent: unknown[] = [];
 	app.defer(async () => {
 		const outcome = await writer.send(new Enum("close")).wait();
 		sent.push(outcome);
+
+		// Rethrows the panic through the same runtime that already reported it.
 		outcome.unwrap();
 	});
 
@@ -140,8 +158,7 @@ Deno.test("a cleanup that unwraps its send fails the report with the handler's p
 	const report = await app.end(SHUTDOWN).wait();
 	const [payload] = reported;
 
-	// Then: the send settled Panicked with the handler's unreachable panic,
-	// reported once, though the cleanup rethrew it through the same runtime
+	// Then: the send settled Panicked with the handler's unreachable panic
 	assert(
 		isUnreachablePanic(payload),
 		"the reported panic should be the handler's unreachable",
@@ -153,6 +170,7 @@ Deno.test("a cleanup that unwraps its send fails the report with the handler's p
 		"the send should settle Panicked with the handler's panic",
 	);
 
+	// Then: it was reported once, though the cleanup rethrew it
 	assertEquals(
 		reported.length,
 		1,
@@ -171,6 +189,7 @@ Deno.test("a cleanup that unwraps its send fails the report with the handler's p
 		"the report should hold the cause and the handler's own panic",
 	);
 
+	// Then: the machine stayed where it was
 	assertEquals(
 		kindOf(machine),
 		"Connected",
