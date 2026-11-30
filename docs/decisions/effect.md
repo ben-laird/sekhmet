@@ -106,3 +106,22 @@ budget be replaced. A `Scheduler` copies its options out, but a `Runtime` keeps
 the caller's `config` object, shared with every child fiber. TypeScript lets a
 mutable object alias a `readonly` one, so an untyped config object can still be
 changed after the check. _Decided by the owner, 2026-11-30 (#216)._
+
+## 5. Main's `and`, `andThen`, `or` and `orElse` infer as mini's do (#15, #220)
+
+Main's four sequencing combinators infer what the receiver and the argument
+both supply from the two together, as mini's free functions do, through a
+typed `this` ([enum, decision 3](enum.md#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15)):
+the error in `and` and `andThen`, the value in `or` and `orElse`, and the input
+in the two that pass the same input on.
+`andThen<U, SelfI = I, SelfE = E>(this: Effect<SelfI, T, SelfE>, nextStep:
+(value: T) => mini.Effect<SelfI, U, SelfE>): Effect<SelfI, U, SelfE>`. So a
+step that can't fail (`E` is `never`) may be followed by one that can, and one
+that reads nothing of its input by one that reads `Config`. _Decided by the
+owner, 2026-11-30 (#15, #220)._
+
+Two errors of different classes are still a mismatch, as in Rust. Widening to
+`E | F` was ruled out: an error nobody meant to add would join the union
+silently. Two string-literal errors do join, as in mini, since TypeScript
+infers a union of literals. An effect whose type is a union of `Effect`s must
+be annotated with one type before it is chained (enum, decision 3).

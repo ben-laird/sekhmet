@@ -2,17 +2,20 @@
  * How an effect's input flows: `andThen` and `orElse` hand the next step
  * the runtime's input, `and` hands it the previous value and `or` the
  * previous error, and `ctx.fork` gives a child its own input. Type tests
- * pin `Effect<I, T, E>`'s parameters: exact inference, rejection of a
- * mismatched input, and variance, including where `Success`/`Failure`
- * (typed `Effect<void, …>`) and a widening error don't fit today.
+ * pin `Effect<I, T, E>`'s parameters: exact inference from the receiver and
+ * the next step together, rejection of a mismatched input, value or error,
+ * and variance, including where `Success`/`Failure` (typed
+ * `Effect<void, …>`) don't fit today.
  * Exercises `@sekhmet/effect`'s effect, continuation, fiber and runtime.
  */
 
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
+import * as mini from "@sekhmet/effect/effect/mini";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
 import type { FiberResult } from "@sekhmet/effect/fiber-error";
+import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
@@ -254,13 +257,225 @@ Deno.test("Success and Failure don't fit an Effect<Config, …> chain (today)", 
 	readConfig((config) => config.name).andThen(() => Success(CONFIG.name));
 });
 
-Deno.test("andThen keeps the receiver's error type rather than widening it (today)", () => {
-	// Given: a step that can't fail, and a next step that can
+Deno.test("andThen and and infer the error from both steps", () => {
+	// Given: a step that can't fail, and next steps that can
+	const name = readConfig((config) => config.name);
+	const explain = new Effect<string, string, MissingGreeting>((text) => {
+		return Ready(miniResult.Ok(text.toUpperCase()));
+	});
+
+	// When: a fallible step follows it with andThen, with and, or in mini
+	const withAndThen = name.andThen(() => missingGreeting());
+	const withAnd = name.and(explain);
+	const inMini = mini.andThen(name, () => missingGreeting());
+
+	// Then: each takes its error from the step that can fail
+	assertType<
+		IsExact<typeof withAndThen, Effect<Config, string, MissingGreeting>>
+	>(true);
+	assertType<IsExact<typeof withAnd, Effect<Config, string, MissingGreeting>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof inMini, mini.Effect<Config, string, MissingGreeting>>
+	>(true);
+
+	// When: a step that can't fail follows one that can
+	const thenSafe = missingGreeting().andThen(() => name);
+
+	// Then: the receiver's error stays
+	assertType<IsExact<typeof thenSafe, Effect<Config, string, MissingGreeting>>>(
+		true,
+	);
+
+	// When: the chain runs
+	const result = runWith({ input: CONFIG, effect: withAndThen });
+
+	// Then: it fails with the fallible step's error
+	assertEquals(
+		result,
+		miniResult.Err(miniFiberError.Failed(MISSING_GREETING)),
+		"the fallible step's failure should be the chain's",
+	);
+});
+
+Deno.test("andThen and orElse infer the input from both steps", () => {
+	// Given: a step that needs nothing of its input, and one that reads config
+	const anyInput = new Effect<unknown, string, MissingGreeting>(() => {
+		return Ready(miniResult.Err(Failed(MISSING_GREETING)));
+	});
 	const name = readConfig((config) => config.name);
 
-	// When: the fallible step follows it with andThen
+	// When: the config step follows it, or recovers it
+	const followed = anyInput.andThen(() => name);
+	const recovered = anyInput.orElse(() => name);
 
-	// Then: andThen refuses it instead of widening E (#220)
-	// @ts-expect-error andThen's next step must fail with the receiver's E (never)
-	name.andThen(() => missingGreeting());
+	// Then: each needs the config
+	assertType<IsExact<typeof followed, Effect<Config, string, MissingGreeting>>>(
+		true,
+	);
+	assertType<IsExact<typeof recovered, Effect<Config, string, never>>>(true);
+
+	assertEquals(
+		runWith({ input: CONFIG, effect: recovered }),
+		miniResult.Ok(CONFIG.name),
+		"the recovery should read the config the chain was given",
+	);
+});
+
+Deno.test("or and orElse infer the value from the receiver and the fallback together", () => {
+	// Given: an effect that can only fail, and a fallback that explains why
+	const failing = new Effect<Config, never, MissingGreeting>(() => {
+		return Ready(miniResult.Err(Failed(MISSING_GREETING)));
+	});
+	const explain = new Effect<MissingGreeting, string, never>((reason) => {
+		return Ready(miniResult.Ok(reason));
+	});
+
+	// When: a fallback that succeeds with a string recovers it
+	const withOr = failing.or(explain);
+	const withOrElse = failing.orElse(() => {
+		return readConfig((config) => config.fallbackGreeting);
+	});
+
+	// Then: each takes its value from the fallback, and can't fail
+	assertType<IsExact<typeof withOr, Effect<Config, string, never>>>(true);
+	assertType<IsExact<typeof withOrElse, Effect<Config, string, never>>>(true);
+
+	assertEquals(
+		runWith({ input: CONFIG, effect: withOr }),
+		miniResult.Ok(MISSING_GREETING),
+		"the fallback's value should be the chain's",
+	);
+
+	// When: a Success recovers a Failure
+	/** What the Success holds. */
+	const RECOVERED = 1;
+
+	const settled = Failure(MISSING_GREETING).orElse(() => Success(RECOVERED));
+
+	// Then: the Success decides the value, and nothing is left to fail
+	assertType<IsExact<typeof settled, Effect<void, number, never>>>(true);
+
+	assertEquals(
+		runWith({ input: undefined, effect: settled }),
+		miniResult.Ok(RECOVERED),
+		"the Success should replace the Failure",
+	);
+});
+
+Deno.test("Effect's combinators reject two different errors, or two different values", () => {
+	// Given: errors that are different classes, and steps that fail with each
+	class NotFound {
+		readonly id = "a";
+	}
+	class Denied {
+		readonly user = "b";
+	}
+	const lookUp = new Effect<Config, string, NotFound>(() => {
+		return Ready(miniResult.Err(Failed(new NotFound())));
+	});
+	const guard = new Effect<Config, string, Denied>(() => {
+		return Ready(miniResult.Err(Failed(new Denied())));
+	});
+	const guardName = new Effect<string, string, Denied>(() => {
+		return Ready(miniResult.Err(Failed(new Denied())));
+	});
+
+	// When: a NotFound step is followed by a Denied one
+
+	// Then: neither form compiles, rather than widening to NotFound | Denied
+	// @ts-expect-error andThen's next step must fail with NotFound
+	lookUp.andThen(() => guard);
+	// @ts-expect-error and's next step must fail with NotFound
+	lookUp.and(guardName);
+
+	// When: a string step is given a fallback that succeeds with a number
+	const count = new Effect<NotFound, number, never>(() => {
+		return Ready(miniResult.Ok(1));
+	});
+
+	// Then: neither form compiles, rather than widening to string | number
+	// @ts-expect-error or's fallback must succeed with a string
+	lookUp.or(count);
+	// @ts-expect-error orElse's fallback must succeed with a string
+	lookUp.orElse(() => readConfig((config) => config.name.length));
+});
+
+Deno.test("Effect's combinators take their one explicit type argument", () => {
+	// Given: a lookup that can fail, and steps on the same or a fed input
+	const lookUp = missingGreeting();
+	const name = readConfig((config) => config.name);
+	const shout = new Effect<string, string, never>((text) => {
+		return Ready(miniResult.Ok(text.toUpperCase()));
+	});
+	const explain = new Effect<MissingGreeting, string, never>((reason) => {
+		return Ready(miniResult.Ok(reason));
+	});
+
+	// When: naming the next value, or the fallback's error
+	const withAnd = lookUp.and<string>(shout);
+	const withAndThen = lookUp.andThen<string>(() => name);
+	const withOr = lookUp.or<never>(explain);
+	const withOrElse = lookUp.orElse<never>(() => name);
+
+	// Then: the rest default to the receiver's
+	assertType<IsExact<typeof withAnd, Effect<Config, string, MissingGreeting>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof withAndThen, Effect<Config, string, MissingGreeting>>
+	>(true);
+	assertType<IsExact<typeof withOr, Effect<Config, string, never>>>(true);
+	assertType<IsExact<typeof withOrElse, Effect<Config, string, never>>>(true);
+});
+
+Deno.test("two string-literal errors join into a union, as in mini", () => {
+	// Given: two steps that fail with a literal each
+	const second = new Effect<Config, string, "denied">(() => {
+		return Ready(miniResult.Err(Failed("denied")));
+	});
+
+	// When: sequencing them, in main and in mini
+	const joined = missingGreeting().andThen(() => second);
+	const inMini = mini.andThen(missingGreeting(), () => second);
+
+	// Then: TypeScript joins the literals, unlike two error classes
+	assertType<
+		IsExact<typeof joined, Effect<Config, string, MissingGreeting | "denied">>
+	>(true);
+	assertType<
+		IsExact<
+			typeof inMini,
+			mini.Effect<Config, string, MissingGreeting | "denied">
+		>
+	>(true);
+});
+
+Deno.test("a union of Effects is rejected until it has one type", () => {
+	// Given: an effect with one of two values
+	const pick = ():
+		| Effect<Config, string, never>
+		| Effect<Config, number, never> => {
+		return readConfig((config) => config.name);
+	};
+	const either = pick();
+	const name = readConfig((config) => config.name);
+
+	// When: writing a chain on it
+
+	// Then: neither form compiles
+	// @ts-expect-error andThen infers one input and error for the whole receiver
+	either.andThen(() => name);
+	// @ts-expect-error orElse infers one input and value for the whole receiver
+	either.orElse(() => name);
+
+	// When: it is given one type
+	const widened: Effect<Config, string | number, never> = either;
+	const chained = widened.andThen((value) => {
+		return readConfig((config) => `${config.name} ${value}`);
+	});
+
+	// Then: it chains
+	assertType<IsExact<typeof chained, Effect<Config, string, never>>>(true);
 });

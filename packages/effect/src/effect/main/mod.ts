@@ -88,6 +88,7 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	/**
 	 * Sequences two effects, passing the success value of the first as input to the second.
 	 *
+	 * @template SelfE - Error type
 	 * @template U - Second effect success type
 	 * @param nextStep - The second effect that receives the first's output
 	 * @returns A new effect combining both operations
@@ -115,7 +116,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<U>(nextStep: mini.Effect<T, U, E>): Effect<I, U, E> {
+	and<U, SelfE = E>(
+		this: Effect<I, T, SelfE>,
+		nextStep: mini.Effect<T, U, SelfE>,
+	): Effect<I, U, SelfE> {
 		return Effect.fromMini(mini.and(this, nextStep));
 	}
 
@@ -123,6 +127,8 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * Sequences two effects where the second effect depends on the success value of the first.
 	 * Similar to `and`, but the second effect is computed dynamically from the first's result.
 	 *
+	 * @template SelfI - Input type
+	 * @template SelfE - Error type
 	 * @template U - Second effect success type
 	 * @param nextStep - Function that creates the second effect from the first's success value
 	 * @returns A new effect combining both operations
@@ -149,7 +155,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
+	andThen<U, SelfI = I, SelfE = E>(
+		this: Effect<SelfI, T, SelfE>,
+		nextStep: (value: T) => mini.Effect<SelfI, U, SelfE>,
+	): Effect<SelfI, U, SelfE> {
 		return Effect.fromMini(mini.andThen(this, nextStep));
 	}
 
@@ -384,6 +393,7 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * Provides a fallback effect that runs if the first effect fails.
 	 * The error value is passed as input to the fallback effect.
 	 *
+	 * @template SelfT - Success type
 	 * @template F - Fallback effect error type
 	 * @param fallbackStep - The fallback effect that receives the error
 	 * @returns A new effect that tries the primary and falls back on error
@@ -397,7 +407,7 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 *
-	 * const fromCache: Effect<void, string, string> = Failure("miss");
+	 * const fromCache = Failure("miss");
 	 * // The fallback receives the first effect's error as its input
 	 * const fromNetwork = new Effect<string, string, never>((reason) =>
 	 *   Ready(Ok(`fetched after ${reason}`))
@@ -414,7 +424,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<F>(fallbackStep: mini.Effect<E, T, F>): Effect<I, T, F> {
+	or<F, SelfT = T>(
+		this: Effect<I, SelfT, E>,
+		fallbackStep: mini.Effect<E, SelfT, F>,
+	): Effect<I, SelfT, F> {
 		return Effect.fromMini(mini.or(this, fallbackStep));
 	}
 
@@ -422,21 +435,21 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * Provides a fallback effect that runs if the first effect fails.
 	 * Similar to `or`, but the fallback effect is computed dynamically from the error.
 	 *
+	 * @template SelfI - Input type
+	 * @template SelfT - Success type
 	 * @template F - Fallback effect error type
 	 * @param fallbackStep - Function that creates the fallback effect from the error
 	 * @returns A new effect that tries the primary and falls back on error
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { type Effect, Failure, Success } from "@sekhmet/effect/effect";
+	 * import { Failure, Success } from "@sekhmet/effect/effect";
 	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
 	 * import { Runtime } from "@sekhmet/effect/runtime";
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 *
-	 * const fetchData: Effect<void, string, { retryAfter: number }> = Failure({
-	 *   retryAfter: 30,
-	 * });
+	 * const fetchData = Failure({ retryAfter: 30 });
 	 * const withFallback = fetchData.orElse((error) =>
 	 *   Success(`retry in ${error.retryAfter}s`)
 	 * );
@@ -451,7 +464,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {
+	orElse<F, SelfI = I, SelfT = T>(
+		this: Effect<SelfI, SelfT, E>,
+		fallbackStep: (error: E) => mini.Effect<SelfI, SelfT, F>,
+	): Effect<SelfI, SelfT, F> {
 		return Effect.fromMini(mini.orElse(this, fallbackStep));
 	}
 }

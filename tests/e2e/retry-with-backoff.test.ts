@@ -71,18 +71,17 @@ interface BackoffTimers {
 
 /**
  * An effect that succeeds after `ms`, on a timer its cleanup clears, so a
- * fiber cancelled while it sleeps leaves no timer behind. It can't fail,
- * but it is generic in its error so a step that can follows it: `andThen`
- * doesn't widen the error (#220).
+ * fiber cancelled while it sleeps leaves no timer behind. It can't fail, and
+ * a step that can still follows it, since `andThen` infers the error of both.
  */
-function sleep<E>({
+function sleep({
 	ms,
 	timers,
 }: {
 	readonly ms: number;
 	readonly timers: BackoffTimers;
-}): Effect<void, undefined, E> {
-	return new Effect<void, undefined, E>(() => {
+}): Effect<void, undefined, never> {
+	return new Effect<void, undefined, never>(() => {
 		return Async((resolve) => {
 			timers.started++;
 			const timer = setTimeout(() => resolve(Ready(Ok(undefined))), ms);
@@ -122,7 +121,7 @@ function retrying<T, E>({
 	return attempt.orElse((error) => {
 		if (attemptNumber >= policy.attempts) return Failure(error);
 		const ms = policy.baseBackoffMs * 2 ** (attemptNumber - 1);
-		return sleep<E>({ ms, timers }).andThen(() => {
+		return sleep({ ms, timers }).andThen(() => {
 			return retrying({
 				attempt,
 				policy,

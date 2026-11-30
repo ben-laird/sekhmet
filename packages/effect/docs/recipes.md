@@ -234,7 +234,7 @@ Neither catches thrown exceptions, which reach the fiber as `Panicked`.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { type Effect, Failure, Success } from "@sekhmet/effect/effect";
+import { Failure, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
@@ -246,7 +246,7 @@ const runtime = new Runtime({
 });
 
 const results: unknown[] = [];
-const fromCache: Effect<void, string, string> = Failure("cache miss");
+const fromCache = Failure("cache miss");
 const cached = fromCache.orElse((reason) => Success(`fetched (${reason})`));
 fork(runtime, cached).join((result) => results.push(result));
 
