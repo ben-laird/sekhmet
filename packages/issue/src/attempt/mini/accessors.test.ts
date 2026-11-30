@@ -1,10 +1,6 @@
 import { None, Some } from "@sekhmet/enum/option/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import {
-	Err as OutcomeErr,
-	Ok as OutcomeOk,
-	Panicked as OutcomePanicked,
-} from "@sekhmet/panic/outcome/mini";
+import * as outcome from "@sekhmet/panic/outcome/mini";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { error, panicked, residue, toOutcome, toResult } from "./accessors.ts";
 import {
@@ -15,73 +11,156 @@ import {
 	Panicked,
 } from "./core.ts";
 
-const already: Attempt<number, string> = AlreadyHandled(1);
-const handled: Attempt<number, string> = Handled(2);
-const failed: Attempt<number, string> = Failed("offline");
-
 Deno.test("residue() is Some for either handled variant, None for Failed", () => {
 	// Given: one attempt of each variant
+	/** The residue the issue already had. */
+	const EARLIER = 1;
+
+	/** The residue this attempt switched the issue to. */
+	const REPAIRED = 2;
+
+	const attempts: Attempt<number, string>[] = [
+		AlreadyHandled(EARLIER),
+		Handled(REPAIRED),
+		Failed("offline"),
+	];
+
 	// When: reading each one's residue
-	const residues = [already, handled, failed].map(residue);
+	const residues = attempts.map(residue);
 
 	// Then: the handled ones hold theirs
-	assertEquals(residues, [Some(1), Some(2), None()]);
+	assertEquals(
+		residues,
+		[Some(EARLIER), Some(REPAIRED), None()],
+		"both handled variants should hold a residue, and Failed none",
+	);
 });
 
 Deno.test("error() is Some for Failed only", () => {
 	// Given: one attempt of each variant
+	/** The error the failed recovery reported. */
+	const OFFLINE = "offline";
+
+	const attempts: Attempt<number, string>[] = [
+		AlreadyHandled(1),
+		Handled(2),
+		Failed(OFFLINE),
+	];
+
 	// When: reading each one's error
-	const errors = [already, handled, failed].map(error);
+	const errors = attempts.map(error);
 
 	// Then: only Failed holds one
-	assertEquals(errors, [None(), None(), Some("offline")]);
+	assertEquals(
+		errors,
+		[None(), None(), Some(OFFLINE)],
+		"only a Failed attempt should hold an error",
+	);
 });
 
 Deno.test("toResult() is Ok for either handled variant, Err for Failed", () => {
 	// Given: one attempt of each variant
+	/** The residue the issue already had. */
+	const EARLIER = 1;
+
+	/** The residue this attempt switched the issue to. */
+	const REPAIRED = 2;
+
+	/** The error the failed recovery reported. */
+	const OFFLINE = "offline";
+
+	const attempts: Attempt<number, string>[] = [
+		AlreadyHandled(EARLIER),
+		Handled(REPAIRED),
+		Failed(OFFLINE),
+	];
+
 	// When: converting each to a Result
-	const results = [already, handled, failed].map(toResult);
+	const results = attempts.map(toResult);
 
 	// Then: the residues are Ok and the error is Err
-	assertEquals(results, [Ok(1), Ok(2), Err("offline")]);
+	assertEquals(
+		results,
+		[Ok(EARLIER), Ok(REPAIRED), Err(OFFLINE)],
+		"handled residues should convert to Ok, and a failure's error to Err",
+	);
 });
 
 Deno.test("a Panicked attempt has no residue or error, and panicked() reads its payload", () => {
 	// Given: a panicked attempt and the other variants
 	const bug = new Error("bad cache");
 	const broken: Attempt<number, string> = Panicked(bug);
+	const others: Attempt<number, string>[] = [
+		AlreadyHandled(1),
+		Handled(2),
+		Failed("offline"),
+	];
 
 	// When: reading each one's residue, error and payload
 	// Then: only Panicked holds a payload, and it holds nothing else
-	assertEquals(residue(broken), None());
+	assertEquals(
+		residue(broken),
+		None(),
+		"a Panicked attempt should have no residue",
+	);
 
-	assertEquals(error(broken), None());
+	assertEquals(
+		error(broken),
+		None(),
+		"a Panicked attempt should have no error",
+	);
 
-	assertEquals([already, handled, failed, broken].map(panicked), [
-		None(),
-		None(),
-		None(),
-		Some(bug),
-	]);
+	assertEquals(
+		[...others, broken].map(panicked),
+		[None(), None(), None(), Some(bug)],
+		"only a Panicked attempt should hold a panic payload",
+	);
 });
 
 Deno.test("toOutcome() keeps a panic, and toResult() resumes it", () => {
 	// Given: one attempt of each variant
+	/** The residue the issue already had. */
+	const EARLIER = 1;
+
+	/** The residue this attempt switched the issue to. */
+	const REPAIRED = 2;
+
+	/** The error the failed recovery reported. */
+	const OFFLINE = "offline";
+
 	const bug = new Error("bad cache");
 	const broken: Attempt<number, string> = Panicked(bug);
+	const attempts: Attempt<number, string>[] = [
+		AlreadyHandled(EARLIER),
+		Handled(REPAIRED),
+		Failed(OFFLINE),
+		broken,
+	];
 
 	// When: converting each
-	const outcomes = [already, handled, failed, broken].map(toOutcome);
+	const outcomes = attempts.map(toOutcome);
 
 	// Then: Ok for both handled, Err for Failed, Panicked for Panicked; and
 	// toResult throws the payload again
-	assertEquals(outcomes, [
-		OutcomeOk(1),
-		OutcomeOk(2),
-		OutcomeErr("offline"),
-		OutcomePanicked(bug),
-	]);
-	const thrown = assertThrows(() => toResult(broken));
+	assertEquals(
+		outcomes,
+		[
+			outcome.Ok(EARLIER),
+			outcome.Ok(REPAIRED),
+			outcome.Err(OFFLINE),
+			outcome.Panicked(bug),
+		],
+		"each attempt should convert to its Outcome, keeping a panic as Panicked",
+	);
 
-	assertStrictEquals(thrown, bug);
+	const thrown = assertThrows(
+		() => toResult(broken),
+		"toResult should resume a Panicked attempt's panic",
+	);
+
+	assertStrictEquals(
+		thrown,
+		bug,
+		"the resumed panic should throw the payload itself",
+	);
 });

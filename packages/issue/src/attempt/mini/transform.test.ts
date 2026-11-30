@@ -8,62 +8,137 @@ import {
 } from "./core.ts";
 import { inspect, inspectErr, map, mapErr } from "./transform.ts";
 
-const already: Attempt<number, string> = AlreadyHandled(1);
-const handled: Attempt<number, string> = Handled(2);
-const failed: Attempt<number, string> = Failed("offline");
-
 Deno.test("map() maps the residue and keeps the variant", () => {
 	// Given: one attempt of each variant
+	/** The residue the issue already had. */
+	const EARLIER = 1;
+
+	/** The residue this attempt switched the issue to. */
+	const REPAIRED = 2;
+
+	/** The error the failed recovery reported. */
+	const OFFLINE = "offline";
+
+	/** The factor the mapping scales each residue by. */
+	const SCALE = 10;
+
+	const attempts: Attempt<number, string>[] = [
+		AlreadyHandled(EARLIER),
+		Handled(REPAIRED),
+		Failed(OFFLINE),
+	];
+
 	// When: mapping the residue
-	const mapped = [already, handled, failed].map((attempt) => {
-		return map(attempt, (n) => n * 10);
+	const mapped = attempts.map((attempt) => {
+		return map(attempt, (n) => n * SCALE);
 	});
 
 	// Then: handled residues are mapped in their own variant; Failed passes
-	assertEquals(mapped, [AlreadyHandled(10), Handled(20), Failed("offline")]);
+	assertEquals(
+		mapped,
+		[
+			AlreadyHandled(EARLIER * SCALE),
+			Handled(REPAIRED * SCALE),
+			Failed(OFFLINE),
+		],
+		"map should map both handled residues in place and pass Failed through",
+	);
 });
 
 Deno.test("mapErr() maps the error and passes handled attempts through", () => {
 	// Given: one attempt of each variant
+	/** The residue the issue already had. */
+	const EARLIER = 1;
+
+	/** The residue this attempt switched the issue to. */
+	const REPAIRED = 2;
+
+	/** The error the failed recovery reported. */
+	const OFFLINE = "offline";
+
+	const attempts: Attempt<number, string>[] = [
+		AlreadyHandled(EARLIER),
+		Handled(REPAIRED),
+		Failed(OFFLINE),
+	];
+
 	// When: mapping the error
-	const mapped = [already, handled, failed].map((attempt) => {
+	const mapped = attempts.map((attempt) => {
 		return mapErr(attempt, (e) => e.length);
 	});
 
 	// Then: only Failed changes
-	assertEquals(mapped, [AlreadyHandled(1), Handled(2), Failed(7)]);
+	assertEquals(
+		mapped,
+		[AlreadyHandled(EARLIER), Handled(REPAIRED), Failed(OFFLINE.length)],
+		"mapErr should map only a Failed attempt's error",
+	);
 });
 
 Deno.test("inspect() sees the residue of both handled variants and returns self", () => {
 	// Given: one attempt of each variant, and a log
+	/** The residue the issue already had. */
+	const EARLIER = 1;
+
+	/** The residue this attempt switched the issue to. */
+	const REPAIRED = 2;
+
+	const already: Attempt<number, string> = AlreadyHandled(EARLIER);
+	const failed: Attempt<number, string> = Failed("offline");
 	const seen: number[] = [];
 
 	// When: inspecting each
-	const returned = [already, handled, failed].map((attempt) => {
+	const returned = [already, Handled(REPAIRED), failed].map((attempt) => {
 		return inspect(attempt, (n) => seen.push(n));
 	});
 
 	// Then: it saw both residues, and each attempt came back itself
-	assertEquals(seen, [1, 2]);
+	assertEquals(
+		seen,
+		[EARLIER, REPAIRED],
+		"inspect should see the residue of both handled variants",
+	);
 
-	assertStrictEquals(returned[0], already);
+	assertStrictEquals(
+		returned[0],
+		already,
+		"inspect should return a handled attempt itself",
+	);
 
-	assertStrictEquals(returned[2], failed);
+	assertStrictEquals(
+		returned[2],
+		failed,
+		"inspect should return a Failed attempt itself",
+	);
 });
 
 Deno.test("inspectErr() sees the error of Failed only and returns self", () => {
 	// Given: one attempt of each variant, and a log
+	/** The error the failed recovery reported. */
+	const OFFLINE = "offline";
+
+	const handled: Attempt<number, string> = Handled(2);
 	const seen: string[] = [];
 
 	// When: inspecting each one's error
-	const returned = [already, handled, failed].map((attempt) => {
-		return inspectErr(attempt, (e) => seen.push(e));
-	});
+	const returned = [AlreadyHandled(1), handled, Failed(OFFLINE)].map(
+		(attempt: Attempt<number, string>) => {
+			return inspectErr(attempt, (e) => seen.push(e));
+		},
+	);
 
 	// Then: it saw the one error, and each attempt came back itself
-	assertEquals(seen, ["offline"]);
+	assertEquals(
+		seen,
+		[OFFLINE],
+		"inspectErr should see the error of a Failed attempt only",
+	);
 
-	assertStrictEquals(returned[1], handled);
+	assertStrictEquals(
+		returned[1],
+		handled,
+		"inspectErr should return a handled attempt itself",
+	);
 });
 
 Deno.test("map(), mapErr() and the inspectors leave a Panicked attempt alone", () => {
@@ -86,13 +161,29 @@ Deno.test("map(), mapErr() and the inspectors leave a Panicked attempt alone", (
 	});
 
 	// Then: each is still Panicked with the payload, and no step ran
-	assertEquals(mapped, Panicked(bug));
+	assertEquals(
+		mapped,
+		Panicked(bug),
+		"map should pass a Panicked attempt through with its payload",
+	);
 
-	assertEquals(mappedErr, Panicked(bug));
+	assertEquals(
+		mappedErr,
+		Panicked(bug),
+		"mapErr should pass a Panicked attempt through with its payload",
+	);
 
-	assertStrictEquals(inspect(broken, count), broken);
+	assertStrictEquals(
+		inspect(broken, count),
+		broken,
+		"inspect should return a Panicked attempt itself",
+	);
 
-	assertStrictEquals(inspectErr(broken, count), broken);
+	assertStrictEquals(
+		inspectErr(broken, count),
+		broken,
+		"inspectErr should return a Panicked attempt itself",
+	);
 
-	assertEquals(calls, 0);
+	assertEquals(calls, 0, "no step should run on a Panicked attempt");
 });
