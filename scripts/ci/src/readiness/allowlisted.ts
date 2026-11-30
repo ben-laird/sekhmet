@@ -176,6 +176,11 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef(
 		"effect/src/effect/main/mod.ts",
 		"Effect.prototype.and",
+		"Accepted",
+	),
+	privateTypeRef(
+		"effect/src/effect/main/mod.ts",
+		"Effect.prototype.and",
 		"Decided",
 	),
 	privateTypeRef(

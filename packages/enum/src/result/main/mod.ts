@@ -29,7 +29,7 @@
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Option as MiniOption } from "@/src/option/mini/core.ts";
-import type { Decided } from "../../decided/mod.ts";
+import type { Accepted, Decided } from "../../decided/mod.ts";
 import { Option } from "../../option/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -243,7 +243,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 */
 	and<U, SelfE = E, ArgE = SelfE>(
 		this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">,
-		res: mini.Result<U, Decided<SelfE, ArgE>>,
+		res: mini.Result<U, Accepted<SelfE, ArgE>>,
 	): Result<U, Decided<SelfE, ArgE>>;
 	and<U>(res: mini.Result<U, E>): Result<U, E> {
 		return Result.fromMini(mini.and(this, res));
@@ -282,7 +282,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 */
 	andThen<U, SelfE = E, ArgE = SelfE>(
 		this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">,
-		res: (value: T) => mini.Result<U, Decided<SelfE, ArgE>>,
+		res: (value: T) => mini.Result<U, Accepted<SelfE, ArgE>>,
 	): Result<U, Decided<SelfE, ArgE>>;
 	andThen<U>(res: (value: T) => mini.Result<U, E>): Result<U, E> {
 		return Result.fromMini(mini.andThen(this, res));
@@ -317,7 +317,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 */
 	or<F, SelfT = T, ArgT = SelfT>(
 		this: Result<unknown, unknown> & Pick<Result<SelfT, unknown>, "ok">,
-		res: mini.Result<Decided<SelfT, ArgT>, F>,
+		res: mini.Result<Accepted<SelfT, ArgT>, F>,
 	): Result<Decided<SelfT, ArgT>, F>;
 	or<F>(res: mini.Result<T, F>): Result<T, F> {
 		return Result.fromMini(mini.or(this, res));
@@ -353,7 +353,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 */
 	orElse<F, SelfT = T, ArgT = SelfT>(
 		this: Result<unknown, unknown> & Pick<Result<SelfT, unknown>, "ok">,
-		res: (err: E) => mini.Result<Decided<SelfT, ArgT>, F>,
+		res: (err: E) => mini.Result<Accepted<SelfT, ArgT>, F>,
 	): Result<Decided<SelfT, ArgT>, F>;
 	orElse<F>(res: (err: E) => mini.Result<T, F>): Result<T, F> {
 		return Result.fromMini(mini.orElse(this, res));

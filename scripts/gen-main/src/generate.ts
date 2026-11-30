@@ -1256,7 +1256,7 @@ function decidedType({
 	name,
 }: {
 	module: Module;
-	name: "Decided" | "DecidedInput" | "WhenInputOpen";
+	name: "Accepted" | "Decided" | "DecidedInput" | "WhenInputOpen";
 }): string {
 	const [home] = /^.*\/packages\/enum\//.exec(module.outputUrl) ?? [];
 	const specifier =
@@ -1384,11 +1384,24 @@ function jointSignature({
 			}),
 		),
 		argumentContext(context) {
-			return joint.reduce((outer, input) => {
-				if (input.variance !== "in") return outer;
+			const accepted = joint.flatMap(
+				({ declared, self, argument, variance }) => {
+					if (variance === "in") return [];
+					const type = decidedType({ module, name: "Accepted" });
 
-				return inputContext({ module, input, context: outer });
-			}, context);
+					return [[declared.name, `${type}<${self}, ${argument}>`] as const];
+				},
+			);
+			const outer: RenderContext = {
+				...context,
+				rename: new Map([...context.rename, ...accepted]),
+			};
+
+			return joint.reduce((inner, input) => {
+				if (input.variance !== "in") return inner;
+
+				return inputContext({ module, input, context: inner });
+			}, outer);
 		},
 		receiver: thisType.value,
 		templates: joint.map(({ self, argument, variance }): JsDocTag => {

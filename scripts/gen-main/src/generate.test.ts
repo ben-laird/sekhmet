@@ -2321,7 +2321,7 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 
 	assertStringIncludes(
 		listed.value,
-		"andThen<U, SelfR = R, ArgR = SelfR>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, Decided<SelfR, ArgR>>): Pair<U, Decided<SelfR, ArgR>>;",
+		"andThen<U, SelfR = R, ArgR = SelfR>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, Accepted<SelfR, ArgR>>): Pair<U, Decided<SelfR, ArgR>>;",
 		"a joint method should decide its result by the receiver's parameter, then the argument's",
 	);
 
@@ -2350,7 +2350,7 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 	// Then: the types that decide it are imported from where they live
 	assertStringIncludes(
 		listed.value,
-		'import type { Decided } from "@sekhmet/enum/decided";',
+		'import type { Accepted, Decided } from "@sekhmet/enum/decided";',
 		"another package's main should import Decided from the enum package",
 	);
 
@@ -2386,7 +2386,7 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 
 	assertStringIncludes(
 		result.value,
-		"rightOr<SelfR = R, ArgR = SelfR>(this: Pair<never, SelfR>, other: Decided<SelfR, ArgR>): Decided<SelfR, ArgR>;",
+		"rightOr<SelfR = R, ArgR = SelfR>(this: Pair<never, SelfR>, other: Accepted<SelfR, ArgR>): Decided<SelfR, ArgR>;",
 		"a terminal should name its joint parameter only",
 	);
 
@@ -2431,7 +2431,7 @@ Deno.test("generateMain chooses a step by the input its receiver reads", () => {
 
 	assertStringIncludes(
 		result.value,
-		"follow<SelfL = L, SelfR = R, ArgL = SelfL, ArgR = SelfR>(this: Pair<SelfL, SelfR>, next: () => WhenInputOpen<SelfL, mini.Pair<ArgL, Decided<SelfR, ArgR>>, mini.Pair<DecidedInput<SelfL>, Decided<SelfR, ArgR>>>): Pair<DecidedInput<SelfL, ArgL>, Decided<SelfR, ArgR>>;",
+		"follow<SelfL = L, SelfR = R, ArgL = SelfL, ArgR = SelfR>(this: Pair<SelfL, SelfR>, next: () => WhenInputOpen<SelfL, mini.Pair<ArgL, Accepted<SelfR, ArgR>>, mini.Pair<DecidedInput<SelfL>, Accepted<SelfR, ArgR>>>): Pair<DecidedInput<SelfL, ArgL>, Decided<SelfR, ArgR>>;",
 		"an `in` joint parameter should be chosen around the type that takes it",
 	);
 
@@ -2458,7 +2458,7 @@ Deno.test("generateMain imports the deciding types by path in their own package"
 
 	assertStringIncludes(
 		result.value,
-		'import type { Decided } from "../../decided/mod.ts";',
+		'import type { Accepted, Decided } from "../../decided/mod.ts";',
 		"the enum package should import Decided by path",
 	);
 });

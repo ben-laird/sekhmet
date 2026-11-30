@@ -148,6 +148,36 @@ Deno.test("a fallback of another type is rejected, never joined", () => {
 	assertType<IsExact<typeof nullable, Option<number | null>>>(true);
 });
 
+Deno.test("a fallback whose own type nothing fixes takes the receiver's", () => {
+	// Given: a generic fallback
+	const none = <T>(): Option<T> => None();
+
+	// When: it recovers a None, then a fallback of a number follows
+	const nothing = None().or(none());
+	const nothingLater = None().orElse(() => none());
+	const count = nothing.or(Some(1));
+
+	// Then: it supplies no type, so the number is the first to
+	assertType<IsExact<typeof nothing, Option<never>>>(true);
+	assertType<IsExact<typeof nothingLater, Option<never>>>(true);
+	assertType<IsExact<typeof count, Option<number>>>(true);
+
+	assertEquals(count.unwrap(), 1, "the first value should be held");
+
+	// When: one of a string follows
+	// @ts-expect-error: the chain holds a number
+	const mismatched = (): unknown => count.or(Some("a"));
+
+	// Then: it doesn't compile
+	assertEquals(typeof mismatched, "function", "it should only be written");
+
+	// Then: a receiver that has a type keeps it, passed by name too
+	const kept = Some(1).or(none());
+	const keptLater = Some(1).orElse(none);
+	assertType<IsExact<typeof kept, Option<number>>>(true);
+	assertType<IsExact<typeof keptLater, Option<number>>>(true);
+});
+
 Deno.test("a conditional's two arms, and narrowed receivers, keep their type", () => {
 	// Given: an Option from a helper with no annotation
 	const arms = reading(false);

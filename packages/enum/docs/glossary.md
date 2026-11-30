@@ -112,7 +112,8 @@ than redefining them:
 - **Decided** (`Decided<Self, Arg>`, `DecidedInput<Self, Arg>`): the type a main
   method settles on where its receiver and its argument each have one: the
   receiver's, or the argument's where the receiver's is [open](#operations).
-  Never a union of the two. `WhenInputOpen` chooses an argument's whole type
+  Never a union of the two. `Accepted` is what an argument may be, and
+  `WhenInputOpen` chooses an argument's whole type
   the same way.
 - **`fromMini`**: the static method of each main class that gives a main view
   of a mini value (`Option.fromMini(miniOption)`). The view shares the mini

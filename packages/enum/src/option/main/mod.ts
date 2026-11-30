@@ -23,7 +23,7 @@
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Result as MiniResult } from "@/src/result/mini/core.ts";
-import type { Decided } from "../../decided/mod.ts";
+import type { Accepted, Decided } from "../../decided/mod.ts";
 import { Result } from "../../result/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -189,7 +189,7 @@ export class Option<out T> extends mini.Option<T> {
 	 */
 	or<SelfT = T, ArgT = SelfT>(
 		this: Option<SelfT>,
-		optionB: mini.Option<Decided<SelfT, ArgT>>,
+		optionB: mini.Option<Accepted<SelfT, ArgT>>,
 	): Option<Decided<SelfT, ArgT>>;
 	or(optionB: mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.or(this, optionB));
@@ -222,7 +222,7 @@ export class Option<out T> extends mini.Option<T> {
 	 */
 	orElse<SelfT = T, ArgT = SelfT>(
 		this: Option<SelfT>,
-		optionB: () => mini.Option<Decided<SelfT, ArgT>>,
+		optionB: () => mini.Option<Accepted<SelfT, ArgT>>,
 	): Option<Decided<SelfT, ArgT>>;
 	orElse(optionB: () => mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.orElse(this, optionB));

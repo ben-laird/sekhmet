@@ -185,6 +185,51 @@ Deno.test("a step of another type is rejected, never joined", () => {
 	assertType<IsExact<typeof either, Result<never, NotFound | Denied>>>(true);
 });
 
+Deno.test("a step whose own type nothing fixes takes the receiver's", () => {
+	// Given: steps generic in the error, and in the value
+	const parse = <T, E>(value: T): Result<T, E> => Ok<T, E>(value);
+	const refuse = <T, E>(error: E): Result<T, E> => Err<T, E>(error);
+
+	// When: they follow an Ok, or recover an Err
+	const parsed = Ok(1).andThen((n) => parse(n));
+	const parsedBy = Ok(1).and(parse("a"));
+	const branching = Ok(1).andThen((n) => {
+		return n > 0 ? parse(n) : Err(new NotFound());
+	});
+	const refused = Err("x").orElse((error) => refuse(error));
+	const refusedBy = Err("x").or(refuse("y"));
+
+	// Then: they can't fail, or hold a value, unless an arm says so
+	assertType<IsExact<typeof parsed, Result<number, never>>>(true);
+	assertType<IsExact<typeof parsedBy, Result<string, never>>>(true);
+	assertType<IsExact<typeof branching, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof refused, Result<never, string>>>(true);
+	assertType<IsExact<typeof refusedBy, Result<never, string>>>(true);
+
+	// When: steps that can fail follow
+	const missing = parsed.andThen(() => Err(new NotFound()));
+	// @ts-expect-error: the chain fails with NotFound
+	const mismatched = (): unknown => missing.andThen(() => Err(new Denied()));
+
+	// Then: the first decides the error, and the second must fit it
+	assertType<IsExact<typeof missing, Result<never, NotFound>>>(true);
+
+	assertEquals(typeof mismatched, "function", "it should only be written");
+
+	// Then: a receiver that has an error, or arms, or is narrowed, keeps it
+	const found: Result<number, NotFound> = Ok(1);
+	const kept = found.andThen((n) => parse(n));
+	const keptByName = found.andThen(parse);
+	const keptArms = lookUp(true).andThen((n) => parse(n));
+	assertType<IsExact<typeof kept, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof keptByName, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof keptArms, Result<number, NotFound>>>(true);
+	if (found.isOk()) {
+		const narrowed = found.andThen((n) => parse(n));
+		assertType<IsExact<typeof narrowed, Result<number, never>>>(true);
+	}
+});
+
 Deno.test("a conditional's two arms infer exactly in all four methods", () => {
 	// Given: a Result from a helper with no annotation
 	const arms = lookUp(true);

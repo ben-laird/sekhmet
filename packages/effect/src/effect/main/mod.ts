@@ -21,6 +21,7 @@
  */
 
 import type {
+	Accepted,
 	Decided,
 	DecidedInput,
 	WhenInputOpen,
@@ -124,7 +125,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 */
 	and<U, SelfE = E, ArgE = SelfE>(
 		this: Effect<never, unknown, SelfE>,
-		nextStep: mini.Effect<T, U, Decided<SelfE, ArgE>>,
+		nextStep: mini.Effect<T, U, Accepted<SelfE, ArgE>>,
 	): Effect<I, U, Decided<SelfE, ArgE>>;
 	and<U>(nextStep: mini.Effect<T, U, E>): Effect<I, U, E> {
 		return Effect.fromMini(mini.and(this, nextStep));
@@ -170,8 +171,8 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 			value: T,
 		) => WhenInputOpen<
 			SelfI,
-			mini.Effect<ArgI, U, Decided<SelfE, ArgE>>,
-			mini.Effect<DecidedInput<SelfI>, U, Decided<SelfE, ArgE>>
+			mini.Effect<ArgI, U, Accepted<SelfE, ArgE>>,
+			mini.Effect<DecidedInput<SelfI>, U, Accepted<SelfE, ArgE>>
 		>,
 	): Effect<DecidedInput<SelfI, ArgI>, U, Decided<SelfE, ArgE>>;
 	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
@@ -443,7 +444,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 */
 	or<F, SelfT = T, ArgT = SelfT>(
 		this: Effect<never, SelfT, unknown>,
-		fallbackStep: mini.Effect<E, Decided<SelfT, ArgT>, F>,
+		fallbackStep: mini.Effect<E, Accepted<SelfT, ArgT>, F>,
 	): Effect<I, Decided<SelfT, ArgT>, F>;
 	or<F>(fallbackStep: mini.Effect<E, T, F>): Effect<I, T, F> {
 		return Effect.fromMini(mini.or(this, fallbackStep));
@@ -490,8 +491,8 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 			error: E,
 		) => WhenInputOpen<
 			SelfI,
-			mini.Effect<ArgI, Decided<SelfT, ArgT>, F>,
-			mini.Effect<DecidedInput<SelfI>, Decided<SelfT, ArgT>, F>
+			mini.Effect<ArgI, Accepted<SelfT, ArgT>, F>,
+			mini.Effect<DecidedInput<SelfI>, Accepted<SelfT, ArgT>, F>
 		>,
 	): Effect<DecidedInput<SelfI, ArgI>, Decided<SelfT, ArgT>, F>;
 	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {

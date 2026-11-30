@@ -630,7 +630,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   // Option
   or<SelfT = T, ArgT = SelfT>(
   	this: Option<SelfT>,
-  	optionB: mini.Option<Decided<SelfT, ArgT>>,
+  	optionB: mini.Option<Accepted<SelfT, ArgT>>,
   ): Option<Decided<SelfT, ArgT>>;
   or(optionB: mini.Option<T>): Option<T> {
 
@@ -641,8 +641,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   		value: T,
   	) => WhenInputOpen<
   		SelfI,
-  		mini.Effect<ArgI, U, Decided<SelfE, ArgE>>,
-  		mini.Effect<DecidedInput<SelfI>, U, Decided<SelfE, ArgE>>
+  		mini.Effect<ArgI, U, Accepted<SelfE, ArgE>>,
+  		mini.Effect<DecidedInput<SelfI>, U, Accepted<SelfE, ArgE>>
   	>,
   ): Effect<DecidedInput<SelfI, ArgI>, U, Decided<SelfE, ArgE>>;
   ```
@@ -652,14 +652,19 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     isn't open for an `out` one, and is for an `in` one.
   - **The deciding types** come from `@sekhmet/enum/decided`, which every
     package with an enum already depends on: `Decided<Self, Arg>` for an `out`
-    parameter, `DecidedInput<Self, Arg>` for an `in` one, and
+    parameter's result, `Accepted<Self, Arg>` for what an argument may be,
+    `DecidedInput<Self, Arg>` for an `in` one, and
     `WhenInputOpen<Self, Open, Fixed>`, which chooses the whole argument type
     that takes an `in` parameter. Choosing the input alone type-checks in the
     plain cases, but generic code stops compiling
     (`effect.andThen((x) => Success(x))` over a type parameter `I`).
     `DecidedInput<SelfI>` is the receiver's input, spelled so that the argument
-    doesn't change what is inferred for it. They resolve in hovers and error
-    messages, except in code generic over the parameter.
+    doesn't change what is inferred for it. `Accepted` is
+    `Decided<Self, Self> | Decided<Self, Arg>`, the same type: the first member
+    gives a step's own type parameter something to fall back to, so an error
+    nothing fixes (`parse = <T, E>(x: T): Result<T, E>` after an `Ok`) is
+    `never`, not `unknown`. All resolve in hovers and error messages, except in
+    code generic over the parameter.
   - **Order:** the method's own parameters come first, so explicit type
     arguments still fit, then the receiver's type for each joint one, named
     `Self` and the class's name and defaulting to the class's, then the
@@ -678,15 +683,17 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
   - **An `in` parameter** may appear in an argument only as a type argument of
     a named type, and never beside another joint one, or generation fails.
-  - **Terminals** (`unwrapOr`) would take the same form, naming their joint
-    parameter only, but a callback that returns the bare type (`unwrapOrElse`)
-    loses its literals under `Decided` alone. Check that before listing one.
-    Schema's exact receivers (`this & Schema<…>`) don't fit: `joint` takes plain
-    receivers, so they would need a form of their own.
+  - **Terminals aren't covered.** `joint` generates a signature for one, but a
+    callback that returns the bare type (`unwrapOrElse(() => "off")`) loses its
+    literals and tuples under `Accepted`, so don't list one. It needs a second
+    form, `NoInfer<T> | Decided<SelfT, ArgT>` with the class's `T`, which #237
+    adds; a step that returns the primary (`andThen`, `recover`) uses this one.
+  - **Schema's exact receivers** (`this & Schema<…>`) don't fit: `joint` takes
+    plain receivers, so they would need a form of their own.
   - **The joint signature isn't checked against a body.** TypeScript compares
     an overload with its implementation loosely, so pin each joint method with
     type tests, as the `receiver-decides.test.ts` files do: an open receiver, a
-    kept precise type, a rejected mismatch (a literal, `null`, a class the
+    step whose own type nothing fixes, a kept precise type, a rejected mismatch (a literal, `null`, a class the
     other structurally fits), a union of arms, a narrowed receiver where the
     enum narrows, and generic code.
   - **A subclass that overrides the method** repeats its joint signature.

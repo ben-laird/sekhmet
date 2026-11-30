@@ -169,8 +169,8 @@ never>`. _Decided by the owner, 2026-11-30 (#237)._
   `DecidedInput<SelfI, ArgI>` as the step's input, a `Success(x)` in a callback
   took `DecidedInput<I, never>` from its context, so code generic over `I`
   stopped compiling. Making that `unknown` instead crashed the compiler.
-- **An input of `any` counts as open,** since a conditional can't tell it from
-  `unknown`: an `Effect<any, …>` takes its next step's input.
+- **An input of `any` counts as open,** since `unknown` fits it: an
+  `Effect<any, …>` takes its next step's input.
 - **An input of exactly `never` isn't open.** A step that reads `never` no
   longer follows one that reads a config.
 - **A union of effects** takes `and` and `or` in some orders of its arms and not

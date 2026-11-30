@@ -294,6 +294,57 @@ Deno.test("a step of another value or error is rejected, never joined", () => {
 	assertType<IsExact<typeof wider, Effect<unknown, number, Missing>>>(true);
 });
 
+Deno.test("a step whose own type nothing fixes takes the receiver's", () => {
+	// Given: a step built inline, and steps generic in what they don't use
+	const succeed = <I, T, E>(value: T): Effect<I, T, E> => Success(value);
+	const fail = <I, T, E>(error: E): Effect<I, T, E> => Failure(error);
+
+	// When: they follow a Success, or recover a Failure
+	const inline = Success(1).andThen(() => {
+		return new Effect((config: Config) => Ready(miniResult.Ok(config.url)));
+	});
+	const inlineBy = Success(1).and(
+		new Effect((n: number) => Ready(miniResult.Ok(String(n)))),
+	);
+	const followed = Success(1).andThen((n) => succeed(n));
+	const branching = Success(1).andThen((n) => {
+		return n > 0 ? succeed(n) : Failure(new NotFound());
+	});
+	const recovered = Failure("x").orElse((error) => fail(error));
+	const recoveredBy = Failure("x").or(fail("y"));
+
+	// Then: they can't fail, or hold a value, unless an arm says so
+	assertType<IsExact<typeof inline, Effect<Config, string, never>>>(true);
+	assertType<IsExact<typeof inlineBy, Effect<unknown, string, never>>>(true);
+	assertType<IsExact<typeof followed, Effect<unknown, number, never>>>(true);
+	assertType<IsExact<typeof branching, Effect<unknown, number, NotFound>>>(
+		true,
+	);
+	assertType<IsExact<typeof recovered, Effect<unknown, never, string>>>(true);
+	assertType<IsExact<typeof recoveredBy, Effect<unknown, never, string>>>(true);
+
+	// When: steps that can fail follow
+	const missing = inline.andThen(() => Failure(new NotFound()));
+	const deny = () => Failure(new Denied());
+	// @ts-expect-error: the chain fails with NotFound
+	const mismatched = (): unknown => missing.andThen(deny);
+
+	// Then: the first decides the error, and the second must fit it
+	assertType<IsExact<typeof missing, Effect<Config, never, NotFound>>>(true);
+
+	assertEquals(typeof mismatched, "function", "it should only be written");
+
+	// Then: a receiver that has an error, or arms, keeps it
+	const kept = readUrl.andThen((url) => succeed(url));
+	const keptByName = readUrl.andThen(succeed);
+	const keptArms = lookUp(true).andThen((n) => succeed(n));
+	assertType<IsExact<typeof kept, Effect<Config, string, NotFound>>>(true);
+	assertType<IsExact<typeof keptByName, Effect<Config, string, NotFound>>>(
+		true,
+	);
+	assertType<IsExact<typeof keptArms, Effect<unknown, number, NotFound>>>(true);
+});
+
 Deno.test("a conditional's two arms infer exactly", () => {
 	// Given: an effect from a helper with no annotation, and one with an arm
 	// that reads the config

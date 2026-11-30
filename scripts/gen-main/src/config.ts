@@ -226,7 +226,7 @@ export interface ClassFeature extends FeatureBase {
  * ```ts ignore
  * or<SelfT = T, ArgT = SelfT>(
  * 	this: Option<SelfT>,
- * 	optionB: mini.Option<Decided<SelfT, ArgT>>,
+ * 	optionB: mini.Option<Accepted<SelfT, ArgT>>,
  * ): Option<Decided<SelfT, ArgT>>
  * ```
  *
