@@ -611,13 +611,24 @@ API, so a test uses the API in the form a user of that module would.
 - **A package with no main/mini split is main throughout.** It hands out main
   values (see [A package hands out main values](#a-package-hands-out-main-values)),
   so its tests and examples import and compare main ones.
-- **No import renames to dodge a clash.** `import { Ok as MiniOk }` beside
-  the main `Ok` means the file mixes forms; write it in the one form its
-  module hands out.
-- **The one exception: a namespace import of mini.** A main test that needs
-  a mini value, say to test `fromMini`, imports the mini entrypoint as a
-  namespace (`import * as mini from "@sekhmet/enum/option/mini"`) and builds
-  it as `mini.Some(1)`, so every mini name reads as mini.
+- **Integration tests in the root `tests/` are main tests.** They use each
+  package the way its main users do.
+- **Test tooling follows the same rule.** A mini test uses the mini forms of
+  the packages it tests with: `@sekhmet/matrix/mini`, and the mini panic
+  runtime (`definePanicRuntime` from `@sekhmet/panic/mini`), not those
+  packages' roots.
+- **No named imports of the other form.** `import { Ok as MiniOk }` beside
+  the main `Ok`, or any named import of the other form, means the file
+  mixes forms; write it in the one form its module hands out. This holds
+  both ways.
+- **The one exception: a namespace import of the other form.** A test that
+  needs a value of the other form imports that entrypoint as a namespace,
+  so every such name reads as what it is. A main test that needs a mini
+  value, say to test `fromMini`, writes
+  `import * as mini from "@sekhmet/enum/option/mini"` and builds
+  `mini.Some(1)`; a mini test that needs a main value writes
+  `import * as main from "@sekhmet/enum/option"` (the main entrypoint) and
+  builds `main.Some(1)`.
 
 `deno task ci` checks this with the readiness check `test-forms`. Like every
 readiness check that landed after the code it covers, it holds new files to
