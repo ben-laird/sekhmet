@@ -1,7 +1,6 @@
 import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
 import { exists } from "@std/fs/exists";
 import {
-	biomeCiCommand,
 	CI_COVERAGE_DIR,
 	type CIRun,
 	ciSteps,
@@ -21,6 +20,7 @@ import {
 	TEST_TIMEOUT_MS,
 } from "./main.ts";
 import { spawnCommand } from "./mod.ts";
+import { biomeCiCommand } from "./src/biome.ts";
 
 const LOCAL_COVERAGE_DIR = "/tmp/sekhmet-ci-coverage-test";
 

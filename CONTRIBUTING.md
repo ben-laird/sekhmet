@@ -1109,6 +1109,16 @@ deno task hooks
   `js`, `jsx`, `javascript`, `mjs` or `cjs`, without an `ignore` word
   (`no-eval` is still type-checked). Its fence lines count, so dropping an
   `ignore` is a code change.
+- **Format of exempt markdown:** no gate run checks an exempt commit, so the
+  hook runs the pinned Biome (`biome ci`) over the `*.md` files it adds or
+  changes, `.dv/records/` frontmatter included, and refuses the commit when
+  they fail, with the `deno task fmt <files>` command that fixes them; stage the
+  result and commit again. It checks the staged copies, in a temp checkout of
+  the index, so the working tree is neither read nor changed, and neither an
+  unstaged edit nor a `biome.json` in gitignored scratch affects it. It adds
+  about 0.2 seconds. When Biome cannot run (a broken `biome.json`, no network
+  to fetch it), the commit is refused with the cause, never let through
+  unchecked.
 - **The workflow:** stage everything (`git add`), run `deno task ci`, then
   commit. Any edit or `git add` after the run needs a new run.
 - **Merges:** changes reach `main` only through a pull request merged on
