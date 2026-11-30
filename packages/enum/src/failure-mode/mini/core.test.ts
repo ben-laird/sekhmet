@@ -9,24 +9,38 @@ import { assertType, type IsExact } from "@std/testing/types";
 
 Deno.test("the constructors build each variant with its details", () => {
 	// Given: details for each side
-	const route = "/public";
-	const status = 503;
+	/** The route a policy lets through when it fails open. */
+	const ROUTE = "/public";
+
+	/** The status a policy answers with when it fails closed. */
+	const STATUS = 503;
 
 	// When: each variant is built
-	const open = FailedOpen(route);
-	const closed = FailedClosed(status);
+	const open = FailedOpen(ROUTE);
+	const closed = FailedClosed(STATUS);
 
 	// Then: each holds its kind and details, and defaults the other side to never
-	assertEquals([unionKinds(open), union(open)], ["FailedOpen", "/public"]);
+	assertEquals(
+		[unionKinds(open), union(open)],
+		["FailedOpen", ROUTE],
+		"FailedOpen should build a FailedOpen holding its details",
+	);
 
-	assertEquals([unionKinds(closed), union(closed)], ["FailedClosed", 503]);
+	assertEquals(
+		[unionKinds(closed), union(closed)],
+		["FailedClosed", STATUS],
+		"FailedClosed should build a FailedClosed holding its details",
+	);
 	assertType<IsExact<typeof open, FailureMode<string, never>>>(true);
 	assertType<IsExact<typeof closed, FailureMode<never, number>>>(true);
 });
 
 Deno.test("match names the decision on each arm", () => {
 	// Given: a policy that fails closed
-	const mode: FailureMode<string, number> = FailedClosed(503);
+	/** The status the policy fails closed with. */
+	const STATUS = 503;
+
+	const mode: FailureMode<string, number> = FailedClosed(STATUS);
 
 	// When: it is matched
 	const said = match(mode)({
@@ -35,7 +49,11 @@ Deno.test("match names the decision on each arm", () => {
 	});
 
 	// Then: the closed arm ran
-	assertEquals(said, "blocked: 503");
+	assertEquals(
+		said,
+		`blocked: ${STATUS}`,
+		"matching a FailedClosed should run the closed arm on its details",
+	);
 });
 
 Deno.test("a failure mode is covariant in both sides", () => {
