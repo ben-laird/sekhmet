@@ -353,7 +353,7 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 		run: (_r, { deploys }) => {
 			return deploys.map(({ target, end }) => {
 				return end
-					.value()
+					.succeeded()
 					.map(({ ref }) => `${target}: ${ref}`)
 					.unwrapOr(`${target}: not deployed`);
 				// {}

@@ -1,6 +1,6 @@
 /**
- * Reading an outcome's payload as an `Option`: `value`, `error` and
- * `blockedBy`.
+ * Reading an outcome's payload as an `Option`, each accessor named after
+ * its variant: `succeeded`, `failed` and `blocked`.
  *
  * @module
  */
@@ -19,13 +19,13 @@ import type { JobEnd } from "./core.ts";
  * @example
  * ```ts
  * import { unwrap } from "@sekhmet/enum/option/mini";
- * import { Succeeded, value } from "@sekhmet/job/end/mini";
+ * import { Succeeded, succeeded } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(unwrap(value(Succeeded("dist"))), "dist");
+ * assertEquals(unwrap(succeeded(Succeeded("dist"))), "dist");
  * ```
  */
-export function value<T>(self: JobEnd<T>): Option<T> {
+export function succeeded<T>(self: JobEnd<T>): Option<T> {
 	if (isolate(self, "Succeeded")) return Some(union(self));
 	return None();
 }
@@ -40,13 +40,13 @@ export function value<T>(self: JobEnd<T>): Option<T> {
  * @example
  * ```ts
  * import { isNone } from "@sekhmet/enum/option/mini";
- * import { error, Succeeded } from "@sekhmet/job/end/mini";
+ * import { failed, Succeeded } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(isNone(error(Succeeded(1))), true);
+ * assertEquals(isNone(failed(Succeeded(1))), true);
  * ```
  */
-export function error<T>(self: JobEnd<T>): Option<unknown> {
+export function failed<T>(self: JobEnd<T>): Option<unknown> {
 	if (isolate(self, "Failed")) return Some(union(self));
 	return None();
 }
@@ -61,13 +61,13 @@ export function error<T>(self: JobEnd<T>): Option<unknown> {
  * @example
  * ```ts
  * import { unwrap } from "@sekhmet/enum/option/mini";
- * import { Blocked, blockedBy } from "@sekhmet/job/end/mini";
+ * import { Blocked, blocked } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(unwrap(blockedBy(Blocked(["lint"]))), ["lint"]);
+ * assertEquals(unwrap(blocked(Blocked(["lint"]))), ["lint"]);
  * ```
  */
-export function blockedBy<T>(self: JobEnd<T>): Option<readonly string[]> {
+export function blocked<T>(self: JobEnd<T>): Option<readonly string[]> {
 	if (isolate(self, "Blocked")) return Some(union(self));
 	return None();
 }

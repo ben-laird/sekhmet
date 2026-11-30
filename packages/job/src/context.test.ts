@@ -135,7 +135,7 @@ Deno.test("r.meta is the value runJobs was given", async () => {
 
 	// Then: it is the same object
 	assertStrictEquals(
-		report.outcomes.echo.value().unwrap(),
+		report.outcomes.echo.succeeded().unwrap(),
 		meta,
 		"r.meta should be the very value runJobs was given",
 	);
@@ -300,7 +300,7 @@ Deno.test("a factory that throws fails its job, and only its job", async () => {
 	);
 
 	assertStrictEquals(
-		report.outcomes.doomed.error().unwrap(),
+		report.outcomes.doomed.failed().unwrap(),
 		boom,
 		"the failure should be the factory's own throw",
 	);
@@ -600,7 +600,7 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 
 		// Then: the job is Failed with the cleanup's error, and the run fails
 		assertStrictEquals(
-			report.outcomes.leaky.error().unwrap(),
+			report.outcomes.leaky.failed().unwrap(),
 			close,
 			"a cleanup's throw after a successful body should be the job's error",
 		);
@@ -627,7 +627,7 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 		const report = (await runJobs({ jobs: { doubly }, meta: null })).unwrap();
 
 		// Then: the error is a SuppressedError: the cleanup's over the body's
-		const error = report.outcomes.doubly.error().unwrap();
+		const error = report.outcomes.doubly.failed().unwrap();
 
 		assertInstanceOf(
 			error,
@@ -671,7 +671,7 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 		const report = (await runJobs({ jobs: { chained }, meta: null })).unwrap();
 
 		// Then: each later disposal's error wraps the one before
-		const outer = report.outcomes.chained.error().unwrap();
+		const outer = report.outcomes.chained.failed().unwrap();
 
 		assertInstanceOf(
 			outer,
@@ -735,7 +735,7 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 		).unwrap();
 
 		// Then: Failed, the abort kept as the suppressed error
-		const error = report.outcomes.cancelled.error().unwrap();
+		const error = report.outcomes.cancelled.failed().unwrap();
 
 		assertInstanceOf(
 			error,
@@ -889,7 +889,7 @@ Deno.test("a factory that throws after registering disposes what it registered",
 
 	// Then: the job failed with the factory's throw, after closing what it opened
 	assertStrictEquals(
-		report.outcomes.doomed.error().unwrap(),
+		report.outcomes.doomed.failed().unwrap(),
 		boom,
 		"the job should fail with the factory's throw",
 	);

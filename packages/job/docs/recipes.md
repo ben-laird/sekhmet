@@ -156,7 +156,7 @@ const notify = job({
 	plan: (p) => ({ build: p.needs(build) }),
 	runIf: failure(),
 	run: (r, { build }) => {
-		const error = build.error().map(String).unwrapOr("blocked");
+		const error = build.failed().map(String).unwrapOr("blocked");
 		r.meta.log.push(`paged: ${error}`);
 	},
 });
@@ -331,7 +331,7 @@ const coverage = job({
 	runIf: ({ meta, cancelled, needs }) => {
 		return !cancelled && meta.reportsCoverage && all(needs).isSucceeded();
 	},
-	run: (_r, { test }) => `${test.value().unwrapOr(0) * 100}%`,
+	run: (_r, { test }) => `${test.succeeded().unwrapOr(0) * 100}%`,
 });
 
 const ci = (
@@ -606,7 +606,7 @@ assertEquals(
 );
 
 assertEquals(
-	report.outcomes.cleanup.value().unwrap(),
+	report.outcomes.cleanup.succeeded().unwrap(),
 	[true, true],
 	"the always() cleanup should run, seeing the cancel and an aborted signal",
 );
@@ -708,7 +708,7 @@ const blocked = Blocked<string>(["lint"]).toResult();
 assert(blocked.isErr(), "a blocked job should become Err");
 
 assertEquals(
-	blocked.unwrapErr().blockedBy().unwrap(),
+	blocked.unwrapErr().blocked().unwrap(),
 	["lint"],
 	"the Err should hold the outcome, naming what blocked it",
 );

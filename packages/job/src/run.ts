@@ -194,7 +194,7 @@ export interface JobMisuseCause {
  * const report = (await runJobs({ jobs: { test, cleanup } })).unwrap();
  * assertEquals(report.passed, false);
  * assert(report.outcomes.test.isBlocked());
- * assertEquals(report.outcomes.cleanup.value().unwrap(), true);
+ * assertEquals(report.outcomes.cleanup.succeeded().unwrap(), true);
  * ```
  */
 export function runJobs<J extends Roots<undefined>>(
@@ -222,7 +222,7 @@ export function runJobs<J extends Roots<undefined>>(
  * const report = (
  * 	await runJobs({ jobs: { tag }, meta: { version: "1.2.0" } })
  * ).unwrap();
- * assertEquals(report.outcomes.tag.value().unwrap(), "v1.2.0");
+ * assertEquals(report.outcomes.tag.succeeded().unwrap(), "v1.2.0");
  * ```
  */
 export function runJobs<M, J extends Roots<M>>(

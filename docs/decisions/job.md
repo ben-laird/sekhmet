@@ -252,7 +252,8 @@ Sketched in the playground first, then implemented on `feat/job` (#67).
     `isPassing` (Succeeded, Skipped) / `isFailing` (Failed, Blocked,
     Cancelled), and `isHealthy` (Succeeded, Skipped, Cancelled) /
     `isUnhealthy` (Failed, Blocked). Cancelled is healthy but failing;
-  - `value()`, `error()`, `blockedBy()` as `Option`s; `map`;
+  - `value()`, `error()`, `blockedBy()` as `Option`s (_renamed `succeeded()`,
+    `failed()` and `blocked()` by [18](#18-jobends-accessors-are-named-after-their-variant-owner-decided-2026-11-30)_); `map`;
     `toResult(): Result<T, JobOutcome<never>>`;
     `catchFailure(): JobOutcome<Result<T, unknown>>` with `Failed` eliminated
     from the type (#109, 2026-11-29: main's holds a main `Result`, which
@@ -450,6 +451,16 @@ two flat enums.
   the root already exports, so the event constructors are imported from
   `@sekhmet/job/event`. The root exports all of `@sekhmet/job/graph-error`,
   whose names collide with nothing.
+
+### 18. `JobEnd`'s accessors are named after their variant (owner decided, 2026-11-30)
+
+Each accessor is the camelCase of the variant it reads, as `Result`'s
+`ok` and `err` are and as `JobEvent`'s already were (patterns.md, "Every
+enum is structured like `Option` and `Result`", #110): `value`, `error` and
+`blockedBy` become `succeeded`, `failed` and `blocked`, with no aliases
+(pre-1.0). They are methods on the main `JobEnd`, so they never meet the
+root's `succeeded` and `failed` guards, and the mini functions live in
+`@sekhmet/job/end/mini`, apart from them.
 
 ## What sets job apart from effect
 

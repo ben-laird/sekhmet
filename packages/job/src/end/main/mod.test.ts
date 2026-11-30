@@ -102,7 +102,7 @@ Deno.test("all: every success gives the values, typed per key", () => {
 	const combined = all(outcomes);
 
 	// Then: one main success holding both, typed per key
-	const version: string = combined.value().unwrap().version;
+	const version: string = combined.succeeded().unwrap().version;
 
 	assertEquals(
 		version,
@@ -133,7 +133,7 @@ Deno.test("toResult keeps the reason a job didn't succeed", () => {
 	assert(blocked.isErr(), "a blocked job should become Err");
 
 	assertEquals(
-		blocked.err().unwrap().blockedBy().unwrap(),
+		blocked.err().unwrap().blocked().unwrap(),
 		[BLOCKER],
 		"the Err should carry the main outcome that kept the job from succeeding",
 	);
@@ -232,8 +232,8 @@ Deno.test("catchFailure hands out a main Result, leaving the value inside alone"
 
 	// Then: the Result catchFailure built is main, read with methods, and the
 	// user's value inside it is the same value, unconverted
-	const keptResult = kept.value().unwrap();
-	const caughtResult = caught.value().unwrap();
+	const keptResult = kept.succeeded().unwrap();
+	const caughtResult = caught.succeeded().unwrap();
 
 	assertInstanceOf(
 		keptResult,
@@ -265,7 +265,7 @@ Deno.test("catchFailure hands out a main Result, leaving the value inside alone"
 
 	// Then: a user's own mini Result is wrapped, not converted: only the
 	// outer Result is main, and the inner one is the identical mini value
-	const outer = keptOwnResult.value().unwrap();
+	const outer = keptOwnResult.succeeded().unwrap();
 
 	assertInstanceOf(outer, Result, "the outer Result should be main");
 

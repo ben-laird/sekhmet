@@ -366,7 +366,7 @@ export type Roots<M> = { readonly [key: string]: Job<unknown, M> };
  * const report = (
  * 	await runJobs({ jobs: { greet }, meta: { greeting: "hello" } })
  * ).unwrap();
- * assertEquals(report.outcomes.greet.value().unwrap(), "[greet] hello, world");
+ * assertEquals(report.outcomes.greet.succeeded().unwrap(), "[greet] hello, world");
  * ```
  */
 export function defineJobs<M, C>(factory: ContextFactory<M, C>): JobKit<M, C> {

@@ -47,7 +47,7 @@
  * 	await runJobs({ jobs: { publish, cleanup }, meta: { release: false } })
  * ).unwrap();
  * assert(report.passed);
- * assertEquals(report.outcomes.publish.value().unwrap(), "would publish 1.2.0");
+ * assertEquals(report.outcomes.publish.succeeded().unwrap(), "would publish 1.2.0");
  * ```
  *
  * @module

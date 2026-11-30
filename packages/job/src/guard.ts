@@ -72,11 +72,11 @@ export function succeeded<T>(need: Need<T, boolean>): Guard {
  * 		return { built, logs: p.needsIf({ job: logs, when: failed(built) }) };
  * 	},
  * 	runIf: always(),
- * 	run: (_r, { logs }) => logs?.value().unwrap() ?? "no logs",
+ * 	run: (_r, { logs }) => logs?.succeeded().unwrap() ?? "no logs",
  * });
  *
  * const ran = (await runJobs({ jobs: { report } })).unwrap();
- * assertEquals(ran.outcomes.report.value().unwrap(), "build.log");
+ * assertEquals(ran.outcomes.report.succeeded().unwrap(), "build.log");
  * ```
  */
 export function failed<T>(need: Need<T, boolean>): Guard {
@@ -131,7 +131,7 @@ export interface SucceededWithOptions<T> {
  * });
  *
  * const report = (await runJobs({ jobs: { publish } })).unwrap();
- * assertEquals(report.outcomes.publish.value().unwrap(), "1.2.0 signature");
+ * assertEquals(report.outcomes.publish.succeeded().unwrap(), "1.2.0 signature");
  * ```
  */
 export function succeededWith<T>({

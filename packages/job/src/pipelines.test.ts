@@ -286,7 +286,7 @@ function releaseGraph(workspace: readonly Package[]): {
 		plan: (p) => ({ published: workspace.map((pkg) => p.needs(publish(pkg))) }),
 		runIf: always(),
 		run: (_r, { published }) => {
-			return published.flatMap((outcome) => [...outcome.value().iter()]);
+			return published.flatMap((outcome) => [...outcome.succeeded().iter()]);
 		},
 	});
 

@@ -12,7 +12,7 @@
  * import { assertEquals } from "@std/assert";
  * import { Blocked, Succeeded } from "@sekhmet/job/end";
  *
- * assertEquals(Succeeded(2).map((n) => n * 10).value().unwrap(), 20);
+ * assertEquals(Succeeded(2).map((n) => n * 10).succeeded().unwrap(), 20);
  * assertEquals(Blocked(["lint"]).toResult().isErr(), true);
  * ```
  *
@@ -92,12 +92,12 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * import { Succeeded } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * assertEquals(unwrap(Succeeded("dist").value()), "dist");
+	 * assertEquals(unwrap(Succeeded("dist").succeeded()), "dist");
 	 * ```
-	 * @see {@link mini.value}
+	 * @see {@link mini.succeeded}
 	 */
-	value(): Option<T> {
-		return Option.fromMini(mini.value(this));
+	succeeded(): Option<T> {
+		return Option.fromMini(mini.succeeded(this));
 	}
 
 	/**
@@ -110,12 +110,12 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * import { Succeeded } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * assertEquals(isNone(Succeeded(1).error()), true);
+	 * assertEquals(isNone(Succeeded(1).failed()), true);
 	 * ```
-	 * @see {@link mini.error}
+	 * @see {@link mini.failed}
 	 */
-	error(): Option<unknown> {
-		return Option.fromMini(mini.error(this));
+	failed(): Option<unknown> {
+		return Option.fromMini(mini.failed(this));
 	}
 
 	/**
@@ -128,12 +128,12 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * import { Blocked } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * assertEquals(unwrap(Blocked(["lint"]).blockedBy()), ["lint"]);
+	 * assertEquals(unwrap(Blocked(["lint"]).blocked()), ["lint"]);
 	 * ```
-	 * @see {@link mini.blockedBy}
+	 * @see {@link mini.blocked}
 	 */
-	blockedBy(): Option<readonly string[]> {
-		return Option.fromMini(mini.blockedBy(this));
+	blocked(): Option<readonly string[]> {
+		return Option.fromMini(mini.blocked(this));
 	}
 
 	/**
