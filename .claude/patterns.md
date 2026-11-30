@@ -281,8 +281,10 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
 - **Tests and examples use the forms their module hands out.** A mini test
   uses mini values and imports, a main test main ones, and a package with no
   split is main throughout; never rename an import (`Ok as MiniOk`) to mix
-  them (CONTRIBUTING.md, "Tests use the forms their package hands out";
-  checked by readiness `test-forms`).
+  them. A main test that needs a mini value (to test `fromMini`) imports
+  mini as a namespace, `import * as mini from "…/mini"`, the one exception
+  (CONTRIBUTING.md, "Tests use the forms their package hands out"; checked
+  by readiness `test-forms`).
 
 ### Every enum is structured like `Option` and `Result`
 
