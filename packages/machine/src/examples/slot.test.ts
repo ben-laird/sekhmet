@@ -1,7 +1,8 @@
 /**
- * Example client: an `Option` handle (#98). `Option<T>` stays a covariant
- * value with no mutators of its own; a `Slot<T>` machine is the invariant
- * handle that replaces it, the role `&mut Option<T>` plays in Rust.
+ * Example client: an `Option` handle (#98). `Option<T>` is an immutable,
+ * covariant value; a `Slot<T>` machine is the invariant handle that replaces
+ * it, the role `&mut Option<T>` plays in Rust. Enum's own `OptionSlot`
+ * (`@sekhmet/enum/option-slot`) is that handle with no machine around it.
  */
 
 import { Enum, type Split } from "@sekhmet/enum/core";

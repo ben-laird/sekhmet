@@ -192,25 +192,27 @@ all of its methods.
 Most operations return a new value and leave their input alone. Two groups
 change the value they are given:
 
-- `Option`: `insert`, `getOrInsert`, `getOrInsertWith`, `take`, `takeIf` and
-  `replace`. `take` empties the option and returns its old contents.
+- `OptionSlot`, a place that holds an `Option`: `insert`, `getOrInsert`,
+  `getOrInsertWith`, `take`, `takeIf` and `replace` make it hold another one.
+  `take` empties the slot and returns the option it held. The option itself
+  never changes.
 - `Latch`: the `activate*` and `deactivate*` functions switch the latch between
   its two states in place. That is the reason `Latch` exists.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Some } from "@sekhmet/enum/option";
+import { None, Some } from "@sekhmet/enum/option";
+import { optionSlot } from "@sekhmet/enum/option-slot";
 
-const slot = Some("job");
+const slot = optionSlot(Some("job"));
+const held = slot.state();
 const taken = slot.take();
 
-assertEquals(taken.unwrap(), "job", "take should return the old contents");
+assertEquals(taken, Some("job"), "take should return what the slot held");
 
-assertEquals(
-	slot.isNone(), // the original was emptied
-	true,
-	"take should leave the slot empty",
-);
+assertEquals(slot.state(), None(), "take should leave the slot empty");
+
+assertEquals(held, Some("job"), "the earlier snapshot should not change");
 ```
 
 ## Panics

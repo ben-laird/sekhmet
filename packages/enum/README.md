@@ -2,7 +2,8 @@
 
 Rust-style enums for TypeScript: an `Enum` base class whose variants are tuples,
 plus the types built on it: `Option`, `Result`, `Either`, `FailureMode`,
-`Ordering`, `Latch`, `Poll` and `ControlFlow`.
+`Ordering`, `Latch`, `Poll` and `ControlFlow`, and `OptionSlot`, a place that
+holds an `Option` and can change which one.
 
 Each value is a class instance holding one variant, `[kind]` or `[kind, value]`.
 You narrow it with type guards (`isolate`, `isSome`, `isOk`) or handle every
@@ -32,6 +33,7 @@ The package has no root export: import the feature you need.
 | ---------------------------- | --------------------------------------------------- |
 | `@sekhmet/enum/core`         | `Enum`, `Split`, `Isolate`, `Eliminate`             |
 | `@sekhmet/enum/option`       | `Option`: `Some(value)` or `None()`                 |
+| `@sekhmet/enum/option-slot`  | `OptionSlot`: holds an `Option` you can replace     |
 | `@sekhmet/enum/result`       | `Result`: `Ok(value)` or `Err(error)`               |
 | `@sekhmet/enum/either`       | `Either`: `Left(value)` or `Right(value)`           |
 | `@sekhmet/enum/failure-mode` | `FailureMode`: `FailedOpen(o)` or `FailedClosed(c)` |
@@ -252,6 +254,28 @@ assertEquals(
 	["Al", "Bea"],
 	"people of the same age should sort by name",
 );
+```
+
+## OptionSlot
+
+An `Option` never changes. An `OptionSlot` is a place that holds one and can
+change which: `state()` hands out the option it holds now, and `insert`,
+`getOrInsert`, `getOrInsertWith`, `replace`, `take` and `takeIf` make it hold
+another.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { None, Some } from "@sekhmet/enum/option";
+import { optionSlot } from "@sekhmet/enum/option-slot";
+
+const cache = optionSlot<number>(None());
+const before = cache.state();
+
+cache.getOrInsertWith(() => 42);
+
+assertEquals(cache.state(), Some(42), "the slot should hold the new value");
+
+assertEquals(before, None(), "the earlier snapshot should not change");
 ```
 
 ## Latch

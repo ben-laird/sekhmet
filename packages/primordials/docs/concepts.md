@@ -15,8 +15,9 @@ with `getStructParams`.
 This is the base of every Sekhmet value type:
 
 - `Enum` (from `@sekhmet/enum/core`) is a `Struct<{ variant }>`; the variant
-  tuple is its data. Methods such as `Option.take` replace that variant in
-  place.
+  tuple is its data.
+- `OptionSlot` (from `@sekhmet/enum/option-slot`) is a `Struct` holding the
+  option it has now, which methods such as `take` replace.
 - `Effect` and `Fiber` (from `@sekhmet/effect`) are `Struct`s holding their
   function and their state.
 

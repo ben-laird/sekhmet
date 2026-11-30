@@ -9,9 +9,11 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini/exit";
-import { None, type Option } from "@sekhmet/enum/option/mini/core";
-import { insert } from "@sekhmet/enum/option/mini/mutation";
+import { None } from "@sekhmet/enum/option/mini/core";
 import { inspect as inspectOption } from "@sekhmet/enum/option/mini/transform";
+import { state } from "@sekhmet/enum/option-slot/mini/accessors";
+import { optionSlot } from "@sekhmet/enum/option-slot/mini/core";
+import { insert } from "@sekhmet/enum/option-slot/mini/mutation";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { Async, Deferred, Ready } from "../continuation/mini/core.ts";
 import { Effect } from "../effect/mini/effect.ts";
@@ -61,8 +63,8 @@ export function zip<I, T, E, U>(
 			const otherFiber = ctx.fork(other, input);
 
 			return Async((resolve) => {
-				const left: Option<T> = None();
-				const right: Option<U> = None();
+				const left = optionSlot<T>(None());
+				const right = optionSlot<U>(None());
 				let settled = false;
 
 				join(selfFiber, (result) => {
@@ -70,7 +72,7 @@ export function zip<I, T, E, U>(
 						Ok: (leftValue) => {
 							insert(left, leftValue);
 
-							inspectOption(right, (rightValue) => {
+							inspectOption(state(right), (rightValue) => {
 								if (settled) return;
 								settled = true;
 
@@ -85,7 +87,7 @@ export function zip<I, T, E, U>(
 						Ok: (rightValue) => {
 							insert(right, rightValue);
 
-							inspectOption(left, (leftValue) => {
+							inspectOption(state(left), (leftValue) => {
 								if (settled) return;
 								settled = true;
 

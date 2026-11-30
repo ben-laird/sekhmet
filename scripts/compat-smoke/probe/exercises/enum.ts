@@ -42,6 +42,13 @@ import { filter, Some as MiniSome } from "@sekhmet/enum/option/mini";
 import { maybe as miniMaybe } from "@sekhmet/enum/option/mini/nullable";
 import { map } from "@sekhmet/enum/option/mini/transform";
 import { unwrapOr } from "@sekhmet/enum/option/mini/unwrap";
+import { optionSlot } from "@sekhmet/enum/option-slot";
+import {
+	insert,
+	optionSlot as miniOptionSlot,
+} from "@sekhmet/enum/option-slot/mini";
+import { state } from "@sekhmet/enum/option-slot/mini/accessors";
+import { isNone } from "@sekhmet/enum/option-slot/mini/predicates";
 import { compareNumbers, compareStrings } from "@sekhmet/enum/ordering";
 import { Pending, Ready } from "@sekhmet/enum/poll";
 import {
@@ -313,6 +320,25 @@ export async function exercise(): Promise<void> {
 		label: "ordering sort",
 		actual: people.map((p) => p.name),
 		expected: ["Cy", "Al", "Bea"],
+	});
+
+	const slot = optionSlot(Some(42));
+	const held = slot.state();
+	expectEqual({
+		label: "option-slot main",
+		actual: [slot.take().unwrap(), slot.isNone(), held.unwrap()],
+		expected: [42, true, 42],
+	});
+
+	const miniSlot = miniOptionSlot(MiniSome(1));
+	expectEqual({
+		label: "option-slot mini",
+		actual: [
+			insert(miniSlot, 2),
+			unwrapOr(state(miniSlot), 0),
+			isNone(miniSlot),
+		],
+		expected: [2, 2, false],
 	});
 
 	const connection: Latch<string, string> = Active("socket");

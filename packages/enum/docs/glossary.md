@@ -61,6 +61,9 @@ than redefining them:
 
 - **Option**: a value that may be missing, `Some(value)` or `None()`. `maybe`
   converts a nullable value to one.
+- **OptionSlot**: a place that holds an `Option` and can change which one. It is
+  invariant, and its `state` hands out the option it holds now as a
+  [snapshot](../../../docs/glossary.md#snapshot).
 - **Result**: the outcome of a fallible operation, `Ok(value)` or
   `Err(error)`. `fallible` and `fallibleAsync` capture a function's throw as an
   `Err`.
@@ -89,7 +92,7 @@ than redefining them:
   any other (`unwrap`, `expect` with a message, `unwrapErr`, `expectReady`).
   `unwrapOr` takes a default instead, and `unwrapOrElse` computes one lazily.
 - **Mutation**: an operation that changes the value it is given rather than
-  returning a new one. Only two groups mutate: `Option`'s `insert`,
+  returning a new one. Only two groups mutate: `OptionSlot`'s `insert`,
   `getOrInsert`, `getOrInsertWith`, `take`, `takeIf` and `replace`, and
   `Latch`'s `activate…` and `deactivate…` functions.
 - **Receiver-shaped method**: a main method that exists only for one shape of
