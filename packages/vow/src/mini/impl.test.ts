@@ -30,47 +30,80 @@ Deno.test("resolved() is already Resolved", () => {
 	const vow = resolved(value);
 
 	// Then: the vow holds that value
-	assertEquals(peek(vow), ["Resolved", value]);
+	assertEquals(
+		peek(vow),
+		["Resolved", value],
+		"resolved() should make a vow that already holds its value",
+	);
 });
 
 Deno.test("vowWithResolver() defers resolution to the returned resolver", () => {
 	// Given: a deferred vow
+	/** The value the resolver is called with. */
+	const DONE = "done";
+
 	const { vow, resolve } = vowWithResolver<string>();
 	const before = peek(vow);
 
 	// When: resolving it externally
-	resolve("done");
+	resolve(DONE);
 
 	// Then: it moves from Pending to Resolved
-	assertEquals(before, ["Pending"]);
+	assertEquals(
+		before,
+		["Pending"],
+		"a vow from vowWithResolver() should be pending until resolved",
+	);
 
-	assertEquals(peek(vow), ["Resolved", "done"]);
+	assertEquals(
+		peek(vow),
+		["Resolved", DONE],
+		"calling the resolver should resolve the vow with its value",
+	);
 });
 
 Deno.test("map() over a resolved vow resolves immediately", () => {
 	// Given: a resolved vow
-	const vow = resolved(5);
+	/** The value the source vow holds. */
+	const VALUE = 5;
+
+	const vow = resolved(VALUE);
 
 	// When: mapping it
 	const mapped = map(vow, (n) => `Value is ${n}`);
 
 	// Then: the result is resolved synchronously
-	assertEquals(peek(mapped), ["Resolved", "Value is 5"]);
+	assertEquals(
+		peek(mapped),
+		["Resolved", `Value is ${VALUE}`],
+		"mapping a resolved vow should resolve at once with the mapped value",
+	);
 });
 
 Deno.test("map() over a pending vow resolves when the source does", () => {
 	// Given: a pending vow and a mapping
+	/** The value the source is resolved with, before doubling. */
+	const SOURCE = 21;
+
 	const { vow, resolve } = vowWithResolver<number>();
 	const mapped = map(vow, (n) => n * 2);
 	const before = peek(mapped);
 
 	// When: resolving the source
-	resolve(21);
+	resolve(SOURCE);
 
 	// Then: the mapped vow resolves with the transformed value
-	assertEquals(before, ["Pending"]);
+	assertEquals(
+		before,
+		["Pending"],
+		"a vow mapped from a pending vow should be pending too",
+	);
 
-	assertEquals(peek(mapped), ["Resolved", 42]);
+	assertEquals(
+		peek(mapped),
+		["Resolved", SOURCE * 2],
+		"the mapped vow should resolve with the mapping of the source's value",
+	);
 });
 
 Deno.test("map() runs the mapping exactly once", () => {
@@ -87,7 +120,11 @@ Deno.test("map() runs the mapping exactly once", () => {
 	resolve(2);
 
 	// Then: the mapping ran once
-	assertEquals(calls, 1);
+	assertEquals(
+		calls,
+		1,
+		"the mapping should run once, however often the source is resolved",
+	);
 });
 
 Deno.test("map() propagates a throwing mapping to the resolver", () => {
@@ -99,21 +136,34 @@ Deno.test("map() propagates a throwing mapping to the resolver", () => {
 	});
 
 	// When: resolving the source
-	const thrown = assertThrows(() => resolve(1));
+	const thrown = assertThrows(
+		() => resolve(1),
+		"resolving the source should throw the mapping's error",
+	);
 
 	// Then: the error surfaces unchanged and the mapped vow stays pending
-	assertStrictEquals(thrown, error);
+	assertStrictEquals(
+		thrown,
+		error,
+		"the mapping's error should reach the resolver unchanged",
+	);
 
-	assertEquals(peek(mapped), ["Pending"]);
+	assertEquals(
+		peek(mapped),
+		["Pending"],
+		"a vow whose mapping threw should stay pending",
+	);
 });
 
 Deno.test("map() obeys the functor laws", async (t) => {
-	const inputs = [0, 1, -7, 42, Number.MAX_SAFE_INTEGER];
+	/** The values each law is checked over. */
+	const INPUTS = [0, 1, -7, 42, Number.MAX_SAFE_INTEGER];
+
 	const f = (n: number) => n + 1;
 	const g = (n: number) => `${n}`;
 
 	await t.step("identity: map(v, x => x) ≡ v", () => {
-		for (const input of inputs) {
+		for (const input of INPUTS) {
 			// Given: resolved and deferred vows of the input
 			const eager = resolved(input);
 			const { vow: lazy, resolve } = vowWithResolver<number>();
@@ -124,14 +174,22 @@ Deno.test("map() obeys the functor laws", async (t) => {
 			resolve(input);
 
 			// Then: both equal the original
-			assertEquals(peek(mappedEager), peek(eager));
+			assertEquals(
+				peek(mappedEager),
+				peek(eager),
+				`mapping a resolved vow of ${input} with identity should change nothing`,
+			);
 
-			assertEquals(peek(mappedLazy), peek(lazy));
+			assertEquals(
+				peek(mappedLazy),
+				peek(lazy),
+				`mapping a deferred vow of ${input} with identity should change nothing`,
+			);
 		}
 	});
 
 	await t.step("composition: map(map(v, f), g) ≡ map(v, x => g(f(x)))", () => {
-		for (const input of inputs) {
+		for (const input of INPUTS) {
 			// Given: a deferred vow of the input
 			const { vow, resolve } = vowWithResolver<number>();
 
@@ -141,9 +199,17 @@ Deno.test("map() obeys the functor laws", async (t) => {
 			resolve(input);
 
 			// Then: both resolve to the same value
-			assertEquals(peek(twoSteps), peek(oneStep));
+			assertEquals(
+				peek(twoSteps),
+				peek(oneStep),
+				`mapping ${input} in two steps should equal mapping it by the composition`,
+			);
 
-			assertEquals(peek(oneStep), ["Resolved", `${input + 1}`]);
+			assertEquals(
+				peek(oneStep),
+				["Resolved", `${input + 1}`],
+				`the composition should resolve ${input} to its successor as a string`,
+			);
 		}
 	});
 });
@@ -151,6 +217,12 @@ Deno.test("map() obeys the functor laws", async (t) => {
 Deno.test("andThen() chains a vow-returning step", async (t) => {
 	await t.step("waits for self, then for the step's vow", () => {
 		// Given: a pending source and a pending second step
+		/** The value the source is resolved with. */
+		const SOURCE_VALUE = 3;
+
+		/** The value the step's vow is resolved with. */
+		const STEP_VALUE = "three";
+
 		const source = vowWithResolver<number>();
 		const step = vowWithResolver<string>();
 		const calls: number[] = [];
@@ -161,29 +233,55 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 			return step.vow;
 		});
 		const beforeSource = peek(chained);
-		source.resolve(3);
+		source.resolve(SOURCE_VALUE);
 		const beforeStep = peek(chained);
-		step.resolve("three");
+		step.resolve(STEP_VALUE);
 
 		// Then: it resolves only after both, calling next once with the value
-		assertEquals(beforeSource, ["Pending"]);
+		assertEquals(
+			beforeSource,
+			["Pending"],
+			"the chain should be pending while the source is",
+		);
 
-		assertEquals(beforeStep, ["Pending"]);
+		assertEquals(
+			beforeStep,
+			["Pending"],
+			"the chain should stay pending while the step's vow is",
+		);
 
-		assertEquals(peek(chained), ["Resolved", "three"]);
+		assertEquals(
+			peek(chained),
+			["Resolved", STEP_VALUE],
+			"the chain should resolve with the step's vow's value",
+		);
 
-		assertEquals(calls, [3]);
+		assertEquals(
+			calls,
+			[SOURCE_VALUE],
+			"the step should run once, with the source's value",
+		);
 	});
 
 	await t.step("is synchronous when every step is", () => {
 		// Given: a resolved source and a step returning a resolved vow
-		const source = resolved(2);
+		/** The value the source holds. */
+		const START = 2;
+
+		/** What the step multiplies by. */
+		const FACTOR = 10;
+
+		const source = resolved(START);
 
 		// When: chaining them
-		const chained = andThen(source, (n) => resolved(n * 10));
+		const chained = andThen(source, (n) => resolved(n * FACTOR));
 
 		// Then: the result is already resolved
-		assertEquals(peek(chained), ["Resolved", 20]);
+		assertEquals(
+			peek(chained),
+			["Resolved", START * FACTOR],
+			"chaining resolved vows should resolve inside the call",
+		);
 	});
 
 	await t.step("propagates a throwing step to the resolver", () => {
@@ -195,12 +293,23 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 		});
 
 		// When: resolving the source
-		const thrown = assertThrows(() => resolve(1));
+		const thrown = assertThrows(
+			() => resolve(1),
+			"resolving the source should throw the step's error",
+		);
 
 		// Then: the error surfaces unchanged and the chained vow stays pending
-		assertStrictEquals(thrown, error);
+		assertStrictEquals(
+			thrown,
+			error,
+			"the step's error should reach the resolver unchanged",
+		);
 
-		assertEquals(peek(chained), ["Pending"]);
+		assertEquals(
+			peek(chained),
+			["Pending"],
+			"a chain whose step threw should stay pending",
+		);
 	});
 
 	await t.step("throws a step's error out of andThen on a resolved vow", () => {
@@ -212,16 +321,23 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 			return andThen(resolved(1), (): Vow<number> => {
 				throw error;
 			});
-		});
+		}, "andThen on a resolved vow should throw its step's error");
 
 		// Then: the error comes straight out of andThen, unwrapped, like map
-		assertEquals(thrown, error);
+		assertEquals(
+			thrown,
+			error,
+			"the step's error should come straight out of andThen, unwrapped",
+		);
 	});
 
 	await t.step(
 		"surfaces a dependent's single throw unchanged when the inner vow resolves later",
 		() => {
 			// Given: a chain whose inner vow is pending, with a throwing dependent
+			/** The value the inner vow is resolved with. */
+			const INNER = 2;
+
 			const inner = vowWithResolver<number>();
 			const chained = andThen(resolved(1), () => inner.vow);
 			const error = new Error("bad dependent");
@@ -230,12 +346,23 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 			});
 
 			// When: resolving the inner vow
-			const thrown = assertThrows(() => inner.resolve(2));
+			const thrown = assertThrows(
+				() => inner.resolve(INNER),
+				"resolving the inner vow should throw the dependent's error",
+			);
 
 			// Then: the one throw passes both vows unchanged
-			assertStrictEquals(thrown, error);
+			assertStrictEquals(
+				thrown,
+				error,
+				"the dependent's single throw should pass both vows unchanged",
+			);
 
-			assertEquals(peek(chained), ["Resolved", 2]);
+			assertEquals(
+				peek(chained),
+				["Resolved", INNER],
+				"the chain should still resolve with the inner vow's value",
+			);
 		},
 	);
 });
@@ -271,10 +398,17 @@ Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async
 			});
 
 			// When: resolving the source
-			const thrown = assertThrows(() => resolve(1));
+			const thrown = assertThrows(
+				() => resolve(1),
+				`resolving the source of a ${kind} chain should throw`,
+			);
 
 			// Then: the very throw comes out of the source's resolve
-			assertStrictEquals(thrown, bug);
+			assertStrictEquals(
+				thrown,
+				bug,
+				`the one throw at the end of a ${kind} chain should come out unchanged`,
+			);
 		});
 	}
 
@@ -291,12 +425,25 @@ Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async
 		});
 
 		// When: resolving the source
-		const thrown = assertThrows(() => resolve(1), AggregateError);
+		const thrown = assertThrows(
+			() => resolve(1),
+			AggregateError,
+			undefined,
+			"two throws at one level should come out as an AggregateError",
+		);
 
 		// Then: the derived vow's plain AggregateError comes out unchanged, as the one throw
-		assertStrictEquals(Object.getPrototypeOf(thrown), AggregateError.prototype);
+		assertStrictEquals(
+			Object.getPrototypeOf(thrown),
+			AggregateError.prototype,
+			"the AggregateError should be a plain one, not a subclass",
+		);
 
-		assertEquals(thrown.errors, [first, second]);
+		assertEquals(
+			thrown.errors,
+			[first, second],
+			"the AggregateError should hold both throws, in order",
+		);
 	});
 
 	await t.step("several throws at two levels nest", () => {
@@ -315,22 +462,45 @@ Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async
 		});
 
 		// When: resolving the source
-		const thrown = assertThrows(() => resolve(1), AggregateError);
+		const thrown = assertThrows(
+			() => resolve(1),
+			AggregateError,
+			undefined,
+			"throws at two levels should come out as an AggregateError",
+		);
 
 		// Then: AggregateError([AggregateError([a, b]), c]), both plain
-		assertStrictEquals(Object.getPrototypeOf(thrown), AggregateError.prototype);
+		assertStrictEquals(
+			Object.getPrototypeOf(thrown),
+			AggregateError.prototype,
+			"the outer AggregateError should be a plain one",
+		);
 		const [inner, last] = thrown.errors;
 
-		assertStrictEquals(Object.getPrototypeOf(inner), AggregateError.prototype);
+		assertStrictEquals(
+			Object.getPrototypeOf(inner),
+			AggregateError.prototype,
+			"the derived vow's throws should nest as a plain AggregateError",
+		);
 
-		assertEquals(inner.errors, [a, b]);
+		assertEquals(
+			inner.errors,
+			[a, b],
+			"the inner AggregateError should hold the derived vow's two throws",
+		);
 
-		assertStrictEquals(last, c);
+		assertStrictEquals(
+			last,
+			c,
+			"the source's own dependent's throw should follow the nested one",
+		);
 	});
 });
 
 Deno.test("andThen() obeys the monad laws", async (t) => {
-	const inputs = [0, 1, -7, 42];
+	/** The values each law is checked over. */
+	const INPUTS = [0, 1, -7, 42];
+
 	const f = (n: number): Vow<number> => resolved(n + 1);
 	const g = (n: number): Vow<string> => {
 		const { vow, resolve } = vowWithResolver<string>();
@@ -339,7 +509,7 @@ Deno.test("andThen() obeys the monad laws", async (t) => {
 	};
 
 	await t.step("left identity: andThen(resolved(a), f) ≡ f(a)", () => {
-		for (const input of inputs) {
+		for (const input of INPUTS) {
 			// Given: an input and a vow-returning step
 			const lifted = resolved(input);
 
@@ -348,12 +518,16 @@ Deno.test("andThen() obeys the monad laws", async (t) => {
 			const applied = g(input);
 
 			// Then: both hold the same value
-			assertEquals(peek(chained), peek(applied));
+			assertEquals(
+				peek(chained),
+				peek(applied),
+				`chaining a resolved ${input} should equal applying the step to it`,
+			);
 		}
 	});
 
 	await t.step("right identity: andThen(v, resolved) ≡ v", () => {
-		for (const input of inputs) {
+		for (const input of INPUTS) {
 			// Given: a resolved and a deferred vow of the input
 			const eager = resolved(input);
 			const { vow: lazy, resolve } = vowWithResolver<number>();
@@ -365,18 +539,30 @@ Deno.test("andThen() obeys the monad laws", async (t) => {
 			resolve(input);
 
 			// Then: each matches the original, pending and resolved alike
-			assertEquals(peek(chainedEager), peek(eager));
+			assertEquals(
+				peek(chainedEager),
+				peek(eager),
+				`chaining a resolved vow of ${input} with resolved should change nothing`,
+			);
 
-			assertEquals(lazyBefore, ["Pending"]);
+			assertEquals(
+				lazyBefore,
+				["Pending"],
+				"chaining a pending vow with resolved should stay pending",
+			);
 
-			assertEquals(peek(chainedLazy), peek(lazy));
+			assertEquals(
+				peek(chainedLazy),
+				peek(lazy),
+				`chaining a deferred vow of ${input} with resolved should change nothing`,
+			);
 		}
 	});
 
 	await t.step(
 		"associativity: andThen(andThen(v, f), g) ≡ andThen(v, x => andThen(f(x), g))",
 		() => {
-			for (const input of inputs) {
+			for (const input of INPUTS) {
 				// Given: a deferred vow of the input
 				const { vow, resolve } = vowWithResolver<number>();
 
@@ -386,9 +572,17 @@ Deno.test("andThen() obeys the monad laws", async (t) => {
 				resolve(input);
 
 				// Then: both resolve to the same value
-				assertEquals(peek(left), peek(right));
+				assertEquals(
+					peek(left),
+					peek(right),
+					`nesting the chain of ${input} either way should resolve the same`,
+				);
 
-				assertEquals(peek(right), ["Resolved", `${input + 1}`]);
+				assertEquals(
+					peek(right),
+					["Resolved", `${input + 1}`],
+					`the chain should resolve ${input} to its successor as a string`,
+				);
 			}
 		},
 	);
@@ -397,51 +591,86 @@ Deno.test("andThen() obeys the monad laws", async (t) => {
 Deno.test("zip() pairs two vows", async (t) => {
 	await t.step("both already resolved", () => {
 		// Given: two resolved vows
-		const a = resolved("Alice");
-		const b = resolved(30);
+		/** The first vow's value. */
+		const NAME = "Alice";
+
+		/** The second vow's value. */
+		const AGE = 30;
+
+		const a = resolved(NAME);
+		const b = resolved(AGE);
 
 		// When: zipping them
 		const zipped = zip(a, b);
 
 		// Then: the pair is resolved immediately
-		assertEquals(peek(zipped), ["Resolved", ["Alice", 30]]);
+		assertEquals(
+			peek(zipped),
+			["Resolved", [NAME, AGE]],
+			"zipping two resolved vows should resolve at once with the pair",
+		);
 	});
 
 	for (const order of ["first-then-second", "second-then-first"] as const) {
 		await t.step(`both pending, resolved ${order}`, () => {
 			// Given: two pending vows
+			/** The first vow's value. */
+			const FIRST = "x";
+
+			/** The second vow's value. */
+			const SECOND = 1;
+
 			const a = vowWithResolver<string>();
 			const b = vowWithResolver<number>();
 			const zipped = zip(a.vow, b.vow);
 
 			// When: resolving them one at a time
-			if (order === "first-then-second") a.resolve("x");
-			else b.resolve(1);
+			if (order === "first-then-second") a.resolve(FIRST);
+			else b.resolve(SECOND);
 			const halfway = peek(zipped);
-			if (order === "first-then-second") b.resolve(1);
-			else a.resolve("x");
+			if (order === "first-then-second") b.resolve(SECOND);
+			else a.resolve(FIRST);
 
 			// Then: the pair resolves only once both are resolved
-			assertEquals(halfway, ["Pending"]);
+			assertEquals(
+				halfway,
+				["Pending"],
+				"the pair should be pending while one side is",
+			);
 
-			assertEquals(peek(zipped), ["Resolved", ["x", 1]]);
+			assertEquals(
+				peek(zipped),
+				["Resolved", [FIRST, SECOND]],
+				"the pair should resolve in argument order once both sides have",
+			);
 		});
 	}
 
 	await t.step("one resolved, one pending", () => {
 		// Given: one resolved and one pending vow
+		/** The pending vow's value, resolved later. */
+		const LATER = "later";
+
 		const a = resolved(true);
 		const b = vowWithResolver<string>();
 		const zipped = zip(a, b.vow);
 		const halfway = peek(zipped);
 
 		// When: resolving the pending one
-		b.resolve("later");
+		b.resolve(LATER);
 
 		// Then: the pair resolves
-		assertEquals(halfway, ["Pending"]);
+		assertEquals(
+			halfway,
+			["Pending"],
+			"the pair should be pending while the second side is",
+		);
 
-		assertEquals(peek(zipped), ["Resolved", [true, "later"]]);
+		assertEquals(
+			peek(zipped),
+			["Resolved", [true, LATER]],
+			"the pair should resolve once the pending side does",
+		);
 	});
 });
 
@@ -453,7 +682,11 @@ Deno.test("zip() never resolves while one side stays pending", () => {
 	const subject = peek(zipped);
 
 	// Then: it is pending
-	assertEquals(subject, ["Pending"]);
+	assertEquals(
+		subject,
+		["Pending"],
+		"a pair with a side that never resolves should stay pending",
+	);
 });
 
 Deno.test("all() joins vows in order", async (t) => {
@@ -465,57 +698,105 @@ Deno.test("all() joins vows in order", async (t) => {
 		const joined = all(vows);
 
 		// Then: the join is resolved immediately, empty
-		assertEquals(peek(joined), ["Resolved", []]);
+		assertEquals(
+			peek(joined),
+			["Resolved", []],
+			"joining no vows should resolve at once with an empty array",
+		);
 	});
 
 	await t.step("every vow already resolved", () => {
 		// Given: resolved vows
-		const vows = [resolved("a"), resolved("b"), resolved("c")];
+		/** The values of the resolved vows, in input order. */
+		const VALUES = ["a", "b", "c"];
+
+		const vows = VALUES.map((value) => resolved(value));
 
 		// When: joining them
 		const joined = all(vows);
 
 		// Then: the join resolves inside the call, in input order
-		assertEquals(peek(joined), ["Resolved", ["a", "b", "c"]]);
+		assertEquals(
+			peek(joined),
+			["Resolved", VALUES],
+			"joining resolved vows should resolve inside the call, in input order",
+		);
 	});
 
 	await t.step("pending vows resolved out of order", () => {
 		// Given: two pending vows around a resolved one
+		/** The first vow's value, resolved last. */
+		const FIRST = 1;
+
+		/** The middle vow's value, already resolved. */
+		const MIDDLE = 2;
+
+		/** The last vow's value, resolved first. */
+		const LAST = 3;
+
 		const first = vowWithResolver<number>();
 		const last = vowWithResolver<number>();
-		const joined = all([first.vow, resolved(2), last.vow]);
+		const joined = all([first.vow, resolved(MIDDLE), last.vow]);
 
 		// When: resolving the last before the first
-		last.resolve(3);
+		last.resolve(LAST);
 		const halfway = peek(joined);
-		first.resolve(1);
+		first.resolve(FIRST);
 
 		// Then: it resolves once all have, still in input order
-		assertEquals(halfway, ["Pending"]);
+		assertEquals(
+			halfway,
+			["Pending"],
+			"the join should be pending while any vow is",
+		);
 
-		assertEquals(peek(joined), ["Resolved", [1, 2, 3]]);
+		assertEquals(
+			peek(joined),
+			["Resolved", [FIRST, MIDDLE, LAST]],
+			"the join should keep input order, not resolution order",
+		);
 	});
 });
 
 Deno.test("all([a, b]) ≡ zip(a, b) as an array", () => {
 	// Given: two deferred vows
+	/** The first vow's value. */
+	const A = 1;
+
+	/** The second vow's value. */
+	const B = 2;
+
 	const a = vowWithResolver<number>();
 	const b = vowWithResolver<number>();
 
 	// When: joining with all and with zip
 	const viaAll = all([a.vow, b.vow]);
 	const viaZip = map(zip(a.vow, b.vow), ([x, y]) => [x, y]);
-	b.resolve(2);
-	a.resolve(1);
+	b.resolve(B);
+	a.resolve(A);
 
 	// Then: both resolve to the same values
-	assertEquals(peek(viaAll), ["Resolved", [1, 2]]);
+	assertEquals(
+		peek(viaAll),
+		["Resolved", [A, B]],
+		"all should resolve with both values in input order",
+	);
 
-	assertEquals(peek(viaAll), peek(viaZip));
+	assertEquals(
+		peek(viaAll),
+		peek(viaZip),
+		"all of two vows should equal their zip as an array",
+	);
 });
 
 Deno.test("zipWith() ≡ map(zip(a, b), ([x, y]) => f(x, y))", () => {
 	// Given: two deferred vows and a combining function
+	/** The first vow's value. */
+	const PRICE = 100;
+
+	/** The second vow's value. */
+	const QUANTITY = 3;
+
 	const a = vowWithResolver<number>();
 	const b = vowWithResolver<number>();
 	const f = (price: number, qty: number) => price * qty;
@@ -523,36 +804,58 @@ Deno.test("zipWith() ≡ map(zip(a, b), ([x, y]) => f(x, y))", () => {
 	// When: combining with zipWith and with zip + map
 	const viaZipWith = zipWith(a.vow, b.vow, f);
 	const viaZipMap = map(zip(a.vow, b.vow), ([x, y]) => f(x, y));
-	a.resolve(100);
-	b.resolve(3);
+	a.resolve(PRICE);
+	b.resolve(QUANTITY);
 
 	// Then: both resolve to the same value
-	assertEquals(peek(viaZipWith), ["Resolved", 300]);
+	assertEquals(
+		peek(viaZipWith),
+		["Resolved", PRICE * QUANTITY],
+		"zipWith should resolve with the function of both values",
+	);
 
-	assertEquals(peek(viaZipWith), peek(viaZipMap));
+	assertEquals(
+		peek(viaZipWith),
+		peek(viaZipMap),
+		"zipWith should equal mapping the zip with the same function",
+	);
 });
 
 Deno.test("wait() bridges a vow to a promise", async (t) => {
 	await t.step("already resolved", async () => {
 		// Given: a resolved vow
-		const vow = resolved(42);
+		/** The value the vow holds. */
+		const VALUE = 42;
+
+		const vow = resolved(VALUE);
 
 		// When: awaiting it
 		const value = await wait(vow);
 
 		// Then: the promise yields the value
-		assertEquals(value, 42);
+		assertEquals(
+			value,
+			VALUE,
+			"waiting on a resolved vow should yield its value",
+		);
 	});
 
 	await t.step("resolved later", async () => {
 		// Given: a deferred vow being awaited
+		/** The value the vow is resolved with. */
+		const HELLO = "hello";
+
 		const { vow, resolve } = vowWithResolver<string>();
 		const pending = wait(vow);
 
 		// When: resolving it
-		resolve("hello");
+		resolve(HELLO);
 
 		// Then: the promise yields the value
-		assertEquals(await pending, "hello");
+		assertEquals(
+			await pending,
+			HELLO,
+			"waiting on a vow should yield the value it is later resolved with",
+		);
 	});
 });
