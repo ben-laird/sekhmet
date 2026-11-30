@@ -99,8 +99,8 @@ expected. An issue can't be, because it changes in place. If an
 it through that view could write any residue, and the holder of the original
 would read something that isn't a `Config`. So `Issue` is invariant in both
 `T` and `R` (written `in out`), and the widening doesn't type-check. Rust
-makes `&mut T` invariant for the same reason; see #98 for the same hole in
-`Option` and `Latch`.
+makes `&mut T` invariant for the same reason, and so are enum's
+`OptionSlot` and `LatchSlot`.
 
 The main `Issue` has one gap left. TypeScript checks a method's parameters
 bivariantly, so a structural type with a wider residue still accepts a main
@@ -126,7 +126,8 @@ assertEquals(port, undefined, "the view should have written a non-config");
 
 So don't hand an issue around as a structural type with its methods; pass
 the `Issue` class, or use the mini free functions, which take it and have no
-such gap. The fix belongs in gen-main, and is tracked under #98.
+such gap. TypeScript makes that trade for every writable type (`Map.set`,
+arrays), so the gap is accepted (#98).
 
 ## A recovery is a typed repair
 
