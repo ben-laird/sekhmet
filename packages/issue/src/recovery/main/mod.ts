@@ -81,7 +81,7 @@ export type {
  * assertEquals(unwrap(await wait(byName.run({ path: "dev.json" }))), 3000);
  * ```
  */
-export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
+export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	/**
 	 * Views a mini {@linkcode mini.Recovery} as a main `Recovery`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *

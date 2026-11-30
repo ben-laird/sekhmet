@@ -52,7 +52,7 @@ import { resolved, type Vow } from "@sekhmet/vow/mini";
  * assertEquals(unwrap(await wait(run(byName, { path: "dev.json" }))), 3000);
  * ```
  */
-export class Recovery<T, out R, out E> extends Struct<
+export class Recovery<in T, out R, out E> extends Struct<
 	(value: T) => Vow<Outcome<R, E, unknown>>
 > {}
 
