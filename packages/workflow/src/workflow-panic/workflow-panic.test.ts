@@ -1,4 +1,10 @@
-import { Panic } from "@sekhmet/panic/mini/core";
+/**
+ * How `WorkflowPanic`, the panic every helper throws, is a `Panic` named
+ * after its kind and recognized by its brand alone, and how its message is
+ * assembled from lines.
+ */
+
+import { Panic } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import {
 	issueLine,
@@ -7,10 +13,13 @@ import {
 } from "@/src/workflow-panic/workflow-panic.ts";
 
 Deno.test("WorkflowPanic is a Panic named after its kind", () => {
+	/** The panic's message. */
+	const MESSAGE = "later";
+
 	// Given: a workflow panic of kind Todo
 	const subject = new WorkflowPanic({
 		kind: "Todo",
-		message: "later",
+		message: MESSAGE,
 		cause: { n: 1 },
 	});
 
@@ -18,9 +27,13 @@ Deno.test("WorkflowPanic is a Panic named after its kind", () => {
 	const { name, message, cause } = subject;
 
 	// Then: it is a Panic that surfaces as `Panic (Todo)`
-	assertInstanceOf(subject, Panic);
+	assertInstanceOf(subject, Panic, "a workflow panic should be a Panic");
 
-	assertEquals([name, message, cause], ["Panic (Todo)", "later", { n: 1 }]);
+	assertEquals(
+		[name, message, cause],
+		["Panic (Todo)", MESSAGE, { n: 1 }],
+		"it should be named after its kind, keeping its message and cause",
+	);
 });
 
 Deno.test("WorkflowPanic.kindOf reads the brand, never a name", () => {
@@ -49,14 +62,11 @@ Deno.test("WorkflowPanic.kindOf reads the brand, never a name", () => {
 	);
 
 	// Then: only the branded panic has one, and no Proxy trap ran
-	assertEquals(kinds, [
-		"Invariant",
-		undefined,
-		undefined,
-		undefined,
-		undefined,
-		undefined,
-	]);
+	assertEquals(
+		kinds,
+		["Invariant", undefined, undefined, undefined, undefined, undefined],
+		"only the branded panic should have a kind",
+	);
 });
 
 Deno.test("messageLines leaves out absent lines", () => {
@@ -67,19 +77,27 @@ Deno.test("messageLines leaves out absent lines", () => {
 	const message = messageLines(lines);
 
 	// Then: only the present lines remain
-	assertEquals(message, "header\nbody");
+	assertEquals(
+		message,
+		"header\nbody",
+		"only the present lines should remain, joined by newlines",
+	);
 });
 
 Deno.test("issueLine names the issue URL, if there is one", () => {
+	/** Where a user who hits the panic should file an issue. */
+	const ISSUE_URL = "https://example.com/issues";
+
 	// Given: an issue URL, and none
-	const url = new URL("https://example.com/issues");
+	const url = new URL(ISSUE_URL);
 
 	// When: rendering each
 	const lines = [issueLine(url), issueLine(undefined)];
 
 	// Then: a URL makes a line; no URL makes none
-	assertEquals(lines, [
-		"Please file an issue at https://example.com/issues",
-		undefined,
-	]);
+	assertEquals(
+		lines,
+		[`Please file an issue at ${ISSUE_URL}`, undefined],
+		"a URL should make a line, and no URL none",
+	);
 });
