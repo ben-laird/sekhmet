@@ -1,15 +1,15 @@
 /**
- * How a `GuardError`'s accessors read what one kind holds: `error` is
- * `Some` for a call that failed on its own, `details` for a call the
+ * How a `GuardError`'s accessors read what one kind holds: `failed` is
+ * `Some` for a call that failed on its own, `blocked` for a call the
  * breaker blocked.
  */
 
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { assert, assertEquals } from "@std/assert";
-import { details, error } from "./accessors.ts";
+import { blocked, failed } from "./accessors.ts";
 import { Blocked, Failed } from "./core.ts";
 
-Deno.test("error is Some for Failed only", () => {
+Deno.test("failed is Some for Failed only", () => {
 	/** The guarded call's own error. */
 	const ERROR = "timeout";
 
@@ -18,8 +18,8 @@ Deno.test("error is Some for Failed only", () => {
 	const other = Blocked<string, string>("open");
 
 	// When: each is read for its error
-	const some = error(held);
-	const none = error(other);
+	const some = failed(held);
+	const none = failed(other);
 
 	// Then: only the Failed value has it
 	assertEquals(unwrap(some), ERROR, "a Failed error should give its error");
@@ -27,7 +27,7 @@ Deno.test("error is Some for Failed only", () => {
 	assert(isNone(none), "a Blocked error should have no error");
 });
 
-Deno.test("details is Some for Blocked only", () => {
+Deno.test("blocked is Some for Blocked only", () => {
 	/** Why the breaker blocked the call. */
 	const DETAILS = "open";
 
@@ -36,8 +36,8 @@ Deno.test("details is Some for Blocked only", () => {
 	const other = Failed<string, string>("timeout");
 
 	// When: each is read for its details
-	const some = details(held);
-	const none = details(other);
+	const some = blocked(held);
+	const none = blocked(other);
 
 	// Then: only the Blocked value has it
 	assertEquals(

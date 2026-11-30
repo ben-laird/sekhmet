@@ -24,13 +24,13 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	...[
 		["event/mini/accessors.ts", "admission"],
 		["event/main/mod.ts", "BreakerEvent.prototype.admission"],
-		["guard-error/mini/accessors.ts", "error"],
-		["guard-error/mini/accessors.ts", "details"],
-		["guard-error/main/mod.ts", "GuardError.prototype.error"],
-		["state/mini/accessors.ts", "count"],
-		["state/mini/accessors.ts", "since"],
-		["state/mini/accessors.ts", "trials"],
-		["state/main/mod.ts", "BreakerState.prototype.count"],
+		["guard-error/mini/accessors.ts", "failed"],
+		["guard-error/mini/accessors.ts", "blocked"],
+		["guard-error/main/mod.ts", "GuardError.prototype.failed"],
+		["state/mini/accessors.ts", "closed"],
+		["state/mini/accessors.ts", "open"],
+		["state/mini/accessors.ts", "halfOpen"],
+		["state/main/mod.ts", "BreakerState.prototype.closed"],
 	].map(([file = "", publicType = ""]) => {
 		return privateTypeRef(`breaker/src/${file}`, publicType, "Option");
 	}),

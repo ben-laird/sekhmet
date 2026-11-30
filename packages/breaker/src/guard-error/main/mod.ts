@@ -82,16 +82,16 @@ export class GuardError<out E, out C> extends mini.GuardError<E, C> {
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 * import { Blocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error";
 	 *
-	 * const failed: GuardError<string, string> = Failed("timeout");
-	 * const blocked: GuardError<string, string> = Blocked("open");
+	 * const timedOut: GuardError<string, string> = Failed("timeout");
+	 * const turnedAway: GuardError<string, string> = Blocked("open");
 	 *
-	 * assertEquals(unwrap(failed.error()), "timeout");
-	 * assertEquals(isNone(blocked.error()), true);
+	 * assertEquals(unwrap(timedOut.failed()), "timeout");
+	 * assertEquals(isNone(turnedAway.failed()), true);
 	 * ```
-	 * @see {@link mini.error}
+	 * @see {@link mini.failed}
 	 */
-	error(): Option<E> {
-		return Option.fromMini(mini.error(this));
+	failed(): Option<E> {
+		return Option.fromMini(mini.failed(this));
 	}
 
 	/**
@@ -104,16 +104,16 @@ export class GuardError<out E, out C> extends mini.GuardError<E, C> {
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 * import { Blocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error";
 	 *
-	 * const failed: GuardError<string, string> = Failed("timeout");
-	 * const blocked: GuardError<string, string> = Blocked("open");
+	 * const timedOut: GuardError<string, string> = Failed("timeout");
+	 * const turnedAway: GuardError<string, string> = Blocked("open");
 	 *
-	 * assertEquals(unwrap(blocked.details()), "open");
-	 * assertEquals(isNone(failed.details()), true);
+	 * assertEquals(unwrap(turnedAway.blocked()), "open");
+	 * assertEquals(isNone(timedOut.blocked()), true);
 	 * ```
-	 * @see {@link mini.details}
+	 * @see {@link mini.blocked}
 	 */
-	details(): Option<C> {
-		return Option.fromMini(mini.details(this));
+	blocked(): Option<C> {
+		return Option.fromMini(mini.blocked(this));
 	}
 
 	/**
