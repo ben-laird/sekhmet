@@ -1043,7 +1043,8 @@ No approval is required. Repository admins can bypass the ruleset.
   `markdown.parser.frontmatter`; without it, `deno task fmt` rewrites the
   block into a rule and a `## kind: …` heading. GitHub shows the frontmatter
   as a table above the page.
-  `deno task docs:dev` serves the site that assembles them with every README;
+  `deno task docs:dev` serves the site that assembles them with every README
+  and the root glossary;
   `deno task docs:build` builds it. To see an edit while `docs:dev` runs,
   re-run `deno task docs:assemble --include-unpublished`: it writes only the
   pages whose text changed and removes stale ones, so the server hot-updates
@@ -1072,12 +1073,13 @@ No approval is required. Repository admins can bypass the ruleset.
 
   Terms shared across packages (Panic, Outcome, main/mini, Vow, boundary)
   live once in the root glossary, `docs/glossary.md` at the repo root, and a
-  package glossary links there instead of redefining them. The root
-  glossary sits beside the decision logs in the root `docs/`, which the docs
-  site does not assemble (it builds only the root README and each package's
-  README and `docs/`), so link it with an absolute GitHub URL, as for a
-  decision log:
-  `https://github.com/ben-laird/sekhmet/blob/main/docs/glossary.md`.
+  package glossary links there instead of redefining them. The docs site
+  publishes the root glossary as a top-level page, `/glossary`, with its own
+  entry in the top nav; the rest of the root `docs/`, the decision logs
+  among it, stays off the site. Link it by its relative path, which works
+  on GitHub too: `../../../docs/glossary.md` from a package guide (append
+  `#term` for one entry), `../../docs/glossary.md` from a package README.
+  The site rewrites those links to its glossary page.
   `deno task ci` checks that every package's `docs/glossary.md` exists with
   the readiness check `glossary`. Packages that predate it are listed in
   `scripts/ci/src/readiness/allowlisted.ts` until they gain one, so a new
