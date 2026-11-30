@@ -12,11 +12,14 @@ type Lamp = Spec<
 
 Deno.test("each constructor builds its variant of Rejection", () => {
 	// Given: a snapshot and an event
+	/** Why the lamp refuses to toggle. */
+	const REFUSAL = "burnt out";
+
 	const state = new Enum<Lamp["state"]>("Off");
 	const event = new Enum<Lamp["event"]>("toggle");
 
 	// When: one rejection of each kind is built
-	const refused = Refused<Lamp>({ state, event, refusal: "burnt out" });
+	const refused = Refused<Lamp>({ state, event, refusal: REFUSAL });
 	const rejections = [
 		Unhandled<Lamp>({ state, event }),
 		refused,
@@ -25,21 +28,30 @@ Deno.test("each constructor builds its variant of Rejection", () => {
 
 	// Then: each is a Rejection, with its kind and what it names
 	for (const rejection of rejections) {
-		assertInstanceOf(rejection, Rejection);
+		assertInstanceOf(
+			rejection,
+			Rejection,
+			"every constructor should build a Rejection",
+		);
 
-		assertInstanceOf(rejection, Enum);
+		assertInstanceOf(rejection, Enum, "every rejection should be an enum");
 	}
 
 	assertEquals(
 		rejections.map((rejection) => unionKinds(rejection)),
 		["Unhandled", "Refused", "Stale"],
+		"each constructor should build its own variant",
 	);
 
-	assertEquals(union(refused), {
-		state,
-		event,
-		refusal: "burnt out",
-	});
+	assertEquals(
+		union(refused),
+		{
+			state,
+			event,
+			refusal: REFUSAL,
+		},
+		"a Refused rejection should name its state, event and refusal",
+	);
 });
 
 Deno.test("a Rejection is covariant in its spec", () => {
@@ -64,7 +76,14 @@ Deno.test("a Rejection is covariant in its spec", () => {
 	};
 
 	// Then: only the widening type-checks
-	assertEquals(unionKinds(wide), "Refused");
+	assertEquals(
+		unionKinds(wide),
+		"Refused",
+		"a widened rejection should keep its variant",
+	);
 
-	assert(typeof misuse === "function");
+	assert(
+		typeof misuse === "function",
+		"the narrowing misuse should only be compiled, never run",
+	);
 });

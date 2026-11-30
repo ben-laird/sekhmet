@@ -1,6 +1,7 @@
 /** The main Rejection. */
 
-import { Enum, type Split, unionKinds } from "@sekhmet/enum/core/mini";
+import { Enum, type Split } from "@sekhmet/enum/core";
+import * as enumMini from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import {
 	assert,
@@ -30,32 +31,69 @@ Deno.test("main Rejection is a mini one, and fromMini views a mini one", () => {
 
 	// When: each is checked against both classes
 	// Then: both are main and mini, and a main rejection views as itself
-	assertInstanceOf(view, Rejection);
+	assertInstanceOf(
+		view,
+		Rejection,
+		"fromMini should view a mini rejection as a main one",
+	);
 
-	assertInstanceOf(main, mini.Rejection);
+	assertInstanceOf(
+		main,
+		mini.Rejection,
+		"a main rejection should also be a mini one",
+	);
 
-	assertEquals(unionKinds(view), "Unhandled");
+	assertEquals(
+		enumMini.unionKinds(view),
+		"Unhandled",
+		"the main view should keep the mini rejection's variant",
+	);
 
-	assertStrictEquals(Rejection.fromMini(main), main);
+	assertStrictEquals(
+		Rejection.fromMini(main),
+		main,
+		"fromMini should return a main rejection unchanged",
+	);
 });
 
 Deno.test("main Rejection methods read it, and return main values", () => {
 	// Given: a main refused rejection
-	const rejection = Refused<Lamp>({ state, event, refusal: "burnt out" });
+	/** Why the lamp refused. */
+	const REFUSAL = "burnt out";
+
+	const rejection = Refused<Lamp>({ state, event, refusal: REFUSAL });
 
 	// When: it is read with its methods
 	const why = rejection.refusal();
 
 	// Then: they narrow and read it, and the refusal is a main Option
-	assert(rejection.isRefusedAnd(({ refusal }) => refusal === "burnt out"));
+	assert(
+		rejection.isRefusedAnd(({ refusal }) => refusal === REFUSAL),
+		"a Refused rejection should be refused, with its refusal",
+	);
 
-	assert(!rejection.isUnhandled() && !rejection.isStale());
+	assert(
+		!rejection.isUnhandled() && !rejection.isStale(),
+		"a Refused rejection should be neither Unhandled nor Stale",
+	);
 
-	assertStrictEquals(rejection.rejectedState(), state);
+	assertStrictEquals(
+		rejection.rejectedState(),
+		state,
+		"the rejection should name the very snapshot that rejected it",
+	);
 
-	assertStrictEquals(rejection.rejectedEvent(), event);
+	assertStrictEquals(
+		rejection.rejectedEvent(),
+		event,
+		"the rejection should name the very event it rejected",
+	);
 
-	assertInstanceOf(why, Option);
+	assertInstanceOf(why, Option, "the refusal should be a main Option");
 
-	assertEquals(why.unwrap(), "burnt out");
+	assertEquals(
+		why.unwrap(),
+		REFUSAL,
+		"the refusal should hold why the handler refused",
+	);
 });
