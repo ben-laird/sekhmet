@@ -40,7 +40,8 @@ with `FiberError`; `Finalizer`, the callback `join` takes, stays with
 An accessor is named after its variant, as `Result`'s `ok` and `err` are:
 `failed`, `exceptionOccurred`, `panicked`, `queued`, `running`, `suspended`,
 `complete`, `ready`, `async` and `deferred`, each returning an `Option` of
-the variant's payload. An unwrap is named after its variant too
+the variant's payload. `async` is kept, though it reads like the keyword
+(owner, 2026-11-30). An unwrap is named after its variant too
 (`expectFailed`, `unwrapComplete`), as breaker's are.
 
 ### Exceptions
@@ -50,15 +51,19 @@ the variant's payload. An unwrap is named after its variant too
   `Cancelled`, and all three of `SchedulerState`'s variants (`Idle`,
   `Scheduled`, `Running`). `SchedulerState` so has predicates only.
 
-### The root barrel's ambiguous constructors
+### The root barrel leaves out the ambiguous constructors (owner, 2026-11-30)
 
 Two constructors share a name across features: `Failed` (`EffectError` and
-`FiberError`) and `Running` (`FiberState` and `SchedulerState`). The root
-`@sekhmet/effect` re-exports each feature's main with `export *`, which
-would leave both names ambiguous, so it names one of each explicitly:
-`Failed` is `EffectError`'s, as it was before this change, and `Running` is
-`FiberState`'s. The other is imported from its own entrypoint. This choice
-is open for the owner to confirm.
+`FiberError`) and `Running` (`FiberState` and `SchedulerState`). Under
+`export *` both would be ambiguous in the root `@sekhmet/effect`. The root
+exports **neither**, and lists the other names of those four features
+explicitly. Users import `Failed` and `Running` from their own subpaths
+(`@sekhmet/effect/effect-error`, `…/fiber-error`, `…/fiber-state`,
+`…/scheduler-state`), as job's `JobEvent` constructors are subpath-only. The
+predicates, accessors and unwraps that share names (`isFailed`, `failed`,
+`isRunning`, …) are methods in main, so the root never exports them as
+free functions. Before this, the root's `Failed` was `EffectError`'s.
+_Decided by the owner, 2026-11-30 (#208)._
 
 ## 2. The scheduler hands out a main `SchedulerState` (#109, #110)
 
@@ -73,5 +78,5 @@ A fiber's `FiberState` and a scheduler's `SchedulerState` are switched in
 place as they run (the struct's variant is replaced), not replaced by new
 values. Their predicates narrow as every enum's do, but the narrowing holds
 only until the fiber steps or the scheduler moves again. The enums' docs say
-so; making them immutable snapshots, as breaker's `BreakerState` is, would
-be a separate change.
+so. Making them immutable snapshots, as breaker's `BreakerState` is, is left
+to a separate issue (owner, 2026-11-30).

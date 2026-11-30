@@ -107,7 +107,7 @@ assertEquals(
 
 | Entrypoint                        | What it holds                                                                                      |
 | --------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `@sekhmet/effect`                 | everything below (main style); its `Failed` is `EffectError`'s and its `Running` is `FiberState`'s |
+| `@sekhmet/effect`                 | everything below (main style), except `Failed` and `Running`: import those from their subpaths     |
 | `@sekhmet/effect/effect`          | `Effect`, `Success`, `Failure`                                                                     |
 | `@sekhmet/effect/effect-error`    | `EffectError`: `Failed`, `ExceptionOccurred`                                                       |
 | `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                    |
