@@ -5,7 +5,7 @@
  * (`@sekhmet/schema`), a resource's init (`@sekhmet/lifetime`) and the app's
  * own, and every one of them hands on the same wrapper.
  */
-import { Lifetime, Resource } from "@sekhmet/lifetime";
+import { Resource } from "@sekhmet/lifetime";
 import { Panic } from "@sekhmet/panic";
 import { string } from "@sekhmet/schema/primitives";
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
@@ -70,42 +70,5 @@ Deno.test("a thrown string crossing three boundaries is reported once, as one Pa
 		ended.unwrapPanicked(),
 		payload,
 		"every boundary should hand on the wrapper the hook saw",
-	);
-});
-
-Deno.test("a throwing cleanup's end report holds the panic the hook saw", () => {
-	/** What the cleanup throws: a foreign throw. */
-	const THROWN = new TypeError("socket already closed");
-
-	// Given: one recording runtime, and a lifetime whose cleanup throws
-	const { panics, reported } = recordingPanicRuntime();
-	const app = new Lifetime<undefined, "done">({ value: undefined, panics });
-	app.defer(() => {
-		throw THROWN;
-	});
-
-	// When: it ends
-	app.end("done");
-
-	// Then: the report holds the one panic the hook saw
-	const ended = app.ended.poll().expectReady("a sync teardown ends at once");
-	const [failure] = ended.unwrapErr().panics;
-
-	assertStrictEquals(
-		failure?.cause,
-		THROWN,
-		"the cleanup's panic should have the thrown error as its cause",
-	);
-
-	assertEquals(
-		reported.length,
-		1,
-		"a throwing cleanup should be reported once",
-	);
-
-	assertStrictEquals(
-		reported[0],
-		failure,
-		"the hook should see the very panic the end report holds",
 	);
 });

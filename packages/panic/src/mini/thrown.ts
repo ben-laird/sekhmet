@@ -5,6 +5,8 @@
  * @module
  */
 
+import { Panic } from "./core.ts";
+
 /** What a thrown value says about itself, as text. */
 export interface ThrownDescription {
 	/** Its name and message, such as `TypeError: boom`, or a primitive's text. */
@@ -18,6 +20,37 @@ export function isObjectLike(value: unknown): value is object {
 	return (
 		(typeof value === "object" && value !== null) || typeof value === "function"
 	);
+}
+
+/**
+ * Whether this copy's `Panic` (or a subclass) built `value`. Its getter reads
+ * a private field, so it runs no Proxy trap and no look-alike passes.
+ */
+export function isPanic(value: unknown): value is Panic<unknown> {
+	try {
+		Reflect.get(Panic.prototype, "id", value);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * What a panic's report should print after its text, since the text can't
+ * show it: a cause that is an object with no stack of its own.
+ */
+export function unshownCauseOf(
+	payload: unknown,
+): { readonly cause: object } | undefined {
+	try {
+		if (!isPanic(payload)) return undefined;
+		const { cause } = payload;
+		if (!isObjectLike(cause)) return undefined;
+		return describeThrown(cause).frames === undefined ? { cause } : undefined;
+	} catch {
+		// A subclass's `cause` can be a getter that throws
+		return undefined;
+	}
 }
 
 /** Describes a thrown value, reading an error-like one's name and stack. */

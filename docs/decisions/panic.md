@@ -54,8 +54,8 @@ The rest was settled from the code while implementing it:
   value's name and message (or its text). Its stack is its own header over
   the thrown error's frames, or the boundary's stack when the value has none.
   Its `cause` is an own, non-enumerable property, as `new Error`'s is, so the
-  console prints it; the default hook also hands a thrown object with no stack
-  to the console. Reading the value is guarded at every step, so a hostile one
+  console prints it; the default hook also hands any panic's object cause that
+  has no stack to the console, typed causes included. Reading the value is guarded at every step, so a hostile one
   never makes the boundary throw, and a console that can't print it no longer
   makes the default hook throw.
 - **A double fault's `PanicHookFailure.payload` is the wrapper**, since that is
@@ -65,6 +65,12 @@ The rest was settled from the code while implementing it:
   the `Outcome<_, _, unknown>` in every package's signatures (issue's
   `Attempt`, schema's `parse`, lifetime, machine, breaker), and an `Outcome`
   can be built by hand.
+- **`asPanic({ thrown, name })` is the one way a foreign value becomes a
+  `Panic`**, exported for code that names a throw of its own inside a boundary
+  (lifetime's `CleanupFailed`), so no second, weaker describer is needed. A
+  boundary calls it with the default name. It remembers nothing: lifetime's
+  wrappers are made before the boundary sees the raw value, so a per-runtime
+  memory of wrappers would not cover them unless it were shared.
 - **An `AggregateError` is foreign**, including the one a vow's `resolve`
   throws for several dependents. No error class is special.
 - **Main and mini runtimes behave the same**: main wraps a mini runtime.

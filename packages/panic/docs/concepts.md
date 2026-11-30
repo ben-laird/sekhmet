@@ -64,9 +64,14 @@ The wrapper reads like what it wraps. Its message names the value
 (`TypeError: bad port`, or the string itself), and its stack holds the thrown
 error's own frames, so a report points at the throw, not at the boundary. A
 value with no stack of its own gets the boundary's. The default hook also
-hands a thrown object that has no stack to the console, and the `cause` is an
-own property, so `console.error(payload)` prints it. A value whose getters or
+hands a panic's object cause that has no stack to the console, whether it was
+thrown or given to the panic, and a wrapper's `cause` is an own property, so
+`console.error(payload)` prints it. A value whose getters or
 Proxy traps throw is wrapped all the same.
+
+`asPanic({ thrown, name })` does the same wrapping by hand, under a name of
+your own: throw its result inside a boundary to say what failed, as
+`@sekhmet/lifetime` does with `Panic (CleanupFailed)`.
 
 A `Panic` here means one this copy of the package built, or a subclass. A
 `Panic` from another realm or a second copy of the package, a Proxy of one and
