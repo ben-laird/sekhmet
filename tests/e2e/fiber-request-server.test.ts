@@ -24,7 +24,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import * as fiberError from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { adaptive, Scheduler } from "@sekhmet/effect/scheduler";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic";
 import { block } from "@sekhmet/primordials/scoping";
@@ -32,7 +32,7 @@ import { object } from "@sekhmet/schema/composites";
 import { number, string } from "@sekhmet/schema/primitives";
 import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
-import { recordingPanicRuntime } from "../support/mod.ts";
+import { fiberToVow, recordingPanicRuntime } from "../support/mod.ts";
 
 /** Why a request, or the whole server, stops. */
 type Ending = "answered" | "timed out" | "shut down";
@@ -320,20 +320,11 @@ function serve({
 		fiber.cancel();
 	});
 
-	const response = new Promise<Response>((resolve) => {
-		fiber.join((result) => {
-			resolve(
-				respond({
-					result: Result.fromMini(result).mapErr(
-						fiberError.FiberError.fromMini,
-					),
-					cancelledBy,
-				}),
-			);
-			request.end("answered");
-		});
+	const response = fiberToVow(fiber).map((result) => {
+		request.end("answered");
+		return respond({ result, cancelledBy });
 	});
-	return { response, timeout };
+	return { response: response.wait(), timeout };
 }
 
 /**
@@ -524,16 +515,12 @@ Deno.test({
 			// @ts-expect-error: Failure is an Effect<void, …>, not one on deps
 			() => Failure(TOO_MANY),
 		);
-		const result = new Promise<fiberError.FiberResult<Order, Problem>>(
-			(resolve) => {
-				fork(server.runtime, checked).join(resolve);
-			},
-		);
+		const result = fiberToVow(fork(server.runtime, checked));
 		await settle(time);
 
 		// Then: the fiber failed with the rule's problem
 		assertEquals(
-			Result.fromMini(await result).mapErr(fiberError.FiberError.fromMini),
+			await result.wait(),
 			Err(fiberError.Failed(TOO_MANY)),
 			"Failure should fail a step of an effect whose input is the deps",
 		);

@@ -19,15 +19,16 @@ import { DispatchController } from "@sekhmet/dispatch";
 import { Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { Failed } from "@sekhmet/effect/effect-error";
-import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { FiberError } from "@sekhmet/effect/fiber-error";
+import { fork } from "@sekhmet/effect/fiber";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, throttled } from "@sekhmet/effect/scheduler";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { defineJobs, type Job, runJobs, Succeeded } from "@sekhmet/job";
+import { all } from "@sekhmet/vow";
 import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
-import { recordingPanicRuntime } from "../support/mod.ts";
+import { fiberToVow, recordingPanicRuntime } from "../support/mod.ts";
 
 /** A ledger record, as the export file holds it. */
 interface LedgerRecord {
@@ -150,24 +151,6 @@ interface RecordResult {
 	readonly result: Result<number, FiberError<Invalid>>;
 }
 
-/** Waits for a record's fiber, and reads its result as main values. */
-function settled({
-	id,
-	fiber,
-}: {
-	readonly id: number;
-	readonly fiber: Fiber<Store, number, Invalid>;
-}): Promise<RecordResult> {
-	return new Promise((resolve) => {
-		fiber.join((result) => {
-			resolve({
-				id,
-				result: Result.fromMini(result).mapErr(FiberError.fromMini),
-			});
-		});
-	});
-}
-
 /** How a record's import ended, read from its fiber's result. */
 function endingOf(result: Result<number, FiberError<Invalid>>): Ending {
 	if (result.isOk()) return "succeeded";
@@ -213,7 +196,10 @@ function importJobs(): {
 			r.cleanup.defer(() => {
 				r.meta.interrupt.removeEventListener("abort", cancelAll);
 			});
-			return tallyOf(await Promise.all(fibers.map(settled)));
+			const results = fibers.map(({ id, fiber }) => {
+				return fiberToVow(fiber).map((result) => ({ id, result }));
+			});
+			return tallyOf(await all(results).wait());
 		},
 	});
 	const report = job({

@@ -19,7 +19,21 @@ CONTRIBUTING.md, "Integration tests").
   use `Promise.withResolvers()`, or `@sekhmet/vow`'s `vowWithResolver()` for
   a value that settles synchronously.
 - `e2e/`: realistic user scenarios across many packages, one scenario per
-  file, named for the scenario (`deploy-pipeline.test.ts`).
+  file, named for the scenario (`deploy-pipeline.test.ts`). Three center on
+  `@sekhmet/effect` (#204):
+  - `fiber-request-server.test.ts` (E1): an API server runs each request as
+    a fiber on a shared `adaptive` scheduler, with its deps as runtime input.
+    A body the schema rejects is a 400, the handler zips two lookups, a
+    dispatch timeout ends the request's lifetime and cancels its fiber, and
+    shutdown cancels the requests in flight.
+  - `import-worker-under-load.test.ts` (E2): an import job runs 1,000
+    records, one fiber each, on a `throttled` scheduler while a FakeTime
+    probe shows the event loop is still served. A poison record panics only
+    its own fiber, a SIGINT stand-in cancels the rest, and a report job lists
+    the outcomes.
+  - `retry-with-backoff.test.ts` (E3): `orElse` retry recursion with an
+    `Async` sleep backoff, a `mapOr` cache fallback, cancellation mid-backoff
+    clearing the timer, and stack safety over 10,000 nested retries.
 
 The scenarios and the bugs they confirm are tracked in
 [#156](https://github.com/ben-laird/sekhmet/issues/156), and those for

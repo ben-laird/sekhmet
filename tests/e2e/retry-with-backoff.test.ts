@@ -14,13 +14,13 @@
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure } from "@sekhmet/effect/effect";
 import { Failed } from "@sekhmet/effect/effect-error";
-import { type Fiber, fork } from "@sekhmet/effect/fiber";
+import { fork } from "@sekhmet/effect/fiber";
 import * as fiberError from "@sekhmet/effect/fiber-error";
-import { Runtime } from "@sekhmet/effect/runtime";
-import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { sync } from "@sekhmet/effect/scheduler";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
+import { effectRuntime, fiberToVow } from "../support/mod.ts";
 
 /** A price, in cents, and whether it came from the upstream or the cache. */
 interface Quote {
@@ -138,29 +138,6 @@ function freshQuote(cents: number): Quote {
 	return { cents, source: "upstream" };
 }
 
-/** Forks `effect` on a fresh synchronous scheduler. */
-function forkOnSync<T, E>(effect: Effect<void, T, E>): Fiber<void, T, E> {
-	const runtime = new Runtime<void>({
-		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
-	});
-	return fork(runtime, effect);
-}
-
-/**
- * A fiber's result once it completes, viewed as a main `Result` of a main
- * `FiberError`: a fiber hands its joiners mini values.
- */
-function resultOf<T, E>(
-	fiber: Fiber<void, T, E>,
-): Promise<Result<T, fiberError.FiberError<E>>> {
-	return new Promise((resolve) => {
-		fiber.join((result) => {
-			resolve(Result.fromMini(result).mapErr(fiberError.FiberError.fromMini));
-		});
-	});
-}
-
 Deno.test("a flaky upstream is retried after doubling backoffs until it answers", async () => {
 	// Given: fake time, and an upstream that fails twice, then answers
 	/** Failed calls before the upstream answers. */
@@ -180,7 +157,7 @@ Deno.test("a flaky upstream is retried after doubling backoffs until it answers"
 		policy: POLICY,
 		timers,
 	}).map(freshQuote);
-	const result = resultOf(forkOnSync(quote));
+	const result = fiberToVow(fork(effectRuntime(sync()), quote)).wait();
 	await time.runAllAsync();
 
 	// Then: it answered with the upstream's price on the third attempt
@@ -229,9 +206,9 @@ Deno.test("a client out of attempts falls back to the cached price with mapOr", 
 		policy: POLICY,
 		timers,
 	});
-	const gaveUp = resultOf(forkOnSync(retried));
+	const gaveUp = fiberToVow(fork(effectRuntime(sync()), retried)).wait();
 	const quote = retried.map(freshQuote).mapOr(CACHED, (fresh) => fresh);
-	const fallenBack = resultOf(forkOnSync(quote));
+	const fallenBack = fiberToVow(fork(effectRuntime(sync()), quote)).wait();
 	await time.runAllAsync();
 
 	// Then: bare, the last attempt's failure is the client's
@@ -273,10 +250,11 @@ Deno.test("cancelling a client mid-backoff clears its timer and makes no further
 	using time = new FakeTime();
 	const upstream = flakyUpstream({ failures: Number.POSITIVE_INFINITY });
 	const timers: BackoffTimers = { started: 0, cleared: 0 };
-	const client = forkOnSync(
+	const client = fork(
+		effectRuntime(sync()),
 		retrying({ attempt: upstream.fetchPrice, policy: POLICY, timers }),
 	);
-	const result = resultOf(client);
+	const result = fiberToVow(client).wait();
 
 	// When: the first attempt fails, and the client is cancelled while it
 	// backs off
@@ -325,11 +303,11 @@ Deno.test("right-nested retry recursion stays stack-safe over thousands of attem
 	const timers: BackoffTimers = { started: 0, cleared: 0 };
 
 	// When: the client retries until its last attempt answers
-	const result = resultOf(
-		forkOnSync(
-			retrying({ attempt: upstream.fetchPrice, policy: POLICY, timers }),
-		),
+	const client = fork(
+		effectRuntime(sync()),
+		retrying({ attempt: upstream.fetchPrice, policy: POLICY, timers }),
 	);
+	const result = fiberToVow(client).wait();
 	await time.runAllAsync();
 
 	// Then: the last attempt's price came back, not a stack overflow
