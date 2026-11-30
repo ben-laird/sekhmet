@@ -1,4 +1,4 @@
-import { isolate, match, union } from "@sekhmet/enum/core/mini";
+import * as enumMini from "@sekhmet/enum/core/mini";
 import { Some } from "@sekhmet/enum/option";
 import {
 	definePanicRuntime,
@@ -7,13 +7,7 @@ import {
 	type PanicRuntime,
 } from "@sekhmet/panic";
 import { Outcome } from "@sekhmet/panic/outcome";
-import {
-	isPanicked,
-	unwrap,
-	unwrapPanicked,
-} from "@sekhmet/panic/outcome/mini";
 import { Vow } from "@sekhmet/vow";
-import { isResolved, value as vowValue, wait } from "@sekhmet/vow/mini";
 import {
 	assert,
 	assertEquals,
@@ -102,15 +96,15 @@ function brokenPanics(): PanicRuntime {
 
 /** A settled vow's value (the examples with a sync init). */
 function settled<T>(vow: Vow<T>): T {
-	const current = vowValue(vow);
+	const current = vow.value();
 
-	assert(isolate(current, "Some"), "expected a settled vow");
-	return union(current);
+	assert(current.isSome(), "a vow read at once should already have settled");
+	return current.unwrap();
 }
 
 /** Renders why a setup was torn down, for logs. */
 function show(end: SetupEnd<Cause>): string {
-	return match(end)({
+	return enumMini.match(end)({
 		Ended: (cause) => `ended: ${cause}`,
 		InitPanicked: (panic) => `init panicked: ${panic.message}`,
 	});
@@ -118,6 +112,12 @@ function show(end: SetupEnd<Cause>): string {
 
 Deno.test("a sync init gives a lifetime at once; deinit runs on end, before what init deferred", () => {
 	// Given: a database resource whose init defers a cleanup of its own
+	/** The database the resource opens. */
+	const URL = "postgres://a";
+
+	/** Why the database's lifetime ends. */
+	const CAUSE = "done";
+
 	const { panics } = recordingPanics();
 	const log: string[] = [];
 	const database = new Resource<string, { readonly url: string }, Cause>({
@@ -130,23 +130,33 @@ Deno.test("a sync init gives a lifetime at once; deinit runs on end, before what
 	});
 
 	// When: it's started, used and ended
-	const starting = database.start({ input: "postgres://a", panics });
-	const db = unwrap(settled(starting));
+	const starting = database.start({ input: URL, panics });
+	const db = settled(starting).unwrap();
 	const url = db.with((client) => client.url);
-	db.end("done");
+	db.end(CAUSE);
 
 	// Then: it settled synchronously; open, then deinit with the cause, then init's own cleanup
-	assertEquals(url, Some("postgres://a"));
+	assertEquals(
+		url,
+		Some(URL),
+		"a lifetime started by a sync init should hold init's value at once",
+	);
 
-	assertEquals(log, [
-		"open postgres://a",
-		"close postgres://a: done",
-		"setup cleanup: ended: done",
-	]);
+	assertEquals(
+		log,
+		[`open ${URL}`, `close ${URL}: ${CAUSE}`, `setup cleanup: ended: ${CAUSE}`],
+		"deinit should run with the cause on end, before the cleanup init deferred",
+	);
 });
 
 Deno.test("an async init settles later, and `await using` tears it down", async () => {
 	// Given: a resource whose init awaits a connection
+	/** The pool's size, the resource's input. */
+	const SIZE = 4;
+
+	/** The cause `await using` ends the pool with. */
+	const DISPOSE_CAUSE = "shutdown";
+
 	const { panics } = recordingPanics();
 	const log: string[] = [];
 	const pool = new Resource<number, { readonly size: number }, Cause>({
@@ -162,17 +172,25 @@ Deno.test("an async init settles later, and `await using` tears it down", async 
 	});
 
 	// When: it's started and used under `await using`
-	const starting = pool.start({ input: 4, panics, disposeCause: "shutdown" });
-	const pendingAtFirst = !isResolved(starting);
+	const starting = pool.start({
+		input: SIZE,
+		panics,
+		disposeCause: DISPOSE_CAUSE,
+	});
+	const pendingAtFirst = !starting.isResolved();
 	{
-		await using connections = unwrap(await wait(starting));
+		await using connections = (await starting.wait()).unwrap();
 		connections.with((p) => void log.push(`size ${p.size}`));
 	}
 
 	// Then: pending until init finished; drained on scope exit
-	assert(pendingAtFirst);
+	assert(pendingAtFirst, "an async init's start should be pending at first");
 
-	assertEquals(log, ["open pool of 4", "size 4", "drain pool: shutdown"]);
+	assertEquals(
+		log,
+		[`open pool of ${SIZE}`, `size ${SIZE}`, `drain pool: ${DISPOSE_CAUSE}`],
+		"the pool should open, be used, then drain with the dispose cause on scope exit",
+	);
 });
 
 Deno.test("start settles a Vow of an Outcome with no Err channel", () => {
@@ -193,42 +211,68 @@ Deno.test("start settles a Vow of an Outcome with no Err channel", () => {
 			Vow<Outcome<Lifetime<string, Cause>, never, unknown>>
 		>
 	>(true);
-	unwrap(settled(starting)).end("done");
+	settled(starting).unwrap().end("done");
 });
 
 Deno.test("an init that panics settles Panicked, after releasing what it had acquired", async () => {
 	// Given: a resource whose init acquires something, then throws (sync) or rejects (async)
+	/** Why the sync init throws. */
+	const HANDSHAKE_FAILED = "handshake failed";
+
+	/** Why the async init rejects. */
+	const TIMED_OUT = "timed out";
+
 	const { panics, reported } = recordingPanics();
 	const released: string[] = [];
 	const flaky = new Resource<"sync" | "async", never, Cause>({
 		init: (mode, setup) => {
 			setup.defer((cause) => void released.push(`${mode}: ${show(cause)}`));
 			if (mode === "sync") {
-				throw new Error("handshake failed");
+				throw new Error(HANDSHAKE_FAILED);
 			}
-			return Promise.reject(new Error("timed out"));
+			return Promise.reject(new Error(TIMED_OUT));
 		},
 		deinit: () => {},
 	});
 
 	// When: both are started
 	const syncResult = settled(flaky.start({ input: "sync", panics }));
-	const asyncResult = await wait(flaky.start({ input: "async", panics }));
+	const asyncResult = await flaky.start({ input: "async", panics }).wait();
 
 	// Then: both are Panicked with a Panic, reported to the hook; init's acquisitions learned why they were released
-	assert(isPanicked(syncResult) && isPanicked(asyncResult));
-	const [syncPanic, asyncPanic] = [syncResult, asyncResult].map(unwrapPanicked);
+	assert(
+		syncResult.isPanicked() && asyncResult.isPanicked(),
+		"an init that throws or rejects should settle Panicked",
+	);
+	const [syncPanic, asyncPanic] = [syncResult, asyncResult].map((result) => {
+		return result.unwrapPanicked();
+	});
 
-	assert(syncPanic instanceof Panic && asyncPanic instanceof Panic);
+	assert(
+		syncPanic instanceof Panic && asyncPanic instanceof Panic,
+		"a panicked init's payload should be a Panic",
+	);
 
-	assertEquals(syncPanic.name, "Panic (InitFailed)");
+	assertEquals(
+		syncPanic.name,
+		"Panic (InitFailed)",
+		"init's throw should be wrapped as an InitFailed panic",
+	);
 
-	assertEquals(released, [
-		"sync: init panicked: handshake failed",
-		"async: init panicked: timed out",
-	]);
+	assertEquals(
+		released,
+		[
+			`sync: init panicked: ${HANDSHAKE_FAILED}`,
+			`async: init panicked: ${TIMED_OUT}`,
+		],
+		"what init acquired should be released, learning that init panicked and why",
+	);
 
-	assertEquals(reported.length, 2);
+	assertEquals(
+		reported.length,
+		2,
+		"the hook should see each init's panic once",
+	);
 });
 
 Deno.test("an init's async setup teardown is awaited before start settles as Panicked", async () => {
@@ -248,75 +292,106 @@ Deno.test("an init's async setup teardown is awaited before start settles as Pan
 
 	// When: it's started
 	const starting = flaky.start({ input: undefined, panics });
-	const pendingAtFirst = !isResolved(starting);
-	const result = await wait(starting);
+	const pendingAtFirst = !starting.isResolved();
+	const result = await starting.wait();
 
 	// Then: Panicked only once setup was released
-	assert(pendingAtFirst);
+	assert(
+		pendingAtFirst,
+		"start should wait for setup's async teardown before settling",
+	);
 
-	assert(isPanicked(result) && released);
+	assert(
+		result.isPanicked() && released,
+		"start should settle Panicked only once setup was released",
+	);
 });
 
 Deno.test("an init panic whose setup teardown fails too settles both in one payload, each reported once", async () => {
 	// Given: a resource whose init acquires something that fails to release, then throws (sync) or rejects (async)
+	/** Why the first-acquired cleanup rejects. */
+	const TEMP_DIR_GONE = "temp dir already gone";
+
+	/** Why the last-acquired cleanup throws. */
+	const LOCK_RELEASED = "lock already released";
+
+	/** Why the sync init throws. */
+	const HANDSHAKE_FAILED = "handshake failed";
+
+	/** Why the async init rejects. */
+	const TIMED_OUT = "timed out";
+
 	const { panics, reported } = recordingPanics();
 	const flaky = new Resource<"sync" | "async", never, Cause>({
 		init: (mode, setup) => {
 			setup.defer(() => {
-				return Promise.reject(new Error(`${mode}: temp dir already gone`));
+				return Promise.reject(new Error(`${mode}: ${TEMP_DIR_GONE}`));
 			});
 			setup.defer(() => {
-				throw new Error(`${mode}: lock already released`);
+				throw new Error(`${mode}: ${LOCK_RELEASED}`);
 			});
 			if (mode === "sync") {
-				throw new Error("handshake failed");
+				throw new Error(HANDSHAKE_FAILED);
 			}
-			return Promise.reject(new Error("timed out"));
+			return Promise.reject(new Error(TIMED_OUT));
 		},
 		deinit: () => {},
 	});
 
 	// When: both are started
 	const results = [
-		await wait(flaky.start({ input: "sync", panics })),
-		await wait(flaky.start({ input: "async", panics })),
+		await flaky.start({ input: "sync", panics }).wait(),
+		await flaky.start({ input: "async", panics }).wait(),
 	];
 
 	// Then: each payload carries init's panic and setup's failures, in run
 	// order; the hook saw each original panic once, and never the carrier
 	const carried = results.map((result) => {
-		assert(isPanicked(result));
-		const failure = unwrapPanicked(result);
+		assert(result.isPanicked(), "a panicked init should settle Panicked");
+		const failure = result.unwrapPanicked();
 
-		assert(isSetupTeardownPanic(failure));
+		assert(
+			isSetupTeardownPanic(failure),
+			"a failed setup teardown should make the payload a SetupTeardownFailed carrier",
+		);
 
-		assertEquals(failure.name, "Panic (SetupTeardownFailed)");
+		assertEquals(
+			failure.name,
+			"Panic (SetupTeardownFailed)",
+			"the carrier should be named SetupTeardownFailed",
+		);
 		return [
 			failure.cause.init.message,
 			...failure.cause.teardown.map((panic) => panic.message),
 		];
 	});
 
-	assertEquals(carried, [
+	assertEquals(
+		carried,
 		[
-			"handshake failed",
-			"sync: lock already released",
-			"sync: temp dir already gone",
+			[HANDSHAKE_FAILED, `sync: ${LOCK_RELEASED}`, `sync: ${TEMP_DIR_GONE}`],
+			[TIMED_OUT, `async: ${LOCK_RELEASED}`, `async: ${TEMP_DIR_GONE}`],
 		],
-		[
-			"timed out",
-			"async: lock already released",
-			"async: temp dir already gone",
-		],
-	]);
+		"each carrier should hold init's panic, then setup's failures in run order",
+	);
 
-	assertEquals(reported.length, 6);
+	assertEquals(
+		reported.length,
+		6,
+		"the hook should see each original panic once: two inits' and four cleanups'",
+	);
 
-	assert(!reported.some((payload) => isSetupTeardownPanic(payload)));
+	assert(
+		!reported.some((payload) => isSetupTeardownPanic(payload)),
+		"the hook should never see the carrier",
+	);
 });
 
 Deno.test("a setup that init adopted elsewhere still ends right after deinit", () => {
 	// Given: an init that wrongly gives setup another owner
+	/** Why the resource's lifetime ends. */
+	const CAUSE = "done";
+
 	const { panics } = recordingPanics();
 	const order: string[] = [];
 	const elsewhere = new Lifetime<undefined, SetupEnd<Cause>>({
@@ -333,14 +408,26 @@ Deno.test("a setup that init adopted elsewhere still ends right after deinit", (
 	});
 
 	// When: it's started and ended
-	unwrap(settled(misused.start({ input: undefined, panics }))).end("done");
+	settled(misused.start({ input: undefined, panics }))
+		.unwrap()
+		.end(CAUSE);
 
 	// Then: setup was released after deinit, synchronously, all the same
-	assertEquals(order, ["deinit", "setup released: ended: done"]);
+	assertEquals(
+		order,
+		["deinit", `setup released: ended: ${CAUSE}`],
+		"setup should be released right after deinit, even with another owner",
+	);
 });
 
 Deno.test("stacking resources: an inner resource started in init outlives the outer deinit", () => {
 	// Given: a repository built on a connection that its init starts and adopts
+	/** The database the inner connection opens. */
+	const CONNECTION_URL = "db://main";
+
+	/** The table the outer repository prepares. */
+	const TABLE = "users";
+
 	const { panics } = recordingPanics();
 	const order: string[] = [];
 	type ConnectionCause = "closed" | "aborted";
@@ -353,13 +440,13 @@ Deno.test("stacking resources: an inner resource started in init outlives the ou
 	});
 	const repository = new Resource<string, { readonly table: string }, Cause>({
 		init: (table, setup) => {
-			const conn = unwrap(
-				settled(connection.start({ input: "db://main", panics })),
-			);
+			const conn = settled(
+				connection.start({ input: CONNECTION_URL, panics }),
+			).unwrap();
 			setup.adopt({
 				child: conn,
 				fromParent: (end): ConnectionCause => {
-					return isolate(end, "Ended") ? "closed" : "aborted";
+					return enumMini.isolate(end, "Ended") ? "closed" : "aborted";
 				},
 			});
 			order.push(`prepare ${table}`);
@@ -369,20 +456,30 @@ Deno.test("stacking resources: an inner resource started in init outlives the ou
 	});
 
 	// When: the repository is started, then ended
-	const repo = unwrap(settled(repository.start({ input: "users", panics })));
+	const repo = settled(repository.start({ input: TABLE, panics })).unwrap();
 	repo.end("done");
 
 	// Then: torn down in reverse: the outer deinit runs while the connection is still open
-	assertEquals(order, [
-		"connect db://main",
-		"prepare users",
-		"flush users",
-		"disconnect db://main: closed",
-	]);
+	assertEquals(
+		order,
+		[
+			`connect ${CONNECTION_URL}`,
+			`prepare ${TABLE}`,
+			`flush ${TABLE}`,
+			`disconnect ${CONNECTION_URL}: closed`,
+		],
+		"the outer deinit should run before the inner connection closes with its mapped cause",
+	);
 });
 
 Deno.test("a started lifetime takes the dispose cause given to start", () => {
 	// Given: a resource started with a dispose cause
+	/** The file the resource opens. */
+	const PATH = "a.txt";
+
+	/** The cause `using` ends the file with. */
+	const DISPOSE_CAUSE = "done";
+
 	const { panics } = recordingPanics();
 	const log: string[] = [];
 	const file = new Resource<string, string, Cause>({
@@ -392,14 +489,18 @@ Deno.test("a started lifetime takes the dispose cause given to start", () => {
 
 	// When: it's used under `using`
 	{
-		using handle = unwrap(
-			settled(file.start({ input: "a.txt", panics, disposeCause: "done" })),
-		);
+		using handle = settled(
+			file.start({ input: PATH, panics, disposeCause: DISPOSE_CAUSE }),
+		).unwrap();
 		handle.with((path) => void log.push(`read ${path}`));
 	}
 
 	// Then: deinit got the dispose cause
-	assertEquals(log, ["read a.txt", "close a.txt: done"]);
+	assertEquals(
+		log,
+		[`read ${PATH}`, `close ${PATH}: ${DISPOSE_CAUSE}`],
+		"deinit should get the dispose cause given to start",
+	);
 });
 
 // --- Double faults: the panic hook throws while reporting ---
@@ -418,19 +519,34 @@ Deno.test("init's panic is reported once, as its wrapper, even when unwrapped in
 
 		// When: it's started, and the Panicked is unwrapped into an outer boundary
 		const started = settled(flaky.start({ input: undefined, panics }));
-		const outer = settled(panics.catchUnwind(() => unwrap(started)));
+		const outer = settled(panics.catchUnwind(() => started.unwrap()));
 
 		// Then: the hook saw one report, the wrapper, with the original as its cause
-		assertEquals(reported.length, 1);
+		assertEquals(
+			reported.length,
+			1,
+			"the hook should see init's panic once, not again from the outer boundary",
+		);
 		const [wrapper] = reported;
 
-		assert(wrapper instanceof Panic);
+		assert(wrapper instanceof Panic, "the report should be a Panic");
 
-		assertEquals(wrapper.name, "Panic (InitFailed)");
+		assertEquals(
+			wrapper.name,
+			"Panic (InitFailed)",
+			"the report should be init's InitFailed wrapper",
+		);
 
-		assertEquals(wrapper.cause, thrown);
+		assertEquals(
+			wrapper.cause,
+			thrown,
+			"the wrapper's cause should be what init threw",
+		);
 
-		assert(unwrapPanicked(outer) === wrapper);
+		assert(
+			outer.unwrapPanicked() === wrapper,
+			"the outer boundary should catch the same wrapper",
+		);
 	});
 
 	await t.step(
@@ -449,15 +565,25 @@ Deno.test("init's panic is reported once, as its wrapper, even when unwrapped in
 			});
 
 			// When: it's started, and the carrier is unwrapped into an outer boundary
-			const started = await wait(flaky.start({ input: undefined, panics }));
-			const outer = settled(panics.catchUnwind(() => unwrap(started)));
+			const started = await flaky.start({ input: undefined, panics }).wait();
+			const outer = settled(panics.catchUnwind(() => started.unwrap()));
 
 			// Then: the hook saw init's wrapper and the cleanup's panic, never the carrier
-			assertEquals(reported.length, 2);
+			assertEquals(
+				reported.length,
+				2,
+				"the hook should see init's wrapper and the cleanup's panic, once each",
+			);
 
-			assert(!reported.some((payload) => isSetupTeardownPanic(payload)));
+			assert(
+				!reported.some((payload) => isSetupTeardownPanic(payload)),
+				"the hook should never see the carrier",
+			);
 
-			assert(isSetupTeardownPanic(unwrapPanicked(outer)));
+			assert(
+				isSetupTeardownPanic(outer.unwrapPanicked()),
+				"the outer boundary should catch the carrier",
+			);
 		},
 	);
 });
@@ -476,14 +602,19 @@ Deno.test("a double fault in a sync init tears setup down, then start rethrows i
 	// When: it's started
 	const thrown = assertThrows(() => {
 		flaky.start({ input: undefined, panics: brokenPanics() });
-	});
+	}, "a sync double fault should escape start");
 
 	// Then: setup was released with the PanicHook panic, which start rethrew
-	assert(isPanicHookFailure(thrown));
+	assert(
+		isPanicHookFailure(thrown),
+		"start should rethrow the PanicHook panic",
+	);
 
-	assertEquals(released, [
-		"init panicked: the panic hook threw while reporting a panic",
-	]);
+	assertEquals(
+		released,
+		["init panicked: the panic hook threw while reporting a panic"],
+		"setup should be released with the PanicHook panic before start rethrows",
+	);
 });
 
 Deno.test("a double fault in an async init is never thrown: init's panic is the payload", async () => {
@@ -504,23 +635,39 @@ Deno.test("a double fault in an async init is never thrown: init's panic is the 
 	const started = flaky.start({ input: undefined, panics: brokenPanics() });
 	const escaped = escapedFrom(promise);
 	reject();
-	const result = await wait(started);
+	const result = await started.wait();
 
 	// Then: Panicked with init's own panic, setup was released, and the PanicHook escaped
-	assert(isPanicked(result));
-	const payload = unwrapPanicked(result);
+	assert(
+		result.isPanicked(),
+		"an async double fault should still settle Panicked",
+	);
+	const payload = result.unwrapPanicked();
 
-	assert(payload instanceof Panic);
+	assert(payload instanceof Panic, "the payload should be a Panic");
 
-	assertEquals(payload.cause, timedOut);
+	assertEquals(
+		payload.cause,
+		timedOut,
+		"the payload should be init's own panic, around its rejection",
+	);
 
-	assertEquals(released.length, 1);
+	assertEquals(released.length, 1, "setup should be released once");
 
-	assert(isPanicHookFailure(await escaped));
+	assert(
+		isPanicHookFailure(await escaped),
+		"the PanicHook panic should escape the boundary's callback",
+	);
 });
 
 Deno.test("start hands out a main Vow of a main Outcome, so it chains", async () => {
 	// Given: a resource with a sync init, and one with an async init
+	/** The sync init's input, which it holds. */
+	const NOW = "a";
+
+	/** The async init's input, which it holds. */
+	const LATER = "b";
+
 	const panics = recordingPanics().panics;
 	const sync = new Resource<string, string, Cause>({
 		init: (input) => input,
@@ -535,27 +682,40 @@ Deno.test("start hands out a main Vow of a main Outcome, so it chains", async ()
 	});
 
 	// When: each is started
-	const now = sync.start({ input: "a", panics });
-	const pending = later.start({ input: "b", panics });
+	const now = sync.start({ input: NOW, panics });
+	const pending = later.start({ input: LATER, panics });
 
 	// Then: both vows and what they settle with are main values, read with methods
-	assertInstanceOf(now, Vow);
+	assertInstanceOf(now, Vow, "a sync start should hand out a main Vow");
 
-	assertInstanceOf(pending, Vow);
+	assertInstanceOf(pending, Vow, "an async start should hand out a main Vow");
 	const settledNow = now.poll().expectReady("a sync init settles at once");
 	const settledLater = await pending.wait();
 
-	assertInstanceOf(settledNow, Outcome);
+	assertInstanceOf(
+		settledNow,
+		Outcome,
+		"a sync start should settle a main Outcome",
+	);
 
-	assertInstanceOf(settledLater, Outcome);
+	assertInstanceOf(
+		settledLater,
+		Outcome,
+		"an async start should settle a main Outcome",
+	);
 
-	assertEquals(settledNow.unwrap().value().unwrapOr("ended"), "a");
+	assertEquals(
+		settledNow.unwrap().value().unwrapOr("ended"),
+		NOW,
+		"the sync lifetime's value should chain as a main Option",
+	);
 
 	assertEquals(
 		settledLater
 			.unwrap()
 			.with((value) => value)
 			.unwrapOr(""),
-		"b",
+		LATER,
+		"the async lifetime's with should chain as a main Option",
 	);
 });
