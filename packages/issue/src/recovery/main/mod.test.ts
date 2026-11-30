@@ -1,8 +1,7 @@
 /** The main Recovery, in method form. */
 
-import { Outcome } from "@sekhmet/panic/outcome";
-import { Ok, Panicked } from "@sekhmet/panic/outcome/mini";
-import { resolved, wait } from "@sekhmet/vow/mini";
+import { Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
+import { resolved } from "@sekhmet/vow";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import * as mini from "../mini/mod.ts";
 import { fail, firstOf, Recovery, succeed } from "./mod.ts";
@@ -14,9 +13,17 @@ Deno.test("main Recovery is a mini one, and fromMini views a mini one", () => {
 
 	// When: each is checked against both classes
 	// Then: both are main and mini
-	assertInstanceOf(fromMini, Recovery);
+	assertInstanceOf(
+		fromMini,
+		Recovery,
+		"fromMini should view a mini recovery as a main one",
+	);
 
-	assertInstanceOf(main, mini.Recovery);
+	assertInstanceOf(
+		main,
+		mini.Recovery,
+		"a main recovery should also be a mini one",
+	);
 });
 
 interface Config {
@@ -25,25 +32,35 @@ interface Config {
 
 Deno.test("or takes the wider residue in either direction", async () => {
 	// Given: a fail (residue never) and a recovery yielding a Config
-	const useDefault = succeed<string, Config>({ port: 8080 });
+	/** The config the default recovery yields. */
+	const DEFAULT_CONFIG: Config = { port: 8080 };
+
+	/** The error the backup recovery fails with. */
+	const NO_BACKUP = "no backup";
+
+	const useDefault = succeed<string, Config>(DEFAULT_CONFIG);
 
 	// When: they are chained either way, with no annotation
-	const backupFirst = fail("no backup").or(useDefault);
-	const defaultFirst = useDefault.or(fail("no backup"));
+	const backupFirst = fail(NO_BACKUP).or(useDefault);
+	const defaultFirst = useDefault.or(fail(NO_BACKUP));
 
 	// Then: both are main Config recoveries
 	const asConfig: Recovery<string, Config, never> = backupFirst;
 	const asConfigToo: Recovery<string, Config, string> = defaultFirst;
 
-	assertInstanceOf(backupFirst, Recovery);
+	assertInstanceOf(backupFirst, Recovery, "or should build a main Recovery");
 
-	assertEquals((await wait(asConfig.run("app.json"))).unwrap(), {
-		port: 8080,
-	});
+	assertEquals(
+		(await asConfig.run("app.json").wait()).unwrap(),
+		DEFAULT_CONFIG,
+		"the backup-first chain should run to the default config",
+	);
 
-	assertEquals((await wait(asConfigToo.run("app.json"))).unwrap(), {
-		port: 8080,
-	});
+	assertEquals(
+		(await asConfigToo.run("app.json").wait()).unwrap(),
+		DEFAULT_CONFIG,
+		"the default-first chain should yield the default config",
+	);
 });
 
 Deno.test("or rejects an unrelated residue", () => {
@@ -58,16 +75,26 @@ Deno.test("or rejects an unrelated residue", () => {
 	};
 
 	// Then: it doesn't type-check
-	assertEquals(typeof misuse, "function");
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
 });
 
 Deno.test("orElse builds the next from the error, widening either way", async () => {
 	// Given: a fail with a status code, and a recovery yielding a Config
-	const useDefault = succeed<string, Config>({ port: 8080 });
+	/** The config the default recovery yields. */
+	const DEFAULT_CONFIG: Config = { port: 8080 };
+
+	/** The status the first recovery fails with, which the builder maps to {@linkcode DEFAULT_CONFIG}. */
+	const UNAVAILABLE = 503;
+
+	const useDefault = succeed<string, Config>(DEFAULT_CONFIG);
 
 	// When: chained either way, the builder reading the error
-	const backupFirst = fail(503).orElse((status) => {
-		return succeed({ port: status === 503 ? 8080 : 80 });
+	const backupFirst = fail(UNAVAILABLE).orElse((status) => {
+		return succeed(status === UNAVAILABLE ? DEFAULT_CONFIG : { port: 80 });
 	});
 	const defaultFirst = useDefault.orElse(() => fail("no backup"));
 
@@ -75,15 +102,23 @@ Deno.test("orElse builds the next from the error, widening either way", async ()
 	const asConfig: Recovery<string, Config, never> = backupFirst;
 	const asConfigToo: Recovery<string, Config, string> = defaultFirst;
 
-	assertInstanceOf(backupFirst, Recovery);
+	assertInstanceOf(
+		backupFirst,
+		Recovery,
+		"orElse should build a main Recovery",
+	);
 
-	assertEquals((await wait(asConfig.run("app.json"))).unwrap(), {
-		port: 8080,
-	});
+	assertEquals(
+		(await asConfig.run("app.json").wait()).unwrap(),
+		DEFAULT_CONFIG,
+		"the builder should read the error and build the default",
+	);
 
-	assertEquals((await wait(asConfigToo.run("app.json"))).unwrap(), {
-		port: 8080,
-	});
+	assertEquals(
+		(await asConfigToo.run("app.json").wait()).unwrap(),
+		DEFAULT_CONFIG,
+		"the default-first chain should yield the default config",
+	);
 });
 
 Deno.test("orElse rejects an unrelated residue", () => {
@@ -98,29 +133,43 @@ Deno.test("orElse rejects an unrelated residue", () => {
 	};
 
 	// Then: it doesn't type-check
-	assertEquals(typeof misuse, "function");
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
 });
 
 Deno.test("methods chain, and run resolves with a main Outcome", async () => {
 	// Given: a failing recovery
+	/** The port the fallback recovery yields. */
+	const PORT = 8080;
+
 	const readBackup = fail<string, string>("no backup");
 
 	// When: composing it with methods and running it
 	const recovery = readBackup
-		.or(succeed(8080))
+		.or(succeed(PORT))
 		.map((port) => ({ port }))
 		.retry({ times: 1 });
 	// {}
-	const result = await wait(recovery.run("app.json"));
+	const result = await recovery.run("app.json").wait();
 
 	// Then: the result is a main Outcome
-	assertInstanceOf(result, Outcome);
+	assertInstanceOf(result, Outcome, "run should settle a main Outcome");
 
-	assertEquals(result.unwrap(), { port: 8080 });
+	assertEquals(
+		result.unwrap(),
+		{ port: PORT },
+		"the chain should run to the mapped fallback residue",
+	);
 });
 
 Deno.test("new Recovery(fn) and firstOf build main recoveries", async () => {
 	// Given: a recovery built with the main constructor
+	/** The config path the recovery is run on; its length is the residue. */
+	const PATH = "app.json";
+
 	const byLength = new Recovery((path: string) => {
 		return resolved(Ok<number, string>(path.length));
 	});
@@ -131,9 +180,17 @@ Deno.test("new Recovery(fn) and firstOf build main recoveries", async () => {
 	);
 
 	// Then: it is main, and runs
-	assertInstanceOf(recovery, Recovery);
+	assertInstanceOf(
+		recovery,
+		Recovery,
+		"firstOf and mapInput should build a main Recovery",
+	);
 
-	assertEquals((await wait(recovery.run({ path: "app.json" }))).unwrap(), 8);
+	assertEquals(
+		(await recovery.run({ path: PATH }).wait()).unwrap(),
+		PATH.length,
+		"the composed recovery should run to the second recovery's residue",
+	);
 });
 
 Deno.test("main or, orElse, firstOf and retry settle with a Panicked outcome", async () => {
@@ -151,13 +208,21 @@ Deno.test("main or, orElse, firstOf and retry settle with a Panicked outcome", a
 			broken.orElse(() => fallback),
 			firstOf([broken, fallback]),
 			broken.retry({ times: 2 }),
-		].map((recovery) => wait(recovery.run("app.json"))),
+		].map((recovery) => recovery.run("app.json").wait()),
 	);
 
 	// Then: each is a main Outcome, Panicked with the payload
 	for (const outcome of outcomes) {
-		assertInstanceOf(outcome, Outcome);
+		assertInstanceOf(
+			outcome,
+			Outcome,
+			"each composite should settle a main Outcome",
+		);
 
-		assertEquals(outcome.unwrapPanicked(), bug);
+		assertEquals(
+			outcome.unwrapPanicked(),
+			bug,
+			"each composite should stop at the panic and keep its payload",
+		);
 	}
 });

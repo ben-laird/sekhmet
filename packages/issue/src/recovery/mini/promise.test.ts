@@ -10,7 +10,7 @@ import {
 	assertInstanceOf,
 	assertThrows,
 } from "@std/assert";
-import { isPanicked as isAttemptPanicked } from "@/src/attempt/mini/predicates.ts";
+import { isPanicked } from "@/src/attempt/mini/predicates.ts";
 import { issue } from "@/src/issue/mini/core.ts";
 import { attempt } from "@/src/issue/mini/handling.ts";
 import { isUnhandled } from "@/src/issue/mini/predicates.ts";
@@ -27,28 +27,44 @@ function panicking(_: string): Promise<number> {
 
 Deno.test("fromPromise() yields a fulfilled residue as Ok", async () => {
 	// Given: a promise-returning repair
+	/** The config path the recovery is run on. */
+	const PATH = "app.json";
+
+	/** The port the remote fetch yields. */
+	const REMOTE_PORT = 9000;
+
 	const panics = definePanicRuntime();
 	const fetchRemote = fromPromise({
-		repair: (path: string) => Promise.resolve({ path, port: 9000 }),
+		repair: (path: string) => Promise.resolve({ path, port: REMOTE_PORT }),
 		panics,
 	});
 
 	// When: it is run
-	const result = run(fetchRemote, "app.json");
+	const result = run(fetchRemote, PATH);
 
 	// Then: it is pending until the promise settles, then Ok
-	assert(isPending(result));
+	assert(
+		isPending(result),
+		"the run should be pending until the promise settles",
+	);
 
-	assertEquals(await wait(result), Ok({ path: "app.json", port: 9000 }));
+	assertEquals(
+		await wait(result),
+		Ok({ path: PATH, port: REMOTE_PORT }),
+		"a fulfilled promise should settle Ok with its residue",
+	);
 });
 
 Deno.test("fromPromise() carries a rejection as Err, never unhandled", async () => {
 	// Given: an async repair that rejects
+	/** The message the repair rejects with. */
+	const OFFLINE = "offline";
+
 	const panics = definePanicRuntime();
 	const fetchRemote = fromPromise({
 		repair: async (_: string): Promise<number> => {
 			await Promise.resolve();
-			throw new Error("offline");
+			throw new Error(OFFLINE);
 		},
 		panics,
 	});
@@ -59,13 +75,20 @@ Deno.test("fromPromise() carries a rejection as Err, never unhandled", async () 
 	// Then: the rejection reason is the Err
 	const reason = unwrapErr(result);
 
-	assertInstanceOf(reason, Error);
+	assertInstanceOf(reason, Error, "the Err should be the rejection's Error");
 
-	assertEquals(reason.message, "offline");
+	assertEquals(
+		reason.message,
+		OFFLINE,
+		"the Err should be the very reason the promise rejected with",
+	);
 });
 
 Deno.test("fromPromise() reports a dependent that throws to the panic hook", async () => {
 	// Given: a panic runtime with a recording hook, and a recovery
+	/** The message the dependent throws with. */
+	const BAD_DEPENDENT = "bad dependent";
+
 	const panics = definePanicRuntime();
 	const reported: unknown[] = [];
 	panics.setHook(({ payload }) => reported.push(payload));
@@ -77,17 +100,25 @@ Deno.test("fromPromise() reports a dependent that throws to the panic hook", asy
 	// When: a dependent of its vow throws when it resolves
 	const result = run(fetchRemote, "app.json");
 	map(result, () => {
-		throw new Error("bad dependent");
+		throw new Error(BAD_DEPENDENT);
 	});
 	await wait(result);
 
 	// Then: the hook reported the throw itself, once, rather than an
 	// unhandled rejection
-	assertEquals(reported.length, 1);
+	assertEquals(reported.length, 1, "the hook should report the throw once");
 
-	assertInstanceOf(reported[0], Error);
+	assertInstanceOf(
+		reported[0],
+		Error,
+		"the hook should report the thrown Error itself",
+	);
 
-	assertEquals(reported[0].message, "bad dependent");
+	assertEquals(
+		reported[0].message,
+		BAD_DEPENDENT,
+		"the reported Error should be the dependent's throw",
+	);
 });
 
 Deno.test("fromPromise() settles a Panic rejection as Panicked, reported once", async () => {
@@ -103,9 +134,9 @@ Deno.test("fromPromise() settles a Panic rejection as Panicked, reported once", 
 	// Then: it settled as Panicked with the Panic, which the hook saw once
 	const payload = unwrapPanicked(result);
 
-	assertInstanceOf(payload, Panic);
+	assertInstanceOf(payload, Panic, "the Panicked payload should be the Panic");
 
-	assertEquals(reported, [payload]);
+	assertEquals(reported, [payload], "the hook should see the Panic once");
 });
 
 Deno.test("fromPromise() keeps a rejection that isn't a Panic as Err", async () => {
@@ -124,9 +155,13 @@ Deno.test("fromPromise() keeps a rejection that isn't a Panic as Err", async () 
 	const result = await wait(run(fetchRemote, "app.json"));
 
 	// Then: the Error is the Err, and nothing was reported
-	assertInstanceOf(unwrapErr(result), Error);
+	assertInstanceOf(
+		unwrapErr(result),
+		Error,
+		"a rejection that isn't a Panic should be the Err",
+	);
 
-	assertEquals(reported, []);
+	assertEquals(reported, [], "the hook should report nothing for an Err");
 });
 
 Deno.test("a panic in an async repair stops or, and the attempt settles Panicked", async () => {
@@ -151,13 +186,17 @@ Deno.test("a panic in an async repair stops or, and the attempt settles Panicked
 
 	// Then: it is Panicked with the reported payload, the fallback never ran,
 	// and the issue stays unhandled
-	assert(isAttemptPanicked(ended));
+	assert(isPanicked(ended), "the attempt should settle Panicked");
 
-	assertEquals(reported, [union(ended)]);
+	assertEquals(
+		reported,
+		[union(ended)],
+		"the hook should have reported the attempt's payload",
+	);
 
-	assertEquals(fallbackRuns, 0);
+	assertEquals(fallbackRuns, 0, "or should not run the fallback after a panic");
 
-	assert(isUnhandled(notFound));
+	assert(isUnhandled(notFound), "the issue should stay unhandled");
 });
 
 Deno.test("fromPromise() doesn't report a panic its runtime already reported", async () => {
@@ -183,24 +222,36 @@ Deno.test("fromPromise() doesn't report a panic its runtime already reported", a
 	const result = await wait(run(fetchRemote, "app.json"));
 
 	// Then: it settled Panicked, and the hook saw it once, from the inner boundary
-	assertEquals(reported, [unwrapPanicked(result)]);
+	assertEquals(
+		reported,
+		[unwrapPanicked(result)],
+		"the hook should see the panic once, from the inner boundary",
+	);
 });
 
 Deno.test("fromPromise() lets a synchronous throw from repair propagate", () => {
 	// Given: a repair that throws before returning a promise
+	/** The message the repair throws with. */
+	const NOT_A_PATH = "not a path";
+
 	const panics = definePanicRuntime();
 	const reported: unknown[] = [];
 	panics.setHook(({ payload }) => reported.push(payload));
 	const broken = fromPromise({
 		repair: (_: string): Promise<number> => {
-			throw new TypeError("not a path");
+			throw new TypeError(NOT_A_PATH);
 		},
 		panics,
 	});
 
 	// When: it is run
 	// Then: the throw reaches the caller, and nothing was reported
-	assertThrows(() => run(broken, "app.json"), TypeError, "not a path");
+	assertThrows(
+		() => run(broken, "app.json"),
+		TypeError,
+		NOT_A_PATH,
+		"a sync throw from the repair should reach the caller",
+	);
 
-	assertEquals(reported, []);
+	assertEquals(reported, [], "the hook should report nothing for a sync throw");
 });
