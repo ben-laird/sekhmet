@@ -793,6 +793,8 @@ several modules work together lives in a `tests/` directory instead:
   tests that exercise more than one package. It is an unnamed workspace
   member (`tests/deno.json` is `{ "publish": false }`, since a name would
   require exports), and its tests import only `@sekhmet/*` and `@std/*`.
+  Scenarios of two or three packages go in `tests/integration/` (see
+  `tests/README.md`).
 - **Both are tests, not package source.** The root `deno.json`'s
   `publish.exclude` (`["**/*.test.ts", "packages/*/tests/"]`) keeps them out
   of every package's publish, with no per-package setting, and the

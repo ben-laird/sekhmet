@@ -1,0 +1,14 @@
+# Workspace tests
+
+The root `tests/` member holds the tests that exercise more than one package,
+through each package's public main `@sekhmet/*` entrypoints (see
+CONTRIBUTING.md, "Integration tests").
+
+- `integration/`: two or three packages working together, one scenario per
+  test, in a file named for the packages it crosses
+  (`job-on-lifetime.test.ts`).
+- `e2e/` (not yet created): realistic user scenarios across many packages,
+  added with the first of them.
+
+The scenarios and the bugs they confirm are tracked in
+[#156](https://github.com/ben-laird/sekhmet/issues/156).
