@@ -433,6 +433,251 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 			message: "catchFailure produced a Failed variant",
 		});
 	}
+
+	/**
+	 * Returns the value if the outcome is `Succeeded`, or panics with `message`
+	 * otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Succeeded`
+	 * @returns The value
+	 * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Failed, Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Succeeded("dist").expectSucceeded("must be Succeeded"), "dist");
+	 * assertThrows(() => Failed<string>("boom").expectSucceeded("must be Succeeded"), Error, "must be Succeeded");
+	 * ```
+	 * @see {@link mini.expectSucceeded}
+	 */
+	expectSucceeded(message: string): T {
+		return mini.expectSucceeded(this, message);
+	}
+
+	/**
+	 * Returns the value if the outcome is `Succeeded`, or panics otherwise.
+	 * Prefer {@linkcode expectSucceeded}, whose message says why it should be
+	 * `Succeeded`.
+	 *
+	 * @returns The value
+	 * @throws {Panic} JobEnd unwrapSucceeded failed!, with the outcome as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Failed, Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Succeeded("dist").unwrapSucceeded(), "dist");
+	 * assertThrows(() => Failed<string>("boom").unwrapSucceeded(), Error, "JobEnd unwrapSucceeded failed!");
+	 * ```
+	 * @see {@link mini.unwrapSucceeded}
+	 */
+	unwrapSucceeded(): T {
+		return mini.unwrapSucceeded(this);
+	}
+
+	/**
+	 * Returns the value if the outcome is `Succeeded`, or `fallback` otherwise.
+	 *
+	 * @param fallback - What to return if it is not `Succeeded`
+	 * @returns The value, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Failed } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Failed<string>("boom").unwrapSucceededOr("none"), "none");
+	 * ```
+	 * @see {@link mini.unwrapSucceededOr}
+	 */
+	unwrapSucceededOr(fallback: T): T {
+		return mini.unwrapSucceededOr(this, fallback);
+	}
+
+	/**
+	 * Returns the value if the outcome is `Succeeded`, or computes it from the
+	 * outcome otherwise.
+	 *
+	 * @param fallback - Computes what to return from the outcome, if it is not `Succeeded`
+	 * @returns The value, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Failed } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Failed<string>("boom").unwrapSucceededOrElse(() => "none"), "none");
+	 * ```
+	 * @see {@link mini.unwrapSucceededOrElse}
+	 */
+	unwrapSucceededOrElse(fallback: (other: JobEnd<T>) => T): T {
+		return mini.unwrapSucceededOrElse(this, ($arg0) => {
+			return fallback(JobEnd.fromMini($arg0));
+		});
+	}
+
+	/**
+	 * Returns what the body threw if the outcome is `Failed`, or panics with `message`
+	 * otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Failed`
+	 * @returns What the body threw
+	 * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Failed, Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Failed("boom").expectFailed("must be Failed"), "boom");
+	 * assertThrows(() => Succeeded("dist").expectFailed("must be Failed"), Error, "must be Failed");
+	 * ```
+	 * @see {@link mini.expectFailed}
+	 */
+	expectFailed(message: string): unknown {
+		return mini.expectFailed(this, message);
+	}
+
+	/**
+	 * Returns what the body threw if the outcome is `Failed`, or panics otherwise.
+	 * Prefer {@linkcode expectFailed}, whose message says why it should be
+	 * `Failed`.
+	 *
+	 * @returns What the body threw
+	 * @throws {Panic} JobEnd unwrapFailed failed!, with the outcome as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Failed, Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Failed("boom").unwrapFailed(), "boom");
+	 * assertThrows(() => Succeeded("dist").unwrapFailed(), Error, "JobEnd unwrapFailed failed!");
+	 * ```
+	 * @see {@link mini.unwrapFailed}
+	 */
+	unwrapFailed(): unknown {
+		return mini.unwrapFailed(this);
+	}
+
+	/**
+	 * Returns what the body threw if the outcome is `Failed`, or `fallback` otherwise.
+	 *
+	 * @param fallback - What to return if it is not `Failed`
+	 * @returns What the body threw, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Succeeded("dist").unwrapFailedOr("none"), "none");
+	 * ```
+	 * @see {@link mini.unwrapFailedOr}
+	 */
+	unwrapFailedOr(fallback: unknown): unknown {
+		return mini.unwrapFailedOr(this, fallback);
+	}
+
+	/**
+	 * Returns what the body threw if the outcome is `Failed`, or computes it from the
+	 * outcome otherwise.
+	 *
+	 * @param fallback - Computes what to return from the outcome, if it is not `Failed`
+	 * @returns What the body threw, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Succeeded("dist").unwrapFailedOrElse(() => "none"), "none");
+	 * ```
+	 * @see {@link mini.unwrapFailedOrElse}
+	 */
+	unwrapFailedOrElse(fallback: (other: JobEnd<T>) => unknown): unknown {
+		return mini.unwrapFailedOrElse(this, ($arg0) => {
+			return fallback(JobEnd.fromMini($arg0));
+		});
+	}
+
+	/**
+	 * Returns the needs that blocked it if the outcome is `Blocked`, or panics with `message`
+	 * otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Blocked`
+	 * @returns The needs that blocked it
+	 * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Blocked, Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Blocked(["lint"]).expectBlocked("must be Blocked"), ["lint"]);
+	 * assertThrows(() => Succeeded("dist").expectBlocked("must be Blocked"), Error, "must be Blocked");
+	 * ```
+	 * @see {@link mini.expectBlocked}
+	 */
+	expectBlocked(message: string): readonly string[] {
+		return mini.expectBlocked(this, message);
+	}
+
+	/**
+	 * Returns the needs that blocked it if the outcome is `Blocked`, or panics otherwise.
+	 * Prefer {@linkcode expectBlocked}, whose message says why it should be
+	 * `Blocked`.
+	 *
+	 * @returns The needs that blocked it
+	 * @throws {Panic} JobEnd unwrapBlocked failed!, with the outcome as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Blocked, Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Blocked(["lint"]).unwrapBlocked(), ["lint"]);
+	 * assertThrows(() => Succeeded("dist").unwrapBlocked(), Error, "JobEnd unwrapBlocked failed!");
+	 * ```
+	 * @see {@link mini.unwrapBlocked}
+	 */
+	unwrapBlocked(): readonly string[] {
+		return mini.unwrapBlocked(this);
+	}
+
+	/**
+	 * Returns the needs that blocked it if the outcome is `Blocked`, or `fallback` otherwise.
+	 *
+	 * @param fallback - What to return if it is not `Blocked`
+	 * @returns The needs that blocked it, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Succeeded("dist").unwrapBlockedOr([]), []);
+	 * ```
+	 * @see {@link mini.unwrapBlockedOr}
+	 */
+	unwrapBlockedOr(fallback: readonly string[]): readonly string[] {
+		return mini.unwrapBlockedOr(this, fallback);
+	}
+
+	/**
+	 * Returns the needs that blocked it if the outcome is `Blocked`, or computes it from the
+	 * outcome otherwise.
+	 *
+	 * @param fallback - Computes what to return from the outcome, if it is not `Blocked`
+	 * @returns The needs that blocked it, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Succeeded } from "@sekhmet/job/end";
+	 *
+	 * assertEquals(Succeeded("dist").unwrapBlockedOrElse(() => []), []);
+	 * ```
+	 * @see {@link mini.unwrapBlockedOrElse}
+	 */
+	unwrapBlockedOrElse(
+		fallback: (other: JobEnd<T>) => readonly string[],
+	): readonly string[] {
+		return mini.unwrapBlockedOrElse(this, ($arg0) => {
+			return fallback(JobEnd.fromMini($arg0));
+		});
+	}
 }
 
 /**

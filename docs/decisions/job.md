@@ -462,6 +462,20 @@ enum is structured like `Option` and `Result`", #110): `value`, `error` and
 root's `succeeded` and `failed` guards, and the mini functions live in
 `@sekhmet/job/end/mini`, apart from them.
 
+### 19. `JobEnd` gets the full `expect…`/`unwrap…` set (owner decided, 2026-11-30)
+
+Per #110's "Decided: unwraps", every variant of `JobEnd` that holds a
+payload gets `expectX`, `unwrapX`, `unwrapXOr` and `unwrapXOrElse`, named
+after the variant (patterns.md, "A variant has one name"): X is
+`Succeeded`, `Failed` and `Blocked`. `Skipped` and `Cancelled` hold nothing,
+so they have none. There is no bare `expect`/`unwrap`: `JobEnd` is not a
+success-or-failure pair like `Result`, and naming the variant says which
+one a caller expects, as `JobEvent`'s and `GraphError`'s unwraps do. The
+`…OrElse` fallback is given the outcome (a main `JobEnd` in main). They live
+in `@sekhmet/job/end/mini/unwrap`, and as methods on the main `JobEnd`. The
+group helpers `isPassing`, `isFailing`, `isHealthy`, `isUnhealthy` and
+`unmet` stay: they span variants.
+
 ## What sets job apart from effect
 
 |             | effect                                 | job                                                                             |

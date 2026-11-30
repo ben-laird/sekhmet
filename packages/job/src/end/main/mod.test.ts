@@ -282,6 +282,53 @@ Deno.test("catchFailure hands out a main Result, leaving the value inside alone"
 	);
 });
 
+Deno.test("unwraps read each payload, and an OrElse fallback gets a main JobEnd", () => {
+	// Given: a success, a failure and a blocked outcome
+	/** What the succeeding job returned. */
+	const OUT_DIR = "dist";
+
+	/** The job a blocked job waited on. */
+	const BLOCKER = "lint";
+
+	const failure = new Error("boom");
+	const blocked = Blocked<string>([BLOCKER]);
+
+	// When: each is unwrapped by its own variant, and the blocked one as a success
+	let seen: unknown;
+	const fallback = blocked.unwrapSucceededOrElse((other) => {
+		seen = other;
+
+		return OUT_DIR;
+	});
+
+	// Then: each gives its payload, and the fallback saw the main outcome
+	assertEquals(
+		Succeeded(OUT_DIR).unwrapSucceeded(),
+		OUT_DIR,
+		"unwrapSucceeded should give a success's value",
+	);
+
+	assertStrictEquals(
+		Failed<string>(failure).expectFailed("should have failed"),
+		failure,
+		"expectFailed should give a failure's error",
+	);
+
+	assertEquals(
+		blocked.unwrapBlockedOr([]),
+		[BLOCKER],
+		"unwrapBlockedOr should give the needs that blocked it",
+	);
+
+	assertEquals(fallback, OUT_DIR, "a blocked outcome should fall back");
+
+	assertInstanceOf(
+		seen,
+		JobEnd,
+		"the OrElse fallback should be given a main JobEnd",
+	);
+});
+
 Deno.test("constructors take the success type, as None<T>() does", () => {
 	// Given: an outcome declared before its job has run
 	/** The value the job succeeds with. */

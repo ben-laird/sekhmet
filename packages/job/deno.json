@@ -12,6 +12,7 @@
 		"./end/mini/core": "./src/end/mini/core.ts",
 		"./end/mini/predicates": "./src/end/mini/predicates.ts",
 		"./end/mini/transform": "./src/end/mini/transform.ts",
+		"./end/mini/unwrap": "./src/end/mini/unwrap.ts",
 
 		"./event": "./src/event/main/mod.ts",
 		"./event/mini": "./src/event/mini/mod.ts",
