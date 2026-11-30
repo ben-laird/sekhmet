@@ -18,17 +18,15 @@ function per variant. An event's constructor returns its own variant, so it
 fits `sendFrom` from a narrowed snapshot. (A published enum is structured
 like `Option`, with predicates and a main class too; this one is cut down.)
 
+The machine hands out its snapshots, and gives its handlers their arrivals,
+typed as plain mini enums (`State<M>` is `Enum<M["state"]>` from
+`@sekhmet/enum/core/mini`), so the example reads them with the mini core's
+functions, imported as a namespace.
+
 ```ts
-import {
-	Enum,
-	type Isolate,
-	isolate,
-	type Kinds,
-	type Split,
-	union,
-	unionKinds,
-} from "@sekhmet/enum/core/mini";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { Enum, type Isolate, type Kinds, type Split } from "@sekhmet/enum/core";
+import * as enumMini from "@sekhmet/enum/core/mini";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { unreachable } from "@sekhmet/workflow/unreachable";
 import { machineWithWriter, type Spec } from "@sekhmet/machine";
@@ -51,7 +49,7 @@ type DoorEventVariants = Split<{
 	unlock: [code: number];
 }>;
 class DoorEvent extends Enum<DoorEventVariants> {}
-type DoorEventOf<K extends Kinds<DoorEventVariants>> = Enum<
+type DoorEventOf<K extends Kinds<DoorEventVariants>> = enumMini.Enum<
 	Isolate<DoorEventVariants, K>
 > &
 	DoorEvent;
@@ -63,7 +61,7 @@ function narrowed<K extends Kinds<DoorEventVariants>>({
 	readonly kind: K;
 	readonly event: DoorEvent;
 }): DoorEventOf<K> {
-	if (!isolate(event, kind)) unreachable();
+	if (!enumMini.isolate(event, kind)) unreachable();
 	return event;
 }
 const open = (): DoorEventOf<"open"> => {
@@ -92,11 +90,13 @@ const { machine: door, writer } = machineWithWriter<Door>({
 		Open: { close: () => Ok(Closed()) },
 		Closed: {
 			open: () => Ok(Open()),
-			lock: ({ event }) => Ok(Locked(union(event))),
+			lock: ({ event }) => Ok(Locked(enumMini.union(event))),
 		},
 		Locked: {
 			unlock: ({ state, event }) => {
-				if (union(state) !== union(event)) return Err("wrong code");
+				if (enumMini.union(state) !== enumMini.union(event)) {
+					return Err("wrong code");
+				}
 				return Ok(Closed());
 			},
 		},
@@ -106,23 +106,41 @@ const { machine: door, writer } = machineWithWriter<Door>({
 
 writer.send(lock(1234));
 const locked = door.state();
-assert(isolate(locked, "Locked"));
+
+assert(enumMini.isolate(locked, "Locked"), "the door should be locked");
 
 // A send is a main Vow of a main Outcome; a handler's Err leaves the
 // machine where it was, and the rejection is main too
 const sent = await writer.send(unlock(1)).wait();
+
 assert(
 	sent.unwrapErr().isRefusedAnd(({ refusal }) => refusal === "wrong code"),
+	"a wrong code should be refused",
 );
 
 // Sending from a narrowed snapshot: only Locked's events type-check
 await writer.sendFrom({ state: locked, event: unlock(1234) }).wait();
-assertEquals(unionKinds(door.state()), "Closed");
-assertEquals(union(locked), 1234); // the old snapshot never changed
+
+assertEquals(
+	enumMini.unionKinds(door.state()),
+	"Closed",
+	"the right code should unlock the door",
+);
+
+assertEquals(
+	enumMini.union(locked),
+	1234,
+	"the old snapshot should never change",
+);
 
 writer.send(open());
 writer.send(close());
-assertEquals(door.generation(), 4);
+
+assertEquals(
+	door.generation(),
+	4,
+	"each of the four transitions should move the generation",
+);
 ```
 
 ## Ubiquitous language
