@@ -65,7 +65,10 @@ commit it with the mini source.
 
 Name each value the behavior depends on, and any value used twice, as a
 doc-commented constant at the top of its test, with blank lines around it
-(CONTRIBUTING.md, "Name magic values").
+(CONTRIBUTING.md, "Name magic values"). Every assertion passes a should-string
+as its message, with a blank line before it; `assertThrows` and
+`assertRejects` take it fourth, after the error class and the error-text
+matcher (CONTRIBUTING.md, "Every assertion says what should hold").
 
 ```ts ignore
 import { assertEquals, assertThrows } from "@std/assert";
@@ -84,7 +87,7 @@ Deno.test("function handles basic case", () => {
 	const result = TestSubject.myFunction(INPUT);
 
 	// Then: assert expected outcomes
-	assertEquals(result, EXPECTED);
+	assertEquals(result, EXPECTED, "myFunction should map INPUT to EXPECTED");
 });
 
 Deno.test("function validates types correctly", async (t) => {
@@ -100,7 +103,11 @@ Deno.test("function validates types correctly", async (t) => {
 	});
 
 	await t.step("validates output value", () => {
-		assertEquals(result, expectedValue);
+		assertEquals(
+			result,
+			expectedValue,
+			"the output should equal the expected value",
+		);
 	});
 });
 
@@ -112,7 +119,12 @@ Deno.test("function throws on invalid input", () => {
 	const invalidInput = null;
 
 	// When/Then: the function throws
-	assertThrows(() => TestSubject.myFunction(invalidInput), Error, ERROR_TEXT);
+	assertThrows(
+		() => TestSubject.myFunction(invalidInput),
+		Error,
+		ERROR_TEXT,
+		"an invalid input should throw",
+	);
 });
 ```
 

@@ -542,7 +542,7 @@ Deno.test("myFunction handles basic case", () => {
 	const result = myFunction(input);
 
 	// Then: assert expected outcomes
-	assertEquals(result, expected);
+	assertEquals(result, expected, "myFunction should return the expected value");
 });
 ```
 
@@ -573,7 +573,11 @@ Deno.test("Feature behaves correctly", async (t) => {
 	});
 
 	await t.step("validates output value", () => {
-		assertEquals(result, expectedValue);
+		assertEquals(
+			result,
+			expectedValue,
+			"the output should equal the expected value",
+		);
 	});
 });
 ```
@@ -582,7 +586,9 @@ Deno.test("Feature behaves correctly", async (t) => {
 
 - **Given**: Set up test data, create instances, define preconditions
 - **When**: Execute the specific behavior or function being tested
-- **Then**: Assert expected outcomes using `assertEquals`, `assertType`, etc.
+- **Then**: Assert expected outcomes using `assertEquals`, `assertType`, etc.,
+  each with a should-string (see
+  [Every assertion says what should hold](#every-assertion-says-what-should-hold))
 - Use descriptive test names that describe the behavior, not implementation
 - Group related assertions using `t.step()` for better test output
 
@@ -636,7 +642,7 @@ Deno.test("filter keeps a value over the limit", () => {
 	const kept = value.filter((n) => n >= LIMIT);
 
 	// Then: it is kept
-	assertEquals(kept, Some(OVER));
+	assertEquals(kept, Some(OVER), "a value over the limit should be kept");
 });
 ```
 
@@ -656,6 +662,59 @@ blank line between a doc-commented named constant and the statement before it
 (a leading comment such as `// Given:` belongs to the statement it sits on),
 and `deno lint --fix` adds it. Markdown code blocks are not linted, so there
 it stays a review rule.
+
+#### Every assertion says what should hold
+
+Every assertion passes a should-string as its message argument, a sentence
+saying what should be true, and assertions are separated by blank lines:
+
+```ts
+import { Panic } from "@sekhmet/panic";
+import { invariant } from "@sekhmet/workflow/invariant";
+import { assertEquals, assertThrows } from "@std/assert";
+
+assertEquals(1 + 1, 2, "1 + 1 should equal 2");
+
+assertThrows(
+	() => invariant(1 > 2, { expectedBehavior: "one should exceed two" }),
+	Panic,
+	"an invariant was violated",
+	"a false invariant should panic",
+);
+```
+
+The message is the last argument, but its position depends on the
+assertion. Most take it after the values they compare; `assertThrows`,
+`assertRejects` and `assertIsError` take an error class and an error-text
+matcher first, so the message is fourth, and the third argument is the text
+the error's message must include, not yours. The common ones, as
+`@std/assert` 1.0.16 (pinned in `deno.json`) declares them:
+
+| Assertion                                                                         | Signature                              | Message |
+| --------------------------------------------------------------------------------- | -------------------------------------- | ------- |
+| `assert`, `assertFalse`, `assertExists`                                           | `(actual, msg)`                        | 2nd     |
+| `assertEquals`, `assertNotEquals`, `assertStrictEquals`, `assertNotStrictEquals`  | `(actual, expected, msg)`              | 3rd     |
+| `assertMatch`, `assertStringIncludes`, `assertArrayIncludes`, `assertObjectMatch` | `(actual, expected, msg)`              | 3rd     |
+| `assertGreater`, `assertGreaterOrEqual`, `assertLess`, `assertLessOrEqual`        | `(actual, expected, msg)`              | 3rd     |
+| `assertInstanceOf`, `assertNotInstanceOf`                                         | `(actual, Class, msg)`                 | 3rd     |
+| `assertAlmostEquals`                                                              | `(actual, expected, tolerance, msg)`   | 4th     |
+| `assertThrows`, `assertRejects` with an error class                               | `(fn, ErrorClass, msgIncludes, msg)`   | 4th     |
+| `assertThrows`, `assertRejects` without one                                       | `(fn, msg)`                            | 2nd     |
+| `assertIsError`                                                                   | `(error, ErrorClass, msgMatches, msg)` | 4th     |
+| `fail`, `unreachable`                                                             | `(msg)`                                | 1st     |
+
+To give a message without the optional argument before it, pass `undefined`
+there (`assertAlmostEquals(a, b, undefined, "…")`). `assertType` from
+`@std/testing/types` takes no message: its claim is its type argument.
+
+`deno task ci` checks the messages with the readiness check
+`assertion-messages`, with the same per-file ratchet in
+`scripts/ci/src/readiness/allowlisted.ts` as `test-forms`. The blank lines
+are checked by `deno lint`'s `sekhmet/room-to-breathe` rule in `*.test.ts`
+files: an assertion statement needs a blank line before it, counting a
+leading comment such as `// Then:` as part of the assertion, and
+`deno lint --fix` adds it. In markdown code blocks, which are not linted,
+review checks them.
 
 #### Type tests: exact, rejection and variance
 
