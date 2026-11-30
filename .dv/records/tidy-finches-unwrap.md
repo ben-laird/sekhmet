@@ -1,5 +1,5 @@
 ---
-type: feat!
+type: feat
 packages:
   - "@sekhmet/job"
 ---
