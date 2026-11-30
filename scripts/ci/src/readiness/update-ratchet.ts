@@ -4,13 +4,12 @@
  * {@linkcode updateRatchet}. Every count drops to what the run finds and a
  * file at zero leaves the record; nothing is raised or added.
  *
- * Usage, from the repo root:
+ * Usage, through the root task:
  *
  * ```sh
- * deno run --allow-read --allow-write scripts/ci/src/readiness/update-ratchet.ts
+ * deno task readiness:ratchet
  * # Record a new check's failures from scratch, once, as it lands
- * deno run --allow-read --allow-write scripts/ci/src/readiness/update-ratchet.ts \
- *   --seed assertion-messages --until "#150"
+ * deno task readiness:ratchet --seed assertion-messages --until "#150"
  * ```
  *
  * @module

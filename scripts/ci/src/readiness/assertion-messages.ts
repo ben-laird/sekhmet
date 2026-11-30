@@ -1,7 +1,11 @@
 /**
  * The `assertion-messages` check: every `@std/assert` assertion in a
- * package test passes a should-string as its message, so a failure says
- * what the test expected ("1 + 1 should equal 2").
+ * package test, or in the root `tests/`, passes a should-string as its
+ * message, so a failure says what the test expected ("1 + 1 should equal
+ * 2").
+ *
+ * Today's failures are ratcheted per file (`ratcheted.ts`); after fixing
+ * some, lower the record with `deno task readiness:ratchet`.
  *
  * @module
  */
