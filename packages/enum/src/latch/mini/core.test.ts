@@ -11,7 +11,9 @@ Deno.test("Active() builds the Active variant holding its value", () => {
 
 	// Then: it is an Active Latch carrying the value
 	assertInstanceOf(subject, Latch);
+
 	assertEquals(unionKinds(subject), "Active");
+
 	assertEquals(union(subject), value);
 });
 
@@ -24,7 +26,9 @@ Deno.test("Inactive() builds the Inactive variant holding its value", () => {
 
 	// Then: it is an Inactive Latch carrying the value
 	assertInstanceOf(subject, Latch);
+
 	assertEquals(unionKinds(subject), "Inactive");
+
 	assertEquals(union(subject), "idle");
 });
 
@@ -33,6 +37,8 @@ Deno.test("Latches are equal by variant and payload", () => {
 	// When: comparing them structurally
 	// Then: only matching variant and payload are equal
 	assertEquals(Active(1), Active(1));
+
 	assertNotEquals(Active(1), Active(2));
+
 	assertNotEquals(Active(1), Inactive(1));
 });

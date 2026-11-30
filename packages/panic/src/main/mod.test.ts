@@ -43,7 +43,9 @@ Deno.test("main catchUnwind() settles a main Vow of a main Outcome", async (t) =
 		// Then: the vow and the outcome are main, and they chain
 		assertInstanceOf(caught, Vow);
 		const outcome = caught.poll().expectReady("sync work");
+
 		assertInstanceOf(outcome, Outcome);
+
 		assertEquals(
 			outcome.map((n) => n * 2),
 			Ok(42),
@@ -80,7 +82,9 @@ Deno.test("main catchUnwind() settles a main Vow of a main Outcome", async (t) =
 
 		// Then: it is a main Panicked of the payload, reported once
 		assert(outcome.isPanicked());
+
 		assertStrictEquals(outcome.unwrapPanicked(), payload);
+
 		assertEquals(reports.length, 1);
 	});
 });
@@ -130,6 +134,7 @@ Deno.test("A main vow's dependents run inside the boundary", async (t) => {
 
 		// Then: the hook saw the payload once
 		assertEquals(reports.length, 1);
+
 		assertStrictEquals(reports[0]?.payload, payload);
 	});
 });
@@ -195,6 +200,7 @@ Deno.test("Main and mini boundaries relate by subtyping", async (t) => {
 
 			// Then: it type-checks, and the vow it hands back is still main
 			assertInstanceOf(caught, MiniVow);
+
 			assertInstanceOf(caught, Vow);
 		},
 	);
@@ -209,7 +215,9 @@ Deno.test("Main and mini boundaries relate by subtyping", async (t) => {
 
 		// Then: only the type checker objects; its vows are mini
 		const outcome = mini.definePanicRuntime().catchUnwind(() => 1);
+
 		assertEquals(outcome instanceof Vow, false);
+
 		assertStrictEquals(panics, runtime);
 	});
 

@@ -20,7 +20,9 @@ Deno.test("bigint's min and max bound it, with each bound's inclusivity", () => 
 	// When: parsing the bounds and values beyond them
 	// Then: the inclusive maximum passes and the rest fail with their issue
 	assertEquals(parseSync(schema, { input: 1n, panics }), Ok(1n));
+
 	assertEquals(parseSync(schema, { input: top, panics }), Ok(top));
+
 	assertEquals(
 		parseSync(schema, { input: 0n, panics }),
 		Err(
@@ -34,6 +36,7 @@ Deno.test("bigint's min and max bound it, with each bound's inclusivity", () => 
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: top + 1n, panics }),
 		Err(
@@ -56,12 +59,14 @@ Deno.test("bigint's multipleOf checks divisibility, after the bounds", () => {
 	// When: parsing a multiple, a non-multiple and a value failing both checks
 	// Then: the multiple passes, and the bound is reported before divisibility
 	assertEquals(parseSync(schema, { input: 9n, panics }), Ok(9n));
+
 	assertEquals(
 		parseSync(schema, { input: 10n, panics }),
 		Err(
 			ParseError(NotMultipleOf({ input: 10n, origin: "bigint", divisor: 3n })),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: -1n, panics }),
 		Err(

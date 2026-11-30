@@ -47,6 +47,7 @@ Deno.test("unreachable records and renders the impossible value", () => {
 
 	// Then: the message shows the value and the issue URL; the cause keeps both
 	assertEquals(thrown.name, "Panic (Unreachable)");
+
 	assertEquals(
 		thrown.message,
 		[
@@ -55,7 +56,9 @@ Deno.test("unreachable records and renders the impossible value", () => {
 			"Please file an issue at https://example.com/issues",
 		].join("\n"),
 	);
+
 	assert(isUnreachablePanic(thrown));
+
 	assertEquals(thrown.cause, {
 		value: triangle,
 		issueUrl: new URL("https://example.com/issues"),
@@ -69,8 +72,11 @@ Deno.test("unreachable without options panics with the header alone", () => {
 
 	// Then: no value line, no issue line, and no value in the cause
 	assertEquals(thrown.message, "an unreachable code path was executed");
+
 	assert(isUnreachablePanic(thrown));
+
 	assertFalse("value" in thrown.cause);
+
 	assertEquals(thrown.cause, { issueUrl: undefined });
 });
 
@@ -86,7 +92,9 @@ Deno.test("unreachable tells a passed undefined from no value", () => {
 		thrown.message,
 		"an unreachable code path was executed\nImpossible value: undefined",
 	);
+
 	assert(isUnreachablePanic(thrown));
+
 	assert("value" in thrown.cause);
 });
 
@@ -160,6 +168,7 @@ Deno.test("a runtime's hook and catchUnwind see an unreachable panic", () => {
 
 	// Then: the hook reported it, and the boundary settled it as Panicked
 	assertEquals(bugs, 1);
+
 	assert(isPanicked(result) && isUnreachablePanic(unwrapPanicked(result)));
 });
 
@@ -204,6 +213,7 @@ Deno.test("unreachable compiles only for a value narrowed to never", () => {
 Deno.test("an unreachable panic widens to a Panic of unknown, never the reverse", () => {
 	// Given: a narrowed unreachable panic and a Panic of unknown cause
 	const narrow = assertThrows(() => unreachable());
+
 	assert(isUnreachablePanic(narrow));
 	const wide = new Panic<unknown>({ message: "", cause: 1 });
 

@@ -15,6 +15,7 @@ Deno.test("once runs its computation on the first call only", () => {
 
 	// Then: it ran once, and every call got the first value
 	assertEquals(runs, 1);
+
 	assertEquals(values, [2, 2, 2]);
 });
 
@@ -33,9 +34,14 @@ Deno.test("once is poisoned by a throw: the first caller gets it, later ones a p
 
 	// Then: the first call threw the payload, and the later one a poison panic caused by it
 	assert(first === payload);
+
 	assert(later instanceof Panic);
+
 	assertEquals(later.name, "Panic (Poisoned)");
+
 	assertEquals(later.message, POISONED_MESSAGE);
+
 	assert(later.cause === payload);
+
 	assertEquals(runs, 1);
 });

@@ -21,7 +21,9 @@ Deno.test("executeStepGraph executes single step successfully", async () => {
 		// Then: step should complete successfully
 		assertEquals(results.size, 1);
 		const buildResult = results.get("Build");
+
 		assertEquals(buildResult?.name, "Build");
+
 		assertEquals(buildResult?.status, "passed");
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -52,8 +54,11 @@ Deno.test("executeStepGraph executes multiple independent steps in parallel", as
 
 		// Then: all steps should complete successfully
 		assertEquals(results.size, 3);
+
 		assertEquals(results.get("Lint")?.status, "passed");
+
 		assertEquals(results.get("Format")?.status, "passed");
+
 		assertEquals(results.get("TypeCheck")?.status, "passed");
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -81,7 +86,9 @@ Deno.test("executeStepGraph respects dependencies", async () => {
 
 		// Then: Build should complete before Test starts (verified by dependency system)
 		assertEquals(results.size, 2);
+
 		assertEquals(results.get("Build")?.status, "passed");
+
 		assertEquals(results.get("Test")?.status, "passed");
 		// Both steps succeeded, which proves Build ran first (since Test depends on Build passing)
 	} finally {
@@ -114,8 +121,11 @@ Deno.test("executeStepGraph handles multiple dependencies", async () => {
 
 		// Then: all steps should complete successfully
 		assertEquals(results.size, 3);
+
 		assertEquals(results.get("Lint")?.status, "passed");
+
 		assertEquals(results.get("TypeCheck")?.status, "passed");
+
 		assertEquals(results.get("Build")?.status, "passed");
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -234,6 +244,7 @@ Deno.test("executeStepGraph accumulates environment outputs", async () => {
 		// Then: environment should be available to dependent step
 		assertEquals(results.size, 2);
 		const buildResult = results.get("Build");
+
 		assertEquals(buildResult?.status, "passed");
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -265,7 +276,9 @@ Deno.test("executeStepGraph accumulates context outputs", async () => {
 		// Then: context should be accumulated
 		assertEquals(results.size, 2);
 		const setupResult = results.get("SetupContext");
+
 		assertEquals(ranResult(setupResult).outputs?.context?.version, "1.2.3");
+
 		assertEquals(ranResult(setupResult).outputs?.context?.buildNumber, 42);
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -309,10 +322,15 @@ Deno.test("executeStepGraph handles complex dependency chain", async () => {
 		// Then: all steps should complete successfully
 		// The dependency chain ensures Install → (Lint + TypeCheck) → Build → Test
 		assertEquals(results.size, 5);
+
 		assertEquals(results.get("Install")?.status, "passed");
+
 		assertEquals(results.get("Lint")?.status, "passed");
+
 		assertEquals(results.get("TypeCheck")?.status, "passed");
+
 		assertEquals(results.get("Build")?.status, "passed");
+
 		assertEquals(results.get("Test")?.status, "passed");
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -340,7 +358,9 @@ Deno.test("executeStepGraph handles failed steps", async () => {
 
 		// Then: Build should fail and Test should be blocked by it
 		assertEquals(results.size, 2);
+
 		assertEquals(results.get("Build")?.status, "failed");
+
 		assertEquals(results.get("Test"), {
 			name: "Test",
 			status: "blocked",
@@ -382,15 +402,18 @@ Deno.test("executeStepGraph blocks a function-condition dependent of a failed st
 
 		// Then: the report is blocked by the failed tests and never ran
 		assertEquals(results.get("Deno Test")?.status, "failed");
+
 		assertEquals(results.get("Show coverage report"), {
 			name: "Show coverage report",
 			status: "blocked",
 			blockedBy: ["Deno Test"],
 		});
+
 		assertEquals(await exists(reportMarker), false);
 
 		// Then: the always-run cleanup still ran
 		assertEquals(results.get("Cleanup coverage data")?.status, "passed");
+
 		assertEquals(await exists(cleanupMarker), true);
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -424,6 +447,7 @@ Deno.test("executeStepGraph propagates blocking through a chain of dependents", 
 			status: "blocked",
 			blockedBy: ["A"],
 		});
+
 		assertEquals(results.get("C"), {
 			name: "C",
 			status: "blocked",
@@ -456,6 +480,7 @@ Deno.test("executeStepGraph runs a dependent of a skipped step", async () => {
 
 		// Then: a skipped dependency is healthy, so the dependent runs
 		assertEquals(results.get("Optional")?.status, "skipped");
+
 		assertEquals(results.get("After")?.status, "passed");
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -511,9 +536,13 @@ Deno.test("executeStepGraph handles diamond dependency (multiple dependents on s
 		// Then: all steps should complete successfully
 		// StepA should only execute once despite being reached via multiple dependency paths
 		assertEquals(results.size, 4);
+
 		assertEquals(results.get("StepA")?.status, "passed");
+
 		assertEquals(results.get("StepB")?.status, "passed");
+
 		assertEquals(results.get("StepC")?.status, "passed");
+
 		assertEquals(results.get("StepD")?.status, "passed");
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -576,13 +605,21 @@ Deno.test("executeStepGraph handles deeply nested diamond dependencies", async (
 		// L1-B is reached via L2-A and L2-B (2 paths)
 		// L1-C is reached via L2-B and L2-C (2 paths)
 		assertEquals(results.size, 8);
+
 		assertEquals(results.get("Root")?.status, "passed");
+
 		assertEquals(results.get("L1-A")?.status, "passed");
+
 		assertEquals(results.get("L1-B")?.status, "passed");
+
 		assertEquals(results.get("L1-C")?.status, "passed");
+
 		assertEquals(results.get("L2-A")?.status, "passed");
+
 		assertEquals(results.get("L2-B")?.status, "passed");
+
 		assertEquals(results.get("L2-C")?.status, "passed");
+
 		assertEquals(results.get("Final")?.status, "passed");
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -609,6 +646,7 @@ Deno.test("executeStepGraph runs each step exactly once, however many dependents
 
 		// Then: each command ran once, in dependency order
 		const runs = (await Deno.readTextFile(log)).trim().split("\n");
+
 		assertEquals(runs, ["Root", "Middle", "Leaf"]);
 	} finally {
 		await Deno.remove(artifactsDir, { recursive: true });
@@ -655,8 +693,11 @@ Deno.test("executeStepGraph judges a dependent on its dependency's final status,
 
 		// Then: the unrelated failure is recorded but blocks nothing
 		assertEquals(results.get("Biome Check")?.status, "failed");
+
 		assertEquals(results.get("Deno Test")?.status, "passed");
+
 		assertEquals(results.get("Show coverage report")?.status, "passed");
+
 		assertEquals(results.get("Cleanup coverage data")?.status, "passed");
 
 		// Then: the test step ran once, and each dependent started only after
@@ -664,11 +705,15 @@ Deno.test("executeStepGraph judges a dependent on its dependency's final status,
 		const events = (await Deno.readTextFile(log)).trim().split("\n");
 		const at = (event: string): number => {
 			const index = events.indexOf(event);
+
 			assertEquals(index >= 0, true, `missing ${event} in ${events}`);
 			return index;
 		};
+
 		assertEquals(events.filter((e) => e === "Deno Test:start").length, 1);
+
 		assertEquals(at("Deno Test:end") < at("Show coverage report:start"), true);
+
 		assertEquals(
 			at("Show coverage report:end") < at("Cleanup coverage data:start"),
 			true,

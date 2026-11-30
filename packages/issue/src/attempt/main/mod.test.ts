@@ -20,8 +20,11 @@ Deno.test("main Attempt is a mini one, and fromMini views a mini one", () => {
 	// When: each is checked against both classes
 	// Then: both are main and mini, so either API accepts them
 	assertInstanceOf(fromMini, Attempt);
+
 	assertInstanceOf(main, mini.Attempt);
+
 	assertEquals(mini.isHandled(main), true);
+
 	assertEquals(fromMini.isHandled(), true);
 });
 
@@ -39,17 +42,24 @@ Deno.test("methods chain, and convert to main Option and Result", () => {
 
 	// Then: the readers return main classes, so chaining continues
 	assertInstanceOf(residue, Option);
+
 	assertInstanceOf(result, Result);
+
 	assertEquals(residue.unwrap(), 2);
+
 	assertEquals(error.unwrap(), 7);
+
 	assertEquals(result.unwrap(), 2);
+
 	assertEquals(failed.unwrapOr(0), 0);
+
 	assertEquals(failed.isResolved(), false);
 });
 
 Deno.test("main …And methods keep a narrowed attempt in their false branch", () => {
 	// Given: a main attempt already narrowed to AlreadyHandled
 	const already: Attempt<number, string> = AlreadyHandled(8080);
+
 	assert(already.isAlreadyHandled());
 
 	// When: isAlreadyHandledAnd's predicate fails on it
@@ -57,6 +67,7 @@ Deno.test("main …And methods keep a narrowed attempt in their false branch", (
 	if (!already.isAlreadyHandledAnd((port) => port < 1024)) {
 		// @ts-expect-error: the narrowed attempt isn't collapsed to never
 		const _gone: never = already;
+
 		assertEquals(already.unwrap(), 8080);
 	} else {
 		assert(false, "8080 isn't a low port");
@@ -73,8 +84,12 @@ Deno.test("main Panicked chains its predicates and converts to a main Outcome", 
 
 	// Then: it is Panicked throughout, and the outcome is main
 	assert(broken.isPanicked());
+
 	assertEquals(broken.isResolved(), false);
+
 	assertInstanceOf(outcome, Outcome);
+
 	assertStrictEquals(outcome.unwrapPanicked(), bug);
+
 	assertEquals(broken.panicked().unwrap(), bug);
 });

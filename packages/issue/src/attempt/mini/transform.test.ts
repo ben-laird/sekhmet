@@ -45,7 +45,9 @@ Deno.test("inspect() sees the residue of both handled variants and returns self"
 
 	// Then: it saw both residues, and each attempt came back itself
 	assertEquals(seen, [1, 2]);
+
 	assertStrictEquals(returned[0], already);
+
 	assertStrictEquals(returned[2], failed);
 });
 
@@ -60,6 +62,7 @@ Deno.test("inspectErr() sees the error of Failed only and returns self", () => {
 
 	// Then: it saw the one error, and each attempt came back itself
 	assertEquals(seen, ["offline"]);
+
 	assertStrictEquals(returned[1], handled);
 });
 
@@ -84,8 +87,12 @@ Deno.test("map(), mapErr() and the inspectors leave a Panicked attempt alone", (
 
 	// Then: each is still Panicked with the payload, and no step ran
 	assertEquals(mapped, Panicked(bug));
+
 	assertEquals(mappedErr, Panicked(bug));
+
 	assertStrictEquals(inspect(broken, count), broken);
+
 	assertStrictEquals(inspectErr(broken, count), broken);
+
 	assertEquals(calls, 0);
 });

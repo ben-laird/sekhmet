@@ -56,6 +56,7 @@ Deno.test("leftAndThen() chains on a Left only", () => {
 
 	// Then: the Lefts ran the chain; the Right passed through untouched
 	assertEquals(results, [Left(1), Right("odd: 3"), Right("abc")]);
+
 	assertEquals(calls, 2);
 });
 
@@ -135,5 +136,6 @@ Deno.test("factorFirst() and factorSecond() pull a shared element out", () => {
 
 	// Then: the shared element comes out; the rest keeps its side
 	assertEquals([shared, rest], ["id", Right(true)]);
+
 	assertEquals([rest2, shared2], [Left(1), "id"]);
 });

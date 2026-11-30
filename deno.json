@@ -98,10 +98,7 @@
 	},
 
 	"lint": {
-		"plugins": ["./scripts/ci/src/lint/plugin.ts"],
-		"rules": {
-			"exclude": ["sekhmet/room-to-breathe"]
-		}
+		"plugins": ["./scripts/ci/src/lint/plugin.ts"]
 	},
 
 	"compilerOptions": {

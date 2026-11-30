@@ -23,6 +23,7 @@ Deno.test("Latch methods chain on main constructors", () => {
 
 	// Then: every step ran
 	assertEquals(value, 6);
+
 	assertEquals(Inactive<number, string>("off").unwrapInactive(), "off");
 });
 
@@ -39,6 +40,7 @@ Deno.test("main Latch is an instance of mini Latch and mini Enum", () => {
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(mini.unwrap(latch), 1);
 });
 
@@ -51,7 +53,9 @@ Deno.test("Latch mutations return the same main instance", () => {
 
 	// Then: the receiver itself changed and came back
 	assertStrictEquals(returned, latch);
+
 	assertEquals(latch.isInactive(), true);
+
 	assertEquals(latch.unwrapInactive(), "stopped");
 });
 
@@ -65,8 +69,11 @@ Deno.test("Latch conversions return main Options and Results", () => {
 
 	// Then: the conversions are main types that chain
 	assertInstanceOf(active, Option);
+
 	assertInstanceOf(result, Result);
+
 	assertEquals(active.map((n) => n + 1).unwrap(), 6);
+
 	assertEquals(result.map((n) => n * 2).unwrap(), 10);
 });
 
@@ -80,6 +87,7 @@ Deno.test("a main view of a mini Latch shares its state", () => {
 
 	// Then: the mini source is Active too
 	assertInstanceOf(view, Latch);
+
 	assertEquals(mini.unwrap(miniLatch), 9);
 });
 
@@ -97,6 +105,7 @@ Deno.test("main isActive() narrows to Active and to a main Latch<A, never>", asy
 				const value = coreMini.match(latch)({ Active: (n) => n });
 				assertType<IsExact<typeof value, number>>(true);
 				const other: Latch<number, boolean> = latch;
+
 				assertEquals(other.map((n) => n + 1).unwrapOr(0), 43);
 			} else {
 				unreachable();
@@ -141,6 +150,7 @@ Deno.test("main isActiveAnd() narrows to Active and a main Latch<B, never>", asy
 			const value = coreMini.match(latch)({ Active: (n) => n });
 			assertType<IsExact<typeof value, number>>(true);
 			const narrowed: Latch<number, string> = latch;
+
 			assertEquals(narrowed.map((n) => n + 1).unwrapOr(0), 43);
 		} else {
 			unreachable();
@@ -175,6 +185,7 @@ Deno.test("main isInactive() narrows to Inactive and to a main Latch<never, I>",
 				const value = coreMini.match(latch)({ Inactive: (s) => s });
 				assertType<IsExact<typeof value, string>>(true);
 				const other: Latch<boolean, string> = latch;
+
 				assertEquals(other.mapInactive((s) => s.length).isInactive(), true);
 			} else {
 				unreachable();
@@ -219,6 +230,7 @@ Deno.test("main isInactiveAnd() narrows to Inactive and a main Latch<never, J>",
 			const value = coreMini.match(latch)({ Inactive: (s) => s });
 			assertType<IsExact<typeof value, string>>(true);
 			const narrowed: Latch<number, string> = latch;
+
 			assertEquals(narrowed.mapInactive((s) => s.length).isInactive(), true);
 		} else {
 			unreachable();

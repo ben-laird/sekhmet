@@ -64,6 +64,7 @@ Deno.test("andThen() chains on Active and short-circuits on Inactive", async (t)
 
 		// Then: the latch passes through
 		assertEquals(subject, Inactive("off"));
+
 		assertFalse(called);
 	});
 });
@@ -155,6 +156,7 @@ Deno.test("orElse() recovers on Inactive and short-circuits on Active", async (t
 
 		// Then: the latch passes through
 		assertEquals(subject, Active(1));
+
 		assertFalse(called);
 	});
 });
@@ -250,6 +252,7 @@ Deno.test("unwrapOrElse() derives the fallback from the inactive value lazily", 
 
 		// Then: the active value
 		assertEquals(subject, 7);
+
 		assertFalse(called);
 	});
 });

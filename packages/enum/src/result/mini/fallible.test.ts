@@ -37,6 +37,7 @@ Deno.test("fallible() turns fn's outcome into a Result", async (t) => {
 
 		// Then: parseErr got the thrown value and the arguments, and its value is Err
 		assertEquals(result, Err("failed"));
+
 		assertEquals(seen, [boom, ["a", 1]]);
 	});
 
@@ -80,6 +81,7 @@ Deno.test("fallible() runs cleanup in a finally block", async (t) => {
 
 		// Then: cleanup ran after fn and parseErr never ran
 		assertEquals(result, Ok(7));
+
 		assertEquals(log, ["fn", ["cleanup", [7]]]);
 	});
 
@@ -105,6 +107,7 @@ Deno.test("fallible() runs cleanup in a finally block", async (t) => {
 
 		// Then: the steps ran in try/catch/finally order
 		assertEquals(result, Err("e"));
+
 		assertEquals(log, ["fn", "parseErr", ["cleanup", [7]]]);
 	});
 });
@@ -218,6 +221,7 @@ Deno.test("fallibleAsync() turns fn's outcome into a Result", async (t) => {
 
 		// Then: parseErr got the rejection and the arguments, and its value is Err
 		assertEquals(result, Err("failed"));
+
 		assertEquals(seen, [boom, [3]]);
 	});
 
@@ -261,6 +265,7 @@ Deno.test("fallibleAsync() awaits cleanup in a finally block", async (t) => {
 
 		// Then: cleanup finished before the result was delivered
 		assertEquals(result, Ok(7));
+
 		assertEquals(log, ["fn", ["cleanup", [7]], "result"]);
 	});
 
@@ -289,6 +294,7 @@ Deno.test("fallibleAsync() awaits cleanup in a finally block", async (t) => {
 
 		// Then: the steps ran in try/catch/finally order
 		assertEquals(result, Err("e"));
+
 		assertEquals(log, ["fn", "parseErr", ["cleanup", [7]]]);
 	});
 });
@@ -360,6 +366,7 @@ Deno.test("fallible() infers the arguments, value and error", () => {
 			(text: string, radix: number) => Result<number, { input: string }>
 		>
 	>(true);
+
 	assertEquals(wrapped("ff", 16), Ok(255));
 });
 
@@ -471,6 +478,7 @@ Deno.test("fallible() rejects async callbacks", () => {
 
 	// Then: the synchronous forms compile
 	const wrapped = fallible({ fn, parseErr, cleanup: () => {} });
+
 	assertEquals(wrapped(1), Ok(1));
 });
 
@@ -485,6 +493,7 @@ Deno.test("fallible() can't wrap a caller's generic return type", () => {
 
 	// Then: a concrete return type wraps as usual
 	const concrete = fallible({ fn: () => 1, parseErr: () => "e" });
+
 	assertEquals([wrap(() => 1), concrete()], [undefined, Ok(1)]);
 });
 
@@ -511,6 +520,7 @@ Deno.test("fallible() accepts a cleanup returning void or a value", () => {
 
 	// Then: every one compiled, ran, and left the outcome alone
 	assertEquals(results, [Ok(7), Ok(7), Ok(7)]);
+
 	assertEquals(logged, [
 		["inline", 7],
 		["log", 7],
@@ -537,6 +547,7 @@ Deno.test("fallible()'s wrapper is covariant in its Result", () => {
 
 	// Then: widening still holds when checked after a rejection
 	const widenedAgain: (n: number) => Result<unknown, unknown> = narrow;
+
 	assertEquals(
 		[widened(1), narrowed(1), widenedAgain(1)],
 		[Ok(1), Ok(1), Ok(1)],
@@ -630,5 +641,6 @@ Deno.test("fallibleAsync()'s wrapper is covariant in its Result", async () => {
 		narrowed(1),
 		widenedAgain(1),
 	]);
+
 	assertEquals(settled, [Ok(1), Ok(1), Ok(1)]);
 });

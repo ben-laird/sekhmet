@@ -35,7 +35,9 @@ Deno.test("isSome() works with different types", () => {
 	// When: calling isSome() on each Option
 	// Then: true is returned for all Some variants
 	assertEquals(TestSubject.isSome(stringOption), true);
+
 	assertEquals(TestSubject.isSome(objectOption), true);
+
 	assertEquals(TestSubject.isSome(arrayOption), true);
 });
 
@@ -131,7 +133,9 @@ Deno.test("isNone() works with different types", () => {
 	// When: calling isNone() on each Option
 	// Then: true is returned for all None variants
 	assertEquals(TestSubject.isNone(stringNone), true);
+
 	assertEquals(TestSubject.isNone(objectNone), true);
+
 	assertEquals(TestSubject.isNone(arrayNone), true);
 });
 
@@ -145,6 +149,7 @@ Deno.test("isSome() narrows to the Some variant and keeps T", async (t) => {
 			// Then: only the Some arm is required, and the payload is exactly T
 			const value = union(option);
 			assertType<IsExact<typeof value, number>>(true);
+
 			assertEquals(match(option)({ Some: (n) => n + 1 }), 43);
 		} else {
 			unreachable();
@@ -171,6 +176,7 @@ Deno.test("isSome() narrows to the Some variant and keeps T", async (t) => {
 		if (TestSubject.isSome(option)) {
 			// Then: it is still assignable to Option<number>
 			const same: Option<number> = option;
+
 			assertEquals(same, Some(42));
 		} else {
 			unreachable();
@@ -203,6 +209,7 @@ Deno.test("isSomeAnd() narrows to Some and the payload to the guarded type", asy
 			// Then: only the Some arm is required, and the payload is a number
 			const value = union(option);
 			assertType<IsExact<typeof value, number>>(true);
+
 			assertEquals(match(option)({ Some: (n) => n + 1 }), 43);
 		} else {
 			unreachable();
@@ -245,6 +252,7 @@ Deno.test("isSomeAnd() narrows to Some and the payload to the guarded type", asy
 		) {
 			// Then: it is assignable to Option<number>
 			const narrowed: Option<number> = option;
+
 			assertEquals(narrowed, Some(42));
 		} else {
 			unreachable();
@@ -301,6 +309,7 @@ Deno.test("isNone() narrows to the None variant and to Option<never>", async (t)
 		if (TestSubject.isNone(option)) {
 			// Then: it is assignable to an Option of an unrelated type
 			const other: Option<string> = option;
+
 			assertEquals(other, None());
 		} else {
 			unreachable();

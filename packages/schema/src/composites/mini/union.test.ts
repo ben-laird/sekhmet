@@ -57,6 +57,7 @@ Deno.test("union accepts what any option accepts", () => {
 	// When: parsing a string and a number
 	// Then: both are accepted
 	assertEquals(unwrap(parseSync(textOrCount, { input: "a", panics })), "a");
+
 	assertEquals(unwrap(parseSync(textOrCount, { input: 1, panics })), 1);
 });
 
@@ -76,6 +77,7 @@ Deno.test("union's first matching option wins and later options don't run", () =
 
 	// Then: the first option's output is used, and the second never ran
 	assertEquals(parsed, "a");
+
 	assertEquals(calls, 0);
 });
 
@@ -111,6 +113,7 @@ Deno.test("union is pending when an option it runs is", async () => {
 
 	// Then: the parse is pending and falls through to the next option
 	assertEquals(kind, "Pending");
+
 	assertEquals(
 		unwrap(resume(await wait(parse(either, { input: "a", panics })))),
 		"a",
@@ -143,7 +146,9 @@ Deno.test("union panics on an option's panic, without trying the next", () => {
 
 	// Then: the union panics, reported once, and the next option never ran
 	assertEquals(outcome, Some(Panicked(bug)));
+
 	assertEquals(reported, [bug]);
+
 	assertEquals(tried, 0);
 });
 
@@ -172,6 +177,7 @@ Deno.test("union views its options, exactly as passed", () => {
 
 	// Then: .options is the tuple passed, each option keeping its type
 	assertStrictEquals(either.options[0].shape.name, text);
+
 	assertStrictEquals(either.options[1], count);
 	assertType<
 		IsExact<typeof either.options, readonly [typeof named, typeof count]>

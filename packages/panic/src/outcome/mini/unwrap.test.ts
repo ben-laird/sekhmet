@@ -25,11 +25,13 @@ Deno.test("unwrap() and expect() return Ok's value and throw on Err", () => {
 
 	// Then: Ok yields its value, and Err throws the given message
 	assertEquals([value, expected], [42, 42]);
+
 	assertThrows(
 		() => TestSubject.unwrap(failed),
 		Error,
 		"Outcome unwrap failed!",
 	);
+
 	assertThrows(
 		() => TestSubject.expect(failed, "must be set"),
 		Error,
@@ -45,11 +47,13 @@ Deno.test("unwrapErr() and expectErr() return Err's error and throw on Ok", () =
 
 	// Then: Err yields its error, and Ok throws the given message
 	assertEquals([error, expected], ["abc", "abc"]);
+
 	assertThrows(
 		() => TestSubject.unwrapErr(ok),
 		Error,
 		"Outcome unwrap failed!",
 	);
+
 	assertThrows(
 		() => TestSubject.expectErr(ok, "must fail"),
 		Error,
@@ -83,5 +87,6 @@ Deno.test("every extractor resumes a Panicked: it throws the payload unchanged",
 	for (const payload of resumed) {
 		assertStrictEquals(payload, thrown);
 	}
+
 	assertEquals(resumed.length, 6);
 });

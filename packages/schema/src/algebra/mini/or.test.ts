@@ -54,6 +54,7 @@ Deno.test("or tries left, then right", () => {
 	// When: parsing what each side accepts
 	// Then: both are accepted
 	assertEquals(unwrap(parseSync(either, { input: "a", panics })), "a");
+
 	assertEquals(unwrap(parseSync(either, { input: 1, panics })), 1);
 });
 
@@ -109,10 +110,12 @@ Deno.test("or chains flatten into one union", async () => {
 	// three branches, and records the flat union's node
 	for (const chain of [leftChain, rightChain]) {
 		assertEquals(unwrap(parseSync(chain, { input: true, panics })), true);
+
 		assertEquals(
 			unwrapErr(resume(await wait(parse(chain, { input: null, panics })))),
 			expected,
 		);
+
 		assertEquals(nodeOf(chain), nodeOf(flat));
 	}
 });
@@ -126,6 +129,7 @@ Deno.test("or spreads an un-annotated union written with union", () => {
 	// When: reading their nodes
 	// Then: each spreads its union's options one level deep only
 	assertEquals(nodeOf(extended), nodeOf(union([text, count, flag])));
+
 	assertEquals(nodeOf(nested), nodeOf(union([inner, flag])));
 });
 
@@ -143,6 +147,7 @@ Deno.test("or keeps an annotated union whole", async () => {
 
 	// Then: the annotated union is one branch, so the issue has two branches
 	assertEquals(variant(nodeOf(extended)), { options: [labelled, flag] });
+
 	assertEquals(
 		unwrapErr(resume(await wait(parse(extended, { input: null, panics })))),
 		unwrapErr(
@@ -171,6 +176,7 @@ Deno.test("or stays resolved when both sides are, and is pending otherwise", () 
 	// When: parsing a value only the right side accepts
 	// Then: the parse's timing follows the sides that ran
 	assertEquals(unionKinds(parse(now, { input: 1, panics })), "Resolved");
+
 	assertEquals(unionKinds(parse(later, { input: 1, panics })), "Pending");
 });
 
@@ -202,8 +208,12 @@ Deno.test("or has no view, in its type or at runtime: how many options it flatte
 	// options
 	// @ts-expect-error or returns a plain Schema, with no options
 	assertEquals(any.options, undefined);
+
 	assertEquals(Object.keys(any), []);
+
 	assertEquals(Object.keys(anyMain), []);
+
 	assertEquals(children(nodeOf(any)), [text, count, flag]);
+
 	assertEquals(children(nodeOf(anyMain)), [text, count, flag]);
 });

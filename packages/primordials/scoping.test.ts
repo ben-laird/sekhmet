@@ -39,6 +39,7 @@ Deno.test("define returns the same value unchanged", () => {
 
 	// Then: we get the exact same reference back
 	assertEquals(result, value);
+
 	assertEquals(result === value, true);
 });
 
@@ -52,5 +53,6 @@ Deno.test("define preserves type inference", () => {
 
 	// Then: the type is preserved and accessible
 	assertEquals(config.port, 3000);
+
 	assertEquals(config.host, "localhost");
 });

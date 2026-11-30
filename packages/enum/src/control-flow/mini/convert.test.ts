@@ -20,7 +20,9 @@ Deno.test("breakValue() is Some of a break value and None otherwise", () => {
 
 	// Then: only the Break yields Some
 	assertType<IsExact<typeof fromBreak, Option<string>>>(true);
+
 	assertEquals(fromBreak, Some("stop"));
+
 	assertEquals(fromContinue, None());
 });
 
@@ -32,7 +34,9 @@ Deno.test("continueValue() is Some of a continue value and None otherwise", () =
 
 	// Then: only the Continue yields Some
 	assertType<IsExact<typeof fromContinue, Option<number>>>(true);
+
 	assertEquals(fromBreak, None());
+
 	assertEquals(fromContinue, Some(1));
 });
 
@@ -44,7 +48,9 @@ Deno.test("breakOk() makes Break the Ok side", () => {
 
 	// Then: Break becomes Ok and Continue becomes Err
 	assertType<IsExact<typeof fromBreak, Result<string, number>>>(true);
+
 	assertEquals(fromBreak, Ok("stop"));
+
 	assertEquals(fromContinue, Err(1));
 });
 
@@ -56,7 +62,9 @@ Deno.test("continueOk() makes Continue the Ok side", () => {
 
 	// Then: Continue becomes Ok and Break becomes Err
 	assertType<IsExact<typeof fromContinue, Result<number, string>>>(true);
+
 	assertEquals(fromBreak, Err("stop"));
+
 	assertEquals(fromContinue, Ok(1));
 });
 
@@ -70,6 +78,7 @@ Deno.test("intoValue() returns either variant's value", async (t) => {
 
 		// Then: it is the break value, typed as the shared type
 		assertType<IsExact<typeof subject, number>>(true);
+
 		assertEquals(subject, 1);
 	});
 
@@ -112,6 +121,7 @@ Deno.test("intoValue() takes a bare constructor's never side as the other", () =
 	// Then: each is typed as its one non-never side
 	assertType<IsExact<typeof fromContinue, number>>(true);
 	assertType<IsExact<typeof fromBreak, string>>(true);
+
 	assertEquals([fromContinue, fromBreak], [1, "stop"]);
 });
 
@@ -124,6 +134,7 @@ Deno.test("intoValue() widens a nullable side soundly", () => {
 
 	// Then: TypeScript infers number | undefined, which holds either value
 	assertType<IsExact<typeof subject, number | undefined>>(true);
+
 	assertEquals(subject, undefined);
 });
 
@@ -139,5 +150,6 @@ Deno.test("intoValue() takes the common type of related sides", () => {
 	// Then: T is the common type TypeScript infers for both sides
 	assertType<IsExact<typeof fromLiterals, "a" | "b">>(true);
 	assertType<IsExact<typeof fromWidened, string>>(true);
+
 	assertEquals([fromLiterals, fromWidened], ["a", "z"]);
 });

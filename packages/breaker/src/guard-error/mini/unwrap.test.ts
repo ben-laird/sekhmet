@@ -20,12 +20,15 @@ Deno.test("the Failed unwraps return its error, or panic or fall back otherwise"
 	// Then: the Failed value gives its error; the other panics or falls back
 	await t.step("expectFailed and unwrapFailed", () => {
 		assertEquals(expectFailed(held, "must be Failed"), "timeout");
+
 		assertEquals(unwrapFailed(held), "timeout");
+
 		assertThrows(
 			() => expectFailed(other, "must be Failed"),
 			Error,
 			"must be Failed",
 		);
+
 		assertThrows(
 			() => unwrapFailed(other),
 			Error,
@@ -34,12 +37,16 @@ Deno.test("the Failed unwraps return its error, or panic or fall back otherwise"
 	});
 	await t.step("unwrapFailedOr and unwrapFailedOrElse", () => {
 		const fallback = "none" as const;
+
 		assertEquals(unwrapFailedOr(held, fallback), "timeout");
+
 		assertEquals(unwrapFailedOr(other, fallback), fallback);
+
 		assertEquals(
 			unwrapFailedOrElse(held, () => fallback),
 			"timeout",
 		);
+
 		assertEquals(
 			unwrapFailedOrElse(other, (value) => {
 				assertEquals(value, other);
@@ -59,12 +66,15 @@ Deno.test("the Blocked unwraps return its details, or panic or fall back otherwi
 	// Then: the Blocked value gives its details; the other panics or falls back
 	await t.step("expectBlocked and unwrapBlocked", () => {
 		assertEquals(expectBlocked(held, "must be Blocked"), "open");
+
 		assertEquals(unwrapBlocked(held), "open");
+
 		assertThrows(
 			() => expectBlocked(other, "must be Blocked"),
 			Error,
 			"must be Blocked",
 		);
+
 		assertThrows(
 			() => unwrapBlocked(other),
 			Error,
@@ -73,12 +83,16 @@ Deno.test("the Blocked unwraps return its details, or panic or fall back otherwi
 	});
 	await t.step("unwrapBlockedOr and unwrapBlockedOrElse", () => {
 		const fallback = "none" as const;
+
 		assertEquals(unwrapBlockedOr(held, fallback), "open");
+
 		assertEquals(unwrapBlockedOr(other, fallback), fallback);
+
 		assertEquals(
 			unwrapBlockedOrElse(held, () => fallback),
 			"open",
 		);
+
 		assertEquals(
 			unwrapBlockedOrElse(other, (value) => {
 				assertEquals(value, other);

@@ -49,6 +49,7 @@ Deno.test("satisfies panics with the value its predicate rejects", () => {
 
 	// Then: the message shows the rejected value; the cause keeps everything
 	assertEquals(thrown.name, "Panic (Invariant)");
+
 	assertEquals(
 		thrown.message,
 		[
@@ -58,7 +59,9 @@ Deno.test("satisfies panics with the value its predicate rejects", () => {
 			"Please file an issue at https://example.com/issues",
 		].join("\n"),
 	);
+
 	assert(isInvariantPanic(thrown));
+
 	assertEquals(thrown.cause, {
 		check: { kind: "satisfies", value: -1 },
 		expectedBehavior: EXPECTED,
@@ -82,6 +85,7 @@ Deno.test("satisfies calls its predicate as a method of the options", () => {
 
 	// Then: the predicate saw the options as `this`
 	assertEquals(kept, 9);
+
 	assert(isInvariantPanic(thrown));
 });
 
@@ -127,7 +131,9 @@ Deno.test("satisfies narrows to a type guard's type", () => {
 	// check, so it keeps the input type
 	assertType<IsExact<typeof circle, Circle>>(true);
 	assertType<IsExact<typeof unchanged, Shape>>(true);
+
 	assertEquals(circle.r, 2);
+
 	assertEquals(unchanged, circle);
 });
 
@@ -149,6 +155,7 @@ Deno.test("satisfies narrows by a type guard TypeScript infers", () => {
 	// Then: each narrows, since TypeScript 5.5 infers both as type guards
 	assertType<IsExact<typeof text, string>>(true);
 	assertType<IsExact<typeof present, string>>(true);
+
 	assertEquals([text, present], ["a1", "Ada"]);
 });
 
@@ -167,6 +174,7 @@ Deno.test("satisfies infers the value's type from the value, not the predicate",
 
 	// Then: it is narrowed to the guard's type
 	assertType<IsExact<typeof checked, string>>(true);
+
 	assertEquals(checked, "a1");
 });
 
@@ -217,6 +225,7 @@ Deno.test("satisfies lets a throwing predicate's error propagate unchanged", () 
 
 	// Then: the predicate's own error arrives, not a panic
 	assertStrictEquals(thrown, boom);
+
 	assertEquals(isInvariantPanic(thrown), false);
 });
 

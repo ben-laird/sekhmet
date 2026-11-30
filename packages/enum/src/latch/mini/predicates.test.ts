@@ -19,6 +19,7 @@ Deno.test("isActive() and isInactive() are complementary", async (t) => {
 
 			// Then: exactly one holds
 			assertEquals(active, expectActive);
+
 			assertEquals(inactive, !expectActive);
 		});
 	}
@@ -56,6 +57,7 @@ Deno.test("isActiveAnd() requires Active and a passing predicate", async (t) => 
 
 		// Then: false without consulting the predicate
 		assertFalse(subject);
+
 		assertFalse(called);
 	});
 });
@@ -98,6 +100,7 @@ Deno.test("isInactiveAnd() requires Inactive and a passing predicate", async (t)
 
 		// Then: false without consulting the predicate
 		assertFalse(subject);
+
 		assertFalse(called);
 	});
 });
@@ -112,6 +115,7 @@ Deno.test("isActive() narrows to the Active variant and to Latch<A, never>", asy
 			// Then: only the Active arm is required, and the payload is exactly A
 			const value = union(latch);
 			assertType<IsExact<typeof value, number>>(true);
+
 			assertEquals(match(latch)({ Active: (n) => n + 1 }), 43);
 		} else {
 			unreachable();
@@ -138,6 +142,7 @@ Deno.test("isActive() narrows to the Active variant and to Latch<A, never>", asy
 		if (TestSubject.isActive(latch)) {
 			// Then: it is assignable to a Latch with an unrelated inactive type
 			const other: Latch<number, boolean> = latch;
+
 			assertEquals(other, Active(42));
 		} else {
 			unreachable();
@@ -170,6 +175,7 @@ Deno.test("isActiveAnd() narrows to Active and the value to the guarded type", a
 			// Then: only the Active arm is required, and the value is a number
 			const value = union(latch);
 			assertType<IsExact<typeof value, number>>(true);
+
 			assertEquals(match(latch)({ Active: (n) => n + 1 }), 43);
 		} else {
 			unreachable();
@@ -212,6 +218,7 @@ Deno.test("isActiveAnd() narrows to Active and the value to the guarded type", a
 		) {
 			// Then: it fits a Latch of the guarded value and any inactive type
 			const narrowed: Latch<number, string> = latch;
+
 			assertEquals(narrowed, Active(42));
 		} else {
 			unreachable();
@@ -244,6 +251,7 @@ Deno.test("isInactive() narrows to the Inactive variant and to Latch<never, I>",
 			// Then: only the Inactive arm is required, and the payload is exactly I
 			const value = union(latch);
 			assertType<IsExact<typeof value, string>>(true);
+
 			assertEquals(match(latch)({ Inactive: (s) => s.length }), 6);
 		} else {
 			unreachable();
@@ -270,6 +278,7 @@ Deno.test("isInactive() narrows to the Inactive variant and to Latch<never, I>",
 		if (TestSubject.isInactive(latch)) {
 			// Then: it is assignable to a Latch with an unrelated active type
 			const other: Latch<boolean, string> = latch;
+
 			assertEquals(other, Inactive("paused"));
 		} else {
 			unreachable();
@@ -305,6 +314,7 @@ Deno.test("isInactiveAnd() narrows to Inactive and the value to the guarded type
 			// Then: only the Inactive arm is required, and the value is a string
 			const value = union(latch);
 			assertType<IsExact<typeof value, string>>(true);
+
 			assertEquals(match(latch)({ Inactive: (s) => s.length }), 6);
 		} else {
 			unreachable();
@@ -350,6 +360,7 @@ Deno.test("isInactiveAnd() narrows to Inactive and the value to the guarded type
 		) {
 			// Then: it fits a Latch of any active type and the guarded value
 			const narrowed: Latch<number, string> = latch;
+
 			assertEquals(narrowed, Inactive("paused"));
 		} else {
 			unreachable();

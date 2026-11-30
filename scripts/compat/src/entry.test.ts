@@ -81,22 +81,27 @@ Deno.test("renderSuiteEntry() imports runSuite and lazily imports each file", ()
 		source,
 		'import { runSuite } from "file:///repo/scripts/compat/src/suite.ts";',
 	);
+
 	assertStringIncludes(
 		source,
 		'import { watchUncaught } from "file:///repo/scripts/compat/src/uncaught.ts";',
 	);
+
 	assertStringIncludes(
 		source,
 		"watch: (listener) => watchUncaught({ host: globalThis, listener }),",
 	);
+
 	assertStringIncludes(
 		source,
 		"Object.assign(globalThis, { Deno: { test, noColor: true } });",
 	);
+
 	assertStringIncludes(
 		source,
 		'{ package: "enum", path: "packages/enum/a.test.ts", load: () => import("file:///repo/packages/enum/a.test.ts") },',
 	);
+
 	assertStringIncludes(
 		source,
 		'load: () => import("file:///repo/packages/vow/b.test.ts")',

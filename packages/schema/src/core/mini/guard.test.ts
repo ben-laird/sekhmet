@@ -25,6 +25,7 @@ Deno.test("is narrows its input in an if", () => {
 	if (isString(value)) {
 		// Then: the value is narrowed to string inside the branch
 		assertType<IsExact<typeof value, string>>(true);
+
 		assertEquals(value.toUpperCase(), "ADA");
 		return;
 	}
@@ -42,6 +43,7 @@ Deno.test("is answers whether the schema accepts the input", () => {
 
 	// Then: only the accepted value passes
 	assertEquals(accepted, true);
+
 	assertEquals(rejected, false);
 });
 
@@ -54,6 +56,7 @@ Deno.test("is narrows the element type of Array.prototype.filter", () => {
 
 	// Then: the result is typed and filled as the schema's output
 	assertType<IsExact<typeof numbers, number[]>>(true);
+
 	assertEquals(numbers, [1, 2]);
 });
 
@@ -70,6 +73,7 @@ Deno.test("is keeps the input type the schema's input narrows", () => {
 
 	// Then: the result is the output intersected with the input
 	assertType<IsExact<typeof roles, "admin"[]>>(true);
+
 	assertEquals(roles, ["admin"]);
 });
 
@@ -96,7 +100,9 @@ Deno.test("is works as filter's predicate", () => {
 	// Then: the output is narrowed to string, and the number fails with the error
 	assertType<IsExact<Output<typeof text>, string>>(true);
 	assertType<IsExact<ErrorOf<typeof text>, string>>(true);
+
 	assertEquals(unwrap(accepted), "a");
+
 	assertEquals(union(unwrapErr(rejected)), "not text");
 });
 
@@ -112,7 +118,9 @@ Deno.test("is only checks a transforming schema's output, not the input", () => 
 
 	// Then: both guards accept, though neither input is the output (the documented caveat)
 	assertEquals(padded, true);
+
 	assertEquals(coerced, true);
+
 	assertEquals(typeof numeric, "string");
 });
 

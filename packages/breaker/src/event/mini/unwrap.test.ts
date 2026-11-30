@@ -19,12 +19,15 @@ Deno.test("the Admission unwraps return its admission, or panic or fall back oth
 			through: "trial",
 			generation: 5,
 		});
+
 		assertEquals(unwrapAdmission(held), { through: "trial", generation: 5 });
+
 		assertThrows(
 			() => expectAdmission(other, "must be Admission"),
 			Error,
 			"must be Admission",
 		);
+
 		assertThrows(
 			() => unwrapAdmission(other),
 			Error,
@@ -33,15 +36,19 @@ Deno.test("the Admission unwraps return its admission, or panic or fall back oth
 	});
 	await t.step("unwrapAdmissionOr and unwrapAdmissionOrElse", () => {
 		const fallback = { through: "closed", generation: 0 } as const;
+
 		assertEquals(unwrapAdmissionOr(held, fallback), {
 			through: "trial",
 			generation: 5,
 		});
+
 		assertEquals(unwrapAdmissionOr(other, fallback), fallback);
+
 		assertEquals(
 			unwrapAdmissionOrElse(held, () => fallback),
 			{ through: "trial", generation: 5 },
 		);
+
 		assertEquals(
 			unwrapAdmissionOrElse(other, (value) => {
 				assertEquals(value, other);

@@ -89,7 +89,9 @@ Deno.test("every constructor builds its variant and keeps the input", () => {
 		// When: reading its kind and input
 		// Then: the kind is the variant, and the input is the same value
 		assertEquals(unionKinds(issue), kind);
+
 		assert(inputOf(issue) === input);
+
 		assert(isSchemaIssue(issue));
 	}
 });

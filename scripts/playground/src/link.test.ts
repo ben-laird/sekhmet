@@ -96,6 +96,7 @@ Deno.test("parseCommand", async (t) => {
 			ok: true,
 			value: { kind: "link", target: { kind: "checkout" } },
 		} as const;
+
 		assertEquals(parsed, [checkout, checkout]);
 	});
 
@@ -192,7 +193,9 @@ Deno.test("findWorktree", async (t) => {
 		// Then: the error names the branch and the available ones
 		assertEquals(found.ok, false);
 		if (found.ok) return;
+
 		assertStringIncludes(found.error, "`feat/nowhere`");
+
 		assertStringIncludes(found.error, "main, refactor/schema-declarative");
 	});
 });
@@ -618,6 +621,7 @@ Deno.test("describeStatus", async (t) => {
 
 		// Then: it says the root workspace governs playground/
 		assertStringIncludes(text, "not linked");
+
 		assertStringIncludes(text, "deno task play:link");
 	});
 
@@ -660,7 +664,9 @@ Deno.test("describeStatus", async (t) => {
 
 		// Then: it counts the dangling links and suggests relinking or off
 		assertStringIncludes(text, "1 of 1 link paths no longer exist");
+
 		assertStringIncludes(text, "deno task play:link main");
+
 		assertStringIncludes(text, "deno task play:link off");
 	});
 });
@@ -675,6 +681,7 @@ Deno.test("parseConfig and formatConfig", async (t) => {
 
 		// Then: it is tab-indented and parses to the same object
 		assertEquals(text, '{\n\t"imports": {\n\t\t"a": "b"\n\t}\n}\n');
+
 		assertEquals(parseConfig(text), { ok: true, value: config });
 	});
 

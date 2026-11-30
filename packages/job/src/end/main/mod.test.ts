@@ -36,8 +36,11 @@ Deno.test("main JobEnd is a mini one, and fromMini views a mini one", () => {
 	// When: each is checked against both classes
 	// Then: both are main and mini, so either API accepts them
 	assertInstanceOf(fromMini, JobEnd);
+
 	assertInstanceOf(main, mini.JobEnd);
+
 	assertEquals(mini.isSucceeded(main), true);
+
 	assertEquals(fromMini.isSucceeded(), true);
 });
 
@@ -47,6 +50,7 @@ Deno.test("each class has a true complement", () => {
 		// When: each pair is asked
 		// Then: exactly one of each pair holds
 		assert(outcome.isPassing() !== outcome.isFailing());
+
 		assert(outcome.isHealthy() !== outcome.isUnhealthy());
 	}
 
@@ -66,7 +70,9 @@ Deno.test("all: every success gives the values, typed per key", () => {
 
 	// Then: one main success holding both, typed per key
 	const version: string = combined.value().unwrap().version;
+
 	assertEquals(version, "1.2.0");
+
 	assertEquals(
 		combined,
 		Succeeded({ version: "1.2.0", build: { outDir: "dist" } }),
@@ -81,7 +87,9 @@ Deno.test("toResult keeps the reason a job didn't succeed", () => {
 
 	// Then: Err carries the main outcome; Ok carries the value
 	assert(blocked.isErr());
+
 	assertEquals(blocked.err().unwrap().blockedBy().unwrap(), ["build"]);
+
 	assertEquals(ok.unwrap(), "dist");
 });
 
@@ -93,6 +101,7 @@ Deno.test("predicates narrow, as Result's isOk does", () => {
 	if (outcome.isSucceededAnd((v): v is string => typeof v === "string")) {
 		// Then: union() reads the narrowed value with no further checks
 		const value: string = union(outcome);
+
 		assertEquals(value, "dist");
 	}
 
@@ -100,6 +109,7 @@ Deno.test("predicates narrow, as Result's isOk does", () => {
 	const blocked: JobEnd<number> = Blocked(["build"]);
 	if (blocked.isBlocked()) {
 		const by: readonly string[] = union(blocked);
+
 		assertEquals(by, ["build"]);
 	}
 });
@@ -113,6 +123,7 @@ Deno.test("map touches only a success", () => {
 		Succeeded(20),
 	);
 	const skipped = Skipped<number>().map(() => 1);
+
 	assert(skipped.isSkipped());
 });
 
@@ -140,6 +151,7 @@ Deno.test("catchFailure folds Failed into the value, and out of the type", () =>
 		"blocked by build",
 		"cancelled",
 	]);
+
 	assert(Failed(new Error("boom")).catchFailure().isSucceeded());
 });
 
@@ -159,18 +171,27 @@ Deno.test("catchFailure hands out a main Result, leaving the value inside alone"
 	// user's value inside it is the same value, unconverted
 	const keptResult = kept.value().unwrap();
 	const caughtResult = caught.value().unwrap();
+
 	assertInstanceOf(keptResult, Result);
+
 	assertInstanceOf(caughtResult, Result);
+
 	assertEquals(caughtResult.isErr(), true);
+
 	assertStrictEquals(keptResult.unwrap(), own);
+
 	assertEquals(keptResult.unwrap() instanceof JobEnd, false);
+
 	assertInstanceOf(kept, JobEnd);
 
 	// Then: a user's own mini Result is wrapped, not converted: only the
 	// outer Result is main, and the inner one is the identical mini value
 	const outer = keptOwnResult.value().unwrap();
+
 	assertInstanceOf(outer, Result);
+
 	assertStrictEquals(outer.unwrap(), ownResult);
+
 	assertEquals(outer.unwrap() instanceof Result, false);
 });
 
@@ -183,5 +204,6 @@ Deno.test("constructors take the success type, as None<T>() does", () => {
 
 	// Then: the binding was a JobEnd<number> from the start
 	const typed: JobEnd<number> = outcome;
+
 	assertEquals(typed, Succeeded(42));
 });

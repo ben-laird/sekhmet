@@ -34,8 +34,11 @@ Deno.test("addCoverage is associative and commutative with NO_COVERAGE as identi
 
 	// Then: every sum agrees, and the identity changes nothing
 	assertEquals(left, right);
+
 	assertEquals(left, swapped);
+
 	assertEquals(withIdentity, addCoverage(NO_COVERAGE, a));
+
 	assertEquals(withIdentity.lines, a.lines);
 });
 
@@ -85,7 +88,9 @@ Deno.test("summarizeCoverage groups files by their deepest package and sums each
 			["@sekhmet/b", { covered: 1, total: 2 }, ["packages/b/mod.ts"]],
 		],
 	);
+
 	assertEquals(summary.lines, { covered: 7, total: 14 });
+
 	assertEquals(summary.branches, { covered: 5, total: 10 });
 });
 
@@ -101,7 +106,9 @@ Deno.test("coverageTotals gives overall and package totals with rounded percenta
 
 	// Then: percentages have one decimal, and an empty measure has null
 	assertEquals(totals.total.lines, { covered: 1, total: 3, percent: 33.3 });
+
 	assertEquals(totals.total.functions.percent, null);
+
 	assertEquals(
 		totals.packages.map(({ name }) => name),
 		["@sekhmet/a"],

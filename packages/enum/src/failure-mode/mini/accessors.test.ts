@@ -40,6 +40,7 @@ Deno.test("open and closed agree with Either's left and right", () => {
 	// When / Then: reading a side matches reading it through toEither
 	for (const mode of modes) {
 		assertEquals(open(mode), left(toEither(mode)));
+
 		assertEquals(closed(mode), right(toEither(mode)));
 	}
 });

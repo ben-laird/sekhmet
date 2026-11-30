@@ -35,7 +35,9 @@ Deno.test("expect() works with different value types", () => {
 	// When: calling expect() on each Option
 	// Then: each unwrapped value is returned with correct type
 	assertEquals(TestSubject.expect(stringOption, "msg"), "hello");
+
 	assertEquals(TestSubject.expect(objectOption, "msg"), { key: "value" });
+
 	assertEquals(TestSubject.expect(arrayOption, "msg"), [1, 2, 3]);
 });
 
@@ -72,7 +74,9 @@ Deno.test("unwrap() works with different value types", () => {
 	// When: calling unwrap() on each Option
 	// Then: each value is returned with correct type
 	assertEquals(TestSubject.unwrap(stringOption), "hello");
+
 	assertEquals(TestSubject.unwrap(numberOption), 123);
+
 	assertEquals(TestSubject.unwrap(boolOption), true);
 });
 
@@ -107,7 +111,9 @@ Deno.test("unwrapOr() works with different types", () => {
 	// When: calling unwrapOr() with type-appropriate defaults
 	// Then: each default value is returned
 	assertEquals(TestSubject.unwrapOr(stringNone, "default"), "default");
+
 	assertEquals(TestSubject.unwrapOr(numberNone, 0), 0);
+
 	assertEquals(TestSubject.unwrapOr(objectNone, { key: "default" }), {
 		key: "default",
 	});
@@ -138,6 +144,7 @@ Deno.test("unwrapOrElse() returns the value for Some without calling the fallbac
 
 	// Then: the wrapped value is returned and the fallback never ran
 	assertEquals(subject, 42);
+
 	assertEquals(calls, 0);
 });
 

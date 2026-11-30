@@ -19,6 +19,7 @@ Deno.test("isOk() and isErr() are complementary", async (t) => {
 
 			// Then: exactly one holds
 			assertEquals(ok, expectOk);
+
 			assertEquals(err, !expectOk);
 		});
 	}
@@ -60,6 +61,7 @@ Deno.test("isOkAnd() requires Ok and a passing predicate", async (t) => {
 
 		// Then: false, and the predicate was not consulted
 		assertFalse(subject);
+
 		assertFalse(called);
 	});
 
@@ -118,6 +120,7 @@ Deno.test("isErrAnd() requires Err and a passing predicate", async (t) => {
 
 		// Then: false, and the predicate was not consulted
 		assertFalse(subject);
+
 		assertFalse(called);
 	});
 });
@@ -132,6 +135,7 @@ Deno.test("isOk() narrows to the Ok variant and to Result<T, never>", async (t) 
 			// Then: only the Ok arm is required, and the payload is exactly T
 			const value = union(result);
 			assertType<IsExact<typeof value, number>>(true);
+
 			assertEquals(match(result)({ Ok: (n) => n + 1 }), 43);
 		} else {
 			unreachable();
@@ -158,6 +162,7 @@ Deno.test("isOk() narrows to the Ok variant and to Result<T, never>", async (t) 
 		if (TestSubject.isOk(result)) {
 			// Then: it is assignable to a Result with an unrelated error type
 			const other: Result<number, Error> = result;
+
 			assertEquals(other, Ok(42));
 		} else {
 			unreachable();
@@ -190,6 +195,7 @@ Deno.test("isOkAnd() narrows to Ok and the value to the guarded type", async (t)
 			// Then: only the Ok arm is required, and the value is a string
 			const value = union(result);
 			assertType<IsExact<typeof value, string>>(true);
+
 			assertEquals(match(result)({ Ok: (v) => v.toUpperCase() }), "HELLO");
 		} else {
 			unreachable();
@@ -232,6 +238,7 @@ Deno.test("isOkAnd() narrows to Ok and the value to the guarded type", async (t)
 		) {
 			// Then: it fits a Result of the guarded value and any error type
 			const narrowed: Result<string, boolean> = result;
+
 			assertEquals(narrowed, Ok("hello"));
 		} else {
 			unreachable();
@@ -264,6 +271,7 @@ Deno.test("isErr() narrows to the Err variant and to Result<never, E>", async (t
 			// Then: only the Err arm is required, and the error is exactly E
 			const error = union(result);
 			assertType<IsExact<typeof error, string>>(true);
+
 			assertEquals(match(result)({ Err: (e) => e.length }), 3);
 		} else {
 			unreachable();
@@ -290,6 +298,7 @@ Deno.test("isErr() narrows to the Err variant and to Result<never, E>", async (t
 		if (TestSubject.isErr(result)) {
 			// Then: it is assignable to a Result with an unrelated value type
 			const other: Result<boolean, string> = result;
+
 			assertEquals(other, Err("bad"));
 		} else {
 			unreachable();
@@ -324,6 +333,7 @@ Deno.test("isErrAnd() narrows to Err and the error to the guarded type", async (
 			// Then: only the Err arm is required, and the error is a NetworkError
 			const error = union(result);
 			assertType<IsExact<typeof error, NetworkError>>(true);
+
 			assertEquals(match(result)({ Err: (e) => e.code }), 404);
 		} else {
 			unreachable();
@@ -364,6 +374,7 @@ Deno.test("isErrAnd() narrows to Err and the error to the guarded type", async (
 		if (TestSubject.isErrAnd(result, isNetworkError)) {
 			// Then: it fits a Result of any value type and the guarded error
 			const narrowed: Result<boolean, NetworkError> = result;
+
 			assertEquals(narrowed, Err({ code: 404 }));
 		} else {
 			unreachable();

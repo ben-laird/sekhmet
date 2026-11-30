@@ -20,10 +20,15 @@ Deno.test("createStepContext creates context with empty steps", () => {
 
 	// Then: context should be properly initialized
 	assertEquals(context.steps.size, 0);
+
 	assertEquals(context.outputs.env.size, 0);
+
 	assertEquals(context.outputs.context.size, 0);
+
 	assertEquals(context.outputs.artifactsDir, artifactsDir);
+
 	assertEquals(context.allSucceeded(), true);
+
 	assertEquals(context.hasFailure(), false);
 });
 
@@ -46,9 +51,13 @@ Deno.test("createStepContext tracks passed steps", () => {
 
 	// Then: context should reflect the passed step
 	assertEquals(context.steps.get("Build"), "passed");
+
 	assertEquals(context.succeeded("Build"), true);
+
 	assertEquals(context.failed("Build"), false);
+
 	assertEquals(context.allSucceeded(), true);
+
 	assertEquals(context.hasFailure(), false);
 });
 
@@ -71,9 +80,13 @@ Deno.test("createStepContext tracks failed steps", () => {
 
 	// Then: context should reflect the failed step
 	assertEquals(context.steps.get("Build"), "failed");
+
 	assertEquals(context.succeeded("Build"), false);
+
 	assertEquals(context.failed("Build"), true);
+
 	assertEquals(context.allSucceeded(), false);
+
 	assertEquals(context.hasFailure(), true);
 });
 
@@ -96,9 +109,13 @@ Deno.test("createStepContext tracks skipped steps", () => {
 
 	// Then: context should reflect the skipped step
 	assertEquals(context.steps.get("Build"), "skipped");
+
 	assertEquals(context.succeeded("Build"), false);
+
 	assertEquals(context.failed("Build"), false);
+
 	assertEquals(context.allSucceeded(), true);
+
 	assertEquals(context.hasFailure(), false);
 });
 
@@ -123,10 +140,15 @@ Deno.test("createStepContext handles multiple mixed steps", () => {
 
 	// Then: context should track all steps correctly
 	assertEquals(context.steps.size, 3);
+
 	assertEquals(context.succeeded("Build"), true);
+
 	assertEquals(context.failed("Lint"), true);
+
 	assertEquals(context.steps.get("Deploy"), "skipped");
+
 	assertEquals(context.allSucceeded(), false);
+
 	assertEquals(context.hasFailure(), true);
 });
 
@@ -153,8 +175,11 @@ Deno.test("createStepContext includes accumulated outputs", () => {
 
 	// Then: outputs should be accessible
 	assertEquals(context.outputs.env.get("NODE_ENV"), "production");
+
 	assertEquals(context.outputs.env.get("API_KEY"), "secret-key");
+
 	assertEquals(context.outputs.context.get("buildNumber"), 42);
+
 	assertEquals(context.outputs.context.get("version"), "1.2.3");
 });
 
@@ -178,6 +203,7 @@ Deno.test("createStepContext provides immutable step statuses", () => {
 	// Then: the steps map should be readonly (type-level guarantee)
 	// We can verify it's a proper Map
 	assertEquals(context.steps instanceof Map, true);
+
 	assertEquals(context.steps.size, 1);
 });
 
@@ -204,6 +230,7 @@ Deno.test("createStepContext provides immutable outputs", () => {
 
 	// Then: context outputs should not be affected (they are copies)
 	assertEquals(context.outputs.env.get("KEY"), "value");
+
 	assertEquals(context.outputs.context.get("data"), "test");
 });
 

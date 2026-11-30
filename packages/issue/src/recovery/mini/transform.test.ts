@@ -72,8 +72,11 @@ Deno.test("andThen() runs the next step on the residue, and skips it on failure"
 
 	// Then: the step decided the first two, and never ran for the failure
 	assertEquals(low, Some(Err("privileged port")));
+
 	assertEquals(high, Some(Ok(":8080")));
+
 	assertEquals(failed, Some(Err("offline")));
+
 	assertEquals(seen, [80, 8080]);
 });
 
@@ -107,6 +110,7 @@ Deno.test("mapInput() adapts the recovery to another value type", () => {
 
 	// Then: the original saw the adapted value
 	assertEquals(result, Some(Ok(8)));
+
 	assertEquals(seen, ["app.json"]);
 });
 
@@ -126,6 +130,7 @@ Deno.test("inspect() sees each residue and passes the result on", () => {
 
 	// Then: it saw the one residue, and both results are unchanged
 	assertEquals(seen, [80]);
+
 	assertEquals(results, [Some(Ok(80)), Some(Err("offline"))]);
 });
 
@@ -145,6 +150,7 @@ Deno.test("inspectErr() sees each error and passes the result on", () => {
 
 	// Then: it saw the one error, and both results are unchanged
 	assertEquals(seen, ["offline"]);
+
 	assertEquals(results, [Some(Ok(80)), Some(Err("offline"))]);
 });
 
@@ -183,5 +189,6 @@ Deno.test("map(), mapErr(), andThen() and the inspectors pass a Panicked outcome
 
 	// Then: each is the same Panicked outcome, and no step ran
 	assertEquals(results, Array(5).fill(Some(Panicked(bug))));
+
 	assertEquals(calls, 0);
 });

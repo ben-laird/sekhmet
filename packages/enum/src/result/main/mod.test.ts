@@ -26,6 +26,7 @@ Deno.test("Result methods chain on main constructors", () => {
 
 	// Then: every step ran
 	assertEquals(fromOk, 6);
+
 	assertEquals(fromErr, "BAD");
 });
 
@@ -42,6 +43,7 @@ Deno.test("main Result is an instance of mini Result and mini Enum", () => {
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(mini.unwrap(result), 1);
 });
 
@@ -56,7 +58,9 @@ Deno.test("Result.ok and Result.err return main Options", () => {
 
 	// Then: the projections chain as main Options
 	assertInstanceOf(value, Option);
+
 	assertEquals(value.unwrap(), 6);
+
 	assertEquals(error.unwrap(), 4);
 });
 
@@ -74,6 +78,7 @@ Deno.test("main isOk() narrows to Ok and to a main Result<T, never>", async (t) 
 				const value = coreMini.match(result)({ Ok: (n) => n });
 				assertType<IsExact<typeof value, number>>(true);
 				const other: Result<number, Error> = result;
+
 				assertEquals(other.map((n) => n + 1).unwrap(), 43);
 			} else {
 				unreachable();
@@ -118,6 +123,7 @@ Deno.test("main isOkAnd() narrows to Ok and a main Result<U, never>", async (t) 
 			const value = coreMini.match(result)({ Ok: (v) => v });
 			assertType<IsExact<typeof value, string>>(true);
 			const narrowed: Result<string, boolean> = result;
+
 			assertEquals(narrowed.map((s) => s.length).unwrap(), 2);
 		} else {
 			unreachable();
@@ -152,6 +158,7 @@ Deno.test("main isErr() narrows to Err and to a main Result<never, E>", async (t
 				const error = coreMini.match(result)({ Err: (e) => e });
 				assertType<IsExact<typeof error, string>>(true);
 				const other: Result<boolean, string> = result;
+
 				assertEquals(other.mapErr((e) => e.length).unwrapErr(), 3);
 			} else {
 				unreachable();
@@ -200,6 +207,7 @@ Deno.test("main isErrAnd() narrows to Err and a main Result<never, F>", async (t
 			const error = coreMini.match(result)({ Err: (e) => e });
 			assertType<IsExact<typeof error, NetworkError>>(true);
 			const narrowed: Result<boolean, NetworkError> = result;
+
 			assertEquals(narrowed.mapErr((e) => e.code).unwrapErr(), 404);
 		} else {
 			unreachable();
@@ -239,8 +247,11 @@ Deno.test("fallible's wrapper returns main Results that chain", () => {
 
 	// Then: both are main Results whose methods chain
 	assertInstanceOf(ok, Result);
+
 	assertInstanceOf(err, Result);
+
 	assertEquals(ok.map((n) => n * 2).unwrapOr(0), 42);
+
 	assertEquals(err.mapErr((e) => e.toUpperCase()).unwrapErr(), "BAD: X");
 	assertType<IsExact<typeof parse, (text: string) => Result<number, string>>>(
 		true,
@@ -263,8 +274,11 @@ Deno.test("fallibleAsync's wrapper resolves to main Results that chain", async (
 
 	// Then: both are main Results whose methods chain
 	assertInstanceOf(found, Result);
+
 	assertInstanceOf(missing, Result);
+
 	assertEquals(found.map((name) => name.length).unwrapOr(0), 3);
+
 	assertEquals(missing.mapErr((id) => id * 10).unwrapErr(), 20);
 	assertType<
 		IsExact<typeof load, (id: number) => Promise<Result<string, number>>>
@@ -286,8 +300,11 @@ Deno.test("promiseResult resolves to a main Result that chains", async () => {
 
 	// Then: both are main Results whose methods chain
 	assertInstanceOf(ok, Result);
+
 	assertInstanceOf(err, Result);
+
 	assertEquals(ok.map((n) => n * 2).unwrapOr(0), 42);
+
 	assertEquals(err.mapErr((e) => e.toUpperCase()).unwrapErr(), "BAD");
 	assertType<IsExact<typeof resolved, Promise<Result<number, string>>>>(true);
 });
@@ -304,10 +321,14 @@ Deno.test("Result.transpose returns a main Option holding a main Result", () => 
 
 	// Then: the Option and the Result inside it are both main
 	assertInstanceOf(transposed, Option);
+
 	assertInstanceOf(inner, Result);
 	assertType<IsExact<typeof transposed, Option<Result<number, string>>>>(true);
+
 	assertEquals(inner.map((n) => n * 2).unwrap(), 10);
+
 	assertEquals(okNone.transpose().isNone(), true);
+
 	assertEquals(err.transpose().unwrap().unwrapErr(), "bad");
 });
 
@@ -334,7 +355,9 @@ Deno.test("Result.flatten returns a main Result", () => {
 	// Then: the result is a main Result<number, string> that chains
 	assertInstanceOf(flat, Result);
 	assertType<IsExact<typeof flat, Result<number, string>>>(true);
+
 	assertEquals(flat.map((n) => n + 1).unwrap(), 4);
+
 	assertEquals(okErr.flatten().unwrapErr(), "bad");
 });
 

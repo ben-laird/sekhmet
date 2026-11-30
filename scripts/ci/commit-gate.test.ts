@@ -125,11 +125,15 @@ Deno.test("the pre-commit hook refuses a code commit with no green run, and lets
 
 		// Then: the first is refused, naming the staged tree; the second lands
 		assertEquals(refused.ok, false);
+
 		assert(
 			!refused.ok && refused.error.includes("has no green `deno task ci` run"),
 		);
+
 		assertEquals(afterRefusal, before);
+
 		assertEquals(accepted.ok, true);
+
 		assert((await head(dir)) !== before);
 	});
 });
@@ -169,7 +173,9 @@ Deno.test("the pre-commit hook refuses a markdown-only commit that edits a runna
 
 		// Then: the prose edit lands; the code edit is refused, saying why
 		assertEquals(prose.ok, true);
+
 		assertEquals(code.ok, false);
+
 		assert(
 			!code.ok &&
 				code.error.includes(
@@ -216,12 +222,16 @@ Deno.test("the pre-merge-commit hook refuses an ungated merge, leaving it staged
 		// Then: the merge commit is refused with merge guidance; once the
 		// staged merge is green, `git commit` makes the merge commit
 		assertEquals(merged.ok, false);
+
 		assert(!merged.ok && merged.error.includes("the merge is staged"));
+
 		assertEquals(afterRefusal, before);
+
 		assertEquals(committed.ok, true);
 		const parents = (await run(dir, "rev-list", "--parents", "-n1", "HEAD"))
 			.trim()
 			.split(" ");
+
 		assertEquals(parents.length, 3);
 	});
 });
@@ -239,9 +249,11 @@ Deno.test("a linked worktree on a branch with .githooks/ runs its own gate", asy
 
 		// Then: the gate refuses, then lets it through
 		assertEquals(refused.ok, false);
+
 		assert(
 			!refused.ok && refused.error.includes("has no green `deno task ci` run"),
 		);
+
 		assertEquals(accepted.ok, true);
 	});
 });
@@ -282,6 +294,7 @@ Deno.test("deno task hooks unsets an absolutized core.hooksPath, so a worktree r
 
 			// Then: core.hooksPath is gone and the worktree's gate refuses
 			assertEquals(await hooksPath({ cwd: dir }), undefined);
+
 			assertEquals(refused.ok, false);
 		},
 		async (dir) => {
@@ -317,12 +330,18 @@ Deno.test("deno task hooks is idempotent, and refuses to replace a hook it did n
 		// Then: the rerun changes nothing; each refusal names its cause and
 		// leaves the owner's hook and setting alone
 		assertEquals(again.ok, true);
+
 		assert(again.ok && again.value.every((line) => line.endsWith("current")));
+
 		assert(!foreignHook.ok && foreignHook.error.includes("pre-merge-commit"));
+
 		assertEquals(foreignHookText, "#!/bin/sh\nmine\n");
+
 		assert(!foreignPath.ok && foreignPath.error.includes(".husky"));
+
 		assertEquals(await hooksPath({ cwd: dir }), ".husky");
 		const hooks = unwrap(await readGateHooks(hooksDir));
+
 		assertEquals(hooks["pre-commit"], shimScript("pre-commit"));
 	});
 });

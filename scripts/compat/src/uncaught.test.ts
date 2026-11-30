@@ -43,6 +43,7 @@ Deno.test("watchUncaught() uses process events where the host has them", () => {
 
 	// Then: both errors reached the listener, and unwatching removed the handlers
 	assertEquals(seen, ["rejected", "thrown"]);
+
 	assertEquals(process.count(), 0);
 });
 
@@ -75,7 +76,9 @@ Deno.test("watchUncaught() uses global events otherwise, and suppresses their de
 	// Then: each reason or error reached the listener (the message when an
 	// error event carries no error), and the host's default report was stopped
 	assertEquals(seen, ["rejected", "thrown", "Script error."]);
+
 	assert(rejection.defaultPrevented);
+
 	assert(error.defaultPrevented);
 });
 
@@ -104,7 +107,9 @@ Deno.test("watchUncaught() forwards a throw from a timer callback on an event ho
 	// Then: the first throw reached the listener; once unwatched, the timer is
 	// the original again and a late callback throws as it would have unguarded
 	assertEquals(seen, ["first"]);
+
 	assertEquals(host.setTimeout, setTimeout);
+
 	assertThrows(() => pending[1]?.());
 });
 

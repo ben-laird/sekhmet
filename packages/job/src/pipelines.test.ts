@@ -127,8 +127,11 @@ Deno.test("ci: the report is typed like Promise.all", async () => {
 	// Then: each root comes back under its own key, with its own type
 	assertType<IsExact<typeof report.outcomes.gate, JobEnd<string>>>(true);
 	assertType<IsExact<typeof report.outcomes.cleanup, JobEnd<void>>>(true);
+
 	assertEquals(report.outcomes.gate, Succeeded("green"));
+
 	assertEquals(report.outcomes.cleanup, Succeeded(undefined));
+
 	assert(report.passed);
 
 	// Then: a root's outcome hands off to Result-speaking code
@@ -136,6 +139,7 @@ Deno.test("ci: the report is typed like Promise.all", async () => {
 
 	// Then: jobs reached on the way are in `all`, for renderers
 	assertEquals(report.all.get("Show coverage report"), Skipped());
+
 	assert(!shell.ran.includes("deno coverage"));
 });
 
@@ -153,15 +157,19 @@ Deno.test("ci: a lint failure blocks test, not its siblings", async () => {
 
 	// Then: the gate is blocked by both, and the run fails
 	assertEquals(report.outcomes.gate, Blocked(["Deno Lint", "Deno Test"]));
+
 	assert(!report.passed);
 
 	// Then: test is blocked by lint, while check and biome still ran
 	assertEquals(report.all.get("Deno Test"), Blocked(["Deno Lint"]));
+
 	assertEquals(report.all.get("Deno Check"), Succeeded(undefined));
+
 	assertEquals(report.all.get("Biome Check"), Succeeded(undefined));
 
 	// Then: coverage's own condition is false (Skipped), and cleanup runs anyway
 	assertEquals(report.all.get("Show coverage report"), Skipped());
+
 	assertEquals(report.outcomes.cleanup, Succeeded(undefined));
 });
 
@@ -247,6 +255,7 @@ Deno.test("release: a dry run shows the publish order before anything ships", ()
 		graph.jobs.get("publish @sekhmet/schema")?.needs.map(({ job }) => job),
 		["Quality gate", "publish @sekhmet/enum", "publish @sekhmet/panic"],
 	);
+
 	assertEquals(shell.ran, []);
 });
 
@@ -265,10 +274,12 @@ Deno.test("release: a failed publish blocks only what imports it", async () => {
 		report.all.get("publish @sekhmet/vow"),
 		Blocked(["publish @sekhmet/enum"]),
 	);
+
 	assertEquals(
 		report.all.get("publish @sekhmet/schema"),
 		Blocked(["publish @sekhmet/enum"]),
 	);
+
 	assertEquals(
 		report.outcomes.announce,
 		Succeeded([
@@ -402,6 +413,7 @@ Deno.test("compat: a family gives the same job for the same key", async () => {
 		"setup-bun latest",
 		"setup-node 26",
 	]);
+
 	assertEquals(report.outcomes.again, report.outcomes.bun);
 });
 
@@ -474,5 +486,6 @@ Deno.test("family: two different jobs under one key are a GraphError", async () 
 		unwrapErr(result),
 		DuplicateKey({ key: "same", names: ["job 1", "job 2"] }),
 	);
+
 	assertEquals(ran, 0);
 });

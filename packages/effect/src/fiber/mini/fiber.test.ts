@@ -105,7 +105,9 @@ Deno.test("join() on a pending fiber defers the finalizer until completion", asy
 
 		// Then: the finalizer only ran on completion
 		assertEquals(stateOf(fiber), "Complete");
+
 		assertEquals(before, []);
+
 		assertEquals(seen, [Ok(1)]);
 	});
 
@@ -127,6 +129,7 @@ Deno.test("join() on a pending fiber defers the finalizer until completion", asy
 
 		// Then: the finalizer ran on completion
 		assertEquals(state, "Running");
+
 		assertEquals(seen, [Ok(2)]);
 	});
 
@@ -143,6 +146,7 @@ Deno.test("join() on a pending fiber defers the finalizer until completion", asy
 
 		// Then: the finalizer ran on completion
 		assertEquals(state, "Suspended");
+
 		assertEquals(seen, [Ok("resumed")]);
 	});
 });
@@ -183,7 +187,9 @@ Deno.test("cancel() completes a fiber with Err(Cancelled) from any pending state
 
 		// Then: it is cancelled and the effect never ran
 		assertEquals(seen, [Err(Cancelled<never>())]);
+
 		assertEquals(stateOf(fiber), "Complete");
+
 		assertEquals(started, false);
 	});
 
@@ -210,6 +216,7 @@ Deno.test("cancel() completes a fiber with Err(Cancelled) from any pending state
 
 		// Then: it is cancelled and never advanced
 		assertEquals(seen, [Err(Cancelled<never>())]);
+
 		assertEquals(reachedLaterStep, false);
 	});
 
@@ -225,6 +232,7 @@ Deno.test("cancel() completes a fiber with Err(Cancelled) from any pending state
 
 		// Then: it is cancelled and the cleanup ran once
 		assertEquals(seen, [Err(Cancelled<never>())]);
+
 		assertEquals(control.cleanups(), 1);
 	});
 
@@ -258,6 +266,7 @@ Deno.test("cancel() on a complete fiber is a no-op", () => {
 	// Then: its result is unchanged
 	const { finalizer, seen } = recorder<number, never>();
 	join(fiber, finalizer);
+
 	assertEquals(seen, [Ok(3)]);
 });
 
@@ -274,6 +283,7 @@ Deno.test("cancel() is idempotent", () => {
 
 	// Then: the joiner and the cleanup each ran once
 	assertEquals(seen, [Err(Cancelled<never>())]);
+
 	assertEquals(control.cleanups(), 1);
 });
 
@@ -315,10 +325,12 @@ Deno.test("cancel() isolates throwing finalizers and logs each throw", () => {
 
 	// Then: every joiner ran in order, each throw was logged, the fiber is done
 	assertEquals(order, ["first", "healthy", "second"]);
+
 	assertEquals(
 		errorLog.calls.map((call) => call.args.at(-1)),
 		[first, second],
 	);
+
 	assertEquals(stateOf(fiber), "Complete");
 });
 
@@ -335,6 +347,7 @@ Deno.test("a finalizer that cancels its own fiber does not re-notify joiners", (
 
 	// Then: every joiner and the cleanup ran exactly once
 	assertEquals(seen, [Err(Cancelled<never>())]);
+
 	assertEquals(control.cleanups(), 1);
 });
 
@@ -358,7 +371,10 @@ Deno.test("cancel() still notifies joiners when the async cleanup throws", () =>
 
 	// Then: the joiner sees the cancellation and the cleanup error is logged
 	assertEquals(seen, [Err(Cancelled<never>())]);
+
 	assertEquals(stateOf(fiber), "Complete");
+
 	assertEquals(errorLog.calls.length, 1);
+
 	assertEquals(errorLog.calls[0]?.args.includes(cleanupError), true);
 });

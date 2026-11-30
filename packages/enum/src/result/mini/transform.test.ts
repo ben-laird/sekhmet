@@ -33,6 +33,7 @@ Deno.test("map() transforms Ok and preserves Err", async (t) => {
 
 		// Then: the Err passes through
 		assertEquals(subject, Err("e"));
+
 		assertFalse(called);
 	});
 });
@@ -87,6 +88,7 @@ Deno.test("mapErr() transforms Err and preserves Ok", async (t) => {
 
 		// Then: the Ok passes through
 		assertEquals(subject, Ok(1));
+
 		assertFalse(called);
 	});
 });
@@ -142,6 +144,7 @@ Deno.test("mapOr() maps Ok or falls back to the default", async (t) => {
 
 		// Then: the default, and the mapping never ran
 		assertEquals(subject, -1);
+
 		assertFalse(called);
 	});
 });
@@ -201,6 +204,7 @@ Deno.test("inspect() observes only Ok values", async (t) => {
 
 		// Then: the value was observed once and nothing is returned
 		assertEquals(seen, [5]);
+
 		assertEquals(subject, undefined);
 	});
 

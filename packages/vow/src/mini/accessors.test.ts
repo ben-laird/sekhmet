@@ -27,6 +27,7 @@ Deno.test("value() of a pending vow is None until it resolves", () => {
 
 	// Then: None while pending, then Some of the value
 	assertEquals(before, None());
+
 	assertEquals(after, Some("done"));
 });
 
@@ -74,6 +75,7 @@ Deno.test("poll() of a pending vow is Pending until it resolves", () => {
 
 	// Then: Pending while pending, then Ready with the value
 	assertEquals(before, Pending());
+
 	assertEquals(after, Ready("done"));
 });
 
@@ -99,5 +101,6 @@ Deno.test("poll() agrees with value() in every state", () => {
 
 	// Then: Pending pairs with None, and Ready(v) with Some(v)
 	assertEquals(pendingReads, [Pending(), None()]);
+
 	assertEquals(resolvedReads, [Ready(7), Some(7)]);
 });

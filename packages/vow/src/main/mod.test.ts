@@ -39,6 +39,7 @@ Deno.test("main Vow is an instance of mini Vow and mini Enum", () => {
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(
 		mini.value(mini.map(vow, (n) => n + 1)),
 		mini.value(resolved(2)),
@@ -76,6 +77,7 @@ Deno.test("Vow methods returning a vow return main vows, even from a mini step",
 
 	// Then: each is a main Vow
 	for (const result of results) assertInstanceOf(result, Vow);
+
 	assertEquals(vow.andThen(step).value(), Some(20));
 });
 
@@ -92,7 +94,9 @@ Deno.test("Vow.fromMini views a pending mini vow, resolution and dependents incl
 
 	// Then: the view sees the resolution and its dependent ran inside resolve
 	assertEquals(before, true);
+
 	assertEquals(seen, [7]);
+
 	assertEquals(view.value(), Some(7));
 });
 
@@ -108,9 +112,13 @@ Deno.test("Vow.fromMini views an already-resolved mini vow", () => {
 
 	// Then: the view reads as resolved, and its dependents ran at once
 	assertInstanceOf(view, Vow);
+
 	assert(view.isResolved());
+
 	assertEquals(view.value(), Some(5));
+
 	assertEquals(doubled.poll(), Ready(10));
+
 	assertEquals(seen, [5]);
 });
 
@@ -137,8 +145,11 @@ Deno.test("Vow.value and Vow.poll return main Option and Poll", () => {
 	// Then: the reads are main enums, so they chain too
 	for (const read of values) assertInstanceOf(read, Option);
 	for (const read of polls) assertInstanceOf(read, Poll);
+
 	assertEquals(values[0], Some(42));
+
 	assertEquals(polls[0], Ready(42));
+
 	assertEquals(
 		values.map((read) => read.unwrapOr(0)),
 		[42, 0],
@@ -154,9 +165,11 @@ Deno.test("Vow predicates narrow a main vow", () => {
 
 	// Then: it narrows to a resolved Vow<number>
 	assert(vow.isResolved());
+
 	assert(!vow.isPending());
 	if (vow.isResolvedAnd(isNumber)) {
 		const narrowed: Vow<number> = vow;
+
 		assertEquals(narrowed.value(), Some(42));
 	} else {
 		throw new Error("expected the vow to pass");

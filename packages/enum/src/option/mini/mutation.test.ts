@@ -13,12 +13,14 @@ Deno.test("insert() sets value in None", () => {
 
 	// Then: the value is returned and the option is mutated to Some
 	assertEquals(returned, 42);
+
 	assertEquals(isolate(option, "Some"), true);
 
 	const value = match(option)({
 		Some: (v) => v,
 		None: () => -1,
 	});
+
 	assertEquals(value, 42);
 });
 
@@ -36,6 +38,7 @@ Deno.test("insert() overwrites value in Some", () => {
 		Some: (v) => v,
 		None: () => -1,
 	});
+
 	assertEquals(value, 42);
 });
 
@@ -53,6 +56,7 @@ Deno.test("insert() mutates the original option", () => {
 		Some: (v) => v,
 		None: () => "",
 	});
+
 	assertEquals(value, "hello");
 });
 
@@ -70,6 +74,7 @@ Deno.test("getOrInsert() returns existing value for Some", () => {
 		Some: (v) => v,
 		None: () => -1,
 	});
+
 	assertEquals(value, 10);
 });
 
@@ -82,12 +87,14 @@ Deno.test("getOrInsert() inserts and returns value for None", () => {
 
 	// Then: the default value is inserted, returned, and the option is mutated to Some
 	assertEquals(subject, 42);
+
 	assertEquals(isolate(option, "Some"), true);
 
 	const value = match(option)({
 		Some: (v) => v,
 		None: () => -1,
 	});
+
 	assertEquals(value, 42);
 });
 
@@ -104,6 +111,7 @@ Deno.test("getOrInsertWith() returns existing value for Some", () => {
 
 	// Then: the existing value is returned and the creator is not called
 	assertEquals(subject, 10);
+
 	assertEquals(called, false);
 });
 
@@ -120,13 +128,16 @@ Deno.test("getOrInsertWith() calls creator and inserts for None", () => {
 
 	// Then: the creator is called, its value is inserted and returned, and the option is mutated to Some
 	assertEquals(subject, 42);
+
 	assertEquals(called, true);
+
 	assertEquals(isolate(option, "Some"), true);
 
 	const value = match(option)({
 		Some: (v) => v,
 		None: () => -1,
 	});
+
 	assertEquals(value, 42);
 });
 
@@ -144,6 +155,7 @@ Deno.test("take() returns Some and sets original to None", () => {
 	});
 
 	assertEquals(takenValue, 42);
+
 	assertEquals(isolate(option, "None"), true);
 });
 
@@ -156,6 +168,7 @@ Deno.test("take() returns None when original is None", () => {
 
 	// Then: None is returned and the original option remains None
 	assertEquals(isolate(subject, "None"), true);
+
 	assertEquals(isolate(option, "None"), true);
 });
 
@@ -184,6 +197,7 @@ Deno.test("takeIf() takes value when predicate passes", () => {
 	});
 
 	assertEquals(takenValue, 10);
+
 	assertEquals(isolate(option, "None"), true);
 });
 
@@ -196,12 +210,14 @@ Deno.test("takeIf() returns None when predicate fails", () => {
 
 	// Then: None is returned and the original option remains unchanged
 	assertEquals(isolate(subject, "None"), true);
+
 	assertEquals(isolate(option, "Some"), true);
 
 	const value = match(option)({
 		Some: (v) => v,
 		None: () => -1,
 	});
+
 	assertEquals(value, 3);
 });
 
@@ -233,6 +249,7 @@ Deno.test("takeIf() works with type guards", () => {
 	});
 
 	assertEquals(takenValue, 42);
+
 	assertEquals(isolate(option, "None"), true);
 });
 
@@ -255,6 +272,7 @@ Deno.test("replace() sets new value and returns old Some", () => {
 	});
 
 	assertEquals(oldValue, 10);
+
 	assertEquals(newValue, 42);
 });
 
@@ -267,6 +285,7 @@ Deno.test("replace() sets new value and returns old None", () => {
 
 	// Then: None is returned and the option is mutated to Some with the new value
 	assertEquals(isolate(subject, "None"), true);
+
 	assertEquals(isolate(option, "Some"), true);
 
 	const newValue = match(option)({

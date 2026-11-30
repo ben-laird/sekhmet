@@ -27,13 +27,18 @@ Deno.test("each constructor builds its variant of BreakerEvent", () => {
 	// When: each is read as an enum
 	// Then: each is a BreakerEvent, with its kind and what it holds
 	for (const event of events) assertInstanceOf(event, BreakerEvent);
+
 	assertInstanceOf(probe(), Enum);
+
 	assertEquals(
 		events.map((event) => unionKinds(event)),
 		["success", "failure", "probe", "trial", "release"],
 	);
+
 	assertEquals(union(success(admitted)), admitted);
+
 	assertEquals(union(failure(admitted)), admitted);
+
 	assertEquals(union(release(admitted)), admitted);
 });
 
@@ -59,5 +64,6 @@ Deno.test("an event's constructor fits a state that accepts only its kind", () =
 		],
 		["probe", "trial", "success", "release"],
 	);
+
 	assert(typeof misuse === "function");
 });

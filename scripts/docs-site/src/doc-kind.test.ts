@@ -33,6 +33,7 @@ Deno.test("parseDocKind rejects any other value", () => {
 
 	// Then: each error carries the value, and its description lists the kinds
 	assertEquals(errors, [err({ value: "howto" }), err({ value: "" })]);
+
 	assertEquals(
 		describeUnknownDocKind({ value: "howto" }),
 		'unknown kind "howto"; expected one of tutorial, how-to, explanation, reference',

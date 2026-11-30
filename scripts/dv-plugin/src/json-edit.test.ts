@@ -96,7 +96,9 @@ Deno.test("replaceStringField reports a missing field", () => {
 
 	// Then: the edit fails with field-missing
 	assert(isErr(edited));
+
 	assertEquals(unwrapErr(edited), { kind: "field-missing", path: ["version"] });
+
 	assertEquals(
 		describeJsonEditError(unwrapErr(edited)),
 		'field "version" is missing',
@@ -142,6 +144,7 @@ Deno.test("locateStringValue escapes keys and handles escaped quotes in values",
 
 	// Then: the span covers exactly the quoted value
 	assert(span !== undefined);
+
 	assertEquals(text.slice(span.start, span.end), '"jsr:x"');
 });
 
@@ -154,6 +157,7 @@ Deno.test("locateStringValue skips arrays and returns the last duplicate", () =>
 
 	// Then: the last occurrence wins, like JSON.parse
 	assert(span !== undefined);
+
 	assertEquals(text.slice(span.start, span.end), '"2"');
 });
 
@@ -163,6 +167,8 @@ Deno.test("valueAtPath walks objects and stops at non-objects", () => {
 
 	// When / Then: present, absent and through-array paths
 	assertEquals(valueAtPath({ value, path: ["a", "b"] }), "c");
+
 	assertEquals(valueAtPath({ value, path: ["a", "missing"] }), undefined);
+
 	assertEquals(valueAtPath({ value, path: ["list", "0"] }), undefined);
 });

@@ -20,7 +20,9 @@ Deno.test("Ordering methods chain on main comparisons", () => {
 
 	// Then: the chain is a main Ordering with the expected sign
 	assertInstanceOf(ordering, Ordering);
+
 	assertEquals(ordering.isLt(), true);
+
 	assertEquals(ordering.toNumber(), -1);
 });
 
@@ -37,6 +39,7 @@ Deno.test("main Ordering is an instance of mini Ordering and mini Enum", () => {
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(mini.isEq(ordering), true);
 });
 
@@ -51,8 +54,10 @@ Deno.test("main isLt() narrows to Less and to a main Ordering", async (t) => {
 			if (ordering.isLt()) {
 				// Then: only the Less arm is required, and its methods still chain
 				const value = coreMini.match(ordering)({ Less: () => "lt" });
+
 				assertEquals(value, "lt");
 				const reversed: Ordering = ordering.reverse();
+
 				assertEquals(reversed, Greater());
 			} else {
 				unreachable();
@@ -97,8 +102,10 @@ Deno.test("main isEq() narrows to Equal and to a main Ordering", async (t) => {
 			if (ordering.isEq()) {
 				// Then: only the Equal arm is required, and its methods still chain
 				const value = coreMini.match(ordering)({ Equal: () => "eq" });
+
 				assertEquals(value, "eq");
 				const reversed: Ordering = ordering.reverse();
+
 				assertEquals(reversed, Equal());
 			} else {
 				unreachable();
@@ -143,8 +150,10 @@ Deno.test("main isGt() narrows to Greater and to a main Ordering", async (t) => 
 			if (ordering.isGt()) {
 				// Then: only the Greater arm is required, and its methods still chain
 				const value = coreMini.match(ordering)({ Greater: () => "gt" });
+
 				assertEquals(value, "gt");
 				const reversed: Ordering = ordering.reverse();
+
 				assertEquals(reversed, Less());
 			} else {
 				unreachable();
@@ -192,8 +201,10 @@ Deno.test("main isNe() narrows to Less or Greater and to a main Ordering", async
 					Less: () => "lt",
 					Greater: () => "gt",
 				});
+
 				assertEquals(value, "lt");
 				const reversed: Ordering = ordering.reverse();
+
 				assertEquals(reversed, Greater());
 			} else {
 				unreachable();
@@ -244,8 +255,10 @@ Deno.test("main isLe() narrows to Less or Equal and to a main Ordering", async (
 					Less: () => "lt",
 					Equal: () => "eq",
 				});
+
 				assertEquals(value, "eq");
 				const reversed: Ordering = ordering.reverse();
+
 				assertEquals(reversed, Equal());
 			} else {
 				unreachable();
@@ -296,8 +309,10 @@ Deno.test("main isGe() narrows to Greater or Equal and to a main Ordering", asyn
 					Equal: () => "eq",
 					Greater: () => "gt",
 				});
+
 				assertEquals(value, "eq");
 				const reversed: Ordering = ordering.reverse();
+
 				assertEquals(reversed, Equal());
 			} else {
 				unreachable();

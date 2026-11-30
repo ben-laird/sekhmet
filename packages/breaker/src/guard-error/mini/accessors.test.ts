@@ -14,6 +14,7 @@ Deno.test("error is Some for Failed only", () => {
 
 	// Then: only the Failed value has it
 	assertEquals(unwrap(some), "timeout");
+
 	assert(isNone(none));
 });
 
@@ -28,5 +29,6 @@ Deno.test("details is Some for Blocked only", () => {
 
 	// Then: only the Blocked value has it
 	assertEquals(unwrap(some), "open");
+
 	assert(isNone(none));
 });

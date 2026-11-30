@@ -46,6 +46,7 @@ Deno.test("a predicate narrows the snapshot to what it holds", () => {
 Deno.test("each …And predicate tests the value too", () => {
 	// Given: one snapshot of each kind
 	const [closed, open, halfOpen] = states;
+
 	assert(closed !== undefined && open !== undefined && halfOpen !== undefined);
 
 	// When: each is tested with a predicate that holds, and one that doesn't
@@ -66,6 +67,7 @@ Deno.test("each …And predicate tests the value too", () => {
 Deno.test("an …And test on a narrowed snapshot keeps its false branch", () => {
 	// Given: a snapshot already narrowed to Open
 	const state: BreakerState = Open(1_000);
+
 	assert(isOpen(state));
 
 	// When: a failing predicate is tested on it
@@ -75,6 +77,7 @@ Deno.test("an …And test on a narrowed snapshot keeps its false branch", () => 
 	assertEquals(late, false);
 	if (!isOpenAnd(state, (since) => since > 2_000)) {
 		assertType<IsExact<typeof state, never>>(false);
+
 		assertEquals(union(state), 1_000);
 	}
 });
