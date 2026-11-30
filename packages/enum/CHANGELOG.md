@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Main Option's or and orElse, and Result's and, andThen, or and orElse, infer from the receiver and the argument together, as mini's do, so None().or(Some(1)) type-checks; types TypeScript can join (two literals of one primitive, null, a class the other structurally fits) now join; a subclass overriding one repeats its signature
+
 ## [0.10.0] - 2026-11-30
 
 ### Changed
