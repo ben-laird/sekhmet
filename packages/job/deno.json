@@ -11,7 +11,21 @@
 		"./end/mini/all": "./src/end/mini/all.ts",
 		"./end/mini/core": "./src/end/mini/core.ts",
 		"./end/mini/predicates": "./src/end/mini/predicates.ts",
-		"./end/mini/transform": "./src/end/mini/transform.ts"
+		"./end/mini/transform": "./src/end/mini/transform.ts",
+
+		"./event": "./src/event/main/mod.ts",
+		"./event/mini": "./src/event/mini/mod.ts",
+		"./event/mini/accessors": "./src/event/mini/accessors.ts",
+		"./event/mini/core": "./src/event/mini/core.ts",
+		"./event/mini/predicates": "./src/event/mini/predicates.ts",
+		"./event/mini/unwrap": "./src/event/mini/unwrap.ts",
+
+		"./graph-error": "./src/graph-error/main/mod.ts",
+		"./graph-error/mini": "./src/graph-error/mini/mod.ts",
+		"./graph-error/mini/accessors": "./src/graph-error/mini/accessors.ts",
+		"./graph-error/mini/core": "./src/graph-error/mini/core.ts",
+		"./graph-error/mini/predicates": "./src/graph-error/mini/predicates.ts",
+		"./graph-error/mini/unwrap": "./src/graph-error/mini/unwrap.ts"
 	},
 
 	"imports": {

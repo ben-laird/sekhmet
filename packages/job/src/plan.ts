@@ -10,7 +10,7 @@ import { Result } from "@sekhmet/enum/result";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { unerased } from "@/src/erasure.ts";
 import { planGraph } from "@/src/graph.ts";
-import type { GraphError } from "@/src/graph-error.ts";
+import type { GraphError } from "@/src/graph-error/main/mod.ts";
 import type { Roots } from "@/src/job.ts";
 import type { PlanRecord } from "@/src/need.ts";
 

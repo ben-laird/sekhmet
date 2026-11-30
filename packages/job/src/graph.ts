@@ -15,7 +15,7 @@ import {
 	DuplicateName,
 	type GraphError,
 	UndeclaredGuardRead,
-} from "@/src/graph-error.ts";
+} from "@/src/graph-error/main/mod.ts";
 import type { BoundJob, JobId } from "@/src/job.ts";
 import type { AnyNeed, PlanRecord } from "@/src/need.ts";
 import { collectNeeds, isPlainRecord } from "@/src/plan-data.ts";

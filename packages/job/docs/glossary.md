@@ -132,6 +132,11 @@ together. Terms Sekhmet's packages share, such as
   - **`UndeclaredGuardRead`**: a guard reads something other than an
     unconditional need of its own plan;
   - **`Cycle`**: jobs need each other, through needs or conditional needs.
+
+  Each variant has a constructor of its name, `isX`/`isXAnd` predicates,
+  an accessor (`duplicateName`, `duplicateKey`, `undeclaredGuardRead`,
+  `cycle`) and `expectX`/`unwrapX` unwraps (`@sekhmet/job/graph-error`, or
+  `/mini` for free functions).
 - **Cancellation**: a run's `signal` aborting, or `failFast`; every body's
   `r.signal` aborts, and a job that hasn't started runs only if its
   `runIf` holds for a cancelled run.
@@ -140,7 +145,11 @@ together. Terms Sekhmet's packages share, such as
 - **Job event** (`JobEvent`, given to `onEvent`): `Started`,
   `StepStarted`, `StepSucceeded`, `StepFailed`, `Finished`, `Skipped`,
   `Blocked` and `Cancelled`, each naming its job, for a front end to watch
-  a run.
+  a run. `event.job()` reads the job's name from any variant. Each variant
+  has a constructor of its name, `isX`/`isXAnd` predicates, an accessor
+  (`started`, `stepFailed`, …) and `expectX`/`unwrapX` unwraps; the
+  constructors are imported from `@sekhmet/job/event`, since `Skipped`,
+  `Blocked` and `Cancelled` would collide with the root's `JobEnd` ones.
 - **Misuse panic**: a bug in calling code, which panics rather than
   returning an error: a plan that isn't plain data (`NonPlainPlan`), a
   guard reading outside its `reads` (`UndeclaredGuardRead`), `r.step` after

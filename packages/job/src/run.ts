@@ -20,7 +20,7 @@ import {
 } from "@/src/end/main/mod.ts";
 import { unmet } from "@/src/end/mini/fold.ts";
 import { unerased } from "@/src/erasure.ts";
-import { JobEvent } from "@/src/event.ts";
+import * as events from "@/src/event/main/mod.ts";
 import {
 	type GraphNode,
 	type NodeNeed,
@@ -30,7 +30,7 @@ import {
 import type {
 	GraphError,
 	UndeclaredGuardReadCause,
-} from "@/src/graph-error.ts";
+} from "@/src/graph-error/main/mod.ts";
 import type { BoundJob, Job, Roots, StepDefinition } from "@/src/job.ts";
 import type { AnyNeed, EndView, Guard } from "@/src/need.ts";
 import { resolveNeeds } from "@/src/plan-data.ts";
@@ -60,11 +60,11 @@ export interface RunOptions<M, J extends Roots<M>> {
 	 */
 	readonly failFast?: boolean | undefined;
 	/**
-	 * Receives each {@linkcode JobEvent} as it happens. It must not throw: a
+	 * Receives each {@linkcode events.JobEvent} as it happens. It must not throw: a
 	 * throw cancels the run, the hook gets no more events, and `runJobs`
 	 * rejects with it once every job has settled
 	 */
-	readonly onEvent?: ((event: JobEvent) => void) | undefined;
+	readonly onEvent?: ((event: events.JobEvent) => void) | undefined;
 }
 
 /**
@@ -257,7 +257,7 @@ export async function runJobs<M, J extends Roots<M>>({
 		bug = { error };
 		cancel.abort(error);
 	};
-	const onEvent = (event: JobEvent): void => {
+	const onEvent = (event: events.JobEvent): void => {
 		if (hookBroken) return;
 		try {
 			hook(event);
@@ -406,7 +406,7 @@ export async function runJobs<M, J extends Roots<M>>({
 				return union(outcome);
 			},
 		});
-		onEvent(new JobEvent("Started", { job: job.name }));
+		onEvent(events.Started({ job: job.name }));
 		return finish({ job, outcome: await body({ job, needs: resolved }) });
 	}
 
@@ -431,13 +431,13 @@ export async function runJobs<M, J extends Roots<M>>({
 					cause: { job: name },
 				});
 			}
-			onEvent(new JobEvent("StepStarted", { job: name, step }));
+			onEvent(events.StepStarted({ job: name, step }));
 			try {
 				const value = await work();
-				onEvent(new JobEvent("StepSucceeded", { job: name, step }));
+				onEvent(events.StepSucceeded({ job: name, step }));
 				return value;
 			} catch (error) {
-				onEvent(new JobEvent("StepFailed", { job: name, step, error }));
+				onEvent(events.StepFailed({ job: name, step, error }));
 				throw error;
 			}
 		};
@@ -522,11 +522,11 @@ function terminalEvent({
 }: {
 	readonly job: string;
 	readonly outcome: JobEnd<unknown>;
-}): JobEvent {
-	if (outcome.isSkipped()) return new JobEvent("Skipped", { job });
-	if (outcome.isCancelled()) return new JobEvent("Cancelled", { job });
+}): events.JobEvent {
+	if (outcome.isSkipped()) return events.Skipped({ job });
+	if (outcome.isCancelled()) return events.Cancelled({ job });
 	if (outcome.isBlocked()) {
-		return new JobEvent("Blocked", { job, blockedBy: union(outcome) });
+		return events.Blocked({ job, blockedBy: union(outcome) });
 	}
-	return new JobEvent("Finished", { job, outcome });
+	return events.Finished({ job, outcome });
 }

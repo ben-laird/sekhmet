@@ -338,6 +338,12 @@ const VOW: WrapTarget = {
 	from: "@sekhmet/vow",
 	mappers: ["map"],
 };
+/** Job's main `JobEnd`, for features in the same package. */
+const JOB_END: WrapTarget = {
+	type: "JobEnd",
+	from: "../../end/main/mod.ts",
+	mappers: ["map"],
+};
 const SCHEMA_MAPPERS: readonly (string | undefined)[] = [
 	undefined,
 	"map",
@@ -1061,6 +1067,45 @@ export const FEATURES: readonly Feature[] = [
 			"",
 			"assertEquals(Succeeded(2).map((n) => n * 10).value().unwrap(), 20);",
 			'assertEquals(Blocked(["lint"]).toResult().isErr(), true);',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/job/event",
+		mini: "packages/job/src/event/mini/mod.ts",
+		output: "packages/job/src/event/main/mod.ts",
+		primary: "JobEvent",
+		construct: "variant",
+		wraps: [ENUM_OPTION, JOB_END],
+		payloads: {
+			variants: "JobEventVariants",
+			kinds: [{ kind: "Finished", label: "finished", record: "FinishedEvent" }],
+		},
+		example: [
+			'import { assertEquals, assertInstanceOf } from "@std/assert";',
+			'import * as end from "@sekhmet/job/end/mini";',
+			'import { JobEnd } from "@sekhmet/job/end";',
+			'import { Finished, StepFailed } from "@sekhmet/job/event";',
+			"",
+			'const event = StepFailed({ job: "build", step: "compile", error: "exit 1" });',
+			"",
+			'assertEquals(event.job(), "build");',
+			'assertEquals(event.stepFailed().map(({ step }) => step).unwrap(), "compile");',
+			'assertInstanceOf(Finished({ job: "build", outcome: end.Succeeded(0) }).unwrapFinished().outcome, JobEnd);',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/job/graph-error",
+		mini: "packages/job/src/graph-error/mini/mod.ts",
+		output: "packages/job/src/graph-error/main/mod.ts",
+		primary: "GraphError",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Cycle, DuplicateName } from "@sekhmet/job/graph-error";',
+			"",
+			'assertEquals(Cycle(["a", "b", "a"]).isCycleAnd(({ path }) => path.length === 3), true);',
+			'assertEquals(DuplicateName("build").duplicateName().unwrap().name, "build");',
 		].join("\n"),
 	},
 	{
