@@ -48,18 +48,28 @@ const notFound = issue<{ readonly path: string }, Config>({
 	hint: "Create one, or run with the default config.",
 });
 
-const useDefault = fail("`app.bak` can't be read.").or(succeed({ port: 8080 }));
+/** The config to use when there is no config file. */
+const DEFAULT_CONFIG: Config = { port: 8080 };
+
+const useDefault = fail("`app.bak` can't be read.").or(succeed(DEFAULT_CONFIG));
 
 const ended = await notFound.attempt(useDefault).wait();
 
-assertEquals(ended.isHandled(), true);
-assertEquals(notFound.unwrapResidue(), { port: 8080 });
+assertEquals(ended.isHandled(), true, "the default should handle the issue");
+
+assertEquals(
+	notFound.unwrapResidue(),
+	DEFAULT_CONFIG,
+	"the issue should hold the default config as its residue",
+);
+
 assertEquals(
 	notFound.render(),
 	[
 		"config/NotFound (handled): No config file at `app.json`.",
 		"  hint: Create one, or run with the default config.",
 	].join("\n"),
+	"the rendered issue should be marked handled",
 );
 ```
 
