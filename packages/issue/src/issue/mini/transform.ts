@@ -1,6 +1,6 @@
 /**
  * Turning an issue into something else: `toResult` as a `Result`, `wrap` as
- * the cause of a new issue; and `inspect` and `inspectHandled`, which look
+ * the cause of a new issue; and `inspectUnhandled` and `inspectHandled`, which look
  * at what it holds.
  *
  * @module
@@ -99,16 +99,16 @@ export function wrap<T, R>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { inspect, issue } from "@sekhmet/issue/issue/mini";
+ * import { inspectUnhandled, issue } from "@sekhmet/issue/issue/mini";
  *
  * const seen: string[] = [];
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
- * inspect(notFound, (path) => seen.push(path));
+ * inspectUnhandled(notFound, (path) => seen.push(path));
  *
  * assertEquals(seen, ["app.json"]);
  * ```
  */
-export function inspect<T, R>(
+export function inspectUnhandled<T, R>(
 	self: Issue<T, R>,
 	inspector: (value: T) => void,
 ): Issue<T, R> {

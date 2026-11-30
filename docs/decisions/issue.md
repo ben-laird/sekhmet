@@ -376,8 +376,11 @@ two names for one reading made the pair harder to learn. So `Issue` takes
   `handledOrElse`; `expectValue`, `unwrapValue`, `valueOr` and
   `valueOrElse` become `expectUnhandled`, `unwrapUnhandled`, `unhandledOr`
   and `unhandledOrElse`.
-- **Transforms:** `inspectResidue` becomes `inspectHandled`. The bare
-  `inspect`, which looks at the value while unhandled, stays bare.
+- **Transforms:** `inspectResidue` becomes `inspectHandled`, and the bare
+  `inspect`, which looks at the value while unhandled, becomes
+  `inspectUnhandled`. An issue has no primary variant whose transforms stay
+  bare, as `Option`'s `Some` does, so both sides take their variant's name.
+  _The owner settled `inspect`'s name on #231, 2026-11-30._
 - **Unchanged:** the `value` field of `issue({ value, … })`, which names
   what the issue is built from rather than reading a variant, and
   `handle(issue, residue)`, an operation. `Attempt`'s `residue()` stays: it
