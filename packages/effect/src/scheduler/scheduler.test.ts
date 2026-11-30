@@ -1,5 +1,6 @@
 import * as miniEnum from "@sekhmet/enum/core/mini";
-import { assertEquals } from "@std/assert";
+import { Panic } from "@sekhmet/panic";
+import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { Scheduler } from "./scheduler.ts";
 
 Deno.test("scheduler state is Idle on construction", () => {
@@ -504,4 +505,74 @@ Deno.test("schedule context reports correct stepsLastTurn", () => {
 		1,
 		"the second dispatch should report the seed's single step",
 	);
+});
+
+Deno.test("Scheduler panics on a stepBudget that runs no task", async (t) => {
+	// Given: budgets whose turn would run no task
+	/** Refused budgets; a fraction under 1 truncates to 0. */
+	const REFUSED_BUDGETS: readonly number[] = [
+		0,
+		-0,
+		-1,
+		0.5,
+		Number.NEGATIVE_INFINITY,
+		Number.NaN,
+	];
+
+	for (const stepBudget of REFUSED_BUDGETS) {
+		await t.step(Object.is(stepBudget, -0) ? "-0" : String(stepBudget), () => {
+			// When: a scheduler is built with the budget
+			const panic = assertThrows(
+				() => new Scheduler({ schedule: (runStep) => runStep(), stepBudget }),
+				Panic,
+				"a scheduler's stepBudget must be at least 1",
+				"a budget that runs no task should panic",
+			);
+
+			// Then: the panic names the mistake
+			assertEquals(
+				panic.name,
+				"Panic (InvalidStepBudget)",
+				"the panic should be named after the bad budget",
+			);
+
+			assertStrictEquals(
+				panic.cause,
+				stepBudget,
+				"the panic's cause should be the budget",
+			);
+		});
+	}
+});
+
+Deno.test("Scheduler accepts every stepBudget that runs a task", async (t) => {
+	// Given: budgets whose turn runs at least one task
+	/** Accepted budgets, including a fraction and no limit at all. */
+	const ACCEPTED_BUDGETS: readonly number[] = [
+		1,
+		1.5,
+		Number.POSITIVE_INFINITY,
+	];
+
+	for (const stepBudget of ACCEPTED_BUDGETS) {
+		await t.step(String(stepBudget), () => {
+			// When: a task enqueues another on a synchronous scheduler
+			const scheduler = new Scheduler({
+				schedule: (runStep) => runStep(),
+				stepBudget,
+			});
+			const ran: string[] = [];
+			scheduler.run(() => {
+				ran.push("first");
+				scheduler.run(() => void ran.push("second"));
+			});
+
+			// Then: both run
+			assertEquals(
+				ran,
+				["first", "second"],
+				"an accepted budget should drain the queue",
+			);
+		});
+	}
 });

@@ -1,10 +1,12 @@
 import * as miniEnum from "@sekhmet/enum/core/mini";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Panic } from "@sekhmet/panic";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
+	assertThrows,
 } from "@std/assert";
 import { Deferred, Ready } from "@/src/continuation/main/mod.ts";
 import * as miniEffect from "@/src/effect/mini/mod.ts";
@@ -236,4 +238,106 @@ Deno.test("FiberConfig.stepBudget bounds the steps a fiber takes per scheduling"
 			"the default budget should finish a shallow effect in one turn",
 		);
 	});
+});
+
+Deno.test("Runtime panics on a fiber stepBudget that takes no step", async (t) => {
+	// Given: budgets under which a fiber would take no step
+	/** Refused budgets. */
+	const REFUSED_BUDGETS: readonly number[] = [
+		0,
+		-0,
+		-0.5,
+		-1,
+		Number.NEGATIVE_INFINITY,
+		Number.NaN,
+	];
+
+	for (const stepBudget of REFUSED_BUDGETS) {
+		await t.step(Object.is(stepBudget, -0) ? "-0" : String(stepBudget), () => {
+			// When: a runtime is built with the budget
+			const config: RuntimeConfig = {
+				scheduler: new Scheduler({ schedule: sync() }),
+				fiberConfig: { stepBudget },
+			};
+			const panic = assertThrows(
+				() => new Runtime({ input: undefined, config }),
+				Panic,
+				"a fiber's stepBudget must be greater than 0",
+				"a budget that takes no step should panic",
+			);
+
+			// Then: the panic names the mistake
+			assertEquals(
+				panic.name,
+				"Panic (InvalidStepBudget)",
+				"the panic should be named after the bad budget",
+			);
+
+			assertStrictEquals(
+				panic.cause,
+				stepBudget,
+				"the panic's cause should be the budget",
+			);
+		});
+	}
+});
+
+Deno.test("ExecutionContext.fork() panics on a stepBudget that takes no step", () => {
+	// Given: a context built straight from a config, with no runtime to check it
+	/** The refused budget. */
+	const STEP_BUDGET = 0;
+
+	// A parked schedule, so an accepted budget stalls instead of looping forever
+	const { schedule } = manualSchedule();
+	const ctx = new ExecutionContext({
+		config: {
+			scheduler: new Scheduler({ schedule }),
+			fiberConfig: { stepBudget: STEP_BUDGET },
+		},
+	});
+
+	// When: it forks an effect
+
+	// Then: the child's runtime refuses the budget
+	assertThrows(
+		() => ctx.fork(deepEffect(1), undefined),
+		Panic,
+		"a fiber's stepBudget must be greater than 0",
+		"a forked child should refuse the context's bad budget",
+	);
+});
+
+Deno.test("Runtime accepts every fiber stepBudget that takes a step", async (t) => {
+	// Given: budgets under which a fiber takes at least one step per turn
+	/** Accepted budgets, including fractions and no limit at all. */
+	const ACCEPTED_BUDGETS: readonly number[] = [
+		0.5,
+		1,
+		1.5,
+		Number.POSITIVE_INFINITY,
+	];
+
+	/** Deferred steps before the effect is Ready. */
+	const DEPTH = 3;
+
+	for (const stepBudget of ACCEPTED_BUDGETS) {
+		await t.step(String(stepBudget), () => {
+			// When: forking an effect several steps deep on a sync scheduler
+			const runtime = new Runtime({
+				input: undefined,
+				config: {
+					scheduler: new Scheduler({ schedule: sync() }),
+					fiberConfig: { stepBudget },
+				},
+			});
+			const fiber = fork(runtime, deepEffect(DEPTH));
+
+			// Then: it completes
+			assertEquals(
+				resultOf(fiber),
+				miniResult.Ok(DEPTH),
+				"an accepted budget should run the fiber to completion",
+			);
+		});
+	}
 });

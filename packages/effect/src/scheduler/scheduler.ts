@@ -5,6 +5,7 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini/exit";
+import { panic } from "@sekhmet/panic/mini/core";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { Idle, type SchedulerState } from "../scheduler-state/main/mod.ts";
 
@@ -84,8 +85,12 @@ export interface SchedulerOptions {
 	schedule: ScheduleFn;
 
 	/**
-	 * Maximum number of tasks to execute per scheduler turn before yielding.
-	 * Must be a positive integer. Defaults to 128.
+	 * Maximum number of tasks to execute per scheduler turn before yielding:
+	 * a positive integer. Defaults to 128.
+	 *
+	 * The {@linkcode Scheduler} constructor panics on a budget that runs no
+	 * task: anything below 1 (0, a negative number, or a fraction under 1,
+	 * which truncates to 0), or `NaN`.
 	 */
 	stepBudget?: number;
 }
@@ -134,11 +139,25 @@ export class Scheduler {
 	/**
 	 * Creates a new `Scheduler` with the given options.
 	 *
+	 * Panics with `InvalidStepBudget` when `stepBudget` is below 1 or `NaN`:
+	 * such a turn would run no task, so the scheduler would never go idle.
+	 *
 	 * @param options - Configuration for scheduling behaviour and step budget
 	 */
 	constructor(options: SchedulerOptions) {
+		const stepBudget = options.stepBudget ?? DEFAULT_STEP_BUDGET;
+
+		// Written as a negation so NaN is refused too
+		if (!(stepBudget >= 1)) {
+			panic({
+				name: "InvalidStepBudget",
+				message: `a scheduler's stepBudget must be at least 1, got ${stepBudget}`,
+				cause: stepBudget,
+			});
+		}
+
 		this.#schedule = options.schedule;
-		this.#stepBudget = options.stepBudget ?? DEFAULT_STEP_BUDGET;
+		this.#stepBudget = stepBudget;
 		this.#queue = [];
 		this.#state = Idle();
 		this.#turnIndex = 0;
