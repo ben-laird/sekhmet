@@ -1,3 +1,12 @@
+/**
+ * Sync work stays sync across package boundaries. A config's port is parsed
+ * by `@sekhmet/schema`, its failure attempted as an `@sekhmet/issue` issue
+ * with a repair that an `@sekhmet/breaker` guards, and the app's
+ * `@sekhmet/lifetime` ended, all chained on `@sekhmet/vow`. Each scenario
+ * makes every stage sync or async, and shows that the chain is pending only
+ * from its first async stage, and settles the same way whatever the timing.
+ */
+
 import { Breaker, failClosed, type Turnaway } from "@sekhmet/breaker";
 import type { GuardError } from "@sekhmet/breaker/guard-error";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
@@ -6,6 +15,7 @@ import { issue } from "@sekhmet/issue/issue";
 import { fromPromise, type Recovery, sync } from "@sekhmet/issue/recovery";
 import { Lifetime } from "@sekhmet/lifetime";
 import { matrix } from "@sekhmet/matrix";
+import type { PanicRuntime } from "@sekhmet/panic";
 import { block } from "@sekhmet/primordials/scoping";
 import { Schema } from "@sekhmet/schema/core";
 import { resolved, type Vow } from "@sekhmet/vow";
@@ -27,6 +37,30 @@ type PortError = "config/NotAPort";
 /** How attempting the port issue with the guarded repair ends. */
 type PortAttempt = Attempt<number, GuardError<unknown, Turnaway>>;
 
+/** The names of the stages that have run, in the order they ran. */
+type StageLog = string[];
+
+/** The port the config names, which is not a number. */
+const RAW_PORT = "eighty";
+
+/** Why the port schema rejects the raw port. */
+const NOT_A_PORT: PortError = "config/NotAPort";
+
+/** The port the repair falls back to. */
+const DEFAULT_PORT = 8080;
+
+/** What the app ends with once the issue is handled. */
+const SHUTDOWN: AppCause = "shutdown";
+
+/** The order the stages run in, whatever their timing. */
+const STAGE_ORDER = [
+	"parse",
+	"repair",
+	"guard",
+	"attempt",
+	`release: ${SHUTDOWN}`,
+];
+
 /**
  * Each stage's timing: the port schema's parser, the repair the breaker
  * guards, and the app's cleanup. The guard and the attempt have no timing of
@@ -34,87 +68,119 @@ type PortAttempt = Attempt<number, GuardError<unknown, Turnaway>>;
  */
 const CASES = matrix({ parse: TIMINGS, repair: TIMINGS, teardown: TIMINGS });
 
+/** Runs `run` now when `timing` is sync, or on a later microtask when async. */
+function atTiming<T>({
+	timing,
+	run,
+}: {
+	timing: Timing;
+	run: () => T;
+}): T | Promise<T> {
+	return timing === "sync" ? run() : Promise.resolve().then(run);
+}
+
+/** A schema that parses an integer port and rejects anything else. */
+function portSchema({
+	timing,
+	log,
+}: {
+	timing: Timing;
+	log: StageLog;
+}): Schema<string, number, PortError> {
+	return new Schema<string, number, PortError>({
+		parse: (input) => {
+			return atTiming({
+				timing,
+				run: (): Result<number, PortError> => {
+					log.push("parse");
+					const port = Number(input);
+					return Number.isInteger(port) ? Ok(port) : Err(NOT_A_PORT);
+				},
+			});
+		},
+	});
+}
+
+/** A repair that falls back to the default port, sync or on a promise. */
+function fallBackToDefaultPort({
+	timing,
+	log,
+	panics,
+}: {
+	timing: Timing;
+	log: StageLog;
+	panics: PanicRuntime;
+}): Recovery<string, number, unknown> {
+	return block((): Recovery<string, number, unknown> => {
+		if (timing === "sync") {
+			return sync(() => {
+				log.push("repair");
+				return Ok(DEFAULT_PORT);
+			});
+		}
+
+		return fromPromise({
+			repair: () => {
+				return Promise.resolve().then(() => {
+					log.push("repair");
+					return DEFAULT_PORT;
+				});
+			},
+			panics,
+		});
+	});
+}
+
+/** An app lifetime with one cleanup that logs its release. */
+function appWithCleanup({
+	timing,
+	log,
+	panics,
+}: {
+	timing: Timing;
+	log: StageLog;
+	panics: PanicRuntime;
+}): Lifetime<undefined, AppCause> {
+	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
+	app.defer((cause) => {
+		return atTiming({
+			timing,
+			run: (): void => void log.push(`release: ${cause}`),
+		});
+	});
+	return app;
+}
+
 for (const { parse, repair, teardown } of CASES) {
 	/** The stages that are async; with none, the test never awaits. */
 	const asyncStages = [parse, repair, teardown].filter((t) => t === "async");
 
 	Deno.test(`a parse, guarded repair, attempt and teardown settle in order, pending only from the first async stage (parse ${parse}, repair ${repair}, teardown ${teardown})`, async () => {
-		// Given: a port schema that fails a non-numeric port, a breaker guarding
-		// a repair that falls back to a default port, and an app lifetime with a
-		// cleanup, each stage logging when it runs, sync or async as the case says
-		/** The port the config names, which is not a number. */
-		const RAW_PORT = "eighty";
-
-		/** Why the port schema rejects the raw port. */
-		const NOT_A_PORT: PortError = "config/NotAPort";
-
-		/** The port the repair falls back to. */
-		const DEFAULT_PORT = 8080;
-
-		/** What the app ends with once the issue is handled. */
-		const SHUTDOWN: AppCause = "shutdown";
-
-		/** The order the stages run in, whatever their timing. */
-		const STAGE_ORDER = [
-			"parse",
-			"repair",
-			"guard",
-			"attempt",
-			`release: ${SHUTDOWN}`,
-		];
-
+		// Given: a log each stage writes to when it runs
 		const { panics, reported } = recordingPanicRuntime();
 		const { clock } = fakeClock();
-		const log: string[] = [];
-		const later = <T>(run: () => T): Promise<T> => {
-			return Promise.resolve().then(run);
-		};
+		const log: StageLog = [];
 
-		const portSchema = new Schema<string, number, PortError>({
-			parse: (input) => {
-				const parsed = (): Result<number, PortError> => {
-					log.push("parse");
-					const port = Number(input);
-					return Number.isInteger(port) ? Ok(port) : Err(NOT_A_PORT);
-				};
-				return parse === "sync" ? parsed() : later(parsed);
-			},
-		});
+		// Given: a port schema that rejects a non-numeric port
+		const ports = portSchema({ timing: parse, log });
 
-		const fallBack = block((): Recovery<string, number, unknown> => {
-			if (repair === "sync") {
-				return sync(() => {
-					log.push("repair");
-					return Ok(DEFAULT_PORT);
-				});
-			}
-
-			return fromPromise({
-				repair: () => {
-					return later(() => {
-						log.push("repair");
-						return DEFAULT_PORT;
-					});
-				},
-				panics,
-			});
-		});
-
+		// Given: a breaker guarding a repair that falls back to the default port
 		const breaker = new Breaker({ clock, panics });
 		const guarded = breaker
-			.guard({ recovery: fallBack, whenOpen: failClosed })
+			.guard({
+				recovery: fallBackToDefaultPort({ timing: repair, log, panics }),
+				whenOpen: failClosed,
+			})
 			.inspect(() => void log.push("guard"));
 		// {}
 
-		const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
-		app.defer((cause) => {
-			const release = (): void => void log.push(`release: ${cause}`);
-			return teardown === "sync" ? release() : later(release);
-		});
+		// Given: an app lifetime with a cleanup
+		const app = appWithCleanup({ timing: teardown, log, panics });
 
-		// When: the chain is built in one call: parse the raw port, attempt its
-		// failure as an issue with the guarded repair, then end the app
-		const parsed = portSchema.parse({ input: RAW_PORT, panics });
+		// When: the raw port is parsed
+		const parsed = ports.parse({ input: RAW_PORT, panics });
+
+		// When: its failure is attempted as an issue with the guarded repair
 		const attempted = parsed.andThen((outcome): Vow<PortAttempt> => {
 			// A parse that didn't fail settles Panicked, never a throw (#127)
 			if (!outcome.isErr()) return resolved(Panicked(outcome));
@@ -126,6 +192,8 @@ for (const { parse, repair, teardown } of CASES) {
 			});
 			return invalid.attempt(guarded);
 		});
+
+		// When: the app is ended once the attempt settles
 		const ended = attempted.andThen(() => {
 			log.push("attempt");
 			return app.end(SHUTDOWN).toVow();
@@ -154,8 +222,7 @@ for (const { parse, repair, teardown } of CASES) {
 		// When: the chain is awaited, when any of it is async
 		if (asyncStages.length > 0) await ended.wait();
 
-		// Then: every stage settled, in order, with the default port handling
-		// the issue, a clean teardown, a closed breaker, and nothing reported
+		// Then: the parse failed, and the default port handled the issue
 		assertEquals(
 			parsed
 				.poll()
@@ -171,6 +238,7 @@ for (const { parse, repair, teardown } of CASES) {
 			"the guarded repair should handle the issue with the default port",
 		);
 
+		// Then: the app tore down cleanly, after every other stage ran in order
 		assertEquals(
 			ended.poll().expectReady("the app's end should have settled"),
 			Ok(SHUTDOWN),
@@ -183,6 +251,7 @@ for (const { parse, repair, teardown } of CASES) {
 			"the stages should run once each, in order, whatever their timing",
 		);
 
+		// Then: the breaker stayed closed, and nothing panicked
 		assert(
 			breaker.isClosed(),
 			"a successful guarded repair should leave the breaker closed",
