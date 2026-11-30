@@ -145,23 +145,10 @@ assertEquals(
 
 ## Ubiquitous language
 
-| Term           | Meaning                                                                                                                              | In code                                                                                                        |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| **Spec**       | Everything a machine's types are made of: its states, events, what each state accepts, and why it may refuse                         | `Spec<S, E, A, R>`                                                                                             |
-| **Snapshot**   | An immutable enum of the machine's state; a transition replaces it, never changes it                                                 | `State<M>`, `StateOf<M, K>`                                                                                    |
-| **Event**      | An immutable enum the machine is sent                                                                                                | `Event<M>`, `EventOf<M, J>`                                                                                    |
-| **Accepts**    | Which event kinds a state kind has handlers for                                                                                      | `Accepts`, `Accepted<M, K>`                                                                                    |
-| **Table**      | A row of handlers per state kind, keyed by event kind                                                                                | `Table<M>`, `Row<M, K>`                                                                                        |
-| **Handler**    | How a state handles an event: `Ok(next)` or `Err(refusal)`, sync or async                                                            | `Handler<M, K, J>`                                                                                             |
-| **Arrival**    | An event arriving at a state: what a handler is given, both narrowed, and the generation it is handled at                            | `Arrival<M, K, J>`                                                                                             |
-| **Transition** | What the machine did when it took an event: `from`, `event`, `to`, and the generations it left and entered                           | `Transition<M>`                                                                                                |
-| **Generation** | How many transitions the machine has made: 0 at first, one more per transition (self-transitions included)                           | `generation()`, `Arrival.generation`, `fromGeneration`, `toGeneration`                                         |
-| **Rejection**  | Why it did not: `Unhandled`, `Refused` or `Stale`, naming the state and the event; an enum structured like `Option`                  | `Rejection<M>` (`@sekhmet/machine/rejection`), `rejectedState`, `rejectedEvent`, `refusal`, `unwrapRefused`, … |
-| **Terminal**   | A state that accepts nothing, so every later event is `Unhandled`                                                                    | `Terminal<M>`, `isTerminal`                                                                                    |
-| **Refusal**    | Why a handler refused an event its state accepts                                                                                     | `Refusal<M>`                                                                                                   |
-| **Machine**    | The readable side, covariant: the current snapshot, its generation, and whether it is busy or terminal                               | `Machine<M>`                                                                                                   |
-| **Writer**     | The capability to send a machine events, handed out once when it is made; invariant                                                  | `Writer<M>`                                                                                                    |
-| **Sending**    | A send, settled or in flight: a main `Vow` of a main `Outcome`: the transition, the rejection or the handler's panic (reported once) | `Sending<M>`                                                                                                   |
+The package's terms (spec, snapshot, table, handler, arrival, transition,
+generation, rejection, machine, writer and the rest) are defined in its
+[glossary](./docs/glossary.md); the terms Sekhmet's packages share are in the
+[root glossary](../../docs/glossary.md).
 
 ## Design record
 
