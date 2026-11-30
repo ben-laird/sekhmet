@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-30
+
+### Added
+
+- Structure JobEvent and GraphError like Option: constructors, predicates, accessors, unwraps and generated mains at @sekhmet/job/event and @sekhmet/job/graph-error
+
 ## [0.5.0] - 2026-11-29
 
 ### Changed
