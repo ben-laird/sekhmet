@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Name JobEnd's accessors after their variants: value, error and blockedBy become succeeded, failed and blocked
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
