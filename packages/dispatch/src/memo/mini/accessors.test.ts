@@ -1,11 +1,11 @@
 /**
  * How a memo is read as an `Option`: `value` is `Some` for `Value` alone,
- * and `payload` for `Poisoned` alone.
+ * and `poisoned` for `Poisoned` alone.
  */
 
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { assert, assertEquals } from "@std/assert";
-import { payload, value } from "./accessors.ts";
+import { poisoned, value } from "./accessors.ts";
 import { type Memo, Poisoned, Unset, Value } from "./core.ts";
 
 Deno.test("value is Some for Value only", () => {
@@ -26,17 +26,17 @@ Deno.test("value is Some for Value only", () => {
 	assert(nones.every(isNone), "an unset or poisoned memo should have no value");
 });
 
-Deno.test("payload is Some for Poisoned only", () => {
+Deno.test("poisoned is Some for Poisoned only", () => {
 	// Given: a poisoned memo, an unset one and one holding a value
 	/** What the computation threw. */
 	const PAYLOAD = "mapping bug";
 
-	const poisoned: Memo<number> = Poisoned(PAYLOAD);
+	const memo: Memo<number> = Poisoned(PAYLOAD);
 	const others: Memo<number>[] = [Unset(), Value(1)];
 
-	// When: each is read for its payload
-	const some = payload(poisoned);
-	const nones = others.map(payload);
+	// When: each is read for what poisoned it
+	const some = poisoned(memo);
+	const nones = others.map(poisoned);
 
 	// Then: only the Poisoned memo has it
 	assertEquals(

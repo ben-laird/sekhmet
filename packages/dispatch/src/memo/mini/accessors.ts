@@ -1,5 +1,5 @@
 /**
- * Reading a memo as an `Option`: `value` and `payload`.
+ * Reading a memo as an `Option`: `value` and `poisoned`.
  *
  * @module
  */
@@ -28,7 +28,7 @@ export function value<T>(self: Memo<T>): Option<T> {
  * @param self The memo to read
  * @returns `Some(payload)` for `Poisoned`, else `None`
  */
-export function payload<T>(self: Memo<T>): Option<unknown> {
+export function poisoned<T>(self: Memo<T>): Option<unknown> {
 	return match(self)({
 		Unset: () => None<unknown>(),
 		Value: () => None<unknown>(),
