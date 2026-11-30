@@ -7,34 +7,15 @@
 import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { Chained, Deferred, Ready } from "../../continuation/mini/core.ts";
+import { Chained, Ready } from "../../continuation/mini/core.ts";
 import { ExceptionOccurred, Failed } from "../../effect-error/mini/core.ts";
 import type { ExecutionContext } from "../../runtime/runtime.ts";
 import { Effect, type EffectOutput, type EffectResult } from "./effect.ts";
 
 /**
- * Internal helper: runs a step, converting a thrown exception to a Ready ExceptionOccurred.
- */
-function attempt<T, E>(step: () => EffectOutput<T, E>): EffectOutput<T, E> {
-	try {
-		return step();
-	} catch (exception: unknown) {
-		return Ready(Err(ExceptionOccurred(exception)));
-	}
-}
-
-/**
- * Internal helper: defers a computation, converting a thrown exception to ExceptionOccurred.
- */
-function safeDeferred<T, E>(
-	compute: () => EffectOutput<T, E>,
-): EffectOutput<T, E> {
-	return Deferred(() => attempt(compute));
-}
-
-/**
  * Internal helper: creates a new Effect that chains the handler to the result of `self`, or to what it throws.
  * The handler receives both the result and the input; functions that don't need input can ignore it.
+ * The fiber runs it in a step of its own, and a throw from it becomes an ExceptionOccurred result.
  */
 function transformEffect<I, T, E, U, F>(
 	self: Effect<I, T, E>,
@@ -89,7 +70,7 @@ export function map<I, T, E, U>(
 ): Effect<I, U, E> {
 	return transformEffect(self, (result) => {
 		return match(result)({
-			Ok: (value) => safeDeferred(() => Ready(Ok(mapping(value)))),
+			Ok: (value) => Ready(Ok(mapping(value))),
 			Err: (error) => Ready(Err(error)),
 		});
 	});
@@ -135,7 +116,7 @@ export function mapOr<I, T, E, U>(
 ): Effect<I, U, never> {
 	return transformEffect(self, (result) => {
 		return match(result)({
-			Ok: (value) => safeDeferred(() => Ready(Ok(mapping(value)))),
+			Ok: (value) => Ready(Ok(mapping(value))),
 			Err: (effectError) => {
 				return match(effectError)({
 					Failed: () => Ready(Ok(defaultValue)),
@@ -208,10 +189,10 @@ export function mapOrElse<I, T, E, U>(
 ): Effect<I, U, never> {
 	return transformEffect(self, (result) => {
 		return match(result)({
-			Ok: (value) => safeDeferred(() => Ready(Ok(arms.Ok(value)))),
+			Ok: (value) => Ready(Ok(arms.Ok(value))),
 			Err: (effectError) => {
 				return match(effectError)({
-					Failed: (error) => safeDeferred(() => Ready(Ok(arms.Err(error)))),
+					Failed: (error) => Ready(Ok(arms.Err(error))),
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
 					},
@@ -262,7 +243,7 @@ export function mapError<I, T, E, F>(
 			Ok: (value) => Ready(Ok(value)),
 			Err: (effectError) => {
 				return match(effectError)({
-					Failed: (err) => safeDeferred(() => Ready(Err(Failed(mapping(err))))),
+					Failed: (err) => Ready(Err(Failed(mapping(err)))),
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
 					},
@@ -309,11 +290,9 @@ export function inspect<I, T, E>(
 	return transformEffect(self, (result) => {
 		return match(result)({
 			Ok: (value) => {
-				return safeDeferred(() => {
-					inspector(value);
+				inspector(value);
 
-					return Ready(Ok(value));
-				});
+				return Ready(Ok(value));
 			},
 			Err: (effectError) => Ready(Err(effectError)),
 		});
@@ -361,11 +340,9 @@ export function inspectError<I, T, E>(
 			Err: (effectError) => {
 				return match(effectError)({
 					Failed: (error) => {
-						return safeDeferred(() => {
-							inspector(error);
+						inspector(error);
 
-							return Ready(Err(Failed(error)));
-						});
+						return Ready(Err(Failed(error)));
 					},
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
@@ -422,11 +399,9 @@ export function inspectException<I, T, E>(
 				return match(effectError)({
 					Failed: (error) => Ready(Err(Failed(error))),
 					ExceptionOccurred: (exception) => {
-						return safeDeferred(() => {
-							inspector(exception);
+						inspector(exception);
 
-							return Ready(Err(ExceptionOccurred(exception)));
-						});
+						return Ready(Err(ExceptionOccurred(exception)));
 					},
 				});
 			},
@@ -474,7 +449,7 @@ export function and<I, T, E, U>(
 ): Effect<I, U, E> {
 	return transformEffect(self, (result, _input, ctx) => {
 		return match(result)({
-			Ok: (value) => safeDeferred(() => getStructParams(nextStep)(value, ctx)),
+			Ok: (value) => getStructParams(nextStep)(value, ctx),
 			Err: (error) => Ready(Err(error)),
 		});
 	});
@@ -521,9 +496,7 @@ export function andThen<I, T, E, U>(
 	return transformEffect(self, (result, input, ctx) => {
 		return match(result)({
 			Ok: (value) => {
-				return safeDeferred(() => {
-					return getStructParams(nextStep(value))(input, ctx);
-				});
+				return getStructParams(nextStep(value))(input, ctx);
 			},
 			Err: (error) => Ready(Err(error)),
 		});
@@ -578,9 +551,7 @@ export function or<I, T, E, F>(
 			Err: (effectError) => {
 				return match(effectError)({
 					Failed: (error) => {
-						return safeDeferred(() => {
-							return getStructParams(fallbackStep)(error, ctx);
-						});
+						return getStructParams(fallbackStep)(error, ctx);
 					},
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
@@ -636,9 +607,7 @@ export function orElse<I, T, E, F>(
 			Err: (effectError) => {
 				return match(effectError)({
 					Failed: (error) => {
-						return safeDeferred(() => {
-							return getStructParams(fallbackStep(error))(input, ctx);
-						});
+						return getStructParams(fallbackStep(error))(input, ctx);
 					},
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
