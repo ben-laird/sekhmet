@@ -13,8 +13,8 @@ CONTRIBUTING.md, "Integration tests").
   forms and `@std/*`, like the tests that use them. For a deferred promise,
   use `Promise.withResolvers()`, or `@sekhmet/vow`'s `vowWithResolver()` for
   a value that settles synchronously.
-- `e2e/` (not yet created): realistic user scenarios across many packages,
-  added with the first of them.
+- `e2e/`: realistic user scenarios across many packages, one scenario per
+  file, named for the scenario (`deploy-pipeline.test.ts`).
 
 The scenarios and the bugs they confirm are tracked in
 [#156](https://github.com/ben-laird/sekhmet/issues/156).
