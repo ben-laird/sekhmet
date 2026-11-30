@@ -99,13 +99,13 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 * const pending: IssueState<string, number> = Unhandled("app.json");
 	 * const done: IssueState<string, number> = Handled(8080);
 	 *
-	 * assertEquals(unwrap(pending.value()), "app.json");
-	 * assertEquals(isNone(done.value()), true);
+	 * assertEquals(unwrap(pending.unhandled()), "app.json");
+	 * assertEquals(isNone(done.unhandled()), true);
 	 * ```
-	 * @see {@link mini.value}
+	 * @see {@link mini.unhandled}
 	 */
-	value(): Option<T> {
-		return Option.fromMini(mini.value(this));
+	unhandled(): Option<T> {
+		return Option.fromMini(mini.unhandled(this));
 	}
 
 	/**
@@ -121,13 +121,13 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 * const pending: IssueState<string, number> = Unhandled("app.json");
 	 * const done: IssueState<string, number> = Handled(8080);
 	 *
-	 * assertEquals(unwrap(done.residue()), 8080);
-	 * assertEquals(isNone(pending.residue()), true);
+	 * assertEquals(unwrap(done.handled()), 8080);
+	 * assertEquals(isNone(pending.handled()), true);
 	 * ```
-	 * @see {@link mini.residue}
+	 * @see {@link mini.handled}
 	 */
-	residue(): Option<R> {
-		return Option.fromMini(mini.residue(this));
+	handled(): Option<R> {
+		return Option.fromMini(mini.handled(this));
 	}
 
 	/**

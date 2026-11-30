@@ -46,7 +46,7 @@ import { fromPromise } from "@sekhmet/issue/recovery/mini/promise";
 import { map as mapRecovery } from "@sekhmet/issue/recovery/mini/transform";
 import { Handled as HandledState, IssueState } from "@sekhmet/issue/state";
 import { isUnhandledAnd as isStateUnhandledAnd } from "@sekhmet/issue/state/mini";
-import { value as stateValue } from "@sekhmet/issue/state/mini/accessors";
+import { unhandled as stateUnhandled } from "@sekhmet/issue/state/mini/accessors";
 import { IssueState as MiniIssueState } from "@sekhmet/issue/state/mini/core";
 import { isHandled as isStateHandled } from "@sekhmet/issue/state/mini/predicates";
 import { residueOr as stateResidueOr } from "@sekhmet/issue/state/mini/unwrap";
@@ -96,7 +96,7 @@ async function exerciseMain(): Promise<void> {
 				.unwrap(),
 			Failed("offline")
 				.mapErr((e) => e.length)
-				.error()
+				.failed()
 				.unwrap(),
 		],
 		expected: [true, { port: 8080 }, true, 2, 7],
@@ -112,8 +112,8 @@ async function exerciseMain(): Promise<void> {
 			subject.state().isHandledAnd((c) => c.port === 8080),
 			isStateUnhandledAnd(before, (path) => path === "app.json"),
 			isStateHandled(subject.state()),
-			before.value().unwrap(),
-			isSome(stateValue(before)),
+			before.unhandled().unwrap(),
+			isSome(stateUnhandled(before)),
 			stateResidueOr(before, { port: 1 }),
 			HandledState<string, Config>({ port: 2 }).unwrapResidue(),
 		],

@@ -63,7 +63,7 @@ Deno.test("methods chain, and convert to main Option and Result", () => {
 		.map((n) => n + 1)
 		.residue();
 	// {}
-	const error = failed.mapErr((e) => e.length).error();
+	const error = failed.mapErr((e) => e.length).failed();
 	const result = Handled(REPAIRED).toResult();
 
 	// Then: the readers return main classes, so chaining continues

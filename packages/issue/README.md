@@ -97,7 +97,7 @@ its `/mini` barrel (and `/mini/<module>`) for tree-shakable free functions.
 | `map`, `mapErr`, `andThen`, `mapInput`, `inspect*`  | transform a recovery's residue, error, or the value it repairs                |
 | `AlreadyHandled`, `Handled`, `Failed`, `Panicked`   | the `Attempt<R, E>` variants                                                  |
 | `isAlreadyHandled`, `isFailed`, `isPanicked`, …     | test an attempt; `isResolved` is either handled variant                       |
-| `residue`, `toOutcome`, `toResult`, `unwrap`, …     | read and unwrap an attempt; an unwrap rethrows a panic                        |
+| `residue`, `failed`, `toOutcome`, `unwrap`, …       | read and unwrap an attempt; an unwrap rethrows a panic                        |
 
 ## Learn more
 
