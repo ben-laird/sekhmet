@@ -6,7 +6,6 @@
  * stubs that record they ran and fail on demand.
  */
 
-import { unwrap } from "@sekhmet/enum/result/mini";
 import {
 	all,
 	always,
@@ -81,12 +80,12 @@ const cleanup = job({
 
 async function ci(meta: Omit<CiMeta, "ran">) {
 	const ran: string[] = [];
-	const report = unwrap(
+	const report = (
 		await runJobs({
 			jobs: { explainFailure, cleanup },
 			meta: { ...meta, ran },
-		}),
-	);
+		})
+	).unwrap();
 	return { report, ran };
 }
 
@@ -99,54 +98,90 @@ Deno.test("scripts/ci slice: everything passes in CI", async () => {
 	});
 
 	// Then: every success step ran, the failure step skipped, cleanup ran last
-	assertEquals(ran, [
-		"Deno Lint",
-		"Deno Test",
-		"Show coverage report",
-		"Cleanup coverage data",
-	]);
+	assertEquals(
+		ran,
+		["Deno Lint", "Deno Test", "Show coverage report", "Cleanup coverage data"],
+		"every success step and the cleanup should run, in dependency order",
+	);
 
-	assertEquals(report.outcomes.explainFailure, Skipped());
+	assertEquals(
+		report.outcomes.explainFailure,
+		Skipped(),
+		"the failure step should be skipped when nothing failed",
+	);
 
-	assert(report.passed);
+	assert(report.passed, "a run with nothing failing should pass");
 });
 
 Deno.test("scripts/ci slice: a lint failure blocks downstream", async () => {
 	// Given: CI mode, lint failing
+	/** The step that fails. */
+	const LINT = "Deno Lint";
+
 	// When: the workflow runs
 	const { report, ran } = await ci({
 		reportsCoverage: true,
-		failing: new Set(["Deno Lint"]),
+		failing: new Set([LINT]),
 	});
 
 	// Then: test is blocked by lint; coverage's own condition is false
-	assertEquals(report.all.get("Deno Test"), Blocked(["Deno Lint"]));
+	assertEquals(
+		report.all.get("Deno Test"),
+		Blocked([LINT]),
+		"test should be blocked by the failed lint",
+	);
 
-	assertEquals(report.all.get("Show coverage report"), Skipped());
+	assertEquals(
+		report.all.get("Show coverage report"),
+		Skipped(),
+		"coverage should be skipped, since its needs did not all succeed",
+	);
 
 	// Then: the failure step and the always step still ran
-	assertEquals(ran, ["Deno Lint", "Explain failure", "Cleanup coverage data"]);
+	assertEquals(
+		ran,
+		[LINT, "Explain failure", "Cleanup coverage data"],
+		"only lint, the failure step and the always step should run",
+	);
 
-	assertEquals(report.outcomes.explainFailure, Succeeded(undefined));
+	assertEquals(
+		report.outcomes.explainFailure,
+		Succeeded(undefined),
+		"the failure step should run and succeed after a failure",
+	);
 
-	assertEquals(report.passed, false);
+	assertEquals(report.passed, false, "a failed lint should fail the run");
 });
 
 Deno.test("scripts/ci slice: local runs skip coverage, cleanup may fail", async () => {
 	// Given: a local run (no coverage report) whose cleanup fails
+	/** The step that fails. */
+	const CLEANUP = "Cleanup coverage data";
+
 	// When: the workflow runs
 	const { report, ran } = await ci({
 		reportsCoverage: false,
-		failing: new Set(["Cleanup coverage data"]),
+		failing: new Set([CLEANUP]),
 	});
 
 	// Then: coverage is skipped by its predicate, and cleanup still ran
-	assertEquals(report.all.get("Show coverage report"), Skipped());
+	assertEquals(
+		report.all.get("Show coverage report"),
+		Skipped(),
+		"coverage should be skipped by its predicate in a local run",
+	);
 
-	assertEquals(ran, ["Deno Lint", "Deno Test", "Cleanup coverage data"]);
+	assertEquals(
+		ran,
+		["Deno Lint", "Deno Test", CLEANUP],
+		"cleanup should still run after the skipped coverage step",
+	);
 
 	// Then: cleanup failed, but continueOnError keeps the run passing
-	assert(report.outcomes.cleanup.isFailed());
+	assert(report.outcomes.cleanup.isFailed(), "the cleanup step should fail");
 
-	assert(report.passed);
+	assert(
+		report.passed,
+		"a failure with continueOnError should keep the run passing",
+	);
 });

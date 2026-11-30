@@ -1,4 +1,4 @@
-import { Panic } from "@sekhmet/panic/mini/core";
+import { Panic } from "@sekhmet/panic";
 import {
 	assert,
 	assertEquals,
@@ -14,12 +14,15 @@ import {
 
 Deno.test("dispose runs every registration once, last in first out", async () => {
 	// Given: a stack with a defer, an adopt and a use, in that order
+	/** The value adopted into the stack. */
+	const CONN = "conn";
+
 	const order: string[] = [];
 	const { cleanup, dispose } = cleanupStack();
 	cleanup.defer(() => {
 		order.push("defer");
 	});
-	const adopted = cleanup.adopt("conn", (value) => {
+	const adopted = cleanup.adopt(CONN, (value) => {
 		order.push(`adopt ${value}`);
 	});
 	cleanup.use({
@@ -33,44 +36,68 @@ Deno.test("dispose runs every registration once, last in first out", async () =>
 	const second = await dispose(undefined);
 
 	// Then: each ran once, in reverse order, and nothing threw
-	assertEquals(adopted, "conn");
+	assertEquals(adopted, CONN, "adopt should hand back the value it adopted");
 
-	assertEquals(order, ["use", "adopt conn", "defer"]);
+	assertEquals(
+		order,
+		["use", `adopt ${CONN}`, "defer"],
+		"each registration should be disposed once, last in first out",
+	);
 
-	assertEquals(first, undefined);
+	assertEquals(first, undefined, "a clean disposal should report no error");
 
-	assertEquals(second, undefined);
+	assertEquals(
+		second,
+		undefined,
+		"a second disposal should have nothing to do and report no error",
+	);
 });
 
 Deno.test("dispose awaits each async disposal before the next", async () => {
 	// Given: an async defer registered before a sync one
+	/** How long the later, slower disposal takes, in milliseconds. */
+	const SLOW_MS = 5;
+
+	/** What the earlier registration records. */
+	const FIRST = "first registered";
+
+	/** What the later registration records. */
+	const LAST = "last registered";
+
 	const order: string[] = [];
 	const { cleanup, dispose } = cleanupStack();
 	cleanup.defer(async () => {
 		await Promise.resolve();
-		order.push("first registered");
+		order.push(FIRST);
 	});
 	cleanup.defer(async () => {
-		await new Promise((resolve) => setTimeout(resolve, 5));
-		order.push("last registered");
+		await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+		order.push(LAST);
 	});
 
 	// When: it is disposed
 	await dispose(undefined);
 
 	// Then: the slow, later one finished before the earlier one started
-	assertEquals(order, ["last registered", "first registered"]);
+	assertEquals(
+		order,
+		[LAST, FIRST],
+		"a slow disposal should finish before the one registered before it starts",
+	);
 });
 
 Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 	await t.step("an async disposable is awaited", async () => {
 		// Given: a resource with Symbol.asyncDispose
+		/** What the async dispose records. */
+		const ASYNC = "async";
+
 		const disposed: string[] = [];
 		const { cleanup, dispose } = cleanupStack();
 		const resource = {
 			[Symbol.asyncDispose]: async () => {
 				await Promise.resolve();
-				disposed.push("async");
+				disposed.push(ASYNC);
 			},
 		};
 
@@ -79,18 +106,25 @@ Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 		await dispose(undefined);
 
 		// Then: the same value came back, and its async dispose ran
-		assertStrictEquals(used, resource);
+		assertStrictEquals(used, resource, "use should hand back the resource");
 
-		assertEquals(disposed, ["async"]);
+		assertEquals(
+			disposed,
+			[ASYNC],
+			"the resource's async dispose should run and be awaited",
+		);
 	});
 
 	await t.step("an async dispose wins over a sync one", async () => {
 		// Given: a resource with both methods
+		/** What the async dispose records. */
+		const ASYNC = "async";
+
 		const disposed: string[] = [];
 		const { cleanup, dispose } = cleanupStack();
 		cleanup.use({
 			[Symbol.asyncDispose]: () => {
-				disposed.push("async");
+				disposed.push(ASYNC);
 				return Promise.resolve();
 			},
 			[Symbol.dispose]: () => {
@@ -102,7 +136,11 @@ Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 		await dispose(undefined);
 
 		// Then: only the async one ran
-		assertEquals(disposed, ["async"]);
+		assertEquals(
+			disposed,
+			[ASYNC],
+			"only the async dispose should run when a resource has both",
+		);
 	});
 
 	await t.step("null and undefined pass through", async () => {
@@ -115,11 +153,15 @@ Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 		const thrown = await dispose(undefined);
 
 		// Then: they came back as they were, and disposal had nothing to do
-		assertEquals(none, null);
+		assertEquals(none, null, "use should hand back null as is");
 
-		assertEquals(missing, undefined);
+		assertEquals(missing, undefined, "use should hand back undefined as is");
 
-		assertEquals(thrown, undefined);
+		assertEquals(
+			thrown,
+			undefined,
+			"disposing nothing but null and undefined should report no error",
+		);
 	});
 
 	await t.step("a value with no dispose method panics", () => {
@@ -130,9 +172,18 @@ Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 		const misuse = (): unknown => Reflect.apply(cleanup.use, cleanup, [{}]);
 
 		// Then: it panics
-		const error = assertThrows(misuse, Panic);
+		const error = assertThrows(
+			misuse,
+			Panic,
+			undefined,
+			"using a value with no dispose method should panic",
+		);
 
-		assertEquals(error.name, "Panic (NotDisposable)");
+		assertEquals(
+			error.name,
+			"Panic (NotDisposable)",
+			"the panic should name the misuse NotDisposable",
+		);
 	});
 });
 
@@ -149,9 +200,18 @@ Deno.test("registering once disposal started panics", async (t) => {
 			() => cleanup.use(null),
 			() => cleanup.adopt(1, () => {}),
 		]) {
-			const error = assertThrows(register, Panic);
+			const error = assertThrows(
+				register,
+				Panic,
+				undefined,
+				"registering on a disposed stack should panic",
+			);
 
-			assertEquals(error.name, "Panic (CleanupAfterDispose)");
+			assertEquals(
+				error.name,
+				"Panic (CleanupAfterDispose)",
+				"the panic should name the misuse CleanupAfterDispose",
+			);
 		}
 	});
 
@@ -166,20 +226,31 @@ Deno.test("registering once disposal started panics", async (t) => {
 		const thrown = await dispose(undefined);
 
 		// Then: the late registration panicked, and disposal kept that panic
-		assertInstanceOf(thrown?.error, Panic);
+		assertInstanceOf(
+			thrown?.error,
+			Panic,
+			"a registration from inside a disposal should panic",
+		);
 
-		assertEquals(thrown.error.name, "Panic (CleanupAfterDispose)");
+		assertEquals(
+			thrown.error.name,
+			"Panic (CleanupAfterDispose)",
+			"disposal should keep the CleanupAfterDispose panic",
+		);
 	});
 });
 
 Deno.test("disposal errors compose as SuppressedError does", async (t) => {
 	await t.step("one throw, with no prior error, is kept as is", async () => {
 		// Given: a disposal that throws, and others around it
+		/** What the earlier registration records. */
+		const FIRST = "first registered";
+
 		const boom = new Error("close failed");
 		const disposed: string[] = [];
 		const { cleanup, dispose } = cleanupStack();
 		cleanup.defer(() => {
-			disposed.push("first registered");
+			disposed.push(FIRST);
 		});
 		cleanup.defer(() => {
 			throw boom;
@@ -189,9 +260,13 @@ Deno.test("disposal errors compose as SuppressedError does", async (t) => {
 		const thrown = await dispose(undefined);
 
 		// Then: the error is the throw itself, and later disposals still ran
-		assertStrictEquals(thrown?.error, boom);
+		assertStrictEquals(
+			thrown?.error,
+			boom,
+			"a single throw with no prior error should be kept as is",
+		);
 
-		assertEquals(disposed, ["first registered"]);
+		assertEquals(disposed, [FIRST], "disposals after a throw should still run");
 	});
 
 	await t.step("no throw leaves the prior error untouched", async () => {
@@ -204,7 +279,11 @@ Deno.test("disposal errors compose as SuppressedError does", async (t) => {
 		const thrown = await dispose(prior);
 
 		// Then: the very same value comes back
-		assertStrictEquals(thrown, prior);
+		assertStrictEquals(
+			thrown,
+			prior,
+			"disposals that succeed should hand back the prior error itself",
+		);
 	});
 
 	await t.step("a throw suppresses the prior error", async () => {
@@ -220,11 +299,23 @@ Deno.test("disposal errors compose as SuppressedError does", async (t) => {
 		const thrown = await dispose({ error: body });
 
 		// Then: the disposal's error suppresses the body's
-		assertInstanceOf(thrown?.error, SuppressedError);
+		assertInstanceOf(
+			thrown?.error,
+			SuppressedError,
+			"a disposal's throw over a prior error should be a SuppressedError",
+		);
 
-		assertStrictEquals(thrown.error.error, close);
+		assertStrictEquals(
+			thrown.error.error,
+			close,
+			"the disposal's throw should be the outer error",
+		);
 
-		assertStrictEquals(thrown.error.suppressed, body);
+		assertStrictEquals(
+			thrown.error.suppressed,
+			body,
+			"the prior error should be the suppressed one",
+		);
 	});
 
 	await t.step("several throws chain, the last outermost", async () => {
@@ -243,11 +334,23 @@ Deno.test("disposal errors compose as SuppressedError does", async (t) => {
 		const thrown = await dispose(undefined);
 
 		// Then: the one disposed last (registered first) suppresses the other
-		assertInstanceOf(thrown?.error, SuppressedError);
+		assertInstanceOf(
+			thrown?.error,
+			SuppressedError,
+			"several throws should chain as a SuppressedError",
+		);
 
-		assertStrictEquals(thrown.error.error, first);
+		assertStrictEquals(
+			thrown.error.error,
+			first,
+			"the throw disposed last (registered first) should be outermost",
+		);
 
-		assertStrictEquals(thrown.error.suppressed, last);
+		assertStrictEquals(
+			thrown.error.suppressed,
+			last,
+			"the throw disposed first should be suppressed",
+		);
 	});
 });
 
@@ -260,15 +363,34 @@ Deno.test("suppressedError falls back to a local class of the same shape", () =>
 	const local = suppressedError({ error, suppressed, native: undefined });
 
 	// Then: it has SuppressedError's name, error and suppressed
-	assertInstanceOf(local, LocalSuppressedError);
+	assertInstanceOf(
+		local,
+		LocalSuppressedError,
+		"without a native class, the local fallback should be used",
+	);
 
-	assertInstanceOf(local, Error);
+	assertInstanceOf(local, Error, "the fallback should be an Error");
 
-	assertEquals(local.name, "SuppressedError");
+	assertEquals(
+		local.name,
+		"SuppressedError",
+		"the fallback should carry SuppressedError's name",
+	);
 
-	assertStrictEquals(local.error, error);
+	assertStrictEquals(
+		local.error,
+		error,
+		"the fallback should hold the newer error",
+	);
 
-	assertStrictEquals(local.suppressed, suppressed);
+	assertStrictEquals(
+		local.suppressed,
+		suppressed,
+		"the fallback should hold the suppressed error",
+	);
 
-	assert(!(local instanceof SuppressedError));
+	assert(
+		!(local instanceof SuppressedError),
+		"the fallback should not be the native SuppressedError",
+	);
 });
