@@ -1,3 +1,13 @@
+/**
+ * A panic is reported once, however many boundaries it crosses. A config load
+ * attempts a missing-file issue (`@sekhmet/issue`) with a remote fetch that
+ * a breaker guards (`@sekhmet/breaker`) and a schema parses
+ * (`@sekhmet/schema`), and its refinement breaks an invariant
+ * (`@sekhmet/workflow`). The panic runtime (`@sekhmet/panic`) reports it
+ * once per runtime, and the attempt settles `Panicked`. Two more scenarios
+ * pin today's gaps: a thrown string, and a panic in a job body
+ * (`@sekhmet/job`), which `runJobs` catches with no runtime to report it.
+ */
 import {
 	Breaker,
 	Closed,
@@ -54,14 +64,29 @@ const TRIP_AFTER = 3;
 /** How long the breaker stays open before a trial, in milliseconds. */
 const COOLDOWN_MS = 1_000;
 
+/** What {@linkcode unloadedRateLimits} throws: a foreign throw, not a `Panic`. */
+const THROWN = "rate-limit table not loaded";
+
+/** A breaker that one failure leaves closed. */
+const ONE_FAILURE = Closed({ failures: 1, era: 0 });
+
 /**
- * Loads the app's config after the local file went missing: the missing
- * file is an issue, attempted with a recovery that fetches the remote
- * config and parses it, guarded by a breaker. The schema's refinement is
- * `refine`, so a test decides how it fails; the fetch is a resolved promise,
- * so no real I/O runs.
+ * A region schema whose filter asks `refine`, so a test decides how the
+ * refinement fails.
  */
-function loadConfig({
+function servedRegion(refine: (region: string) => boolean) {
+	return string().filter({
+		predicate: (region): region is string => refine(region),
+		error: (region) => `${region} is not served`,
+	});
+}
+
+/**
+ * The missing local config as an issue, and a breaker-guarded recovery that
+ * fetches the remote config and parses it with {@linkcode servedRegion}. The
+ * fetch is a resolved promise, so no real I/O runs.
+ */
+function missingConfigWithRemoteFetch({
 	runtimes,
 	refine,
 }: {
@@ -75,14 +100,7 @@ function loadConfig({
 		trips: consecutiveFailures(TRIP_AFTER),
 		probes: cooldown(COOLDOWN_MS),
 	});
-	const configSchema = object({
-		shape: {
-			region: string().filter({
-				predicate: (region): region is string => refine(region),
-				error: (region) => `${region} is not served`,
-			}),
-		},
-	});
+	const configSchema = object({ shape: { region: servedRegion(refine) } });
 	const fetchRemote = fromPromise({
 		repair: async (_path: string): Promise<Config> => {
 			const fetched = await Promise.resolve(REMOTE_CONFIG);
@@ -95,17 +113,20 @@ function loadConfig({
 		},
 		panics: runtimes.app,
 	});
-	const guarded = breaker.guard({
-		recovery: fetchRemote,
-		whenOpen: failClosed,
-	});
 	const missing = issue<string, Config>({
 		value: CONFIG_PATH,
 		code: "config/Missing",
 		message: `\`${CONFIG_PATH}\` does not exist.`,
 	});
 
-	return { breaker, missing, attempted: missing.attempt(guarded).wait() };
+	return {
+		breaker,
+		missing,
+		guardedFetch: breaker.guard({
+			recovery: fetchRemote,
+			whenOpen: failClosed,
+		}),
+	};
 }
 
 /**
@@ -122,16 +143,24 @@ function brokenRateLimits(region: string): boolean {
 	return limit > 0;
 }
 
+/** A refinement that throws {@linkcode THROWN}, a string, not a `Panic`. */
+function unloadedRateLimits(_region: string): never {
+	throw THROWN;
+}
+
 Deno.test("an invariant broken in a schema refinement, under a guarded issue repair, is reported once and settles Panicked", async () => {
 	// Given: one recording runtime for every package
 	const { panics, reported } = recordingPanicRuntime();
 
-	// When: the config load runs, and the refinement's invariant breaks
-	const { breaker, missing, attempted } = loadConfig({
+	// Given: a missing config, repaired by a guarded fetch whose refinement
+	// breaks an invariant
+	const { breaker, missing, guardedFetch } = missingConfigWithRemoteFetch({
 		runtimes: { schema: panics, app: panics },
 		refine: brokenRateLimits,
 	});
-	const ended = await attempted;
+
+	// When: the issue is attempted with the guarded fetch
+	const ended = await missing.attempt(guardedFetch).wait();
 
 	// Then: the hook ran once, with the invariant's panic
 	assertEquals(
@@ -156,32 +185,35 @@ Deno.test("an invariant broken in a schema refinement, under a guarded issue rep
 		"the attempt should settle Panicked with the payload the hook saw",
 	);
 
-	// Then: the breaker counted the panic as a failure, and the issue is
-	// still unhandled
+	// Then: the breaker counted the panic as a failure
 	assertEquals(
 		breaker.state(),
-		Closed({ failures: 1, era: 0 }),
+		ONE_FAILURE,
 		"the breaker should count a panicking call as one failure",
 	);
 
+	// Then: the issue is still unhandled
 	assert(missing.isUnhandled(), "a panic should leave the issue unhandled");
 });
 
 Deno.test("a panic that crosses two runtimes is reported once by each", async () => {
-	// Given: one runtime for the schema, and another for the issue's
-	// recovery and the breaker
+	// Given: one recording runtime for the schema
 	const schema = recordingPanicRuntime();
+
+	// Given: another for the issue's recovery and the breaker
 	const app = recordingPanicRuntime();
 
-	// When: the config load runs, and the refinement's invariant breaks
-	const { attempted } = loadConfig({
+	// Given: a missing config, repaired by a guarded fetch whose refinement
+	// breaks an invariant
+	const { missing, guardedFetch } = missingConfigWithRemoteFetch({
 		runtimes: { schema: schema.panics, app: app.panics },
 		refine: brokenRateLimits,
 	});
-	const ended = await attempted;
 
-	// Then: each runtime reported the panic once, as the same payload the
-	// attempt settled with
+	// When: the issue is attempted with the guarded fetch
+	const ended = await missing.attempt(guardedFetch).wait();
+
+	// Then: the schema's runtime reported the invariant's panic once
 	assertEquals(
 		schema.reported.length,
 		1,
@@ -195,12 +227,14 @@ Deno.test("a panic that crosses two runtimes is reported once by each", async ()
 		"the schema's runtime should report the invariant's panic",
 	);
 
+	// Then: the app's runtime reported the same payload once
 	assertEquals(
 		app.reported,
 		[payload],
 		"the app's runtime should report the same panic once too",
 	);
 
+	// Then: the attempt settled Panicked with that payload
 	assertStrictEquals(
 		ended.panicked().unwrap(),
 		payload,
@@ -209,42 +243,40 @@ Deno.test("a panic that crosses two runtimes is reported once by each", async ()
 });
 
 Deno.test("a string thrown in a schema refinement is reported once, then fails the repair as an expected error", async () => {
-	// Pins today's behavior: a primitive payload has no identity, so the
-	// repair's rejection with it is no `Panic`, and `fromPromise` takes it for
-	// an expected failure. #164 wraps it at the boundary; see the next test.
+	// Pins today's behavior: `fromPromise` takes a rejection that is no `Panic`
+	// for an expected failure. #164 wraps it at the boundary (the next test).
 
-	// Given: one recording runtime, and a refinement that throws a string
-	/** What the refinement throws: a foreign throw, not a `Panic`. */
-	const THROWN = "rate-limit table not loaded";
-
+	// Given: one recording runtime
 	const { panics, reported } = recordingPanicRuntime();
 
-	// When: the config load runs, and the refinement throws
-	const { breaker, missing, attempted } = loadConfig({
+	// Given: a missing config, repaired by a guarded fetch whose refinement
+	// throws a string
+	const { breaker, missing, guardedFetch } = missingConfigWithRemoteFetch({
 		runtimes: { schema: panics, app: panics },
-		refine: () => {
-			throw THROWN;
-		},
+		refine: unloadedRateLimits,
 	});
-	const ended = await attempted;
 
-	// Then: the schema's boundary reported the string once, and the repair
-	// failed with it as an ordinary error, not a panic
+	// When: the issue is attempted with the guarded fetch
+	const ended = await missing.attempt(guardedFetch).wait();
+
+	// Then: the schema's boundary reported the string once
 	assertEquals(
 		reported,
 		[THROWN],
 		"today the string should be reported once, by the schema's boundary",
 	);
 
+	// Then: the repair failed with the string as an ordinary error, not a panic
 	assertEquals(
 		ended,
 		Failed(guardError.Failed(THROWN)),
 		"today the guard should fail the attempt with the string as the recovery's own error",
 	);
 
+	// Then: the breaker counted one failure, and the issue is still unhandled
 	assertEquals(
 		breaker.state(),
-		Closed({ failures: 1, era: 0 }),
+		ONE_FAILURE,
 		"the breaker should count the failed repair as one failure",
 	);
 
@@ -258,23 +290,20 @@ Deno.test({
 	name: "a string thrown in a schema refinement is wrapped in a Panic, reported once and settles Panicked (ignored until #164)",
 	ignore: true,
 	fn: async () => {
-		// Given: one recording runtime, and a refinement that throws a string
-		/** What the refinement throws: a foreign throw, not a `Panic`. */
-		const THROWN = "rate-limit table not loaded";
-
+		// Given: one recording runtime
 		const { panics, reported } = recordingPanicRuntime();
 
-		// When: the config load runs, and the refinement throws
-		const { breaker, attempted } = loadConfig({
+		// Given: a missing config, repaired by a guarded fetch whose refinement
+		// throws a string
+		const { breaker, missing, guardedFetch } = missingConfigWithRemoteFetch({
 			runtimes: { schema: panics, app: panics },
-			refine: () => {
-				throw THROWN;
-			},
+			refine: unloadedRateLimits,
 		});
-		const ended = await attempted;
 
-		// Then: the boundary reported one Panic wrapping the string, and the
-		// attempt settled Panicked with that same wrapper
+		// When: the issue is attempted with the guarded fetch
+		const ended = await missing.attempt(guardedFetch).wait();
+
+		// Then: the boundary reported one Panic wrapping the string
 		assertEquals(
 			reported.length,
 			1,
@@ -294,33 +323,28 @@ Deno.test({
 			"the wrapper's cause should be the thrown string",
 		);
 
+		// Then: the attempt settled Panicked with that same wrapper
 		assertStrictEquals(
 			ended.panicked().unwrap(),
 			payload,
 			"the attempt should settle Panicked with the reported wrapper",
 		);
 
+		// Then: the breaker counted the panic as one failure
 		assertEquals(
 			breaker.state(),
-			Closed({ failures: 1, era: 0 }),
+			ONE_FAILURE,
 			"the breaker should count the panicking call as one failure",
 		);
 	},
 });
 
-// I4: a job body's throw is caught by `runJobs`, which takes no panic
-// runtime. The job record (docs/decisions/job.md, "Outcomes are values")
-// chose that every throw or rejection from a body ends the job `Failed`,
-// before #114's rule 3 ("never catch without reporting"), and the two
-// disagree for a panic. These tests pin today's behavior until that's
-// decided.
+// A job body's throw ends it `Failed` (docs/decisions/job.md, "Outcomes are
+// values"), unreported, against #114's rule 3; these pin it until that's decided.
 
 Deno.test("an invariant broken in a job body ends it Failed with the panic, unreported, and failFast cancels its sibling", async () => {
-	// Given: a job serving until its signal aborts, a check that breaks an
-	// invariant once the server is up, and an always() job that records the
-	// check's end; `runJobs` takes no runtime, so no hook can see the panic
+	// Given: a job serving until its signal aborts
 	const { promise: serving, resolve: started } = Promise.withResolvers<void>();
-	const seen: JobEnd<unknown>[] = [];
 	const { job } = defineJobs(() => ({}));
 	const serve = job({
 		name: "serve",
@@ -329,6 +353,8 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 			return untilAborted(r.signal);
 		},
 	});
+
+	// Given: a health check that breaks an invariant once the server is up
 	const check = job({
 		name: "check",
 		run: async (): Promise<void> => {
@@ -338,6 +364,9 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 			});
 		},
 	});
+
+	// Given: an always() job that records the check's end
+	const seen: JobEnd<unknown>[] = [];
 	const notify = job({
 		name: "notify",
 		plan: (p) => ({ check: p.needs(check) }),
@@ -346,12 +375,12 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 	});
 
 	// When: the run fails fast
+	// `runJobs` takes no panic runtime, so no hook can see the check's panic.
 	const report = (
 		await runJobs({ jobs: { serve, check, notify }, failFast: true })
 	).unwrap();
 
-	// Then: the check ended Failed (not Panicked) with the invariant's panic,
-	// caught with no boundary to report it
+	// Then: the check ended Failed, not Panicked, with the invariant's panic
 	const payload = report.outcomes.check.error().unwrap();
 
 	assert(
@@ -359,14 +388,14 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 		"today the check should end Failed with the invariant's panic",
 	);
 
-	// Then: failFast cancelled the serving sibling, and the always() job saw
-	// the check's Failed, with the same payload
+	// Then: failFast cancelled the serving sibling
 	assertEquals(
 		report.outcomes.serve,
 		Cancelled(),
 		"failFast should cancel the sibling still serving",
 	);
 
+	// Then: the always() job saw the check's Failed, with the same payload
 	assertEquals(seen.length, 1, "the always() job should run once");
 
 	assertStrictEquals(
@@ -375,20 +404,20 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 		"the always() job should see the check's Failed with the same panic",
 	);
 
+	// Then: the run did not pass
 	assert(!report.passed, "a run with a failed job should not pass");
 });
 
 Deno.test("a job body that unwraps a Panicked parse ends Failed with the panic, reported once by the schema's runtime", async () => {
-	// Given: a recording runtime, a schema whose refinement breaks an
-	// invariant, and a job that parses with it and unwraps the outcome
+	// Given: a recording runtime
+	const { panics, reported } = recordingPanicRuntime();
+
+	// Given: a job that parses a region with a broken refinement and unwraps
+	// the outcome
 	/** The region the job parses, which the refinement has no limit for. */
 	const REGION = "eu-west";
 
-	const { panics, reported } = recordingPanicRuntime();
-	const regionSchema = string().filter({
-		predicate: (region): region is string => brokenRateLimits(region),
-		error: (region) => `${region} is not served`,
-	});
+	const regionSchema = servedRegion(brokenRateLimits);
 	const { job } = defineJobs(() => ({}));
 	const parse = job({
 		name: "parse",
@@ -401,8 +430,7 @@ Deno.test("a job body that unwraps a Panicked parse ends Failed with the panic, 
 	// When: the run runs the job
 	const report = (await runJobs({ jobs: { parse } })).unwrap();
 
-	// Then: the schema's boundary reported the panic once, and the job ended
-	// Failed, not Panicked, with that same payload
+	// Then: the schema's boundary reported the invariant's panic once
 	assertEquals(
 		reported.length,
 		1,
@@ -416,6 +444,7 @@ Deno.test("a job body that unwraps a Panicked parse ends Failed with the panic, 
 		"the reported payload should be the invariant's panic",
 	);
 
+	// Then: the job ended Failed, not Panicked, with that same payload
 	assertEquals(
 		report.outcomes.parse,
 		jobEnd.Failed(payload),
