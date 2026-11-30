@@ -6,7 +6,10 @@ import * as TestSubject from "./result.ts";
 
 Deno.test("okOr() converts Some to Ok with value", () => {
 	// Given: an Option with Some variant
-	const option = Some(42);
+	/** The value the Some holds, which the Ok should carry. */
+	const VALUE = 42;
+
+	const option = Some(VALUE);
 
 	// When: calling okOr() to convert to Result
 	const subject = TestSubject.okOr(option, "error");
@@ -17,15 +20,18 @@ Deno.test("okOr() converts Some to Ok with value", () => {
 		Err: () => -1,
 	});
 
-	assertEquals(result, 42);
+	assertEquals(result, VALUE, "okOr() of a Some should be Ok of its value");
 });
 
 Deno.test("okOr() converts None to Err with error", () => {
 	// Given: an Option with None variant
+	/** The error okOr() is given, which the Err should carry. */
+	const ERROR = "error message";
+
 	const option = None<number>();
 
 	// When: calling okOr() to convert to Result
-	const subject = TestSubject.okOr(option, "error message");
+	const subject = TestSubject.okOr(option, ERROR);
 
 	// Then: the error is wrapped in Err variant
 	const result = match(subject)({
@@ -33,12 +39,15 @@ Deno.test("okOr() converts None to Err with error", () => {
 		Err: (error) => error,
 	});
 
-	assertEquals(result, "error message");
+	assertEquals(result, ERROR, "okOr() of a None should be Err of the error");
 });
 
 Deno.test("okOr() works with different value types", () => {
 	// Given: an Option with string value
-	const stringOption = Some("hello");
+	/** The string the Some holds, which the Ok should carry. */
+	const VALUE = "hello";
+
+	const stringOption = Some(VALUE);
 
 	// When: calling okOr() with numeric error
 	const subject = TestSubject.okOr(stringOption, 404);
@@ -49,7 +58,11 @@ Deno.test("okOr() works with different value types", () => {
 		Err: () => null,
 	});
 
-	assertEquals(result, "hello");
+	assertEquals(
+		result,
+		VALUE,
+		"okOr() of a Some string with a numeric error should be Ok of the string",
+	);
 });
 
 Deno.test("okOr() works with different error types", () => {
@@ -66,12 +79,19 @@ Deno.test("okOr() works with different error types", () => {
 		Err: (error) => error,
 	});
 
-	assertEquals(result, errorObj);
+	assertEquals(
+		result,
+		errorObj,
+		"okOr() of a None with an object error should be Err of that object",
+	);
 });
 
 Deno.test("okOrElse() converts Some to Ok with value", () => {
 	// Given: an Option with Some variant and a tracking flag
-	const option = Some(42);
+	/** The value the Some holds, which the Ok should carry. */
+	const VALUE = 42;
+
+	const option = Some(VALUE);
 	let called = false;
 
 	// When: calling okOrElse() with error creator
@@ -86,17 +106,24 @@ Deno.test("okOrElse() converts Some to Ok with value", () => {
 		Err: () => -1,
 	});
 
-	assertEquals(result, 42);
+	assertEquals(result, VALUE, "okOrElse() of a Some should be Ok of its value");
 
-	assertEquals(called, false);
+	assertEquals(
+		called,
+		false,
+		"okOrElse() of a Some should not call the error creator",
+	);
 });
 
 Deno.test("okOrElse() converts None to Err using creator", () => {
 	// Given: an Option with None variant
+	/** The error the creator returns, which the Err should carry. */
+	const ERROR = "error message";
+
 	const option = None<number>();
 
 	// When: calling okOrElse() with error creator
-	const subject = TestSubject.okOrElse(option, () => "error message");
+	const subject = TestSubject.okOrElse(option, () => ERROR);
 
 	// Then: the created error is wrapped in Err variant
 	const result = match(subject)({
@@ -104,7 +131,11 @@ Deno.test("okOrElse() converts None to Err using creator", () => {
 		Err: (error) => error,
 	});
 
-	assertEquals(result, "error message");
+	assertEquals(
+		result,
+		ERROR,
+		"okOrElse() of a None should be Err of the created error",
+	);
 });
 
 Deno.test("okOrElse() error creator is lazy", () => {
@@ -119,7 +150,11 @@ Deno.test("okOrElse() error creator is lazy", () => {
 	});
 
 	// Then: the error creator is not called
-	assertEquals(callCount, 0);
+	assertEquals(
+		callCount,
+		0,
+		"okOrElse() of a Some should never call the error creator",
+	);
 });
 
 Deno.test("okOrElse() error creator is called for None", () => {
@@ -134,7 +169,11 @@ Deno.test("okOrElse() error creator is called for None", () => {
 	});
 
 	// Then: the error creator is called exactly once
-	assertEquals(callCount, 1);
+	assertEquals(
+		callCount,
+		1,
+		"okOrElse() of a None should call the error creator exactly once",
+	);
 });
 
 Deno.test("okOrElse() works with complex error creators", () => {
@@ -147,12 +186,20 @@ Deno.test("okOrElse() works with complex error creators", () => {
 	});
 
 	// Then: the result is Err variant with object error
-	assertEquals(isolate(subject, "Err"), true);
+	assertEquals(
+		isolate(subject, "Err"),
+		true,
+		"okOrElse() of a None should be an Err",
+	);
 
 	const error = match(subject)({
 		Ok: () => null,
 		Err: (e) => e,
 	});
 
-	assertEquals(typeof error, "object");
+	assertEquals(
+		typeof error,
+		"object",
+		"the Err should carry the object the creator built",
+	);
 });
