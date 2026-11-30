@@ -1162,6 +1162,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * its payload is thrown again, since the fallback stands in for an expected
 	 * error, never for a bug.
 	 *
+	 * @template SelfT - The type of the success value and the fallback
 	 * @param fallback - The value to return if the Outcome is Err
 	 * @returns The success value if Ok, otherwise the fallback
 	 * @throws The panic payload, unchanged, if the Outcome is Panicked
@@ -1179,6 +1180,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.unwrapOr}
 	 */
+	unwrapOr<SelfT = T>(
+		this: Outcome<unknown, unknown, unknown> &
+			Pick<Outcome<SelfT, unknown, unknown>, "ok">,
+		fallback: SelfT,
+	): SelfT;
 	unwrapOr(fallback: T): T {
 		return mini.unwrapOr(this, fallback);
 	}
@@ -1187,6 +1193,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * Returns the success value, or computes a fallback from the error if Err. A
 	 * `Panicked` is resumed: its payload is thrown again.
 	 *
+	 * @template SelfT - The type of the success value
 	 * @param fallback - A function that turns the error into a value
 	 * @returns The success value if Ok, otherwise the fallback's value
 	 * @throws The panic payload, unchanged, if the Outcome is Panicked
@@ -1202,6 +1209,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.unwrapOrElse}
 	 */
+	unwrapOrElse<SelfT = T>(
+		this: Outcome<unknown, unknown, unknown> &
+			Pick<Outcome<SelfT, unknown, unknown>, "ok">,
+		fallback: (error: E) => SelfT,
+	): SelfT;
 	unwrapOrElse(fallback: (error: E) => T): T {
 		return mini.unwrapOrElse(this, fallback);
 	}

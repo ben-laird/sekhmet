@@ -7,7 +7,12 @@ import * as optionMini from "@sekhmet/enum/option/mini";
 import * as resultMain from "@sekhmet/enum/result";
 import { Result } from "@sekhmet/enum/result";
 import * as resultMini from "@sekhmet/enum/result/mini";
-import { assert, assertEquals, assertInstanceOf } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertThrows,
+} from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { Panic } from "@/src/main/mod.ts";
 import * as mini from "../mini/mod.ts";
@@ -989,4 +994,238 @@ Deno.test("an Outcome's literals and structurally compatible classes join, as in
 			mini.Outcome<number, "missing" | "denied", Missing>
 		>
 	>(true);
+});
+
+Deno.test("Outcome.unwrapOr and unwrapOrElse infer the value from the receiver and the fallback together", () => {
+	// Given: an Err with no value type of its own, and a lookup that missed
+	/** The value each fallback gives. */
+	const FALLBACK: number = 1;
+
+	const err = Err("bad");
+	const missed: Outcome<number, NotFound, Crash> = Err(new NotFound());
+
+	// When: unwrapping each with a fallback, or none
+	const value = err.unwrapOr(FALLBACK);
+	const computed = err.unwrapOrElse(() => FALLBACK);
+	const kept = missed.unwrapOr(FALLBACK);
+	const keptElse = missed.unwrapOrElse((error) => error.id.length);
+	const nullable = missed.unwrapOr(null);
+
+	// Then: the value's type is what both supply
+	assertType<IsExact<typeof value, number>>(true);
+	assertType<IsExact<typeof computed, number>>(true);
+	assertType<IsExact<typeof kept, number>>(true);
+	assertType<IsExact<typeof keptElse, number>>(true);
+	assertType<IsExact<typeof nullable, number | null>>(true);
+
+	assertEquals(
+		[value, computed, kept, keptElse, nullable],
+		[FALLBACK, FALLBACK, FALLBACK, FALLBACK, null],
+		"each should give its fallback",
+	);
+
+	// When: naming the value
+	const wide = missed.unwrapOr<number | string>("none");
+	const wideElse = missed.unwrapOrElse<number | string>(() => "none");
+
+	// Then: the fallback may be anything it holds
+	assertType<IsExact<typeof wide, number | string>>(true);
+	assertType<IsExact<typeof wideElse, number | string>>(true);
+
+	// When: writing a fallback of an unrelated type
+	// @ts-expect-error: unwrapOr's fallback must be a number
+	const withValue = (): unknown => missed.unwrapOr("none");
+	// @ts-expect-error: unwrapOrElse's fallback must give a number
+	const withFunction = (): unknown => missed.unwrapOrElse(() => "none");
+
+	// Then: neither compiles, rather than widening to a union
+	assertEquals(
+		[typeof withValue, typeof withFunction],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
+});
+
+Deno.test("a narrowed Outcome's unwrapOr and unwrapOrElse take the value it may hold", () => {
+	// Given: a lookup in each variant, narrowed by its predicate
+	const found: Outcome<number, NotFound, Crash> = Ok(1);
+	const missed: Outcome<number, NotFound, Crash> = Err(new NotFound());
+	const bug: Outcome<number, NotFound, Crash> = Panicked(new Crash());
+
+	assert(found.isOk(), "the first lookup should be Ok");
+
+	assert(missed.isErr(), "the second lookup should be an Err");
+
+	assert(bug.isPanicked(), "the third lookup should be Panicked");
+
+	// Given: the same, narrowed by the predicates that test the value too
+	const label: Outcome<number | string, NotFound> = Ok("a");
+	const either: Outcome<number, NotFound | Denied> = Err(new NotFound());
+	const caught: Outcome<number, NotFound> = Panicked(new Crash());
+
+	assert(
+		label.isOkAnd((value) => typeof value === "string"),
+		"the label should be a string",
+	);
+
+	assert(
+		either.isErrAnd((error) => error instanceof NotFound),
+		"the error should be a NotFound",
+	);
+
+	assert(
+		caught.isPanickedAnd((payload) => payload instanceof Crash),
+		"the payload should be a Crash",
+	);
+
+	// When: unwrapping each, the Panicked ones in functions since they throw
+	const fromOk = found.unwrapOr(2);
+	const fromOkElse = found.unwrapOrElse(() => 2);
+	const fromErr = missed.unwrapOr(new Denied());
+	const fromErrElse = missed.unwrapOrElse((error) => error.id);
+	const fromPanicked = () => bug.unwrapOr(new Denied());
+	const fromPanickedElse = () => bug.unwrapOrElse(() => new Denied());
+	const fromLabel = label.unwrapOr("b");
+	const fromLabelElse = label.unwrapOrElse(() => "b");
+	const fromEither = either.unwrapOr(new Denied());
+	const fromEitherElse = either.unwrapOrElse((error) => error.id);
+	const fromCaught = () => caught.unwrapOr(new Denied());
+	const fromCaughtElse = () => caught.unwrapOrElse(() => new Denied());
+
+	// Then: an Ok keeps its value's type, and the others take the fallback's
+	assertType<IsExact<typeof fromOk, number>>(true);
+	assertType<IsExact<typeof fromOkElse, number>>(true);
+	assertType<IsExact<typeof fromErr, Denied>>(true);
+	assertType<IsExact<typeof fromErrElse, string>>(true);
+	assertType<IsExact<typeof fromPanicked, () => Denied>>(true);
+	assertType<IsExact<typeof fromPanickedElse, () => Denied>>(true);
+	assertType<IsExact<typeof fromLabel, string>>(true);
+	assertType<IsExact<typeof fromLabelElse, string>>(true);
+	assertType<IsExact<typeof fromEither, Denied>>(true);
+	assertType<IsExact<typeof fromEitherElse, string>>(true);
+	assertType<IsExact<typeof fromCaught, () => Denied>>(true);
+	assertType<IsExact<typeof fromCaughtElse, () => Denied>>(true);
+
+	for (const resume of [
+		fromPanicked,
+		fromPanickedElse,
+		fromCaught,
+		fromCaughtElse,
+	]) {
+		assertThrows(
+			resume,
+			Crash,
+			undefined,
+			"a Panicked should throw its payload, not give the fallback",
+		);
+	}
+
+	// When: writing an unrelated fallback for the Ok ones
+	// @ts-expect-error: unwrapOr's fallback must be a number
+	const mismatch = (): unknown => found.unwrapOr("none");
+	// @ts-expect-error: unwrapOrElse's fallback must give a string
+	const mismatchElse = (): unknown => label.unwrapOrElse(() => 1);
+
+	// Then: neither compiles
+	assertEquals(
+		[typeof mismatch, typeof mismatchElse],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
+});
+
+Deno.test("unwrapOr and unwrapOrElse take a conditional's arms, and a union whose values agree", () => {
+	// Given: an Outcome of two arms, and ones of three
+	/** The value the Ok arm holds. */
+	const VALUE = 2;
+
+	const twoArms = (ok: boolean) => (ok ? Ok(VALUE) : Err("x"));
+	const found = arms({ ok: true, crash: false });
+	const missed = arms({ ok: false, crash: false });
+
+	// When: unwrapping each, and a union of Outcomes
+	const two = twoArms(true).unwrapOr(0);
+	const twoElse = twoArms(false).unwrapOrElse((error) => error.length);
+	const three = found.unwrapOr(0);
+	const threeElse = missed.unwrapOrElse((error) => error.length);
+	const defaulted = pickError().unwrapOr(0);
+	const computed = pickError().unwrapOrElse((error) => {
+		return "id" in error ? 0 : 1;
+	});
+
+	// Then: the value's type is what the arms hold
+	assertType<IsExact<typeof two, number>>(true);
+	assertType<IsExact<typeof twoElse, number>>(true);
+	assertType<IsExact<typeof three, number>>(true);
+	assertType<IsExact<typeof threeElse, number>>(true);
+	assertType<IsExact<typeof defaulted, number>>(true);
+	assertType<IsExact<typeof computed, number>>(true);
+
+	assertEquals(
+		[two, twoElse, three, threeElse, defaulted, computed],
+		[VALUE, "x".length, VALUE, "x".length, 0, 1],
+		"an Ok arm should give its value, and an Err arm its fallback",
+	);
+
+	// When: writing a fallback where the values disagree
+	// @ts-expect-error: unwrapOr's value can't be both a string and a number
+	const withValue = (): unknown => pickValue().unwrapOr(0);
+	// @ts-expect-error: unwrapOrElse's value can't be both a string and a number
+	const withFunction = (): unknown => pickValue().unwrapOrElse(() => 0);
+
+	// Then: neither compiles
+	assertEquals(
+		[typeof withValue, typeof withFunction],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
+});
+
+Deno.test("a computed fallback widens a literal unless something names the value, as in mini", () => {
+	// Given: lookups of a mode, and of a tagged object
+	type Shape =
+		| { readonly kind: "point" }
+		| { readonly kind: "circle"; readonly radius: number };
+	// {}
+
+	const mode: Outcome<"on" | "off", NotFound> = Err(new NotFound());
+	const shape: Outcome<Shape, NotFound> = Err(new NotFound());
+
+	// When: computing a literal, in main and in mini
+	const widened = mode.unwrapOrElse(() => "off");
+	const miniWidened = mini.unwrapOrElse(mode, () => "off");
+
+	// Then: the value is only known to be a string
+	assertType<IsExact<typeof widened, string>>(true);
+	assertType<IsExact<typeof miniWidened, string>>(true);
+
+	// When: writing a fallback object whose tag widens to a string
+	const misuse = (): unknown => {
+		// @ts-expect-error: the object's kind is a string, which no Shape has
+		return shape.unwrapOrElse((e) => ({ kind: "circle", radius: e.id.length }));
+	};
+
+	// Then: it doesn't compile
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the mismatch should only be written, never called",
+	);
+
+	// When: an annotation or a type argument names the value
+	const annotated: Shape = shape.unwrapOrElse((e) => {
+		return { kind: "circle", radius: e.id.length };
+	});
+	const named = mode.unwrapOrElse<"on" | "off">(() => "off");
+	const plain = mode.unwrapOr("off");
+
+	// Then: the fallback keeps it, as unwrapOr's plain literal does
+	assertType<IsExact<typeof named, "on" | "off">>(true);
+	assertType<IsExact<typeof plain, "on" | "off">>(true);
+
+	assertEquals(
+		annotated,
+		{ kind: "circle", radius: 1 },
+		"the annotated fallback should be the circle",
+	);
 });

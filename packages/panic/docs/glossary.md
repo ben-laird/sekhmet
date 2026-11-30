@@ -105,7 +105,7 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
 - **Joint types**: the types a combinator's receiver and argument both
   supply, inferred from the two together: the error and the payload in `and`
   and `andThen`, the value and the payload in `or` and `orElse`, and the value
-  in `recover`. Two unrelated ones are a mismatch; see
+  in `recover`, `unwrapOr` and `unwrapOrElse`. Two unrelated ones are a mismatch; see
   [what a chain infers](./concepts.md#what-a-chain-infers).
 - **Flattening** (`flatten`, `flattenResult`, `flattenEither`): joining nested
   layers. `flatten` joins layers that share their types; `flattenResult` and

@@ -85,7 +85,8 @@ channel (`E` is `never`), and `intoNested` gives the nested form for interop.
 
 A type that the receiver and the argument of a combinator both supply comes
 from the two together: the error and the payload in `and` and `andThen`, the
-value and the payload in `or` and `orElse`, and the value in `recover`. So
+value and the payload in `or` and `orElse`, and the value in `recover`,
+`unwrapOr` and `unwrapOrElse`. So
 `Ok(1).andThen(() => Err("bad"))` is an `Outcome<never, string, never>`, as in
 Rust, where the parameter stays open until something decides it. Main infers
 what mini does.
@@ -104,7 +105,14 @@ error or payload left, so the next step decides both; where `isErr` or
 free functions infer a narrowed `Outcome`'s error from its `Ok` value, so
 annotate there.
 
-Two costs come with it. A subclass that overrides one of these methods repeats
+A fallback's type is inferred too, so a bare one may widen the value, as in
+mini: on an `Outcome<"on" | "off", E>`, `unwrapOrElse(() => "off")` is a
+`string`; a computed object drops the value's optional fields, or fails to
+match a tagged one; and `unwrapOr(new Map())` is a `Map<any, any>`. Name the
+value where that matters, with an annotation (`const mode: "on" | "off" = …`)
+or a type argument (`unwrapOrElse<"on" | "off">(…)`).
+
+Two other costs come with it. A subclass that overrides one of these methods repeats
 its signature, and one pulled off its receiver (`const { or } = outcome`) can
 no longer be called.
 
