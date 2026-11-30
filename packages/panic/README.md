@@ -44,7 +44,7 @@ bunx jsr add @sekhmet/panic     # bun
 
 ```ts
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
-import { Err as ResultErr } from "@sekhmet/enum/result";
+import * as result from "@sekhmet/enum/result";
 import { Err } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
@@ -58,19 +58,23 @@ function main(): number {
 // then settled as Panicked; main is sync, so the vow is settled at once.
 // recover turns the panic into an app error, kept in an Either apart from
 // the outcome's own errors; a boundary has none.
-const result = runtime
+const exit = runtime
 	.catchUnwind(main)
 	.poll()
 	.expectReady("main is sync")
 	.recover((payload) => {
-		return ResultErr(
+		return result.Err(
 			payload instanceof Panic ? payload.message : "unknown failure",
 		);
 	})
 	.mapErr((either) => either.intoInner());
 // {}
 
-assertEquals(result, Err("config is missing a port"));
+assertEquals(
+	exit,
+	Err("config is missing a port"),
+	"the panic should be recovered as the app's error",
+);
 ```
 
 The root is the main, method-chaining API: its runtime's `catchUnwind`
@@ -90,11 +94,18 @@ const bug: Outcome<number, string> = Panicked(new RangeError("too big"));
 
 const next = Ok(20).map((n) => n + 1);
 
-assertEquals(next.unwrapOr(0), 21);
+assertEquals(next.unwrapOr(0), 21, "an Ok should give its mapped value");
+
 // A fallback stands in for an expected error...
-assertEquals(failed.unwrapOr(0), 0);
+assertEquals(failed.unwrapOr(0), 0, "an Err should give the fallback");
+
 // ...but never for a bug: the panic is thrown again
-assertThrows(() => bug.unwrapOr(0), RangeError, "too big");
+assertThrows(
+	() => bug.unwrapOr(0),
+	RangeError,
+	"too big",
+	"a Panicked should throw its payload, not give the fallback",
+);
 ```
 
 ## Learn more
