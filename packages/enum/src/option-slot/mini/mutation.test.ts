@@ -1,6 +1,6 @@
 /** Writing to an option slot: what each function returns and leaves behind. */
 
-import { assertEquals, assertStrictEquals } from "@std/assert";
+import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { None, type Option, Some } from "@/src/option/mini/mod.ts";
 import { optionSlot, state } from "./mod.ts";
@@ -354,4 +354,186 @@ Deno.test("replace() fills the slot and returns the option it held", () => {
 		Some(NEW),
 		"replace() should leave the new value in the slot",
 	);
+});
+
+Deno.test("a callback that throws leaves the slot unchanged", async (t) => {
+	/** What each callback throws with. */
+	const MESSAGE = "no value";
+
+	const fail = (): never => {
+		throw new Error(MESSAGE);
+	};
+
+	await t.step("getOrInsertWith()", () => {
+		// Given: an empty slot
+		const slot = optionSlot<number>(None());
+
+		// When: its creator throws
+		const call = () => TestSubject.getOrInsertWith(slot, fail);
+
+		// Then: the throw propagates and the slot is still empty
+		assertThrows(call, Error, MESSAGE, "the creator's throw should propagate");
+
+		assertEquals(state(slot), None(), "the slot should still be empty");
+	});
+
+	await t.step("takeIf()", () => {
+		// Given: a full slot
+		const held = Some(42);
+		const slot = optionSlot(held);
+
+		// When: its predicate throws
+		const call = () => TestSubject.takeIf(slot, fail);
+
+		// Then: the throw propagates and the slot still holds its value
+		assertThrows(
+			call,
+			Error,
+			MESSAGE,
+			"the predicate's throw should propagate",
+		);
+
+		assertStrictEquals(
+			state(slot),
+			held,
+			"the slot should still hold its option",
+		);
+	});
+});
+
+Deno.test("getOrInsertWith() overwrites what its creator writes to the slot", () => {
+	// Given: an empty slot and a creator that fills it
+	/** The value the creator returns, which wins. */
+	const CREATED = 1;
+
+	const slot = optionSlot<number>(None());
+
+	// When: the creator inserts another value before returning
+	const returned = TestSubject.getOrInsertWith(slot, () => {
+		TestSubject.insert(slot, 2);
+		return CREATED;
+	});
+
+	// Then: the outer write wins
+	assertEquals(returned, CREATED, "the created value should be returned");
+
+	assertEquals(
+		state(slot),
+		Some(CREATED),
+		"the created value should replace what the creator inserted",
+	);
+});
+
+Deno.test("takeIf() empties the slot even if its predicate writes to it", () => {
+	// Given: a full slot and a predicate that replaces the value it tests
+	/** The value the predicate tests, which is the one taken. */
+	const TESTED = 1;
+
+	const slot = optionSlot(Some(TESTED));
+
+	// When: taking with it
+	const taken = TestSubject.takeIf(slot, (value) => {
+		TestSubject.insert(slot, 2);
+		return value === TESTED;
+	});
+
+	// Then: the tested value is returned and the slot is empty
+	assertEquals(taken, Some(TESTED), "takeIf() should return what it tested");
+
+	assertEquals(
+		state(slot),
+		None(),
+		"takeIf() should empty the slot of what the predicate inserted",
+	);
+});
+
+Deno.test("takeIf() keeps what a failing predicate writes to the slot", () => {
+	// Given: a full slot and a failing predicate that replaces the value
+	/** The value the predicate inserts. */
+	const INSERTED = 2;
+
+	const slot = optionSlot(Some(1));
+
+	// When: taking with it
+	const taken = TestSubject.takeIf(slot, () => {
+		TestSubject.insert(slot, INSERTED);
+		return false;
+	});
+
+	// Then: nothing is taken and the slot holds the predicate's value
+	assertEquals(taken, None(), "a failing predicate should take nothing");
+
+	assertEquals(
+		state(slot),
+		Some(INSERTED),
+		"the slot should hold what the predicate inserted",
+	);
+});
+
+Deno.test("undefined is a value like any other", async (t) => {
+	await t.step("insert() fills the slot with it", () => {
+		// Given: an empty slot
+		const slot = optionSlot<number | undefined>(None());
+
+		// When: undefined is inserted
+		const returned = TestSubject.insert(slot, undefined);
+
+		// Then: the slot is full
+		assertEquals(returned, undefined, "insert() should return undefined");
+
+		assertEquals(
+			state(slot),
+			Some(undefined),
+			"the slot should hold undefined, not nothing",
+		);
+	});
+
+	await t.step("getOrInsert() inserts it, then keeps it", () => {
+		// Given: an empty slot
+		const slot = optionSlot<number | undefined>(None());
+
+		// When: undefined is inserted, and then another value offered
+		const first = TestSubject.getOrInsert(slot, undefined);
+		const second = TestSubject.getOrInsert(slot, 42);
+
+		// Then: the slot holds undefined and the other value is not inserted
+		assertEquals(
+			[first, second],
+			[undefined, undefined],
+			"both calls should return the undefined the slot holds",
+		);
+
+		assertEquals(
+			state(slot),
+			Some(undefined),
+			"the slot should still hold undefined",
+		);
+	});
+
+	await t.step("take() takes it", () => {
+		// Given: a slot holding undefined
+		const slot = optionSlot<number | undefined>(Some(undefined));
+
+		// When: it is taken twice
+		const first = TestSubject.take(slot);
+		const second = TestSubject.take(slot);
+
+		// Then: the first take finds it and the second finds nothing
+		assertEquals(first, Some(undefined), "take() should return undefined");
+
+		assertEquals(second, None(), "the second take() should find nothing");
+	});
+
+	await t.step("takeIf() tests and takes it", () => {
+		// Given: a slot holding undefined
+		const slot = optionSlot<number | undefined>(Some(undefined));
+
+		// When: it is taken if undefined
+		const taken = TestSubject.takeIf(slot, (value) => value === undefined);
+
+		// Then: it is taken and the slot is empty
+		assertEquals(taken, Some(undefined), "takeIf() should return undefined");
+
+		assertEquals(state(slot), None(), "the slot should be empty");
+	});
 });

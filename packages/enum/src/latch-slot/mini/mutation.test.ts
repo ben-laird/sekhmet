@@ -1,6 +1,11 @@
 /** Switching a latch slot: what each function returns and leaves behind. */
 
-import { assertEquals, assertFalse, assertStrictEquals } from "@std/assert";
+import {
+	assertEquals,
+	assertFalse,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 import { Active, Inactive, type Latch } from "@/src/latch/mini/mod.ts";
 import { None, type Option, Some } from "@/src/option/mini/mod.ts";
 import { type LatchSlot, latchSlot, state } from "./mod.ts";
@@ -494,4 +499,152 @@ Deno.test("activateReplace() sets Active and returns the prior state", async (t)
 			);
 		});
 	}
+});
+
+Deno.test("a callback that throws leaves the slot unchanged", async (t) => {
+	/** What each callback throws with. */
+	const MESSAGE = "no value";
+
+	const fail = (): never => {
+		throw new Error(MESSAGE);
+	};
+	const cases = [
+		{
+			name: "deactivateWith()",
+			make: active,
+			call: (slot: LatchSlot<number, string>) =>
+				TestSubject.deactivateWith(slot, fail),
+		},
+		{
+			name: "deactivateWhen()",
+			make: active,
+			call: (slot: LatchSlot<number, string>) =>
+				TestSubject.deactivateWhen(slot, fail),
+		},
+		{
+			name: "activateWith()",
+			make: inactive,
+			call: (slot: LatchSlot<number, string>) =>
+				TestSubject.activateWith(slot, fail),
+		},
+		{
+			name: "activateWhen()",
+			make: inactive,
+			call: (slot: LatchSlot<number, string>) =>
+				TestSubject.activateWhen(slot, fail),
+		},
+	];
+
+	for (const { name, make, call } of cases) {
+		await t.step(name, () => {
+			// Given: a slot the function would switch
+			const slot = make();
+			const held = state(slot);
+
+			// When: its callback throws
+			const thrower = () => call(slot);
+
+			// Then: the throw propagates and the slot holds what it did
+			assertThrows(
+				thrower,
+				Error,
+				MESSAGE,
+				`${name} should let the throw propagate`,
+			);
+
+			assertStrictEquals(
+				state(slot),
+				held,
+				`${name} should leave the slot's latch in place`,
+			);
+		});
+	}
+});
+
+Deno.test("a With callback that switches the slot loses to the outer write", async (t) => {
+	await t.step("deactivateWith()", () => {
+		// Given: an active slot
+		/** The value the callback returns. */
+		const OUTER = "outer";
+
+		const slot = active();
+
+		// When: the callback deactivates the slot before returning
+		TestSubject.deactivateWith(slot, () => {
+			TestSubject.deactivate(slot, "inner");
+			return OUTER;
+		});
+
+		// Then: the slot holds the returned value
+		assertEquals(
+			state(slot),
+			Inactive(OUTER),
+			"deactivateWith() should replace what its callback wrote",
+		);
+	});
+
+	await t.step("activateWith()", () => {
+		// Given: an inactive slot
+		/** The value the callback returns. */
+		const OUTER = 1;
+
+		const slot = inactive();
+
+		// When: the callback activates the slot before returning
+		TestSubject.activateWith(slot, () => {
+			TestSubject.activate(slot, 2);
+			return OUTER;
+		});
+
+		// Then: the slot holds the returned value
+		assertEquals(
+			state(slot),
+			Active(OUTER),
+			"activateWith() should replace what its callback wrote",
+		);
+	});
+});
+
+Deno.test("a When callback that switches the slot wins over the outer write", async (t) => {
+	await t.step("deactivateWhen()", () => {
+		// Given: an active slot
+		/** The value the callback deactivates with. */
+		const INNER = "inner";
+
+		const slot = active();
+
+		// When: the callback deactivates the slot before deciding
+		TestSubject.deactivateWhen(slot, () => {
+			TestSubject.deactivate(slot, INNER);
+			return Some("outer");
+		});
+
+		// Then: the slot was inactive by then, so the decision changes nothing
+		assertEquals(
+			state(slot),
+			Inactive(INNER),
+			"deactivateWhen() should leave an already inactive slot as it is",
+		);
+	});
+
+	await t.step("activateWhen()", () => {
+		// Given: an inactive slot
+		/** The value the callback activates with. */
+		const INNER = 2;
+
+		const slot = inactive();
+
+		// When: the callback activates the slot before deciding
+		TestSubject.activateWhen(slot, () => {
+			TestSubject.activate(slot, INNER);
+			return Some(1);
+		});
+
+		// Then: the slot was active by then, so the decision changes nothing
+		assertEquals(
+			state(slot),
+			Active(INNER),
+			"activateWhen() should leave an already active slot as it is",
+		);
+	});
 });
