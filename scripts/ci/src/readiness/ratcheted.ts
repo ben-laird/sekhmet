@@ -73,9 +73,6 @@ export const RATCHETED: readonly AllowlistEntry[] = [
 			"packages/schema/src/primitives/mini/unknown.test.ts": 1,
 			"packages/schema/src/standard/mini/from-standard.test.ts": 15,
 			"packages/schema/src/standard/mini/to-standard.test.ts": 24,
-			"packages/workflow/src/workflow-panic/describe.test.ts": 13,
-			"packages/workflow/src/workflow-panic/read.test.ts": 9,
-			"packages/workflow/src/workflow-panic/workflow-panic.test.ts": 5,
 		},
 	}),
 	...counted({
@@ -125,8 +122,6 @@ export const RATCHETED: readonly AllowlistEntry[] = [
 			"packages/schema/src/primitives/mini/unknown.test.ts": 1,
 			"packages/schema/src/standard/mini/from-standard.test.ts": 1,
 			"packages/schema/src/standard/mini/to-standard.test.ts": 1,
-			"packages/workflow/src/workflow-panic/read.test.ts": 1,
-			"packages/workflow/src/workflow-panic/workflow-panic.test.ts": 1,
 		},
 	}),
 ];
