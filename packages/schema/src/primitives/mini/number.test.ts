@@ -1,6 +1,11 @@
+/**
+ * How `number` accepts finite numbers, admits NaN and ±Infinity only when
+ * asked to, honours its bounds, and coerces when `coerce` is set.
+ */
+
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { matrix } from "@sekhmet/matrix";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { matrix } from "@sekhmet/matrix/mini";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
@@ -22,7 +27,9 @@ import { type NumberSchemaOptions, number } from "./number.ts";
 const panics = definePanicRuntime();
 
 /** The result `parseSync` gives for a schema failing with `issue`. */
-function failed(issue: SchemaIssue) {
+function failed(
+	issue: SchemaIssue,
+): Result<never, ParseSyncError<SchemaIssue>> {
 	return Err(ParseError(issue));
 }
 
@@ -32,10 +39,14 @@ Deno.test("number accepts finite numbers, -0 included", () => {
 		const schema = number();
 
 		// When: parsing a finite number
-		const result = parseSync(schema, { input: input, panics });
+		const result = parseSync(schema, { input, panics });
 
 		// Then: it is accepted unchanged
-		assertEquals(result, Ok(input), String(input));
+		assertEquals(
+			result,
+			Ok(input),
+			`the finite number ${input} should be accepted unchanged`,
+		);
 	}
 });
 
@@ -45,13 +56,13 @@ Deno.test("number rejects non-numbers by default", () => {
 		const schema = number();
 
 		// When: parsing a value of another type
-		const result = parseSync(schema, { input: input, panics });
+		const result = parseSync(schema, { input, panics });
 
 		// Then: it fails with an InvalidType issue
 		assertEquals(
 			result,
 			failed(InvalidType({ input, expected: "number" })),
-			String(input),
+			`${String(input)} should fail with an InvalidType issue expecting a number`,
 		);
 	}
 });
@@ -66,7 +77,7 @@ for (const { input, nan, infinite } of matrix({
 		const schema = number({ nan, infinite });
 
 		// When: parsing a non-finite number
-		const result = parseSync(schema, { input: input, panics });
+		const result = parseSync(schema, { input, panics });
 
 		// Then: it is accepted only when its option allows it
 		const allowed = Number.isNaN(input) ? nan : infinite;
@@ -74,6 +85,7 @@ for (const { input, nan, infinite } of matrix({
 		assertEquals(
 			result,
 			allowed ? Ok(input) : failed(InvalidType({ input, expected: "number" })),
+			`${input} should be accepted only when its option allows it, else fail with an InvalidType issue`,
 		);
 	});
 }
@@ -91,54 +103,92 @@ Deno.test("number's options don't change its types", () => {
 });
 
 Deno.test("number honours min and max, with each bound's inclusivity", () => {
+	/** The inclusive minimum. */
+	const MIN = 0;
+
+	/** The exclusive maximum. */
+	const MAX = 10;
+
+	/** A value inside the range, between integers. */
+	const INSIDE = 9.5;
+
+	/** A value under {@linkcode MIN}. */
+	const UNDER = -1;
+
 	// Given: a range [0, 10) and the expected result per input
 	const options: NumberSchemaOptions = {
-		min: 0,
-		max: { value: 10, inclusive: false },
+		min: MIN,
+		max: { value: MAX, inclusive: false },
 	};
 	const cases: [number, Result<number, ParseSyncError<SchemaIssue>>][] = [
-		[0, Ok(0)],
-		[9.5, Ok(9.5)],
+		[MIN, Ok(MIN)],
+		[INSIDE, Ok(INSIDE)],
 		[
-			-1,
+			UNDER,
 			failed(
-				TooSmall({ input: -1, origin: "number", minimum: 0, inclusive: true }),
+				TooSmall({
+					input: UNDER,
+					origin: "number",
+					minimum: MIN,
+					inclusive: true,
+				}),
 			),
 		],
 		[
-			10,
+			MAX,
 			failed(
-				TooBig({ input: 10, origin: "number", maximum: 10, inclusive: false }),
+				TooBig({
+					input: MAX,
+					origin: "number",
+					maximum: MAX,
+					inclusive: false,
+				}),
 			),
 		],
 	];
 
 	for (const [input, expected] of cases) {
 		// When: parsing a value against the range
-		const result = parseSync(number(options), { input: input, panics });
+		const result = parseSync(number(options), { input, panics });
 
 		// Then: it is accepted inside the range and rejected outside it
-		assertEquals(result, expected, String(input));
+		assertEquals(
+			result,
+			expected,
+			`${input} should be accepted inside [0, 10) and rejected outside it`,
+		);
 	}
 });
 
 Deno.test("number excludes an exclusive minimum and allows an inclusive maximum", () => {
+	/** The exclusive minimum. */
+	const MIN = 0;
+
+	/** The inclusive maximum. */
+	const MAX = 10;
+
 	// Given: a range (0, 10]
-	const schema = number({ min: { value: 0, inclusive: false }, max: 10 });
+	const schema = number({ min: { value: MIN, inclusive: false }, max: MAX });
 
 	// When: parsing each bound
-	const atMin = parseSync(schema, { input: 0, panics });
-	const atMax = parseSync(schema, { input: 10, panics });
+	const atMin = parseSync(schema, { input: MIN, panics });
+	const atMax = parseSync(schema, { input: MAX, panics });
 
 	// Then: the exclusive minimum fails and the inclusive maximum passes
 	assertEquals(
 		atMin,
 		failed(
-			TooSmall({ input: 0, origin: "number", minimum: 0, inclusive: false }),
+			TooSmall({
+				input: MIN,
+				origin: "number",
+				minimum: MIN,
+				inclusive: false,
+			}),
 		),
+		"the exclusive minimum itself should fail with a TooSmall issue",
 	);
 
-	assertEquals(atMax, Ok(10));
+	assertEquals(atMax, Ok(MAX), "the inclusive maximum itself should pass");
 });
 
 Deno.test("number coerces non-numeric values when coerce is true", () => {
@@ -149,5 +199,9 @@ Deno.test("number coerces non-numeric values when coerce is true", () => {
 	const result = parseSync(schema, { input: "123", panics });
 
 	// Then: it is coerced to a number
-	assertEquals(result, Ok(123));
+	assertEquals(
+		result,
+		Ok(123),
+		"a numeric string should be coerced to its number",
+	);
 });

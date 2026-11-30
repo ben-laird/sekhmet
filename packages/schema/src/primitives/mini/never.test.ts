@@ -1,5 +1,7 @@
+/** How `never` rejects every input, and why its output type is `never`. */
+
 import { Err } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { InvalidType } from "@/src/core/mini/issue.ts";
@@ -14,12 +16,13 @@ Deno.test("never rejects every value with InvalidType", () => {
 		const schema = never();
 
 		// When: parsing any value
-		const result = parseSync(schema, { input: input, panics });
+		const result = parseSync(schema, { input, panics });
 
 		// Then: it fails expecting never
 		assertEquals(
 			result,
 			Err(ParseError(InvalidType({ input, expected: "never" }))),
+			`never should reject ${String(input)} with an InvalidType issue expecting never`,
 		);
 	}
 });
