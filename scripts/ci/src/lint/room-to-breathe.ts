@@ -1,6 +1,7 @@
 /**
- * `sekhmet/room-to-breathe`: in a test file, an assertion and a doc-commented
- * constant each stand apart from the statement before them by a blank line.
+ * `sekhmet/room-to-breathe`: in a test file, an assertion, a doc-commented
+ * constant and a Given/When/Then comment each stand apart from what comes
+ * before them by a blank line.
  *
  * @module
  */
@@ -24,6 +25,25 @@ export const ROOM_TO_BREATHE_MESSAGE =
 /** The hint an offending statement is reported with. */
 export const ROOM_TO_BREATHE_HINT =
 	"An assertion, or a constant with a doc comment, starts after a blank line; the comments leading it count as part of it";
+
+/**
+ * Matches a Given/When/Then marker comment's text (after the `//`) as the
+ * Given/When/Then readiness check reads it: `Given:`, a bare `Then`, or a
+ * combination such as `When/Then:`, but not prose like `When the queue drains`.
+ */
+const MARKER =
+	/^[ \t]*(?:Given|When|Then)(?:[ \t]*(?:\/|&|,|and)[ \t]*(?:Given|When|Then))*[ \t]*(?::|$)/;
+
+/** The brackets that open a block, after which a marker is its first thing. */
+const OPENERS: ReadonlySet<string> = new Set(["{", "(", "["]);
+
+/** The message an offending Given/When/Then comment is reported with. */
+export const MARKER_ROOM_MESSAGE =
+	"Leave a blank line between this Given/When/Then comment and the line before it";
+
+/** The hint an offending Given/When/Then comment is reported with. */
+export const MARKER_ROOM_HINT =
+	"Each Given/When/Then group starts after a blank line, unless its comment opens its block";
 
 /** The names a module binds to `@std/assert`'s exports. */
 interface AssertBindings {
@@ -177,6 +197,34 @@ function gapBetween({
 	};
 }
 
+/** Whether a stretch of source is whitespace only. */
+function isSpace(source: string): boolean {
+	return source.trim() === "";
+}
+
+/**
+ * Where a Given/When/Then marker's line starts, when the marker needs a blank
+ * line above it: a line comment on a line of its own (not trailing code) that
+ * doesn't open its block and has no blank line before it; else `undefined`.
+ */
+function crampedMarker({
+	comment,
+	text,
+}: {
+	comment: Comment;
+	text: string;
+}): number | undefined {
+	if (comment.type !== "Line" || !MARKER.test(comment.value)) return undefined;
+	const [start] = comment.range;
+	const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+	if (!isSpace(text.slice(lineStart, start))) return undefined;
+	let previous = lineStart - 1;
+	while (previous >= 0 && isSpace(text.charAt(previous))) previous--;
+	if (previous < 0 || OPENERS.has(text.charAt(previous))) return undefined;
+	if (BLANK_LINE.test(text.slice(previous + 1, start))) return undefined;
+	return lineStart;
+}
+
 /**
  * The `sekhmet/room-to-breathe` rule. In a `*.test.*` module, a statement
  * that calls an `@std/assert` assertion (matched by the names the module
@@ -186,6 +234,11 @@ function gapBetween({
  * this one, so a `// Then:` directly above an assertion is part of it. The
  * first statement of a block is exempt. The fix inserts the blank line when
  * the statement starts on a line of its own.
+ *
+ * A Given/When/Then marker comment on a line of its own needs a blank line
+ * before it too, unless it opens its block (only whitespace between it and
+ * an opening bracket), and the fix inserts it. A marker leading a statement
+ * reported above is reported once, as that statement.
  */
 export const roomToBreathe: Deno.lint.Rule = {
 	create(context) {
@@ -193,6 +246,7 @@ export const roomToBreathe: Deno.lint.Rule = {
 		const { text, ast } = context.sourceCode;
 		const bindings = assertBindings(ast);
 		const comments = context.sourceCode.getAllComments();
+		const spaced = new Set<number>();
 
 		const needsRoom = ({
 			statement,
@@ -213,6 +267,7 @@ export const roomToBreathe: Deno.lint.Rule = {
 			gap: Gap;
 		}): void => {
 			const lineStart = text.lastIndexOf("\n", gap.to - 1) + 1;
+			spaced.add(lineStart);
 			const data: Deno.lint.ReportData = {
 				range: statement.range,
 				message: ROOM_TO_BREATHE_MESSAGE,
@@ -237,11 +292,41 @@ export const roomToBreathe: Deno.lint.Rule = {
 			}
 		};
 
+		const checkMarkers = (): void => {
+			for (const comment of comments) {
+				const lineStart = crampedMarker({ comment, text });
+				if (lineStart === undefined || spaced.has(lineStart)) continue;
+				context.report({
+					range: comment.range,
+					message: MARKER_ROOM_MESSAGE,
+					hint: MARKER_ROOM_HINT,
+					fix: (fixer) => {
+						return fixer.insertTextBeforeRange([lineStart, lineStart], "\n");
+					},
+				});
+			}
+		};
+
 		return {
 			Program: (node) => check(node.body),
 			BlockStatement: (node) => check(node.body),
 			StaticBlock: (node) => check(node.body),
 			SwitchCase: (node) => check(node.consequent),
+			// On exit, once every statement's report has claimed its line.
+			"Program:exit": checkMarkers,
 		};
+	},
+};
+
+/**
+ * {@linkcode roomToBreathe} without its Given/When/Then case: the rule the
+ * plugin runs until the migration that spaces every test file's groups turns
+ * that case on (#150).
+ */
+export const roomToBreatheWithoutMarkers: Deno.lint.Rule = {
+	create(context) {
+		const { "Program:exit": _markers, ...visitors } =
+			roomToBreathe.create(context);
+		return visitors;
 	},
 };

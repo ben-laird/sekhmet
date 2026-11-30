@@ -3,19 +3,20 @@
  * `lint.plugins`, so `deno lint` (and `deno task ci`'s Deno Lint step, and
  * the editor) runs its rules as `sekhmet/<rule>`:
  *
- * - `sekhmet/room-to-breathe`: a blank line before each assertion and
- *   doc-commented constant in a test file
+ * - `sekhmet/room-to-breathe`: a blank line before each assertion,
+ *   doc-commented constant and Given/When/Then comment in a test file (its
+ *   Given/When/Then case is off until the test files are migrated, #150)
  *
  * @module
  */
 
-import { roomToBreathe } from "./room-to-breathe.ts";
+import { roomToBreatheWithoutMarkers } from "./room-to-breathe.ts";
 
 /** The `sekhmet` plugin and its rules. */
 const plugin: Deno.lint.Plugin = {
 	name: "sekhmet",
 	rules: {
-		"room-to-breathe": roomToBreathe,
+		"room-to-breathe": roomToBreatheWithoutMarkers,
 	},
 };
 
