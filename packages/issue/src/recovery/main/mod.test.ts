@@ -375,3 +375,238 @@ Deno.test("main or, orElse, firstOf and retry settle with a Panicked outcome", a
 		);
 	}
 });
+
+Deno.test("when infers the input from its test", async () => {
+	// Given: a succeed, whose input nothing has fixed yet
+	/** The port it yields. */
+	const PORT = 3000;
+
+	const useDevPort = succeed(PORT);
+
+	// When: guarding it with a test of paths
+	const guarded = useDevPort.when({
+		test: (path: string) => path.startsWith("dev"),
+		otherwise: "not a dev config",
+	});
+
+	// Then: it repairs paths, where main's when used to reject the test
+	assertType<IsExact<typeof guarded, Recovery<string, number, string>>>(true);
+
+	assertEquals(
+		(await guarded.run("dev.json").wait()).unwrap(),
+		PORT,
+		"a value that passes the test should be repaired",
+	);
+});
+
+Deno.test("when takes a test of some of what the receiver repairs", () => {
+	// Given: a recovery of paths and codes
+	const readAny = fail<string | number, boolean>(false);
+
+	// When: guarding it with a test of paths, and with one of either
+	const paths = readAny.when({
+		test: (path: string) => path.startsWith("dev"),
+		otherwise: "not a dev config",
+	});
+	const either = readAny.when({
+		test: (value) => value !== "",
+		otherwise: "empty",
+	});
+
+	// Then: the result repairs what both do
+	type Failure = string | boolean;
+	assertType<IsExact<typeof paths, Recovery<string, never, Failure>>>(true);
+	assertType<IsExact<typeof either, Recovery<string | number, never, Failure>>>(
+		true,
+	);
+});
+
+Deno.test("when rejects a test of an input the receiver doesn't repair", () => {
+	// Given: a recovery of paths
+	const useDevPort = succeed<string, number>(3000);
+
+	// When: guarding it with a test of numbers is written (never run)
+	const misuse = (): void => {
+		useDevPort.when({
+			// @ts-expect-error: the recovery repairs a string, not a number
+			test: (code: number) => code > 400,
+			otherwise: "not a client error",
+		});
+	};
+
+	// Then: it doesn't type-check
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("when takes a receiver that is a conditional's two arms", () => {
+	// Given: a recovery that is a succeed or a fail
+	const backup = readBackup({ backup: undefined });
+
+	// When: guarding it
+	const guarded = backup.when({
+		test: (path: string) => path.startsWith("dev"),
+		otherwise: false,
+	});
+
+	// Then: each arm is guarded, and together they can fail either way
+	guarded satisfies Recovery<string, Config, string | boolean>;
+});
+
+Deno.test("when rejects arms that repair different inputs", () => {
+	// Given: a recovery of paths, or one of codes
+	const pick = ({ byPath }: { readonly byPath: boolean }) => {
+		return byPath ? fail<string, number>(404) : fail<number, number>(500);
+	};
+
+	// When: guarding either is written (never run)
+	const misuse = (): void => {
+		// @ts-expect-error: nothing is both a path and a code
+		pick({ byPath: true }).when({ test: () => true, otherwise: "no" });
+	};
+
+	// Then: it doesn't type-check, in mini as in main
+	const miniMisuse = (): void => {
+		// @ts-expect-error: nothing is both a path and a code
+		mini.when(pick({ byPath: true }), { test: () => true, otherwise: "no" });
+	};
+
+	assertEquals(
+		[typeof misuse, typeof miniMisuse],
+		["function", "function"],
+		"the misuses should only be written, never run",
+	);
+});
+
+Deno.test("when takes its error as its one type argument", () => {
+	// Given: a recovery of paths
+	const useDevPort = succeed<string, number>(3000);
+
+	// When: naming the error for a rejected value
+	const guarded = useDevPort.when<string>({
+		test: (path) => path.startsWith("dev"),
+		otherwise: "not a dev config",
+	});
+
+	// Then: the input defaults to the receiver's
+	assertType<IsExact<typeof guarded, Recovery<string, number, string>>>(true);
+});
+
+/** A step that checks a port, which may fail. */
+const checkPort = (port: number) => {
+	return resolved<Outcome<Config, string>>(
+		port > 1024 ? Ok({ port }) : Err("privileged port"),
+	);
+};
+
+Deno.test("andThen infers the error from the receiver and the step", async () => {
+	// Given: a port to check, from a recovery that can't fail
+	/** The port it yields, which the check rejects. */
+	const PRIVILEGED = 80;
+
+	const useDefault = succeed<string, number>(PRIVILEGED);
+
+	// When: a step that can fail follows
+	const checked = useDefault.andThen(checkPort);
+
+	// Then: the error is the step's, where main's andThen used to reject it
+	assertType<IsExact<typeof checked, Recovery<string, Config, string>>>(true);
+
+	assertEquals(
+		(await checked.run("app.json").wait()).unwrapErr(),
+		"privileged port",
+		"the step's failure should be the composite's",
+	);
+});
+
+Deno.test("andThen rejects a step that fails with an unrelated error", () => {
+	// Given: a recovery that fails with a status
+	const fetchPort = fail<string, { readonly status: number }>({ status: 503 });
+
+	// When: a step that fails with a string is written (never run)
+	const misuse = (): void => {
+		// @ts-expect-error: a status object and a string don't join
+		fetchPort.andThen(() => checkPort(80));
+	};
+
+	// Then: it doesn't type-check
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("andThen takes a receiver that is a conditional's two arms", () => {
+	// Given: a recovery that is a succeed or a fail
+	const pickPort = ({ known }: { readonly known: boolean }) => {
+		return known ? succeed(8080) : fail("no port");
+	};
+
+	// When: a step that can fail follows
+	const checked = pickPort({ known: true }).andThen((port) => checkPort(port));
+
+	// Then: the arms and the step share their error
+	assertType<IsExact<typeof checked, Recovery<unknown, Config, string>>>(true);
+});
+
+Deno.test("andThen rejects arms that fail with unrelated errors", () => {
+	// Given: a recovery that fails with a status, or one with a reason
+	const pick = ({ coded }: { readonly coded: boolean }) => {
+		return coded ? fail<string, number>(503) : fail<string, string>("offline");
+	};
+
+	// When: chaining either is written (never run)
+	const misuse = (): void => {
+		// @ts-expect-error: the error can't be both a number and a string
+		pick({ coded: true }).andThen(() => resolved(Ok(1)));
+	};
+
+	// Then: it doesn't type-check, until an annotation gives it one type
+	const either: Recovery<string, never, number | string> = pick({
+		coded: true,
+	});
+	const chained = either.andThen(() => resolved(Ok(1)));
+	assertType<
+		IsExact<typeof chained, Recovery<string, number, number | string>>
+	>(true);
+
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("andThen takes the residue as its one type argument", () => {
+	// Given: a recovery that can fail
+	const readPort = new Recovery((_: string) => {
+		return resolved(Ok<number, string>(8080));
+	});
+
+	// When: naming the next residue
+	const checked = readPort.andThen<Config>((port) => checkPort(port));
+
+	// Then: the error defaults to the receiver's
+	assertType<IsExact<typeof checked, Recovery<string, Config, string>>>(true);
+});
+
+Deno.test("when and andThen keep a subclass's recovery", () => {
+	// Given: a subclass, the only narrowing a recovery has
+	class DefaultPort extends Recovery<string, number, never> {}
+	const useDefault = new DefaultPort((_) => resolved(Ok(8080)));
+
+	// When: guarding it, and following it with a step that can fail
+	const guarded = useDefault.when({
+		test: (path) => path.startsWith("dev"),
+		otherwise: false,
+	});
+	const checked = useDefault.andThen(checkPort);
+
+	// Then: each is a recovery of the subclass's input
+	assertType<IsExact<typeof guarded, Recovery<string, number, boolean>>>(true);
+	assertType<IsExact<typeof checked, Recovery<string, Config, string>>>(true);
+});
