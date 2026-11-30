@@ -1,7 +1,17 @@
+/**
+ * What runs first when an app shuts down with jobs in flight. An app's
+ * `@sekhmet/lifetime` lifetime ends a `@sekhmet/job` run through its ending
+ * signal: a resource still starting is released at once, and the app's own
+ * resources close before the jobs' cleanups run, unless the app defers the
+ * run after them, so its teardown waits for the run first.
+ *
+ * @module
+ */
+
 import { None, Some } from "@sekhmet/enum/option";
 import { Ready } from "@sekhmet/enum/poll";
 import { Ok } from "@sekhmet/enum/result";
-import { Cancelled, defineJobs, runJobs } from "@sekhmet/job";
+import { Cancelled, defineJobs, type Job, runJobs } from "@sekhmet/job";
 import { Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
 import { recordingPanicRuntime, untilAborted } from "../support/mod.ts";
@@ -15,19 +25,33 @@ interface Connection {
 	readonly url: string;
 }
 
-Deno.test("a resource still starting when the app ends is released at once with the app's cause, and its job ends Cancelled", async () => {
-	// Given: an app lifetime, a database resource whose async init waits on a
-	// deferred, and a job that starts it, adopts it into the app, and stops
-	// with its signal's abort if the app has ended by then
-	/** The cause the app ends with while the database is still starting. */
-	const SHUTDOWN: AppCause = "shutdown";
+/** The cause the app ends with while work is still in flight. */
+const SHUTDOWN: AppCause = "shutdown";
 
-	/** The DB_URL the database connects to. */
-	const DB_URL = "postgres://db";
+/** The DB_URL the starting database connects to. */
+const DB_URL = "postgres://db";
 
-	const { panics, reported } = recordingPanicRuntime();
-	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
-	const log: string[] = [];
+/** The value the app's database child holds. */
+const DB = "db";
+
+/** A database resource whose init the test lets connect when it chooses. */
+interface SlowDatabase {
+	/** The resource, whose deinit logs the connection it closes and why */
+	readonly database: Resource<string, Connection, AppCause>;
+	/** Settles once init has started */
+	readonly initStarted: Promise<void>;
+	/** Lets the pending init finish with this connection */
+	readonly connect: (connection: Connection) => void;
+}
+
+/**
+ * A database resource whose async init waits until the test calls
+ * `connect`, and whose deinit logs `close <url>: <cause>`.
+ *
+ * @param options.log Where deinit records each close
+ * @returns The resource, with hooks to see init start and to let it connect
+ */
+function slowDatabase({ log }: { readonly log: string[] }): SlowDatabase {
 	const { promise: initStarted, resolve: startInit } =
 		Promise.withResolvers<void>();
 	const { promise: connected, resolve: connect } =
@@ -41,6 +65,69 @@ Deno.test("a resource still starting when the app ends is released at once with 
 			log.push(`close ${connection.url}: ${cause}`);
 		},
 	});
+	return { database, initStarted, connect };
+}
+
+/**
+ * Gives `app` a database child holding {@link DB}, whose cleanup logs
+ * `close db: <cause>`.
+ *
+ * @param options.app The app to acquire the database from
+ * @param options.log Where the database's cleanup records its close
+ * @returns The database's lifetime
+ */
+function databaseChild({
+	app,
+	log,
+}: {
+	readonly app: Lifetime<undefined, AppCause>;
+	readonly log: string[];
+}): Lifetime<string, AppCause> {
+	const db = app.child({ value: DB });
+	db.defer((cause) => void log.push(`close db: ${cause}`));
+	return db;
+}
+
+/** A job that serves until its run's signal aborts. */
+interface ServingJob {
+	/** The job */
+	readonly serve: Job<never, unknown>;
+	/** Settles once the job is serving */
+	readonly serving: Promise<void>;
+}
+
+/**
+ * A job named `serve` that defers `cleanup` on its cleanup stack, then
+ * serves until its run's signal aborts.
+ *
+ * @param cleanup What the job's cleanup does when the run ends
+ * @returns The job, with a promise that settles once it is serving
+ */
+function servingJob(cleanup: () => void): ServingJob {
+	const { promise: serving, resolve: started } = Promise.withResolvers<void>();
+	const { job } = defineJobs(() => ({}));
+	const serve = job({
+		name: "serve",
+		run: (r) => {
+			r.cleanup.defer(cleanup);
+			started();
+			return untilAborted(r.signal);
+		},
+	});
+	return { serve, serving };
+}
+
+Deno.test("a resource still starting when the app ends is released at once with the app's cause, and its job ends Cancelled", async () => {
+	// Given: an app lifetime
+	const { panics, reported } = recordingPanicRuntime();
+	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
+
+	// Given: a database whose init waits until the test lets it connect
+	const log: string[] = [];
+	const { database, initStarted, connect } = slowDatabase({ log });
+
+	// Given: a job that starts the database, adopts it into the app, and
+	// stops with its signal's abort if the app has ended by then
 	const adoptions: Adoption[] = [];
 	const { job } = defineJobs(() => ({}));
 	const migrate = job({
@@ -54,7 +141,8 @@ Deno.test("a resource still starting when the app ends is released at once with 
 		},
 	});
 
-	// When: the app ends while init is pending, and init then connects
+	// When: the job runs on the app's ending, the app ends while init is
+	// pending, and init then connects
 	const running = runJobs({
 		jobs: { migrate },
 		signal: app.ending.toAbortSignal(),
@@ -64,15 +152,15 @@ Deno.test("a resource still starting when the app ends is released at once with 
 	connect({ url: DB_URL });
 	const report = (await running).unwrap();
 
-	// Then: the app had already ended; adopting the new lifetime into it
-	// answered ParentEnded and ran deinit at once, with the app's cause,
-	// before adopt returned; the job ended Cancelled; nothing panicked
+	// Then: the app had already ended, with nothing on its stack
 	assertEquals(
 		appEnded,
 		Ready(Ok(SHUTDOWN)),
 		"the app should end cleanly, at once, with nothing on its stack",
 	);
 
+	// Then: adopting into it answered ParentEnded and ran deinit at once,
+	// with the app's cause, before adopt returned
 	assertEquals(
 		adoptions,
 		[new Adoption("ParentEnded")],
@@ -85,6 +173,7 @@ Deno.test("a resource still starting when the app ends is released at once with 
 		"deinit should run inside adopt, with the app's cause",
 	);
 
+	// Then: the job ended Cancelled, and nothing panicked
 	assertEquals(
 		report.outcomes.migrate,
 		Cancelled(),
@@ -95,34 +184,19 @@ Deno.test("a resource still starting when the app ends is released at once with 
 });
 
 Deno.test("a job's cleanup runs after the app's resources close when the app ends", async () => {
-	// Given: an app lifetime with a database child, and a job serving until
-	// its signal aborts, whose cleanup reads the database's value
-	/** The cause the app ends with while the job is serving. */
-	const SHUTDOWN: AppCause = "shutdown";
-
-	/** The value the database lifetime holds. */
-	const DB = "db";
-
+	// Given: an app lifetime with a database child
 	const { panics, reported } = recordingPanicRuntime();
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
-	const db = app.child({ value: DB });
 	const log: string[] = [];
-	db.defer((cause) => void log.push(`close db: ${cause}`));
-	const { promise: serving, resolve: started } = Promise.withResolvers<void>();
-	const { job } = defineJobs(() => ({}));
-	const serve = job({
-		name: "serve",
-		run: (r) => {
-			r.cleanup.defer(() => {
-				log.push(`job cleanup sees ${db.value().isSome() ? "db" : "nothing"}`);
-			});
-			started();
-			return untilAborted(r.signal);
-		},
+	const db = databaseChild({ app, log });
+
+	// Given: a serving job whose cleanup logs whether the database is there
+	const { serve, serving } = servingJob(() => {
+		log.push(`job cleanup sees ${db.value().isSome() ? "db" : "nothing"}`);
 	});
 
-	// When: the run gets the app's ending as its signal, and the app ends once
-	// the job is serving
+	// When: the job runs on the app's ending, and the app ends once the job
+	// is serving
 	const running = runJobs({
 		jobs: { serve },
 		signal: app.ending.toAbortSignal(),
@@ -131,14 +205,15 @@ Deno.test("a job's cleanup runs after the app's resources close when the app end
 	const appEnded = app.end(SHUTDOWN).poll();
 	const report = (await running).unwrap();
 
-	// Then: the app drained its stack inside end, so the database closed
-	// first, and the job's cleanup, run in a later microtask, found it gone
+	// Then: the app drained its stack inside end, without waiting for the run
 	assertEquals(
 		appEnded,
 		Ready(Ok(SHUTDOWN)),
 		"the app should end at once: nothing on its stack waits for the run",
 	);
 
+	// Then: so the database closed first, and the job's cleanup, run in a
+	// later microtask, found it gone
 	assertEquals(
 		log,
 		[`close db: ${SHUTDOWN}`, "job cleanup sees nothing"],
@@ -147,6 +222,7 @@ Deno.test("a job's cleanup runs after the app's resources close when the app end
 
 	assertEquals(db.value(), None(), "the database should have ended");
 
+	// Then: the job ended Cancelled, and nothing panicked
 	assertEquals(
 		report.outcomes.serve,
 		Cancelled(),
@@ -157,38 +233,27 @@ Deno.test("a job's cleanup runs after the app's resources close when the app end
 });
 
 Deno.test("a job's cleanup runs before the app's resources close when the app defers the run after them", async () => {
-	// Given: an app lifetime with a database child, a job serving until its
-	// signal aborts whose cleanup reads the database's value, and the app
-	// deferring the run after the database, so its teardown awaits the run first
-	/** The cause the app ends with while the job is serving. */
-	const SHUTDOWN: AppCause = "shutdown";
-
-	/** The value the database lifetime holds. */
-	const DB = "db";
-
+	// Given: an app lifetime with a database child
 	const { panics, reported } = recordingPanicRuntime();
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
-	const db = app.child({ value: DB });
 	const log: string[] = [];
-	db.defer((cause) => void log.push(`close db: ${cause}`));
+	const db = databaseChild({ app, log });
+
+	// Given: a serving job whose cleanup records the database's value
 	const seen: unknown[] = [];
-	const { promise: serving, resolve: started } = Promise.withResolvers<void>();
-	const { job } = defineJobs(() => ({}));
-	const serve = job({
-		name: "serve",
-		run: (r) => {
-			r.cleanup.defer(() => {
-				seen.push(db.value());
-				log.push("job cleanup");
-			});
-			started();
-			return untilAborted(r.signal);
-		},
+	const { serve, serving } = servingJob(() => {
+		seen.push(db.value());
+		log.push("job cleanup");
 	});
+
+	// Given: the job running on the app's ending, and the app deferring the
+	// run after the database, so its teardown awaits the run first
 	const running = runJobs({
 		jobs: { serve },
 		signal: app.ending.toAbortSignal(),
 	});
+	// A cleanup returns void or a promise of it: drop the run's report, keep
+	// the wait, so the stack's later entries (the database) wait for the run.
 	app.defer(() => running.then(() => {}));
 
 	// When: the app ends once the job is serving
@@ -210,6 +275,8 @@ Deno.test("a job's cleanup runs before the app's resources close when the app de
 		"the database should close after the job's cleanup",
 	);
 
+	// Then: the teardown succeeded, the job ended Cancelled, and nothing
+	// panicked
 	assertEquals(
 		ended,
 		Ok(SHUTDOWN),
