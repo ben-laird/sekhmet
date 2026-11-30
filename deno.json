@@ -28,6 +28,10 @@
 			"description": "Turn on the commit gate for this clone and all its worktrees: shims in .git/hooks run each worktree's .githooks/",
 			"command": "deno run --no-prompt --allow-run=git --allow-read --allow-write @sekhmet/ci/hooks"
 		},
+		"readiness:ratchet": {
+			"description": "Lower the readiness ratchets (scripts/ci/src/readiness/ratcheted.ts) to what the static checks find now; --seed <check> --until \"#<issue>\" records a newly landed check",
+			"command": "deno run --no-prompt --allow-read --allow-write scripts/ci/src/readiness/update-ratchet.ts"
+		},
 		"fmt": {
 			"description": "Format and lint-fix with the pinned Biome; pass paths to limit it (default: the project)",
 			"command": "deno run --no-prompt --allow-env --allow-run @biomejs/biome check --write"

@@ -9,7 +9,8 @@ import type { CheckId, Finding } from "./finding.ts";
  * An entry with a `count` is a **ratchet**: it holds back exactly that many
  * findings. More fail the gate, so a file gains no new failures; fewer make
  * the entry stale until its count is lowered, so the record only tightens.
- * Ratchets live in `ratcheted.ts`, which `update-ratchet.ts` writes.
+ * Ratchets live in `ratcheted.ts`, which `deno task readiness:ratchet`
+ * (`update-ratchet.ts`) writes.
  */
 export interface AllowlistEntry {
 	/** The check the finding comes from */
@@ -36,8 +37,7 @@ export interface Triage {
 }
 
 /** The command that lowers ratchets to what a run finds. */
-export const UPDATE_RATCHET =
-	"deno run --allow-read --allow-write scripts/ci/src/readiness/update-ratchet.ts";
+export const UPDATE_RATCHET = "deno task readiness:ratchet";
 
 /**
  * Splits findings into errors and allowlisted warnings. Entries for a check

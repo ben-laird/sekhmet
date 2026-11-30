@@ -6,6 +6,9 @@
  * packages' public exports. No test renames a sekhmet import to dodge a
  * clash.
  *
+ * Today's failures are ratcheted per file (`ratcheted.ts`); after fixing
+ * some, lower the record with `deno task readiness:ratchet`.
+ *
  * @module
  */
 

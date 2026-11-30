@@ -1,7 +1,7 @@
 /**
  * Ratchets: how many findings each file may still have, per check (see
  * `AllowlistEntry`). Generated: lower a count by fixing findings, then run
- * `update-ratchet.ts`; never raise one by hand.
+ * `deno task readiness:ratchet`; never raise one by hand.
  *
  * @module
  */
