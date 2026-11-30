@@ -12,6 +12,7 @@ export type {
 	Feature,
 	FeatureBase,
 	FunctionFeature,
+	JointMethod,
 	MethodDoc,
 	NamespaceProperty,
 	Payloads,

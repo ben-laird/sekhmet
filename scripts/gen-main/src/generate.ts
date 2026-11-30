@@ -726,14 +726,15 @@ function mainExamples({
 function methodDoc({
 	name,
 	jsDoc,
-	dropTemplates,
+	templates,
 	dropParam,
 	receiver,
 	module,
 }: {
 	name: string;
 	jsDoc: JsDoc | undefined;
-	dropTemplates: ReadonlySet<string>;
+	/** The method's name for each renamed type parameter, or `undefined` to drop its `@template`. */
+	templates: ReadonlyMap<string, string | undefined>;
 	dropParam: string;
 	receiver: Receiver;
 	module: Module;
@@ -759,11 +760,13 @@ function methodDoc({
 		jsDoc: jsDoc ?? fallbackDoc(name),
 		module,
 	});
-	const tags = source.tags.filter(
-		(tag) =>
-			!(tag.kind === "param" && tag.name === dropParam) &&
-			!(tag.kind === "template" && dropTemplates.has(tag.name)),
-	);
+	const tags = source.tags.flatMap((tag): JsDocTag[] => {
+		if (tag.kind === "param" && tag.name === dropParam) return [];
+		if (tag.kind !== "template" || !templates.has(tag.name)) return [tag];
+		const renamed = templates.get(tag.name);
+
+		return renamed === undefined ? [] : [{ ...tag, name: renamed }];
+	});
 
 	return { doc: source.doc, tags: [...tags, see] };
 }
@@ -1030,6 +1033,101 @@ function classRename({
 	return ok(rename);
 }
 
+/** The prefix of a joint type parameter's name, before the class's name for it. */
+const JOINT_PREFIX = "Self";
+
+/** The type parameters a method infers from its receiver and arguments together. */
+interface JointParams {
+	/** Their declarations, in mini's order. */
+	readonly typeParams: readonly TypeParam[];
+	/** The method's name for each, by its mini name. */
+	readonly names: ReadonlyMap<string, string>;
+	/** The class's type parameter each defaults to, by its mini name. */
+	readonly defaults: ReadonlyMap<string, string>;
+	/** The receiver the method's `this` is typed as, when it has any. */
+	readonly receiver: RefNode | undefined;
+}
+
+/** What a method that isn't joint declares: nothing. */
+const NO_JOINT: JointParams = {
+	typeParams: [],
+	names: new Map(),
+	defaults: new Map(),
+	receiver: undefined,
+};
+
+/**
+ * The type parameters of a signature that the feature's `joint` entry for it
+ * makes the method's own, given the `rename` of mini's parameters to the
+ * class's. The receiver must be plain and pass each of them.
+ */
+function jointParams({
+	feature,
+	name,
+	signature,
+	form,
+	receiver,
+	rename,
+}: {
+	feature: Feature;
+	name: string;
+	signature: FunctionDeclaration;
+	form: ReceiverForm | undefined;
+	receiver: Receiver;
+	rename: ReadonlyMap<string, string>;
+}): Generated<JointParams> {
+	if (!isClassFeature(feature) || receiver.barrel !== undefined) {
+		return ok(NO_JOINT);
+	}
+	const entry = feature.joint?.find((method) => method.name === name);
+	if (entry === undefined) return ok(NO_JOINT);
+	if (form?.kind !== "plain") {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"`joint` names a function whose receiver isn't `self: Primary<…>` passing distinct type parameters",
+		});
+	}
+	const passed = new Set(rename.keys());
+	const stray = entry.parameters.find((param) => !passed.has(param));
+	if (stray !== undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message: `\`joint\` names ${stray}, which isn't a type parameter its receiver passes`,
+		});
+	}
+
+	const defaults = new Map(
+		[...rename].filter(([param]) => entry.parameters.includes(param)),
+	);
+	const names = new Map(
+		[...defaults].map(([param, own]) => [param, `${JOINT_PREFIX}${own}`]),
+	);
+	const taken = new Set([
+		...rename.values(),
+		...signature.typeParams.flatMap((tp) => {
+			return passed.has(tp.name) ? [] : [tp.name];
+		}),
+	]);
+	const clash = [...names.values()].find((joint) => taken.has(joint));
+	if (clash !== undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message: `the joint type parameter ${clash} is already a type parameter; rename that one in mini`,
+		});
+	}
+
+	return ok({
+		typeParams: signature.typeParams.filter((tp) => names.has(tp.name)),
+		names,
+		defaults,
+		receiver: form.type,
+	});
+}
+
 /**
  * The method's parameter that fills the options field `argument`, typed by
  * indexing the options type (`OrOptions<I, O, E, J, P, F>["right"]`), so
@@ -1120,7 +1218,17 @@ function methodHead({
 		selfType: exactReceiverType(receiver),
 	});
 	if (!renamed.ok) return renamed;
-	const rename = renamed.value;
+	const joined = jointParams({
+		feature,
+		name,
+		signature,
+		form,
+		receiver,
+		rename: renamed.value,
+	});
+	if (!joined.ok) return joined;
+	const joint = joined.value;
+	const rename = new Map([...renamed.value, ...joint.names]);
 
 	const classNames = new Set(classParams.map((tp) => tp.name));
 	const ownParams = signature.typeParams.filter((tp) => !rename.has(tp.name));
@@ -1184,11 +1292,12 @@ function methodHead({
 		...(receiver.barrel === undefined ? {} : { barrel: receiver.barrel }),
 	});
 	const typeParams = renderTypeParams({
-		typeParams: methodTypeParams,
+		typeParams: [...methodTypeParams, ...joint.typeParams],
 		context,
 		modifiers: modifiersOf({ module, declaration: signature }),
+		defaults: joint.defaults,
 	});
-	const thisType = constrained ?? narrowedWhole;
+	const thisType = constrained ?? narrowedWhole ?? joint.receiver;
 	const thisParam =
 		thisType === undefined
 			? []
@@ -1227,7 +1336,10 @@ function methodHead({
 		jsDoc: methodDoc({
 			name,
 			jsDoc: signature.jsDoc,
-			dropTemplates: new Set(rename.keys()),
+			templates: new Map<string, string | undefined>([
+				...[...rename.keys()].map((param) => [param, undefined] as const),
+				...joint.names,
+			]),
 			dropParam: self?.name ?? "self",
 			receiver,
 			module,
@@ -3397,6 +3509,17 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			symbol: strayConstrained,
 			message:
 				"`constrained` names a function that isn't a `self`-first function of this feature",
+		});
+	}
+	const strayJoint = (isClassFeature(feature) ? feature.joint : [])?.find(
+		({ name, parameters }) => !ownMethods.has(name) || parameters.length === 0,
+	);
+	if (strayJoint !== undefined) {
+		return failure({
+			feature,
+			symbol: strayJoint.name,
+			message:
+				"`joint` must name a `self`-first function of this feature, and at least one type parameter",
 		});
 	}
 	const unconstrainable = listed.find((name) => {

@@ -513,6 +513,7 @@ To give a new feature a generated main, add an entry to `FEATURES` in
 	wraps: [{ type: "Result", from: "../../result/main/mod.ts", mappers: ["map", "mapErr"] }], // optional
 	uncurry: [], // optional: curried functions whose method takes the inner parameters
 	constrained: [], // optional: self-first functions forced into the `this`-parameter form
+	joint: [], // optional: methods inferring receiver type parameters jointly with their arguments
 	omit: [], // optional: mini exports to leave out of main
 }
 ```
@@ -548,22 +549,36 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   arguments together, is listed in the feature's `constrained`. Its method
   then keeps every type parameter and takes the receiver as `this`:
   `or<A>(this: Box<A>, other: mini.Box<A>): Box<A>`, so a receiver typed
-  `Box<never>` widens to the argument's `A`. The signature is derived from
-  the mini function, so the method infers exactly what mini does, and a
-  feature opts a method in by naming it. A listed name that isn't a
+  `Box<never>` widens to the argument's `A`. A listed name that isn't a
   `self`-first function of the feature, or whose receiver isn't
-  `self: Primary<…>`, fails generation. The form has costs, so it is opt-in:
-  - an explicit type argument list includes the receiver's parameters
-    (`andThen<number, string>(…)`, not `andThen<string>(…)`);
-  - a receiver whose type is a union of the class
-    (`Box<string> | Box<number>`) is rejected, as mini rejects it, where
-    TypeScript can sometimes resolve a plain method on it;
-  - a receiver that is an intersection, such as a `Result` narrowed by
-    `isOk()`, infers through each member, so `E` may come from the `Ok`
-    value's type, as in mini;
-  - a subclass that overrides the method must repeat the `this` form;
-  - a mismatch the argument fixes first is reported on the receiver ("The
-    'this' context of type … is not assignable").
+  `self: Primary<…>`, fails generation. Every type parameter comes before the
+  method's own and has no default, so for a new method use `joint` (below).
+- **Joint type parameters.** A method whose receiver and argument both supply
+  a type parameter (`E` in `andThen`, `T` in `or`) infers it from the two
+  together, as its mini function does, when the feature's `joint` lists it:
+  `joint: [{ name: "andThen", parameters: ["E"] }]`. The signature is derived
+  from mini's: the method's own parameters first, so explicit type arguments
+  still fit, then each joint one, named `Self` and the class's name and
+  defaulting to the class's, with the receiver as a typed `this`:
+  `andThen<U, SelfE = E>(this: Result<T, SelfE>, res: (value: T) => mini.Result<U, SelfE>): Result<U, SelfE>`.
+  So a step that can't fail may be followed by one that can, and two errors
+  of different classes are still a mismatch. What to know before listing one:
+  - Name only a parameter both sides supply. One the argument only consumes
+    (`andThen`'s `T`) stays the class's: a receiver narrowed by a predicate
+    then keeps its narrowed type, and a mismatch is reported on the argument.
+    A method with no such parameter (`Option.andThen`) needs no entry.
+  - Never list a method that writes through its receiver (`Option.insert`):
+    widening the parameter there is unsound.
+  - Two literal types of one primitive join, as in mini: `"a"` and `"b"` infer
+    `"a" | "b"`.
+  - A receiver whose type is a union of instantiations
+    (`Result<string, A> | Result<string, B>`) is rejected, where a plain
+    method sometimes resolves. Give it one type first, by annotating it.
+  - A subclass that overrides the method repeats its `this` form.
+
+  A name that isn't a `self`-first function with a plain receiver, an empty
+  list, a parameter the receiver doesn't pass, or a name already taken fails
+  generation.
 - **Narrowed receivers.** `self: N & Primary<A, B>`, in either order (an
   already-narrowed variant, such as `Enum<Isolate<…>> & IssueState<T, R>`),
   becomes a method with the class's type parameters and the whole

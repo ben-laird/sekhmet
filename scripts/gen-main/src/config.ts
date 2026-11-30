@@ -185,10 +185,39 @@ export interface ClassFeature extends FeatureBase {
 	 * function of the feature's mini barrel, or generation fails.
 	 */
 	readonly constrained?: readonly string[];
+	/**
+	 * Methods that infer some of the receiver's type parameters from the
+	 * receiver and the arguments together, as their mini function does
+	 * (`None().or(Some(1))`); see {@linkcode JointMethod}.
+	 */
+	readonly joint?: readonly JointMethod[];
 	/** Functions whose returned primary carries a wrap target they built themselves. */
 	readonly returnMappers?: readonly ReturnMapper[];
 	/** How listed functions convert a value of the primary's error parameter. */
 	readonly errors?: ErrorConversion;
+}
+
+/**
+ * A `self`-first function with a plain receiver (`self: Primary<A, B>`)
+ * whose method makes the listed type parameters its own, inferred from the
+ * receiver and the arguments together. The signature is derived from mini's:
+ * the method's own parameters come first, so explicit type arguments still
+ * fit, then each joint one, named `Self` and the class's name for it and
+ * defaulting to the class's; the receiver is a typed `this`. Result's
+ * `andThen`, joint in `E`, is
+ * `andThen<U, SelfE = E>(this: Result<T, SelfE>, res: (value: T) => mini.Result<U, SelfE>): Result<U, SelfE>`.
+ *
+ * Name only a parameter that both the receiver and an argument supply. One
+ * that the argument only consumes (`andThen`'s `T`, a callback's input) stays
+ * the class's, which keeps a narrowed receiver's type and the error on the
+ * argument. Never name a method that writes through the receiver
+ * (`Option.insert`): its wider parameter would be unsound.
+ */
+export interface JointMethod {
+	/** The function, its mini name. */
+	readonly name: string;
+	/** The function's type parameters inferred jointly, their mini names. */
+	readonly parameters: readonly string[];
 }
 
 /**
@@ -297,6 +326,8 @@ export interface FunctionFeature extends FeatureBase {
 	readonly payloads?: never;
 	/** Absent: there is no primary class to constrain a receiver of. */
 	readonly constrained?: never;
+	/** Absent: there is no primary class to infer a receiver's parameters of. */
+	readonly joint?: never;
 	/** Absent: there is no primary class to map. */
 	readonly returnMappers?: never;
 }
