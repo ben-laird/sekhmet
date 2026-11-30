@@ -69,6 +69,8 @@ A function that derives a new effect from others: `map`, `mapError`, `mapOr`,
 `mapOrElse`, `andThen`, `and`, `orElse`, `or`, `inspect`, `inspectError`,
 `inspectException` and `zip`. `andThen` and `orElse` run the next effect with
 the **same input**; `and` and `or` pass the value or error **as its input**.
+These four infer their types from both steps, and reject errors or values of
+two unrelated types.
 
 ## Continuations
 

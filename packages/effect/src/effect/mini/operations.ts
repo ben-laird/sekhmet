@@ -577,7 +577,7 @@ export function andThen<I, T, E, U>(
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Ok } from "@sekhmet/enum/result/mini";
  *
- * const fromCache: Effect<void, string, string> = Failure("miss");
+ * const fromCache = Failure("miss");
  * // The fallback receives the first effect's error as its input
  * const fromNetwork = new Effect<string, string, never>((reason) =>
  *   Ready(Ok(`fetched after ${reason}`))
@@ -631,15 +631,13 @@ export function or<I, T, E, F>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { type Effect, Failure, Success, orElse } from "@sekhmet/effect/effect/mini";
+ * import { Failure, Success, orElse } from "@sekhmet/effect/effect/mini";
  * import { fork, join } from "@sekhmet/effect/fiber/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Ok } from "@sekhmet/enum/result/mini";
  *
- * const fetchData: Effect<void, string, { retryAfter: number }> = Failure({
- *   retryAfter: 30,
- * });
+ * const fetchData = Failure({ retryAfter: 30 });
  * const withFallback = orElse(fetchData, (error) =>
  *   Success(`retry in ${error.retryAfter}s`)
  * );

@@ -824,6 +824,12 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Effect",
 		construct: "params",
 		mappers: [undefined, "map", "mapError"],
+		joint: [
+			{ name: "and", parameters: ["E"] },
+			{ name: "andThen", parameters: ["I", "E"] },
+			{ name: "or", parameters: ["T"] },
+			{ name: "orElse", parameters: ["I", "T"] },
+		],
 		example: [
 			'import { Success } from "@sekhmet/effect/effect";',
 			"",
