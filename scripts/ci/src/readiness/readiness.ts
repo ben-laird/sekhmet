@@ -2,6 +2,7 @@ import { dirname } from "@std/path/posix";
 import { checkAssertionMessages } from "./assertion-messages.ts";
 import type { CheckId, Finding } from "./finding.ts";
 import { checkGivenWhenThen } from "./given-when-then.ts";
+import { checkGlossary } from "./glossary.ts";
 import { checkImports } from "./imports.ts";
 import { checkModuleDocs } from "./module-doc.ts";
 import { checkModuleState, isStatelessSource } from "./module-state.ts";
@@ -47,6 +48,7 @@ export const STATIC_CHECKS: ReadonlySet<CheckId> = new Set<CheckId>([
 	"given-when-then",
 	"assertion-messages",
 	"test-forms",
+	"glossary",
 	"specifiers",
 	"module-state",
 	"todo",
@@ -117,7 +119,8 @@ export function docLintMembers(workspace: Workspace): Member[] {
  *
  * - published packages: `package-files`, `license`, `module-doc`,
  *   `readme-examples`
- * - every package: `exports`, and `imports` over its non-test source
+ * - every package: `exports`, `glossary`, and `imports` over its non-test
+ *   source
  * - the root manifest: `publish-exclude`
  * - every `*.test.ts`: `given-when-then`
  * - every `*.test.ts` in a package: `assertion-messages`, `test-forms`
@@ -149,6 +152,7 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 			findings.push(...checkReadmeExamples({ member, files }));
 		}
 		findings.push(...checkExports({ member, files }));
+		findings.push(...checkGlossary({ member, files }));
 	}
 
 	for (const [path, text] of files) {

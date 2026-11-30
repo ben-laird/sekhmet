@@ -226,8 +226,8 @@ export function denoTestArgs({
  *   which is what JSR documents
  * - `static`: README/LICENSE, exports, entrypoint module docs, README
  *   examples, imports, `publish.exclude`, Given/When/Then, assertion
- *   message, test form, README/JSDoc specifier, module state and `todo`
- *   checks
+ *   message, test form, glossary, README/JSDoc specifier, module state and
+ *   `todo` checks
  *
  * Known failures are allowlisted in `src/readiness/allowlisted.ts`.
  *

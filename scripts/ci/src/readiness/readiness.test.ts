@@ -20,6 +20,8 @@ function cleanRepo(): Map<string, string> {
 		],
 		["packages/a/README.md", '```ts\nimport { a } from "@sekhmet/a";\n```'],
 		["packages/a/LICENSE.md", MIT],
+		["packages/a/docs/glossary.md", "# Glossary"],
+		["packages/b/docs/glossary.md", "# Glossary"],
 		[
 			"packages/a/mod.ts",
 			'/**\n * A.\n *\n * @module\n */\nimport { b } from "@std/assert";\n/** ```ts\n * import { a } from "@sekhmet/a";\n * ``` */\nexport const a = b;',
@@ -67,6 +69,7 @@ Deno.test("staticFindings checks schema source, not its tests, for module state"
 		}),
 	);
 	files.set("packages/schema/mod.ts", 'export * from "./src/a.ts";');
+	files.set("packages/schema/docs/glossary.md", "# Glossary");
 	files.set("packages/schema/src/a.ts", "let count = 0;\nexport const a = 1;");
 	files.set(
 		"packages/schema/src/a.test.ts",
@@ -124,6 +127,7 @@ Deno.test("staticFindings reports each kind of failure with its check", () => {
 	const files = cleanRepo();
 	files.set("deno.json", JSON.stringify({ ...JSON.parse(ROOT), publish: {} }));
 	files.delete("packages/a/README.md");
+	files.delete("packages/b/docs/glossary.md");
 	files.set(
 		"packages/a/mod.ts",
 		'import { z } from "npm:z";\n/** import { x } from "@sekhmet/a/x"; */\nexport const a = z;',
@@ -136,6 +140,7 @@ Deno.test("staticFindings reports each kind of failure with its check", () => {
 	// Then: each failure is reported once, by its check
 	assertEquals(findings.map(({ check }) => check).sort(), [
 		"given-when-then",
+		"glossary",
 		"imports",
 		"module-doc",
 		"package-files",
