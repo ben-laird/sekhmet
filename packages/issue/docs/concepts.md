@@ -65,10 +65,12 @@ const notFound = issue<string, number>({
 const before = notFound.state();
 notFound.handle(8080);
 
-assertEquals(notFound.isHandled(), true);
+assertEquals(notFound.isHandled(), true, "the issue should now be handled");
+
 if (before.isUnhandled()) {
 	const path: string = union(before); // still true: the snapshot didn't change
-	assertEquals(path, "app.json");
+
+	assertEquals(path, "app.json", "the earlier snapshot should keep its path");
 }
 ```
 
@@ -115,7 +117,9 @@ const view: { handle(residue: unknown): unknown } = notFound; // type-checks
 view.handle("not a config");
 
 const port: number = notFound.unwrapResidue().port; // typed number…
-assertEquals(port, undefined); // …but the residue is a string
+
+// …but the residue is a string
+assertEquals(port, undefined, "the view should have written a non-config");
 ```
 
 So don't hand an issue around as a structural type with its methods; pass

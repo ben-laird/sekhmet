@@ -31,16 +31,28 @@ interface Path {
 	readonly path: string;
 }
 
+/** The config file we looked for. */
+const PATH = "app.json";
+
+/** The permanent code of a missing config file. */
+const NOT_FOUND = "config/NotFound";
+
 const notFound = issue<Path, Config>({
-	value: { path: "app.json" },
-	code: "config/NotFound",
+	value: { path: PATH },
+	code: NOT_FOUND,
 	message: "No config file at `app.json`.",
 	hint: "Create one, or run with the default config.",
 });
 
-assertEquals(notFound.isUnhandled(), true);
-assertEquals(notFound.value().unwrap(), { path: "app.json" });
-assertEquals(notFound.code(), "config/NotFound");
+assertEquals(notFound.isUnhandled(), true, "a new issue should be unhandled");
+
+assertEquals(
+	notFound.value().unwrap(),
+	{ path: PATH },
+	"a new issue should hold its value",
+);
+
+assertEquals(notFound.code(), NOT_FOUND, "the issue should keep its code");
 ```
 
 A new issue is **unhandled**: it holds its value, and no residue yet.
@@ -66,11 +78,24 @@ const notFound = issue<{ readonly path: string }, Config>({
 	message: "No config file at `app.json`.",
 });
 
-const ended = await notFound.attempt(succeed({ port: 8080 })).wait();
+/** The config to use when there is no config file. */
+const DEFAULT_CONFIG: Config = { port: 8080 };
 
-assertEquals(ended.isHandled(), true);
-assertEquals(notFound.isHandled(), true);
-assertEquals(notFound.unwrapResidue(), { port: 8080 });
+const ended = await notFound.attempt(succeed(DEFAULT_CONFIG)).wait();
+
+assertEquals(ended.isHandled(), true, "the attempt should handle the issue");
+
+assertEquals(
+	notFound.isHandled(),
+	true,
+	"the issue itself should have switched to handled",
+);
+
+assertEquals(
+	notFound.unwrapResidue(),
+	DEFAULT_CONFIG,
+	"the issue should hold the default config as its residue",
+);
 ```
 
 `attempt` returns a `Vow`, a promise-like value that resolves synchronously
@@ -106,12 +131,24 @@ const notFound = issue<Path, Config>({
 	message: "No config file at `app.json`.",
 });
 
-const recovery = fail("`app.bak` can't be read.").or(succeed({ port: 8080 }));
+/** The config to use when there is no config file. */
+const DEFAULT_CONFIG: Config = { port: 8080 };
+
+const recovery = fail("`app.bak` can't be read.").or(succeed(DEFAULT_CONFIG));
 
 const ended = await notFound.attempt(recovery).wait();
 
-assertEquals(ended.isHandled(), true);
-assertEquals(notFound.unwrapResidue(), { port: 8080 });
+assertEquals(
+	ended.isHandled(),
+	true,
+	"the default should handle the issue after the backup fails",
+);
+
+assertEquals(
+	notFound.unwrapResidue(),
+	DEFAULT_CONFIG,
+	"the issue should hold the default config as its residue",
+);
 ```
 
 Had both failed, the attempt would be `Failed` with the last error, and the
@@ -138,8 +175,14 @@ interface Path {
 	readonly path: string;
 }
 
+/** The config file we looked for. */
+const PATH = "app.json";
+
+/** The port the remote config gives {@linkcode PATH}. */
+const REMOTE_PORT = 9000;
+
 const notFound = issue<Path, Config>({
-	value: { path: "app.json" },
+	value: { path: PATH },
 	code: "config/NotFound",
 	message: "No config file at `app.json`.",
 });
@@ -147,17 +190,28 @@ const notFound = issue<Path, Config>({
 const fetchRemote = fromPromise({
 	repair: async ({ path }: Path): Promise<Config> => {
 		await Promise.resolve(); // stands in for a fetch of `path`
-		return { port: path === "app.json" ? 9000 : 80 };
+		return { port: path === PATH ? REMOTE_PORT : 80 };
 	},
 	panics: definePanicRuntime(),
 });
 
 const attempt = notFound.attempt(fetchRemote);
-assertEquals(notFound.isUnhandled(), true); // still fetching
+
+assertEquals(
+	notFound.isUnhandled(),
+	true,
+	"the issue should stay unhandled while the fetch runs",
+);
 
 const ended = await attempt.wait();
-assertEquals(ended.isHandled(), true);
-assertEquals(notFound.unwrapResidue(), { port: 9000 });
+
+assertEquals(ended.isHandled(), true, "the fetch should handle the issue");
+
+assertEquals(
+	notFound.unwrapResidue(),
+	{ port: REMOTE_PORT },
+	"the issue should hold the remote config as its residue",
+);
 ```
 
 The issue stays unhandled until the fetch settles. If two attempts run at
@@ -199,6 +253,7 @@ assertEquals(
 		"caused by config/NotFound: No config file at `app.json`.",
 		"  hint: Create one, or run with the default config.",
 	].join("\n"),
+	"the rendered load failure should print its cause after it",
 );
 ```
 

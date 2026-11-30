@@ -26,9 +26,16 @@ const notFound = issue<string, number>({
 	message: "No config file.",
 });
 
-const recovery = firstOf([fail("no backup"), fail("no remote"), succeed(8080)]);
+/** The port the only succeeding recovery yields. */
+const PORT = 8080;
 
-assertEquals((await notFound.attempt(recovery).wait()).unwrap(), 8080);
+const recovery = firstOf([fail("no backup"), fail("no remote"), succeed(PORT)]);
+
+assertEquals(
+	(await notFound.attempt(recovery).wait()).unwrap(),
+	PORT,
+	"the first success should handle the issue",
+);
 ```
 
 ## How to retry a flaky recovery
@@ -38,7 +45,7 @@ starts once the previous one has settled; when they all fail, the last error
 is kept.
 
 ```ts
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { issue } from "@sekhmet/issue/issue";
 import { sync } from "@sekhmet/issue/recovery";
 import { assertEquals } from "@std/assert";
@@ -49,16 +56,20 @@ const notFound = issue<string, number>({
 	message: "No config file.",
 });
 
+/** The try that first succeeds. */
+const SUCCEEDS_ON = 3;
+
 let tries = 0;
 const flaky = sync((_path: string) => {
 	tries += 1;
-	return tries < 3 ? Err(`try ${tries} failed`) : Ok(9000);
+	return tries < SUCCEEDS_ON ? Err(`try ${tries} failed`) : Ok(9000);
 });
 
 const ended = await notFound.attempt(flaky.retry({ times: 4 })).wait();
 
-assertEquals(ended.isHandled(), true);
-assertEquals(tries, 3);
+assertEquals(ended.isHandled(), true, "a retry should handle the issue");
+
+assertEquals(tries, SUCCEEDS_ON, "retry should stop at the first success");
 ```
 
 ## How to recover only some values
@@ -71,10 +82,13 @@ import { issue } from "@sekhmet/issue/issue";
 import { type Recovery, succeed } from "@sekhmet/issue/recovery";
 import { assertEquals } from "@std/assert";
 
+/** The error a value that isn't a dev config fails with. */
+const NOT_DEV = "only dev configs have a default";
+
 const useDevPort: Recovery<string, number, never> = succeed(3000);
 const devOnly = useDevPort.when({
 	test: (path) => path.startsWith("dev"),
-	otherwise: "only dev configs have a default",
+	otherwise: NOT_DEV,
 });
 
 const app = issue<string, number>({
@@ -84,8 +98,13 @@ const app = issue<string, number>({
 });
 const ended = await app.attempt(devOnly).wait();
 
-assertEquals(ended.unwrapFailed(), "only dev configs have a default");
-assertEquals(app.isUnhandled(), true);
+assertEquals(
+	ended.unwrapFailed(),
+	NOT_DEV,
+	"a value that isn't a dev config should fail with otherwise",
+);
+
+assertEquals(app.isUnhandled(), true, "the issue should stay unhandled");
 ```
 
 ## How to recover a wrapped issue through its cause
@@ -112,17 +131,29 @@ const loadFailed = notFound.wrap({
 	message: "Couldn't load the config.",
 });
 
+/** The port the cause is recovered with. */
+const PORT = 8080;
+
 const viaCause = new Recovery(({ cause }: Wrapped<string, number>) => {
 	return Issue.fromMini(cause)
-		.attempt(succeed(8080))
+		.attempt(succeed(PORT))
 		.map((ended) => ended.toOutcome());
 	// {}
 });
 
 await loadFailed.attempt(viaCause).wait();
 
-assertEquals(loadFailed.unwrapResidue(), 8080);
-assertEquals(notFound.unwrapResidue(), 8080);
+assertEquals(
+	loadFailed.unwrapResidue(),
+	PORT,
+	"the wrapper should take its cause's residue",
+);
+
+assertEquals(
+	notFound.unwrapResidue(),
+	PORT,
+	"the cause itself should be handled",
+);
 ```
 
 ## How to recover the issue in an `Err`
@@ -133,7 +164,7 @@ becomes `Ok(residue)` once the issue is handled, stays an `Err` with the same
 issue if the recovery fails, and is `Panicked` if the recovery panicked.
 
 ```ts
-import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { type Issue, issue, recoverWith } from "@sekhmet/issue/issue";
 import { succeed } from "@sekhmet/issue/recovery";
 import { assertEquals } from "@std/assert";
@@ -145,12 +176,19 @@ function readPort(path: string): Result<number, Issue<string, number>> {
 	);
 }
 
+/** The port the issue is recovered with. */
+const DEV_PORT = 3000;
+
 const port = await recoverWith({
 	result: readPort("dev.json"),
-	recovery: succeed(3000),
+	recovery: succeed(DEV_PORT),
 }).wait();
 
-assertEquals(port.unwrap(), 3000);
+assertEquals(
+	port.unwrap(),
+	DEV_PORT,
+	"the recovered Err should become Ok with the residue",
+);
 ```
 
 ## How to handle an issue without a recovery
@@ -168,9 +206,26 @@ const notFound = issue<string, number>({
 	message: "No config file.",
 });
 
-assertEquals(notFound.handle(8080).isHandled(), true);
-assertEquals(notFound.handle(3000).isAlreadyHandled(), true);
-assertEquals(notFound.unwrapResidue(), 8080);
+/** The residue the issue is handled with first. */
+const PORT = 8080;
+
+assertEquals(
+	notFound.handle(PORT).isHandled(),
+	true,
+	"the first handle should switch the issue",
+);
+
+assertEquals(
+	notFound.handle(3000).isAlreadyHandled(),
+	true,
+	"a second handle should find the issue already handled",
+);
+
+assertEquals(
+	notFound.unwrapResidue(),
+	PORT,
+	"the issue should keep its first residue",
+);
 ```
 
 ## How to narrow an issue's state
@@ -195,7 +250,8 @@ const notFound = issue<{ readonly path: string }, number>({
 const current = notFound.state();
 if (current.isUnhandled()) {
 	const { path } = union(current);
-	assertEquals(path, "app.json");
+
+	assertEquals(path, "app.json", "the narrowed state should read its path");
 }
 ```
 
@@ -223,5 +279,6 @@ assertEquals(
 		"  hint: Create one.",
 		"  docs: https://example.com/config",
 	].join("\n"),
+	"render should print the heading, then the hint and docs",
 );
 ```
