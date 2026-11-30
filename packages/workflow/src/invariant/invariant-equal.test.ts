@@ -1,4 +1,11 @@
-import { Panic } from "@sekhmet/panic/mini/core";
+/**
+ * How `invariantEqual` checks that two values are equal: by `Object.is` or
+ * a custom `equals`, the invariant panic it throws with both values, how it
+ * fails closed on options it cannot read, and the one type both values
+ * share.
+ */
+
+import { Panic } from "@sekhmet/panic";
 import {
 	assert,
 	assertEquals,
@@ -15,6 +22,7 @@ import {
 	invariantEqual,
 } from "@/src/invariant/invariant-equal.ts";
 
+/** The expected behavior most checks in this file state. */
 const EXPECTED = "a refund should never change the total paid";
 
 Deno.test("invariantEqual returns when the values are equal by Object.is", () => {
@@ -36,7 +44,11 @@ Deno.test("invariantEqual returns when the values are equal by Object.is", () =>
 	});
 
 	// Then: none panicked
-	assertEquals(checked.length, pairs.length);
+	assertEquals(
+		checked.length,
+		pairs.length,
+		"every pair Object.is calls equal should pass",
+	);
 });
 
 Deno.test("invariantEqual panics on values Object.is calls unequal", () => {
@@ -50,9 +62,14 @@ Deno.test("invariantEqual panics on values Object.is calls unequal", () => {
 
 	// When: invariantEqual checks each
 	const thrown = pairs.map(([actual, expected]) => {
-		return assertThrows(() => {
-			invariantEqual({ actual, expected, expectedBehavior: EXPECTED });
-		}, Panic);
+		return assertThrows(
+			() => {
+				invariantEqual({ actual, expected, expectedBehavior: EXPECTED });
+			},
+			Panic,
+			undefined,
+			"invariantEqual should panic on a pair Object.is calls unequal",
+		);
 	});
 
 	// Then: each panics as an invariant, keeping both values
@@ -63,25 +80,43 @@ Deno.test("invariantEqual panics on values Object.is calls unequal", () => {
 		pairs.map(([actual, expected]): InvariantCheck => {
 			return { kind: "equal", actual, expected };
 		}),
+		"each panic should be an invariant panic keeping both values",
 	);
 });
 
 Deno.test("invariantEqual's panic shows both values and the issue URL", () => {
+	/** Where a user who hits the panic should file an issue. */
+	const ISSUE_URL = new URL("https://example.com/issues");
+
+	/** The total actually paid. */
+	const ACTUAL = { total: 9 };
+
+	/** The total that should have been paid. */
+	const EXPECTED_TOTAL = { total: 10 };
+
 	// Given: totals that differ, and an issue URL
-	const issueUrl = new URL("https://example.com/issues");
 
 	// When: invariantEqual checks them
-	const thrown = assertThrows(() => {
-		invariantEqual({
-			actual: { total: 9 },
-			expected: { total: 10 },
-			expectedBehavior: EXPECTED,
-			issueUrl,
-		});
-	}, Panic);
+	const thrown = assertThrows(
+		() => {
+			invariantEqual({
+				actual: ACTUAL,
+				expected: EXPECTED_TOTAL,
+				expectedBehavior: EXPECTED,
+				issueUrl: ISSUE_URL,
+			});
+		},
+		Panic,
+		undefined,
+		"invariantEqual should panic on totals that differ",
+	);
 
 	// Then: the message renders both; the cause keeps everything
-	assertEquals(thrown.name, "Panic (Invariant)");
+	assertEquals(
+		thrown.name,
+		"Panic (Invariant)",
+		"invariantEqual's panic should be named Invariant",
+	);
 
 	assertEquals(
 		thrown.message,
@@ -90,42 +125,68 @@ Deno.test("invariantEqual's panic shows both values and the issue URL", () => {
 			`Expected behavior: ${EXPECTED}`,
 			"Actual value: { total: 9 }",
 			"Expected value: { total: 10 }",
-			"Please file an issue at https://example.com/issues",
+			`Please file an issue at ${ISSUE_URL}`,
 		].join("\n"),
+		"the message should state the expected behavior, both values, then where to file an issue",
 	);
 
-	assert(isInvariantPanic(thrown));
+	assert(
+		isInvariantPanic(thrown),
+		"invariantEqual should panic as an invariant",
+	);
 
-	assertEquals(thrown.cause, {
-		check: { kind: "equal", actual: { total: 9 }, expected: { total: 10 } },
-		expectedBehavior: EXPECTED,
-		issueUrl,
-	});
+	assertEquals(
+		thrown.cause,
+		{
+			check: { kind: "equal", actual: ACTUAL, expected: EXPECTED_TOTAL },
+			expectedBehavior: EXPECTED,
+			issueUrl: ISSUE_URL,
+		},
+		"the cause should keep the check, the expected behavior and the issue URL",
+	);
 });
 
 Deno.test("invariantEqual renders hostile and huge values without throwing", () => {
+	/** The huge string's length. */
+	const LENGTH = 5_000;
+
+	/** How many characters of a string value the message keeps. */
+	const KEPT = 200;
+
 	// Given: a cyclic value and a huge string
 	const cycle: { self?: unknown } = {};
 	cycle.self = cycle;
-	const huge = "a".repeat(5_000);
+	const huge = "a".repeat(LENGTH);
 
 	// When: invariantEqual compares them
-	const thrown = assertThrows(() => {
-		invariantEqual<unknown>({
-			actual: cycle,
-			expected: huge,
-			expectedBehavior: EXPECTED,
-		});
-	}, Panic);
+	const thrown = assertThrows(
+		() => {
+			invariantEqual<unknown>({
+				actual: cycle,
+				expected: huge,
+				expectedBehavior: EXPECTED,
+			});
+		},
+		Panic,
+		undefined,
+		"invariantEqual should panic on unequal values",
+	);
 
 	// Then: both render, bounded
-	assertEquals(thrown.message.split("\n").slice(2), [
-		"Actual value: { self: [Circular] }",
-		`Expected value: "${"a".repeat(200)}"… 4800 more chars`,
-	]);
+	assertEquals(
+		thrown.message.split("\n").slice(2),
+		[
+			"Actual value: { self: [Circular] }",
+			`Expected value: "${"a".repeat(KEPT)}"… ${LENGTH - KEPT} more chars`,
+		],
+		"a cycle should render as circular, and a huge string cut with a count",
+	);
 });
 
 Deno.test("invariantEqual compares with a custom equals", () => {
+	/** The ID both users share. */
+	const ID = 1;
+
 	// Given: a comparator by ID, called as a method of the options
 	const options = (
 		actual: { id: number; name: string },
@@ -140,39 +201,66 @@ Deno.test("invariantEqual compares with a custom equals", () => {
 	};
 
 	// When: comparing objects with one ID and with two
-	invariantEqual(options({ id: 1, name: "a" }, { id: 1, name: "b" }));
-	const thrown = assertThrows(() => {
-		invariantEqual(options({ id: 1, name: "a" }, { id: 2, name: "a" }));
-	}, Panic);
+	invariantEqual(options({ id: ID, name: "a" }, { id: ID, name: "b" }));
+	const thrown = assertThrows(
+		() => {
+			invariantEqual(options({ id: ID, name: "a" }, { id: 2, name: "a" }));
+		},
+		Panic,
+		undefined,
+		"invariantEqual should panic on users with different IDs",
+	);
 
 	// Then: only the different IDs panic
-	assert(isInvariantPanic(thrown));
+	assert(
+		isInvariantPanic(thrown),
+		"invariantEqual should panic as an invariant",
+	);
 
-	assertEquals(thrown.cause.check, {
-		kind: "equal",
-		actual: { id: 1, name: "a" },
-		expected: { id: 2, name: "a" },
-	});
+	assertEquals(
+		thrown.cause.check,
+		{
+			kind: "equal",
+			actual: { id: ID, name: "a" },
+			expected: { id: 2, name: "a" },
+		},
+		"the check should keep both users",
+	);
 });
 
 Deno.test("invariantEqual treats an equals that is not a function as unequal", () => {
+	/** A value equal to itself by Object.is. */
+	const VALUE = 1;
+
 	// Given: untyped options whose equals is not a function
 	const options: unknown = {
-		actual: 1,
-		expected: 1,
+		actual: VALUE,
+		expected: VALUE,
 		equals: "yes",
 		expectedBehavior: EXPECTED,
 	};
 
 	// When: invariantEqual checks them
-	const thrown = assertThrows(() => {
-		Reflect.apply(invariantEqual, undefined, [options]);
-	}, Panic);
+	const thrown = assertThrows(
+		() => {
+			Reflect.apply(invariantEqual, undefined, [options]);
+		},
+		Panic,
+		undefined,
+		"an equals that is not a function should make invariantEqual panic",
+	);
 
 	// Then: it panics as an invariant, keeping both values
-	assert(isInvariantPanic(thrown));
+	assert(
+		isInvariantPanic(thrown),
+		"invariantEqual should panic as an invariant",
+	);
 
-	assertEquals(thrown.cause.check, { kind: "equal", actual: 1, expected: 1 });
+	assertEquals(
+		thrown.cause.check,
+		{ kind: "equal", actual: VALUE, expected: VALUE },
+		"the check should keep both values",
+	);
 });
 
 Deno.test("invariantEqual with an explicitly undefined equals uses Object.is", () => {
@@ -188,7 +276,11 @@ Deno.test("invariantEqual with an explicitly undefined equals uses Object.is", (
 	const returned: unknown = Reflect.apply(invariantEqual, undefined, [options]);
 
 	// Then: NaN equals NaN, so it returns
-	assertEquals(returned, undefined);
+	assertEquals(
+		returned,
+		undefined,
+		"NaN should equal NaN by Object.is, so invariantEqual should return",
+	);
 });
 
 Deno.test("invariantEqual requires values of one type", () => {
@@ -211,7 +303,11 @@ Deno.test("invariantEqual requires values of one type", () => {
 		invariantEqual({ ...ones, equals: onStrings });
 	};
 
-	assertEquals(typeof neverRun, "function");
+	assertEquals(
+		typeof neverRun,
+		"function",
+		"the rejected calls should exist only to be type-checked",
+	);
 });
 
 Deno.test("invariantEqual fails closed on options it cannot read", async (t) => {
@@ -221,16 +317,25 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 
 		// When: invariantEqual is called with each
 		const checks = untyped.map((args) => {
-			const thrown = assertThrows(() => {
-				Reflect.apply(invariantEqual, undefined, args);
-			}, Panic);
+			const thrown = assertThrows(
+				() => {
+					Reflect.apply(invariantEqual, undefined, args);
+				},
+				Panic,
+				undefined,
+				"invariantEqual should panic on options it cannot read",
+			);
 			return isInvariantPanic(thrown) ? thrown.cause.check : undefined;
 		});
 
 		// Then: each panics as unequal, claiming no value it was not given
 		const missing: InvariantCheck = { kind: "equal" };
 
-		assertEquals(checks, [missing, missing, missing]);
+		assertEquals(
+			checks,
+			[missing, missing, missing],
+			"each check should claim no value it was not given",
+		);
 	});
 
 	await t.step(
@@ -248,19 +353,39 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 			};
 
 			// When: invariantEqual checks them
-			const thrown = assertThrows(() => invariantEqual(options), Panic);
+			const thrown = assertThrows(
+				() => invariantEqual(options),
+				Panic,
+				undefined,
+				"invariantEqual should panic, not rethrow what a getter threw",
+			);
 
 			// Then: it panics; the message marks both values, the cause omits them
-			assertEquals(thrown.message.split("\n").slice(2), [
-				"Actual value: [unrenderable value]",
-				"Expected value: [unrenderable value]",
-			]);
+			assertEquals(
+				thrown.message.split("\n").slice(2),
+				[
+					"Actual value: [unrenderable value]",
+					"Expected value: [unrenderable value]",
+				],
+				"the message should mark both unreadable values as unrenderable",
+			);
 
-			assert(isInvariantPanic(thrown));
+			assert(
+				isInvariantPanic(thrown),
+				"invariantEqual should panic as an invariant",
+			);
 
-			assertEquals(thrown.cause.check, { kind: "equal" });
+			assertEquals(
+				thrown.cause.check,
+				{ kind: "equal" },
+				"the check should hold neither unreadable value",
+			);
 
-			assertEquals("actual" in thrown.cause.check, false);
+			assertEquals(
+				"actual" in thrown.cause.check,
+				false,
+				"the check should have no actual key at all",
+			);
 		},
 	);
 
@@ -272,22 +397,41 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 		const hostile = new Proxy({}, { has: trap, get: trap });
 
 		// When: invariantEqual checks them
-		const thrown = assertThrows(() => {
-			Reflect.apply(invariantEqual, undefined, [hostile]);
-		}, Panic);
+		const thrown = assertThrows(
+			() => {
+				Reflect.apply(invariantEqual, undefined, [hostile]);
+			},
+			Panic,
+			undefined,
+			"invariantEqual should panic, not rethrow what a trap threw",
+		);
 
 		// Then: it panics as an invariant with nothing claimed
-		assert(isInvariantPanic(thrown));
+		assert(
+			isInvariantPanic(thrown),
+			"invariantEqual should panic as an invariant",
+		);
 
-		assertEquals(thrown.cause.check, { kind: "equal" });
+		assertEquals(
+			thrown.cause.check,
+			{ kind: "equal" },
+			"the check should claim no value",
+		);
 
-		assertEquals(thrown.cause.expectedBehavior, "[unrenderable value]");
+		assertEquals(
+			thrown.cause.expectedBehavior,
+			"[unrenderable value]",
+			"an unreadable expected behavior should be marked unrenderable",
+		);
 	});
 
 	await t.step("one readable value is kept, the other is not", () => {
+		/** The readable actual value. */
+		const ACTUAL = 1;
+
 		// Given: options with a readable actual and a throwing expected
 		const options = {
-			actual: 1,
+			actual: ACTUAL,
 			get expected(): number {
 				throw new Error("getter ran");
 			},
@@ -295,12 +439,24 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 		};
 
 		// When: invariantEqual checks them
-		const thrown = assertThrows(() => invariantEqual(options), Panic);
+		const thrown = assertThrows(
+			() => invariantEqual(options),
+			Panic,
+			undefined,
+			"invariantEqual should panic when it cannot read the expected value",
+		);
 
 		// Then: only the readable value is in the cause
-		assert(isInvariantPanic(thrown));
+		assert(
+			isInvariantPanic(thrown),
+			"invariantEqual should panic as an invariant",
+		);
 
-		assertEquals(thrown.cause.check, { kind: "equal", actual: 1 });
+		assertEquals(
+			thrown.cause.check,
+			{ kind: "equal", actual: ACTUAL },
+			"the check should keep the readable value alone",
+		);
 	});
 });
 
@@ -319,12 +475,20 @@ Deno.test("invariantEqual lets a throwing equals' error propagate unchanged", ()
 			equals,
 			expectedBehavior: EXPECTED,
 		});
-	});
+	}, "a throwing equals should make invariantEqual throw");
 
 	// Then: the comparator's own error arrives, not a panic
-	assertStrictEquals(thrown, boom);
+	assertStrictEquals(
+		thrown,
+		boom,
+		"the comparator's own error should arrive unchanged",
+	);
 
-	assertEquals(isInvariantPanic(thrown), false);
+	assertEquals(
+		isInvariantPanic(thrown),
+		false,
+		"a comparator's error should not become an invariant panic",
+	);
 });
 
 Deno.test("invariantEqual infers one type from both values", () => {
@@ -361,11 +525,14 @@ Deno.test("invariantEqual infers one type from both values", () => {
 			},
 			expectedBehavior: EXPECTED,
 		});
-	});
+	}, "1 should not equal null");
 
 	// Then: T is the values' common type with literals widened (string, not
 	// "open" | "closed"), and a type and null widen to a union
-	assert(isInvariantPanic(nullable));
+	assert(
+		isInvariantPanic(nullable),
+		"1 and null should be unequal, an invariant panic",
+	);
 });
 
 Deno.test("invariantEqual's options are invariant in their type", () => {
@@ -396,5 +563,6 @@ Deno.test("invariantEqual's options are invariant in their type", () => {
 	assertEquals(
 		[narrowed, widened, widenedAgain, narrowedAgain],
 		[wide, narrow, narrow, wide],
+		"the rejected assignments should still run as plain assignments",
 	);
 });
