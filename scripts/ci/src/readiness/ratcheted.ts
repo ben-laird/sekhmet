@@ -16,12 +16,6 @@ export const RATCHETED: readonly AllowlistEntry[] = [
 		until: "#150",
 		counts: {
 			"packages/breaker/src/breaker.test.ts": 90,
-			"packages/breaker/src/guard-error/main/mod.test.ts": 6,
-			"packages/breaker/src/guard-error/mini/accessors.test.ts": 4,
-			"packages/breaker/src/guard-error/mini/core.test.ts": 6,
-			"packages/breaker/src/guard-error/mini/predicates.test.ts": 11,
-			"packages/breaker/src/guard-error/mini/transform.test.ts": 4,
-			"packages/breaker/src/guard-error/mini/unwrap.test.ts": 18,
 			"packages/schema/src/algebra/mini/brand.test.ts": 9,
 			"packages/schema/src/algebra/mini/or.test.ts": 19,
 			"packages/schema/src/algebra/mini/readonly.test.ts": 28,
@@ -70,7 +64,6 @@ export const RATCHETED: readonly AllowlistEntry[] = [
 		until: "#150",
 		counts: {
 			"packages/breaker/src/breaker.test.ts": 9,
-			"packages/breaker/src/guard-error/main/mod.test.ts": 1,
 			"packages/schema/src/algebra/mini/brand.test.ts": 1,
 			"packages/schema/src/algebra/mini/or.test.ts": 4,
 			"packages/schema/src/algebra/mini/readonly.test.ts": 1,
