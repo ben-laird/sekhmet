@@ -1,6 +1,6 @@
 import { intoInner } from "@sekhmet/enum/either/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import { Err as ResultErr } from "@sekhmet/enum/result/mini/core";
+import { Err } from "@sekhmet/enum/result/mini/core";
 import { poll } from "@sekhmet/vow/mini/accessors";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import {
@@ -33,7 +33,7 @@ import {
 import { Ok, type Outcome } from "@/src/outcome/mini/core.ts";
 import { recover, unwrapPanicked } from "@/src/outcome/mini/panic.ts";
 import { isPanicked } from "@/src/outcome/mini/predicates.ts";
-import { unwrapErr, unwrap as unwrapOk } from "@/src/outcome/mini/unwrap.ts";
+import { unwrap, unwrapErr } from "@/src/outcome/mini/unwrap.ts";
 
 /** A runtime whose hook records every report instead of printing it. */
 function recordingRuntime(): {
@@ -89,17 +89,27 @@ function thenable<T>(
 
 Deno.test("catchUnwind() of a returning fn is Ok and reports nothing", () => {
 	// Given: a runtime with a recording hook
+	/** The value the caught function returns. */
+	const VALUE = 42;
+
 	const { runtime, reports } = recordingRuntime();
 
 	// When: catching a function that returns normally
-	const caught = runtime.catchUnwind(() => 42);
+	const caught = runtime.catchUnwind(() => VALUE);
 
 	// Then: the vow is already settled with Ok of the value, and the hook never ran
-	assert(isResolved(caught));
+	assert(
+		isResolved(caught),
+		"a boundary over sync work should settle before it returns",
+	);
 
-	assertEquals(settledNow(caught), Ok(42));
+	assertEquals(
+		settledNow(caught),
+		Ok(VALUE),
+		"a function that returns should settle Ok of its value",
+	);
 
-	assertEquals(reports, []);
+	assertEquals(reports, [], "a function that returns should report nothing");
 });
 
 Deno.test("catchUnwind() turns every throw into Panicked of the same payload", async (t) => {
@@ -123,9 +133,13 @@ Deno.test("catchUnwind() turns every throw into Panicked of the same payload", a
 			);
 
 			// Then: the result is Panicked holding that very payload
-			assert(isPanicked(result));
+			assert(isPanicked(result), "any throw should settle Panicked");
 
-			assertStrictEquals(unwrapPanicked(result), payload);
+			assertStrictEquals(
+				unwrapPanicked(result),
+				payload,
+				"the Panicked should hold the very payload thrown",
+			);
 		});
 	}
 });
@@ -151,9 +165,16 @@ Deno.test("catchUnwind() infers the value type from sync and async work", () => 
 		true,
 	);
 
-	assertEquals(settledNow(parsed), Ok(1));
+	assertEquals(
+		settledNow(parsed),
+		Ok(1),
+		"work typed any should settle Ok of its value",
+	);
 
-	assert(isPanicked(settledNow(diverged)));
+	assert(
+		isPanicked(settledNow(diverged)),
+		"work that diverges by panicking should settle Panicked",
+	);
 });
 
 Deno.test("catchUnwind() reports the payload and its stack to the hook once", () => {
@@ -167,11 +188,19 @@ Deno.test("catchUnwind() reports the payload and its stack to the hook once", ()
 	});
 
 	// Then: the hook saw exactly that payload, with its stack
-	assertEquals(reports.length, 1);
+	assertEquals(reports.length, 1, "a caught throw should be reported once");
 
-	assertStrictEquals(reports[0]?.payload, payload);
+	assertStrictEquals(
+		reports[0]?.payload,
+		payload,
+		"the report should carry the thrown payload",
+	);
 
-	assertStrictEquals(reports[0]?.stack, payload.stack);
+	assertStrictEquals(
+		reports[0]?.stack,
+		payload.stack,
+		"the report should carry the payload's stack",
+	);
 });
 
 Deno.test("catchUnwind() gives no stack for a non-Error payload", () => {
@@ -184,9 +213,13 @@ Deno.test("catchUnwind() gives no stack for a non-Error payload", () => {
 	});
 
 	// Then: the report carries no stack
-	assertEquals(reports.length, 1);
+	assertEquals(reports.length, 1, "a thrown object should be reported once");
 
-	assertEquals(reports[0]?.stack, undefined);
+	assertEquals(
+		reports[0]?.stack,
+		undefined,
+		"a report of a non-Error payload should carry no stack",
+	);
 });
 
 Deno.test("Nested boundaries report a payload only at the innermost", () => {
@@ -203,9 +236,17 @@ Deno.test("Nested boundaries report a payload only at the innermost", () => {
 	});
 
 	// Then: the hook ran once, and the outer boundary still holds the payload
-	assertEquals(reports.length, 1);
+	assertEquals(
+		reports.length,
+		1,
+		"a payload should be reported only by the innermost boundary",
+	);
 
-	assertStrictEquals(unwrapPanicked(settledNow(outer)), payload);
+	assertStrictEquals(
+		unwrapPanicked(settledNow(outer)),
+		payload,
+		"the outer boundary should still hold the payload",
+	);
 });
 
 Deno.test("Every runtime a payload passes through reports it once", () => {
@@ -229,9 +270,17 @@ Deno.test("Every runtime a payload passes through reports it once", () => {
 	});
 
 	// Then: each runtime's hook saw it exactly once
-	assertEquals(inner.reports.length, 1);
+	assertEquals(
+		inner.reports.length,
+		1,
+		"the inner runtime should report the payload once",
+	);
 
-	assertEquals(outer.reports.length, 1);
+	assertEquals(
+		outer.reports.length,
+		1,
+		"the outer runtime should report the payload once",
+	);
 });
 
 Deno.test("Reporting never mutates the payload", () => {
@@ -246,7 +295,11 @@ Deno.test("Reporting never mutates the payload", () => {
 	});
 
 	// Then: the payload has exactly the own keys it had before
-	assertEquals(Reflect.ownKeys(payload), keysBefore);
+	assertEquals(
+		Reflect.ownKeys(payload),
+		keysBefore,
+		"reporting a payload should leave its own keys as they were",
+	);
 });
 
 Deno.test("A frozen object payload is reported once per runtime", () => {
@@ -263,7 +316,11 @@ Deno.test("A frozen object payload is reported once per runtime", () => {
 	});
 
 	// Then: the hook ran once
-	assertEquals(reports.length, 1);
+	assertEquals(
+		reports.length,
+		1,
+		"a frozen payload should still be reported only once",
+	);
 });
 
 Deno.test("Nested async boundaries report a payload once", async () => {
@@ -280,9 +337,17 @@ Deno.test("Nested async boundaries report a payload once", async () => {
 	);
 
 	// Then: the hook ran once and the outer boundary holds the payload
-	assertEquals(reports.length, 1);
+	assertEquals(
+		reports.length,
+		1,
+		"a payload through nested async boundaries should be reported once",
+	);
 
-	assertStrictEquals(unwrapPanicked(outer), payload);
+	assertStrictEquals(
+		unwrapPanicked(outer),
+		payload,
+		"the outer async boundary should hold the payload",
+	);
 });
 
 Deno.test("resumeUnwind() hands the outer boundary the same payload without re-reporting", () => {
@@ -299,9 +364,17 @@ Deno.test("resumeUnwind() hands the outer boundary the same payload without re-r
 	});
 
 	// Then: the outer boundary holds the same payload, reported once
-	assertStrictEquals(unwrapPanicked(settledNow(outer)), payload);
+	assertStrictEquals(
+		unwrapPanicked(settledNow(outer)),
+		payload,
+		"a resumed unwind should hand the outer boundary the same payload",
+	);
 
-	assertEquals(reports.length, 1);
+	assertEquals(
+		reports.length,
+		1,
+		"a resumed unwind should not report the payload again",
+	);
 });
 
 Deno.test("resumeUnwind() throws the payload unchanged and never reports", () => {
@@ -310,12 +383,19 @@ Deno.test("resumeUnwind() throws the payload unchanged and never reports", () =>
 	const payload = boom();
 
 	// When: resuming the unwind outside any boundary
-	const thrown = assertThrows(() => runtime.resumeUnwind(payload));
+	const thrown = assertThrows(
+		() => runtime.resumeUnwind(payload),
+		"resumeUnwind() should throw",
+	);
 
 	// Then: the same payload is thrown and the hook never ran
-	assertStrictEquals(thrown, payload);
+	assertStrictEquals(
+		thrown,
+		payload,
+		"resumeUnwind() should throw the payload unchanged",
+	);
 
-	assertEquals(reports, []);
+	assertEquals(reports, [], "resumeUnwind() should never report");
 });
 
 Deno.test("resumeUnwind() of a fresh payload is never reported by its own runtime", () => {
@@ -326,7 +406,11 @@ Deno.test("resumeUnwind() of a fresh payload is never reported by its own runtim
 	runtime.catchUnwind(() => runtime.resumeUnwind(new Error("fresh")));
 
 	// Then: the hook never ran
-	assertEquals(reports, []);
+	assertEquals(
+		reports,
+		[],
+		"a runtime should not report a payload it resumed itself",
+	);
 });
 
 Deno.test("resumeUnwind() into another runtime is reported there once", () => {
@@ -338,9 +422,17 @@ Deno.test("resumeUnwind() into another runtime is reported there once", () => {
 	b.runtime.catchUnwind(() => a.runtime.resumeUnwind(new Error("handed off")));
 
 	// Then: B, which never saw it, reports it; A does not
-	assertEquals(a.reports, []);
+	assertEquals(
+		a.reports,
+		[],
+		"the resuming runtime should not report the payload",
+	);
 
-	assertEquals(b.reports.length, 1);
+	assertEquals(
+		b.reports.length,
+		1,
+		"the runtime that catches a resumed payload it never saw should report it once",
+	);
 });
 
 Deno.test("Primitive payloads are reported at every boundary that catches them", async (t) => {
@@ -352,6 +444,9 @@ Deno.test("Primitive payloads are reported at every boundary that catches them",
 	for (const [kind, payload] of payloads) {
 		await t.step(kind, () => {
 			// Given: a runtime with a recording hook
+			/** One report per boundary: a primitive has no identity to remember. */
+			const BOUNDARIES = 2;
+
 			const { runtime, reports } = recordingRuntime();
 
 			// When: an inner boundary catches it and resumes it outward
@@ -363,7 +458,11 @@ Deno.test("Primitive payloads are reported at every boundary that catches them",
 			});
 
 			// Then: both boundaries reported it
-			assertEquals(reports.length, 2);
+			assertEquals(
+				reports.length,
+				BOUNDARIES,
+				"a primitive payload should be reported by every boundary that catches it",
+			);
 		});
 	}
 });
@@ -401,13 +500,29 @@ Deno.test("Hostile payloads are recovered, reported and never mistaken for a hoo
 			});
 
 			// Then: it is Panicked of that payload, reported once with no stack
-			assertStrictEquals(unwrapPanicked(result), payload);
+			assertStrictEquals(
+				unwrapPanicked(result),
+				payload,
+				"a hostile payload should settle Panicked of itself",
+			);
 
-			assertEquals(reports.length, 1);
+			assertEquals(
+				reports.length,
+				1,
+				"a hostile payload should be reported once",
+			);
 
-			assertStrictEquals(reports[0]?.payload, payload);
+			assertStrictEquals(
+				reports[0]?.payload,
+				payload,
+				"the report should carry the hostile payload",
+			);
 
-			assertEquals(reports[0]?.stack, undefined);
+			assertEquals(
+				reports[0]?.stack,
+				undefined,
+				"a hostile payload's report should carry no stack",
+			);
 		});
 	}
 });
@@ -421,9 +536,9 @@ Deno.test("Two runtimes are isolated", () => {
 	b.runtime.catchUnwind(() => panic({ message: "in B", cause: null }));
 
 	// Then: A's hook never saw it
-	assertEquals(a.reports, []);
+	assertEquals(a.reports, [], "a runtime should not see another's panics");
 
-	assertEquals(b.reports.length, 1);
+	assertEquals(b.reports.length, 1, "the catching runtime should report once");
 });
 
 Deno.test("takeHook() returns the current hook and restores the default", () => {
@@ -437,9 +552,17 @@ Deno.test("takeHook() returns the current hook and restores the default", () => 
 	const second = runtime.takeHook();
 
 	// Then: the first take is the custom hook, the second the default
-	assertStrictEquals(first, custom);
+	assertStrictEquals(
+		first,
+		custom,
+		"the first take should return the custom hook",
+	);
 
-	assertStrictEquals(second, defaultPanicHook);
+	assertStrictEquals(
+		second,
+		defaultPanicHook,
+		"taking a hook should restore the default, so the second take returns it",
+	);
 });
 
 Deno.test("A new runtime starts with the default hook", () => {
@@ -450,19 +573,29 @@ Deno.test("A new runtime starts with the default hook", () => {
 	const hook = runtime.takeHook();
 
 	// Then: it is the default hook
-	assertStrictEquals(hook, defaultPanicHook);
+	assertStrictEquals(
+		hook,
+		defaultPanicHook,
+		"a new runtime's hook should be the default hook",
+	);
 });
 
 Deno.test("Chained hooks both run, the new one first", () => {
 	// Given: a runtime with a first hook, then a second chained onto it
+	/** What the first hook records. */
+	const FIRST = "first";
+
+	/** What the second, chained hook records. */
+	const SECOND = "second";
+
 	const runtime = definePanicRuntime();
 	const calls: string[] = [];
 	runtime.setHook(() => {
-		calls.push("first");
+		calls.push(FIRST);
 	});
 	const previous = runtime.takeHook();
 	runtime.setHook((info) => {
-		calls.push("second");
+		calls.push(SECOND);
 		previous(info);
 	});
 
@@ -470,12 +603,19 @@ Deno.test("Chained hooks both run, the new one first", () => {
 	runtime.catchUnwind(() => panic({ message: "m", cause: null }));
 
 	// Then: both hooks ran, in chain order
-	assertEquals(calls, ["second", "first"]);
+	assertEquals(
+		calls,
+		[SECOND, FIRST],
+		"the chained hook should run first, then the hook it took",
+	);
 });
 
 Deno.test("A throwing hook panics out of the boundary", async (t) => {
 	await t.step("the boundary throws a PanicHook panic", () => {
 		// Given: a runtime whose hook throws
+		/** The name of the panic a boundary throws when its hook throws. */
+		const HOOK_FAILURE = "Panic (PanicHook)";
+
 		const runtime = definePanicRuntime();
 		const hookError = new Error("hook broke");
 		runtime.setHook(() => {
@@ -484,18 +624,28 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 		const payload = boom();
 
 		// When: the boundary catches an unwind
-		const thrown = assertThrows(() =>
-			runtime.catchUnwind(() => {
-				throw payload;
-			}),
+		const thrown = assertThrows(
+			() =>
+				runtime.catchUnwind(() => {
+					throw payload;
+				}),
+			"a boundary whose hook throws should throw",
 		);
 
 		// Then: a Panic escapes, carrying both the payload and the hook's throw
-		assertInstanceOf(thrown, Panic);
+		assertInstanceOf(thrown, Panic, "what escapes should be a Panic");
 
-		assertEquals(thrown.name, "Panic (PanicHook)");
+		assertEquals(
+			thrown.name,
+			HOOK_FAILURE,
+			"the escaping Panic should be named for the hook failure",
+		);
 
-		assertEquals(thrown.cause, { payload, thrown: hookError });
+		assertEquals(
+			thrown.cause,
+			{ payload, thrown: hookError },
+			"the escaping Panic should carry the payload and the hook's throw",
+		);
 	});
 
 	await t.step("the original payload stays reported in that runtime", () => {
@@ -506,10 +656,12 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 		});
 		const payload = boom();
 
-		assertThrows(() =>
-			runtime.catchUnwind(() => {
-				throw payload;
-			}),
+		assertThrows(
+			() =>
+				runtime.catchUnwind(() => {
+					throw payload;
+				}),
+			"a boundary whose hook throws should throw",
 		);
 		const reports: PanicHookInfo[] = [];
 		runtime.setHook((info) => {
@@ -524,13 +676,24 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 		);
 
 		// Then: it is recovered without being reported a second time
-		assertStrictEquals(unwrapPanicked(result), payload);
+		assertStrictEquals(
+			unwrapPanicked(result),
+			payload,
+			"the payload should be recovered as Panicked",
+		);
 
-		assertEquals(reports, []);
+		assertEquals(
+			reports,
+			[],
+			"a payload whose report failed should still count as reported",
+		);
 	});
 
 	await t.step("an outer boundary reports and catches it", () => {
 		// Given: an outer runtime with a recording hook around a throwing one
+		/** The name of the panic a boundary throws when its hook throws. */
+		const HOOK_FAILURE = "Panic (PanicHook)";
+
 		const outer = recordingRuntime();
 		const inner = definePanicRuntime();
 		inner.setHook(() => {
@@ -548,13 +711,25 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 		// Then: the outer boundary reports the PanicHook panic, not the payload
 		const caught = unwrapPanicked(settledNow(result));
 
-		assertInstanceOf(caught, Panic);
+		assertInstanceOf(caught, Panic, "the outer boundary should catch a Panic");
 
-		assertEquals(caught.name, "Panic (PanicHook)");
+		assertEquals(
+			caught.name,
+			HOOK_FAILURE,
+			"the outer boundary should catch the hook-failure panic",
+		);
 
-		assertEquals(outer.reports.length, 1);
+		assertEquals(
+			outer.reports.length,
+			1,
+			"the outer runtime should report once",
+		);
 
-		assertStrictEquals(outer.reports[0]?.payload, caught);
+		assertStrictEquals(
+			outer.reports[0]?.payload,
+			caught,
+			"the outer runtime should report the hook-failure panic, not the payload",
+		);
 	});
 });
 
@@ -569,18 +744,31 @@ Deno.test("isPanicHookFailure() recognizes only a boundary's hook-failure panic"
 		const payload = boom();
 
 		// When: the boundary's hook fails and the guard checks what escaped
-		const thrown = assertThrows(() =>
-			runtime.catchUnwind(() => {
-				throw payload;
-			}),
+		const thrown = assertThrows(
+			() =>
+				runtime.catchUnwind(() => {
+					throw payload;
+				}),
+			"a boundary whose hook throws should throw",
 		);
 
 		// Then: the guard accepts it and narrows the cause without a cast
-		assert(isPanicHookFailure(thrown));
+		assert(
+			isPanicHookFailure(thrown),
+			"the guard should accept a boundary's hook-failure panic",
+		);
 
-		assertStrictEquals(thrown.cause.payload, payload);
+		assertStrictEquals(
+			thrown.cause.payload,
+			payload,
+			"the narrowed cause should hold the payload",
+		);
 
-		assertStrictEquals(thrown.cause.thrown, hookError);
+		assertStrictEquals(
+			thrown.cause.thrown,
+			hookError,
+			"the narrowed cause should hold the hook's throw",
+		);
 	});
 
 	await t.step("look-alikes and other payloads", () => {
@@ -603,24 +791,38 @@ Deno.test("isPanicHookFailure() recognizes only a boundary's hook-failure panic"
 		const accepted = others.filter(isPanicHookFailure);
 
 		// Then: it rejects them all, without throwing on the revoked Proxy
-		assertEquals(accepted, []);
+		assertEquals(
+			accepted,
+			[],
+			"the guard should reject look-alikes and every other payload",
+		);
 	});
 });
 
 Deno.test("catchUnwind() adopts async work", async (t) => {
 	await t.step("a resolving promise settles Ok later", async () => {
 		// Given: a runtime with a recording hook
+		/** The value the promise resolves with. */
+		const VALUE = 7;
+
 		const { runtime, reports } = recordingRuntime();
 
 		// When: catching a function that returns a resolving promise
-		const caught = runtime.catchUnwind(() => Promise.resolve(7));
+		const caught = runtime.catchUnwind(() => Promise.resolve(VALUE));
 
 		// Then: the vow is pending, then settles Ok, and nothing was reported
-		assert(isPending(caught));
+		assert(
+			isPending(caught),
+			"a boundary over a promise should be pending at first",
+		);
 
-		assertEquals(await wait(caught), Ok(7));
+		assertEquals(
+			await wait(caught),
+			Ok(VALUE),
+			"a resolving promise should settle Ok of its value",
+		);
 
-		assertEquals(reports, []);
+		assertEquals(reports, [], "a resolving promise should report nothing");
 	});
 
 	await t.step("a rejection is Panicked, reported once", async () => {
@@ -634,9 +836,13 @@ Deno.test("catchUnwind() adopts async work", async (t) => {
 		);
 
 		// Then: the result is Panicked of the payload, reported once
-		assertStrictEquals(unwrapPanicked(result), payload);
+		assertStrictEquals(
+			unwrapPanicked(result),
+			payload,
+			"a rejection should settle Panicked of its reason",
+		);
 
-		assertEquals(reports.length, 1);
+		assertEquals(reports.length, 1, "a rejection should be reported once");
 	});
 
 	await t.step("a throw before any promise settles at once", () => {
@@ -652,24 +858,39 @@ Deno.test("catchUnwind() adopts async work", async (t) => {
 		);
 
 		// Then: the result is Panicked of the payload, reported once
-		assertStrictEquals(unwrapPanicked(result), payload);
+		assertStrictEquals(
+			unwrapPanicked(result),
+			payload,
+			"a throw before any promise should settle Panicked at once",
+		);
 
-		assertEquals(reports.length, 1);
+		assertEquals(
+			reports.length,
+			1,
+			"a throw before any promise should be reported once",
+		);
 	});
 
 	await t.step("a resolving thenable is Ok", async () => {
 		// Given: a runtime and a thenable (not a Promise) that resolves
+		/** The value the thenable resolves with. */
+		const VALUE = 3;
+
 		const { runtime, reports } = recordingRuntime();
 
 		// When: catching a function that returns it
 		const result = await wait(
-			runtime.catchUnwind(() => thenable<number>((resolve) => resolve(3))),
+			runtime.catchUnwind(() => thenable<number>((resolve) => resolve(VALUE))),
 		);
 
 		// Then: the result is Ok and nothing was reported
-		assertEquals(result, Ok(3));
+		assertEquals(
+			result,
+			Ok(VALUE),
+			"a resolving thenable should settle Ok of its value",
+		);
 
-		assertEquals(reports, []);
+		assertEquals(reports, [], "a resolving thenable should report nothing");
 	});
 
 	await t.step("a rejecting thenable is Panicked", async () => {
@@ -685,9 +906,17 @@ Deno.test("catchUnwind() adopts async work", async (t) => {
 		);
 
 		// Then: the result is Panicked of the payload, reported once
-		assertStrictEquals(unwrapPanicked(result), payload);
+		assertStrictEquals(
+			unwrapPanicked(result),
+			payload,
+			"a rejecting thenable should settle Panicked of its reason",
+		);
 
-		assertEquals(reports.length, 1);
+		assertEquals(
+			reports.length,
+			1,
+			"a rejecting thenable should be reported once",
+		);
 	});
 
 	await t.step("a thenable whose then throws is Panicked", async () => {
@@ -705,9 +934,13 @@ Deno.test("catchUnwind() adopts async work", async (t) => {
 		const result = await wait(runtime.catchUnwind(() => hostile));
 
 		// Then: the result is Panicked of the payload, reported once
-		assertStrictEquals(unwrapPanicked(result), payload);
+		assertStrictEquals(
+			unwrapPanicked(result),
+			payload,
+			"a thenable whose then throws should settle Panicked of the throw",
+		);
 
-		assertEquals(reports.length, 1);
+		assertEquals(reports.length, 1, "a throwing then should be reported once");
 	});
 
 	await t.step("a then getter that throws is Panicked at once", () => {
@@ -725,31 +958,53 @@ Deno.test("catchUnwind() adopts async work", async (t) => {
 		const result = settledNow(runtime.catchUnwind(() => hostile));
 
 		// Then: reading then was user code, so it is Panicked, reported once
-		assertStrictEquals(unwrapPanicked(result), payload);
+		assertStrictEquals(
+			unwrapPanicked(result),
+			payload,
+			"a throwing then getter should settle Panicked at once",
+		);
 
-		assertEquals(reports.length, 1);
+		assertEquals(
+			reports.length,
+			1,
+			"a throwing then getter should be reported once",
+		);
 	});
 
 	await t.step("a thenable returned as data is flattened", async () => {
 		// Given: a runtime and sync work whose value is a promise
+		/** The value the promise returned as data resolves with. */
+		const INNER = "inner";
+
 		const { runtime } = recordingRuntime();
-		const data = Promise.resolve("inner");
+		const data = Promise.resolve(INNER);
 
 		// When: catching it bare, and boxed
 		const bare = runtime.catchUnwind(() => data);
 		const boxed = settledNow(runtime.catchUnwind(() => ({ data })));
 
 		// Then: bare is adopted as await adopts it, and the box keeps the value
-		assertEquals(await wait(bare), Ok("inner"));
+		assertEquals(
+			await wait(bare),
+			Ok(INNER),
+			"a bare promise should be adopted, as await adopts it",
+		);
 
-		assertStrictEquals(unwrapOk(boxed).data, data);
+		assertStrictEquals(
+			unwrap(boxed).data,
+			data,
+			"a promise inside a box should be kept as data",
+		);
 	});
 });
 
 Deno.test("catchUnwind() follows a thenable a thenable fulfils with", async () => {
 	// Given: a thenable that fulfils with another thenable
+	/** The value the inner thenable resolves with. */
+	const VALUE = 5;
+
 	const { runtime, reports } = recordingRuntime();
-	const inner = thenable<number>((resolve) => resolve(5));
+	const inner = thenable<number>((resolve) => resolve(VALUE));
 	// A non-conforming thenable: it hands over a thenable, not a value
 	const outer = {
 		// biome-ignore lint/suspicious/noThenProperty: a thenable is the subject under test
@@ -762,13 +1017,23 @@ Deno.test("catchUnwind() follows a thenable a thenable fulfils with", async () =
 	const result = await wait(runtime.catchUnwind<unknown>(() => outer));
 
 	// Then: the inner thenable's value is the Ok, as await would give
-	assertEquals(result, Ok(5));
+	assertEquals(
+		result,
+		Ok(VALUE),
+		"a thenable fulfilled with a thenable should settle Ok of the inner value",
+	);
 
-	assertEquals(reports, []);
+	assertEquals(reports, [], "following a thenable should report nothing");
 });
 
 Deno.test("catchUnwind() reads a thenable's then once", async () => {
 	// Given: a thenable whose then getter counts its reads, and one it fulfils with
+	/** The value at the bottom of the thenable chain. */
+	const VALUE = 3;
+
+	/** One read per thenable in the chain: the outer and the inner. */
+	const THENABLES = 2;
+
 	const { runtime } = recordingRuntime();
 	let reads = 0;
 	const counted = (value: unknown) => {
@@ -783,22 +1048,33 @@ Deno.test("catchUnwind() reads a thenable's then once", async () => {
 
 	// When: catching a function that returns a thenable of a thenable of 3
 	const result = await wait(
-		runtime.catchUnwind<unknown>(() => counted(counted(3))),
+		runtime.catchUnwind<unknown>(() => counted(counted(VALUE))),
 	);
 
 	// Then: each then was read once, as await reads it
-	assertEquals(result, Ok(3));
+	assertEquals(
+		result,
+		Ok(VALUE),
+		"a chain of thenables should settle Ok of the innermost value",
+	);
 
-	assertEquals(reads, 2);
+	assertEquals(
+		reads,
+		THENABLES,
+		"each thenable's then should be read once, as await reads it",
+	);
 });
 
 Deno.test("catchUnwind() heeds only a thenable's first callback", () => {
 	// Given: a thenable that fulfils, then rejects, then throws
+	/** The value the thenable first fulfils with. */
+	const VALUE = 1;
+
 	const { runtime, reports } = recordingRuntime();
 	const fickle: PromiseLike<number> = {
 		// biome-ignore lint/suspicious/noThenProperty: a thenable is the subject under test
 		then: (onFulfilled, onRejected) => {
-			onFulfilled?.(1);
+			onFulfilled?.(VALUE);
 			onRejected?.(boom());
 			throw boom();
 		},
@@ -808,9 +1084,17 @@ Deno.test("catchUnwind() heeds only a thenable's first callback", () => {
 	const result = settledNow(runtime.catchUnwind(() => fickle));
 
 	// Then: it settled with the first callback, at once, and reported nothing
-	assertEquals(result, Ok(1));
+	assertEquals(
+		result,
+		Ok(VALUE),
+		"a thenable should settle with its first callback, at once",
+	);
 
-	assertEquals(reports, []);
+	assertEquals(
+		reports,
+		[],
+		"callbacks after the first should be ignored, so nothing is reported",
+	);
 });
 
 Deno.test("A hook that throws on async work escapes after the vow settles", async () => {
@@ -830,7 +1114,10 @@ Deno.test("A hook that throws on async work escapes after the vow settles", asyn
 	// in a program nothing holds it and it would crash the process
 	const [callback] = source.derived;
 
-	assert(callback !== undefined);
+	assert(
+		callback !== undefined,
+		"the boundary should have subscribed to the promise",
+	);
 	const escaped = callback.then(
 		() => undefined,
 		(reason: unknown) => reason,
@@ -839,13 +1126,28 @@ Deno.test("A hook that throws on async work escapes after the vow settles", asyn
 	const reason = await escaped;
 
 	// Then: the vow settled as Panicked, and the Panic (PanicHook) escaped
-	assertEquals(source.derived.length, 1);
+	assertEquals(
+		source.derived.length,
+		1,
+		"the boundary should subscribe to the promise once",
+	);
 
-	assertStrictEquals(unwrapPanicked(settledNow(caught)), payload);
+	assertStrictEquals(
+		unwrapPanicked(settledNow(caught)),
+		payload,
+		"the vow should settle Panicked of the rejection before the hook fails",
+	);
 
-	assert(isPanicHookFailure(reason));
+	assert(
+		isPanicHookFailure(reason),
+		"the hook-failure panic should escape the callback",
+	);
 
-	assertStrictEquals(reason.cause.payload, payload);
+	assertStrictEquals(
+		reason.cause.payload,
+		payload,
+		"the escaping panic should carry the rejection",
+	);
 });
 
 Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", async (t) => {
@@ -874,12 +1176,19 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 		// When: catching a function that returns it
 		const thrown = assertThrows(() => {
 			runtime.catchUnwind(() => rejectsAtOnce(payload));
-		});
+		}, "a hook failing on a synchronous rejection should escape catchUnwind");
 
 		// Then: the Panic (PanicHook) escapes synchronously, as when then throws
-		assert(isPanicHookFailure(thrown));
+		assert(
+			isPanicHookFailure(thrown),
+			"what escapes should be the hook-failure panic",
+		);
 
-		assertStrictEquals(thrown.cause.payload, payload);
+		assertStrictEquals(
+			thrown.cause.payload,
+			payload,
+			"the escaping panic should carry the rejection",
+		);
 	});
 
 	await t.step("a thenable whose then throws", () => {
@@ -894,12 +1203,22 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 		};
 
 		// When: catching a function that returns it
-		const thrown = assertThrows(() => runtime.catchUnwind(() => hostile));
+		const thrown = assertThrows(
+			() => runtime.catchUnwind(() => hostile),
+			"a hook failing on a throwing then should escape catchUnwind",
+		);
 
 		// Then: the Panic (PanicHook) escapes synchronously
-		assert(isPanicHookFailure(thrown));
+		assert(
+			isPanicHookFailure(thrown),
+			"what escapes should be the hook-failure panic",
+		);
 
-		assertStrictEquals(thrown.cause.payload, payload);
+		assertStrictEquals(
+			thrown.cause.payload,
+			payload,
+			"the escaping panic should carry then's throw",
+		);
 	});
 
 	await t.step("a nested thenable that rejects synchronously", () => {
@@ -916,17 +1235,27 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 		// When: catching a function that returns the outer one
 		const thrown = assertThrows(() => {
 			runtime.catchUnwind<unknown>(() => outer);
-		});
+		}, "a hook failing on a nested synchronous rejection should escape catchUnwind");
 
 		// Then: the Panic (PanicHook) escapes through both levels
-		assert(isPanicHookFailure(thrown));
+		assert(
+			isPanicHookFailure(thrown),
+			"what escapes should be the hook-failure panic",
+		);
 
-		assertStrictEquals(thrown.cause.payload, payload);
+		assertStrictEquals(
+			thrown.cause.payload,
+			payload,
+			"the escaping panic should carry the inner rejection",
+		);
 	});
 });
 
 Deno.test("A hook that throws on a throwing dependent escapes its callback", async () => {
 	// Given: a runtime whose hook throws, async work, and a throwing dependent
+	/** The value the async work fulfils with. */
+	const VALUE = 1;
+
 	const runtime = definePanicRuntime();
 	runtime.setHook(() => {
 		throw new Error("reporter offline");
@@ -943,20 +1272,34 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 	// When: the promise fulfils, with the callback's promise caught here
 	const [callback] = source.derived;
 
-	assert(callback !== undefined);
+	assert(
+		callback !== undefined,
+		"the boundary should have subscribed to the promise",
+	);
 	const escaped = callback.then(
 		() => undefined,
 		(reason: unknown) => reason,
 	);
-	fulfil(1);
+	fulfil(VALUE);
 	const reason = await escaped;
 
 	// Then: the vow still resolved, and the Panic (PanicHook) escaped
-	assertEquals(settledNow(caught), Ok(1));
+	assertEquals(
+		settledNow(caught),
+		Ok(VALUE),
+		"the vow should still settle Ok despite the throwing dependent",
+	);
 
-	assert(isPanicHookFailure(reason));
+	assert(
+		isPanicHookFailure(reason),
+		"the hook-failure panic should escape the callback",
+	);
 
-	assertEquals(String(reason.cause.payload), "Error: bad dependent");
+	assertEquals(
+		String(reason.cause.payload),
+		"Error: bad dependent",
+		"the escaping panic should carry the dependent's throw",
+	);
 });
 
 Deno.test("A hook that throws on a rejection and a dependent lets the first escape", async () => {
@@ -982,7 +1325,10 @@ Deno.test("A hook that throws on a rejection and a dependent lets the first esca
 	// When: the promise rejects, with the callback's promise caught here
 	const [callback] = source.derived;
 
-	assert(callback !== undefined);
+	assert(
+		callback !== undefined,
+		"the boundary should have subscribed to the promise",
+	);
 	const escaped = callback.then(
 		() => undefined,
 		(reason: unknown) => reason,
@@ -991,20 +1337,37 @@ Deno.test("A hook that throws on a rejection and a dependent lets the first esca
 	const reason = await escaped;
 
 	// Then: both were reported, the vow settled, and the rejection's failure escaped
-	assertEquals(seen, [rejection, bug]);
+	assertEquals(
+		seen,
+		[rejection, bug],
+		"the hook should be offered the rejection, then the dependent's throw",
+	);
 
-	assert(isPanicked(settledNow(caught)));
+	assert(
+		isPanicked(settledNow(caught)),
+		"the vow should settle Panicked of the rejection",
+	);
 
-	assert(isPanicHookFailure(reason));
+	assert(
+		isPanicHookFailure(reason),
+		"a hook-failure panic should escape the callback",
+	);
 
-	assertStrictEquals(reason.cause.payload, rejection);
+	assertStrictEquals(
+		reason.cause.payload,
+		rejection,
+		"the first failure, the rejection's, should be the one that escapes",
+	);
 });
 
 Deno.test("Dependents of an async boundary's vow run inside it", async () => {
 	// Given: a runtime with a recording hook and async work
+	/** The value the async work resolves with. */
+	const VALUE = 1;
+
 	const { runtime, reports } = recordingRuntime();
 	const bug = new Error("bad dependent");
-	const caught = runtime.catchUnwind(() => Promise.resolve(1));
+	const caught = runtime.catchUnwind(() => Promise.resolve(VALUE));
 	const seen: unknown[] = [];
 
 	// When: one dependent throws, and another records the outcome
@@ -1015,11 +1378,23 @@ Deno.test("Dependents of an async boundary's vow run inside it", async () => {
 	await wait(caught);
 
 	// Then: every dependent ran, and the throw itself was reported, not left unhandled
-	assertEquals(seen, [Ok(1)]);
+	assertEquals(
+		seen,
+		[Ok(VALUE)],
+		"a dependent after a throwing one should still run",
+	);
 
-	assertEquals(reports.length, 1);
+	assertEquals(
+		reports.length,
+		1,
+		"the dependent's throw should be reported once",
+	);
 
-	assertStrictEquals(reports[0]?.payload, bug);
+	assertStrictEquals(
+		reports[0]?.payload,
+		bug,
+		"the report should carry the dependent's throw",
+	);
 });
 
 Deno.test("A dependent that unwraps a Panicked doesn't report it again", async () => {
@@ -1027,15 +1402,23 @@ Deno.test("A dependent that unwraps a Panicked doesn't report it again", async (
 	const { runtime, reports } = recordingRuntime();
 	const payload = boom();
 	const caught = runtime.catchUnwind(() => Promise.reject(payload));
-	map(caught, unwrapOk);
+	map(caught, unwrap);
 
 	// When: the work settles, and the dependent rethrows the same payload
 	await wait(caught);
 
 	// Then: the hook saw the payload once; the single throw kept its identity
-	assertEquals(reports.length, 1);
+	assertEquals(
+		reports.length,
+		1,
+		"a payload rethrown by a dependent should not be reported again",
+	);
 
-	assertStrictEquals(reports[0]?.payload, payload);
+	assertStrictEquals(
+		reports[0]?.payload,
+		payload,
+		"the one report should carry the payload",
+	);
 });
 
 Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", async (t) => {
@@ -1050,15 +1433,23 @@ Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", as
 			}),
 		);
 		const { vow, resolve } = vowWithResolver<number>();
-		map(vow, () => unwrapOk(exit));
+		map(vow, () => unwrap(exit));
 
 		// When: waking the waiter inside a boundary
 		const caught = settledNow(runtime.catchUnwind(() => resolve(1)));
 
 		// Then: the payload was reported once, and is the one caught
-		assertEquals(reports.length, 1);
+		assertEquals(
+			reports.length,
+			1,
+			"a payload already reported should not be reported again by the waiter",
+		);
 
-		assertStrictEquals(unwrapPanicked(caught), payload);
+		assertStrictEquals(
+			unwrapPanicked(caught),
+			payload,
+			"the boundary should catch the waiter's rethrown payload",
+		);
 	});
 
 	await t.step("a single throw at the end of a nested derived chain", () => {
@@ -1088,6 +1479,7 @@ Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", as
 		assertEquals(
 			reports.map(({ payload }) => payload),
 			[bug],
+			"a single throw down a derived chain should surface unchanged and be reported once",
 		);
 	});
 
@@ -1098,7 +1490,7 @@ Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", as
 		const caught = runtime.catchUnwind(() => Promise.reject(payload));
 		map(
 			map(caught, (outcome) => outcome),
-			(outcome) => unwrapOk(outcome),
+			(outcome) => unwrap(outcome),
 		);
 
 		// When: the work settles, and the waiter rethrows the payload
@@ -1108,6 +1500,7 @@ Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", as
 		assertEquals(
 			reports.map(({ payload: reported }) => reported),
 			[payload],
+			"a payload rethrown down a derived chain should be reported once",
 		);
 	});
 });
@@ -1130,16 +1523,31 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		await wait(caught);
 
 		// Then: one report, of a plain AggregateError holding both, in order
-		assertEquals(reports.length, 1);
+		assertEquals(
+			reports.length,
+			1,
+			"several throwing dependents should make one report",
+		);
 		const [report] = reports;
 
-		assertInstanceOf(report?.payload, AggregateError);
+		assertInstanceOf(
+			report?.payload,
+			AggregateError,
+			"the one report should be of an AggregateError",
+		);
 
-		assertEquals(report.payload.errors, [first, second]);
+		assertEquals(
+			report.payload.errors,
+			[first, second],
+			"the AggregateError should hold every throw, in order",
+		);
 	});
 
 	await t.step("an entry reported before is accepted again", () => {
 		// Given: a payload already reported, and two waiters, one unwrapping it
+		/** The payload's report, then the AggregateError's. */
+		const REPORTS = 2;
+
 		const { runtime, reports } = recordingRuntime();
 		const payload = boom();
 		const exit = settledNow(
@@ -1149,7 +1557,7 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		);
 		const other = new Error("other");
 		const { vow, resolve } = vowWithResolver<number>();
-		map(vow, () => unwrapOk(exit));
+		map(vow, () => unwrap(exit));
 		map(vow, () => {
 			throw other;
 		});
@@ -1158,14 +1566,30 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		runtime.catchUnwind(() => resolve(1));
 
 		// Then: the payload, then the AggregateError holding it again
-		assertEquals(reports.length, 2);
+		assertEquals(
+			reports.length,
+			REPORTS,
+			"the payload and then the AggregateError should each be reported",
+		);
 
-		assertStrictEquals(reports[0]?.payload, payload);
+		assertStrictEquals(
+			reports[0]?.payload,
+			payload,
+			"the first report should be the payload's own",
+		);
 		const second = reports[1]?.payload;
 
-		assertInstanceOf(second, AggregateError);
+		assertInstanceOf(
+			second,
+			AggregateError,
+			"the second report should be of an AggregateError",
+		);
 
-		assertEquals(second.errors, [payload, other]);
+		assertEquals(
+			second.errors,
+			[payload, other],
+			"the AggregateError should hold the already-reported payload again",
+		);
 	});
 });
 
@@ -1181,9 +1605,17 @@ Deno.test("A user's own AggregateError is reported as one payload", async (t) =>
 		});
 
 		// Then: the hook saw it once, whole
-		assertEquals(reports.length, 1);
+		assertEquals(
+			reports.length,
+			1,
+			"a thrown AggregateError should be reported once",
+		);
 
-		assertStrictEquals(reports[0]?.payload, aggregate);
+		assertStrictEquals(
+			reports[0]?.payload,
+			aggregate,
+			"the report should carry the AggregateError whole",
+		);
 	});
 
 	await t.step("thrown by a single dependent", async () => {
@@ -1199,9 +1631,17 @@ Deno.test("A user's own AggregateError is reported as one payload", async (t) =>
 		await wait(caught);
 
 		// Then: the hook saw that very error once, untouched
-		assertEquals(reports.length, 1);
+		assertEquals(
+			reports.length,
+			1,
+			"a dependent's AggregateError should be reported once",
+		);
 
-		assertStrictEquals(reports[0]?.payload, aggregate);
+		assertStrictEquals(
+			reports[0]?.payload,
+			aggregate,
+			"the report should carry that very AggregateError, untouched",
+		);
 	});
 });
 
@@ -1209,7 +1649,7 @@ Deno.test("recover() converts a caught payload into an app error", () => {
 	// Given: a runtime and an app-level conversion
 	const { runtime } = recordingRuntime();
 	const toAppError = (payload: unknown) => {
-		return ResultErr(
+		return Err(
 			payload instanceof Panic ? `panic: ${payload.message}` : "unknown",
 		);
 	};
@@ -1223,7 +1663,11 @@ Deno.test("recover() converts a caught payload into an app error", () => {
 	);
 
 	// Then: the Err holds the converted value, on the handler's side
-	assertEquals(intoInner(unwrapErr(result)), "panic: bad state");
+	assertEquals(
+		intoInner(unwrapErr(result)),
+		"panic: bad state",
+		"recover() should turn the caught panic into the app's error",
+	);
 });
 
 Deno.test("defaultPanicHook writes a 'panicked:' report to console.error", async (t) => {
@@ -1237,12 +1681,23 @@ Deno.test("defaultPanicHook writes a 'panicked:' report to console.error", async
 
 		// Then: the first line is the header, whatever the engine's stack format,
 		// and the engine's own header (if any) is not repeated below it
-		assertEquals(error.calls.length, 1);
+		assertEquals(
+			error.calls.length,
+			1,
+			"the default hook should write one report",
+		);
 		const [header, next] = String(error.calls[0]?.args[0]).split("\n");
 
-		assertEquals(header, "panicked: Panic: boom");
+		assertEquals(
+			header,
+			"panicked: Panic: boom",
+			"the report should open with a 'panicked:' header naming the payload",
+		);
 
-		assert(next === undefined || !next.endsWith(": boom"));
+		assert(
+			next === undefined || !next.endsWith(": boom"),
+			"the engine's own header should not be repeated below ours",
+		);
 	});
 
 	const stacks: [
@@ -1305,7 +1760,11 @@ Deno.test("defaultPanicHook writes a 'panicked:' report to console.error", async
 			defaultPanicHook({ payload, stack });
 
 			// Then: the payload's header comes first, then the frames alone
-			assertEquals(error.calls[0]?.args, [report]);
+			assertEquals(
+				error.calls[0]?.args,
+				[report],
+				"the report should be the payload's header, then the frames alone",
+			);
 		});
 	}
 
@@ -1317,11 +1776,18 @@ Deno.test("defaultPanicHook writes a 'panicked:' report to console.error", async
 		defaultPanicHook({ payload: Symbol("s"), stack: undefined });
 
 		// Then: it prints the payload's string form
-		assertEquals(error.calls[0]?.args, ["panicked: Symbol(s)"]);
+		assertEquals(
+			error.calls[0]?.args,
+			["panicked: Symbol(s)"],
+			"a primitive payload should print as its string form",
+		);
 	});
 
 	await t.step("object payload is handed to the console to format", () => {
 		// Given: a stubbed console.error and an object payload
+		/** The console.error arguments: the header, then the object itself. */
+		const ARGUMENTS = 2;
+
 		using error = stub(console, "error");
 		const payload = Object.create(null);
 
@@ -1329,9 +1795,17 @@ Deno.test("defaultPanicHook writes a 'panicked:' report to console.error", async
 		defaultPanicHook({ payload, stack: undefined });
 
 		// Then: the object is passed through unformatted
-		assertEquals(error.calls[0]?.args.length, 2);
+		assertEquals(
+			error.calls[0]?.args.length,
+			ARGUMENTS,
+			"the hook should pass a header and the object as two arguments",
+		);
 
-		assertStrictEquals(error.calls[0]?.args[1], payload);
+		assertStrictEquals(
+			error.calls[0]?.args[1],
+			payload,
+			"the object payload should be handed to the console unformatted",
+		);
 	});
 
 	await t.step("a fresh runtime reports through it", () => {
@@ -1343,6 +1817,10 @@ Deno.test("defaultPanicHook writes a 'panicked:' report to console.error", async
 		runtime.catchUnwind(() => panic({ message: "default", cause: null }));
 
 		// Then: the default hook printed one report
-		assertEquals(error.calls.length, 1);
+		assertEquals(
+			error.calls.length,
+			1,
+			"a fresh runtime should report through the default hook",
+		);
 	});
 });
