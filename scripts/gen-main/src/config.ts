@@ -353,7 +353,7 @@ const ENUM_POLL: WrapTarget = {
 const PANIC_OUTCOME: WrapTarget = {
 	type: "Outcome",
 	from: "@sekhmet/panic/outcome",
-	mappers: ["map", "mapErr", "mapPanic"],
+	mappers: ["map", "mapErr", "mapPanicked"],
 };
 /** Vow's main `Vow`, imported from another package through its entrypoint. */
 const VOW: WrapTarget = {
@@ -737,7 +737,7 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/panic/src/outcome/main/mod.ts",
 		primary: "Outcome",
 		construct: "variant",
-		mappers: ["map", "mapErr", "mapPanic"],
+		mappers: ["map", "mapErr", "mapPanicked"],
 		wraps: [ENUM_OPTION, ENUM_RESULT, ENUM_EITHER],
 		example: [
 			'import { assertEquals } from "@std/assert";',

@@ -750,7 +750,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"isErr",
 		"isErrAnd",
 		"isPanicked",
-		"isPanicAnd",
+		"isPanickedAnd",
 	].flatMap((predicate) => {
 		return [
 			privateTypeRef("panic/src/outcome/mini/predicates.ts", predicate, "Enum"),

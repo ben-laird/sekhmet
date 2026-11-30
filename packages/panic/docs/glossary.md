@@ -90,7 +90,7 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
 - **Err** (`Err(error)`): the work returned an expected error.
 - **Panicked** (`Panicked(payload)`): the work threw; it holds the payload.
 - **Panic channel**: the `Panicked` side of an `Outcome`, seen only by
-  `isPanicked`, `isPanicAnd`, `mapPanic`, `inspectPanic`, `panicked`,
+  `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`, `panicked`,
   `unwrapPanicked`, `expectPanicked`, `recover` and `resume`. The ordinary
   combinators (`map`, `mapErr`, `andThen`, `orElse`, …) pass a `Panicked`
   through untouched.

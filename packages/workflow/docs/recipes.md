@@ -359,7 +359,7 @@ const result = runtime
 // {}
 
 assert(
-	result.isPanicAnd(isInvariantPanic),
+	result.isPanickedAnd(isInvariantPanic),
 	"the boundary should settle the invariant panic as Panicked",
 );
 

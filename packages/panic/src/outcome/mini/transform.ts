@@ -195,7 +195,7 @@ export function inspect<T, E, P>(
 /**
  * Calls a function with the expected error, if Err, and returns the Outcome
  * itself, so calls chain. A panic is not an error: it is never inspected
- * here (see `inspectPanic`).
+ * here (see `inspectPanicked`).
  *
  * @template T The type of the success value
  * @template E The type of the error

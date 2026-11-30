@@ -111,11 +111,11 @@ export type { Variants as OutcomeVariants };
  * handling an expected error can never swallow a bug. Where a combinator has
  * no `Outcome` to pass it through in (`unwrapOr` returns a `T`), it resumes
  * the panic: it throws the payload again. Only the panic-channel functions see
- * a panic: `isPanicked`, `isPanicAnd`, `mapPanic`, `inspectPanic`,
+ * a panic: `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`,
  * `panicked`, `recover` and `resume`.
  *
  * `P` is the raw thrown payload, `unknown` by default: JavaScript can throw
- * anything, not only a `Panic`. Narrow it with `isPanicAnd`.
+ * anything, not only a `Panic`. Narrow it with `isPanickedAnd`.
  *
  * Prior art: Effect's `Exit` (`Fail` versus `Die`), ZIO's `Exit`, and Rust's
  * `JoinHandle::join`, which returns `thread::Result<Result<T, E>>`.

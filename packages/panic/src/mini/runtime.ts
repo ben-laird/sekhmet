@@ -103,7 +103,7 @@ export interface PanicRuntime {
 	 * caught `Result` into the `Outcome` with `fromCaught`.
 	 *
 	 * The payload is `unknown`, as Rust's is `Box<dyn Any>`: narrow it with
-	 * `instanceof Panic` or `isPanicAnd`, and turn it into an app error with
+	 * `instanceof Panic` or `isPanickedAnd`, and turn it into an app error with
 	 * `recover`. A boundary settles an `Outcome`, never a `Result`: its `Err`
 	 * channel is `never`, since a boundary catches only throws.
 	 *
