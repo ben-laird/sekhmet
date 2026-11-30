@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-11-30
+
+### Added
+
+- Give JobEnd the full expect/unwrap set for each variant that holds a payload: expect, unwrap, unwrapOr and unwrapOrElse for Succeeded, the primary variant, as Result has for Ok; expectFailed, unwrapFailed, unwrapFailedOr and unwrapFailedOrElse, and the same for Blocked (mini at @sekhmet/job/end/mini/unwrap, and as methods on the main JobEnd)
+
 ## [0.7.0] - 2026-11-30
 
 ### Changed

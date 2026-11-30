@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Name Issue's readers and unwraps after IssueState's variants, so the two read the same (value and residue become unhandled and handled; expectResidue, unwrapResidue, residueOr and residueOrElse become expectHandled, unwrapHandled, handledOr and handledOrElse; expectValue, unwrapValue, valueOr and valueOrElse become expectUnhandled, unwrapUnhandled, unhandledOr and unhandledOrElse; inspectResidue and inspect become inspectHandled and inspectUnhandled)
+
 ## [0.3.0] - 2026-11-30
 
 ### Changed
