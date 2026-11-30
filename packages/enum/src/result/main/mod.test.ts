@@ -740,6 +740,15 @@ Deno.test("a Result from a conditional's two arms chains as it does in mini", ()
 	assertType<IsExact<typeof defaulted, Result<number, never>>>(true);
 	assertType<IsExact<typeof recovered, Result<number, never>>>(true);
 
+	// When: the Err arm holds a string
+	const texts = (ok: boolean) => (ok ? Ok(VALUE) : Err("x"));
+	const text = texts(true).andThen((n) => Ok(n));
+	const textDoubled = texts(true).andThen((n) => Ok(n * 2));
+
+	// Then: the string is the chain's error
+	assertType<IsExact<typeof text, Result<number, string>>>(true);
+	assertType<IsExact<typeof textDoubled, Result<number, string>>>(true);
+
 	// Then: mini infers the same
 	const miniDoubled = mini.andThen(miniArms(true), (n) => mini.Ok(n * 2));
 	assertType<IsExact<typeof miniDoubled, mini.Result<number, NotFound>>>(true);
