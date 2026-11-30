@@ -1,0 +1,234 @@
+---
+kind: reference
+---
+
+# Glossary
+
+The terms of `@sekhmet/effect`'s ubiquitous language, each named the way the
+code names it. Terms Sekhmet's packages share live once in the
+[root glossary](../../../docs/glossary.md); this page links there instead of
+redefining them.
+
+## Describing work
+
+### Effect
+
+`Effect<I, T, E>`: a description of a computation that takes an **input** `I`
+and either succeeds with a value `T` or fails with a typed error `E`. Building
+one runs nothing; it runs only once it is forked on a [runtime](#runtime).
+
+### Effect function
+
+`EffectFn<I, T, E>`: the function an `Effect` wraps,
+`(input, ctx) => EffectOutput`. It receives the effect's input and the
+[execution context](#execution-context), and returns the first
+[continuation](#continuation) of the computation.
+
+### Input
+
+The value an effect receives when it runs. It comes from the
+[runtime](#runtime), or from `ctx.fork` for a child fiber, so an effect can
+read configuration or dependencies without closures.
+
+### Success and Failure
+
+`Success(value)` and `Failure(error)` build effects that finish at once:
+`Ready(Ok(value))` and `Ready(Err(Failed(error)))`.
+
+### Effect result
+
+`EffectResult<T, E>`: what an effect settles with, a
+[Result](../../../docs/glossary.md#result) of the value or an
+[effect error](#effect-error). `EffectOutput<T, E>` is a continuation of one.
+
+### Effect error
+
+`EffectError<E>`: how an effect fails, in one of two variants. `Failed(error)`
+carries the typed error `E`; `ExceptionOccurred(exception)` carries something
+a callback threw.
+
+### Typed failure
+
+A failure the effect's type names, `Failed(error)`, from `Failure` or
+`mapError`. The error-handling combinators (`mapError`, `mapOr`, `mapOrElse`,
+`or`, `orElse`, `inspectError`) see only these; model expected failures this
+way.
+
+### Exception
+
+An `ExceptionOccurred(exception)`: a callback threw. Every combinator catches
+it and turns it into this variant, the typed handlers skip it, and only
+`inspectException` sees it. A thrown exception is a bug to fix, so a fiber
+reports it as [Panicked](#fiber-error).
+
+### Combinator
+
+A function that derives a new effect from others: `map`, `mapError`, `mapOr`,
+`mapOrElse`, `andThen`, `and`, `orElse`, `or`, `inspect`, `inspectError`,
+`inspectException` and `zip`. `andThen` and `orElse` run the next effect with
+the **same input**; `and` and `or` pass the value or error **as its input**.
+
+## Continuations
+
+### Continuation
+
+`Continuation<T>`: one step of a computation, what an effect function returns.
+It is [Ready](#ready), [Async](#async) or [Deferred](#deferred).
+
+### Ready
+
+`Ready(result)`: the computation is done, with its
+[effect result](#effect-result).
+
+### Async
+
+`Async((resolve) => cleanup)`: the computation waits on outside work. The work
+calls its [resolver](#resolver) with the next continuation, and may return a
+[cleanup](#cleanup).
+
+### Deferred
+
+`Deferred(() => next)`: one more synchronous step. Combinators use it so long
+chains run step by step instead of growing the call stack.
+
+### Resolver
+
+The `resolve` callback an `Async` step receives. It is one-shot: only its
+first call counts, and a late call after cancellation is ignored.
+
+### Cleanup
+
+`CancellationFn`: the function an `Async` step may return. A
+[cancelled](#cancel) fiber that is suspended on that step calls it; a throwing
+cleanup is logged, not rethrown.
+
+## Fibers
+
+### Fiber
+
+`Fiber<I, T, E>`: one running effect. It moves through the
+[fiber states](#fiber-state) and completes once, with a
+[fiber result](#fiber-result).
+
+### Fork
+
+`fork(runtime, effect)`: creates a fiber for the effect and queues its first
+step on the runtime's [scheduler](#scheduler). Inside an effect,
+`ctx.fork(effect, input)` starts a child fiber with the same runtime
+configuration.
+
+### Fiber state
+
+`FiberState`: `Queued` (created, not started), `Running` (stepping through
+continuations), `Suspended` (waiting on an `Async` step) or `Complete`
+(finished with its result).
+
+### Fiber result
+
+`FiberResult<T, E>`: what a fiber completes with, a
+[Result](../../../docs/glossary.md#result) of the value or a
+[fiber error](#fiber-error).
+
+### Fiber error
+
+`FiberError<E>`: how a fiber fails. `Failed(error)` is the effect's typed
+failure, `Panicked(exception)` is an effect's [exception](#exception), and
+`Cancelled()` marks a [cancelled](#cancel) fiber.
+
+### Join
+
+`join(fiber, finalizer)` (`fiber.join` in main): registers a
+[finalizer](#finalizer) for the fiber's result.
+
+### Finalizer
+
+`Finalizer<T, E>`: a callback that receives a fiber's result when it
+completes, or at once if it already has. Every finalizer runs exactly once, in
+registration order; one that throws is logged with `console.error` and the
+others still run.
+
+### Cancel
+
+`cancel(fiber)` (`fiber.cancel()` in main): completes a pending fiber with
+`Err(Cancelled())` at once, calls the [cleanup](#cleanup) of the `Async` step
+it is suspended on, then runs its finalizers. Cancelling a complete fiber does
+nothing.
+
+### Join effect
+
+`joinEffect(fiber)` (`fiber.joinEffect()` in main): an effect that waits for a
+fiber and succeeds with its value. Its typed error is the fiber's whole
+[fiber error](#fiber-error).
+
+### Zip
+
+`zip(left, right)`: runs both effects concurrently on child fibers with the
+same input, and succeeds with `[left, right]` in argument order. If either side
+fails, it cancels the other; cancelling the zip cancels both sides.
+
+## Running
+
+### Runtime
+
+`Runtime<I>`: where effects run. It holds the [input](#input) every effect
+forked on it receives, and its configuration: the [scheduler](#scheduler) and
+an optional fiber [step budget](#step-budget).
+
+### Execution context
+
+`ExecutionContext`: the `ctx` an effect function receives. It shares its
+runtime's configuration, and its `fork` starts a child fiber with a given
+input.
+
+### Step budget
+
+How much work runs before yielding. A fiber takes at most
+`fiberConfig.stepBudget` steps per turn (default 1024), then reschedules
+itself, so one long effect cannot starve the others; a scheduler runs at most
+its `stepBudget` tasks per turn (default 128).
+
+## Scheduling
+
+### Scheduler
+
+`Scheduler`: runs queued tasks in FIFO order, in [turns](#turn). Between turns
+it calls its [schedule function](#schedule-function) to decide when the next
+turn runs. Its `SchedulerState` is `Idle`, `Scheduled` (a turn is pending) or
+`Running`.
+
+### Turn
+
+One drain of the scheduler's queue: the tasks queued when it starts, up to the
+scheduler's step budget. A task queued during a turn runs in a later one.
+
+### Schedule function
+
+`ScheduleFn`: `(runStep, context) => void`, called once per turn to run
+`runStep` now or later. Its `ScheduleContext` gives the `queueDepth`, the
+`turnIndex` and the `stepsLastTurn`. It is called without a receiver, as a
+host function like `queueMicrotask` requires.
+
+### Built-in schedules
+
+The schedule functions the package provides: `sync` (now, in the same call
+stack, stack-safe), `microtask`, `macrotask` (with an optional `delay`),
+`adaptive` (a microtask when the queue is at least `busyThreshold` deep, else a
+macrotask), `throttled` (a macrotask every `turnsPerTick` turns, else now) and
+`batched` (a microtask after a turn of at least `fullTurnThreshold` steps, else
+a macrotask).
+
+## Shared terms
+
+These come from other packages and are defined in the
+[root glossary](../../../docs/glossary.md):
+
+- [main/mini](../../../docs/glossary.md#mainmini): `effect` and `fiber` come
+  in both forms; the rest of the package is flat.
+- [Result](../../../docs/glossary.md#result): `Ok` and `Err`, which effect and
+  fiber results are.
+- [Enum](../../../docs/glossary.md#enum): `Continuation`, `EffectError`,
+  `FiberError`, `FiberState` and `SchedulerState` are enums.
+- [Struct](../../../docs/glossary.md#struct): `Effect`, `Fiber`, `Runtime` and
+  `ExecutionContext` wrap their parameters in one.
+- [Panic](../../../docs/glossary.md#panic): a fiber's `Panicked` marks a bug
+  the same way, though this package does not use `@sekhmet/panic`'s runtime.
