@@ -14,11 +14,14 @@ export type {
 	SidebarGroup,
 	SidebarLink,
 	Site,
+	TestFile,
 } from "./src/assemble.ts";
 export {
 	apiReferenceLink,
 	describePageError,
 	docLinks,
+	EXAMPLES_LINK,
+	examplePrototypeBanner,
 	GLOSSARY_LINK,
 	glossaryLinks,
 	LEADING_SLUG,
@@ -39,6 +42,27 @@ export {
 	describeUnknownDocKind,
 	parseDocKind,
 } from "./src/doc-kind.ts";
+export type {
+	Example,
+	ExampleError,
+	ExampleSource,
+	ExampleTest,
+	Marker,
+	Passage,
+} from "./src/example.ts";
+export {
+	dedent,
+	describeExampleError,
+	parseExample,
+} from "./src/example.ts";
+export {
+	exampleLabel,
+	exampleSlug,
+	exampleTitle,
+	ISSUES_URL,
+	knownBugCallout,
+	renderExample,
+} from "./src/example-page.ts";
 export type { Frontmatter, FrontmatterError } from "./src/frontmatter.ts";
 export {
 	describeFrontmatterError,

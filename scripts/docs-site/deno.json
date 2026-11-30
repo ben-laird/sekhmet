@@ -11,6 +11,7 @@
 
 	"imports": {
 		"@/": "./",
+		"typescript": "npm:typescript@6.0.3",
 		"vitepress": "npm:vitepress@1.6.4",
 		"vue": "npm:vue@3.5.45"
 	}

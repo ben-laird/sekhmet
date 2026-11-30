@@ -636,7 +636,11 @@ about in plain sight, and the plumbing out of the way.
 5. **A file-level doc comment** at the top of every test file, a `/** … */`
    before the imports: one short paragraph saying what the file shows, and
    for an integration test which packages it exercises, like the
-   introduction to a README section.
+   introduction to a README section. An integration or e2e test's doc
+   comment and Given/When/Then comments are published as its Examples page
+   on the docs site ([Documenting your change](#documenting-your-change)),
+   and the first clause of the doc's first sentence is the page's title, so
+   keep that clause short.
 
 Before, the setup buries the scenario, and one Given carries three concepts:
 
@@ -1208,6 +1212,22 @@ No approval is required. Repository admins can bypass the ruleset.
   so write examples with explicit imports from the public entrypoint (e.g.
   `@sekhmet/enum/option/mini`) and assert their claims with `@std/assert`.
   Fence a block as `ts ignore` only when it cannot run.
+- **Tests are published as Examples pages.** The docs site renders each
+  root `tests/e2e/*.test.ts` (Scenarios), `tests/integration/*.test.ts`
+  (Compositions) and `packages/<name>/tests/*.test.ts` (in that package's
+  section) as a literate page, generated at build time: the file's
+  `/** … */` doc comment is the page's title (its first clause) and
+  introduction, each `Deno.test` and `t.step` name a heading, and each
+  `// Given:`, `// When:` or `// Then:` comment a line of prose over the code
+  up to the next one. So that doc comment and those comments are published
+  prose: write them as sentences a reader of the site follows. A marker's
+  prose runs on over the `//` lines right after it that start lowercase;
+  start a why-comment with a capital so it stays in the code. Top-level
+  helpers go in a collapsed Setup block, and a test with `ignore: true` gets
+  a "Known bug" callout linking the issues (`#189`) its name or the comment
+  directly above it mentions. A package's
+  sidebar links the examples whose imports name it. See
+  `scripts/docs-site/README.md`.
 - **Mini examples feed main.** `deno task gen:main` copies mini examples into
   the generated main modules, rewriting calls to method form and imports to
   the main entrypoint, so both forms are checked.
