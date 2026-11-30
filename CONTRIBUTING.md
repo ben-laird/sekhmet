@@ -236,7 +236,7 @@ sekhmet/
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)
-├── tests/            # Cross-package integration tests (a workspace member)
+├── tests/            # Cross-package integration tests (an unnamed workspace member)
 ├── scripts/          # Build and development scripts
 │   ├── add/          # Package scaffolding tool (deno task add)
 │   ├── ci/           # CI workflow runner (deno task ci)
@@ -770,12 +770,25 @@ A unit test sits next to the module it covers and stays there. A test of how
 several modules work together lives in a `tests/` directory instead:
 
 - **Within a package:** each package's `tests/` directory holds the
-  integration tests between its own modules (`packages/<name>/tests/`).
-- **Across packages:** the root `tests/` directory, a workspace member of its
-  own, holds the integration tests that exercise more than one package.
-- **Both are tests, not package source.** They are excluded from publish,
-  and they run in `deno task ci` and in the compat suite on all seven
-  runtimes, like the co-located unit tests.
+  integration tests between its own modules (`packages/<name>/tests/*.test.ts`).
+  They import the package the way its users do, through its public
+  `@sekhmet/<name>/…` specifiers, never `@/`.
+- **Across packages:** the root `tests/` directory holds the integration
+  tests that exercise more than one package. It is an unnamed workspace
+  member (`tests/deno.json` is `{ "publish": false }`, since a name would
+  require exports), and its tests import only `@sekhmet/*` and `@std/*`.
+- **Both are tests, not package source.** The root `deno.json`'s
+  `publish.exclude` (`["**/*.test.ts", "packages/*/tests/"]`) keeps them out
+  of every package's publish, with no per-package setting, and the
+  publish-readiness step enforces it.
+- **They run everywhere the unit tests do.** `deno task ci` runs them and
+  counts them in coverage, and `deno task compat:test <runtime>` runs them on
+  each of the seven runtimes, reporting the root tests in a `tests` row. To
+  run them alone: `deno test tests/` or `deno test packages/<name>/tests/`.
+- **Keep helpers inside test files for now.** The readiness checks for
+  imports, `todo` and module state read a non-test file in
+  `packages/*/tests/` as package source, so put a shared helper in a
+  `*.test.ts` file or inline it until that is fixed.
 - **The same rules apply:** Given/When/Then comments, the forms the package
   hands out, named magic values and should-string messages.
 
