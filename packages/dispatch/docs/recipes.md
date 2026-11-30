@@ -27,7 +27,12 @@ const signal = cancel.signal.toAbortSignal();
 // await fetch(url, { signal });
 
 cancel.dispatch({ kind: "navigated" });
-assertEquals(signal.reason, { kind: "navigated" });
+
+assertEquals(
+	signal.reason,
+	{ kind: "navigated" },
+	"the platform signal should abort with the typed reason",
+);
 ```
 
 The platform signal subscribes until the dispatch, so make one per request
@@ -55,7 +60,12 @@ stop.whenDispatched((reason) => {
 
 request.dispatch("client went away");
 shutdown.dispatch("shutting down");
-assertEquals(heard, ["client went away"]);
+
+assertEquals(
+	heard,
+	["client went away"],
+	"any should dispatch once, with the first source to dispatch",
+);
 ```
 
 `any` decides the first time it sees a dispatch, and picks the earliest
@@ -81,7 +91,12 @@ const url = host.signal.zip(port.signal).map(([h, p]) => `http://${h}:${p}`);
 
 port.dispatch(8080);
 host.dispatch("localhost");
-assertEquals(url.poll(), Ready("http://localhost:8080"));
+
+assertEquals(
+	url.poll(),
+	Ready("http://localhost:8080"),
+	"the zip should be ready with the shaped pair once both dispatch",
+);
 ```
 
 ## How to adapt an AbortSignal
@@ -102,7 +117,12 @@ const closed = DispatchSignal.fromAbortSignal({
 });
 
 platform.abort("socket closed");
-assertEquals(closed.poll(), Ready("socket closed"));
+
+assertEquals(
+	closed.poll(),
+	Ready("socket closed"),
+	"the signal should be ready with the abort reason",
+);
 ```
 
 Its value is `unknown`, as a platform reason is; narrow it, or `map` it to
@@ -123,8 +143,14 @@ const promise = ready.signal.wait();
 const vow = ready.signal.toVow();
 
 ready.dispatch("listening");
-assert(vow.isResolved());
-assertEquals(await promise, "listening");
+
+assert(vow.isResolved(), "the vow should resolve inside the dispatch");
+
+assertEquals(
+	await promise,
+	"listening",
+	"the promise should resolve with the dispatched value",
+);
 ```
 
 Both subscribe until the dispatch: awaiting a signal that never dispatches
@@ -143,8 +169,13 @@ import { assert, assertEquals } from "@std/assert";
 const done = DispatchSignal.dispatched({ value: "done" });
 const forever = DispatchSignal.never<string>();
 
-assertEquals(done.poll(), Ready("done"));
-assert(forever.poll().isPending());
+assertEquals(
+	done.poll(),
+	Ready("done"),
+	"a dispatched signal should be ready with its value",
+);
+
+assert(forever.poll().isPending(), "a never signal should stay pending");
 ```
 
 ## How to catch a throwing listener
@@ -174,8 +205,14 @@ end.signal.whenDispatched((value) => {
 });
 
 end.dispatch("done"); // the listener's throw never reaches us
-assertEquals(heard, ["done"]);
-assertEquals(reported.length, 1);
+
+assertEquals(heard, ["done"], "the other listener should still run");
+
+assertEquals(
+	reported.length,
+	1,
+	"the throwing listener should be reported to the hook once",
+);
 ```
 
 The one throw that does reach `dispatch` is a double fault: a hook that

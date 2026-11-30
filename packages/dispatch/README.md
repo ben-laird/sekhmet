@@ -47,18 +47,32 @@ end.signal.whenDispatched((cause) => {
 });
 const forFetch = end.signal.toAbortSignal();
 
-assert(end.dispatch({ kind: "cancelled", by: "user" }).isNone());
+assert(
+	end.dispatch({ kind: "cancelled", by: "user" }).isNone(),
+	"the first dispatch should find nothing there",
+);
+
 assertEquals(
 	end.dispatch({ kind: "done" }), // too late: the first dispatch wins
 	Some({ kind: "cancelled", by: "user" }),
+	"a later dispatch should return the first cause",
 );
 
 end.signal.whenDispatched((cause) => {
 	log.push(`late listener: ${cause.kind}`); // runs at once
 });
 
-assertEquals(log, ["ended: cancelled", "late listener: cancelled"]);
-assertEquals(forFetch.reason, { kind: "cancelled", by: "user" });
+assertEquals(
+	log,
+	["ended: cancelled", "late listener: cancelled"],
+	"both listeners, the late one too, should hear the first cause",
+);
+
+assertEquals(
+	forFetch.reason,
+	{ kind: "cancelled", by: "user" },
+	"the AbortSignal should abort with the typed cause",
+);
 ```
 
 ## API

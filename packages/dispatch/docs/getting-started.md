@@ -39,10 +39,18 @@ type EndCause =
 const runtime = definePanicRuntime();
 const end = new DispatchController<EndCause>({ panics: runtime });
 
-assert(end.signal.poll().isPending());
+assert(
+	end.signal.poll().isPending(),
+	"the signal should be pending before the dispatch",
+);
 
 end.dispatch({ kind: "finished" });
-assertEquals(end.signal.poll(), Ready({ kind: "finished" }));
+
+assertEquals(
+	end.signal.poll(),
+	Ready({ kind: "finished" }),
+	"the signal should be ready with the cause once dispatched",
+);
 ```
 
 `end.signal` is `Pending` until the controller dispatches, then `Ready` with
@@ -76,7 +84,12 @@ const log: string[] = [];
 progressBar(end.signal, log);
 
 end.dispatch({ kind: "cancelled", by: "user" });
-assertEquals(log, ["progress bar hidden (cancelled)"]);
+
+assertEquals(
+	log,
+	["progress bar hidden (cancelled)"],
+	"the progress bar should hear the end",
+);
 ```
 
 `progressBar` gets a `DispatchSignal`, which has no `dispatch`: it can react
@@ -104,14 +117,24 @@ const end = new DispatchController<EndCause>({ panics: runtime });
 const first = end.dispatch({ kind: "cancelled", by: "user" });
 const second = end.dispatch({ kind: "finished" });
 
-assert(first.isNone());
-assertEquals(second, Some({ kind: "cancelled", by: "user" }));
+assert(first.isNone(), "the first dispatch should find nothing there");
+
+assertEquals(
+	second,
+	Some({ kind: "cancelled", by: "user" }),
+	"the second dispatch should get the value that beat it",
+);
 
 const log: string[] = [];
 end.signal.whenDispatched((cause) => {
 	log.push(`late listener heard ${cause.kind}`);
 });
-assertEquals(log, ["late listener heard cancelled"]);
+
+assertEquals(
+	log,
+	["late listener heard cancelled"],
+	"a listener added after the dispatch should run at once",
+);
 ```
 
 `dispatch` returns the value already there: `None` means this call
@@ -144,7 +167,12 @@ cancelled.whenDispatched((cause) => {
 
 timeout.dispatch("timeout");
 user.dispatch("user");
-assertEquals(log, ["cancelled by timeout"]);
+
+assertEquals(
+	log,
+	["cancelled by timeout"],
+	"the cause should come from the first signal to dispatch",
+);
 ```
 
 `map` turns the winner into an end cause. Neither derived signal holds a
@@ -171,8 +199,14 @@ const forFetch: AbortSignal = end.signal.toAbortSignal();
 // fetch(url, { signal: forFetch })
 
 end.dispatch({ kind: "cancelled", by: "user" });
-assert(forFetch.aborted);
-assertEquals(forFetch.reason, { kind: "cancelled", by: "user" });
+
+assert(forFetch.aborted, "the platform signal should abort on the dispatch");
+
+assertEquals(
+	forFetch.reason,
+	{ kind: "cancelled", by: "user" },
+	"the platform signal's reason should be the typed cause",
+);
 ```
 
 ## What we built
