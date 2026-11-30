@@ -558,6 +558,9 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   - a receiver whose type is a union of the class
     (`Box<string> | Box<number>`) is rejected, as mini rejects it, where
     TypeScript can sometimes resolve a plain method on it;
+  - a receiver that is an intersection, such as a `Result` narrowed by
+    `isOk()`, infers through each member, so `E` may come from the `Ok`
+    value's type, as in mini;
   - a subclass that overrides the method must repeat the `this` form;
   - a mismatch the argument fixes first is reported on the receiver ("The
     'this' context of type … is not assignable").

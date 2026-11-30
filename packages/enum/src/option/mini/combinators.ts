@@ -152,7 +152,7 @@ export function filter<T, U extends T>(
  * import { None, Some, or } from "@sekhmet/enum/option/mini";
  *
  * assertEquals(or(Some(2), Some(100)), Some(2));
- * assertEquals(or(None<number>(), Some(100)), Some(100));
+ * assertEquals(or(None(), Some(100)), Some(100));
  * assertEquals(or(Some(2), None()), Some(2));
  * assertEquals(or(None(), None()), None());
  * ```
@@ -185,7 +185,7 @@ export function or<T>(self: Option<T>, optionB: Option<T>): Option<T> {
  * };
  *
  * assertEquals(orElse(Some(2), fallback), Some(2)); // fallback not called
- * assertEquals(orElse(None<number>(), fallback), Some(100)); // fallback called
+ * assertEquals(orElse(None(), fallback), Some(100)); // fallback called
  * assertEquals(calls, 1);
  * ```
  */

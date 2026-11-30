@@ -108,7 +108,7 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<U>(optionB: mini.Option<U>): Option<U> {
+	and<T, U>(this: Option<T>, optionB: mini.Option<U>): Option<U> {
 		return Option.fromMini(mini.and(this, optionB));
 	}
 
@@ -134,7 +134,10 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U>(optionB: (value: T) => mini.Option<U>): Option<U> {
+	andThen<T, U>(
+		this: Option<T>,
+		optionB: (value: T) => mini.Option<U>,
+	): Option<U> {
 		return Option.fromMini(mini.andThen(this, optionB));
 	}
 
@@ -179,13 +182,13 @@ export class Option<out T> extends mini.Option<T> {
 	 * import { None, Some } from "@sekhmet/enum/option";
 	 *
 	 * assertEquals(Some(2).or(Some(100)), Some(2));
-	 * assertEquals(None<number>().or(Some(100)), Some(100));
+	 * assertEquals(None().or(Some(100)), Some(100));
 	 * assertEquals(Some(2).or(None()), Some(2));
 	 * assertEquals(None().or(None()), None());
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or(optionB: mini.Option<T>): Option<T> {
+	or<T>(this: Option<T>, optionB: mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.or(this, optionB));
 	}
 
@@ -208,12 +211,12 @@ export class Option<out T> extends mini.Option<T> {
 	 * };
 	 *
 	 * assertEquals(Some(2).orElse(fallback), Some(2)); // fallback not called
-	 * assertEquals(None<number>().orElse(fallback), Some(100)); // fallback called
+	 * assertEquals(None().orElse(fallback), Some(100)); // fallback called
 	 * assertEquals(calls, 1);
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse(optionB: () => mini.Option<T>): Option<T> {
+	orElse<T>(this: Option<T>, optionB: () => mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.orElse(this, optionB));
 	}
 

@@ -219,6 +219,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * This is useful for chaining operations where you want to require both
 	 * Results to succeed. If `self` is Err, it short-circuits and returns that error.
 	 *
+	 * @template T - The type of the first success value
+	 * @template E - The type of the error value (shared by both Results)
 	 * @template U - The type of the second success value
 	 * @param res - The Result to return if `self` is Ok
 	 * @returns `res` if `self` is Ok, otherwise the error from `self`
@@ -238,7 +240,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<U>(res: mini.Result<U, E>): Result<U, E> {
+	and<T, E, U>(this: Result<T, E>, res: mini.Result<U, E>): Result<U, E> {
 		return Result.fromMini(mini.and(this, res));
 	}
 
@@ -249,6 +251,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * the resulting Result. If the Result is Err, returns the error unchanged.
 	 * This is also known as "flatMap" or "bind" in other functional programming contexts.
 	 *
+	 * @template T - The type of the original success value
+	 * @template E - The type of the error value
 	 * @template U - The type of the new success value
 	 * @param res - A function that takes the success value and returns a new Result
 	 * @returns The Result from the function if Ok, otherwise the original error
@@ -271,7 +275,10 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U>(res: (value: T) => mini.Result<U, E>): Result<U, E> {
+	andThen<T, E, U>(
+		this: Result<T, E>,
+		res: (value: T) => mini.Result<U, E>,
+	): Result<U, E> {
 		return Result.fromMini(mini.andThen(this, res));
 	}
 
@@ -281,6 +288,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * This is useful for providing a backup Result when the first one fails.
 	 * The error type can change since we're replacing the error with a new Result.
 	 *
+	 * @template T - The type of the success value (shared by both Results)
+	 * @template E - The type of the original error value
 	 * @template F - The type of the fallback error value
 	 * @param res - The fallback Result to return if `self` is Err
 	 * @returns `self` if Ok, otherwise `res`
@@ -300,7 +309,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<F>(res: mini.Result<T, F>): Result<T, F> {
+	or<T, E, F>(this: Result<T, E>, res: mini.Result<T, F>): Result<T, F> {
 		return Result.fromMini(mini.or(this, res));
 	}
 
@@ -311,6 +320,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * the resulting Result (which may succeed or fail with a different error type).
 	 * If the Result is Ok, returns the success value unchanged.
 	 *
+	 * @template T - The type of the success value
+	 * @template E - The type of the original error value
 	 * @template F - The type of the new error value
 	 * @param res - A function that takes the error value and returns a new Result
 	 * @returns `self` if Ok, otherwise the Result from the recovery function
@@ -330,7 +341,10 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<F>(res: (err: E) => mini.Result<T, F>): Result<T, F> {
+	orElse<T, E, F>(
+		this: Result<T, E>,
+		res: (err: E) => mini.Result<T, F>,
+	): Result<T, F> {
 		return Result.fromMini(mini.orElse(this, res));
 	}
 

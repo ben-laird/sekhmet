@@ -614,6 +614,7 @@ export const FEATURES: readonly Feature[] = [
 		construct: "variant",
 		mappers: ["map"],
 		wraps: [RESULT],
+		constrained: ["and", "andThen", "or", "orElse"],
 		example: [
 			'import { Some } from "@sekhmet/enum/option";',
 			"",
@@ -631,6 +632,7 @@ export const FEATURES: readonly Feature[] = [
 		construct: "variant",
 		mappers: ["map", "mapErr"],
 		wraps: [OPTION],
+		constrained: ["and", "andThen", "or", "orElse"],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Err, Ok, type Result } from "@sekhmet/enum/result";',
