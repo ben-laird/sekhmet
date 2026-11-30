@@ -4,19 +4,30 @@ import { Handled, IssueState, Unhandled } from "./core.ts";
 
 Deno.test("an IssueState is an Enum holding its variant", () => {
 	// Given: an unhandled and a handled state
-	const unhandled = new IssueState<string, number>("Unhandled", "app.json");
-	const handled = new IssueState<string, number>("Handled", 8080);
+	/** The config path the unhandled state holds. */
+	const PATH = "app.json";
+
+	/** The port the handled state holds. */
+	const PORT = 8080;
+
+	const unhandled = new IssueState<string, number>("Unhandled", PATH);
+	const handled = new IssueState<string, number>("Handled", PORT);
 
 	// When: each is read as an enum
 	// Then: each is an Enum, with its kind and the value it holds
-	assertInstanceOf(unhandled, Enum);
+	assertInstanceOf(unhandled, Enum, "an IssueState should be an Enum");
 
 	assertEquals(
 		[unionKinds(unhandled), union(unhandled)],
-		["Unhandled", "app.json"],
+		["Unhandled", PATH],
+		"an unhandled state should be the Unhandled variant holding its value",
 	);
 
-	assertEquals([unionKinds(handled), union(handled)], ["Handled", 8080]);
+	assertEquals(
+		[unionKinds(handled), union(handled)],
+		["Handled", PORT],
+		"a handled state should be the Handled variant holding its residue",
+	);
 });
 
 Deno.test("an IssueState is invariant in both type parameters", () => {
@@ -39,22 +50,40 @@ Deno.test("an IssueState is invariant in both type parameters", () => {
 	};
 
 	// Then: none of it type-checks
-	assert(typeof misuses === "function");
+	assert(
+		typeof misuses === "function",
+		"the misuses should only be written, never run",
+	);
 });
 
 Deno.test("Unhandled and Handled construct their variants", () => {
 	// Given: a value and a residue
-	const path = "app.json";
-	const port = 8080;
+	/** The config path the unhandled state is built with. */
+	const PATH = "app.json";
+
+	/** The port the handled state is built with. */
+	const PORT = 8080;
 
 	// When: each is built into a state with its constructor
-	const pending = Unhandled<string, number>(path);
-	const done = Handled<string, number>(port);
+	const pending = Unhandled<string, number>(PATH);
+	const done = Handled<string, number>(PORT);
 
 	// Then: each is an IssueState of that variant, holding what it was given
-	assertInstanceOf(pending, IssueState);
+	assertInstanceOf(
+		pending,
+		IssueState,
+		"Unhandled should construct an IssueState",
+	);
 
-	assertEquals([unionKinds(pending), union(pending)], ["Unhandled", path]);
+	assertEquals(
+		[unionKinds(pending), union(pending)],
+		["Unhandled", PATH],
+		"Unhandled should build the Unhandled variant holding its value",
+	);
 
-	assertEquals([unionKinds(done), union(done)], ["Handled", port]);
+	assertEquals(
+		[unionKinds(done), union(done)],
+		["Handled", PORT],
+		"Handled should build the Handled variant holding its residue",
+	);
 });

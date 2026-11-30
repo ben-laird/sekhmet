@@ -14,110 +14,202 @@ import {
 
 Deno.test("expectResidue and unwrapResidue return a Handled state's residue", () => {
 	// Given: a handled state
-	const done = Handled<string, number>(8080);
+	/** The port the handled state settled on. */
+	const PORT = 8080;
+
+	const done = Handled<string, number>(PORT);
 
 	// When: its residue is unwrapped both ways
 	// Then: both give the residue
-	assertEquals(expectResidue(done, "loaded"), 8080);
+	assertEquals(
+		expectResidue(done, "loaded"),
+		PORT,
+		"expectResidue should give a handled state's residue",
+	);
 
-	assertEquals(unwrapResidue(done), 8080);
+	assertEquals(
+		unwrapResidue(done),
+		PORT,
+		"unwrapResidue should give a handled state's residue",
+	);
 });
 
 Deno.test("expectResidue and unwrapResidue panic on an Unhandled state, with it as the cause", () => {
 	// Given: an unhandled state
+	/** The message expectResidue panics with. */
+	const EXPECTATION = "the config must be loaded";
+
+	/** The message unwrapResidue panics with. */
+	const UNWRAP_FAILED = "IssueState unwrap failed!";
+
 	const pending = Unhandled<string, number>("app.json");
 
 	// When: its residue is unwrapped both ways
 	const expected = assertThrows(
-		() => expectResidue(pending, "the config must be loaded"),
+		() => expectResidue(pending, EXPECTATION),
 		Panic,
-		"the config must be loaded",
+		EXPECTATION,
+		"expectResidue should panic with its message on an unhandled state",
 	);
 	const unwrapped = assertThrows(
 		() => unwrapResidue(pending),
 		Panic,
-		"IssueState unwrap failed!",
+		UNWRAP_FAILED,
+		"unwrapResidue should panic on an unhandled state",
 	);
 
 	// Then: each panic carries the state as its cause
-	assertStrictEquals(expected.cause, pending);
+	assertStrictEquals(
+		expected.cause,
+		pending,
+		"expectResidue's panic should carry the state as its cause",
+	);
 
-	assertStrictEquals(unwrapped.cause, pending);
+	assertStrictEquals(
+		unwrapped.cause,
+		pending,
+		"unwrapResidue's panic should carry the state as its cause",
+	);
 });
 
 Deno.test("residueOr and residueOrElse fall back for an Unhandled state only", () => {
 	// Given: an unhandled and a handled state
-	const pending = Unhandled<string, number>("dev.json");
-	const done = Handled<string, number>(8080);
+	/** The config path the unhandled state holds; its length is the computed fallback. */
+	const PATH = "dev.json";
+
+	/** The port the handled state settled on. */
+	const PORT = 8080;
+
+	/** The port to fall back to. */
+	const FALLBACK_PORT = 80;
+
+	const pending = Unhandled<string, number>(PATH);
+	const done = Handled<string, number>(PORT);
 
 	// When: each is read with a fallback
 	// Then: the handled one gives its residue, the unhandled one the fallback
-	assertEquals(residueOr(pending, 80), 80);
-
-	assertEquals(residueOr(done, 80), 8080);
-
 	assertEquals(
-		residueOrElse(pending, (path) => path.length),
-		8,
+		residueOr(pending, FALLBACK_PORT),
+		FALLBACK_PORT,
+		"residueOr should give the fallback for an unhandled state",
 	);
 
 	assertEquals(
-		residueOrElse(done, () => 80),
-		8080,
+		residueOr(done, FALLBACK_PORT),
+		PORT,
+		"residueOr should give a handled state's residue",
+	);
+
+	assertEquals(
+		residueOrElse(pending, (path) => path.length),
+		PATH.length,
+		"residueOrElse should compute the fallback from an unhandled state's value",
+	);
+
+	assertEquals(
+		residueOrElse(done, () => FALLBACK_PORT),
+		PORT,
+		"residueOrElse should give a handled state's residue",
 	);
 });
 
 Deno.test("expectValue and unwrapValue return an Unhandled state's value", () => {
 	// Given: an unhandled state
-	const pending = Unhandled<string, number>("app.json");
+	/** The config path the unhandled state holds. */
+	const PATH = "app.json";
+
+	const pending = Unhandled<string, number>(PATH);
 
 	// When: its value is unwrapped both ways
 	// Then: both give the value
-	assertEquals(expectValue(pending, "still missing"), "app.json");
+	assertEquals(
+		expectValue(pending, "still missing"),
+		PATH,
+		"expectValue should give an unhandled state's value",
+	);
 
-	assertEquals(unwrapValue(pending), "app.json");
+	assertEquals(
+		unwrapValue(pending),
+		PATH,
+		"unwrapValue should give an unhandled state's value",
+	);
 });
 
 Deno.test("expectValue and unwrapValue panic on a Handled state, with it as the cause", () => {
 	// Given: a handled state
+	/** The message expectValue panics with. */
+	const EXPECTATION = "the config must still be missing";
+
+	/** The message unwrapValue panics with. */
+	const UNWRAP_FAILED = "IssueState unwrap failed!";
+
 	const done = Handled<string, number>(8080);
 
 	// When: its value is unwrapped both ways
 	const expected = assertThrows(
-		() => expectValue(done, "the config must still be missing"),
+		() => expectValue(done, EXPECTATION),
 		Panic,
-		"the config must still be missing",
+		EXPECTATION,
+		"expectValue should panic with its message on a handled state",
 	);
 	const unwrapped = assertThrows(
 		() => unwrapValue(done),
 		Panic,
-		"IssueState unwrap failed!",
+		UNWRAP_FAILED,
+		"unwrapValue should panic on a handled state",
 	);
 
 	// Then: each panic carries the state as its cause
-	assertStrictEquals(expected.cause, done);
+	assertStrictEquals(
+		expected.cause,
+		done,
+		"expectValue's panic should carry the state as its cause",
+	);
 
-	assertStrictEquals(unwrapped.cause, done);
+	assertStrictEquals(
+		unwrapped.cause,
+		done,
+		"unwrapValue's panic should carry the state as its cause",
+	);
 });
 
 Deno.test("valueOr and valueOrElse fall back for a Handled state only", () => {
 	// Given: an unhandled and a handled state
-	const pending = Unhandled<string, number>("dev.json");
-	const done = Handled<string, number>(8080);
+	/** The config path the unhandled state holds. */
+	const PATH = "dev.json";
+
+	/** The port the handled state settled on. */
+	const PORT = 8080;
+
+	/** The config path to fall back to. */
+	const FALLBACK_PATH = "app.json";
+
+	const pending = Unhandled<string, number>(PATH);
+	const done = Handled<string, number>(PORT);
 
 	// When: each is read with a fallback
 	// Then: the unhandled one gives its value, the handled one the fallback
-	assertEquals(valueOr(pending, "app.json"), "dev.json");
-
-	assertEquals(valueOr(done, "app.json"), "app.json");
+	assertEquals(
+		valueOr(pending, FALLBACK_PATH),
+		PATH,
+		"valueOr should give an unhandled state's value",
+	);
 
 	assertEquals(
-		valueOrElse(pending, () => "app.json"),
-		"dev.json",
+		valueOr(done, FALLBACK_PATH),
+		FALLBACK_PATH,
+		"valueOr should give the fallback for a handled state",
+	);
+
+	assertEquals(
+		valueOrElse(pending, () => FALLBACK_PATH),
+		PATH,
+		"valueOrElse should give an unhandled state's value",
 	);
 
 	assertEquals(
 		valueOrElse(done, (port) => `port ${port}`),
-		"port 8080",
+		`port ${PORT}`,
+		"valueOrElse should compute the fallback from a handled state's residue",
 	);
 });

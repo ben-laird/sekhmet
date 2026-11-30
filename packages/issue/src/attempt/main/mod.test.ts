@@ -19,18 +19,43 @@ Deno.test("main Attempt is a mini one, and fromMini views a mini one", () => {
 
 	// When: each is checked against both classes
 	// Then: both are main and mini, so either API accepts them
-	assertInstanceOf(fromMini, Attempt);
+	assertInstanceOf(
+		fromMini,
+		Attempt,
+		"fromMini should view a mini attempt as a main one",
+	);
 
-	assertInstanceOf(main, mini.Attempt);
+	assertInstanceOf(
+		main,
+		mini.Attempt,
+		"a main attempt should also be a mini one",
+	);
 
-	assertEquals(mini.isHandled(main), true);
+	assertEquals(
+		mini.isHandled(main),
+		true,
+		"the mini API should accept a main attempt",
+	);
 
-	assertEquals(fromMini.isHandled(), true);
+	assertEquals(
+		fromMini.isHandled(),
+		true,
+		"the main view should answer through its methods",
+	);
 });
 
 Deno.test("methods chain, and convert to main Option and Result", () => {
 	// Given: one attempt of each variant
-	const failed: Attempt<number, string> = Failed("offline");
+	/** The error the failed recovery reported; its length is the mapped error. */
+	const OFFLINE = "offline";
+
+	/** The residue the Handled attempt holds. */
+	const REPAIRED = 2;
+
+	/** The residue to fall back to. */
+	const FALLBACK = 0;
+
+	const failed: Attempt<number, string> = Failed(OFFLINE);
 
 	// When: chaining methods on them
 	const residue = AlreadyHandled(1)
@@ -38,39 +63,72 @@ Deno.test("methods chain, and convert to main Option and Result", () => {
 		.residue();
 	// {}
 	const error = failed.mapErr((e) => e.length).error();
-	const result = Handled(2).toResult();
+	const result = Handled(REPAIRED).toResult();
 
 	// Then: the readers return main classes, so chaining continues
-	assertInstanceOf(residue, Option);
+	assertInstanceOf(residue, Option, "residue() should return a main Option");
 
-	assertInstanceOf(result, Result);
+	assertInstanceOf(result, Result, "toResult() should return a main Result");
 
-	assertEquals(residue.unwrap(), 2);
+	assertEquals(
+		residue.unwrap(),
+		2,
+		"map should have mapped the AlreadyHandled residue before it was read",
+	);
 
-	assertEquals(error.unwrap(), 7);
+	assertEquals(
+		error.unwrap(),
+		OFFLINE.length,
+		"mapErr should have mapped the Failed error before it was read",
+	);
 
-	assertEquals(result.unwrap(), 2);
+	assertEquals(
+		result.unwrap(),
+		REPAIRED,
+		"toResult() should hold a Handled attempt's residue as Ok",
+	);
 
-	assertEquals(failed.unwrapOr(0), 0);
+	assertEquals(
+		failed.unwrapOr(FALLBACK),
+		FALLBACK,
+		"unwrapOr() should give the fallback for a Failed attempt",
+	);
 
-	assertEquals(failed.isResolved(), false);
+	assertEquals(
+		failed.isResolved(),
+		false,
+		"a Failed attempt should not count as resolved",
+	);
 });
 
 Deno.test("main …And methods keep a narrowed attempt in their false branch", () => {
 	// Given: a main attempt already narrowed to AlreadyHandled
-	const already: Attempt<number, string> = AlreadyHandled(8080);
+	/** The port the attempt holds, above {@linkcode PRIVILEGED_PORT_LIMIT}. */
+	const PORT = 8080;
 
-	assert(already.isAlreadyHandled());
+	/** The port the failing predicate must stay under. */
+	const PRIVILEGED_PORT_LIMIT = 1024;
+
+	const already: Attempt<number, string> = AlreadyHandled(PORT);
+
+	assert(
+		already.isAlreadyHandled(),
+		"the attempt should narrow to AlreadyHandled",
+	);
 
 	// When: isAlreadyHandledAnd's predicate fails on it
 	// Then: the false branch still holds the narrowed attempt, not never
-	if (!already.isAlreadyHandledAnd((port) => port < 1024)) {
+	if (!already.isAlreadyHandledAnd((port) => port < PRIVILEGED_PORT_LIMIT)) {
 		// @ts-expect-error: the narrowed attempt isn't collapsed to never
 		const _gone: never = already;
 
-		assertEquals(already.unwrap(), 8080);
+		assertEquals(
+			already.unwrap(),
+			PORT,
+			"the false branch should still read the narrowed attempt's residue",
+		);
 	} else {
-		assert(false, "8080 isn't a low port");
+		assert(false, "8080 shouldn't pass as a low port");
 	}
 });
 
@@ -83,13 +141,29 @@ Deno.test("main Panicked chains its predicates and converts to a main Outcome", 
 	const outcome = broken.map((port) => port + 1).toOutcome();
 
 	// Then: it is Panicked throughout, and the outcome is main
-	assert(broken.isPanicked());
+	assert(broken.isPanicked(), "a Panicked attempt should answer isPanicked");
 
-	assertEquals(broken.isResolved(), false);
+	assertEquals(
+		broken.isResolved(),
+		false,
+		"a Panicked attempt should not count as resolved",
+	);
 
-	assertInstanceOf(outcome, Outcome);
+	assertInstanceOf(
+		outcome,
+		Outcome,
+		"toOutcome() should return a main Outcome",
+	);
 
-	assertStrictEquals(outcome.unwrapPanicked(), bug);
+	assertStrictEquals(
+		outcome.unwrapPanicked(),
+		bug,
+		"map should pass the panic through, so the Outcome holds the payload",
+	);
 
-	assertEquals(broken.panicked().unwrap(), bug);
+	assertEquals(
+		broken.panicked().unwrap(),
+		bug,
+		"panicked() should read the payload",
+	);
 });
