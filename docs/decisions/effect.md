@@ -80,3 +80,25 @@ values. Their predicates narrow as every enum's do, but the narrowing holds
 only until the fiber steps or the scheduler moves again. The enums' docs say
 so. Making them immutable snapshots, as breaker's `BreakerState` is, is left
 to a separate issue (owner, 2026-11-30).
+
+## 5. Combinators keep types exact (#15, #220)
+
+_Decided by the owner on 2026-11-30._
+
+- **`andThen` and `and` keep the receiver's `E`.** The next step fails with
+  exactly that type, so a step that can't fail (`E` is `never`) isn't
+  followed by one that can until `mapError`, or an annotation, gives it the
+  next step's error, as in Rust.
+- **`or` and `orElse` keep the receiver's `T`**, as enum's `Option` and
+  `Result` do ([enum, decision 3](enum.md#3-or-and-orelse-keep-the-receivers-t-15)).
+  The fallback may change the error type, since it replaces the error.
+- **The reason:** a mismatch is an error at the call, instead of silently
+  becoming a union.
+- **The alternative was widening**, as in `andThen<U, F>(next: (value: T) =>
+  Effect<I, U, F>): Effect<I, U, E | F>`. It would spare the `mapError`, and
+  let an error nobody meant to add join the union.
+
+`@ts-expect-error` type tests in `packages/effect/tests/input-threading.test.ts`
+pin it. #220's other half, typing `Success` and `Failure` as
+`Effect<unknown, …>` rather than `Effect<void, …>`, is deferred, and stays
+open there.

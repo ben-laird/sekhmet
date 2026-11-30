@@ -3,8 +3,9 @@
  * the runtime's input, `and` hands it the previous value and `or` the
  * previous error, and `ctx.fork` gives a child its own input. Type tests
  * pin `Effect<I, T, E>`'s parameters: exact inference, rejection of a
- * mismatched input, and variance, including where `Success`/`Failure`
- * (typed `Effect<void, …>`) and a widening error don't fit today.
+ * mismatched input, value or error (the combinators are exact by design),
+ * and variance, including where `Success`/`Failure` (typed
+ * `Effect<void, …>`) don't fit today.
  * Exercises `@sekhmet/effect`'s effect, continuation, fiber and runtime.
  */
 
@@ -254,13 +255,54 @@ Deno.test("Success and Failure don't fit an Effect<Config, …> chain (today)", 
 	readConfig((config) => config.name).andThen(() => Success(CONFIG.name));
 });
 
-Deno.test("andThen keeps the receiver's error type rather than widening it (today)", () => {
-	// Given: a step that can't fail, and a next step that can
+Deno.test("andThen and and keep the receiver's error type, by design", () => {
+	// Given: a step that can't fail, and next steps that can
 	const name = readConfig((config) => config.name);
+	const shout = new Effect<string, string, MissingGreeting>((text) => {
+		return Ready(miniResult.Ok(text.toUpperCase()));
+	});
 
-	// When: the fallible step follows it with andThen
+	// When: a fallible step follows it with andThen, or with and
 
-	// Then: andThen refuses it instead of widening E (#220)
+	// Then: each refuses it, instead of widening E to a union
 	// @ts-expect-error andThen's next step must fail with the receiver's E (never)
 	name.andThen(() => missingGreeting());
+	// @ts-expect-error and's next step must fail with the receiver's E (never)
+	name.and(shout);
+
+	// When: mapError first gives the receiver the fallible step's error
+	const sequenced = name
+		.mapError((): MissingGreeting => MISSING_GREETING)
+		.and(shout);
+	// {}
+
+	// Then: they chain, and the error is exact
+	assertType<
+		IsExact<typeof sequenced, Effect<Config, string, MissingGreeting>>
+	>(true);
+});
+
+Deno.test("or and orElse keep the receiver's value type, by design", () => {
+	// Given: an effect that can only fail, and a fallback that explains why
+	const failing = new Effect<Config, never, MissingGreeting>(() => {
+		return Ready(miniResult.Err(Failed(MISSING_GREETING)));
+	});
+	const explain = new Effect<MissingGreeting, string, never>((reason) => {
+		return Ready(miniResult.Ok(reason));
+	});
+
+	// When: a fallback that succeeds with a string recovers it
+
+	// Then: each refuses it, instead of widening T to a union
+	// @ts-expect-error or's fallback must succeed with the receiver's T (never)
+	failing.or(explain);
+	// @ts-expect-error orElse's fallback must succeed with the receiver's T (never)
+	failing.orElse(() => readConfig((config) => config.fallbackGreeting));
+
+	// When: the receiver is annotated with the fallback's value type
+	const annotated: Effect<Config, string, MissingGreeting> = failing;
+	const recovered = annotated.or(explain);
+
+	// Then: they chain, and the value is exact
+	assertType<IsExact<typeof recovered, Effect<Config, string, never>>>(true);
 });

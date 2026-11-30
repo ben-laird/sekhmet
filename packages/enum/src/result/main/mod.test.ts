@@ -486,6 +486,43 @@ Deno.test("Result.transpose returns a main Option holding a main Result", () => 
 	);
 });
 
+Deno.test("Result.or and Result.orElse keep the receiver's value type, by design", () => {
+	// Given: an Err with no value type, and a fallback
+	/** The error the Err holds. */
+	const ERROR = "bad";
+
+	/** The value the fallback holds. */
+	const FALLBACK = 1;
+
+	const err = Err(ERROR);
+	const fallback = Ok<number, string>(FALLBACK);
+
+	// When: writing a recovery with a fallback of another type
+	// @ts-expect-error: or's fallback must hold the receiver's T (never)
+	const withOr = (): unknown => err.or(fallback);
+	// @ts-expect-error: orElse's fallback must hold the receiver's T (never)
+	const withOrElse = (): unknown => err.orElse(() => fallback);
+
+	// Then: neither compiles, instead of widening T to a union
+	assertEquals(
+		[typeof withOr, typeof withOrElse],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
+
+	// When: the Err is annotated with the fallback's value type
+	const recovered = Err<number, string>(ERROR).or(fallback);
+
+	// Then: it recovers, and the types are exact
+	assertType<IsExact<typeof recovered, Result<number, string>>>(true);
+
+	assertEquals(
+		recovered.unwrap(),
+		FALLBACK,
+		"an annotated Err should recover with the fallback's value",
+	);
+});
+
 Deno.test("Result.transpose exists only for a Result of an Option", () => {
 	// Given: a Result of a number
 	const plain = Ok<number, string>(1);

@@ -211,6 +211,40 @@ Deno.test("a main view of a mini Option shares its state", () => {
 	);
 });
 
+Deno.test("Option.or and Option.orElse keep the receiver's value type, by design", () => {
+	// Given: a None with no value type, and a fallback
+	/** The value the fallback holds. */
+	const FALLBACK = 1;
+
+	const none = None();
+	const fallback = Some(FALLBACK);
+
+	// When: writing a recovery with a fallback of another type
+	// @ts-expect-error: or's fallback must hold the receiver's T (never)
+	const withOr = (): unknown => none.or(fallback);
+	// @ts-expect-error: orElse's fallback must hold the receiver's T (never)
+	const withOrElse = (): unknown => none.orElse(() => fallback);
+
+	// Then: neither compiles, instead of widening T to a union
+	assertEquals(
+		[typeof withOr, typeof withOrElse],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
+
+	// When: the None is annotated with the fallback's value type
+	const recovered = None<number>().or(fallback);
+
+	// Then: it recovers, and the value type is exact
+	assertType<IsExact<typeof recovered, Option<number>>>(true);
+
+	assertEquals(
+		recovered.unwrap(),
+		FALLBACK,
+		"an annotated None should recover with the fallback's value",
+	);
+});
+
 Deno.test("unzip returns a tuple of main Options", () => {
 	// Given: a main Some holding a pair
 	const pair = Some<[number, string]>([1, "a"]);
