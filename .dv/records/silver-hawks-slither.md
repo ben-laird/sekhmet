@@ -1,7 +1,7 @@
 ---
-type: fix
+type: fix!
 packages:
   - "@sekhmet/effect"
 ---
 
-Scheduler and Runtime panic on a stepBudget that makes no progress (0, negative, NaN, or below 1 for a Scheduler) instead of looping forever
+Scheduler and Runtime panic on a stepBudget that isn't a positive integer or Infinity; 0, negatives and NaN looped forever, and fractions are refused too
