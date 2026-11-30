@@ -49,14 +49,20 @@ function exportReport(_rows: readonly string[]): string {
 	});
 }
 
-const thrown = assertThrows(() => exportReport([]));
-assert(isTodoPanic(thrown));
+const thrown = assertThrows(
+	() => exportReport([]),
+	"the unfinished export should panic",
+);
+
+assert(isTodoPanic(thrown), "the panic should be a todo panic");
+
 assertEquals(
 	thrown.message,
 	"a code path that is not implemented yet was executed\n" +
 		"Todo: export the report as CSV (tracked at https://example.com/issues/12)\n" +
 		"  - [x] pick a CSV library\n" +
 		"  - [ ] escape quotes",
+	"the message should show the tracked description and the checklist",
 );
 ```
 
@@ -90,9 +96,18 @@ function label(status: Status): string {
 	}
 }
 
-const thrown = assertThrows(() => label(JSON.parse('"archived"')));
-assert(isUnreachablePanic(thrown));
-assertEquals(thrown.cause.value, "archived");
+const thrown = assertThrows(
+	() => label(JSON.parse('"archived"')),
+	"a status the types rule out should panic",
+);
+
+assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
+
+assertEquals(
+	thrown.cause.value,
+	"archived",
+	"the cause should keep the impossible status",
+);
 ```
 
 Add `"archived"` to `Status` and the `unreachable` line stops compiling until
@@ -123,7 +138,11 @@ function total(prices: ReadonlyMap<string, number>, item: string): number {
 	return price; // narrowed to number
 }
 
-assertEquals(total(new Map([["apple", 2]]), "apple"), 2);
+assertEquals(
+	total(new Map([["apple", 2]]), "apple"),
+	2,
+	"a priced item should cost its price",
+);
 ```
 
 ## How to check that two values are equal
@@ -156,13 +175,19 @@ const thrown = assertThrows(() => {
 		equals: ({ actual, expected }) => actual.id === expected.id,
 		expectedBehavior: "the session should belong to the signed-in user",
 	});
-});
-assert(isInvariantPanic(thrown));
-assertEquals(thrown.cause.check, {
-	kind: "equal",
-	actual: { id: 1, name: "Ada" },
-	expected: { id: 2, name: "Ada" },
-});
+}, "users with different IDs should panic");
+
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
+assertEquals(
+	thrown.cause.check,
+	{
+		kind: "equal",
+		actual: { id: 1, name: "Ada" },
+		expected: { id: 2, name: "Ada" },
+	},
+	"the cause should keep both users",
+);
 ```
 
 ## How to narrow a value inside an expression
@@ -189,7 +214,7 @@ const stock = new Map([["apple", 0]]);
 const count: number = defined(stock.get("apple"), {
 	expectedBehavior: "every listed item should have a stock count",
 });
-assertEquals(count, 0); // 0 is present
+assertEquals(count, 0, "a stock count of 0 should count as present");
 
 const settings: Record<string, unknown> = JSON.parse(
 	'{ "theme": "dark", "fontSize": 14 }',
@@ -201,11 +226,24 @@ const textSetting = (key: string): string => {
 	}); // narrowed from unknown to string
 };
 
-assertEquals(textSetting("theme").toUpperCase(), "DARK");
+assertEquals(
+	textSetting("theme").toUpperCase(),
+	"DARK",
+	"a text setting should read as a string",
+);
 
-const thrown = assertThrows(() => textSetting("fontSize"));
-assert(isInvariantPanic(thrown));
-assertEquals(thrown.cause.check, { kind: "satisfies", value: 14 });
+const thrown = assertThrows(
+	() => textSetting("fontSize"),
+	"a number in a text setting should panic",
+);
+
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
+assertEquals(
+	thrown.cause.check,
+	{ kind: "satisfies", value: 14 },
+	"the cause should keep the rejected value",
+);
 ```
 
 A discriminant check such as `(s) => s.kind === "circle"` is not inferred as
@@ -237,19 +275,30 @@ const broken = assertThrows(() => {
 		expectedBehavior: "the cart should never be empty at checkout",
 		issueUrl: issues,
 	});
-});
-assert(isInvariantPanic(broken));
-assertEquals(broken.cause.issueUrl, issues);
+}, "an empty cart at checkout should panic");
+
+assert(isInvariantPanic(broken), "the panic should be an invariant panic");
+
+assertEquals(
+	broken.cause.issueUrl,
+	issues,
+	"the cause should keep where to file an issue",
+);
 
 const unsupported = assertThrows(() => {
 	unimplemented({ description: "sync over FTP" });
-});
-assert(isUnimplementedPanic(unsupported));
-assertEquals(unsupported.cause, {
-	description: "sync over FTP",
-	subtasks: [],
-	trackingUrl: undefined,
-});
+}, "an unsupported sync should panic");
+
+assert(
+	isUnimplementedPanic(unsupported),
+	"the panic should be an unimplemented panic",
+);
+
+assertEquals(
+	unsupported.cause,
+	{ description: "sync over FTP", subtasks: [], trackingUrl: undefined },
+	"the cause should keep the description, with no subtasks or tracking URL",
+);
 ```
 
 ## How to recognize the panics
@@ -281,33 +330,46 @@ runtime.setHook(({ payload }) => {
 
 runtime.catchUnwind(() => todo({ description: "retry on timeout" }));
 
-assertEquals(unfinished, ["retry on timeout"]);
+assertEquals(
+	unfinished,
+	["retry on timeout"],
+	"the hook should have seen the todo's description",
+);
 ```
 
 After `catchUnwind`:
 
 ```ts
 import { definePanicRuntime } from "@sekhmet/panic";
-import { expectReady } from "@sekhmet/enum/poll/mini";
 import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
-import { isPanicAnd, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow/mini";
 import { assert, assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
 runtime.setHook(() => {}); // keep the example quiet
 
-const caught = runtime.catchUnwind(() => {
-	return defined(new Map<string, number>().get("apple"), {
-		expectedBehavior: "every item should have a price",
-	});
-});
 // The work is sync, so the boundary's vow settled before catchUnwind returned
-const result = expectReady(poll(caught), "the work is sync");
+const result = runtime
+	.catchUnwind(() => {
+		return defined(new Map<string, number>().get("apple"), {
+			expectedBehavior: "every item should have a price",
+		});
+	})
+	.poll()
+	.expectReady("the work is sync");
+// {}
 
-assert(isPanicAnd(result, isInvariantPanic));
-const payload = unwrapPanicked(result);
-assertEquals(payload.cause.check.kind, "defined");
+assert(
+	result.isPanicAnd(isInvariantPanic),
+	"the boundary should settle the invariant panic as Panicked",
+);
+
+const payload = result.unwrapPanicked();
+
+assertEquals(
+	payload.cause.check.kind,
+	"defined",
+	"the payload should be the panic of the defined check",
+);
 ```
 
 The guards recognize only panics thrown by the same copy of the package, in

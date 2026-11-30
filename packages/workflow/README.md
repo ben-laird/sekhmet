@@ -44,11 +44,20 @@ function rate(zone: Zone): number {
 	}
 }
 
-assertEquals(rate("local"), 0);
+assertEquals(rate("local"), 0, "a zone with a rate should be priced");
 
-const thrown = assertThrows(() => rate("national"));
-assert(isInvariantPanic(thrown));
-assertEquals(thrown.cause.expectedBehavior, "every zone should have a rate");
+const thrown = assertThrows(
+	() => rate("national"),
+	"a zone without a rate should panic",
+);
+
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
+assertEquals(
+	thrown.cause.expectedBehavior,
+	"every zone should have a rate",
+	"the cause should say what should have held",
+);
 ```
 
 ## Learn more
