@@ -270,26 +270,28 @@ assertEquals(
 );
 ```
 
-## Model a connection with a `Latch`
+## Model a connection with a `LatchSlot`
 
-A `Latch` keeps two typed states and switches between them in place, which suits
-a resource held inside another object.
+A `LatchSlot` switches between a latch's two typed states, which suits a
+resource held inside another object. Reading its `state()` gives a `Latch` with
+every method.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Active, type Latch } from "@sekhmet/enum/latch";
+import { Active } from "@sekhmet/enum/latch";
+import { latchSlot } from "@sekhmet/enum/latch-slot";
 
 class Session {
-	#state: Latch<{ token: string }, { reason: string }> = Active({
-		token: "t-1",
-	});
+	#state = latchSlot<{ token: string }, { reason: string }>(
+		Active({ token: "t-1" }),
+	);
 
 	logout(reason: string): void {
 		this.#state.deactivate({ reason });
 	}
 
 	describe(): string {
-		return this.#state.mapOrElse(
+		return this.#state.state().mapOrElse(
 			({ token }) => `signed in (${token})`,
 			({ reason }) => `signed out: ${reason}`,
 		);
@@ -302,7 +304,7 @@ session.logout("expired");
 assertEquals(
 	session.describe(),
 	"signed out: expired",
-	"logging out should switch the session's latch",
+	"logging out should switch the session's slot",
 );
 ```
 

@@ -32,10 +32,16 @@
 		"./latch/mini": "./src/latch/mini/mod.ts",
 		"./latch/mini/core": "./src/latch/mini/core.ts",
 		"./latch/mini/combinators": "./src/latch/mini/combinators.ts",
-		"./latch/mini/mutation": "./src/latch/mini/mutation.ts",
 		"./latch/mini/predicates": "./src/latch/mini/predicates.ts",
 		"./latch/mini/transform": "./src/latch/mini/transform.ts",
 		"./latch/mini/unwrap": "./src/latch/mini/unwrap.ts",
+
+		"./latch-slot": "./src/latch-slot/main/mod.ts",
+		"./latch-slot/mini": "./src/latch-slot/mini/mod.ts",
+		"./latch-slot/mini/accessors": "./src/latch-slot/mini/accessors.ts",
+		"./latch-slot/mini/core": "./src/latch-slot/mini/core.ts",
+		"./latch-slot/mini/mutation": "./src/latch-slot/mini/mutation.ts",
+		"./latch-slot/mini/predicates": "./src/latch-slot/mini/predicates.ts",
 
 		"./option": "./src/option/main/mod.ts",
 		"./option/mini": "./src/option/mini/mod.ts",

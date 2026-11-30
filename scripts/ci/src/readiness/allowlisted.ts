@@ -280,6 +280,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		return privateTypeRef(`effect/src/${file}`, publicType, privateType);
 	}),
 	privateTypeRef("enum/src/core/mini/core.ts", "Enum", "Struct"),
+	privateTypeRef("enum/src/latch-slot/mini/core.ts", "LatchSlot", "Struct"),
 	privateTypeRef("enum/src/option-slot/mini/core.ts", "OptionSlot", "Struct"),
 	privateTypeRef("issue/src/attempt/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("issue/src/attempt/mini/core.ts", "Attempt", "Enum"),

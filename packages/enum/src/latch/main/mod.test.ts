@@ -1,9 +1,4 @@
-import {
-	assertEquals,
-	assertInstanceOf,
-	assertStrictEquals,
-	unreachable,
-} from "@std/assert";
+import { assertEquals, assertInstanceOf, unreachable } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as coreMini from "@/src/core/mini/mod.ts";
 import { Option } from "@/src/option/main/mod.ts";
@@ -66,36 +61,6 @@ Deno.test("main Latch is an instance of mini Latch and mini Enum", () => {
 	);
 });
 
-Deno.test("Latch mutations return the same main instance", () => {
-	// Given: a main Active latch
-	/** The value the latch is deactivated with. */
-	const DEACTIVATED_VALUE = "stopped";
-
-	const latch = Active<number, string>(1);
-
-	// When: deactivating it through a method
-	const returned = latch.deactivate(DEACTIVATED_VALUE);
-
-	// Then: the receiver itself changed and came back
-	assertStrictEquals(
-		returned,
-		latch,
-		"deactivate() should return the receiver itself",
-	);
-
-	assertEquals(
-		latch.isInactive(),
-		true,
-		"deactivate() should switch the receiver to Inactive",
-	);
-
-	assertEquals(
-		latch.unwrapInactive(),
-		DEACTIVATED_VALUE,
-		"the receiver should hold the value it was deactivated with",
-	);
-});
-
 Deno.test("Latch conversions return main Options and Results", () => {
 	// Given: a main Active latch
 	const latch = Active<number, string>(5);
@@ -122,24 +87,23 @@ Deno.test("Latch conversions return main Options and Results", () => {
 	);
 });
 
-Deno.test("a main view of a mini Latch shares its state", () => {
-	// Given: a mini Inactive latch returned through a main method
-	/** The value the main view is activated with. */
-	const ACTIVATED_VALUE = 9;
+Deno.test("a main view of a mini Latch holds the same variant", () => {
+	// Given: a mini Inactive latch
+	/** The value the mini latch holds. */
+	const INACTIVE_VALUE = "off";
 
-	const miniLatch = mini.Inactive<number, string>("off");
+	const miniLatch = mini.Inactive<number, string>(INACTIVE_VALUE);
+
+	// When: it comes back through a main method
 	const view = Active<number, string>(1).and(miniLatch);
 
-	// When: activating the main view
-	view.activate(ACTIVATED_VALUE);
-
-	// Then: the mini source is Active too
+	// Then: the view is a main latch holding the mini one's value
 	assertInstanceOf(view, Latch, "and() should return a main Latch view");
 
 	assertEquals(
-		mini.unwrap(miniLatch),
-		ACTIVATED_VALUE,
-		"activating the main view should activate the mini latch it wraps",
+		view.unwrapInactive(),
+		INACTIVE_VALUE,
+		"the main view should hold the mini latch's value",
 	);
 });
 
