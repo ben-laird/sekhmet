@@ -78,7 +78,8 @@ than redefining them:
   with another.
 - **Latch**: a two-state value you switch in place, `Active(a)` or
   `Inactive(i)`.
-- **Poll**: whether work has finished, `Ready(value)` or `Pending()`.
+- **Poll**: whether work has finished, `Ready(value)` or `Pending()`; its
+  `ready` accessor reads the value as an `Option`.
 - **ControlFlow**: whether the caller should go on or exit early,
   `Continue(value)` or `Break(value)`, like Rust's `std::ops::ControlFlow`.
 

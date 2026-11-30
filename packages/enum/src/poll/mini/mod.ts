@@ -14,5 +14,6 @@
  * @module
  */
 
+export * from "./accessors.ts";
 export * from "./core.ts";
 export * from "./impl.ts";

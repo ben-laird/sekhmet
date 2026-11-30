@@ -22,6 +22,7 @@
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Result as MiniResult } from "@/src/result/mini/core.ts";
+import { Option } from "../../option/main/mod.ts";
 import { Result } from "../../result/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -60,6 +61,25 @@ export class Poll<out T> extends mini.Poll<T> {
 		view[struct] = params;
 
 		return view;
+	}
+
+	/**
+	 * The value, if the poll is ready.
+	 *
+	 * @returns `Some(value)` if `Ready`, `None` if `Pending`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Pending, Ready } from "@sekhmet/enum/poll";
+	 *
+	 * assertEquals(unwrap(Ready(42).ready()), 42);
+	 * assertEquals(isNone(Pending<number>().ready()), true);
+	 * ```
+	 * @see {@link mini.ready}
+	 */
+	ready(): Option<T> {
+		return Option.fromMini(mini.ready(this));
 	}
 
 	/**

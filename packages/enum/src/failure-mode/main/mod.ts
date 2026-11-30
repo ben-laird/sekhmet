@@ -16,7 +16,7 @@
  * 	critical ? FailedClosed(503) : FailedOpen("stale cache");
  *
  * const status = onOutage(true)
- * 	.mapClosed((code) => code + 1)
+ * 	.mapFailedClosed((code) => code + 1)
  * 	.toEither() // a main Either
  * 	.rightOr(0);
  *
@@ -340,12 +340,12 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { FailedOpen } from "@sekhmet/enum/failure-mode";
 	 *
-	 * assertEquals(FailedOpen("cache").mapOpen((s) => s.length), FailedOpen(5));
+	 * assertEquals(FailedOpen("cache").mapFailedOpen((s) => s.length), FailedOpen(5));
 	 * ```
-	 * @see {@link mini.mapOpen}
+	 * @see {@link mini.mapFailedOpen}
 	 */
-	mapOpen<P>(mapping: (details: O) => P): FailureMode<P, C> {
-		return FailureMode.fromMini(mini.mapOpen(this, mapping));
+	mapFailedOpen<P>(mapping: (details: O) => P): FailureMode<P, C> {
+		return FailureMode.fromMini(mini.mapFailedOpen(this, mapping));
 	}
 
 	/**
@@ -359,12 +359,12 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { FailedClosed } from "@sekhmet/enum/failure-mode";
 	 *
-	 * assertEquals(FailedClosed(503).mapClosed((s) => `HTTP ${s}`), FailedClosed("HTTP 503"));
+	 * assertEquals(FailedClosed(503).mapFailedClosed((s) => `HTTP ${s}`), FailedClosed("HTTP 503"));
 	 * ```
-	 * @see {@link mini.mapClosed}
+	 * @see {@link mini.mapFailedClosed}
 	 */
-	mapClosed<Q>(mapping: (details: C) => Q): FailureMode<O, Q> {
-		return FailureMode.fromMini(mini.mapClosed(this, mapping));
+	mapFailedClosed<Q>(mapping: (details: C) => Q): FailureMode<O, Q> {
+		return FailureMode.fromMini(mini.mapFailedClosed(this, mapping));
 	}
 
 	/**
@@ -406,13 +406,13 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { FailedOpen } from "@sekhmet/enum/failure-mode";
 	 *
 	 * const seen: string[] = [];
-	 * FailedOpen("cache").inspectOpen((details) => seen.push(details));
+	 * FailedOpen("cache").inspectFailedOpen((details) => seen.push(details));
 	 * assertEquals(seen, ["cache"]);
 	 * ```
-	 * @see {@link mini.inspectOpen}
+	 * @see {@link mini.inspectFailedOpen}
 	 */
-	inspectOpen(inspector: (details: O) => void): FailureMode<O, C> {
-		return FailureMode.fromMini(mini.inspectOpen(this, inspector));
+	inspectFailedOpen(inspector: (details: O) => void): FailureMode<O, C> {
+		return FailureMode.fromMini(mini.inspectFailedOpen(this, inspector));
 	}
 
 	/**
@@ -427,13 +427,13 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { FailedClosed } from "@sekhmet/enum/failure-mode";
 	 *
 	 * const seen: number[] = [];
-	 * FailedClosed(503).inspectClosed((status) => seen.push(status));
+	 * FailedClosed(503).inspectFailedClosed((status) => seen.push(status));
 	 * assertEquals(seen, [503]);
 	 * ```
-	 * @see {@link mini.inspectClosed}
+	 * @see {@link mini.inspectFailedClosed}
 	 */
-	inspectClosed(inspector: (details: C) => void): FailureMode<O, C> {
-		return FailureMode.fromMini(mini.inspectClosed(this, inspector));
+	inspectFailedClosed(inspector: (details: C) => void): FailureMode<O, C> {
+		return FailureMode.fromMini(mini.inspectFailedClosed(this, inspector));
 	}
 
 	/**
@@ -447,13 +447,13 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { FailedClosed, FailedOpen, type FailureMode } from "@sekhmet/enum/failure-mode";
 	 *
 	 * const blocked: FailureMode<string, number> = FailedClosed(503);
-	 * assertEquals(FailedOpen("cache").openOr("none"), "cache");
-	 * assertEquals(blocked.openOr("none"), "none");
+	 * assertEquals(FailedOpen("cache").failedOpenOr("none"), "cache");
+	 * assertEquals(blocked.failedOpenOr("none"), "none");
 	 * ```
-	 * @see {@link mini.openOr}
+	 * @see {@link mini.failedOpenOr}
 	 */
-	openOr(fallback: O): O {
-		return mini.openOr(this, fallback);
+	failedOpenOr(fallback: O): O {
+		return mini.failedOpenOr(this, fallback);
 	}
 
 	/**
@@ -468,12 +468,12 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { FailedClosed, type FailureMode } from "@sekhmet/enum/failure-mode";
 	 *
 	 * const blocked: FailureMode<string, number> = FailedClosed(503);
-	 * assertEquals(blocked.openOrElse((s) => `blocked ${s}`), "blocked 503");
+	 * assertEquals(blocked.failedOpenOrElse((s) => `blocked ${s}`), "blocked 503");
 	 * ```
-	 * @see {@link mini.openOrElse}
+	 * @see {@link mini.failedOpenOrElse}
 	 */
-	openOrElse(fallback: (details: C) => O): O {
-		return mini.openOrElse(this, fallback);
+	failedOpenOrElse(fallback: (details: C) => O): O {
+		return mini.failedOpenOrElse(this, fallback);
 	}
 
 	/**
@@ -487,12 +487,12 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { FailedOpen, type FailureMode } from "@sekhmet/enum/failure-mode";
 	 *
 	 * const allowed: FailureMode<string, number> = FailedOpen("cache");
-	 * assertEquals(allowed.closedOr(0), 0);
+	 * assertEquals(allowed.failedClosedOr(0), 0);
 	 * ```
-	 * @see {@link mini.closedOr}
+	 * @see {@link mini.failedClosedOr}
 	 */
-	closedOr(fallback: C): C {
-		return mini.closedOr(this, fallback);
+	failedClosedOr(fallback: C): C {
+		return mini.failedClosedOr(this, fallback);
 	}
 
 	/**
@@ -507,12 +507,12 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { FailedOpen, type FailureMode } from "@sekhmet/enum/failure-mode";
 	 *
 	 * const allowed: FailureMode<string, number> = FailedOpen("cache");
-	 * assertEquals(allowed.closedOrElse((s) => s.length), 5);
+	 * assertEquals(allowed.failedClosedOrElse((s) => s.length), 5);
 	 * ```
-	 * @see {@link mini.closedOrElse}
+	 * @see {@link mini.failedClosedOrElse}
 	 */
-	closedOrElse(fallback: (details: O) => C): C {
-		return mini.closedOrElse(this, fallback);
+	failedClosedOrElse(fallback: (details: O) => C): C {
+		return mini.failedClosedOrElse(this, fallback);
 	}
 
 	/**
@@ -526,13 +526,13 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";
 	 *
-	 * assertEquals(FailedOpen("cache").expectOpen("should fail open"), "cache");
-	 * assertThrows(() => FailedClosed(503).expectOpen("should fail open"), Error, "should fail open");
+	 * assertEquals(FailedOpen("cache").expectFailedOpen("should fail open"), "cache");
+	 * assertThrows(() => FailedClosed(503).expectFailedOpen("should fail open"), Error, "should fail open");
 	 * ```
-	 * @see {@link mini.expectOpen}
+	 * @see {@link mini.expectFailedOpen}
 	 */
-	expectOpen(message: string): O {
-		return mini.expectOpen(this, message);
+	expectFailedOpen(message: string): O {
+		return mini.expectFailedOpen(this, message);
 	}
 
 	/**
@@ -545,12 +545,12 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { assertThrows } from "@std/assert";
 	 * import { FailedClosed } from "@sekhmet/enum/failure-mode";
 	 *
-	 * assertThrows(() => FailedClosed(503).unwrapOpen(), Error, "FailureMode unwrapOpen failed!");
+	 * assertThrows(() => FailedClosed(503).unwrapFailedOpen(), Error, "FailureMode unwrapFailedOpen failed!");
 	 * ```
-	 * @see {@link mini.unwrapOpen}
+	 * @see {@link mini.unwrapFailedOpen}
 	 */
-	unwrapOpen(): O {
-		return mini.unwrapOpen(this);
+	unwrapFailedOpen(): O {
+		return mini.unwrapFailedOpen(this);
 	}
 
 	/**
@@ -564,12 +564,12 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { FailedClosed } from "@sekhmet/enum/failure-mode";
 	 *
-	 * assertEquals(FailedClosed(503).expectClosed("should fail closed"), 503);
+	 * assertEquals(FailedClosed(503).expectFailedClosed("should fail closed"), 503);
 	 * ```
-	 * @see {@link mini.expectClosed}
+	 * @see {@link mini.expectFailedClosed}
 	 */
-	expectClosed(message: string): C {
-		return mini.expectClosed(this, message);
+	expectFailedClosed(message: string): C {
+		return mini.expectFailedClosed(this, message);
 	}
 
 	/**
@@ -582,12 +582,12 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { assertThrows } from "@std/assert";
 	 * import { FailedOpen } from "@sekhmet/enum/failure-mode";
 	 *
-	 * assertThrows(() => FailedOpen("cache").unwrapClosed(), Error, "FailureMode unwrapClosed failed!");
+	 * assertThrows(() => FailedOpen("cache").unwrapFailedClosed(), Error, "FailureMode unwrapFailedClosed failed!");
 	 * ```
-	 * @see {@link mini.unwrapClosed}
+	 * @see {@link mini.unwrapFailedClosed}
 	 */
-	unwrapClosed(): C {
-		return mini.unwrapClosed(this);
+	unwrapFailedClosed(): C {
+		return mini.unwrapFailedClosed(this);
 	}
 }
 

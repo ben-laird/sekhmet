@@ -50,6 +50,7 @@
 
 		"./poll": "./src/poll/main/mod.ts",
 		"./poll/mini": "./src/poll/mini/mod.ts",
+		"./poll/mini/accessors": "./src/poll/mini/accessors.ts",
 		"./poll/mini/core": "./src/poll/mini/core.ts",
 
 		"./result": "./src/result/main/mod.ts",

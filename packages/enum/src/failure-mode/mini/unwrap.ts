@@ -1,10 +1,11 @@
 /**
- * Getting the details out of a failure mode: with a fallback (`openOr`,
- * `closedOr` and their `…Else` forms), or panicking on the other side
- * (`expectOpen`, `unwrapOpen`, `expectClosed`, `unwrapClosed`).
+ * Getting the details out of a failure mode: with a fallback (`failedOpenOr`,
+ * `failedClosedOr` and their `…Else` forms), or panicking on the other side
+ * (`expectFailedOpen`, `unwrapFailedOpen`, `expectFailedClosed`,
+ * `unwrapFailedClosed`).
  *
  * The fallbacks are named as `Either`'s are (`leftOr`, `rightOr`), not
- * `unwrapOpenOr`: neither variant is the success, so neither side gets
+ * `unwrapFailedOpenOr`: neither variant is the success, so neither side gets
  * `Option`'s or `Result`'s `unwrapOr` (owner, 2026-11-29).
  *
  * @module
@@ -26,14 +27,14 @@ import type { FailureMode } from "./core.ts";
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { FailedClosed, FailedOpen, type FailureMode, openOr } from "@sekhmet/enum/failure-mode/mini";
+ * import { FailedClosed, FailedOpen, type FailureMode, failedOpenOr } from "@sekhmet/enum/failure-mode/mini";
  *
  * const blocked: FailureMode<string, number> = FailedClosed(503);
- * assertEquals(openOr(FailedOpen("cache"), "none"), "cache");
- * assertEquals(openOr(blocked, "none"), "none");
+ * assertEquals(failedOpenOr(FailedOpen("cache"), "none"), "cache");
+ * assertEquals(failedOpenOr(blocked, "none"), "none");
  * ```
  */
-export function openOr<O, C>(self: FailureMode<O, C>, fallback: O): O {
+export function failedOpenOr<O, C>(self: FailureMode<O, C>, fallback: O): O {
 	return match(self)({
 		FailedOpen: (details) => details,
 		FailedClosed: () => fallback,
@@ -53,13 +54,13 @@ export function openOr<O, C>(self: FailureMode<O, C>, fallback: O): O {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { FailedClosed, type FailureMode, openOrElse } from "@sekhmet/enum/failure-mode/mini";
+ * import { FailedClosed, type FailureMode, failedOpenOrElse } from "@sekhmet/enum/failure-mode/mini";
  *
  * const blocked: FailureMode<string, number> = FailedClosed(503);
- * assertEquals(openOrElse(blocked, (s) => `blocked ${s}`), "blocked 503");
+ * assertEquals(failedOpenOrElse(blocked, (s) => `blocked ${s}`), "blocked 503");
  * ```
  */
-export function openOrElse<O, C>(
+export function failedOpenOrElse<O, C>(
 	self: FailureMode<O, C>,
 	fallback: (details: C) => O,
 ): O {
@@ -81,13 +82,13 @@ export function openOrElse<O, C>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { closedOr, FailedOpen, type FailureMode } from "@sekhmet/enum/failure-mode/mini";
+ * import { failedClosedOr, FailedOpen, type FailureMode } from "@sekhmet/enum/failure-mode/mini";
  *
  * const allowed: FailureMode<string, number> = FailedOpen("cache");
- * assertEquals(closedOr(allowed, 0), 0);
+ * assertEquals(failedClosedOr(allowed, 0), 0);
  * ```
  */
-export function closedOr<O, C>(self: FailureMode<O, C>, fallback: C): C {
+export function failedClosedOr<O, C>(self: FailureMode<O, C>, fallback: C): C {
 	return match(self)({
 		FailedOpen: () => fallback,
 		FailedClosed: (details) => details,
@@ -107,13 +108,13 @@ export function closedOr<O, C>(self: FailureMode<O, C>, fallback: C): C {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { closedOrElse, FailedOpen, type FailureMode } from "@sekhmet/enum/failure-mode/mini";
+ * import { failedClosedOrElse, FailedOpen, type FailureMode } from "@sekhmet/enum/failure-mode/mini";
  *
  * const allowed: FailureMode<string, number> = FailedOpen("cache");
- * assertEquals(closedOrElse(allowed, (s) => s.length), 5);
+ * assertEquals(failedClosedOrElse(allowed, (s) => s.length), 5);
  * ```
  */
-export function closedOrElse<O, C>(
+export function failedClosedOrElse<O, C>(
 	self: FailureMode<O, C>,
 	fallback: (details: O) => C,
 ): C {
@@ -136,13 +137,16 @@ export function closedOrElse<O, C>(
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { expectOpen, FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode/mini";
+ * import { expectFailedOpen, FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode/mini";
  *
- * assertEquals(expectOpen(FailedOpen("cache"), "should fail open"), "cache");
- * assertThrows(() => expectOpen(FailedClosed(503), "should fail open"), Error, "should fail open");
+ * assertEquals(expectFailedOpen(FailedOpen("cache"), "should fail open"), "cache");
+ * assertThrows(() => expectFailedOpen(FailedClosed(503), "should fail open"), Error, "should fail open");
  * ```
  */
-export function expectOpen<O, C>(self: FailureMode<O, C>, message: string): O {
+export function expectFailedOpen<O, C>(
+	self: FailureMode<O, C>,
+	message: string,
+): O {
 	assertIsolated(self, "FailedOpen", message);
 
 	return union(self);
@@ -160,13 +164,13 @@ export function expectOpen<O, C>(self: FailureMode<O, C>, message: string): O {
  * @example
  * ```ts
  * import { assertThrows } from "@std/assert";
- * import { FailedClosed, unwrapOpen } from "@sekhmet/enum/failure-mode/mini";
+ * import { FailedClosed, unwrapFailedOpen } from "@sekhmet/enum/failure-mode/mini";
  *
- * assertThrows(() => unwrapOpen(FailedClosed(503)), Error, "FailureMode unwrapOpen failed!");
+ * assertThrows(() => unwrapFailedOpen(FailedClosed(503)), Error, "FailureMode unwrapFailedOpen failed!");
  * ```
  */
-export function unwrapOpen<O, C>(self: FailureMode<O, C>): O {
-	return expectOpen(self, "FailureMode unwrapOpen failed!");
+export function unwrapFailedOpen<O, C>(self: FailureMode<O, C>): O {
+	return expectFailedOpen(self, "FailureMode unwrapFailedOpen failed!");
 }
 
 /**
@@ -182,12 +186,12 @@ export function unwrapOpen<O, C>(self: FailureMode<O, C>): O {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { expectClosed, FailedClosed } from "@sekhmet/enum/failure-mode/mini";
+ * import { expectFailedClosed, FailedClosed } from "@sekhmet/enum/failure-mode/mini";
  *
- * assertEquals(expectClosed(FailedClosed(503), "should fail closed"), 503);
+ * assertEquals(expectFailedClosed(FailedClosed(503), "should fail closed"), 503);
  * ```
  */
-export function expectClosed<O, C>(
+export function expectFailedClosed<O, C>(
 	self: FailureMode<O, C>,
 	message: string,
 ): C {
@@ -208,11 +212,11 @@ export function expectClosed<O, C>(
  * @example
  * ```ts
  * import { assertThrows } from "@std/assert";
- * import { FailedOpen, unwrapClosed } from "@sekhmet/enum/failure-mode/mini";
+ * import { FailedOpen, unwrapFailedClosed } from "@sekhmet/enum/failure-mode/mini";
  *
- * assertThrows(() => unwrapClosed(FailedOpen("cache")), Error, "FailureMode unwrapClosed failed!");
+ * assertThrows(() => unwrapFailedClosed(FailedOpen("cache")), Error, "FailureMode unwrapFailedClosed failed!");
  * ```
  */
-export function unwrapClosed<O, C>(self: FailureMode<O, C>): C {
-	return expectClosed(self, "FailureMode unwrapClosed failed!");
+export function unwrapFailedClosed<O, C>(self: FailureMode<O, C>): C {
+	return expectFailedClosed(self, "FailureMode unwrapFailedClosed failed!");
 }

@@ -187,7 +187,7 @@ function onAuthOutage(route: string): FailureMode<string, number> {
 }
 
 assertEquals(
-	onAuthOutage("/admin").closedOr(200),
+	onAuthOutage("/admin").failedClosedOr(200),
 	503,
 	"a private route should fail closed with a 503",
 );

@@ -84,8 +84,8 @@ layers' errors apart (see
 
 `Poll<T>`, from `@sekhmet/enum/poll`: whether work has finished,
 `Ready(value)` or `Pending()`. A vow's and a dispatch signal's `poll()` read
-their state now as one, never waiting, and sync work reads its result with
-`expectReady` (see
+their state now as one, never waiting; sync work reads its result with
+`expectReady`, or as an `Option` with `ready` (see
 [enum's glossary](../packages/enum/docs/glossary.md#the-enums)).
 
 ### Struct
