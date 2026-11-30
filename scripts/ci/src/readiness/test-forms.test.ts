@@ -4,6 +4,7 @@ import {
 	checkTestForms,
 	isSplitMainForm,
 	resolveImport,
+	type TestSuite,
 } from "./test-forms.ts";
 import type { Member } from "./workspace.ts";
 
@@ -58,16 +59,53 @@ const MAIN_TEST = "packages/enum/src/option/main/mod.test.ts";
 /** A mini test in the enum package. */
 const MINI_TEST = "packages/enum/src/option/mini/core.test.ts";
 
-function check({ path, lines }: { path: string; lines: string[] }): string[] {
+function check({
+	path,
+	lines,
+	suite = { kind: "package", owner: ENUM },
+}: {
+	path: string;
+	lines: string[];
+	suite?: TestSuite;
+}): string[] {
 	const text = lines.join("\n");
 	return checkTestForms({
 		path,
 		text,
 		views: sourceViews(text),
-		owner: ENUM,
+		suite,
 		packages: PACKAGES,
 	}).map(({ line, message }) => `${line}: ${message}`);
 }
+
+Deno.test("checkTestForms holds a workspace test to the packages' public main exports", () => {
+	// Given: a root tests/ test importing a main export, a named mini export,
+	// a mini namespace, a package's source by path, and its own helper
+	const lines = [
+		'import { Option } from "@sekhmet/enum/option";',
+		'import { Some } from "@sekhmet/enum/option/mini";',
+		'import * as mini from "@sekhmet/vow/mini";',
+		'import { Vow } from "../packages/vow/mod.ts";',
+		'import { fixture } from "./fixture.ts";',
+	];
+
+	// When: checking its imports
+	const findings = check({
+		path: "tests/enum-on-vow.test.ts",
+		lines,
+		suite: { kind: "workspace" },
+	});
+
+	// Then: the named mini import and the reach into vow are reported
+	assertEquals(
+		findings.map((finding) => finding.slice(0, finding.indexOf(";"))),
+		[
+			'2: a main test imports the mini form "@sekhmet/enum/option/mini"',
+			'4: a workspace test imports "../packages/vow/mod.ts" from inside @sekhmet/vow',
+		],
+		"only the named mini import and the path into a package should be reported",
+	);
+});
 
 Deno.test("checkTestForms reports a main test's named imports of mini forms", () => {
 	// Given: a main test importing mini forms by export, alias and relative
@@ -161,13 +199,13 @@ Deno.test("isSplitMainForm knows a split root from a package-local path", () => 
 	const vowRoot = resolveImport({
 		specifier: "@/mod.ts",
 		from: "packages/vow/src/mini/core.test.ts",
-		owner: VOW,
+		suite: { kind: "package", owner: VOW },
 		packages: PACKAGES,
 	});
 	const dispatchRoot = resolveImport({
 		specifier: "@sekhmet/dispatch",
 		from: MINI_TEST,
-		owner: ENUM,
+		suite: { kind: "package", owner: ENUM },
 		packages: PACKAGES,
 	});
 
