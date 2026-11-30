@@ -586,6 +586,32 @@ Deno.test("Feature behaves correctly", async (t) => {
 - Use descriptive test names that describe the behavior, not implementation
 - Group related assertions using `t.step()` for better test output
 
+#### Tests use the forms their package hands out
+
+Examples and tests are one thing: both are executable examples of a package's
+API, so a test uses the API in the form a user of that module would.
+
+- **A mini test uses mini values and mini imports.** A test next to a
+  `mini/` module imports from the mini entrypoint
+  (`@sekhmet/enum/option/mini`) and builds and compares mini values.
+- **A main test uses main values and main imports.** It imports the main
+  entrypoint (`@sekhmet/enum/option`) and compares a handed-out value with
+  the main constructors (`Some`, `Ok`, `Ready`), since `assertEquals` checks
+  the class.
+- **A package with no main/mini split is main throughout.** It hands out main
+  values (see [A package hands out main values](#a-package-hands-out-main-values)),
+  so its tests and examples import and compare main ones.
+- **No import renames to dodge a clash.** `import { Ok as MiniOk }` beside
+  the main `Ok` means the file mixes forms; write it in the one form its
+  module hands out.
+
+`deno task ci` checks this with the readiness check `test-forms`. Like every
+readiness check that landed after the code it covers, it holds new files to
+the rule at once and lists the files that predate it in
+`scripts/ci/src/readiness/allowlisted.ts`, one entry per file: migrating a
+file removes its entry (a stale entry fails the gate), and an entry is never
+added to get a new file past the check.
+
 #### Type tests: exact, rejection and variance
 
 A public generic type (and every API whose safety rests on its types) gets
@@ -854,6 +880,11 @@ No approval is required. Repository admins can bypass the ruleset.
 - **Mini examples feed main.** `deno task gen:main` copies mini examples into
   the generated main modules, rewriting calls to method form and imports to
   the main entrypoint, so both forms are checked.
+- **Examples and tests use the forms their package hands out.** A test is an
+  executable example too, so the same rule covers both: a mini example or
+  test uses mini values and imports, a main one uses main values and imports,
+  and a package with no main/mini split is main throughout. See
+  [Tests use the forms their package hands out](#tests-use-the-forms-their-package-hands-out).
 - **Guides** live flat in each package's `docs/` folder, and each serves one
   [Diátaxis](https://diataxis.fr) need, declared in frontmatter at the top of
   the page (#54):
