@@ -1,8 +1,14 @@
+/**
+ * How `coerce` turns other values into a primitive schema's type: a table of
+ * converted and rejected inputs for `number`, `string` and `boolean` under
+ * strict (`coerce: true`) and native (`coerce: "native"`) coercion, and how
+ * coercion meets the schema's own checks and a throwing conversion.
+ */
+
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals, assertThrows } from "@std/assert";
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
-import { InvalidType } from "@/src/core/mini/issue.ts";
+import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
 import { ParseError, parseSync, type Schema } from "@/src/core/mini/schema.ts";
 import { boolean } from "./boolean.ts";
 import { number } from "./number.ts";
@@ -37,16 +43,24 @@ function label(input: unknown): string {
 	return String(input);
 }
 
+/**
+ * Registers one test per case of `table`: each accepted input should parse
+ * to its output, and each rejected one should fail with `InvalidType`.
+ */
 function runTable<T>(table: Table<T>): void {
 	for (const [input, output] of table.accepts) {
 		Deno.test(`${table.name} converts ${label(input)}`, () => {
 			// Given: the coercing schema
 
 			// When: parsing a convertible input
-			const result = parseSync(table.schema, { input: input, panics });
+			const result = parseSync(table.schema, { input, panics });
 
 			// Then: it gives the converted value
-			assertEquals(result, Ok(output));
+			assertEquals(
+				result,
+				Ok(output),
+				`${table.name} should convert ${label(input)} to ${label(output)}`,
+			);
 		});
 	}
 	for (const input of table.rejects) {
@@ -54,12 +68,13 @@ function runTable<T>(table: Table<T>): void {
 			// Given: the coercing schema
 
 			// When: parsing an input it must not convert
-			const result = parseSync(table.schema, { input: input, panics });
+			const result = parseSync(table.schema, { input, panics });
 
 			// Then: it fails with InvalidType, keeping the input
 			assertEquals(
 				result,
 				Err(ParseError(InvalidType({ input, expected: table.expected }))),
+				`${table.name} should reject ${label(input)} with an InvalidType issue keeping the input`,
 			);
 		});
 	}
@@ -198,20 +213,28 @@ Deno.test("native coercion still applies number's own checks", () => {
 		const lenient = number({ coerce: "native", nan: true });
 
 		// When: parsing a value that Number() turns into NaN
-		const rejected = parseSync(strict, { input: input, panics });
-		const accepted = parseSync(lenient, { input: input, panics });
+		const rejected = parseSync(strict, { input, panics });
+		const accepted = parseSync(lenient, { input, panics });
 
 		// Then: NaN fails unless nan: true; the issue describes the coerced value
 		assertEquals(
 			rejected,
 			Err(ParseError(InvalidType({ input: Number.NaN, expected: "number" }))),
+			`${label(input)} should coerce to NaN and fail with an InvalidType issue on NaN`,
 		);
 
-		assertEquals(accepted, Ok(Number.NaN));
+		assertEquals(
+			accepted,
+			Ok(Number.NaN),
+			`${label(input)} should coerce to NaN and pass when nan is true`,
+		);
 	}
 });
 
 Deno.test("strict coercion of an overflowing exponent still rejects Infinity", () => {
+	/** An exponent string beyond the number range, which reads as Infinity. */
+	const OVERFLOWING = "1e999";
+
 	// Given: strict-coercing number schemas, with and without infinite allowed
 	const strict = number({ coerce: true });
 	const lenient = number({ coerce: true, infinite: true });
@@ -220,25 +243,30 @@ Deno.test("strict coercion of an overflowing exponent still rejects Infinity", (
 
 	// Then: Infinity fails unless infinite: true
 	assertEquals(
-		parseSync(strict, { input: "1e999", panics }),
+		parseSync(strict, { input: OVERFLOWING, panics }),
 		Err(
 			ParseError(
 				InvalidType({ input: Number.POSITIVE_INFINITY, expected: "number" }),
 			),
 		),
+		"an overflowing exponent should fail with an InvalidType issue on Infinity",
 	);
 
 	assertEquals(
-		parseSync(lenient, { input: "1e999", panics }),
+		parseSync(lenient, { input: OVERFLOWING, panics }),
 		Ok(Number.POSITIVE_INFINITY),
+		"an overflowing exponent should read as Infinity when infinite is true",
 	);
 });
 
 Deno.test("native coercion lets errors other than TypeError propagate", () => {
+	/** The message of the error the input's conversion throws. */
+	const BROKEN = "broken valueOf";
+
 	// Given: an object whose own conversion code throws a non-TypeError
 	const broken = {
 		valueOf(): number {
-			throw new RangeError("broken valueOf");
+			throw new RangeError(BROKEN);
 		},
 	};
 
@@ -248,6 +276,7 @@ Deno.test("native coercion lets errors other than TypeError propagate", () => {
 	assertThrows(
 		() => parseSync(number({ coerce: "native" }), { input: broken, panics }),
 		RangeError,
-		"broken valueOf",
+		BROKEN,
+		"a RangeError from the input's own conversion should propagate unchanged",
 	);
 });

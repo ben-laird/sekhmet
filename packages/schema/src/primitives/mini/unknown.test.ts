@@ -1,5 +1,7 @@
+/** How `unknown` accepts every value as is, and so has `never` for its error type. */
+
 import { Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { type ErrorOf, parseSync } from "@/src/core/mini/schema.ts";
@@ -13,10 +15,14 @@ Deno.test("unknown accepts every value unchanged", () => {
 		const schema = unknown();
 
 		// When: parsing any value
-		const result = parseSync(schema, { input: input, panics });
+		const result = parseSync(schema, { input, panics });
 
 		// Then: it is accepted as is
-		assertEquals(result, Ok(input));
+		assertEquals(
+			result,
+			Ok(input),
+			`unknown should accept ${String(input)} unchanged`,
+		);
 	}
 });
 
