@@ -56,15 +56,14 @@ export async function exercise(): Promise<void> {
 
 	const miniRuntime = miniDefinePanicRuntime();
 	miniRuntime.setHook(() => {});
+	const failure = new Panic({ message: "async failure", cause: null });
 	const rejected = await wait(
-		miniRuntime.catchUnwind(() =>
-			Promise.reject(new TypeError("async failure")),
-		),
+		miniRuntime.catchUnwind(() => Promise.reject(failure)),
 	);
 	expectEqual({
 		label: "catchUnwind adopts a promise and catches its rejection",
-		actual: [isOk(rejected), String(unwrapPanicked(rejected))],
-		expected: [false, "TypeError: async failure"],
+		actual: [isOk(rejected), unwrapPanicked(rejected) === failure],
+		expected: [false, true],
 	});
 
 	expectEqual({

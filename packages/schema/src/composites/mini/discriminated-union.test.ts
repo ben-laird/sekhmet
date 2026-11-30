@@ -7,7 +7,7 @@
 
 import { unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { Panicked, resume } from "@sekhmet/panic/outcome/mini";
 import { wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
@@ -262,7 +262,7 @@ Deno.test('a discriminatedUnion keyed "optional" is a required key of an object'
 
 Deno.test("discriminatedUnion panics when its option's output can't be copied", async (t) => {
 	// Given: an output that throws when its keys are read
-	const bug = new Error("ownKeys");
+	const bug = new Panic({ message: "ownKeys", cause: null });
 	const trap = new Proxy(
 		{},
 		{
@@ -296,11 +296,11 @@ Deno.test("discriminatedUnion panics when its option's output can't be copied", 
 				parse(tagged, { input: { k: "x" }, panics: recording }),
 			);
 
-			// Then: the parse settles as the raw payload, reported once
+			// Then: the parse settles as the panic, reported once
 			assertEquals(
 				outcome,
 				Panicked(bug),
-				"copying the option's output to add the discriminant should panic with the raw payload",
+				"copying the option's output to add the discriminant should panic with what it threw",
 			);
 
 			assertEquals(reported, [bug], "the panic should be reported once");

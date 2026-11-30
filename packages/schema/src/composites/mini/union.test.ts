@@ -14,7 +14,7 @@ import {
 	unwrap,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { Panicked, resume } from "@sekhmet/panic/outcome/mini";
 import { value, wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
@@ -174,7 +174,7 @@ Deno.test("union panics on an option's panic, without trying the next", () => {
 	recording.setHook(({ payload }) => reported.push(payload));
 
 	// Given: a union whose first option throws, and a second that counts runs
-	const bug = new Error("bug");
+	const bug = new Panic({ message: "bug", cause: null });
 	let tried = 0;
 	const throwing = new Schema({
 		parse: (_input: unknown): Result<string, "never"> => {

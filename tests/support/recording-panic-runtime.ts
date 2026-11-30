@@ -27,7 +27,7 @@ export interface RecordingPanicRuntime {
  * @example
  * ```ts ignore
  * const { panics, reported } = recordingPanicRuntime();
- * const boom = new Error("boom");
+ * const boom = new Panic({ message: "boom", cause: null });
  *
  * panics.catchUnwind(() => {
  * 	throw boom;

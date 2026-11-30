@@ -1,0 +1,70 @@
+# Panic design
+
+> The decision record for `@sekhmet/panic`, kept as project history. The user
+> docs are the package's [README](../../packages/panic/README.md) and its
+> [`docs/`](../../packages/panic/docs/) pages, and the API reference is on
+> [JSR](https://jsr.io/@sekhmet/panic/doc).
+
+This record starts with the wrapping of foreign throws
+([#164](https://github.com/ben-laird/sekhmet/issues/164)); earlier choices
+live in the package's docs and its changelog. The decisions are numbered in
+the order they were made. Later ones refine or replace earlier ones; where
+they do, the earlier text stays, marked _superseded_ with a link to its
+successor.
+
+## 1. Foreign throws are wrapped at the boundary (#164)
+
+_Decided by the owner on 2026-11-29 (#164, decision 5), confirmed the same day
+and again on 2026-11-30. Implemented 2026-11-30._
+
+When `catchUnwind` catches a payload that isn't a `Panic` (a throw, a
+rejection, or a thenable's failure), it reports a new `Panic` whose standard
+`Error.cause` is the raw value, and `Panicked` carries that wrapper.
+
+- **Why: report-once holds for every throw.** Reporting is once per runtime,
+  by identity, so a thrown primitive was reported again at every boundary it
+  crossed. The wrapper gives it an identity.
+- **Why: "throw means panic" holds everywhere.** Expected failures from
+  foreign code are converted at the edge, which is
+  [#115](https://github.com/ben-laird/sekhmet/issues/115)'s job. It also makes
+  #164's decision 6 (Sekhmet only ever throws `Panic`s) true of user code.
+- **Cost:** a rethrow (`unwrap`, `resumeUnwind`) throws the wrapper, so code
+  outside a boundary that checks `instanceof TheirError` reads `.cause`.
+
+The rest was settled from the code while implementing it:
+
+- **A `Panic` is one this copy's class built, subclasses included.** The check
+  reads a private field, as `isPanicHookFailure` does, so it runs no Proxy
+  trap. A Proxy of a `Panic`, a prototype look-alike, and a `Panic` from
+  another realm or a second copy of the package are foreign. `instanceof`
+  would let through a Proxy or a look-alike whose `id` and `cause` throw when
+  read, and can throw itself. Wrapping a second copy's panic keeps the
+  promise that a payload is this copy's `Panic`; two copies are two runtimes,
+  each reporting once, as before.
+- **The same value thrown again is a new panic.** No map from value to wrapper
+  is kept. A primitive can't be a key, so remembering objects alone would
+  make report-once depend on what was thrown, and a shared `Error` thrown
+  twice is two failures: a duplicate report is safer than a lost one. This
+  changes objects: an `Error` object caught raw by two boundaries (one
+  rejected promise handed to both, say) was reported once and is now reported
+  by each. A wrapper passed on is still reported once.
+- **`resumeUnwind` of a raw value throws its wrapper**, recorded as resumed,
+  so its runtime doesn't report it. A `Panic` is thrown unchanged.
+- **The wrapper is named `Panic (Foreign)`.** Its message is the thrown
+  value's name and message (or its text). Its stack is its own header over
+  the thrown error's frames, or the boundary's stack when the value has none.
+  Its `cause` is an own, non-enumerable property, as `new Error`'s is, so the
+  console prints it; the default hook also hands a thrown object with no stack
+  to the console. Reading the value is guarded at every step, so a hostile one
+  never makes the boundary throw, and a console that can't print it no longer
+  makes the default hook throw.
+- **A double fault's `PanicHookFailure.payload` is the wrapper**, since that is
+  what the hook was reporting. What the hook threw, `thrown`, stays raw.
+- **`Panicked`'s payload stays typed `unknown`**, and so does the hook's. It is
+  always a `Panic` when a boundary settled it, but typing it so would change
+  the `Outcome<_, _, unknown>` in every package's signatures (issue's
+  `Attempt`, schema's `parse`, lifetime, machine, breaker), and an `Outcome`
+  can be built by hand.
+- **An `AggregateError` is foreign**, including the one a vow's `resolve`
+  throws for several dependents. No error class is special.
+- **Main and mini runtimes behave the same**: main wraps a mini runtime.

@@ -505,8 +505,9 @@ then the API takes a `PanicBoundary`. When you write an API:
 - **Catch only through the boundary.** Call `panics.catchUnwind(work)`: it
   reports once and hands back a `Vow<Outcome<T, never, unknown>>`. "Once"
   is per runtime: a payload that crosses another runtime's boundary is
-  reported there too, and a primitive payload is reported by every boundary
-  that catches it, even after `resumeUnwind`, so panic with a `Panic`. Don't
+  reported there too. A throw of anything but a `Panic` is wrapped in one at
+  the first boundary, with the thrown value as its `cause`; pass the wrapper
+  on, never its `cause`, which would be a new panic. Don't
   write a private `try`/`catch` that turns a throw into an `Outcome`
   without reporting it, and don't wrap `catchUnwind` in a package-private
   `guard`.
@@ -518,7 +519,8 @@ then the API takes a `PanicBoundary`. When you write an API:
   (`promise.then(Ok, Err)`) and flatten what the boundary caught with
   `fromCaught` into `Outcome<T, E, unknown>`, never
   `Outcome<Result<T, E>, …>`.
-- **Settle a caught panic as `Panicked(payload: unknown)`,** in an
+- **Settle a caught panic as `Panicked(payload: unknown)`,** a `Panic`
+  whatever was thrown, in an
   `Outcome` or in a `Panicked` variant of your own enum, never as `Err` or
   `Result<_, Panic>`; combinators pass it through.
 - **Test async double faults without provoking them.** A hook that throws

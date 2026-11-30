@@ -20,6 +20,7 @@ import { Lifetime } from "@sekhmet/lifetime";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
+	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic";
 import {
@@ -52,7 +53,9 @@ const COOLDOWN_MS = 1_000;
 const HOOK_FAILURE = new Error("telemetry offline");
 
 /** What the open-state policy throws: a bug in the policy. */
-const POLICY_BUG = new Error("no cached price");
+function policyPanic(): Panic<null> {
+	return new Panic({ message: "no cached price", cause: null });
+}
 
 /**
  * A panic runtime whose hook records each payload, then throws `failure`:
@@ -110,10 +113,8 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 	const { panics, reported } = throwingHookRuntime(HOOK_FAILURE);
 
 	// Given: an open breaker whose open-state policy throws
-	const { breaker, price } = guardOnOpenBreaker({
-		panics,
-		policyBug: POLICY_BUG,
-	});
+	const policyBug = policyPanic();
+	const { breaker, price } = guardOnOpenBreaker({ panics, policyBug });
 
 	// Given: an app whose middle cleanup calls the guard
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
@@ -144,7 +145,7 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 
 	assertStrictEquals(
 		escaped.cause.payload,
-		POLICY_BUG,
+		policyBug,
 		"the guard's double fault should carry the policy's own panic",
 	);
 
@@ -157,7 +158,7 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 	// Then: the hook saw the policy's panic, then the guard's escape
 	assertEquals(
 		reported,
-		[POLICY_BUG, escaped],
+		[policyBug, escaped],
 		"the hook should be called once for the policy's panic and once for its escape",
 	);
 
@@ -189,7 +190,8 @@ Deno.test("a whenOpen double fault in a cleanup after an async one is in the rep
 	const { panics, reported } = throwingHookRuntime(HOOK_FAILURE);
 
 	// Given: an open breaker whose open-state policy throws
-	const { price } = guardOnOpenBreaker({ panics, policyBug: POLICY_BUG });
+	const policyBug = policyPanic();
+	const { price } = guardOnOpenBreaker({ panics, policyBug });
 
 	// Given: an app whose guard cleanup runs after an async one
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
@@ -232,14 +234,14 @@ Deno.test("a whenOpen double fault in a cleanup after an async one is in the rep
 
 	assertStrictEquals(
 		escaped.cause.payload,
-		POLICY_BUG,
+		policyBug,
 		"the guard's double fault should carry the policy's own panic",
 	);
 
 	// Then: the hook saw the policy's panic, then the guard's escape
 	assertEquals(
 		reported,
-		[POLICY_BUG, escaped],
+		[policyBug, escaped],
 		"the hook should be called once for the policy's panic and once for its escape",
 	);
 });

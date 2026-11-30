@@ -139,15 +139,13 @@ Deno.test("unsubscribing before the dispatch stops the listener", () => {
 
 Deno.test("a throwing listener is a reported panic; the others still run and dispatch doesn't throw", () => {
 	// Given: three listeners, the middle one throwing
-	/** What the throwing listener's error says. */
-	const BUG = "listener bug";
-
+	const bug = new Error("listener bug");
 	const { panics, reported } = recordingPanics();
 	const controller = new DispatchController<string>({ panics });
 	const heard: string[] = [];
 	controller.signal.whenDispatched(() => void heard.push("first"));
 	controller.signal.whenDispatched(() => {
-		throw new Error(BUG);
+		throw bug;
 	});
 	controller.signal.whenDispatched(() => void heard.push("third"));
 
@@ -174,8 +172,8 @@ Deno.test("a throwing listener is a reported panic; the others still run and dis
 	);
 
 	assert(
-		reported[0] instanceof Error && reported[0].message === BUG,
-		"the report should carry the listener's own error",
+		reported[0] instanceof Panic && reported[0].cause === bug,
+		"the report should be a Panic caused by the listener's own error",
 	);
 });
 

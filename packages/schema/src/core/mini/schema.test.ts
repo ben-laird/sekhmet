@@ -16,7 +16,11 @@ import {
 	unwrap,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic/mini";
+import {
+	definePanicRuntime,
+	Panic,
+	type PanicRuntime,
+} from "@sekhmet/panic/mini";
 import * as outcome from "@sekhmet/panic/outcome/mini";
 import { isPending, value, wait } from "@sekhmet/vow/mini";
 import {
@@ -125,7 +129,7 @@ Deno.test("parse settles an expected failure as Err", () => {
 
 Deno.test("parse catches a panic in user code as Panicked", async (t) => {
 	// Given: a bug, and a parse step that throws it
-	const bug = new Error("bug");
+	const bug = new Panic({ message: "bug", cause: null });
 	const throwing = (): Result<number, never> => {
 		throw bug;
 	};
@@ -240,7 +244,7 @@ Deno.test("parseSync reports an abandoned async parse's panic once, leaving no r
 	await t.step("a mapping that throws once the parse resumes", async () => {
 		// Given: a throwing map over an async schema, under a recording runtime
 		const { panics, reported } = recordingPanics();
-		const bug = new Error("mapping bug");
+		const bug = new Panic({ message: "mapping bug", cause: null });
 		const mapped = map(later, (): number => {
 			throw bug;
 		});
@@ -266,7 +270,7 @@ Deno.test("parseSync reports an abandoned async parse's panic once, leaving no r
 	await t.step("a parser whose promise rejects", async () => {
 		// Given: an async parser that rejects, under a recording runtime
 		const { panics, reported } = recordingPanics();
-		const bug = new Error("async bug");
+		const bug = new Panic({ message: "async bug", cause: null });
 		const rejecting = new Schema({
 			parse: (_input: number): Promise<Result<number, never>> => {
 				return Promise.reject(bug);
@@ -298,7 +302,7 @@ Deno.test("parseSync reports an abandoned async parse's panic once, leaving no r
 		// Given: an object whose field a starts async work that will throw,
 		// and whose field b throws now
 		const { panics, reported } = recordingPanics();
-		const laterBug = new Error("mapping bug");
+		const laterBug = new Panic({ message: "mapping bug", cause: null });
 		const both = object({
 			shape: {
 				a: map(later, (): number => {

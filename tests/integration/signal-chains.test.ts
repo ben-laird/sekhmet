@@ -74,7 +74,7 @@ Deno.test("a lifetime set to end on a throwing map of another's ending stays ali
 
 	// Given: the child set to end on a mapping of the parent's ending that
 	// throws
-	const boom = new Error("the mapping failed");
+	const boom = new Panic({ message: "the mapping failed", cause: null });
 	child.endWhen(parent.ending.map(throwing(boom)));
 
 	// When: the parent ends
@@ -107,7 +107,7 @@ Deno.test("reading a poisoned map of a lifetime's ending panics on poll, and a w
 	// Given: a lifetime, and a mapping of its ending that throws
 	const { panics, reported } = recordingPanicRuntime();
 	const app = new Lifetime<undefined, Cause>({ value: undefined, panics });
-	const boom = new Error("the mapping failed");
+	const boom = new Panic({ message: "the mapping failed", cause: null });
 	const mapped = app.ending.map(throwing(boom));
 
 	// Given: a first listener on the mapped signal, and the lifetime ended
@@ -178,7 +178,7 @@ Deno.test("a throwing map of a lifetime's ended vow is reported once through dis
 	// Given: a lifetime, and a throwing map of a vow of its end report
 	const { panics, reported } = recordingPanicRuntime();
 	const app = new Lifetime<undefined, Cause>({ value: undefined, panics });
-	const boom = new Error("the mapping failed");
+	const boom = new Panic({ message: "the mapping failed", cause: null });
 	const mapped = app.ended.toVow().map(throwing(boom));
 
 	// When: the lifetime ends
