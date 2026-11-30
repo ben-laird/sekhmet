@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import type { Borrow, Feature } from "./config.ts";
+import type { Borrow, Feature, JointMethod } from "./config.ts";
 import { moduleScopeValueUses } from "./cycle.ts";
 import type {
 	DocSymbol,
@@ -2200,69 +2200,180 @@ Deno.test("generateMain emits a plain receiver listed in constrained as this", (
 	assertStringIncludes(plain, "or(other: mini.Box<T>): Box<T> {");
 });
 
-Deno.test("generateMain derives a constrained method from its mini signature, parameter by parameter", () => {
-	// Given: andThen<A, E, U>(self: Pair<A, E>, next: (value: A) => Pair<U, E>)
-	// and its twin, mapBoth, on a two-parameter Pair that lists andThen only
-	const pairOf = (second: string): TypeNode => {
-		return named("Pair", [typeParam("U"), typeParam(second)]);
-	};
-	const pairMethod = (name: string): DocSymbol => {
-		return fn(
-			name,
-			signature({
-				typeParams: ["A", "E", "U"],
-				params: [
-					param("self", named("Pair", [typeParam("A"), typeParam("E")])),
-					param("next", {
-						kind: "function",
-						constructor: false,
-						typeParams: [],
-						params: [param("value", typeParam("A"))],
-						returnType: pairOf("E"),
-					}),
-				],
-				returnType: pairOf("E"),
-			}),
-		);
-	};
-	const pairClass: DocSymbol = {
-		name: "Pair",
-		declarations: [
-			{
-				kind: "class",
-				location: { filename: CORE, byteIndex: 0 },
-				jsDoc: undefined,
-				typeParams: [declare("L"), declare("R")],
-			},
-		],
-	};
+/** A two-parameter primary, `Pair<L, R>`. */
+const PAIR_CLASS: DocSymbol = {
+	name: "Pair",
+	declarations: [
+		{
+			kind: "class",
+			location: { filename: CORE, byteIndex: 0 },
+			jsDoc: undefined,
+			typeParams: [declare("L"), declare("R")],
+		},
+	],
+};
 
-	// When: generating
-	const result = generateMain({
-		feature: { ...FEATURE, primary: "Pair", constrained: ["andThen"] },
-		symbols: [pairClass, pairMethod("andThen"), pairMethod("mapBoth")],
+/** `Pair<U, E>`, what {@link PAIR_AND_THEN}'s callback and method return. */
+const NEXT_PAIR: TypeNode = named("Pair", [typeParam("U"), typeParam("E")]);
+
+/** `andThen<A, E, U>(self: Pair<A, E>, next: (value: A) => Pair<U, E>): Pair<U, E>`. */
+const PAIR_AND_THEN: DocSymbol = fn(
+	"andThen",
+	signature({
+		typeParams: ["A", "E", "U"],
+		params: [
+			param("self", named("Pair", [typeParam("A"), typeParam("E")])),
+			param("next", {
+				kind: "function",
+				constructor: false,
+				typeParams: [],
+				params: [param("value", typeParam("A"))],
+				returnType: NEXT_PAIR,
+			}),
+		],
+		returnType: NEXT_PAIR,
+		jsDoc: {
+			doc: "Follows a pair with the next.",
+			tags: [
+				{ kind: "template", name: "A", doc: "The first value" },
+				{ kind: "template", name: "E", doc: "What both pairs share" },
+				{ kind: "template", name: "U", doc: "The next value" },
+			],
+		},
+	}),
+);
+
+/** Generates a Pair feature from `symbols`, whose joint methods are `joint`. */
+function generatePair({
+	symbols,
+	joint,
+}: {
+	readonly symbols: readonly DocSymbol[];
+	readonly joint: readonly JointMethod[];
+}): ReturnType<typeof generateMain> {
+	return generateMain({
+		feature: { ...FEATURE, primary: "Pair", joint },
+		symbols: [PAIR_CLASS, ...symbols],
 		sources: SOURCES,
 		miniUrl: MINI_URL,
 		outputUrl: OUTPUT_URL,
 	});
+}
 
-	// Then: the listed one keeps mini's names and order, so E is inferred
-	// from the receiver and the callback's return together; the receiver and
-	// the return are main, and the callback's return stays mini
-	assert(result.ok, "the feature should generate");
+Deno.test("generateMain derives a joint method from its mini signature", () => {
+	// Given: andThen, joint in E only: its receiver and its callback's return
+	// both supply E, and the callback only consumes A
+	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
+
+	// When: generating with and without the listing
+	const listed = generatePair({ symbols: [PAIR_AND_THEN], joint });
+	const unlisted = generatePair({ symbols: [PAIR_AND_THEN], joint: [] });
+
+	// Then: listed, U stays first, so `andThen<string>(…)` still fits; E is
+	// the method's own, defaulting to the class's R; and A is the class's L
+	assert(listed.ok, "the joint feature should generate");
 
 	assertStringIncludes(
-		result.value,
-		"andThen<A, E, U>(this: Pair<A, E>, next: (value: A) => mini.Pair<U, E>): Pair<U, E> {",
-		"a listed method should keep every type parameter and type its receiver",
+		listed.value,
+		"andThen<U, SelfR = R>(this: Pair<L, SelfR>, next: (value: L) => mini.Pair<U, SelfR>): Pair<U, SelfR> {",
+		"a joint method should type its receiver in its own parameter",
 	);
 
-	// Then: the unlisted twin still takes A and E from the class
+	// Then: the docs follow the names
 	assertStringIncludes(
-		result.value,
-		"mapBoth<U>(next: (value: L) => mini.Pair<U, R>): Pair<U, R> {",
+		listed.value,
+		"@template SelfR - What both pairs share",
+		"a joint parameter's docs should use its method name",
+	);
+
+	assertEquals(
+		listed.value.includes("The first value"),
+		false,
+		"a parameter the class fixes should lose its docs",
+	);
+
+	// Then: unlisted, the class fixes both
+	assert(unlisted.ok, "the plain feature should generate");
+
+	assertStringIncludes(
+		unlisted.value,
+		"andThen<U>(next: (value: L) => mini.Pair<U, R>): Pair<U, R> {",
 		"an unlisted method should use the class's type parameters",
 	);
+});
+
+Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
+	// Given: one listing per way to get it wrong
+	const full = fn(
+		"full",
+		signature({
+			typeParams: ["A"],
+			params: [param("value", typeParam("A"))],
+			returnType: typeParam("A"),
+		}),
+	);
+	const swap = fn(
+		"swap",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", named("Pair", [typeParam("A"), typeParam("A")]))],
+			returnType: typeParam("A"),
+		}),
+	);
+	const clash = fn(
+		"clash",
+		signature({
+			typeParams: ["A", "E", "SelfR"],
+			params: [
+				param("self", named("Pair", [typeParam("A"), typeParam("E")])),
+				param("other", typeParam("SelfR")),
+			],
+			returnType: typeParam("E"),
+		}),
+	);
+	const cases = [
+		{ why: "a typo", name: "andThn", parameters: ["E"], says: "self" },
+		{ why: "no receiver", name: "full", parameters: ["A"], says: "self" },
+		{ why: "no parameter", name: "andThen", parameters: [], says: "at least" },
+		{ why: "a stray parameter", name: "andThen", parameters: ["U"], says: "U" },
+		{
+			why: "a receiver that isn't plain",
+			name: "swap",
+			parameters: ["A"],
+			says: "distinct type parameters",
+		},
+		{
+			why: "a name that is taken",
+			name: "clash",
+			parameters: ["E"],
+			says: "SelfR is already",
+		},
+	];
+
+	for (const { why, name, parameters, says } of cases) {
+		await t.step(why, () => {
+			// When: generating
+			const result = generatePair({
+				symbols: [PAIR_AND_THEN, full, swap, clash],
+				joint: [{ name, parameters }],
+			});
+
+			// Then: generation fails, naming the function and the reason
+			assert(!result.ok, "a joint method that can't be derived should fail");
+
+			assertEquals(
+				result.error.symbol,
+				name,
+				"the failure should name the function",
+			);
+
+			assertStringIncludes(
+				result.error.message,
+				says,
+				"the failure should say why",
+			);
+		});
+	}
 });
 
 /** `Enum<A> & Box<A>`: a receiver already narrowed to a variant. */

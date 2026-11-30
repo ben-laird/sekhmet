@@ -167,16 +167,19 @@ function renderObject({
  * @param options.typeParams - The type parameters
  * @param options.context - How names are rewritten
  * @param options.modifiers - Modifiers recovered from source (`const`, `in`, `out`)
+ * @param options.defaults - Default types as source, by parameter name, in place of the declared ones
  * @returns The TypeScript source for the list
  */
 export function renderTypeParams({
 	typeParams,
 	context,
 	modifiers = new Map(),
+	defaults = new Map(),
 }: {
 	typeParams: readonly TypeParam[];
 	context: RenderContext;
 	modifiers?: TypeParamModifiers;
+	defaults?: ReadonlyMap<string, string>;
 }): string {
 	if (typeParams.length === 0) return "";
 
@@ -189,12 +192,14 @@ export function renderTypeParams({
 			typeParam.constraint === undefined
 				? ""
 				: ` extends ${renderType({ type: typeParam.constraint, context })}`;
-		const fallback =
+		const declared =
 			typeParam.default === undefined
-				? ""
-				: ` = ${renderType({ type: typeParam.default, context })}`;
+				? undefined
+				: renderType({ type: typeParam.default, context });
+		const fallback = defaults.get(typeParam.name) ?? declared;
+		const suffix = fallback === undefined ? "" : ` = ${fallback}`;
 
-		return `${prefix}${name}${constraint}${fallback}`;
+		return `${prefix}${name}${constraint}${suffix}`;
 	});
 
 	return `<${rendered.join(", ")}>`;
