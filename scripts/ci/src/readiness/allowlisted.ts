@@ -281,6 +281,12 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("issue/src/attempt/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("issue/src/attempt/mini/core.ts", "Attempt", "Enum"),
 	privateTypeRef("issue/src/attempt/mini/accessors.ts", "residue", "Option"),
+	privateTypeRef(
+		"issue/src/attempt/mini/accessors.ts",
+		"alreadyHandled",
+		"Option",
+	),
+	privateTypeRef("issue/src/attempt/mini/accessors.ts", "handled", "Option"),
 	privateTypeRef("issue/src/attempt/mini/accessors.ts", "failed", "Option"),
 	privateTypeRef("issue/src/attempt/mini/accessors.ts", "toResult", "Result"),
 	privateTypeRef("issue/src/attempt/mini/accessors.ts", "panicked", "Option"),

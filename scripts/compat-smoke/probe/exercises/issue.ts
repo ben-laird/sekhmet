@@ -24,7 +24,7 @@ import {
 import { toResult as attemptToResult } from "@sekhmet/issue/attempt/mini/accessors";
 import { AlreadyHandled } from "@sekhmet/issue/attempt/mini/core";
 import { isFailed } from "@sekhmet/issue/attempt/mini/predicates";
-import { mapErr as mapAttemptErr } from "@sekhmet/issue/attempt/mini/transform";
+import { mapFailed as mapAttemptFailed } from "@sekhmet/issue/attempt/mini/transform";
 import { unwrapOr } from "@sekhmet/issue/attempt/mini/unwrap";
 import { issue } from "@sekhmet/issue/issue";
 import { attempt, handle, issue as miniIssue } from "@sekhmet/issue/issue/mini";
@@ -49,7 +49,7 @@ import { isUnhandledAnd as isStateUnhandledAnd } from "@sekhmet/issue/state/mini
 import { unhandled as stateUnhandled } from "@sekhmet/issue/state/mini/accessors";
 import { IssueState as MiniIssueState } from "@sekhmet/issue/state/mini/core";
 import { isHandled as isStateHandled } from "@sekhmet/issue/state/mini/predicates";
-import { residueOr as stateResidueOr } from "@sekhmet/issue/state/mini/unwrap";
+import { handledOr as stateHandledOr } from "@sekhmet/issue/state/mini/unwrap";
 import { definePanicRuntime, panic } from "@sekhmet/panic";
 import {
 	isPanicked as isOutcomePanicked,
@@ -95,7 +95,7 @@ async function exerciseMain(): Promise<void> {
 				.map((n) => n + 1)
 				.unwrap(),
 			Failed("offline")
-				.mapErr((e) => e.length)
+				.mapFailed((e) => e.length)
 				.failed()
 				.unwrap(),
 		],
@@ -114,8 +114,8 @@ async function exerciseMain(): Promise<void> {
 			isStateHandled(subject.state()),
 			before.unhandled().unwrap(),
 			isSome(stateUnhandled(before)),
-			stateResidueOr(before, { port: 1 }),
-			HandledState<string, Config>({ port: 2 }).unwrapResidue(),
+			stateHandledOr(before, { port: 1 }),
+			HandledState<string, Config>({ port: 2 }).unwrapHandled(),
 		],
 		expected: [
 			true,
@@ -201,7 +201,7 @@ async function exerciseMini(): Promise<void> {
 		actual: [
 			unionKinds(lost),
 			unwrap(attemptToResult(lost)),
-			isFailed(mapAttemptErr(lost, String)),
+			isFailed(mapAttemptFailed(lost, String)),
 			unwrapOr(
 				mapAttempt(lost, (c) => c.port),
 				0,

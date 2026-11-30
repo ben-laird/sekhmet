@@ -1,7 +1,8 @@
 /**
- * Reading an attempt as another enum: `residue`, `failed` and `panicked` as
- * an `Option`, `toResult` as a `Result` (resuming a panic), and `toOutcome`
- * as an `Outcome`.
+ * Reading an attempt as another enum: `alreadyHandled`, `handled`, `failed`
+ * and `panicked` (each named after its variant) and `residue` (either
+ * handled variant's) as an `Option`, `toResult` as a `Result` (resuming a
+ * panic), and `toOutcome` as an `Outcome`.
  *
  * @module
  */
@@ -38,6 +39,61 @@ import type { Attempt } from "./core.ts";
 export function residue<R, E>(self: Attempt<R, E>): Option<R> {
 	return match(self)({
 		AlreadyHandled: (value) => Some(value),
+		Handled: (value) => Some(value),
+		Failed: () => None<R>(),
+		Panicked: () => None<R>(),
+	});
+}
+
+/**
+ * The residue, if the issue was handled before this attempt (or by another
+ * attempt that finished first).
+ *
+ * @template R The residue handling yields
+ * @template E The error a failed recovery returned
+ * @param self The attempt to read
+ * @returns `Some(residue)` for `AlreadyHandled`, else `None`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isNone, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
+ * import { AlreadyHandled, alreadyHandled, Handled } from "@sekhmet/issue/attempt/mini";
+ *
+ * assertEquals(unwrapOption(alreadyHandled(AlreadyHandled(8080))), 8080);
+ * assertEquals(isNone(alreadyHandled(Handled(8080))), true);
+ * ```
+ */
+export function alreadyHandled<R, E>(self: Attempt<R, E>): Option<R> {
+	return match(self)({
+		AlreadyHandled: (value) => Some(value),
+		Handled: () => None<R>(),
+		Failed: () => None<R>(),
+		Panicked: () => None<R>(),
+	});
+}
+
+/**
+ * The residue, if this attempt handled the issue.
+ *
+ * @template R The residue handling yields
+ * @template E The error a failed recovery returned
+ * @param self The attempt to read
+ * @returns `Some(residue)` for `Handled`, else `None`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isNone, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
+ * import { AlreadyHandled, Handled, handled } from "@sekhmet/issue/attempt/mini";
+ *
+ * assertEquals(unwrapOption(handled(Handled(8080))), 8080);
+ * assertEquals(isNone(handled(AlreadyHandled(8080))), true);
+ * ```
+ */
+export function handled<R, E>(self: Attempt<R, E>): Option<R> {
+	return match(self)({
+		AlreadyHandled: () => None<R>(),
 		Handled: (value) => Some(value),
 		Failed: () => None<R>(),
 		Panicked: () => None<R>(),

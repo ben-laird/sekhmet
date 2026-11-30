@@ -15,7 +15,7 @@
  * const failed: Attempt<number, string> = Failed("offline");
  *
  * assertEquals(Handled(8080).map((port) => port + 1).unwrap(), 8081);
- * assertEquals(failed.mapErr((e) => e.length).failed().unwrap(), 7);
+ * assertEquals(failed.mapFailed((e) => e.length).failed().unwrap(), 7);
  * ```
  *
  * @module
@@ -100,6 +100,45 @@ export class Attempt<out R, out E> extends mini.Attempt<R, E> {
 	 */
 	residue(): Option<R> {
 		return Option.fromMini(mini.residue(this));
+	}
+
+	/**
+	 * The residue, if the issue was handled before this attempt (or by another
+	 * attempt that finished first).
+	 *
+	 * @returns `Some(residue)` for `AlreadyHandled`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
+	 * import { AlreadyHandled, Handled } from "@sekhmet/issue/attempt";
+	 *
+	 * assertEquals(unwrapOption(AlreadyHandled(8080).alreadyHandled()), 8080);
+	 * assertEquals(isNone(Handled(8080).alreadyHandled()), true);
+	 * ```
+	 * @see {@link mini.alreadyHandled}
+	 */
+	alreadyHandled(): Option<R> {
+		return Option.fromMini(mini.alreadyHandled(this));
+	}
+
+	/**
+	 * The residue, if this attempt handled the issue.
+	 *
+	 * @returns `Some(residue)` for `Handled`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
+	 * import { AlreadyHandled, Handled } from "@sekhmet/issue/attempt";
+	 *
+	 * assertEquals(unwrapOption(Handled(8080).handled()), 8080);
+	 * assertEquals(isNone(AlreadyHandled(8080).handled()), true);
+	 * ```
+	 * @see {@link mini.handled}
+	 */
+	handled(): Option<R> {
+		return Option.fromMini(mini.handled(this));
 	}
 
 	/**
@@ -555,12 +594,12 @@ export class Attempt<out R, out E> extends mini.Attempt<R, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Failed } from "@sekhmet/issue/attempt";
 	 *
-	 * assertEquals(Failed("offline").mapErr((e) => e.length), Failed(7));
+	 * assertEquals(Failed("offline").mapFailed((e) => e.length), Failed(7));
 	 * ```
-	 * @see {@link mini.mapErr}
+	 * @see {@link mini.mapFailed}
 	 */
-	mapErr<F>(mapping: (error: E) => F): Attempt<R, F> {
-		return Attempt.fromMini(mini.mapErr(this, mapping));
+	mapFailed<F>(mapping: (error: E) => F): Attempt<R, F> {
+		return Attempt.fromMini(mini.mapFailed(this, mapping));
 	}
 
 	/**
@@ -597,14 +636,14 @@ export class Attempt<out R, out E> extends mini.Attempt<R, E> {
 	 * import { Failed } from "@sekhmet/issue/attempt";
 	 *
 	 * const seen: string[] = [];
-	 * Failed("offline").inspectErr((error) => seen.push(error));
+	 * Failed("offline").inspectFailed((error) => seen.push(error));
 	 *
 	 * assertEquals(seen, ["offline"]);
 	 * ```
-	 * @see {@link mini.inspectErr}
+	 * @see {@link mini.inspectFailed}
 	 */
-	inspectErr(inspector: (error: E) => void): Attempt<R, E> {
-		return Attempt.fromMini(mini.inspectErr(this, inspector));
+	inspectFailed(inspector: (error: E) => void): Attempt<R, E> {
+		return Attempt.fromMini(mini.inspectFailed(this, inspector));
 	}
 
 	/**

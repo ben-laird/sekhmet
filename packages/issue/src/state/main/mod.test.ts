@@ -220,26 +220,26 @@ Deno.test("main IssueState reads its value and residue as main Options", () => {
 	);
 
 	assertEquals(
-		done.unwrapResidue(),
+		done.unwrapHandled(),
 		PORT,
-		"unwrapResidue() should give a handled state's residue",
+		"unwrapHandled() should give a handled state's residue",
 	);
 
 	assertEquals(
-		pending.residueOr(FALLBACK_PORT),
+		pending.handledOr(FALLBACK_PORT),
 		FALLBACK_PORT,
-		"residueOr() should give the fallback for an unhandled state",
+		"handledOr() should give the fallback for an unhandled state",
 	);
 
 	assertEquals(
-		pending.unwrapValue(),
+		pending.unwrapUnhandled(),
 		PATH,
-		"unwrapValue() should give an unhandled state's value",
+		"unwrapUnhandled() should give an unhandled state's value",
 	);
 
 	assertEquals(
-		done.valueOr(FALLBACK_PATH),
+		done.unhandledOr(FALLBACK_PATH),
 		FALLBACK_PATH,
-		"valueOr() should give the fallback for a handled state",
+		"unhandledOr() should give the fallback for a handled state",
 	);
 });

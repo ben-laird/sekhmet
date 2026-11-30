@@ -63,7 +63,7 @@ Deno.test("methods chain, and convert to main Option and Result", () => {
 		.map((n) => n + 1)
 		.residue();
 	// {}
-	const error = failed.mapErr((e) => e.length).failed();
+	const error = failed.mapFailed((e) => e.length).failed();
 	const result = Handled(REPAIRED).toResult();
 
 	// Then: the readers return main classes, so chaining continues
@@ -80,7 +80,7 @@ Deno.test("methods chain, and convert to main Option and Result", () => {
 	assertEquals(
 		error.unwrap(),
 		OFFLINE.length,
-		"mapErr should have mapped the Failed error before it was read",
+		"mapFailed should have mapped the Failed error before it was read",
 	);
 
 	assertEquals(
@@ -99,6 +99,38 @@ Deno.test("methods chain, and convert to main Option and Result", () => {
 		failed.isResolved(),
 		false,
 		"a Failed attempt should not count as resolved",
+	);
+});
+
+Deno.test("alreadyHandled() and handled() read main Options of their own variant", () => {
+	// Given: an attempt of each handled variant
+	/** The residue both attempts hold. */
+	const PORT = 8080;
+
+	const earlier = AlreadyHandled<number, string>(PORT);
+	const repaired = Handled<number, string>(PORT);
+
+	// When: reading each with both accessors
+	const fromEarlier = [earlier.alreadyHandled(), earlier.handled()];
+	const fromRepaired = [repaired.alreadyHandled(), repaired.handled()];
+
+	// Then: each is a main Option, Some only for its own variant
+	assertInstanceOf(
+		fromEarlier[0],
+		Option,
+		"alreadyHandled() should return a main Option",
+	);
+
+	assertEquals(
+		fromEarlier.map((read) => read.isSome()),
+		[true, false],
+		"an AlreadyHandled attempt should read only through alreadyHandled()",
+	);
+
+	assertEquals(
+		fromRepaired.map((read) => read.unwrapOr(0)),
+		[0, PORT],
+		"a Handled attempt should read its residue only through handled()",
 	);
 });
 

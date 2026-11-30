@@ -331,7 +331,35 @@ An enum's accessor is the camelCase of the variant it reads, as
 aliases (pre-1.0). The unwraps keep their forms (`expectResidue`,
 `unwrapValue`, …), and `Attempt`'s `residue`, which reads either handled
 variant, stays. `Issue`'s own `value` and `residue` are not an enum's
-accessors and stay too.
+accessors and stay too. _The unwraps' names were superseded by
+[23](#23-enum-unwraps-and-transforms-are-named-after-their-variant-owner-decided-2026-11-30)
+the same day._
+
+### 23. Enum unwraps and transforms are named after their variant (owner decided, 2026-11-30)
+
+The variant-name rule now covers predicates, unwraps and transforms too
+(patterns.md, "A variant has one name", #110), with no aliases (pre-1.0):
+
+- **`IssueState`'s unwraps:** `expectResidue`, `unwrapResidue`,
+  `residueOr` and `residueOrElse` become `expectHandled`, `unwrapHandled`,
+  `handledOr` and `handledOrElse`; `expectValue`, `unwrapValue`, `valueOr`
+  and `valueOrElse` become `expectUnhandled`, `unwrapUnhandled`,
+  `unhandledOr` and `unhandledOrElse`.
+- **`Attempt`'s transforms:** `mapErr` and `inspectErr` become `mapFailed`
+  and `inspectFailed`, since the variant is `Failed`, not `Err`. Its bare
+  `map`, `inspect`, `expect` and `unwrap` read the residue of either handled
+  variant, as `Option`'s read `Some`, and stay bare.
+- **`Attempt` gains `alreadyHandled()` and `handled()`,** each `Some` of
+  its own variant's residue, so every variant that holds a value has its
+  accessor.
+- **`Attempt`'s `residue()` stays.** It reads either handled variant's
+  residue, the accessor that pairs with `isResolved`/`isResolvedAnd` and
+  with the bare unwraps, and it is what a caller that doesn't care which
+  attempt handled the issue reads (the root `tests/` and the compat-smoke
+  probe do). `alreadyHandled` and `handled` are for the caller that does.
+- **`Issue` keeps its own names** (`value`, `residue`, `expectResidue`,
+  `unwrapValue`, `residueOr`, …), as decision 22 kept its accessors: an
+  issue is a `Struct` whose state switches in place, not an enum.
 
 ## Ported to main's protocols (2026-11-29)
 

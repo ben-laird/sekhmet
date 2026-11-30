@@ -1,6 +1,6 @@
 /**
- * Transforming an attempt: `map` and `mapErr` change what it holds, keeping
- * its variant; `inspect` and `inspectErr` look at it on the way through.
+ * Transforming an attempt: `map` and `mapFailed` change what it holds, keeping
+ * its variant; `inspect` and `inspectFailed` look at it on the way through.
  *
  * @module
  */
@@ -58,12 +58,12 @@ export function map<R, E, U>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Failed, mapErr } from "@sekhmet/issue/attempt/mini";
+ * import { Failed, mapFailed } from "@sekhmet/issue/attempt/mini";
  *
- * assertEquals(mapErr(Failed("offline"), (e) => e.length), Failed(7));
+ * assertEquals(mapFailed(Failed("offline"), (e) => e.length), Failed(7));
  * ```
  */
-export function mapErr<R, E, F>(
+export function mapFailed<R, E, F>(
 	self: Attempt<R, E>,
 	mapping: (error: E) => F,
 ): Attempt<R, F> {
@@ -119,15 +119,15 @@ export function inspect<R, E>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Failed, inspectErr } from "@sekhmet/issue/attempt/mini";
+ * import { Failed, inspectFailed } from "@sekhmet/issue/attempt/mini";
  *
  * const seen: string[] = [];
- * inspectErr(Failed("offline"), (error) => seen.push(error));
+ * inspectFailed(Failed("offline"), (error) => seen.push(error));
  *
  * assertEquals(seen, ["offline"]);
  * ```
  */
-export function inspectErr<R, E>(
+export function inspectFailed<R, E>(
 	self: Attempt<R, E>,
 	inspector: (error: E) => void,
 ): Attempt<R, E> {

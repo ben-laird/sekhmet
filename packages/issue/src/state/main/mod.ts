@@ -301,18 +301,18 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 * const pending: IssueState<string, number> = Unhandled("app.json");
 	 * const done: IssueState<string, number> = Handled(8080);
 	 *
-	 * assertThrows(() => pending.expectResidue("the config must be loaded"), Error, "the config must be loaded");
-	 * assertEquals(done.expectResidue("the config must be loaded"), 8080);
+	 * assertThrows(() => pending.expectHandled("the config must be loaded"), Error, "the config must be loaded");
+	 * assertEquals(done.expectHandled("the config must be loaded"), 8080);
 	 * ```
-	 * @see {@link mini.expectResidue}
+	 * @see {@link mini.expectHandled}
 	 */
-	expectResidue(message: string): R {
-		return mini.expectResidue(this, message);
+	expectHandled(message: string): R {
+		return mini.expectHandled(this, message);
 	}
 
 	/**
 	 * Returns the residue of a `Handled` state, or panics on an `Unhandled`
-	 * one. Prefer {@linkcode expectResidue}, whose message says why it should
+	 * one. Prefer {@linkcode expectHandled}, whose message says why it should
 	 * have been handled.
 	 *
 	 * @returns The residue
@@ -325,13 +325,13 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 * const pending: IssueState<string, number> = Unhandled("app.json");
 	 * const done: IssueState<string, number> = Handled(8080);
 	 *
-	 * assertThrows(() => pending.unwrapResidue(), Error, "IssueState unwrap failed!");
-	 * assertEquals(done.unwrapResidue(), 8080);
+	 * assertThrows(() => pending.unwrapHandled(), Error, "IssueState unwrap failed!");
+	 * assertEquals(done.unwrapHandled(), 8080);
 	 * ```
-	 * @see {@link mini.unwrapResidue}
+	 * @see {@link mini.unwrapHandled}
 	 */
-	unwrapResidue(): R {
-		return mini.unwrapResidue(this);
+	unwrapHandled(): R {
+		return mini.unwrapHandled(this);
 	}
 
 	/**
@@ -347,12 +347,12 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 *
 	 * const pending: IssueState<string, number> = Unhandled("app.json");
 	 *
-	 * assertEquals(pending.residueOr(8080), 8080);
+	 * assertEquals(pending.handledOr(8080), 8080);
 	 * ```
-	 * @see {@link mini.residueOr}
+	 * @see {@link mini.handledOr}
 	 */
-	residueOr(fallback: R): R {
-		return mini.residueOr(this, fallback);
+	handledOr(fallback: R): R {
+		return mini.handledOr(this, fallback);
 	}
 
 	/**
@@ -368,12 +368,12 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 *
 	 * const pending: IssueState<string, number> = Unhandled("dev.json");
 	 *
-	 * assertEquals(pending.residueOrElse((path) => (path === "dev.json" ? 3000 : 80)), 3000);
+	 * assertEquals(pending.handledOrElse((path) => (path === "dev.json" ? 3000 : 80)), 3000);
 	 * ```
-	 * @see {@link mini.residueOrElse}
+	 * @see {@link mini.handledOrElse}
 	 */
-	residueOrElse(fallback: (value: T) => R): R {
-		return mini.residueOrElse(this, fallback);
+	handledOrElse(fallback: (value: T) => R): R {
+		return mini.handledOrElse(this, fallback);
 	}
 
 	/**
@@ -391,18 +391,18 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 * const pending: IssueState<string, number> = Unhandled("app.json");
 	 * const done: IssueState<string, number> = Handled(8080);
 	 *
-	 * assertEquals(pending.expectValue("the config must still be missing"), "app.json");
-	 * assertThrows(() => done.expectValue("the config must still be missing"), Error, "the config must still be missing");
+	 * assertEquals(pending.expectUnhandled("the config must still be missing"), "app.json");
+	 * assertThrows(() => done.expectUnhandled("the config must still be missing"), Error, "the config must still be missing");
 	 * ```
-	 * @see {@link mini.expectValue}
+	 * @see {@link mini.expectUnhandled}
 	 */
-	expectValue(message: string): T {
-		return mini.expectValue(this, message);
+	expectUnhandled(message: string): T {
+		return mini.expectUnhandled(this, message);
 	}
 
 	/**
 	 * Returns the value of an `Unhandled` state, or panics on a `Handled` one.
-	 * Prefer {@linkcode expectValue}, whose message says why it should still be
+	 * Prefer {@linkcode expectUnhandled}, whose message says why it should still be
 	 * unhandled.
 	 *
 	 * @returns The value
@@ -415,13 +415,13 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 * const pending: IssueState<string, number> = Unhandled("app.json");
 	 * const done: IssueState<string, number> = Handled(8080);
 	 *
-	 * assertEquals(pending.unwrapValue(), "app.json");
-	 * assertThrows(() => done.unwrapValue(), Error, "IssueState unwrap failed!");
+	 * assertEquals(pending.unwrapUnhandled(), "app.json");
+	 * assertThrows(() => done.unwrapUnhandled(), Error, "IssueState unwrap failed!");
 	 * ```
-	 * @see {@link mini.unwrapValue}
+	 * @see {@link mini.unwrapUnhandled}
 	 */
-	unwrapValue(): T {
-		return mini.unwrapValue(this);
+	unwrapUnhandled(): T {
+		return mini.unwrapUnhandled(this);
 	}
 
 	/**
@@ -437,12 +437,12 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 *
 	 * const done: IssueState<string, number> = Handled(8080);
 	 *
-	 * assertEquals(done.valueOr("app.json"), "app.json");
+	 * assertEquals(done.unhandledOr("app.json"), "app.json");
 	 * ```
-	 * @see {@link mini.valueOr}
+	 * @see {@link mini.unhandledOr}
 	 */
-	valueOr(fallback: T): T {
-		return mini.valueOr(this, fallback);
+	unhandledOr(fallback: T): T {
+		return mini.unhandledOr(this, fallback);
 	}
 
 	/**
@@ -458,12 +458,12 @@ export class IssueState<in out T, in out R> extends mini.IssueState<T, R> {
 	 *
 	 * const done: IssueState<string, number> = Handled(8080);
 	 *
-	 * assertEquals(done.valueOrElse((port) => `port ${port}`), "port 8080");
+	 * assertEquals(done.unhandledOrElse((port) => `port ${port}`), "port 8080");
 	 * ```
-	 * @see {@link mini.valueOrElse}
+	 * @see {@link mini.unhandledOrElse}
 	 */
-	valueOrElse(fallback: (residue: R) => T): T {
-		return mini.valueOrElse(this, fallback);
+	unhandledOrElse(fallback: (residue: R) => T): T {
+		return mini.unhandledOrElse(this, fallback);
 	}
 }
 

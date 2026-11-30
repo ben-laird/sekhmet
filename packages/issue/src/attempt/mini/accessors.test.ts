@@ -2,7 +2,15 @@ import { None, Some } from "@sekhmet/enum/option/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import * as outcome from "@sekhmet/panic/outcome/mini";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
-import { failed, panicked, residue, toOutcome, toResult } from "./accessors.ts";
+import {
+	alreadyHandled,
+	failed,
+	handled,
+	panicked,
+	residue,
+	toOutcome,
+	toResult,
+} from "./accessors.ts";
 import {
 	AlreadyHandled,
 	type Attempt,
@@ -33,6 +41,39 @@ Deno.test("residue() is Some for either handled variant, None for Failed", () =>
 		residues,
 		[Some(EARLIER), Some(REPAIRED), None()],
 		"both handled variants should hold a residue, and Failed none",
+	);
+});
+
+Deno.test("alreadyHandled() and handled() are Some for their own variant only", () => {
+	// Given: one attempt of each variant
+	/** The residue the issue already had. */
+	const EARLIER = 1;
+
+	/** The residue this attempt switched the issue to. */
+	const REPAIRED = 2;
+
+	const attempts: Attempt<number, string>[] = [
+		AlreadyHandled(EARLIER),
+		Handled(REPAIRED),
+		Failed("offline"),
+		Panicked("bad cache"),
+	];
+
+	// When: reading each one with both accessors
+	const earlier = attempts.map(alreadyHandled);
+	const repaired = attempts.map(handled);
+
+	// Then: each accessor reads only its own variant's residue
+	assertEquals(
+		earlier,
+		[Some(EARLIER), None(), None(), None()],
+		"alreadyHandled should be Some only for AlreadyHandled",
+	);
+
+	assertEquals(
+		repaired,
+		[None(), Some(REPAIRED), None(), None()],
+		"handled should be Some only for Handled",
 	);
 });
 
