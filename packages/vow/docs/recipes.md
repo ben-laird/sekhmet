@@ -32,7 +32,11 @@ target.addEventListener("ready", (event) => resolve(event.type), {
 const status = ready.map((type) => `got ${type}`);
 target.dispatchEvent(new Event("ready"));
 
-assertEquals(await status.wait(), "got ready");
+assertEquals(
+	await status.wait(),
+	"got ready",
+	"the derived vow should resolve when the event fires",
+);
 ```
 
 A vow resolves once, so if the callback can fire more than once, only the first
@@ -59,7 +63,7 @@ const config = new Vow<{ retries: number }>((resolve) => {
 const seen: number[] = [];
 config.map(({ retries }) => seen.push(retries));
 
-assertEquals(seen, [3]);
+assertEquals(seen, [3], "the vow should be resolved when it is made");
 ```
 
 ## How to start a chain from a value you already have
@@ -76,7 +80,7 @@ import { resolved } from "@sekhmet/vow";
 const seen: number[] = [];
 resolved(2).map((n) => seen.push(n));
 
-assertEquals(seen, [2]);
+assertEquals(seen, [2], "a dependent should run as soon as it is attached");
 ```
 
 ## How to combine two vows
@@ -98,8 +102,13 @@ const pair = resolved("widget").zip(quantity);
 
 setQuantity(3);
 
-assertEquals(await total.wait(), 300);
-assertEquals(await pair.wait(), ["widget", 3]);
+assertEquals(await total.wait(), 300, "the total should combine both values");
+
+assertEquals(
+	await pair.wait(),
+	["widget", 3],
+	"zip should give both values as a pair",
+);
 ```
 
 ## How to chain vows
@@ -124,7 +133,7 @@ name.map((value) => seen.push(value));
 
 setUserId(7);
 
-assertEquals(seen, ["Ada"]); // ran synchronously inside setUserId
+assertEquals(seen, ["Ada"], "the chain should resolve inside setUserId");
 ```
 
 Use `map` instead when the step returns a plain value.
@@ -145,12 +154,20 @@ import { None, Some } from "@sekhmet/enum/option";
 import { resolved, vowWithResolver } from "@sekhmet/vow";
 
 const sync = resolved(2).andThen((n) => resolved(n * 10));
-assertEquals(sync.value(), Some(20)); // every step was resolved
+
+assertEquals(sync.value(), Some(20), "every step should already be resolved");
 
 const { vow, resolve } = vowWithResolver<number>();
-assertEquals(vow.value(), None()); // still pending
+
+assertEquals(vow.value(), None(), "a pending vow should have no value yet");
+
 resolve(1);
-assertEquals(vow.value().unwrapOr(0), 1);
+
+assertEquals(
+	vow.value().unwrapOr(0),
+	1,
+	"a resolved vow should read its value",
+);
 ```
 
 To read the state as a `Poll` instead, call `poll`: it returns `Ready(value)`
@@ -162,7 +179,12 @@ import { assertEquals } from "@std/assert";
 import { resolved } from "@sekhmet/vow";
 
 const sync = resolved(2).andThen((n) => resolved(n * 10));
-assertEquals(sync.poll().expectReady("every step was resolved"), 20);
+
+assertEquals(
+	sync.poll().expectReady("every step was resolved"),
+	20,
+	"a synchronous chain should be ready at once",
+);
 ```
 
 To branch on the state without reading the value, use the type guards
@@ -184,7 +206,7 @@ const pending = vow.wait();
 
 resolve("hello");
 
-assertEquals(await pending, "hello");
+assertEquals(await pending, "hello", "the promise should give the value");
 ```
 
 The promise resolves on a later microtask, even when the vow is already
@@ -208,9 +230,8 @@ rejection is a throw, and a throw means panic.
 ```ts
 import { assertEquals } from "@std/assert";
 import { match } from "@sekhmet/enum/core/mini";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { fromCaught } from "@sekhmet/panic/outcome/mini";
 
 const panics = definePanicRuntime(); // once, at your program's entry point
 const request: Promise<number> = Promise.reject(new Error("offline"));
@@ -218,7 +239,7 @@ const loaded = panics.catchUnwind(() => {
 	return request.then(Ok<number, unknown>, Err<number, unknown>);
 });
 const message = loaded.map((caught) => {
-	return match(fromCaught(caught))({
+	return match(caught.fromCaught())({
 		Ok: (value) => `loaded ${String(value)}`,
 		Err: (reason) => {
 			if (reason instanceof Error) {
@@ -230,7 +251,11 @@ const message = loaded.map((caught) => {
 	});
 });
 
-assertEquals(await message.wait(), "failed: offline");
+assertEquals(
+	await message.wait(),
+	"failed: offline",
+	"an expected rejection should reach the vow as Err",
+);
 ```
 
 The reason is typed `unknown`, since a promise can reject with anything, so
@@ -265,7 +290,7 @@ try {
 	caught = error;
 }
 
-assertEquals(caught, bug);
+assertEquals(caught, bug, "resolve should throw the dependent's error");
 ```
 
 The vow is resolved and every other dependent has run by the time the error
@@ -300,7 +325,21 @@ loaded.map(() => {
 	throw new Error("bad dependent");
 });
 
-assertEquals(await loaded.wait(), Ok(1));
-assertEquals(reported.length, 1);
-assertInstanceOf(reported[0], Error);
+assertEquals(
+	await loaded.wait(),
+	Ok(1),
+	"the vow should resolve with the promise's value",
+);
+
+assertEquals(
+	reported.length,
+	1,
+	"the dependent's throw should be reported once",
+);
+
+assertInstanceOf(
+	reported[0],
+	Error,
+	"the hook should receive the dependent's error",
+);
 ```

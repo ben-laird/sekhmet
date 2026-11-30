@@ -30,10 +30,11 @@ const { vow: price, resolve: setPrice } = vowWithResolver<number>();
 const seen: number[] = [];
 price.map((value) => seen.push(value));
 
-assertEquals(seen, []);
+assertEquals(seen, [], "the callback should wait while the price is pending");
 
 setPrice(5);
-assertEquals(seen, [5]);
+
+assertEquals(seen, [5], "the callback should run inside setPrice");
 ```
 
 Before `setPrice` is called, `seen` is empty: the vow is pending. Once it is
@@ -56,7 +57,8 @@ const seen: number[] = [];
 withFee.map((value) => seen.push(value));
 
 setPrice(5);
-assertEquals(seen, [6]);
+
+assertEquals(seen, [6], "resolving the price should resolve the fee too");
 ```
 
 Resolving the price resolved `withFee` too, in the same call: `seen` is `[6]`.
@@ -81,10 +83,12 @@ const seen: number[] = [];
 total.map((value) => seen.push(value));
 
 setPrice(5);
-assertEquals(seen, []);
+
+assertEquals(seen, [], "the total should still wait for the quantity");
 
 setQuantity(3);
-assertEquals(seen, [18]);
+
+assertEquals(seen, [18], "the total should resolve once both have");
 ```
 
 After the price, `seen` is still empty, because the total needs the quantity
@@ -111,7 +115,7 @@ setPrice(5);
 setQuantity(3);
 setQuantity(10);
 
-assertEquals(seen, [18]);
+assertEquals(seen, [18], "the first quantity should stay");
 ```
 
 `seen` is still `[18]`. A vow is resolved once, and the first value stays.
@@ -134,7 +138,7 @@ const total = price
 setPrice(5);
 setQuantity(3);
 
-assertEquals(await total.wait(), 18);
+assertEquals(await total.wait(), 18, "the promise should give the total");
 ```
 
 `await total.wait()` gives `18`, the same value the callbacks saw.
