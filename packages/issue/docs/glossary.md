@@ -24,10 +24,12 @@ as it does.
 - **Docs** (`docs`): an optional link to more about the issue.
 - **Wording**: an issue's code, message, hint and docs together, the parts
   meant for people; `wrap` takes new wording for the issue it builds.
-- **Value** (`T`, `value`): the typed facts about the problem, for code, such
-  as the path that was missing. An issue holds it only while unhandled.
-- **Residue** (`R`, `residue`): what handling yields, such as the config to
-  use instead of the missing one. An issue holds it only once handled.
+- **Value** (`T`, read with `unhandled`): the typed facts about the problem,
+  for code, such as the path that was missing. An issue holds it only while
+  unhandled.
+- **Residue** (`R`, read with `handled`): what handling yields, such as the
+  config to use instead of the missing one. An issue holds it only once
+  handled. (An attempt's `residue` reads either handled variant's.)
 - **Cause**: the issue that led to another. It is part of the value (a
   `cause` field of `T`), not a field of `Issue`; `wrap` builds a new issue
   whose value holds it, and `render` follows it.

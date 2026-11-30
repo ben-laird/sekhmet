@@ -21,7 +21,7 @@
  * const ended = await notFound.attempt(succeed(8080)).wait();
  *
  * assertEquals(ended.isHandled(), true);
- * assertEquals(notFound.residue().unwrap(), 8080);
+ * assertEquals(notFound.handled().unwrap(), 8080);
  * ```
  *
  * @module
@@ -208,7 +208,7 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	}
 
 	/**
-	 * The issue's value, while it is unhandled. Handling drops it.
+	 * The issue's value, while it is `Unhandled`. Handling drops it.
 	 *
 	 * @returns `Some(value)` while unhandled, else `None`
 	 * @example
@@ -218,19 +218,19 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(unwrap(notFound.value()), "app.json");
+	 * assertEquals(unwrap(notFound.unhandled()), "app.json");
 	 *
 	 * notFound.handle(8080);
-	 * assertEquals(isNone(notFound.value()), true);
+	 * assertEquals(isNone(notFound.unhandled()), true);
 	 * ```
-	 * @see {@link mini.value}
+	 * @see {@link mini.unhandled}
 	 */
-	value(): Option<T> {
-		return Option.fromMini(mini.value(this));
+	unhandled(): Option<T> {
+		return Option.fromMini(mini.unhandled(this));
 	}
 
 	/**
-	 * The issue's residue, once it is handled.
+	 * The issue's residue, once it is `Handled`.
 	 *
 	 * @returns `Some(residue)` once handled, else `None`
 	 * @example
@@ -240,15 +240,15 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(isNone(notFound.residue()), true);
+	 * assertEquals(isNone(notFound.handled()), true);
 	 *
 	 * notFound.handle(8080);
-	 * assertEquals(unwrap(notFound.residue()), 8080);
+	 * assertEquals(unwrap(notFound.handled()), 8080);
 	 * ```
-	 * @see {@link mini.residue}
+	 * @see {@link mini.handled}
 	 */
-	residue(): Option<R> {
-		return Option.fromMini(mini.residue(this));
+	handled(): Option<R> {
+		return Option.fromMini(mini.handled(this));
 	}
 
 	/**
@@ -310,7 +310,7 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 *
 	 * assertEquals(unionKinds(notFound.handle(8080)), "Handled");
 	 * assertEquals(unionKinds(notFound.handle(3000)), "AlreadyHandled");
-	 * assertEquals(notFound.unwrapResidue(), 8080);
+	 * assertEquals(notFound.unwrapHandled(), 8080);
 	 * ```
 	 * @see {@link mini.handle}
 	 */
@@ -541,7 +541,7 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * });
 	 *
 	 * assertEquals(loadFailed.code(), "config/LoadFailed");
-	 * assertStrictEquals(unwrap(loadFailed.value()).cause, notFound);
+	 * assertStrictEquals(unwrap(loadFailed.unhandled()).cause, notFound);
 	 * ```
 	 * @see {@link mini.wrap}
 	 */
@@ -586,14 +586,14 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * const seen: number[] = [];
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
 	 * notFound.handle(8080);
-	 * notFound.inspectResidue((port) => seen.push(port));
+	 * notFound.inspectHandled((port) => seen.push(port));
 	 *
 	 * assertEquals(seen, [8080]);
 	 * ```
-	 * @see {@link mini.inspectResidue}
+	 * @see {@link mini.inspectHandled}
 	 */
-	inspectResidue(inspector: (residue: R) => void): Issue<T, R> {
-		return Issue.fromMini(mini.inspectResidue(this, inspector));
+	inspectHandled(inspector: (residue: R) => void): Issue<T, R> {
+		return Issue.fromMini(mini.inspectHandled(this, inspector));
 	}
 
 	/**
@@ -609,20 +609,20 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertThrows(() => notFound.expectResidue("the config must be loaded"), Error, "the config must be loaded");
+	 * assertThrows(() => notFound.expectHandled("the config must be loaded"), Error, "the config must be loaded");
 	 *
 	 * notFound.handle(8080);
-	 * assertEquals(notFound.expectResidue("the config must be loaded"), 8080);
+	 * assertEquals(notFound.expectHandled("the config must be loaded"), 8080);
 	 * ```
-	 * @see {@link mini.expectResidue}
+	 * @see {@link mini.expectHandled}
 	 */
-	expectResidue(message: string): R {
-		return mini.expectResidue(this, message);
+	expectHandled(message: string): R {
+		return mini.expectHandled(this, message);
 	}
 
 	/**
 	 * Returns the residue of a handled issue, or panics while it is unhandled.
-	 * Prefer {@linkcode expectResidue}, whose message says why it should have
+	 * Prefer {@linkcode expectHandled}, whose message says why it should have
 	 * been handled.
 	 *
 	 * @returns The residue
@@ -633,15 +633,15 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertThrows(() => notFound.unwrapResidue(), Error, "Issue unwrap failed!");
+	 * assertThrows(() => notFound.unwrapHandled(), Error, "Issue unwrap failed!");
 	 *
 	 * notFound.handle(8080);
-	 * assertEquals(notFound.unwrapResidue(), 8080);
+	 * assertEquals(notFound.unwrapHandled(), 8080);
 	 * ```
-	 * @see {@link mini.unwrapResidue}
+	 * @see {@link mini.unwrapHandled}
 	 */
-	unwrapResidue(): R {
-		return mini.unwrapResidue(this);
+	unwrapHandled(): R {
+		return mini.unwrapHandled(this);
 	}
 
 	/**
@@ -657,12 +657,12 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 *
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
 	 *
-	 * assertEquals(notFound.residueOr(8080), 8080);
+	 * assertEquals(notFound.handledOr(8080), 8080);
 	 * ```
-	 * @see {@link mini.residueOr}
+	 * @see {@link mini.handledOr}
 	 */
-	residueOr(fallback: R): R {
-		return mini.residueOr(this, fallback);
+	handledOr(fallback: R): R {
+		return mini.handledOr(this, fallback);
 	}
 
 	/**
@@ -679,12 +679,12 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 *
 	 * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
 	 *
-	 * assertEquals(notFound.residueOrElse((path) => (path === "dev.json" ? 3000 : 80)), 3000);
+	 * assertEquals(notFound.handledOrElse((path) => (path === "dev.json" ? 3000 : 80)), 3000);
 	 * ```
-	 * @see {@link mini.residueOrElse}
+	 * @see {@link mini.handledOrElse}
 	 */
-	residueOrElse(fallback: (value: T) => R): R {
-		return mini.residueOrElse(this, fallback);
+	handledOrElse(fallback: (value: T) => R): R {
+		return mini.handledOrElse(this, fallback);
 	}
 
 	/**
@@ -700,20 +700,20 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(notFound.expectValue("the config must still be missing"), "app.json");
+	 * assertEquals(notFound.expectUnhandled("the config must still be missing"), "app.json");
 	 *
 	 * notFound.handle(8080);
-	 * assertThrows(() => notFound.expectValue("the config must still be missing"), Error, "the config must still be missing");
+	 * assertThrows(() => notFound.expectUnhandled("the config must still be missing"), Error, "the config must still be missing");
 	 * ```
-	 * @see {@link mini.expectValue}
+	 * @see {@link mini.expectUnhandled}
 	 */
-	expectValue(message: string): T {
-		return mini.expectValue(this, message);
+	expectUnhandled(message: string): T {
+		return mini.expectUnhandled(this, message);
 	}
 
 	/**
 	 * Returns the value of an unhandled issue, or panics once it is handled.
-	 * Prefer {@linkcode expectValue}, whose message says why it should still be
+	 * Prefer {@linkcode expectUnhandled}, whose message says why it should still be
 	 * unhandled.
 	 *
 	 * @returns The value
@@ -724,15 +724,15 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(notFound.unwrapValue(), "app.json");
+	 * assertEquals(notFound.unwrapUnhandled(), "app.json");
 	 *
 	 * notFound.handle(8080);
-	 * assertThrows(() => notFound.unwrapValue(), Error, "Issue unwrap failed!");
+	 * assertThrows(() => notFound.unwrapUnhandled(), Error, "Issue unwrap failed!");
 	 * ```
-	 * @see {@link mini.unwrapValue}
+	 * @see {@link mini.unwrapUnhandled}
 	 */
-	unwrapValue(): T {
-		return mini.unwrapValue(this);
+	unwrapUnhandled(): T {
+		return mini.unwrapUnhandled(this);
 	}
 
 	/**
@@ -749,12 +749,12 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
 	 * notFound.handle(8080);
 	 *
-	 * assertEquals(notFound.valueOr("app.json"), "app.json");
+	 * assertEquals(notFound.unhandledOr("app.json"), "app.json");
 	 * ```
-	 * @see {@link mini.valueOr}
+	 * @see {@link mini.unhandledOr}
 	 */
-	valueOr(fallback: T): T {
-		return mini.valueOr(this, fallback);
+	unhandledOr(fallback: T): T {
+		return mini.unhandledOr(this, fallback);
 	}
 
 	/**
@@ -771,12 +771,12 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
 	 * notFound.handle(8080);
 	 *
-	 * assertEquals(notFound.valueOrElse((port) => `port ${port}`), "port 8080");
+	 * assertEquals(notFound.unhandledOrElse((port) => `port ${port}`), "port 8080");
 	 * ```
-	 * @see {@link mini.valueOrElse}
+	 * @see {@link mini.unhandledOrElse}
 	 */
-	valueOrElse(fallback: (residue: R) => T): T {
-		return mini.valueOrElse(this, fallback);
+	unhandledOrElse(fallback: (residue: R) => T): T {
+		return mini.unhandledOrElse(this, fallback);
 	}
 }
 
@@ -799,7 +799,7 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
  * 	message: "No config file at `app.json`.",
  * });
  *
- * assertEquals(unwrap(notFound.value()), { path: "app.json" });
+ * assertEquals(unwrap(notFound.unhandled()), { path: "app.json" });
  * assertEquals(notFound.hint(), undefined);
  * ```
  */

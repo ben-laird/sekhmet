@@ -1,8 +1,8 @@
 /**
  * Getting the residue or the value out of an issue:
- * `expectResidue`/`unwrapResidue` panic while it is unhandled, and
- * `expectValue`/`unwrapValue` once it is handled (handling drops the
- * value); `residueOr`, `residueOrElse`, `valueOr` and `valueOrElse` take a
+ * `expectHandled`/`unwrapHandled` panic while it is unhandled, and
+ * `expectUnhandled`/`unwrapUnhandled` once it is handled (handling drops the
+ * value); `handledOr`, `handledOrElse`, `unhandledOr` and `unhandledOrElse` take a
  * fallback. None of them handles the issue.
  *
  * @module
@@ -27,16 +27,16 @@ import type { Issue } from "./core.ts";
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { expectResidue, handle, issue } from "@sekhmet/issue/issue/mini";
+ * import { expectHandled, handle, issue } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
- * assertThrows(() => expectResidue(notFound, "the config must be loaded"), Error, "the config must be loaded");
+ * assertThrows(() => expectHandled(notFound, "the config must be loaded"), Error, "the config must be loaded");
  *
  * handle(notFound, 8080);
- * assertEquals(expectResidue(notFound, "the config must be loaded"), 8080);
+ * assertEquals(expectHandled(notFound, "the config must be loaded"), 8080);
  * ```
  */
-export function expectResidue<T, R>(self: Issue<T, R>, message: string): R {
+export function expectHandled<T, R>(self: Issue<T, R>, message: string): R {
 	return match(state(self))({
 		Unhandled: () => panic({ message, cause: self }),
 		Handled: (residue) => residue,
@@ -45,7 +45,7 @@ export function expectResidue<T, R>(self: Issue<T, R>, message: string): R {
 
 /**
  * Returns the residue of a handled issue, or panics while it is unhandled.
- * Prefer {@linkcode expectResidue}, whose message says why it should have
+ * Prefer {@linkcode expectHandled}, whose message says why it should have
  * been handled.
  *
  * @template T The typed facts about the problem
@@ -57,17 +57,17 @@ export function expectResidue<T, R>(self: Issue<T, R>, message: string): R {
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { handle, issue, unwrapResidue } from "@sekhmet/issue/issue/mini";
+ * import { handle, issue, unwrapHandled } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
- * assertThrows(() => unwrapResidue(notFound), Error, "Issue unwrap failed!");
+ * assertThrows(() => unwrapHandled(notFound), Error, "Issue unwrap failed!");
  *
  * handle(notFound, 8080);
- * assertEquals(unwrapResidue(notFound), 8080);
+ * assertEquals(unwrapHandled(notFound), 8080);
  * ```
  */
-export function unwrapResidue<T, R>(self: Issue<T, R>): R {
-	return expectResidue(self, "Issue unwrap failed!");
+export function unwrapHandled<T, R>(self: Issue<T, R>): R {
+	return expectHandled(self, "Issue unwrap failed!");
 }
 
 /**
@@ -83,14 +83,14 @@ export function unwrapResidue<T, R>(self: Issue<T, R>): R {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { issue, residueOr } from "@sekhmet/issue/issue/mini";
+ * import { issue, handledOr } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
  *
- * assertEquals(residueOr(notFound, 8080), 8080);
+ * assertEquals(handledOr(notFound, 8080), 8080);
  * ```
  */
-export function residueOr<T, R>(self: Issue<T, R>, fallback: R): R {
+export function handledOr<T, R>(self: Issue<T, R>, fallback: R): R {
 	return match(state(self))({
 		Unhandled: () => fallback,
 		Handled: (residue) => residue,
@@ -111,14 +111,14 @@ export function residueOr<T, R>(self: Issue<T, R>, fallback: R): R {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { issue, residueOrElse } from "@sekhmet/issue/issue/mini";
+ * import { issue, handledOrElse } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
  *
- * assertEquals(residueOrElse(notFound, (path) => (path === "dev.json" ? 3000 : 80)), 3000);
+ * assertEquals(handledOrElse(notFound, (path) => (path === "dev.json" ? 3000 : 80)), 3000);
  * ```
  */
-export function residueOrElse<T, R>(
+export function handledOrElse<T, R>(
 	self: Issue<T, R>,
 	fallback: (value: T) => R,
 ): R {
@@ -142,16 +142,16 @@ export function residueOrElse<T, R>(
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { expectValue, handle, issue } from "@sekhmet/issue/issue/mini";
+ * import { expectUnhandled, handle, issue } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
- * assertEquals(expectValue(notFound, "the config must still be missing"), "app.json");
+ * assertEquals(expectUnhandled(notFound, "the config must still be missing"), "app.json");
  *
  * handle(notFound, 8080);
- * assertThrows(() => expectValue(notFound, "the config must still be missing"), Error, "the config must still be missing");
+ * assertThrows(() => expectUnhandled(notFound, "the config must still be missing"), Error, "the config must still be missing");
  * ```
  */
-export function expectValue<T, R>(self: Issue<T, R>, message: string): T {
+export function expectUnhandled<T, R>(self: Issue<T, R>, message: string): T {
 	return match(state(self))({
 		Unhandled: (held) => held,
 		Handled: () => panic({ message, cause: self }),
@@ -160,7 +160,7 @@ export function expectValue<T, R>(self: Issue<T, R>, message: string): T {
 
 /**
  * Returns the value of an unhandled issue, or panics once it is handled.
- * Prefer {@linkcode expectValue}, whose message says why it should still be
+ * Prefer {@linkcode expectUnhandled}, whose message says why it should still be
  * unhandled.
  *
  * @template T The typed facts about the problem
@@ -172,17 +172,17 @@ export function expectValue<T, R>(self: Issue<T, R>, message: string): T {
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { handle, issue, unwrapValue } from "@sekhmet/issue/issue/mini";
+ * import { handle, issue, unwrapUnhandled } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
- * assertEquals(unwrapValue(notFound), "app.json");
+ * assertEquals(unwrapUnhandled(notFound), "app.json");
  *
  * handle(notFound, 8080);
- * assertThrows(() => unwrapValue(notFound), Error, "Issue unwrap failed!");
+ * assertThrows(() => unwrapUnhandled(notFound), Error, "Issue unwrap failed!");
  * ```
  */
-export function unwrapValue<T, R>(self: Issue<T, R>): T {
-	return expectValue(self, "Issue unwrap failed!");
+export function unwrapUnhandled<T, R>(self: Issue<T, R>): T {
+	return expectUnhandled(self, "Issue unwrap failed!");
 }
 
 /**
@@ -198,15 +198,15 @@ export function unwrapValue<T, R>(self: Issue<T, R>): T {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { handle, issue, valueOr } from "@sekhmet/issue/issue/mini";
+ * import { handle, issue, unhandledOr } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
  * handle(notFound, 8080);
  *
- * assertEquals(valueOr(notFound, "app.json"), "app.json");
+ * assertEquals(unhandledOr(notFound, "app.json"), "app.json");
  * ```
  */
-export function valueOr<T, R>(self: Issue<T, R>, fallback: T): T {
+export function unhandledOr<T, R>(self: Issue<T, R>, fallback: T): T {
 	return match(state(self))({
 		Unhandled: (held) => held,
 		Handled: () => fallback,
@@ -226,15 +226,15 @@ export function valueOr<T, R>(self: Issue<T, R>, fallback: T): T {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { handle, issue, valueOrElse } from "@sekhmet/issue/issue/mini";
+ * import { handle, issue, unhandledOrElse } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
  * handle(notFound, 8080);
  *
- * assertEquals(valueOrElse(notFound, (port) => `port ${port}`), "port 8080");
+ * assertEquals(unhandledOrElse(notFound, (port) => `port ${port}`), "port 8080");
  * ```
  */
-export function valueOrElse<T, R>(
+export function unhandledOrElse<T, R>(
 	self: Issue<T, R>,
 	fallback: (residue: R) => T,
 ): T {

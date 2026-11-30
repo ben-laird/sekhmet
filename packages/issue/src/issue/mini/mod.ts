@@ -9,7 +9,7 @@
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Handled } from "@sekhmet/issue/attempt/mini";
- * import { attempt, issue, unwrapResidue } from "@sekhmet/issue/issue/mini";
+ * import { attempt, issue, unwrapHandled } from "@sekhmet/issue/issue/mini";
  * import { fail, or, succeed } from "@sekhmet/issue/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -27,7 +27,7 @@
  * const useDefault = succeed<{ readonly path: string }, Config>({ port: 8080 });
  *
  * assertEquals(await wait(attempt(notFound, or(readBackup, useDefault))), Handled({ port: 8080 }));
- * assertEquals(unwrapResidue(notFound), { port: 8080 });
+ * assertEquals(unwrapHandled(notFound), { port: 8080 });
  * ```
  *
  * @module

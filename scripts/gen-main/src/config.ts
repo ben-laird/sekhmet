@@ -1352,7 +1352,7 @@ export const FEATURES: readonly Feature[] = [
 			"const ended = await notFound.attempt(succeed(8080)).wait();",
 			"",
 			"assertEquals(ended.isHandled(), true);",
-			"assertEquals(notFound.residue().unwrap(), 8080);",
+			"assertEquals(notFound.handled().unwrap(), 8080);",
 		].join("\n"),
 	},
 	{

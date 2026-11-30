@@ -1,11 +1,11 @@
 import { isolate, union } from "@sekhmet/enum/core/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
-import { code, docs, hint, message, value } from "./accessors.ts";
+import { code, docs, hint, message, unhandled } from "./accessors.ts";
 import { type Issue, issue } from "./core.ts";
 import { handle } from "./handling.ts";
 import { isHandled, isUnhandled } from "./predicates.ts";
-import { inspect, inspectResidue, toResult, wrap } from "./transform.ts";
+import { inspect, inspectHandled, toResult, wrap } from "./transform.ts";
 
 /** A NotFound issue for a config path. */
 function notFound(path: string): Issue<string, number> {
@@ -91,7 +91,7 @@ Deno.test("wrap() makes a new unhandled issue whose value holds the cause", () =
 		WORDING.docs,
 		"the wrapper should have the docs link it was given",
 	);
-	const held = value(wrapped);
+	const held = unhandled(wrapped);
 
 	assert(isolate(held, "Some"), "the wrapper should hold a value");
 
@@ -162,7 +162,7 @@ Deno.test("inspect() sees the value while unhandled and returns the issue", () =
 	assertStrictEquals(returned, subject, "inspect should return the issue");
 });
 
-Deno.test("inspectResidue() sees the residue once handled and returns the issue", () => {
+Deno.test("inspectHandled() sees the residue once handled and returns the issue", () => {
 	// Given: an issue, and a log
 	/** The port the issue is handled with. */
 	const PORT = 8080;
@@ -171,20 +171,20 @@ Deno.test("inspectResidue() sees the residue once handled and returns the issue"
 	const seen: number[] = [];
 
 	// When: it is inspected before and after handling
-	inspectResidue(subject, (port) => seen.push(port));
+	inspectHandled(subject, (port) => seen.push(port));
 	handle(subject, PORT);
-	const returned = inspectResidue(subject, (port) => seen.push(port));
+	const returned = inspectHandled(subject, (port) => seen.push(port));
 
 	// Then: it saw the residue once, and returned the issue itself
 	assertEquals(
 		seen,
 		[PORT],
-		"inspectResidue should see the residue only once handled",
+		"inspectHandled should see the residue only once handled",
 	);
 
 	assertStrictEquals(
 		returned,
 		subject,
-		"inspectResidue should return the issue",
+		"inspectHandled should return the issue",
 	);
 });

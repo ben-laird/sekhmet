@@ -269,7 +269,7 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 	// this attempt then pairs the issue with a recovery instead.
 	const noRegistry = missingRegistryUrl();
 	const handled = await noRegistry.attempt(succeed(DEFAULT_REGISTRY)).wait();
-	const registryUrl = config.registryUrl ?? noRegistry.unwrapResidue();
+	const registryUrl = config.registryUrl ?? noRegistry.unwrapHandled();
 
 	// Given: the flaky registry, pushed to behind the breaker and retried, with
 	// the mirror's cached image as the stand-in while the breaker is open

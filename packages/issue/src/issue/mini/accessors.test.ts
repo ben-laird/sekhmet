@@ -4,11 +4,11 @@ import { assert, assertEquals } from "@std/assert";
 import {
 	code,
 	docs,
+	handled,
 	hint,
 	message,
-	residue,
 	state,
-	value,
+	unhandled,
 } from "./accessors.ts";
 import { type Issue, issue } from "./core.ts";
 import { handle } from "./handling.ts";
@@ -128,7 +128,7 @@ Deno.test("state() is a snapshot: handling later leaves it as it was", () => {
 	);
 });
 
-Deno.test("value() is Some while unhandled, then None", () => {
+Deno.test("unhandled() is Some while unhandled, then None", () => {
 	// Given: an unhandled issue
 	/** The config path the issue starts with. */
 	const PATH = "app.json";
@@ -136,9 +136,9 @@ Deno.test("value() is Some while unhandled, then None", () => {
 	const subject = notFound(PATH);
 
 	// When: its value is read before and after handling
-	const before = value(subject);
+	const before = unhandled(subject);
 	handle(subject, 8080);
-	const after = value(subject);
+	const after = unhandled(subject);
 
 	// Then: handling dropped the value
 	assertEquals(
@@ -150,7 +150,7 @@ Deno.test("value() is Some while unhandled, then None", () => {
 	assertEquals(after, None(), "handling should drop the issue's value");
 });
 
-Deno.test("residue() is None while unhandled, then Some", () => {
+Deno.test("handled() is None while unhandled, then Some", () => {
 	// Given: an unhandled issue
 	/** The port the issue is handled with. */
 	const PORT = 8080;
@@ -158,9 +158,9 @@ Deno.test("residue() is None while unhandled, then Some", () => {
 	const subject = notFound("app.json");
 
 	// When: its residue is read before and after handling
-	const before = residue(subject);
+	const before = handled(subject);
 	handle(subject, PORT);
-	const after = residue(subject);
+	const after = handled(subject);
 
 	// Then: handling gave it the residue
 	assertEquals(before, None(), "an unhandled issue should have no residue");

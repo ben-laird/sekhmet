@@ -1,6 +1,6 @@
 /**
  * Turning an issue into something else: `toResult` as a `Result`, `wrap` as
- * the cause of a new issue; and `inspect` and `inspectResidue`, which look
+ * the cause of a new issue; and `inspect` and `inspectHandled`, which look
  * at what it holds.
  *
  * @module
@@ -67,7 +67,7 @@ export interface Wrapped<T, R> {
  * ```ts
  * import { assertEquals, assertStrictEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/enum/option/mini";
- * import { code, issue, value, wrap } from "@sekhmet/issue/issue/mini";
+ * import { code, issue, unhandled, wrap } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
  * const loadFailed = wrap(notFound, {
@@ -76,7 +76,7 @@ export interface Wrapped<T, R> {
  * });
  *
  * assertEquals(code(loadFailed), "config/LoadFailed");
- * assertStrictEquals(unwrap(value(loadFailed)).cause, notFound);
+ * assertStrictEquals(unwrap(unhandled(loadFailed)).cause, notFound);
  * ```
  */
 export function wrap<T, R>(
@@ -130,17 +130,17 @@ export function inspect<T, R>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { handle, inspectResidue, issue } from "@sekhmet/issue/issue/mini";
+ * import { handle, inspectHandled, issue } from "@sekhmet/issue/issue/mini";
  *
  * const seen: number[] = [];
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
  * handle(notFound, 8080);
- * inspectResidue(notFound, (port) => seen.push(port));
+ * inspectHandled(notFound, (port) => seen.push(port));
  *
  * assertEquals(seen, [8080]);
  * ```
  */
-export function inspectResidue<T, R>(
+export function inspectHandled<T, R>(
 	self: Issue<T, R>,
 	inspector: (residue: R) => void,
 ): Issue<T, R> {

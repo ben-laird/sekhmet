@@ -100,7 +100,7 @@ export class Issue<in out T, in out R> extends Struct<IssueParams<T, R>> {}
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/enum/option/mini";
- * import { hint, issue, value } from "@sekhmet/issue/issue/mini";
+ * import { hint, issue, unhandled } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<{ readonly path: string }, number>({
  * 	value: { path: "app.json" },
@@ -108,7 +108,7 @@ export class Issue<in out T, in out R> extends Struct<IssueParams<T, R>> {}
  * 	message: "No config file at `app.json`.",
  * });
  *
- * assertEquals(unwrap(value(notFound)), { path: "app.json" });
+ * assertEquals(unwrap(unhandled(notFound)), { path: "app.json" });
  * assertEquals(hint(notFound), undefined);
  * ```
  */

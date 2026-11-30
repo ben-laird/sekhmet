@@ -104,7 +104,7 @@ Deno.test("a schema's parse failure becomes an issue, recovered by a default aft
 	);
 
 	assertEquals(
-		invalid.unwrapResidue(),
+		invalid.unwrapHandled(),
 		DEFAULT_CONFIG,
 		"the handled issue's residue should be the default config",
 	);

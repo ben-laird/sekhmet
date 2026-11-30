@@ -6,7 +6,7 @@
 
 import { match } from "@sekhmet/enum/core/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { value } from "./accessors.ts";
+import { unhandled } from "./accessors.ts";
 import { Issue } from "./core.ts";
 import { isHandled } from "./predicates.ts";
 
@@ -85,12 +85,12 @@ function renderOne<T, R>({
 export function render<T, R>(self: Issue<T, R>): string {
 	const printed = new Set<unknown>([self]);
 	const lines = renderOne({ self, prefix: "" });
-	let cause = match(value(self))({ Some: causeOf, None: () => undefined });
+	let cause = match(unhandled(self))({ Some: causeOf, None: () => undefined });
 
 	while (cause !== undefined && !printed.has(cause)) {
 		printed.add(cause);
 		lines.push(...renderOne({ self: cause, prefix: "caused by " }));
-		cause = match(value(cause))({ Some: causeOf, None: () => undefined });
+		cause = match(unhandled(cause))({ Some: causeOf, None: () => undefined });
 	}
 
 	return lines.join("\n");
