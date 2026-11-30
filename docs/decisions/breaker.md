@@ -249,7 +249,10 @@ Beside their cores and predicates
 - **Accessors**, named for what the variant holds, as an `Option`:
   `count`, `since` and `trials` (`BreakerState`); `admission`
   (`BreakerEvent`, for `success` or `failure`); `error` and `details`
-  (`GuardError`).
+  (`GuardError`). _Superseded by
+  [18](#18-accessors-are-named-after-their-variant-owner-decided-2026-11-30)
+  (2026-11-30): `BreakerState`'s and `GuardError`'s accessors are named
+  after their variants._
 - **Unwraps**, per variant that holds a value:
   `expect…`/`unwrap…`/`unwrap…Or`/`unwrap…OrElse` for `Closed`, `Open` and
   `HalfOpen`; for `Admission` (either result event); for `Failed` and
@@ -366,6 +369,24 @@ caller is waiting").
   settles the call with the policy's panic and escapes" and "a queued
   whenOpen double fault settles that call, escapes once, and strands
   nothing", the queued one failing without the fix.
+
+### 18. Accessors are named after their variant (owner decided, 2026-11-30)
+
+Supersedes decision 14's accessor names. An accessor is the camelCase of
+the variant it reads, as `Result`'s `ok` and `err` are (patterns.md, "Every
+enum is structured like `Option` and `Result`", #110): `BreakerState`'s
+`count`, `since` and `trials` become `closed`, `open` and `halfOpen`, and
+`GuardError`'s `error` and `details` become `failed` and `blocked`, with no
+aliases (pre-1.0). The unwraps already used the variant's name
+(`unwrapClosed`, `expectBlocked`, …) and are unchanged.
+
+- **`BreakerEvent` is left as it is.** Its kinds are lowercase (`success`,
+  `failure`, `probe`, `trial`, `release`), as the owner gave them
+  ([Given](#given-owner-2026-11-21)), and its constructors share them, so
+  an accessor named after a variant would collide with its constructor.
+  Conforming means renaming the kinds, an open question for the owner.
+  Its `admission` reads the admission any result event holds.
+- **Pinned** in each feature's `accessors.test.ts`.
 
 ## How the machine carried it (2026-11-21)
 

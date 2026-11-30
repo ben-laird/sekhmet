@@ -1,5 +1,5 @@
 /**
- * Reading a GuardError as an `Option`: `error`, `details`.
+ * Reading a GuardError as an `Option`: `failed`, `blocked`, each named after its variant.
  *
  * @module
  */
@@ -20,16 +20,16 @@ import type { GuardError } from "./core.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { Blocked, error, Failed, type GuardError } from "@sekhmet/breaker/guard-error/mini";
+ * import { Blocked, Failed, failed, type GuardError } from "@sekhmet/breaker/guard-error/mini";
  *
- * const failed: GuardError<string, string> = Failed("timeout");
- * const blocked: GuardError<string, string> = Blocked("open");
+ * const timedOut: GuardError<string, string> = Failed("timeout");
+ * const turnedAway: GuardError<string, string> = Blocked("open");
  *
- * assertEquals(unwrap(error(failed)), "timeout");
- * assertEquals(isNone(error(blocked)), true);
+ * assertEquals(unwrap(failed(timedOut)), "timeout");
+ * assertEquals(isNone(failed(turnedAway)), true);
  * ```
  */
-export function error<E, C>(self: GuardError<E, C>): Option<E> {
+export function failed<E, C>(self: GuardError<E, C>): Option<E> {
 	return match(self)({
 		Failed: (value) => Some(value),
 		Blocked: () => None<E>(),
@@ -48,16 +48,16 @@ export function error<E, C>(self: GuardError<E, C>): Option<E> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { Blocked, details, Failed, type GuardError } from "@sekhmet/breaker/guard-error/mini";
+ * import { Blocked, blocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error/mini";
  *
- * const failed: GuardError<string, string> = Failed("timeout");
- * const blocked: GuardError<string, string> = Blocked("open");
+ * const timedOut: GuardError<string, string> = Failed("timeout");
+ * const turnedAway: GuardError<string, string> = Blocked("open");
  *
- * assertEquals(unwrap(details(blocked)), "open");
- * assertEquals(isNone(details(failed)), true);
+ * assertEquals(unwrap(blocked(turnedAway)), "open");
+ * assertEquals(isNone(blocked(timedOut)), true);
  * ```
  */
-export function details<E, C>(self: GuardError<E, C>): Option<C> {
+export function blocked<E, C>(self: GuardError<E, C>): Option<C> {
 	return match(self)({
 		Failed: () => None<C>(),
 		Blocked: (value) => Some(value),

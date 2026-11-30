@@ -5,10 +5,10 @@
 
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { assert, assertEquals } from "@std/assert";
-import { count, since, trials } from "./accessors.ts";
+import { closed, halfOpen, open } from "./accessors.ts";
 import { Closed, HalfOpen, Open } from "./core.ts";
 
-Deno.test("count is Some for Closed only", () => {
+Deno.test("closed is Some for Closed only", () => {
 	/** A closed breaker's count: two failures in a row, in the first era. */
 	const COUNT = { failures: 2, era: 0 };
 
@@ -17,8 +17,8 @@ Deno.test("count is Some for Closed only", () => {
 	const other = Open(1_000);
 
 	// When: each is read for its count
-	const some = count(held);
-	const none = count(other);
+	const some = closed(held);
+	const none = closed(other);
 
 	// Then: only the Closed value has it
 	assertEquals(unwrap(some), COUNT, "a Closed snapshot should give its count");
@@ -26,7 +26,7 @@ Deno.test("count is Some for Closed only", () => {
 	assert(isNone(none), "an Open snapshot should have no count");
 });
 
-Deno.test("since is Some for Open only", () => {
+Deno.test("open is Some for Open only", () => {
 	/** When the breaker opened, by its clock. */
 	const SINCE = 1_000;
 
@@ -35,8 +35,8 @@ Deno.test("since is Some for Open only", () => {
 	const other = HalfOpen(1);
 
 	// When: each is read for its time it opened
-	const some = since(held);
-	const none = since(other);
+	const some = open(held);
+	const none = open(other);
 
 	// Then: only the Open value has it
 	assertEquals(
@@ -48,14 +48,14 @@ Deno.test("since is Some for Open only", () => {
 	assert(isNone(none), "a HalfOpen snapshot should have no opening time");
 });
 
-Deno.test("trials is Some for HalfOpen only", () => {
+Deno.test("halfOpen is Some for HalfOpen only", () => {
 	// Given: a HalfOpen value and another
 	const held = HalfOpen(1);
 	const other = Open(1_000);
 
 	// When: each is read for its trials in flight
-	const some = trials(held);
-	const none = trials(other);
+	const some = halfOpen(held);
+	const none = halfOpen(other);
 
 	// Then: only the HalfOpen value has it
 	assertEquals(

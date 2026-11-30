@@ -84,13 +84,13 @@ export class BreakerState extends mini.BreakerState {
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 * import { Closed, Open } from "@sekhmet/breaker/state";
 	 *
-	 * assertEquals(unwrap(Closed({ failures: 2, era: 0 }).count()), { failures: 2, era: 0 });
-	 * assertEquals(isNone(Open(1_000).count()), true);
+	 * assertEquals(unwrap(Closed({ failures: 2, era: 0 }).closed()), { failures: 2, era: 0 });
+	 * assertEquals(isNone(Open(1_000).closed()), true);
 	 * ```
-	 * @see {@link mini.count}
+	 * @see {@link mini.closed}
 	 */
-	count(): Option<mini.ClosedCount> {
-		return Option.fromMini(mini.count(this));
+	closed(): Option<mini.ClosedCount> {
+		return Option.fromMini(mini.closed(this));
 	}
 
 	/**
@@ -103,13 +103,13 @@ export class BreakerState extends mini.BreakerState {
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 * import { HalfOpen, Open } from "@sekhmet/breaker/state";
 	 *
-	 * assertEquals(unwrap(Open(1_000).since()), 1_000);
-	 * assertEquals(isNone(HalfOpen(1).since()), true);
+	 * assertEquals(unwrap(Open(1_000).open()), 1_000);
+	 * assertEquals(isNone(HalfOpen(1).open()), true);
 	 * ```
-	 * @see {@link mini.since}
+	 * @see {@link mini.open}
 	 */
-	since(): Option<number> {
-		return Option.fromMini(mini.since(this));
+	open(): Option<number> {
+		return Option.fromMini(mini.open(this));
 	}
 
 	/**
@@ -122,13 +122,13 @@ export class BreakerState extends mini.BreakerState {
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 * import { HalfOpen, Open } from "@sekhmet/breaker/state";
 	 *
-	 * assertEquals(unwrap(HalfOpen(1).trials()), 1);
-	 * assertEquals(isNone(Open(1_000).trials()), true);
+	 * assertEquals(unwrap(HalfOpen(1).halfOpen()), 1);
+	 * assertEquals(isNone(Open(1_000).halfOpen()), true);
 	 * ```
-	 * @see {@link mini.trials}
+	 * @see {@link mini.halfOpen}
 	 */
-	trials(): Option<number> {
-		return Option.fromMini(mini.trials(this));
+	halfOpen(): Option<number> {
+		return Option.fromMini(mini.halfOpen(this));
 	}
 
 	/**

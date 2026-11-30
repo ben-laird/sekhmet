@@ -1,5 +1,5 @@
 /**
- * Reading a BreakerState as an `Option`: `count`, `since`, `trials`.
+ * Reading a BreakerState as an `Option`: `closed`, `open`, `halfOpen`, each named after its variant.
  *
  * @module
  */
@@ -18,13 +18,13 @@ import type { BreakerState, ClosedCount } from "./core.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { Closed, count, Open } from "@sekhmet/breaker/state/mini";
+ * import { Closed, closed, Open } from "@sekhmet/breaker/state/mini";
  *
- * assertEquals(unwrap(count(Closed({ failures: 2, era: 0 }))), { failures: 2, era: 0 });
- * assertEquals(isNone(count(Open(1_000))), true);
+ * assertEquals(unwrap(closed(Closed({ failures: 2, era: 0 }))), { failures: 2, era: 0 });
+ * assertEquals(isNone(closed(Open(1_000))), true);
  * ```
  */
-export function count(self: BreakerState): Option<ClosedCount> {
+export function closed(self: BreakerState): Option<ClosedCount> {
 	return match(self)({
 		Closed: (value) => Some(value),
 		Open: () => None<ClosedCount>(),
@@ -42,13 +42,13 @@ export function count(self: BreakerState): Option<ClosedCount> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { HalfOpen, Open, since } from "@sekhmet/breaker/state/mini";
+ * import { HalfOpen, Open, open } from "@sekhmet/breaker/state/mini";
  *
- * assertEquals(unwrap(since(Open(1_000))), 1_000);
- * assertEquals(isNone(since(HalfOpen(1))), true);
+ * assertEquals(unwrap(open(Open(1_000))), 1_000);
+ * assertEquals(isNone(open(HalfOpen(1))), true);
  * ```
  */
-export function since(self: BreakerState): Option<number> {
+export function open(self: BreakerState): Option<number> {
 	return match(self)({
 		Closed: () => None<number>(),
 		Open: (value) => Some(value),
@@ -66,13 +66,13 @@ export function since(self: BreakerState): Option<number> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { HalfOpen, Open, trials } from "@sekhmet/breaker/state/mini";
+ * import { HalfOpen, halfOpen, Open } from "@sekhmet/breaker/state/mini";
  *
- * assertEquals(unwrap(trials(HalfOpen(1))), 1);
- * assertEquals(isNone(trials(Open(1_000))), true);
+ * assertEquals(unwrap(halfOpen(HalfOpen(1))), 1);
+ * assertEquals(isNone(halfOpen(Open(1_000))), true);
  * ```
  */
-export function trials(self: BreakerState): Option<number> {
+export function halfOpen(self: BreakerState): Option<number> {
 	return match(self)({
 		Closed: () => None<number>(),
 		Open: () => None<number>(),
