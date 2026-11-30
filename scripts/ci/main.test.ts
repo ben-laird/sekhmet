@@ -480,7 +480,7 @@ async function fixtureRepo({ broken }: { broken: boolean }): Promise<string> {
 		"deno.json",
 		JSON.stringify({
 			workspace: ["./packages/*"],
-			publish: { exclude: ["**/*.test.ts"] },
+			publish: { exclude: ["**/*.test.ts", "packages/*/tests/"] },
 		}),
 	);
 	await write(

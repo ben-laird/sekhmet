@@ -128,15 +128,47 @@ export function checkExports({
 	return findings;
 }
 
-/** Paths a test file can have, which `publish.exclude` must cover. */
-const TEST_FILE_SAMPLES = [
-	"packages/example/mod.test.ts",
-	"packages/example/src/feature/mini/feature.test.ts",
-] as const;
+/**
+ * A path a test file can have, which `publish.exclude` must cover, and the
+ * glob that covers it.
+ */
+interface TestFileSample {
+	/** A repo-relative test path */
+	readonly path: string;
+	/** The `publish.exclude` glob to add when nothing covers it */
+	readonly glob: string;
+}
 
 /**
- * The root `publish.exclude` keeps every `*.test.ts` out of published
- * packages.
+ * Test paths `publish.exclude` must cover: co-located unit tests, and
+ * anything in a package's `tests/` integration directory, fixtures included.
+ */
+const TEST_FILE_SAMPLES: readonly TestFileSample[] = [
+	{ path: "packages/example/mod.test.ts", glob: "**/*.test.ts" },
+	{
+		path: "packages/example/src/feature/mini/feature.test.ts",
+		glob: "**/*.test.ts",
+	},
+	{ path: "packages/example/tests/fixture.ts", glob: "packages/*/tests/" },
+];
+
+/**
+ * Whether an exclude pattern covers a path: it matches the path itself, or
+ * one of its ancestor directories, whose contents an excluded directory
+ * takes with it.
+ */
+function covers({ pattern, path }: { pattern: RegExp; path: string }): boolean {
+	const segments = path.split("/");
+	return segments.some((_, index) => {
+		const prefix = segments.slice(0, index + 1).join("/");
+		const isDirectory = index < segments.length - 1;
+		return pattern.test(prefix) || (isDirectory && pattern.test(`${prefix}/`));
+	});
+}
+
+/**
+ * The root `publish.exclude` keeps every `*.test.ts`, and every package's
+ * `tests/` directory, out of published packages.
  */
 export function checkPublishExclude({
 	root,
@@ -151,17 +183,21 @@ export function checkPublishExclude({
 		globToRegExp(glob, { extended: true, globstar: true }),
 	);
 	const uncovered = TEST_FILE_SAMPLES.filter(
-		(sample) => !patterns.some((pattern) => pattern.test(sample)),
+		({ path }) => !patterns.some((pattern) => covers({ pattern, path })),
 	);
 	if (uncovered.length === 0) return [];
 
+	const paths = uncovered.map(({ path }) => path).join(", ");
+	const globs = [...new Set(uncovered.map(({ glob }) => `"${glob}"`))].join(
+		" and ",
+	);
 	const line = lineOfKey({ text: rootText, key: "publish" });
 	return [
 		{
 			check: "publish-exclude",
 			file: rootPath,
 			...(line === undefined ? {} : { line }),
-			message: `"publish.exclude" does not cover test files such as ${uncovered.join(", ")}; add "**/*.test.ts"`,
+			message: `"publish.exclude" does not cover test files such as ${paths}; add ${globs}`,
 		},
 	];
 }
