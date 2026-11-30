@@ -10,49 +10,84 @@ and `breaker.guard(…)` wraps an `@sekhmet/issue` `Recovery`.
 
 ## Example
 
+A guard wraps the call to a dependency, here a price service. Every call
+the breaker lets through runs it, and the guard reports how it went: an
+`Ok` counts as a success, an `Err` or a panic as a failure. Once the trip
+rule says the failures in a row are too many, the breaker opens and turns
+calls away without running them. The guard's open-state policy,
+`whenOpen`, answers each one: `FailedOpen(standIn)` settles it `Ok` with the
+stand-in, so the caller goes on, and `failClosed` blocks it, settling it
+`Err(Blocked(turnaway))`. After the cooldown, the probe rule lets one call
+through as the trial, and its result closes the breaker or opens it again.
+
 ```ts
-import { union } from "@sekhmet/enum/core/mini";
-import { FailedOpen } from "@sekhmet/enum/failure-mode/mini";
-import { Recovery } from "@sekhmet/issue/recovery/mini";
+import { FailedOpen } from "@sekhmet/enum/failure-mode";
+import { Recovery } from "@sekhmet/issue/recovery";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { Err, Ok } from "@sekhmet/panic/outcome/mini";
-import { resolved } from "@sekhmet/vow/mini";
+import { Err, Ok } from "@sekhmet/panic/outcome";
+import { resolved } from "@sekhmet/vow";
 import { Breaker, consecutiveFailures, cooldown } from "@sekhmet/breaker";
 import { assert, assertEquals } from "@std/assert";
+
+/** How many failures in a row open the breaker. */
+const THRESHOLD = 2;
+
+/** How long the breaker stays open before it lets a trial through. */
+const COOLDOWN_MS = 1_000;
+
+/** The price the service answers with once it is back. */
+const LIVE_PRICE = 42;
+
+/** The cached price a turned-away call is answered with. */
+const CACHED_PRICE = 40;
 
 let now = 0; // a fake clock: no real timers
 let healthy = false;
 const breaker = new Breaker({
 	clock: () => now,
 	panics: definePanicRuntime(),
-	trips: consecutiveFailures(2),
-	probes: cooldown(1_000),
+	trips: consecutiveFailures(THRESHOLD),
+	probes: cooldown(COOLDOWN_MS),
 });
 
+// The call the guard wraps: it fails while the service is down.
 const fetchPrice = new Recovery((sku: string) => {
-	return resolved(healthy ? Ok(42) : Err(`price service down: ${sku}`));
+	return resolved(healthy ? Ok(LIVE_PRICE) : Err(`price service down: ${sku}`));
 });
 const price = breaker.guard({
 	recovery: fetchPrice,
-	whenOpen: () => FailedOpen(40), // a cached price while the breaker is open
+	whenOpen: () => FailedOpen(CACHED_PRICE),
 });
 
-await price.run("apple").wait(); // a main Vow
+// Two failures in a row trip the breaker, at time 0.
 await price.run("apple").wait();
-const opened = breaker.state();
-assert(opened.isOpen()); // a main BreakerState
-assertEquals(union(opened), 0); // opened at time 0
+await price.run("apple").wait();
 
-// While open, the service is not called: the stand-in answers
-assertEquals((await price.run("apple").wait()).unwrapOr(0), 40);
+assertEquals(
+	breaker.state().unwrapOpen(),
+	0,
+	"the second failure in a row should open the breaker at time 0",
+);
 
-// After the cooldown, one call runs as the trial, and its success closes it
+// While open, the service is not called: the stand-in answers.
+assertEquals(
+	(await price.run("apple").wait()).unwrapOr(0),
+	CACHED_PRICE,
+	"a call turned away should be answered with the cached price",
+);
+
+// After the cooldown, one call runs as the trial, and its success closes it.
 healthy = true;
-now = 1_000;
-assertEquals((await price.run("apple").wait()).unwrapOr(0), 42);
-assert(breaker.isClosed());
-```
+now = COOLDOWN_MS;
 
+assertEquals(
+	(await price.run("apple").wait()).unwrapOr(0),
+	LIVE_PRICE,
+	"the trial should reach the service and get its price",
+);
+
+assert(breaker.isClosed(), "a successful trial should close the breaker");
+```
 ## Ubiquitous language
 
 | Term                  | Meaning                                                                                                                      | In code                                                                                                   |
