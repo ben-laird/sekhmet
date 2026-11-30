@@ -236,6 +236,7 @@ sekhmet/
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)
+├── tests/            # Cross-package integration tests (a workspace member)
 ├── scripts/          # Build and development scripts
 │   ├── add/          # Package scaffolding tool (deno task add)
 │   ├── ci/           # CI workflow runner (deno task ci)
@@ -264,6 +265,7 @@ package-name/
 │   │   ├── mod.ts       # Flat barrel (small features — no main/mini split)
 │   │   └── feature.ts   # Implementation
 │   └── ...
+├── tests/               # Integration tests between the package's modules
 ├── deno.json            # Package configuration
 └── README.md
 ```
@@ -520,7 +522,9 @@ maintainability and developer experience over architectural purity.
 
 ### Writing Tests
 
-- Place tests next to source files: `feature.ts` → `feature.test.ts`
+- Place unit tests next to source files: `feature.ts` → `feature.test.ts`
+- Put integration tests in a `tests/` directory (see
+  [Integration tests](#integration-tests))
 - Use Deno's built-in test runner
 - Import from `@std/assert` and `@std/testing` (and other dependencies)
 - Follow BDD principles using **Given-When-Then** structure
@@ -755,6 +759,21 @@ Deno.test("Schema's output is covariant", () => {
 	const narrowed: Schema<unknown, "a", SchemaIssue> = wide;
 });
 ```
+
+### Integration tests
+
+A unit test sits next to the module it covers and stays there. A test of how
+several modules work together lives in a `tests/` directory instead:
+
+- **Within a package:** each package's `tests/` directory holds the
+  integration tests between its own modules (`packages/<name>/tests/`).
+- **Across packages:** the root `tests/` directory, a workspace member of its
+  own, holds the integration tests that exercise more than one package.
+- **Both are tests, not package source.** They are excluded from publish,
+  and they run in `deno task ci` and in the compat suite on all seven
+  runtimes, like the co-located unit tests.
+- **The same rules apply:** Given/When/Then comments, the forms the package
+  hands out, named magic values and should-string messages.
 
 ### Running Tests
 

@@ -458,7 +458,11 @@ type MyVariants =
 
 ## Testing Guidelines
 
-- Place tests next to source: `feature.ts` → `feature.test.ts`
+- Place unit tests next to source: `feature.ts` → `feature.test.ts`
+- Integration tests between a package's own modules go in its `tests/`
+  directory; cross-package ones go in the root `tests/` workspace member.
+  Both are excluded from publish and run in `deno task ci` and the compat
+  suite on all seven runtimes (CONTRIBUTING.md, "Integration tests")
 - Use `@std/assert` for assertions
 - Import from source using `@/` alias within packages
 - Test file naming: `*.test.ts`
