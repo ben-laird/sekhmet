@@ -103,7 +103,7 @@ export function isLeafNode(
  */
 export function isLeafNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "LeafNode">> & SchemaNode,
-	predicate: (leafNodeDetails: LeafDetails) => boolean,
+	predicate: (details: LeafDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `LeafNode` with details that satisfy a
@@ -116,11 +116,11 @@ export function isLeafNodeAnd(
  */
 export function isLeafNodeAnd(
 	self: SchemaNode,
-	predicate: (leafNodeDetails: LeafDetails) => boolean,
+	predicate: (details: LeafDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "LeafNode">> & SchemaNode;
 export function isLeafNodeAnd(
 	self: SchemaNode,
-	predicate: (leafNodeDetails: LeafDetails) => boolean,
+	predicate: (details: LeafDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "LeafNode", predicate);
 }
@@ -184,7 +184,7 @@ export function isOptionalNode(
  */
 export function isOptionalNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "OptionalNode">> & SchemaNode,
-	predicate: (optionalNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `OptionalNode` with details that satisfy a
@@ -197,11 +197,11 @@ export function isOptionalNodeAnd(
  */
 export function isOptionalNodeAnd(
 	self: SchemaNode,
-	predicate: (optionalNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "OptionalNode">> & SchemaNode;
 export function isOptionalNodeAnd(
 	self: SchemaNode,
-	predicate: (optionalNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "OptionalNode", predicate);
 }
@@ -265,7 +265,7 @@ export function isNullableNode(
  */
 export function isNullableNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "NullableNode">> & SchemaNode,
-	predicate: (nullableNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `NullableNode` with details that satisfy a
@@ -278,11 +278,11 @@ export function isNullableNodeAnd(
  */
 export function isNullableNodeAnd(
 	self: SchemaNode,
-	predicate: (nullableNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "NullableNode">> & SchemaNode;
 export function isNullableNodeAnd(
 	self: SchemaNode,
-	predicate: (nullableNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "NullableNode", predicate);
 }
@@ -346,7 +346,7 @@ export function isObjectNode(
  */
 export function isObjectNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "ObjectNode">> & SchemaNode,
-	predicate: (objectNodeDetails: ObjectDetails) => boolean,
+	predicate: (details: ObjectDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `ObjectNode` with details that satisfy a
@@ -359,11 +359,11 @@ export function isObjectNodeAnd(
  */
 export function isObjectNodeAnd(
 	self: SchemaNode,
-	predicate: (objectNodeDetails: ObjectDetails) => boolean,
+	predicate: (details: ObjectDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "ObjectNode">> & SchemaNode;
 export function isObjectNodeAnd(
 	self: SchemaNode,
-	predicate: (objectNodeDetails: ObjectDetails) => boolean,
+	predicate: (details: ObjectDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "ObjectNode", predicate);
 }
@@ -427,7 +427,7 @@ export function isArrayNode(
  */
 export function isArrayNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "ArrayNode">> & SchemaNode,
-	predicate: (arrayNodeDetails: ArrayDetails) => boolean,
+	predicate: (details: ArrayDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `ArrayNode` with details that satisfy a
@@ -440,11 +440,11 @@ export function isArrayNodeAnd(
  */
 export function isArrayNodeAnd(
 	self: SchemaNode,
-	predicate: (arrayNodeDetails: ArrayDetails) => boolean,
+	predicate: (details: ArrayDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "ArrayNode">> & SchemaNode;
 export function isArrayNodeAnd(
 	self: SchemaNode,
-	predicate: (arrayNodeDetails: ArrayDetails) => boolean,
+	predicate: (details: ArrayDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "ArrayNode", predicate);
 }
@@ -508,7 +508,7 @@ export function isTupleNode(
  */
 export function isTupleNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "TupleNode">> & SchemaNode,
-	predicate: (tupleNodeDetails: TupleDetails) => boolean,
+	predicate: (details: TupleDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `TupleNode` with details that satisfy a
@@ -521,11 +521,11 @@ export function isTupleNodeAnd(
  */
 export function isTupleNodeAnd(
 	self: SchemaNode,
-	predicate: (tupleNodeDetails: TupleDetails) => boolean,
+	predicate: (details: TupleDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "TupleNode">> & SchemaNode;
 export function isTupleNodeAnd(
 	self: SchemaNode,
-	predicate: (tupleNodeDetails: TupleDetails) => boolean,
+	predicate: (details: TupleDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "TupleNode", predicate);
 }
@@ -589,7 +589,7 @@ export function isRecordNode(
  */
 export function isRecordNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "RecordNode">> & SchemaNode,
-	predicate: (recordNodeDetails: RecordDetails) => boolean,
+	predicate: (details: RecordDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `RecordNode` with details that satisfy a
@@ -602,11 +602,11 @@ export function isRecordNodeAnd(
  */
 export function isRecordNodeAnd(
 	self: SchemaNode,
-	predicate: (recordNodeDetails: RecordDetails) => boolean,
+	predicate: (details: RecordDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "RecordNode">> & SchemaNode;
 export function isRecordNodeAnd(
 	self: SchemaNode,
-	predicate: (recordNodeDetails: RecordDetails) => boolean,
+	predicate: (details: RecordDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "RecordNode", predicate);
 }
@@ -670,7 +670,7 @@ export function isUnionNode(
  */
 export function isUnionNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "UnionNode">> & SchemaNode,
-	predicate: (unionNodeDetails: UnionDetails) => boolean,
+	predicate: (details: UnionDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `UnionNode` with details that satisfy a
@@ -683,11 +683,11 @@ export function isUnionNodeAnd(
  */
 export function isUnionNodeAnd(
 	self: SchemaNode,
-	predicate: (unionNodeDetails: UnionDetails) => boolean,
+	predicate: (details: UnionDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "UnionNode">> & SchemaNode;
 export function isUnionNodeAnd(
 	self: SchemaNode,
-	predicate: (unionNodeDetails: UnionDetails) => boolean,
+	predicate: (details: UnionDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "UnionNode", predicate);
 }
@@ -753,9 +753,7 @@ export function isDiscriminatedUnionNode(
 export function isDiscriminatedUnionNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "DiscriminatedUnionNode">> &
 		SchemaNode,
-	predicate: (
-		discriminatedUnionNodeDetails: DiscriminatedUnionDetails,
-	) => boolean,
+	predicate: (details: DiscriminatedUnionDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `DiscriminatedUnionNode` with details that satisfy a
@@ -768,16 +766,12 @@ export function isDiscriminatedUnionNodeAnd(
  */
 export function isDiscriminatedUnionNodeAnd(
 	self: SchemaNode,
-	predicate: (
-		discriminatedUnionNodeDetails: DiscriminatedUnionDetails,
-	) => boolean,
+	predicate: (details: DiscriminatedUnionDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "DiscriminatedUnionNode">> &
 	SchemaNode;
 export function isDiscriminatedUnionNodeAnd(
 	self: SchemaNode,
-	predicate: (
-		discriminatedUnionNodeDetails: DiscriminatedUnionDetails,
-	) => boolean,
+	predicate: (details: DiscriminatedUnionDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "DiscriminatedUnionNode", predicate);
 }
@@ -841,7 +835,7 @@ export function isLazyNode(
  */
 export function isLazyNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "LazyNode">> & SchemaNode,
-	predicate: (lazyNodeDetails: LazyDetails) => boolean,
+	predicate: (details: LazyDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `LazyNode` with details that satisfy a
@@ -854,11 +848,11 @@ export function isLazyNodeAnd(
  */
 export function isLazyNodeAnd(
 	self: SchemaNode,
-	predicate: (lazyNodeDetails: LazyDetails) => boolean,
+	predicate: (details: LazyDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "LazyNode">> & SchemaNode;
 export function isLazyNodeAnd(
 	self: SchemaNode,
-	predicate: (lazyNodeDetails: LazyDetails) => boolean,
+	predicate: (details: LazyDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "LazyNode", predicate);
 }
@@ -922,7 +916,7 @@ export function isTransformNode(
  */
 export function isTransformNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "TransformNode">> & SchemaNode,
-	predicate: (transformNodeDetails: TransformDetails) => boolean,
+	predicate: (details: TransformDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `TransformNode` with details that satisfy a
@@ -935,11 +929,11 @@ export function isTransformNodeAnd(
  */
 export function isTransformNodeAnd(
 	self: SchemaNode,
-	predicate: (transformNodeDetails: TransformDetails) => boolean,
+	predicate: (details: TransformDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "TransformNode">> & SchemaNode;
 export function isTransformNodeAnd(
 	self: SchemaNode,
-	predicate: (transformNodeDetails: TransformDetails) => boolean,
+	predicate: (details: TransformDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "TransformNode", predicate);
 }
@@ -1003,7 +997,7 @@ export function isPipeNode(
  */
 export function isPipeNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "PipeNode">> & SchemaNode,
-	predicate: (pipeNodeDetails: PipeDetails) => boolean,
+	predicate: (details: PipeDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `PipeNode` with details that satisfy a
@@ -1016,11 +1010,11 @@ export function isPipeNodeAnd(
  */
 export function isPipeNodeAnd(
 	self: SchemaNode,
-	predicate: (pipeNodeDetails: PipeDetails) => boolean,
+	predicate: (details: PipeDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "PipeNode">> & SchemaNode;
 export function isPipeNodeAnd(
 	self: SchemaNode,
-	predicate: (pipeNodeDetails: PipeDetails) => boolean,
+	predicate: (details: PipeDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "PipeNode", predicate);
 }
@@ -1084,7 +1078,7 @@ export function isReadonlyNode(
  */
 export function isReadonlyNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "ReadonlyNode">> & SchemaNode,
-	predicate: (readonlyNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `ReadonlyNode` with details that satisfy a
@@ -1097,11 +1091,11 @@ export function isReadonlyNodeAnd(
  */
 export function isReadonlyNodeAnd(
 	self: SchemaNode,
-	predicate: (readonlyNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "ReadonlyNode">> & SchemaNode;
 export function isReadonlyNodeAnd(
 	self: SchemaNode,
-	predicate: (readonlyNodeDetails: WrapperDetails) => boolean,
+	predicate: (details: WrapperDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "ReadonlyNode", predicate);
 }
@@ -1157,7 +1151,7 @@ export function isCustomNode(
  */
 export function isCustomNodeAnd(
 	self: Enum<Isolate<SchemaNodeVariants, "CustomNode">> & SchemaNode,
-	predicate: (customNodeDetails: CustomNodeDetails) => boolean,
+	predicate: (details: CustomNodeDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a node is `CustomNode` with details that satisfy a
@@ -1170,11 +1164,11 @@ export function isCustomNodeAnd(
  */
 export function isCustomNodeAnd(
 	self: SchemaNode,
-	predicate: (customNodeDetails: CustomNodeDetails) => boolean,
+	predicate: (details: CustomNodeDetails) => boolean,
 ): self is Enum<Isolate<SchemaNodeVariants, "CustomNode">> & SchemaNode;
 export function isCustomNodeAnd(
 	self: SchemaNode,
-	predicate: (customNodeDetails: CustomNodeDetails) => boolean,
+	predicate: (details: CustomNodeDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "CustomNode", predicate);
 }

@@ -96,7 +96,7 @@ export function isInvalidType(
  */
 export function isInvalidTypeAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "InvalidType">> & SchemaIssue,
-	predicate: (invalidTypeDetails: InvalidTypeDetails) => boolean,
+	predicate: (details: InvalidTypeDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `InvalidType` with details that satisfy a
@@ -109,11 +109,11 @@ export function isInvalidTypeAnd(
  */
 export function isInvalidTypeAnd(
 	self: SchemaIssue,
-	predicate: (invalidTypeDetails: InvalidTypeDetails) => boolean,
+	predicate: (details: InvalidTypeDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "InvalidType">> & SchemaIssue;
 export function isInvalidTypeAnd(
 	self: SchemaIssue,
-	predicate: (invalidTypeDetails: InvalidTypeDetails) => boolean,
+	predicate: (details: InvalidTypeDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "InvalidType", predicate);
 }
@@ -169,7 +169,7 @@ export function isInvalidValue(
  */
 export function isInvalidValueAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "InvalidValue">> & SchemaIssue,
-	predicate: (invalidValueDetails: InvalidValueDetails) => boolean,
+	predicate: (details: InvalidValueDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `InvalidValue` with details that satisfy a
@@ -182,11 +182,11 @@ export function isInvalidValueAnd(
  */
 export function isInvalidValueAnd(
 	self: SchemaIssue,
-	predicate: (invalidValueDetails: InvalidValueDetails) => boolean,
+	predicate: (details: InvalidValueDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "InvalidValue">> & SchemaIssue;
 export function isInvalidValueAnd(
 	self: SchemaIssue,
-	predicate: (invalidValueDetails: InvalidValueDetails) => boolean,
+	predicate: (details: InvalidValueDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "InvalidValue", predicate);
 }
@@ -242,7 +242,7 @@ export function isInvalidFormat(
  */
 export function isInvalidFormatAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "InvalidFormat">> & SchemaIssue,
-	predicate: (invalidFormatDetails: InvalidFormatDetails) => boolean,
+	predicate: (details: InvalidFormatDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `InvalidFormat` with details that satisfy a
@@ -255,11 +255,11 @@ export function isInvalidFormatAnd(
  */
 export function isInvalidFormatAnd(
 	self: SchemaIssue,
-	predicate: (invalidFormatDetails: InvalidFormatDetails) => boolean,
+	predicate: (details: InvalidFormatDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "InvalidFormat">> & SchemaIssue;
 export function isInvalidFormatAnd(
 	self: SchemaIssue,
-	predicate: (invalidFormatDetails: InvalidFormatDetails) => boolean,
+	predicate: (details: InvalidFormatDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "InvalidFormat", predicate);
 }
@@ -315,7 +315,7 @@ export function isTooSmall(
  */
 export function isTooSmallAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "TooSmall">> & SchemaIssue,
-	predicate: (tooSmallDetails: TooSmallDetails) => boolean,
+	predicate: (details: TooSmallDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `TooSmall` with details that satisfy a
@@ -328,11 +328,11 @@ export function isTooSmallAnd(
  */
 export function isTooSmallAnd(
 	self: SchemaIssue,
-	predicate: (tooSmallDetails: TooSmallDetails) => boolean,
+	predicate: (details: TooSmallDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "TooSmall">> & SchemaIssue;
 export function isTooSmallAnd(
 	self: SchemaIssue,
-	predicate: (tooSmallDetails: TooSmallDetails) => boolean,
+	predicate: (details: TooSmallDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "TooSmall", predicate);
 }
@@ -388,7 +388,7 @@ export function isTooBig(
  */
 export function isTooBigAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "TooBig">> & SchemaIssue,
-	predicate: (tooBigDetails: TooBigDetails) => boolean,
+	predicate: (details: TooBigDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `TooBig` with details that satisfy a
@@ -401,11 +401,11 @@ export function isTooBigAnd(
  */
 export function isTooBigAnd(
 	self: SchemaIssue,
-	predicate: (tooBigDetails: TooBigDetails) => boolean,
+	predicate: (details: TooBigDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "TooBig">> & SchemaIssue;
 export function isTooBigAnd(
 	self: SchemaIssue,
-	predicate: (tooBigDetails: TooBigDetails) => boolean,
+	predicate: (details: TooBigDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "TooBig", predicate);
 }
@@ -461,7 +461,7 @@ export function isNotMultipleOf(
  */
 export function isNotMultipleOfAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "NotMultipleOf">> & SchemaIssue,
-	predicate: (notMultipleOfDetails: NotMultipleOfDetails) => boolean,
+	predicate: (details: NotMultipleOfDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `NotMultipleOf` with details that satisfy a
@@ -474,11 +474,11 @@ export function isNotMultipleOfAnd(
  */
 export function isNotMultipleOfAnd(
 	self: SchemaIssue,
-	predicate: (notMultipleOfDetails: NotMultipleOfDetails) => boolean,
+	predicate: (details: NotMultipleOfDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "NotMultipleOf">> & SchemaIssue;
 export function isNotMultipleOfAnd(
 	self: SchemaIssue,
-	predicate: (notMultipleOfDetails: NotMultipleOfDetails) => boolean,
+	predicate: (details: NotMultipleOfDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "NotMultipleOf", predicate);
 }
@@ -534,7 +534,7 @@ export function isUnknownKey(
  */
 export function isUnknownKeyAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "UnknownKey">> & SchemaIssue,
-	predicate: (unknownKeyDetails: UnknownKeyDetails) => boolean,
+	predicate: (details: UnknownKeyDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `UnknownKey` with details that satisfy a
@@ -547,11 +547,11 @@ export function isUnknownKeyAnd(
  */
 export function isUnknownKeyAnd(
 	self: SchemaIssue,
-	predicate: (unknownKeyDetails: UnknownKeyDetails) => boolean,
+	predicate: (details: UnknownKeyDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "UnknownKey">> & SchemaIssue;
 export function isUnknownKeyAnd(
 	self: SchemaIssue,
-	predicate: (unknownKeyDetails: UnknownKeyDetails) => boolean,
+	predicate: (details: UnknownKeyDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "UnknownKey", predicate);
 }
@@ -607,7 +607,7 @@ export function isInvalidUnion(
  */
 export function isInvalidUnionAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "InvalidUnion">> & SchemaIssue,
-	predicate: (invalidUnionDetails: InvalidUnionDetails) => boolean,
+	predicate: (details: InvalidUnionDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `InvalidUnion` with details that satisfy a
@@ -620,11 +620,11 @@ export function isInvalidUnionAnd(
  */
 export function isInvalidUnionAnd(
 	self: SchemaIssue,
-	predicate: (invalidUnionDetails: InvalidUnionDetails) => boolean,
+	predicate: (details: InvalidUnionDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "InvalidUnion">> & SchemaIssue;
 export function isInvalidUnionAnd(
 	self: SchemaIssue,
-	predicate: (invalidUnionDetails: InvalidUnionDetails) => boolean,
+	predicate: (details: InvalidUnionDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "InvalidUnion", predicate);
 }
@@ -680,7 +680,7 @@ export function isCustom(
  */
 export function isCustomAnd(
 	self: Enum<Isolate<SchemaIssueVariants, "Custom">> & SchemaIssue,
-	predicate: (customDetails: CustomDetails) => boolean,
+	predicate: (details: CustomDetails) => boolean,
 ): boolean;
 /**
  * Checks whether a issue is `Custom` with details that satisfy a
@@ -693,11 +693,11 @@ export function isCustomAnd(
  */
 export function isCustomAnd(
 	self: SchemaIssue,
-	predicate: (customDetails: CustomDetails) => boolean,
+	predicate: (details: CustomDetails) => boolean,
 ): self is Enum<Isolate<SchemaIssueVariants, "Custom">> & SchemaIssue;
 export function isCustomAnd(
 	self: SchemaIssue,
-	predicate: (customDetails: CustomDetails) => boolean,
+	predicate: (details: CustomDetails) => boolean,
 ): boolean {
 	return isolateAnd(self, "Custom", predicate);
 }

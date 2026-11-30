@@ -46,7 +46,7 @@ Deno.test("toMainError makes a mini issue main, keeping its variant", () => {
 	);
 
 	assertEquals(
-		converted.customDetails().unwrap(),
+		converted.custom().unwrap(),
 		{ input: INPUT, message: MESSAGE },
 		"the main issue should keep its details",
 	);
@@ -159,8 +159,8 @@ Deno.test("the main Schema's parse and parseSync hand out main issues", () => {
 	);
 
 	assertEquals(
-		fromParse.error.tooSmallDetails(),
-		fromSync.error.tooSmallDetails(),
+		fromParse.error.tooSmall(),
+		fromSync.error.tooSmall(),
 		"both ways should report the same details",
 	);
 });

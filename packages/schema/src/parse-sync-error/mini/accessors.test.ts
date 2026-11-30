@@ -1,14 +1,14 @@
 /**
- * How a `ParseSyncError`'s accessor reads what it holds: `error` is `Some`
- * for a rejection, and `None` for an async parse.
+ * How a `ParseSyncError`'s accessor reads what it holds: `parseError` is
+ * `Some` for a rejection, and `None` for an async parse.
  */
 
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { assert, assertEquals } from "@std/assert";
-import { error } from "./accessors.ts";
+import { parseError } from "./accessors.ts";
 import { ParseError, UnexpectedAsyncParse } from "./core.ts";
 
-Deno.test("error is Some for ParseError only", () => {
+Deno.test("parseError is Some for ParseError only", () => {
 	/** The schema's own error. */
 	const ERROR = "odd";
 
@@ -17,8 +17,8 @@ Deno.test("error is Some for ParseError only", () => {
 	const other = UnexpectedAsyncParse<string>();
 
 	// When: each is read for its error
-	const some = error(held);
-	const none = error(other);
+	const some = parseError(held);
+	const none = parseError(other);
 
 	// Then: only the rejection has it
 	assertEquals(unwrap(some), ERROR, "a rejection should give its error");

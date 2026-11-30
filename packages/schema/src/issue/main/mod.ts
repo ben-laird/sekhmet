@@ -134,13 +134,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, InvalidType } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(InvalidType({ input: 42, expected: "string" }).invalidTypeDetails()), true, "a InvalidType should have its details");
-	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).invalidTypeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(InvalidType({ input: 42, expected: "string" }).invalidType()), true, "a InvalidType should have its details");
+	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).invalidType()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.invalidTypeDetails}
+	 * @see {@link mini.invalidType}
 	 */
-	invalidTypeDetails(): Option<mini.InvalidTypeDetails> {
-		return Option.fromMini(mini.invalidTypeDetails(this));
+	invalidType(): Option<mini.InvalidTypeDetails> {
+		return Option.fromMini(mini.invalidType(this));
 	}
 
 	/**
@@ -154,13 +154,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, InvalidValue } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(InvalidValue({ input: "maybe", expected: ["yes", "no"] }).invalidValueDetails()), true, "a InvalidValue should have its details");
-	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).invalidValueDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(InvalidValue({ input: "maybe", expected: ["yes", "no"] }).invalidValue()), true, "a InvalidValue should have its details");
+	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).invalidValue()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.invalidValueDetails}
+	 * @see {@link mini.invalidValue}
 	 */
-	invalidValueDetails(): Option<mini.InvalidValueDetails> {
-		return Option.fromMini(mini.invalidValueDetails(this));
+	invalidValue(): Option<mini.InvalidValueDetails> {
+		return Option.fromMini(mini.invalidValue(this));
 	}
 
 	/**
@@ -174,13 +174,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, InvalidFormat } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(InvalidFormat({ input: "abc", format: "email" }).invalidFormatDetails()), true, "a InvalidFormat should have its details");
-	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).invalidFormatDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(InvalidFormat({ input: "abc", format: "email" }).invalidFormat()), true, "a InvalidFormat should have its details");
+	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).invalidFormat()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.invalidFormatDetails}
+	 * @see {@link mini.invalidFormat}
 	 */
-	invalidFormatDetails(): Option<mini.InvalidFormatDetails> {
-		return Option.fromMini(mini.invalidFormatDetails(this));
+	invalidFormat(): Option<mini.InvalidFormatDetails> {
+		return Option.fromMini(mini.invalidFormat(this));
 	}
 
 	/**
@@ -194,13 +194,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, TooSmall } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(TooSmall({ input: "ab", origin: "string", minimum: 3, inclusive: true }).tooSmallDetails()), true, "a TooSmall should have its details");
-	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).tooSmallDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(TooSmall({ input: "ab", origin: "string", minimum: 3, inclusive: true }).tooSmall()), true, "a TooSmall should have its details");
+	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).tooSmall()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.tooSmallDetails}
+	 * @see {@link mini.tooSmall}
 	 */
-	tooSmallDetails(): Option<mini.TooSmallDetails> {
-		return Option.fromMini(mini.tooSmallDetails(this));
+	tooSmall(): Option<mini.TooSmallDetails> {
+		return Option.fromMini(mini.tooSmall(this));
 	}
 
 	/**
@@ -214,13 +214,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, TooBig } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(TooBig({ input: 11, origin: "number", maximum: 10, inclusive: true }).tooBigDetails()), true, "a TooBig should have its details");
-	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).tooBigDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(TooBig({ input: 11, origin: "number", maximum: 10, inclusive: true }).tooBig()), true, "a TooBig should have its details");
+	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).tooBig()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.tooBigDetails}
+	 * @see {@link mini.tooBig}
 	 */
-	tooBigDetails(): Option<mini.TooBigDetails> {
-		return Option.fromMini(mini.tooBigDetails(this));
+	tooBig(): Option<mini.TooBigDetails> {
+		return Option.fromMini(mini.tooBig(this));
 	}
 
 	/**
@@ -234,13 +234,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, NotMultipleOf } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(NotMultipleOf({ input: 7, origin: "number", divisor: 2 }).notMultipleOfDetails()), true, "a NotMultipleOf should have its details");
-	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).notMultipleOfDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(NotMultipleOf({ input: 7, origin: "number", divisor: 2 }).notMultipleOf()), true, "a NotMultipleOf should have its details");
+	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).notMultipleOf()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.notMultipleOfDetails}
+	 * @see {@link mini.notMultipleOf}
 	 */
-	notMultipleOfDetails(): Option<mini.NotMultipleOfDetails> {
-		return Option.fromMini(mini.notMultipleOfDetails(this));
+	notMultipleOf(): Option<mini.NotMultipleOfDetails> {
+		return Option.fromMini(mini.notMultipleOf(this));
 	}
 
 	/**
@@ -254,13 +254,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, UnknownKey } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(UnknownKey({ input: true, key: "admin" }).unknownKeyDetails()), true, "a UnknownKey should have its details");
-	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).unknownKeyDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(UnknownKey({ input: true, key: "admin" }).unknownKey()), true, "a UnknownKey should have its details");
+	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).unknownKey()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.unknownKeyDetails}
+	 * @see {@link mini.unknownKey}
 	 */
-	unknownKeyDetails(): Option<mini.UnknownKeyDetails> {
-		return Option.fromMini(mini.unknownKeyDetails(this));
+	unknownKey(): Option<mini.UnknownKeyDetails> {
+		return Option.fromMini(mini.unknownKey(this));
 	}
 
 	/**
@@ -274,13 +274,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, InvalidUnion } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(InvalidUnion({ input: null, branches: [] }).invalidUnionDetails()), true, "a InvalidUnion should have its details");
-	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).invalidUnionDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(InvalidUnion({ input: null, branches: [] }).invalidUnion()), true, "a InvalidUnion should have its details");
+	 * assertEquals(isNone(Custom({ input: "bob", message: "Username is taken" }).invalidUnion()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.invalidUnionDetails}
+	 * @see {@link mini.invalidUnion}
 	 */
-	invalidUnionDetails(): Option<mini.InvalidUnionDetails> {
-		return Option.fromMini(mini.invalidUnionDetails(this));
+	invalidUnion(): Option<mini.InvalidUnionDetails> {
+		return Option.fromMini(mini.invalidUnion(this));
 	}
 
 	/**
@@ -294,13 +294,13 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * import { Custom, InvalidType } from "@sekhmet/schema/issue";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(Custom({ input: "bob", message: "Username is taken" }).customDetails()), true, "a Custom should have its details");
-	 * assertEquals(isNone(InvalidType({ input: 42, expected: "string" }).customDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(Custom({ input: "bob", message: "Username is taken" }).custom()), true, "a Custom should have its details");
+	 * assertEquals(isNone(InvalidType({ input: 42, expected: "string" }).custom()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.customDetails}
+	 * @see {@link mini.custom}
 	 */
-	customDetails(): Option<mini.CustomDetails> {
-		return Option.fromMini(mini.customDetails(this));
+	custom(): Option<mini.CustomDetails> {
+		return Option.fromMini(mini.custom(this));
 	}
 
 	/**
@@ -353,7 +353,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 */
 	isInvalidTypeAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "InvalidType">> & SchemaIssue,
-		predicate: (invalidTypeDetails: mini.InvalidTypeDetails) => boolean,
+		predicate: (details: mini.InvalidTypeDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `InvalidType` with details that satisfy a
@@ -365,7 +365,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isInvalidTypeAnd}
 	 */
 	isInvalidTypeAnd(
-		predicate: (invalidTypeDetails: mini.InvalidTypeDetails) => boolean,
+		predicate: (details: mini.InvalidTypeDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "InvalidType">> &
 		SchemaIssue;
 	isInvalidTypeAnd(...args: unknown[]): unknown {
@@ -422,7 +422,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 */
 	isInvalidValueAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "InvalidValue">> & SchemaIssue,
-		predicate: (invalidValueDetails: mini.InvalidValueDetails) => boolean,
+		predicate: (details: mini.InvalidValueDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `InvalidValue` with details that satisfy a
@@ -434,7 +434,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isInvalidValueAnd}
 	 */
 	isInvalidValueAnd(
-		predicate: (invalidValueDetails: mini.InvalidValueDetails) => boolean,
+		predicate: (details: mini.InvalidValueDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "InvalidValue">> &
 		SchemaIssue;
 	isInvalidValueAnd(...args: unknown[]): unknown {
@@ -492,7 +492,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	isInvalidFormatAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "InvalidFormat">> &
 			SchemaIssue,
-		predicate: (invalidFormatDetails: mini.InvalidFormatDetails) => boolean,
+		predicate: (details: mini.InvalidFormatDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `InvalidFormat` with details that satisfy a
@@ -504,7 +504,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isInvalidFormatAnd}
 	 */
 	isInvalidFormatAnd(
-		predicate: (invalidFormatDetails: mini.InvalidFormatDetails) => boolean,
+		predicate: (details: mini.InvalidFormatDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "InvalidFormat">> &
 		SchemaIssue;
 	isInvalidFormatAnd(...args: unknown[]): unknown {
@@ -559,7 +559,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 */
 	isTooSmallAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "TooSmall">> & SchemaIssue,
-		predicate: (tooSmallDetails: mini.TooSmallDetails) => boolean,
+		predicate: (details: mini.TooSmallDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `TooSmall` with details that satisfy a
@@ -571,7 +571,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isTooSmallAnd}
 	 */
 	isTooSmallAnd(
-		predicate: (tooSmallDetails: mini.TooSmallDetails) => boolean,
+		predicate: (details: mini.TooSmallDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "TooSmall">> & SchemaIssue;
 	isTooSmallAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isTooSmallAnd, undefined, [this, ...args]);
@@ -625,7 +625,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 */
 	isTooBigAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "TooBig">> & SchemaIssue,
-		predicate: (tooBigDetails: mini.TooBigDetails) => boolean,
+		predicate: (details: mini.TooBigDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `TooBig` with details that satisfy a
@@ -637,7 +637,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isTooBigAnd}
 	 */
 	isTooBigAnd(
-		predicate: (tooBigDetails: mini.TooBigDetails) => boolean,
+		predicate: (details: mini.TooBigDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "TooBig">> & SchemaIssue;
 	isTooBigAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isTooBigAnd, undefined, [this, ...args]);
@@ -694,7 +694,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	isNotMultipleOfAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "NotMultipleOf">> &
 			SchemaIssue,
-		predicate: (notMultipleOfDetails: mini.NotMultipleOfDetails) => boolean,
+		predicate: (details: mini.NotMultipleOfDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `NotMultipleOf` with details that satisfy a
@@ -706,7 +706,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isNotMultipleOfAnd}
 	 */
 	isNotMultipleOfAnd(
-		predicate: (notMultipleOfDetails: mini.NotMultipleOfDetails) => boolean,
+		predicate: (details: mini.NotMultipleOfDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "NotMultipleOf">> &
 		SchemaIssue;
 	isNotMultipleOfAnd(...args: unknown[]): unknown {
@@ -763,7 +763,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 */
 	isUnknownKeyAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "UnknownKey">> & SchemaIssue,
-		predicate: (unknownKeyDetails: mini.UnknownKeyDetails) => boolean,
+		predicate: (details: mini.UnknownKeyDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `UnknownKey` with details that satisfy a
@@ -775,7 +775,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isUnknownKeyAnd}
 	 */
 	isUnknownKeyAnd(
-		predicate: (unknownKeyDetails: mini.UnknownKeyDetails) => boolean,
+		predicate: (details: mini.UnknownKeyDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "UnknownKey">> &
 		SchemaIssue;
 	isUnknownKeyAnd(...args: unknown[]): unknown {
@@ -832,7 +832,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 */
 	isInvalidUnionAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "InvalidUnion">> & SchemaIssue,
-		predicate: (invalidUnionDetails: mini.InvalidUnionDetails) => boolean,
+		predicate: (details: mini.InvalidUnionDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `InvalidUnion` with details that satisfy a
@@ -844,7 +844,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isInvalidUnionAnd}
 	 */
 	isInvalidUnionAnd(
-		predicate: (invalidUnionDetails: mini.InvalidUnionDetails) => boolean,
+		predicate: (details: mini.InvalidUnionDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "InvalidUnion">> &
 		SchemaIssue;
 	isInvalidUnionAnd(...args: unknown[]): unknown {
@@ -899,7 +899,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 */
 	isCustomAnd(
 		this: Enum<Isolate<mini.SchemaIssueVariants, "Custom">> & SchemaIssue,
-		predicate: (customDetails: mini.CustomDetails) => boolean,
+		predicate: (details: mini.CustomDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a issue is `Custom` with details that satisfy a
@@ -911,7 +911,7 @@ export class SchemaIssue extends mini.SchemaIssue {
 	 * @see {@link mini.isCustomAnd}
 	 */
 	isCustomAnd(
-		predicate: (customDetails: mini.CustomDetails) => boolean,
+		predicate: (details: mini.CustomDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaIssueVariants, "Custom">> & SchemaIssue;
 	isCustomAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isCustomAnd, undefined, [this, ...args]);

@@ -1,7 +1,7 @@
 /**
  * How a `SchemaIssue`'s accessors read its details as an `Option`: each
- * `…Details` accessor is `Some` of the details for its own kind, and `None`
- * for every other. `input` reads the rejected value of every kind.
+ * accessor, named for its kind in camelCase, is `Some` of the details for its
+ * own kind, and `None` for every other. `input` reads the rejected value of every kind.
  */
 
 import { union } from "@sekhmet/enum/core/mini";
@@ -9,16 +9,16 @@ import { None, type Option, Some } from "@sekhmet/enum/option/mini";
 import { assertEquals } from "@std/assert";
 
 import {
-	customDetails,
+	custom,
 	input,
-	invalidFormatDetails,
-	invalidTypeDetails,
-	invalidUnionDetails,
-	invalidValueDetails,
-	notMultipleOfDetails,
-	tooBigDetails,
-	tooSmallDetails,
-	unknownKeyDetails,
+	invalidFormat,
+	invalidType,
+	invalidUnion,
+	invalidValue,
+	notMultipleOf,
+	tooBig,
+	tooSmall,
+	unknownKey,
 } from "./accessors.ts";
 import {
 	Custom,
@@ -37,22 +37,22 @@ import {
 const KINDS: readonly {
 	readonly kind: string;
 	readonly value: SchemaIssue;
-	readonly details: (self: SchemaIssue) => Option<unknown>;
+	readonly accessor: (self: SchemaIssue) => Option<unknown>;
 }[] = [
 	{
 		kind: "InvalidType",
 		value: InvalidType({ input: 42, expected: "string" }),
-		details: invalidTypeDetails,
+		accessor: invalidType,
 	},
 	{
 		kind: "InvalidValue",
 		value: InvalidValue({ input: "maybe", expected: ["yes", "no"] }),
-		details: invalidValueDetails,
+		accessor: invalidValue,
 	},
 	{
 		kind: "InvalidFormat",
 		value: InvalidFormat({ input: "abc", format: "email" }),
-		details: invalidFormatDetails,
+		accessor: invalidFormat,
 	},
 	{
 		kind: "TooSmall",
@@ -62,7 +62,7 @@ const KINDS: readonly {
 			minimum: 3,
 			inclusive: true,
 		}),
-		details: tooSmallDetails,
+		accessor: tooSmall,
 	},
 	{
 		kind: "TooBig",
@@ -72,27 +72,27 @@ const KINDS: readonly {
 			maximum: 10,
 			inclusive: true,
 		}),
-		details: tooBigDetails,
+		accessor: tooBig,
 	},
 	{
 		kind: "NotMultipleOf",
 		value: NotMultipleOf({ input: 7, origin: "number", divisor: 2 }),
-		details: notMultipleOfDetails,
+		accessor: notMultipleOf,
 	},
 	{
 		kind: "UnknownKey",
 		value: UnknownKey({ input: true, key: "admin" }),
-		details: unknownKeyDetails,
+		accessor: unknownKey,
 	},
 	{
 		kind: "InvalidUnion",
 		value: InvalidUnion({ input: null, branches: [] }),
-		details: invalidUnionDetails,
+		accessor: invalidUnion,
 	},
 	{
 		kind: "Custom",
 		value: Custom({ input: "bob", message: "Username is taken" }),
-		details: customDetails,
+		accessor: custom,
 	},
 ];
 
@@ -101,7 +101,7 @@ Deno.test("each accessor is Some of its own kind's details, and None otherwise",
 	const values = [...KINDS.map(({ value }) => value)];
 
 	// When: each kind's accessor reads every issue
-	const read = KINDS.map(({ details }) => values.map(details));
+	const read = KINDS.map(({ accessor }) => values.map(accessor));
 
 	// Then: each reads its own kind's details, and None for every other
 	assertEquals(

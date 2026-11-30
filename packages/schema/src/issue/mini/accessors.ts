@@ -1,6 +1,6 @@
 /**
- * Reading a SchemaIssue's details as an `Option`: a `…Details` accessor per
- * variant with details, and `input`, the rejected value every issue carries.
+ * Reading a SchemaIssue's details as an `Option`: an accessor per variant with
+ * details, named for its kind in camelCase, and `input`, the rejected value every issue carries.
  *
  * @module
  */
@@ -48,16 +48,14 @@ export function input(self: SchemaIssue): unknown {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, InvalidType, invalidTypeDetails } from "@sekhmet/schema/issue/mini";
+ * import { Custom, InvalidType, invalidType } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(invalidTypeDetails(InvalidType({ input: 42, expected: "string" }))), true, "a InvalidType should have its details");
- * assertEquals(isNone(invalidTypeDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
+ * assertEquals(isSome(invalidType(InvalidType({ input: 42, expected: "string" }))), true, "a InvalidType should have its details");
+ * assertEquals(isNone(invalidType(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
  * ```
  */
-export function invalidTypeDetails(
-	self: SchemaIssue,
-): Option<InvalidTypeDetails> {
+export function invalidType(self: SchemaIssue): Option<InvalidTypeDetails> {
 	if (isolate(self, "InvalidType")) return Some(union(self));
 
 	return None();
@@ -73,16 +71,14 @@ export function invalidTypeDetails(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, InvalidValue, invalidValueDetails } from "@sekhmet/schema/issue/mini";
+ * import { Custom, invalidValue, InvalidValue } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(invalidValueDetails(InvalidValue({ input: "maybe", expected: ["yes", "no"] }))), true, "a InvalidValue should have its details");
- * assertEquals(isNone(invalidValueDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
+ * assertEquals(isSome(invalidValue(InvalidValue({ input: "maybe", expected: ["yes", "no"] }))), true, "a InvalidValue should have its details");
+ * assertEquals(isNone(invalidValue(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
  * ```
  */
-export function invalidValueDetails(
-	self: SchemaIssue,
-): Option<InvalidValueDetails> {
+export function invalidValue(self: SchemaIssue): Option<InvalidValueDetails> {
 	if (isolate(self, "InvalidValue")) return Some(union(self));
 
 	return None();
@@ -98,16 +94,14 @@ export function invalidValueDetails(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, InvalidFormat, invalidFormatDetails } from "@sekhmet/schema/issue/mini";
+ * import { Custom, InvalidFormat, invalidFormat } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(invalidFormatDetails(InvalidFormat({ input: "abc", format: "email" }))), true, "a InvalidFormat should have its details");
- * assertEquals(isNone(invalidFormatDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
+ * assertEquals(isSome(invalidFormat(InvalidFormat({ input: "abc", format: "email" }))), true, "a InvalidFormat should have its details");
+ * assertEquals(isNone(invalidFormat(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
  * ```
  */
-export function invalidFormatDetails(
-	self: SchemaIssue,
-): Option<InvalidFormatDetails> {
+export function invalidFormat(self: SchemaIssue): Option<InvalidFormatDetails> {
 	if (isolate(self, "InvalidFormat")) return Some(union(self));
 
 	return None();
@@ -123,14 +117,14 @@ export function invalidFormatDetails(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, TooSmall, tooSmallDetails } from "@sekhmet/schema/issue/mini";
+ * import { Custom, tooSmall, TooSmall } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(tooSmallDetails(TooSmall({ input: "ab", origin: "string", minimum: 3, inclusive: true }))), true, "a TooSmall should have its details");
- * assertEquals(isNone(tooSmallDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
+ * assertEquals(isSome(tooSmall(TooSmall({ input: "ab", origin: "string", minimum: 3, inclusive: true }))), true, "a TooSmall should have its details");
+ * assertEquals(isNone(tooSmall(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
  * ```
  */
-export function tooSmallDetails(self: SchemaIssue): Option<TooSmallDetails> {
+export function tooSmall(self: SchemaIssue): Option<TooSmallDetails> {
 	if (isolate(self, "TooSmall")) return Some(union(self));
 
 	return None();
@@ -146,14 +140,14 @@ export function tooSmallDetails(self: SchemaIssue): Option<TooSmallDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, TooBig, tooBigDetails } from "@sekhmet/schema/issue/mini";
+ * import { Custom, TooBig, tooBig } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(tooBigDetails(TooBig({ input: 11, origin: "number", maximum: 10, inclusive: true }))), true, "a TooBig should have its details");
- * assertEquals(isNone(tooBigDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
+ * assertEquals(isSome(tooBig(TooBig({ input: 11, origin: "number", maximum: 10, inclusive: true }))), true, "a TooBig should have its details");
+ * assertEquals(isNone(tooBig(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
  * ```
  */
-export function tooBigDetails(self: SchemaIssue): Option<TooBigDetails> {
+export function tooBig(self: SchemaIssue): Option<TooBigDetails> {
 	if (isolate(self, "TooBig")) return Some(union(self));
 
 	return None();
@@ -169,16 +163,14 @@ export function tooBigDetails(self: SchemaIssue): Option<TooBigDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, NotMultipleOf, notMultipleOfDetails } from "@sekhmet/schema/issue/mini";
+ * import { Custom, NotMultipleOf, notMultipleOf } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(notMultipleOfDetails(NotMultipleOf({ input: 7, origin: "number", divisor: 2 }))), true, "a NotMultipleOf should have its details");
- * assertEquals(isNone(notMultipleOfDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
+ * assertEquals(isSome(notMultipleOf(NotMultipleOf({ input: 7, origin: "number", divisor: 2 }))), true, "a NotMultipleOf should have its details");
+ * assertEquals(isNone(notMultipleOf(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
  * ```
  */
-export function notMultipleOfDetails(
-	self: SchemaIssue,
-): Option<NotMultipleOfDetails> {
+export function notMultipleOf(self: SchemaIssue): Option<NotMultipleOfDetails> {
 	if (isolate(self, "NotMultipleOf")) return Some(union(self));
 
 	return None();
@@ -194,16 +186,14 @@ export function notMultipleOfDetails(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, UnknownKey, unknownKeyDetails } from "@sekhmet/schema/issue/mini";
+ * import { Custom, UnknownKey, unknownKey } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(unknownKeyDetails(UnknownKey({ input: true, key: "admin" }))), true, "a UnknownKey should have its details");
- * assertEquals(isNone(unknownKeyDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
+ * assertEquals(isSome(unknownKey(UnknownKey({ input: true, key: "admin" }))), true, "a UnknownKey should have its details");
+ * assertEquals(isNone(unknownKey(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
  * ```
  */
-export function unknownKeyDetails(
-	self: SchemaIssue,
-): Option<UnknownKeyDetails> {
+export function unknownKey(self: SchemaIssue): Option<UnknownKeyDetails> {
 	if (isolate(self, "UnknownKey")) return Some(union(self));
 
 	return None();
@@ -219,16 +209,14 @@ export function unknownKeyDetails(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, InvalidUnion, invalidUnionDetails } from "@sekhmet/schema/issue/mini";
+ * import { Custom, invalidUnion, InvalidUnion } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(invalidUnionDetails(InvalidUnion({ input: null, branches: [] }))), true, "a InvalidUnion should have its details");
- * assertEquals(isNone(invalidUnionDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
+ * assertEquals(isSome(invalidUnion(InvalidUnion({ input: null, branches: [] }))), true, "a InvalidUnion should have its details");
+ * assertEquals(isNone(invalidUnion(Custom({ input: "bob", message: "Username is taken" }))), true, "another kind should have none");
  * ```
  */
-export function invalidUnionDetails(
-	self: SchemaIssue,
-): Option<InvalidUnionDetails> {
+export function invalidUnion(self: SchemaIssue): Option<InvalidUnionDetails> {
 	if (isolate(self, "InvalidUnion")) return Some(union(self));
 
 	return None();
@@ -244,14 +232,14 @@ export function invalidUnionDetails(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, customDetails, InvalidType } from "@sekhmet/schema/issue/mini";
+ * import { custom, Custom, InvalidType } from "@sekhmet/schema/issue/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(customDetails(Custom({ input: "bob", message: "Username is taken" }))), true, "a Custom should have its details");
- * assertEquals(isNone(customDetails(InvalidType({ input: 42, expected: "string" }))), true, "another kind should have none");
+ * assertEquals(isSome(custom(Custom({ input: "bob", message: "Username is taken" }))), true, "a Custom should have its details");
+ * assertEquals(isNone(custom(InvalidType({ input: 42, expected: "string" }))), true, "another kind should have none");
  * ```
  */
-export function customDetails(self: SchemaIssue): Option<CustomDetails> {
+export function custom(self: SchemaIssue): Option<CustomDetails> {
 	if (isolate(self, "Custom")) return Some(union(self));
 
 	return None();

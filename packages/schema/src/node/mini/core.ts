@@ -421,42 +421,40 @@ function dataOfKind<D>(data: unknown): D {
  * import type { SchemaNodeVariants, WrapperDetails } from "@sekhmet/schema/node/mini";
  *
  * type Optional = Isolate<SchemaNodeVariants, "OptionalNode">;
- * assertType<IsExact<Optional, [kind: "OptionalNode", optionalNodeDetails: WrapperDetails]>>(true);
+ * assertType<IsExact<Optional, [kind: "OptionalNode", optionalNode: WrapperDetails]>>(true);
  * ```
  */
 type Variants = Split<{
 	/** The node of a schema that records no structure: what `new Schema({ parse })` gets by default. */
 	OpaqueNode: [];
 	/** The node of a built-in leaf schema, with its options as passed. */
-	LeafNode: [leafNodeDetails: LeafDetails];
+	LeafNode: [leafNode: LeafDetails];
 	/** The node of `optional` of a schema. */
-	OptionalNode: [optionalNodeDetails: WrapperDetails];
+	OptionalNode: [optionalNode: WrapperDetails];
 	/** The node of `nullable` of a schema. */
-	NullableNode: [nullableNodeDetails: WrapperDetails];
+	NullableNode: [nullableNode: WrapperDetails];
 	/** The node of an `object` schema, with its shape and unknown-key mode. */
-	ObjectNode: [objectNodeDetails: ObjectDetails];
+	ObjectNode: [objectNode: ObjectDetails];
 	/** The node of an `array` schema, with its item schema and length bounds. */
-	ArrayNode: [arrayNodeDetails: ArrayDetails];
+	ArrayNode: [arrayNode: ArrayDetails];
 	/** The node of a `tuple` schema, with each element's schema. */
-	TupleNode: [tupleNodeDetails: TupleDetails];
+	TupleNode: [tupleNode: TupleDetails];
 	/** The node of a `record` schema, with its key and value schemas. */
-	RecordNode: [recordNodeDetails: RecordDetails];
+	RecordNode: [recordNode: RecordDetails];
 	/** The node of a `union` schema, with the schemas it tries. */
-	UnionNode: [unionNodeDetails: UnionDetails];
+	UnionNode: [unionNode: UnionDetails];
 	/** The node of a `discriminatedUnion` schema, with its key and options. */
-	DiscriminatedUnionNode: [
-		discriminatedUnionNodeDetails: DiscriminatedUnionDetails,
-	];
+	DiscriminatedUnionNode: [discriminatedUnionNode: DiscriminatedUnionDetails];
 	/** The node of a `lazy` schema, with the getter of the schema it defers to. */
-	LazyNode: [lazyNodeDetails: LazyDetails];
+	LazyNode: [lazyNode: LazyDetails];
 	/** The node of a transform of a schema, with the transform's name. */
-	TransformNode: [transformNodeDetails: TransformDetails];
+	TransformNode: [transformNode: TransformDetails];
 	/** The node of a `pipe` of two schemas: the one that parses first, and the next. */
-	PipeNode: [pipeNodeDetails: PipeDetails];
+	PipeNode: [pipeNode: PipeDetails];
 	/** The node of `readonly` of a schema. */
-	ReadonlyNode: [readonlyNodeDetails: WrapperDetails];
+	ReadonlyNode: [readonlyNode: WrapperDetails];
 	/** The node of a schema built outside this package, of a kind defined with `nodeKind`. */
-	CustomNode: [customNodeDetails: CustomNodeDetails];
+	CustomNode: [customNode: CustomNodeDetails];
 }>;
 
 export type { Variants as SchemaNodeVariants };
@@ -509,7 +507,7 @@ export function OpaqueNode(): SchemaNode {
 /**
  * The node of a built-in leaf schema, with its options as passed.
  *
- * @param leafNodeDetails The node's details
+ * @param leafNode The node's details
  * @returns A `LeafNode`
  *
  * @example
@@ -520,14 +518,14 @@ export function OpaqueNode(): SchemaNode {
  * assertEquals(isLeafNode(LeafNode({ type: "string", options: { minLength: 1 } })), true, "LeafNode should build its own kind");
  * ```
  */
-export function LeafNode(leafNodeDetails: LeafDetails): SchemaNode {
-	return new SchemaNode("LeafNode", leafNodeDetails);
+export function LeafNode(leafNode: LeafDetails): SchemaNode {
+	return new SchemaNode("LeafNode", leafNode);
 }
 
 /**
  * The node of `optional` of a schema.
  *
- * @param optionalNodeDetails The node's details
+ * @param optionalNode The node's details
  * @returns A `OptionalNode`
  *
  * @example
@@ -542,14 +540,14 @@ export function LeafNode(leafNodeDetails: LeafDetails): SchemaNode {
  * assertEquals(isOptionalNode(OptionalNode({ inner: text })), true, "OptionalNode should build its own kind");
  * ```
  */
-export function OptionalNode(optionalNodeDetails: WrapperDetails): SchemaNode {
-	return new SchemaNode("OptionalNode", optionalNodeDetails);
+export function OptionalNode(optionalNode: WrapperDetails): SchemaNode {
+	return new SchemaNode("OptionalNode", optionalNode);
 }
 
 /**
  * The node of `nullable` of a schema.
  *
- * @param nullableNodeDetails The node's details
+ * @param nullableNode The node's details
  * @returns A `NullableNode`
  *
  * @example
@@ -564,14 +562,14 @@ export function OptionalNode(optionalNodeDetails: WrapperDetails): SchemaNode {
  * assertEquals(isNullableNode(NullableNode({ inner: text })), true, "NullableNode should build its own kind");
  * ```
  */
-export function NullableNode(nullableNodeDetails: WrapperDetails): SchemaNode {
-	return new SchemaNode("NullableNode", nullableNodeDetails);
+export function NullableNode(nullableNode: WrapperDetails): SchemaNode {
+	return new SchemaNode("NullableNode", nullableNode);
 }
 
 /**
  * The node of an `object` schema, with its shape and unknown-key mode.
  *
- * @param objectNodeDetails The node's details
+ * @param objectNode The node's details
  * @returns A `ObjectNode`
  *
  * @example
@@ -586,14 +584,14 @@ export function NullableNode(nullableNodeDetails: WrapperDetails): SchemaNode {
  * assertEquals(isObjectNode(ObjectNode({ shape: { name: text }, unknownKeys: undefined })), true, "ObjectNode should build its own kind");
  * ```
  */
-export function ObjectNode(objectNodeDetails: ObjectDetails): SchemaNode {
-	return new SchemaNode("ObjectNode", objectNodeDetails);
+export function ObjectNode(objectNode: ObjectDetails): SchemaNode {
+	return new SchemaNode("ObjectNode", objectNode);
 }
 
 /**
  * The node of an `array` schema, with its item schema and length bounds.
  *
- * @param arrayNodeDetails The node's details
+ * @param arrayNode The node's details
  * @returns A `ArrayNode`
  *
  * @example
@@ -608,14 +606,14 @@ export function ObjectNode(objectNodeDetails: ObjectDetails): SchemaNode {
  * assertEquals(isArrayNode(ArrayNode({ item: text, minItems: 1, maxItems: undefined })), true, "ArrayNode should build its own kind");
  * ```
  */
-export function ArrayNode(arrayNodeDetails: ArrayDetails): SchemaNode {
-	return new SchemaNode("ArrayNode", arrayNodeDetails);
+export function ArrayNode(arrayNode: ArrayDetails): SchemaNode {
+	return new SchemaNode("ArrayNode", arrayNode);
 }
 
 /**
  * The node of a `tuple` schema, with each element's schema.
  *
- * @param tupleNodeDetails The node's details
+ * @param tupleNode The node's details
  * @returns A `TupleNode`
  *
  * @example
@@ -630,14 +628,14 @@ export function ArrayNode(arrayNodeDetails: ArrayDetails): SchemaNode {
  * assertEquals(isTupleNode(TupleNode({ items: [text, text] })), true, "TupleNode should build its own kind");
  * ```
  */
-export function TupleNode(tupleNodeDetails: TupleDetails): SchemaNode {
-	return new SchemaNode("TupleNode", tupleNodeDetails);
+export function TupleNode(tupleNode: TupleDetails): SchemaNode {
+	return new SchemaNode("TupleNode", tupleNode);
 }
 
 /**
  * The node of a `record` schema, with its key and value schemas.
  *
- * @param recordNodeDetails The node's details
+ * @param recordNode The node's details
  * @returns A `RecordNode`
  *
  * @example
@@ -652,14 +650,14 @@ export function TupleNode(tupleNodeDetails: TupleDetails): SchemaNode {
  * assertEquals(isRecordNode(RecordNode({ key: text, value: text })), true, "RecordNode should build its own kind");
  * ```
  */
-export function RecordNode(recordNodeDetails: RecordDetails): SchemaNode {
-	return new SchemaNode("RecordNode", recordNodeDetails);
+export function RecordNode(recordNode: RecordDetails): SchemaNode {
+	return new SchemaNode("RecordNode", recordNode);
 }
 
 /**
  * The node of a `union` schema, with the schemas it tries.
  *
- * @param unionNodeDetails The node's details
+ * @param unionNode The node's details
  * @returns A `UnionNode`
  *
  * @example
@@ -674,14 +672,14 @@ export function RecordNode(recordNodeDetails: RecordDetails): SchemaNode {
  * assertEquals(isUnionNode(UnionNode({ options: [text, text] })), true, "UnionNode should build its own kind");
  * ```
  */
-export function UnionNode(unionNodeDetails: UnionDetails): SchemaNode {
-	return new SchemaNode("UnionNode", unionNodeDetails);
+export function UnionNode(unionNode: UnionDetails): SchemaNode {
+	return new SchemaNode("UnionNode", unionNode);
 }
 
 /**
  * The node of a `discriminatedUnion` schema, with its key and options.
  *
- * @param discriminatedUnionNodeDetails The node's details
+ * @param discriminatedUnionNode The node's details
  * @returns A `DiscriminatedUnionNode`
  *
  * @example
@@ -697,18 +695,15 @@ export function UnionNode(unionNodeDetails: UnionDetails): SchemaNode {
  * ```
  */
 export function DiscriminatedUnionNode(
-	discriminatedUnionNodeDetails: DiscriminatedUnionDetails,
+	discriminatedUnionNode: DiscriminatedUnionDetails,
 ): SchemaNode {
-	return new SchemaNode(
-		"DiscriminatedUnionNode",
-		discriminatedUnionNodeDetails,
-	);
+	return new SchemaNode("DiscriminatedUnionNode", discriminatedUnionNode);
 }
 
 /**
  * The node of a `lazy` schema, with the getter of the schema it defers to.
  *
- * @param lazyNodeDetails The node's details
+ * @param lazyNode The node's details
  * @returns A `LazyNode`
  *
  * @example
@@ -723,14 +718,14 @@ export function DiscriminatedUnionNode(
  * assertEquals(isLazyNode(LazyNode({ getter: () => text })), true, "LazyNode should build its own kind");
  * ```
  */
-export function LazyNode(lazyNodeDetails: LazyDetails): SchemaNode {
-	return new SchemaNode("LazyNode", lazyNodeDetails);
+export function LazyNode(lazyNode: LazyDetails): SchemaNode {
+	return new SchemaNode("LazyNode", lazyNode);
 }
 
 /**
  * The node of a transform of a schema, with the transform's name.
  *
- * @param transformNodeDetails The node's details
+ * @param transformNode The node's details
  * @returns A `TransformNode`
  *
  * @example
@@ -745,16 +740,14 @@ export function LazyNode(lazyNodeDetails: LazyDetails): SchemaNode {
  * assertEquals(isTransformNode(TransformNode({ step: "map", inner: text })), true, "TransformNode should build its own kind");
  * ```
  */
-export function TransformNode(
-	transformNodeDetails: TransformDetails,
-): SchemaNode {
-	return new SchemaNode("TransformNode", transformNodeDetails);
+export function TransformNode(transformNode: TransformDetails): SchemaNode {
+	return new SchemaNode("TransformNode", transformNode);
 }
 
 /**
  * The node of a `pipe` of two schemas: the one that parses first, and the next.
  *
- * @param pipeNodeDetails The node's details
+ * @param pipeNode The node's details
  * @returns A `PipeNode`
  *
  * @example
@@ -769,14 +762,14 @@ export function TransformNode(
  * assertEquals(isPipeNode(PipeNode({ inner: text, next: text })), true, "PipeNode should build its own kind");
  * ```
  */
-export function PipeNode(pipeNodeDetails: PipeDetails): SchemaNode {
-	return new SchemaNode("PipeNode", pipeNodeDetails);
+export function PipeNode(pipeNode: PipeDetails): SchemaNode {
+	return new SchemaNode("PipeNode", pipeNode);
 }
 
 /**
  * The node of `readonly` of a schema.
  *
- * @param readonlyNodeDetails The node's details
+ * @param readonlyNode The node's details
  * @returns A `ReadonlyNode`
  *
  * @example
@@ -791,14 +784,14 @@ export function PipeNode(pipeNodeDetails: PipeDetails): SchemaNode {
  * assertEquals(isReadonlyNode(ReadonlyNode({ inner: text })), true, "ReadonlyNode should build its own kind");
  * ```
  */
-export function ReadonlyNode(readonlyNodeDetails: WrapperDetails): SchemaNode {
-	return new SchemaNode("ReadonlyNode", readonlyNodeDetails);
+export function ReadonlyNode(readonlyNode: WrapperDetails): SchemaNode {
+	return new SchemaNode("ReadonlyNode", readonlyNode);
 }
 
 /**
  * The node of a schema built outside this package, of a kind defined with `nodeKind`.
  *
- * @param customNodeDetails The node's details
+ * @param customNode The node's details
  * @returns A `CustomNode`
  *
  * @example
@@ -809,6 +802,6 @@ export function ReadonlyNode(readonlyNodeDetails: WrapperDetails): SchemaNode {
  * assertEquals(isCustomNode(CustomNode(CustomNodeDetails.of({ kind: nodeKind<string>({ name: "money" }), data: "EUR", children: [] }))), true, "CustomNode should build its own kind");
  * ```
  */
-export function CustomNode(customNodeDetails: CustomNodeDetails): SchemaNode {
-	return new SchemaNode("CustomNode", customNodeDetails);
+export function CustomNode(customNode: CustomNodeDetails): SchemaNode {
+	return new SchemaNode("CustomNode", customNode);
 }

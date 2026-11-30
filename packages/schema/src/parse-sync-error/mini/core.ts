@@ -18,14 +18,14 @@ import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
  * import type { ParseSyncErrorVariants } from "@sekhmet/schema/parse-sync-error/mini";
  *
  * type Variants = ParseSyncErrorVariants<string>;
- * assertType<IsExact<Variants, [kind: "UnexpectedAsyncParse"] | [kind: "ParseError", error: string]>>(true);
+ * assertType<IsExact<Variants, [kind: "UnexpectedAsyncParse"] | [kind: "ParseError", parseError: string]>>(true);
  * ```
  */
 type Variants<E> = Split<{
 	/** The schema needed a promise, and a synchronous parse can't wait for one. */
 	UnexpectedAsyncParse: [];
 	/** The schema rejected the input with this error. */
-	ParseError: [error: E];
+	ParseError: [parseError: E];
 }>;
 
 export type { Variants as ParseSyncErrorVariants };

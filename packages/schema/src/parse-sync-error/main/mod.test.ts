@@ -66,9 +66,9 @@ Deno.test("main ParseSyncError methods narrow and read the error", () => {
 	);
 
 	assertEquals(
-		error.error().unwrap(),
+		error.parseError().unwrap(),
 		ERROR,
-		"error() should give the schema's error as a main Option",
+		"parseError() should give the schema's error as a main Option",
 	);
 	if (error.isParseError()) {
 		assertStrictEquals(

@@ -103,13 +103,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 * import { LeafNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(LeafNode({ type: "string", options: { minLength: 1 } }).leafNodeDetails()), true, "a LeafNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().leafNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(LeafNode({ type: "string", options: { minLength: 1 } }).leafNode()), true, "a LeafNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().leafNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.leafNodeDetails}
+	 * @see {@link mini.leafNode}
 	 */
-	leafNodeDetails(): Option<mini.LeafDetails> {
-		return Option.fromMini(mini.leafNodeDetails(this));
+	leafNode(): Option<mini.LeafDetails> {
+		return Option.fromMini(mini.leafNode(this));
 	}
 
 	/**
@@ -127,13 +127,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(OptionalNode({ inner: text }).optionalNodeDetails()), true, "a OptionalNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().optionalNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(OptionalNode({ inner: text }).optionalNode()), true, "a OptionalNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().optionalNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.optionalNodeDetails}
+	 * @see {@link mini.optionalNode}
 	 */
-	optionalNodeDetails(): Option<mini.WrapperDetails> {
-		return Option.fromMini(mini.optionalNodeDetails(this));
+	optionalNode(): Option<mini.WrapperDetails> {
+		return Option.fromMini(mini.optionalNode(this));
 	}
 
 	/**
@@ -151,13 +151,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(NullableNode({ inner: text }).nullableNodeDetails()), true, "a NullableNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().nullableNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(NullableNode({ inner: text }).nullableNode()), true, "a NullableNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().nullableNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.nullableNodeDetails}
+	 * @see {@link mini.nullableNode}
 	 */
-	nullableNodeDetails(): Option<mini.WrapperDetails> {
-		return Option.fromMini(mini.nullableNodeDetails(this));
+	nullableNode(): Option<mini.WrapperDetails> {
+		return Option.fromMini(mini.nullableNode(this));
 	}
 
 	/**
@@ -175,13 +175,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(ObjectNode({ shape: { name: text }, unknownKeys: undefined }).objectNodeDetails()), true, "a ObjectNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().objectNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(ObjectNode({ shape: { name: text }, unknownKeys: undefined }).objectNode()), true, "a ObjectNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().objectNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.objectNodeDetails}
+	 * @see {@link mini.objectNode}
 	 */
-	objectNodeDetails(): Option<mini.ObjectDetails> {
-		return Option.fromMini(mini.objectNodeDetails(this));
+	objectNode(): Option<mini.ObjectDetails> {
+		return Option.fromMini(mini.objectNode(this));
 	}
 
 	/**
@@ -199,13 +199,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(ArrayNode({ item: text, minItems: 1, maxItems: undefined }).arrayNodeDetails()), true, "a ArrayNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().arrayNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(ArrayNode({ item: text, minItems: 1, maxItems: undefined }).arrayNode()), true, "a ArrayNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().arrayNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.arrayNodeDetails}
+	 * @see {@link mini.arrayNode}
 	 */
-	arrayNodeDetails(): Option<mini.ArrayDetails> {
-		return Option.fromMini(mini.arrayNodeDetails(this));
+	arrayNode(): Option<mini.ArrayDetails> {
+		return Option.fromMini(mini.arrayNode(this));
 	}
 
 	/**
@@ -223,13 +223,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(TupleNode({ items: [text, text] }).tupleNodeDetails()), true, "a TupleNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().tupleNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(TupleNode({ items: [text, text] }).tupleNode()), true, "a TupleNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().tupleNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.tupleNodeDetails}
+	 * @see {@link mini.tupleNode}
 	 */
-	tupleNodeDetails(): Option<mini.TupleDetails> {
-		return Option.fromMini(mini.tupleNodeDetails(this));
+	tupleNode(): Option<mini.TupleDetails> {
+		return Option.fromMini(mini.tupleNode(this));
 	}
 
 	/**
@@ -247,13 +247,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(RecordNode({ key: text, value: text }).recordNodeDetails()), true, "a RecordNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().recordNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(RecordNode({ key: text, value: text }).recordNode()), true, "a RecordNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().recordNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.recordNodeDetails}
+	 * @see {@link mini.recordNode}
 	 */
-	recordNodeDetails(): Option<mini.RecordDetails> {
-		return Option.fromMini(mini.recordNodeDetails(this));
+	recordNode(): Option<mini.RecordDetails> {
+		return Option.fromMini(mini.recordNode(this));
 	}
 
 	/**
@@ -271,13 +271,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(UnionNode({ options: [text, text] }).unionNodeDetails()), true, "a UnionNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().unionNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(UnionNode({ options: [text, text] }).unionNode()), true, "a UnionNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().unionNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.unionNodeDetails}
+	 * @see {@link mini.unionNode}
 	 */
-	unionNodeDetails(): Option<mini.UnionDetails> {
-		return Option.fromMini(mini.unionNodeDetails(this));
+	unionNode(): Option<mini.UnionDetails> {
+		return Option.fromMini(mini.unionNode(this));
 	}
 
 	/**
@@ -295,13 +295,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(DiscriminatedUnionNode({ key: "type", options: { text } }).discriminatedUnionNodeDetails()), true, "a DiscriminatedUnionNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().discriminatedUnionNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(DiscriminatedUnionNode({ key: "type", options: { text } }).discriminatedUnionNode()), true, "a DiscriminatedUnionNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().discriminatedUnionNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.discriminatedUnionNodeDetails}
+	 * @see {@link mini.discriminatedUnionNode}
 	 */
-	discriminatedUnionNodeDetails(): Option<mini.DiscriminatedUnionDetails> {
-		return Option.fromMini(mini.discriminatedUnionNodeDetails(this));
+	discriminatedUnionNode(): Option<mini.DiscriminatedUnionDetails> {
+		return Option.fromMini(mini.discriminatedUnionNode(this));
 	}
 
 	/**
@@ -319,13 +319,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(LazyNode({ getter: () => text }).lazyNodeDetails()), true, "a LazyNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().lazyNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(LazyNode({ getter: () => text }).lazyNode()), true, "a LazyNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().lazyNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.lazyNodeDetails}
+	 * @see {@link mini.lazyNode}
 	 */
-	lazyNodeDetails(): Option<mini.LazyDetails> {
-		return Option.fromMini(mini.lazyNodeDetails(this));
+	lazyNode(): Option<mini.LazyDetails> {
+		return Option.fromMini(mini.lazyNode(this));
 	}
 
 	/**
@@ -343,13 +343,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(TransformNode({ step: "map", inner: text }).transformNodeDetails()), true, "a TransformNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().transformNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(TransformNode({ step: "map", inner: text }).transformNode()), true, "a TransformNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().transformNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.transformNodeDetails}
+	 * @see {@link mini.transformNode}
 	 */
-	transformNodeDetails(): Option<mini.TransformDetails> {
-		return Option.fromMini(mini.transformNodeDetails(this));
+	transformNode(): Option<mini.TransformDetails> {
+		return Option.fromMini(mini.transformNode(this));
 	}
 
 	/**
@@ -367,13 +367,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(PipeNode({ inner: text, next: text }).pipeNodeDetails()), true, "a PipeNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().pipeNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(PipeNode({ inner: text, next: text }).pipeNode()), true, "a PipeNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().pipeNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.pipeNodeDetails}
+	 * @see {@link mini.pipeNode}
 	 */
-	pipeNodeDetails(): Option<mini.PipeDetails> {
-		return Option.fromMini(mini.pipeNodeDetails(this));
+	pipeNode(): Option<mini.PipeDetails> {
+		return Option.fromMini(mini.pipeNode(this));
 	}
 
 	/**
@@ -391,13 +391,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
 	 *
-	 * assertEquals(isSome(ReadonlyNode({ inner: text }).readonlyNodeDetails()), true, "a ReadonlyNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().readonlyNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(ReadonlyNode({ inner: text }).readonlyNode()), true, "a ReadonlyNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().readonlyNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.readonlyNodeDetails}
+	 * @see {@link mini.readonlyNode}
 	 */
-	readonlyNodeDetails(): Option<mini.WrapperDetails> {
-		return Option.fromMini(mini.readonlyNodeDetails(this));
+	readonlyNode(): Option<mini.WrapperDetails> {
+		return Option.fromMini(mini.readonlyNode(this));
 	}
 
 	/**
@@ -411,13 +411,13 @@ export class SchemaNode extends mini.SchemaNode {
 	 * import { CustomNode, CustomNodeDetails, nodeKind, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(isSome(CustomNode(CustomNodeDetails.of({ kind: nodeKind<string>({ name: "money" }), data: "EUR", children: [] })).customNodeDetails()), true, "a CustomNode should have its details");
-	 * assertEquals(isNone(OpaqueNode().customNodeDetails()), true, "another kind should have none");
+	 * assertEquals(isSome(CustomNode(CustomNodeDetails.of({ kind: nodeKind<string>({ name: "money" }), data: "EUR", children: [] })).customNode()), true, "a CustomNode should have its details");
+	 * assertEquals(isNone(OpaqueNode().customNode()), true, "another kind should have none");
 	 * ```
-	 * @see {@link mini.customNodeDetails}
+	 * @see {@link mini.customNode}
 	 */
-	customNodeDetails(): Option<mini.CustomNodeDetails> {
-		return Option.fromMini(mini.customNodeDetails(this));
+	customNode(): Option<mini.CustomNodeDetails> {
+		return Option.fromMini(mini.customNode(this));
 	}
 
 	/**
@@ -489,7 +489,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isLeafNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "LeafNode">> & SchemaNode,
-		predicate: (leafNodeDetails: mini.LeafDetails) => boolean,
+		predicate: (details: mini.LeafDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `LeafNode` with details that satisfy a
@@ -501,7 +501,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isLeafNodeAnd}
 	 */
 	isLeafNodeAnd(
-		predicate: (leafNodeDetails: mini.LeafDetails) => boolean,
+		predicate: (details: mini.LeafDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "LeafNode">> & SchemaNode;
 	isLeafNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isLeafNodeAnd, undefined, [this, ...args]);
@@ -565,7 +565,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isOptionalNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "OptionalNode">> & SchemaNode,
-		predicate: (optionalNodeDetails: mini.WrapperDetails) => boolean,
+		predicate: (details: mini.WrapperDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `OptionalNode` with details that satisfy a
@@ -577,7 +577,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isOptionalNodeAnd}
 	 */
 	isOptionalNodeAnd(
-		predicate: (optionalNodeDetails: mini.WrapperDetails) => boolean,
+		predicate: (details: mini.WrapperDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "OptionalNode">> &
 		SchemaNode;
 	isOptionalNodeAnd(...args: unknown[]): unknown {
@@ -642,7 +642,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isNullableNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "NullableNode">> & SchemaNode,
-		predicate: (nullableNodeDetails: mini.WrapperDetails) => boolean,
+		predicate: (details: mini.WrapperDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `NullableNode` with details that satisfy a
@@ -654,7 +654,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isNullableNodeAnd}
 	 */
 	isNullableNodeAnd(
-		predicate: (nullableNodeDetails: mini.WrapperDetails) => boolean,
+		predicate: (details: mini.WrapperDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "NullableNode">> &
 		SchemaNode;
 	isNullableNodeAnd(...args: unknown[]): unknown {
@@ -717,7 +717,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isObjectNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "ObjectNode">> & SchemaNode,
-		predicate: (objectNodeDetails: mini.ObjectDetails) => boolean,
+		predicate: (details: mini.ObjectDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `ObjectNode` with details that satisfy a
@@ -729,7 +729,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isObjectNodeAnd}
 	 */
 	isObjectNodeAnd(
-		predicate: (objectNodeDetails: mini.ObjectDetails) => boolean,
+		predicate: (details: mini.ObjectDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "ObjectNode">> & SchemaNode;
 	isObjectNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isObjectNodeAnd, undefined, [this, ...args]);
@@ -791,7 +791,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isArrayNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "ArrayNode">> & SchemaNode,
-		predicate: (arrayNodeDetails: mini.ArrayDetails) => boolean,
+		predicate: (details: mini.ArrayDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `ArrayNode` with details that satisfy a
@@ -803,7 +803,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isArrayNodeAnd}
 	 */
 	isArrayNodeAnd(
-		predicate: (arrayNodeDetails: mini.ArrayDetails) => boolean,
+		predicate: (details: mini.ArrayDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "ArrayNode">> & SchemaNode;
 	isArrayNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isArrayNodeAnd, undefined, [this, ...args]);
@@ -865,7 +865,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isTupleNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "TupleNode">> & SchemaNode,
-		predicate: (tupleNodeDetails: mini.TupleDetails) => boolean,
+		predicate: (details: mini.TupleDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `TupleNode` with details that satisfy a
@@ -877,7 +877,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isTupleNodeAnd}
 	 */
 	isTupleNodeAnd(
-		predicate: (tupleNodeDetails: mini.TupleDetails) => boolean,
+		predicate: (details: mini.TupleDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "TupleNode">> & SchemaNode;
 	isTupleNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isTupleNodeAnd, undefined, [this, ...args]);
@@ -939,7 +939,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isRecordNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "RecordNode">> & SchemaNode,
-		predicate: (recordNodeDetails: mini.RecordDetails) => boolean,
+		predicate: (details: mini.RecordDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `RecordNode` with details that satisfy a
@@ -951,7 +951,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isRecordNodeAnd}
 	 */
 	isRecordNodeAnd(
-		predicate: (recordNodeDetails: mini.RecordDetails) => boolean,
+		predicate: (details: mini.RecordDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "RecordNode">> & SchemaNode;
 	isRecordNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isRecordNodeAnd, undefined, [this, ...args]);
@@ -1013,7 +1013,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isUnionNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "UnionNode">> & SchemaNode,
-		predicate: (unionNodeDetails: mini.UnionDetails) => boolean,
+		predicate: (details: mini.UnionDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `UnionNode` with details that satisfy a
@@ -1025,7 +1025,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isUnionNodeAnd}
 	 */
 	isUnionNodeAnd(
-		predicate: (unionNodeDetails: mini.UnionDetails) => boolean,
+		predicate: (details: mini.UnionDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "UnionNode">> & SchemaNode;
 	isUnionNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isUnionNodeAnd, undefined, [this, ...args]);
@@ -1090,9 +1090,7 @@ export class SchemaNode extends mini.SchemaNode {
 	isDiscriminatedUnionNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "DiscriminatedUnionNode">> &
 			SchemaNode,
-		predicate: (
-			discriminatedUnionNodeDetails: mini.DiscriminatedUnionDetails,
-		) => boolean,
+		predicate: (details: mini.DiscriminatedUnionDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `DiscriminatedUnionNode` with details that satisfy a
@@ -1104,9 +1102,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isDiscriminatedUnionNodeAnd}
 	 */
 	isDiscriminatedUnionNodeAnd(
-		predicate: (
-			discriminatedUnionNodeDetails: mini.DiscriminatedUnionDetails,
-		) => boolean,
+		predicate: (details: mini.DiscriminatedUnionDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "DiscriminatedUnionNode">> &
 		SchemaNode;
 	isDiscriminatedUnionNodeAnd(...args: unknown[]): unknown {
@@ -1172,7 +1168,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isLazyNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "LazyNode">> & SchemaNode,
-		predicate: (lazyNodeDetails: mini.LazyDetails) => boolean,
+		predicate: (details: mini.LazyDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `LazyNode` with details that satisfy a
@@ -1184,7 +1180,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isLazyNodeAnd}
 	 */
 	isLazyNodeAnd(
-		predicate: (lazyNodeDetails: mini.LazyDetails) => boolean,
+		predicate: (details: mini.LazyDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "LazyNode">> & SchemaNode;
 	isLazyNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isLazyNodeAnd, undefined, [this, ...args]);
@@ -1248,7 +1244,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isTransformNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "TransformNode">> & SchemaNode,
-		predicate: (transformNodeDetails: mini.TransformDetails) => boolean,
+		predicate: (details: mini.TransformDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `TransformNode` with details that satisfy a
@@ -1260,7 +1256,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isTransformNodeAnd}
 	 */
 	isTransformNodeAnd(
-		predicate: (transformNodeDetails: mini.TransformDetails) => boolean,
+		predicate: (details: mini.TransformDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "TransformNode">> &
 		SchemaNode;
 	isTransformNodeAnd(...args: unknown[]): unknown {
@@ -1323,7 +1319,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isPipeNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "PipeNode">> & SchemaNode,
-		predicate: (pipeNodeDetails: mini.PipeDetails) => boolean,
+		predicate: (details: mini.PipeDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `PipeNode` with details that satisfy a
@@ -1335,7 +1331,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isPipeNodeAnd}
 	 */
 	isPipeNodeAnd(
-		predicate: (pipeNodeDetails: mini.PipeDetails) => boolean,
+		predicate: (details: mini.PipeDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "PipeNode">> & SchemaNode;
 	isPipeNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isPipeNodeAnd, undefined, [this, ...args]);
@@ -1399,7 +1395,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isReadonlyNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "ReadonlyNode">> & SchemaNode,
-		predicate: (readonlyNodeDetails: mini.WrapperDetails) => boolean,
+		predicate: (details: mini.WrapperDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `ReadonlyNode` with details that satisfy a
@@ -1411,7 +1407,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isReadonlyNodeAnd}
 	 */
 	isReadonlyNodeAnd(
-		predicate: (readonlyNodeDetails: mini.WrapperDetails) => boolean,
+		predicate: (details: mini.WrapperDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "ReadonlyNode">> &
 		SchemaNode;
 	isReadonlyNodeAnd(...args: unknown[]): unknown {
@@ -1466,7 +1462,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 */
 	isCustomNodeAnd(
 		this: Enum<Isolate<mini.SchemaNodeVariants, "CustomNode">> & SchemaNode,
-		predicate: (customNodeDetails: mini.CustomNodeDetails) => boolean,
+		predicate: (details: mini.CustomNodeDetails) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a node is `CustomNode` with details that satisfy a
@@ -1478,7 +1474,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * @see {@link mini.isCustomNodeAnd}
 	 */
 	isCustomNodeAnd(
-		predicate: (customNodeDetails: mini.CustomNodeDetails) => boolean,
+		predicate: (details: mini.CustomNodeDetails) => boolean,
 	): this is Enum<Isolate<mini.SchemaNodeVariants, "CustomNode">> & SchemaNode;
 	isCustomNodeAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isCustomNodeAnd, undefined, [this, ...args]);
@@ -3158,7 +3154,7 @@ export function OpaqueNode(): SchemaNode {
 /**
  * The node of a built-in leaf schema, with its options as passed.
  *
- * @param leafNodeDetails - The node's details
+ * @param leafNode - The node's details
  * @returns A `LeafNode`
  * @example
  * ```ts
@@ -3168,14 +3164,14 @@ export function OpaqueNode(): SchemaNode {
  * assertEquals(LeafNode({ type: "string", options: { minLength: 1 } }).isLeafNode(), true, "LeafNode should build its own kind");
  * ```
  */
-export function LeafNode(leafNodeDetails: mini.LeafDetails): SchemaNode {
-	return SchemaNode.fromMini(mini.LeafNode(leafNodeDetails));
+export function LeafNode(leafNode: mini.LeafDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.LeafNode(leafNode));
 }
 
 /**
  * The node of `optional` of a schema.
  *
- * @param optionalNodeDetails - The node's details
+ * @param optionalNode - The node's details
  * @returns A `OptionalNode`
  * @example
  * ```ts
@@ -3189,16 +3185,14 @@ export function LeafNode(leafNodeDetails: mini.LeafDetails): SchemaNode {
  * assertEquals(OptionalNode({ inner: text }).isOptionalNode(), true, "OptionalNode should build its own kind");
  * ```
  */
-export function OptionalNode(
-	optionalNodeDetails: mini.WrapperDetails,
-): SchemaNode {
-	return SchemaNode.fromMini(mini.OptionalNode(optionalNodeDetails));
+export function OptionalNode(optionalNode: mini.WrapperDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.OptionalNode(optionalNode));
 }
 
 /**
  * The node of `nullable` of a schema.
  *
- * @param nullableNodeDetails - The node's details
+ * @param nullableNode - The node's details
  * @returns A `NullableNode`
  * @example
  * ```ts
@@ -3212,16 +3206,14 @@ export function OptionalNode(
  * assertEquals(NullableNode({ inner: text }).isNullableNode(), true, "NullableNode should build its own kind");
  * ```
  */
-export function NullableNode(
-	nullableNodeDetails: mini.WrapperDetails,
-): SchemaNode {
-	return SchemaNode.fromMini(mini.NullableNode(nullableNodeDetails));
+export function NullableNode(nullableNode: mini.WrapperDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.NullableNode(nullableNode));
 }
 
 /**
  * The node of an `object` schema, with its shape and unknown-key mode.
  *
- * @param objectNodeDetails - The node's details
+ * @param objectNode - The node's details
  * @returns A `ObjectNode`
  * @example
  * ```ts
@@ -3235,14 +3227,14 @@ export function NullableNode(
  * assertEquals(ObjectNode({ shape: { name: text }, unknownKeys: undefined }).isObjectNode(), true, "ObjectNode should build its own kind");
  * ```
  */
-export function ObjectNode(objectNodeDetails: mini.ObjectDetails): SchemaNode {
-	return SchemaNode.fromMini(mini.ObjectNode(objectNodeDetails));
+export function ObjectNode(objectNode: mini.ObjectDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.ObjectNode(objectNode));
 }
 
 /**
  * The node of an `array` schema, with its item schema and length bounds.
  *
- * @param arrayNodeDetails - The node's details
+ * @param arrayNode - The node's details
  * @returns A `ArrayNode`
  * @example
  * ```ts
@@ -3256,14 +3248,14 @@ export function ObjectNode(objectNodeDetails: mini.ObjectDetails): SchemaNode {
  * assertEquals(ArrayNode({ item: text, minItems: 1, maxItems: undefined }).isArrayNode(), true, "ArrayNode should build its own kind");
  * ```
  */
-export function ArrayNode(arrayNodeDetails: mini.ArrayDetails): SchemaNode {
-	return SchemaNode.fromMini(mini.ArrayNode(arrayNodeDetails));
+export function ArrayNode(arrayNode: mini.ArrayDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.ArrayNode(arrayNode));
 }
 
 /**
  * The node of a `tuple` schema, with each element's schema.
  *
- * @param tupleNodeDetails - The node's details
+ * @param tupleNode - The node's details
  * @returns A `TupleNode`
  * @example
  * ```ts
@@ -3277,14 +3269,14 @@ export function ArrayNode(arrayNodeDetails: mini.ArrayDetails): SchemaNode {
  * assertEquals(TupleNode({ items: [text, text] }).isTupleNode(), true, "TupleNode should build its own kind");
  * ```
  */
-export function TupleNode(tupleNodeDetails: mini.TupleDetails): SchemaNode {
-	return SchemaNode.fromMini(mini.TupleNode(tupleNodeDetails));
+export function TupleNode(tupleNode: mini.TupleDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.TupleNode(tupleNode));
 }
 
 /**
  * The node of a `record` schema, with its key and value schemas.
  *
- * @param recordNodeDetails - The node's details
+ * @param recordNode - The node's details
  * @returns A `RecordNode`
  * @example
  * ```ts
@@ -3298,14 +3290,14 @@ export function TupleNode(tupleNodeDetails: mini.TupleDetails): SchemaNode {
  * assertEquals(RecordNode({ key: text, value: text }).isRecordNode(), true, "RecordNode should build its own kind");
  * ```
  */
-export function RecordNode(recordNodeDetails: mini.RecordDetails): SchemaNode {
-	return SchemaNode.fromMini(mini.RecordNode(recordNodeDetails));
+export function RecordNode(recordNode: mini.RecordDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.RecordNode(recordNode));
 }
 
 /**
  * The node of a `union` schema, with the schemas it tries.
  *
- * @param unionNodeDetails - The node's details
+ * @param unionNode - The node's details
  * @returns A `UnionNode`
  * @example
  * ```ts
@@ -3319,14 +3311,14 @@ export function RecordNode(recordNodeDetails: mini.RecordDetails): SchemaNode {
  * assertEquals(UnionNode({ options: [text, text] }).isUnionNode(), true, "UnionNode should build its own kind");
  * ```
  */
-export function UnionNode(unionNodeDetails: mini.UnionDetails): SchemaNode {
-	return SchemaNode.fromMini(mini.UnionNode(unionNodeDetails));
+export function UnionNode(unionNode: mini.UnionDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.UnionNode(unionNode));
 }
 
 /**
  * The node of a `discriminatedUnion` schema, with its key and options.
  *
- * @param discriminatedUnionNodeDetails - The node's details
+ * @param discriminatedUnionNode - The node's details
  * @returns A `DiscriminatedUnionNode`
  * @example
  * ```ts
@@ -3341,17 +3333,17 @@ export function UnionNode(unionNodeDetails: mini.UnionDetails): SchemaNode {
  * ```
  */
 export function DiscriminatedUnionNode(
-	discriminatedUnionNodeDetails: mini.DiscriminatedUnionDetails,
+	discriminatedUnionNode: mini.DiscriminatedUnionDetails,
 ): SchemaNode {
 	return SchemaNode.fromMini(
-		mini.DiscriminatedUnionNode(discriminatedUnionNodeDetails),
+		mini.DiscriminatedUnionNode(discriminatedUnionNode),
 	);
 }
 
 /**
  * The node of a `lazy` schema, with the getter of the schema it defers to.
  *
- * @param lazyNodeDetails - The node's details
+ * @param lazyNode - The node's details
  * @returns A `LazyNode`
  * @example
  * ```ts
@@ -3365,14 +3357,14 @@ export function DiscriminatedUnionNode(
  * assertEquals(LazyNode({ getter: () => text }).isLazyNode(), true, "LazyNode should build its own kind");
  * ```
  */
-export function LazyNode(lazyNodeDetails: mini.LazyDetails): SchemaNode {
-	return SchemaNode.fromMini(mini.LazyNode(lazyNodeDetails));
+export function LazyNode(lazyNode: mini.LazyDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.LazyNode(lazyNode));
 }
 
 /**
  * The node of a transform of a schema, with the transform's name.
  *
- * @param transformNodeDetails - The node's details
+ * @param transformNode - The node's details
  * @returns A `TransformNode`
  * @example
  * ```ts
@@ -3387,15 +3379,15 @@ export function LazyNode(lazyNodeDetails: mini.LazyDetails): SchemaNode {
  * ```
  */
 export function TransformNode(
-	transformNodeDetails: mini.TransformDetails,
+	transformNode: mini.TransformDetails,
 ): SchemaNode {
-	return SchemaNode.fromMini(mini.TransformNode(transformNodeDetails));
+	return SchemaNode.fromMini(mini.TransformNode(transformNode));
 }
 
 /**
  * The node of a `pipe` of two schemas: the one that parses first, and the next.
  *
- * @param pipeNodeDetails - The node's details
+ * @param pipeNode - The node's details
  * @returns A `PipeNode`
  * @example
  * ```ts
@@ -3409,14 +3401,14 @@ export function TransformNode(
  * assertEquals(PipeNode({ inner: text, next: text }).isPipeNode(), true, "PipeNode should build its own kind");
  * ```
  */
-export function PipeNode(pipeNodeDetails: mini.PipeDetails): SchemaNode {
-	return SchemaNode.fromMini(mini.PipeNode(pipeNodeDetails));
+export function PipeNode(pipeNode: mini.PipeDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.PipeNode(pipeNode));
 }
 
 /**
  * The node of `readonly` of a schema.
  *
- * @param readonlyNodeDetails - The node's details
+ * @param readonlyNode - The node's details
  * @returns A `ReadonlyNode`
  * @example
  * ```ts
@@ -3430,16 +3422,14 @@ export function PipeNode(pipeNodeDetails: mini.PipeDetails): SchemaNode {
  * assertEquals(ReadonlyNode({ inner: text }).isReadonlyNode(), true, "ReadonlyNode should build its own kind");
  * ```
  */
-export function ReadonlyNode(
-	readonlyNodeDetails: mini.WrapperDetails,
-): SchemaNode {
-	return SchemaNode.fromMini(mini.ReadonlyNode(readonlyNodeDetails));
+export function ReadonlyNode(readonlyNode: mini.WrapperDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.ReadonlyNode(readonlyNode));
 }
 
 /**
  * The node of a schema built outside this package, of a kind defined with `nodeKind`.
  *
- * @param customNodeDetails - The node's details
+ * @param customNode - The node's details
  * @returns A `CustomNode`
  * @example
  * ```ts
@@ -3449,10 +3439,8 @@ export function ReadonlyNode(
  * assertEquals(CustomNode(CustomNodeDetails.of({ kind: nodeKind<string>({ name: "money" }), data: "EUR", children: [] })).isCustomNode(), true, "CustomNode should build its own kind");
  * ```
  */
-export function CustomNode(
-	customNodeDetails: mini.CustomNodeDetails,
-): SchemaNode {
-	return SchemaNode.fromMini(mini.CustomNode(customNodeDetails));
+export function CustomNode(customNode: mini.CustomNodeDetails): SchemaNode {
+	return SchemaNode.fromMini(mini.CustomNode(customNode));
 }
 
 /**

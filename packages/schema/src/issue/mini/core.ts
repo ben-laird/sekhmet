@@ -195,15 +195,15 @@ export interface CustomDetails {
 
 /** The variants of a {@linkcode SchemaIssue}, each carrying its details. */
 export type SchemaIssueVariants = Split<{
-	InvalidType: [invalidTypeDetails: InvalidTypeDetails];
-	InvalidValue: [invalidValueDetails: InvalidValueDetails];
-	InvalidFormat: [invalidFormatDetails: InvalidFormatDetails];
-	TooSmall: [tooSmallDetails: TooSmallDetails];
-	TooBig: [tooBigDetails: TooBigDetails];
-	NotMultipleOf: [notMultipleOfDetails: NotMultipleOfDetails];
-	UnknownKey: [unknownKeyDetails: UnknownKeyDetails];
-	InvalidUnion: [invalidUnionDetails: InvalidUnionDetails];
-	Custom: [customDetails: CustomDetails];
+	InvalidType: [invalidType: InvalidTypeDetails];
+	InvalidValue: [invalidValue: InvalidValueDetails];
+	InvalidFormat: [invalidFormat: InvalidFormatDetails];
+	TooSmall: [tooSmall: TooSmallDetails];
+	TooBig: [tooBig: TooBigDetails];
+	NotMultipleOf: [notMultipleOf: NotMultipleOfDetails];
+	UnknownKey: [unknownKey: UnknownKeyDetails];
+	InvalidUnion: [invalidUnion: InvalidUnionDetails];
+	Custom: [custom: CustomDetails];
 }>;
 
 /**
