@@ -4,12 +4,12 @@
  * @module
  */
 
-import { panic } from "@sekhmet/panic/mini/core";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import type { Effect } from "@/src/effect/mini/mod.ts";
 import { fork } from "@/src/execution/mod.ts";
 import type { Fiber } from "@/src/fiber/mini/mod.ts";
 import type { Scheduler } from "@/src/scheduler/mod.ts";
+import { requireStepBudget } from "@/src/step-budget.ts";
 
 /**
  * Configuration for fiber execution.
@@ -17,11 +17,10 @@ import type { Scheduler } from "@/src/scheduler/mod.ts";
 export interface FiberConfig {
 	/**
 	 * Maximum number of steps to execute before yielding to the scheduler:
-	 * a positive integer. After this budget is exhausted, the fiber reschedules
-	 * itself.
+	 * a positive integer, or `Infinity` for no limit. After this budget is
+	 * exhausted, the fiber reschedules itself.
 	 *
-	 * The {@linkcode Runtime} constructor panics on a budget that takes no
-	 * step: 0, a negative number, or `NaN`.
+	 * The {@linkcode Runtime} constructor panics on any other number.
 	 *
 	 * @default 1024
 	 */
@@ -68,9 +67,8 @@ export class Runtime<I> extends Struct<RuntimeParams<I>> {
 	/**
 	 * Creates a runtime from an input and a configuration.
 	 *
-	 * Panics with `InvalidStepBudget` when `config.fiberConfig.stepBudget` is 0,
-	 * negative or `NaN`: such a fiber would take no step, so it would reschedule
-	 * itself forever.
+	 * Panics with `InvalidStepBudget` unless `config.fiberConfig.stepBudget`,
+	 * when given, is a positive integer or `Infinity`.
 	 *
 	 * @param params - The input and configuration
 	 */
@@ -78,14 +76,8 @@ export class Runtime<I> extends Struct<RuntimeParams<I>> {
 		super(params);
 
 		const stepBudget = params.config.fiberConfig?.stepBudget;
-
-		// Written as a negation so NaN is refused too
-		if (stepBudget !== undefined && !(stepBudget > 0)) {
-			panic({
-				name: "InvalidStepBudget",
-				message: `a fiber's stepBudget must be greater than 0, got ${stepBudget}`,
-				cause: stepBudget,
-			});
+		if (stepBudget !== undefined) {
+			requireStepBudget({ owner: "fiber", stepBudget });
 		}
 	}
 

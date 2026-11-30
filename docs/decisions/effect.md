@@ -81,7 +81,7 @@ only until the fiber steps or the scheduler moves again. The enums' docs say
 so. Making them immutable snapshots, as breaker's `BreakerState` is, is left
 to a separate issue (owner, 2026-11-30).
 
-## 4. A step budget that makes no progress is refused up front (#216)
+## 4. A step budget is a positive integer or `Infinity` (#216)
 
 A fiber `stepBudget` of `0`, a negative number or `NaN` took no step and
 rescheduled the fiber every turn; a scheduler's ran no task and dispatched
@@ -93,14 +93,8 @@ covers `ctx.fork` too, since it builds a child `Runtime`. Clamping to 1 was
 ruled out: it never hangs, but it hides the mistake. _Decided by the owner,
 2026-11-30 (#216)._
 
-Each refuses exactly the budgets that can't make progress:
-
-| Budget               | `Scheduler`               | `FiberConfig`          |
-| -------------------- | ------------------------- | ---------------------- |
-| `0`, negative, `NaN` | refused                   | refused                |
-| between 0 and 1      | refused: truncates to 0   | accepted: one step     |
-| a fraction over 1    | accepted: rounds down     | accepted: rounds up    |
-| `Infinity`           | accepted: the whole queue | accepted: never yields |
-
-The documented budget is still a positive integer. The fractions and
-`Infinity` that happen to work are left as they were.
+One rule covers both: a positive integer, or `Infinity` for no limit.
+Everything else is refused, including fractions, though some of them made
+progress (a scheduler rounded 2.5 down, a fiber rounded it up, and a fiber even
+accepted 0.5). Refusing exactly the budgets that make no progress would give
+the two budgets different rules. _Decided by the owner, 2026-11-30 (#216)._

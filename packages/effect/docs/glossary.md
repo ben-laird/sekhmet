@@ -192,10 +192,10 @@ input.
 How much work runs before yielding. A fiber takes at most
 `fiberConfig.stepBudget` steps per turn (default 1024), then reschedules
 itself, so one long effect cannot starve the others; a scheduler runs at most
-its `stepBudget` tasks per turn (default 128). A budget that makes no progress
-is a bug, so it [panics](../../../docs/glossary.md#panic) when it is given:
-`new Scheduler` refuses one below 1, `new Runtime` a fiber budget of 0 or
-less, and both refuse `NaN`.
+its `stepBudget` tasks per turn (default 128). Either
+is a positive integer, or `Infinity` for no limit. Any other number is a bug,
+so `new Scheduler` or `new Runtime`
+[panics](../../../docs/glossary.md#panic) on it.
 
 ## Scheduling
 

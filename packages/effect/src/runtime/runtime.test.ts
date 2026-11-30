@@ -240,12 +240,14 @@ Deno.test("FiberConfig.stepBudget bounds the steps a fiber takes per scheduling"
 	});
 });
 
-Deno.test("Runtime panics on a fiber stepBudget that takes no step", async (t) => {
-	// Given: budgets under which a fiber would take no step
-	/** Refused budgets. */
+Deno.test("Runtime panics on an invalid fiber stepBudget", async (t) => {
+	// Given: budgets that are neither a positive integer nor Infinity
+	/** Refused budgets, whether or not a fiber would take a step. */
 	const REFUSED_BUDGETS: readonly number[] = [
 		0,
 		-0,
+		0.5,
+		2.5,
 		-0.5,
 		-1,
 		Number.NEGATIVE_INFINITY,
@@ -262,8 +264,8 @@ Deno.test("Runtime panics on a fiber stepBudget that takes no step", async (t) =
 			const panic = assertThrows(
 				() => new Runtime({ input: undefined, config }),
 				Panic,
-				"a fiber's stepBudget must be greater than 0",
-				"a budget that takes no step should panic",
+				"a fiber's stepBudget must be a positive integer or Infinity",
+				"an invalid budget should panic",
 			);
 
 			// Then: the panic names the mistake
@@ -282,7 +284,7 @@ Deno.test("Runtime panics on a fiber stepBudget that takes no step", async (t) =
 	}
 });
 
-Deno.test("ExecutionContext.fork() panics on a stepBudget that takes no step", () => {
+Deno.test("ExecutionContext.fork() panics on an invalid stepBudget", () => {
 	// Given: a context built straight from a config, with no runtime to check it
 	/** The refused budget. */
 	const STEP_BUDGET = 0;
@@ -302,20 +304,15 @@ Deno.test("ExecutionContext.fork() panics on a stepBudget that takes no step", (
 	assertThrows(
 		() => ctx.fork(deepEffect(1), undefined),
 		Panic,
-		"a fiber's stepBudget must be greater than 0",
+		"a fiber's stepBudget must be a positive integer or Infinity",
 		"a forked child should refuse the context's bad budget",
 	);
 });
 
-Deno.test("Runtime accepts every fiber stepBudget that takes a step", async (t) => {
-	// Given: budgets under which a fiber takes at least one step per turn
-	/** Accepted budgets, including fractions and no limit at all. */
-	const ACCEPTED_BUDGETS: readonly number[] = [
-		0.5,
-		1,
-		1.5,
-		Number.POSITIVE_INFINITY,
-	];
+Deno.test("Runtime accepts a positive integer or Infinity as its fiber stepBudget", async (t) => {
+	// Given: the least budget, and no limit
+	/** Accepted budgets. */
+	const ACCEPTED_BUDGETS: readonly number[] = [1, Number.POSITIVE_INFINITY];
 
 	/** Deferred steps before the effect is Ready. */
 	const DEPTH = 3;

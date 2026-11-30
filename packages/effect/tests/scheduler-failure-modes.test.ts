@@ -1,7 +1,7 @@
 /**
  * How a shared scheduler and its fibers fail: a raw task that throws leaves
  * the scheduler stuck in `Running`, so later fibers never run; a
- * `stepBudget` that makes no progress, on a fiber or a scheduler, is refused
+ * `stepBudget` that isn't a positive integer or `Infinity` is refused
  * up front; and a long left-nested chain of `map`s costs a call per level
  * on every step. Each runs on a hand-cranked schedule with a bounded number
  * of turns, so a stall shows up as a failed assertion rather than a hang.
@@ -22,8 +22,8 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 /** Turns a test cranks before it calls the scheduler stalled. */
 const MAX_TURNS = 100;
 
-/** Budgets that make no progress, for a scheduler and a fiber alike. */
-const REFUSED_BUDGETS: readonly number[] = [0, -1, Number.NaN];
+/** Budgets neither a scheduler nor a fiber accepts. */
+const REFUSED_BUDGETS: readonly number[] = [0, -1, 2.5, Number.NaN];
 
 /** What the fiber forked after a failure succeeds with. */
 const VALUE = 42;
@@ -172,10 +172,10 @@ Deno.test({
 	},
 });
 
-Deno.test("a stepBudget that makes no progress is refused before any work is scheduled", async (t) => {
+Deno.test("an invalid stepBudget is refused before any work is scheduled", async (t) => {
 	for (const stepBudget of REFUSED_BUDGETS) {
 		await t.step(String(stepBudget), () => {
-			// Given: a budget under which no work would ever run
+			// Given: a budget that is neither a positive integer nor Infinity
 
 			// When: a scheduler, or a fiber's runtime, is given it
 
@@ -183,8 +183,8 @@ Deno.test("a stepBudget that makes no progress is refused before any work is sch
 			assertThrows(
 				() => new Scheduler({ schedule: sync(), stepBudget }),
 				Panic,
-				"a scheduler's stepBudget must be at least 1",
-				"a scheduler should refuse a budget that runs no task",
+				"a scheduler's stepBudget must be a positive integer or Infinity",
+				"a scheduler should refuse an invalid budget",
 			);
 
 			// Hand-cranked, so an accepted budget stalls instead of looping forever
@@ -193,8 +193,8 @@ Deno.test("a stepBudget that makes no progress is refused before any work is sch
 			assertThrows(
 				() => forkAndCollect({ scheduler, effect: Success(VALUE), stepBudget }),
 				Panic,
-				"a fiber's stepBudget must be greater than 0",
-				"a fiber should refuse a budget that takes no step",
+				"a fiber's stepBudget must be a positive integer or Infinity",
+				"a fiber should refuse an invalid budget",
 			);
 
 			assertEquals(

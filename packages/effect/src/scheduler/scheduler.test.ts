@@ -507,14 +507,15 @@ Deno.test("schedule context reports correct stepsLastTurn", () => {
 	);
 });
 
-Deno.test("Scheduler panics on a stepBudget that runs no task", async (t) => {
-	// Given: budgets whose turn would run no task
-	/** Refused budgets; a fraction under 1 truncates to 0. */
+Deno.test("Scheduler panics on an invalid stepBudget", async (t) => {
+	// Given: budgets that are neither a positive integer nor Infinity
+	/** Refused budgets, whether or not they'd run a task. */
 	const REFUSED_BUDGETS: readonly number[] = [
 		0,
 		-0,
 		-1,
 		0.5,
+		2.5,
 		Number.NEGATIVE_INFINITY,
 		Number.NaN,
 	];
@@ -525,8 +526,8 @@ Deno.test("Scheduler panics on a stepBudget that runs no task", async (t) => {
 			const panic = assertThrows(
 				() => new Scheduler({ schedule: (runStep) => runStep(), stepBudget }),
 				Panic,
-				"a scheduler's stepBudget must be at least 1",
-				"a budget that runs no task should panic",
+				"a scheduler's stepBudget must be a positive integer or Infinity",
+				"an invalid budget should panic",
 			);
 
 			// Then: the panic names the mistake
@@ -545,14 +546,10 @@ Deno.test("Scheduler panics on a stepBudget that runs no task", async (t) => {
 	}
 });
 
-Deno.test("Scheduler accepts every stepBudget that runs a task", async (t) => {
-	// Given: budgets whose turn runs at least one task
-	/** Accepted budgets, including a fraction and no limit at all. */
-	const ACCEPTED_BUDGETS: readonly number[] = [
-		1,
-		1.5,
-		Number.POSITIVE_INFINITY,
-	];
+Deno.test("Scheduler accepts a positive integer or Infinity as its stepBudget", async (t) => {
+	// Given: the least budget, and no limit
+	/** Accepted budgets. */
+	const ACCEPTED_BUDGETS: readonly number[] = [1, Number.POSITIVE_INFINITY];
 
 	for (const stepBudget of ACCEPTED_BUDGETS) {
 		await t.step(String(stepBudget), () => {
