@@ -8,6 +8,8 @@
  *   `@std/*` specifiers
  * - `publish-exclude`: the root `publish.exclude` keeps tests out of packages
  * - `given-when-then`: every test and step has Given/When/Then comments
+ * - `assertion-messages`: every `@std/assert` assertion in a package test
+ *   passes a should-string as its message
  * - `specifiers`: `@sekhmet/*` imports in READMEs and JSDoc name real exports
  * - `module-state`: stateless package source declares no top-level mutable
  *   state (a `let`/`var`, or a `Map`/`Set` registry)
@@ -27,6 +29,7 @@ export type CheckId =
 	| "imports"
 	| "publish-exclude"
 	| "given-when-then"
+	| "assertion-messages"
 	| "specifiers"
 	| "module-state"
 	| "todo"

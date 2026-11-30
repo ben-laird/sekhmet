@@ -1,4 +1,5 @@
 import { dirname } from "@std/path/posix";
+import { checkAssertionMessages } from "./assertion-messages.ts";
 import type { CheckId, Finding } from "./finding.ts";
 import { checkGivenWhenThen } from "./given-when-then.ts";
 import { checkImports } from "./imports.ts";
@@ -43,6 +44,7 @@ export const STATIC_CHECKS: ReadonlySet<CheckId> = new Set<CheckId>([
 	"imports",
 	"publish-exclude",
 	"given-when-then",
+	"assertion-messages",
 	"specifiers",
 	"module-state",
 	"todo",
@@ -116,6 +118,7 @@ export function docLintMembers(workspace: Workspace): Member[] {
  * - every package: `exports`, and `imports` over its non-test source
  * - the root manifest: `publish-exclude`
  * - every `*.test.ts`: `given-when-then`
+ * - every `*.test.ts` in a package: `assertion-messages`
  * - every `README.md`, and JSDoc in package source: `specifiers`
  * - non-test source under a stateless root: `module-state`
  * - non-test source of every package but `@sekhmet/workflow`: `todo`
@@ -162,6 +165,9 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 		const views = sourceViews(text);
 		if (isTest) {
 			findings.push(...checkGivenWhenThen({ path, text, views }));
+			if (inPackage) {
+				findings.push(...checkAssertionMessages({ path, text, views }));
+			}
 		} else {
 			findings.push(...checkImports({ path, text, views }));
 			findings.push(

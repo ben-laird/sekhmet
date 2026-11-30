@@ -83,6 +83,24 @@ Deno.test("staticFindings checks schema source, not its tests, for module state"
 	);
 });
 
+Deno.test("staticFindings asks package tests, not script tests, for assertion messages", () => {
+	// Given: the same bare assertion in a package test and a script test
+	const test = `import { assert } from "@std/assert";\nDeno.test("a", () => {\n\t// Given: a\n\t// When: b\n\t// Then: c\n\tassert(true);\n});`;
+	const files = cleanRepo();
+	files.set("packages/a/src/a.test.ts", test);
+	files.set("scripts/ci/a.test.ts", test);
+
+	// When: running the static checks
+	const findings = staticFindings(files);
+
+	// Then: only the package test is reported, at the assertion
+	assertEquals(
+		findings.map(({ check, file, line }) => `${check} ${file}:${line}`),
+		["assertion-messages packages/a/src/a.test.ts:6"],
+		"only the package test's assertion should be reported",
+	);
+});
+
 Deno.test("staticFindings reports each kind of failure with its check", () => {
 	// Given: the ready repo broken in one way per check
 	const files = cleanRepo();
