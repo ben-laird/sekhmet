@@ -4,4 +4,264 @@ kind: reference
 
 # Glossary
 
-The terms Sekhmet's packages share, each named the way the code names it.
+The terms Sekhmet's packages share, each named the way the code names it. A
+term that belongs to one package is defined in that package's glossary, and
+each entry here links the package that owns it for the detail.
+
+## Language
+
+### Ubiquitous language
+
+The names a domain's concepts go by, used the same way in the code, its docs
+and its discussion. Each term is a named concept in the code, and the code
+and its glossary entry change together; when they disagree, one of them is a
+bug.
+
+### Glossaries
+
+A page of a language's terms. Every package keeps its own in
+`docs/glossary.md`, and this page keeps the terms they share, which a package
+glossary links to rather than redefining (see
+[CONTRIBUTING.md](../CONTRIBUTING.md#documenting-your-change)).
+
+## Values
+
+### Enum
+
+`Enum<T>`, from `@sekhmet/enum`: the class whose instance holds exactly one
+[variant](#variant) of the union `T`. `Option`, `Result` and every other enum
+in Sekhmet extend it, and each is structured like `Option`: a `…Variants`
+type, a constructor per variant, and predicates, accessors and unwraps (see
+[enum's glossary](../packages/enum/docs/glossary.md#the-enum-model)).
+
+### Variant
+
+One state an enum can be in: a tuple of its kind, the string that names it,
+and an optional value (`["Some", 1]`, `["None"]`). A union of variant tuples
+describes every state a type can be in.
+
+### Narrowing
+
+Telling the compiler which variant a value holds, with a type guard such as
+`isSome`, `isOk` or enum's `isolate`, or exhaustively with `match`. An enum's
+guard narrows its type parameters too, and a narrowing stays true only on a
+value that never changes, which is why changing things hand out
+[snapshots](#snapshot) (see
+[enum's glossary](../packages/enum/docs/glossary.md#narrowing-and-matching)).
+
+### Unwrap
+
+Taking the value out of the variant that holds it, and panicking on any
+other: `unwrap`, `expect` with a message, `unwrapErr`, `expectReady`;
+`unwrapOr` and `unwrapOrElse` fall back instead. Unwrapping a
+[Panicked](#panicked) rethrows its payload unchanged, and a `Vow` has no
+unwrap, since a pending vow has no value (see
+[enum's glossary](../packages/enum/docs/glossary.md#operations)).
+
+### Option
+
+`Option<T>`, from `@sekhmet/enum/option`: a value that may be missing,
+`Some(value)` or `None()`. A schema's options, the checks passed to a schema,
+are a different thing (see
+[enum's glossary](../packages/enum/docs/glossary.md#the-enums)).
+
+### Result
+
+`Result<T, E>`, from `@sekhmet/enum/result`: an expected failure as a value,
+`Ok(value)` or `Err(error)`. Fallible code returns one rather than throwing,
+since a throw means [panic](#panic) (see
+[enum's glossary](../packages/enum/docs/glossary.md#the-enums)).
+
+### Either
+
+`Either<L, R>`, from `@sekhmet/enum/either`: a value of one of two types where
+neither side is the error, `Left(value)` or `Right(value)`. An
+[Outcome](#outcome)'s `recover` and `flatten…` functions use it to keep two
+layers' errors apart (see
+[enum's glossary](../packages/enum/docs/glossary.md#the-enums)).
+
+### Poll
+
+`Poll<T>`, from `@sekhmet/enum/poll`: whether work has finished,
+`Ready(value)` or `Pending()`. A vow's and a dispatch signal's `poll()` read
+their state now as one, never waiting, and sync work reads its result with
+`expectReady` (see
+[enum's glossary](../packages/enum/docs/glossary.md#the-enums)).
+
+### Struct
+
+`Struct<T>`, from `@sekhmet/primordials`: a base class that keeps one value,
+its params, under a symbol key instead of a named property, read with
+`getStructParams`. Enums, recoveries, effects and fibers are built on it (see
+[primordials' glossary](../packages/primordials/docs/glossary.md)).
+
+### Snapshot
+
+An immutable value of something's state at one moment, so a narrowing on it
+stays true: issue's `IssueState`, and machine's `State`, which a breaker's
+`BreakerState` is. The thing itself changes by taking a new snapshot, never
+by changing an old one (see
+[issue's glossary](../packages/issue/docs/glossary.md#issue-state) and
+[machine's](../packages/machine/docs/glossary.md#types)).
+
+### Variance
+
+Whether a type can be widened along a type parameter. A value that is only
+read is covariant (`Vow<out T>`, `DispatchSignal<T>`, `Machine`, a `Schema`'s
+output and error), so a `Vow<Cat>` is a `Vow<Animal>`; one that changes in
+place or is written to is invariant (`Issue<T, R>`, a machine's `Writer`, a
+lifetime's cause type).
+
+## Forms
+
+### Main and mini
+
+The two forms of a large feature. Mini (`…/mini`) is tree-shakable free
+functions that take the value first (`map(option, f)`); main is a class
+generated from mini that extends the mini class with every operation as a
+method (`option.map(f)`). A small feature is flat, with no split, and a
+package hands out main values from its main and wherever it has no split,
+while its parameters keep mini types, which accept both (see
+[CONTRIBUTING.md](../CONTRIBUTING.md#main-is-generated-from-mini)).
+
+### fromMini
+
+The static method of each main class that gives a main view of a mini value,
+sharing its state (`Option.fromMini(miniOption)`); a main value converts to
+itself. A package converts once with it, at its public boundary (see
+[enum's glossary](../packages/enum/docs/glossary.md#operations)).
+
+## Panics
+
+### Panic
+
+Two senses, one idea. To panic, in Rust's sense, is to stop because the
+program is wrong, such as a broken invariant, never for an expected failure,
+which is a [Result](#result): in Sekhmet, `throw` means panic. The `Panic`
+class, from `@sekhmet/panic`, is the structured throw for it, an `Error` with
+a name, a typed cause and a unique id (see
+[panic's glossary](../packages/panic/docs/glossary.md#panics)). Enum's
+unwraps and assert guards still throw a plain `Error`, since enum sits below
+panic; [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
+Sekhmet only ever throws `Panic`s.
+
+### Payload
+
+Whatever a [panic boundary](#panic-boundary) caught, unchanged and typed
+`unknown`, since JavaScript can throw anything, not only a `Panic`. A
+[Panicked](#panicked) holds it, and an unwrap or `resumeUnwind` throws the
+same payload on, so it isn't reported twice.
+
+### Panic runtime
+
+`PanicRuntime`, made by `definePanicRuntime()`: one [panic hook](#panic-hook)
+with the boundary that reports to it and a record of what it has reported.
+There is no default or global runtime: a program makes one where it starts
+and passes it down, and runtimes never see each other's panics (see
+[panic's glossary](../packages/panic/docs/glossary.md#the-panic-runtime)).
+
+### Panic boundary
+
+Where a runtime stops an unwind: `catchUnwind(fn)` runs `fn`, sync or async,
+reports what it throws or rejects with, and hands back a [Vow](#vow) of an
+[Outcome](#outcome), settled before it returns when `fn` is sync. An API that
+runs a callback where no caller is waiting (a listener, a teardown, a promise
+continuation) takes `panics: PanicBoundary`, the mini slice of a runtime
+(`catchUnwind` and `resumeUnwind`) that main and mini runtimes both satisfy;
+one that runs it inside its caller's call lets the panic propagate.
+
+### Panic hook
+
+`PanicHook`: the function a runtime reports a panic to, run at the innermost
+of its boundaries that catches it. It only reports; what happens next is
+decided on the `Outcome`. A new runtime's hook is `defaultPanicHook`, which
+writes to `console.error`, and `setHook` and `takeHook` replace it.
+
+### Report once
+
+A runtime reports an object payload to its hook once, by identity, however
+many of its boundaries it passes through, and never one it resumed. Once is
+per runtime, and a primitive payload can't be recorded, so every boundary
+that catches one reports it: panic with a `Panic` for the guarantee.
+
+### Double fault
+
+A panic hook that throws while it reports. On sync work the boundary throws a
+`Panic (PanicHook)` (`isPanicHookFailure`) to the next boundary out; on async
+work the vow settles `Panicked` first, then the hook failure escapes as an
+unhandled rejection. Dispatch and lifetime finish their work before they let
+it out (see
+[panic's concepts](../packages/panic/docs/concepts.md#when-the-hook-throws)).
+
+## Settling work
+
+### Vow
+
+`Vow<T>`, from `@sekhmet/vow`: a promise-like value that resolves
+synchronously, `Pending` until it resolves, then `Resolved` with its value,
+with no rejected state. Its dependents run inside the call that resolves it,
+so sync work has settled by the time that call returns; other packages say a
+vow _settles_. Work that may be sync or async returns one, and `wait` turns
+it into a `Promise` (see [vow's glossary](../packages/vow/docs/glossary.md)).
+
+### Outcome
+
+`Outcome<T, E, P>`, from `@sekhmet/panic/outcome`: what a panic boundary
+settles, `Ok(value)`, an expected `Err(error)`, or `Panicked(payload)`. User
+code returns a `Result`; holding an `Outcome` says a boundary was crossed, and
+its ordinary combinators (`map`, `andThen`, …) pass a `Panicked` through
+untouched (see [panic's glossary](../packages/panic/docs/glossary.md#outcome)).
+
+### Panicked
+
+The variant that holds a caught panic's [payload](#payload), typed `unknown`:
+`Outcome`'s, and the `Panicked` of an enum with its own terminal for it, such
+as issue's `Attempt` and effect's `FiberError`. It is never an `Err`, and
+combinators pass it through; effect's marks a bug the same way without
+panic's runtime.
+
+## Problems and recovery
+
+### Issue
+
+`Issue<T, R>`, from `@sekhmet/issue`: one occurrence of something going
+wrong, with a permanent `code`, a `message`, an optional `hint` and `docs`,
+its typed facts as the value, and a state that switches once, in place, from
+`Unhandled` to `Handled`. A schema's `SchemaIssue` and `Issues` are schema's
+own, not `Issue`s (see
+[issue's glossary](../packages/issue/docs/glossary.md#issues)). Under
+[#164](https://github.com/ben-laird/sekhmet/issues/164), an issue becomes
+descriptive only, with no state, and recovery moves to its own package.
+
+### Recovery
+
+`Recovery<T, R, E>`, from `@sekhmet/issue/recovery`: a typed repair, sync or
+async, that turns a value `T` into a residue `R`, a `Struct` wrapping
+`(value: T) => Vow<Outcome<R, E, unknown>>`; a breaker's guard is one (see
+[issue's glossary](../packages/issue/docs/glossary.md#recoveries)). Under
+[#164](https://github.com/ben-laird/sekhmet/issues/164) it moves to its own
+package, `@sekhmet/recovery`, and knows nothing about `Issue`.
+
+## Words with several meanings
+
+### Cause
+
+A panic's cause (`panic.cause`) is the typed data behind it, such as
+workflow's `TodoCause` and `InvariantCause`. An issue's cause is the issue
+that led to it, kept in its value; a lifetime's cause `C` is why it ends, the
+value `end` takes.
+
+### Cleanup
+
+Three packages give the word a different shape, each releasing what work
+acquired as it ends. Effect's is the `CancellationFn` an `Async` step returns, called when its
+fiber is cancelled; lifetime's `Cleanup<C>` is a function its teardown runs
+with the cause; job's `Cleanup` is a job's stack (`defer`, `use`, `adopt`),
+disposed once its run settles.
+
+### Guard
+
+Most packages mean a type guard, a predicate that narrows: enum's `isSome`,
+schema's `is`, workflow's `isTodoPanic`. Job's `Guard` is a conditional
+need's condition, as data, and a breaker's `guard` is a recovery wrapped in
+the breaker.
