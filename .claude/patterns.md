@@ -487,9 +487,9 @@ slot's TSDoc; don't engineer around it. _Owner, 2026-11-21 (#98)._
 **Exceptions:**
 
 - **`Vow`** changes in place, once, from pending to resolved. Only its resolver
-  writes to it, so widening is safe, and `isResolved`'s narrowing never goes
-  stale. `isPending`'s does, once the vow resolves: don't act on it after
-  running other code.
+  writes to it, so widening is safe. `isResolved` narrows to a state that
+  never changes, and `isPending` returns `boolean`, so no narrowing goes stale
+  (#244).
 - **Effect's `FiberState` and `SchedulerState`** change in place today. Making
   them snapshots is #209; they are debt, not precedent.
 

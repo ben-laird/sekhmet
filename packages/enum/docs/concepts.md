@@ -263,8 +263,8 @@ Two packages' enums still change in place:
 
 - **`Vow`** (from `@sekhmet/vow`), by design, and once: from pending to
   resolved. Only its resolver writes to it, so widening is safe, and what
-  `isResolved` narrows stays true. What `isPending` narrows holds only until the
-  vow resolves.
+  `isResolved` narrows stays true. Its `isPending` returns a plain `boolean`,
+  since a pending vow can resolve at any time.
 - **`@sekhmet/effect`'s `FiberState` and `SchedulerState`**, until
   [#209](https://github.com/ben-laird/sekhmet/issues/209) makes them snapshots.
 

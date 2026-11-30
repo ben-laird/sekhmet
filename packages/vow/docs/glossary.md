@@ -76,8 +76,11 @@ and [variant](../../../docs/glossary.md#variant), [`Option`](../../../docs/gloss
   `Option` (`Some` once resolved, `None` while pending) or a `Poll` (`Ready`
   or `Pending`). A vow has no unwrap: a pending vow has no value to unwrap,
   so sync work reads `poll().expectReady(…)`.
-- **`isResolved`**, **`isPending`** and **`isResolvedAnd`**: type guards on
-  a vow's current state, the last also testing its value with a predicate.
+- **`isResolved`** and **`isResolvedAnd`**: type guards that a vow has
+  resolved, the second also testing its value with a predicate. A resolved vow
+  never changes, so what they narrow stays true.
+- **`isPending`**: whether a vow is still pending, as a plain `boolean`. It
+  doesn't narrow, since a pending vow can resolve at any time.
 
 ## The two forms
 
