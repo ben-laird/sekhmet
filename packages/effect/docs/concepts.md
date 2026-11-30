@@ -128,10 +128,12 @@ the second argument) starts a child fiber with the same runtime configuration.
 - `input`: what every effect forked on it receives;
 - `config.scheduler`: the `Scheduler` that runs fiber steps;
 - `config.fiberConfig.stepBudget` (optional): steps per fiber turn, default
-  1024.
+  1024. `new Runtime` panics on one of 0 or less, or `NaN`, since a fiber that
+  takes no step would reschedule itself forever.
 
 A `Scheduler` runs queued tasks in FIFO order, up to `stepBudget` tasks per turn
-(default 128). Between turns it calls its **schedule function** to decide when
+(default 128). `new Scheduler` panics on one below 1, or `NaN`, since a turn
+that runs no task would never drain the queue. Between turns it calls its **schedule function** to decide when
 the next turn runs. The built-in schedules:
 
 | Schedule      | Next turn runs                                                                     |

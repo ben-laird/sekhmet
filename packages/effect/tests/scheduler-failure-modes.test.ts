@@ -1,8 +1,8 @@
 /**
  * How a shared scheduler and its fibers fail: a raw task that throws leaves
  * the scheduler stuck in `Running`, so later fibers never run; a
- * `stepBudget` of 0 or NaN, on a fiber or a scheduler, never makes
- * progress; and a long left-nested chain of `map`s costs a call per level
+ * `stepBudget` that makes no progress, on a fiber or a scheduler, is refused
+ * up front; and a long left-nested chain of `map`s costs a call per level
  * on every step. Each runs on a hand-cranked schedule with a bounded number
  * of turns, so a stall shows up as a failed assertion rather than a hang.
  * Today's behavior is pinned where that's safe, and the expected behavior
@@ -16,13 +16,14 @@ import type { FiberResult } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
 /** Turns a test cranks before it calls the scheduler stalled. */
 const MAX_TURNS = 100;
 
-/** The budgets the schedulers document as invalid: not a positive integer. */
-const INVALID_BUDGETS: readonly number[] = [0, Number.NaN];
+/** Budgets that make no progress, for a scheduler and a fiber alike. */
+const REFUSED_BUDGETS: readonly number[] = [0, -1, Number.NaN];
 
 /** What the fiber forked after a failure succeeds with. */
 const VALUE = 42;
@@ -34,7 +35,7 @@ const TASK_FAILURE = "task failed";
  * A scheduler whose schedule function only queues each turn, so the test
  * cranks them one at a time; `pendingTurns` counts the turns not yet run.
  */
-function handCrankedScheduler(options: { stepBudget?: number } = {}): {
+function handCrankedScheduler(): {
 	scheduler: Scheduler;
 	runNextTurn: () => boolean;
 	pendingTurns: () => number;
@@ -42,7 +43,6 @@ function handCrankedScheduler(options: { stepBudget?: number } = {}): {
 	const pending: (() => void)[] = [];
 	const scheduler = new Scheduler({
 		schedule: (runStep) => void pending.push(runStep),
-		...options,
 	});
 	return {
 		scheduler,
@@ -172,80 +172,38 @@ Deno.test({
 	},
 });
 
-Deno.test("a fiber stepBudget of 0 or NaN never takes a step (today)", async (t) => {
-	for (const stepBudget of INVALID_BUDGETS) {
+Deno.test("a stepBudget that makes no progress is refused before any work is scheduled", async (t) => {
+	for (const stepBudget of REFUSED_BUDGETS) {
 		await t.step(String(stepBudget), () => {
-			// Given: a fiber with the budget, on a hand-cranked scheduler
-			const { scheduler, runNextTurn } = handCrankedScheduler();
-			const results = forkAndCollect({
-				scheduler,
-				effect: Success(VALUE),
-				stepBudget,
-			});
+			// Given: a budget under which no work would ever run
 
-			// When: a bounded number of turns run
-			const thrown: unknown[] = [];
-			const drained = runTurnsCollectingThrows({ runNextTurn, thrown });
+			// When: a scheduler, or a fiber's runtime, is given it
 
-			// Then: the fiber rescheduled itself every turn and never completed
-			// (#216); on sync() this is an endless loop
-			assert(!drained, "today the fiber should keep rescheduling itself");
-
-			assertEquals(results, [], "today the fiber should never complete");
-		});
-	}
-});
-
-Deno.test("a scheduler stepBudget of 0 or NaN never runs a task (today)", async (t) => {
-	for (const stepBudget of INVALID_BUDGETS) {
-		await t.step(String(stepBudget), () => {
-			// Given: a hand-cranked scheduler with the budget, and a task
-			const { scheduler, runNextTurn } = handCrankedScheduler({ stepBudget });
-			const ran: string[] = [];
-			scheduler.run(() => void ran.push("task"));
-
-			// When: a bounded number of turns run
-			const thrown: unknown[] = [];
-			const drained = runTurnsCollectingThrows({ runNextTurn, thrown });
-
-			// Then: every turn ran nothing and scheduled another (#216);
-			// on sync() this is an endless loop
-			assert(
-				!drained,
-				"today the scheduler should keep scheduling empty turns",
+			// Then: it panics
+			assertThrows(
+				() => new Scheduler({ schedule: sync(), stepBudget }),
+				Panic,
+				"a scheduler's stepBudget must be at least 1",
+				"a scheduler should refuse a budget that runs no task",
 			);
 
-			assertEquals(ran, [], "today the task should never run");
+			// Hand-cranked, so an accepted budget stalls instead of looping forever
+			const { scheduler, pendingTurns } = handCrankedScheduler();
+
+			assertThrows(
+				() => forkAndCollect({ scheduler, effect: Success(VALUE), stepBudget }),
+				Panic,
+				"a fiber's stepBudget must be greater than 0",
+				"a fiber should refuse a budget that takes no step",
+			);
+
+			assertEquals(
+				pendingTurns(),
+				0,
+				"a refused fiber should schedule no turn on the scheduler",
+			);
 		});
 	}
-});
-
-Deno.test({
-	// Budgets aren't validated: #216. This encodes the recommended
-	// fix, refusing the budget up front; clamping to 1 is the alternative.
-	ignore: true,
-	name: "a stepBudget of 0 or NaN is refused before any work is scheduled",
-	fn: async (t) => {
-		for (const stepBudget of INVALID_BUDGETS) {
-			await t.step(String(stepBudget), () => {
-				// Given: a budget that isn't a positive integer
-
-				// When: a scheduler, or a fiber, is given it
-
-				// Then: it is refused
-				assertThrows(
-					() => new Scheduler({ schedule: sync(), stepBudget }),
-					"a scheduler should refuse a budget that isn't a positive integer",
-				);
-
-				assertThrows(() => {
-					// Hand-cranked, so an unfixed fork stalls instead of looping forever
-					const { scheduler } = handCrankedScheduler();
-					forkAndCollect({ scheduler, effect: Success(VALUE), stepBudget });
-				}, "a fiber should refuse a budget that isn't a positive integer");
-			});
-		}
-	},
 });
 
 Deno.test("a chain of a thousand left-nested maps completes", () => {

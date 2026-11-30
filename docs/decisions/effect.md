@@ -80,3 +80,27 @@ values. Their predicates narrow as every enum's do, but the narrowing holds
 only until the fiber steps or the scheduler moves again. The enums' docs say
 so. Making them immutable snapshots, as breaker's `BreakerState` is, is left
 to a separate issue (owner, 2026-11-30).
+
+## 4. A step budget that makes no progress is refused up front (#216)
+
+A fiber `stepBudget` of `0`, a negative number or `NaN` took no step and
+rescheduled the fiber every turn; a scheduler's ran no task and dispatched
+another empty turn. Either way the loop never ended, and on `sync()` `fork`
+never returned. A bad budget is a programming error, so it panics
+(`InvalidStepBudget`, the budget as its cause) where it is given:
+`new Scheduler` for the scheduler's, and `new Runtime` for the fiber's, which
+covers `ctx.fork` too, since it builds a child `Runtime`. Clamping to 1 was
+ruled out: it never hangs, but it hides the mistake. _Decided by the owner,
+2026-11-30 (#216)._
+
+Each refuses exactly the budgets that can't make progress:
+
+| Budget               | `Scheduler`               | `FiberConfig`          |
+| -------------------- | ------------------------- | ---------------------- |
+| `0`, negative, `NaN` | refused                   | refused                |
+| between 0 and 1      | refused: truncates to 0   | accepted: one step     |
+| a fraction over 1    | accepted: rounds down     | accepted: rounds up    |
+| `Infinity`           | accepted: the whole queue | accepted: never yields |
+
+The documented budget is still a positive integer. The fractions and
+`Infinity` that happen to work are left as they were.
