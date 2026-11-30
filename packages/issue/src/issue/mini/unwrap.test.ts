@@ -32,6 +32,7 @@ Deno.test("expectResidue() and unwrapResidue() return a handled issue's residue"
 	handle(subject, PORT);
 
 	// When: unwrapping it
+
 	// Then: both give the residue
 	assertEquals(
 		expectResidue(subject, "must be loaded"),
@@ -80,6 +81,7 @@ Deno.test("unwrapResidue() panics with a fixed message while unhandled", () => {
 	const subject = notFound("dev.json");
 
 	// When: unwrapping it
+
 	// Then: it panics
 	assertThrows(
 		() => unwrapResidue(subject),
@@ -162,6 +164,7 @@ Deno.test("expectValue() and unwrapValue() return an unhandled issue's value", (
 	const subject = notFound(PATH);
 
 	// When: unwrapping its value
+
 	// Then: both give the value, and the issue stays unhandled
 	assertEquals(
 		expectValue(subject, "still missing"),
@@ -234,6 +237,7 @@ Deno.test("valueOr() and valueOrElse() fall back only once handled", () => {
 	handle(done, PORT);
 
 	// When: each is read with a fallback
+
 	// Then: the unhandled one gives its value, the handled one the fallback
 	assertEquals(
 		valueOr(pending, FALLBACK_PATH),

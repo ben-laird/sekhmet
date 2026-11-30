@@ -12,6 +12,7 @@ Deno.test("main Recovery is a mini one, and fromMini views a mini one", () => {
 	const main = succeed<string, number>(1);
 
 	// When: each is checked against both classes
+
 	// Then: both are main and mini
 	assertInstanceOf(
 		fromMini,

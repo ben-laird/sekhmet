@@ -17,6 +17,7 @@ Deno.test("isBreak() and isContinue() are complementary", async (t) => {
 	for (const [label, flow, expectBreak] of cases) {
 		await t.step(label, () => {
 			// Given: a ControlFlow of a known variant
+
 			// When: checking both predicates
 			const isBreak = TestSubject.isBreak(flow);
 			const isContinue = TestSubject.isContinue(flow);

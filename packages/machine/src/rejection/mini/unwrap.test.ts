@@ -32,6 +32,7 @@ Deno.test("the Unhandled unwraps return its unhandled event, or panic or fall ba
 	const other = Refused<Lamp>({ state, event, refusal: "burnt out" });
 
 	// When: each is unwrapped
+
 	// Then: the Unhandled value gives its unhandled event; the other panics or falls back
 	await t.step("expectUnhandled and unwrapUnhandled", () => {
 		assertEquals(expectUnhandled(held, "must be Unhandled"), { state, event });
@@ -78,6 +79,7 @@ Deno.test("the Refused unwraps return its refused event, or panic or fall back o
 	const other = Unhandled<Lamp>({ state, event });
 
 	// When: each is unwrapped
+
 	// Then: the Refused value gives its refused event; the other panics or falls back
 	await t.step("expectRefused and unwrapRefused", () => {
 		assertEquals(expectRefused(held, "must be Refused"), {
@@ -132,6 +134,7 @@ Deno.test("the Stale unwraps return its stale event, or panic or fall back other
 	const other = Unhandled<Lamp>({ state, event });
 
 	// When: each is unwrapped
+
 	// Then: the Stale value gives its stale event; the other panics or falls back
 	await t.step("expectStale and unwrapStale", () => {
 		assertEquals(expectStale(held, "must be Stale"), union(held));

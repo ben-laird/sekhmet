@@ -101,6 +101,7 @@ Deno.test("toResult() maps Active to Ok and Inactive to Err", async (t) => {
 Deno.test("map() transforms Active and preserves Inactive", async (t) => {
 	await t.step("Active", () => {
 		// Given: Active(2)
+
 		// When: mapping
 		const subject = TestSubject.map(Active(2), (n) => n * 10);
 
@@ -144,6 +145,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 	await t.step("identity", () => {
 		for (const [index, l] of SAMPLES.entries()) {
 			// Given: a latch l
+
 			// When: mapping with identity
 			const subject = TestSubject.map(l, (x) => x);
 
@@ -159,6 +161,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 	await t.step("composition", () => {
 		for (const [index, l] of SAMPLES.entries()) {
 			// Given: a latch l
+
 			// When: mapping in two steps versus once
 			const twoSteps = TestSubject.map(TestSubject.map(l, f), g);
 			const oneStep = TestSubject.map(l, (x) => g(f(x)));
@@ -203,6 +206,7 @@ Deno.test("mapInactive() obeys the functor laws on the inactive channel", async 
 	await t.step("identity", () => {
 		for (const [index, l] of SAMPLES.entries()) {
 			// Given: a latch l
+
 			// When: mapping the inactive side with identity
 			const subject = TestSubject.mapInactive(l, (x) => x);
 
@@ -218,6 +222,7 @@ Deno.test("mapInactive() obeys the functor laws on the inactive channel", async 
 	await t.step("composition", () => {
 		for (const [index, l] of SAMPLES.entries()) {
 			// Given: a latch l
+
 			// When: mapping in two steps versus once
 			const twoSteps = TestSubject.mapInactive(
 				TestSubject.mapInactive(l, f),
@@ -238,6 +243,7 @@ Deno.test("mapInactive() obeys the functor laws on the inactive channel", async 
 Deno.test("mapOr() maps Active or falls back to the default", async (t) => {
 	await t.step("Active", () => {
 		// Given: Active(3)
+
 		// When: mapping with a default
 		const subject = TestSubject.mapOr(Active(3), 0, (n) => n * n);
 
@@ -279,6 +285,7 @@ Deno.test("mapOrElse() folds each variant with its own mapping", async (t) => {
 
 	await t.step("Active", () => {
 		// Given: Active(4)
+
 		// When: folding
 		const subject = describe(Active(4));
 
@@ -292,6 +299,7 @@ Deno.test("mapOrElse() folds each variant with its own mapping", async (t) => {
 
 	await t.step("Inactive", () => {
 		// Given: Inactive("off")
+
 		// When: folding
 		const subject = describe(Inactive("off"));
 
@@ -399,6 +407,7 @@ Deno.test("inspectInactive() observes Inactive values and returns the latch", as
 Deno.test("iter() and iterInactive() yield the matching side once", () => {
 	for (const [index, l] of SAMPLES.entries()) {
 		// Given: a latch l
+
 		// When: collecting both iterators
 		const actives = [...TestSubject.iter(l)];
 		const inactives = [...TestSubject.iterInactive(l)];

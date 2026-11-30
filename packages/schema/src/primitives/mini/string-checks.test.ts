@@ -27,6 +27,7 @@ Deno.test("minLength and maxLength bound a string's length inclusively", () => {
 	const schema = string({ minLength: 2, maxLength: 4 });
 
 	// When: parsing strings at, inside and beyond the bounds
+
 	// Then: the bounds pass and the strings beyond fail with their issue
 	assertEquals(parseSync(schema, { input: "ab", panics }), Ok("ab"));
 
@@ -81,6 +82,7 @@ Deno.test("regex accepts matches and reports the pattern on a mismatch", () => {
 	const schema = string({ regex: pattern });
 
 	// When: parsing a slug and a non-slug
+
 	// Then: the slug passes and the other fails with InvalidFormat
 	assertEquals(parseSync(schema, { input: "a-slug", panics }), Ok("a-slug"));
 
@@ -112,6 +114,7 @@ Deno.test("startsWith and endsWith accept a string with the prefix and suffix", 
 	const schema = string({ startsWith: "v", endsWith: ".json" });
 
 	// When: parsing strings with both, and the bare affixes
+
 	// Then: they pass unchanged
 	assertEquals(parseSync(schema, { input: "v1.json", panics }), Ok("v1.json"));
 
@@ -123,6 +126,7 @@ Deno.test("startsWith and endsWith report InvalidFormat naming the check", () =>
 	const schema = string({ startsWith: "v", endsWith: ".json" });
 
 	// When: parsing strings missing the prefix, the suffix, or both
+
 	// Then: each fails naming the first affix it lacks, prefix first
 	assertEquals(
 		parseSync(schema, { input: "1.json", panics }),
@@ -145,6 +149,7 @@ Deno.test("startsWith and endsWith compare code units, case-sensitively", () => 
 	const schema = string({ startsWith: "http", endsWith: "" });
 
 	// When: parsing the prefix in upper case, and any string
+
 	// Then: the case matters, and an empty affix always passes
 	assertEquals(
 		parseSync(schema, { input: "HTTP://x", panics }),
@@ -175,6 +180,7 @@ Deno.test("trim removes surrounding whitespace before the checks", () => {
 	const schema = string({ trim: true, minLength: 1 });
 
 	// When: parsing padded text and whitespace alone
+
 	// Then: the text is trimmed, and the whitespace fails as empty
 	assertEquals(parseSync(schema, { input: "\t hi \n", panics }), Ok("hi"));
 
@@ -195,6 +201,7 @@ Deno.test("normalize converts to the given Unicode form", () => {
 	const nfc = string({ normalize: "NFC" });
 
 	// When: normalizing each to NFC, NFD and NFKC
+
 	// Then: both become the same string in each form
 	assertEquals(parseSync(nfc, { input: decomposed, panics }), Ok(composed));
 
@@ -253,6 +260,7 @@ Deno.test("case runs after trim and normalize, and before the checks", () => {
 	});
 
 	// When: parsing a padded ligature word, and one without the prefix
+
 	// Then: the ligature expands, then uppers, and the checks see the result
 	assertEquals(parseSync(schema, { input: "  ﬁne ", panics }), Ok("FINE"));
 
@@ -290,6 +298,7 @@ Deno.test("coercion runs before the transforms and checks", () => {
 	const schema = string({ coerce: true, minLength: 3 });
 
 	// When: parsing numbers that convert to long and short strings
+
 	// Then: the check sees the converted string
 	assertEquals(parseSync(schema, { input: 123, panics }), Ok("123"));
 
@@ -314,6 +323,7 @@ Deno.test("checks report the first failure: lengths, then format, then regex", (
 	const schema = string({ minLength: 5, format: "email", regex: pattern });
 
 	// When: parsing strings failing several checks
+
 	// Then: the earliest check in the order is reported
 	assertEquals(
 		parseSync(schema, { input: "a@b", panics }),
@@ -376,6 +386,7 @@ Deno.test("string's options don't change its types", () => {
 	const schema = string({ trim: true, format: "uuid" });
 
 	// When: reading its types
+
 	// Then: it takes anything, gives a string and fails with a SchemaIssue
 	assertType<IsExact<Input<typeof schema>, unknown>>(true);
 	assertType<IsExact<Output<typeof schema>, string>>(true);
@@ -384,7 +395,9 @@ Deno.test("string's options don't change its types", () => {
 
 Deno.test("case takes one of two letter cases", () => {
 	// Given: the case option's type
+
 	// When: reading it
+
 	// Then: it is "lower" or "upper", and nothing else
 	assertType<IsExact<LetterCase, "lower" | "upper">>(true);
 	assertType<IsExact<StringSchemaOptions["case"], LetterCase | undefined>>(
@@ -407,6 +420,7 @@ Deno.test("checks report the first failure: lengths, then affixes, then format",
 	});
 
 	// When: parsing strings failing several checks
+
 	// Then: the earliest check in the order is reported
 	assertEquals(
 		parseSync(schema, { input: "b@example.org-and-more", panics }),

@@ -187,6 +187,7 @@ Deno.test("a machine and its snapshots are covariant; its writer is invariant", 
 	const widened: Machine<LooseDoor> = strict.machine;
 	// @ts-expect-error a machine of any refusal is not one of "wrong code"
 	const narrowed: Machine<Door> = loose.machine;
+
 	// Then: the same again after the reverse, against cached variance
 	const widenedAgain: Machine<LooseDoor> = strict.machine;
 	// @ts-expect-error still rejected after the widening was cached

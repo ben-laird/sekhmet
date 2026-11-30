@@ -31,6 +31,7 @@ function runTable(table: Table): void {
 	Deno.test(`${table.format} accepts valid strings`, () => {
 		for (const input of table.valid) {
 			// Given: the format's schema
+
 			// When: parsing a valid string
 			const result = parseSync(table.schema, { input: input, panics });
 
@@ -41,6 +42,7 @@ function runTable(table: Table): void {
 	Deno.test(`${table.format} rejects invalid strings with InvalidFormat`, () => {
 		for (const input of table.invalid) {
 			// Given: the format's schema
+
 			// When: parsing an invalid string
 			const result = parseSync(table.schema, { input: input, panics });
 
@@ -375,6 +377,7 @@ Deno.test("a precision makes the seconds required", () => {
 	const millis = string({ format: { name: "time", precision: 3 } });
 
 	// When: parsing a time without seconds, and the times they want
+
 	// Then: the time without seconds fails both, and the wanted ones pass
 	assertEquals(
 		parseSync(whole, { input: "09:30", panics }),
@@ -401,6 +404,7 @@ Deno.test("without a precision, the seconds and any fraction are optional", () =
 	const invalid = ["09:30:15.", "09:30:15,5", "09:30.5", "09:30:15.5.5"];
 
 	// When: parsing times at minute, second and long fraction precision
+
 	// Then: all pass, but a bare decimal mark or a comma fails
 	for (const input of valid) {
 		assertEquals(parseSync(schema, { input: input, panics }), Ok(input), input);
@@ -422,6 +426,7 @@ Deno.test("a time format with options still checks the time of day", () => {
 	const invalid = ["24:00:00", "9:30:00", "12:60:00", "12:00:5", "120000", ""];
 
 	// When: parsing times out of range or out of shape
+
 	// Then: each fails naming the format
 	for (const input of invalid) {
 		assertEquals(
@@ -450,6 +455,7 @@ Deno.test("a date-time format with options still checks the calendar", () => {
 	];
 
 	// When: parsing real and impossible dates, and malformed date-times
+
 	// Then: only the real, well-formed ones pass
 	for (const input of valid) {
 		assertEquals(parseSync(schema, { input: input, panics }), Ok(input), input);
@@ -490,7 +496,9 @@ Deno.test("a bare time name is its TimeFormat with every option left out", () =>
 
 Deno.test("the time format option types", () => {
 	// Given: the option types
+
 	// When: reading them
+
 	// Then: precision is 0 to 9 digits, and the offset one of three rules
 	assertType<IsExact<FractionalDigits, 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9>>(
 		true,

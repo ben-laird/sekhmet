@@ -40,6 +40,7 @@ Deno.test("Panic exposes the typed cause", () => {
 Deno.test("Panic name is bare 'Panic' when no name is given", async (t) => {
 	await t.step("name omitted", () => {
 		// Given: a source without a name
+
 		// When: constructing a Panic
 		const subject = new Panic({ message: "m", cause: null });
 
@@ -49,6 +50,7 @@ Deno.test("Panic name is bare 'Panic' when no name is given", async (t) => {
 
 	await t.step("name empty string", () => {
 		// Given: a source with an empty name
+
 		// When: constructing a Panic
 		const subject = new Panic({ name: "", message: "m", cause: null });
 
@@ -58,6 +60,7 @@ Deno.test("Panic name is bare 'Panic' when no name is given", async (t) => {
 
 	await t.step("name explicitly undefined", () => {
 		// Given: a source with an undefined name
+
 		// When: constructing a Panic
 		const subject = new Panic({ name: undefined, message: "m", cause: null });
 

@@ -182,6 +182,7 @@ Deno.test("satisfies rejects predicates and options that do not fit", () => {
 	// Given: calls that must not compile, never run
 	const neverRun = (): void => {
 		// When: a predicate over another type, no predicate, or no expected behavior
+
 		// Then: each is a type error
 		// @ts-expect-error a predicate over numbers cannot check a string
 		satisfies("a", { predicate: isPositive, expectedBehavior: EXPECTED });

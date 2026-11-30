@@ -14,6 +14,7 @@ Deno.test("each accessor reads its own variant's payload", () => {
 	const failure = new Error("boom");
 
 	// When: each is read through its accessor
+
 	// Then: the payload comes back as Some
 	assertEquals(
 		unwrap(value(Succeeded(OUT_DIR))),
@@ -36,7 +37,9 @@ Deno.test("each accessor reads its own variant's payload", () => {
 
 Deno.test("an accessor is None for every other variant", () => {
 	// Given: outcomes without the payload asked for
+
 	// When: each is read through another variant's accessor
+
 	// Then: the result is None
 	assertEquals(
 		isNone(value(Skipped())),

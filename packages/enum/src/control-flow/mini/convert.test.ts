@@ -14,6 +14,7 @@ const going: ControlFlow<string, number> = Continue(1);
 
 Deno.test("breakValue() is Some of a break value and None otherwise", () => {
 	// Given: a Break and a Continue
+
 	// When: taking each one's break value
 	const fromBreak = TestSubject.breakValue(stopped);
 	const fromContinue = TestSubject.breakValue(going);
@@ -32,6 +33,7 @@ Deno.test("breakValue() is Some of a break value and None otherwise", () => {
 
 Deno.test("continueValue() is Some of a continue value and None otherwise", () => {
 	// Given: a Break and a Continue
+
 	// When: taking each one's continue value
 	const fromBreak = TestSubject.continueValue(stopped);
 	const fromContinue = TestSubject.continueValue(going);
@@ -50,6 +52,7 @@ Deno.test("continueValue() is Some of a continue value and None otherwise", () =
 
 Deno.test("breakOk() makes Break the Ok side", () => {
 	// Given: a Break and a Continue
+
 	// When: converting each with breakOk()
 	const fromBreak = TestSubject.breakOk(stopped);
 	const fromContinue = TestSubject.breakOk(going);
@@ -64,6 +67,7 @@ Deno.test("breakOk() makes Break the Ok side", () => {
 
 Deno.test("continueOk() makes Continue the Ok side", () => {
 	// Given: a Break and a Continue
+
 	// When: converting each with continueOk()
 	const fromBreak = TestSubject.continueOk(stopped);
 	const fromContinue = TestSubject.continueOk(going);

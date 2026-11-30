@@ -356,6 +356,7 @@ Deno.test("firstOf(): one recovery is that recovery's behavior", () => {
 
 Deno.test("firstOf(): an empty list doesn't type-check", () => {
 	// Given: nothing to try
+
 	// When: firstOf([]) is written (never run)
 	const misuse = (): void => {
 		// @ts-expect-error: firstOf needs at least one recovery
@@ -476,6 +477,7 @@ Deno.test("retry(): times must be a non-negative integer", () => {
 	const recovery = succeed<string, number>(1);
 
 	// When: retry is given a bad count
+
 	// Then: it panics at once
 	for (const times of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
 		assertThrows(

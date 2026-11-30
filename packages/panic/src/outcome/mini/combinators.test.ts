@@ -22,6 +22,7 @@ const bug: Outcome<number, string> = Panicked("p");
 
 Deno.test("ok() and err() convert Ok and Err to an Option", () => {
 	// Given: an Ok and an Err
+
 	// When: converting both channels of each
 	const okValue = TestSubject.ok(ok);
 	const okError = TestSubject.err(ok);
@@ -58,6 +59,7 @@ Deno.test("ok(), err() and iter() resume a Panicked", () => {
 
 Deno.test("iter() yields Ok's value once and nothing for Err", () => {
 	// Given: an Ok and an Err
+
 	// When: iterating each
 	const subject = [
 		Array.from(TestSubject.iter(ok)),

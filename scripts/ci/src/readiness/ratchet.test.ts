@@ -29,6 +29,7 @@ function findingsAt(file: string, count: number): Finding[] {
 
 Deno.test("counted turns a record into one counted entry per file", () => {
 	// Given: a record of two files
+
 	// When: expanding it
 	const entries = counted(RECORD);
 
@@ -117,6 +118,7 @@ Deno.test("ratchetRecords reads back what counted expands", () => {
 
 Deno.test("renderRatchet writes a module of counted records, or an empty list", () => {
 	// Given: one record, and none
+
 	// When: rendering each
 	const source = renderRatchet([RECORD]);
 	const empty = renderRatchet([]);

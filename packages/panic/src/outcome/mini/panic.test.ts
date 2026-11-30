@@ -17,6 +17,7 @@ const bug: Outcome<number, string> = Panicked(404);
 
 Deno.test("mapPanic() maps Panicked and passes Ok and Err through", () => {
 	// Given: an Outcome of each variant
+
 	// When: mapping each payload
 	const subject = [ok, failed, bug].map((o) => {
 		return TestSubject.mapPanic(o, (p) => `payload ${String(p)}`);
@@ -46,6 +47,7 @@ Deno.test("inspectPanic() sees only a panic and returns self", () => {
 
 Deno.test("panicked() is Some of a panic's payload and None otherwise", () => {
 	// Given: an Outcome of each variant
+
 	// When: converting each
 	const fromOk = TestSubject.panicked(ok);
 	const fromErr = TestSubject.panicked(failed);
@@ -59,6 +61,7 @@ Deno.test("panicked() is Some of a panic's payload and None otherwise", () => {
 
 Deno.test("unwrapPanicked() and expectPanicked() return a payload or throw", () => {
 	// Given: a panic and an Ok
+
 	// When: unwrapping the payload of each
 	const payload = TestSubject.unwrapPanicked(bug);
 	const expected = TestSubject.expectPanicked(bug, "should have thrown");

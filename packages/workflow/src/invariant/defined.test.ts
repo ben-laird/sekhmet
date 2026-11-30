@@ -24,6 +24,7 @@ Deno.test("defined returns present values, falsy ones included", () => {
 Deno.test("defined panics on what each absent mode counts as absent", async (t) => {
 	await t.step("nullish, the default, rejects null and undefined", () => {
 		// Given: null and undefined
+
 		// When: defined checks each without an absent mode
 		const thrown = [null, undefined].map((value) => {
 			return assertThrows(() => {
@@ -205,6 +206,7 @@ Deno.test("defined rejects options it does not take", () => {
 	// Given: calls that must not compile, never run
 	const neverRun = (): void => {
 		// When: leaving out the expected behavior, or giving an unknown mode
+
 		// Then: each is a type error
 		// @ts-expect-error the expected behavior is required
 		defined(1, {});

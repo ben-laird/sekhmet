@@ -1135,6 +1135,7 @@ function forkSelfAware<T>(
 Deno.test("a fiber cancelled while stepping is not overwritten by the step", async (t) => {
 	await t.step("Queued: cancelled while the effect starts", () => {
 		// Given: an effect that cancels its own fiber, then returns a success
+
 		// When: running it
 		const { fiber, seen } = forkSelfAware((self) => {
 			return new miniEffect.Effect(() => {
@@ -1159,6 +1160,7 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 
 	await t.step("Deferred: cancelled inside a deferred step", () => {
 		// Given: a deferred step that cancels its own fiber, then returns a success
+
 		// When: running it
 		const { seen } = forkSelfAware((self) => {
 			return new miniEffect.Effect(() => {
@@ -1179,6 +1181,7 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 
 	await t.step("Async: cancelled then resolved during setup", () => {
 		// Given: an async setup that cancels its own fiber, then resolves
+
 		// When: running it
 		const { seen } = forkSelfAware((self) => {
 			return new miniEffect.Effect(() => {

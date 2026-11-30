@@ -18,6 +18,7 @@ Deno.test("passed: every job is passing, or failed with continueOnError", () => 
 	const cancelled = { outcome: Cancelled(), continueOnError: true };
 
 	// When: each set is judged
+
 	// Then: only passing outcomes and optional failures keep it passing
 	assertEquals(passed([]), true, "a run of no jobs should pass");
 

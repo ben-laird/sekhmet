@@ -17,6 +17,7 @@ Deno.test("main BreakerState is a mini one, and fromMini views a mini one", () =
 	const main = Open(1_000);
 
 	// When: each is checked against both classes
+
 	// Then: both are main and mini, and a main snapshot views as itself
 	assertInstanceOf(view, BreakerState);
 
@@ -32,6 +33,7 @@ Deno.test("main BreakerState methods narrow the snapshot", () => {
 	const state = Closed({ failures: 2, era: 6 });
 
 	// When: it is tested with its methods
+
 	// Then: they hold, and the narrowed count reads directly
 	assert(state.isClosedAnd(({ failures }) => failures === 2));
 

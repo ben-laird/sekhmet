@@ -84,6 +84,7 @@ Deno.test("attempts are equal by variant and payload", () => {
 	const OTHER_RESIDUE = 2;
 
 	// When: comparing them structurally
+
 	// Then: only a matching variant and payload are equal
 	assertEquals(
 		Handled(RESIDUE),

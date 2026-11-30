@@ -92,6 +92,7 @@ Deno.test("ConsoleAdapter.info logs to console", () => {
 		const adapter = createAdapter();
 
 		// When: calling info
+
 		// Then: should not throw (console.log is called)
 		adapter.info("test message");
 
@@ -183,6 +184,7 @@ Deno.test("ConsoleAdapter.debug logs when RUNNER_DEBUG is set", () => {
 		const adapter = createAdapter();
 
 		// When: calling debug
+
 		// Then: should not throw (console.log is called in debug mode)
 		adapter.debug("debug message");
 
@@ -216,6 +218,7 @@ Deno.test("ConsoleAdapter.setOutput is no-op in normal mode", () => {
 		const adapter = createAdapter();
 
 		// When: calling setOutput
+
 		// Then: should not throw (no-op)
 		adapter.setOutput("test_output", "test_value");
 

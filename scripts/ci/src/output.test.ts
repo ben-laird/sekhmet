@@ -59,6 +59,7 @@ const cleanupResults = new Map<string, StepResult>([
 
 Deno.test("workflowExitCode does not fail the workflow for a failed continueOnError step", () => {
 	// Given: only a continueOnError step failed (its dependent is blocked)
+
 	// When: computing the workflow exit code
 	const exitCode = workflowExitCode({
 		steps: cleanupSteps,
@@ -137,6 +138,7 @@ Deno.test("formatStepStatusLine marks each status distinctly for console and Git
 
 Deno.test("workflowExitCode is the first failed step's code and ignores blocked steps", () => {
 	// Given: a failed test step and the report it blocked
+
 	// When: computing the workflow exit code
 	const exitCode = workflowExitCode({ steps, results });
 
@@ -216,6 +218,7 @@ Deno.test("workflowExitCode is zero when nothing failed, even if steps were skip
 
 Deno.test("formatAIOutput reports blocked and skipped steps, per-step exit codes and the workflow exit code", () => {
 	// Given: the results after a failed test step
+
 	// When: formatting for AI agents
 	const output = formatAIOutput(steps, results, new TextDecoder());
 

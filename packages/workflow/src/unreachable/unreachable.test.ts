@@ -67,6 +67,7 @@ Deno.test("unreachable records and renders the impossible value", () => {
 
 Deno.test("unreachable without options panics with the header alone", () => {
 	// Given: no options
+
 	// When: unreachable runs
 	const thrown = assertThrows(() => unreachable(), Panic);
 
@@ -177,6 +178,7 @@ Deno.test("unreachable and its guard have exact types", () => {
 	const value: unknown = assertThrows(() => unreachable());
 
 	// When: the guard narrows it
+
 	// Then: it is a Panic of UnreachableCause, and unreachable returns never
 	if (isUnreachablePanic(value)) {
 		assertType<IsExact<typeof value, Panic<UnreachableCause>>>(true);
@@ -196,6 +198,7 @@ Deno.test("unreachable compiles only for a value narrowed to never", () => {
 	const notNarrowed: Shape = { kind: "circle", r: 1 };
 	const neverRun = (): void => {
 		// When: passing it, undefined, a name or a string URL
+
 		// Then: each is a type error
 		// @ts-expect-error a Shape is not never: the switch is not exhaustive
 		unreachable({ value: notNarrowed });

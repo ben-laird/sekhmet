@@ -15,6 +15,7 @@ Deno.test("value reads an Unhandled state's value, and None otherwise", () => {
 	const done = Handled<string, number>(PORT);
 
 	// When: the value of each is read
+
 	// Then: only the unhandled state has one
 	assertEquals(
 		value(pending),
@@ -41,6 +42,7 @@ Deno.test("residue reads a Handled state's residue, and None otherwise", () => {
 	const done = Handled<string, number>(PORT);
 
 	// When: the residue of each is read
+
 	// Then: only the handled state has one
 	assertEquals(
 		residue(done),

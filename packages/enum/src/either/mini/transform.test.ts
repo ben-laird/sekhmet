@@ -27,6 +27,7 @@ Deno.test("mapLeft() maps a Left and passes a Right through", () => {
 
 Deno.test("mapRight() maps a Right and passes a Left through", () => {
 	// Given: a Left and a Right
+
 	// When: mapping the right side
 	const mappedLeft = TestSubject.mapRight(left, (s) => s.length);
 	const mappedRight = TestSubject.mapRight(right, (s) => s.length);
@@ -129,6 +130,7 @@ Deno.test("either() calls only the handler for its side", () => {
 
 Deno.test("flip() swaps the sides and is its own inverse", () => {
 	// Given: a Left and a Right
+
 	// When: flipping each once and twice
 	const once = [TestSubject.flip(left), TestSubject.flip(right)];
 	const twice = once.map(TestSubject.flip);
@@ -146,6 +148,7 @@ Deno.test("flip() swaps the sides and is its own inverse", () => {
 
 Deno.test("intoInner() returns either side's value as a union", () => {
 	// Given: a Left and a Right
+
 	// When: taking their inner values
 	const values = [TestSubject.intoInner(left), TestSubject.intoInner(right)];
 

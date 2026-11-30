@@ -145,6 +145,7 @@ Deno.test("tuple infers its input, output and error types", () => {
 	]);
 
 	// When: reading their types
+
 	// Then: output and input are tuples; the error flattens each element's
 	assertType<IsExact<Input<typeof pair>, unknown>>(true);
 	assertType<IsExact<Output<typeof pair>, [string, number]>>(true);

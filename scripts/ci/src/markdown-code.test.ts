@@ -44,6 +44,7 @@ Deno.test("isRunnableInfo matches what deno test --doc runs", () => {
 
 Deno.test("runnableFenceLines covers runnable fences with their fence lines, and skips ignored ones", () => {
 	// Given: a document with a ts block and an ignored ts block
+
 	// When: finding its runnable lines
 	const lines = runnableFenceLines(DOC);
 

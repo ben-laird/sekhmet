@@ -27,6 +27,7 @@ Deno.test("prelude re-exports the core panic primitives", () => {
 
 Deno.test("prelude holds the panic primitives and nothing else", () => {
 	// Given: the prelude module
+
 	// When: listing its runtime exports
 	const names = Object.keys(prelude).sort();
 

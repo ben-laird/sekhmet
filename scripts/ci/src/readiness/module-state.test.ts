@@ -42,6 +42,7 @@ Deno.test("checkModuleState reports top-level let and var, destructured too", ()
 	].join("\n");
 
 	// When: checking it
+
 	// Then: only the top-level declarations are reported, on their lines
 	assertEquals(found(text), [
 		"1 a top-level let/var (count)",
@@ -69,6 +70,7 @@ Deno.test("checkModuleState reports a top-level registry, typed or not", () => {
 	].join("\n");
 
 	// When: checking it
+
 	// Then: each is reported on the line of its name
 	assertEquals(found(text), [
 		"1 a top-level mutable registry (a)",
@@ -92,6 +94,7 @@ Deno.test("checkModuleState reports the WeakMap registry #32 removed", () => {
 	].join("\n");
 
 	// When: checking it
+
 	// Then: it is reported
 	assertEquals(found(text), ["1 a top-level mutable registry (WRAPPED)"]);
 });
@@ -116,6 +119,7 @@ Deno.test("checkModuleState reports a class's static fields that aren't readonly
 	].join("\n");
 
 	// When: checking it
+
 	// Then: only the two mutable static fields are reported
 	assertEquals(found(text), [
 		"2 a static field (entries)",
@@ -140,6 +144,7 @@ Deno.test("checkModuleState allows immutable constants, factories, local state a
 	].join("\n");
 
 	// When: checking it
+
 	// Then: nothing is reported
 	assertEquals(found(text), []);
 });

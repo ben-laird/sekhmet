@@ -18,6 +18,7 @@ Deno.test("bigint's min and max bound it, with each bound's inclusivity", () => 
 	const schema = bigint({ min: { value: 0n, inclusive: false }, max: top });
 
 	// When: parsing the bounds and values beyond them
+
 	// Then: the inclusive maximum passes and the rest fail with their issue
 	assertEquals(parseSync(schema, { input: 1n, panics }), Ok(1n));
 
@@ -57,6 +58,7 @@ Deno.test("bigint's multipleOf checks divisibility, after the bounds", () => {
 	const schema = bigint({ min: 0n, multipleOf: 3n });
 
 	// When: parsing a multiple, a non-multiple and a value failing both checks
+
 	// Then: the multiple passes, and the bound is reported before divisibility
 	assertEquals(parseSync(schema, { input: 9n, panics }), Ok(9n));
 
@@ -85,7 +87,9 @@ Deno.test("bigint's multipleOf checks divisibility, after the bounds", () => {
 Deno.test("bigint's multipleOf panics on a divisor that is not positive", () => {
 	for (const divisor of [0n, -2n]) {
 		// Given: an invalid divisor
+
 		// When: building the schema
+
 		// Then: it panics with a RangeError
 		assertThrows(() => bigint({ multipleOf: divisor }), RangeError);
 	}

@@ -24,6 +24,7 @@ Deno.test("expect() throws with custom message for None", () => {
 	const option = None<number>();
 
 	// When: calling expect() on None
+
 	// Then: an error is thrown with the custom message
 	assertThrows(
 		() => TestSubject.expect(option, MESSAGE),
@@ -43,6 +44,7 @@ Deno.test("expect() works with different value types", () => {
 	const arrayOption = Some([1, 2, 3]);
 
 	// When: calling expect() on each Option
+
 	// Then: each unwrapped value is returned with correct type
 	assertEquals(
 		TestSubject.expect(stringOption, "msg"),
@@ -82,6 +84,7 @@ Deno.test("unwrap() throws with default message for None", () => {
 	const option = None<number>();
 
 	// When: calling unwrap() on None
+
 	// Then: an error is thrown with default message
 	assertThrows(
 		() => TestSubject.unwrap(option),
@@ -104,6 +107,7 @@ Deno.test("unwrap() works with different value types", () => {
 	const boolOption = Some(true);
 
 	// When: calling unwrap() on each Option
+
 	// Then: each value is returned with correct type
 	assertEquals(
 		TestSubject.unwrap(stringOption),
@@ -170,6 +174,7 @@ Deno.test("unwrapOr() works with different types", () => {
 	const objectNone = None<{ key: string }>();
 
 	// When: calling unwrapOr() with type-appropriate defaults
+
 	// Then: each default value is returned
 	assertEquals(
 		TestSubject.unwrapOr(stringNone, STRING_DEFAULT),

@@ -10,6 +10,7 @@ const right: Either<number, string> = Right("abc");
 
 Deno.test("left() and right() project a side into an Option", () => {
 	// Given: a Left and a Right
+
 	// When: projecting each side
 	const projections = [
 		TestSubject.left(left),

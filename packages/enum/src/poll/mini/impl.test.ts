@@ -93,6 +93,7 @@ Deno.test("mapOk() obeys the functor laws", async (t) => {
 	await t.step("identity: mapOk(p, id) ≡ p", () => {
 		for (const [index, p] of RESULT_SAMPLES.entries()) {
 			// Given: a Poll of a Result
+
 			// When: mapping with the identity
 			const subject = TestSubject.mapOk(p, (n) => n);
 
@@ -110,6 +111,7 @@ Deno.test("mapOk() obeys the functor laws", async (t) => {
 		const g = (n: number): string => `${n}`;
 		for (const [index, p] of RESULT_SAMPLES.entries()) {
 			// Given: a Poll of a Result and two mappings
+
 			// When: mapping in two steps versus one
 			const twoSteps = TestSubject.mapOk(TestSubject.mapOk(p, f), g);
 			const oneStep = TestSubject.mapOk(p, (n) => g(f(n)));
@@ -129,6 +131,7 @@ const SAMPLES: Poll<number>[] = [Ready(0), Ready(4), Ready(-1), Pending()];
 Deno.test("isReady() and isPending() are complementary", () => {
 	for (const [index, p] of SAMPLES.entries()) {
 		// Given: a poll p
+
 		// When: checking both predicates
 		const ready = TestSubject.isReady(p);
 		const pending = TestSubject.isPending(p);
@@ -144,7 +147,9 @@ Deno.test("isReady() and isPending() are complementary", () => {
 
 Deno.test("isReady() identifies Ready", () => {
 	// Given: one poll of each variant
+
 	// When: checking readiness
+
 	// Then: only Ready is ready
 	assertEquals(TestSubject.isReady(Ready(1)), true, "a Ready should be ready");
 
@@ -335,6 +340,7 @@ Deno.test("isPending() narrows to the Pending variant and to Poll<never>", async
 Deno.test("map() transforms Ready and preserves Pending", async (t) => {
 	await t.step("Ready", () => {
 		// Given: Ready(2)
+
 		// When: mapping
 		const subject = TestSubject.map(Ready(2), (n) => n * 3);
 
@@ -367,6 +373,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 	await t.step("identity", () => {
 		for (const [index, p] of SAMPLES.entries()) {
 			// Given: a poll p
+
 			// When: mapping with identity
 			const subject = TestSubject.map(p, (x) => x);
 
@@ -382,6 +389,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 	await t.step("composition", () => {
 		for (const [index, p] of SAMPLES.entries()) {
 			// Given: a poll p
+
 			// When: mapping in two steps versus once
 			const twoSteps = TestSubject.map(TestSubject.map(p, f), g);
 			const oneStep = TestSubject.map(p, (x) => g(f(x)));
@@ -419,6 +427,7 @@ Deno.test("expectReady() throws with the custom message for Pending", () => {
 	const poll = Pending<number>();
 
 	// When: calling expectReady() on Pending
+
 	// Then: an error is thrown with the custom message
 	assertThrows(
 		() => TestSubject.expectReady(poll, MESSAGE),
@@ -438,6 +447,7 @@ Deno.test("expectReady() works with different value types", () => {
 	const arrayPoll = Ready([1, 2, 3]);
 
 	// When: calling expectReady() on each Poll
+
 	// Then: each Ready value is returned
 	assertEquals(
 		TestSubject.expectReady(stringPoll, MESSAGE),

@@ -19,6 +19,7 @@ function extractors(outcome: Outcome<number, string>): (() => unknown)[] {
 
 Deno.test("unwrap() and expect() return Ok's value and throw on Err", () => {
 	// Given: an Ok and an Err
+
 	// When: unwrapping each
 	const value = TestSubject.unwrap(ok);
 	const expected = TestSubject.expect(ok, "must be set");
@@ -41,6 +42,7 @@ Deno.test("unwrap() and expect() return Ok's value and throw on Err", () => {
 
 Deno.test("unwrapErr() and expectErr() return Err's error and throw on Ok", () => {
 	// Given: an Ok and an Err
+
 	// When: unwrapping the error of each
 	const error = TestSubject.unwrapErr(failed);
 	const expected = TestSubject.expectErr(failed, "must fail");
@@ -63,6 +65,7 @@ Deno.test("unwrapErr() and expectErr() return Err's error and throw on Ok", () =
 
 Deno.test("unwrapOr() and unwrapOrElse() fall back only on Err", () => {
 	// Given: an Ok and an Err
+
 	// When: unwrapping each with a fallback
 	const subject = [
 		TestSubject.unwrapOr(ok, 0),

@@ -13,6 +13,7 @@ Deno.test("isLeft() and isRight() are complementary", async (t) => {
 	for (const [label, value, expectLeft] of cases) {
 		await t.step(label, () => {
 			// Given: an Either of a known variant
+
 			// When: checking both predicates
 			const isLeft = TestSubject.isLeft(value);
 			const isRight = TestSubject.isRight(value);
@@ -228,6 +229,7 @@ Deno.test("isLeftOr() and isRightOr() pass their own side", async (t) => {
 	for (const [label, value, leftOr, rightOr] of cases) {
 		await t.step(label, () => {
 			// Given: an Either and a predicate per side
+
 			// When: checking isLeftOr and isRightOr
 			const subjects = [
 				TestSubject.isLeftOr(value, short),

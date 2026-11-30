@@ -77,6 +77,7 @@ Deno.test("a switch's writer cannot be widened, so it cannot write the wrong typ
 	// When / Then: #98's first hole, widening the writer, is rejected
 	// @ts-expect-error a Switch<number, unknown> could deactivate with 7
 	const widened: Writer<Switch<number, unknown>> = writer;
+
 	// Then: widening the machine is fine, since it only reads
 	const wideMachine: Machine<Switch<number, unknown>> = server;
 	void [widened, wideMachine];

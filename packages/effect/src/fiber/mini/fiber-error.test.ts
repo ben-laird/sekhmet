@@ -32,6 +32,7 @@ Deno.test("Failed() carries the typed error", () => {
 
 Deno.test("Cancelled() carries no payload", () => {
 	// Given: nothing
+
 	// When: building a Cancelled fiber error
 	const subject = Cancelled();
 
@@ -84,6 +85,7 @@ Deno.test("FiberErrors are equal by variant and payload", () => {
 	const PAYLOAD = "e";
 
 	// When: comparing them structurally
+
 	// Then: only matching variant and payload are equal
 	assertEquals(
 		Failed(PAYLOAD),

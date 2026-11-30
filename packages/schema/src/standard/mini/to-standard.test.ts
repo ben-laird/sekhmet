@@ -29,6 +29,7 @@ const text = new Schema({
 
 Deno.test("toStandard declares Standard Schema v1 from the sekhmet vendor", () => {
 	// Given: a schema whose input is unknown
+
 	// When: exposing it as a Standard Schema
 	const standard = toStandard({ panics, schema: text });
 
@@ -40,6 +41,7 @@ Deno.test("toStandard declares Standard Schema v1 from the sekhmet vendor", () =
 
 Deno.test("toStandard types infer the schema's output", () => {
 	// Given: a schema of unknown to string
+
 	// When: exposing it as a Standard Schema
 	const standard = toStandard({ panics, schema: text });
 
@@ -259,6 +261,7 @@ Deno.test("toStandard's types enforce its contract", async (t) => {
 		const length = new Schema({ parse: (input: string) => Ok(input.length) });
 
 		// When: exposing it as a Standard Schema
+
 		// Then: it does not compile
 		// @ts-expect-error: Standard Schema validates unknown input
 		toStandard({ panics, schema: length });
@@ -274,6 +277,7 @@ Deno.test("toStandard's types enforce its contract", async (t) => {
 		});
 
 		// When: exposing them without options
+
 		// Then: neither compiles
 		// @ts-expect-error: a string error needs toIssue
 		toStandard({ panics, schema: plain });
@@ -290,6 +294,7 @@ Deno.test("toStandard's types enforce its contract", async (t) => {
 		});
 
 		// When: exposing it with a toIssue
+
 		// Then: toIssue's parameter is the flattened error, string | number
 		toStandard({
 			panics,
@@ -311,6 +316,7 @@ Deno.test("toStandard's types enforce its contract", async (t) => {
 		});
 
 		// When: validating
+
 		// Then: the broken contract panics, propagating to the caller unreported
 		assertThrows(
 			() => standard["~standard"].validate(0),

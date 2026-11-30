@@ -32,6 +32,7 @@ const RUNS: CIRun[] = [
 
 Deno.test("EXIT_CODES are defined with unique values", () => {
 	// Given: EXIT_CODES constant
+
 	// When: reading every code
 	const values = Object.values(EXIT_CODES);
 
@@ -471,7 +472,9 @@ Deno.test("the JSR dry run allows a dirty tree locally, so staged changes can be
 
 Deno.test("main function exists and is callable", () => {
 	// Given: the module's exports
+
 	// When: reading main from them
+
 	// Then: it should be defined
 	assertExists(main);
 

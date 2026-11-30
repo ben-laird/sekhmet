@@ -31,6 +31,7 @@ Deno.test("expect() and unwrap() return the residue of a handled attempt", () =>
 	const handled: Attempt<number, string> = Handled(REPAIRED);
 
 	// When: unwrapping them
+
 	// Then: each gives its residue
 	assertEquals(
 		expect(already, EXPECTATION),
@@ -85,6 +86,7 @@ Deno.test("unwrap() panics with a fixed message on Failed", () => {
 	const failed: Attempt<number, string> = Failed("offline");
 
 	// When: unwrapping it
+
 	// Then: it panics
 	assertThrows(
 		() => unwrap(failed),
@@ -113,6 +115,7 @@ Deno.test("unwrapOr() and unwrapOrElse() fall back only on Failed", () => {
 	const failed: Attempt<number, string> = Failed(OFFLINE);
 
 	// When: unwrapping with fallbacks
+
 	// Then: the residue wins, and the fallback stands in for a failure
 	assertEquals(
 		unwrapOr(already, FALLBACK),
@@ -159,6 +162,7 @@ Deno.test("expectFailed() and unwrapFailed() return a failed attempt's error", (
 	const failed: Attempt<number, string> = Failed(OFFLINE);
 
 	// When: unwrapping its error
+
 	// Then: it is the recovery's error
 	assertEquals(
 		expectFailed(failed, "must fail"),
