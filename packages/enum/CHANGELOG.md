@@ -4,6 +4,13 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Option is immutable: insert, getOrInsert, getOrInsertWith, replace, take and takeIf move to OptionSlot, a new invariant type that holds an Option (@sekhmet/enum/option-slot); build one with optionSlot(initial) and read it with state(). A snapshot state() hands out never changes, and @sekhmet/enum/option/mini/mutation is gone
+- **BREAKING** Latch is immutable: the activate and deactivate functions move to LatchSlot, a new invariant type that holds a Latch (@sekhmet/enum/latch-slot); build one with latchSlot(initial) and read it with state(). What returned the latch it switched now returns the slot, the Replace forms return the Latch the slot held, and @sekhmet/enum/latch/mini/mutation is gone
+
 ## [0.11.0] - 2026-11-30
 
 ### Changed
