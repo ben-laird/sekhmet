@@ -1,22 +1,42 @@
+/**
+ * How the `GuardError` constructors build how a guarded call failed: a
+ * `Failed` with the call's own error, or a `Blocked` with the details of
+ * blocking, and how the type widens in both parameters.
+ */
+
 import { Enum, union, unionKinds } from "@sekhmet/enum/core/mini";
 import { assert, assertEquals, assertInstanceOf } from "@std/assert";
 import { Blocked, Failed, GuardError } from "./core.ts";
 
 Deno.test("each constructor builds its variant of GuardError", () => {
+	/** The guarded call's own error. */
+	const ERROR = "timeout";
+
+	/** Why the breaker blocked the call. */
+	const DETAILS = "open";
+
 	// Given: a failed and a blocked guard error
-	const failed = Failed("timeout");
-	const blocked = Blocked("open");
+	const failed = Failed(ERROR);
+	const blocked = Blocked(DETAILS);
 
 	// When: each is read as an enum
 
 	// Then: each is a GuardError, with its kind and what it holds
-	assertInstanceOf(failed, GuardError);
+	assertInstanceOf(failed, GuardError, "Failed should build a GuardError");
 
-	assertInstanceOf(blocked, Enum);
+	assertInstanceOf(blocked, Enum, "a GuardError should be an Enum");
 
-	assertEquals([unionKinds(failed), union(failed)], ["Failed", "timeout"]);
+	assertEquals(
+		[unionKinds(failed), union(failed)],
+		["Failed", ERROR],
+		"Failed should build its kind, holding the call's error",
+	);
 
-	assertEquals([unionKinds(blocked), union(blocked)], ["Blocked", "open"]);
+	assertEquals(
+		[unionKinds(blocked), union(blocked)],
+		["Blocked", DETAILS],
+		"Blocked should build its kind, holding the details",
+	);
 });
 
 Deno.test("a GuardError is covariant in both type parameters", () => {
@@ -33,7 +53,14 @@ Deno.test("a GuardError is covariant in both type parameters", () => {
 	};
 
 	// Then: only the widening type-checks
-	assertEquals(unionKinds(wide), "Failed");
+	assertEquals(
+		unionKinds(wide),
+		"Failed",
+		"the widened guard error should keep its kind",
+	);
 
-	assert(typeof misuse === "function");
+	assert(
+		typeof misuse === "function",
+		"the rejected narrowings should only be type-checked, never run",
+	);
 });
