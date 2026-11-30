@@ -42,7 +42,11 @@ order.push("before resolve");
 resolve("x");
 order.push("after resolve");
 
-assertEquals(order, ["before resolve", "mapped x", "after resolve"]);
+assertEquals(
+	order,
+	["before resolve", "mapped x", "after resolve"],
+	"the mapping should run inside resolve, before it returns",
+);
 ```
 
 The same holds for `zip` and `zipWith`, which resolve inside the call that
@@ -99,8 +103,9 @@ vow.map((n) => seen.push(n));
 resolve(1);
 resolve(2);
 
-assertEquals(seen, [1]);
-assertEquals(await vow.wait(), 1);
+assertEquals(seen, [1], "dependents should run once, with the first value");
+
+assertEquals(await vow.wait(), 1, "the first value should stay");
 ```
 
 A vow is a value that becomes known once, not a stream of values. For a value
@@ -146,11 +151,14 @@ vow.map(() => {
 vow.map((n) => seen.push(n));
 
 assertStrictEquals(
-	assertThrows(() => resolve(1)),
+	assertThrows(() => resolve(1), "resolve should throw the dependent's error"),
 	bug,
+	"the one throw should come out of resolve unchanged",
 );
-assertEquals(seen, [1]);
-assertEquals(await vow.wait(), 1);
+
+assertEquals(seen, [1], "the other dependent should still run");
+
+assertEquals(await vow.wait(), 1, "the vow should resolve either way");
 ```
 
 Running every dependent keeps one faulty callback from starving the rest of

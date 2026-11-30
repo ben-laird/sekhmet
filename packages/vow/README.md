@@ -39,12 +39,14 @@ const total = price.zipWith(quantity, (p, q) => p * q);
 total.map((value) => seen.push(value));
 
 setPrice(5);
-assertEquals(seen, []); // still waiting for the quantity
+
+assertEquals(seen, [], "the total should still wait for the quantity");
 
 setQuantity(3);
-assertEquals(seen, [15]); // ran synchronously inside setQuantity
 
-assertEquals(await total.wait(), 15);
+assertEquals(seen, [15], "the total should run inside setQuantity");
+
+assertEquals(await total.wait(), 15, "the promise should give the same total");
 ```
 
 ## API
