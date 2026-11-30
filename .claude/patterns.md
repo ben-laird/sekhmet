@@ -321,9 +321,19 @@ no accessor. Predicates and unwraps carry the variant's name too: `isX`,
 (`FailureMode`'s `expectFailedOpen`, `failedOpenOr`, `mapFailedOpen`;
 `Outcome`'s `isPanickedAnd`, `mapPanicked`). The bare `expect`, `unwrap`,
 `map` and `inspect` of an enum with a primary variant (`Option`'s `Some`,
-`Result`'s `Ok`) stay bare. An accessor, predicate or unwrap is never named
-for the payload (`value`, `error`, `residue`, `cause`): the variant's name
-says which variant it reads. _Decided by the owner, 2026-11-30 (#110)._
+`Result`'s `Ok`) stay bare. An accessor, predicate or unwrap for a single
+variant is never named for the payload (`value`, `error`, `residue`,
+`cause`): the variant's name says which variant it reads. _Decided by the
+owner, 2026-11-30 (#110)._
+
+**A helper may span variants.** A predicate, accessor, fold or converter
+that reads more than one variant is named for what the group means:
+`Attempt`'s `isResolved` and `residue` (either handled variant), machine
+`Rejection`'s `rejectedState` and `rejectedEvent`, `JobEnd`'s `isHealthy`,
+`isFailing`, `isPassing`, `isUnhealthy` and `unmet`, and `Outcome`'s
+`panicResult`. An accessor for a single variant takes that variant's name,
+even when a group helper reads the same payload. _Decided by the owner,
+2026-11-30 (#110)._
 
 **Two kinds of enum are exempt from the variant names:**
 
