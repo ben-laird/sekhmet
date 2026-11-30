@@ -315,11 +315,35 @@ PascalCase name, and its accessor is the camelCase form of that same name,
 returning an `Option` of what the variant holds: kind `"Registered"`,
 constructor `Registered(…)`, accessor `registered(self)`. `Result`'s
 `Ok`/`ok` and `Err`/`err` are the model. A variant that holds nothing has
-no accessor. Predicates and unwraps keep their forms: `isX`, `isXAnd`,
-`expectX`, `unwrapX`, `unwrapXOr`, `unwrapXOrElse`. An accessor is never
-named for the payload (`value`, `error`, `cause`): the variant's name says
-which variant the `Some` comes from. _Decided by the owner, 2026-11-30
-(#110)._
+no accessor. Predicates and unwraps carry the variant's name too: `isX`,
+`isXAnd`, `expectX`, `unwrapX`, `unwrapXOr`, `unwrapXOrElse`, and the
+`xOr`, `xOrElse`, `mapX` and `inspectX` families where an enum has them
+(`FailureMode`'s `expectFailedOpen`, `failedOpenOr`, `mapFailedOpen`;
+`Outcome`'s `isPanickedAnd`, `mapPanicked`). The bare `expect`, `unwrap`,
+`map` and `inspect` of an enum with a primary variant (`Option`'s `Some`,
+`Result`'s `Ok`) stay bare. An accessor, predicate or unwrap is never named
+for the payload (`value`, `error`, `residue`, `cause`): the variant's name
+says which variant it reads. _Decided by the owner, 2026-11-30 (#110)._
+
+**Two kinds of enum are exempt from the variant names:**
+
+- **Enums that mirror Rust keep Rust's names.** `ControlFlow`'s accessors
+  are `breakValue` and `continueValue`, as Rust's
+  `ControlFlow::break_value` and `continue_value` (and `break` and
+  `continue` are reserved words), and `Ordering`'s predicates are `isLt`,
+  `isLe`, `isEq`, `isNe`, `isGe` and `isGt`, as Rust's `Ordering::is_lt`
+  and its siblings. A new exception of this kind names the Rust API it
+  mirrors in its package's decision record.
+- **Exotic enums keep the names their shape needs.** An enum is exotic
+  when its constructors don't take one payload per variant: a variant built
+  by something other than a function of what it holds, or a variant with no
+  constructor at all. `Vow` is the example: `Pending` has no constructor of
+  its own, since a pending vow is made with the resolver that settles it
+  (`vowWithResolver()`), and `resolved(value)` and `value(vow)` read as the
+  operations they are. An exotic enum's decision record says why it is
+  exotic and which names it keeps.
+
+_Decided by the owner, 2026-11-30 (#110)._
 
 **When two enums in a package share a variant name,** their constructors
 collide in the package's root barrel (job's `JobEnd` and `JobEvent` both

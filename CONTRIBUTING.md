@@ -449,8 +449,20 @@ A variant has one name: its kind and its constructor share one PascalCase
 name, and its accessor, an `Option` of what the variant holds, is that name
 in camelCase (kind `"Registered"`, constructor `Registered(…)`, accessor
 `registered(self)`, as `Result`'s `Ok`/`ok` and `Err`/`err`). A variant that
-holds nothing has no accessor, and predicates and unwraps keep their forms
-(`isX`, `isXAnd`, `expectX`, `unwrapX`, …). When two enums in a package share
+holds nothing has no accessor. Predicates and unwraps carry the variant's
+name too (`isX`, `isXAnd`, `expectX`, `unwrapX`, `unwrapXOr`,
+`unwrapXOrElse`, and `xOr`, `mapX` and `inspectX` where they exist:
+`FailureMode`'s `expectFailedOpen`, `Outcome`'s `isPanickedAnd`), never the
+payload's (`expectResidue`, `unwrapValue`); the bare `expect`, `unwrap`,
+`map` and `inspect` of an enum with a primary variant, as `Option` and
+`Result` have, stay bare. Two kinds of enum are exempt. One that mirrors
+Rust keeps Rust's names: `ControlFlow`'s `breakValue`/`continueValue` and
+`Ordering`'s `isLt`/`isEq`/`isGt` and their siblings. An exotic one, whose
+constructors don't take one payload per variant (a variant made some other
+way, or with no constructor), keeps the names its shape needs: `Vow`, whose
+`Pending` comes from `vowWithResolver()` and whose `resolved(value)` and
+`value(vow)` stay as they are. Either exception is recorded, with its
+reason, in the package's decision record. When two enums in a package share
 a variant name, the package's root barrel leaves the colliding constructors
 out and exports the classes; import the constructors from each enum's
 subpath (job's event constructors come from `@sekhmet/job/event`, since
