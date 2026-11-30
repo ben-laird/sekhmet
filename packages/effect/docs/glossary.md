@@ -79,8 +79,8 @@ two unrelated types.
 
 `Continuation<T>` (`@sekhmet/effect/continuation`): one step of a
 computation, what an effect function returns. It is [Ready](#ready),
-[Async](#async) or [Deferred](#deferred), tested with `isReady`, `isAsync` and
-`isDeferred`.
+[Async](#async), [Deferred](#deferred) or [Chained](#chained), tested with
+`isReady`, `isAsync`, `isDeferred` and `isChained`.
 
 ### Ready
 
@@ -95,8 +95,16 @@ calls its [resolver](#resolver) with the next continuation, and may return a
 
 ### Deferred
 
-`Deferred(() => next)`: one more synchronous step. Combinators use it so long
-chains run step by step instead of growing the call stack.
+`Deferred(() => next)`: one more synchronous step.
+
+### Chained
+
+`Chained({ firstStep, nextStep })`: two steps to run in order, its
+`ChainedSteps`. The first runs, and the next continues with its result, or with
+the [exception](#exception) it threw. [Combinators](#combinator) build one, so a
+long chain runs step by step instead of growing the call stack. The variant
+holds a `ChainedContinuation`, a function that opens the steps without running
+them, since a reader can't know the types of a first step it didn't build.
 
 ### Resolver
 

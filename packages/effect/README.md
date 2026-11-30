@@ -113,7 +113,7 @@ assertEquals(
 | `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                    |
 | `@sekhmet/effect/fiber-error`     | `FiberError`: `Failed`, `Cancelled`, `Panicked`; and `FiberResult`                                 |
 | `@sekhmet/effect/fiber-state`     | `FiberState`: `Queued`, `Running`, `Suspended`, `Complete`                                         |
-| `@sekhmet/effect/continuation`    | `Continuation`: `Ready`, `Async`, `Deferred`, the steps an effect returns                          |
+| `@sekhmet/effect/continuation`    | `Continuation`: `Ready`, `Async`, `Deferred`, `Chained`, the steps an effect returns               |
 | `@sekhmet/effect/runtime`         | `Runtime`: an effect's input and scheduler                                                         |
 | `@sekhmet/effect/scheduler`       | `Scheduler` and the `sync`, `microtask`, `macrotask`, `adaptive`, `throttled`, `batched` schedules |
 | `@sekhmet/effect/scheduler-state` | `SchedulerState`: `Idle`, `Scheduled`, `Running`                                                   |
