@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { join } from "@std/path";
-import { locateTestFile, renderSuiteEntry } from "./entry.ts";
+import { locateTestFile, ROOT_TESTS, renderSuiteEntry } from "./entry.ts";
 
 const ROOT = join("/", "repo");
 
@@ -16,6 +16,36 @@ Deno.test("locateTestFile() names the package and the repo-relative path", () =>
 		package: "enum",
 		path: "packages/enum/src/core/x.test.ts",
 	});
+});
+
+Deno.test("locateTestFile() names a package's tests/ integration test after its package", () => {
+	// Given: an integration test in a package's tests/ directory
+	const file = join(ROOT, "packages", "lifetime", "tests", "x.test.ts");
+
+	// When: it is located
+	const location = locateTestFile({ root: ROOT, file });
+
+	// Then: it belongs to its package, like a co-located unit test
+	assertEquals(
+		location,
+		{ package: "lifetime", path: "packages/lifetime/tests/x.test.ts" },
+		"a package's tests/ file should be reported under its package",
+	);
+});
+
+Deno.test("locateTestFile() names a root tests/ file after the root member", () => {
+	// Given: a cross-package integration test in the root tests/ member
+	const file = join(ROOT, ROOT_TESTS, "job-on-lifetime.test.ts");
+
+	// When: it is located
+	const location = locateTestFile({ root: ROOT, file });
+
+	// Then: it is reported under the root member's directory name
+	assertEquals(
+		location,
+		{ package: ROOT_TESTS, path: "tests/job-on-lifetime.test.ts" },
+		"a root tests/ file should be reported under ROOT_TESTS",
+	);
 });
 
 Deno.test("locateTestFile() panics outside packages/", () => {

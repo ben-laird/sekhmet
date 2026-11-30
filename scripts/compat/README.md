@@ -1,9 +1,13 @@
 # @sekhmet/compat
 
-Runs every published package's unit test suite (`packages/*/**/*.test.ts`) on a
-runtime other than Deno, to back the runtime-compatibility claims on JSR
-([#20](https://github.com/ben-laird/sekhmet/issues/20)). Unpublished
-infrastructure; `deno task ci` stays Deno-only and does not run it.
+Runs every package's test suite on a runtime other than Deno, to back the
+runtime-compatibility claims on JSR
+([#20](https://github.com/ben-laird/sekhmet/issues/20)): each package's
+co-located unit tests and its `tests/` integration tests
+(`packages/*/**/*.test.ts`), and the cross-package integration tests of the
+root `tests/` member (`tests/**/*.test.ts`), which the per-package table lists
+as `tests`. Unpublished infrastructure; `deno task ci` stays Deno-only and does
+not run it.
 
 ```sh
 deno task compat:test <runtime>   # node | bun | chromium | firefox | webkit | workerd
@@ -21,7 +25,8 @@ and a verdict. Exit codes:
 
 ## How it works
 
-1. **Bundle.** It finds every package test file, generates a suite entry that
+1. **Bundle.** It finds every package and root integration test file
+   (`src/bundle.ts`, `TEST_FILE_GLOBS`), generates a suite entry that
    lazily imports each one, and bundles it with `deno bundle --code-splitting`
    (which honours the workspace import maps: `@/`, `@sekhmet/*`, `@std/*`) into
    plain ESM: `suite.js`, one chunk per test file, and shared chunks.
