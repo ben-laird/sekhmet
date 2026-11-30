@@ -1,6 +1,5 @@
-import { Vow } from "@sekhmet/vow";
-import { Vow as MiniVow } from "@sekhmet/vow/mini/core";
-import { vowWithResolver } from "@sekhmet/vow/mini/impl";
+import { Vow, vowWithResolver } from "@sekhmet/vow";
+import * as miniVow from "@sekhmet/vow/mini/core";
 import {
 	assert,
 	assertEquals,
@@ -17,7 +16,7 @@ import {
 } from "@/src/main/mod.ts";
 import * as mini from "@/src/mini/mod.ts";
 import { Ok, Outcome } from "@/src/outcome/main/mod.ts";
-import { Outcome as MiniOutcome } from "@/src/outcome/mini/core.ts";
+import * as miniOutcome from "@/src/outcome/mini/core.ts";
 
 /** A main runtime whose hook records every report instead of printing it. */
 function recordingRuntime(): {
@@ -35,35 +34,50 @@ function recordingRuntime(): {
 Deno.test("main catchUnwind() settles a main Vow of a main Outcome", async (t) => {
 	await t.step("sync work, settled before it returns", () => {
 		// Given: a main runtime
+		/** The value the sync work returns. */
+		const VALUE = 21;
+
 		const { runtime } = recordingRuntime();
 
 		// When: catching sync work
-		const caught = runtime.catchUnwind(() => 21);
+		const caught = runtime.catchUnwind(() => VALUE);
 
 		// Then: the vow and the outcome are main, and they chain
-		assertInstanceOf(caught, Vow);
+		assertInstanceOf(caught, Vow, "a main boundary should hand out a main Vow");
 		const outcome = caught.poll().expectReady("sync work");
 
-		assertInstanceOf(outcome, Outcome);
+		assertInstanceOf(
+			outcome,
+			Outcome,
+			"a main boundary's vow should settle a main Outcome",
+		);
 
 		assertEquals(
 			outcome.map((n) => n * 2),
-			Ok(42),
+			Ok(VALUE * 2),
+			"a main Outcome should chain with its methods",
 		);
 	});
 
 	await t.step("async work, adopted", async () => {
 		// Given: a main runtime
+		/** The value the async work resolves with. */
+		const VALUE = 21;
+
 		const { runtime } = recordingRuntime();
 
 		// When: catching async work and chaining on its vow
 		const doubled = runtime
-			.catchUnwind(() => Promise.resolve(21))
+			.catchUnwind(() => Promise.resolve(VALUE))
 			.map((outcome) => outcome.map((n) => n * 2));
 		// {}
 
 		// Then: the chained vow settles with a main Ok
-		assertEquals(await doubled.wait(), Ok(42));
+		assertEquals(
+			await doubled.wait(),
+			Ok(VALUE * 2),
+			"a main vow of async work should chain and settle a main Ok",
+		);
 	});
 
 	await t.step("a panic, reported once", () => {
@@ -81,11 +95,15 @@ Deno.test("main catchUnwind() settles a main Vow of a main Outcome", async (t) =
 		// {}
 
 		// Then: it is a main Panicked of the payload, reported once
-		assert(outcome.isPanicked());
+		assert(outcome.isPanicked(), "a caught panic should settle Panicked");
 
-		assertStrictEquals(outcome.unwrapPanicked(), payload);
+		assertStrictEquals(
+			outcome.unwrapPanicked(),
+			payload,
+			"the Panicked should hold the thrown panic",
+		);
 
-		assertEquals(reports.length, 1);
+		assertEquals(reports.length, 1, "a caught panic should be reported once");
 	});
 });
 
@@ -119,6 +137,7 @@ Deno.test("A main vow's dependents run inside the boundary", async (t) => {
 		assertEquals(
 			reports.map(({ payload }) => payload),
 			[bug],
+			"a main dependent's throw should be reported once, as itself",
 		);
 	});
 
@@ -133,9 +152,17 @@ Deno.test("A main vow's dependents run inside the boundary", async (t) => {
 		await caught.wait();
 
 		// Then: the hook saw the payload once
-		assertEquals(reports.length, 1);
+		assertEquals(
+			reports.length,
+			1,
+			"a payload a dependent rethrows should not be reported again",
+		);
 
-		assertStrictEquals(reports[0]?.payload, payload);
+		assertStrictEquals(
+			reports[0]?.payload,
+			payload,
+			"the one report should carry the payload",
+		);
 	});
 });
 
@@ -149,7 +176,11 @@ Deno.test("A main runtime shares one report-once record and hook", async (t) => 
 		runtime.catchUnwind(() => runtime.resumeUnwind(payload));
 
 		// Then: nothing was reported
-		assertEquals(reports.length, 0);
+		assertEquals(
+			reports.length,
+			0,
+			"a main runtime should not report a payload it resumed itself",
+		);
 	});
 
 	await t.step("takeHook() returns the hook setHook installed", () => {
@@ -162,7 +193,11 @@ Deno.test("A main runtime shares one report-once record and hook", async (t) => 
 		const taken = runtime.takeHook();
 
 		// Then: it is the same hook
-		assertStrictEquals(taken, hook);
+		assertStrictEquals(
+			taken,
+			hook,
+			"takeHook() should return the hook setHook() installed",
+		);
 	});
 
 	await t.step("a resolve inside the boundary reports one waiter once", () => {
@@ -170,7 +205,7 @@ Deno.test("A main runtime shares one report-once record and hook", async (t) => 
 		const { runtime, reports } = recordingRuntime();
 		const bug = new TypeError("bug");
 		const { vow, resolve } = vowWithResolver<number>();
-		Vow.fromMini(vow).map(() => {
+		vow.map(() => {
 			throw bug;
 		});
 
@@ -181,6 +216,7 @@ Deno.test("A main runtime shares one report-once record and hook", async (t) => 
 		assertEquals(
 			reports.map(({ payload }) => payload),
 			[bug],
+			"a waiter woken inside the boundary should have its throw reported once",
 		);
 	});
 });
@@ -199,9 +235,17 @@ Deno.test("Main and mini boundaries relate by subtyping", async (t) => {
 			const caught = run({ panics: runtime });
 
 			// Then: it type-checks, and the vow it hands back is still main
-			assertInstanceOf(caught, MiniVow);
+			assertInstanceOf(
+				caught,
+				miniVow.Vow,
+				"a main vow should be a mini vow too",
+			);
 
-			assertInstanceOf(caught, Vow);
+			assertInstanceOf(
+				caught,
+				Vow,
+				"a main runtime passed as a mini boundary should still hand out main vows",
+			);
 		},
 	);
 
@@ -216,9 +260,17 @@ Deno.test("Main and mini boundaries relate by subtyping", async (t) => {
 		// Then: only the type checker objects; its vows are mini
 		const outcome = mini.definePanicRuntime().catchUnwind(() => 1);
 
-		assertEquals(outcome instanceof Vow, false);
+		assertEquals(
+			outcome instanceof Vow,
+			false,
+			"a mini runtime's vow should not be a main Vow",
+		);
 
-		assertStrictEquals(panics, runtime);
+		assertStrictEquals(
+			panics,
+			runtime,
+			"the assignment should only be a type error, not a conversion",
+		);
 	});
 
 	await t.step("main outcomes are mini outcomes", () => {
@@ -232,6 +284,10 @@ Deno.test("Main and mini boundaries relate by subtyping", async (t) => {
 			.expectReady("sync");
 
 		// Then: the main Outcome is a mini one too
-		assertInstanceOf(outcome, MiniOutcome);
+		assertInstanceOf(
+			outcome,
+			miniOutcome.Outcome,
+			"a main Outcome should be a mini Outcome too",
+		);
 	});
 });
