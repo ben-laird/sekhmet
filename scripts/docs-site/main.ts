@@ -1,7 +1,7 @@
 // deno-coverage-ignore-file
 /**
- * CLI that assembles the docs site's content: it reads the root README and
- * every package's `README.md` and `docs/*.md`, and writes the pages and the
+ * CLI that assembles the docs site's content: it reads the root README, the
+ * root glossary and every package's `README.md` and `docs/*.md`, and writes the pages and the
  * navigation (`site.json`) into `scripts/docs-site/content/`, which
  * VitePress then builds. The content directory is generated and ignored by
  * git. A run writes only the files whose text changed and removes only the
@@ -28,6 +28,7 @@ import {
 	diffContent,
 	type PackageSource,
 	planSite,
+	ROOT_GLOSSARY,
 	siteTree,
 } from "@/mod.ts";
 
@@ -159,6 +160,7 @@ export async function main(args: readonly string[]): Promise<number> {
 
 	const planned = planSite({
 		rootReadme: await Deno.readTextFile(join(ROOT, "README.md")),
+		rootGlossary: await Deno.readTextFile(join(ROOT, ROOT_GLOSSARY)),
 		packages: await readPackages(),
 		includeUnpublished,
 	});
