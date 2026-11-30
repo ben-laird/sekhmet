@@ -20,6 +20,8 @@ function cleanRepo(): Map<string, string> {
 		],
 		["packages/a/README.md", '```ts\nimport { a } from "@sekhmet/a";\n```'],
 		["packages/a/LICENSE.md", MIT],
+		["packages/a/docs/glossary.md", "# Glossary"],
+		["packages/b/docs/glossary.md", "# Glossary"],
 		[
 			"packages/a/mod.ts",
 			'/**\n * A.\n *\n * @module\n */\nimport { b } from "@std/assert";\n/** ```ts\n * import { a } from "@sekhmet/a";\n * ``` */\nexport const a = b;',
@@ -67,6 +69,7 @@ Deno.test("staticFindings checks schema source, not its tests, for module state"
 		}),
 	);
 	files.set("packages/schema/mod.ts", 'export * from "./src/a.ts";');
+	files.set("packages/schema/docs/glossary.md", "# Glossary");
 	files.set("packages/schema/src/a.ts", "let count = 0;\nexport const a = 1;");
 	files.set(
 		"packages/schema/src/a.test.ts",
@@ -83,11 +86,67 @@ Deno.test("staticFindings checks schema source, not its tests, for module state"
 	);
 });
 
+Deno.test("staticFindings asks package tests, not script tests, for assertion messages", () => {
+	// Given: the same bare assertion in a package test and a script test
+	const test = `import { assert } from "@std/assert";\nDeno.test("a", () => {\n\t// Given: a\n\t// When: b\n\t// Then: c\n\tassert(true);\n});`;
+	const files = cleanRepo();
+	files.set("packages/a/src/a.test.ts", test);
+	files.set("scripts/ci/a.test.ts", test);
+
+	// When: running the static checks
+	const findings = staticFindings(files);
+
+	// Then: only the package test is reported, at the assertion
+	assertEquals(
+		findings.map(({ check, file, line }) => `${check} ${file}:${line}`),
+		["assertion-messages packages/a/src/a.test.ts:6"],
+		"only the package test's assertion should be reported",
+	);
+});
+
+Deno.test("staticFindings asks package tests, not script tests, for their forms", () => {
+	// Given: the same renamed sekhmet import in a package test and a script test
+	const test = `import { a as renamed } from "@sekhmet/a";\nDeno.test("a", () => {\n\t// Given: a\n\t// When: b\n\t// Then: c\n});`;
+	const files = cleanRepo();
+	files.set("packages/a/src/a.test.ts", test);
+	files.set("scripts/ci/a.test.ts", test);
+
+	// When: running the static checks
+	const findings = staticFindings(files);
+
+	// Then: only the package test is reported, at the import
+	assertEquals(
+		findings.map(({ check, file, line }) => `${check} ${file}:${line}`),
+		["test-forms packages/a/src/a.test.ts:1"],
+		"only the package test's rename should be reported",
+	);
+});
+
+Deno.test("staticFindings asks the root tests/ for assertion messages and forms too", () => {
+	// Given: a workspace test with a renamed import and a bare assertion
+	const files = cleanRepo();
+	files.set(
+		"tests/a.test.ts",
+		`import { a as renamed } from "@sekhmet/a";\nimport { assert } from "@std/assert";\nDeno.test("a", () => {\n\t// Given: a\n\t// When: b\n\t// Then: c\n\tassert(renamed);\n});`,
+	);
+
+	// When: running the static checks
+	const findings = staticFindings(files);
+
+	// Then: both are reported, as for a package test
+	assertEquals(
+		findings.map(({ check, file, line }) => `${check} ${file}:${line}`),
+		["assertion-messages tests/a.test.ts:7", "test-forms tests/a.test.ts:1"],
+		"the root tests/ should be checked like package tests",
+	);
+});
+
 Deno.test("staticFindings reports each kind of failure with its check", () => {
 	// Given: the ready repo broken in one way per check
 	const files = cleanRepo();
 	files.set("deno.json", JSON.stringify({ ...JSON.parse(ROOT), publish: {} }));
 	files.delete("packages/a/README.md");
+	files.delete("packages/b/docs/glossary.md");
 	files.set(
 		"packages/a/mod.ts",
 		'import { z } from "npm:z";\n/** import { x } from "@sekhmet/a/x"; */\nexport const a = z;',
@@ -100,6 +159,7 @@ Deno.test("staticFindings reports each kind of failure with its check", () => {
 	// Then: each failure is reported once, by its check
 	assertEquals(findings.map(({ check }) => check).sort(), [
 		"given-when-then",
+		"glossary",
 		"imports",
 		"module-doc",
 		"package-files",
@@ -151,9 +211,13 @@ Deno.test("staticFindings reports a todo import only in package source", () => {
 	// When: running the static checks
 	const findings = staticFindings(files);
 
-	// Then: only the other packages' source is reported, at the import
+	// Then: only the other packages' source is reported, at the import (the
+	// test's rename is test-forms' to report)
 	assertEquals(
-		findings.map(({ check, file, line }) => [check, file, line]),
+		findings
+			.filter(({ check }) => check === "todo")
+			.map(({ check, file, line }) => [check, file, line]),
+		// {}
 		[
 			["todo", "packages/b/mod.ts", 1],
 			["todo", "packages/a/src/a.ts", 1],

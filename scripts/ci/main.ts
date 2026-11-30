@@ -225,8 +225,9 @@ export function denoTestArgs({
  * - `doc-lint`: `deno doc --lint` per workspace member over its export set,
  *   which is what JSR documents
  * - `static`: README/LICENSE, exports, entrypoint module docs, README
- *   examples, imports, `publish.exclude`, Given/When/Then, README/JSDoc
- *   specifier, module state and `todo` checks
+ *   examples, imports, `publish.exclude`, Given/When/Then, assertion
+ *   message, test form, glossary, README/JSDoc specifier, module state and
+ *   `todo` checks
  *
  * Known failures are allowlisted in `src/readiness/allowlisted.ts`.
  *

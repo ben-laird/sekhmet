@@ -1,6 +1,8 @@
 import { dirname } from "@std/path/posix";
+import { checkAssertionMessages } from "./assertion-messages.ts";
 import type { CheckId, Finding } from "./finding.ts";
 import { checkGivenWhenThen } from "./given-when-then.ts";
+import { checkGlossary } from "./glossary.ts";
 import { checkImports } from "./imports.ts";
 import { checkModuleDocs } from "./module-doc.ts";
 import { checkModuleState, isStatelessSource } from "./module-state.ts";
@@ -12,6 +14,7 @@ import {
 import { checkReadmeExamples } from "./readme-examples.ts";
 import { sourceViews } from "./source.ts";
 import { checkSpecifiers } from "./specifiers.ts";
+import { checkTestForms, type TestSuite } from "./test-forms.ts";
 import { checkTodo, isTodoCheckedPath } from "./todo.ts";
 import {
 	type Manifest,
@@ -28,6 +31,25 @@ export const ROOT_MANIFEST = "deno.json";
 /** The directory of library packages, the ones bound for JSR. */
 export const PACKAGES_ROOT = "packages";
 
+/** The root workspace member of cross-package integration tests. */
+export const WORKSPACE_TESTS_ROOT = "tests";
+
+/**
+ * The suite a test belongs to: its package's, or the workspace's when it is
+ * under {@linkcode WORKSPACE_TESTS_ROOT}; script tests belong to neither.
+ */
+function testSuite({
+	path,
+	owner,
+}: {
+	path: string;
+	owner: Member | undefined;
+}): TestSuite | undefined {
+	if (owner !== undefined) return { kind: "package", owner };
+	if (path.startsWith(`${WORKSPACE_TESTS_ROOT}/`)) return { kind: "workspace" };
+	return undefined;
+}
+
 /**
  * The member directories `deno doc --lint` covers: the packages and the
  * tooling under `scripts/`. The `deno task add` templates are scaffolds
@@ -43,6 +65,9 @@ export const STATIC_CHECKS: ReadonlySet<CheckId> = new Set<CheckId>([
 	"imports",
 	"publish-exclude",
 	"given-when-then",
+	"assertion-messages",
+	"test-forms",
+	"glossary",
 	"specifiers",
 	"module-state",
 	"todo",
@@ -113,9 +138,12 @@ export function docLintMembers(workspace: Workspace): Member[] {
  *
  * - published packages: `package-files`, `license`, `module-doc`,
  *   `readme-examples`
- * - every package: `exports`, and `imports` over its non-test source
+ * - every package: `exports`, `glossary`, and `imports` over its non-test
+ *   source
  * - the root manifest: `publish-exclude`
  * - every `*.test.ts`: `given-when-then`
+ * - every `*.test.ts` in a package or in {@linkcode WORKSPACE_TESTS_ROOT}:
+ *   `assertion-messages`, `test-forms`
  * - every `README.md`, and JSDoc in package source: `specifiers`
  * - non-test source under a stateless root: `module-state`
  * - non-test source of every package but `@sekhmet/workflow`: `todo`
@@ -144,6 +172,7 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 			findings.push(...checkReadmeExamples({ member, files }));
 		}
 		findings.push(...checkExports({ member, files }));
+		findings.push(...checkGlossary({ member, files }));
 	}
 
 	for (const [path, text] of files) {
@@ -162,6 +191,13 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 		const views = sourceViews(text);
 		if (isTest) {
 			findings.push(...checkGivenWhenThen({ path, text, views }));
+			const suite = testSuite({ path, owner });
+			if (suite !== undefined) {
+				findings.push(...checkAssertionMessages({ path, text, views }));
+				findings.push(
+					...checkTestForms({ path, text, views, suite, packages }),
+				);
+			}
 		} else {
 			findings.push(...checkImports({ path, text, views }));
 			findings.push(

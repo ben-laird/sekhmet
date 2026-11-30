@@ -1,11 +1,14 @@
 import type { AllowlistEntry } from "./allowlist.ts";
+import { RATCHETED } from "./ratcheted.ts";
 
 /**
  * Readiness failures known on `main` that wait on tracked work. Each entry
  * names its issue; remove it when the issue lands (a stale entry fails the
- * gate). Never add an entry to get a new failure past the gate.
+ * gate). Never add an entry to get a new failure past the gate. The
+ * per-file counts of `ratcheted.ts` come first.
  */
 export const ALLOWLIST: readonly AllowlistEntry[] = [
+	...RATCHETED,
 	// Cross-package types (Struct, Enum, Split, Result) in public signatures
 	// that the package does not re-export; how to resolve them is undecided
 	...[
@@ -698,6 +701,29 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"isUnreachablePanic",
 		"Panic",
 	),
+	// Packages still without a ubiquitous-language glossary (#150)
+	...[
+		"breaker",
+		"dispatch",
+		"effect",
+		"enum",
+		"issue",
+		"job",
+		"lifetime",
+		"machine",
+		"matrix",
+		"panic",
+		"primordials",
+		"schema",
+		"vow",
+		"workflow",
+	].map((name): AllowlistEntry => {
+		return {
+			check: "glossary",
+			file: `packages/${name}/docs/glossary.md`,
+			until: "#150",
+		};
+	}),
 ];
 
 function privateTypeRef(
