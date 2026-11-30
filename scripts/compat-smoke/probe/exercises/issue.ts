@@ -34,7 +34,7 @@ import { recoverWith } from "@sekhmet/issue/issue/mini/handling";
 import { isHandled } from "@sekhmet/issue/issue/mini/predicates";
 import { render } from "@sekhmet/issue/issue/mini/render";
 import { wrap } from "@sekhmet/issue/issue/mini/transform";
-import { unwrapResidue } from "@sekhmet/issue/issue/mini/unwrap";
+import { unwrapHandled } from "@sekhmet/issue/issue/mini/unwrap";
 import { fail, succeed } from "@sekhmet/issue/recovery";
 import { firstOf, or, orElse } from "@sekhmet/issue/recovery/mini";
 import { retry } from "@sekhmet/issue/recovery/mini/combinators";
@@ -89,7 +89,7 @@ async function exerciseMain(): Promise<void> {
 		label: "main Issue attempts a main Recovery, and switches in place",
 		actual: [
 			ended.isHandled(),
-			subject.residue().unwrap(),
+			subject.handled().unwrap(),
 			subject.isHandled(),
 			Handled(1)
 				.map((n) => n + 1)
@@ -159,7 +159,7 @@ async function exerciseMini(): Promise<void> {
 			unwrapOutcome(fetched),
 			unwrapOutcomeErr(rejected) instanceof Error,
 			isResolved(remoteEnded),
-			unwrapResidue(viaRemote),
+			unwrapHandled(viaRemote),
 		],
 		expected: [{ port: 9000 }, true, true, { port: 9000 }],
 	});
@@ -250,7 +250,7 @@ async function exerciseMini(): Promise<void> {
 		actual: [
 			unwrapOutcome(loaded),
 			isHandled(recovered),
-			unwrapResidue(rebuilt),
+			unwrapHandled(rebuilt),
 		],
 		expected: [{ port: 3 }, true, { port: 2 }],
 	});

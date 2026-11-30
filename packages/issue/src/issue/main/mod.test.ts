@@ -74,7 +74,7 @@ Deno.test("attempt resolves with a main Attempt and switches the issue", async (
 	);
 
 	assertEquals(
-		subject.unwrapResidue(),
+		subject.unwrapHandled(),
 		PORT,
 		"the issue should hold the recovery's residue",
 	);
@@ -91,7 +91,7 @@ Deno.test("readers return main Option and Result, and wrap returns a main Issue"
 	const subject = notFound(PATH);
 
 	// When: reading and wrapping it with methods
-	const value = subject.value();
+	const value = subject.unhandled();
 	const result = subject.toResult();
 	const wrapped = subject.wrap({ code: "config/LoadFailed", message: "No." });
 
@@ -121,9 +121,9 @@ Deno.test("readers return main Option and Result, and wrap returns a main Issue"
 	);
 
 	assertEquals(
-		subject.residueOr(FALLBACK_PORT),
+		subject.handledOr(FALLBACK_PORT),
 		FALLBACK_PORT,
-		"residueOr() should give the fallback while unhandled",
+		"handledOr() should give the fallback while unhandled",
 	);
 });
 

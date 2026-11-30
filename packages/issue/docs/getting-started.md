@@ -47,7 +47,7 @@ const notFound = issue<Path, Config>({
 assertEquals(notFound.isUnhandled(), true, "a new issue should be unhandled");
 
 assertEquals(
-	notFound.value().unwrap(),
+	notFound.unhandled().unwrap(),
 	{ path: PATH },
 	"a new issue should hold its value",
 );
@@ -92,7 +92,7 @@ assertEquals(
 );
 
 assertEquals(
-	notFound.unwrapResidue(),
+	notFound.unwrapHandled(),
 	DEFAULT_CONFIG,
 	"the issue should hold the default config as its residue",
 );
@@ -145,7 +145,7 @@ assertEquals(
 );
 
 assertEquals(
-	notFound.unwrapResidue(),
+	notFound.unwrapHandled(),
 	DEFAULT_CONFIG,
 	"the issue should hold the default config as its residue",
 );
@@ -208,7 +208,7 @@ const ended = await attempt.wait();
 assertEquals(ended.isHandled(), true, "the fetch should handle the issue");
 
 assertEquals(
-	notFound.unwrapResidue(),
+	notFound.unwrapHandled(),
 	{ port: REMOTE_PORT },
 	"the issue should hold the remote config as its residue",
 );

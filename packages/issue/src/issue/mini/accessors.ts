@@ -1,6 +1,7 @@
 /**
  * Reading an issue: its wording (`code`, `message`, `hint`, `docs`), its
- * `state`, and the `value` or `residue` that state holds.
+ * `state`, and what that state holds: `unhandled` and `handled`, named
+ * after `IssueState`'s variants.
  *
  * @module
  */
@@ -133,7 +134,7 @@ export function state<T, R>(self: Issue<T, R>): IssueState<T, R> {
 }
 
 /**
- * The issue's value, while it is unhandled. Handling drops it.
+ * The issue's value, while it is `Unhandled`. Handling drops it.
  *
  * @template T The typed facts about the problem
  * @template R The residue handling yields
@@ -144,16 +145,16 @@ export function state<T, R>(self: Issue<T, R>): IssueState<T, R> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { handle, issue, value } from "@sekhmet/issue/issue/mini";
+ * import { handle, issue, unhandled } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
- * assertEquals(unwrap(value(notFound)), "app.json");
+ * assertEquals(unwrap(unhandled(notFound)), "app.json");
  *
  * handle(notFound, 8080);
- * assertEquals(isNone(value(notFound)), true);
+ * assertEquals(isNone(unhandled(notFound)), true);
  * ```
  */
-export function value<T, R>(self: Issue<T, R>): Option<T> {
+export function unhandled<T, R>(self: Issue<T, R>): Option<T> {
 	return match(state(self))({
 		Unhandled: (held) => Some(held),
 		Handled: () => None<T>(),
@@ -161,7 +162,7 @@ export function value<T, R>(self: Issue<T, R>): Option<T> {
 }
 
 /**
- * The issue's residue, once it is handled.
+ * The issue's residue, once it is `Handled`.
  *
  * @template T The typed facts about the problem
  * @template R The residue handling yields
@@ -172,16 +173,16 @@ export function value<T, R>(self: Issue<T, R>): Option<T> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { handle, issue, residue } from "@sekhmet/issue/issue/mini";
+ * import { handle, handled, issue } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
- * assertEquals(isNone(residue(notFound)), true);
+ * assertEquals(isNone(handled(notFound)), true);
  *
  * handle(notFound, 8080);
- * assertEquals(unwrap(residue(notFound)), 8080);
+ * assertEquals(unwrap(handled(notFound)), 8080);
  * ```
  */
-export function residue<T, R>(self: Issue<T, R>): Option<R> {
+export function handled<T, R>(self: Issue<T, R>): Option<R> {
 	return match(state(self))({
 		Unhandled: () => None<R>(),
 		Handled: (held) => Some(held),

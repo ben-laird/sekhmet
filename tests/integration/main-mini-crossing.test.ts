@@ -304,7 +304,7 @@ Deno.test("a guarded recovery's main outcomes feed issue's mini functions, and i
 	);
 
 	assertEquals(
-		forMini.residue().unwrap(),
+		forMini.handled().unwrap(),
 		DEFAULT_PORT,
 		"the main issue should be handled in place by the mini attempt",
 	);

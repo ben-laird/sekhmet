@@ -330,8 +330,8 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		);
 	}),
 	privateTypeRef("issue/src/issue/mini/core.ts", "Issue", "Struct"),
-	privateTypeRef("issue/src/issue/mini/accessors.ts", "value", "Option"),
-	privateTypeRef("issue/src/issue/mini/accessors.ts", "residue", "Option"),
+	privateTypeRef("issue/src/issue/mini/accessors.ts", "unhandled", "Option"),
+	privateTypeRef("issue/src/issue/mini/accessors.ts", "handled", "Option"),
 	privateTypeRef("issue/src/issue/mini/handling.ts", "attempt", "Vow"),
 	privateTypeRef(
 		"issue/src/issue/mini/handling.ts",
@@ -343,7 +343,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("issue/src/issue/mini/transform.ts", "toResult", "Result"),
 	...(
 		[
-			["Issue.prototype.value", "Option"],
+			["Issue.prototype.unhandled", "Option"],
 			["Issue.prototype.attempt", "Vow"],
 			["Issue.prototype.toResult", "Result"],
 			["recoverWith", "Outcome"],

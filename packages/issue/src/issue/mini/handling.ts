@@ -126,13 +126,13 @@ export function attempt<T, R, E>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unionKinds } from "@sekhmet/enum/core/mini";
- * import { handle, issue, unwrapResidue } from "@sekhmet/issue/issue/mini";
+ * import { handle, issue, unwrapHandled } from "@sekhmet/issue/issue/mini";
  *
  * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
  *
  * assertEquals(unionKinds(handle(notFound, 8080)), "Handled");
  * assertEquals(unionKinds(handle(notFound, 3000)), "AlreadyHandled");
- * assertEquals(unwrapResidue(notFound), 8080);
+ * assertEquals(unwrapHandled(notFound), 8080);
  * ```
  */
 export function handle<T, R>(self: Issue<T, R>, residue: R): Attempt<R, never> {

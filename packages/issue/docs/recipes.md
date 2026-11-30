@@ -144,13 +144,13 @@ const viaCause = new Recovery(({ cause }: Wrapped<string, number>) => {
 await loadFailed.attempt(viaCause).wait();
 
 assertEquals(
-	loadFailed.unwrapResidue(),
+	loadFailed.unwrapHandled(),
 	PORT,
 	"the wrapper should take its cause's residue",
 );
 
 assertEquals(
-	notFound.unwrapResidue(),
+	notFound.unwrapHandled(),
 	PORT,
 	"the cause itself should be handled",
 );
@@ -222,7 +222,7 @@ assertEquals(
 );
 
 assertEquals(
-	notFound.unwrapResidue(),
+	notFound.unwrapHandled(),
 	PORT,
 	"the issue should keep its first residue",
 );

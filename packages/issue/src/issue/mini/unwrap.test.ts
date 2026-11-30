@@ -4,14 +4,14 @@ import { type Issue, issue } from "./core.ts";
 import { handle } from "./handling.ts";
 import { isUnhandled } from "./predicates.ts";
 import {
-	expectResidue,
-	expectValue,
-	residueOr,
-	residueOrElse,
-	unwrapResidue,
-	unwrapValue,
-	valueOr,
-	valueOrElse,
+	expectHandled,
+	expectUnhandled,
+	handledOr,
+	handledOrElse,
+	unhandledOr,
+	unhandledOrElse,
+	unwrapHandled,
+	unwrapUnhandled,
 } from "./unwrap.ts";
 
 /** A NotFound issue for a config path. */
@@ -23,7 +23,7 @@ function notFound(path: string): Issue<string, number> {
 	});
 }
 
-Deno.test("expectResidue() and unwrapResidue() return a handled issue's residue", () => {
+Deno.test("expectHandled() and unwrapHandled() return a handled issue's residue", () => {
 	// Given: a handled issue
 	/** The port the issue is handled with. */
 	const PORT = 8080;
@@ -35,31 +35,31 @@ Deno.test("expectResidue() and unwrapResidue() return a handled issue's residue"
 
 	// Then: both give the residue
 	assertEquals(
-		expectResidue(subject, "must be loaded"),
+		expectHandled(subject, "must be loaded"),
 		PORT,
-		"expectResidue should give a handled issue's residue",
+		"expectHandled should give a handled issue's residue",
 	);
 
 	assertEquals(
-		unwrapResidue(subject),
+		unwrapHandled(subject),
 		PORT,
-		"unwrapResidue should give a handled issue's residue",
+		"unwrapHandled should give a handled issue's residue",
 	);
 });
 
-Deno.test("expectResidue() panics with its message while unhandled, with the issue as cause", () => {
+Deno.test("expectHandled() panics with its message while unhandled, with the issue as cause", () => {
 	// Given: an unhandled issue
-	/** The message expectResidue panics with. */
+	/** The message expectHandled panics with. */
 	const EXPECTATION = "must be loaded";
 
 	const subject = notFound("dev.json");
 
 	// When: expecting a residue
 	const thrown = assertThrows(
-		() => expectResidue(subject, EXPECTATION),
+		() => expectHandled(subject, EXPECTATION),
 		Panic,
 		EXPECTATION,
-		"expectResidue should panic with its message while unhandled",
+		"expectHandled should panic with its message while unhandled",
 	);
 
 	// Then: the panic carries the issue, which stays unhandled
@@ -76,7 +76,7 @@ Deno.test("expectResidue() panics with its message while unhandled, with the iss
 	);
 });
 
-Deno.test("unwrapResidue() panics with a fixed message while unhandled", () => {
+Deno.test("unwrapHandled() panics with a fixed message while unhandled", () => {
 	// Given: an unhandled issue
 	const subject = notFound("dev.json");
 
@@ -84,14 +84,14 @@ Deno.test("unwrapResidue() panics with a fixed message while unhandled", () => {
 
 	// Then: it panics
 	assertThrows(
-		() => unwrapResidue(subject),
+		() => unwrapHandled(subject),
 		Panic,
 		"Issue unwrap failed!",
-		"unwrapResidue should panic with its fixed message while unhandled",
+		"unwrapHandled should panic with its fixed message while unhandled",
 	);
 });
 
-Deno.test("residueOr() falls back while unhandled, without handling the issue", () => {
+Deno.test("handledOr() falls back while unhandled, without handling the issue", () => {
 	// Given: an unhandled issue
 	/** The port to fall back to. */
 	const FALLBACK_PORT = 80;
@@ -102,16 +102,16 @@ Deno.test("residueOr() falls back while unhandled, without handling the issue", 
 	const subject = notFound("dev.json");
 
 	// When: reading with a fallback, before and after handling
-	const before = residueOr(subject, FALLBACK_PORT);
+	const before = handledOr(subject, FALLBACK_PORT);
 	const stillUnhandled = isUnhandled(subject);
 	handle(subject, PORT);
-	const after = residueOr(subject, FALLBACK_PORT);
+	const after = handledOr(subject, FALLBACK_PORT);
 
 	// Then: the fallback stood in only while unhandled, and handled nothing
 	assertEquals(
 		before,
 		FALLBACK_PORT,
-		"residueOr should give the fallback while unhandled",
+		"handledOr should give the fallback while unhandled",
 	);
 
 	assertEquals(
@@ -120,10 +120,10 @@ Deno.test("residueOr() falls back while unhandled, without handling the issue", 
 		"reading a fallback should not handle the issue",
 	);
 
-	assertEquals(after, PORT, "residueOr should give the residue once handled");
+	assertEquals(after, PORT, "handledOr should give the residue once handled");
 });
 
-Deno.test("residueOrElse() computes from the value while unhandled", () => {
+Deno.test("handledOrElse() computes from the value while unhandled", () => {
 	// Given: an unhandled issue, and a fallback that counts its calls
 	/** The config path the issue starts with, which the fallback maps to {@linkcode DEV_PORT}. */
 	const PATH = "dev.json";
@@ -142,21 +142,21 @@ Deno.test("residueOrElse() computes from the value while unhandled", () => {
 	};
 
 	// When: reading with it, before and after handling
-	const before = residueOrElse(subject, byPath);
+	const before = handledOrElse(subject, byPath);
 	handle(subject, PORT);
-	const after = residueOrElse(subject, byPath);
+	const after = handledOrElse(subject, byPath);
 
 	// Then: it ran once, on the value, and not once handled
 	assertEquals(
 		[before, after],
 		[DEV_PORT, PORT],
-		"residueOrElse should compute from the value, then give the residue",
+		"handledOrElse should compute from the value, then give the residue",
 	);
 
 	assertEquals(calls, 1, "the fallback should run once, while unhandled only");
 });
 
-Deno.test("expectValue() and unwrapValue() return an unhandled issue's value", () => {
+Deno.test("expectUnhandled() and unwrapUnhandled() return an unhandled issue's value", () => {
 	// Given: an unhandled issue
 	/** The config path the issue starts with. */
 	const PATH = "dev.json";
@@ -167,15 +167,15 @@ Deno.test("expectValue() and unwrapValue() return an unhandled issue's value", (
 
 	// Then: both give the value, and the issue stays unhandled
 	assertEquals(
-		expectValue(subject, "still missing"),
+		expectUnhandled(subject, "still missing"),
 		PATH,
-		"expectValue should give an unhandled issue's value",
+		"expectUnhandled should give an unhandled issue's value",
 	);
 
 	assertEquals(
-		unwrapValue(subject),
+		unwrapUnhandled(subject),
 		PATH,
-		"unwrapValue should give an unhandled issue's value",
+		"unwrapUnhandled should give an unhandled issue's value",
 	);
 
 	assertEquals(
@@ -185,9 +185,9 @@ Deno.test("expectValue() and unwrapValue() return an unhandled issue's value", (
 	);
 });
 
-Deno.test("expectValue() and unwrapValue() panic once handled, with the issue as cause", () => {
+Deno.test("expectUnhandled() and unwrapUnhandled() panic once handled, with the issue as cause", () => {
 	// Given: a handled issue
-	/** The message expectValue panics with. */
+	/** The message expectUnhandled panics with. */
 	const EXPECTATION = "must still be missing";
 
 	const subject = notFound("dev.json");
@@ -195,33 +195,33 @@ Deno.test("expectValue() and unwrapValue() panic once handled, with the issue as
 
 	// When: unwrapping its value both ways
 	const expected = assertThrows(
-		() => expectValue(subject, EXPECTATION),
+		() => expectUnhandled(subject, EXPECTATION),
 		Panic,
 		EXPECTATION,
-		"expectValue should panic with its message once handled",
+		"expectUnhandled should panic with its message once handled",
 	);
 	const unwrapped = assertThrows(
-		() => unwrapValue(subject),
+		() => unwrapUnhandled(subject),
 		Panic,
 		"Issue unwrap failed!",
-		"unwrapValue should panic with its fixed message once handled",
+		"unwrapUnhandled should panic with its fixed message once handled",
 	);
 
 	// Then: each panic carries the issue as its cause
 	assertStrictEquals(
 		expected.cause,
 		subject,
-		"expectValue's panic should carry the issue as its cause",
+		"expectUnhandled's panic should carry the issue as its cause",
 	);
 
 	assertStrictEquals(
 		unwrapped.cause,
 		subject,
-		"unwrapValue's panic should carry the issue as its cause",
+		"unwrapUnhandled's panic should carry the issue as its cause",
 	);
 });
 
-Deno.test("valueOr() and valueOrElse() fall back only once handled", () => {
+Deno.test("unhandledOr() and unhandledOrElse() fall back only once handled", () => {
 	// Given: an unhandled and a handled issue
 	/** The config path both issues start with. */
 	const PATH = "dev.json";
@@ -240,26 +240,26 @@ Deno.test("valueOr() and valueOrElse() fall back only once handled", () => {
 
 	// Then: the unhandled one gives its value, the handled one the fallback
 	assertEquals(
-		valueOr(pending, FALLBACK_PATH),
+		unhandledOr(pending, FALLBACK_PATH),
 		PATH,
-		"valueOr should give an unhandled issue's value",
+		"unhandledOr should give an unhandled issue's value",
 	);
 
 	assertEquals(
-		valueOr(done, FALLBACK_PATH),
+		unhandledOr(done, FALLBACK_PATH),
 		FALLBACK_PATH,
-		"valueOr should give the fallback once handled",
+		"unhandledOr should give the fallback once handled",
 	);
 
 	assertEquals(
-		valueOrElse(pending, () => FALLBACK_PATH),
+		unhandledOrElse(pending, () => FALLBACK_PATH),
 		PATH,
-		"valueOrElse should give an unhandled issue's value",
+		"unhandledOrElse should give an unhandled issue's value",
 	);
 
 	assertEquals(
-		valueOrElse(done, (port) => `port ${port}`),
+		unhandledOrElse(done, (port) => `port ${port}`),
 		`port ${PORT}`,
-		"valueOrElse should compute the fallback from the residue once handled",
+		"unhandledOrElse should compute the fallback from the residue once handled",
 	);
 });

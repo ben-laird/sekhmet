@@ -31,8 +31,8 @@ switches back. Everyone holding the issue sees the switch, and nobody needs a
 new value threaded back to them.
 
 Handling drops the value: a handled issue holds its residue only. So
-`value()` is `Some` only while the issue is unhandled, and `residue()` only
-once it is handled. `state()` reads a snapshot, which handling leaves as it
+`unhandled()` is `Some` only while the issue is unhandled, and `handled()`
+only once it is handled, named after the `IssueState` variants they read. `state()` reads a snapshot, which handling leaves as it
 was.
 
 ## Narrow the state, not the issue
@@ -51,7 +51,7 @@ the `Unhandled` and `Handled` constructors build one, `unhandled` and
 `handledOr` and `handledOrElse` (for a `Handled` state) and
 `expectUnhandled`, `unwrapUnhandled`, `unhandledOr` and `unhandledOrElse`
 (for an `Unhandled` one) unwrap it, each named after its variant. The
-issue itself keeps its own names (`unwrapResidue`, `valueOr`), since it is
+issue itself keeps its own names (`unwrapHandled`, `unhandledOr`), since it is
 not an enum.
 
 ```ts
@@ -118,7 +118,7 @@ const notFound = issue<string, { readonly port: number }>({
 const view: { handle(residue: unknown): unknown } = notFound; // type-checks
 view.handle("not a config");
 
-const port: number = notFound.unwrapResidue().port; // typed number…
+const port: number = notFound.unwrapHandled().port; // typed number…
 
 // …but the residue is a string
 assertEquals(port, undefined, "the view should have written a non-config");
@@ -217,8 +217,8 @@ recovery and hand its residue up (see the recipes).
 
 ## Unwrapping panics
 
-`expectResidue` and `unwrapResidue` (and an attempt's `expect`, `unwrap`,
+`expectHandled` and `unwrapHandled` (and an attempt's `expect`, `unwrap`,
 `expectFailed` and `unwrapFailed`) throw a `Panic` from `@sekhmet/panic` when
 the value isn't there, with the issue or attempt as its cause. A panic means
-a broken invariant: use them where handling is guaranteed, and `residueOr`,
-`residueOrElse` or `toResult` everywhere else.
+a broken invariant: use them where handling is guaranteed, and `handledOr`,
+`handledOrElse` or `toResult` everywhere else.

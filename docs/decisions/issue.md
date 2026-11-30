@@ -333,7 +333,8 @@ aliases (pre-1.0). The unwraps keep their forms (`expectResidue`,
 variant, stays. `Issue`'s own `value` and `residue` are not an enum's
 accessors and stay too. _The unwraps' names were superseded by
 [23](#23-enum-unwraps-and-transforms-are-named-after-their-variant-owner-decided-2026-11-30)
-the same day._
+the same day, and `Issue`'s own names by
+[24](#24-issue-reads-the-same-as-issuestate-owner-decided-2026-11-30)._
 
 ### 23. Enum unwraps and transforms are named after their variant (owner decided, 2026-11-30)
 
@@ -359,7 +360,28 @@ The variant-name rule now covers predicates, unwraps and transforms too
   probe do). `alreadyHandled` and `handled` are for the caller that does.
 - **`Issue` keeps its own names** (`value`, `residue`, `expectResidue`,
   `unwrapValue`, `residueOr`, …), as decision 22 kept its accessors: an
-  issue is a `Struct` whose state switches in place, not an enum.
+  issue is a `Struct` whose state switches in place, not an enum. _Superseded
+  by [24](#24-issue-reads-the-same-as-issuestate-owner-decided-2026-11-30)
+  the same day._
+
+### 24. `Issue` reads the same as `IssueState` (owner decided, 2026-11-30)
+
+`Issue` is not an enum, but its readers and unwraps mirror its state's, and
+two names for one reading made the pair harder to learn. So `Issue` takes
+`IssueState`'s variant names, with no aliases (pre-1.0):
+
+- **Accessors:** `value` and `residue` become `unhandled` and `handled`.
+- **Unwraps:** `expectResidue`, `unwrapResidue`, `residueOr` and
+  `residueOrElse` become `expectHandled`, `unwrapHandled`, `handledOr` and
+  `handledOrElse`; `expectValue`, `unwrapValue`, `valueOr` and
+  `valueOrElse` become `expectUnhandled`, `unwrapUnhandled`, `unhandledOr`
+  and `unhandledOrElse`.
+- **Transforms:** `inspectResidue` becomes `inspectHandled`. The bare
+  `inspect`, which looks at the value while unhandled, stays bare.
+- **Unchanged:** the `value` field of `issue({ value, … })`, which names
+  what the issue is built from rather than reading a variant, and
+  `handle(issue, residue)`, an operation. `Attempt`'s `residue()` stays: it
+  spans both handled variants (patterns.md, "A helper may span variants").
 
 ## Ported to main's protocols (2026-11-29)
 
