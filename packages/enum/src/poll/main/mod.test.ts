@@ -20,17 +20,32 @@ Deno.test("Poll methods chain on main constructors", () => {
 	const mappedPending = pending.map((n) => n * 2).map((n) => `${n}`);
 
 	// Then: the results are main Polls in the expected states
-	assertInstanceOf(mappedReady, Poll);
+	assertInstanceOf(mappedReady, Poll, "a mapped Ready should be a main Poll");
 
-	assertEquals(mappedReady.isReady(), true);
+	assertEquals(
+		mappedReady.isReady(),
+		true,
+		"a Ready should stay Ready through maps",
+	);
 
-	assertEquals(coreMini.union(mappedReady), "10");
+	assertEquals(
+		coreMini.union(mappedReady),
+		"10",
+		"a Ready's value should run through each map in order",
+	);
 
-	assertEquals(mappedPending.isPending(), true);
+	assertEquals(
+		mappedPending.isPending(),
+		true,
+		"a Pending should stay Pending through maps",
+	);
 });
 
 Deno.test("Poll.expectReady unwraps a chained Ready and throws on Pending", () => {
 	// Given: a main Ready and a main Pending
+	/** expectReady's panic message for a Pending. */
+	const MESSAGE = "not yet";
+
 	const ready = Ready(5);
 	const pending = Pending<number>();
 
@@ -38,9 +53,14 @@ Deno.test("Poll.expectReady unwraps a chained Ready and throws on Pending", () =
 	const value = ready.map((n) => n * 2).expectReady("should be ready");
 
 	// Then: the Ready value comes out, and Pending throws the message
-	assertEquals(value, 10);
+	assertEquals(value, 10, "expectReady should give a mapped Ready's value");
 
-	assertThrows(() => pending.expectReady("not yet"), Error, "not yet");
+	assertThrows(
+		() => pending.expectReady(MESSAGE),
+		Error,
+		MESSAGE,
+		"expectReady should panic on a Pending with its message",
+	);
 });
 
 Deno.test("main Poll is an instance of mini Poll and mini Enum", () => {
@@ -55,9 +75,17 @@ Deno.test("main Poll is an instance of mini Poll and mini Enum", () => {
 	];
 
 	// Then: it is all of them, so mini functions accept it
-	assertEquals(classes, [true, true, true]);
+	assertEquals(
+		classes,
+		[true, true, true],
+		"a main Poll should be a main Poll, a mini Poll and a mini Enum",
+	);
 
-	assertEquals(mini.isReady(poll), true);
+	assertEquals(
+		mini.isReady(poll),
+		true,
+		"a mini predicate should accept a main Ready",
+	);
 });
 
 Deno.test("main isReady() narrows to Ready and keeps a main Poll<T>", async (t) => {
@@ -65,7 +93,10 @@ Deno.test("main isReady() narrows to Ready and keeps a main Poll<T>", async (t) 
 		"the guarded poll matches on Ready alone and keeps its methods",
 		() => {
 			// Given: a main Poll typed as either variant
-			const poll: Poll<number> = Ready(42);
+			/** The Ready's payload, read through the narrowed match. */
+			const PAYLOAD = 42;
+
+			const poll: Poll<number> = Ready(PAYLOAD);
 
 			// When: guarding it with isReady()
 			if (poll.isReady()) {
@@ -74,25 +105,40 @@ Deno.test("main isReady() narrows to Ready and keeps a main Poll<T>", async (t) 
 				const value = coreMini.match(poll)({ Ready: (n) => n });
 				assertType<IsExact<typeof value, number>>(true);
 
-				assertEquals(value, 42);
+				assertEquals(
+					value,
+					PAYLOAD,
+					"the narrowed Ready should match with a Ready arm alone",
+				);
 
-				assertEquals(poll.map((n) => n + 1).isReady(), true);
+				assertEquals(
+					poll.map((n) => n + 1).isReady(),
+					true,
+					"the narrowed Ready should keep its main methods",
+				);
 			} else {
-				unreachable();
+				unreachable("a Ready should pass isReady");
 			}
 		},
 	);
 
 	await t.step("an unguarded poll needs the Pending arm too", () => {
 		// Given: a main Poll typed as either variant
-		const poll: Poll<number> = Ready(42);
+		/** The Ready's payload, returned by the Ready arm. */
+		const PAYLOAD = 42;
+
+		const poll: Poll<number> = Ready(PAYLOAD);
 
 		// When: matching it with only a Ready arm
 		// @ts-expect-error: the Pending arm is missing
 		const value = coreMini.match(poll)({ Ready: (n: number) => n });
 
 		// Then: the match is rejected at compile time
-		assertEquals(value, 42);
+		assertEquals(
+			value,
+			PAYLOAD,
+			"the rejected match should still run the Ready arm at runtime",
+		);
 	});
 
 	await t.step("the else-branch is not narrowed", () => {
@@ -101,7 +147,7 @@ Deno.test("main isReady() narrows to Ready and keeps a main Poll<T>", async (t) 
 
 		// When: the guard fails
 		if (poll.isReady()) {
-			unreachable();
+			unreachable("a Pending should not pass isReady");
 		} else {
 			// Then: the poll keeps its declared type
 			assertType<IsExact<typeof poll, Poll<number>>>(true);
@@ -114,34 +160,49 @@ Deno.test("main isPending() narrows to Pending and to a main Poll<never>", async
 		"the guarded poll matches on Pending alone and fits any Poll",
 		() => {
 			// Given: a main Poll typed as either variant
+			/** What the Pending arm returns. */
+			const LABEL = "waiting";
+
 			const poll: Poll<number> = Pending();
 
 			// When: guarding it with isPending()
 			if (poll.isPending()) {
 				// Then: only the Pending arm is required, and it is a main Poll of any type
 				assertEquals(
-					coreMini.match(poll)({ Pending: () => "waiting" }),
-					"waiting",
+					coreMini.match(poll)({ Pending: () => LABEL }),
+					LABEL,
+					"the narrowed Pending should match with a Pending arm alone",
 				);
 				const other: Poll<string> = poll;
 
-				assertEquals(other.map((s) => s.length).isPending(), true);
+				assertEquals(
+					other.map((s) => s.length).isPending(),
+					true,
+					"the narrowed Pending should fit a Poll of any type and keep its methods",
+				);
 			} else {
-				unreachable();
+				unreachable("a Pending should pass isPending");
 			}
 		},
 	);
 
 	await t.step("an unguarded poll needs the Ready arm too", () => {
 		// Given: a main Poll typed as either variant
+		/** What the Pending arm returns. */
+		const LABEL = "waiting";
+
 		const poll: Poll<number> = Pending();
 
 		// When: matching it with only a Pending arm
 		// @ts-expect-error: the Ready arm is missing
-		const label = coreMini.match(poll)({ Pending: () => "waiting" });
+		const label = coreMini.match(poll)({ Pending: () => LABEL });
 
 		// Then: the match is rejected at compile time
-		assertEquals(label, "waiting");
+		assertEquals(
+			label,
+			LABEL,
+			"the rejected match should still run the Pending arm at runtime",
+		);
 	});
 
 	await t.step("the else-branch is not narrowed", () => {
@@ -150,7 +211,7 @@ Deno.test("main isPending() narrows to Pending and to a main Poll<never>", async
 
 		// When: the guard fails
 		if (poll.isPending()) {
-			unreachable();
+			unreachable("a Ready should not pass isPending");
 		} else {
 			// Then: the poll keeps its declared type
 			assertType<IsExact<typeof poll, Poll<number>>>(true);
@@ -160,32 +221,45 @@ Deno.test("main isPending() narrows to Pending and to a main Poll<never>", async
 
 Deno.test("Poll.mapOk and mapErr return main Polls of main Results", () => {
 	// Given: a ready Ok, a ready Err and a Pending, each of a Result
+	/** The factor mapOk scales a success by. */
+	const FACTOR = 10;
+
 	const done: Poll<Result<number, string>> = Ready(Ok(2));
 	const failed: Poll<Result<number, string>> = Ready(Err("bad"));
 	const waiting: Poll<Result<number, string>> = Pending();
 
 	// When: mapping the success of one and the error of another
-	const mapped = done.mapOk((n) => n * 10);
+	const mapped = done.mapOk((n) => n * FACTOR);
 	const recovered = failed.mapErr((e) => e.length);
 
 	// Then: both are main Polls whose Results are main, and chain
-	assertInstanceOf(mapped, Poll);
+	assertInstanceOf(mapped, Poll, "mapOk should return a main Poll");
 	assertType<IsExact<typeof mapped, Poll<Result<number, string>>>>(true);
 	assertType<IsExact<typeof recovered, Poll<Result<number, number>>>>(true);
 
-	assertInstanceOf(coreMini.union(mapped), Result);
+	assertInstanceOf(
+		coreMini.union(mapped),
+		Result,
+		"mapOk's Poll should hold a main Result",
+	);
 
 	assertEquals(
 		mapped.map((result) => result.unwrapOr(0)),
 		Ready(20),
+		"mapOk should map a ready Ok's success",
 	);
 
 	assertEquals(
 		recovered.map((result) => result.unwrapErr()),
 		Ready(3),
+		"mapErr should map a ready Err's error",
 	);
 
-	assertEquals(waiting.mapOk((n) => n * 10).isPending(), true);
+	assertEquals(
+		waiting.mapOk((n) => n * FACTOR).isPending(),
+		true,
+		"mapOk should leave a Pending Pending",
+	);
 });
 
 Deno.test("Poll.mapOk and mapErr exist only for a Poll of a Result", () => {
@@ -199,5 +273,9 @@ Deno.test("Poll.mapOk and mapErr exist only for a Poll of a Result", () => {
 	const mapErr = (): unknown => plain.mapErr((e: string) => e);
 
 	// Then: neither compiles, so neither is called
-	assertEquals([typeof mapOk, typeof mapErr], ["function", "function"]);
+	assertEquals(
+		[typeof mapOk, typeof mapErr],
+		["function", "function"],
+		"the misuses should exist only as uncalled functions",
+	);
 });
