@@ -155,7 +155,6 @@ export const RATCHETED: readonly AllowlistEntry[] = [
 			"packages/machine/src/rejection/mini/core.test.ts": 6,
 			"packages/machine/src/rejection/mini/predicates.test.ts": 8,
 			"packages/machine/src/rejection/mini/unwrap.test.ts": 27,
-			"packages/matrix/src/mini/core.test.ts": 11,
 			"packages/panic/prelude.test.ts": 4,
 			"packages/panic/src/main/mod.test.ts": 18,
 			"packages/panic/src/mini/core.test.ts": 19,
