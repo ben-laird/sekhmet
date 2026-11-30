@@ -1033,6 +1033,32 @@ No approval is required. Repository admins can bypass the ruleset.
   the JSR API link, and each of its pages opens with a "Prototype" warning
   that it isn't on JSR. Relative links to source files, such as `../mod.ts`,
   point at the file on GitHub.
+- **Glossaries** keep the ubiquitous language: each term is a named concept
+  in the code, and the code and its glossary entry change together. Every
+  package has a `docs/glossary.md` for its own terms, a guide like any
+  other, with `kind: reference` frontmatter, so the site lists it under the
+  package's Reference group:
+
+  ```md
+  ---
+  kind: reference
+  ---
+
+  # Glossary
+  ```
+
+  Terms shared across packages (Panic, Outcome, main/mini, Vow, boundary)
+  live once in the root glossary, `docs/glossary.md` at the repo root, and a
+  package glossary links there instead of redefining them. The root
+  glossary sits beside the decision logs in the root `docs/`, which the docs
+  site does not assemble (it builds only the root README and each package's
+  README and `docs/`), so link it with an absolute GitHub URL, as for a
+  decision log:
+  `https://github.com/ben-laird/sekhmet/blob/main/docs/glossary.md`.
+  `deno task ci` checks that every package's `docs/glossary.md` exists with
+  the readiness check `glossary`. Packages that predate it are listed in
+  `scripts/ci/src/readiness/allowlisted.ts` until they gain one, so a new
+  package needs one from its first PR.
 - **Decision logs** are project records, not guides: a package's log lives at
   `docs/decisions/<package>.md` at the repo root (e.g.
   `docs/decisions/schema.md`), outside `packages/`, so neither the docs site
