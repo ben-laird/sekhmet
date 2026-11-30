@@ -8,7 +8,12 @@
 
 	"nodeModulesDir": "auto",
 
-	"workspace": ["./packages/*", "./scripts/*", "./scripts/add/templates/*"],
+	"workspace": [
+		"./packages/*",
+		"./scripts/*",
+		"./scripts/add/templates/*",
+		"./tests"
+	],
 
 	"tasks": {
 		"gaps": {
