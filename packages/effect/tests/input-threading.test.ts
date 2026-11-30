@@ -32,6 +32,18 @@ interface Config {
 /** Why a greeting can't be read. */
 type MissingGreeting = "no greeting configured";
 
+/** A lookup's error: nothing has the id. */
+class NotFound {
+	/** The id looked up */
+	readonly id = "a";
+}
+
+/** A lookup's error: the caller may not read it. */
+class Denied {
+	/** Who asked */
+	readonly user = "b";
+}
+
 /** The config every test's runtime holds. */
 const CONFIG: Config = { name: "Ada", fallbackGreeting: "Hello" };
 
@@ -415,14 +427,8 @@ Deno.test("or and orElse infer the value from the receiver and the fallback toge
 	);
 });
 
-Deno.test("Effect's combinators reject two different errors, or two different values", () => {
-	// Given: errors that are different classes, and steps that fail with each
-	class NotFound {
-		readonly id = "a";
-	}
-	class Denied {
-		readonly user = "b";
-	}
+Deno.test("Effect's combinators reject two unrelated errors, or two unrelated values", () => {
+	// Given: steps that fail with errors of two unrelated classes
 	const lookUp = new Effect<Config, string, NotFound>(() => {
 		return Ready(miniResult.Err(Failed(new NotFound())));
 	});
@@ -491,7 +497,7 @@ Deno.test("two string-literal errors join into a union, as in mini", () => {
 	const joined = missingGreeting().andThen(() => second);
 	const inMini = mini.andThen(missingGreeting(), () => second);
 
-	// Then: TypeScript joins the literals, unlike two error classes
+	// Then: TypeScript joins the literals, unlike two unrelated classes
 	assertType<
 		IsExact<typeof joined, Effect<Config, string, MissingGreeting | "denied">>
 	>(true);
@@ -503,30 +509,88 @@ Deno.test("two string-literal errors join into a union, as in mini", () => {
 	>(true);
 });
 
-Deno.test("a union of Effects is rejected until it has one type", () => {
-	// Given: an effect with one of two values
-	const pick = ():
-		| Effect<Config, string, never>
-		| Effect<Config, number, never> => {
-		return readConfig((config) => config.name);
+Deno.test("an effect from a conditional's two arms chains as it does in mini", () => {
+	// Given: a Success and a Failure from a helper with no return annotation
+	/** What the Success holds. */
+	const COUNT = 2;
+
+	const arms = (ok: boolean) => {
+		return ok ? Success(COUNT) : Failure(new NotFound());
 	};
-	const either = pick();
-	const name = readConfig((config) => config.name);
-
-	// When: writing a chain on it
-
-	// Then: neither form compiles
-	// @ts-expect-error andThen infers one input and error for the whole receiver
-	either.andThen(() => name);
-	// @ts-expect-error orElse infers one input and value for the whole receiver
-	either.orElse(() => name);
-
-	// When: it is given one type
-	const widened: Effect<Config, string | number, never> = either;
-	const chained = widened.andThen((value) => {
-		return readConfig((config) => `${config.name} ${value}`);
+	const miniArms = (ok: boolean) => {
+		return ok ? mini.Success(COUNT) : mini.Failure(new NotFound());
+	};
+	const show = new Effect<number, string, never>((count) => {
+		return Ready(miniResult.Ok(String(count)));
+	});
+	const idOf = new Effect<NotFound, number, never>((error) => {
+		return Ready(miniResult.Ok(error.id.length));
 	});
 
-	// Then: it chains
-	assertType<IsExact<typeof chained, Effect<Config, string, never>>>(true);
+	// When: chaining and recovering either arm
+	const doubled = arms(true).andThen((n) => Success(n * 2));
+	const shown = arms(true).and(show);
+	const recovered = arms(false).orElse((error) => Success(error.id.length));
+	const fed = arms(false).or(idOf);
+
+	// Then: the chain joins what each arm supplies
+	assertType<IsExact<typeof doubled, Effect<unknown, number, NotFound>>>(true);
+	assertType<IsExact<typeof shown, Effect<unknown, string, NotFound>>>(true);
+	assertType<IsExact<typeof recovered, Effect<unknown, number, never>>>(true);
+	assertType<IsExact<typeof fed, Effect<unknown, number, never>>>(true);
+
+	// Then: mini infers the same
+	const miniDoubled = mini.andThen(miniArms(true), (n) => mini.Success(n * 2));
+	assertType<
+		IsExact<typeof miniDoubled, mini.Effect<unknown, number, NotFound>>
+	>(true);
+
+	assertEquals(
+		runWith({ input: undefined, effect: doubled }),
+		miniResult.Ok(COUNT * 2),
+		"the Success arm should run the next step",
+	);
+
+	// When: one arm reads the config
+	const named = (ok: boolean) => {
+		return ok ? readConfig((config) => config.name) : Failure(new NotFound());
+	};
+	const length = named(true).andThen((name) => Success(name.length));
+
+	// Then: the chain needs the config
+	assertType<IsExact<typeof length, Effect<Config, number, NotFound>>>(true);
+});
+
+Deno.test("a union of Effects takes a step that shares only what its arms agree on", () => {
+	// Given: an effect with one of two values, and one with one of two errors
+	const pickValue = ():
+		| Effect<Config, string, NotFound>
+		| Effect<Config, number, NotFound> => {
+		return readConfig((config) => config.name);
+	};
+	const pickError = ():
+		| Effect<Config, string, NotFound>
+		| Effect<Config, string, Denied> => {
+		return readConfig((config) => config.name);
+	};
+
+	// When: chaining the values, and recovering the errors
+	const chained = pickValue().andThen((value) => Success(value));
+	const recovered = pickError().orElse((error) => Failure(error));
+
+	// Then: the callback is handed either
+	assertType<
+		IsExact<typeof chained, Effect<Config, string | number, NotFound>>
+	>(true);
+	assertType<
+		IsExact<typeof recovered, Effect<Config, string, NotFound | Denied>>
+	>(true);
+
+	// When: the step shares what the arms disagree on
+
+	// Then: it doesn't compile
+	// @ts-expect-error andThen's error can't be both NotFound and Denied
+	pickError().andThen((value) => Success(value));
+	// @ts-expect-error orElse's value can't be both a string and a number
+	pickValue().orElse(() => Success("Ada"));
 });

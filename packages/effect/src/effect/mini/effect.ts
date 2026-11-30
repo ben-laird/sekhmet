@@ -49,7 +49,7 @@ export type EffectResult<T, E> = Result<T, EffectError<E>>;
  * @template T - Success value type
  * @template E - Error type
  */
-export class Effect<I, T, E> extends Struct<EffectFn<I, T, E>> {}
+export class Effect<in I, out T, out E> extends Struct<EffectFn<I, T, E>> {}
 
 /**
  * Creates an effect that immediately succeeds with the given value. It reads

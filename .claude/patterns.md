@@ -514,6 +514,7 @@ To give a new feature a generated main, add an entry to `FEATURES` in
 	uncurry: [], // optional: curried functions whose method takes the inner parameters
 	constrained: [], // optional: self-first functions forced into the `this`-parameter form
 	joint: [], // optional: methods inferring receiver type parameters jointly with their arguments
+	readers: [], // optional: the main method reading each type argument, for joint methods
 	omit: [], // optional: mini exports to leave out of main
 }
 ```
@@ -557,28 +558,46 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   a type parameter (`E` in `andThen`, `T` in `or`) infers it from the two
   together, as its mini function does, when the feature's `joint` lists it:
   `joint: [{ name: "andThen", parameters: ["E"] }]`. The signature is derived
-  from mini's: the method's own parameters first, so explicit type arguments
-  still fit, then each joint one, named `Self` and the class's name and
-  defaulting to the class's, with the receiver as a typed `this`:
-  `andThen<U, SelfE = E>(this: Result<T, SelfE>, res: (value: T) => mini.Result<U, SelfE>): Result<U, SelfE>`.
-  So a step that can't fail may be followed by one that can, and two errors
-  of different classes are still a mismatch. What to know before listing one:
-  - Name only a parameter both sides supply. One the argument only consumes
-    (`andThen`'s `T`) stays the class's: a receiver narrowed by a predicate
-    then keeps its narrowed type, and a mismatch is reported on the argument.
-    A method with no such parameter (`Option.andThen`) needs no entry.
-  - Never list a method that writes through its receiver (`Option.insert`):
-    widening the parameter there is unsound.
-  - Two literal types of one primitive join, as in mini: `"a"` and `"b"` infer
-    `"a" | "b"`.
-  - A receiver whose type is a union of instantiations
-    (`Result<string, A> | Result<string, B>`) is rejected, where a plain
-    method sometimes resolves. Give it one type first, by annotating it.
-  - A subclass that overrides the method repeats its `this` form.
+  from mini's, with the plain method as its implementation:
 
-  A name that isn't a `self`-first function with a plain receiver, an empty
-  list, a parameter the receiver doesn't pass, or a name already taken fails
-  generation.
+  ```ts ignore
+  andThen<U, SelfI = I, SelfE = E>(
+  	this: Effect<SelfI, unknown, SelfE>,
+  	nextStep: (value: T) => mini.Effect<SelfI, U, SelfE>,
+  ): Effect<SelfI, U, SelfE>;
+  andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
+  ```
+
+  - **Order:** the method's own parameters come first, so explicit type
+    arguments still fit, then each joint one, named `Self` and the class's
+    name and defaulting to the class's.
+  - **Receiver:** `this` names the joint parameters and erases the rest,
+    `unknown` for an `out` one and `never` for an `in` one, so the primary
+    annotates its parameters. A union of `Effect`s (a conditional's two arms)
+    then infers as it does in mini. A parameter an argument only consumes
+    (`andThen`'s `T`) is still the class's there, so a mismatch is reported
+    on the argument.
+  - **Readers:** a receiver that a predicate narrowed to one variant
+    (`Enum<[kind: "Ok", …]> & Result<number, never>`) misleads inference: its
+    `E` is taken from the `Ok` value. A feature whose variants hold different
+    parameters names the method that reads each, `readers: ["ok", "err"]`,
+    and the parameter is inferred from that method's return instead:
+    `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
+  - **Terminals** (`unwrapOr`) take the same form, naming their joint
+    parameter only. Schema's exact receivers (`this & Schema<…>`) don't:
+    `joint` takes plain receivers, so they would need a form of their own.
+  - **What joins:** one candidate must hold the other, so a `number` and a
+    `string`, or two unrelated classes, are a mismatch. Literal types of one
+    primitive join into a union, so does `null` or `undefined`, and of two
+    classes the one the other structurally fits wins, all as in mini.
+  - **A subclass that overrides the method** repeats its joint signature.
+
+  Generation fails for a name that isn't a `self`-first function with a plain
+  receiver, an overloaded or repeated one, or one in a `mutation.ts` module
+  (it writes through its receiver, so a wider parameter is unsound); for a
+  parameter the receiver doesn't pass or no argument supplies; for an erased
+  parameter with no variance annotation; and for a name already taken, here
+  or by a nested function.
 - **Narrowed receivers.** `self: N & Primary<A, B>`, in either order (an
   already-narrowed variant, such as `Enum<Isolate<…>> & IssueState<T, R>`),
   becomes a method with the class's type parameters and the whole

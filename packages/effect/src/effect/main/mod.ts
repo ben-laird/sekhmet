@@ -40,7 +40,7 @@ export type {
  * @template T - Success value type
  * @template E - Error type
  */
-export class Effect<I, T, E> extends mini.Effect<I, T, E> {
+export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	/**
 	 * Views a mini {@linkcode mini.Effect} as a main `Effect`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
@@ -117,9 +117,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * @see {@link mini.and}
 	 */
 	and<U, SelfE = E>(
-		this: Effect<I, T, SelfE>,
+		this: Effect<never, unknown, SelfE>,
 		nextStep: mini.Effect<T, U, SelfE>,
-	): Effect<I, U, SelfE> {
+	): Effect<I, U, SelfE>;
+	and<U>(nextStep: mini.Effect<T, U, E>): Effect<I, U, E> {
 		return Effect.fromMini(mini.and(this, nextStep));
 	}
 
@@ -156,9 +157,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * @see {@link mini.andThen}
 	 */
 	andThen<U, SelfI = I, SelfE = E>(
-		this: Effect<SelfI, T, SelfE>,
+		this: Effect<SelfI, unknown, SelfE>,
 		nextStep: (value: T) => mini.Effect<SelfI, U, SelfE>,
-	): Effect<SelfI, U, SelfE> {
+	): Effect<SelfI, U, SelfE>;
+	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
 		return Effect.fromMini(mini.andThen(this, nextStep));
 	}
 
@@ -425,9 +427,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * @see {@link mini.or}
 	 */
 	or<F, SelfT = T>(
-		this: Effect<I, SelfT, E>,
+		this: Effect<never, SelfT, unknown>,
 		fallbackStep: mini.Effect<E, SelfT, F>,
-	): Effect<I, SelfT, F> {
+	): Effect<I, SelfT, F>;
+	or<F>(fallbackStep: mini.Effect<E, T, F>): Effect<I, T, F> {
 		return Effect.fromMini(mini.or(this, fallbackStep));
 	}
 
@@ -465,9 +468,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * @see {@link mini.orElse}
 	 */
 	orElse<F, SelfI = I, SelfT = T>(
-		this: Effect<SelfI, SelfT, E>,
+		this: Effect<SelfI, SelfT, unknown>,
 		fallbackStep: (error: E) => mini.Effect<SelfI, SelfT, F>,
-	): Effect<SelfI, SelfT, F> {
+	): Effect<SelfI, SelfT, F>;
+	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {
 		return Effect.fromMini(mini.orElse(this, fallbackStep));
 	}
 }
