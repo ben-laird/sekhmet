@@ -108,6 +108,27 @@ assertThrows(
 );
 ```
 
+A chain infers its types from every step. An `Ok` that can't fail takes the
+next step's error, and an `Err` takes its fallback's value, with no
+annotation; two unrelated errors don't type-check:
+
+```ts
+import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
+import { assertEquals } from "@std/assert";
+
+const parsePort = (text: string) => {
+	const port = Number(text);
+	return Number.isInteger(port) ? Ok(port) : Err("not a port");
+};
+
+const port: Outcome<number, string> = Ok("8080").andThen(parsePort);
+const defaulted = Err("unset").or(Ok(3000));
+
+assertEquals(port, Ok(8080), "the text should parse as a port");
+
+assertEquals(defaulted, Ok(3000), "the fallback should replace the error");
+```
+
 ## Learn more
 
 - **Tutorial:** [Getting started](./docs/getting-started.md) runs a program in

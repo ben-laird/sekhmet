@@ -102,6 +102,11 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   the handler returns as a `Result`, keeping the handler's error apart from
   the outcome's own in an `Either` (`Right` and `Left`). The `Outcome` left
   has no panic in it.
+- **Joint types**: the types a combinator's receiver and argument both
+  supply, inferred from the two together: the error and the payload in `and`
+  and `andThen`, the value and the payload in `or` and `orElse`, and the value
+  in `recover`. Two unrelated ones are a mismatch; see
+  [what a chain infers](./concepts.md#what-a-chain-infers).
 - **Flattening** (`flatten`, `flattenResult`, `flattenEither`): joining nested
   layers. `flatten` joins layers that share their types; `flattenResult` and
   `flattenEither` keep each layer's failures apart in an `Either`.

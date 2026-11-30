@@ -794,7 +794,15 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Outcome",
 		construct: "variant",
 		mappers: ["map", "mapErr", "mapPanicked"],
+		readers: ["ok", "err", "panicked"],
 		wraps: [ENUM_OPTION, ENUM_RESULT, ENUM_EITHER],
+		joint: [
+			{ name: "and", parameters: ["E", "P"] },
+			{ name: "andThen", parameters: ["E", "P"] },
+			{ name: "or", parameters: ["T", "P"] },
+			{ name: "orElse", parameters: ["T", "P"] },
+			{ name: "recover", parameters: ["T"] },
+		],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";',

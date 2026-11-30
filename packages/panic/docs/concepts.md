@@ -81,6 +81,33 @@ to `Result` are typed by what they rule out: `intoResult` needs an `Outcome`
 with no panic channel (`P` is `never`), `panicResult` one with no error
 channel (`E` is `never`), and `intoNested` gives the nested form for interop.
 
+## What a chain infers
+
+A type that the receiver and the argument of a combinator both supply comes
+from the two together: the error and the payload in `and` and `andThen`, the
+value and the payload in `or` and `orElse`, and the value in `recover`. So
+`Ok(1).andThen(() => Err("bad"))` is an `Outcome<never, string, never>`, as in
+Rust, where the parameter stays open until something decides it. Main infers
+what mini does.
+
+Two unrelated types are a mismatch, reported at the call, rather than a union
+that fails later where the value is used. What TypeScript can join, it joins:
+two literals of one primitive (so two string-literal errors become a union),
+`null` or `undefined` with anything, and two classes where one structurally
+fits the other, which become the wider one. A boundary's payload is `unknown`,
+which holds any other, so a step chained onto a boundary's `Outcome` may panic
+with anything.
+
+Main also reads a narrowed `Outcome` right. Where `isOk` holds there is no
+error or payload left, so the next step decides both; where `isErr` or
+`isPanicked` holds there is no value left, so the fallback decides it. Mini's
+free functions infer a narrowed `Outcome`'s error from its `Ok` value, so
+annotate there.
+
+Two costs come with it. A subclass that overrides one of these methods repeats
+its signature, and one pulled off its receiver (`const { or } = outcome`) can
+no longer be called.
+
 ## One runtime per program, and no global state
 
 There is no global hook and no default runtime. Rust has one process-wide

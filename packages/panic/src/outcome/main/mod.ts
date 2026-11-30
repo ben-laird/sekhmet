@@ -170,6 +170,8 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * Returns `other` if this Outcome is Ok; an `Err` or `Panicked` passes
 	 * through unchanged.
 	 *
+	 * @template SelfE - The type of the error, shared by both Outcomes
+	 * @template SelfP - The type of the panic payload, shared by both Outcomes
 	 * @template U - The type of the second success value
 	 * @param other - The Outcome to return if `self` is Ok
 	 * @returns `other` if `self` is Ok, otherwise `self`'s Err or Panicked
@@ -189,6 +191,12 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.and}
 	 */
+	and<U, SelfE = E, SelfP = P>(
+		this: Outcome<unknown, unknown, unknown> &
+			Pick<Outcome<unknown, SelfE, unknown>, "err"> &
+			Pick<Outcome<unknown, unknown, SelfP>, "panicked">,
+		other: mini.Outcome<U, SelfE, SelfP>,
+	): Outcome<U, SelfE, SelfP>;
 	and<U>(other: mini.Outcome<U, E, P>): Outcome<U, E, P> {
 		return Outcome.fromMini(mini.and(this, other));
 	}
@@ -197,6 +205,8 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * Chains work that yields an Outcome onto an Ok value; an `Err` or
 	 * `Panicked` passes through unchanged.
 	 *
+	 * @template SelfE - The type of the error
+	 * @template SelfP - The type of the panic payload
 	 * @template U - The type of the new success value
 	 * @param next - A function that takes the success value and returns an Outcome
 	 * @returns The Outcome `next` returns if Ok, otherwise `self`'s Err or Panicked
@@ -218,6 +228,12 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
+	andThen<U, SelfE = E, SelfP = P>(
+		this: Outcome<unknown, unknown, unknown> &
+			Pick<Outcome<unknown, SelfE, unknown>, "err"> &
+			Pick<Outcome<unknown, unknown, SelfP>, "panicked">,
+		next: (value: T) => mini.Outcome<U, SelfE, SelfP>,
+	): Outcome<U, SelfE, SelfP>;
 	andThen<U>(next: (value: T) => mini.Outcome<U, E, P>): Outcome<U, E, P> {
 		return Outcome.fromMini(mini.andThen(this, next));
 	}
@@ -227,6 +243,8 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * through unchanged. A fallback for an expected error never replaces a
 	 * panic.
 	 *
+	 * @template SelfT - The type of the success value, shared by both Outcomes
+	 * @template SelfP - The type of the panic payload, shared by both Outcomes
 	 * @template F - The type of the fallback's error
 	 * @param other - The Outcome to return if `self` is Err
 	 * @returns `other` if `self` is Err, otherwise `self`'s Ok or Panicked
@@ -246,6 +264,12 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.or}
 	 */
+	or<F, SelfT = T, SelfP = P>(
+		this: Outcome<unknown, unknown, unknown> &
+			Pick<Outcome<SelfT, unknown, unknown>, "ok"> &
+			Pick<Outcome<unknown, unknown, SelfP>, "panicked">,
+		other: mini.Outcome<SelfT, F, SelfP>,
+	): Outcome<SelfT, F, SelfP>;
 	or<F>(other: mini.Outcome<T, F, P>): Outcome<T, F, P> {
 		return Outcome.fromMini(mini.or(this, other));
 	}
@@ -254,6 +278,8 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * Chains a recovery from an expected error; an `Ok` or `Panicked` passes
 	 * through unchanged. To recover from a panic, use `recover`.
 	 *
+	 * @template SelfT - The type of the success value
+	 * @template SelfP - The type of the panic payload
 	 * @template F - The type of the new error
 	 * @param next - A function that takes the error and returns an Outcome
 	 * @returns The Outcome `next` returns if Err, otherwise `self`'s Ok or Panicked
@@ -273,6 +299,12 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
+	orElse<F, SelfT = T, SelfP = P>(
+		this: Outcome<unknown, unknown, unknown> &
+			Pick<Outcome<SelfT, unknown, unknown>, "ok"> &
+			Pick<Outcome<unknown, unknown, SelfP>, "panicked">,
+		next: (error: E) => mini.Outcome<SelfT, F, SelfP>,
+	): Outcome<SelfT, F, SelfP>;
 	orElse<F>(next: (error: E) => mini.Outcome<T, F, P>): Outcome<T, F, P> {
 		return Outcome.fromMini(mini.orElse(this, next));
 	}
@@ -634,6 +666,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * `Outcome<T, Either<never, F>, never>`; call `intoInner` on the `Either` for
 	 * a plain `F`.
 	 *
+	 * @template SelfT - The type of the success value
 	 * @template F - The type of the error the handler returns
 	 * @param handler - A function that turns the payload into a Result
 	 * @returns The Outcome's Ok, or its Err as Left; for a panic, the handler's Ok, or its Err as Right
@@ -655,6 +688,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.recover}
 	 */
+	recover<F, SelfT = T>(
+		this: Outcome<unknown, unknown, unknown> &
+			Pick<Outcome<SelfT, unknown, unknown>, "ok">,
+		handler: (payload: P) => MiniResult<SelfT, F>,
+	): Outcome<SelfT, Either<E, F>, never>;
 	recover<F>(
 		handler: (payload: P) => MiniResult<T, F>,
 	): Outcome<T, Either<E, F>, never> {
