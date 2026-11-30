@@ -16,6 +16,12 @@ const closed: FailureMode<string, number> = FailedClosed(503);
 
 Deno.test("mapOpen and mapClosed map only their own side", () => {
 	// Given: one failure mode of each kind
+	/** The details {@linkcode open} carries. */
+	const OPEN_DETAILS = "cache";
+
+	/** The status {@linkcode closed} carries. */
+	const STATUS = 503;
+
 	const length = (details: string): number => details.length;
 	const describe = (status: number): string => `HTTP ${status}`;
 
@@ -24,9 +30,17 @@ Deno.test("mapOpen and mapClosed map only their own side", () => {
 	const closedOnes = [mapClosed(open, describe), mapClosed(closed, describe)];
 
 	// Then: each mapping touches only its side
-	assertEquals(opened, [FailedOpen(5), FailedClosed(503)]);
+	assertEquals(
+		opened,
+		[FailedOpen(OPEN_DETAILS.length), FailedClosed(STATUS)],
+		"mapOpen should map FailedOpen's details and leave FailedClosed alone",
+	);
 
-	assertEquals(closedOnes, [FailedOpen("cache"), FailedClosed("HTTP 503")]);
+	assertEquals(
+		closedOnes,
+		[FailedOpen(OPEN_DETAILS), FailedClosed(`HTTP ${STATUS}`)],
+		"mapClosed should map FailedClosed's details and leave FailedOpen alone",
+	);
 });
 
 Deno.test("failureMode collapses either side to one value", () => {
@@ -40,7 +54,11 @@ Deno.test("failureMode collapses either side to one value", () => {
 	const said = [failureMode(open, handlers), failureMode(closed, handlers)];
 
 	// Then: the handler for its side ran
-	assertEquals(said, ["through: cache", "blocked: 503"]);
+	assertEquals(
+		said,
+		["through: cache", "blocked: 503"],
+		"failureMode should run the handler for each value's own side",
+	);
 });
 
 Deno.test("inspectOpen and inspectClosed see only their side, and return the value", () => {
@@ -56,17 +74,35 @@ Deno.test("inspectOpen and inspectClosed see only their side, and return the val
 	});
 
 	// Then: each inspector ran once, and the values are unchanged
-	assertEquals(seen, ["open cache", "closed 503"]);
+	assertEquals(
+		seen,
+		["open cache", "closed 503"],
+		"each inspector should run once, only on its own side",
+	);
 
-	assertStrictEquals(results[0], open);
+	assertStrictEquals(
+		results[0],
+		open,
+		"inspecting a FailedOpen should return the same value",
+	);
 
-	assertStrictEquals(results[1], closed);
+	assertStrictEquals(
+		results[1],
+		closed,
+		"inspecting a FailedClosed should return the same value",
+	);
 });
 
 Deno.test("map maps both sides of a failure mode whose sides share a type", () => {
 	// Given: one failure mode of each kind, with details of the same type
-	const sameOpen: FailureMode<string, string> = FailedOpen("cache");
-	const sameClosed: FailureMode<string, string> = FailedClosed("503");
+	/** The details the open policy carries. */
+	const OPEN_DETAILS = "cache";
+
+	/** The closed policy's status, as text. */
+	const STATUS_TEXT = "503";
+
+	const sameOpen: FailureMode<string, string> = FailedOpen(OPEN_DETAILS);
+	const sameClosed: FailureMode<string, string> = FailedClosed(STATUS_TEXT);
 
 	// When: each is mapped with the same function
 	const mapped = [sameOpen, sameClosed].map((mode) => {
@@ -74,5 +110,9 @@ Deno.test("map maps both sides of a failure mode whose sides share a type", () =
 	});
 
 	// Then: the details are mapped and each keeps its variant
-	assertEquals(mapped, [FailedOpen(5), FailedClosed(3)]);
+	assertEquals(
+		mapped,
+		[FailedOpen(OPEN_DETAILS.length), FailedClosed(STATUS_TEXT.length)],
+		"map should map the details of either side and keep the variant",
+	);
 });
