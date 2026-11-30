@@ -34,8 +34,9 @@ Building an effect never runs it. You build them with `Success(value)`,
 
 The four sequencing combinators (`andThen`, `and`, `orElse`, `or`) infer
 their types from both steps, so a step that can't fail may be followed by one
-that can, and a step that needs no input by one that reads it. Two errors of
-different classes don't join: map one to the other first, with `mapError`.
+that can, and a step that needs no input by one that reads it. Two
+errors of unrelated classes are a type error: map one to the other first, with
+`mapError`. Two string-literal errors become a union of the two.
 
 The input comes from the runtime (see below), so an effect can read
 configuration or dependencies without closures:
