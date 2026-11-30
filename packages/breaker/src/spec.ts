@@ -29,9 +29,9 @@ export type BreakerSpec = Spec<
 	BreakerStateVariants,
 	BreakerEventVariants,
 	{
-		Closed: "success" | "failure";
-		Open: "probe";
-		HalfOpen: "trial" | "success" | "failure" | "release";
+		Closed: "Success" | "Failure";
+		Open: "Probe";
+		HalfOpen: "Trial" | "Success" | "Failure" | "Release";
 	},
 	BreakerRefusal
 >;

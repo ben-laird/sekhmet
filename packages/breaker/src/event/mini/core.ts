@@ -1,6 +1,6 @@
 /**
- * The {@linkcode BreakerEvent} class and its `success`, `failure`, `probe`,
- * `trial` and `release` constructors.
+ * The {@linkcode BreakerEvent} class and its `Success`, `Failure`, `Probe`,
+ * `Trial` and `Release` constructors.
  *
  * @module
  */
@@ -33,26 +33,26 @@ export interface Admission {
  */
 export type BreakerEventVariants = Split<{
 	/** A call let through as `admitted` succeeded. */
-	success: [admitted: Admission];
+	Success: [admitted: Admission];
 	/** A call let through as `admitted` failed (or panicked). */
-	failure: [admitted: Admission];
+	Failure: [admitted: Admission];
 	/** An open breaker is asked whether a trial may run yet. */
-	probe: [];
+	Probe: [];
 	/** A half-open breaker is asked to let one trial through. */
-	trial: [];
+	Trial: [];
 	/**
 	 * A call let through as `admitted` panicked while its result was being
 	 * reported, so its trial slot is released.
 	 */
-	release: [admitted: Admission];
+	Release: [admitted: Admission];
 }>;
 
 /**
- * An event a breaker's machine is sent: `success(admitted)` or
- * `failure(admitted)`, the result of a call let through as `admitted`;
- * `probe()`, asking an open breaker whether a trial may run yet;
- * `trial()`, asking a half-open breaker to let one trial through; or
- * `release(admitted)`, freeing the trial slot of a call whose report
+ * An event a breaker's machine is sent: `Success(admitted)` or
+ * `Failure(admitted)`, the result of a call let through as `admitted`;
+ * `Probe()`, asking an open breaker whether a trial may run yet;
+ * `Trial()`, asking a half-open breaker to let one trial through; or
+ * `Release(admitted)`, freeing the trial slot of a call whose report
  * panicked, without reading the clock or a rule.
  *
  * Each constructor returns its own variant, so an event can be sent from a
@@ -62,15 +62,15 @@ export type BreakerEventVariants = Split<{
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini";
- * import { type BreakerEvent, success } from "@sekhmet/breaker/event/mini";
+ * import { type BreakerEvent, Success } from "@sekhmet/breaker/event/mini";
  *
- * const event: BreakerEvent = success({ through: "trial", generation: 5 });
+ * const event: BreakerEvent = Success({ through: "trial", generation: 5 });
  * const line = match(event)({
- * 	success: ({ through }) => `${through} call succeeded`,
- * 	failure: ({ through }) => `${through} call failed`,
- * 	probe: () => "probe",
- * 	trial: () => "trial",
- * 	release: ({ through }) => `${through} call released`,
+ * 	Success: ({ through }) => `${through} call succeeded`,
+ * 	Failure: ({ through }) => `${through} call failed`,
+ * 	Probe: () => "probe",
+ * 	Trial: () => "trial",
+ * 	Release: ({ through }) => `${through} call released`,
  * });
  *
  * assertEquals(line, "trial call succeeded");
@@ -94,22 +94,22 @@ function narrowed<K extends Kinds<BreakerEventVariants>>({
  * A call let through as `admitted` succeeded.
  *
  * @param admitted How the call got through
- * @returns The `success` event, narrowed to its variant
+ * @returns The `Success` event, narrowed to its variant
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { isSuccess, success } from "@sekhmet/breaker/event/mini";
+ * import { isSuccess, Success } from "@sekhmet/breaker/event/mini";
  *
- * assertEquals(isSuccess(success({ through: "closed", generation: 0 })), true);
+ * assertEquals(isSuccess(Success({ through: "closed", generation: 0 })), true);
  * ```
  */
-export function success(
+export function Success(
 	admitted: Admission,
-): Enum<Isolate<BreakerEventVariants, "success">> & BreakerEvent {
+): Enum<Isolate<BreakerEventVariants, "Success">> & BreakerEvent {
 	return narrowed({
-		kind: "success",
-		event: new BreakerEvent("success", admitted),
+		kind: "Success",
+		event: new BreakerEvent("Success", admitted),
 	});
 }
 
@@ -117,59 +117,59 @@ export function success(
  * A call let through as `admitted` failed, or panicked.
  *
  * @param admitted How the call got through
- * @returns The `failure` event, narrowed to its variant
+ * @returns The `Failure` event, narrowed to its variant
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { failure, isFailure } from "@sekhmet/breaker/event/mini";
+ * import { Failure, isFailure } from "@sekhmet/breaker/event/mini";
  *
- * assertEquals(isFailure(failure({ through: "closed", generation: 0 })), true);
+ * assertEquals(isFailure(Failure({ through: "closed", generation: 0 })), true);
  * ```
  */
-export function failure(
+export function Failure(
 	admitted: Admission,
-): Enum<Isolate<BreakerEventVariants, "failure">> & BreakerEvent {
+): Enum<Isolate<BreakerEventVariants, "Failure">> & BreakerEvent {
 	return narrowed({
-		kind: "failure",
-		event: new BreakerEvent("failure", admitted),
+		kind: "Failure",
+		event: new BreakerEvent("Failure", admitted),
 	});
 }
 
 /**
  * Asks an open breaker whether a trial may run yet.
  *
- * @returns The `probe` event, narrowed to its variant
+ * @returns The `Probe` event, narrowed to its variant
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { isProbe, probe } from "@sekhmet/breaker/event/mini";
+ * import { isProbe, Probe } from "@sekhmet/breaker/event/mini";
  *
- * assertEquals(isProbe(probe()), true);
+ * assertEquals(isProbe(Probe()), true);
  * ```
  */
-export function probe(): Enum<Isolate<BreakerEventVariants, "probe">> &
+export function Probe(): Enum<Isolate<BreakerEventVariants, "Probe">> &
 	BreakerEvent {
-	return narrowed({ kind: "probe", event: new BreakerEvent("probe") });
+	return narrowed({ kind: "Probe", event: new BreakerEvent("Probe") });
 }
 
 /**
  * Asks a half-open breaker to let one trial through.
  *
- * @returns The `trial` event, narrowed to its variant
+ * @returns The `Trial` event, narrowed to its variant
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { isTrial, trial } from "@sekhmet/breaker/event/mini";
+ * import { isTrial, Trial } from "@sekhmet/breaker/event/mini";
  *
- * assertEquals(isTrial(trial()), true);
+ * assertEquals(isTrial(Trial()), true);
  * ```
  */
-export function trial(): Enum<Isolate<BreakerEventVariants, "trial">> &
+export function Trial(): Enum<Isolate<BreakerEventVariants, "Trial">> &
 	BreakerEvent {
-	return narrowed({ kind: "trial", event: new BreakerEvent("trial") });
+	return narrowed({ kind: "Trial", event: new BreakerEvent("Trial") });
 }
 
 /**
@@ -179,21 +179,21 @@ export function trial(): Enum<Isolate<BreakerEventVariants, "trial">> &
  * reads neither the clock nor a rule, so it can't panic the same way.
  *
  * @param admitted How the call got through
- * @returns The `release` event, narrowed to its variant
+ * @returns The `Release` event, narrowed to its variant
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { isRelease, release } from "@sekhmet/breaker/event/mini";
+ * import { isRelease, Release } from "@sekhmet/breaker/event/mini";
  *
- * assertEquals(isRelease(release({ through: "trial", generation: 5 })), true);
+ * assertEquals(isRelease(Release({ through: "trial", generation: 5 })), true);
  * ```
  */
-export function release(
+export function Release(
 	admitted: Admission,
-): Enum<Isolate<BreakerEventVariants, "release">> & BreakerEvent {
+): Enum<Isolate<BreakerEventVariants, "Release">> & BreakerEvent {
 	return narrowed({
-		kind: "release",
-		event: new BreakerEvent("release", admitted),
+		kind: "Release",
+		event: new BreakerEvent("Release", admitted),
 	});
 }
