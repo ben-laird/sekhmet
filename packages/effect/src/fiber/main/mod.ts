@@ -35,20 +35,11 @@
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { Effect } from "../../effect/main/mod.ts";
 import type { Effect as MiniEffect } from "../../effect/mini/effect.ts";
+import type { FiberError } from "../../fiber-error/mini/core.ts";
 import type { Runtime } from "../../runtime/runtime.ts";
 import * as mini from "../mini/mod.ts";
 
-export type {
-	FiberErrorVariants,
-	FiberParams,
-	FiberResult,
-	FiberStateVariants,
-	Finalizer,
-	QueuedFiberState,
-	RunningFiberState,
-	SuspendedFiberState,
-} from "../mini/mod.ts";
-export { FiberError, FiberState } from "../mini/mod.ts";
+export type { FiberParams, Finalizer } from "../mini/mod.ts";
 
 /**
  * A Fiber represents a running instance of an effect.
@@ -101,7 +92,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 * ```
 	 * @see {@link mini.joinEffect}
 	 */
-	joinEffect(): Effect<void, T, mini.FiberError<E>> {
+	joinEffect(): Effect<void, T, FiberError<E>> {
 		return Effect.fromMini(mini.joinEffect(this));
 	}
 
@@ -114,7 +105,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 * import { Async } from "@sekhmet/effect/continuation";
 	 * import { Effect } from "@sekhmet/effect/effect/mini";
 	 * import { fork } from "@sekhmet/effect/fiber";
-	 * import { Cancelled } from "@sekhmet/effect/fiber/mini";
+	 * import { Cancelled } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Runtime } from "@sekhmet/effect/runtime";
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { Err } from "@sekhmet/enum/result/mini";

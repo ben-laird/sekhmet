@@ -4,56 +4,11 @@
  * @module
  */
 
-import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { Struct } from "@sekhmet/primordials/struct";
 import type { ExecutionContext } from "@/src/runtime/runtime.ts";
-import type { Continuation } from "../../continuation/continuation.ts";
-import { Ready } from "../../continuation/continuation.ts";
-
-/**
- * Creates an `EffectError` representing a typed failure.
- *
- * @template T - The error value type
- * @param error - The error value
- * @returns An `EffectError` in the `Failed` variant
- */
-export function Failed<T>(error: T): EffectError<T> {
-	return new EffectError<T>("Failed", error);
-}
-
-/**
- * Creates an `EffectError` representing an unhandled exception (thrown value).
- *
- * @template T - The typed error type (unused in this variant)
- * @param error - The thrown exception
- * @returns An `EffectError` in the `ExceptionOccurred` variant
- */
-export function ExceptionOccurred<T>(error: unknown): EffectError<T> {
-	return new EffectError<T>("ExceptionOccurred", error);
-}
-
-/**
- * Variant definitions for {@linkcode EffectError}.
- *
- * - `Failed`: A typed error value of type `T`
- * - `ExceptionOccurred`: An unhandled exception (any thrown value)
- *
- * @template T - The typed error value type
- */
-export type EffectErrorVariants<T> = Split<{
-	Failed: [error: T];
-	ExceptionOccurred: [error: unknown];
-}>;
-
-/**
- * Represents the error channel of an effect.
- * An `EffectError` is either a typed `Failed` value or an `ExceptionOccurred`
- * wrapping an unexpected thrown exception.
- *
- * @template T - The typed error value type
- */
-export class EffectError<T> extends Enum<EffectErrorVariants<T>> {}
+import { type Continuation, Ready } from "../../continuation/mini/core.ts";
+import { type EffectError, Failed } from "../../effect-error/mini/core.ts";
 
 /**
  * Function that represents an effect computation.
@@ -136,7 +91,8 @@ export function Success<T>(value: T): Effect<void, T, never> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Failure } from "@sekhmet/effect/effect/mini";
- * import { Failed, fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Failed } from "@sekhmet/effect/fiber-error/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Err } from "@sekhmet/enum/result/mini";

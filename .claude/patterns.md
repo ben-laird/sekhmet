@@ -249,9 +249,9 @@ feature/
 
 **Real examples in `@sekhmet/effect`:**
 
-- `continuation/` — flat today, but its `Continuation` is an enum, so it moves to the `Option` shape (#110)
 - `runtime/` — flat (single file, no tree-shaking benefit)
-- `scheduler/` — flat (cohesive scheduler + schedules, no benefit to splitting further); its `SchedulerState` enum moves to the `Option` shape (#110)
+- `scheduler/` — flat (cohesive scheduler + schedules, no benefit to splitting further); its `SchedulerState` enum is its own `scheduler-state/` feature (#110)
+- `continuation/`, `effect-error/`, `fiber-error/`, `fiber-state/`, `scheduler-state/` — one main/mini feature per enum, each with a generated main (#110)
 - `effect/` — main/mini split: `./effect` → generated method-chaining `Effect` class; `./effect/mini` → functional API
 - `fiber/` — main/mini split: `./fiber` → generated method-chaining `Fiber` class; `./fiber/mini` → functional API
 

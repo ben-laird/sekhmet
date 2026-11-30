@@ -1,13 +1,15 @@
 import * as miniEnum from "@sekhmet/enum/core/mini";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { assertEquals, assertInstanceOf } from "@std/assert";
-import { Async, Ready } from "@/src/continuation/continuation.ts";
+import { Async, Ready } from "@/src/continuation/main/mod.ts";
 import { Effect, Success } from "@/src/effect/main/mod.ts";
+import type { FiberResult } from "@/src/fiber-error/main/mod.ts";
+import type * as miniFiberError from "@/src/fiber-error/mini/mod.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
 import { sync } from "@/src/scheduler/schedules.ts";
 import * as mini from "../mini/mod.ts";
-import { Fiber, type FiberResult, fork } from "./mod.ts";
+import { Fiber, fork } from "./mod.ts";
 
 function syncRuntime(): Runtime<void> {
 	return new Runtime({
@@ -74,9 +76,9 @@ Deno.test("Fiber.joinEffect returns a main Effect that chains", async () => {
 
 	// When: joining it as an effect and chaining a method
 	const joined = fiber.joinEffect().map((n) => n * FACTOR);
-	const result = await new Promise<FiberResult<number, mini.FiberError<never>>>(
-		(resolve) => fork(runtime, joined).join(resolve),
-	);
+	const result = await new Promise<
+		FiberResult<number, miniFiberError.FiberError<never>>
+	>((resolve) => fork(runtime, joined).join(resolve));
 
 	// Then: the joined effect is a main Effect and carries the value through
 	assertInstanceOf(

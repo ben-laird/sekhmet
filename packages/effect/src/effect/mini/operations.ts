@@ -7,15 +7,10 @@
 import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { Async, Deferred, Ready } from "../../continuation/continuation.ts";
+import { Async, Deferred, Ready } from "../../continuation/mini/core.ts";
+import { ExceptionOccurred, Failed } from "../../effect-error/mini/core.ts";
 import type { ExecutionContext } from "../../runtime/runtime.ts";
-import {
-	Effect,
-	type EffectOutput,
-	type EffectResult,
-	ExceptionOccurred,
-	Failed,
-} from "./effect.ts";
+import { Effect, type EffectOutput, type EffectResult } from "./effect.ts";
 
 /**
  * Internal helper: runs a step, converting a thrown exception to a Ready ExceptionOccurred.
@@ -266,7 +261,8 @@ export function mapOrElse<I, T, E, U>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Failure, mapError } from "@sekhmet/effect/effect/mini";
- * import { Failed, fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Failed } from "@sekhmet/effect/fiber-error/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Err } from "@sekhmet/enum/result/mini";

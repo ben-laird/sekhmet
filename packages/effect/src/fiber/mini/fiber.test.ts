@@ -8,11 +8,11 @@ import {
 	type Continuation,
 	Deferred,
 	Ready,
-} from "@/src/continuation/continuation.ts";
+} from "@/src/continuation/mini/core.ts";
 import { Effect, type EffectResult } from "@/src/effect/mini/effect.ts";
 import { fork } from "@/src/execution/mod.ts";
 import { cancel, type Fiber, join } from "@/src/fiber/mini/fiber.ts";
-import { Cancelled, type FiberResult } from "@/src/fiber/mini/fiber-error.ts";
+import { Cancelled, type FiberResult } from "@/src/fiber-error/mini/core.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { type ScheduleFn, Scheduler } from "@/src/scheduler/scheduler.ts";
 import { sync } from "@/src/scheduler/schedules.ts";

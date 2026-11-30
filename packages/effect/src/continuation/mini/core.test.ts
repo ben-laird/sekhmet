@@ -1,4 +1,9 @@
-import * as miniEnum from "@sekhmet/enum/core/mini";
+/**
+ * How the `Continuation` constructors build each kind of continuation: one constructor
+ * per variant, each holding its payload, and none running the work it wraps.
+ */
+
+import { Enum, match, union, unionKinds } from "@sekhmet/enum/core/mini";
 import {
 	assertEquals,
 	assertInstanceOf,
@@ -9,33 +14,51 @@ import {
 	type AsyncContinuation,
 	Continuation,
 	Deferred,
+	type DeferredContinuation,
 	Ready,
-} from "@/src/continuation/continuation.ts";
+} from "./core.ts";
 
-Deno.test("Ready() wraps an immediately available value", () => {
-	// Given: a value
-	const value = { done: true };
+Deno.test("each constructor builds its variant of Continuation", () => {
+	/** The computation's value. */
+	const VALUE: number = 42;
 
-	// When: wrapping it with Ready()
-	const subject = Ready(value);
+	/** Starts async work that never resolves, with no cleanup. */
+	const START: AsyncContinuation<number> = () => undefined;
 
-	// Then: it is a Ready continuation carrying the value
-	assertInstanceOf(
-		subject,
-		Continuation,
-		"Ready() should build a Continuation",
-	);
+	/** Takes the next step, to a ready value. */
+	const NEXT: DeferredContinuation<number> = () => Ready(1);
+
+	// Given: one continuation of each kind
+	const values: Continuation<number>[] = [
+		Ready(VALUE),
+		Async(START),
+		Deferred(NEXT),
+	];
+
+	// When: each is read as an enum
+	const read = values.map((value) => {
+		return [unionKinds(value), union(value)];
+	});
+
+	// Then: each is a Continuation and an Enum, with its kind and payload
+	for (const value of values) {
+		assertInstanceOf(
+			value,
+			Continuation,
+			"each constructor should build a Continuation",
+		);
+
+		assertInstanceOf(value, Enum, "a Continuation should be an Enum");
+	}
 
 	assertEquals(
-		miniEnum.unionKinds(subject),
-		"Ready",
-		"Ready() should build the Ready variant",
-	);
-
-	assertStrictEquals(
-		miniEnum.union(subject),
-		value,
-		"a Ready continuation should carry the very value it wraps",
+		read,
+		[
+			["Ready", VALUE],
+			["Async", START],
+			["Deferred", NEXT],
+		],
+		"each constructor should build its own kind, holding its payload",
 	);
 });
 
@@ -51,13 +74,13 @@ Deno.test("Async() wraps a callback-driven computation without running it", () =
 
 	// Then: it is an Async continuation holding the function, not yet started
 	assertEquals(
-		miniEnum.unionKinds(subject),
+		unionKinds(subject),
 		"Async",
 		"Async() should build the Async variant",
 	);
 
 	assertStrictEquals(
-		miniEnum.union(subject),
+		union(subject),
 		fn,
 		"an Async continuation should hold the very computation it wraps",
 	);
@@ -82,13 +105,13 @@ Deno.test("Deferred() wraps a lazy step without running it", () => {
 
 	// Then: it is a Deferred continuation holding the function, not yet run
 	assertEquals(
-		miniEnum.unionKinds(subject),
+		unionKinds(subject),
 		"Deferred",
 		"Deferred() should build the Deferred variant",
 	);
 
 	assertStrictEquals(
-		miniEnum.union(subject),
+		union(subject),
 		fn,
 		"a Deferred continuation should hold the very step it wraps",
 	);
@@ -108,7 +131,7 @@ Deno.test("Continuations nest: a Deferred step can yield another continuation", 
 	// When: driving it to completion by hand
 	let resolved: Continuation<number> | undefined;
 	const drive = (c: Continuation<number>): void => {
-		miniEnum.match(c)({
+		match(c)({
 			Ready: () => {
 				resolved = c;
 			},

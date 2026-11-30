@@ -10,7 +10,8 @@ that forks an effect and resolves with its result:
 ```ts
 import { assertEquals } from "@std/assert";
 import type { Effect } from "@sekhmet/effect/effect";
-import { type FiberResult, fork } from "@sekhmet/effect/fiber";
+import { fork } from "@sekhmet/effect/fiber";
+import type { FiberResult } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Success } from "@sekhmet/effect/effect";
@@ -42,9 +43,11 @@ fiber runs the effect.
 ```ts
 import { assertEquals } from "@std/assert";
 import { Async, Ready } from "@sekhmet/effect/continuation";
-import { Effect, Failed } from "@sekhmet/effect/effect";
-import { type FiberResult, fork } from "@sekhmet/effect/fiber";
-import * as miniFiber from "@sekhmet/effect/fiber/mini";
+import { Effect } from "@sekhmet/effect/effect";
+import { Failed } from "@sekhmet/effect/effect-error";
+import { fork } from "@sekhmet/effect/fiber";
+import type { FiberResult } from "@sekhmet/effect/fiber-error";
+import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
@@ -80,7 +83,7 @@ assertEquals(
 // A rejection reaches the fiber as a typed failure
 assertEquals(
 	await run(fromPromise(() => Promise.reject("offline"))),
-	miniResult.Err(miniFiber.Failed("offline")),
+	miniResult.Err(miniFiberError.Failed("offline")),
 	"a rejected promise should fail with its reason as the typed error",
 );
 ```
@@ -93,8 +96,9 @@ assertEquals(
 import { assertEquals } from "@std/assert";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
-import { type FiberResult, fork } from "@sekhmet/effect/fiber";
-import * as miniFiber from "@sekhmet/effect/fiber/mini";
+import { fork } from "@sekhmet/effect/fiber";
+import type { FiberResult } from "@sekhmet/effect/fiber-error";
+import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
@@ -126,7 +130,7 @@ setTimeout(() => fiber.cancel(), 5);
 
 assertEquals(
 	await result,
-	miniResult.Err(miniFiber.Cancelled()),
+	miniResult.Err(miniFiberError.Cancelled()),
 	"a fiber cancelled before its timer fires should end Cancelled",
 );
 
@@ -146,8 +150,9 @@ the other is cancelled.
 import { assertEquals } from "@std/assert";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure } from "@sekhmet/effect/effect";
-import { type FiberResult, fork } from "@sekhmet/effect/fiber";
-import * as miniFiber from "@sekhmet/effect/fiber/mini";
+import { fork } from "@sekhmet/effect/fiber";
+import type { FiberResult } from "@sekhmet/effect/fiber-error";
+import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
@@ -180,7 +185,7 @@ assertEquals(
 // The slow side is cancelled (its timer cleared) when the other fails
 assertEquals(
 	await run(after(10_000, "user").zip(Failure("posts unavailable"))),
-	miniResult.Err(miniFiber.Failed("posts unavailable")),
+	miniResult.Err(miniFiberError.Failed("posts unavailable")),
 	"zip should fail with the first typed failure",
 );
 ```

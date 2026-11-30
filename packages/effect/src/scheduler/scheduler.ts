@@ -4,9 +4,9 @@
  * @module
  */
 
-import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
 import { match } from "@sekhmet/enum/core/mini/exit";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import { Idle, type SchedulerState } from "../scheduler-state/main/mod.ts";
 
 /**
  * The default maximum number of tasks to execute per scheduler turn
@@ -91,24 +91,6 @@ export interface SchedulerOptions {
 }
 
 /**
- * Variants representing the execution state of a scheduler.
- *
- * - `Idle`: No tasks queued, no drain pending.
- * - `Scheduled`: A drain turn is pending (tasks enqueued, waiting for scheduling function to dispatch).
- * - `Running`: Actively executing tasks inside a drain turn.
- */
-export type SchedulerStateVariants = Split<{
-	Idle: [];
-	Scheduled: [];
-	Running: [];
-}>;
-
-/**
- * Represents the execution state of a {@linkcode Scheduler}.
- */
-export class SchedulerState extends Enum<SchedulerStateVariants> {}
-
-/**
  * A cooperative task scheduler for `() => void` tasks.
  *
  * Tasks enqueued via {@linkcode Scheduler.run} are executed in FIFO order.
@@ -158,7 +140,7 @@ export class Scheduler {
 		this.#schedule = options.schedule;
 		this.#stepBudget = options.stepBudget ?? DEFAULT_STEP_BUDGET;
 		this.#queue = [];
-		this.#state = new SchedulerState("Idle");
+		this.#state = Idle();
 		this.#turnIndex = 0;
 		this.#stepsLastTurn = 0;
 	}

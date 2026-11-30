@@ -43,9 +43,11 @@ read configuration or dependencies without closures.
 
 ### Effect error
 
-`EffectError<E>`: how an effect fails, in one of two variants. `Failed(error)`
-carries the typed error `E`; `ExceptionOccurred(exception)` carries something
-a callback threw.
+`EffectError<E>` (`@sekhmet/effect/effect-error`): how an effect fails, in
+one of two variants. `Failed(error)` carries the typed error `E`;
+`ExceptionOccurred(exception)` carries something a callback threw. Like every
+enum here, it has a constructor per variant, `is…` predicates, accessors
+(`failed`, `exceptionOccurred`) and the `expect…`/`unwrap…` set.
 
 ### Typed failure
 
@@ -72,8 +74,10 @@ the **same input**; `and` and `or` pass the value or error **as its input**.
 
 ### Continuation
 
-`Continuation<T>`: one step of a computation, what an effect function returns.
-It is [Ready](#ready), [Async](#async) or [Deferred](#deferred).
+`Continuation<T>` (`@sekhmet/effect/continuation`): one step of a
+computation, what an effect function returns. It is [Ready](#ready),
+[Async](#async) or [Deferred](#deferred), tested with `isReady`, `isAsync` and
+`isDeferred`.
 
 ### Ready
 
@@ -119,9 +123,11 @@ configuration.
 
 ### Fiber state
 
-`FiberState`: `Queued` (created, not started), `Running` (stepping through
-continuations), `Suspended` (waiting on an `Async` step) or `Complete`
-(finished with its result).
+`FiberState` (`@sekhmet/effect/fiber-state`): `Queued` (created, not
+started), `Running` (stepping through continuations), `Suspended` (waiting on
+an `Async` step) or `Complete` (finished with its result). A fiber's state
+changes in place as it runs, so a predicate's narrowing holds only until the
+next step.
 
 ### Fiber result
 
@@ -131,9 +137,10 @@ continuations), `Suspended` (waiting on an `Async` step) or `Complete`
 
 ### Fiber error
 
-`FiberError<E>`: how a fiber fails. `Failed(error)` is the effect's typed
-failure, `Panicked(exception)` is an effect's [exception](#exception), and
-`Cancelled()` marks a [cancelled](#cancel) fiber.
+`FiberError<E>` (`@sekhmet/effect/fiber-error`): how a fiber fails.
+`Failed(error)` is the effect's typed failure, `Panicked(exception)` is an
+effect's [exception](#exception), and `Cancelled()` marks a
+[cancelled](#cancel) fiber.
 
 ### Join
 
@@ -193,8 +200,9 @@ its `stepBudget` tasks per turn (default 128).
 
 `Scheduler`: runs queued tasks in FIFO order, in [turns](#turn). Between turns
 it calls its [schedule function](#schedule-function) to decide when the next
-turn runs. Its `SchedulerState` is `Idle`, `Scheduled` (a turn is pending) or
-`Running`.
+turn runs. Its `state` is a `SchedulerState`
+(`@sekhmet/effect/scheduler-state`): `Idle`, `Scheduled` (a turn is pending)
+or `Running`. It changes in place as the scheduler runs.
 
 ### Turn
 
@@ -222,12 +230,13 @@ a macrotask).
 These come from other packages and are defined in the
 [root glossary](../../../docs/glossary.md):
 
-- [main/mini](../../../docs/glossary.md#main-and-mini): `effect` and `fiber` come
-  in both forms; the rest of the package is flat.
+- [main/mini](../../../docs/glossary.md#main-and-mini): `effect`, `fiber` and
+  the five enums come in both forms; the rest of the package is flat.
 - [Result](../../../docs/glossary.md#result): `Ok` and `Err`, which effect and
   fiber results are.
 - [Enum](../../../docs/glossary.md#enum): `Continuation`, `EffectError`,
-  `FiberError`, `FiberState` and `SchedulerState` are enums.
+  `FiberError`, `FiberState` and `SchedulerState` are enums, each structured
+  like `Option` and `Result`.
 - [Struct](../../../docs/glossary.md#struct): `Effect`, `Fiber`, `Runtime` and
   `ExecutionContext` wrap their parameters in one.
 - [Panic](../../../docs/glossary.md#panic): a fiber's `Panicked` marks a bug

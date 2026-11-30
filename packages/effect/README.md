@@ -58,10 +58,21 @@ assertEquals(
 
 ## Main and mini
 
-`effect` and `fiber` come in two styles with the same behaviour: main classes
-with methods (`@sekhmet/effect/effect`, `@sekhmet/effect/fiber`) and
-tree-shakable free functions (`@sekhmet/effect/effect/mini`,
-`@sekhmet/effect/fiber/mini`).
+`effect`, `fiber` and the enums (`continuation`, `effect-error`,
+`fiber-error`, `fiber-state`, `scheduler-state`) come in two styles with the
+same behaviour: main classes with methods (`@sekhmet/effect/effect`,
+`@sekhmet/effect/fiber-error`, …) and tree-shakable free functions
+(`@sekhmet/effect/effect/mini`, `@sekhmet/effect/fiber-error/mini`, …). Each
+enum has a constructor per variant, `is…` predicates, accessors and the
+`expect…`/`unwrap…` set, like `Option` and `Result`:
+
+```ts
+import { assertEquals } from "@std/assert";
+import { Cancelled, Failed } from "@sekhmet/effect/fiber-error";
+
+assertEquals(Failed("offline").unwrapFailed(), "offline");
+assertEquals(Cancelled().isCancelled(), true);
+```
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -94,15 +105,21 @@ assertEquals(
 
 ## Entrypoints
 
-| Entrypoint                     | What it holds                                                                                      |
-| ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `@sekhmet/effect`              | everything below (main style)                                                                      |
-| `@sekhmet/effect/effect`       | `Effect`, `Success`, `Failure`, `EffectError`                                                      |
-| `@sekhmet/effect/fiber`        | `Fiber`, `fork`, `FiberError`                                                                      |
-| `@sekhmet/effect/continuation` | `Ready`, `Async`, `Deferred`: the steps an effect returns                                          |
-| `@sekhmet/effect/runtime`      | `Runtime`: an effect's input and scheduler                                                         |
-| `@sekhmet/effect/scheduler`    | `Scheduler` and the `sync`, `microtask`, `macrotask`, `adaptive`, `throttled`, `batched` schedules |
-| `@sekhmet/effect/concurrency`  | `zip` and `joinEffect`                                                                             |
+| Entrypoint                        | What it holds                                                                                      |
+| --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `@sekhmet/effect`                 | everything below (main style); its `Failed` is `EffectError`'s and its `Running` is `FiberState`'s |
+| `@sekhmet/effect/effect`          | `Effect`, `Success`, `Failure`                                                                     |
+| `@sekhmet/effect/effect-error`    | `EffectError`: `Failed`, `ExceptionOccurred`                                                       |
+| `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                    |
+| `@sekhmet/effect/fiber-error`     | `FiberError`: `Failed`, `Cancelled`, `Panicked`; and `FiberResult`                                 |
+| `@sekhmet/effect/fiber-state`     | `FiberState`: `Queued`, `Running`, `Suspended`, `Complete`                                         |
+| `@sekhmet/effect/continuation`    | `Continuation`: `Ready`, `Async`, `Deferred`, the steps an effect returns                          |
+| `@sekhmet/effect/runtime`         | `Runtime`: an effect's input and scheduler                                                         |
+| `@sekhmet/effect/scheduler`       | `Scheduler` and the `sync`, `microtask`, `macrotask`, `adaptive`, `throttled`, `batched` schedules |
+| `@sekhmet/effect/scheduler-state` | `SchedulerState`: `Idle`, `Scheduled`, `Running`                                                   |
+| `@sekhmet/effect/concurrency`     | `zip` and `joinEffect`                                                                             |
+
+Every split entrypoint has a `/mini` twin of free functions.
 
 ## Learn more
 
@@ -110,6 +127,9 @@ assertEquals(
   [concepts](docs/concepts.md) and [recipes](docs/recipes.md), also on the
   [docs site](https://ben-laird.github.io/sekhmet/effect/).
 - API reference: [jsr.io/@sekhmet/effect](https://jsr.io/@sekhmet/effect).
+- Design: the
+  [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/effect.md)
+  keeps the history of the package's design decisions.
 
 ## License
 

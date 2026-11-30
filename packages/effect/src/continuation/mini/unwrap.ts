@@ -1,0 +1,404 @@
+/**
+ * Getting a value out of a continuation: for `Ready`, `Async` and `Deferred`, `expect…` and
+ * `unwrap…` return what it holds and panic otherwise, and `unwrap…Or` and
+ * `unwrap…OrElse` take a fallback.
+ *
+ * @module
+ */
+
+import { match } from "@sekhmet/enum/core/mini";
+import { panic } from "@sekhmet/panic/mini/core";
+import type {
+	AsyncContinuation,
+	Continuation,
+	DeferredContinuation,
+} from "./core.ts";
+
+/**
+ * Returns the value of `Ready`, or panics with `message` otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param message The panic's message if it is not `Ready`
+ * @returns The value
+ * @throws {Panic} With `message`, and the value as its cause, otherwise
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Async, type AsyncContinuation, type Continuation, expectReady, Ready } from "@sekhmet/effect/continuation/mini";
+ *
+ * const value: number = 42;
+ * const start: AsyncContinuation<number> = () => undefined;
+ *
+ * const held: Continuation<number> = Ready(value);
+ * const other: Continuation<number> = Async(start);
+ *
+ * assertEquals(expectReady(held, "must be Ready"), value);
+ * assertThrows(() => expectReady(other, "must be Ready"), Error, "must be Ready");
+ * ```
+ */
+export function expectReady<T>(self: Continuation<T>, message: string): T {
+	return match(self)({
+		Ready: (value) => value,
+		Async: () => panic({ message, cause: self }),
+		Deferred: () => panic({ message, cause: self }),
+	});
+}
+
+/**
+ * Returns the value of `Ready`, or panics otherwise. Prefer
+ * {@linkcode expectReady}, whose message says why it should be `Ready`.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @returns The value
+ * @throws {Panic} Continuation unwrapReady failed!, with the value as its cause, otherwise
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Async, type AsyncContinuation, type Continuation, Ready, unwrapReady } from "@sekhmet/effect/continuation/mini";
+ *
+ * const value: number = 42;
+ * const start: AsyncContinuation<number> = () => undefined;
+ *
+ * const held: Continuation<number> = Ready(value);
+ * const other: Continuation<number> = Async(start);
+ *
+ * assertEquals(unwrapReady(held), value);
+ * assertThrows(() => unwrapReady(other), Error, "Continuation unwrapReady failed!");
+ * ```
+ */
+export function unwrapReady<T>(self: Continuation<T>): T {
+	return expectReady(self, "Continuation unwrapReady failed!");
+}
+
+/**
+ * Returns the value of `Ready`, or `fallback` otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param fallback What to return if it is not `Ready`
+ * @returns The value, or `fallback`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Async, type AsyncContinuation, type Continuation, Ready, unwrapReadyOr } from "@sekhmet/effect/continuation/mini";
+ *
+ * const value: number = 42;
+ * const start: AsyncContinuation<number> = () => undefined;
+ *
+ * const held: Continuation<number> = Ready(value);
+ * const other: Continuation<number> = Async(start);
+ *
+ * assertEquals(unwrapReadyOr(held, 0), value);
+ * assertEquals(unwrapReadyOr(other, value), value);
+ * ```
+ */
+export function unwrapReadyOr<T>(self: Continuation<T>, fallback: T): T {
+	return match(self)({
+		Ready: (value) => value,
+		Async: () => fallback,
+		Deferred: () => fallback,
+	});
+}
+
+/**
+ * Returns the value of `Ready`, or computes one from the value otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param fallback Computes the result from the value, if it is not `Ready`
+ * @returns The value, or `fallback`'s
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Async, type AsyncContinuation, type Continuation, Ready, unwrapReadyOrElse } from "@sekhmet/effect/continuation/mini";
+ *
+ * const value: number = 42;
+ * const start: AsyncContinuation<number> = () => undefined;
+ *
+ * const held: Continuation<number> = Ready(value);
+ * const other: Continuation<number> = Async(start);
+ *
+ * assertEquals(unwrapReadyOrElse(held, () => (0)), value);
+ * assertEquals(unwrapReadyOrElse(other, () => value), value);
+ * ```
+ */
+export function unwrapReadyOrElse<T>(
+	self: Continuation<T>,
+	fallback: (other: Continuation<T>) => T,
+): T {
+	return match(self)({
+		Ready: (value) => value,
+		Async: () => fallback(self),
+		Deferred: () => fallback(self),
+	});
+}
+
+/**
+ * Returns the function that starts the async work of `Async`, or panics with `message` otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param message The panic's message if it is not `Async`
+ * @returns The function that starts the async work
+ * @throws {Panic} With `message`, and the value as its cause, otherwise
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Async, type AsyncContinuation, type Continuation, Deferred, type DeferredContinuation, expectAsync, Ready } from "@sekhmet/effect/continuation/mini";
+ *
+ * const start: AsyncContinuation<number> = () => undefined;
+ * const next: DeferredContinuation<number> = () => Ready(1);
+ *
+ * const held: Continuation<number> = Async(start);
+ * const other: Continuation<number> = Deferred(next);
+ *
+ * assertEquals(expectAsync(held, "must be Async"), start);
+ * assertThrows(() => expectAsync(other, "must be Async"), Error, "must be Async");
+ * ```
+ */
+export function expectAsync<T>(
+	self: Continuation<T>,
+	message: string,
+): AsyncContinuation<T> {
+	return match(self)({
+		Ready: () => panic({ message, cause: self }),
+		Async: (value) => value,
+		Deferred: () => panic({ message, cause: self }),
+	});
+}
+
+/**
+ * Returns the function that starts the async work of `Async`, or panics otherwise. Prefer
+ * {@linkcode expectAsync}, whose message says why it should be `Async`.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @returns The function that starts the async work
+ * @throws {Panic} Continuation unwrapAsync failed!, with the value as its cause, otherwise
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Async, type AsyncContinuation, type Continuation, Deferred, type DeferredContinuation, Ready, unwrapAsync } from "@sekhmet/effect/continuation/mini";
+ *
+ * const start: AsyncContinuation<number> = () => undefined;
+ * const next: DeferredContinuation<number> = () => Ready(1);
+ *
+ * const held: Continuation<number> = Async(start);
+ * const other: Continuation<number> = Deferred(next);
+ *
+ * assertEquals(unwrapAsync(held), start);
+ * assertThrows(() => unwrapAsync(other), Error, "Continuation unwrapAsync failed!");
+ * ```
+ */
+export function unwrapAsync<T>(self: Continuation<T>): AsyncContinuation<T> {
+	return expectAsync(self, "Continuation unwrapAsync failed!");
+}
+
+/**
+ * Returns the function that starts the async work of `Async`, or `fallback` otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param fallback What to return if it is not `Async`
+ * @returns The function that starts the async work, or `fallback`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Async, type AsyncContinuation, type Continuation, Deferred, type DeferredContinuation, Ready, unwrapAsyncOr } from "@sekhmet/effect/continuation/mini";
+ *
+ * const start: AsyncContinuation<number> = () => undefined;
+ * const next: DeferredContinuation<number> = () => Ready(1);
+ *
+ * const held: Continuation<number> = Async(start);
+ * const other: Continuation<number> = Deferred(next);
+ *
+ * assertEquals(unwrapAsyncOr(held, () => undefined), start);
+ * assertEquals(unwrapAsyncOr(other, start), start);
+ * ```
+ */
+export function unwrapAsyncOr<T>(
+	self: Continuation<T>,
+	fallback: AsyncContinuation<T>,
+): AsyncContinuation<T> {
+	return match(self)({
+		Ready: () => fallback,
+		Async: (value) => value,
+		Deferred: () => fallback,
+	});
+}
+
+/**
+ * Returns the function that starts the async work of `Async`, or computes one from the value otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param fallback Computes the result from the value, if it is not `Async`
+ * @returns The function that starts the async work, or `fallback`'s
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Async, type AsyncContinuation, type Continuation, Deferred, type DeferredContinuation, Ready, unwrapAsyncOrElse } from "@sekhmet/effect/continuation/mini";
+ *
+ * const start: AsyncContinuation<number> = () => undefined;
+ * const next: DeferredContinuation<number> = () => Ready(1);
+ *
+ * const held: Continuation<number> = Async(start);
+ * const other: Continuation<number> = Deferred(next);
+ *
+ * assertEquals(unwrapAsyncOrElse(held, () => (() => undefined)), start);
+ * assertEquals(unwrapAsyncOrElse(other, () => start), start);
+ * ```
+ */
+export function unwrapAsyncOrElse<T>(
+	self: Continuation<T>,
+	fallback: (other: Continuation<T>) => AsyncContinuation<T>,
+): AsyncContinuation<T> {
+	return match(self)({
+		Ready: () => fallback(self),
+		Async: (value) => value,
+		Deferred: () => fallback(self),
+	});
+}
+
+/**
+ * Returns the function that takes the next step of `Deferred`, or panics with `message` otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param message The panic's message if it is not `Deferred`
+ * @returns The function that takes the next step
+ * @throws {Panic} With `message`, and the value as its cause, otherwise
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { type Continuation, Deferred, type DeferredContinuation, expectDeferred, Ready } from "@sekhmet/effect/continuation/mini";
+ *
+ * const next: DeferredContinuation<number> = () => Ready(1);
+ * const value: number = 42;
+ *
+ * const held: Continuation<number> = Deferred(next);
+ * const other: Continuation<number> = Ready(value);
+ *
+ * assertEquals(expectDeferred(held, "must be Deferred"), next);
+ * assertThrows(() => expectDeferred(other, "must be Deferred"), Error, "must be Deferred");
+ * ```
+ */
+export function expectDeferred<T>(
+	self: Continuation<T>,
+	message: string,
+): DeferredContinuation<T> {
+	return match(self)({
+		Ready: () => panic({ message, cause: self }),
+		Async: () => panic({ message, cause: self }),
+		Deferred: (value) => value,
+	});
+}
+
+/**
+ * Returns the function that takes the next step of `Deferred`, or panics otherwise. Prefer
+ * {@linkcode expectDeferred}, whose message says why it should be `Deferred`.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @returns The function that takes the next step
+ * @throws {Panic} Continuation unwrapDeferred failed!, with the value as its cause, otherwise
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { type Continuation, Deferred, type DeferredContinuation, Ready, unwrapDeferred } from "@sekhmet/effect/continuation/mini";
+ *
+ * const next: DeferredContinuation<number> = () => Ready(1);
+ * const value: number = 42;
+ *
+ * const held: Continuation<number> = Deferred(next);
+ * const other: Continuation<number> = Ready(value);
+ *
+ * assertEquals(unwrapDeferred(held), next);
+ * assertThrows(() => unwrapDeferred(other), Error, "Continuation unwrapDeferred failed!");
+ * ```
+ */
+export function unwrapDeferred<T>(
+	self: Continuation<T>,
+): DeferredContinuation<T> {
+	return expectDeferred(self, "Continuation unwrapDeferred failed!");
+}
+
+/**
+ * Returns the function that takes the next step of `Deferred`, or `fallback` otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param fallback What to return if it is not `Deferred`
+ * @returns The function that takes the next step, or `fallback`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { type Continuation, Deferred, type DeferredContinuation, Ready, unwrapDeferredOr } from "@sekhmet/effect/continuation/mini";
+ *
+ * const next: DeferredContinuation<number> = () => Ready(1);
+ * const value: number = 42;
+ *
+ * const held: Continuation<number> = Deferred(next);
+ * const other: Continuation<number> = Ready(value);
+ *
+ * assertEquals(unwrapDeferredOr(held, () => Ready(0)), next);
+ * assertEquals(unwrapDeferredOr(other, next), next);
+ * ```
+ */
+export function unwrapDeferredOr<T>(
+	self: Continuation<T>,
+	fallback: DeferredContinuation<T>,
+): DeferredContinuation<T> {
+	return match(self)({
+		Ready: () => fallback,
+		Async: () => fallback,
+		Deferred: (value) => value,
+	});
+}
+
+/**
+ * Returns the function that takes the next step of `Deferred`, or computes one from the value otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param fallback Computes the result from the value, if it is not `Deferred`
+ * @returns The function that takes the next step, or `fallback`'s
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { type Continuation, Deferred, type DeferredContinuation, Ready, unwrapDeferredOrElse } from "@sekhmet/effect/continuation/mini";
+ *
+ * const next: DeferredContinuation<number> = () => Ready(1);
+ * const value: number = 42;
+ *
+ * const held: Continuation<number> = Deferred(next);
+ * const other: Continuation<number> = Ready(value);
+ *
+ * assertEquals(unwrapDeferredOrElse(held, () => (() => Ready(0))), next);
+ * assertEquals(unwrapDeferredOrElse(other, () => next), next);
+ * ```
+ */
+export function unwrapDeferredOrElse<T>(
+	self: Continuation<T>,
+	fallback: (other: Continuation<T>) => DeferredContinuation<T>,
+): DeferredContinuation<T> {
+	return match(self)({
+		Ready: () => fallback(self),
+		Async: () => fallback(self),
+		Deferred: (value) => value,
+	});
+}

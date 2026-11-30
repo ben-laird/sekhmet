@@ -5,10 +5,12 @@ import {
 	Async,
 	type Continuation,
 	Ready,
-} from "@/src/continuation/continuation.ts";
+} from "@/src/continuation/main/mod.ts";
 import * as miniEffect from "@/src/effect/mini/mod.ts";
+import * as miniEffectError from "@/src/effect-error/mini/mod.ts";
 import { fork } from "@/src/execution/mod.ts";
 import * as miniFiber from "@/src/fiber/mini/mod.ts";
+import * as miniFiberError from "@/src/fiber-error/mini/mod.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
 import { sync } from "@/src/scheduler/schedules.ts";
@@ -31,8 +33,8 @@ function forkSync<I, T, E>(
 /** Observes a fiber's result as soon as it settles. */
 function probe<I, T, E>(
 	fiber: miniFiber.Fiber<I, T, E>,
-): () => miniFiber.FiberResult<T, E> | undefined {
-	let outcome: miniFiber.FiberResult<T, E> | undefined;
+): () => miniFiberError.FiberResult<T, E> | undefined {
+	let outcome: miniFiberError.FiberResult<T, E> | undefined;
 	miniFiber.join(fiber, (result) => {
 		outcome = result;
 	});
@@ -191,7 +193,7 @@ Deno.test("zip() fails fast with the first typed failure and cancels the other s
 	// Then: the failure surfaces and the suspended side was cleaned up
 	assertEquals(
 		result,
-		miniResult.Err(miniFiber.Failed(RIGHT_ERROR)),
+		miniResult.Err(miniFiberError.Failed(RIGHT_ERROR)),
 		"zip() should fail with the first side's typed failure",
 	);
 
@@ -221,7 +223,7 @@ Deno.test("zip() never starts a side that is still queued when the other fails",
 	// Then: the failure surfaces and the right side was cancelled before it ran
 	assertEquals(
 		result,
-		miniResult.Err(miniFiber.Failed(LEFT_ERROR)),
+		miniResult.Err(miniFiberError.Failed(LEFT_ERROR)),
 		"zip() should fail with the left side's typed failure",
 	);
 
@@ -238,7 +240,7 @@ Deno.test("zip() surfaces a side's exception as a panic", () => {
 	const BOOM = new Error("boom");
 
 	const right = new miniEffect.Effect<void, number, string>(() => {
-		return Ready(miniResult.Err(miniEffect.ExceptionOccurred(BOOM)));
+		return Ready(miniResult.Err(miniEffectError.ExceptionOccurred(BOOM)));
 	});
 
 	// When: zipping and running
@@ -247,7 +249,7 @@ Deno.test("zip() surfaces a side's exception as a panic", () => {
 	// Then: the zip panics with that exception
 	assertEquals(
 		result,
-		miniResult.Err(miniFiber.Panicked(BOOM)),
+		miniResult.Err(miniFiberError.Panicked(BOOM)),
 		"a side's exception should make the zip panic with it",
 	);
 });
@@ -262,13 +264,13 @@ Deno.test("zip() ignores a later outcome once settled", () => {
 	const result = probe(forkSync(zip(left.effect, right.effect), undefined));
 
 	// When: the left fails, then the right tries to succeed
-	left.settle(miniResult.Err(miniEffect.ExceptionOccurred(BOOM)));
+	left.settle(miniResult.Err(miniEffectError.ExceptionOccurred(BOOM)));
 	right.settle(miniResult.Ok(2));
 
 	// Then: the first outcome stands
 	assertEquals(
 		result(),
-		miniResult.Err(miniFiber.Panicked(BOOM)),
+		miniResult.Err(miniFiberError.Panicked(BOOM)),
 		"a settled zip should keep its first outcome",
 	);
 });
@@ -331,12 +333,12 @@ Deno.test("joinEffect() turns the fiber's error into a typed failure", async (t)
 		const joined = probe(forkSync(joinEffect(target), undefined));
 
 		// When: the work fails
-		work.settle(miniResult.Err(miniEffect.Failed(ERROR)));
+		work.settle(miniResult.Err(miniEffectError.Failed(ERROR)));
 
 		// Then: the fiber error is the joiner's typed failure
 		assertEquals(
 			joined(),
-			miniResult.Err(miniFiber.Failed(miniFiber.Failed(ERROR))),
+			miniResult.Err(miniFiberError.Failed(miniFiberError.Failed(ERROR))),
 			"a fiber's typed failure should be the joiner's typed failure",
 		);
 	});
@@ -351,12 +353,12 @@ Deno.test("joinEffect() turns the fiber's error into a typed failure", async (t)
 		const joined = probe(forkSync(joinEffect(target), undefined));
 
 		// When: the work raises an exception
-		work.settle(miniResult.Err(miniEffect.ExceptionOccurred(BOOM)));
+		work.settle(miniResult.Err(miniEffectError.ExceptionOccurred(BOOM)));
 
 		// Then: even a panic is surfaced as a typed failure of the joiner
 		assertEquals(
 			joined(),
-			miniResult.Err(miniFiber.Failed(miniFiber.Panicked(BOOM))),
+			miniResult.Err(miniFiberError.Failed(miniFiberError.Panicked(BOOM))),
 			"a fiber's panic should be the joiner's typed failure",
 		);
 	});
@@ -373,7 +375,7 @@ Deno.test("joinEffect() turns the fiber's error into a typed failure", async (t)
 		// Then: the cancellation is the joiner's typed failure
 		assertEquals(
 			joined(),
-			miniResult.Err(miniFiber.Failed(miniFiber.Cancelled())),
+			miniResult.Err(miniFiberError.Failed(miniFiberError.Cancelled())),
 			"a fiber's cancellation should be the joiner's typed failure",
 		);
 	});
@@ -392,7 +394,7 @@ Deno.test("cancelling a zip cancels each side exactly once", () => {
 	// Then: it is cancelled and each side was cleaned up once
 	assertEquals(
 		result(),
-		miniResult.Err(miniFiber.Cancelled<string>()),
+		miniResult.Err(miniFiberError.Cancelled<string>()),
 		"a cancelled zip should complete as Cancelled",
 	);
 
