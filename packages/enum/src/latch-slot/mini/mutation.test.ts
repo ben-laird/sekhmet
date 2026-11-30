@@ -11,7 +11,7 @@ const active = (): LatchSlot<number, string> =>
 const inactive = (): LatchSlot<number, string> =>
 	latchSlot<number, string>(Inactive("off"));
 
-Deno.test("deactivate() turns Active into Inactive in place", async (t) => {
+Deno.test("deactivate() switches an Active slot to Inactive", async (t) => {
 	await t.step("Active", () => {
 		// Given: an Active slot
 		/** The value the slot is deactivated with. */
@@ -258,7 +258,7 @@ Deno.test("deactivateReplace() sets Inactive and returns the prior state", async
 	}
 });
 
-Deno.test("activate() turns Inactive into Active in place", async (t) => {
+Deno.test("activate() switches an Inactive slot to Active", async (t) => {
 	await t.step("Inactive", () => {
 		// Given: an Inactive slot
 		/** The value the slot is activated with. */

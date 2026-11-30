@@ -42,13 +42,17 @@ export type { OptionSlotParams } from "../mini/mod.ts";
  * narrowing of something that changes would go stale. To narrow, test the
  * snapshot.
  *
- * The main `OptionSlot` (from `@sekhmet/enum/option-slot`) has a gap that
- * TypeScript accepts everywhere: a method's parameters are checked
- * bivariantly, so a structural type written by hand with a wider parameter,
- * such as `{ insert(value: unknown): unknown }`, accepts a main
- * `OptionSlot<string>`, and inserting through it writes a value that isn't a
- * string. Don't view a slot through such a type; the mini functions, which
- * take the `OptionSlot` class, have no such gap.
+ * A type written by hand can still get past that invariance:
+ *
+ * - **A method view.** TypeScript checks a method's parameters bivariantly
+ *   everywhere, so `{ insert(value: unknown): unknown }` accepts a main
+ *   `OptionSlot<string>` (from `@sekhmet/enum/option-slot`), and inserting
+ *   through it writes a value that isn't a string. A `Struct` whose params
+ *   declare `accepts` as a method widens either form the same way.
+ * - **The params.** `getStructParams` reaches them, and a wider type for
+ *   their `state` alone can assign the wrong option to it.
+ *
+ * Don't view a slot through such a type, or write to its params.
  *
  * This is the main, method-chaining `OptionSlot`: every `self`-first function of the mini API is a method, and methods whose mini form returns `OptionSlot` return this class. It extends the mini {@linkcode mini.OptionSlot}, so instances work with the mini functions too.
  *
@@ -84,6 +88,9 @@ export class OptionSlot<in out T> extends mini.OptionSlot<T> {
 	 * The option the slot holds now. It is an immutable snapshot: writing to the
 	 * slot later makes the slot hold another option, and this one stays as it was,
 	 * so narrowing it can't go stale.
+	 *
+	 * Here two reads with no write between give the same option. The main `state()`
+	 * may wrap it anew on each read, so compare snapshots by content.
 	 *
 	 * @returns The option it holds now
 	 * @example

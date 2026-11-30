@@ -1,5 +1,6 @@
 /** The main LatchSlot, in method form: it hands out main Latches. */
 
+import { getStructParams, type Struct } from "@sekhmet/primordials/struct";
 import {
 	assert,
 	assertEquals,
@@ -9,6 +10,7 @@ import {
 import { assertType, type IsExact } from "@std/testing/types";
 import * as coreMini from "@/src/core/mini/mod.ts";
 import { Active, Inactive, Latch } from "@/src/latch/main/mod.ts";
+import type * as latchMini from "@/src/latch/mini/mod.ts";
 import { None, Some } from "@/src/option/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { LatchSlot, latchSlot } from "./mod.ts";
@@ -177,4 +179,47 @@ Deno.test("fromMini can't widen a slot", () => {
 	const widened: LatchSlot<number, unknown> = LatchSlot.fromMini(slot);
 
 	void [view, widened];
+});
+
+Deno.test("a main slot can't be widened in the reverse order either", () => {
+	// Given: a main slot, narrowed and viewed as mini first
+	const slot = latchSlot<number, string>(Active(42));
+	// @ts-expect-error: the slot may hold a wider value
+	const narrowedMini: mini.LatchSlot<number, "paused"> = slot;
+
+	// When / Then: widening is still rejected, mini before main
+	// @ts-expect-error: the wider slot could be switched with any value
+	const widenedMini: mini.LatchSlot<unknown, unknown> = slot;
+
+	// @ts-expect-error: the wider slot could be switched with any value
+	const widened: LatchSlot<unknown, unknown> = slot;
+
+	// @ts-expect-error: the slot may hold a wider value
+	const narrowedAgain: LatchSlot<number, "paused"> = slot;
+
+	// Then: a mini slot isn't a main one
+	// @ts-expect-error: a mini slot has no methods
+	const main: LatchSlot<number, string> = mini.latchSlot<number, string>(
+		Active(42),
+	);
+
+	void [narrowedMini, widenedMini, widened, narrowedAgain, main];
+});
+
+Deno.test("a main slot can't be widened through a Struct of its state", () => {
+	// Given: a main slot
+	const slot = latchSlot<number, string>(Active(42));
+
+	// When: it is viewed as a Struct, or params, of a wider state
+	const hop: Struct<{ state: latchMini.Latch<unknown, unknown> }> = slot;
+	const params: { state: latchMini.Latch<unknown, unknown> } =
+		getStructParams(slot);
+
+	// Then: neither makes a wider slot over the same state
+	// @ts-expect-error: a Struct of a state alone doesn't say what it accepts
+	const widened: mini.LatchSlot<unknown, unknown> = hop;
+	// @ts-expect-error: the params don't say what they accept
+	const built = () => new LatchSlot<unknown, unknown>(params);
+
+	void [widened, built];
 });

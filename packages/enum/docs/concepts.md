@@ -251,12 +251,12 @@ if (latch.isActive()) {
 assertEquals(server.isActive(), false, "the slot should be inactive");
 ```
 
-A main slot has one gap, which TypeScript accepts everywhere: a method's
-parameters are checked bivariantly, so a structural type written by hand with a
-wider parameter (`{ insert(value: unknown): unknown }`) accepts an
-`OptionSlot<string>`, and inserting through it writes a value that isn't a
-string. Don't view a slot through such a type; the mini functions take the slot
-class and have no such gap.
+A type written by hand can still get past a slot's invariance. TypeScript checks a method's parameters bivariantly everywhere, so a view
+with a wider method (`{ insert(value: unknown): unknown }`, or a `Struct` whose
+params declare `accepts` as a method) takes an `OptionSlot<string>`, and writing
+through it puts in a value that isn't a string. And `getStructParams` reaches a
+slot's params, whose `state` a wider type can assign. Don't view a slot through
+such a type, or write to its params.
 
 Two packages' enums still change in place:
 

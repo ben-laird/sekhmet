@@ -116,19 +116,28 @@ _Decided by the owner on 2026-11-30._
 - **Invariance needs a field, not only `in out`.** TypeScript doesn't check a
   variance annotation between a subclass and its base, so with `in out` alone a
   main `OptionSlot<string>` fit a mini `OptionSlot<unknown>`. The params'
-  `accepts`, never set, takes each type parameter as an input.
+  `accepts`, never called, takes each type parameter as an input. It is
+  required: while it was optional, a `Struct<{ state: Option<unknown> }>` view,
+  which drops it, fit a mini `OptionSlot<unknown>` again. Every slot shares one
+  function, so two slots compare by what they hold.
 - **Ruled out: making `Option` itself invariant.** It cost 134 type errors
   across 10 packages and left stale narrowing open.
 - **`Latch` stays an enum of its own,** distinct in meaning from `Either`: where
   something that switches stands, and what a `LatchSlot` hands out.
 - **Return types:** a `LatchSlot` function that returned the latch it was given
   returns the slot it is given. `take`, `replace` and the `…Replace` functions
-  return the very `Option` or `Latch` the slot held, rather than a copy, since
-  neither can change.
+  return what the slot held, with no copy taken, since it can't change. In mini
+  that is the very `Option` or `Latch`.
+- **Compare snapshots by content.** Main wraps a mini value as main on each
+  read, as main `Issue.state()` does, and a write puts a mini value in the slot.
+  So in main, `slot.state() === slot.state()` is false, except while the slot
+  holds a main value it was built from.
 - **Accepted: the method view.** A hand-written structural type with a wider
-  method parameter (`{ insert(value: unknown): unknown }`) accepts a main slot.
-  TypeScript makes that trade everywhere, so it is documented and not closed
-  (owner, 2026-11-21).
+  method parameter (`{ insert(value: unknown): unknown }`, or a `Struct` whose
+  params declare `accepts` as a method) accepts a slot. TypeScript makes that
+  trade everywhere, so it is documented and not closed (owner, 2026-11-21).
+  Writing to a slot's params through `getStructParams` bypasses it too, as it
+  does any `Struct`.
 - **Exceptions.** `Vow` changes in place, once, from pending to resolved: only
   its resolver writes, so widening is safe, and `isResolved`'s narrowing never
   goes stale. (`isPending` narrows too, and its narrowing holds only until the

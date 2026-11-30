@@ -13,6 +13,9 @@ import type { LatchSlot } from "./core.ts";
  * slot later makes the slot hold another latch, and this one stays as it was,
  * so narrowing it can't go stale.
  *
+ * Here two reads with no write between give the same latch. The main `state()`
+ * may wrap it anew on each read, so compare snapshots by content.
+ *
  * @template A The type of the active value
  * @template I The type of the inactive value
  * @param self The slot to read
