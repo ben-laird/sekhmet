@@ -443,8 +443,20 @@ Almost every enum gets the `expect…`/`unwrap…` set, with `…Or`/`…OrElse`
 they apply; an exception needs a reason in the package's decision record
 (`Vow` has no `unwrap`, since a pending vow has no value). An enum's own
 definition (its variants and anything they hold) is built only from mini
-enums. See [patterns.md](.claude/patterns.md), "Every enum is structured like
-`Option` and `Result`" (#110).
+enums.
+
+A variant has one name: its kind and its constructor share one PascalCase
+name, and its accessor, an `Option` of what the variant holds, is that name
+in camelCase (kind `"Registered"`, constructor `Registered(…)`, accessor
+`registered(self)`, as `Result`'s `Ok`/`ok` and `Err`/`err`). A variant that
+holds nothing has no accessor, and predicates and unwraps keep their forms
+(`isX`, `isXAnd`, `expectX`, `unwrapX`, …). When two enums in a package share
+a variant name, the package's root barrel leaves the colliding constructors
+out and exports the classes; import the constructors from each enum's
+subpath (job's event constructors come from `@sekhmet/job/event`, since
+`JobEnd` has a `Skipped`, `Blocked` and `Cancelled` too). See
+[patterns.md](.claude/patterns.md), "Every enum is structured like `Option`
+and `Result`" (#110).
 
 ### Panics and panic boundaries
 

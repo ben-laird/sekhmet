@@ -310,6 +310,32 @@ sibling files such as `predicates.ts` and `unwrap.ts`):
 - predicates (`isSome`, `isSomeAnd`, `isNone`), accessors and unwraps as free
   functions taking `self` first.
 
+**A variant has one name.** Its kind and its constructor share one
+PascalCase name, and its accessor is the camelCase form of that same name,
+returning an `Option` of what the variant holds: kind `"Registered"`,
+constructor `Registered(…)`, accessor `registered(self)`. `Result`'s
+`Ok`/`ok` and `Err`/`err` are the model. A variant that holds nothing has
+no accessor. Predicates and unwraps keep their forms: `isX`, `isXAnd`,
+`expectX`, `unwrapX`, `unwrapXOr`, `unwrapXOrElse`. An accessor is never
+named for the payload (`value`, `error`, `cause`): the variant's name says
+which variant the `Some` comes from. _Decided by the owner, 2026-11-30
+(#110)._
+
+**When two enums in a package share a variant name,** their constructors
+collide in the package's root barrel (job's `JobEnd` and `JobEvent` both
+have `Skipped`, `Blocked` and `Cancelled`; effect's `FiberError` and
+`EffectError` both have `Failed`). The root leaves the colliding names out
+and exports each enum's class; import the constructors from the enum's own
+subpath (`@sekhmet/job/event`, `@sekhmet/effect/fiber-error`), and say so in
+a comment beside the root's export:
+
+```ts ignore
+// packages/job/mod.ts
+// The event constructors live at `@sekhmet/job/event`: `Skipped`, `Blocked`
+// and `Cancelled` would collide with JobEnd's.
+export { JobEvent, type JobEventVariants } from "./src/event/main/mod.ts";
+```
+
 **Almost every enum gets the `expect…`/`unwrap…` set**, like `Option` and
 `Result`: `expect` and `unwrap` (`expectErr` and `unwrapErr` for a second
 payload), with `unwrapOr` and `unwrapOrElse` where they apply. An exception
