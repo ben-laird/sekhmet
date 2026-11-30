@@ -43,7 +43,9 @@ position and dedented, never reprinted.
 - Imports, helpers and constants outside the tests go in a collapsed Setup
   block.
 - Each `Deno.test` and `t.step` name is a heading, steps nested under their
-  test. A test registered in a top-level loop says which loop.
+  test. A test registered in a top-level loop says which loop. Comments
+  directly above a test (no blank line between) are a note under its
+  heading; a comment separated by a blank line stays in the Setup code.
 - In a test body, each `// Given:`, `// When:` or `// Then:` comment becomes
   a bold-led line of prose (**Given** an app lifetime), followed by the code
   up to the next marker. The prose runs on over the `//` lines right after the
