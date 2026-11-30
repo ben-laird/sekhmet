@@ -60,9 +60,10 @@ export type {
  * checks a method's parameters bivariantly, so a structural type with a
  * wider residue, such as `{ handle(residue: unknown): unknown }`, accepts a
  * main `Issue<T, Config>`, and calling `handle` through it writes a residue
- * that isn't a `Config`. Don't view an issue through a structural type; the
- * free functions here, which take the `Issue` class, have no such gap.
- * TypeScript makes that trade for every writable type, so it is accepted (#98).
+ * that isn't a `Config`. TypeScript makes that trade for every writable type,
+ * so it is accepted (#98). The free functions here take the `Issue` class, so a
+ * method view doesn't reach them, but a `Struct` view whose `state` is widened
+ * to a plain `Enum` does. Don't view an issue through a structural type.
  *
  * A cause is not a field: an issue caused by another holds it in its value,
  * as in `Issue<{ readonly cause: Issue<Path, Config> }, Config>`. `wrap`
