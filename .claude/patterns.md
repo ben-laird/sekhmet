@@ -278,6 +278,11 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
 - **Compare with main constructors.** `assertEquals` checks the class, so a
   test or example compares a handed-out value with the main `Some`, `Ready`
   or `Ok`, not the mini one.
+- **Tests and examples use the forms their module hands out.** A mini test
+  uses mini values and imports, a main test main ones, and a package with no
+  split is main throughout; never rename an import (`Ok as MiniOk`) to mix
+  them (CONTRIBUTING.md, "Tests use the forms their package hands out";
+  checked by readiness `test-forms`).
 
 ### Every enum is structured like `Option` and `Result`
 
