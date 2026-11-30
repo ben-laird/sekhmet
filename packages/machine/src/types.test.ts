@@ -1,14 +1,13 @@
 import {
 	Enum,
-	isolate,
 	type SomeVariant,
 	type Split,
-	union,
 	type Values,
-} from "@sekhmet/enum/core/mini";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+} from "@sekhmet/enum/core";
+import * as enumMini from "@sekhmet/enum/core/mini";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { vowWithResolver } from "@sekhmet/vow/mini";
+import { vowWithResolver } from "@sekhmet/vow";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
 	type Accepted,
@@ -53,11 +52,14 @@ const TABLE: Table<Door> = {
 	Open: { close: () => Ok(Closed()) },
 	Closed: {
 		open: () => Ok(new Enum("Open")),
-		lock: ({ event }) => Ok(new Enum("Locked", union(event))),
+		lock: ({ event }) => Ok(new Enum("Locked", enumMini.union(event))),
 	},
 	Locked: {
 		unlock: ({ state, event }) => {
-			if (isolate(state, "Locked") && isolate(event, "unlock"))
+			if (
+				enumMini.isolate(state, "Locked") &&
+				enumMini.isolate(event, "unlock")
+			)
 				return Ok(Closed());
 			return Err("wrong code");
 		},
@@ -104,9 +106,13 @@ Deno.test("a handler is given its state and event, narrowed", () => {
 	assertType<IsExact<Unlocking["event"], EventOf<Door, "unlock">>>(true);
 
 	// Then: their values are the variants' values
-	type Code = ReturnType<typeof union<DoorStates & SomeVariant<"Locked">>>;
+	type Code = ReturnType<
+		typeof enumMini.union<DoorStates & SomeVariant<"Locked">>
+	>;
 	assertType<IsExact<Code, number>>(true);
-	type Given = ReturnType<typeof union<DoorEvents & SomeVariant<"unlock">>>;
+	type Given = ReturnType<
+		typeof enumMini.union<DoorEvents & SomeVariant<"unlock">>
+	>;
 	assertType<IsExact<Given, number>>(true);
 });
 
@@ -145,7 +151,7 @@ Deno.test("sendFrom accepts only the narrowed snapshot's events", () => {
 	writer.sendFrom({ state: snapshot, event: open() });
 
 	// Then: narrowed to Closed, open is accepted and close is not
-	if (isolate(snapshot, "Closed")) {
+	if (enumMini.isolate(snapshot, "Closed")) {
 		writer.sendFrom({ state: snapshot, event: open() });
 		// @ts-expect-error Closed does not accept close
 		writer.sendFrom({ state: snapshot, event: close() });
@@ -204,7 +210,7 @@ Deno.test("a machine and its snapshots are covariant; its writer is invariant", 
 
 	// Then: a narrowed snapshot widens to a snapshot; the reverse is rejected
 	const snapshot = strict.machine.state();
-	if (isolate(snapshot, "Closed")) {
+	if (enumMini.isolate(snapshot, "Closed")) {
 		const wide: State<Door> = snapshot;
 		void wide;
 	}
