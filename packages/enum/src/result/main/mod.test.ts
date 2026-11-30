@@ -653,3 +653,93 @@ Deno.test("Result's combinators reject two different errors, or two different va
 		"the mismatches should only be written, never called",
 	);
 });
+
+Deno.test("Result's combinators take their one explicit type argument", () => {
+	// Given: a lookup that can miss
+	const found = Ok<number, NotFound>(1);
+
+	// When: naming the next value, or the fallback's error
+	const withAnd = found.and<string>(Ok("a"));
+	const withAndThen = found.andThen<string>((n) => Ok(String(n)));
+	const withOr = found.or<Denied>(Err(new Denied()));
+	const withOrElse = found.orElse<Denied>(() => Err(new Denied()));
+
+	// Then: the rest default to the receiver's
+	assertType<IsExact<typeof withAnd, Result<string, NotFound>>>(true);
+	assertType<IsExact<typeof withAndThen, Result<string, NotFound>>>(true);
+	assertType<IsExact<typeof withOr, Result<number, Denied>>>(true);
+	assertType<IsExact<typeof withOrElse, Result<number, Denied>>>(true);
+});
+
+Deno.test("a Result narrowed by isOk or isErr keeps its narrowed type in a chain", () => {
+	// Given: a lookup that can miss
+	const found: Result<number, NotFound> = Ok<number, NotFound>(1);
+
+	// When: chaining it where it is known to be Ok
+	if (found.isOk()) {
+		const safe = found.andThen((n) => Ok(String(n)));
+		const denied = found.andThen(() => Err(new Denied()));
+
+		// Then: it has no error of its own, so the next step decides it
+		assertType<IsExact<typeof safe, Result<string, never>>>(true);
+		assertType<IsExact<typeof denied, Result<never, Denied>>>(true);
+	}
+
+	// When: recovering one known to be an Err
+	const missed: Result<number, NotFound> = Err<number, NotFound>(
+		new NotFound(),
+	);
+	if (missed.isErr()) {
+		const named = missed.orElse((error) => Ok(error.id));
+
+		// Then: it has no value of its own, so the fallback decides it
+		assertType<IsExact<typeof named, Result<string, never>>>(true);
+	}
+});
+
+Deno.test("two string-literal errors join into a union, as in mini", () => {
+	// Given: two steps that fail with a literal each
+	const first = Ok<number, "missing">(1);
+	const second = Ok<number, "denied">(1);
+
+	// When: sequencing them, in main and in mini
+	const joined = first.and(second);
+	const miniJoined = mini.and(first, second);
+
+	// Then: TypeScript joins the literals, unlike two error classes
+	assertType<IsExact<typeof joined, Result<number, "missing" | "denied">>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof miniJoined, mini.Result<number, "missing" | "denied">>
+	>(true);
+});
+
+Deno.test("a union of Results is rejected until it has one type", () => {
+	// Given: a Result with one of two errors
+	const pick = (): Result<number, NotFound> | Result<number, Denied> => {
+		return Err<number, Denied>(new Denied());
+	};
+	const either = pick();
+
+	// When: writing each combinator on it
+	// @ts-expect-error: and infers one error type for the whole receiver
+	const withAnd = (): unknown => either.and(Ok("a"));
+	// @ts-expect-error: andThen infers one error type for the whole receiver
+	const withAndThen = (): unknown => either.andThen((n) => Ok(n));
+	// @ts-expect-error: or infers one value type for the whole receiver
+	const withOr = (): unknown => either.or(Ok(2));
+	// @ts-expect-error: orElse infers one value type for the whole receiver
+	const withOrElse = (): unknown => either.orElse(() => Ok(2));
+
+	// Then: none compiles, and an annotation gives the receiver one type
+	const widened: Result<number, NotFound | Denied> = either;
+	const chained = widened.andThen((n) => Ok(n));
+	assertType<IsExact<typeof chained, Result<number, NotFound | Denied>>>(true);
+
+	assertEquals(
+		[withAnd, withAndThen, withOr, withOrElse].map((call) => typeof call),
+		["function", "function", "function", "function"],
+		"the mismatches should only be written, never called",
+	);
+});
