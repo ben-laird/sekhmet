@@ -8,7 +8,8 @@ import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { InvalidType, InvalidValue } from "@/src/core/mini/issue.ts";
-import { ParseError, parseSync } from "@/src/core/mini/schema.ts";
+import { parseSync } from "@/src/core/mini/schema.ts";
+import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import {
 	STRINGBOOL_FALSY,
 	STRINGBOOL_TRUTHY,

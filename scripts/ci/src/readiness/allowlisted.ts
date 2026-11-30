@@ -667,12 +667,33 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			"PanicBoundary",
 		);
 	}),
-	privateTypeRef(
-		"schema/src/core/mini/schema.ts",
-		"ParseSyncErrorVariants",
-		"Split",
-	),
-	privateTypeRef("schema/src/core/mini/schema.ts", "ParseSyncError", "Enum"),
+	...[
+		["mini/core.ts", "Variants", "Split"],
+		["mini/core.ts", "ParseSyncError", "Enum"],
+		["mini/accessors.ts", "error", "Option"],
+		["main/mod.ts", "ParseSyncError.prototype.error", "Option"],
+		...["isUnexpectedAsyncParse", "isParseError", "isParseErrorAnd"].flatMap(
+			(predicate) => {
+				return [
+					["mini/predicates.ts", predicate, "Enum"],
+					["mini/predicates.ts", predicate, "Isolate"],
+				];
+			},
+		),
+		...["Enum", "Isolate"].map((privateType) => {
+			return [
+				"main/mod.ts",
+				"ParseSyncError.prototype.isUnexpectedAsyncParse",
+				privateType,
+			];
+		}),
+	].map(([file = "", publicType = "", privateType = ""]) => {
+		return privateTypeRef(
+			`schema/src/parse-sync-error/${file}`,
+			publicType,
+			privateType,
+		);
+	}),
 	privateTypeRef("schema/src/core/mini/schema.ts", "parseSync", "Result"),
 	privateTypeRef("vow/src/mini/accessors.ts", "value", "Option"),
 	privateTypeRef("vow/src/mini/accessors.ts", "poll", "Poll"),

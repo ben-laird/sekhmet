@@ -20,9 +20,9 @@ import {
 	type ErrorOf,
 	type Input,
 	type Output,
-	ParseError,
 	parseSync,
 } from "@/src/core/mini/schema.ts";
+import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { type StringSchemaOptions, string } from "./string.ts";
 import type { LetterCase } from "./string-checks.ts";
 import { EMAIL_PATTERN } from "./string-formats.ts";

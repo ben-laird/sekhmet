@@ -12,7 +12,8 @@ import {
 	TooBig,
 	TooSmall,
 } from "@/src/core/mini/issue.ts";
-import { ParseError, parseSync } from "@/src/core/mini/schema.ts";
+import { parseSync } from "@/src/core/mini/schema.ts";
+import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { date } from "./date.ts";
 
 const panics = definePanicRuntime();

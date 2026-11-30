@@ -5,12 +5,11 @@
  * {@linkcode filter}, {@linkcode andThen}, {@linkcode orElse},
  * {@linkcode inspect}, {@linkcode inspectErr}, {@linkcode preprocess}), and its
  * type helpers ({@linkcode Input}, {@linkcode Output}, {@linkcode Infer},
- * {@linkcode ErrorOf}, {@linkcode ParseSyncError}).
+ * {@linkcode ErrorOf}).
  *
  * @module
  */
 
-import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
 import { match } from "@sekhmet/enum/core/mini/exit";
 import {
 	Err,
@@ -27,6 +26,11 @@ import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import { map as mapVow } from "@sekhmet/vow/mini/impl";
+import {
+	ParseError,
+	type ParseSyncError,
+	UnexpectedAsyncParse,
+} from "@/src/parse-sync-error/mini/core.ts";
 import type { Annotation } from "./annotation.ts";
 import { Opaque, SchemaNode, type TransformStep } from "./node.ts";
 import { proceed, settled, step } from "./parsing.ts";
@@ -501,90 +505,6 @@ function unwinding(panics: PanicBoundary): Unwinding {
 			abandoned = true;
 		},
 	};
-}
-
-/**
- * Error variants that can occur during synchronous parsing.
- *
- * @template E The underlying parse error type
- *
- * @example
- * ```ts
- * import { assertType, type IsExact } from "@std/testing/types";
- * import type { ParseSyncErrorVariants } from "@sekhmet/schema/core/mini";
- *
- * type Variants = ParseSyncErrorVariants<string>;
- * assertType<IsExact<Variants, [kind: "UnexpectedAsyncParse"] | [kind: "ParseError", error: string]>>(true);
- * ```
- */
-export type ParseSyncErrorVariants<E> = Split<{
-	UnexpectedAsyncParse: [];
-	ParseError: [error: E];
-}>;
-
-/**
- * An error that occurs during synchronous parsing.
- *
- * This can be either an unexpected async parse (when sync was required)
- * or a wrapped parse error from the schema.
- *
- * @template E The underlying parse error type
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { match } from "@sekhmet/enum/core/mini/exit";
- * import { ParseError } from "@sekhmet/schema/core/mini";
- *
- * const message = match(ParseError("odd"))({
- * 	UnexpectedAsyncParse: () => "the schema is async",
- * 	ParseError: (error) => `rejected: ${error}`,
- * });
- * assertEquals(message, "rejected: odd");
- * ```
- */
-export class ParseSyncError<E> extends Enum<ParseSyncErrorVariants<E>> {}
-
-/**
- * Creates an UnexpectedAsyncParse error.
- *
- * This error indicates that a schema required asynchronous parsing
- * when only synchronous parsing was allowed.
- *
- * @template E The underlying parse error type
- * @returns A ParseSyncError variant
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { unionKinds } from "@sekhmet/enum/core/mini/exit";
- * import { UnexpectedAsyncParse } from "@sekhmet/schema/core/mini";
- *
- * assertEquals(unionKinds(UnexpectedAsyncParse()), "UnexpectedAsyncParse");
- * ```
- */
-export function UnexpectedAsyncParse<E>(): ParseSyncError<E> {
-	return new ParseSyncError("UnexpectedAsyncParse");
-}
-
-/**
- * Wraps a parse error in a ParseSyncError.
- *
- * @template E The parse error type
- * @param error The error to wrap
- * @returns A ParseSyncError variant
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { union } from "@sekhmet/enum/core/mini/exit";
- * import { ParseError } from "@sekhmet/schema/core/mini";
- *
- * assertEquals(union(ParseError("odd")), "odd");
- * ```
- */
-export function ParseError<E>(error: E): ParseSyncError<E> {
-	return new ParseSyncError("ParseError", error);
 }
 
 /**

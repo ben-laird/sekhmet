@@ -29,10 +29,13 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   resolved when every step finished synchronously.
 - **Parse sync** (`parseSync`): parses at once to a `Result`, failing with a
   `ParseSyncError` instead of waiting.
-- **Parse sync error** (`ParseSyncError<E>`): why `parseSync` gave no output:
+- **Parse sync error** (`ParseSyncError<E>`, from
+  `@sekhmet/schema/parse-sync-error`): why `parseSync` gave no output:
   `ParseError(error)` when the schema rejected the input, or
-  `UnexpectedAsyncParse` when the schema needed a promise. An async parse is
-  abandoned, not cancelled.
+  `UnexpectedAsyncParse` when the schema needed a promise. Test it with
+  `isParseError` or `isUnexpectedAsyncParse`, read the error with `error`,
+  or take it with `expectParseError` and the `unwrapParseError…` set. An
+  async parse is abandoned, not cancelled.
 - **Input, output, error** (`Input<S>`, `Output<S>` or `Infer<S>`,
   `ErrorOf<S>`): the three types a schema is parameterized by, read back
   from a schema type.

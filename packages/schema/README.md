@@ -36,13 +36,14 @@ bunx jsr add @sekhmet/schema     # bun
 mini entrypoint of tree-shakable functions, with a subpath per module (e.g.
 `@sekhmet/schema/core/mini/issue`).
 
-| Feature    | Main (method chaining)       | Mini (functions)                  | Holds                                                                                    |
-| ---------- | ---------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
-| core       | `@sekhmet/schema/core`       | `@sekhmet/schema/core/mini`       | `Schema`, parsing, transforms, `SchemaIssue`, `Issues`, nodes, annotations, `is`         |
-| primitives | `@sekhmet/schema/primitives` | `@sekhmet/schema/primitives/mini` | `string`, `number`, `boolean`, `stringbool`, `bigint`, `date`, `literal`…                |
-| composites | `@sekhmet/schema/composites` | `@sekhmet/schema/composites/mini` | `object`, `array`, `tuple`, `record`, `union`, `discriminatedUnion`, `lazy`…             |
-| algebra    | `@sekhmet/schema/algebra`    | `@sekhmet/schema/algebra/mini`    | `or`, `brand`, `readonly`, and the shape reshapers `pick`, `omit`, `partial`, `required` |
-| standard   | `@sekhmet/schema/standard`   | `@sekhmet/schema/standard/mini`   | `toStandard` and `fromStandard`                                                          |
+| Feature          | Main (method chaining)             | Mini (functions)                        | Holds                                                                                        |
+| ---------------- | ---------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| core             | `@sekhmet/schema/core`             | `@sekhmet/schema/core/mini`             | `Schema`, parsing, transforms, `SchemaIssue`, `Issues`, nodes, annotations, `is`             |
+| primitives       | `@sekhmet/schema/primitives`       | `@sekhmet/schema/primitives/mini`       | `string`, `number`, `boolean`, `stringbool`, `bigint`, `date`, `literal`…                    |
+| composites       | `@sekhmet/schema/composites`       | `@sekhmet/schema/composites/mini`       | `object`, `array`, `tuple`, `record`, `union`, `discriminatedUnion`, `lazy`…                 |
+| algebra          | `@sekhmet/schema/algebra`          | `@sekhmet/schema/algebra/mini`          | `or`, `brand`, `readonly`, and the shape reshapers `pick`, `omit`, `partial`, `required`     |
+| standard         | `@sekhmet/schema/standard`         | `@sekhmet/schema/standard/mini`         | `toStandard` and `fromStandard`                                                              |
+| parse-sync-error | `@sekhmet/schema/parse-sync-error` | `@sekhmet/schema/parse-sync-error/mini` | `ParseSyncError`, what `parseSync` fails with: `ParseError(error)` or `UnexpectedAsyncParse` |
 
 ## Example
 
