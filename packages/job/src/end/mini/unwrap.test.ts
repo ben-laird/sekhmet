@@ -5,18 +5,18 @@
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { Blocked, Cancelled, Failed, type JobEnd, Succeeded } from "./core.ts";
 import {
+	expect,
 	expectBlocked,
 	expectFailed,
-	expectSucceeded,
+	unwrap,
 	unwrapBlocked,
 	unwrapBlockedOr,
 	unwrapBlockedOrElse,
 	unwrapFailed,
 	unwrapFailedOr,
 	unwrapFailedOrElse,
-	unwrapSucceeded,
-	unwrapSucceededOr,
-	unwrapSucceededOrElse,
+	unwrapOr,
+	unwrapOrElse,
 } from "./unwrap.ts";
 
 /** The message an `expect…` panics with. */
@@ -33,38 +33,34 @@ Deno.test("Succeeded's unwraps", async (t) => {
 	const held: JobEnd<string> = Succeeded(OUT_DIR);
 	const other: JobEnd<string> = Cancelled();
 
-	await t.step("expectSucceeded and unwrapSucceeded", () => {
+	await t.step("expect and unwrap", () => {
 		// When: each is unwrapped
 
 		// Then: the success gives its value, and the other panics
 		assertEquals(
-			expectSucceeded(held, EXPECTATION),
+			expect(held, EXPECTATION),
 			OUT_DIR,
-			"expectSucceeded should give a success's value",
+			"expect should give a success's value",
 		);
 
-		assertEquals(
-			unwrapSucceeded(held),
-			OUT_DIR,
-			"unwrapSucceeded should give a success's value",
-		);
+		assertEquals(unwrap(held), OUT_DIR, "unwrap should give a success's value");
 
 		assertThrows(
-			() => expectSucceeded(other, EXPECTATION),
+			() => expect(other, EXPECTATION),
 			Error,
 			EXPECTATION,
-			"expectSucceeded on another kind should panic with the expectation",
+			"expect on another kind should panic with the expectation",
 		);
 
 		assertThrows(
-			() => unwrapSucceeded(other),
+			() => unwrap(other),
 			Error,
-			"JobEnd unwrapSucceeded failed!",
-			"unwrapSucceeded on another kind should panic",
+			"JobEnd unwrap failed!",
+			"unwrap on another kind should panic",
 		);
 	});
 
-	await t.step("unwrapSucceededOr and unwrapSucceededOrElse", () => {
+	await t.step("unwrapOr and unwrapOrElse", () => {
 		// Given: a fallback
 		/** What a job that didn't succeed falls back to. */
 		const FALLBACK = "none";
@@ -73,19 +69,19 @@ Deno.test("Succeeded's unwraps", async (t) => {
 
 		// Then: the success ignores it, and the other takes it
 		assertEquals(
-			unwrapSucceededOr(held, FALLBACK),
+			unwrapOr(held, FALLBACK),
 			OUT_DIR,
-			"unwrapSucceededOr should give a success's value",
+			"unwrapOr should give a success's value",
 		);
 
 		assertEquals(
-			unwrapSucceededOr(other, FALLBACK),
+			unwrapOr(other, FALLBACK),
 			FALLBACK,
-			"unwrapSucceededOr should fall back on another kind",
+			"unwrapOr should fall back on another kind",
 		);
 
 		assertEquals(
-			unwrapSucceededOrElse(other, (end) => {
+			unwrapOrElse(other, (end) => {
 				assertStrictEquals(
 					end,
 					other,
@@ -95,7 +91,7 @@ Deno.test("Succeeded's unwraps", async (t) => {
 				return FALLBACK;
 			}),
 			FALLBACK,
-			"unwrapSucceededOrElse should compute the fallback on another kind",
+			"unwrapOrElse should compute the fallback on another kind",
 		);
 	});
 });

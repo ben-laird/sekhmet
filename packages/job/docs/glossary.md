@@ -98,8 +98,9 @@ together. Terms Sekhmet's packages share, such as
   - **`Blocked`**: a need failed or was blocked, so the body never started;
     it names those needs;
   - **`Cancelled`**: the run was cancelled before or while the job ran.
-- **Unwraps** (`expectSucceeded`, `unwrapSucceeded`, `unwrapSucceededOr`,
-  `unwrapSucceededOrElse`, and the same for `Failed` and `Blocked`): take a
+- **Unwraps** (`expect`, `unwrap`, `unwrapOr`, `unwrapOrElse` for
+  `Succeeded`, the primary variant; `expectFailed`, `unwrapFailed`,
+  `unwrapFailedOr`, `unwrapFailedOrElse` and the same for `Blocked`): take a
   variant's payload out of an outcome; `expect…` and `unwrap…` panic on any
   other variant, and `…Or` and `…OrElse` fall back.
 - **Passing / failing** (`isPassing`, `isFailing`): whether the job did what
