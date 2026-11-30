@@ -6,41 +6,62 @@ import { promiseResult } from "./promise.ts";
 Deno.test("promiseResult() settles with the executor's outcome", async (t) => {
 	await t.step("resolve gives Ok", async () => {
 		// Given: an executor that resolves
+		/** The value the executor resolves with. */
+		const VALUE = 42;
+
 		const promise = promiseResult<number, string>((resolve) => {
-			resolve(42);
+			resolve(VALUE);
 		});
 
 		// When: the promise settles
 		const result = await promise;
 
 		// Then: it holds Ok of the value
-		assertEquals(result, Ok(42));
+		assertEquals(
+			result,
+			Ok(VALUE),
+			"a resolve should settle as Ok of its value",
+		);
 	});
 
 	await t.step("reject gives Err, and the promise still fulfills", async () => {
 		// Given: an executor that rejects
+		/** The error the executor rejects with. */
+		const ERROR = "nope";
+
 		const promise = promiseResult<number, string>((_resolve, reject) => {
-			reject("nope");
+			reject(ERROR);
 		});
 
 		// When: the promise settles
 		const result = await promise;
 
 		// Then: it holds Err of the error
-		assertEquals(result, Err("nope"));
+		assertEquals(
+			result,
+			Err(ERROR),
+			"a reject should fulfill the promise with Err of its error",
+		);
 	});
 
 	await t.step("a later resolve settles it", async () => {
 		// Given: an executor that resolves asynchronously
+		/** The value resolved after the executor returns. */
+		const VALUE = "later";
+
 		const promise = promiseResult<string, never>((resolve) => {
-			setTimeout(() => resolve("later"), 0);
+			setTimeout(() => resolve(VALUE), 0);
 		});
 
 		// When: the promise settles
 		const result = await promise;
 
 		// Then: it holds Ok of the later value
-		assertEquals(result, Ok("later"));
+		assertEquals(
+			result,
+			Ok(VALUE),
+			"a resolve after the executor returns should still settle the promise",
+		);
 	});
 
 	await t.step("the executor runs at once", () => {
@@ -53,15 +74,22 @@ Deno.test("promiseResult() settles with the executor's outcome", async (t) => {
 		});
 
 		// Then: the executor already ran
-		assertEquals(ran, true);
+		assertEquals(
+			ran,
+			true,
+			"the executor should run before promiseResult() returns",
+		);
 	});
 });
 
 Deno.test("promiseResult() keeps the first settlement", async (t) => {
 	await t.step("a reject after a resolve is ignored", async () => {
 		// Given: an executor that resolves, then rejects
+		/** The value the first settlement resolves with. */
+		const VALUE = 1;
+
 		const promise = promiseResult<number, string>((resolve, reject) => {
-			resolve(1);
+			resolve(VALUE);
 			reject("late");
 		});
 
@@ -69,13 +97,20 @@ Deno.test("promiseResult() keeps the first settlement", async (t) => {
 		const result = await promise;
 
 		// Then: the resolve won
-		assertEquals(result, Ok(1));
+		assertEquals(
+			result,
+			Ok(VALUE),
+			"a reject after a resolve should not change the settled Ok",
+		);
 	});
 
 	await t.step("a resolve after a reject is ignored", async () => {
 		// Given: an executor that rejects, then resolves
+		/** The error the first settlement rejects with. */
+		const ERROR = "first";
+
 		const promise = promiseResult<number, string>((resolve, reject) => {
-			reject("first");
+			reject(ERROR);
 			resolve(1);
 		});
 
@@ -83,25 +118,40 @@ Deno.test("promiseResult() keeps the first settlement", async (t) => {
 		const result = await promise;
 
 		// Then: the reject won
-		assertEquals(result, Err("first"));
+		assertEquals(
+			result,
+			Err(ERROR),
+			"a resolve after a reject should not change the settled Err",
+		);
 	});
 });
 
 Deno.test("promiseResult() rejects when the executor throws", async (t) => {
 	await t.step("a throw before settling rejects the promise", async () => {
 		// Given: an executor that throws
+		/** The message of the error the executor throws. */
+		const MESSAGE = "panic";
+
 		const promise = promiseResult<number, string>(() => {
-			throw new Error("panic");
+			throw new Error(MESSAGE);
 		});
 
 		// When / Then: the promise rejects with the thrown error
-		await assertRejects(() => promise, Error, "panic");
+		await assertRejects(
+			() => promise,
+			Error,
+			MESSAGE,
+			"an executor that throws before settling should reject the promise",
+		);
 	});
 
 	await t.step("a throw after settling is ignored", async () => {
 		// Given: an executor that resolves, then throws
+		/** The value the executor resolves with before throwing. */
+		const VALUE = 1;
+
 		const promise = promiseResult<number, string>((resolve) => {
-			resolve(1);
+			resolve(VALUE);
 			throw new Error("ignored");
 		});
 
@@ -109,7 +159,11 @@ Deno.test("promiseResult() rejects when the executor throws", async (t) => {
 		const result = await promise;
 
 		// Then: the resolve won
-		assertEquals(result, Ok(1));
+		assertEquals(
+			result,
+			Ok(VALUE),
+			"a throw after a resolve should not change the settled Ok",
+		);
 	});
 });
 
@@ -175,37 +229,54 @@ Deno.test("promiseResult() can't resolve with a caller's generic T", () => {
 
 Deno.test("promiseResult() accepts a void-returning executor", async () => {
 	// Given: an expression-bodied executor, as new Promise accepts
-	const promise = promiseResult<number, string>((resolve) => resolve(1));
+	/** The value the executor resolves with. */
+	const VALUE = 1;
+
+	const promise = promiseResult<number, string>((resolve) => resolve(VALUE));
 
 	// When: the promise settles
 	const result = await promise;
 
 	// Then: it holds Ok of the value
-	assertEquals(result, Ok(1));
+	assertEquals(
+		result,
+		Ok(VALUE),
+		"a void-returning executor should settle as Ok of its value",
+	);
 });
 
 Deno.test("promiseResult() treats an async executor as new Promise does", async (t) => {
 	await t.step("one that resolves after an await settles", async () => {
 		// Given: an async executor resolving once a promise fulfills
+		/** The value the awaited promise fulfills with. */
+		const VALUE = 1;
+
 		const promise = promiseResult<number, string>(async (resolve) => {
-			resolve(await Promise.resolve(1));
+			resolve(await Promise.resolve(VALUE));
 		});
 
 		// When: the promise settles
 		const result = await promise;
 
 		// Then: it holds Ok of the value
-		assertEquals(result, Ok(1));
+		assertEquals(
+			result,
+			Ok(VALUE),
+			"an async executor resolving after an await should settle as Ok",
+		);
 	});
 });
 
 Deno.test("promiseResult()'s promise is covariant in its Result", async () => {
 	// Given: a narrow promised Result and a wide one
+	/** The value both promises resolve with. */
+	const VALUE = 1;
+
 	const narrow = promiseResult<1, "e">((resolve) => {
-		resolve(1);
+		resolve(VALUE);
 	});
 	const wide = promiseResult<number, string>((resolve) => {
-		resolve(1);
+		resolve(VALUE);
 	});
 
 	// When / Then: widening is accepted
@@ -223,5 +294,9 @@ Deno.test("promiseResult()'s promise is covariant in its Result", async () => {
 		widenedAgain,
 	]);
 
-	assertEquals(settled, [Ok(1), Ok(1), Ok(1)]);
+	assertEquals(
+		settled,
+		[Ok(VALUE), Ok(VALUE), Ok(VALUE)],
+		"the narrow, narrowed and widened promises should settle as the same Ok",
+	);
 });

@@ -11,13 +11,17 @@ Deno.test("Ok() builds the Ok variant holding the value", () => {
 	const subject = Ok(value);
 
 	// Then: it is an Ok Result carrying the value
-	assertInstanceOf(subject, Result);
+	assertInstanceOf(subject, Result, "Ok() should build a Result");
 
-	assertInstanceOf(subject, Enum);
+	assertInstanceOf(subject, Enum, "an Ok Result should be an Enum");
 
-	assertEquals(unionKinds(subject), "Ok");
+	assertEquals(unionKinds(subject), "Ok", "Ok() should build the Ok variant");
 
-	assertEquals(union(subject), value);
+	assertEquals(
+		union(subject),
+		value,
+		"the Ok variant should carry the wrapped value",
+	);
 });
 
 Deno.test("Err() builds the Err variant holding the error", () => {
@@ -28,24 +32,50 @@ Deno.test("Err() builds the Err variant holding the error", () => {
 	const subject = Err(error);
 
 	// Then: it is an Err Result carrying the error
-	assertInstanceOf(subject, Result);
+	assertInstanceOf(subject, Result, "Err() should build a Result");
 
-	assertEquals(unionKinds(subject), "Err");
+	assertEquals(
+		unionKinds(subject),
+		"Err",
+		"Err() should build the Err variant",
+	);
 
-	assertEquals(union(subject), error);
+	assertEquals(
+		union(subject),
+		error,
+		"the Err variant should carry the wrapped error",
+	);
 });
 
 Deno.test("Results are equal by variant and payload", () => {
 	// Given: Results built from equal and differing parts
-	const same = [Ok(1), Ok(1)];
-	const differentValue = [Ok(1), Ok(2)];
-	const differentKind = [Ok(1), Err(1)];
+	/** The payload the compared Results share. */
+	const PAYLOAD = 1;
+
+	/** A payload different from {@linkcode PAYLOAD}. */
+	const OTHER_PAYLOAD = 2;
+
+	const same = [Ok(PAYLOAD), Ok(PAYLOAD)];
+	const differentValue = [Ok(PAYLOAD), Ok(OTHER_PAYLOAD)];
+	const differentKind = [Ok(PAYLOAD), Err(PAYLOAD)];
 
 	// When: comparing them structurally
 	// Then: only matching variant and payload are equal
-	assertEquals(same[0], same[1]);
+	assertEquals(
+		same[0],
+		same[1],
+		"Results with the same variant and payload should be equal",
+	);
 
-	assertNotEquals(differentValue[0], differentValue[1]);
+	assertNotEquals(
+		differentValue[0],
+		differentValue[1],
+		"Oks with different payloads should not be equal",
+	);
 
-	assertNotEquals(differentKind[0], differentKind[1]);
+	assertNotEquals(
+		differentKind[0],
+		differentKind[1],
+		"an Ok and an Err with the same payload should not be equal",
+	);
 });

@@ -6,20 +6,32 @@ import { fallible, fallibleAsync } from "./fallible.ts";
 Deno.test("fallible() turns fn's outcome into a Result", async (t) => {
 	await t.step("a return is Ok", () => {
 		// Given: a wrapped function that returns
+		/** The argument the wrapped function doubles. */
+		const INPUT = 21;
+
 		const double = fallible({
 			fn: (n: number) => n * 2,
 			parseErr: () => "unreachable",
 		});
 
 		// When: it is called
-		const result = double(21);
+		const result = double(INPUT);
 
 		// Then: the return value is Ok
-		assertEquals(result, Ok(42));
+		assertEquals(result, Ok(INPUT * 2), "a return should be Ok of its value");
 	});
 
 	await t.step("a throw is Err of parseErr's value", () => {
 		// Given: a wrapped function that throws, and a parser recording its input
+		/** The error parseErr turns the throw into. */
+		const PARSED = "failed";
+
+		/** The label argument the call passes. */
+		const LABEL = "a";
+
+		/** The count argument the call passes. */
+		const COUNT = 1;
+
 		const seen: unknown[] = [];
 		const boom = new Error("boom");
 		const fail = fallible({
@@ -28,17 +40,25 @@ Deno.test("fallible() turns fn's outcome into a Result", async (t) => {
 			},
 			parseErr: ({ error, args }) => {
 				seen.push(error, args);
-				return "failed";
+				return PARSED;
 			},
 		});
 
 		// When: it is called
-		const result = fail("a", 1);
+		const result = fail(LABEL, COUNT);
 
 		// Then: parseErr got the thrown value and the arguments, and its value is Err
-		assertEquals(result, Err("failed"));
+		assertEquals(
+			result,
+			Err(PARSED),
+			"a throw should be Err of parseErr's value",
+		);
 
-		assertEquals(seen, [boom, ["a", 1]]);
+		assertEquals(
+			seen,
+			[boom, [LABEL, COUNT]],
+			"parseErr should get the thrown value and the call's arguments",
+		);
 	});
 
 	await t.step("a falsy throw is still Err", () => {
@@ -54,13 +74,20 @@ Deno.test("fallible() turns fn's outcome into a Result", async (t) => {
 		const result = fail();
 
 		// Then: the throw was captured all the same
-		assertEquals(result, Err({ error: undefined }));
+		assertEquals(
+			result,
+			Err({ error: undefined }),
+			"a thrown undefined should still be caught as an Err",
+		);
 	});
 });
 
 Deno.test("fallible() runs cleanup in a finally block", async (t) => {
 	await t.step("cleanup runs after a return, with the arguments", () => {
 		// Given: a wrapped function logging each step
+		/** The argument the call passes, which cleanup should see. */
+		const INPUT = 7;
+
 		const log: unknown[] = [];
 		const wrapped = fallible({
 			fn: (n: number) => {
@@ -77,16 +104,26 @@ Deno.test("fallible() runs cleanup in a finally block", async (t) => {
 		});
 
 		// When: it returns
-		const result = wrapped(7);
+		const result = wrapped(INPUT);
 
 		// Then: cleanup ran after fn and parseErr never ran
-		assertEquals(result, Ok(7));
+		assertEquals(result, Ok(INPUT), "a return should be Ok of its value");
 
-		assertEquals(log, ["fn", ["cleanup", [7]]]);
+		assertEquals(
+			log,
+			["fn", ["cleanup", [INPUT]]],
+			"cleanup should run after fn with the arguments, and parseErr not at all",
+		);
 	});
 
 	await t.step("cleanup runs after parseErr when fn throws", () => {
 		// Given: a throwing wrapped function logging each step
+		/** The argument the call passes, which cleanup should see. */
+		const INPUT = 7;
+
+		/** The error parseErr turns the throw into. */
+		const PARSED = "e";
+
 		const log: unknown[] = [];
 		const wrapped = fallible({
 			fn: (_n: number): number => {
@@ -95,7 +132,7 @@ Deno.test("fallible() runs cleanup in a finally block", async (t) => {
 			},
 			parseErr: () => {
 				log.push("parseErr");
-				return "e";
+				return PARSED;
 			},
 			cleanup: ({ args }) => {
 				log.push(["cleanup", args]);
@@ -103,25 +140,36 @@ Deno.test("fallible() runs cleanup in a finally block", async (t) => {
 		});
 
 		// When: it throws
-		const result = wrapped(7);
+		const result = wrapped(INPUT);
 
 		// Then: the steps ran in try/catch/finally order
-		assertEquals(result, Err("e"));
+		assertEquals(
+			result,
+			Err(PARSED),
+			"a throw should be Err of parseErr's value",
+		);
 
-		assertEquals(log, ["fn", "parseErr", ["cleanup", [7]]]);
+		assertEquals(
+			log,
+			["fn", "parseErr", ["cleanup", [INPUT]]],
+			"fn, parseErr and cleanup should run in try/catch/finally order",
+		);
 	});
 });
 
 Deno.test("fallible() lets parseErr and cleanup throws propagate", async (t) => {
 	await t.step("a throw from parseErr propagates, after cleanup", () => {
 		// Given: a parser that throws, and a cleanup that logs
+		/** The message of parseErr's throw. */
+		const PARSE_ERR_MESSAGE = "from parseErr";
+
 		const log: string[] = [];
 		const wrapped = fallible({
 			fn: (): number => {
 				throw new Error("from fn");
 			},
 			parseErr: (): string => {
-				throw new Error("from parseErr");
+				throw new Error(PARSE_ERR_MESSAGE);
 			},
 			cleanup: () => {
 				log.push("cleanup");
@@ -129,28 +177,48 @@ Deno.test("fallible() lets parseErr and cleanup throws propagate", async (t) => 
 		});
 
 		// When / Then: the call throws parseErr's error
-		assertThrows(() => wrapped(), Error, "from parseErr");
+		assertThrows(
+			() => wrapped(),
+			Error,
+			PARSE_ERR_MESSAGE,
+			"a throw from parseErr should propagate out of the call",
+		);
 
 		// Then: cleanup still ran
-		assertEquals(log, ["cleanup"]);
+		assertEquals(
+			log,
+			["cleanup"],
+			"cleanup should still run when parseErr throws",
+		);
 	});
 
 	await t.step("a throw from cleanup replaces an Ok", () => {
 		// Given: a function that returns and a cleanup that throws
+		/** The message of cleanup's throw. */
+		const CLEANUP_MESSAGE = "from cleanup";
+
 		const wrapped = fallible({
 			fn: () => 1,
 			parseErr: () => "e",
 			cleanup: () => {
-				throw new Error("from cleanup");
+				throw new Error(CLEANUP_MESSAGE);
 			},
 		});
 
 		// When / Then: the call throws cleanup's error
-		assertThrows(() => wrapped(), Error, "from cleanup");
+		assertThrows(
+			() => wrapped(),
+			Error,
+			CLEANUP_MESSAGE,
+			"a throw from cleanup should replace the Ok",
+		);
 	});
 
 	await t.step("a throw from cleanup replaces parseErr's throw", () => {
 		// Given: a parser and a cleanup that both throw
+		/** The message of cleanup's throw. */
+		const CLEANUP_MESSAGE = "from cleanup";
+
 		const wrapped = fallible({
 			fn: (): number => {
 				throw new Error("from fn");
@@ -159,18 +227,26 @@ Deno.test("fallible() lets parseErr and cleanup throws propagate", async (t) => 
 				throw new Error("from parseErr");
 			},
 			cleanup: () => {
-				throw new Error("from cleanup");
+				throw new Error(CLEANUP_MESSAGE);
 			},
 		});
 
 		// When / Then: the call throws cleanup's error, as a finally block would
-		assertThrows(() => wrapped(), Error, "from cleanup");
+		assertThrows(
+			() => wrapped(),
+			Error,
+			CLEANUP_MESSAGE,
+			"a throw from cleanup should replace parseErr's throw",
+		);
 	});
 });
 
 Deno.test("fallibleAsync() turns fn's outcome into a Result", async (t) => {
 	await t.step("a resolved value is Ok", async () => {
 		// Given: a wrapped async function that resolves
+		/** The argument the wrapped function doubles. */
+		const INPUT = 21;
+
 		const double = fallibleAsync({
 			fn: async (n: number) => {
 				await Promise.resolve();
@@ -180,28 +256,45 @@ Deno.test("fallibleAsync() turns fn's outcome into a Result", async (t) => {
 		});
 
 		// When: it is called
-		const result = await double(21);
+		const result = await double(INPUT);
 
 		// Then: the resolved value is Ok
-		assertEquals(result, Ok(42));
+		assertEquals(
+			result,
+			Ok(INPUT * 2),
+			"a resolved value should be Ok of that value",
+		);
 	});
 
 	await t.step("a sync return is Ok", async () => {
 		// Given: a wrapped sync function
+		/** The argument the wrapped function doubles. */
+		const INPUT = 21;
+
 		const double = fallibleAsync({
 			fn: (n: number) => n * 2,
 			parseErr: () => "unreachable",
 		});
 
 		// When: it is called
-		const result = await double(21);
+		const result = await double(INPUT);
 
 		// Then: the returned value is Ok
-		assertEquals(result, Ok(42));
+		assertEquals(
+			result,
+			Ok(INPUT * 2),
+			"a sync return should be Ok of its value",
+		);
 	});
 
 	await t.step("a rejection is Err of parseErr's value", async () => {
 		// Given: a wrapped function that rejects, and an async parser
+		/** The error parseErr turns the rejection into. */
+		const PARSED = "failed";
+
+		/** The argument the call passes. */
+		const INPUT = 3;
+
 		const seen: unknown[] = [];
 		const boom = new Error("boom");
 		const fail = fallibleAsync({
@@ -212,24 +305,35 @@ Deno.test("fallibleAsync() turns fn's outcome into a Result", async (t) => {
 			parseErr: async ({ error, args }) => {
 				await Promise.resolve();
 				seen.push(error, args);
-				return "failed";
+				return PARSED;
 			},
 		});
 
 		// When: it is called
-		const result = await fail(3);
+		const result = await fail(INPUT);
 
 		// Then: parseErr got the rejection and the arguments, and its value is Err
-		assertEquals(result, Err("failed"));
+		assertEquals(
+			result,
+			Err(PARSED),
+			"a rejection should be Err of parseErr's value",
+		);
 
-		assertEquals(seen, [boom, [3]]);
+		assertEquals(
+			seen,
+			[boom, [INPUT]],
+			"parseErr should get the rejection and the call's arguments",
+		);
 	});
 
 	await t.step("a sync throw is Err too", async () => {
 		// Given: a wrapped function that throws before returning a promise
+		/** The message of the sync throw. */
+		const MESSAGE = "sync";
+
 		const fail = fallibleAsync({
 			fn: (): Promise<number> => {
-				throw new Error("sync");
+				throw new Error(MESSAGE);
 			},
 			parseErr: ({ error }) => String(error),
 		});
@@ -238,13 +342,20 @@ Deno.test("fallibleAsync() turns fn's outcome into a Result", async (t) => {
 		const result = await fail();
 
 		// Then: the sync throw was captured
-		assertEquals(result, Err("Error: sync"));
+		assertEquals(
+			result,
+			Err(`Error: ${MESSAGE}`),
+			"a sync throw should be caught as Err of parseErr's value",
+		);
 	});
 });
 
 Deno.test("fallibleAsync() awaits cleanup in a finally block", async (t) => {
 	await t.step("cleanup settles before the result, after a value", async () => {
 		// Given: a wrapped function with an async cleanup, logging each step
+		/** The argument the call passes, which cleanup should see. */
+		const INPUT = 7;
+
 		const log: unknown[] = [];
 		const wrapped = fallibleAsync({
 			fn: async (n: number) => {
@@ -260,17 +371,31 @@ Deno.test("fallibleAsync() awaits cleanup in a finally block", async (t) => {
 		});
 
 		// When: it resolves
-		const result = await wrapped(7);
+		const result = await wrapped(INPUT);
 		log.push("result");
 
 		// Then: cleanup finished before the result was delivered
-		assertEquals(result, Ok(7));
+		assertEquals(
+			result,
+			Ok(INPUT),
+			"a resolved value should be Ok of that value",
+		);
 
-		assertEquals(log, ["fn", ["cleanup", [7]], "result"]);
+		assertEquals(
+			log,
+			["fn", ["cleanup", [INPUT]], "result"],
+			"cleanup should settle before the result is delivered",
+		);
 	});
 
 	await t.step("cleanup runs after parseErr when fn rejects", async () => {
 		// Given: a rejecting wrapped function logging each step
+		/** The argument the call passes, which cleanup should see. */
+		const INPUT = 7;
+
+		/** The error parseErr turns the rejection into. */
+		const PARSED = "e";
+
 		const log: unknown[] = [];
 		const wrapped = fallibleAsync({
 			fn: async (_n: number): Promise<number> => {
@@ -281,7 +406,7 @@ Deno.test("fallibleAsync() awaits cleanup in a finally block", async (t) => {
 			parseErr: async () => {
 				await Promise.resolve();
 				log.push("parseErr");
-				return "e";
+				return PARSED;
 			},
 			cleanup: async ({ args }) => {
 				await Promise.resolve();
@@ -290,23 +415,34 @@ Deno.test("fallibleAsync() awaits cleanup in a finally block", async (t) => {
 		});
 
 		// When: it rejects
-		const result = await wrapped(7);
+		const result = await wrapped(INPUT);
 
 		// Then: the steps ran in try/catch/finally order
-		assertEquals(result, Err("e"));
+		assertEquals(
+			result,
+			Err(PARSED),
+			"a rejection should be Err of parseErr's value",
+		);
 
-		assertEquals(log, ["fn", "parseErr", ["cleanup", [7]]]);
+		assertEquals(
+			log,
+			["fn", "parseErr", ["cleanup", [INPUT]]],
+			"fn, parseErr and cleanup should run in try/catch/finally order",
+		);
 	});
 });
 
 Deno.test("fallibleAsync() rejects when parseErr or cleanup fails", async (t) => {
 	await t.step("a rejection from parseErr rejects, after cleanup", async () => {
 		// Given: a parser that rejects, and a cleanup that logs
+		/** The message of parseErr's rejection. */
+		const PARSE_ERR_MESSAGE = "from parseErr";
+
 		const log: string[] = [];
 		const wrapped = fallibleAsync({
 			fn: (): Promise<number> => Promise.reject(new Error("from fn")),
 			parseErr: (): Promise<string> => {
-				return Promise.reject(new Error("from parseErr"));
+				return Promise.reject(new Error(PARSE_ERR_MESSAGE));
 			},
 			cleanup: () => {
 				log.push("cleanup");
@@ -314,40 +450,65 @@ Deno.test("fallibleAsync() rejects when parseErr or cleanup fails", async (t) =>
 		});
 
 		// When / Then: the call rejects with parseErr's error
-		await assertRejects(() => wrapped(), Error, "from parseErr");
+		await assertRejects(
+			() => wrapped(),
+			Error,
+			PARSE_ERR_MESSAGE,
+			"a rejection from parseErr should reject the call",
+		);
 
 		// Then: cleanup still ran
-		assertEquals(log, ["cleanup"]);
+		assertEquals(
+			log,
+			["cleanup"],
+			"cleanup should still run when parseErr rejects",
+		);
 	});
 
 	await t.step("a rejection from cleanup replaces an Ok", async () => {
 		// Given: a function that resolves and a cleanup that rejects
+		/** The message of cleanup's rejection. */
+		const CLEANUP_MESSAGE = "from cleanup";
+
 		const wrapped = fallibleAsync({
 			fn: () => Promise.resolve(1),
 			parseErr: () => "e",
-			cleanup: () => Promise.reject(new Error("from cleanup")),
+			cleanup: () => Promise.reject(new Error(CLEANUP_MESSAGE)),
 		});
 
 		// When / Then: the call rejects with cleanup's error
-		await assertRejects(() => wrapped(), Error, "from cleanup");
+		await assertRejects(
+			() => wrapped(),
+			Error,
+			CLEANUP_MESSAGE,
+			"a rejection from cleanup should replace the Ok",
+		);
 	});
 
 	await t.step(
 		"a sync throw from cleanup replaces parseErr's rejection",
 		async () => {
 			// Given: a parser that rejects and a cleanup that throws
+			/** The message of cleanup's throw. */
+			const CLEANUP_MESSAGE = "from cleanup";
+
 			const wrapped = fallibleAsync({
 				fn: (): Promise<number> => Promise.reject(new Error("from fn")),
 				parseErr: (): Promise<string> => {
 					return Promise.reject(new Error("from parseErr"));
 				},
 				cleanup: () => {
-					throw new Error("from cleanup");
+					throw new Error(CLEANUP_MESSAGE);
 				},
 			});
 
 			// When / Then: the call rejects with cleanup's error
-			await assertRejects(() => wrapped(), Error, "from cleanup");
+			await assertRejects(
+				() => wrapped(),
+				Error,
+				CLEANUP_MESSAGE,
+				"a sync throw from cleanup should replace parseErr's rejection",
+			);
 		},
 	);
 });
@@ -367,7 +528,11 @@ Deno.test("fallible() infers the arguments, value and error", () => {
 		>
 	>(true);
 
-	assertEquals(wrapped("ff", 16), Ok(255));
+	assertEquals(
+		wrapped("ff", 16),
+		Ok(255),
+		"the wrapper should pass both arguments through to fn",
+	);
 });
 
 Deno.test("fallibleAsync() infers the resolved value and error", () => {
@@ -456,7 +621,11 @@ Deno.test("fallible() does not forward this to fn", () => {
 	const result = receiver.wrapped();
 
 	// Then: fn ran without the receiver as its this
-	assertEquals(result, Ok(undefined));
+	assertEquals(
+		result,
+		Ok(undefined),
+		"fn should run with an undefined this, not the method's receiver",
+	);
 });
 
 Deno.test("fallible() rejects async callbacks", () => {
@@ -479,7 +648,7 @@ Deno.test("fallible() rejects async callbacks", () => {
 	// Then: the synchronous forms compile
 	const wrapped = fallible({ fn, parseErr, cleanup: () => {} });
 
-	assertEquals(wrapped(1), Ok(1));
+	assertEquals(wrapped(1), Ok(1), "the synchronous forms should wrap as usual");
 });
 
 Deno.test("fallible() can't wrap a caller's generic return type", () => {
@@ -494,12 +663,19 @@ Deno.test("fallible() can't wrap a caller's generic return type", () => {
 	// Then: a concrete return type wraps as usual
 	const concrete = fallible({ fn: () => 1, parseErr: () => "e" });
 
-	assertEquals([wrap(() => 1), concrete()], [undefined, Ok(1)]);
+	assertEquals(
+		[wrap(() => 1), concrete()],
+		[undefined, Ok(1)],
+		"a concrete return type should wrap as usual",
+	);
 });
 
 Deno.test("fallible() accepts a cleanup returning void or a value", () => {
 	// Given: cleanups that log, by expression body and by reference, and one
 	// that returns a value
+	/** The argument each wrapper is called with. */
+	const INPUT = 7;
+
 	const logged: unknown[] = [];
 	const record = (entry: unknown): void => {
 		logged.push(entry);
@@ -515,16 +691,26 @@ Deno.test("fallible() accepts a cleanup returning void or a value", () => {
 
 	// When: each wraps the same function and it is called
 	const results = cleanups.map((cleanup) => {
-		return fallible({ fn: (n: number) => n, parseErr: () => "e", cleanup })(7);
+		return fallible({ fn: (n: number) => n, parseErr: () => "e", cleanup })(
+			INPUT,
+		);
 	});
 
 	// Then: every one compiled, ran, and left the outcome alone
-	assertEquals(results, [Ok(7), Ok(7), Ok(7)]);
+	assertEquals(
+		results,
+		[Ok(INPUT), Ok(INPUT), Ok(INPUT)],
+		"no cleanup should change the Ok outcome",
+	);
 
-	assertEquals(logged, [
-		["inline", 7],
-		["log", 7],
-	]);
+	assertEquals(
+		logged,
+		[
+			["inline", INPUT],
+			["log", INPUT],
+		],
+		"each logging cleanup should run once with the arguments",
+	);
 });
 
 Deno.test("fallible()'s wrapper is covariant in its Result", () => {
@@ -551,6 +737,7 @@ Deno.test("fallible()'s wrapper is covariant in its Result", () => {
 	assertEquals(
 		[widened(1), narrowed(1), widenedAgain(1)],
 		[Ok(1), Ok(1), Ok(1)],
+		"the narrow, narrowed and widened wrappers should give the same Ok",
 	);
 });
 
@@ -565,22 +752,32 @@ function thenable<T>(settled: Promise<T>): PromiseLike<T> {
 Deno.test("fallibleAsync() adopts a thenable that is not a Promise", async (t) => {
 	await t.step("a thenable that fulfills is Ok", async () => {
 		// Given: fn returning a bare thenable rather than a Promise
+		/** The argument the wrapped function doubles. */
+		const INPUT = 21;
+
 		const wrapped = fallibleAsync({
 			fn: (n: number) => thenable(Promise.resolve(n * 2)),
 			parseErr: () => "e",
 		});
 
 		// When: it is called
-		const result = await wrapped(21);
+		const result = await wrapped(INPUT);
 
 		// Then: the thenable was adopted and its value is Ok
-		assertEquals(result, Ok(42));
+		assertEquals(
+			result,
+			Ok(INPUT * 2),
+			"a thenable that fulfills should be adopted as Ok of its value",
+		);
 	});
 
 	await t.step("a thenable that rejects is Err", async () => {
 		// Given: fn returning a bare thenable that rejects
+		/** The reason the thenable rejects with. */
+		const REASON = "bad";
+
 		const wrapped = fallibleAsync({
-			fn: () => thenable<number>(Promise.reject("bad")),
+			fn: () => thenable<number>(Promise.reject(REASON)),
 			parseErr: ({ error }) => ({ error }),
 		});
 
@@ -588,7 +785,11 @@ Deno.test("fallibleAsync() adopts a thenable that is not a Promise", async (t) =
 		const result = await wrapped();
 
 		// Then: the rejection reached parseErr
-		assertEquals(result, Err({ error: "bad" }));
+		assertEquals(
+			result,
+			Err({ error: REASON }),
+			"a thenable's rejection should reach parseErr and be Err",
+		);
 	});
 });
 
@@ -642,5 +843,9 @@ Deno.test("fallibleAsync()'s wrapper is covariant in its Result", async () => {
 		widenedAgain(1),
 	]);
 
-	assertEquals(settled, [Ok(1), Ok(1), Ok(1)]);
+	assertEquals(
+		settled,
+		[Ok(1), Ok(1), Ok(1)],
+		"the narrow, narrowed and widened wrappers should settle as the same Ok",
+	);
 });
