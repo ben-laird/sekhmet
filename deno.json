@@ -97,6 +97,13 @@
 		"useTabs": true
 	},
 
+	"lint": {
+		"plugins": ["./scripts/ci/src/lint/plugin.ts"],
+		"rules": {
+			"exclude": ["sekhmet/room-to-breathe"]
+		}
+	},
+
 	"compilerOptions": {
 		"strict": true,
 		"exactOptionalPropertyTypes": true,
