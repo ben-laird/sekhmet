@@ -1,6 +1,6 @@
 /**
- * Reading an issue state: the `value` an `Unhandled` state holds, or the
- * `residue` a `Handled` one holds, as an `Option`.
+ * Reading an issue state as an `Option`: `unhandled` for the value an
+ * `Unhandled` state holds, `handled` for the residue a `Handled` one holds.
  *
  * @module
  */
@@ -21,16 +21,16 @@ import type { IssueState } from "./core.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { Handled, type IssueState, Unhandled, value } from "@sekhmet/issue/state/mini";
+ * import { Handled, type IssueState, Unhandled, unhandled } from "@sekhmet/issue/state/mini";
  *
  * const pending: IssueState<string, number> = Unhandled("app.json");
  * const done: IssueState<string, number> = Handled(8080);
  *
- * assertEquals(unwrap(value(pending)), "app.json");
- * assertEquals(isNone(value(done)), true);
+ * assertEquals(unwrap(unhandled(pending)), "app.json");
+ * assertEquals(isNone(unhandled(done)), true);
  * ```
  */
-export function value<T, R>(self: IssueState<T, R>): Option<T> {
+export function unhandled<T, R>(self: IssueState<T, R>): Option<T> {
 	return match(self)({
 		Unhandled: (held) => Some(held),
 		Handled: () => None<T>(),
@@ -49,16 +49,16 @@ export function value<T, R>(self: IssueState<T, R>): Option<T> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { Handled, type IssueState, residue, Unhandled } from "@sekhmet/issue/state/mini";
+ * import { Handled, handled, type IssueState, Unhandled } from "@sekhmet/issue/state/mini";
  *
  * const pending: IssueState<string, number> = Unhandled("app.json");
  * const done: IssueState<string, number> = Handled(8080);
  *
- * assertEquals(unwrap(residue(done)), 8080);
- * assertEquals(isNone(residue(pending)), true);
+ * assertEquals(unwrap(handled(done)), 8080);
+ * assertEquals(isNone(handled(pending)), true);
  * ```
  */
-export function residue<T, R>(self: IssueState<T, R>): Option<R> {
+export function handled<T, R>(self: IssueState<T, R>): Option<R> {
 	return match(self)({
 		Unhandled: () => None<R>(),
 		Handled: (held) => Some(held),

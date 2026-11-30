@@ -1,5 +1,5 @@
 /**
- * Reading an attempt as another enum: `residue`, `error` and `panicked` as
+ * Reading an attempt as another enum: `residue`, `failed` and `panicked` as
  * an `Option`, `toResult` as a `Result` (resuming a panic), and `toOutcome`
  * as an `Outcome`.
  *
@@ -56,13 +56,13 @@ export function residue<R, E>(self: Attempt<R, E>): Option<R> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
- * import { error, Failed, Handled } from "@sekhmet/issue/attempt/mini";
+ * import { Failed, failed, Handled } from "@sekhmet/issue/attempt/mini";
  *
- * assertEquals(unwrapOption(error(Failed("offline"))), "offline");
- * assertEquals(isNone(error(Handled(8080))), true);
+ * assertEquals(unwrapOption(failed(Failed("offline"))), "offline");
+ * assertEquals(isNone(failed(Handled(8080))), true);
  * ```
  */
-export function error<R, E>(self: Attempt<R, E>): Option<E> {
+export function failed<R, E>(self: Attempt<R, E>): Option<E> {
 	return match(self)({
 		AlreadyHandled: () => None<E>(),
 		Handled: () => None<E>(),

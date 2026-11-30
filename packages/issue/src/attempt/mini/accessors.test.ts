@@ -2,7 +2,7 @@ import { None, Some } from "@sekhmet/enum/option/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import * as outcome from "@sekhmet/panic/outcome/mini";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
-import { error, panicked, residue, toOutcome, toResult } from "./accessors.ts";
+import { failed, panicked, residue, toOutcome, toResult } from "./accessors.ts";
 import {
 	AlreadyHandled,
 	type Attempt,
@@ -36,7 +36,7 @@ Deno.test("residue() is Some for either handled variant, None for Failed", () =>
 	);
 });
 
-Deno.test("error() is Some for Failed only", () => {
+Deno.test("failed() is Some for Failed only", () => {
 	// Given: one attempt of each variant
 	/** The error the failed recovery reported. */
 	const OFFLINE = "offline";
@@ -48,7 +48,7 @@ Deno.test("error() is Some for Failed only", () => {
 	];
 
 	// When: reading each one's error
-	const errors = attempts.map(error);
+	const errors = attempts.map(failed);
 
 	// Then: only Failed holds one
 	assertEquals(
@@ -106,7 +106,7 @@ Deno.test("a Panicked attempt has no residue or error, and panicked() reads its 
 	);
 
 	assertEquals(
-		error(broken),
+		failed(broken),
 		None(),
 		"a Panicked attempt should have no error",
 	);

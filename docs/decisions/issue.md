@@ -322,6 +322,17 @@ So gen-main gained a per-feature `constrained` list that forces the
 `orElse<T, R, E, F>(this: Recovery<T, R, E>, next: (error: E) =>
 mini.Recovery<T, R, F>): Recovery<T, R, F>`. `firstOf` stays an eager list.
 
+### 22. Enum accessors are named after their variant (owner decided, 2026-11-30)
+
+An enum's accessor is the camelCase of the variant it reads, as
+`Result`'s `ok` and `err` are (patterns.md, "Every enum is structured like
+`Option` and `Result`", #110). `IssueState`'s `value` and `residue` become
+`unhandled` and `handled`, and `Attempt`'s `error` becomes `failed`, with no
+aliases (pre-1.0). The unwraps keep their forms (`expectResidue`,
+`unwrapValue`, …), and `Attempt`'s `residue`, which reads either handled
+variant, stays. `Issue`'s own `value` and `residue` are not an enum's
+accessors and stay too.
+
 ## Ported to main's protocols (2026-11-29)
 
 `feat/issue` branched before main's panic protocol (#114, #116), the main
@@ -357,7 +368,9 @@ above; it changed how they are built:
   and `expectValue`, `unwrapValue`, `valueOr` and `valueOrElse` for an
   `Unhandled` one (`valueOrElse` computes the value from the residue). The
   issue builds its states with the constructors. _Owner, 2026-11-29: a
-  state gets value unwraps too, per #110's default._
+  state gets value unwraps too, per #110's default._ _The accessors
+  `value` and `residue` were renamed `unhandled` and `handled`, 2026-11-30;
+  see [22](#22-enum-accessors-are-named-after-their-variant-owner-decided-2026-11-30)._
 - **`Issue` gains the same value unwraps,** for consistency with its
   state: `expectValue` and `unwrapValue` panic once the issue is handled
   (handling drops the value), with the issue as the cause and

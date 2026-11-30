@@ -15,7 +15,7 @@
  * const failed: Attempt<number, string> = Failed("offline");
  *
  * assertEquals(Handled(8080).map((port) => port + 1).unwrap(), 8081);
- * assertEquals(failed.mapErr((e) => e.length).error().unwrap(), 7);
+ * assertEquals(failed.mapErr((e) => e.length).failed().unwrap(), 7);
  * ```
  *
  * @module
@@ -112,13 +112,13 @@ export class Attempt<out R, out E> extends mini.Attempt<R, E> {
 	 * import { isNone, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
 	 * import { Failed, Handled } from "@sekhmet/issue/attempt";
 	 *
-	 * assertEquals(unwrapOption(Failed("offline").error()), "offline");
-	 * assertEquals(isNone(Handled(8080).error()), true);
+	 * assertEquals(unwrapOption(Failed("offline").failed()), "offline");
+	 * assertEquals(isNone(Handled(8080).failed()), true);
 	 * ```
-	 * @see {@link mini.error}
+	 * @see {@link mini.failed}
 	 */
-	error(): Option<E> {
-		return Option.fromMini(mini.error(this));
+	failed(): Option<E> {
+		return Option.fromMini(mini.failed(this));
 	}
 
 	/**

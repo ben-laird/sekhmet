@@ -1272,7 +1272,7 @@ export const FEATURES: readonly Feature[] = [
 			'const failed: Attempt<number, string> = Failed("offline");',
 			"",
 			"assertEquals(Handled(8080).map((port) => port + 1).unwrap(), 8081);",
-			"assertEquals(failed.mapErr((e) => e.length).error().unwrap(), 7);",
+			"assertEquals(failed.mapErr((e) => e.length).failed().unwrap(), 7);",
 		].join("\n"),
 	},
 	{

@@ -208,15 +208,15 @@ Deno.test("main IssueState reads its value and residue as main Options", () => {
 	);
 
 	assertEquals(
-		done.residue(),
+		done.handled(),
 		Some(PORT),
-		"residue() should read a handled state's residue as a main Some",
+		"handled() should read a handled state's residue as a main Some",
 	);
 
 	assertEquals(
-		pending.value(),
+		pending.unhandled(),
 		Some(PATH),
-		"value() should read an unhandled state's value as a main Some",
+		"unhandled() should read an unhandled state's value as a main Some",
 	);
 
 	assertEquals(
