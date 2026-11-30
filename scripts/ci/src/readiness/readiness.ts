@@ -13,6 +13,7 @@ import {
 import { checkReadmeExamples } from "./readme-examples.ts";
 import { sourceViews } from "./source.ts";
 import { checkSpecifiers } from "./specifiers.ts";
+import { checkTestForms } from "./test-forms.ts";
 import { checkTodo, isTodoCheckedPath } from "./todo.ts";
 import {
 	type Manifest,
@@ -45,6 +46,7 @@ export const STATIC_CHECKS: ReadonlySet<CheckId> = new Set<CheckId>([
 	"publish-exclude",
 	"given-when-then",
 	"assertion-messages",
+	"test-forms",
 	"specifiers",
 	"module-state",
 	"todo",
@@ -118,7 +120,7 @@ export function docLintMembers(workspace: Workspace): Member[] {
  * - every package: `exports`, and `imports` over its non-test source
  * - the root manifest: `publish-exclude`
  * - every `*.test.ts`: `given-when-then`
- * - every `*.test.ts` in a package: `assertion-messages`
+ * - every `*.test.ts` in a package: `assertion-messages`, `test-forms`
  * - every `README.md`, and JSDoc in package source: `specifiers`
  * - non-test source under a stateless root: `module-state`
  * - non-test source of every package but `@sekhmet/workflow`: `todo`
@@ -165,8 +167,11 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 		const views = sourceViews(text);
 		if (isTest) {
 			findings.push(...checkGivenWhenThen({ path, text, views }));
-			if (inPackage) {
+			if (owner !== undefined) {
 				findings.push(...checkAssertionMessages({ path, text, views }));
+				findings.push(
+					...checkTestForms({ path, text, views, owner, packages }),
+				);
 			}
 		} else {
 			findings.push(...checkImports({ path, text, views }));
