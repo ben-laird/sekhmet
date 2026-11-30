@@ -4,10 +4,14 @@
  * back (`unwrap…Or`, `unwrap…OrElse`).
  */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import { Ok } from "@sekhmet/enum/result/mini";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
 	Async,
 	type AsyncContinuation,
+	Chained,
+	type ChainedContinuation,
+	type ChainedSteps,
 	type Continuation,
 	Deferred,
 	type DeferredContinuation,
@@ -15,11 +19,15 @@ import {
 } from "./core.ts";
 import {
 	expectAsync,
+	expectChained,
 	expectDeferred,
 	expectReady,
 	unwrapAsync,
 	unwrapAsyncOr,
 	unwrapAsyncOrElse,
+	unwrapChained,
+	unwrapChainedOr,
+	unwrapChainedOrElse,
 	unwrapDeferred,
 	unwrapDeferredOr,
 	unwrapDeferredOrElse,
@@ -27,6 +35,17 @@ import {
 	unwrapReadyOr,
 	unwrapReadyOrElse,
 } from "./unwrap.ts";
+
+/** Whether `open` opens to the very steps given. */
+function opensTo<S, F, T>({
+	open,
+	steps,
+}: {
+	open: ChainedContinuation<T>;
+	steps: ChainedSteps<S, F, T>;
+}): boolean {
+	return open((opened) => Object.is(opened, steps));
+}
 
 Deno.test("the Ready unwraps return the value, or panic or fall back otherwise", async (t) => {
 	/** The computation's value. */
@@ -244,6 +263,83 @@ Deno.test("the Deferred unwraps return the function that takes the next step, or
 			),
 			FALLBACK,
 			"unwrapDeferredOrElse should compute the fallback from the value",
+		);
+	});
+});
+
+Deno.test("the Chained unwraps return the function that opens the steps, or panic or fall back otherwise", async (t) => {
+	/** Two steps to run in order. */
+	const STEPS: ChainedSteps<number, never, number> = {
+		firstStep: () => Ready(Ok(1)),
+		nextStep: () => Ready(2),
+	};
+
+	/** The computation's value. */
+	const VALUE: number = 42;
+
+	/** What a fallback gives instead. */
+	const FALLBACK: ChainedContinuation<number> = unwrapChained(Chained(STEPS));
+
+	// Given: a Chained continuation and another kind
+	const held: Continuation<number> = Chained(STEPS);
+	const other: Continuation<number> = Ready(VALUE);
+
+	// When: each is unwrapped
+
+	// Then: the Chained value opens to the steps; the other panics or falls back
+	await t.step("expectChained and unwrapChained", () => {
+		/** The caller's expectation, which a panic should carry. */
+		const EXPECTATION = "must be Chained";
+
+		assert(
+			opensTo({ open: expectChained(held, EXPECTATION), steps: STEPS }),
+			"expectChained should give the function that opens the steps",
+		);
+
+		assert(
+			opensTo({ open: unwrapChained(held), steps: STEPS }),
+			"unwrapChained should give the function that opens the steps",
+		);
+
+		assertThrows(
+			() => expectChained(other, EXPECTATION),
+			Error,
+			EXPECTATION,
+			"expectChained on another kind should panic with the expectation",
+		);
+
+		assertThrows(
+			() => unwrapChained(other),
+			Error,
+			"Continuation unwrapChained failed!",
+			"unwrapChained on another kind should panic",
+		);
+	});
+	await t.step("unwrapChainedOr and unwrapChainedOrElse", () => {
+		assertEquals(
+			unwrapChainedOr(held, FALLBACK),
+			unwrapChained(held),
+			"unwrapChainedOr should give the function that opens the steps",
+		);
+
+		assertEquals(
+			unwrapChainedOr(other, FALLBACK),
+			FALLBACK,
+			"unwrapChainedOr should fall back on another kind",
+		);
+
+		assertEquals(
+			unwrapChainedOrElse(held, () => FALLBACK),
+			unwrapChained(held),
+			"unwrapChainedOrElse should give the function that opens the steps",
+		);
+
+		assertEquals(
+			unwrapChainedOrElse(other, (value) => {
+				return value === other ? FALLBACK : unwrapChained(held);
+			}),
+			FALLBACK,
+			"unwrapChainedOrElse should compute the fallback from the value",
 		);
 	});
 });

@@ -1,6 +1,6 @@
 /**
- * Testing a continuation: `isReady`, `isAsync` and `isDeferred`,
- * each payload kind with an `…And` form that also tests what it holds.
+ * Testing a continuation: `isReady`, `isAsync`, `isDeferred` and
+ * `isChained`, each payload kind with an `…And` form that also tests what it holds.
  *
  * @module
  */
@@ -13,6 +13,7 @@ import {
 } from "@sekhmet/enum/core/mini";
 import type {
 	AsyncContinuation,
+	ChainedContinuation,
 	Continuation,
 	ContinuationVariants,
 	DeferredContinuation,
@@ -263,4 +264,87 @@ export function isDeferredAnd<T>(
 	predicate: (fn: DeferredContinuation<T>) => boolean,
 ): boolean {
 	return isolateAnd(self, "Deferred", predicate);
+}
+
+/**
+ * Checks whether a continuation is `Chained`: the computation runs a first step, whose result a next step waits for.
+ *
+ * Narrows the variant, so the function that opens the steps can be read directly.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The continuation to check
+ * @returns Whether it is `Chained`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Chained, type Continuation, isChained, Ready } from "@sekhmet/effect/continuation/mini";
+ *
+ * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+ *
+ * const held: Continuation<number> = Chained(steps);
+ * const other: Continuation<number> = Ready(42);
+ *
+ * assertEquals(isChained(held), true);
+ * assertEquals(isChained(other), false);
+ * ```
+ */
+export function isChained<T>(
+	self: Continuation<T>,
+): self is Enum<Isolate<ContinuationVariants<T>, "Chained">> & Continuation<T> {
+	return isolate(self, "Chained");
+}
+
+/**
+ * Checks whether a continuation is `Chained`, with the function that opens the steps satisfying a
+ * predicate.
+ *
+ * On a continuation already narrowed to that variant, it returns a plain
+ * boolean, so a failing predicate leaves it as it was instead of
+ * collapsing it to `never` in the false branch; otherwise it narrows the
+ * variant, as the guard below does.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The continuation to check
+ * @param predicate Tests the function that opens the steps
+ * @returns Whether it is `Chained` and the predicate holds
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Chained, type Continuation, isChainedAnd, Ready } from "@sekhmet/effect/continuation/mini";
+ *
+ * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+ *
+ * const held: Continuation<number> = Chained(steps);
+ *
+ * assertEquals(isChainedAnd(held, (fn) => fn((opened) => Object.is(opened, steps))), true);
+ * assertEquals(isChainedAnd(held, () => false), false);
+ * ```
+ */
+export function isChainedAnd<T>(
+	self: Enum<Isolate<ContinuationVariants<T>, "Chained">> & Continuation<T>,
+	predicate: (fn: ChainedContinuation<T>) => boolean,
+): boolean;
+/**
+ * Checks whether a continuation is `Chained`, with the function that opens the steps satisfying a
+ * predicate, narrowing the variant when it is: the form for a continuation
+ * not yet narrowed to `Chained`.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The continuation to check
+ * @param predicate Tests the function that opens the steps
+ * @returns Whether it is `Chained` and the predicate holds
+ */
+export function isChainedAnd<T>(
+	self: Continuation<T>,
+	predicate: (fn: ChainedContinuation<T>) => boolean,
+): self is Enum<Isolate<ContinuationVariants<T>, "Chained">> & Continuation<T>;
+export function isChainedAnd<T>(
+	self: Continuation<T>,
+	predicate: (fn: ChainedContinuation<T>) => boolean,
+): boolean {
+	return isolateAnd(self, "Chained", predicate);
 }
