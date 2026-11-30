@@ -425,6 +425,8 @@ variants is named for what the group means.
   error and a narrowed snapshot never goes stale, so both of #98's `Option`
   holes close. Friction: the handle is synchronous, but a send returns a
   `Vow`, so the client reads it with `value()` and asserts it settled.
+  _Enum's own handle is `OptionSlot`, and `LatchSlot` for the next one, since
+  2026-11-30 ([enum 4](enum.md#4-enums-are-immutable-slots-change-98))._
 - **`switch.test.ts`, a `Latch` handle (#98).** The same shape, two
   variants; #98's widening and stale-narrowing examples are both rejected or
   sound.

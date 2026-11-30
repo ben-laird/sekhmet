@@ -7,7 +7,8 @@
 
 `@sekhmet/enum` is the enum framework (`Enum`, `Split`, `match`, `isolate`)
 and the enums built on it: `Option`, `Result`, `Either`, `FailureMode`,
-`Latch`, `Poll`, `Ordering` and `ControlFlow`.
+`Latch`, `Poll`, `Ordering` and `ControlFlow`. `OptionSlot` and `LatchSlot`
+hold an `Option` or a `Latch` that can be replaced.
 
 This record starts with the variant-name rule (#110). The decisions are
 numbered in the order they were made. Later ones refine or replace earlier
@@ -92,3 +93,44 @@ _Decided by the owner on 2026-11-30._
 - **A subclass must not narrow a reader.** One that overrides `err()` to return
   fewer error types than the `Result` holds makes a joint method infer an `E`
   the value may not have. The type checker doesn't catch it.
+
+## 4. Enums are immutable; slots change (#98)
+
+_Decided by the owner on 2026-11-30._
+
+- **The rule:** an enum value never changes, and a **slot** holds one and
+  replaces it. `Option<out T>` and `Latch<out A, out I>` lose every in-place
+  function and stay covariant; `OptionSlot<in out T>` and
+  `LatchSlot<in out A, in out I>` have them. A clean break, with no aliases.
+- **What it closes.** An in-place writer on a covariant type was unsound twice,
+  with no cast: a widened view wrote the wrong type, and a narrowing went stale
+  when a helper switched the value. A slot refuses the widening, its predicates
+  are booleans, and `state()` hands out a snapshot no later write changes.
+- **A shared value is safe too:** `find().getOrInsert(7)`, where `find` returns
+  a shared `None`, made the next `find()` return 7. A slot replaces what it
+  holds and never writes to it.
+- **One slot class per enum that benefits.** A generic `Slot<V>` is ruled out:
+  every slot would carry every enum's methods, `Slot` would depend on `Option`
+  and `Latch`, and a slot of a main enum isn't a slot of a mini one. There is no
+  `ResultSlot`, since Rust's `Result` has no method that writes a variant.
+- **Invariance needs a field, not only `in out`.** TypeScript doesn't check a
+  variance annotation between a subclass and its base, so with `in out` alone a
+  main `OptionSlot<string>` fit a mini `OptionSlot<unknown>`. The params'
+  `accepts`, never set, takes each type parameter as an input.
+- **Ruled out: making `Option` itself invariant.** It cost 134 type errors
+  across 10 packages and left stale narrowing open.
+- **`Latch` stays an enum of its own,** distinct in meaning from `Either`: where
+  something that switches stands, and what a `LatchSlot` hands out.
+- **Return types:** a `LatchSlot` function that returned the latch it was given
+  returns the slot it is given. `take`, `replace` and the `…Replace` functions
+  return the very `Option` or `Latch` the slot held, rather than a copy, since
+  neither can change.
+- **Accepted: the method view.** A hand-written structural type with a wider
+  method parameter (`{ insert(value: unknown): unknown }`) accepts a main slot.
+  TypeScript makes that trade everywhere, so it is documented and not closed
+  (owner, 2026-11-21).
+- **Exceptions.** `Vow` changes in place, once, from pending to resolved: only
+  its resolver writes, so widening is safe, and `isResolved`'s narrowing never
+  goes stale. (`isPending` narrows too, and its narrowing holds only until the
+  vow resolves.) Effect's `FiberState` and `SchedulerState` still change in
+  place ([#209](https://github.com/ben-laird/sekhmet/issues/209)).

@@ -225,7 +225,7 @@ sekhmet/
 │   ├── breaker/      # Circuit breaker on machine, guarding a Recovery (prototype, unpublished)
 │   ├── dispatch/     # Typed one-shot signals (DispatchController, DispatchSignal)
 │   ├── effect/       # Effect system (effects, fibers, runtime, scheduler)
-│   ├── enum/         # Enum framework (core, option, result, either, failure-mode, latch, poll, ordering, control-flow)
+│   ├── enum/         # Enum framework (core, option, option-slot, result, either, failure-mode, latch, latch-slot, poll, ordering, control-flow)
 │   ├── issue/        # Issues that switch in place once handled, typed recoveries, attempts
 │   ├── job/          # CI-runner-style job graphs (plans, runIf conditions, typed outcomes)
 │   ├── lifetime/     # RAII: Resource (init/deinit) and Lifetime ownership trees
@@ -472,6 +472,20 @@ subpath (job's event constructors come from `@sekhmet/job/event`, since
 `JobEnd` has a `Skipped`, `Blocked` and `Cancelled` too). See
 [patterns.md](.claude/patterns.md), "Every enum is structured like `Option`
 and `Result`" (#110).
+
+#### Enums are immutable; slots change
+
+An enum value never changes: every function on one returns a new value. That
+keeps an enum covariant and a narrowing of one true. Something that changes is
+a slot, a separate type that holds an enum and replaces it: `OptionSlot` holds
+an `Option`, `LatchSlot` a `Latch`, and `Issue` its `IssueState`. A slot is
+invariant, hands out an immutable snapshot from `state()`, and its own
+predicates return booleans that don't narrow. Never write to an enum's
+`variant`, and never add a function that changes the enum it is given. `Vow`,
+which only goes from pending to resolved, is the recorded exception; effect's
+`FiberState` and `SchedulerState` are tracked by #209. See
+[patterns.md](.claude/patterns.md), "Enums are immutable; slots change" (#98),
+for a slot's shape and its type tests.
 
 ### Panics and panic boundaries
 

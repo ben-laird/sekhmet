@@ -282,16 +282,16 @@ import { Active } from "@sekhmet/enum/latch";
 import { latchSlot } from "@sekhmet/enum/latch-slot";
 
 class Session {
-	#state = latchSlot<{ token: string }, { reason: string }>(
+	#login = latchSlot<{ token: string }, { reason: string }>(
 		Active({ token: "t-1" }),
 	);
 
 	logout(reason: string): void {
-		this.#state.deactivate({ reason });
+		this.#login.deactivate({ reason });
 	}
 
 	describe(): string {
-		return this.#state.state().mapOrElse(
+		return this.#login.state().mapOrElse(
 			({ token }) => `signed in (${token})`,
 			({ reason }) => `signed out: ${reason}`,
 		);

@@ -119,7 +119,11 @@ Packages (`packages/`):
   scheduler)
 - `@sekhmet/enum`: enum framework plus `option`, `result`, `either`,
   `failure-mode` (`FailedOpen`/`FailedClosed`), `latch`, `poll`, `ordering`
-  and `control-flow` built on it
+  and `control-flow` built on it, all immutable. `option-slot`
+  (`OptionSlot<in out T>`) and `latch-slot` (`LatchSlot<in out A, in out I>`)
+  hold an `Option` or a `Latch` and replace it, invariant, with `state()`
+  handing out a snapshot and boolean predicates. Its decision record is
+  `docs/decisions/enum.md`
 - `@sekhmet/issue`: issues and typed recoveries, four main/mini features
   with no root export: `issue` (`Issue<in out T, in out R>`, invariant: a
   code, message, optional hint and docs, and a state that switches in
@@ -456,6 +460,8 @@ The `@sekhmet/enum` package is central to the architecture:
 - Use `Isolate<T, K>` to extract a specific variant by kind
 - Use `Eliminate<T, K>` to exclude a specific variant by kind
 - Functions like `exit()`, `eliminate()`, `isolate()` operate on enums
+- An enum never changes; hold it in a slot (`OptionSlot`, `LatchSlot`) to
+  replace it ([patterns.md](patterns.md), "Enums are immutable; slots change")
 
 Example variant definition:
 
