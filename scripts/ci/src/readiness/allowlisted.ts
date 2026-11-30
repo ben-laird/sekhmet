@@ -711,7 +711,6 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"job",
 		"lifetime",
 		"machine",
-		"matrix",
 		"panic",
 		"primordials",
 		"schema",
