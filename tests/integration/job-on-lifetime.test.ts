@@ -2,6 +2,7 @@ import { Cancelled, defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
+import { untilAborted } from "../support/mod.ts";
 
 /** What the app's lifetime ends with. */
 type AppCause = "shutdown" | "done";
@@ -15,15 +16,6 @@ const DONE: AppCause = "done";
 /** The artifact the build job returns. */
 const ARTIFACT = "dist";
 
-/** Settles when `signal` aborts, rejecting with its reason, as a job body should. */
-function untilAborted(signal: AbortSignal): Promise<never> {
-	return new Promise((_resolve, reject) => {
-		signal.addEventListener("abort", () => reject(signal.reason), {
-			once: true,
-		});
-	});
-}
-
 Deno.test("a lifetime's ending, as the run's signal, cancels the jobs in flight with its cause", async () => {
 	// Given: an app lifetime, and a job that serves until its signal aborts and
 	// reports when it has started and what it was aborted with
@@ -32,10 +24,7 @@ Deno.test("a lifetime's ending, as the run's signal, cancels the jobs in flight 
 		panics: definePanicRuntime(),
 	});
 	const reasons: unknown[] = [];
-	let started!: () => void;
-	const serving = new Promise<void>((resolve) => {
-		started = resolve;
-	});
+	const { promise: serving, resolve: started } = Promise.withResolvers<void>();
 	const { job } = defineJobs(() => ({}));
 	const serve = job({
 		name: "serve",
