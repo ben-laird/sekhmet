@@ -702,7 +702,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"Panic",
 	),
 	// Packages still without a ubiquitous-language glossary (#150)
-	...["breaker", "dispatch", "lifetime", "panic", "schema", "workflow"].map(
+	...["breaker", "dispatch", "lifetime", "schema", "workflow"].map(
 		(name): AllowlistEntry => {
 			return {
 				check: "glossary",
