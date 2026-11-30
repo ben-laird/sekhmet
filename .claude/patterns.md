@@ -818,20 +818,66 @@ Every test names its magic values and gives each assertion a should-string
 (CONTRIBUTING.md, "Name magic values" and "Every assertion says what should
 hold"). `assertType` takes no message.
 
+Tests are exemplary (CONTRIBUTING.md, "Tests are exemplary"): a reader learns
+the API from them. Each test file opens with a `/** … */` doc comment before
+its imports saying what it shows (and, for an integration test, which
+packages it exercises). Incidental setup moves into a helper named for its
+intent, with TSDoc and object parameters, while the call under test stays in
+the test body. Each Given names one concept in a short line, a why comment
+(at most two lines) explains a line whose reason isn't visible, and each
+Given/When/Then comment has a blank line before it unless it opens its block
+(`sekhmet/room-to-breathe` checks that one; review checks the rest).
+
+### Setup helper pattern
+
+```ts ignore
+/** How `Latch` releases its waiters, once and in order. */
+
+import { assertEquals } from "@std/assert";
+import { Latch } from "./latch.ts";
+
+/** A latch with `count` waiters queued on it, recording the order they wake. */
+function latchWithWaiters(count: number): {
+	readonly latch: Latch;
+	readonly woken: readonly number[];
+} {
+	const latch = new Latch();
+	const woken: number[] = [];
+	for (let waiter = 0; waiter < count; waiter++) {
+		latch.wait(() => woken.push(waiter));
+	}
+	return { latch, woken };
+}
+
+Deno.test("release wakes every waiter in the order they queued", () => {
+	/** How many waiters queue on the latch. */
+	const WAITERS = 3;
+
+	// Given: a latch with waiters queued on it
+	const { latch, woken } = latchWithWaiters(WAITERS);
+
+	// When: it is released
+	latch.release();
+
+	// Then: each waiter woke, first queued first
+	assertEquals(woken, [0, 1, 2], "waiters should wake in queue order");
+});
+```
+
 ### Type assertion pattern
 
 ```ts ignore
 import { assertType, type IsExact } from "@std/testing/types";
 
 Deno.test("validates type inference", () => {
-	// Given
+	// Given: a success status
 	const input: Status = Success("data");
 
-	// When
+	// When: it is narrowed and unwrapped
 	if (isolate(input, "Success")) {
 		const value = union(input);
 
-		// Then - assert the exact type
+		// Then: the value has the exact type
 		assertType<IsExact<typeof value, string>>(true);
 	}
 });
@@ -857,30 +903,30 @@ passing tests, nearly all `IsExact`._
 
 ```ts ignore
 Deno.test("complex feature behavior", async (t) => {
-	// Given
+	// Given: a test setup
 	const setup = createTestSetup();
 
 	await t.step("handles success case", () => {
-		// When
+		// When: it processes a success
 		const result = setup.process("success");
 
-		// Then
+		// Then: the result is Ok
 		assertEquals(unionKinds(result), "Ok", "a success should be Ok");
 	});
 
 	await t.step("handles error case", () => {
-		// When
+		// When: it processes an error
 		const result = setup.process("error");
 
-		// Then
+		// Then: the result is Err
 		assertEquals(unionKinds(result), "Err", "an error should be Err");
 	});
 
 	await t.step("validates type narrowing", () => {
-		// When
+		// When: it processes a success
 		const result = setup.process("success");
 
-		// Then
+		// Then: narrowing to Ok gives the Ok variant's type
 		if (isolate(result, "Ok")) {
 			assertType<IsExact<typeof result, Enum<Isolate<Result, "Ok">>>>(true);
 		}
