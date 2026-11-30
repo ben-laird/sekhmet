@@ -4,36 +4,58 @@ import * as TestSubject from "@/src/latch/mini/unwrap.ts";
 
 Deno.test("expect() returns the Active value", () => {
 	// Given: Active(1)
+	/** The value the latch holds while Active. */
+	const ACTIVE_VALUE = 1;
+
 	// When: expecting it
-	const subject = TestSubject.expect(Active(1), "must be active");
+	const subject = TestSubject.expect(Active(ACTIVE_VALUE), "must be active");
 
 	// Then: the value
-	assertEquals(subject, 1);
+	assertEquals(
+		subject,
+		ACTIVE_VALUE,
+		"expect() should return the value of an Active latch",
+	);
 });
 
 Deno.test("expect() throws the custom message on Inactive, with the latch as cause", () => {
 	// Given: an Inactive latch
+	/** The caller's message for an expect() that fails. */
+	const EXPECT_MESSAGE = "must be active";
+
 	const latch: Latch<number, string> = Inactive("off");
 
 	// When: expecting it
 	const thrown = assertThrows(
-		() => TestSubject.expect(latch, "must be active"),
+		() => TestSubject.expect(latch, EXPECT_MESSAGE),
 		Error,
-		"must be active",
+		EXPECT_MESSAGE,
+		"expect() on an Inactive latch should throw the caller's message",
 	);
 
 	// Then: the latch is attached as the cause
-	assertEquals(thrown.cause, latch);
+	assertEquals(
+		thrown.cause,
+		latch,
+		"the thrown error should carry the Inactive latch as its cause",
+	);
 });
 
 Deno.test("unwrap() returns Active and throws a fixed message on Inactive", async (t) => {
 	await t.step("Active", () => {
 		// Given: Active("v")
+		/** The value the latch holds while Active. */
+		const ACTIVE_VALUE = "v";
+
 		// When: unwrapping
-		const subject = TestSubject.unwrap(Active("v"));
+		const subject = TestSubject.unwrap(Active(ACTIVE_VALUE));
 
 		// Then: the value
-		assertEquals(subject, "v");
+		assertEquals(
+			subject,
+			ACTIVE_VALUE,
+			"unwrap() should return the value of an Active latch",
+		);
 	});
 
 	await t.step("Inactive", () => {
@@ -46,6 +68,7 @@ Deno.test("unwrap() returns Active and throws a fixed message on Inactive", asyn
 			() => TestSubject.unwrap(latch),
 			Error,
 			"Latch unwrap failed!",
+			"unwrap() on an Inactive latch should throw the default message",
 		);
 	});
 });
@@ -53,23 +76,37 @@ Deno.test("unwrap() returns Active and throws a fixed message on Inactive", asyn
 Deno.test("expectInactive() returns the Inactive value and throws on Active", async (t) => {
 	await t.step("Inactive", () => {
 		// Given: Inactive("off")
+		/** The value the latch holds while Inactive. */
+		const INACTIVE_VALUE = "off";
+
 		// When: expecting the inactive value
-		const subject = TestSubject.expectInactive(Inactive("off"), "must be off");
+		const subject = TestSubject.expectInactive(
+			Inactive(INACTIVE_VALUE),
+			"must be off",
+		);
 
 		// Then: the value
-		assertEquals(subject, "off");
+		assertEquals(
+			subject,
+			INACTIVE_VALUE,
+			"expectInactive() should return the value of an Inactive latch",
+		);
 	});
 
 	await t.step("Active", () => {
 		// Given: an Active latch
+		/** The caller's message for an expectInactive() that fails. */
+		const EXPECT_MESSAGE = "must be off";
+
 		const latch: Latch<number, string> = Active(1);
 
 		// When: expecting the inactive value
 		// Then: it throws the custom message
 		assertThrows(
-			() => TestSubject.expectInactive(latch, "must be off"),
+			() => TestSubject.expectInactive(latch, EXPECT_MESSAGE),
 			Error,
-			"must be off",
+			EXPECT_MESSAGE,
+			"expectInactive() on an Active latch should throw the caller's message",
 		);
 	});
 });
@@ -77,11 +114,18 @@ Deno.test("expectInactive() returns the Inactive value and throws on Active", as
 Deno.test("unwrapInactive() returns Inactive and throws a fixed message on Active", async (t) => {
 	await t.step("Inactive", () => {
 		// Given: Inactive(5)
+		/** The value the latch holds while Inactive. */
+		const INACTIVE_VALUE = 5;
+
 		// When: unwrapping the inactive value
-		const subject = TestSubject.unwrapInactive(Inactive(5));
+		const subject = TestSubject.unwrapInactive(Inactive(INACTIVE_VALUE));
 
 		// Then: the value
-		assertEquals(subject, 5);
+		assertEquals(
+			subject,
+			INACTIVE_VALUE,
+			"unwrapInactive() should return the value of an Inactive latch",
+		);
 	});
 
 	await t.step("Active", () => {
@@ -94,6 +138,7 @@ Deno.test("unwrapInactive() returns Inactive and throws a fixed message on Activ
 			() => TestSubject.unwrapInactive(latch),
 			Error,
 			"Latch unwrap failed!",
+			"unwrapInactive() on an Active latch should throw the default message",
 		);
 	});
 });
