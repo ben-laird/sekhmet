@@ -706,7 +706,6 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"breaker",
 		"dispatch",
 		"enum",
-		"lifetime",
 		"machine",
 		"panic",
 		"primordials",
