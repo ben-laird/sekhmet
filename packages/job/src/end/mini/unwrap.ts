@@ -1,7 +1,10 @@
 /**
- * Getting a payload out of an outcome: for each variant that holds one
- * (`Succeeded`, `Failed` and `Blocked`), `expect…` and `unwrap…` return it
- * and panic otherwise, and `unwrap…Or` and `unwrap…OrElse` take a fallback.
+ * Getting a payload out of an outcome. `Succeeded` is the primary variant,
+ * so its unwraps are bare, as `Result`'s are for `Ok`: `expect`, `unwrap`,
+ * `unwrapOr` and `unwrapOrElse`, which pair with `map`. `Failed` and
+ * `Blocked` take their variant's name: `expectFailed`, `unwrapFailedOr`, ….
+ * `expect…` and `unwrap…` panic on another variant; `…Or` and `…OrElse`
+ * fall back.
  *
  * @module
  */
@@ -23,13 +26,13 @@ import type { JobEnd } from "./core.ts";
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { expectSucceeded, Failed, Succeeded } from "@sekhmet/job/end/mini";
+ * import { expect, Failed, Succeeded } from "@sekhmet/job/end/mini";
  *
- * assertEquals(expectSucceeded(Succeeded("dist"), "must be Succeeded"), "dist");
- * assertThrows(() => expectSucceeded(Failed<string>("boom"), "must be Succeeded"), Error, "must be Succeeded");
+ * assertEquals(expect(Succeeded("dist"), "must be Succeeded"), "dist");
+ * assertThrows(() => expect(Failed<string>("boom"), "must be Succeeded"), Error, "must be Succeeded");
  * ```
  */
-export function expectSucceeded<T>(self: JobEnd<T>, message: string): T {
+export function expect<T>(self: JobEnd<T>, message: string): T {
 	return match(self)({
 		Succeeded: (held) => held,
 		Failed: () => panic({ message, cause: self }),
@@ -41,25 +44,25 @@ export function expectSucceeded<T>(self: JobEnd<T>, message: string): T {
 
 /**
  * Returns the value if the outcome is `Succeeded`, or panics otherwise.
- * Prefer {@linkcode expectSucceeded}, whose message says why it should be
+ * Prefer {@linkcode expect}, whose message says why it should be
  * `Succeeded`.
  *
  * @template T What a succeeded job returned
  * @param self The outcome to unwrap
  * @returns The value
- * @throws {Panic} JobEnd unwrapSucceeded failed!, with the outcome as its cause, otherwise
+ * @throws {Panic} JobEnd unwrap failed!, with the outcome as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { Failed, Succeeded, unwrapSucceeded } from "@sekhmet/job/end/mini";
+ * import { Failed, Succeeded, unwrap } from "@sekhmet/job/end/mini";
  *
- * assertEquals(unwrapSucceeded(Succeeded("dist")), "dist");
- * assertThrows(() => unwrapSucceeded(Failed<string>("boom")), Error, "JobEnd unwrapSucceeded failed!");
+ * assertEquals(unwrap(Succeeded("dist")), "dist");
+ * assertThrows(() => unwrap(Failed<string>("boom")), Error, "JobEnd unwrap failed!");
  * ```
  */
-export function unwrapSucceeded<T>(self: JobEnd<T>): T {
-	return expectSucceeded(self, "JobEnd unwrapSucceeded failed!");
+export function unwrap<T>(self: JobEnd<T>): T {
+	return expect(self, "JobEnd unwrap failed!");
 }
 
 /**
@@ -73,12 +76,12 @@ export function unwrapSucceeded<T>(self: JobEnd<T>): T {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Failed, unwrapSucceededOr } from "@sekhmet/job/end/mini";
+ * import { Failed, unwrapOr } from "@sekhmet/job/end/mini";
  *
- * assertEquals(unwrapSucceededOr(Failed<string>("boom"), "none"), "none");
+ * assertEquals(unwrapOr(Failed<string>("boom"), "none"), "none");
  * ```
  */
-export function unwrapSucceededOr<T>(self: JobEnd<T>, fallback: T): T {
+export function unwrapOr<T>(self: JobEnd<T>, fallback: T): T {
 	return match(self)({
 		Succeeded: (held) => held,
 		Failed: () => fallback,
@@ -100,12 +103,12 @@ export function unwrapSucceededOr<T>(self: JobEnd<T>, fallback: T): T {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Failed, unwrapSucceededOrElse } from "@sekhmet/job/end/mini";
+ * import { Failed, unwrapOrElse } from "@sekhmet/job/end/mini";
  *
- * assertEquals(unwrapSucceededOrElse(Failed<string>("boom"), () => "none"), "none");
+ * assertEquals(unwrapOrElse(Failed<string>("boom"), () => "none"), "none");
  * ```
  */
-export function unwrapSucceededOrElse<T>(
+export function unwrapOrElse<T>(
 	self: JobEnd<T>,
 	fallback: (other: JobEnd<T>) => T,
 ): T {

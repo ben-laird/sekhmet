@@ -293,9 +293,9 @@ Deno.test("unwraps read each payload, and an OrElse fallback gets a main JobEnd"
 	const failure = new Error("boom");
 	const blocked = Blocked<string>([BLOCKER]);
 
-	// When: each is unwrapped by its own variant, and the blocked one as a success
+	// When: the success is unwrapped bare, the others by their variant, and the blocked one as a success
 	let seen: unknown;
-	const fallback = blocked.unwrapSucceededOrElse((other) => {
+	const fallback = blocked.unwrapOrElse((other) => {
 		seen = other;
 
 		return OUT_DIR;
@@ -303,9 +303,9 @@ Deno.test("unwraps read each payload, and an OrElse fallback gets a main JobEnd"
 
 	// Then: each gives its payload, and the fallback saw the main outcome
 	assertEquals(
-		Succeeded(OUT_DIR).unwrapSucceeded(),
+		Succeeded(OUT_DIR).unwrap(),
 		OUT_DIR,
-		"unwrapSucceeded should give a success's value",
+		"unwrap should give a success's value",
 	);
 
 	assertStrictEquals(

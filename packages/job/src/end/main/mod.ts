@@ -92,7 +92,7 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * import { Succeeded } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * assertEquals(unwrap(Succeeded("dist").succeeded()), "dist");
+	 * assertEquals((Succeeded("dist").succeeded()).unwrap(), "dist");
 	 * ```
 	 * @see {@link mini.succeeded}
 	 */
@@ -128,7 +128,7 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * import { Blocked } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * assertEquals(unwrap(Blocked(["lint"]).blocked()), ["lint"]);
+	 * assertEquals((Blocked(["lint"]).blocked()).unwrap(), ["lint"]);
 	 * ```
 	 * @see {@link mini.blocked}
 	 */
@@ -446,34 +446,34 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { Failed, Succeeded } from "@sekhmet/job/end";
 	 *
-	 * assertEquals(Succeeded("dist").expectSucceeded("must be Succeeded"), "dist");
-	 * assertThrows(() => Failed<string>("boom").expectSucceeded("must be Succeeded"), Error, "must be Succeeded");
+	 * assertEquals(Succeeded("dist").expect("must be Succeeded"), "dist");
+	 * assertThrows(() => Failed<string>("boom").expect("must be Succeeded"), Error, "must be Succeeded");
 	 * ```
-	 * @see {@link mini.expectSucceeded}
+	 * @see {@link mini.expect}
 	 */
-	expectSucceeded(message: string): T {
-		return mini.expectSucceeded(this, message);
+	expect(message: string): T {
+		return mini.expect(this, message);
 	}
 
 	/**
 	 * Returns the value if the outcome is `Succeeded`, or panics otherwise.
-	 * Prefer {@linkcode expectSucceeded}, whose message says why it should be
+	 * Prefer {@linkcode expect}, whose message says why it should be
 	 * `Succeeded`.
 	 *
 	 * @returns The value
-	 * @throws {Panic} JobEnd unwrapSucceeded failed!, with the outcome as its cause, otherwise
+	 * @throws {Panic} JobEnd unwrap failed!, with the outcome as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { Failed, Succeeded } from "@sekhmet/job/end";
 	 *
-	 * assertEquals(Succeeded("dist").unwrapSucceeded(), "dist");
-	 * assertThrows(() => Failed<string>("boom").unwrapSucceeded(), Error, "JobEnd unwrapSucceeded failed!");
+	 * assertEquals(Succeeded("dist").unwrap(), "dist");
+	 * assertThrows(() => Failed<string>("boom").unwrap(), Error, "JobEnd unwrap failed!");
 	 * ```
-	 * @see {@link mini.unwrapSucceeded}
+	 * @see {@link mini.unwrap}
 	 */
-	unwrapSucceeded(): T {
-		return mini.unwrapSucceeded(this);
+	unwrap(): T {
+		return mini.unwrap(this);
 	}
 
 	/**
@@ -486,12 +486,12 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Failed } from "@sekhmet/job/end";
 	 *
-	 * assertEquals(Failed<string>("boom").unwrapSucceededOr("none"), "none");
+	 * assertEquals(Failed<string>("boom").unwrapOr("none"), "none");
 	 * ```
-	 * @see {@link mini.unwrapSucceededOr}
+	 * @see {@link mini.unwrapOr}
 	 */
-	unwrapSucceededOr(fallback: T): T {
-		return mini.unwrapSucceededOr(this, fallback);
+	unwrapOr(fallback: T): T {
+		return mini.unwrapOr(this, fallback);
 	}
 
 	/**
@@ -505,12 +505,12 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Failed } from "@sekhmet/job/end";
 	 *
-	 * assertEquals(Failed<string>("boom").unwrapSucceededOrElse(() => "none"), "none");
+	 * assertEquals(Failed<string>("boom").unwrapOrElse(() => "none"), "none");
 	 * ```
-	 * @see {@link mini.unwrapSucceededOrElse}
+	 * @see {@link mini.unwrapOrElse}
 	 */
-	unwrapSucceededOrElse(fallback: (other: JobEnd<T>) => T): T {
-		return mini.unwrapSucceededOrElse(this, ($arg0) => {
+	unwrapOrElse(fallback: (other: JobEnd<T>) => T): T {
+		return mini.unwrapOrElse(this, ($arg0) => {
 			return fallback(JobEnd.fromMini($arg0));
 		});
 	}
