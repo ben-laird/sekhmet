@@ -59,7 +59,8 @@ considering the task complete.
 the shared `.git/hooks/` and unsets `core.hooksPath`), each worktree's
 `.githooks/pre-commit` refuses a commit whose staged tree has no green
 `deno task ci` run (markdown-only commits are exempt unless they touch a code
-block `deno test --doc` runs). Stage first, run the gate, then commit; never
+block `deno test --doc` runs; the hook checks their staged copies with Biome
+instead, and `deno task fmt <files>` fixes a refused one). Stage first, run the gate, then commit; never
 bypass it with `--no-verify`, and never set `core.hooksPath` (it disables the
 shims). See CONTRIBUTING.md, "Commit gate".
 

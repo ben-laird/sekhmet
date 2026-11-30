@@ -1,9 +1,11 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { join } from "@std/path";
 import {
+	checkoutIndex,
 	git,
 	greenMarkerPath,
 	hooksPath,
+	indexedPaths,
 	readGreenMarker,
 	stagedPaths,
 	stagedSnapshot,
@@ -41,6 +43,66 @@ async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 		await Deno.remove(dir, { recursive: true });
 	}
 }
+
+Deno.test("checkoutIndex writes the staged copy of every indexed file, and changes neither the index nor the working tree", async () => {
+	await withRepo(async (dir) => {
+		/** What is staged. */
+		const STAGED = "staged\n";
+
+		/** What the working copy holds instead. */
+		const EDITED = "edited after staging\n";
+
+		// Given: a file staged and then edited, a file staged for deletion, and
+		// an untracked one
+		await Deno.writeTextFile(join(dir, "note.md"), STAGED);
+		await run(dir, "add", "note.md");
+		await Deno.writeTextFile(join(dir, "note.md"), EDITED);
+		await run(dir, "rm", "--quiet", "a.ts");
+		await Deno.writeTextFile(join(dir, "scratch.md"), "scratch\n");
+		const before = unwrap(await stagedSnapshot({ cwd: dir }));
+		const target = await Deno.makeTempDir({ prefix: "ci-checkout-index-" });
+
+		try {
+			// When: listing the index and checking it out elsewhere
+			const indexed = unwrap(await indexedPaths({ cwd: dir }));
+			unwrap(await checkoutIndex({ dir: target, cwd: dir }));
+			const written = [...Deno.readDirSync(target)].map(({ name }) => name);
+
+			// Then: the checkout holds exactly the index, in its staged form
+			assertEquals(
+				indexed,
+				[".gitignore", "note.md"],
+				"the index should list neither the deleted nor the untracked file",
+			);
+
+			assertEquals(
+				written.sort(),
+				indexed,
+				"the checkout should hold exactly the indexed files",
+			);
+
+			assertEquals(
+				await Deno.readTextFile(join(target, "note.md")),
+				STAGED,
+				"the checkout should hold the staged copy, not the working one",
+			);
+
+			assertEquals(
+				await Deno.readTextFile(join(dir, "note.md")),
+				EDITED,
+				"the working copy should be left as it was",
+			);
+
+			assertEquals(
+				unwrap(await stagedSnapshot({ cwd: dir })),
+				before,
+				"the index and its drift should be left as they were",
+			);
+		} finally {
+			await Deno.remove(target, { recursive: true });
+		}
+	});
+});
 
 Deno.test("stagedSnapshot of a clean checkout is HEAD's tree with no drift", async () => {
 	await withRepo(async (dir) => {

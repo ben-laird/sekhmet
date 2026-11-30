@@ -1,6 +1,7 @@
 #!/bin/sh
 # Commit gate: refuses a commit whose staged tree has no green `deno task ci`
-# run, unless it changes markdown only (scripts/ci/commit-gate.ts).
+# run, unless it changes markdown only, whose staged copies must then pass
+# Biome, checked in a temp directory (scripts/ci/commit-gate.ts).
 # Turn it on once per clone with `deno task hooks`.
-exec deno run --quiet --no-prompt --allow-run=git --allow-read \
+exec deno run --quiet --no-prompt --allow-run=git,deno --allow-read --allow-write \
 	"$(git rev-parse --show-toplevel)/scripts/ci/commit-gate.ts" "$@"

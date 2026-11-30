@@ -1,5 +1,5 @@
-import { assert, assertEquals } from "@std/assert";
-import { fromFileUrl, join } from "@std/path";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { dirname, fromFileUrl, join } from "@std/path";
 import { installHooks } from "./hooks.ts";
 import {
 	git,
@@ -23,21 +23,26 @@ async function run(cwd: string, ...args: string[]): Promise<string> {
 	return unwrap(await git({ args, cwd }));
 }
 
-const PRE_MERGE_COMMIT = fromFileUrl(
-	new URL("../../.githooks/pre-merge-commit", import.meta.url),
-);
+/** A path in this checkout, relative to its top level. */
+function checkoutPath(path: string): string {
+	return fromFileUrl(new URL(`../../${path}`, import.meta.url));
+}
+
+/** This checkout's `.githooks/pre-commit`, pointed at its `commit-gate.ts`. */
+async function preCommitHook(): Promise<string> {
+	const hook = await Deno.readTextFile(checkoutPath(".githooks/pre-commit"));
+	return hook.replace(
+		"$(git rev-parse --show-toplevel)/scripts/ci/commit-gate.ts",
+		COMMIT_GATE,
+	);
+}
 
 /**
- * A repository with one commit that carries the commit gate's `.githooks/`
- * (its `pre-commit` pointed at this checkout's `commit-gate.ts`), turned on
- * by {@linkcode installHooks} as `deno task hooks` does. `before` runs
- * first, e.g. to set an old `core.hooksPath`. The repository is `repo/` in
- * a temp dir whose other entries are free for linked worktrees.
+ * A repository with one commit that carries this checkout's `biome.json` and
+ * its `.githooks/`, not turned on yet. The repository is `repo/` in a temp dir
+ * whose other entries are free for linked worktrees.
  */
-async function withGatedRepo(
-	test: (dir: string) => Promise<void>,
-	before: (dir: string) => Promise<void> = async () => {},
-): Promise<void> {
+async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 	const parent = await Deno.realPath(
 		await Deno.makeTempDir({ prefix: "ci-commit-gate-test-" }),
 	);
@@ -49,24 +54,37 @@ async function withGatedRepo(
 		await run(dir, "config", "user.email", "test@example.com");
 		await run(dir, "config", "commit.gpgsign", "false");
 		await Deno.writeTextFile(join(dir, "a.ts"), "export const a = 1;\n");
+		await Deno.writeTextFile(join(dir, ".gitignore"), "/playground/\n");
+		await Deno.copyFile(checkoutPath("biome.json"), join(dir, "biome.json"));
 		const hooks = join(dir, ".githooks");
 		await Deno.mkdir(hooks);
-		const gate = `exec deno run --quiet --no-prompt --allow-run=git --allow-read "${COMMIT_GATE}"`;
-		await Deno.writeTextFile(
-			join(hooks, "pre-commit"),
-			`#!/bin/sh\n${gate} "$@"\n`,
-			{ mode: 0o755 },
+		await Deno.writeTextFile(join(hooks, "pre-commit"), await preCommitHook(), {
+			mode: 0o755,
+		});
+		await Deno.copyFile(
+			checkoutPath(".githooks/pre-merge-commit"),
+			join(hooks, "pre-merge-commit"),
 		);
-		await Deno.copyFile(PRE_MERGE_COMMIT, join(hooks, "pre-merge-commit"));
 		await Deno.chmod(join(hooks, "pre-merge-commit"), 0o755);
 		await run(dir, "add", ".");
 		await run(dir, "commit", "--quiet", "--no-verify", "-m", "init");
-		await before(dir);
-		unwrap(await installHooks({ cwd: dir }));
 		await test(dir);
 	} finally {
 		await Deno.remove(parent, { recursive: true });
 	}
+}
+
+/**
+ * {@linkcode withRepo}'s repository with the commit gate turned on by
+ * {@linkcode installHooks}, as `deno task hooks` does.
+ */
+async function withGatedRepo(
+	test: (dir: string) => Promise<void>,
+): Promise<void> {
+	await withRepo(async (dir) => {
+		unwrap(await installHooks({ cwd: dir }));
+		await test(dir);
+	});
 }
 
 /** Adds a linked worktree beside the repository, on a new branch. */
@@ -149,6 +167,368 @@ Deno.test("the pre-commit hook lets a markdown-only commit through without a gre
 
 		// Then: it lands
 		assertEquals(committed.ok, true);
+	});
+});
+
+/** A dv Record whose frontmatter names a package in the given quotes. */
+function dvRecord(quote: "'" | '"'): string {
+	return `---\ntype: feat\npackages:\n  - ${quote}@sekhmet/job${quote}\n---\n\nStructure JobEvent like Option\n`;
+}
+
+/** A dv Record as CI's Biome check refuses it (#207). */
+const BAD_RECORD = dvRecord("'");
+
+/** The same Record as Biome formats it. */
+const GOOD_RECORD = dvRecord('"');
+
+/** A register whose last row is not padded, as CI refuses it (#238). */
+const BAD_TABLE =
+	"| Retired     | Use instead |\n| ----------- | ----------- |\n| `constrained` | `joint` |\n";
+
+/** The same register as Biome formats it. */
+const GOOD_TABLE =
+	"| Retired       | Use instead |\n| ------------- | ----------- |\n| `constrained` | `joint`     |\n";
+
+/** Writes a file, creating its directories. */
+async function write({
+	dir,
+	path,
+	text,
+}: {
+	dir: string;
+	path: string;
+	text: string;
+}): Promise<void> {
+	const file = join(dir, path);
+	await Deno.mkdir(dirname(file), { recursive: true });
+	await Deno.writeTextFile(file, text);
+}
+
+/** Writes a file and stages it. */
+async function stage({
+	dir,
+	path,
+	text,
+}: {
+	dir: string;
+	path: string;
+	text: string;
+}): Promise<void> {
+	await write({ dir, path, text });
+	await run(dir, "add", "--", path);
+}
+
+/** Commits what is staged, through the hooks. */
+async function commit(dir: string): Promise<Result<string>> {
+	return await git({ args: ["commit", "-m", "docs"], cwd: dir });
+}
+
+/** Commits files past the hooks: the history a test starts from. */
+async function committed({
+	dir,
+	path,
+	text,
+}: {
+	dir: string;
+	path: string;
+	text: string;
+}): Promise<void> {
+	await stage({ dir, path, text });
+	await run(dir, "commit", "--quiet", "--no-verify", "-m", "setup");
+}
+
+/** Panics unless the hook refused the commit; returns what it printed. */
+function refusal(result: Result<string>): string {
+	if (result.ok) throw new Error("the commit should have been refused");
+	return result.error;
+}
+
+Deno.test("the pre-commit hook refuses an exempt commit whose staged markdown is badly formatted, and lets it through once formatted", async (t) => {
+	const cases = [
+		{
+			name: "a dv Record's single-quoted frontmatter (#207)",
+			path: ".dv/records/smart-scorpions-freeze.md",
+			bad: BAD_RECORD,
+			good: GOOD_RECORD,
+		},
+		{
+			name: "an unpadded table row in a dot directory (#238)",
+			path: ".claude/rules/legacy.md",
+			bad: BAD_TABLE,
+			good: GOOD_TABLE,
+		},
+		{
+			name: "a path the shell would split",
+			path: "docs/it's a guide.md",
+			bad: BAD_TABLE,
+			good: GOOD_TABLE,
+		},
+	];
+	for (const { name, path, bad, good } of cases) {
+		await t.step(name, async () => {
+			await withGatedRepo(async (dir) => {
+				// Given: only the badly formatted file staged, and no green run
+				await stage({ dir, path, text: bad });
+				const before = await head(dir);
+
+				// When: committing it, then committing its formatted version
+				const refused = await commit(dir);
+				const afterRefusal = await head(dir);
+				await stage({ dir, path, text: good });
+				const accepted = await commit(dir);
+
+				// Then: the first is refused, naming the file and the fix; the
+				// second lands without a gate run
+				const message = refusal(refused);
+
+				assertStringIncludes(
+					message,
+					`${path} format`,
+					"the refusal should show Biome's finding for the file",
+				);
+
+				assertStringIncludes(
+					message,
+					"run `deno task fmt ",
+					"the refusal should name the command that fixes it",
+				);
+
+				assert(
+					!message.includes("has no green"),
+					"the refusal should not ask for a green run",
+				);
+
+				assertEquals(afterRefusal, before, "nothing should be committed");
+
+				assert(accepted.ok, "the formatted version should commit");
+			});
+		});
+	}
+});
+
+Deno.test("the format check reads what is staged, not the working copy, and leaves both alone", async (t) => {
+	/** A file whose staged and working copies differ. */
+	const PATH = "guide.md";
+
+	await t.step("a bad staged copy under a good working copy", async () => {
+		await withGatedRepo(async (dir) => {
+			// Given: the bad version staged, then the file formatted but not staged
+			await stage({ dir, path: PATH, text: BAD_TABLE });
+			await write({ dir, path: PATH, text: GOOD_TABLE });
+
+			// When: committing
+			const result = await commit(dir);
+
+			// Then: it is refused, and both copies are as they were
+			assert(!result.ok, "the staged copy should be refused");
+
+			assertEquals(
+				await run(dir, "show", `:${PATH}`),
+				BAD_TABLE,
+				"the staged copy should be untouched",
+			);
+
+			assertEquals(
+				await Deno.readTextFile(join(dir, PATH)),
+				GOOD_TABLE,
+				"the working copy should be untouched",
+			);
+		});
+	});
+
+	await t.step("a good staged copy under a bad working copy", async () => {
+		await withGatedRepo(async (dir) => {
+			// Given: the good version staged, then a badly formatted edit on top
+			await stage({ dir, path: PATH, text: GOOD_TABLE });
+			await write({ dir, path: PATH, text: BAD_TABLE });
+
+			// When: committing
+			const result = await commit(dir);
+
+			// Then: the staged copy lands, and the edit is still there
+			assert(result.ok, "the staged copy should commit");
+
+			assertEquals(
+				await Deno.readTextFile(join(dir, PATH)),
+				BAD_TABLE,
+				"the working copy should be untouched",
+			);
+		});
+	});
+
+	await t.step("`git commit <path>`, which commits its own index", async () => {
+		await withGatedRepo(async (dir) => {
+			// Given: a committed file edited badly but not staged
+			await committed({ dir, path: PATH, text: GOOD_TABLE });
+			await write({ dir, path: PATH, text: BAD_TABLE });
+
+			// When: committing the path directly
+			const result = await git({
+				args: ["commit", "-m", "docs", "--", PATH],
+				cwd: dir,
+			});
+
+			// Then: the copy git is about to commit is what is judged
+			assert(!result.ok, "the copy git would commit should be refused");
+		});
+	});
+});
+
+Deno.test("the format check covers only the markdown the commit leaves behind", async (t) => {
+	await t.step("a deletion has nothing to check", async () => {
+		await withGatedRepo(async (dir) => {
+			// Given: a badly formatted file, staged for deletion
+			await committed({ dir, path: "old.md", text: BAD_TABLE });
+			await run(dir, "rm", "--quiet", "old.md");
+
+			// When: committing the deletion
+			const result = await commit(dir);
+
+			// Then: it lands
+			assert(result.ok, "a deletion should commit");
+		});
+	});
+
+	await t.step("a rename is checked at its new path", async () => {
+		await withGatedRepo(async (dir) => {
+			// Given: a badly formatted file, renamed
+			await committed({ dir, path: "old.md", text: BAD_TABLE });
+			await run(dir, "mv", "old.md", "new.md");
+
+			// When: committing the rename
+			const result = await commit(dir);
+
+			// Then: it is refused over the new path alone
+			const message = refusal(result);
+
+			assertStringIncludes(
+				message,
+				"`deno task fmt new.md`",
+				"the fix should name the new path only",
+			);
+		});
+	});
+
+	await t.step("badly formatted markdown already committed", async () => {
+		await withGatedRepo(async (dir) => {
+			// Given: an untouched bad file in HEAD, and a good one staged
+			await committed({ dir, path: "old.md", text: BAD_TABLE });
+			await stage({ dir, path: "new.md", text: GOOD_TABLE });
+
+			// When: committing the good one
+			const result = await commit(dir);
+
+			// Then: it lands
+			assert(result.ok, "an untouched file should not block the commit");
+		});
+	});
+
+	await t.step("a file biome.json ignores", async () => {
+		await withGatedRepo(async (dir) => {
+			// Given: only a badly formatted file under the ignored coverage/
+			await stage({ dir, path: "coverage/report.md", text: BAD_TABLE });
+
+			// When: committing it
+			const result = await commit(dir);
+
+			// Then: it lands, as CI's Biome check would pass
+			assert(result.ok, "an ignored file should commit");
+		});
+	});
+});
+
+Deno.test("the format check never passes because Biome could not run", async (t) => {
+	await t.step("a broken staged biome.json refuses the commit", async () => {
+		await withGatedRepo(async (dir) => {
+			// Given: HEAD's biome.json is one Biome refuses, and markdown staged
+			await committed({ dir, path: "biome.json", text: '{ "bogus": 1 }\n' });
+			await stage({ dir, path: "README.md", text: GOOD_TABLE });
+
+			// When: committing it
+			const result = await commit(dir);
+
+			// Then: it is refused, naming the cause and not the formatter
+			const message = refusal(result);
+
+			assertStringIncludes(
+				message,
+				"cannot check the staged markdown's format",
+				"the refusal should say the check did not happen",
+			);
+
+			assertStringIncludes(
+				message,
+				"the configuration resulted in errors",
+				"the refusal should show what Biome said",
+			);
+
+			assert(
+				!message.includes("deno task fmt"),
+				"the refusal should not blame the formatting",
+			);
+		});
+	});
+
+	await t.step(
+		"a gitignored biome.json in scratch is out of reach",
+		async () => {
+			await withGatedRepo(async (dir) => {
+				// Given: a nested root configuration in the gitignored playground/,
+				// and good markdown staged
+				await write({ dir, path: "playground/x/biome.json", text: "{}\n" });
+				await stage({ dir, path: "README.md", text: GOOD_TABLE });
+
+				// When: committing it
+				const result = await commit(dir);
+
+				// Then: it lands
+				assert(result.ok, "scratch should not stop the check");
+			});
+		},
+	);
+});
+
+Deno.test("a linked worktree checks its own staged markdown", async () => {
+	await withGatedRepo(async (dir) => {
+		// Given: a linked worktree with badly formatted markdown staged
+		const worktree = await addWorktree({ dir, name: "feat", from: "main" });
+		await stage({ dir: worktree, path: "guide.md", text: BAD_TABLE });
+
+		// When: committing it, then its formatted version
+		const refused = await commit(worktree);
+		await stage({ dir: worktree, path: "guide.md", text: GOOD_TABLE });
+		const accepted = await commit(worktree);
+
+		// Then: only the second lands
+		assertStringIncludes(
+			refusal(refused),
+			"guide.md format",
+			"the worktree's staged copy should be refused",
+		);
+
+		assert(accepted.ok, "the formatted version should commit");
+	});
+});
+
+Deno.test("the pre-merge-commit hook checks the markdown of an exempt merge", async () => {
+	await withGatedRepo(async (dir) => {
+		// Given: a side branch that brings badly formatted markdown
+		await run(dir, "switch", "--quiet", "-c", "side");
+		await committed({ dir, path: "guide.md", text: BAD_TABLE });
+		await run(dir, "switch", "--quiet", "main");
+
+		// When: merging it with a merge commit
+		const merged = await git({
+			args: ["merge", "--no-ff", "-m", "merge side", "side"],
+			cwd: dir,
+		});
+
+		// Then: the merge commit is refused
+		assertStringIncludes(
+			refusal(merged),
+			"guide.md format",
+			"the merged markdown should be refused",
+		);
 	});
 });
 
@@ -277,31 +657,26 @@ Deno.test("a linked worktree on a branch without .githooks/ is not gated", async
 });
 
 Deno.test("deno task hooks unsets an absolutized core.hooksPath, so a worktree runs its own gate whatever the main checkout has out", async () => {
-	await withGatedRepo(
-		async (dir) => {
-			// Given: the main checkout on an ungated branch (whose hooks the old
-			// setup ran everywhere), and a worktree on a gated branch
-			await ungatedBranch(dir);
-			await run(dir, "switch", "--quiet", "ungated");
-			const worktree = await addWorktree({ dir, name: "feat", from: "main" });
-			await stageCodeChange(worktree);
+	await withRepo(async (dir) => {
+		// Given: the absolutized old setting, the main checkout on an ungated
+		// branch (whose hooks that setup ran everywhere), and a worktree on a
+		// gated branch
+		await run(dir, "config", "core.hooksPath", join(dir, ".githooks"));
+		await ungatedBranch(dir);
+		await run(dir, "switch", "--quiet", "ungated");
+		const worktree = await addWorktree({ dir, name: "feat", from: "main" });
+		await stageCodeChange(worktree);
 
-			// When: committing in the worktree with no green run
-			const refused = await git({
-				args: ["commit", "-m", "x"],
-				cwd: worktree,
-			});
+		// When: turning the gate on, and committing in the worktree with no
+		// green run
+		unwrap(await installHooks({ cwd: dir }));
+		const refused = await git({ args: ["commit", "-m", "x"], cwd: worktree });
 
-			// Then: core.hooksPath is gone and the worktree's gate refuses
-			assertEquals(await hooksPath({ cwd: dir }), undefined);
+		// Then: core.hooksPath is gone and the worktree's gate refuses
+		assertEquals(await hooksPath({ cwd: dir }), undefined);
 
-			assertEquals(refused.ok, false);
-		},
-		async (dir) => {
-			// Given (before `deno task hooks`): the absolutized old setting
-			await run(dir, "config", "core.hooksPath", join(dir, ".githooks"));
-		},
-	);
+		assertEquals(refused.ok, false);
+	});
 });
 
 Deno.test("deno task hooks is idempotent, and refuses to replace a hook it did not install or a foreign core.hooksPath", async () => {
