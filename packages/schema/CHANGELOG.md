@@ -4,6 +4,13 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Move SchemaIssue to @sekhmet/schema/issue and SchemaNode to @sekhmet/schema/node, each with constructors, predicates, accessors and unwraps; rename every SchemaNode kind with a Node suffix (Opaque() is now OpaqueNode()); the main parse and parseSync hand out main issues through toMainError
+- **BREAKING** Rename ParseSyncError's accessor error to parseError, and name every SchemaIssue and SchemaNode accessor after its variant (tooSmall, objectNode)
+
 ## [0.6.0] - 2026-11-30
 
 ### Changed
