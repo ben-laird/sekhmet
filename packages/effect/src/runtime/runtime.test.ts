@@ -1,5 +1,5 @@
-import { unionKinds } from "@sekhmet/enum/core/mini/exit";
-import { Ok } from "@sekhmet/enum/result/mini";
+import * as miniEnum from "@sekhmet/enum/core/mini";
+import * as miniResult from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import {
 	assertEquals,
@@ -7,10 +7,9 @@ import {
 	assertStrictEquals,
 } from "@std/assert";
 import { Deferred, Ready } from "@/src/continuation/continuation.ts";
-import { Effect, type EffectOutput } from "@/src/effect/mini/effect.ts";
+import * as miniEffect from "@/src/effect/mini/mod.ts";
 import { fork } from "@/src/execution/mod.ts";
-import { type Fiber, join } from "@/src/fiber/mini/fiber.ts";
-import type { FiberResult } from "@/src/fiber/mini/fiber-error.ts";
+import * as miniFiber from "@/src/fiber/mini/mod.ts";
 import {
 	ExecutionContext,
 	Runtime,
@@ -31,23 +30,26 @@ function manualSchedule(): { schedule: ScheduleFn; flush: () => void } {
 }
 
 function resultOf<I, T, E>(
-	fiber: Fiber<I, T, E>,
-): FiberResult<T, E> | undefined {
-	let outcome: FiberResult<T, E> | undefined;
-	join(fiber, (result) => {
+	fiber: miniFiber.Fiber<I, T, E>,
+): miniFiber.FiberResult<T, E> | undefined {
+	let outcome: miniFiber.FiberResult<T, E> | undefined;
+	miniFiber.join(fiber, (result) => {
 		outcome = result;
 	});
 	return outcome;
 }
 
-const stateOf = <I, T, E>(fiber: Fiber<I, T, E>): string =>
-	unionKinds(getStructParams(fiber).fiberState);
+const stateOf = <I, T, E>(fiber: miniFiber.Fiber<I, T, E>): string => {
+	return miniEnum.unionKinds(getStructParams(fiber).fiberState);
+};
 
 /** An effect that needs `depth` Deferred steps before it is Ready. */
-function deepEffect(depth: number): Effect<void, number, never> {
-	const build = (n: number): EffectOutput<number, never> =>
-		n === 0 ? Ready(Ok(depth)) : Deferred(() => build(n - 1));
-	return new Effect(() => build(depth));
+function deepEffect(depth: number): miniEffect.Effect<void, number, never> {
+	const build = (n: number): miniEffect.EffectOutput<number, never> => {
+		if (n === 0) return Ready(miniResult.Ok(depth));
+		return Deferred(() => build(n - 1));
+	};
+	return new miniEffect.Effect(() => build(depth));
 }
 
 Deno.test("Runtime.createContext() shares the runtime's config", () => {
@@ -61,53 +63,90 @@ Deno.test("Runtime.createContext() shares the runtime's config", () => {
 	const ctx = runtime.createContext();
 
 	// Then: the context carries the very same config
-	assertInstanceOf(ctx, ExecutionContext);
+	assertInstanceOf(
+		ctx,
+		ExecutionContext,
+		"createContext() should build an ExecutionContext",
+	);
 
-	assertStrictEquals(getStructParams(ctx).config, config);
+	assertStrictEquals(
+		getStructParams(ctx).config,
+		config,
+		"the context should share the runtime's config, not a copy",
+	);
 });
 
 Deno.test("ExecutionContext.fork() runs the effect with the given input", () => {
 	// Given: a context and an effect that echoes its input
+	/** The input the forked effect is given. */
+	const INPUT = "hello";
+
 	const ctx = new Runtime({
 		input: undefined,
 		config: { scheduler: new Scheduler({ schedule: sync() }) },
 	}).createContext();
-	const echo = new Effect<string, string, never>((input) => Ready(Ok(input)));
+	const echo = new miniEffect.Effect<string, string, never>((input) => {
+		return Ready(miniResult.Ok(input));
+	});
 
 	// When: forking it with an input
-	const fiber = ctx.fork(echo, "hello");
+	const fiber = ctx.fork(echo, INPUT);
 
 	// Then: the fiber completes with that input
-	assertEquals(resultOf(fiber), Ok("hello"));
+	assertEquals(
+		resultOf(fiber),
+		miniResult.Ok(INPUT),
+		"a forked effect should receive the input given to fork()",
+	);
 });
 
 Deno.test("ExecutionContext.fork() reuses the parent's config for the child", () => {
 	// Given: a context over a specific config
+	/** The child's own input, distinct from the parent's. */
+	const CHILD_INPUT = "child-input";
+
 	const config: RuntimeConfig = {
 		scheduler: new Scheduler({ schedule: sync() }),
 	};
 	const ctx = new Runtime({ input: 0, config }).createContext();
 
 	// When: forking a child effect
-	const fiber = ctx.fork(new Effect(() => Ready(Ok(1))), "child-input");
+	const fiber = ctx.fork(
+		new miniEffect.Effect(() => Ready(miniResult.Ok(1))),
+		CHILD_INPUT,
+	);
 
 	// Then: the child's runtime has the parent's config and its own input
 	const childRuntime = getStructParams(getStructParams(fiber).runtime);
 
-	assertStrictEquals(childRuntime.config, config);
+	assertStrictEquals(
+		childRuntime.config,
+		config,
+		"a child fiber's runtime should share its parent's config",
+	);
 
-	assertEquals(childRuntime.input, "child-input");
+	assertEquals(
+		childRuntime.input,
+		CHILD_INPUT,
+		"a child fiber's runtime should carry the input it was forked with",
+	);
 });
 
 Deno.test("Effects receive a context that can fork siblings", () => {
 	// Given: an effect that forks a child through its context
-	let child: Fiber<number, number, never> | undefined;
-	const parent = new Effect<void, string, never>((_input, ctx) => {
+	/** What the parent effect succeeds with. */
+	const PARENT_VALUE = "parent";
+
+	/** The input the child is forked with; the child doubles it. */
+	const CHILD_INPUT = 21;
+
+	let child: miniFiber.Fiber<number, number, never> | undefined;
+	const parent = new miniEffect.Effect<void, string, never>((_input, ctx) => {
 		child = ctx.fork<number, number, never>(
-			new Effect((n) => Ready(Ok(n * 2))),
-			21,
+			new miniEffect.Effect((n) => Ready(miniResult.Ok(n * 2))),
+			CHILD_INPUT,
 		);
-		return Ready(Ok("parent"));
+		return Ready(miniResult.Ok(PARENT_VALUE));
 	});
 	const runtime = new Runtime({
 		input: undefined,
@@ -118,45 +157,67 @@ Deno.test("Effects receive a context that can fork siblings", () => {
 	const fiber = fork(runtime, parent);
 
 	// Then: both parent and child complete
-	assertEquals(resultOf(fiber), Ok("parent"));
+	assertEquals(
+		resultOf(fiber),
+		miniResult.Ok(PARENT_VALUE),
+		"the parent fiber should complete with its own value",
+	);
 
-	assertEquals(child && resultOf(child), Ok(42));
+	assertEquals(
+		child && resultOf(child),
+		miniResult.Ok(CHILD_INPUT * 2),
+		"the child forked through the context should complete with its doubled input",
+	);
 });
 
 Deno.test("FiberConfig.stepBudget bounds the steps a fiber takes per scheduling", async (t) => {
 	await t.step("budget of 1 yields after every step", () => {
 		// Given: a parked scheduler and a fiber budget of one step
+		/** Steps a fiber may take per turn. */
+		const STEP_BUDGET = 1;
+
+		/** Deferred steps before the effect is Ready, so three steps in all. */
+		const DEPTH = 2;
+
+		/** Turns to flush: one per step, plus one to spare. */
+		const TURNS = 4;
+
 		const { schedule, flush } = manualSchedule();
 		const runtime = new Runtime({
 			input: undefined,
 			config: {
 				scheduler: new Scheduler({ schedule }),
-				fiberConfig: { stepBudget: 1 },
+				fiberConfig: { stepBudget: STEP_BUDGET },
 			},
 		});
 
 		// When: forking a three-step-deep effect and flushing turn by turn
-		const fiber = fork(runtime, deepEffect(2));
+		const fiber = fork(runtime, deepEffect(DEPTH));
 		const states = [stateOf(fiber)];
-		for (let i = 0; i < 4; i++) {
+		for (let i = 0; i < TURNS; i++) {
 			flush();
 			states.push(stateOf(fiber));
 		}
 
 		// Then: the fiber advances exactly one step per turn
-		assertEquals(states, [
-			"Queued",
-			"Running",
-			"Running",
-			"Running",
-			"Complete",
-		]);
+		assertEquals(
+			states,
+			["Queued", "Running", "Running", "Running", "Complete"],
+			"a one-step budget should advance the fiber one step per turn",
+		);
 
-		assertEquals(resultOf(fiber), Ok(2));
+		assertEquals(
+			resultOf(fiber),
+			miniResult.Ok(DEPTH),
+			"the fiber should still complete with the effect's value",
+		);
 	});
 
 	await t.step("default budget finishes a shallow effect in one turn", () => {
 		// Given: a parked scheduler and no fiber config
+		/** Deferred steps before the effect is Ready, so three steps in all. */
+		const DEPTH = 2;
+
 		const { schedule, flush } = manualSchedule();
 		const runtime = new Runtime({
 			input: undefined,
@@ -164,10 +225,14 @@ Deno.test("FiberConfig.stepBudget bounds the steps a fiber takes per scheduling"
 		});
 
 		// When: forking a three-step-deep effect and flushing once
-		const fiber = fork(runtime, deepEffect(2));
+		const fiber = fork(runtime, deepEffect(DEPTH));
 		flush();
 
 		// Then: it is complete after a single turn
-		assertEquals(resultOf(fiber), Ok(2));
+		assertEquals(
+			resultOf(fiber),
+			miniResult.Ok(DEPTH),
+			"the default budget should finish a shallow effect in one turn",
+		);
 	});
 });

@@ -15,11 +15,19 @@ Deno.test("Failed() carries the typed error", () => {
 	const subject = Failed(error);
 
 	// Then: it is a Failed FiberError carrying the error
-	assertInstanceOf(subject, FiberError);
+	assertInstanceOf(subject, FiberError, "Failed() should build a FiberError");
 
-	assertEquals(unionKinds(subject), "Failed");
+	assertEquals(
+		unionKinds(subject),
+		"Failed",
+		"Failed() should build the Failed variant",
+	);
 
-	assertEquals(union(subject), error);
+	assertEquals(
+		union(subject),
+		error,
+		"a Failed fiber error should carry its typed error",
+	);
 });
 
 Deno.test("Cancelled() carries no payload", () => {
@@ -28,11 +36,23 @@ Deno.test("Cancelled() carries no payload", () => {
 	const subject = Cancelled();
 
 	// Then: it is a payload-free Cancelled FiberError
-	assertInstanceOf(subject, FiberError);
+	assertInstanceOf(
+		subject,
+		FiberError,
+		"Cancelled() should build a FiberError",
+	);
 
-	assertEquals(unionKinds(subject), "Cancelled");
+	assertEquals(
+		unionKinds(subject),
+		"Cancelled",
+		"Cancelled() should build the Cancelled variant",
+	);
 
-	assertEquals(union(subject), undefined);
+	assertEquals(
+		union(subject),
+		undefined,
+		"a Cancelled fiber error should carry no payload",
+	);
 });
 
 Deno.test("Panicked() carries the untyped exception", () => {
@@ -43,22 +63,49 @@ Deno.test("Panicked() carries the untyped exception", () => {
 	const subject = Panicked(exception);
 
 	// Then: it is a Panicked FiberError carrying the exception
-	assertInstanceOf(subject, FiberError);
+	assertInstanceOf(subject, FiberError, "Panicked() should build a FiberError");
 
-	assertEquals(unionKinds(subject), "Panicked");
+	assertEquals(
+		unionKinds(subject),
+		"Panicked",
+		"Panicked() should build the Panicked variant",
+	);
 
-	assertEquals(union(subject), exception);
+	assertEquals(
+		union(subject),
+		exception,
+		"a Panicked fiber error should carry the exception",
+	);
 });
 
 Deno.test("FiberErrors are equal by variant and payload", () => {
 	// Given: errors built from equal and differing parts
+	/** A payload shared by the compared errors. */
+	const PAYLOAD = "e";
+
 	// When: comparing them structurally
 	// Then: only matching variant and payload are equal
-	assertEquals(Failed("e"), Failed("e"));
+	assertEquals(
+		Failed(PAYLOAD),
+		Failed(PAYLOAD),
+		"two Failed errors with equal payloads should be equal",
+	);
 
-	assertEquals(Cancelled(), Cancelled());
+	assertEquals(
+		Cancelled(),
+		Cancelled(),
+		"two Cancelled errors should be equal",
+	);
 
-	assertNotEquals(Failed("e"), Panicked("e"));
+	assertNotEquals(
+		Failed(PAYLOAD),
+		Panicked(PAYLOAD),
+		"errors of different variants should differ, even with equal payloads",
+	);
 
-	assertNotEquals<FiberError<undefined>>(Failed(undefined), Cancelled());
+	assertNotEquals<FiberError<undefined>>(
+		Failed(undefined),
+		Cancelled(),
+		"a Failed error with no payload should still differ from Cancelled",
+	);
 });

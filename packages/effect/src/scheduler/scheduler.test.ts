@@ -1,4 +1,4 @@
-import { match } from "@sekhmet/enum/core/mini/exit";
+import * as miniEnum from "@sekhmet/enum/core/mini";
 import { assertEquals } from "@std/assert";
 import { Scheduler } from "./scheduler.ts";
 
@@ -10,17 +10,11 @@ Deno.test("scheduler state is Idle on construction", () => {
 	const { state } = scheduler;
 
 	// Then: the state should be Idle
-	match(state)({
-		Idle: () => {
-			/* Expected */
-		},
-		Scheduled: () => {
-			throw new Error("Expected Idle, got Scheduled");
-		},
-		Running: () => {
-			throw new Error("Expected Idle, got Running");
-		},
-	});
+	assertEquals(
+		miniEnum.unionKinds(state),
+		"Idle",
+		"a new scheduler should be Idle",
+	);
 });
 
 Deno.test("scheduler runs a single task synchronously", () => {
@@ -34,7 +28,11 @@ Deno.test("scheduler runs a single task synchronously", () => {
 	});
 
 	// Then: the task runs immediately (sync scheduler)
-	assertEquals(ran, 1);
+	assertEquals(
+		ran,
+		1,
+		"a sync scheduler should run an enqueued task once, before run() returns",
+	);
 });
 
 Deno.test("scheduler state returns to Idle after synchronous drain", () => {
@@ -45,17 +43,11 @@ Deno.test("scheduler state returns to Idle after synchronous drain", () => {
 	scheduler.run(() => {});
 
 	// Then: state should be Idle again
-	match(scheduler.state)({
-		Idle: () => {
-			/* Expected */
-		},
-		Scheduled: () => {
-			throw new Error("Expected Idle, got Scheduled");
-		},
-		Running: () => {
-			throw new Error("Expected Idle, got Running");
-		},
-	});
+	assertEquals(
+		miniEnum.unionKinds(scheduler.state),
+		"Idle",
+		"a scheduler should return to Idle once its queue drains",
+	);
 });
 
 Deno.test("scheduler state is Running when observed from within a task", () => {
@@ -65,21 +57,15 @@ Deno.test("scheduler state is Running when observed from within a task", () => {
 
 	// When: a task checks the scheduler state during execution
 	scheduler.run(() => {
-		match(scheduler.state)({
-			Running: () => {
-				stateWhileRunning = "Running";
-			},
-			Idle: () => {
-				stateWhileRunning = "Idle";
-			},
-			Scheduled: () => {
-				stateWhileRunning = "Scheduled";
-			},
-		});
+		stateWhileRunning = miniEnum.unionKinds(scheduler.state);
 	});
 
 	// Then: the state observed from within the task was Running
-	assertEquals(stateWhileRunning, "Running");
+	assertEquals(
+		stateWhileRunning,
+		"Running",
+		"a scheduler should be Running while one of its tasks runs",
+	);
 });
 
 Deno.test("scheduler runs tasks in FIFO order", () => {
@@ -99,7 +85,11 @@ Deno.test("scheduler runs tasks in FIFO order", () => {
 	});
 
 	// Then: tasks execute in the order they were enqueued
-	assertEquals(order, [1, 2, 3]);
+	assertEquals(
+		order,
+		[1, 2, 3],
+		"tasks should run in the order they were enqueued",
+	);
 });
 
 Deno.test("scheduler handles tasks that enqueue more tasks", () => {
@@ -116,7 +106,11 @@ Deno.test("scheduler handles tasks that enqueue more tasks", () => {
 	});
 
 	// Then: both the parent and child tasks run
-	assertEquals(results, [1, 2]);
+	assertEquals(
+		results,
+		[1, 2],
+		"a task enqueued by a running task should run after it",
+	);
 });
 
 Deno.test("scheduler does not double-schedule when tasks enqueue more tasks", () => {
@@ -138,27 +132,44 @@ Deno.test("scheduler does not double-schedule when tasks enqueue more tasks", ()
 	// Then: schedule() was called twice — once for the seed task, once for the two
 	// tasks enqueued during its execution (splice snapshots the queue before running,
 	// so inner enqueues land in the next turn, not the current one)
-	assertEquals(scheduleCalls, 2);
+	assertEquals(
+		scheduleCalls,
+		2,
+		"tasks enqueued during a turn should share one next turn, not one each",
+	);
 });
 
 Deno.test("scheduler uses default step budget and completes all tasks", () => {
 	// Given: a synchronous scheduler with no explicit stepBudget (default 128)
+	/** More tasks than the default budget of 128 per turn. */
+	const TASK_COUNT = 200;
+
 	let count = 0;
 	const scheduler = new Scheduler({ schedule: (runStep) => runStep() });
 
-	// When: 200 tasks are enqueued (more than the default budget of 128)
-	for (let i = 0; i < 200; i++) {
+	// When: more tasks than the default budget are enqueued
+	for (let i = 0; i < TASK_COUNT; i++) {
 		scheduler.run(() => {
 			count++;
 		});
 	}
 
 	// Then: all tasks complete (synchronous scheduler processes across multiple turns)
-	assertEquals(count, 200);
+	assertEquals(
+		count,
+		TASK_COUNT,
+		"every task should run, even past the default budget",
+	);
 });
 
 Deno.test("scheduler respects step budget with synchronous scheduler", () => {
 	// Given: a synchronous scheduler with a budget of 3 and a schedule-call counter
+	/** Tasks the scheduler runs per turn. */
+	const STEP_BUDGET = 3;
+
+	/** Tasks the seed task enqueues. */
+	const TASK_COUNT = 7;
+
 	let scheduleCalls = 0;
 	const order: number[] = [];
 	const scheduler = new Scheduler({
@@ -166,13 +177,13 @@ Deno.test("scheduler respects step budget with synchronous scheduler", () => {
 			scheduleCalls++;
 			runStep();
 		},
-		stepBudget: 3,
+		stepBudget: STEP_BUDGET,
 	});
 
 	// When: 7 tasks are enqueued from within a single initial task
 	// (so all 7 are in the queue before the drain begins processing them)
 	scheduler.run(() => {
-		for (let i = 1; i <= 7; i++) {
+		for (let i = 1; i <= TASK_COUNT; i++) {
 			scheduler.run(() => {
 				order.push(i);
 			});
@@ -180,17 +191,28 @@ Deno.test("scheduler respects step budget with synchronous scheduler", () => {
 	});
 
 	// Then: all 7 tasks run in order
-	assertEquals(order, [1, 2, 3, 4, 5, 6, 7]);
+	assertEquals(
+		order,
+		[1, 2, 3, 4, 5, 6, 7],
+		"every enqueued task should run, in order",
+	);
 
 	// And: splice snapshots the queue at the start of each turn, so the seed task
 	// runs alone in turn 1 (budget 3, but only 1 task in queue), enqueuing 7 tasks.
 	// turn 1: seed (1 step), turn 2: tasks 1,2,3 (3 steps), turn 3: tasks 4,5,6 (3 steps), turn 4: task 7 (1 step)
 	// = 4 schedule calls total
-	assertEquals(scheduleCalls, 4);
+	assertEquals(
+		scheduleCalls,
+		4,
+		"a budget of 3 should split the seed and its 7 tasks into 4 turns",
+	);
 });
 
 Deno.test("scheduler does not run tasks until dispatch with async scheduler", async () => {
 	// Given: a macrotask scheduler
+	/** How long to wait for the scheduled macrotask to fire, in ms. */
+	const DISPATCH_WAIT_MS = 10;
+
 	let ran = false;
 	const scheduler = new Scheduler({
 		schedule: (runStep) => setTimeout(runStep, 0),
@@ -202,26 +224,24 @@ Deno.test("scheduler does not run tasks until dispatch with async scheduler", as
 	});
 
 	// Then: the task has NOT run synchronously
-	assertEquals(ran, false);
+	assertEquals(
+		ran,
+		false,
+		"an async scheduler should not run a task before its turn is dispatched",
+	);
 
 	// Then: state is Scheduled (waiting for dispatch)
-	match(scheduler.state)({
-		Scheduled: () => {
-			/* Expected */
-		},
-		Idle: () => {
-			throw new Error("Expected Scheduled, got Idle");
-		},
-		Running: () => {
-			throw new Error("Expected Scheduled, got Running");
-		},
-	});
+	assertEquals(
+		miniEnum.unionKinds(scheduler.state),
+		"Scheduled",
+		"a scheduler with a turn pending should be Scheduled",
+	);
 
 	// When: we wait for the macrotask to fire
-	await new Promise<void>((resolve) => setTimeout(resolve, 10));
+	await new Promise<void>((resolve) => setTimeout(resolve, DISPATCH_WAIT_MS));
 
 	// Then: the task has now run
-	assertEquals(ran, true);
+	assertEquals(ran, true, "the task should run once its turn is dispatched");
 });
 
 Deno.test("scheduler state is Idle after async drain completes", async () => {
@@ -237,17 +257,11 @@ Deno.test("scheduler state is Idle after async drain completes", async () => {
 	await new Promise<void>((resolve) => queueMicrotask(resolve));
 
 	// Then: state is Idle
-	match(scheduler.state)({
-		Idle: () => {
-			/* Expected */
-		},
-		Scheduled: () => {
-			throw new Error("Expected Idle, got Scheduled");
-		},
-		Running: () => {
-			throw new Error("Expected Idle, got Running");
-		},
-	});
+	assertEquals(
+		miniEnum.unionKinds(scheduler.state),
+		"Idle",
+		"a scheduler should return to Idle once an async drain completes",
+	);
 });
 
 Deno.test("scheduler calls the scheduling function without a receiver", () => {
@@ -265,7 +279,11 @@ Deno.test("scheduler calls the scheduling function without a receiver", () => {
 
 	// Then: it was called as a plain function, as a host function like
 	// workerd's queueMicrotask requires
-	assertEquals(receivers, [undefined]);
+	assertEquals(
+		receivers,
+		[undefined],
+		"the scheduling function should be called without a receiver",
+	);
 });
 
 Deno.test("scheduler is reusable after a turn fully drains", () => {
@@ -282,18 +300,13 @@ Deno.test("scheduler is reusable after a turn fully drains", () => {
 	});
 
 	// Then: first batch completed and state is Idle
-	assertEquals(results, ["a", "b"]);
-	match(scheduler.state)({
-		Idle: () => {
-			/* Expected */
-		},
-		Scheduled: () => {
-			throw new Error("Expected Idle");
-		},
-		Running: () => {
-			throw new Error("Expected Idle");
-		},
-	});
+	assertEquals(results, ["a", "b"], "the first batch should run in order");
+
+	assertEquals(
+		miniEnum.unionKinds(scheduler.state),
+		"Idle",
+		"the scheduler should be Idle after the first batch drains",
+	);
 
 	// When: a second batch is enqueued after the first completes
 	scheduler.run(() => {
@@ -301,16 +314,25 @@ Deno.test("scheduler is reusable after a turn fully drains", () => {
 	});
 
 	// Then: the second batch also runs correctly
-	assertEquals(results, ["a", "b", "c"]);
+	assertEquals(
+		results,
+		["a", "b", "c"],
+		"a drained scheduler should run a later batch too",
+	);
 });
 
 Deno.test("scheduler with synchronous schedule does not overflow for large task chains", () => {
 	// Given: a synchronous scheduler and a chain of 10,000 tasks (trampoline stress test)
+	/** Enough chained tasks to overflow the stack without a trampoline. */
 	const TASK_COUNT = 10_000;
+
+	/** Tasks per turn. */
+	const STEP_BUDGET = 128;
+
 	let completedTasks = 0;
 	const scheduler = new Scheduler({
 		schedule: (runStep) => runStep(),
-		stepBudget: 128,
+		stepBudget: STEP_BUDGET,
 	});
 
 	// When: TASK_COUNT tasks are chained (each enqueues the next)
@@ -324,26 +346,43 @@ Deno.test("scheduler with synchronous schedule does not overflow for large task 
 	enqueueNext(1);
 
 	// Then: all tasks complete without a stack overflow
-	assertEquals(completedTasks, TASK_COUNT);
+	assertEquals(
+		completedTasks,
+		TASK_COUNT,
+		"every chained task should run without overflowing the stack",
+	);
 });
 
 Deno.test("scheduler enforces budget across multiple async turns", async () => {
 	// Given: a microtask scheduler with a budget of 2
+	/** Tasks the scheduler runs per turn. */
+	const STEP_BUDGET = 2;
+
+	/** Tasks the seed task enqueues. */
+	const TASK_COUNT = 5;
+
+	/** The fewest turns the seed and its tasks need: ceil(6 / 2). */
+	const MIN_TURNS = 3;
+
+	/** How long to wait for every pending microtask turn, in ms. */
+	const FLUSH_WAIT_MS = 50;
+
 	const order: number[] = [];
 	let turnCount = 0;
 	const scheduler = new Scheduler({
-		schedule: (runStep) =>
-			queueMicrotask(() => {
+		schedule: (runStep) => {
+			return queueMicrotask(() => {
 				turnCount++;
 				runStep();
-			}),
-		stepBudget: 2,
+			});
+		},
+		stepBudget: STEP_BUDGET,
 	});
 
 	// When: 5 tasks are enqueued from within a seed task so all 5 are in the queue
 	// before the drain begins processing them
 	scheduler.run(() => {
-		for (let i = 1; i <= 5; i++) {
+		for (let i = 1; i <= TASK_COUNT; i++) {
 			scheduler.run(() => {
 				order.push(i);
 			});
@@ -351,15 +390,23 @@ Deno.test("scheduler enforces budget across multiple async turns", async () => {
 	});
 
 	// Flush all pending microtasks by waiting for several macrotask ticks
-	await new Promise<void>((resolve) => setTimeout(resolve, 50));
+	await new Promise<void>((resolve) => setTimeout(resolve, FLUSH_WAIT_MS));
 
 	// Then: all tasks ran in order
-	assertEquals(order, [1, 2, 3, 4, 5]);
+	assertEquals(
+		order,
+		[1, 2, 3, 4, 5],
+		"every enqueued task should run, in order",
+	);
 
 	// And: the seed + 5 tasks = 6 total, budget 2 per turn:
 	// turn 1: seed task + task 1 (2 steps), turn 2: tasks 2,3, turn 3: tasks 4,5
 	// = at least ceil(6/2) = 3 turns
-	assertEquals(turnCount >= 3, true);
+	assertEquals(
+		turnCount >= MIN_TURNS,
+		true,
+		"a budget of 2 should spread six tasks over at least three turns",
+	);
 });
 
 Deno.test("schedule context has correct turnIndex on each call", () => {
@@ -381,18 +428,25 @@ Deno.test("schedule context has correct turnIndex on each call", () => {
 
 	// Then: turnIndex increments with each scheduling call
 	// turn 0: seed task, turn 1: task 1, turn 2: task 2
-	assertEquals(turnIndices, [0, 1, 2]);
+	assertEquals(
+		turnIndices,
+		[0, 1, 2],
+		"each scheduling call should see the next turn index, from 0",
+	);
 });
 
 Deno.test("schedule context reports correct queueDepth", () => {
 	// Given: a synchronous scheduler that records queueDepth at dispatch time
+	/** A budget large enough to run every queued task in one turn. */
+	const STEP_BUDGET = 128;
+
 	const depths: number[] = [];
 	const scheduler = new Scheduler({
 		schedule: (runStep, context) => {
 			depths.push(context.queueDepth);
 			runStep();
 		},
-		stepBudget: 128,
+		stepBudget: STEP_BUDGET,
 	});
 
 	// When: 3 tasks are enqueued before the first dispatch fires
@@ -406,18 +460,25 @@ Deno.test("schedule context reports correct queueDepth", () => {
 	// Then: first dispatch sees queueDepth=1 (just the seed task).
 	// splice snapshots 1 task; seed runs and enqueues 3 more. Queue now has 3 items,
 	// triggering a second dispatch with queueDepth=3. Budget covers the remaining 3.
-	assertEquals(depths, [1, 3]);
+	assertEquals(
+		depths,
+		[1, 3],
+		"each dispatch should see how many tasks are queued at that moment",
+	);
 });
 
 Deno.test("schedule context reports correct stepsLastTurn", () => {
 	// Given: a synchronous scheduler with budget 2 that records stepsLastTurn
+	/** Tasks the scheduler runs per turn. */
+	const STEP_BUDGET = 2;
+
 	const stepsRecorded: number[] = [];
 	const scheduler = new Scheduler({
 		schedule: (runStep, context) => {
 			stepsRecorded.push(context.stepsLastTurn);
 			runStep();
 		},
-		stepBudget: 2,
+		stepBudget: STEP_BUDGET,
 	});
 
 	// When: a seed task enqueues 4 more tasks (5 total, budget 2 per turn)
@@ -432,7 +493,15 @@ Deno.test("schedule context reports correct stepsLastTurn", () => {
 	// splice snapshots the queue at the start of each turn: seed task is alone in turn 1 (1 step),
 	// then its 4 enqueued tasks are processed two per turn (budget=2).
 	// second call has stepsLastTurn=1 (only the seed ran in turn 1)
-	assertEquals(stepsRecorded[0], 0);
+	assertEquals(
+		stepsRecorded[0],
+		0,
+		"the first dispatch should report no steps, having no prior turn",
+	);
 
-	assertEquals(stepsRecorded[1], 1);
+	assertEquals(
+		stepsRecorded[1],
+		1,
+		"the second dispatch should report the seed's single step",
+	);
 });

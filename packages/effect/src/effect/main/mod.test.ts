@@ -1,17 +1,14 @@
-import { match } from "@sekhmet/enum/core/mini/exit";
+import * as miniEnum from "@sekhmet/enum/core/mini";
 import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
-import { fork } from "@/src/execution/mod.ts";
-import { join } from "@/src/fiber/mini/fiber.ts";
-import type { FiberResult } from "@/src/fiber/mini/fiber-error.ts";
+import { type FiberResult, fork } from "@/src/fiber/main/mod.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
 import { sync } from "@/src/scheduler/schedules.ts";
-import type * as mini from "../mini/mod.ts";
-import { Effect as MiniEffect, Success as MiniSuccess } from "../mini/mod.ts";
+import * as mini from "../mini/mod.ts";
 import { Effect, Failure, Success } from "./mod.ts";
 
 function runSync<T, E>(effect: mini.Effect<void, T, E>): FiberResult<T, E> {
@@ -20,7 +17,7 @@ function runSync<T, E>(effect: mini.Effect<void, T, E>): FiberResult<T, E> {
 		config: { scheduler: new Scheduler({ schedule: sync() }) },
 	});
 	let outcome: FiberResult<T, E> | undefined;
-	join(fork(runtime, effect), (result) => {
+	fork(runtime, effect).join((result) => {
 		outcome = result;
 	});
 	if (outcome === undefined) {
@@ -31,37 +28,53 @@ function runSync<T, E>(effect: mini.Effect<void, T, E>): FiberResult<T, E> {
 
 Deno.test("Success() returns a main Effect that chains methods", () => {
 	// Given: a main effect built with Success
-	const effect = Success(5);
+	/** What the effect succeeds with; map doubles it. */
+	const VALUE = 5;
+
+	const effect = Success(VALUE);
 
 	// When: chaining a method and running it
 	const result = runSync(effect.map((x) => x * 2));
 
 	// Then: it is a main Effect and yields the mapped value
-	assertInstanceOf(effect, Effect);
+	assertInstanceOf(effect, Effect, "Success() should build a main Effect");
 
-	assertEquals(match(result)({ Ok: (value) => value, Err: () => -1 }), 10);
+	assertEquals(
+		miniEnum.match(result)({ Ok: (value) => value, Err: () => -1 }),
+		VALUE * 2,
+		"a chained map should transform the success value",
+	);
 });
 
 Deno.test("Failure() returns a main Effect that fails with the error", () => {
 	// Given: a main effect built with Failure
-	const effect = Failure("boom");
+	/** The effect's typed error. */
+	const ERROR = "boom";
+
+	const effect = Failure(ERROR);
 
 	// When: mapping the error and running it
 	const result = runSync(effect.mapError((e) => `error: ${e}`));
 
 	// Then: it is a main Effect and fails with the mapped typed error
-	assertInstanceOf(effect, Effect);
-	const message = match(result)({
+	assertInstanceOf(effect, Effect, "Failure() should build a main Effect");
+
+	const message = miniEnum.match(result)({
 		Ok: () => "unexpected success",
-		Err: (fiberError) =>
-			match(fiberError)({
+		Err: (fiberError) => {
+			return miniEnum.match(fiberError)({
 				Failed: (error) => error,
 				Cancelled: () => "cancelled",
 				Panicked: () => "panicked",
-			}),
+			});
+		},
 	});
 
-	assertEquals(message, "error: boom");
+	assertEquals(
+		message,
+		`error: ${ERROR}`,
+		"a chained mapError should transform the typed error",
+	);
 });
 
 Deno.test("main Effect is an instance of mini Effect", () => {
@@ -69,43 +82,70 @@ Deno.test("main Effect is an instance of mini Effect", () => {
 	const effect = Success(1);
 
 	// When: checking it against the mini class
-	const isMini = effect instanceof MiniEffect;
+	const isMini = effect instanceof mini.Effect;
 
 	// Then: it is one, so mini operations accept it
-	assertEquals(isMini, true);
+	assertEquals(
+		isMini,
+		true,
+		"a main Effect should be a mini Effect, so mini operations accept it",
+	);
 });
 
 Deno.test("Effect methods return main Effects so calls chain", () => {
 	// Given: a main effect
-	const effect = Success(2);
+	/** What the effect succeeds with. */
+	const VALUE = 2;
+
+	/** What the zipped effect succeeds with. */
+	const ZIPPED = "z";
+
+	const effect = Success(VALUE);
 
 	// When: chaining several methods
 	const chained = effect
 		.map((x) => x + 1)
 		.inspect(() => {})
 		.andThen((x) => Success(x * 2))
-		.zip(Success("z"));
+		.zip(Success(ZIPPED));
+	// {}
 
 	// Then: each step is a main Effect and the chain computes the value
-	assertInstanceOf(chained, Effect);
+	assertInstanceOf(
+		chained,
+		Effect,
+		"a chain of methods should end in a main Effect",
+	);
 
 	assertEquals(
-		match(runSync(chained))({ Ok: (value) => value, Err: () => [] }),
-		[6, "z"],
+		miniEnum.match(runSync(chained))({ Ok: (value) => value, Err: () => [] }),
+		[(VALUE + 1) * 2, ZIPPED],
+		"the chain should apply each step in order",
 	);
 });
 
 Deno.test("Effect.fromMini converts a mini Effect and keeps a main one", () => {
 	// Given: a mini effect and a main effect
-	const miniEffect = MiniSuccess(3);
-	const mainEffect = Success(3);
+	/** What both effects succeed with. */
+	const VALUE = 3;
+
+	const miniEffect = mini.Success(VALUE);
+	const mainEffect = Success(VALUE);
 
 	// When: converting both
 	const converted = Effect.fromMini(miniEffect);
 	const kept = Effect.fromMini(mainEffect);
 
 	// Then: the mini one becomes main, and the main one comes back unchanged
-	assertInstanceOf(converted, Effect);
+	assertInstanceOf(
+		converted,
+		Effect,
+		"fromMini should turn a mini Effect into a main one",
+	);
 
-	assertStrictEquals(kept, mainEffect);
+	assertStrictEquals(
+		kept,
+		mainEffect,
+		"fromMini should hand a main Effect back unchanged",
+	);
 });
