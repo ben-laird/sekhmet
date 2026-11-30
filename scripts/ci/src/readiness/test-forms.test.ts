@@ -165,13 +165,28 @@ Deno.test("checkTestForms reports a mini test's imports of split features' main 
 
 	// Then: only the two main forms are reported
 	assertEquals(
-		findings,
+		findings.map((finding) => finding.slice(0, finding.indexOf(";"))),
 		[
-			'1: a mini test imports the main form "@sekhmet/vow"; import the mini form',
-			'2: a mini test imports the main form "@/src/option/main/mod.ts"; import the mini form',
+			'1: a mini test imports the main form "@sekhmet/vow"',
+			'2: a mini test imports the main form "@/src/option/main/mod.ts"',
 		],
 		"only the split features' main forms should be reported",
 	);
+});
+
+Deno.test("checkTestForms lets a mini test reach main forms through a namespace import", () => {
+	// Given: a mini test of the boundary that imports main modules as
+	// namespaces, under any name
+	const lines = [
+		'import * as main from "../main/mod.ts";',
+		'import * as vow from "@sekhmet/vow";',
+	];
+
+	// When: checking its imports
+	const findings = check({ path: MINI_TEST, lines });
+
+	// Then: there is nothing to report
+	assertEquals(findings, [], "a namespace import of main should be allowed");
 });
 
 Deno.test("checkTestForms reports a renamed sekhmet import, not a renamed std one", () => {

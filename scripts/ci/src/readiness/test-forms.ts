@@ -114,10 +114,15 @@ export function isSplitMainForm(target: ImportTarget): boolean {
 
 /**
  * A test imports the forms its {@linkcode TestSuite} hands out: a main test
- * no mini form (a namespace import, `* as mini`, is allowed, for a test of
- * the main/mini boundary such as `fromMini`); a mini test no main form of a
- * split feature; a workspace test nothing but `@sekhmet/*` exports; and
- * none a renamed sekhmet import (`Ok as MiniOk`).
+ * no mini form, a mini test no main form of a split feature, a workspace
+ * test nothing but `@sekhmet/*` exports, and none a renamed sekhmet import
+ * (`Ok as MiniOk`).
+ *
+ * A test of the main/mini boundary (`fromMini`, say) reaches the other form
+ * through a namespace-only import, under any name: `import * as mini` in a
+ * main test, `import * as main` in a mini one. A named import of the other
+ * form is reported. Test tooling gets no exemption: a mini test imports
+ * `@sekhmet/matrix/mini` and the mini panic runtime, not their main roots.
  */
 export function checkTestForms({
 	path,
@@ -174,10 +179,10 @@ export function checkTestForms({
 				message: `a workspace test imports "${specifier}" from inside ${name}; import one of its @sekhmet/* exports`,
 			});
 		}
-		if (isMiniTest && isSplitMainForm(target)) {
+		if (isMiniTest && isSplitMainForm(target) && !namespaceOnly) {
 			report({
 				index: declaration.index,
-				message: `a mini test imports the main form "${specifier}"; import the mini form`,
+				message: `a mini test imports the main form "${specifier}"; import the mini form, or, to test the main/mini boundary, the main module as a namespace (\`import * as main\`)`,
 			});
 		}
 		for (const name of declaration.names) {
