@@ -35,7 +35,7 @@ produces.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Schema } from "@sekhmet/schema/core";
 
@@ -48,7 +48,13 @@ const digits = new Schema({
 	},
 });
 
-assertEquals((await digits.parse({ input: "42", panics }).wait()).unwrap(), 42);
+const parsed = await digits.parse({ input: "42", panics }).wait();
+
+assertEquals(
+	parsed.unwrap(),
+	42,
+	"a string of digits should parse to its number",
+);
 ```
 
 Because the input and the error are typed, a sekhmet schema says more than a
@@ -124,19 +130,29 @@ size matters less. Main is generated from mini, so the two can't drift apart.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { unwrap } from "@sekhmet/enum/result/mini";
-import { map, parseSync } from "@sekhmet/schema/core/mini";
-import { string } from "@sekhmet/schema/primitives";
-import { string as miniString } from "@sekhmet/schema/primitives/mini";
+import { Ok } from "@sekhmet/enum/result";
+import * as resultMini from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
+import * as coreMini from "@sekhmet/schema/core/mini";
+import { string } from "@sekhmet/schema/primitives";
+import * as primitivesMini from "@sekhmet/schema/primitives/mini";
 
 const panics = definePanicRuntime();
 
 const viaMain = string().map((text) => text.length);
-const viaMini = map(miniString(), (text) => text.length);
+const viaMini = coreMini.map(primitivesMini.string(), (text) => text.length);
 
-assertEquals(unwrap(viaMain.parseSync({ input: "four", panics })), 4);
-assertEquals(unwrap(parseSync(viaMini, { input: "four", panics })), 4);
+assertEquals(
+	viaMain.parseSync({ input: "four", panics }),
+	Ok(4),
+	"main's .map method should map the parsed string to its length",
+);
+
+assertEquals(
+	coreMini.parseSync(viaMini, { input: "four", panics }),
+	resultMini.Ok(4),
+	"mini's map function should give the same length as main's method",
+);
 ```
 
 Methods are kept for what reads as a chain: the shape modifiers (`.array()`,
@@ -161,7 +177,7 @@ so an object of built-in schemas never pays for a promise.
 import { assertEquals } from "@std/assert";
 import { unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { parse, Schema } from "@sekhmet/schema/core/mini";
 
 const panics = definePanicRuntime();
@@ -171,8 +187,17 @@ const later = new Schema({
 	parse: (input: string) => Promise.resolve(Ok(input)),
 });
 
-assertEquals(unionKinds(parse(now, { input: "a", panics })), "Resolved");
-assertEquals(unionKinds(parse(later, { input: "a", panics })), "Pending");
+assertEquals(
+	unionKinds(parse(now, { input: "a", panics })),
+	"Resolved",
+	"a parser that returns a Result should settle the parse at once",
+);
+
+assertEquals(
+	unionKinds(parse(later, { input: "a", panics })),
+	"Pending",
+	"a parser that returns a promise should leave the parse pending",
+);
 ```
 
 Most libraries choose for you: everything is a promise, or async schemas

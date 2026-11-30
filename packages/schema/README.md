@@ -63,7 +63,11 @@ const member = object({
 });
 
 const ada = member.parse({ input: { name: " Ada ", age: 36 }, panics });
-assertEquals((await ada.wait()).unwrap(), { name: "Ada", age: 36 });
+assertEquals(
+	(await ada.wait()).unwrap(),
+	{ name: "Ada", age: 36 },
+	"a valid member should parse with the name trimmed",
+);
 
 const bad = member.parse({ input: { name: "", age: 1.5 }, panics });
 const issues = (await bad.wait()).unwrapErr();
@@ -73,6 +77,7 @@ assertEquals(
 		[["name"], "Too small: expected string to have >= 1 characters"],
 		[["age"], "Expected integer, received number"],
 	],
+	"an invalid member should report every field that failed, with its path",
 );
 ```
 
