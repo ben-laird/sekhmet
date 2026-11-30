@@ -10,24 +10,28 @@
  *
  * @example
  * ```ts
- * import { union } from "@sekhmet/enum/core/mini";
- * import { fail } from "@sekhmet/issue/recovery/mini";
+ * import { fail } from "@sekhmet/issue/recovery";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Breaker, consecutiveFailures, failClosed } from "@sekhmet/breaker";
- * import { assert, assertEquals } from "@std/assert";
+ * import { assertEquals } from "@std/assert";
  *
- * let now = 1_000;
+ * // The clock's time, which the breaker opens at.
+ * const NOW = 1_000;
+ *
  * const breaker = new Breaker({
- * 	clock: () => now,
+ * 	clock: () => NOW,
  * 	panics: definePanicRuntime(),
  * 	trips: consecutiveFailures(1),
  * });
  * const ping = breaker.guard({ recovery: fail<string, string>("timeout"), whenOpen: failClosed });
  *
  * await ping.run("db").wait();
- * const state = breaker.state();
- * assert(state.isOpen());
- * assertEquals(union(state), 1_000);
+ *
+ * assertEquals(
+ * 	breaker.state().unwrapOpen(),
+ * 	NOW,
+ * 	"one failure should open the breaker at the clock's time",
+ * );
  * ```
  *
  * @module

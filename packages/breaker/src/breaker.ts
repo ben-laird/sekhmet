@@ -162,18 +162,20 @@ export interface BreakerOptions {
  *
  * @example
  * ```ts
- * import { FailedOpen } from "@sekhmet/enum/failure-mode/mini";
- * import { Err } from "@sekhmet/enum/result/mini";
- * import { sync } from "@sekhmet/issue/recovery/mini";
+ * import { FailedOpen } from "@sekhmet/enum/failure-mode";
+ * import { Err } from "@sekhmet/enum/result";
+ * import { sync } from "@sekhmet/issue/recovery";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Breaker, consecutiveFailures } from "@sekhmet/breaker";
  * import { assert, assertEquals } from "@std/assert";
  *
- * let now = 0;
+ * // How many failures in a row open the breaker.
+ * const THRESHOLD = 2;
+ *
  * const breaker = new Breaker({
- * 	clock: () => now,
+ * 	clock: () => 0,
  * 	panics: definePanicRuntime(),
- * 	trips: consecutiveFailures(2),
+ * 	trips: consecutiveFailures(THRESHOLD),
  * });
  * const flaky = breaker.guard({
  * 	recovery: sync<string, number, string>(() => Err("timeout")),
@@ -182,8 +184,14 @@ export interface BreakerOptions {
  *
  * await flaky.run("ping").wait();
  * await flaky.run("ping").wait();
- * assert(breaker.isOpen());
- * assertEquals((await flaky.run("ping").wait()).unwrap(), 0);
+ *
+ * assert(breaker.isOpen(), "two failures in a row should open the breaker");
+ *
+ * assertEquals(
+ * 	(await flaky.run("ping").wait()).unwrap(),
+ * 	0,
+ * 	"a call turned away should be answered with the stand-in",
+ * );
  * ```
  */
 export class Breaker {
