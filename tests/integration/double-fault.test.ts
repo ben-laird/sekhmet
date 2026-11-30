@@ -1,3 +1,12 @@
+/**
+ * A double fault, a panic hook that throws while it reports, escapes the
+ * boundary it faulted and is caught by the next one out. An open breaker
+ * (`@sekhmet/breaker`) turns a call away with an open-state policy that
+ * throws, under a panic runtime (`@sekhmet/panic`) whose hook throws too, from
+ * inside an app's teardown (`@sekhmet/lifetime`). The scenarios show the
+ * teardown draining past it, and where the double fault lands: rethrown by a
+ * synchronous `end`, or held in the report of an asynchronous one.
+ */
 import {
 	Breaker,
 	consecutiveFailures,
@@ -39,6 +48,12 @@ const TRIP_AFTER = 1;
 /** How long the breaker stays open, in milliseconds; its clock never gets there. */
 const COOLDOWN_MS = 1_000;
 
+/** What the hook throws on every report. */
+const HOOK_FAILURE = new Error("telemetry offline");
+
+/** What the open-state policy throws: a bug in the policy. */
+const POLICY_BUG = new Error("no cached price");
+
 /**
  * A panic runtime whose hook records each payload, then throws `failure`:
  * every report is a double fault. `recordingPanicRuntime` (tests/support)
@@ -63,7 +78,7 @@ function throwingHookRuntime(failure: Error): {
  * dependency whose open-state policy throws `policyBug`. Its clock never
  * moves, so every later call is turned away at once, cooling down.
  */
-function openGuard({
+function guardOnOpenBreaker({
 	panics,
 	policyBug,
 }: {
@@ -78,6 +93,7 @@ function openGuard({
 		probes: cooldown(COOLDOWN_MS),
 	});
 	const fetchPrice = fail<string, string>(SERVICE_DOWN);
+	// The one failure TRIP_AFTER allows, so the breaker opens.
 	breaker.guard({ recovery: fetchPrice, whenOpen: failClosed }).run(SKU);
 	const throwing = (_turnaway: Turnaway): FailureMode<never, never> => {
 		throw policyBug;
@@ -90,16 +106,16 @@ function openGuard({
 }
 
 Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the teardown drains, and end rethrows it", () => {
-	// Given: a runtime whose hook throws, an open breaker whose policy
-	// throws, and an app whose middle cleanup calls the guard
-	/** What the hook throws on every report. */
-	const HOOK_FAILURE = new Error("telemetry offline");
-
-	/** What the open-state policy throws: a bug in the policy. */
-	const POLICY_BUG = new Error("no cached price");
-
+	// Given: a runtime whose hook throws
 	const { panics, reported } = throwingHookRuntime(HOOK_FAILURE);
-	const { breaker, price } = openGuard({ panics, policyBug: POLICY_BUG });
+
+	// Given: an open breaker whose open-state policy throws
+	const { breaker, price } = guardOnOpenBreaker({
+		panics,
+		policyBug: POLICY_BUG,
+	});
+
+	// Given: an app whose middle cleanup calls the guard
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
 	const log: string[] = [];
 	app.defer(() => void log.push("close logs"));
@@ -112,13 +128,13 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 		"end should rethrow the double fault of its synchronous teardown",
 	);
 
-	// Then: the guard's Panic (PanicHook), escaping the cleanup, faulted the
-	// lifetime's boundary too, and that second fault is what end threw
+	// Then: end threw the lifetime boundary's double fault
 	assert(
 		isPanicHookFailure(thrown),
 		"end should throw the lifetime boundary's Panic (PanicHook)",
 	);
 
+	// Then: what faulted it is the guard's double fault, escaping the cleanup
 	const escaped = thrown.cause.payload;
 
 	assert(
@@ -145,17 +161,18 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 		"the hook should be called once for the policy's panic and once for its escape",
 	);
 
-	// Then: the cleanups on either side still ran, and the report holds the
-	// double fault end threw
+	// Then: the cleanups on either side still ran
 	assertEquals(
 		log,
 		["flush cache", "close logs"],
 		"the teardown should drain past the cleanup that double faulted",
 	);
 
+	// Then: the report holds the double fault end threw
 	const ended = app.ended
 		.poll()
 		.expectReady("a sync teardown should end at once");
+	// {}
 
 	assertEquals(
 		ended.unwrapErr().panics,
@@ -163,20 +180,18 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 		"the report should hold the double fault end rethrew",
 	);
 
+	// Then: the breaker is still open
 	assert(breaker.isOpen(), "a turned-away call should leave the breaker open");
 });
 
 Deno.test("a whenOpen double fault in a cleanup after an async one is in the report, and end throws nothing", async () => {
-	// Given: a runtime whose hook throws, an open breaker whose policy
-	// throws, and an app whose guard cleanup runs after an async one
-	/** What the hook throws on every report. */
-	const HOOK_FAILURE = new Error("telemetry offline");
-
-	/** What the open-state policy throws: a bug in the policy. */
-	const POLICY_BUG = new Error("no cached price");
-
+	// Given: a runtime whose hook throws
 	const { panics, reported } = throwingHookRuntime(HOOK_FAILURE);
-	const { price } = openGuard({ panics, policyBug: POLICY_BUG });
+
+	// Given: an open breaker whose open-state policy throws
+	const { price } = guardOnOpenBreaker({ panics, policyBug: POLICY_BUG });
+
+	// Given: an app whose guard cleanup runs after an async one
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
 	const log: string[] = [];
 	app.defer(() => void log.push("close logs"));
@@ -190,14 +205,14 @@ Deno.test("a whenOpen double fault in a cleanup after an async one is in the rep
 	const ending = app.end(SHUTDOWN);
 	const ended = await ending.wait();
 
-	// Then: the teardown drained, and the report holds the lifetime
-	// boundary's Panic (PanicHook) over the guard's
+	// Then: the teardown drained past the guard's cleanup
 	assertEquals(
 		log,
 		["flush cache", "close logs"],
 		"the teardown should drain past the cleanup that double faulted",
 	);
 
+	// Then: the report holds the lifetime boundary's Panic (PanicHook)
 	const [fault, ...rest] = ended.unwrapErr().panics;
 
 	assertEquals(rest, [], "the report should hold one panic");
@@ -207,6 +222,7 @@ Deno.test("a whenOpen double fault in a cleanup after an async one is in the rep
 		"the report should hold the lifetime boundary's Panic (PanicHook)",
 	);
 
+	// Then: what faulted it is the guard's double fault, over the policy's panic
 	const escaped = fault.cause.payload;
 
 	assert(
@@ -220,6 +236,7 @@ Deno.test("a whenOpen double fault in a cleanup after an async one is in the rep
 		"the guard's double fault should carry the policy's own panic",
 	);
 
+	// Then: the hook saw the policy's panic, then the guard's escape
 	assertEquals(
 		reported,
 		[POLICY_BUG, escaped],
