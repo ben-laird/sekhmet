@@ -793,8 +793,8 @@ several modules work together lives in a `tests/` directory instead:
   tests that exercise more than one package. It is an unnamed workspace
   member (`tests/deno.json` is `{ "publish": false }`, since a name would
   require exports), and its tests import only `@sekhmet/*` and `@std/*`.
-  Scenarios of two or three packages go in `tests/integration/` (see
-  `tests/README.md`).
+  Scenarios of two or three packages go in `tests/integration/`, shared
+  helpers in `tests/support/` (see `tests/README.md`).
 - **Both are tests, not package source.** The root `deno.json`'s
   `publish.exclude` (`["**/*.test.ts", "packages/*/tests/"]`) keeps them out
   of every package's publish, with no per-package setting, and the
@@ -803,10 +803,11 @@ several modules work together lives in a `tests/` directory instead:
   counts them in coverage, and `deno task compat:test <runtime>` runs them on
   each of the seven runtimes, reporting the root tests in a `tests` row. To
   run them alone: `deno test tests/` or `deno test packages/<name>/tests/`.
-- **Keep helpers inside test files for now.** The readiness checks for
-  imports, `todo` and module state read a non-test file in
-  `packages/*/tests/` as package source, so put a shared helper in a
-  `*.test.ts` file or inline it until that is fixed.
+- **Keep a package's helpers inside test files for now.** The readiness
+  checks for imports, `todo` and module state read a non-test file in
+  `packages/*/tests/` as package source, so put a shared helper there in a
+  `*.test.ts` file or inline it until that is fixed (#153). The root
+  `tests/` is not package source, so its helpers live in `tests/support/`.
 - **The same rules apply:** Given/When/Then comments, the forms the package
   hands out, named magic values and should-string messages.
 
