@@ -56,18 +56,21 @@ _Decided by the owner on 2026-11-30._
 - **The rule:** a type parameter that both the receiver and the argument
   supply is inferred from the two together, in main as in mini. Main declares
   it as the method's own and the receiver as a typed `this`, through
-  gen-main's `joint` list:
+  gen-main's `joint` list (`.claude/patterns.md`, "Joint type parameters"):
   `or<SelfT = T>(this: Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT>`.
   So `None().or(Some(1))` is an `Option<number>` with no annotation, as in
   Rust.
 - **Joint parameters:** `T` in `or` and `orElse`, and `E` in `Result`'s `and`
   and `andThen`. `Option`'s `and` and `andThen` share none with their
-  argument, so their receiver stays untyped, and they already infer as mini's.
+  argument, so their signatures stay plain, and they already infer as mini's.
 - **A mismatch is still an error at the call:** `Some("a").or(Some(1))`, and a
-  step that fails with a class `NotFound` followed by one that fails with
-  `Denied`, don't type-check. Literal types of one primitive are the
-  exception: TypeScript joins `"a"` and `"b"` into `"a" | "b"`, so two
-  string-literal errors become a union, as they do in mini.
+  step that fails with one class followed by one that fails with an unrelated
+  one, don't type-check. What TypeScript can join, it joins, as in mini: two
+  literals of one primitive (so two string-literal errors become a union),
+  `null` or `undefined` with anything, and two classes where one structurally
+  fits the other (`class Missing extends Error {}` holds any `Error`
+  subclass), which become the wider one. `or` and `orElse` join the values of
+  a `Some` or an `Ok` the same way.
 - **Ruled out: widening to unions** (`or<T, U>(…): Option<T | U>`), since a
   mistaken fallback would become a `T | U` that only fails later, where the
   value is used.
@@ -76,10 +79,12 @@ _Decided by the owner on 2026-11-30._
   decides it, and main and mini disagreed.
 - **The joint parameters come last and default to the class's,** so an
   explicit type argument (`andThen<string>(…)`) means what it did.
-- **Only joint parameters open,** so a receiver narrowed by `isOk()` or
-  `isErr()` keeps its narrowed type. Mini infers such a receiver through its
-  variant, and takes `E` from the `Ok` value's type.
-- **The cost:** a receiver that is a union of instantiations
-  (`Result<string, E> | Result<number, E>`) is rejected by a joint method,
-  where a plain one sometimes resolved; annotate it with one type first. A
-  subclass that overrides one repeats its `this` parameter.
+- **The receiver erases the other parameters** (`Result<unknown, SelfE>`), so a
+  union of `Result`s, such as a helper's `Ok` and `Err` arms, chains as it does
+  in mini. Arms that disagree on the joint parameter itself are a mismatch.
+- **`Result` infers `T` through `ok()` and `E` through `err()`** (`readers`).
+  From the class, a `Result` narrowed by `isOk()` would take `E` from the `Ok`
+  value's type, as mini's still does.
+- **The cost:** a subclass that overrides a joint method repeats its
+  signature, and a joint method pulled off its receiver
+  (`const { or } = option`) no longer type-checks.

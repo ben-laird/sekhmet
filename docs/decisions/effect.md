@@ -114,17 +114,22 @@ both supply from the two together, as mini's free functions do, through a
 typed `this` ([enum, decision 3](enum.md#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15)):
 the error in `and` and `andThen`, the value in `or` and `orElse`, and the input
 in the two that pass the same input on.
-`andThen<U, SelfI = I, SelfE = E>(this: Effect<SelfI, T, SelfE>, nextStep:
+`andThen<U, SelfI = I, SelfE = E>(this: Effect<SelfI, unknown, SelfE>, nextStep:
 (value: T) => mini.Effect<SelfI, U, SelfE>): Effect<SelfI, U, SelfE>`. So a
 step that can't fail (`E` is `never`) may be followed by one that can, and one
 that reads nothing of its input by one that reads `Config`. _Decided by the
 owner, 2026-11-30 (#15, #220)._
 
-Two errors of different classes are still a mismatch, as in Rust. Widening to
+Two errors of unrelated classes are still a mismatch, as in Rust. Widening to
 `E | F` was ruled out: an error nobody meant to add would join the union
-silently. Two string-literal errors do join, as in mini, since TypeScript
-infers a union of literals. An effect whose type is a union of `Effect`s must
-be annotated with one type before it is chained (enum, decision 3).
+silently. What TypeScript joins from two candidates does join, as in mini: two
+string-literal errors become a union, and of two classes the one the other
+structurally fits wins (enum, decision 3).
+
+`Effect` is declared `Effect<in I, out T, out E>`, the variance it already had,
+since the receiver erases the parameters a method doesn't share by it. An
+effect from a conditional's two arms (`ok ? Success(1) : Failure(error)`) then
+chains as it does in mini.
 
 ## 6. `Success` and `Failure` are generic in everything (#220)
 
@@ -138,4 +143,5 @@ by the owner, 2026-11-30 (#220)._
 
 `Failure`'s first type parameter is now the value: an explicit
 `Failure<MyError>(error)` becomes `Failure<never, MyError>(error)`, with no
-alias (pre-1.0).
+alias (pre-1.0). The old spelling still compiles, but `MyError` is then the
+value and the error is `unknown`.
