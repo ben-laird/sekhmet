@@ -40,9 +40,13 @@ with its own export paths, as breaker's `BreakerState` and machine's
 - **Predicates**: `isX` per variant, and `isXAnd` (with the overload pair
   that keeps an already-narrowed value's false branch) per variant that
   holds a value.
-- **Accessors**, named for what the variant holds (its tuple label), each
-  an `Option`: `value`, `cause` and `report` (`Phase`); `unregister` and
-  `ran` (`Registration`); `cause` and `panic` (`SetupEnd`).
+- **Accessors**, each an `Option`, named after their variant
+  ([decision 2](#2-accessors-are-named-after-their-variant-owner-decided-2026-11-30)):
+  `alive`, `ending` and `ended` (`Phase`); `registered` and `afterEnd`
+  (`Registration`); `ended` and `initPanicked` (`SetupEnd`). _They were
+  first named for what the variant holds (its tuple label: `value`,
+  `cause`, `report`, `unregister`, `ran`, `panic`); superseded by
+  decision 2._
 - **Unwraps**, per variant that holds a value:
   `expect…`/`unwrap…`/`unwrap…Or`/`unwrap…OrElse`. The `…OrElse` fallback
   is given the whole value, and `unwrap…` panics with
@@ -75,3 +79,17 @@ A main whose variant payloads convert spells its struct's variants through
 through that: `mini.value(this)` on a `Phase<T, C>` inferred `Phase<T, T>`.
 `gen-main` now passes the class's type arguments explicitly
 (`mini.value<T, C>(this)`) in every method of a primary with `payloads`.
+
+## 2. Accessors are named after their variant (owner decided, 2026-11-30)
+
+Each accessor is named after the variant it reads, as effect's and job's
+are, following `Result`'s `ok`/`err`: `Phase`'s are `alive`, `ending`
+and `ended`; `Registration`'s `registered` and `afterEnd`; `SetupEnd`'s
+`ended` and `initPanicked`. The payload-named ones are gone, with no
+aliases (pre-1.0).
+
+- **Why:** one convention across the packages, and a name that says which
+  variant the `Some` comes from. The payload names also read as actions
+  (`registration.unregister()` returned the function instead of calling
+  it) or shadowed a well-known one (`setupEnd.panic()`).
+- **Pinned** in each feature's `accessors.test.ts`.

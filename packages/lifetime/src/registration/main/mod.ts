@@ -127,13 +127,13 @@ export class Registration extends mini.Registration {
 	 * import { DuringEnd, Registered } from "@sekhmet/lifetime/registration";
 	 *
 	 * const UNREGISTER = () => true;
-	 * assertEquals(unwrap(Registered(UNREGISTER).unregister())(), true);
-	 * assertEquals(isNone(DuringEnd().unregister()), true);
+	 * assertEquals(unwrap(Registered(UNREGISTER).registered())(), true);
+	 * assertEquals(isNone(DuringEnd().registered()), true);
 	 * ```
-	 * @see {@link mini.unregister}
+	 * @see {@link mini.registered}
 	 */
-	unregister(): Option<Unsubscribe> {
-		return Option.fromMini(mini.unregister(this));
+	registered(): Option<Unsubscribe> {
+		return Option.fromMini(mini.registered(this));
 	}
 
 	/**
@@ -151,13 +151,13 @@ export class Registration extends mini.Registration {
 	 *
 	 * const UNREGISTER = () => true;
 	 * const RAN = resolved(Ok<void, Panic<unknown>>(undefined));
-	 * assertEquals(isResolvedAnd(unwrap(AfterEnd(RAN).ran()), isOk), true);
-	 * assertEquals(isNone(Registered(UNREGISTER).ran()), true);
+	 * assertEquals(isResolvedAnd(unwrap(AfterEnd(RAN).afterEnd()), isOk), true);
+	 * assertEquals(isNone(Registered(UNREGISTER).afterEnd()), true);
 	 * ```
-	 * @see {@link mini.ran}
+	 * @see {@link mini.afterEnd}
 	 */
-	ran(): Option<Vow<Result<void, Panic<unknown>>>> {
-		return Option.fromMini(mini.ran(this)).map(($value0) => {
+	afterEnd(): Option<Vow<Result<void, Panic<unknown>>>> {
+		return Option.fromMini(mini.afterEnd(this)).map(($value0) => {
 			return Vow.fromMini($value0).map(($value1) => {
 				return Result.fromMini($value1);
 			});

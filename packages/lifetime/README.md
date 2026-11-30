@@ -75,7 +75,7 @@ assertEquals(
 Lifetime hands out main values. Its enums, `Phase`, `Registration`,
 `Adoption` and `SetupEnd`, are structured like `Option`: each has a
 constructor per variant, predicates (`isEnded`, `isEndedAnd`), accessors
-(`report`) and unwraps (`expectEnded`, `unwrapEnded`, `unwrapEndedOr`,
+named after their variant (`ended`) and unwraps (`expectEnded`, `unwrapEnded`, `unwrapEndedOr`,
 `unwrapEndedOrElse`), as methods on the main class the root exports. The
 constructors live on each enum's own path, `@sekhmet/lifetime/phase`,
 `…/registration`, `…/adoption` and `…/setup-end` (`Phase` and `SetupEnd`

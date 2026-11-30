@@ -72,7 +72,7 @@ still accept these values.
 Each enum is structured like `Option` and `Result`: its variants are values
 as well as types, with a constructor per variant (`Alive(value)`,
 `Adopted()`), a predicate per variant (`isAlive`, and `isAliveAnd` for one
-that holds a value), an accessor per value (`value`, `cause`, `report`),
+that holds a value), an accessor per variant that holds one, named after it (`alive`, `ending`, `ended`),
 and the `expect…`/`unwrap…` set (`unwrapEnded`, `unwrapEndedOr`, …). No
 `Adoption` variant holds a value, so it has predicates only.
 

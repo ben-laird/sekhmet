@@ -1,5 +1,5 @@
 /**
- * Reading a Registration as an `Option`: `unregister`, `ran`.
+ * Reading a Registration as an `Option`: `registered`, `afterEnd`.
  *
  * @module
  */
@@ -22,14 +22,14 @@ import type { Registration } from "./core.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { DuringEnd, Registered, unregister } from "@sekhmet/lifetime/registration/mini";
+ * import { DuringEnd, registered, Registered } from "@sekhmet/lifetime/registration/mini";
  *
  * const UNREGISTER = () => true;
- * assertEquals(unwrap(unregister(Registered(UNREGISTER)))(), true);
- * assertEquals(isNone(unregister(DuringEnd())), true);
+ * assertEquals(unwrap(registered(Registered(UNREGISTER)))(), true);
+ * assertEquals(isNone(registered(DuringEnd())), true);
  * ```
  */
-export function unregister(self: Registration): Option<Unsubscribe> {
+export function registered(self: Registration): Option<Unsubscribe> {
 	return match(self)({
 		Registered: (value) => Some(value),
 		DuringEnd: () => None<Unsubscribe>(),
@@ -50,15 +50,15 @@ export function unregister(self: Registration): Option<Unsubscribe> {
  * import { isOk, Ok } from "@sekhmet/enum/result/mini";
  * import { Panic } from "@sekhmet/panic/mini";
  * import { isResolvedAnd, resolved } from "@sekhmet/vow/mini";
- * import { AfterEnd, ran, Registered } from "@sekhmet/lifetime/registration/mini";
+ * import { afterEnd, AfterEnd, Registered } from "@sekhmet/lifetime/registration/mini";
  *
  * const UNREGISTER = () => true;
  * const RAN = resolved(Ok<void, Panic<unknown>>(undefined));
- * assertEquals(isResolvedAnd(unwrap(ran(AfterEnd(RAN))), isOk), true);
- * assertEquals(isNone(ran(Registered(UNREGISTER))), true);
+ * assertEquals(isResolvedAnd(unwrap(afterEnd(AfterEnd(RAN))), isOk), true);
+ * assertEquals(isNone(afterEnd(Registered(UNREGISTER))), true);
  * ```
  */
-export function ran(
+export function afterEnd(
 	self: Registration,
 ): Option<Vow<Result<void, Panic<unknown>>>> {
 	return match(self)({

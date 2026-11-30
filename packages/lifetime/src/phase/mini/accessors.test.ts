@@ -6,10 +6,10 @@
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
 import { assert, assertEquals } from "@std/assert";
-import { cause, report, value } from "./accessors.ts";
+import { alive, ended, ending } from "./accessors.ts";
 import { Alive, Ended, Ending } from "./core.ts";
 
-Deno.test("value is Some for Alive only", () => {
+Deno.test("alive is Some for Alive only", () => {
 	/** The value the lifetime holds: the port it serves on. */
 	const PORT = 5432;
 
@@ -18,8 +18,8 @@ Deno.test("value is Some for Alive only", () => {
 	const other = Ending("shutdown");
 
 	// When: each is read for the value it holds
-	const some = value(held);
-	const none = value(other);
+	const some = alive(held);
+	const none = alive(other);
 
 	// Then: only the Alive phase has it
 	assertEquals(
@@ -31,7 +31,7 @@ Deno.test("value is Some for Alive only", () => {
 	assert(isNone(none), "an Ending phase should give None");
 });
 
-Deno.test("cause is Some for Ending only", () => {
+Deno.test("ending is Some for Ending only", () => {
 	/** The cause the lifetime ends with. */
 	const CAUSE = "shutdown";
 
@@ -40,8 +40,8 @@ Deno.test("cause is Some for Ending only", () => {
 	const other = Ended(Ok("done"));
 
 	// When: each is read for the cause it is ending with
-	const some = cause(held);
-	const none = cause(other);
+	const some = ending(held);
+	const none = ending(other);
 
 	// Then: only the Ending phase has it
 	assertEquals(
@@ -53,7 +53,7 @@ Deno.test("cause is Some for Ending only", () => {
 	assert(isNone(none), "an Ended phase should give None");
 });
 
-Deno.test("report is Some for Ended only", () => {
+Deno.test("ended is Some for Ended only", () => {
 	/** A clean end's report, holding its cause. */
 	const REPORT = Ok("done");
 
@@ -62,8 +62,8 @@ Deno.test("report is Some for Ended only", () => {
 	const other = Alive(5432);
 
 	// When: each is read for the report its teardown ended with
-	const some = report(held);
-	const none = report(other);
+	const some = ended(held);
+	const none = ended(other);
 
 	// Then: only the Ended phase has it
 	assertEquals(

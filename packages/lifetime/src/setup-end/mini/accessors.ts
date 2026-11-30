@@ -1,5 +1,5 @@
 /**
- * Reading a SetupEnd as an `Option`: `cause`, `panic`.
+ * Reading a SetupEnd as an `Option`: `ended`, `initPanicked`.
  *
  * @module
  */
@@ -20,14 +20,14 @@ import type { SetupEnd } from "./core.ts";
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
  * import { Panic } from "@sekhmet/panic/mini";
- * import { cause, Ended, InitPanicked } from "@sekhmet/lifetime/setup-end/mini";
+ * import { ended, Ended, InitPanicked } from "@sekhmet/lifetime/setup-end/mini";
  *
  * const FAILURE = new Panic({ message: "handshake failed", cause: null });
- * assertEquals(unwrap(cause(Ended("done"))), "done");
- * assertEquals(isNone(cause(InitPanicked(FAILURE))), true);
+ * assertEquals(unwrap(ended(Ended("done"))), "done");
+ * assertEquals(isNone(ended(InitPanicked(FAILURE))), true);
  * ```
  */
-export function cause<C>(self: SetupEnd<C>): Option<C> {
+export function ended<C>(self: SetupEnd<C>): Option<C> {
 	return match(self)({
 		Ended: (value) => Some(value),
 		InitPanicked: () => None<C>(),
@@ -45,14 +45,14 @@ export function cause<C>(self: SetupEnd<C>): Option<C> {
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
  * import { Panic } from "@sekhmet/panic/mini";
- * import { Ended, InitPanicked, panic } from "@sekhmet/lifetime/setup-end/mini";
+ * import { Ended, initPanicked, InitPanicked } from "@sekhmet/lifetime/setup-end/mini";
  *
  * const FAILURE = new Panic({ message: "handshake failed", cause: null });
- * assertEquals(unwrap(panic(InitPanicked(FAILURE))).message, "handshake failed");
- * assertEquals(isNone(panic(Ended("done"))), true);
+ * assertEquals(unwrap(initPanicked(InitPanicked(FAILURE))).message, "handshake failed");
+ * assertEquals(isNone(initPanicked(Ended("done"))), true);
  * ```
  */
-export function panic<C>(self: SetupEnd<C>): Option<Panic<unknown>> {
+export function initPanicked<C>(self: SetupEnd<C>): Option<Panic<unknown>> {
 	return match(self)({
 		Ended: () => None<Panic<unknown>>(),
 		InitPanicked: (value) => Some(value),

@@ -1164,7 +1164,7 @@ export const FEATURES: readonly Feature[] = [
 			'const end = Ended("done");',
 			"",
 			'assertEquals(end.isEndedAnd((cause) => cause === "done"), true);',
-			'assertEquals(end.cause().unwrap(), "done");',
+			'assertEquals(end.ended().unwrap(), "done");',
 		].join("\n"),
 	},
 	{

@@ -1,5 +1,5 @@
 /**
- * Reading a Phase as an `Option`: `value`, `cause`, `report`.
+ * Reading a Phase as an `Option`: `alive`, `ending`, `ended`.
  *
  * @module
  */
@@ -19,13 +19,13 @@ import type { EndFailure, Phase } from "./core.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { Alive, Ending, value } from "@sekhmet/lifetime/phase/mini";
+ * import { alive, Alive, Ending } from "@sekhmet/lifetime/phase/mini";
  *
- * assertEquals(unwrap(value(Alive(5432))), 5432);
- * assertEquals(isNone(value(Ending("shutdown"))), true);
+ * assertEquals(unwrap(alive(Alive(5432))), 5432);
+ * assertEquals(isNone(alive(Ending("shutdown"))), true);
  * ```
  */
-export function value<T, C>(self: Phase<T, C>): Option<T> {
+export function alive<T, C>(self: Phase<T, C>): Option<T> {
 	return match(self)({
 		Alive: (value) => Some(value),
 		Ending: () => None<T>(),
@@ -44,13 +44,13 @@ export function value<T, C>(self: Phase<T, C>): Option<T> {
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
- * import { cause, Ended, Ending } from "@sekhmet/lifetime/phase/mini";
+ * import { Ended, ending, Ending } from "@sekhmet/lifetime/phase/mini";
  *
- * assertEquals(unwrap(cause(Ending("shutdown"))), "shutdown");
- * assertEquals(isNone(cause(Ended(Ok("done")))), true);
+ * assertEquals(unwrap(ending(Ending("shutdown"))), "shutdown");
+ * assertEquals(isNone(ending(Ended(Ok("done")))), true);
  * ```
  */
-export function cause<T, C>(self: Phase<T, C>): Option<C> {
+export function ending<T, C>(self: Phase<T, C>): Option<C> {
 	return match(self)({
 		Alive: () => None<C>(),
 		Ending: (value) => Some(value),
@@ -70,13 +70,13 @@ export function cause<T, C>(self: Phase<T, C>): Option<C> {
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
  * import { union } from "@sekhmet/enum/core/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
- * import { Alive, Ended, report } from "@sekhmet/lifetime/phase/mini";
+ * import { Alive, ended, Ended } from "@sekhmet/lifetime/phase/mini";
  *
- * assertEquals(union(unwrap(report(Ended(Ok("done"))))), "done");
- * assertEquals(isNone(report(Alive(5432))), true);
+ * assertEquals(union(unwrap(ended(Ended(Ok("done"))))), "done");
+ * assertEquals(isNone(ended(Alive(5432))), true);
  * ```
  */
-export function report<T, C>(
+export function ended<T, C>(
 	self: Phase<T, C>,
 ): Option<Result<C, EndFailure<C>>> {
 	return match(self)({

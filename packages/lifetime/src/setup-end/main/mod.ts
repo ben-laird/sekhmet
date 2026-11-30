@@ -15,7 +15,7 @@
  * const end = Ended("done");
  *
  * assertEquals(end.isEndedAnd((cause) => cause === "done"), true);
- * assertEquals(end.cause().unwrap(), "done");
+ * assertEquals(end.ended().unwrap(), "done");
  * ```
  *
  * @module
@@ -87,13 +87,13 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 * import { Ended, InitPanicked } from "@sekhmet/lifetime/setup-end";
 	 *
 	 * const FAILURE = new Panic({ message: "handshake failed", cause: null });
-	 * assertEquals(unwrap(Ended("done").cause()), "done");
-	 * assertEquals(isNone(InitPanicked(FAILURE).cause()), true);
+	 * assertEquals(unwrap(Ended("done").ended()), "done");
+	 * assertEquals(isNone(InitPanicked(FAILURE).ended()), true);
 	 * ```
-	 * @see {@link mini.cause}
+	 * @see {@link mini.ended}
 	 */
-	cause(): Option<C> {
-		return Option.fromMini(mini.cause(this));
+	ended(): Option<C> {
+		return Option.fromMini(mini.ended(this));
 	}
 
 	/**
@@ -108,13 +108,13 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 * import { Ended, InitPanicked } from "@sekhmet/lifetime/setup-end";
 	 *
 	 * const FAILURE = new Panic({ message: "handshake failed", cause: null });
-	 * assertEquals(unwrap(InitPanicked(FAILURE).panic()).message, "handshake failed");
-	 * assertEquals(isNone(Ended("done").panic()), true);
+	 * assertEquals(unwrap(InitPanicked(FAILURE).initPanicked()).message, "handshake failed");
+	 * assertEquals(isNone(Ended("done").initPanicked()), true);
 	 * ```
-	 * @see {@link mini.panic}
+	 * @see {@link mini.initPanicked}
 	 */
-	panic(): Option<Panic<unknown>> {
-		return Option.fromMini(mini.panic(this));
+	initPanicked(): Option<Panic<unknown>> {
+		return Option.fromMini(mini.initPanicked(this));
 	}
 
 	/**
