@@ -614,6 +614,10 @@ API, so a test uses the API in the form a user of that module would.
 - **No import renames to dodge a clash.** `import { Ok as MiniOk }` beside
   the main `Ok` means the file mixes forms; write it in the one form its
   module hands out.
+- **The one exception: a namespace import of mini.** A main test that needs
+  a mini value, say to test `fromMini`, imports the mini entrypoint as a
+  namespace (`import * as mini from "@sekhmet/enum/option/mini"`) and builds
+  it as `mini.Some(1)`, so every mini name reads as mini.
 
 `deno task ci` checks this with the readiness check `test-forms`. Like every
 readiness check that landed after the code it covers, it holds new files to

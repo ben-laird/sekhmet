@@ -471,7 +471,8 @@ type MyVariants =
 - Tests and examples use the forms their package hands out: a mini test uses
   mini values and imports, a main test main ones, and a package with no
   main/mini split is main throughout. No import renames (`Ok as MiniOk`) to
-  dodge a clash. Readiness `test-forms` checks it, with a per-file ratchet in
+  dodge a clash; a main test that needs a mini value imports mini as a
+  namespace (`import * as mini from "…/mini"`), the one exception. Readiness `test-forms` checks it, with a per-file ratchet in
   `scripts/ci/src/readiness/allowlisted.ts`
 - Name magic values: a literal the behavior depends on, or any literal used
   more than once in a test, is a doc-commented `SCREAMING_SNAKE_CASE`
