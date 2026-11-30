@@ -12,28 +12,46 @@ import { maybe, None, Option, Some } from "./mod.ts";
 
 Deno.test("Option methods chain on main constructors", () => {
 	// Given: a main Some
-	const start = Some(21);
+	/** The starting value, which doubles to 42. */
+	const START = 21;
+
+	/** The filter's limit, which the doubled value passes. */
+	const LIMIT = 40;
+
+	/** The default for an empty chain. */
+	const DEFAULT = 0;
+
+	const start = Some(START);
 
 	// When: chaining transformations
 	const label = start
 		.map((n) => n * 2)
-		.filter((n) => n > 40)
+		.filter((n) => n > LIMIT)
 		.mapOr("none", (n) => `got ${n}`);
+	// {}
 
 	// Then: every step ran
-	assertEquals(label, "got 42");
+	assertEquals(
+		label,
+		`got ${START * 2}`,
+		"a Some should run through map, filter and mapOr",
+	);
 
 	assertEquals(
 		None<number>()
 			.map((n) => n + 1)
-			.unwrapOr(0),
-		0,
+			.unwrapOr(DEFAULT),
+		DEFAULT,
+		"a None should skip map and fall back to the default",
 	);
 });
 
 Deno.test("main Option is an instance of mini Option and mini Enum", () => {
 	// Given: a main Some
-	const option = Some(1);
+	/** The value the Some holds, which mini unwrap reads. */
+	const VALUE = 1;
+
+	const option = Some(VALUE);
 
 	// When: checking it against the mini classes
 	const classes = [
@@ -43,91 +61,154 @@ Deno.test("main Option is an instance of mini Option and mini Enum", () => {
 	];
 
 	// Then: it is all of them, so mini functions accept it
-	assertEquals(classes, [true, true, true]);
+	assertEquals(
+		classes,
+		[true, true, true],
+		"a main Option should be a main Option, a mini Option and a mini Enum",
+	);
 
-	assertEquals(mini.unwrap(option), 1);
+	assertEquals(
+		mini.unwrap(option),
+		VALUE,
+		"a mini function should accept a main Option",
+	);
 });
 
 Deno.test("Option methods returning Option return main Options", () => {
 	// Given: a main Some and a mini None
+	/** The inner value of the nested Some. */
+	const INNER = 3;
+
 	const some = Some(2);
 	const miniNone = mini.None<number>();
 
 	// When: combining them through methods and wrappers
 	const ored = miniNone instanceof Option ? undefined : some.and(miniNone);
-	const flat = Some(Some(3)).flatten();
+	const flat = Some(Some(INNER)).flatten();
 
 	// Then: results are main Options even when mini returned a mini one
-	assertInstanceOf(ored, Option);
+	assertInstanceOf(
+		ored,
+		Option,
+		"and() with a mini Option should return a main Option",
+	);
 
-	assertInstanceOf(flat, Option);
+	assertInstanceOf(flat, Option, "flatten() should return a main Option");
 
-	assertEquals(flat.unwrap(), 3);
+	assertEquals(
+		flat.unwrap(),
+		INNER,
+		"flatten() should surface the inner value",
+	);
 });
 
 Deno.test("Option methods returning self keep its identity", () => {
 	// Given: a main Some
-	const option = Some(5);
+	/** The value the Some holds, which the inspector sees. */
+	const VALUE = 5;
+
+	const option = Some(VALUE);
 	const seen: number[] = [];
 
 	// When: inspecting it
 	const inspected = option.inspect((value) => seen.push(value));
 
 	// Then: the same instance comes back
-	assertStrictEquals(inspected, option);
+	assertStrictEquals(
+		inspected,
+		option,
+		"inspect() should return the same instance",
+	);
 
-	assertEquals(seen, [5]);
+	assertEquals(seen, [VALUE], "inspect() should see the value once");
 });
 
 Deno.test("Option.okOr returns a main Result", () => {
 	// Given: a main Some and a main None
+	/** The error okOr() is given, whose length the Err maps to. */
+	const MISSING = "missing";
+
 	const some = Some(4);
 	const none = None<number>();
 
 	// When: converting them to Results and chaining a Result method
-	const ok = some.okOr("missing").map((n) => n * 10);
-	const err = none.okOr("missing").mapErr((e) => e.length);
+	const ok = some.okOr(MISSING).map((n) => n * 10);
+	const err = none.okOr(MISSING).mapErr((e) => e.length);
 
 	// Then: the conversions chain as main Results
-	assertInstanceOf(ok, Result);
+	assertInstanceOf(ok, Result, "okOr() should return a main Result");
 
-	assertEquals(ok.unwrap(), 40);
+	assertEquals(
+		ok.unwrap(),
+		40,
+		"okOr() of a Some should be an Ok whose map() runs",
+	);
 
-	assertEquals(err.unwrapErr(), 7);
+	assertEquals(
+		err.unwrapErr(),
+		MISSING.length,
+		"okOr() of a None should be an Err whose mapErr() runs",
+	);
 });
 
 Deno.test("Option mutating methods mutate the receiver", () => {
 	// Given: a main None
+	/** The value getOrInsert() inserts. */
+	const INSERTED = 7;
+
 	const option = None<number>();
 
 	// When: inserting a value, then taking it back out
-	const inserted = option.getOrInsert(7);
+	const inserted = option.getOrInsert(INSERTED);
 	const taken = option.take();
 
 	// Then: the receiver changed in place, and take returned a main Option
-	assertEquals(inserted, 7);
+	assertEquals(
+		inserted,
+		INSERTED,
+		"getOrInsert() of a None should return the inserted value",
+	);
 
-	assertInstanceOf(taken, Option);
+	assertInstanceOf(taken, Option, "take() should return a main Option");
 
-	assertEquals(taken.unwrap(), 7);
+	assertEquals(
+		taken.unwrap(),
+		INSERTED,
+		"take() should return the value getOrInsert() put in",
+	);
 
-	assertEquals(option.isNone(), true);
+	assertEquals(option.isNone(), true, "take() should leave the receiver None");
 });
 
 Deno.test("a main view of a mini Option shares its state", () => {
 	// Given: a mini Some returned through a main method
-	const miniOption = mini.Some(1);
+	/** The value the mini Some holds. */
+	const VALUE = 1;
+
+	const miniOption = mini.Some(VALUE);
 	const view = None<number>().or(miniOption);
 
 	// When: taking the value out through the main view
 	const taken = view.take();
 
 	// Then: the mini source was emptied too, and the view is a main Option
-	assertInstanceOf(view, Option);
+	assertInstanceOf(
+		view,
+		Option,
+		"or() with a mini Option should return a main Option",
+	);
 
-	assertEquals(taken.unwrap(), 1);
+	assertEquals(
+		taken.unwrap(),
+		VALUE,
+		"take() through the view should return the mini Option's value",
+	);
 
-	assertEquals(mini.isNone(miniOption), true);
+	assertEquals(
+		mini.isNone(miniOption),
+		true,
+		"take() through the view should empty the mini source",
+	);
 });
 
 Deno.test("unzip returns a tuple of main Options", () => {
@@ -138,17 +219,28 @@ Deno.test("unzip returns a tuple of main Options", () => {
 	const [first, second] = pair.unzip();
 
 	// Then: both halves are main Options that chain
-	assertInstanceOf(first, Option);
+	assertInstanceOf(first, Option, "unzip()'s first half should be main");
 
-	assertInstanceOf(second, Option);
+	assertInstanceOf(second, Option, "unzip()'s second half should be main");
 
-	assertEquals(first.map((n) => n + 1).unwrap(), 2);
+	assertEquals(
+		first.map((n) => n + 1).unwrap(),
+		2,
+		"the first half should chain on the pair's first element",
+	);
 
-	assertEquals(second.map((s) => s.toUpperCase()).unwrap(), "A");
+	assertEquals(
+		second.map((s) => s.toUpperCase()).unwrap(),
+		"A",
+		"the second half should chain on the pair's second element",
+	);
 });
 
 Deno.test("maybe returns a main Option that chains", () => {
 	// Given: a present value and an absent one
+	/** The fallback when the chain is empty. */
+	const FALLBACK = -1;
+
 	const present: number | null = 0;
 	const absent: number | null = null;
 
@@ -157,32 +249,51 @@ Deno.test("maybe returns a main Option that chains", () => {
 	const none = maybe(absent);
 
 	// Then: both are main Options and the chain runs
-	assertInstanceOf(some, Option);
+	assertInstanceOf(some, Option, "maybe() of a present value should be main");
 
-	assertInstanceOf(none, Option);
+	assertInstanceOf(none, Option, "maybe() of null should be main");
 
-	assertEquals(some.map((n) => n + 1).unwrapOr(-1), 1);
+	assertEquals(
+		some.map((n) => n + 1).unwrapOr(FALLBACK),
+		present + 1,
+		"maybe() of a present zero should be a Some that maps",
+	);
 
-	assertEquals(none.map((n) => n + 1).unwrapOr(-1), -1);
+	assertEquals(
+		none.map((n) => n + 1).unwrapOr(FALLBACK),
+		FALLBACK,
+		"maybe() of null should be a None that falls back",
+	);
 });
 
 Deno.test("transpose returns a main Result holding a main Option", () => {
 	// Given: a main Some of an Ok and a main Some of an Err
+	/** The Err's error, which transpose() propagates. */
+	const BAD = "bad";
+
 	const okInside = Some(Ok<number, string>(5));
-	const errInside = Some(Err<number, string>("bad"));
+	const errInside = Some(Err<number, string>(BAD));
 
 	// When: transposing them and chaining through both layers
 	const transposed = okInside.transpose();
 	const inner = transposed.unwrap();
 
 	// Then: the Result and the Option inside it are both main
-	assertInstanceOf(transposed, Result);
+	assertInstanceOf(transposed, Result, "transpose() should return main Result");
 
-	assertInstanceOf(inner, Option);
+	assertInstanceOf(inner, Option, "the transposed Ok should hold main Option");
 
-	assertEquals(inner.map((n) => n * 2).unwrap(), 10);
+	assertEquals(
+		inner.map((n) => n * 2).unwrap(),
+		10,
+		"the Option inside the Ok should chain on the value",
+	);
 
-	assertEquals(errInside.transpose().unwrapErr(), "bad");
+	assertEquals(
+		errInside.transpose().unwrapErr(),
+		BAD,
+		"transpose() of Some(Err(e)) should be Err(e)",
+	);
 });
 
 Deno.test("main isSome() narrows to Some and keeps a main Option<T>", async (t) => {
@@ -190,7 +301,10 @@ Deno.test("main isSome() narrows to Some and keeps a main Option<T>", async (t) 
 		"the guarded option matches on Some alone and keeps its methods",
 		() => {
 			// Given: a main Option typed as either variant
-			const option: Option<number> = Some(42);
+			/** The value the Some holds. */
+			const VALUE = 42;
+
+			const option: Option<number> = Some(VALUE);
 
 			// When: guarding it with isSome()
 			if (option.isSome()) {
@@ -199,23 +313,34 @@ Deno.test("main isSome() narrows to Some and keeps a main Option<T>", async (t) 
 				const value = coreMini.match(option)({ Some: (n) => n });
 				assertType<IsExact<typeof value, number>>(true);
 
-				assertEquals(option.map((n) => n + 1).unwrap(), 43);
+				assertEquals(
+					option.map((n) => n + 1).unwrap(),
+					VALUE + 1,
+					"a guarded main Some should keep its methods",
+				);
 			} else {
-				unreachable();
+				unreachable("isSome() of a Some should take the guarded branch");
 			}
 		},
 	);
 
 	await t.step("an unguarded option needs the None arm too", () => {
 		// Given: a main Option typed as either variant
-		const option: Option<number> = Some(42);
+		/** The value the Some holds, which its Some arm returns. */
+		const VALUE = 42;
+
+		const option: Option<number> = Some(VALUE);
 
 		// When: matching it with only a Some arm
 		// @ts-expect-error: the None arm is missing
 		const value = coreMini.match(option)({ Some: (n: number) => n });
 
 		// Then: the match is rejected at compile time
-		assertEquals(value, 42);
+		assertEquals(
+			value,
+			VALUE,
+			"the Some arm should still run at runtime for a Some",
+		);
 	});
 
 	await t.step("the else-branch is not narrowed", () => {
@@ -224,7 +349,7 @@ Deno.test("main isSome() narrows to Some and keeps a main Option<T>", async (t) 
 
 		// When: the guard fails
 		if (option.isSome()) {
-			unreachable();
+			unreachable("isSome() of a None should take the else branch");
 		} else {
 			// Then: the option keeps its declared type
 			assertType<IsExact<typeof option, Option<number>>>(true);
@@ -235,7 +360,10 @@ Deno.test("main isSome() narrows to Some and keeps a main Option<T>", async (t) 
 Deno.test("main isSomeAnd() narrows to Some and a main Option<U>", async (t) => {
 	await t.step("a type-guard predicate narrows the payload", () => {
 		// Given: a main Option whose value may be a string or a number
-		const option: Option<string | number> = Some(42);
+		/** The number the Some holds, which the guard accepts. */
+		const VALUE = 42;
+
+		const option: Option<string | number> = Some(VALUE);
 
 		// When: guarding it with a guard for numbers
 		if (option.isSomeAnd((x): x is number => typeof x === "number")) {
@@ -244,9 +372,15 @@ Deno.test("main isSomeAnd() narrows to Some and a main Option<U>", async (t) => 
 			assertType<IsExact<typeof value, number>>(true);
 			const narrowed: Option<number> = option;
 
-			assertEquals(narrowed.map((n) => n + 1).unwrap(), 43);
+			assertEquals(
+				narrowed.map((n) => n + 1).unwrap(),
+				VALUE + 1,
+				"a guarded main Some should be a main Option of the number",
+			);
 		} else {
-			unreachable();
+			unreachable(
+				"isSomeAnd() of a Some number with a number guard should take the guarded branch",
+			);
 		}
 	});
 
@@ -256,7 +390,9 @@ Deno.test("main isSomeAnd() narrows to Some and a main Option<U>", async (t) => 
 
 		// When: the numeric guard fails
 		if (option.isSomeAnd((x): x is number => typeof x === "number")) {
-			unreachable();
+			unreachable(
+				"isSomeAnd() of a Some string with a number guard should take the else branch",
+			);
 		} else {
 			// Then: the option keeps its declared type
 			assertType<IsExact<typeof option, Option<string | number>>>(true);
@@ -269,31 +405,49 @@ Deno.test("main isNone() narrows to None and to a main Option<never>", async (t)
 		"the guarded option matches on None alone and fits any Option",
 		() => {
 			// Given: a main Option typed as either variant
+			/** What the None arm returns. */
+			const EMPTY = "empty";
+
 			const option: Option<number> = None();
 
 			// When: guarding it with isNone()
 			if (option.isNone()) {
 				// Then: only the None arm is required, and it is a main Option of any type
-				assertEquals(coreMini.match(option)({ None: () => "empty" }), "empty");
+				assertEquals(
+					coreMini.match(option)({ None: () => EMPTY }),
+					EMPTY,
+					"a match on a guarded None should run its None arm",
+				);
 				const other: Option<string> = option;
 
-				assertEquals(other.map((s) => s.length).isNone(), true);
+				assertEquals(
+					other.map((s) => s.length).isNone(),
+					true,
+					"a guarded None should fit an Option of any type and stay None",
+				);
 			} else {
-				unreachable();
+				unreachable("isNone() of a None should take the guarded branch");
 			}
 		},
 	);
 
 	await t.step("an unguarded option needs the Some arm too", () => {
 		// Given: a main Option typed as either variant
+		/** What the None arm returns. */
+		const EMPTY = "empty";
+
 		const option: Option<number> = None();
 
 		// When: matching it with only a None arm
 		// @ts-expect-error: the Some arm is missing
-		const label = coreMini.match(option)({ None: () => "empty" });
+		const label = coreMini.match(option)({ None: () => EMPTY });
 
 		// Then: the match is rejected at compile time
-		assertEquals(label, "empty");
+		assertEquals(
+			label,
+			EMPTY,
+			"the None arm should still run at runtime for a None",
+		);
 	});
 
 	await t.step("the else-branch is not narrowed", () => {
@@ -302,7 +456,7 @@ Deno.test("main isNone() narrows to None and to a main Option<never>", async (t)
 
 		// When: the guard fails
 		if (option.isNone()) {
-			unreachable();
+			unreachable("isNone() of a Some should take the else branch");
 		} else {
 			// Then: the option keeps its declared type
 			assertType<IsExact<typeof option, Option<number>>>(true);
@@ -322,11 +476,15 @@ Deno.test("receiver-constrained methods exist only for their receiver's shape", 
 		// Then: it flattens to a main Option<number>, and the plain one can't be flattened
 		assertType<IsExact<typeof flat, Option<number>>>(true);
 
-		assertEquals(flat.unwrap(), 1);
+		assertEquals(flat.unwrap(), 1, "flatten() should surface the inner value");
 		// @ts-expect-error: flatten's this is an Option of an Option
 		const misuse = (): unknown => plain.flatten();
 
-		assertEquals(typeof misuse, "function"); // never called: it is ill-typed
+		assertEquals(
+			typeof misuse,
+			"function",
+			"the ill-typed flatten() call should only be built, never run",
+		);
 	});
 
 	await t.step("transpose() needs an Option of a Result", () => {
@@ -344,7 +502,11 @@ Deno.test("receiver-constrained methods exist only for their receiver's shape", 
 		// @ts-expect-error: transpose's this is an Option of a Result
 		const misuse = (): unknown => plain.transpose();
 
-		assertEquals(typeof misuse, "function"); // never called: it is ill-typed
+		assertEquals(
+			typeof misuse,
+			"function",
+			"the ill-typed transpose() call should only be built, never run",
+		);
 	});
 
 	await t.step("unzip() needs an Option of a pair", () => {
@@ -362,17 +524,28 @@ Deno.test("receiver-constrained methods exist only for their receiver's shape", 
 		// @ts-expect-error: unzip's this is an Option of a pair
 		const misuse = (): unknown => plain.unzip();
 
-		assertEquals(typeof misuse, "function"); // never called: it is ill-typed
+		assertEquals(
+			typeof misuse,
+			"function",
+			"the ill-typed unzip() call should only be built, never run",
+		);
 	});
 });
 
 Deno.test("main Option stays covariant with receiver-constrained methods", () => {
 	// Given: an Option of an Option of a literal type
-	const narrow: Option<Option<"a">> = Some(Some("a" as const));
+	/** The literal inside the nested Option. */
+	const LITERAL = "a";
+
+	const narrow: Option<Option<"a">> = Some(Some(LITERAL));
 
 	// When: widening it to an Option of an Option of a string
 	const wide: Option<Option<string>> = narrow;
 
 	// Then: the widened Option still flattens
-	assertEquals(wide.flatten().unwrap(), "a");
+	assertEquals(
+		wide.flatten().unwrap(),
+		LITERAL,
+		"a widened nested Option should still flatten to its literal",
+	);
 });
