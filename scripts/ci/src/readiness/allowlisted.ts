@@ -709,7 +709,6 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"machine",
 		"panic",
 		"schema",
-		"vow",
 		"workflow",
 	].map((name): AllowlistEntry => {
 		return {
