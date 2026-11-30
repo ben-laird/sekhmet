@@ -590,6 +590,10 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     `string`, or two unrelated classes, are a mismatch. Literal types of one
     primitive join into a union, so does `null` or `undefined`, and of two
     classes the one the other structurally fits wins, all as in mini.
+  - **The joint signature isn't checked against a body.** TypeScript compares
+    an overload with its implementation loosely, so pin each joint method with
+    type tests: an accepted call, a rejected mismatch, a union of arms, and a
+    narrowed receiver where the enum narrows.
   - **A subclass that overrides the method** repeats its joint signature.
 
   Generation fails for a name that isn't a `self`-first function with a plain

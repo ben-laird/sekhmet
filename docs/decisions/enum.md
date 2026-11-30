@@ -87,4 +87,8 @@ _Decided by the owner on 2026-11-30._
   value's type, as mini's still does.
 - **The cost:** a subclass that overrides a joint method repeats its
   signature, and a joint method pulled off its receiver
-  (`const { or } = option`) no longer type-checks.
+  (`const { or } = option`) can no longer be called or assigned to a typed
+  function. `ReturnType<Option<number>["or"]>` is an `Option<unknown>`.
+- **A subclass must not narrow a reader.** One that overrides `err()` to return
+  fewer error types than the `Result` holds makes a joint method infer an `E`
+  the value may not have. The type checker doesn't catch it.
