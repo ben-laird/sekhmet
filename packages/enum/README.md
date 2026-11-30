@@ -341,6 +341,13 @@ assertEquals(area, 9, "a square of side 3 should have area 9");
   [docs site](https://ben-laird.github.io/sekhmet/enum/).
 - API reference: [jsr.io/@sekhmet/enum](https://jsr.io/@sekhmet/enum).
 
+## Design record
+
+The
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/enum.md)
+keeps the history of the package's design decisions and the alternatives they
+replaced.
+
 ## License
 
 MIT. See
