@@ -317,16 +317,3 @@ export const roomToBreathe: Deno.lint.Rule = {
 		};
 	},
 };
-
-/**
- * {@linkcode roomToBreathe} without its Given/When/Then case: the rule the
- * plugin runs until the migration that spaces every test file's groups turns
- * that case on (#150).
- */
-export const roomToBreatheWithoutMarkers: Deno.lint.Rule = {
-	create(context) {
-		const { "Program:exit": _markers, ...visitors } =
-			roomToBreathe.create(context);
-		return visitors;
-	},
-};

@@ -9,8 +9,6 @@ import plugin from "./plugin.ts";
 import {
 	MARKER_ROOM_MESSAGE,
 	ROOM_TO_BREATHE_MESSAGE,
-	roomToBreathe,
-	roomToBreatheWithoutMarkers,
 } from "./room-to-breathe.ts";
 
 /** The rule's id, as Deno reports it. */
@@ -33,25 +31,16 @@ interface Linted {
 	readonly fixed: string;
 }
 
-/**
- * Lints a source with the rule (the whole rule, by default, whatever the
- * plugin registers), and applies every fix.
- */
+/** Lints a source with the plugin, and applies every fix. */
 function lint({
 	source,
 	file = TEST_FILE,
-	rule = roomToBreathe,
 }: {
 	source: string;
 	file?: string;
-	rule?: Deno.lint.Rule;
 }): Linted {
-	const withRule: Deno.lint.Plugin = {
-		name: "sekhmet",
-		rules: { "room-to-breathe": rule },
-	};
 	const diagnostics = Deno.lint
-		.runPlugin(withRule, file, source)
+		.runPlugin(plugin, file, source)
 		.filter(({ id }) => id === RULE_ID);
 	// {}
 	const fixes = diagnostics
@@ -508,13 +497,9 @@ Deno.test("room-to-breathe reports a cramped Given/When/Then comment with its me
 	// Given: a // When: right under a statement
 	const source = lines("const value = 1;", "// When: it doubles", "value * 2;");
 
-	// When: it is linted with the whole rule
+	// When: it is linted
 	const messages = Deno.lint
-		.runPlugin(
-			{ name: "sekhmet", rules: { "room-to-breathe": roomToBreathe } },
-			TEST_FILE,
-			source,
-		)
+		.runPlugin(plugin, TEST_FILE, source)
 		.map(({ message }) => message);
 	// {}
 
@@ -523,26 +508,5 @@ Deno.test("room-to-breathe reports a cramped Given/When/Then comment with its me
 		messages,
 		[MARKER_ROOM_MESSAGE],
 		"the diagnostic should carry the marker message",
-	);
-});
-
-Deno.test("room-to-breathe without markers skips Given/When/Then comments and still spaces assertions", () => {
-	// Given: a cramped // When: and a cramped assertion
-	const source = lines(
-		IMPORT_ASSERT,
-		"const value = 1;",
-		"// When: it doubles",
-		"const doubled = value * 2;",
-		"assert(doubled === 2);",
-	);
-
-	// When: it is linted without the Given/When/Then case
-	const { reported } = lint({ source, rule: roomToBreatheWithoutMarkers });
-
-	// Then: only the assertion is reported
-	assertEquals(
-		reported,
-		["assert(doubled === 2);"],
-		"the rule without markers should report assertions alone",
 	);
 });
