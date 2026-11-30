@@ -1,7 +1,7 @@
 /**
  * Tree-shakable `Continuation`: one step of an effect's computation,
- * `Ready(value)`, `Async(fn)` or `Deferred(fn)`, and the function types the
- * last two hold; for method chaining, import `@sekhmet/effect/continuation`
+ * `Ready(value)`, `Async(fn)`, `Deferred(fn)` or `Chained(steps)`, and the
+ * function types the last three hold; for method chaining, import `@sekhmet/effect/continuation`
  * instead.
  *
  * @example

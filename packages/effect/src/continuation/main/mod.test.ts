@@ -3,6 +3,7 @@
  * and unwraps as methods, and `fromMini` to view a mini one as main.
  */
 
+import { Ok } from "@sekhmet/enum/result";
 import {
 	assert,
 	assertEquals,
@@ -10,7 +11,14 @@ import {
 	assertStrictEquals,
 } from "@std/assert";
 import * as mini from "../mini/mod.ts";
-import { Async, type AsyncContinuation, Continuation, Ready } from "./mod.ts";
+import {
+	Async,
+	type AsyncContinuation,
+	Chained,
+	type ChainedSteps,
+	Continuation,
+	Ready,
+} from "./mod.ts";
 
 Deno.test("main Continuation is a mini one, and fromMini views a mini one", () => {
 	/** The computation's value. */
@@ -83,5 +91,36 @@ Deno.test("main Continuation methods test and read the continuation", () => {
 		held.unwrapReady(),
 		VALUE,
 		"unwrapReady() should give the value",
+	);
+});
+
+Deno.test("a main Chained continuation opens to its steps", () => {
+	/** Two steps to run in order. */
+	const STEPS: ChainedSteps<number, never, number> = {
+		firstStep: () => Ready(Ok(1)),
+		nextStep: () => Ready(2),
+	};
+
+	// Given: a main Chained continuation
+	const held = Chained(STEPS);
+
+	// When: it is tested and read with its methods
+	const open = held.unwrapChained();
+
+	// Then: it is Chained, and opens to the very steps
+	assert(
+		held.isChained() && !held.isDeferred(),
+		"isChained() should hold for a Chained continuation only",
+	);
+
+	assertEquals(
+		held.chained().unwrap(),
+		open,
+		"chained() should give a main Option of the function that opens the steps",
+	);
+
+	assert(
+		open((opened) => Object.is(opened, STEPS)),
+		"unwrapChained() should give the function that opens the steps",
 	);
 });

@@ -1,7 +1,7 @@
 /**
- * Getting a value out of a continuation: for `Ready`, `Async` and `Deferred`, `expect…` and
- * `unwrap…` return what it holds and panic otherwise, and `unwrap…Or` and
- * `unwrap…OrElse` take a fallback.
+ * Getting a value out of a continuation: for `Ready`, `Async`, `Deferred` and
+ * `Chained`, `expect…` and `unwrap…` return what it holds and panic otherwise,
+ * and `unwrap…Or` and `unwrap…OrElse` take a fallback.
  *
  * @module
  */
@@ -10,6 +10,7 @@ import { match } from "@sekhmet/enum/core/mini";
 import { panic } from "@sekhmet/panic/mini/core";
 import type {
 	AsyncContinuation,
+	ChainedContinuation,
 	Continuation,
 	DeferredContinuation,
 } from "./core.ts";
@@ -43,6 +44,7 @@ export function expectReady<T>(self: Continuation<T>, message: string): T {
 		Ready: (value) => value,
 		Async: () => panic({ message, cause: self }),
 		Deferred: () => panic({ message, cause: self }),
+		Chained: () => panic({ message, cause: self }),
 	});
 }
 
@@ -102,6 +104,7 @@ export function unwrapReadyOr<T>(self: Continuation<T>, fallback: T): T {
 		Ready: (value) => value,
 		Async: () => fallback,
 		Deferred: () => fallback,
+		Chained: () => fallback,
 	});
 }
 
@@ -136,6 +139,7 @@ export function unwrapReadyOrElse<T>(
 		Ready: (value) => value,
 		Async: () => fallback(self),
 		Deferred: () => fallback(self),
+		Chained: () => fallback(self),
 	});
 }
 
@@ -171,6 +175,7 @@ export function expectAsync<T>(
 		Ready: () => panic({ message, cause: self }),
 		Async: (value) => value,
 		Deferred: () => panic({ message, cause: self }),
+		Chained: () => panic({ message, cause: self }),
 	});
 }
 
@@ -233,6 +238,7 @@ export function unwrapAsyncOr<T>(
 		Ready: () => fallback,
 		Async: (value) => value,
 		Deferred: () => fallback,
+		Chained: () => fallback,
 	});
 }
 
@@ -267,6 +273,7 @@ export function unwrapAsyncOrElse<T>(
 		Ready: () => fallback(self),
 		Async: (value) => value,
 		Deferred: () => fallback(self),
+		Chained: () => fallback(self),
 	});
 }
 
@@ -302,6 +309,7 @@ export function expectDeferred<T>(
 		Ready: () => panic({ message, cause: self }),
 		Async: () => panic({ message, cause: self }),
 		Deferred: (value) => value,
+		Chained: () => panic({ message, cause: self }),
 	});
 }
 
@@ -366,6 +374,7 @@ export function unwrapDeferredOr<T>(
 		Ready: () => fallback,
 		Async: () => fallback,
 		Deferred: (value) => value,
+		Chained: () => fallback,
 	});
 }
 
@@ -400,5 +409,150 @@ export function unwrapDeferredOrElse<T>(
 		Ready: () => fallback(self),
 		Async: () => fallback(self),
 		Deferred: (value) => value,
+		Chained: () => fallback(self),
+	});
+}
+
+/**
+ * Returns the function that opens the steps of `Chained`, or panics with `message` otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param message The panic's message if it is not `Chained`
+ * @returns The function that opens the steps
+ * @throws {Panic} With `message`, and the value as its cause, otherwise
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Chained, type Continuation, expectChained, Ready } from "@sekhmet/effect/continuation/mini";
+ *
+ * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+ *
+ * const held: Continuation<number> = Chained(steps);
+ * const other: Continuation<number> = Ready(42);
+ *
+ * const open = expectChained(held, "must be Chained");
+ *
+ * assertEquals(open((opened) => Object.is(opened, steps)), true);
+ * assertThrows(() => expectChained(other, "must be Chained"), Error, "must be Chained");
+ * ```
+ */
+export function expectChained<T>(
+	self: Continuation<T>,
+	message: string,
+): ChainedContinuation<T> {
+	return match(self)({
+		Ready: () => panic({ message, cause: self }),
+		Async: () => panic({ message, cause: self }),
+		Deferred: () => panic({ message, cause: self }),
+		Chained: (value) => value,
+	});
+}
+
+/**
+ * Returns the function that opens the steps of `Chained`, or panics otherwise. Prefer
+ * {@linkcode expectChained}, whose message says why it should be `Chained`.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @returns The function that opens the steps
+ * @throws {Panic} Continuation unwrapChained failed!, with the value as its cause, otherwise
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Chained, type Continuation, Ready, unwrapChained } from "@sekhmet/effect/continuation/mini";
+ *
+ * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+ *
+ * const held: Continuation<number> = Chained(steps);
+ * const other: Continuation<number> = Ready(42);
+ *
+ * const open = unwrapChained(held);
+ *
+ * assertEquals(open((opened) => Object.is(opened, steps)), true);
+ * assertThrows(() => unwrapChained(other), Error, "Continuation unwrapChained failed!");
+ * ```
+ */
+export function unwrapChained<T>(
+	self: Continuation<T>,
+): ChainedContinuation<T> {
+	return expectChained(self, "Continuation unwrapChained failed!");
+}
+
+/**
+ * Returns the function that opens the steps of `Chained`, or `fallback` otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param fallback What to return if it is not `Chained`
+ * @returns The function that opens the steps, or `fallback`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Chained, type Continuation, Ready, unwrapChained, unwrapChainedOr } from "@sekhmet/effect/continuation/mini";
+ *
+ * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+ *
+ * const held: Continuation<number> = Chained(steps);
+ * const other: Continuation<number> = Ready(42);
+ *
+ * const open = unwrapChained(held);
+ *
+ * assertEquals(unwrapChainedOr(held, unwrapChained(Chained(steps))), open);
+ * assertEquals(unwrapChainedOr(other, open), open);
+ * ```
+ */
+export function unwrapChainedOr<T>(
+	self: Continuation<T>,
+	fallback: ChainedContinuation<T>,
+): ChainedContinuation<T> {
+	return match(self)({
+		Ready: () => fallback,
+		Async: () => fallback,
+		Deferred: () => fallback,
+		Chained: (value) => value,
+	});
+}
+
+/**
+ * Returns the function that opens the steps of `Chained`, or computes one from the value otherwise.
+ *
+ * @template T The value the continuation eventually produces
+ * @param self The value to unwrap
+ * @param fallback Computes the result from the value, if it is not `Chained`
+ * @returns The function that opens the steps, or `fallback`'s
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Chained, type Continuation, Ready, unwrapChained, unwrapChainedOrElse } from "@sekhmet/effect/continuation/mini";
+ *
+ * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+ *
+ * const held: Continuation<number> = Chained(steps);
+ * const other: Continuation<number> = Ready(42);
+ *
+ * const open = unwrapChained(held);
+ *
+ * assertEquals(unwrapChainedOrElse(held, () => unwrapChained(Chained(steps))), open);
+ * assertEquals(unwrapChainedOrElse(other, () => open), open);
+ * ```
+ */
+export function unwrapChainedOrElse<T>(
+	self: Continuation<T>,
+	fallback: (other: Continuation<T>) => ChainedContinuation<T>,
+): ChainedContinuation<T> {
+	return match(self)({
+		Ready: () => fallback(self),
+		Async: () => fallback(self),
+		Deferred: () => fallback(self),
+		Chained: (value) => value,
 	});
 }

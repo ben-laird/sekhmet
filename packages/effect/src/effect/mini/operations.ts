@@ -7,6 +7,7 @@
 import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import { runFirstStep } from "../../continuation/chained.ts";
 import { Async, Deferred, Ready } from "../../continuation/mini/core.ts";
 import { ExceptionOccurred, Failed } from "../../effect-error/mini/core.ts";
 import type { ExecutionContext } from "../../runtime/runtime.ts";
@@ -72,6 +73,9 @@ function transformEffect<I, T, E, U, F>(
 				},
 				Deferred: (continuationFn) =>
 					Deferred(() => loop(attempt(continuationFn))),
+				Chained: (open) => {
+					return Deferred(() => loop(attempt(() => runFirstStep(open))));
+				},
 			});
 		}
 	});

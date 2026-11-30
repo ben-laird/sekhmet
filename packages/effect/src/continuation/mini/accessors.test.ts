@@ -4,11 +4,14 @@
  */
 
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+import { Ok } from "@sekhmet/enum/result/mini";
 import { assert, assertEquals } from "@std/assert";
-import { async, deferred, ready } from "./accessors.ts";
+import { async, chained, deferred, ready } from "./accessors.ts";
 import {
 	Async,
 	type AsyncContinuation,
+	Chained,
+	type ChainedSteps,
 	type Continuation,
 	Deferred,
 	type DeferredContinuation,
@@ -85,6 +88,33 @@ Deno.test("deferred is Some for Deferred only", () => {
 		unwrap(some),
 		NEXT,
 		"a Deferred continuation should give the function that takes the next step",
+	);
+
+	assert(isNone(none), "a Ready continuation should give None");
+});
+
+Deno.test("chained is Some for Chained only", () => {
+	/** Two steps to run in order. */
+	const STEPS: ChainedSteps<number, never, number> = {
+		firstStep: () => Ready(Ok(1)),
+		nextStep: () => Ready(2),
+	};
+
+	/** The computation's value. */
+	const VALUE: number = 42;
+
+	// Given: a Chained continuation and another kind
+	const held: Continuation<number> = Chained(STEPS);
+	const other: Continuation<number> = Ready(VALUE);
+
+	// When: each is read for the function that opens the steps
+	const some = chained(held);
+	const none = chained(other);
+
+	// Then: only the Chained value has it, opening to the very steps
+	assert(
+		unwrap(some)((opened) => Object.is(opened, STEPS)),
+		"a Chained continuation should give the function that opens its steps",
 	);
 
 	assert(isNone(none), "a Ready continuation should give None");
