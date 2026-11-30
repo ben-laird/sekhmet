@@ -33,7 +33,8 @@ read configuration or dependencies without closures.
 ### Success and Failure
 
 `Success(value)` and `Failure(error)` build effects that finish at once:
-`Ready(Ok(value))` and `Ready(Err(Failed(error)))`.
+`Ready(Ok(value))` and `Ready(Err(Failed(error)))`. They read nothing of their
+input (`I` is `unknown` unless annotated), so they fit under any.
 
 ### Effect result
 

@@ -126,7 +126,7 @@ Deno.test("an effect body that succeeds ends its job Succeeded with the value", 
 
 Deno.test("an effect body that fails with a typed error ends its job Failed with that error", async () => {
 	// Given: a deploy effect that fails because the registry is down
-	const effect = Failure<DeployError>(REGISTRY_DOWN);
+	const effect = Failure<never, DeployError>(REGISTRY_DOWN);
 
 	// When: it runs as the deploy job's body
 	const end = await deployWith({ effect });

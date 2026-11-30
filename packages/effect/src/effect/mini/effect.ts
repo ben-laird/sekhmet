@@ -52,9 +52,12 @@ export type EffectResult<T, E> = Result<T, EffectError<E>>;
 export class Effect<I, T, E> extends Struct<EffectFn<I, T, E>> {}
 
 /**
- * Creates an effect that immediately succeeds with the given value.
+ * Creates an effect that immediately succeeds with the given value. It reads
+ * nothing of its input, so by default it fits where any input is supplied.
  *
  * @template T - Success value type
+ * @template E - Error type, which it never fails with
+ * @template I - Input type, which it never reads
  * @param value - The success value
  * @returns An effect that produces the success value
  *
@@ -76,14 +79,19 @@ export class Effect<I, T, E> extends Struct<EffectFn<I, T, E>> {}
  * assertEquals(results, [Ok(42)]);
  * ```
  */
-export function Success<T>(value: T): Effect<void, T, never> {
+export function Success<T = unknown, E = never, I = unknown>(
+	value: T,
+): Effect<I, T, E> {
 	return new Effect(() => Ready(Ok(value)));
 }
 
 /**
- * Creates an effect that immediately fails with the given error.
+ * Creates an effect that immediately fails with the given error. It reads
+ * nothing of its input, so by default it fits where any input is supplied.
  *
+ * @template T - Success value type, which it never succeeds with
  * @template E - Error type
+ * @template I - Input type, which it never reads
  * @param error - The error value
  * @returns An effect that produces the error
  *
@@ -106,6 +114,8 @@ export function Success<T>(value: T): Effect<void, T, never> {
  * assertEquals(results, [Err(Failed("something went wrong"))]);
  * ```
  */
-export function Failure<E>(error: E): Effect<void, never, E> {
+export function Failure<T = never, E = unknown, I = unknown>(
+	error: E,
+): Effect<I, T, E> {
 	return new Effect(() => Ready(Err(Failed(error))));
 }

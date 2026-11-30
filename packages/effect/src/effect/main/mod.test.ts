@@ -1,4 +1,5 @@
 import * as miniEnum from "@sekhmet/enum/core/mini";
+import * as miniResult from "@sekhmet/enum/result/mini";
 import {
 	assertEquals,
 	assertInstanceOf,
@@ -119,7 +120,7 @@ Deno.test("Effect methods return main Effects so calls chain", () => {
 	);
 
 	assertEquals(
-		miniEnum.match(runSync(chained))({ Ok: (value) => value, Err: () => [] }),
+		miniResult.unwrap(runSync(chained)),
 		[(VALUE + 1) * 2, ZIPPED],
 		"the chain should apply each step in order",
 	);
