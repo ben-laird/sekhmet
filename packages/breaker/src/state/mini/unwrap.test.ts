@@ -1,3 +1,9 @@
+/**
+ * How the `BreakerState` unwraps read one kind's value: they give it for
+ * their own kind, and for another kind panic (`expect…`, `unwrap…`) or fall
+ * back (`unwrap…Or`, `unwrap…OrElse`).
+ */
+
 import { assertEquals, assertThrows } from "@std/assert";
 import { Closed, HalfOpen, Open } from "./core.ts";
 import {
@@ -16,95 +22,155 @@ import {
 } from "./unwrap.ts";
 
 Deno.test("the Closed unwraps return its count, or panic or fall back otherwise", async (t) => {
+	/** A closed breaker's count: two failures in a row, in the first era. */
+	const COUNT = { failures: 2, era: 0 };
+
 	// Given: a Closed value and another
-	const held = Closed({ failures: 2, era: 0 });
+	const held = Closed(COUNT);
 	const other = Open(1_000);
 
 	// When: each is unwrapped
 
 	// Then: the Closed value gives its count; the other panics or falls back
 	await t.step("expectClosed and unwrapClosed", () => {
-		assertEquals(expectClosed(held, "must be Closed"), { failures: 2, era: 0 });
+		/** The caller's expectation, which a panic should carry. */
+		const EXPECTATION = "must be Closed";
 
-		assertEquals(unwrapClosed(held), { failures: 2, era: 0 });
+		assertEquals(
+			expectClosed(held, EXPECTATION),
+			COUNT,
+			"expectClosed should give a Closed snapshot's count",
+		);
+
+		assertEquals(
+			unwrapClosed(held),
+			COUNT,
+			"unwrapClosed should give a Closed snapshot's count",
+		);
 
 		assertThrows(
-			() => expectClosed(other, "must be Closed"),
+			() => expectClosed(other, EXPECTATION),
 			Error,
-			"must be Closed",
+			EXPECTATION,
+			"expectClosed on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapClosed(other),
 			Error,
 			"BreakerState unwrapClosed failed!",
+			"unwrapClosed on another kind should panic",
 		);
 	});
 	await t.step("unwrapClosedOr and unwrapClosedOrElse", () => {
 		const fallback = { failures: 0, era: 0 } as const;
 
-		assertEquals(unwrapClosedOr(held, fallback), { failures: 2, era: 0 });
+		assertEquals(
+			unwrapClosedOr(held, fallback),
+			COUNT,
+			"unwrapClosedOr should give a Closed snapshot's own count",
+		);
 
-		assertEquals(unwrapClosedOr(other, fallback), fallback);
+		assertEquals(
+			unwrapClosedOr(other, fallback),
+			fallback,
+			"unwrapClosedOr should fall back on another kind",
+		);
 
 		assertEquals(
 			unwrapClosedOrElse(held, () => fallback),
-			{ failures: 2, era: 0 },
+			COUNT,
+			"unwrapClosedOrElse should give a Closed snapshot's own count",
 		);
 
 		assertEquals(
 			unwrapClosedOrElse(other, (value) => {
-				assertEquals(value, other);
+				assertEquals(
+					value,
+					other,
+					"the fallback should be given the snapshot it replaces",
+				);
 				return fallback;
 			}),
 			fallback,
+			"unwrapClosedOrElse should fall back on another kind",
 		);
 	});
 });
 
 Deno.test("the Open unwraps return its time it opened, or panic or fall back otherwise", async (t) => {
+	/** When the breaker opened, by its clock. */
+	const SINCE = 1_000;
+
 	// Given: an Open value and another
-	const held = Open(1_000);
+	const held = Open(SINCE);
 	const other = HalfOpen(1);
 
 	// When: each is unwrapped
 
 	// Then: the Open value gives its time it opened; the other panics or falls back
 	await t.step("expectOpen and unwrapOpen", () => {
-		assertEquals(expectOpen(held, "must be Open"), 1_000);
+		/** The caller's expectation, which a panic should carry. */
+		const EXPECTATION = "must be Open";
 
-		assertEquals(unwrapOpen(held), 1_000);
+		assertEquals(
+			expectOpen(held, EXPECTATION),
+			SINCE,
+			"expectOpen should give an Open snapshot's opening time",
+		);
+
+		assertEquals(
+			unwrapOpen(held),
+			SINCE,
+			"unwrapOpen should give an Open snapshot's opening time",
+		);
 
 		assertThrows(
-			() => expectOpen(other, "must be Open"),
+			() => expectOpen(other, EXPECTATION),
 			Error,
-			"must be Open",
+			EXPECTATION,
+			"expectOpen on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapOpen(other),
 			Error,
 			"BreakerState unwrapOpen failed!",
+			"unwrapOpen on another kind should panic",
 		);
 	});
 	await t.step("unwrapOpenOr and unwrapOpenOrElse", () => {
 		const fallback = 0 as const;
 
-		assertEquals(unwrapOpenOr(held, fallback), 1_000);
+		assertEquals(
+			unwrapOpenOr(held, fallback),
+			SINCE,
+			"unwrapOpenOr should give an Open snapshot's own opening time",
+		);
 
-		assertEquals(unwrapOpenOr(other, fallback), fallback);
+		assertEquals(
+			unwrapOpenOr(other, fallback),
+			fallback,
+			"unwrapOpenOr should fall back on another kind",
+		);
 
 		assertEquals(
 			unwrapOpenOrElse(held, () => fallback),
-			1_000,
+			SINCE,
+			"unwrapOpenOrElse should give an Open snapshot's own opening time",
 		);
 
 		assertEquals(
 			unwrapOpenOrElse(other, (value) => {
-				assertEquals(value, other);
+				assertEquals(
+					value,
+					other,
+					"the fallback should be given the snapshot it replaces",
+				);
 				return fallback;
 			}),
 			fallback,
+			"unwrapOpenOrElse should fall back on another kind",
 		);
 	});
 });
@@ -118,40 +184,67 @@ Deno.test("the HalfOpen unwraps return its trials in flight, or panic or fall ba
 
 	// Then: the HalfOpen value gives its trials in flight; the other panics or falls back
 	await t.step("expectHalfOpen and unwrapHalfOpen", () => {
-		assertEquals(expectHalfOpen(held, "must be HalfOpen"), 1);
+		/** The caller's expectation, which a panic should carry. */
+		const EXPECTATION = "must be HalfOpen";
 
-		assertEquals(unwrapHalfOpen(held), 1);
+		assertEquals(
+			expectHalfOpen(held, EXPECTATION),
+			1,
+			"expectHalfOpen should give a HalfOpen snapshot's trials",
+		);
+
+		assertEquals(
+			unwrapHalfOpen(held),
+			1,
+			"unwrapHalfOpen should give a HalfOpen snapshot's trials",
+		);
 
 		assertThrows(
-			() => expectHalfOpen(other, "must be HalfOpen"),
+			() => expectHalfOpen(other, EXPECTATION),
 			Error,
-			"must be HalfOpen",
+			EXPECTATION,
+			"expectHalfOpen on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapHalfOpen(other),
 			Error,
 			"BreakerState unwrapHalfOpen failed!",
+			"unwrapHalfOpen on another kind should panic",
 		);
 	});
 	await t.step("unwrapHalfOpenOr and unwrapHalfOpenOrElse", () => {
 		const fallback = 0 as const;
 
-		assertEquals(unwrapHalfOpenOr(held, fallback), 1);
+		assertEquals(
+			unwrapHalfOpenOr(held, fallback),
+			1,
+			"unwrapHalfOpenOr should give a HalfOpen snapshot's own trials",
+		);
 
-		assertEquals(unwrapHalfOpenOr(other, fallback), fallback);
+		assertEquals(
+			unwrapHalfOpenOr(other, fallback),
+			fallback,
+			"unwrapHalfOpenOr should fall back on another kind",
+		);
 
 		assertEquals(
 			unwrapHalfOpenOrElse(held, () => fallback),
 			1,
+			"unwrapHalfOpenOrElse should give a HalfOpen snapshot's own trials",
 		);
 
 		assertEquals(
 			unwrapHalfOpenOrElse(other, (value) => {
-				assertEquals(value, other);
+				assertEquals(
+					value,
+					other,
+					"the fallback should be given the snapshot it replaces",
+				);
 				return fallback;
 			}),
 			fallback,
+			"unwrapHalfOpenOrElse should fall back on another kind",
 		);
 	});
 });
