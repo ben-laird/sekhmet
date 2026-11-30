@@ -19,6 +19,7 @@ Deno.test("isLeft() and isRight() are complementary", async (t) => {
 
 			// Then: exactly one holds
 			assertEquals(isLeft, expectLeft);
+
 			assertEquals(isRight, !expectLeft);
 		});
 	}
@@ -36,6 +37,7 @@ Deno.test("isLeft() and isRight() narrow variant and type parameters", async (t)
 		const inner = union(value);
 		assertType<IsExact<typeof inner, number>>(true);
 		const widened: Either<number, boolean> = value;
+
 		assertEquals(widened, Left(1));
 	});
 
@@ -50,6 +52,7 @@ Deno.test("isLeft() and isRight() narrow variant and type parameters", async (t)
 		const inner = union(value);
 		assertType<IsExact<typeof inner, string>>(true);
 		const widened: Either<boolean, string> = value;
+
 		assertEquals(widened, Right("a"));
 	});
 });
@@ -90,6 +93,7 @@ Deno.test("isLeftAnd() requires Left and a passing predicate", async (t) => {
 
 		// Then: false, and the predicate was not consulted
 		assertFalse(subject);
+
 		assertFalse(called);
 	});
 
@@ -104,6 +108,7 @@ Deno.test("isLeftAnd() requires Left and a passing predicate", async (t) => {
 
 		// Then: only a Left arm is needed, and it holds a string
 		const shout = match(value)({ Left: (v) => v.toUpperCase() });
+
 		assertEquals(shout, "HELLO");
 	});
 });
@@ -133,6 +138,7 @@ Deno.test("isRightAnd() requires Right and a passing predicate", async (t) => {
 
 		// Then: false, and the predicate was not consulted
 		assertFalse(subject);
+
 		assertFalse(called);
 	});
 
@@ -146,6 +152,7 @@ Deno.test("isRightAnd() requires Right and a passing predicate", async (t) => {
 
 		// Then: only a Right arm is needed, and it holds a Timeout
 		const ms = match(value)({ Right: (e) => e.ms });
+
 		assertEquals(ms, 5);
 	});
 });
@@ -186,6 +193,7 @@ Deno.test("isLeftOr() and isRightOr() don't narrow", async (t) => {
 		// Then: the value may still be Right, so it isn't a Left-only Either
 		// @ts-expect-error: isLeftOr is not a type guard
 		const narrowed: Either<number, never> = value;
+
 		assertEquals(narrowed, Right("ab"));
 	});
 
@@ -199,6 +207,7 @@ Deno.test("isLeftOr() and isRightOr() don't narrow", async (t) => {
 		// Then: the value may still be Left, so it isn't a Right-only Either
 		// @ts-expect-error: isRightOr is not a type guard
 		const narrowed: Either<never, string> = value;
+
 		assertEquals(narrowed, Left(1));
 	});
 });
@@ -213,6 +222,7 @@ Deno.test("a failed boolean-predicate isLeftAnd()/isRightAnd() keeps both sides"
 
 		// Then: the else branch is still the whole Either, not never
 		assertType<IsExact<typeof value, Either<number, string>>>(true);
+
 		assertEquals(union(value), 1);
 	});
 
@@ -225,6 +235,7 @@ Deno.test("a failed boolean-predicate isLeftAnd()/isRightAnd() keeps both sides"
 
 		// Then: the else branch is still the whole Either, not never
 		assertType<IsExact<typeof value, Either<number, string>>>(true);
+
 		assertEquals(union(value), "abc");
 	});
 });

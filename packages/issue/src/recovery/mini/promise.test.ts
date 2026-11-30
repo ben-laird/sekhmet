@@ -38,6 +38,7 @@ Deno.test("fromPromise() yields a fulfilled residue as Ok", async () => {
 
 	// Then: it is pending until the promise settles, then Ok
 	assert(isPending(result));
+
 	assertEquals(await wait(result), Ok({ path: "app.json", port: 9000 }));
 });
 
@@ -57,7 +58,9 @@ Deno.test("fromPromise() carries a rejection as Err, never unhandled", async () 
 
 	// Then: the rejection reason is the Err
 	const reason = unwrapErr(result);
+
 	assertInstanceOf(reason, Error);
+
 	assertEquals(reason.message, "offline");
 });
 
@@ -81,7 +84,9 @@ Deno.test("fromPromise() reports a dependent that throws to the panic hook", asy
 	// Then: the hook reported the throw itself, once, rather than an
 	// unhandled rejection
 	assertEquals(reported.length, 1);
+
 	assertInstanceOf(reported[0], Error);
+
 	assertEquals(reported[0].message, "bad dependent");
 });
 
@@ -97,7 +102,9 @@ Deno.test("fromPromise() settles a Panic rejection as Panicked, reported once", 
 
 	// Then: it settled as Panicked with the Panic, which the hook saw once
 	const payload = unwrapPanicked(result);
+
 	assertInstanceOf(payload, Panic);
+
 	assertEquals(reported, [payload]);
 });
 
@@ -118,6 +125,7 @@ Deno.test("fromPromise() keeps a rejection that isn't a Panic as Err", async () 
 
 	// Then: the Error is the Err, and nothing was reported
 	assertInstanceOf(unwrapErr(result), Error);
+
 	assertEquals(reported, []);
 });
 
@@ -144,8 +152,11 @@ Deno.test("a panic in an async repair stops or, and the attempt settles Panicked
 	// Then: it is Panicked with the reported payload, the fallback never ran,
 	// and the issue stays unhandled
 	assert(isAttemptPanicked(ended));
+
 	assertEquals(reported, [union(ended)]);
+
 	assertEquals(fallbackRuns, 0);
+
 	assert(isUnhandled(notFound));
 });
 
@@ -190,5 +201,6 @@ Deno.test("fromPromise() lets a synchronous throw from repair propagate", () => 
 	// When: it is run
 	// Then: the throw reaches the caller, and nothing was reported
 	assertThrows(() => run(broken, "app.json"), TypeError, "not a path");
+
 	assertEquals(reported, []);
 });

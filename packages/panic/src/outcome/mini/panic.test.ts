@@ -40,6 +40,7 @@ Deno.test("inspectPanic() sees only a panic and returns self", () => {
 
 	// Then: only the panic was seen, and each Outcome came back itself
 	assertEquals(seen, [404]);
+
 	assertStrictEquals(returned[2], bug);
 });
 
@@ -52,6 +53,7 @@ Deno.test("panicked() is Some of a panic's payload and None otherwise", () => {
 
 	// Then: only the panic is Some
 	assertEquals([isNone(fromOk), isNone(fromErr)], [true, true]);
+
 	assertEquals(unwrapOption(fromPanic), 404);
 });
 
@@ -63,11 +65,13 @@ Deno.test("unwrapPanicked() and expectPanicked() return a payload or throw", () 
 
 	// Then: the panic yields its payload, and the others throw
 	assertEquals([payload, expected], [404, 404]);
+
 	assertThrows(
 		() => TestSubject.unwrapPanicked(ok),
 		Error,
 		"Outcome unwrap failed!",
 	);
+
 	assertThrows(
 		() => TestSubject.expectPanicked(failed, "should have thrown"),
 		Error,
@@ -139,6 +143,7 @@ Deno.test("recover() turns a panic into the handler's Ok or Err", async (t) => {
 
 			// Then: Ok is unchanged, the Outcome's own error is Left, and the handler never ran
 			assertEquals(subject, [Ok(1), Err(Left("e"))]);
+
 			assertEquals(calls, 0);
 		},
 	);
@@ -155,6 +160,7 @@ Deno.test("resume() returns Ok or Err as a Result and rethrows a payload", () =>
 
 	// Then: Ok and Err become a Result, and the payload is thrown unchanged
 	assertEquals([fromOk, fromErr], [ResultOk(1), ResultErr("e")]);
+
 	assertStrictEquals(resumed, thrown);
 });
 

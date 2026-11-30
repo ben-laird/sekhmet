@@ -49,6 +49,7 @@ Deno.test("workflowModule recognizes every way to name @sekhmet/workflow", () =>
 	// Then: workflow modules are found, and those holding todo say so
 	const yes = { holdsTodo: true };
 	const no = { holdsTodo: false };
+
 	assertEquals(modules, [
 		yes,
 		yes,
@@ -117,6 +118,7 @@ Deno.test("checkTodo flags re-exports of todo or of a module holding it", () => 
 		uses.map(([, line]) => line),
 		[1, 2, 3, 4],
 	);
+
 	assertEquals(
 		uses[0]?.[0],
 		"package source re-exports todo from @sekhmet/workflow",

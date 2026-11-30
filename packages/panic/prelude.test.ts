@@ -19,7 +19,9 @@ Deno.test("prelude re-exports the core panic primitives", () => {
 
 	// Then: each is the very same binding as in core
 	assertStrictEquals(actual.Panic, expected.Panic);
+
 	assertStrictEquals(actual.panic, expected.panic);
+
 	assertStrictEquals(actual.panicWithoutCause, expected.panicWithoutCause);
 });
 

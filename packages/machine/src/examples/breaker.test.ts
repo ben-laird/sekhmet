@@ -236,6 +236,7 @@ function sendNow({
 	readonly event: Event<Breaker>;
 }): Sent {
 	const now = value(writer.send(event));
+
 	assert(isSome(now), "the breaker's handlers are synchronous");
 	return unwrapOption(now);
 }
@@ -255,6 +256,7 @@ Deno.test("Closed trips to Open after three consecutive failures", () => {
 	// When: it fails three times in a row
 	sendNow({ writer, event: failure() });
 	sendNow({ writer, event: failure() });
+
 	assertEquals(machine.state(), Closed(2));
 	sendNow({ writer, event: failure() });
 
@@ -292,6 +294,7 @@ Deno.test("Open has no handler for a call's success or failure", () => {
 
 	// Then: it is Unhandled, naming the state that rejected it
 	assert(reported.isUnhandled());
+
 	assertEquals(unionKinds(reported.rejectedState()), "Open");
 });
 
@@ -309,6 +312,7 @@ Deno.test("HalfOpen admits one trial at a time, and its result decides", async (
 	// Then: the first is admitted and the second refused
 	await t.step("one trial at a time", () => {
 		assert(first.isOk());
+
 		assert(second.isRefusedAnd(({ refusal }) => refusal === "trial in flight"));
 	});
 
@@ -350,6 +354,7 @@ Deno.test("a guarded call is refused while open and runs as a trial after", asyn
 	// Then: the call never reached the dependency
 	await t.step("refused at once while open", () => {
 		assertEquals(refused, Err("open"));
+
 		assertEquals(calls, 3);
 	});
 
@@ -361,6 +366,7 @@ Deno.test("a guarded call is refused while open and runs as a trial after", asyn
 	// Then: the call ran as the trial, and closed the breaker
 	await t.step("the trial closes it", () => {
 		assertEquals(probed, Ok(Ok("pong")));
+
 		assertEquals(machine.state(), Closed(0));
 	});
 });

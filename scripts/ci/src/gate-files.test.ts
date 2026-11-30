@@ -60,6 +60,7 @@ Deno.test("gateFiles gives Biome every file and deno check and lint only code", 
 	// Then: Biome sees them all (it skips unknown kinds itself); deno check
 	// and deno lint see the TypeScript and JavaScript ones
 	assertEquals(biome.ok && biome.paths.length, 12);
+
 	assertEquals(check, {
 		ok: true,
 		paths: [
@@ -74,6 +75,7 @@ Deno.test("gateFiles gives Biome every file and deno check and lint only code", 
 			"types.d.ts",
 		],
 	});
+
 	assertEquals(lint, check);
 });
 
@@ -172,5 +174,6 @@ Deno.test("isGateTool accepts exactly the gate tools", () => {
 
 	// Then: only the tool names pass
 	assertEquals(tools, [true, true, true, true]);
+
 	assertEquals(rest, [false, false, false, false, false]);
 });

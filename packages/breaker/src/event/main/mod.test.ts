@@ -16,7 +16,9 @@ Deno.test("main BreakerEvent is a mini one, and fromMini views a mini one", () =
 	// When: each is checked against both classes
 	// Then: both are main and mini, and a main event views as itself
 	assertInstanceOf(view, BreakerEvent);
+
 	assertInstanceOf(main, mini.BreakerEvent);
+
 	assertStrictEquals(BreakerEvent.fromMini(main), main);
 });
 
@@ -30,6 +32,8 @@ Deno.test("main constructors keep their variant and gain methods", () => {
 	// When: it is tested with its methods
 	// Then: they hold, and its admission reads directly
 	assert(event.isSuccessAnd(({ through }) => through === "trial"));
+
 	assert(!event.isProbe());
+
 	assertStrictEquals(union(event).generation, 5);
 });

@@ -67,6 +67,7 @@ function watchedRejection(reason: unknown): {
  */
 function escapedFrom(promise: WatchedPromise<unknown>): Promise<unknown> {
 	let callback = promise.derived[0];
+
 	assert(callback !== undefined, "the boundary should have called then");
 	while (callback instanceof WatchedPromise && callback.derived[0]) {
 		callback = callback.derived[0];
@@ -102,6 +103,7 @@ function brokenPanics(): PanicRuntime {
 /** A settled vow's value (the examples with a sync init). */
 function settled<T>(vow: Vow<T>): T {
 	const current = vowValue(vow);
+
 	assert(isolate(current, "Some"), "expected a settled vow");
 	return union(current);
 }
@@ -135,6 +137,7 @@ Deno.test("a sync init gives a lifetime at once; deinit runs on end, before what
 
 	// Then: it settled synchronously; open, then deinit with the cause, then init's own cleanup
 	assertEquals(url, Some("postgres://a"));
+
 	assertEquals(log, [
 		"open postgres://a",
 		"close postgres://a: done",
@@ -168,6 +171,7 @@ Deno.test("an async init settles later, and `await using` tears it down", async 
 
 	// Then: pending until init finished; drained on scope exit
 	assert(pendingAtFirst);
+
 	assertEquals(log, ["open pool of 4", "size 4", "drain pool: shutdown"]);
 });
 
@@ -214,12 +218,16 @@ Deno.test("an init that panics settles Panicked, after releasing what it had acq
 	// Then: both are Panicked with a Panic, reported to the hook; init's acquisitions learned why they were released
 	assert(isPanicked(syncResult) && isPanicked(asyncResult));
 	const [syncPanic, asyncPanic] = [syncResult, asyncResult].map(unwrapPanicked);
+
 	assert(syncPanic instanceof Panic && asyncPanic instanceof Panic);
+
 	assertEquals(syncPanic.name, "Panic (InitFailed)");
+
 	assertEquals(released, [
 		"sync: init panicked: handshake failed",
 		"async: init panicked: timed out",
 	]);
+
 	assertEquals(reported.length, 2);
 });
 
@@ -245,6 +253,7 @@ Deno.test("an init's async setup teardown is awaited before start settles as Pan
 
 	// Then: Panicked only once setup was released
 	assert(pendingAtFirst);
+
 	assert(isPanicked(result) && released);
 });
 
@@ -278,13 +287,16 @@ Deno.test("an init panic whose setup teardown fails too settles both in one payl
 	const carried = results.map((result) => {
 		assert(isPanicked(result));
 		const failure = unwrapPanicked(result);
+
 		assert(isSetupTeardownPanic(failure));
+
 		assertEquals(failure.name, "Panic (SetupTeardownFailed)");
 		return [
 			failure.cause.init.message,
 			...failure.cause.teardown.map((panic) => panic.message),
 		];
 	});
+
 	assertEquals(carried, [
 		[
 			"handshake failed",
@@ -297,7 +309,9 @@ Deno.test("an init panic whose setup teardown fails too settles both in one payl
 			"async: temp dir already gone",
 		],
 	]);
+
 	assertEquals(reported.length, 6);
+
 	assert(!reported.some((payload) => isSetupTeardownPanic(payload)));
 });
 
@@ -409,9 +423,13 @@ Deno.test("init's panic is reported once, as its wrapper, even when unwrapped in
 		// Then: the hook saw one report, the wrapper, with the original as its cause
 		assertEquals(reported.length, 1);
 		const [wrapper] = reported;
+
 		assert(wrapper instanceof Panic);
+
 		assertEquals(wrapper.name, "Panic (InitFailed)");
+
 		assertEquals(wrapper.cause, thrown);
+
 		assert(unwrapPanicked(outer) === wrapper);
 	});
 
@@ -436,7 +454,9 @@ Deno.test("init's panic is reported once, as its wrapper, even when unwrapped in
 
 			// Then: the hook saw init's wrapper and the cleanup's panic, never the carrier
 			assertEquals(reported.length, 2);
+
 			assert(!reported.some((payload) => isSetupTeardownPanic(payload)));
+
 			assert(isSetupTeardownPanic(unwrapPanicked(outer)));
 		},
 	);
@@ -460,6 +480,7 @@ Deno.test("a double fault in a sync init tears setup down, then start rethrows i
 
 	// Then: setup was released with the PanicHook panic, which start rethrew
 	assert(isPanicHookFailure(thrown));
+
 	assertEquals(released, [
 		"init panicked: the panic hook threw while reporting a panic",
 	]);
@@ -488,9 +509,13 @@ Deno.test("a double fault in an async init is never thrown: init's panic is the 
 	// Then: Panicked with init's own panic, setup was released, and the PanicHook escaped
 	assert(isPanicked(result));
 	const payload = unwrapPanicked(result);
+
 	assert(payload instanceof Panic);
+
 	assertEquals(payload.cause, timedOut);
+
 	assertEquals(released.length, 1);
+
 	assert(isPanicHookFailure(await escaped));
 });
 
@@ -515,12 +540,17 @@ Deno.test("start hands out a main Vow of a main Outcome, so it chains", async ()
 
 	// Then: both vows and what they settle with are main values, read with methods
 	assertInstanceOf(now, Vow);
+
 	assertInstanceOf(pending, Vow);
 	const settledNow = now.poll().expectReady("a sync init settles at once");
 	const settledLater = await pending.wait();
+
 	assertInstanceOf(settledNow, Outcome);
+
 	assertInstanceOf(settledLater, Outcome);
+
 	assertEquals(settledNow.unwrap().value().unwrapOr("ended"), "a");
+
 	assertEquals(
 		settledLater
 			.unwrap()

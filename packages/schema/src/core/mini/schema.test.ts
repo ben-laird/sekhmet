@@ -78,6 +78,7 @@ Deno.test("parse settles an asynchronous schema once it resolves", async () => {
 
 	// Then: the vow is pending, then resolves with Ok
 	assertEquals(isPending(parsing), true);
+
 	assertEquals(await wait(parsing), OutcomeOk(20));
 });
 
@@ -110,6 +111,7 @@ Deno.test("parse catches a panic in user code as Panicked", async (t) => {
 
 		// Then: it settles synchronously as Panicked, reported once
 		assertEquals(value(parsing), Some(Panicked(bug)));
+
 		assertEquals(reported, [bug]);
 	});
 
@@ -127,6 +129,7 @@ Deno.test("parse catches a panic in user code as Panicked", async (t) => {
 
 		// Then: the vow settles as Panicked, reported once
 		assertEquals(outcome, Panicked(bug));
+
 		assertEquals(reported, [bug]);
 	});
 
@@ -143,6 +146,7 @@ Deno.test("parse catches a panic in user code as Panicked", async (t) => {
 
 		// Then: the vow still settles, as Panicked
 		assertEquals(outcome, Panicked(bug));
+
 		assertEquals(reported, [bug]);
 	});
 
@@ -189,6 +193,7 @@ Deno.test("parseSync reports an abandoned async parse's panic once, leaving no r
 
 		// Then: the parse was async, and its panic was reported exactly once
 		assertEquals(unionKinds(unwrapErr(result)), "UnexpectedAsyncParse");
+
 		assertEquals(reported, [bug]);
 	});
 
@@ -208,6 +213,7 @@ Deno.test("parseSync reports an abandoned async parse's panic once, leaving no r
 
 		// Then: the parse was async, and the rejection was reported exactly once
 		assertEquals(unionKinds(unwrapErr(result)), "UnexpectedAsyncParse");
+
 		assertEquals(reported, [bug]);
 	});
 
@@ -238,6 +244,7 @@ Deno.test("parseSync reports an abandoned async parse's panic once, leaving no r
 
 		// Then: field a's abandoned work resumes, and only its panic is reported
 		await drain();
+
 		assertEquals(reported, [laterBug]);
 	});
 });
@@ -289,6 +296,7 @@ Deno.test("parseSync fails with asynchronous schema", () => {
 		Ok: () => null,
 		Err: (e) => e,
 	});
+
 	assertExists(error);
 
 	assertEquals(
@@ -314,6 +322,7 @@ Deno.test("parseSync wraps parse errors", () => {
 		Ok: () => null,
 		Err: (e) => e,
 	});
+
 	assertExists(error);
 
 	assertEquals(
@@ -394,6 +403,7 @@ Deno.test("map preserves errors", () => {
 		Ok: () => null,
 		Err: (e) => e,
 	});
+
 	assertExists(error);
 
 	assertEquals(
@@ -420,6 +430,7 @@ Deno.test("mapErr transforms errors", () => {
 		Ok: () => null,
 		Err: (e) => e,
 	});
+
 	assertExists(error);
 
 	const innerError = match(error)({
@@ -463,6 +474,7 @@ Deno.test("pipe short-circuits on first error", () => {
 		Ok: () => null,
 		Err: (e) => e,
 	});
+
 	assertExists(error);
 
 	assertEquals(
@@ -513,6 +525,7 @@ Deno.test("filter rejects values that fail the predicate", () => {
 		Ok: () => null,
 		Err: (e) => e,
 	});
+
 	assertExists(error);
 
 	assertEquals(
@@ -585,7 +598,9 @@ Deno.test("filter does not build an error for an accepted output", async () => {
 
 	// Then: both pass through, and the error builder was never called
 	assertEquals(unwrap(syncResult), 10);
+
 	assertEquals(unwrap(asyncResult), 20);
+
 	assertEquals(built, []);
 });
 
@@ -659,8 +674,11 @@ Deno.test("andThen transforms a successful output into its Result", () => {
 	// Then: next's Ok and Err become the parse's, and self's error passes
 	// through
 	assertEquals(unwrap(parseSync(halved, { input: "42", panics })), 21);
+
 	assertEquals(syncError(halved, "7"), "odd");
+
 	assertEquals(syncError(halved, "x"), "not digits");
+
 	assertEquals(unionKinds(parse(halved, { input: "42", panics })), "Resolved");
 });
 
@@ -688,22 +706,27 @@ Deno.test("andThen with a promise is async, and parseSync reports it", async () 
 	// Then: both parses are pending, parseSync reports UnexpectedAsyncParse, and
 	// waiting for the parse gives the chained result
 	assertEquals(unionKinds(parse(fetched, { input: "1", panics })), "Pending");
+
 	assertEquals(
 		unionKinds(parse(afterAsync, { input: "1", panics })),
 		"Pending",
 	);
+
 	assertEquals(
 		unionKinds(unwrapErr(parseSync(fetched, { input: "1", panics }))),
 		"UnexpectedAsyncParse",
 	);
+
 	assertEquals(
 		unwrap(resume(await wait(parse(fetched, { input: "1", panics })))),
 		2,
 	);
+
 	assertEquals(
 		unwrap(resume(await wait(parse(afterAsync, { input: "1", panics })))),
 		2,
 	);
+
 	assertEquals(
 		unwrapErr(resume(await wait(parse(afterAsync, { input: "x", panics })))),
 		"not digits",
@@ -754,8 +777,11 @@ Deno.test("orElse replaces a failure with recover's Result", () => {
 	// When: parsing a valid and an invalid input
 	// Then: a success passes through, and recover's Result replaces a failure
 	assertEquals(unwrap(parseSync(lenient, { input: "7", panics })), 7);
+
 	assertEquals(unwrap(parseSync(lenient, { input: "x", panics })), 0);
+
 	assertEquals(syncError(reworded, "x"), "not digits!");
+
 	assertEquals(unionKinds(parse(lenient, { input: "x", panics })), "Resolved");
 });
 
@@ -782,10 +808,12 @@ Deno.test("orElse with a promise is async", async () => {
 	// Then: the failing parse is pending and resolves recover's result, and the
 	// successful one stays resolved
 	assertEquals(unionKinds(parse(retried, { input: "x", panics })), "Pending");
+
 	assertEquals(
 		unwrap(resume(await wait(parse(retried, { input: "x", panics })))),
 		-1,
 	);
+
 	assertEquals(unionKinds(parse(retried, { input: "1", panics })), "Resolved");
 });
 
@@ -814,11 +842,14 @@ Deno.test("inspect taps each successful output once, without changing it", async
 		parseSync(digits, { input: "1", panics }),
 		parseSync(digits, { input: "x", panics }),
 	]);
+
 	assertEquals(
 		resolved,
 		resume(await wait(parse(laterDigits, { input: "2", panics }))),
 	);
+
 	assertEquals(seenBeforeResolving, [1]);
+
 	assertEquals(seen, [1, 2]);
 });
 
@@ -847,11 +878,14 @@ Deno.test("inspectErr taps each error once, without changing it", async () => {
 		parseSync(digits, { input: "1", panics }),
 		parseSync(digits, { input: "x", panics }),
 	]);
+
 	assertEquals(
 		resolved,
 		resume(await wait(parse(laterDigits, { input: "y", panics }))),
 	);
+
 	assertEquals(seenBeforeResolving, ["not digits"]);
+
 	assertEquals(seen, ["not digits", "not digits"]);
 });
 
@@ -862,7 +896,9 @@ Deno.test("preprocess transforms the input before parsing", () => {
 	// When: parsing padded valid and invalid inputs
 	// Then: digits parsed the trimmed input, synchronously
 	assertEquals(unwrap(parseSync(trimmed, { input: " 42 ", panics })), 42);
+
 	assertEquals(syncError(trimmed, " x "), "not digits");
+
 	assertEquals(unionKinds(parse(trimmed, { input: "1", panics })), "Resolved");
 });
 
@@ -875,6 +911,7 @@ Deno.test("preprocess with a promise is async", async () => {
 	// When: parsing
 	// Then: the parse is pending and resolves the prepared input's result
 	assertEquals(unionKinds(parse(fetched, { input: 7, panics })), "Pending");
+
 	assertEquals(
 		unwrap(resume(await wait(parse(fetched, { input: 7, panics })))),
 		7,
@@ -958,7 +995,9 @@ Deno.test("every transform views the schema it parses with, and pipe both", () =
 	for (const transform of transforms) {
 		assertStrictEquals(transform.inner, text);
 	}
+
 	assertStrictEquals(piped.inner, text);
+
 	assertStrictEquals(piped.next, length);
 	assertType<IsExact<typeof piped.next, typeof length>>(true);
 });

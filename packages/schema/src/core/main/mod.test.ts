@@ -52,10 +52,14 @@ Deno.test("parse hands out a main Vow of a main Outcome, so it chains", async ()
 
 	// Then: both vows are main, read with methods, and settle to main Outcomes
 	assertInstanceOf(settled, Vow);
+
 	assertInstanceOf(pending, Vow);
 	const outcome = settled.poll().expectReady("a sync parse settles at once");
+
 	assertInstanceOf(outcome, Outcome);
+
 	assertEquals(outcome.unwrap(), "Ada");
+
 	assertEquals((await pending.wait()).unwrap(), 3);
 });
 
@@ -74,12 +78,19 @@ Deno.test("annotation and customData hand out main Options, read with methods", 
 
 	// Then: each is a main Option, equal to the main constructors
 	assertInstanceOf(found, Option);
+
 	assertInstanceOf(missing, Option);
+
 	assertInstanceOf(data, Option);
+
 	assertInstanceOf(other, Option);
+
 	assertEquals(found, Some("Full name"));
+
 	assertEquals(missing.unwrapOr("name"), "name");
+
 	assertEquals(data.unwrap(), "EUR");
+
 	assertEquals(other, None());
 });
 
@@ -115,12 +126,19 @@ Deno.test("variance holds with views, checked narrowing-first (#31 was order-dep
 	} = narrowUser;
 	const wideSelf: SchemaWith<unknown, { name: string }, unknown> =
 		narrowUser.with;
+
 	assertInstanceOf(narrowWith, SchemaWith);
+
 	assertInstanceOf(narrowSchema, Schema);
+
 	assertInstanceOf(narrowView, Schema);
+
 	assertInstanceOf(narrowSelf, SchemaWith);
+
 	assertInstanceOf(wideSchema, Schema);
+
 	assertInstanceOf(wideView, Schema);
+
 	assertInstanceOf(wideSelf, SchemaWith);
 });
 
@@ -155,9 +173,13 @@ Deno.test("a main Schema is covariant in its output and error at once, in both o
 	// narrowing either is rejected
 	assertType<IsExact<Output<typeof narrow>, "a">>(true);
 	assertType<IsExact<ErrorOf<typeof narrow>, "x">>(true);
+
 	assertInstanceOf(narrowedFirst, Schema);
+
 	assertInstanceOf(widened, Schema);
+
 	assertInstanceOf(narrowedOutput, Schema);
+
 	assertInstanceOf(narrowedError, Schema);
 });
 
@@ -179,16 +201,19 @@ Deno.test("filter's error adds to the schema's, as andThen's does", () => {
 
 	// Then: it fails with either error
 	assertType<IsExact<ErrorOf<typeof nonEmpty>, "x" | "empty">>(true);
+
 	assertEquals(
 		nonEmpty.parseSync({ input: "", panics }).unwrapErr(),
 		ParseError("empty"),
 	);
+
 	assertEquals(
 		nonEmpty.parseSync({ input: 1, panics }).unwrapErr(),
 		ParseError("x"),
 	);
 	// @ts-expect-error its error is not only the schema's own
 	const narrowed: Schema<unknown, string, "x"> = nonEmpty;
+
 	assertInstanceOf(narrowed, Schema);
 });
 
@@ -208,8 +233,11 @@ Deno.test("a main Schema is covariant in its error, checked in both orders", () 
 	// Then: widening is accepted (orElse and mapErr only ever receive a
 	// narrower error), and narrowing is rejected either way round
 	assertInstanceOf(narrowedFirst, Schema);
+
 	assertInstanceOf(widened, Schema);
+
 	assertInstanceOf(widenedWith, SchemaWith);
+
 	assertInstanceOf(narrowedAfter, Schema);
 });
 
@@ -242,10 +270,15 @@ Deno.test("Schema.fromMiniView copies a view onto a main Schema, from mini or ma
 
 	// Then: each is a new main Schema over the same params, with the view
 	assertEquals(fromMini.label, "text");
+
 	assertEquals(fromMain.label, "main");
+
 	assertEquals(fromMini.parseSync({ input: "a", panics }).unwrap(), "a");
+
 	assertEquals(fromMain === main, false);
+
 	assertInstanceOf(fromMini, Schema);
+
 	assertInstanceOf(fromMain, Schema);
 });
 
@@ -277,7 +310,9 @@ Deno.test("parseSync returns enum's main Result, so its methods chain", () => {
 
 	// Then: the result is a main Result and each chain ran to its end
 	assertInstanceOf(parsed, Result);
+
 	assertEquals(doubled, 42);
+
 	assertEquals(fallback, 0);
 });
 
@@ -338,6 +373,7 @@ Deno.test("union([a, b]).with.or(c) is union([a, b, c])", async () => {
 		found,
 		unwrapErr(resume(await wait(flat.parse({ input: null, panics })))),
 	);
+
 	assertEquals(nodeOf(extended), nodeOf(flat));
 });
 
@@ -361,11 +397,16 @@ Deno.test(".with's methods return main Schemas that keep chaining", async () => 
 	// Then: each step returned a main Schema, the output is a frozen array of
 	// branded ids, and a failing element is reported at its index
 	assertInstanceOf(string().with, SchemaWith);
+
 	assertInstanceOf(id, Schema);
+
 	assertEquals<readonly string[]>(parsed, ["a", "1", "true"]);
+
 	assertEquals(Object.isFrozen(parsed), true);
 	const [{ path, error }] = entries(found);
+
 	assertEquals(path, [0]);
+
 	assertEquals(
 		isSchemaIssue(error) && formatIssue(error),
 		"Invalid input: no union branch matched",
@@ -406,6 +447,7 @@ Deno.test("SchemaWith is covariant in its output, like the Schema it holds", () 
 
 	// Then: only the widening type-checks
 	assertInstanceOf(wide, SchemaWith);
+
 	assertInstanceOf(narrowed, SchemaWith);
 });
 
@@ -421,7 +463,9 @@ Deno.test(".array() parses every element with the receiver, and chains", async (
 
 	// Then: it is a main Schema of arrays, reporting each element at its index
 	assertInstanceOf(all, Schema);
+
 	assertEquals(parsed, [1, 22]);
+
 	assertEquals(entries(found), [{ path: [1], error: "not digits" }]);
 });
 
@@ -435,8 +479,11 @@ Deno.test(".optional() and .nullable() pass undefined and null through", () => {
 		unwrap(maybe.parseSync({ input: undefined, panics })),
 		undefined,
 	);
+
 	assertEquals(unwrap(maybe.parseSync({ input: null, panics })), null);
+
 	assertEquals(unwrap(maybe.parseSync({ input: 1, panics })), 1);
+
 	assertEquals(
 		unwrapErr(maybe.parseSync({ input: -1, panics })),
 		ParseError(
@@ -519,10 +566,12 @@ Deno.test("the Result-style transforms chain as methods and take main Results", 
 		OutcomeErr("not digits"),
 	]);
 	for (const result of results) assertInstanceOf(result, Outcome);
+
 	assertEquals(seen, [21, 0, 0]);
 	assertType<IsExact<Input<typeof halved>, string>>(true);
 	assertType<IsExact<Output<typeof halved>, number>>(true);
 	assertType<IsExact<ErrorOf<typeof halved>, string>>(true);
+
 	assertInstanceOf(halved, Schema);
 });
 
@@ -540,11 +589,14 @@ Deno.test("each transform method views its receiver, exactly", () => {
 
 	// Then: .inner is the receiver with its view, and .next the piped schema
 	assertEquals(name.inner, user);
+
 	assertEquals(piped.inner, text);
+
 	assertEquals(
 		checked.inner.shape.name.parseSync({ input: "a", panics }).unwrap(),
 		"a",
 	);
+
 	assertEquals(piped.next, digits);
 	assertType<IsExact<typeof name.inner, typeof user>>(true);
 	assertType<IsExact<typeof checked.inner, typeof user>>(true);
@@ -565,6 +617,7 @@ Deno.test("a transform's view holds the receiver's view, not its own", () => {
 		maybeName.inner.inner.shape.name.parseSync({ input: "a", panics }).unwrap(),
 		"a",
 	);
+
 	// @ts-expect-error a mapped schema's view is .inner, not the receiver's .shape
 	assertEquals(user.map((value) => value.name).shape, undefined);
 });
@@ -614,6 +667,7 @@ Deno.test("a long chain of transforms and modifiers type-checks, keeping every s
 	// Then: it parses through every step, and the view reaches back
 	assertEquals(parsed, 4);
 	assertType<IsExact<Output<typeof chain>, number>>(true);
+
 	assertEquals(
 		optionalStep.parseSync({ input: undefined, panics }).unwrap(),
 		undefined,
@@ -630,17 +684,21 @@ Deno.test(".with keeps the receiver's view: readonly views it, brand keeps it", 
 
 	// Then: readonly's .inner is the receiver, and brand keeps its .shape
 	assertEquals(frozen.inner, user);
+
 	assertEquals(branded.shape, user.shape);
 	assertType<IsExact<typeof frozen.inner, typeof user>>(true);
 	assertType<IsExact<typeof branded.shape, typeof user.shape>>(true);
 	assertType<
 		IsExact<Output<typeof branded>, Branded<{ name: string }, "User">>
 	>(true);
+
 	assertEquals(
 		branded.shape.name.parseSync({ input: "a", panics }).unwrap(),
 		"a",
 	);
+
 	assertInstanceOf(frozen, Schema);
+
 	assertInstanceOf(branded, Schema);
 });
 
@@ -663,6 +721,7 @@ Deno.test("SchemaWith's Self defaults to the mini Schema, which every receiver w
 			mini.Schema<unknown, { name: string }, Issues<SchemaIssue>>
 		>
 	>(true);
+
 	assertEquals(frozen.inner, user);
 });
 
@@ -679,12 +738,16 @@ Deno.test("brand returns a main subclass instance itself, keeping its members", 
 
 	// Then: each is the receiver itself, so its subclass and members survive
 	assertEquals(viaWith === tagged, true);
+
 	assertEquals(viaFunction === tagged, true);
+
 	assertEquals(viaWith.tag, "t");
+
 	assertEquals(viaWith.parseSync({ input: "x", panics }).unwrap(), "x");
 	assertType<IsExact<Output<typeof viaWith>, Branded<string, "B">>>(true);
 	// @ts-expect-error a plain string is not the branded output
 	const plain: Schema<string, Branded<string, "B">, never> = tagged;
+
 	assertInstanceOf(plain, Tagged);
 });
 
@@ -700,6 +763,8 @@ Deno.test("brand converts a mini receiver to a main Schema with its view", () =>
 
 	// Then: it is a main copy over the same params, with the view
 	assertEquals(branded.label, "text");
+
 	assertEquals(branded.parseSync({ input: "a", panics }).unwrap(), "a");
+
 	assertInstanceOf(branded, Schema);
 });

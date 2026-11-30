@@ -21,7 +21,9 @@ Deno.test("Ready() wraps an immediately available value", () => {
 
 	// Then: it is a Ready continuation carrying the value
 	assertInstanceOf(subject, Continuation);
+
 	assertEquals(unionKinds(subject), "Ready");
+
 	assertStrictEquals(union(subject), value);
 });
 
@@ -37,7 +39,9 @@ Deno.test("Async() wraps a callback-driven computation without running it", () =
 
 	// Then: it is an Async continuation holding the function, not yet started
 	assertEquals(unionKinds(subject), "Async");
+
 	assertStrictEquals(union(subject), fn);
+
 	assertEquals(started, false);
 });
 
@@ -54,7 +58,9 @@ Deno.test("Deferred() wraps a lazy step without running it", () => {
 
 	// Then: it is a Deferred continuation holding the function, not yet run
 	assertEquals(unionKinds(subject), "Deferred");
+
 	assertStrictEquals(union(subject), fn);
+
 	assertEquals(ran, false);
 });
 

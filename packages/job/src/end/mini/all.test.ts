@@ -41,5 +41,6 @@ Deno.test("all: unhealthy beats cancelled beats skipped", () => {
 
 	// Then: without the unhealthy ones, cancelled wins; without it, skipped
 	assertEquals(all({ s: Skipped(), c: Cancelled() }), Cancelled());
+
 	assertEquals(all({ ok: Succeeded(1), s: Skipped() }), Skipped());
 });

@@ -17,6 +17,7 @@ Deno.test("mapBreak() maps only the break value", async (t) => {
 
 		// Then: it is a Break holding the mapped value
 		assertType<IsExact<typeof subject, ControlFlow<string, string>>>(true);
+
 		assertEquals(subject, Break("#2"));
 	});
 
@@ -33,6 +34,7 @@ Deno.test("mapBreak() maps only the break value", async (t) => {
 
 		// Then: the Continue is unchanged and the mapping never ran
 		assertEquals(subject, Continue("next"));
+
 		assertEquals(calls, 0);
 	});
 });
@@ -47,6 +49,7 @@ Deno.test("mapContinue() maps only the continue value", async (t) => {
 
 		// Then: it is a Continue holding the mapped value
 		assertType<IsExact<typeof subject, ControlFlow<string, boolean>>>(true);
+
 		assertEquals(subject, Continue(true));
 	});
 
@@ -63,6 +66,7 @@ Deno.test("mapContinue() maps only the continue value", async (t) => {
 
 		// Then: the Break is unchanged and the mapping never ran
 		assertEquals(subject, Break("done"));
+
 		assertEquals(calls, 0);
 	});
 });

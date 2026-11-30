@@ -32,6 +32,7 @@ Deno.test("mapOk() maps only a ready Ok", () => {
 
 	// Then: only the Ok changed, and the mapping ran once, on its value
 	assertEquals(mapped, [Ready(Ok(6)), Ready(Err("bad")), Pending()]);
+
 	assertEquals(seen, [3]);
 });
 
@@ -50,6 +51,7 @@ Deno.test("mapErr() maps only a ready Err", () => {
 
 	// Then: only the Err changed, and the mapping ran once, on its error
 	assertEquals(mapped, [Ready(Ok(3)), Ready(Err(3)), Pending()]);
+
 	assertEquals(seen, ["bad"]);
 });
 
@@ -64,6 +66,7 @@ Deno.test("mapOk() and mapErr() type their results", () => {
 	// Then: each changes only its own side of the Result
 	assertType<IsExact<typeof okMapped, Poll<Result<string, string>>>>(true);
 	assertType<IsExact<typeof errMapped, Poll<Result<number, number>>>>(true);
+
 	assertEquals(okMapped, Ready(Ok("1")));
 });
 
@@ -113,6 +116,7 @@ Deno.test("isReady() identifies Ready", () => {
 	// When: checking readiness
 	// Then: only Ready is ready
 	assertEquals(TestSubject.isReady(Ready(1)), true);
+
 	assertEquals(TestSubject.isReady(Pending()), false);
 });
 
@@ -125,6 +129,7 @@ Deno.test("isReady() narrows to the Ready variant and keeps T", async (t) => {
 		if (TestSubject.isReady(poll)) {
 			// Then: only the Ready arm is required
 			const value = match(poll)({ Ready: (n) => n });
+
 			assertEquals(value, 42);
 		} else {
 			unreachable();
@@ -151,6 +156,7 @@ Deno.test("isReady() narrows to the Ready variant and keeps T", async (t) => {
 		if (TestSubject.isReady(poll)) {
 			// Then: it is still assignable to Poll<number>
 			const same: Poll<number> = poll;
+
 			assertEquals(same, Ready(42));
 		} else {
 			unreachable();
@@ -167,6 +173,7 @@ Deno.test("isReady() narrows to the Ready variant and keeps T", async (t) => {
 
 			// Then: the value is a number, not number | undefined
 			assertType<IsExact<typeof value, number>>(true);
+
 			assertEquals(value, 42);
 		} else {
 			unreachable();
@@ -196,6 +203,7 @@ Deno.test("isPending() narrows to the Pending variant and to Poll<never>", async
 		if (TestSubject.isPending(poll)) {
 			// Then: only the Pending arm is required
 			const label = match(poll)({ Pending: () => "pending" });
+
 			assertEquals(label, "pending");
 		} else {
 			unreachable();
@@ -222,6 +230,7 @@ Deno.test("isPending() narrows to the Pending variant and to Poll<never>", async
 		if (TestSubject.isPending(poll)) {
 			// Then: it is assignable to a Poll of an unrelated type
 			const other: Poll<string> = poll;
+
 			assertEquals(other, Pending());
 		} else {
 			unreachable();
@@ -265,6 +274,7 @@ Deno.test("map() transforms Ready and preserves Pending", async (t) => {
 
 		// Then: still Pending
 		assertEquals(subject, Pending());
+
 		assertFalse(called);
 	});
 });
@@ -331,6 +341,8 @@ Deno.test("expectReady() works with different value types", () => {
 	// When: calling expectReady() on each Poll
 	// Then: each Ready value is returned
 	assertEquals(TestSubject.expectReady(stringPoll, "msg"), "hello");
+
 	assertEquals(TestSubject.expectReady(objectPoll, "msg"), { key: "value" });
+
 	assertEquals(TestSubject.expectReady(arrayPoll, "msg"), [1, 2, 3]);
 });

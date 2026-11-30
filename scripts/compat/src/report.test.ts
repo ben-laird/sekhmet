@@ -159,16 +159,21 @@ Deno.test("formatReport() prints problems, the table and a verdict", () => {
 
 	// Then: it names the failures and ends with the verdict
 	assertStringIncludes(text, "FAILED packages/enum/a.test.ts :: outer > bad");
+
 	assertStringIncludes(text, "LOAD FAILED packages/effect/b.test.ts");
+
 	assertStringIncludes(
 		text,
 		"UNCAUGHT packages/enum/a.test.ts :: fine\nError: dangling",
 	);
+
 	assertStringIncludes(
 		text,
 		"UNCAUGHT outside any test file\nError: between files",
 	);
+
 	assertStringIncludes(text, "package");
+
 	assert(text.endsWith("compat:test bun: FAIL (6 problem(s))"));
 });
 
@@ -197,6 +202,7 @@ Deno.test("withHostErrors() fails a clean run with the errors its host saw", () 
 	assertEquals(report.uncaught, [
 		{ scope: { kind: "run" }, error: "page error: Error: boom" },
 	]);
+
 	assertEquals(problemsOf(report), [
 		{
 			kind: "uncaught",
@@ -216,6 +222,8 @@ Deno.test("parseSuiteReport() accepts a well-formed report and rejects anything 
 
 	// Then: the first is the report again; the second is an error
 	assert(isOk(good));
+
 	assertEquals(unwrap(good), mixed);
+
 	assert(isErr(bad));
 });

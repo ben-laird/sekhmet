@@ -130,6 +130,7 @@ Deno.test("gateStep blocks a function-condition step whose dependency failed, wi
 
 	// Then: it is blocked and the condition was never consulted
 	assertEquals(gate, { kind: "blocked", blockedBy: ["Deno Test"] });
+
 	assertEquals(called, false);
 });
 
@@ -150,11 +151,13 @@ Deno.test("gateStep runs or skips a function-condition step with healthy depende
 		step: stepWith((ctx) => ctx.succeeded("Build")),
 		context,
 	});
+
 	// Then: it runs
 	assertEquals(runs, { kind: "run" });
 
 	// When: gating with a condition that does not hold
 	const skips = gateStep({ step: stepWith(() => false), context });
+
 	// Then: it is skipped
 	assertEquals(skips, { kind: "skipped" });
 });
@@ -173,6 +176,7 @@ Deno.test("gateStep runs a failure-condition step only after an unhealthy depend
 		step,
 		context: contextOf([{ name: "Dep1", status: "failed" }]),
 	});
+
 	// Then: it runs
 	assertEquals(afterFailure, { kind: "run" });
 
@@ -183,6 +187,7 @@ Deno.test("gateStep runs a failure-condition step only after an unhealthy depend
 			{ name: "Dep1", status: "blocked", blockedBy: ["Dep0"] },
 		]),
 	});
+
 	// Then: it runs
 	assertEquals(afterBlocked, { kind: "run" });
 
@@ -191,6 +196,7 @@ Deno.test("gateStep runs a failure-condition step only after an unhealthy depend
 		step,
 		context: contextOf([{ name: "Dep1", status: "passed" }]),
 	});
+
 	// Then: it is skipped
 	assertEquals(afterPass, { kind: "skipped" });
 });
@@ -336,7 +342,9 @@ Deno.test("executeStep returns passed status for successful command", async () =
 
 	// Then: should return passed status
 	assertEquals(result.name, "Test");
+
 	assertEquals(result.status, "passed");
+
 	assertEquals(ranResult(result).output?.success, true);
 });
 
@@ -362,7 +370,9 @@ Deno.test("executeStep returns failed status for failing command", async () => {
 
 	// Then: should return failed status
 	assertEquals(result.name, "Test");
+
 	assertEquals(result.status, "failed");
+
 	assertEquals(ranResult(result).output?.success, false);
 });
 
@@ -393,6 +403,7 @@ Deno.test("executeStep sets ARTIFACTS_DIR environment variable", async () => {
 		const output = new TextDecoder()
 			.decode(ranResult(result).output?.stdout)
 			.trim();
+
 		assertEquals(output, artifactsDir);
 	} finally {
 		// Cleanup
@@ -427,6 +438,7 @@ Deno.test("executeStep gives the command the accumulated env without changing th
 			new TextDecoder().decode(ranResult(result).output?.stdout),
 			"modified",
 		);
+
 		assertEquals(Deno.env.get("TEST_VAR"), "original");
 	} finally {
 		if (originalValue === undefined) {
@@ -463,6 +475,7 @@ Deno.test("executeStep captures outputs when captureOutputs is defined", async (
 
 	// Then: outputs should be captured
 	assertEquals(ranResult(result).outputs?.env?.TEST_ENV, "value");
+
 	assertEquals(ranResult(result).outputs?.context?.testData, 42);
 });
 
@@ -506,11 +519,14 @@ Deno.test("executeStep gives parallel steps their own env without touching the p
 
 	// Then: each saw only its own var, and the process env is unchanged
 	const decoder = new TextDecoder();
+
 	assertEquals(decoder.decode(ranResult(firstResult).output?.stdout), "first|");
+
 	assertEquals(
 		decoder.decode(ranResult(secondResult).output?.stdout),
 		"|second",
 	);
+
 	assertEquals(Deno.env.get("ONLY_FIRST"), before);
 });
 
@@ -532,7 +548,9 @@ Deno.test("executeStep fails a step whose command outlives its timeout, and reco
 
 	// Then: it failed as timed out, keeping the output printed before the kill
 	assertEquals(result.status, "failed");
+
 	assertEquals(ranResult(result).timedOutAfterMs, 200);
+
 	assertEquals(
 		new TextDecoder().decode(ranResult(result).output?.stdout),
 		"started\n",
@@ -557,5 +575,6 @@ Deno.test("executeStep passes a step that finishes within its timeout", async ()
 
 	// Then: it passed with no timeout recorded
 	assertEquals(result.status, "passed");
+
 	assertEquals(ranResult(result).timedOutAfterMs, undefined);
 });

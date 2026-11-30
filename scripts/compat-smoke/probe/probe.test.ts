@@ -38,6 +38,7 @@ Deno.test("runProbe records every load and exercise without throwing", async () 
 			error: "TypeError: missing export",
 		},
 	]);
+
 	assertEquals(report.exercises, [{ package: "@sekhmet/demo", ok: true }]);
 });
 

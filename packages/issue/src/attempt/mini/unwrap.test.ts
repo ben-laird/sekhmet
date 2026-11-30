@@ -25,8 +25,11 @@ Deno.test("expect() and unwrap() return the residue of a handled attempt", () =>
 	// When: unwrapping them
 	// Then: each gives its residue
 	assertEquals(expect(already, "must be handled"), 1);
+
 	assertEquals(expect(handled, "must be handled"), 2);
+
 	assertEquals(unwrap(already), 1);
+
 	assertEquals(unwrap(handled), 2);
 });
 
@@ -55,16 +58,21 @@ Deno.test("unwrapOr() and unwrapOrElse() fall back only on Failed", () => {
 	// When: unwrapping with fallbacks
 	// Then: the residue wins, and the fallback stands in for a failure
 	assertEquals(unwrapOr(already, 0), 1);
+
 	assertEquals(unwrapOr(handled, 0), 2);
+
 	assertEquals(unwrapOr(failed, 0), 0);
+
 	assertEquals(
 		unwrapOrElse(already, (e) => e.length),
 		1,
 	);
+
 	assertEquals(
 		unwrapOrElse(handled, (e) => e.length),
 		2,
 	);
+
 	assertEquals(
 		unwrapOrElse(failed, (e) => e.length),
 		7,
@@ -76,6 +84,7 @@ Deno.test("expectFailed() and unwrapFailed() return a failed attempt's error", (
 	// When: unwrapping its error
 	// Then: it is the recovery's error
 	assertEquals(expectFailed(failed, "must fail"), "offline");
+
 	assertEquals(unwrapFailed(failed), "offline");
 });
 
@@ -91,6 +100,7 @@ Deno.test("expectFailed() and unwrapFailed() panic on either handled variant", (
 
 		// Then: they panic, carrying the attempt
 		assertStrictEquals(thrown.cause, attempt);
+
 		assertThrows(() => unwrapFailed(attempt), Panic, "Attempt unwrap failed!");
 	}
 });

@@ -41,7 +41,9 @@ Deno.test("pick keeps only the given keys, as declared", () => {
 
 	// Then: exactly those entries remain, unchanged
 	assertEquals(Object.keys(picked), ["plain", "key"]);
+
 	assertStrictEquals(picked.plain, kinds.plain);
+
 	assertStrictEquals(picked.key, kinds.key);
 	assertType<
 		IsExact<
@@ -58,6 +60,7 @@ Deno.test("omit drops the given keys, keeping the rest as declared", () => {
 
 	// Then: the other entries remain, unchanged
 	assertEquals(Object.keys(rest), ["value", "both"]);
+
 	assertStrictEquals(rest.both, kinds.both);
 	assertType<IsExact<keyof typeof rest, "value" | "both">>(true);
 });
@@ -73,6 +76,7 @@ Deno.test("pick and omit infer their keys when passed straight to object", () =>
 	// Then: only the named keys are kept, by type and at runtime
 	assertType<IsExact<Output<typeof named>, { name: string }>>(true);
 	assertType<IsExact<Output<typeof unmailed>, { name: string }>>(true);
+
 	assertEquals(
 		unwrap(parseSync(named, { input: { name: "a", email: "b" }, panics })),
 		{
@@ -91,6 +95,7 @@ Deno.test("pick and omit reject keys the shape doesn't declare", () => {
 	pick({ shape, keys: ["age"] });
 	// @ts-expect-error "age" is not a key of the shape
 	omit({ shape, keys: ["age"] });
+
 	assertEquals(Object.keys(pick({ shape, keys: ["name"] })), ["name"]);
 });
 
@@ -109,6 +114,7 @@ Deno.test("partial makes every key optional, keeping value-optionality", () => {
 
 	// Then: every key may be missing; only the value-optional ones accept undefined
 	assertEquals(unwrap(empty), {});
+
 	assertEquals(undefinedEach, [
 		["plain", true],
 		["value", false],
@@ -140,10 +146,12 @@ Deno.test("required makes every key required, keeping value-optionality", () => 
 
 	// Then: every key must be present; only the value-optional ones accept undefined
 	assertEquals(unwrap(parseSync(all, { input: full, panics })), full);
+
 	assertEquals(
 		missingEach.map(([, failed]) => failed),
 		[true, true, true, true],
 	);
+
 	assertEquals(undefinedEach, [
 		["plain", true],
 		["value", false],
@@ -197,7 +205,9 @@ Deno.test("partial and required type each entry", () => {
 	assertType<IsExact<typeof loose.plain, Field<Text, "optional">>>(true);
 	assertType<IsExact<typeof strict.key, Text>>(true);
 	assertType<IsExact<typeof strict.both, typeof maybeText>>(true);
+
 	assertStrictEquals(strict.key, text);
+
 	assertEquals(loose.plain, { schema: text, key: "optional" });
 });
 

@@ -21,8 +21,11 @@ Deno.test("Poll methods chain on main constructors", () => {
 
 	// Then: the results are main Polls in the expected states
 	assertInstanceOf(mappedReady, Poll);
+
 	assertEquals(mappedReady.isReady(), true);
+
 	assertEquals(coreMini.union(mappedReady), "10");
+
 	assertEquals(mappedPending.isPending(), true);
 });
 
@@ -36,6 +39,7 @@ Deno.test("Poll.expectReady unwraps a chained Ready and throws on Pending", () =
 
 	// Then: the Ready value comes out, and Pending throws the message
 	assertEquals(value, 10);
+
 	assertThrows(() => pending.expectReady("not yet"), Error, "not yet");
 });
 
@@ -52,6 +56,7 @@ Deno.test("main Poll is an instance of mini Poll and mini Enum", () => {
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(mini.isReady(poll), true);
 });
 
@@ -68,7 +73,9 @@ Deno.test("main isReady() narrows to Ready and keeps a main Poll<T>", async (t) 
 				// and main methods still chain
 				const value = coreMini.match(poll)({ Ready: (n) => n });
 				assertType<IsExact<typeof value, number>>(true);
+
 				assertEquals(value, 42);
+
 				assertEquals(poll.map((n) => n + 1).isReady(), true);
 			} else {
 				unreachable();
@@ -117,6 +124,7 @@ Deno.test("main isPending() narrows to Pending and to a main Poll<never>", async
 					"waiting",
 				);
 				const other: Poll<string> = poll;
+
 				assertEquals(other.map((s) => s.length).isPending(), true);
 			} else {
 				unreachable();
@@ -164,15 +172,19 @@ Deno.test("Poll.mapOk and mapErr return main Polls of main Results", () => {
 	assertInstanceOf(mapped, Poll);
 	assertType<IsExact<typeof mapped, Poll<Result<number, string>>>>(true);
 	assertType<IsExact<typeof recovered, Poll<Result<number, number>>>>(true);
+
 	assertInstanceOf(coreMini.union(mapped), Result);
+
 	assertEquals(
 		mapped.map((result) => result.unwrapOr(0)),
 		Ready(20),
 	);
+
 	assertEquals(
 		recovered.map((result) => result.unwrapErr()),
 		Ready(3),
 	);
+
 	assertEquals(waiting.mapOk((n) => n * 10).isPending(), true);
 });
 

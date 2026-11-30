@@ -10,10 +10,12 @@ Deno.test("an IssueState is an Enum holding its variant", () => {
 	// When: each is read as an enum
 	// Then: each is an Enum, with its kind and the value it holds
 	assertInstanceOf(unhandled, Enum);
+
 	assertEquals(
 		[unionKinds(unhandled), union(unhandled)],
 		["Unhandled", "app.json"],
 	);
+
 	assertEquals([unionKinds(handled), union(handled)], ["Handled", 8080]);
 });
 
@@ -51,6 +53,8 @@ Deno.test("Unhandled and Handled construct their variants", () => {
 
 	// Then: each is an IssueState of that variant, holding what it was given
 	assertInstanceOf(pending, IssueState);
+
 	assertEquals([unionKinds(pending), union(pending)], ["Unhandled", path]);
+
 	assertEquals([unionKinds(done), union(done)], ["Handled", port]);
 });

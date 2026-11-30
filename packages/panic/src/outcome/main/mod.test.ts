@@ -31,8 +31,11 @@ Deno.test("Outcome methods chain on main constructors", () => {
 	// Then: each step returns a main Outcome, and the panic passed through untouched
 	assertInstanceOf(chained, Outcome);
 	assertType<IsExact<typeof chained, Outcome<number, number, unknown>>>(true);
+
 	assertEquals(chained.unwrap(), 21);
+
 	assertEquals(passed.isPanicked(), true);
+
 	assertEquals(passed.unwrapPanicked(), "boom");
 });
 
@@ -49,6 +52,7 @@ Deno.test("main Outcome is an instance of mini Outcome and mini Enum", () => {
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(mini.isErr(outcome), true);
 });
 
@@ -61,6 +65,7 @@ Deno.test("fromMini() views a mini Outcome as a main one", () => {
 
 	// Then: it is a main Outcome holding the same payload
 	assertInstanceOf(subject, Outcome);
+
 	assertEquals(subject.panicked().unwrap(), "p");
 });
 
@@ -75,6 +80,7 @@ Deno.test("Outcome.ok, err and panicked return main Options", () => {
 	for (const channel of channels) {
 		assertInstanceOf(channel, Option);
 	}
+
 	assertEquals(outcome.ok().unwrap(), 1);
 });
 
@@ -90,7 +96,9 @@ Deno.test("Outcome.isPanicAnd narrows a main Outcome's payload", () => {
 	// Then: the payload is a Panic, and the value is still a main Outcome
 	const payload = union(outcome);
 	assertType<IsExact<typeof payload, Panic<unknown>>>(true);
+
 	assertEquals(payload.message, "bad state");
+
 	assertInstanceOf(outcome, Outcome);
 });
 
@@ -107,9 +115,12 @@ Deno.test("Outcome.recover returns a main Outcome that intoResult converts", () 
 	assertType<
 		IsExact<typeof recovered, Outcome<number, Either<string, string>, never>>
 	>(true);
+
 	assertInstanceOf(result, Result);
 	const error = result.unwrapErr();
+
 	assertInstanceOf(error, Either);
+
 	assertEquals(error.unwrapRight(), "bug: boom");
 });
 
@@ -137,7 +148,9 @@ Deno.test("Outcome.panicResult exists only for an Outcome with no error channel"
 
 	// Then: the first is a main Result of the payload; the misuse doesn't compile
 	assertInstanceOf(result, Result);
+
 	assertEquals(result.unwrapErr(), "p");
+
 	assertEquals(typeof misuse, "function");
 });
 
@@ -150,7 +163,9 @@ Deno.test("Outcome.intoNested returns a main Result of a main Result", () => {
 
 	// Then: both layers are main Results
 	assertInstanceOf(nested, Result);
+
 	assertInstanceOf(nested.unwrap(), Result);
+
 	assertEquals(nested.unwrap().unwrapErr(), "e");
 });
 
@@ -166,6 +181,7 @@ Deno.test("Outcome.fromCaught returns a main Outcome of the inner Result", () =>
 	// Then: the inner error is the main Outcome's own Err
 	assertInstanceOf(flat, Outcome);
 	assertType<IsExact<typeof flat, Outcome<number, string, unknown>>>(true);
+
 	assertEquals(flat.unwrapErr(), "expected");
 });
 
@@ -181,10 +197,13 @@ Deno.test("Outcome.flattenResult returns a main Outcome with a main Either error
 	// Then: the error is a main Either telling the layers apart
 	assertInstanceOf(flat, Outcome);
 	const error = flat.unwrapErr();
+
 	assertInstanceOf(error, Either);
+
 	assertEquals(error.unwrapLeft(), "returned");
 	// @ts-expect-error: flattenResult's this is an Outcome of a Result
 	const misuse = (): unknown => Ok<number, string>(1).flattenResult();
+
 	assertEquals(typeof misuse, "function");
 });
 
@@ -200,7 +219,9 @@ Deno.test("Outcome.flattenEither returns main Eithers on both failure channels",
 	// Then: the payload is a main Either on the inner side
 	assertInstanceOf(flat, Outcome);
 	const payload = flat.unwrapPanicked();
+
 	assertInstanceOf(payload, Either);
+
 	assertEquals(payload.isLeft(), true);
 });
 
@@ -217,8 +238,11 @@ Deno.test("Outcome.flatten and transpose return main values", () => {
 
 	// Then: each is main
 	assertInstanceOf(flat, Outcome);
+
 	assertEquals(flat.unwrap(), 1);
+
 	assertInstanceOf(transposed, Option);
+
 	assertInstanceOf(transposed.unwrap(), Outcome);
 });
 
@@ -232,5 +256,6 @@ Deno.test("fromResult returns a main Outcome", () => {
 	// Then: it is a main Outcome with no panic channel
 	assertInstanceOf(outcome, Outcome);
 	assertType<IsExact<typeof outcome, Outcome<number, string, never>>>(true);
+
 	assertEquals(outcome.intoResult().unwrap(), 1);
 });

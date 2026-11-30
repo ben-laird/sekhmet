@@ -28,6 +28,7 @@ Deno.test("Vow resolved synchronously in its executor is Resolved", () => {
 
 	// Then: it is already Resolved with the value
 	assert(isolate(vow, "Resolved"));
+
 	assertEquals(union(vow), 42);
 });
 
@@ -58,6 +59,7 @@ Deno.test("Vow resolved later notifies dependents in registration order", () => 
 
 	// Then: it is Resolved and each dependent ran once, in order
 	assert(isolate(vow, "Resolved"));
+
 	assertEquals(calls, ["first:x", "second:x"]);
 });
 
@@ -76,6 +78,7 @@ Deno.test("Vow resolves at most once", () => {
 
 	// Then: the first value wins and dependents are not re-notified
 	assertEquals(union(vow), 1);
+
 	assertEquals(calls, 1);
 });
 
@@ -104,8 +107,11 @@ Deno.test("Vow aggregates errors thrown by dependents", () => {
 
 	// Then: every dependent ran, the vow resolved, and both errors surface
 	assertInstanceOf(thrown, AggregateError);
+
 	assertEquals(thrown.errors, [first, second]);
+
 	assert(healthyRan);
+
 	assert(isolate(vow, "Resolved"));
 });
 
@@ -150,6 +156,7 @@ Deno.test("Vow queues a dependent subscribed during resolution after the waiting
 
 	// Then: the late dependent ran last, and its one throw came out unchanged
 	assertEquals(order, ["A", "B", "C"]);
+
 	assertStrictEquals(thrown, late);
 });
 
@@ -164,6 +171,7 @@ Deno.test("Vow is covariant in its value type", () => {
 
 	// Then: they type-check and are the same vows
 	assertEquals(asVoid, done);
+
 	assertEquals(asString, cause);
 });
 
@@ -205,7 +213,9 @@ Deno.test("Vow rethrows a single dependent's throw unchanged", async (t) => {
 
 			// Then: the very value it threw comes out, after every dependent ran
 			assertStrictEquals(thrown, payload);
+
 			assert(healthyRan);
+
 			assert(isolate(vow, "Resolved"));
 		});
 	}

@@ -41,6 +41,7 @@ Deno.test("leftOrElse() and rightOrElse() compute from the other side", () => {
 
 	// Then: the fallback ran only on the other side, with its value
 	assertEquals(values, [2, 3, "2", "abc"]);
+
 	assertEquals(calls, ["toLeft abc", "toRight 2"]);
 });
 
@@ -66,6 +67,7 @@ Deno.test("unwrapLeft() and expectLeft() panic on a Right", async (t) => {
 			Error,
 			"Either unwrapLeft failed!",
 		);
+
 		assertThrows(
 			() => TestSubject.expectLeft(right, "should be left"),
 			Error,
@@ -96,7 +98,9 @@ Deno.test("unwrapRight() and expectRight() panic on a Left", async (t) => {
 			Error,
 			"Either unwrapRight failed!",
 		);
+
 		assertEquals(error.cause, left);
+
 		assertThrows(
 			() => TestSubject.expectRight(left, "should be right"),
 			Error,

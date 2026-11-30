@@ -52,6 +52,7 @@ Deno.test("each group pair is a true complement", () => {
 		// When: each pair is asked
 		// Then: exactly one of each pair holds
 		assert(isPassing(outcome) !== isFailing(outcome));
+
 		assert(isHealthy(outcome) !== isUnhealthy(outcome));
 	}
 
@@ -87,12 +88,15 @@ Deno.test("predicates narrow, as Result's isOk does", () => {
 	// Then: union() reads the narrowed value with no further checks
 	assert(refined);
 	const value: string = union(outcome);
+
 	assertEquals(value, "dist");
 
 	// Then: a non-success narrows to its own payload
 	const blocked: JobEnd<number> = Blocked(["build"]);
+
 	assert(isBlocked(blocked));
 	const by: readonly string[] = union(blocked);
+
 	assertEquals(by, ["build"]);
 });
 
@@ -104,6 +108,7 @@ Deno.test("isSucceededAnd is false for a success that fails the predicate", () =
 		isSucceededAnd(Succeeded(0), (n) => n > 1),
 		false,
 	);
+
 	assertEquals(
 		isSucceededAnd(Failed<number>("x"), () => true),
 		false,

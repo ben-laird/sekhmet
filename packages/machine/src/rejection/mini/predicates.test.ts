@@ -60,6 +60,7 @@ Deno.test("a predicate narrows to what the variant names", () => {
 Deno.test("each …And predicate tests what the variant names too", () => {
 	// Given: one rejection of each kind
 	const [unhandled, refused, stale] = rejections;
+
 	assert(unhandled && refused && stale);
 
 	// When: each is tested with a predicate that holds, and one that doesn't
@@ -84,6 +85,7 @@ Deno.test("an …And test on a narrowed rejection keeps its false branch", () =>
 		state,
 		event,
 	});
+
 	assert(isStale(rejection));
 
 	// When: a failing predicate is tested on it
@@ -96,6 +98,7 @@ Deno.test("an …And test on a narrowed rejection keeps its false branch", () =>
 	assertEquals(fromOff, false);
 	if (!isStaleAnd(rejection, (s) => unionKinds(s.expected) === "Off")) {
 		assertType<IsExact<typeof rejection, never>>(false);
+
 		assertEquals(unionKinds(union(rejection).expected), "On");
 	}
 });

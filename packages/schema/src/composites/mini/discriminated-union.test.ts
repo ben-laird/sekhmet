@@ -56,6 +56,7 @@ Deno.test("discriminatedUnion dispatches on the key and keeps the discriminant",
 
 	// Then: each is parsed by its option and carries its kind
 	assertEquals(circle, { radius: 2, kind: "circle" });
+
 	assertEquals(square, { side: 3, kind: "square" });
 });
 
@@ -127,7 +128,9 @@ Deno.test("discriminatedUnion is pending when the chosen option is", async () =>
 
 	// Then: only the circle's parse is pending
 	assertEquals(squareKind, "Resolved");
+
 	assertEquals(circleKind, "Pending");
+
 	assertEquals(
 		unwrap(
 			resume(
@@ -168,6 +171,7 @@ Deno.test("discriminatedUnion views its key and options, exactly as passed", () 
 
 	// Then: the key stays literal and each option keeps its own view
 	assertEquals(key, "kind");
+
 	assertStrictEquals(options.circle.shape.radius, size);
 	assertType<IsExact<typeof key, "kind">>(true);
 	assertType<IsExact<typeof options.square.shape.side, typeof size>>(true);
@@ -188,6 +192,7 @@ Deno.test('a discriminatedUnion keyed "optional" is a required key of an object'
 	assertType<IsExact<Output<typeof holder>, { value: { optional: "yes" } }>>(
 		true,
 	);
+
 	assertEquals(
 		unwrap(
 			parseSync(holder, { input: { value: { optional: "yes" } }, panics }),
@@ -231,6 +236,7 @@ Deno.test("discriminatedUnion panics when its option's output can't be copied", 
 
 			// Then: the parse settles as the raw payload, reported once
 			assertEquals(outcome, Panicked(bug));
+
 			assertEquals(reported, [bug]);
 		});
 	}

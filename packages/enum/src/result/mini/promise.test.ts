@@ -222,5 +222,6 @@ Deno.test("promiseResult()'s promise is covariant in its Result", async () => {
 		narrowed,
 		widenedAgain,
 	]);
+
 	assertEquals(settled, [Ok(1), Ok(1), Ok(1)]);
 });

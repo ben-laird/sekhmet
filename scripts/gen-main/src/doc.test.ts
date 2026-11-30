@@ -71,11 +71,15 @@ Deno.test("decodeDocJson decodes a function signature with its JSDoc", () => {
 	assert(decoded.ok);
 	const [symbol] = decoded.value.get(FILE) ?? [];
 	const [declaration] = symbol?.declarations ?? [];
+
 	assert(declaration?.kind === "function");
+
 	assertEquals(declaration.location, { filename: FILE, byteIndex: 10 });
+
 	assertEquals(declaration.jsDoc?.tags, [
 		{ kind: "param", name: "self", doc: "The Option" },
 	]);
+
 	assertEquals(declaration.params[0]?.type, {
 		kind: "ref",
 		name: "Option",
@@ -84,6 +88,7 @@ Deno.test("decodeDocJson decodes a function signature with its JSDoc", () => {
 		],
 		resolution: { kind: "import", specifier: "./core.ts", name: "Option" },
 	});
+
 	assertEquals(declaration.returnType, {
 		kind: "predicate",
 		asserts: false,
@@ -95,6 +100,7 @@ Deno.test("decodeDocJson decodes a function signature with its JSDoc", () => {
 			resolution: { kind: "local" },
 		},
 	});
+
 	assertEquals(declaration.hasBody, true);
 });
 
@@ -107,6 +113,7 @@ Deno.test("decodeDocJson records type aliases as type-only", () => {
 
 	// Then: it is kept only by kind
 	assert(decoded.ok);
+
 	assertEquals(decoded.value.get(FILE)?.[0]?.declarations, [
 		{ kind: "other", typeOnly: true },
 	]);
@@ -162,14 +169,19 @@ Deno.test("decodeDocJson keeps a Split alias's variants, each decoded on its own
 	// Then: it keeps its location and type parameters, Full's tuple, and why Odd doesn't decode
 	assert(decoded.ok);
 	const [declaration] = decoded.value.get(FILE)?.[0]?.declarations ?? [];
+
 	assert(declaration?.kind === "other");
+
 	assertEquals(declaration.typeOnly, true);
+
 	assertEquals(declaration.aliased?.location, { filename: FILE, byteIndex: 8 });
+
 	assertEquals(
 		declaration.aliased?.typeParams.map((tp) => tp.name),
 		["T"],
 	);
 	const [full, odd] = declaration.aliased?.split ?? [];
+
 	assertEquals(full, {
 		kind: "Full",
 		type: {
@@ -187,9 +199,13 @@ Deno.test("decodeDocJson keeps a Split alias's variants, each decoded on its own
 			},
 		},
 	});
+
 	assertEquals(odd?.kind, "Odd");
+
 	assert(odd !== undefined && !odd.type.ok);
+
 	assertStringIncludes(odd.type.error.message, "conditional");
+
 	assertStringIncludes(odd.type.error.path, ".properties[1].tsType");
 });
 
@@ -211,6 +227,7 @@ Deno.test("decodeDocJson keeps no variants for a type alias that isn't a Split",
 
 	// Then: it keeps its location and type parameters, and no variants
 	assert(decoded.ok);
+
 	assertEquals(decoded.value.get(FILE)?.[0]?.declarations, [
 		{
 			kind: "other",
@@ -241,6 +258,7 @@ Deno.test("decodeDocJson keeps no definition for a type alias it can't decode", 
 
 	// Then: it is kept only by kind, so main re-exports it as is
 	assert(decoded.ok);
+
 	assertEquals(decoded.value.get(FILE)?.[0]?.declarations, [
 		{ kind: "other", typeOnly: true },
 	]);
@@ -260,6 +278,7 @@ Deno.test("decodeDocJson records an interface's own property names", () => {
 
 	// Then: it is type-only, with its property names
 	assert(decoded.ok);
+
 	assertEquals(decoded.value.get(FILE)?.[0]?.declarations, [
 		{ kind: "other", typeOnly: true, properties: ["item", "minItems"] },
 	]);
@@ -304,14 +323,20 @@ Deno.test("decodeDocJson keeps the shape of an interface of plain properties", (
 	// Then: its fields keep their types, flags and docs
 	assert(decoded.ok);
 	const [declaration] = decoded.value.get(FILE)?.[0]?.declarations ?? [];
+
 	assert(declaration?.kind === "other");
+
 	assertEquals(declaration.properties, ["box", "label"]);
+
 	assertEquals(declaration.shape?.location, { filename: FILE, byteIndex: 4 });
+
 	assertEquals(declaration.shape?.jsDoc, { doc: "A pair.", tags: [] });
+
 	assertEquals(
 		declaration.shape?.typeParams.map((tp) => tp.name),
 		["T"],
 	);
+
 	assertEquals(
 		declaration.shape?.fields.map(({ name, optional, readonly, doc }) => {
 			return { name, optional, readonly, doc };
@@ -321,6 +346,7 @@ Deno.test("decodeDocJson keeps the shape of an interface of plain properties", (
 			{ name: "label", optional: true, readonly: true, doc: "" },
 		],
 	);
+
 	assertEquals(declaration.shape?.fields[1]?.type, {
 		kind: "keyword",
 		keyword: "string",
@@ -350,6 +376,7 @@ Deno.test("decodeDocJson keeps no shape for an interface that extends another", 
 
 	// Then: only its property names are kept, so main re-exports it as is
 	assert(decoded.ok);
+
 	assertEquals(decoded.value.get(FILE)?.[0]?.declarations, [
 		{ kind: "other", typeOnly: true, properties: ["label"] },
 	]);
@@ -364,6 +391,7 @@ Deno.test("decodeDocJson rejects an unknown format version", () => {
 
 	// Then: it fails at the version
 	assert(!decoded.ok);
+
 	assertEquals(decoded.error.path, "$.version");
 });
 
@@ -376,6 +404,7 @@ Deno.test("decodeType rejects type kinds it can't render", () => {
 
 	// Then: it fails with the path and kind
 	assert(!decoded.ok);
+
 	assertEquals(decoded.error, {
 		kind: "decode",
 		path: "$.t.kind",

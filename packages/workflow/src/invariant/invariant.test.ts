@@ -36,6 +36,7 @@ Deno.test("invariant panics around the expected behavior", () => {
 
 	// Then: the message reads as the "should" statement; the cause keeps all
 	assertEquals(thrown.name, "Panic (Invariant)");
+
 	assertEquals(
 		thrown.message,
 		[
@@ -44,7 +45,9 @@ Deno.test("invariant panics around the expected behavior", () => {
 			"Please file an issue at https://example.com/issues",
 		].join("\n"),
 	);
+
 	assert(isInvariantPanic(thrown));
+
 	assertEquals(thrown.cause, {
 		check: { kind: "condition", condition: 0 },
 		expectedBehavior: EXPECTED,
@@ -133,6 +136,7 @@ Deno.test("invariant narrows its condition", () => {
 	if (isInvariantPanic(value)) {
 		assertType<IsExact<typeof value, Panic<InvariantCause>>>(true);
 	}
+
 	assertEquals(first, "apple");
 });
 
@@ -141,6 +145,7 @@ Deno.test("an invariant cause narrows on the check that failed", () => {
 	const thrown = assertThrows(() => {
 		invariant("", { expectedBehavior: EXPECTED });
 	});
+
 	assert(isInvariantPanic(thrown));
 	const { check } = thrown.cause;
 
@@ -149,6 +154,7 @@ Deno.test("an invariant cause narrows on the check that failed", () => {
 
 	// Then: the falsy condition is kept, typed unknown
 	assertType<IsExact<typeof check.condition, unknown>>(true);
+
 	assertEquals(check.condition, "");
 });
 
@@ -173,6 +179,7 @@ Deno.test("an invariant panic widens to a Panic of unknown, never the reverse", 
 	const narrow = assertThrows(() => {
 		invariant(false, { expectedBehavior: EXPECTED });
 	});
+
 	assert(isInvariantPanic(narrow));
 	const wide = new Panic<unknown>({ message: "", cause: 1 });
 

@@ -15,6 +15,7 @@ Deno.test("main Recovery is a mini one, and fromMini views a mini one", () => {
 	// When: each is checked against both classes
 	// Then: both are main and mini
 	assertInstanceOf(fromMini, Recovery);
+
 	assertInstanceOf(main, mini.Recovery);
 });
 
@@ -33,10 +34,13 @@ Deno.test("or takes the wider residue in either direction", async () => {
 	// Then: both are main Config recoveries
 	const asConfig: Recovery<string, Config, never> = backupFirst;
 	const asConfigToo: Recovery<string, Config, string> = defaultFirst;
+
 	assertInstanceOf(backupFirst, Recovery);
+
 	assertEquals((await wait(asConfig.run("app.json"))).unwrap(), {
 		port: 8080,
 	});
+
 	assertEquals((await wait(asConfigToo.run("app.json"))).unwrap(), {
 		port: 8080,
 	});
@@ -70,10 +74,13 @@ Deno.test("orElse builds the next from the error, widening either way", async ()
 	// Then: both are main Config recoveries, with no annotation
 	const asConfig: Recovery<string, Config, never> = backupFirst;
 	const asConfigToo: Recovery<string, Config, string> = defaultFirst;
+
 	assertInstanceOf(backupFirst, Recovery);
+
 	assertEquals((await wait(asConfig.run("app.json"))).unwrap(), {
 		port: 8080,
 	});
+
 	assertEquals((await wait(asConfigToo.run("app.json"))).unwrap(), {
 		port: 8080,
 	});
@@ -108,6 +115,7 @@ Deno.test("methods chain, and run resolves with a main Outcome", async () => {
 
 	// Then: the result is a main Outcome
 	assertInstanceOf(result, Outcome);
+
 	assertEquals(result.unwrap(), { port: 8080 });
 });
 
@@ -124,6 +132,7 @@ Deno.test("new Recovery(fn) and firstOf build main recoveries", async () => {
 
 	// Then: it is main, and runs
 	assertInstanceOf(recovery, Recovery);
+
 	assertEquals((await wait(recovery.run({ path: "app.json" }))).unwrap(), 8);
 });
 
@@ -148,6 +157,7 @@ Deno.test("main or, orElse, firstOf and retry settle with a Panicked outcome", a
 	// Then: each is a main Outcome, Panicked with the payload
 	for (const outcome of outcomes) {
 		assertInstanceOf(outcome, Outcome);
+
 		assertEquals(outcome.unwrapPanicked(), bug);
 	}
 });

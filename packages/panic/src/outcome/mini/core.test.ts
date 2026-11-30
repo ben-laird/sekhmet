@@ -16,8 +16,10 @@ Deno.test("the constructors build each variant of an Outcome", () => {
 	// Then: each is an Outcome and an Enum of the matching kind
 	for (const outcome of subject) {
 		assertInstanceOf(outcome, TestSubject.Outcome);
+
 		assertInstanceOf(outcome, Enum);
 	}
+
 	assertEquals(subject.map(unionKinds), ["Ok", "Err", "Panicked"]);
 });
 
@@ -39,6 +41,7 @@ Deno.test("each constructor leaves the other channels never", () => {
 		IsExact<typeof panicked, TestSubject.Outcome<never, never, Error>>
 	>(true);
 	const all: TestSubject.Outcome<number, string, Error>[] = [ok, err, panicked];
+
 	assertEquals(all.length, 3);
 });
 
@@ -53,6 +56,7 @@ Deno.test("an Outcome's payload type defaults to unknown", () => {
 	assertType<IsExact<Subject, TestSubject.Outcome<number, string, unknown>>>(
 		true,
 	);
+
 	assertEquals(unionKinds(outcome), "Panicked");
 });
 

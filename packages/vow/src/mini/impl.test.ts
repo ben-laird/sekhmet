@@ -43,6 +43,7 @@ Deno.test("vowWithResolver() defers resolution to the returned resolver", () => 
 
 	// Then: it moves from Pending to Resolved
 	assertEquals(before, ["Pending"]);
+
 	assertEquals(peek(vow), ["Resolved", "done"]);
 });
 
@@ -68,6 +69,7 @@ Deno.test("map() over a pending vow resolves when the source does", () => {
 
 	// Then: the mapped vow resolves with the transformed value
 	assertEquals(before, ["Pending"]);
+
 	assertEquals(peek(mapped), ["Resolved", 42]);
 });
 
@@ -101,6 +103,7 @@ Deno.test("map() propagates a throwing mapping to the resolver", () => {
 
 	// Then: the error surfaces unchanged and the mapped vow stays pending
 	assertStrictEquals(thrown, error);
+
 	assertEquals(peek(mapped), ["Pending"]);
 });
 
@@ -122,6 +125,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 
 			// Then: both equal the original
 			assertEquals(peek(mappedEager), peek(eager));
+
 			assertEquals(peek(mappedLazy), peek(lazy));
 		}
 	});
@@ -138,6 +142,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 
 			// Then: both resolve to the same value
 			assertEquals(peek(twoSteps), peek(oneStep));
+
 			assertEquals(peek(oneStep), ["Resolved", `${input + 1}`]);
 		}
 	});
@@ -162,8 +167,11 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 
 		// Then: it resolves only after both, calling next once with the value
 		assertEquals(beforeSource, ["Pending"]);
+
 		assertEquals(beforeStep, ["Pending"]);
+
 		assertEquals(peek(chained), ["Resolved", "three"]);
+
 		assertEquals(calls, [3]);
 	});
 
@@ -191,6 +199,7 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 
 		// Then: the error surfaces unchanged and the chained vow stays pending
 		assertStrictEquals(thrown, error);
+
 		assertEquals(peek(chained), ["Pending"]);
 	});
 
@@ -225,6 +234,7 @@ Deno.test("andThen() chains a vow-returning step", async (t) => {
 
 			// Then: the one throw passes both vows unchanged
 			assertStrictEquals(thrown, error);
+
 			assertEquals(peek(chained), ["Resolved", 2]);
 		},
 	);
@@ -285,6 +295,7 @@ Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async
 
 		// Then: the derived vow's plain AggregateError comes out unchanged, as the one throw
 		assertStrictEquals(Object.getPrototypeOf(thrown), AggregateError.prototype);
+
 		assertEquals(thrown.errors, [first, second]);
 	});
 
@@ -309,8 +320,11 @@ Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async
 		// Then: AggregateError([AggregateError([a, b]), c]), both plain
 		assertStrictEquals(Object.getPrototypeOf(thrown), AggregateError.prototype);
 		const [inner, last] = thrown.errors;
+
 		assertStrictEquals(Object.getPrototypeOf(inner), AggregateError.prototype);
+
 		assertEquals(inner.errors, [a, b]);
+
 		assertStrictEquals(last, c);
 	});
 });
@@ -352,7 +366,9 @@ Deno.test("andThen() obeys the monad laws", async (t) => {
 
 			// Then: each matches the original, pending and resolved alike
 			assertEquals(peek(chainedEager), peek(eager));
+
 			assertEquals(lazyBefore, ["Pending"]);
+
 			assertEquals(peek(chainedLazy), peek(lazy));
 		}
 	});
@@ -371,6 +387,7 @@ Deno.test("andThen() obeys the monad laws", async (t) => {
 
 				// Then: both resolve to the same value
 				assertEquals(peek(left), peek(right));
+
 				assertEquals(peek(right), ["Resolved", `${input + 1}`]);
 			}
 		},
@@ -406,6 +423,7 @@ Deno.test("zip() pairs two vows", async (t) => {
 
 			// Then: the pair resolves only once both are resolved
 			assertEquals(halfway, ["Pending"]);
+
 			assertEquals(peek(zipped), ["Resolved", ["x", 1]]);
 		});
 	}
@@ -422,6 +440,7 @@ Deno.test("zip() pairs two vows", async (t) => {
 
 		// Then: the pair resolves
 		assertEquals(halfway, ["Pending"]);
+
 		assertEquals(peek(zipped), ["Resolved", [true, "later"]]);
 	});
 });
@@ -473,6 +492,7 @@ Deno.test("all() joins vows in order", async (t) => {
 
 		// Then: it resolves once all have, still in input order
 		assertEquals(halfway, ["Pending"]);
+
 		assertEquals(peek(joined), ["Resolved", [1, 2, 3]]);
 	});
 });
@@ -490,6 +510,7 @@ Deno.test("all([a, b]) ≡ zip(a, b) as an array", () => {
 
 	// Then: both resolve to the same values
 	assertEquals(peek(viaAll), ["Resolved", [1, 2]]);
+
 	assertEquals(peek(viaAll), peek(viaZip));
 });
 
@@ -507,6 +528,7 @@ Deno.test("zipWith() ≡ map(zip(a, b), ([x, y]) => f(x, y))", () => {
 
 	// Then: both resolve to the same value
 	assertEquals(peek(viaZipWith), ["Resolved", 300]);
+
 	assertEquals(peek(viaZipWith), peek(viaZipMap));
 });
 

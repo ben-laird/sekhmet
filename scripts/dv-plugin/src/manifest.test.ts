@@ -16,7 +16,9 @@ Deno.test("isReleasable excludes unnamed and publish:false members", () => {
 
 	// When / Then: only the publishing, named member is releasable
 	assertEquals(isReleasable(published), true);
+
 	assertEquals(isReleasable(script), false);
+
 	assertEquals(isReleasable(unnamed), false);
 });
 
@@ -37,7 +39,9 @@ Deno.test("exportTargets lists entry points once each", () => {
 
 	// When / Then: targets come out deduplicated, in order
 	assertEquals(exportTargets(single), ["./mod.ts"]);
+
 	assertEquals(exportTargets(map), ["./mod.ts", "./a.ts"]);
+
 	assertEquals(exportTargets({}), []);
 });
 

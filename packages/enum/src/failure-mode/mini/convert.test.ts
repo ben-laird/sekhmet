@@ -30,6 +30,7 @@ Deno.test("toEither and fromEither are inverse", () => {
 	// When / Then: a round trip through Either changes nothing, both ways
 	for (const mode of modes) {
 		assertEquals(fromEither(toEither(mode)), mode);
+
 		assertEquals(toEither(fromEither(toEither(mode))), toEither(mode));
 	}
 });

@@ -104,6 +104,7 @@ Deno.test({
 
 			// Then: valid calls compile and every @ts-expect-error is used
 			const decoder = new TextDecoder();
+
 			assert(
 				output.success,
 				decoder.decode(output.stdout) + decoder.decode(output.stderr),

@@ -116,6 +116,7 @@ Deno.test("macrotask() defers task to macrotask queue", async () => {
 
 	// And: it has NOT run after flushing microtasks
 	await Promise.resolve();
+
 	assertEquals(ran, false);
 
 	// When: we flush the macrotask queue
@@ -137,6 +138,7 @@ Deno.test("macrotask() with delay waits at least the specified time", async () =
 
 	// Then: the task has not run after 10ms (less than the delay)
 	await new Promise<void>((resolve) => setTimeout(resolve, 10));
+
 	assertEquals(ran, false);
 
 	// When: we wait past the delay
@@ -202,6 +204,7 @@ Deno.test("adaptive() uses macrotask when queueDepth is below busyThreshold", as
 
 	// And: not run after microtask flush (macrotask was used, not microtask)
 	await Promise.resolve();
+
 	assertEquals(ran, false);
 
 	// When: we flush the macrotask queue
@@ -300,6 +303,7 @@ Deno.test("throttled() yields to macrotask on every Nth turn", async () => {
 
 	// Then: all tasks ran in order
 	assertEquals(results, [1, 2, 3, 4, 5]);
+
 	// And: exactly 2 macrotask yields occurred (turns 0 and 3, out of 0–5)
 	assertEquals(macrotaskYields, 2);
 });

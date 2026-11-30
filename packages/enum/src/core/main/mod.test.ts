@@ -21,6 +21,7 @@ Deno.test("main Enum is an instance of mini Enum", () => {
 
 	// Then: it is both, so it works with every mini function
 	assertEquals([isMain, isMini], [true, true]);
+
 	assertEquals(mini.union(shape), 2);
 });
 
@@ -37,7 +38,9 @@ Deno.test("main Enum methods narrow and match like their mini functions", () => 
 
 	// Then: both agree with the variant
 	assertEquals(area, 9);
+
 	assertEquals(side, 3);
+
 	assertEquals(shape.unionKinds(), "Square");
 });
 
@@ -58,6 +61,7 @@ Deno.test("main isolateAnd() narrows the value to a type-guard predicate", async
 			// Then: only the Value arm is needed, and the value is a number
 			const value = reading.union();
 			assertType<IsExact<typeof value, number>>(true);
+
 			assertEquals(reading.match({ Value: (n) => n + 1 }), 43);
 		} else {
 			unreachable();
@@ -106,7 +110,9 @@ Deno.test("Enum.fromMini converts a mini Enum and keeps a main one", () => {
 
 	// Then: the mini one becomes main, and the main one is returned unchanged
 	assertInstanceOf(converted, Enum);
+
 	assertEquals(converted.union(), 1);
+
 	assertStrictEquals(kept, mainShape);
 });
 
@@ -131,5 +137,6 @@ Deno.test("Enum's iterator methods yield main Enums lazily", () => {
 
 	// Then: the yielded Enum is the main receiver itself
 	assertInstanceOf(first, Enum);
+
 	assertStrictEquals(first, shape);
 });

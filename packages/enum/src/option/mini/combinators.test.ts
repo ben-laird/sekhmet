@@ -41,6 +41,7 @@ Deno.test("iter() can be used in for-of loop", () => {
 
 	// Then: the loop iterates exactly once with the correct value
 	assertEquals(count, 1);
+
 	assertEquals(value, "hello");
 });
 
@@ -259,6 +260,7 @@ Deno.test("orElse() returns first when it is Some", () => {
 	});
 
 	assertEquals(result, 10);
+
 	assertEquals(called, false);
 });
 
@@ -435,6 +437,7 @@ Deno.test("unzip() splits tuple Some into two Some values", () => {
 	});
 
 	assertEquals(firstValue, 42);
+
 	assertEquals(secondValue, "hello");
 });
 
@@ -447,6 +450,7 @@ Deno.test("unzip() returns two None values for None", () => {
 
 	// Then: two None values are returned
 	assertEquals(isolate(first, "None"), true);
+
 	assertEquals(isolate(second, "None"), true);
 });
 
@@ -500,6 +504,7 @@ Deno.test("transpose() maps None to Ok(None)", () => {
 		Ok: (value) => value,
 		Err: () => Some(-1),
 	});
+
 	assertEquals(isolate(inner, "None"), true);
 });
 
@@ -519,6 +524,7 @@ Deno.test("transpose() maps Some(Ok(x)) to Ok(Some(x))", () => {
 			}),
 		Err: () => -2,
 	});
+
 	assertEquals(value, 5);
 });
 
@@ -534,5 +540,6 @@ Deno.test("transpose() maps Some(Err(e)) to Err(e)", () => {
 		Ok: () => "not an error",
 		Err: (err) => err,
 	});
+
 	assertEquals(error, "fail");
 });

@@ -24,6 +24,7 @@ Deno.test("toResult() is Err with the issue itself while unhandled", () => {
 
 	// Then: the Err holds that very issue
 	assert(isolate(result, "Err"));
+
 	assertStrictEquals(union(result), subject);
 });
 
@@ -53,12 +54,18 @@ Deno.test("wrap() makes a new unhandled issue whose value holds the cause", () =
 
 	// Then: the new issue has that wording, holds the cause, and is unhandled
 	assertEquals(code(wrapped), "config/LoadFailed");
+
 	assertEquals(message(wrapped), "Couldn't load the config.");
+
 	assertEquals(hint(wrapped), "Check the path.");
+
 	assertEquals(docs(wrapped), "https://example.com/load");
 	const held = value(wrapped);
+
 	assert(isolate(held, "Some"));
+
 	assertStrictEquals(union(held).cause, cause);
+
 	assert(isUnhandled(wrapped));
 });
 
@@ -73,7 +80,9 @@ Deno.test("wrap() starts unhandled even when its cause is handled, and they stay
 
 	// Then: each kept its own residue
 	assertEquals(isHandled(wrapped), true);
+
 	assertEquals(toResult(cause), Ok(1));
+
 	assertEquals(toResult(wrapped), Ok(2));
 });
 
@@ -89,6 +98,7 @@ Deno.test("inspect() sees the value while unhandled and returns the issue", () =
 
 	// Then: it saw the value once, and returned the issue itself
 	assertEquals(seen, ["app.json"]);
+
 	assertStrictEquals(returned, subject);
 });
 
@@ -104,5 +114,6 @@ Deno.test("inspectResidue() sees the residue once handled and returns the issue"
 
 	// Then: it saw the residue once, and returned the issue itself
 	assertEquals(seen, [8080]);
+
 	assertStrictEquals(returned, subject);
 });

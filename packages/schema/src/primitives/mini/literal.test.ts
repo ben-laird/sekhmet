@@ -57,6 +57,7 @@ Deno.test("literal compares with SameValueZero", () => {
 		parseSync(literal(Number.NaN), { input: Number.NaN, panics }),
 		Ok(Number.NaN),
 	);
+
 	assertEquals(parseSync(literal(0), { input: -0, panics }), Ok(-0));
 });
 

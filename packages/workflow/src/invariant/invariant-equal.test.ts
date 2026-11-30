@@ -82,6 +82,7 @@ Deno.test("invariantEqual's panic shows both values and the issue URL", () => {
 
 	// Then: the message renders both; the cause keeps everything
 	assertEquals(thrown.name, "Panic (Invariant)");
+
 	assertEquals(
 		thrown.message,
 		[
@@ -92,7 +93,9 @@ Deno.test("invariantEqual's panic shows both values and the issue URL", () => {
 			"Please file an issue at https://example.com/issues",
 		].join("\n"),
 	);
+
 	assert(isInvariantPanic(thrown));
+
 	assertEquals(thrown.cause, {
 		check: { kind: "equal", actual: { total: 9 }, expected: { total: 10 } },
 		expectedBehavior: EXPECTED,
@@ -144,6 +147,7 @@ Deno.test("invariantEqual compares with a custom equals", () => {
 
 	// Then: only the different IDs panic
 	assert(isInvariantPanic(thrown));
+
 	assertEquals(thrown.cause.check, {
 		kind: "equal",
 		actual: { id: 1, name: "a" },
@@ -167,6 +171,7 @@ Deno.test("invariantEqual treats an equals that is not a function as unequal", (
 
 	// Then: it panics as an invariant, keeping both values
 	assert(isInvariantPanic(thrown));
+
 	assertEquals(thrown.cause.check, { kind: "equal", actual: 1, expected: 1 });
 });
 
@@ -223,6 +228,7 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 
 		// Then: each panics as unequal, claiming no value it was not given
 		const missing: InvariantCheck = { kind: "equal" };
+
 		assertEquals(checks, [missing, missing, missing]);
 	});
 
@@ -248,8 +254,11 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 				"Actual value: [unrenderable value]",
 				"Expected value: [unrenderable value]",
 			]);
+
 			assert(isInvariantPanic(thrown));
+
 			assertEquals(thrown.cause.check, { kind: "equal" });
+
 			assertEquals("actual" in thrown.cause.check, false);
 		},
 	);
@@ -268,7 +277,9 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 
 		// Then: it panics as an invariant with nothing claimed
 		assert(isInvariantPanic(thrown));
+
 		assertEquals(thrown.cause.check, { kind: "equal" });
+
 		assertEquals(thrown.cause.expectedBehavior, "[unrenderable value]");
 	});
 
@@ -287,6 +298,7 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 
 		// Then: only the readable value is in the cause
 		assert(isInvariantPanic(thrown));
+
 		assertEquals(thrown.cause.check, { kind: "equal", actual: 1 });
 	});
 });
@@ -310,6 +322,7 @@ Deno.test("invariantEqual lets a throwing equals' error propagate unchanged", ()
 
 	// Then: the comparator's own error arrives, not a panic
 	assertStrictEquals(thrown, boom);
+
 	assertEquals(isInvariantPanic(thrown), false);
 });
 

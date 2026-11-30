@@ -12,6 +12,7 @@ Deno.test("Some() creates Option with Some variant", () => {
 
 	// Then: an Option instance with Some variant is created
 	assertEquals(subject instanceof TestSubject.Option, true);
+
 	assertEquals(isolate(subject, "Some"), true);
 });
 
@@ -24,6 +25,7 @@ Deno.test("Some() stores the provided value", () => {
 
 	// Then: the variant kind is Some and the value is stored correctly
 	assertEquals(unionKinds(subject), "Some");
+
 	assertEquals(union(subject), value);
 });
 
@@ -40,6 +42,7 @@ Deno.test("Some() works with complex types", () => {
 
 	// Then: an Option instance is created storing the complex object
 	assertEquals(subject instanceof TestSubject.Option, true);
+
 	assertEquals(union(subject), user);
 });
 
@@ -50,6 +53,7 @@ Deno.test("None() creates Option with None variant", () => {
 
 	// Then: an Option instance with None variant is created
 	assertEquals(subject instanceof TestSubject.Option, true);
+
 	assertEquals(isolate(subject, "None"), true);
 });
 
@@ -69,6 +73,7 @@ Deno.test("None() can be typed explicitly", () => {
 
 	// Then: an Option instance with None variant is created
 	assertEquals(subject instanceof TestSubject.Option, true);
+
 	assertEquals(isolate(subject, "None"), true);
 });
 
@@ -80,6 +85,7 @@ Deno.test("Option class extends Enum", () => {
 
 	// Then: both instances are instances of Option
 	assertEquals(some instanceof TestSubject.Option, true);
+
 	assertEquals(none instanceof TestSubject.Option, true);
 });
 
@@ -101,5 +107,6 @@ Deno.test("Some and None can be distinguished using match", () => {
 
 	// Then: match distinguishes between Some and None correctly
 	assertEquals(someResult, "Got 42");
+
 	assertEquals(noneResult, "Got nothing");
 });

@@ -23,6 +23,7 @@ Deno.test("active() and inactive() project each variant into an Option", async (
 
 		// Then: only the active side is Some
 		assertEquals(a, Some(1));
+
 		assertEquals(i, None());
 	});
 
@@ -36,6 +37,7 @@ Deno.test("active() and inactive() project each variant into an Option", async (
 
 		// Then: only the inactive side is Some
 		assertEquals(a, None());
+
 		assertEquals(i, Some("off"));
 	});
 });
@@ -83,6 +85,7 @@ Deno.test("map() transforms Active and preserves Inactive", async (t) => {
 
 		// Then: the latch passes through
 		assertEquals(subject, Inactive("off"));
+
 		assertFalse(called);
 	});
 });
@@ -127,6 +130,7 @@ Deno.test("mapInactive() obeys the functor laws on the inactive channel", async 
 
 		// Then: only Inactive changes
 		assertEquals(fromInactive, Inactive(3));
+
 		assertEquals(fromActive, Active(1));
 	});
 
@@ -217,6 +221,7 @@ Deno.test("inspect() observes Active values and returns the latch", async (t) =>
 
 		// Then: the value was observed and the same latch is returned
 		assertEquals(seen, [5]);
+
 		assertStrictEquals(subject, latch);
 	});
 
@@ -230,6 +235,7 @@ Deno.test("inspect() observes Active values and returns the latch", async (t) =>
 
 		// Then: nothing was observed
 		assertEquals(seen, []);
+
 		assertStrictEquals(subject, latch);
 	});
 });
@@ -245,6 +251,7 @@ Deno.test("inspectInactive() observes Inactive values and returns the latch", as
 
 		// Then: the value was observed and the same latch is returned
 		assertEquals(seen, ["off"]);
+
 		assertStrictEquals(subject, latch);
 	});
 
@@ -270,10 +277,12 @@ Deno.test("iter() and iterInactive() yield the matching side once", () => {
 
 		// Then: exactly one side yields a single element, matching the projection
 		assertEquals(actives.length + inactives.length, 1);
+
 		assertEquals(
 			TestSubject.active(l),
 			actives.length === 1 ? Some(actives[0]) : None(),
 		);
+
 		assertEquals(
 			TestSubject.inactive(l),
 			inactives.length === 1 ? Some(inactives[0]) : None(),

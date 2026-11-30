@@ -10,8 +10,11 @@ Deno.test("each constructor builds its variant of GuardError", () => {
 	// When: each is read as an enum
 	// Then: each is a GuardError, with its kind and what it holds
 	assertInstanceOf(failed, GuardError);
+
 	assertInstanceOf(blocked, Enum);
+
 	assertEquals([unionKinds(failed), union(failed)], ["Failed", "timeout"]);
+
 	assertEquals([unionKinds(blocked), union(blocked)], ["Blocked", "open"]);
 });
 
@@ -30,5 +33,6 @@ Deno.test("a GuardError is covariant in both type parameters", () => {
 
 	// Then: only the widening type-checks
 	assertEquals(unionKinds(wide), "Failed");
+
 	assert(typeof misuse === "function");
 });

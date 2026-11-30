@@ -16,8 +16,11 @@ Deno.test("success() holds when all needs succeeded and the run goes on", () => 
 	// When: success() is tested
 	// Then: only all-succeeded needs in a live run pass
 	assertEquals(success().test({ cancelled: false, outcomes: FINE }), true);
+
 	assertEquals(success().test({ cancelled: false, outcomes: {} }), true);
+
 	assertEquals(success().test({ cancelled: true, outcomes: FINE }), false);
+
 	assertEquals(
 		success().test({ cancelled: false, outcomes: { s: Skipped() } }),
 		false,
@@ -29,7 +32,9 @@ Deno.test("failure() holds when some need is unhealthy", () => {
 	// When: failure() is tested
 	// Then: only an unhealthy need passes; a cancel alone doesn't
 	assertEquals(failure().test({ cancelled: false, outcomes: BROKEN }), true);
+
 	assertEquals(failure().test({ cancelled: true, outcomes: FINE }), false);
+
 	assertEquals(
 		failure().test({ cancelled: true, outcomes: { c: Cancelled() } }),
 		false,
@@ -41,7 +46,9 @@ Deno.test("cancelled() and always() read only the cancel flag", () => {
 	// When: each condition is tested
 	// Then: cancelled() follows the flag; always() always holds
 	assertEquals(cancelled().test({ cancelled: true, outcomes: FINE }), true);
+
 	assertEquals(cancelled().test({ cancelled: false, outcomes: BROKEN }), false);
+
 	assertEquals(always().test({ cancelled: true, outcomes: BROKEN }), true);
 });
 

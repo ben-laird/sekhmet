@@ -42,7 +42,9 @@ Deno.test("releaseSteps releases untagged versions even without Records", () => 
 
 	// Then: dv version is skipped and dv release runs
 	assertEquals(status.pending, []);
+
 	assertEquals(status.awaitingRelease.length, 6);
+
 	assertEquals(steps, { version: false, release: true });
 });
 
@@ -69,6 +71,7 @@ Deno.test("releaseSteps is a no-op on a quiet main unless forced", () => {
 		version: false,
 		release: false,
 	});
+
 	assertEquals(releaseSteps({ status, force: true }), {
 		version: false,
 		release: true,
@@ -109,6 +112,7 @@ Deno.test("gitHubReleases uses dv's release notes on a normal run", () => {
 Deno.test("gitHubReleases covers a forced recovery run, whose plan is empty", () => {
 	// Given: the --force run: no awaiting entries, @fx/a skipped, @fx/b uploaded
 	const result = FORCE_RECOVERY;
+
 	assertEquals(result.plan.awaitingRelease, []);
 	const changelogs = new Map([
 		[
@@ -159,8 +163,11 @@ Deno.test("changelogSection slices one version's section out of a Keep a Changel
 		changelogSection({ changelog, version: "0.2.0" }),
 		"### Added\n\n- two",
 	);
+
 	assertEquals(changelogSection({ changelog, version: "0.1.0" }), "- one");
+
 	assertEquals(changelogSection({ changelog, version: "0.3.0" }), undefined);
+
 	assertEquals(changelogSection({ changelog, version: "0.1" }), undefined);
 });
 
@@ -179,6 +186,7 @@ Deno.test("parseStatusPlan reads dv 0.11 status output", () => {
 
 	// Then: the slice the driver needs is extracted
 	const { pending, awaitingRelease } = unwrap(plan);
+
 	assertEquals(
 		{ pending, awaitingRelease },
 		{ pending: [], awaitingRelease: [ENUM] },
@@ -191,6 +199,7 @@ Deno.test("parseReleaseResult rejects another contract and non-JSON", () => {
 
 	// When / Then: both are errors, not throws
 	assert(isErr(parseReleaseResult(wrongSchema)));
+
 	assert(isErr(parseReleaseResult("not json")));
 });
 
@@ -206,6 +215,8 @@ Deno.test("checkOnMainTip accepts only the commit main points at", () => {
 
 	// Then: only HEAD at main's tip may release
 	assert(!isErr(atTip));
+
 	assert(isErr(elsewhere));
+
 	assert(isErr(noMain));
 });

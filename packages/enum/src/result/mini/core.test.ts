@@ -12,8 +12,11 @@ Deno.test("Ok() builds the Ok variant holding the value", () => {
 
 	// Then: it is an Ok Result carrying the value
 	assertInstanceOf(subject, Result);
+
 	assertInstanceOf(subject, Enum);
+
 	assertEquals(unionKinds(subject), "Ok");
+
 	assertEquals(union(subject), value);
 });
 
@@ -26,7 +29,9 @@ Deno.test("Err() builds the Err variant holding the error", () => {
 
 	// Then: it is an Err Result carrying the error
 	assertInstanceOf(subject, Result);
+
 	assertEquals(unionKinds(subject), "Err");
+
 	assertEquals(union(subject), error);
 });
 
@@ -39,6 +44,8 @@ Deno.test("Results are equal by variant and payload", () => {
 	// When: comparing them structurally
 	// Then: only matching variant and payload are equal
 	assertEquals(same[0], same[1]);
+
 	assertNotEquals(differentValue[0], differentValue[1]);
+
 	assertNotEquals(differentKind[0], differentKind[1]);
 });

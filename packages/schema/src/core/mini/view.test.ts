@@ -38,10 +38,15 @@ Deno.test("viewed builds the schema init describes, with the view's own properti
 
 	// Then: it is a Schema parsing as init says, whose view is the child itself
 	assertType<IsExact<Output<typeof labelled>, string>>(true);
+
 	assertInstanceOf(labelled, Schema);
+
 	assertEquals(unwrap(parseSync(labelled, { input: "x", panics })), "x");
+
 	assertStrictEquals(nodeOf(labelled), node);
+
 	assertStrictEquals(labelled.text, text);
+
 	assertEquals(Object.keys(labelled), ["text"]);
 	assertType<IsExact<typeof labelled.text, typeof text>>(true);
 });
@@ -71,10 +76,13 @@ Deno.test("viewed rejects reserved keys at the type level", () => {
 	// Then: each is a type error, and a panic too
 	// @ts-expect-error `schema` marks a field entry
 	assertThrows(() => viewed({ init, view: { schema: text } }), TypeError);
+
 	// @ts-expect-error a view can't shadow a main Schema method
 	assertThrows(() => viewed({ init, view: { map: text } }), TypeError);
+
 	// @ts-expect-error a view can't shadow the `with` getter
 	assertThrows(() => viewed({ init, view: { with: text } }), TypeError);
+
 	// @ts-expect-error a view has no symbol keys: a schema keeps its params under one
 	assertThrows(() => viewed({ init, view: { [struct]: text } }), TypeError);
 });
@@ -113,8 +121,11 @@ Deno.test("RESERVED_VIEW_NAMES names every reserved key that is a name", () => {
 
 	// Then: its keys are exactly the string reserved keys, and it is frozen
 	assertType<IsExact<Names, Exclude<ReservedViewKey, symbol>>>(true);
+
 	assertEquals(names.length, 17);
+
 	assertEquals(Object.isFrozen(RESERVED_VIEW_NAMES), true);
+
 	// @ts-expect-error a view key that isn't reserved is no key of the record
 	assertEquals(RESERVED_VIEW_NAMES.shape, undefined);
 });

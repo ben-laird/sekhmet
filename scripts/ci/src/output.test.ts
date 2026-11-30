@@ -105,14 +105,18 @@ Deno.test("formatAIOutput and formatStepStatusLine flag a continued failure", ()
 
 	// Then: the workflow succeeds, the step is marked as continued, and its dependent is blocked
 	assertEquals(output.success, true);
+
 	assertEquals(output.exitCode, 0);
+
 	assertEquals(output.steps[1], {
 		name: "Cleanup",
 		status: "failed",
 		exitCode: 8,
 		continuedOnError: true,
 	});
+
 	assertEquals(output.steps[2]?.status, "blocked");
+
 	assertEquals(line, "[!] Cleanup (continueOnError: workflow not failed)");
 });
 
@@ -162,12 +166,14 @@ Deno.test("a timed-out step ends the workflow with its timeout's exit code and s
 
 	// Then: the timeout's code, not the failure's, and the message names the limit
 	assertEquals(exitCode, 13);
+
 	assertEquals(output.steps[0], {
 		name: "Deno Test",
 		status: "failed",
 		exitCode: 13,
 		timedOutAfterMs: 300_000,
 	});
+
 	assertEquals(
 		line,
 		"[!] Deno Test (timed out after 300 s; its process tree was killed)",
@@ -275,6 +281,7 @@ Deno.test("stepTimeoutMessage names the step, since steps share a timeout code",
 		lint,
 		'"Deno Lint" timed out after 600 s; its process tree was killed',
 	);
+
 	assertEquals(
 		dryRun,
 		'"JSR Publish Dry Run" timed out after 600 s; its process tree was killed',

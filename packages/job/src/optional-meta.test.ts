@@ -25,8 +25,11 @@ Deno.test("a factory that ignores its parameter needs no meta", async () => {
 
 	// Then: both forms compile and run the same graph
 	assertEquals(omitted.outcomes.build, Succeeded("dist"));
+
 	assertEquals(asBefore.outcomes.build, Succeeded("dist"));
+
 	assertEquals([...planned.jobs.keys()], ["build"]);
+
 	assertEquals([...plannedAsBefore.jobs.keys()], ["build"]);
 });
 
@@ -100,6 +103,7 @@ Deno.test("a metadata type that rejects undefined keeps meta required", async ()
 
 	// Then: the omissions don't compile, and mixed roots run given meta
 	assertEquals(typeof check, "function");
+
 	assertEquals(report.outcomes.deploy, Succeeded("prod"));
 });
 
@@ -121,5 +125,6 @@ Deno.test("mixed roots whose metadata all accept undefined need no meta", async 
 
 	// Then: both compile, and each run sees the meta it was given
 	assertEquals(omitted.outcomes.deploy, Succeeded("nowhere"));
+
 	assertEquals(given.outcomes.deploy, Succeeded("prod"));
 });

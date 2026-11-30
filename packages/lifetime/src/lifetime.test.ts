@@ -55,6 +55,7 @@ function watchedRejection(reason: unknown): {
 /** What escaped the first callback the boundary gave `promise`. */
 function escapedFrom(promise: WatchedPromise<unknown>): Promise<unknown> {
 	const [callback] = promise.derived;
+
 	assert(callback !== undefined, "the boundary should have called then");
 	return callback.then(
 		() => undefined,
@@ -96,6 +97,7 @@ function app(): Lifetime<undefined, Cause> {
 /** The report `ended` has dispatched, failing if it hasn't yet. */
 function reportOf<C>(lifetime: Lifetime<unknown, C>): EndReport<C> {
 	const polled = lifetime.ended.poll();
+
 	assert(isolate(polled, "Ready"), "expected the lifetime to have ended");
 	return union(polled);
 }
@@ -112,8 +114,11 @@ Deno.test("the value exists only while Alive", () => {
 
 	// Then: Some while alive, None after, and the phase says why
 	assertEquals(before, Some(5432));
+
 	assertEquals(after, None());
+
 	assertEquals(conn.value(), None());
+
 	assert(isolate(conn.phase(), "Ended"));
 });
 
@@ -127,8 +132,11 @@ Deno.test("value and with hand out main Options, so they chain", () => {
 
 	// Then: both are main Options, read with methods
 	assertInstanceOf(value, Option);
+
 	assertInstanceOf(port, Option);
+
 	assertEquals(port.map((p) => p + 1).unwrapOr(0), 5433);
+
 	assertEquals(value.isSome(), true);
 });
 
@@ -144,16 +152,21 @@ Deno.test("phase hands out a main Phase, whose Ended report is a main Result", (
 
 	// Then: both are main Phases, and Ended holds the very report ended dispatched
 	assertInstanceOf(alive, Phase);
+
 	assertInstanceOf(ended, Phase);
 	const report = match(ended)({
 		Alive: () => undefined,
 		Ending: () => undefined,
 		Ended: (report) => report,
 	});
+
 	assertInstanceOf(report, Result);
+
 	assertEquals(report.unwrapOr("cancelled"), "done");
 	const dispatched = conn.ended.poll();
+
 	assert(isolate(dispatched, "Ready"));
+
 	assert(report === union(dispatched));
 });
 
@@ -170,8 +183,11 @@ Deno.test("ended and end hand out main Result reports", async () => {
 
 	// Then: the report is a main Result, read with methods
 	assertInstanceOf(report, Result);
+
 	assertEquals(report.isErr(), true);
+
 	assertEquals(report.unwrapErr().cause, "done");
+
 	assertInstanceOf(await conn.ended.wait(), Result);
 });
 
@@ -186,12 +202,17 @@ Deno.test("defer hands out a main Registration, whose AfterEnd vow is main", asy
 
 	// Then: both registrations are main, and AfterEnd's vow settles a main Result
 	assertInstanceOf(early, Registration);
+
 	assertInstanceOf(late, Registration);
+
 	assert(isolate(late, "AfterEnd"));
 	const ran = union(late);
+
 	assertInstanceOf(ran, Vow);
 	const outcome = await ran.wait();
+
 	assertInstanceOf(outcome, Result);
+
 	assertEquals(outcome.isOk(), true);
 });
 
@@ -220,8 +241,11 @@ Deno.test("phase and defer hand out main Ending and DuringEnd while a teardown r
 
 	// Then: the phase is a main Ending, and the registration a main DuringEnd
 	assertInstanceOf(ending, Phase);
+
 	assert(isolate(ending, "Ending"));
+
 	assertInstanceOf(joined, Registration);
+
 	assert(isolate(joined, "DuringEnd"));
 	close();
 	await conn.ended.wait();
@@ -238,9 +262,12 @@ Deno.test("a pending AfterEnd vow is a main Vow that settles to a main Result", 
 
 	// Then: AfterEnd holds a main Vow, pending until the cleanup settles
 	assertInstanceOf(late, Registration);
+
 	assert(isolate(late, "AfterEnd"));
 	const ran = union(late);
+
 	assertInstanceOf(ran, Vow);
+
 	assert(ran.value().isNone());
 
 	// When: the cleanup settles
@@ -249,6 +276,7 @@ Deno.test("a pending AfterEnd vow is a main Vow that settles to a main Result", 
 
 	// Then: the vow settles to a main Result
 	assertInstanceOf(outcome, Result);
+
 	assertEquals(outcome.isOk(), true);
 });
 
@@ -271,6 +299,7 @@ Deno.test("the phase is Ending while an async teardown runs", async () => {
 		}),
 		"ending: cancelled",
 	);
+
 	assert(isolate(root.phase(), "Ended"));
 });
 
@@ -300,6 +329,7 @@ Deno.test("ending is one-way and idempotent: the first cause wins", () => {
 
 	// Then: both return `ended`, reporting the first cause
 	assert(first === second && first === root.ended);
+
 	assertEquals(first.poll(), Ready(Ok("cancelled")));
 });
 
@@ -320,7 +350,9 @@ Deno.test("sync cleanups end synchronously; an async one leaves `ended` pending"
 
 	// Then: the sync one has ended; the db one ends once closed
 	assert(isolate(syncEnd.poll(), "Ready"));
+
 	assert(isolate(dbEnd.poll(), "Pending"));
+
 	assert(isOk(await dbEnd.wait()) && closed);
 });
 
@@ -357,12 +389,18 @@ Deno.test("every cleanup runs and receives the cause; a throw is a Panic in the 
 
 	// Then: all ran, LIFO, with the cause; the report is Err with one Panic, reported once
 	assertEquals(ran, ["third: cancelled", "first: cancelled"]);
+
 	assert(isolate(polled, "Ready"));
 	const report = union(polled);
+
 	assert(isErr(report));
+
 	assertEquals(unwrapErr(report).cause, "cancelled");
+
 	assertEquals(unwrapErr(report).panics[0]?.name, "Panic (CleanupFailed)");
+
 	assertEquals(unwrapErr(report).panics[0]?.message, "socket already closed");
+
 	assertEquals(reported.length, 1);
 });
 
@@ -379,8 +417,11 @@ Deno.test("a rejecting cleanup is a Panic in the report, kept as is when it is o
 	// Then: both panics, in run order; the Panic is the same object
 	assert(isErr(report));
 	const [first, second] = unwrapErr(report).panics;
+
 	assert(first === own);
+
 	assertEquals(second?.name, "Panic (CleanupFailed)");
+
 	assertEquals(second?.message, "timed out");
 });
 
@@ -405,8 +446,11 @@ Deno.test("registering after the end runs at once and says so; during the end jo
 
 	// Then: the late one already ran; the mid-teardown one ran in the same pass
 	assert(isolate(late, "AfterEnd"));
+
 	assertEquals(await wait(union(late)), Ok(undefined));
+
 	assertEquals(during, Some("DuringEnd"));
+
 	assertEquals(ran, ["late: done", "outer", "registered mid-teardown"]);
 });
 
@@ -423,7 +467,9 @@ Deno.test("a cleanup registered after the end that throws reports it in AfterEnd
 	// Then: its panic comes back in the vow
 	assert(isolate(late, "AfterEnd"));
 	const ran = await wait(union(late));
+
 	assert(isErr(ran));
+
 	assertEquals(unwrapErr(ran).message, "too late");
 });
 
@@ -449,6 +495,7 @@ Deno.test("unregistering removes a cleanup only while Alive", () => {
 
 	// Then: only the first unregister removed anything
 	assertEquals([removed, again, afterEnd], [true, false, false]);
+
 	assertEquals(ran, ["second"]);
 });
 
@@ -468,6 +515,7 @@ Deno.test("each transition is a DispatchSignal: ending carries the cause, ended 
 
 	// Then: ending before teardown, ended after it; the AbortSignal carries the cause
 	assertEquals(heard, ["ending: cancelled", "cleanup", "ended: true"]);
+
 	assertEquals(forFetch.reason, "cancelled");
 });
 
@@ -493,6 +541,7 @@ Deno.test("a child can map its parent's cause into its own, produced only when t
 
 	// Then: the child ended with its own cause, produced at that moment
 	assertEquals(beforeEnd, 0);
+
 	assertEquals(
 		request.ending.poll(),
 		Ready({ kind: "aborted", because: "shutdown" }),
@@ -517,6 +566,7 @@ Deno.test("a child that ends on its own keeps its cause and leaves its owner", (
 
 	// Then: the child kept its own cause, and the parent no longer reached it
 	assertEquals(job.ending.poll(), Ready("finished"));
+
 	assertEquals(mapped, 0);
 });
 
@@ -533,6 +583,7 @@ Deno.test("a child's failed cleanups are in its parent's report", () => {
 
 	// Then: the parent's report carries the child's panic
 	assert(isErr(report));
+
 	assertEquals(
 		unwrapErr(report).panics.map((panic) => panic.message),
 		["child cleanup failed"],
@@ -554,7 +605,9 @@ Deno.test("a fromParent that throws is a Panic in the parent's report", () => {
 
 	// Then: the mapping's throw is in the report
 	const report = reportOf(root);
+
 	assert(isErr(report));
+
 	assertEquals(unwrapErr(report).panics[0]?.name, "Panic (CauseMappingFailed)");
 });
 
@@ -582,11 +635,14 @@ Deno.test("a fromParent that throws releases the child: Alive, a root again, ado
 	// Then: it outlived the root with no owner left, so it had no dispose
 	// cause and was adoptable; its new owner ended it
 	assert(aliveAfterRoot);
+
 	assert(
 		disposeThrown instanceof Panic &&
 			disposeThrown.name === "Panic (NoDisposeCause)",
 	);
+
 	assert(isolate(adoption, "Adopted"));
+
 	assertEquals(closed, ["adopted, then ended"]);
 });
 
@@ -608,9 +664,13 @@ Deno.test("you can build lifetimes yourself: a new Lifetime is a root until adop
 
 	// Then: one owner each, and no cycles, however deep
 	assert(isolate(adopted, "Adopted"));
+
 	assert(isolate(twice, "AlreadyOwned"));
+
 	assert(isolate(cycle, "WouldCycle"));
+
 	assert(isolate(self, "WouldCycle"));
+
 	assert(isolate(deepCycle, "WouldCycle"));
 });
 
@@ -629,7 +689,9 @@ Deno.test("adopting into an ending parent ends the child at once; adopting an en
 
 	// Then: born dead, never leaked; and nothing to own
 	assert(isolate(intoEnded, "ParentEnded"));
+
 	assertEquals(live.ending.poll(), Ready("shutdown"));
+
 	assert(isolate(ofEnded, "ChildEnded"));
 });
 
@@ -652,6 +714,7 @@ Deno.test("adopting during the parent's teardown ends the child with the mapped 
 
 	// Then: the child was born dead, with the mapped cause
 	assertEquals(adoption, "ParentEnded");
+
 	assertEquals(late.ending.poll(), Ready("late: cancelled"));
 });
 
@@ -688,8 +751,11 @@ Deno.test("endWhen's link is released by its Unsubscribe, or when the lifetime e
 
 	// Then: the unlinked one stays alive; the ended one had already let go
 	assert(wasLinked);
+
 	assert(!stillLinked);
+
 	assert(isolate(unlinked.phase(), "Alive"));
+
 	assertEquals(ended.ending.poll(), Ready("done"));
 });
 
@@ -709,6 +775,7 @@ Deno.test("`using` needs a dispose cause: its own, or one mapped from its owner'
 
 	// Then: the bare root can't be; the child used the mapped "shutdown"
 	assert(thrown instanceof Panic && thrown.name === "Panic (NoDisposeCause)");
+
 	assertEquals(request.ending.poll(), Ready("request shutdown"));
 });
 
@@ -757,6 +824,7 @@ Deno.test("`using` works for sync cleanups; an async one asks for `await using`"
 
 	// Then: `using` released the sync one; the async one points at `await using`, which works
 	assert(syncReleased);
+
 	assert(
 		thrown instanceof Panic && thrown.name === "Panic (AsyncCleanupUnderUsing)",
 	);
@@ -769,6 +837,7 @@ Deno.test("`using` works for sync cleanups; an async one asks for `await using`"
 			asyncReleased = true;
 		});
 	}
+
 	assert(asyncReleased);
 });
 
@@ -797,12 +866,16 @@ Deno.test("only the `using` boundary throws: one panic as it is, several as a Su
 
 	// Then: the single panic is thrown as is; the latest is outermost in the chain
 	assert(single instanceof Panic && single.message === "only");
+
 	assert(chained instanceof Error && chained.name === "SuppressedError");
+
 	assert("error" in chained && "suppressed" in chained);
 	const { error, suppressed } = chained;
+
 	assert(
 		error instanceof Panic && error.message === "acquired first, ran last",
 	);
+
 	assert(
 		suppressed instanceof Panic &&
 			suppressed.message === "acquired last, ran first",
@@ -841,6 +914,7 @@ Deno.test("a long synchronous teardown doesn't grow the stack", () => {
 
 	// Then: every cleanup ran
 	assertEquals(ran, 50_000);
+
 	assert(isOk(report));
 });
 
@@ -901,6 +975,7 @@ Deno.test("a child adopted while its parent is ending is ended at once, and awai
 
 	// Then: the child started ending at once; the parent waited for it
 	assertEquals(lateEnding, Ready("shutdown"));
+
 	assertEquals(order, ["late child released", "first acquired, last released"]);
 });
 
@@ -923,11 +998,16 @@ Deno.test("a fromParent that throws while adopting into an ending parent is in i
 
 	// Then: the panic was reported and is in the report; the child is an Alive root
 	const report = reportOf(root);
+
 	assert(isErr(report));
+
 	assertEquals(unwrapErr(report).panics[0]?.name, "Panic (CauseMappingFailed)");
+
 	assertEquals(reported.length, 1);
+
 	assert(isolate(child.phase(), "Alive"));
 	const next = new Lifetime<undefined, string>({ value: undefined, panics });
+
 	assert(isolate(next.adopt({ child }), "Adopted"));
 });
 
@@ -948,7 +1028,9 @@ Deno.test("a fromParent that throws while adopting into an ended parent is repor
 
 	// Then: no throw; the hook saw it; the child is still an Alive root
 	assert(isolate(adoption, "ParentEnded"));
+
 	assertEquals(reported.length, 1);
+
 	assert(isolate(child.phase(), "Alive"));
 });
 
@@ -971,9 +1053,12 @@ Deno.test("a fromParent that throws while mapping a dispose cause surfaces a Pan
 	assert(
 		thrown instanceof Panic && thrown.name === "Panic (CauseMappingFailed)",
 	);
+
 	assert(isolate(child.phase(), "Alive"));
+
 	assertEquals(reportOf(root), Ok("shutdown"));
 	const next = new Lifetime<undefined, string>({ value: undefined, panics });
+
 	assert(isolate(next.adopt({ child }), "Adopted"));
 });
 
@@ -997,6 +1082,7 @@ Deno.test("disposing a lifetime that `end` already ended does nothing, even afte
 
 	// Then: nothing was thrown again; the reports are as end left them
 	assert(isErr(handled));
+
 	assert(isErr(reportOf(async)));
 });
 
@@ -1017,6 +1103,7 @@ Deno.test("disposing a lifetime whose async teardown is running does nothing und
 
 	// Then: the sync dispose didn't panic; the async one waited for the teardown
 	assert(!before);
+
 	assert(closed);
 });
 
@@ -1040,9 +1127,12 @@ Deno.test("a double fault in a sync teardown drains the stack, then end rethrows
 
 	// Then: every cleanup ran and ended dispatched; end threw the PanicHook panic, also in the report
 	assert(isPanicHookFailure(thrown));
+
 	assertEquals(ran, ["third", "first"]);
 	const report = reportOf(root);
+
 	assert(isErr(report));
+
 	assert(unwrapErr(report).panics[0] === thrown);
 });
 
@@ -1063,8 +1153,10 @@ Deno.test("a double fault in an ending listener is rethrown after the teardown, 
 
 	// Then: the cleanup still ran; the report carries the double fault
 	assert(isPanicHookFailure(thrown));
+
 	assertEquals(ran, ["cleanup"]);
 	const report = reportOf(root);
+
 	assert(isErr(report) && unwrapErr(report).panics[0] === thrown);
 });
 
@@ -1092,9 +1184,13 @@ Deno.test("a double fault in an async continuation is never thrown: it is in the
 	// the sync throw after it is a PanicHook panic, and the hook's failure escaped
 	assert(isErr(report));
 	const { panics } = unwrapErr(report);
+
 	assertEquals(panics.length, 2);
+
 	assertEquals(panics[0]?.cause, rejected);
+
 	assert(isPanicHookFailure(panics[1]));
+
 	assert(isPanicHookFailure(await escaped));
 });
 
@@ -1113,9 +1209,12 @@ Deno.test("a child's sync double fault reaches its parent's end", () => {
 
 	// Then: the parent drained, rethrew, and its report carries the child's panic once
 	assert(isPanicHookFailure(thrown));
+
 	assertEquals(ran, ["parent cleanup"]);
 	const report = reportOf(root);
+
 	assert(isErr(report));
+
 	assertEquals(unwrapErr(report).panics, [thrown]);
 });
 

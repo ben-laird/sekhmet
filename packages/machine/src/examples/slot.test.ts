@@ -57,6 +57,7 @@ function now<T>(
 	sending: Vow<Outcome<Transition<Slot<T>>, Rejection<Slot<T>>, unknown>>,
 ): Transition<Slot<T>> {
 	const settled = value(sending);
+
 	assert(isSome(settled), "a slot's sends settle synchronously");
 	return unwrap(unwrapOption(settled));
 }
@@ -87,7 +88,9 @@ Deno.test("a slot inserts and takes, returning what it held", () => {
 
 	// Then: each returned what the slot held, and it is empty again
 	assert(isNone(before));
+
 	assertEquals(taken, Some("ada"));
+
 	assert(isNone(names.state()));
 });
 
@@ -95,6 +98,7 @@ Deno.test("a slot's snapshot is an Option, and its narrowing never goes stale", 
 	// Given: a slot holding a name, and its snapshot narrowed to Some
 	const { machine: names, writer } = slot(Some("ada"));
 	const snapshot: Option<string> = names.state();
+
 	assert(isSome(snapshot));
 
 	// When: the slot is taken through a helper
@@ -102,6 +106,7 @@ Deno.test("a slot's snapshot is an Option, and its narrowing never goes stale", 
 
 	// Then: the snapshot still holds the name it was narrowed to (#98's second hole)
 	assertEquals(union(snapshot).toUpperCase(), "ADA");
+
 	assert(isNone(names.state()));
 });
 
@@ -117,6 +122,7 @@ Deno.test("a slot's writer cannot be widened, so it cannot write the wider type"
 
 	// Then: widening the snapshot, a value nobody can write, is fine
 	const view: Option<unknown> = names.state();
+
 	assert(isNone(view));
 	void [widened, wideMachine];
 });

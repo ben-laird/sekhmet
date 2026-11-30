@@ -22,6 +22,7 @@ Deno.test("Option methods chain on main constructors", () => {
 
 	// Then: every step ran
 	assertEquals(label, "got 42");
+
 	assertEquals(
 		None<number>()
 			.map((n) => n + 1)
@@ -43,6 +44,7 @@ Deno.test("main Option is an instance of mini Option and mini Enum", () => {
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(mini.unwrap(option), 1);
 });
 
@@ -57,7 +59,9 @@ Deno.test("Option methods returning Option return main Options", () => {
 
 	// Then: results are main Options even when mini returned a mini one
 	assertInstanceOf(ored, Option);
+
 	assertInstanceOf(flat, Option);
+
 	assertEquals(flat.unwrap(), 3);
 });
 
@@ -71,6 +75,7 @@ Deno.test("Option methods returning self keep its identity", () => {
 
 	// Then: the same instance comes back
 	assertStrictEquals(inspected, option);
+
 	assertEquals(seen, [5]);
 });
 
@@ -85,7 +90,9 @@ Deno.test("Option.okOr returns a main Result", () => {
 
 	// Then: the conversions chain as main Results
 	assertInstanceOf(ok, Result);
+
 	assertEquals(ok.unwrap(), 40);
+
 	assertEquals(err.unwrapErr(), 7);
 });
 
@@ -99,8 +106,11 @@ Deno.test("Option mutating methods mutate the receiver", () => {
 
 	// Then: the receiver changed in place, and take returned a main Option
 	assertEquals(inserted, 7);
+
 	assertInstanceOf(taken, Option);
+
 	assertEquals(taken.unwrap(), 7);
+
 	assertEquals(option.isNone(), true);
 });
 
@@ -114,7 +124,9 @@ Deno.test("a main view of a mini Option shares its state", () => {
 
 	// Then: the mini source was emptied too, and the view is a main Option
 	assertInstanceOf(view, Option);
+
 	assertEquals(taken.unwrap(), 1);
+
 	assertEquals(mini.isNone(miniOption), true);
 });
 
@@ -127,8 +139,11 @@ Deno.test("unzip returns a tuple of main Options", () => {
 
 	// Then: both halves are main Options that chain
 	assertInstanceOf(first, Option);
+
 	assertInstanceOf(second, Option);
+
 	assertEquals(first.map((n) => n + 1).unwrap(), 2);
+
 	assertEquals(second.map((s) => s.toUpperCase()).unwrap(), "A");
 });
 
@@ -143,8 +158,11 @@ Deno.test("maybe returns a main Option that chains", () => {
 
 	// Then: both are main Options and the chain runs
 	assertInstanceOf(some, Option);
+
 	assertInstanceOf(none, Option);
+
 	assertEquals(some.map((n) => n + 1).unwrapOr(-1), 1);
+
 	assertEquals(none.map((n) => n + 1).unwrapOr(-1), -1);
 });
 
@@ -159,8 +177,11 @@ Deno.test("transpose returns a main Result holding a main Option", () => {
 
 	// Then: the Result and the Option inside it are both main
 	assertInstanceOf(transposed, Result);
+
 	assertInstanceOf(inner, Option);
+
 	assertEquals(inner.map((n) => n * 2).unwrap(), 10);
+
 	assertEquals(errInside.transpose().unwrapErr(), "bad");
 });
 
@@ -177,6 +198,7 @@ Deno.test("main isSome() narrows to Some and keeps a main Option<T>", async (t) 
 				// and main methods still chain
 				const value = coreMini.match(option)({ Some: (n) => n });
 				assertType<IsExact<typeof value, number>>(true);
+
 				assertEquals(option.map((n) => n + 1).unwrap(), 43);
 			} else {
 				unreachable();
@@ -221,6 +243,7 @@ Deno.test("main isSomeAnd() narrows to Some and a main Option<U>", async (t) => 
 			const value = coreMini.match(option)({ Some: (n) => n });
 			assertType<IsExact<typeof value, number>>(true);
 			const narrowed: Option<number> = option;
+
 			assertEquals(narrowed.map((n) => n + 1).unwrap(), 43);
 		} else {
 			unreachable();
@@ -253,6 +276,7 @@ Deno.test("main isNone() narrows to None and to a main Option<never>", async (t)
 				// Then: only the None arm is required, and it is a main Option of any type
 				assertEquals(coreMini.match(option)({ None: () => "empty" }), "empty");
 				const other: Option<string> = option;
+
 				assertEquals(other.map((s) => s.length).isNone(), true);
 			} else {
 				unreachable();
@@ -297,9 +321,11 @@ Deno.test("receiver-constrained methods exist only for their receiver's shape", 
 
 		// Then: it flattens to a main Option<number>, and the plain one can't be flattened
 		assertType<IsExact<typeof flat, Option<number>>>(true);
+
 		assertEquals(flat.unwrap(), 1);
 		// @ts-expect-error: flatten's this is an Option of an Option
 		const misuse = (): unknown => plain.flatten();
+
 		assertEquals(typeof misuse, "function"); // never called: it is ill-typed
 	});
 
@@ -317,6 +343,7 @@ Deno.test("receiver-constrained methods exist only for their receiver's shape", 
 		);
 		// @ts-expect-error: transpose's this is an Option of a Result
 		const misuse = (): unknown => plain.transpose();
+
 		assertEquals(typeof misuse, "function"); // never called: it is ill-typed
 	});
 
@@ -334,6 +361,7 @@ Deno.test("receiver-constrained methods exist only for their receiver's shape", 
 		>(true);
 		// @ts-expect-error: unzip's this is an Option of a pair
 		const misuse = (): unknown => plain.unzip();
+
 		assertEquals(typeof misuse, "function"); // never called: it is ill-typed
 	});
 });

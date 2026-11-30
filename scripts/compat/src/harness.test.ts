@@ -43,6 +43,7 @@ Deno.test("normalizeDefinition() accepts every Deno.test call form", async (t) =
 
 		// Then: both resolve the name and function
 		assertEquals(inline, { name: "a", fn: noop, ignore: false, only: true });
+
 		assertEquals(beside, { name: "b", fn: noop, ignore: false, only: false });
 	});
 
@@ -60,7 +61,9 @@ Deno.test("normalizeDefinition() accepts every Deno.test call form", async (t) =
 	await t.step("a malformed call panics", () => {
 		// Given/When/Then: a call with no function, or no name, throws
 		assertThrows(() => normalizeDefinition(["no fn"]), TypeError);
+
 		assertThrows(() => normalizeDefinition([() => {}]), TypeError);
+
 		assertThrows(() => normalizeDefinition([42]), TypeError);
 	});
 });
@@ -83,6 +86,7 @@ Deno.test("describeError() uses a V8 stack as is, and stringifies non-errors", (
 
 	// When/Then: the stack is the description, and the string is itself
 	assertEquals(describeError(error), error.stack);
+
 	assertEquals(describeError("plain"), "plain");
 });
 
@@ -112,6 +116,7 @@ Deno.test("a harness runs tests in registration order and reports outcomes", asy
 
 	// Then: every test ran in order except the ignored one
 	assertEquals(order, ["passes", "fails", "async"]);
+
 	assertEquals(
 		tests.map((test) => [test.name, test.outcome.kind]),
 		[
@@ -121,8 +126,10 @@ Deno.test("a harness runs tests in registration order and reports outcomes", asy
 			["skipped", "ignored"],
 		],
 	);
+
 	assertEquals(usedOnly, false);
 	const failed = tests[1]?.outcome;
+
 	assertMatch(failed?.kind === "failed" ? failed.error : "", /Error: nope/);
 });
 
@@ -140,6 +147,7 @@ Deno.test("only runs the tests that set it and flags the run", async () => {
 		tests.map((test) => test.outcome.kind),
 		["ignored", "passed"],
 	);
+
 	assertEquals(usedOnly, true);
 });
 
@@ -175,6 +183,7 @@ Deno.test("t.step nests steps and fails the parent of a failing step", async (t)
 				],
 			},
 		]);
+
 		assertEquals(results, [true, true]);
 	});
 
@@ -195,10 +204,12 @@ Deno.test("t.step nests steps and fails the parent of a failing step", async (t)
 
 			// Then: the step failed, the parent failed with it, and step() gave false
 			assertEquals(resolved, false);
+
 			assertEquals(tests[0]?.outcome, {
 				kind: "failed",
 				error: "1 step(s) failed",
 			});
+
 			assertEquals(tests[0]?.steps[0]?.outcome.kind, "failed");
 		},
 	);
@@ -218,7 +229,9 @@ Deno.test("t.step nests steps and fails the parent of a failing step", async (t)
 
 			// Then: the parent passes and the step is ignored
 			assertEquals(resolved, false);
+
 			assertEquals(tests[0]?.outcome, { kind: "passed" });
+
 			assertEquals(tests[0]?.steps[0]?.outcome, { kind: "ignored" });
 		},
 	);
@@ -258,7 +271,9 @@ Deno.test("t.step nests steps and fails the parent of a failing step", async (t)
 					],
 				},
 			]);
+
 			assertEquals(tests, verdict);
+
 			assertEquals(resolved, false);
 		},
 	);
@@ -284,6 +299,7 @@ Deno.test("t.step nests steps and fails the parent of a failing step", async (t)
 				kind: "failed",
 				error: "1 step(s) were not awaited before the test ended",
 			});
+
 			assertEquals(tests[0]?.steps[0]?.outcome, {
 				kind: "failed",
 				error: NOT_AWAITED_ERROR,
@@ -310,6 +326,7 @@ Deno.test("t.step nests steps and fails the parent of a failing step", async (t)
 			tests[0]?.steps.map((step) => step.name),
 			["first", "second"],
 		);
+
 		assertEquals(tests[0]?.outcome, { kind: "passed" });
 	});
 
@@ -332,7 +349,9 @@ Deno.test("t.step nests steps and fails the parent of a failing step", async (t)
 
 			// Then: it is refused, and the report is unchanged
 			assertEquals(resolved, false);
+
 			assertEquals(ran, false);
+
 			assertEquals(tests[0]?.steps, []);
 		},
 	);

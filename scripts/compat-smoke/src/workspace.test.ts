@@ -16,6 +16,7 @@ Deno.test("publishedNames keeps the packages that publish", () => {
 
 	// Then: only the published ones, sorted
 	assert(isOk(names));
+
 	assertEquals<string[]>(unwrap(names), ["@sekhmet/enum", "@sekhmet/vow"]);
 });
 
@@ -30,6 +31,7 @@ Deno.test("publishedNames rejects a manifest without a package name", () => {
 
 	// Then: it fails naming the manifest
 	assert(isErr(names));
+
 	assert(unwrapErr(names).startsWith("packages/x/deno.json"));
 });
 
@@ -50,5 +52,6 @@ Deno.test("every package the repository publishes has an exercise", async () => 
 
 	// Then: the exercises cover exactly those packages
 	assert(isOk(names));
+
 	assertEquals(Object.keys(EXERCISES).sort(), unwrap(names));
 });

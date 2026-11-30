@@ -16,6 +16,7 @@ Deno.test("main FailureMode chains, and converts to a main Either", () => {
 
 	// Then: the result is a main Either holding the mapped details
 	assertInstanceOf(either, Either);
+
 	assertEquals(either.rightOr(0), 504);
 });
 
@@ -29,7 +30,9 @@ Deno.test("main guards narrow, and the …And form keeps its false branch", () =
 
 	// Then: the predicate's false branch keeps the narrowed value
 	assert(!live);
+
 	assertEquals(mode.unwrapOpen(), "cache");
+
 	assertInstanceOf(mode, FailureMode);
 });
 
@@ -42,6 +45,7 @@ Deno.test("main map maps either side and hands out a main FailureMode", () => {
 
 	// Then: the result is a main FailureMode, still FailedClosed
 	assertInstanceOf(mapped, FailureMode);
+
 	assertEquals(mapped.closedOr(0), 503);
 });
 
@@ -55,7 +59,10 @@ Deno.test("main open and closed hand out a main Option", () => {
 
 	// Then: both are main Options, read with methods
 	assertInstanceOf(open, Option);
+
 	assertInstanceOf(closed, Option);
+
 	assertEquals(open.unwrapOr(""), "cache");
+
 	assert(closed.isNone());
 });

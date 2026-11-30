@@ -44,6 +44,7 @@ Deno.test("todo renders a header, the description and the checklist", () => {
 			"  - [ ] cache it",
 		].join("\n"),
 	);
+
 	assertEquals(thrown.name, "Panic (Todo)");
 });
 
@@ -114,11 +115,13 @@ Deno.test("todo's cause holds its options, with absent parts filled in", () => {
 	// Then: the causes are plain objects, undefined and [] where absent, and
 	// each subtask is copied with `complete` spelled out
 	assert(isTodoPanic(full) && isTodoPanic(empty));
+
 	assertEquals(full.cause, {
 		description: "d",
 		subtasks: [{ description: "a", complete: false }],
 		trackingUrl: undefined,
 	});
+
 	assertEquals(empty.cause, {
 		description: undefined,
 		subtasks: [],
@@ -139,6 +142,7 @@ Deno.test("unimplemented is todo's layout under its own name and header", () => 
 
 	// Then: it is a distinct panic with the same message layout
 	assertEquals(thrown.name, "Panic (Unimplemented)");
+
 	assertEquals(
 		thrown.message,
 		[
@@ -147,7 +151,9 @@ Deno.test("unimplemented is todo's layout under its own name and header", () => 
 			"  - [ ] decide on a policy",
 		].join("\n"),
 	);
+
 	assert(isUnimplementedPanic(thrown));
+
 	assertEquals(thrown.cause.description, "writing to a read-only store");
 });
 
@@ -188,7 +194,9 @@ Deno.test("options cannot override the panic's name", () => {
 
 	// Then: the names stay the helpers' own, and the cause has no name
 	assertEquals(fromTodo.name, "Panic (Todo)");
+
 	assertEquals(fromUnimplemented.name, "Panic (Unimplemented)");
+
 	assertFalse("name" in Object(fromTodo.cause));
 });
 
@@ -225,7 +233,9 @@ Deno.test("a runtime's hook and catchUnwind see a todo panic", () => {
 
 	// Then: the hook saw it once, and the boundary settled it as Panicked
 	assertEquals(seen, ["later"]);
+
 	assert(isPanicked(result));
+
 	assert(isTodoPanic(unwrapPanicked(result)));
 });
 
@@ -276,6 +286,7 @@ Deno.test("todo rejects options it does not define", () => {
 Deno.test("a todo panic widens to a Panic of unknown, never the reverse", () => {
 	// Given: a narrowed todo panic and a Panic of unknown cause
 	const narrow = assertThrows(() => todo());
+
 	assert(isTodoPanic(narrow));
 	const wide = new Panic<unknown>({ message: "", cause: 1 });
 
@@ -287,6 +298,7 @@ Deno.test("a todo panic widens to a Panic of unknown, never the reverse", () => 
 
 	// Then: only widening compiles
 	assertEquals([widened, widenedAgain].length, 2);
+
 	assertEquals(narrowed, wide);
 });
 
@@ -301,10 +313,15 @@ Deno.test("todo lists at most fifty subtasks in its message", () => {
 
 	// Then: the message lists fifty and counts the rest; the cause keeps all
 	const lines = thrown.message.split("\n");
+
 	assertEquals(lines.length, 52);
+
 	assertEquals(lines[50], "  - [ ] step 49");
+
 	assertEquals(lines[51], "  … 99950 more subtasks");
+
 	assert(isTodoPanic(thrown));
+
 	assertEquals(thrown.cause.subtasks.length, 100_000);
 });
 
@@ -336,7 +353,10 @@ Deno.test("todo's checklist is a frozen copy of the caller's", () => {
 
 	// Then: the cause kept the checklist as it was, frozen
 	assert(isTodoPanic(thrown));
+
 	assertEquals(thrown.cause.subtasks, [{ description: "a", complete: true }]);
+
 	assert(Object.isFrozen(thrown.cause.subtasks));
+
 	assert(thrown.cause.subtasks.every((subtask) => Object.isFrozen(subtask)));
 });

@@ -62,6 +62,7 @@ Deno.test("Runtime.createContext() shares the runtime's config", () => {
 
 	// Then: the context carries the very same config
 	assertInstanceOf(ctx, ExecutionContext);
+
 	assertStrictEquals(getStructParams(ctx).config, config);
 });
 
@@ -92,7 +93,9 @@ Deno.test("ExecutionContext.fork() reuses the parent's config for the child", ()
 
 	// Then: the child's runtime has the parent's config and its own input
 	const childRuntime = getStructParams(getStructParams(fiber).runtime);
+
 	assertStrictEquals(childRuntime.config, config);
+
 	assertEquals(childRuntime.input, "child-input");
 });
 
@@ -116,6 +119,7 @@ Deno.test("Effects receive a context that can fork siblings", () => {
 
 	// Then: both parent and child complete
 	assertEquals(resultOf(fiber), Ok("parent"));
+
 	assertEquals(child && resultOf(child), Ok(42));
 });
 
@@ -147,6 +151,7 @@ Deno.test("FiberConfig.stepBudget bounds the steps a fiber takes per scheduling"
 			"Running",
 			"Complete",
 		]);
+
 		assertEquals(resultOf(fiber), Ok(2));
 	});
 

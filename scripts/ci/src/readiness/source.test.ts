@@ -12,6 +12,7 @@ Deno.test("sourceViews keeps every view the length of the source, newlines in pl
 	// Then: each view is index-aligned with the source
 	for (const view of Object.values(views)) {
 		assertEquals(view.length, text.length);
+
 		assertEquals(
 			[...view].flatMap((c, i) => (c === "\n" ? [i] : [])),
 			[...text].flatMap((c, i) => (c === "\n" ? [i] : [])),
@@ -29,7 +30,9 @@ Deno.test("sourceViews separates code, comments and string contents", () => {
 	// Then: code keeps the string but not the comment, structure drops
 	// both, and comments keep only the comment
 	assertEquals(code.trimEnd(), 'import x from "y";');
+
 	assertEquals(structure.trimEnd(), 'import x from " ";');
+
 	assertEquals(comments.trim(), '// from "z"');
 });
 
@@ -44,7 +47,9 @@ Deno.test("sourceViews reads code inside a template interpolation and resumes th
 	// Then: only the trailing comment is a comment, and the object braces stay
 	// in the structure while the template text is blanked
 	assertEquals(comments.trim(), "// real");
+
 	assertEquals(structure.includes("{k: 1}"), true);
+
 	assertEquals(structure.includes("not a comment"), false);
 });
 

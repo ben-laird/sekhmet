@@ -805,6 +805,7 @@ Deno.test("a finalizer that cancels its completing fiber does not change the res
 	assertEquals(seen, [Ok(1)]);
 	const late: FiberResult<number, never>[] = [];
 	join(fiber, (result) => late.push(result));
+
 	assertEquals(late, [Ok(1)]);
 });
 
@@ -846,6 +847,7 @@ Deno.test("completion isolates throwing finalizers and logs each throw", () => {
 
 	// Then: every joiner ran in order and each throw was logged
 	assertEquals(seen, ["first", "healthy:1", "second"]);
+
 	assertEquals(
 		errorLog.calls.map((call) => call.args.at(-1)),
 		[first, second],
@@ -959,6 +961,7 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 
 		// Then: joiners saw only the cancellation, and it is the final result
 		assertEquals(seen, [Err(Cancelled<never>())]);
+
 		assertEquals(getStructParams(getStructParams(fiber).fiberState).variant, [
 			"Complete",
 			Err(Cancelled<never>()),
@@ -1018,10 +1021,12 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 
 		// Then: it stays cancelled, and the cleanup ran since cancel could not
 		assertEquals(seen, [Err(Cancelled<never>())]);
+
 		assertEquals(getStructParams(getStructParams(fiber).fiberState).variant, [
 			"Complete",
 			Err(Cancelled<never>()),
 		]);
+
 		assertEquals(cleanups, 1);
 	});
 });

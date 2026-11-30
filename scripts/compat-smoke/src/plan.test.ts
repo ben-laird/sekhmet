@@ -33,7 +33,9 @@ Deno.test("every runtime maps to the target that runs it", () => {
 		"browser",
 		"workerd",
 	]);
+
 	assert(isRuntime("bun"));
+
 	assert(!isRuntime("deno"));
 });
 
@@ -56,8 +58,11 @@ Deno.test("planFor installs the way each runtime's users do", async (t) => {
 				"@sekhmet/vow@0.2.0",
 			],
 		});
+
 		assertEquals(plan.npmrc, undefined);
+
 		assert(plan.build.args.includes("--packages=external"));
+
 		assertEquals(plan.run, { program: "node", args: ["dist/entry.js"] });
 	});
 
@@ -70,6 +75,7 @@ Deno.test("planFor installs the way each runtime's users do", async (t) => {
 
 		// Then: bunx installs and bun runs the bundle
 		assertEquals(plan.install[0]?.program, "bunx");
+
 		assertEquals(plan.run, { program: "bun", args: ["dist/entry.js"] });
 	});
 
@@ -84,12 +90,16 @@ Deno.test("planFor installs the way each runtime's users do", async (t) => {
 
 			// Then: npm installs the aliases, esbuild bundles for the browser, Playwright runs it
 			assertEquals(plan.npmrc, "@jsr:registry=https://npm.jsr.io\n");
+
 			assertStringIncludes(
 				plan.install[0]?.args.join(" ") ?? "",
 				"@sekhmet/vow@npm:@jsr/sekhmet__vow@0.2.0",
 			);
+
 			assert(plan.build.args.includes("--platform=browser"));
+
 			assert(!plan.build.args.includes("--packages=external"));
+
 			assertEquals(plan.run, {
 				program: "node",
 				args: ["runners/browser.mjs", "firefox", "dist"],
@@ -106,7 +116,9 @@ Deno.test("planFor installs the way each runtime's users do", async (t) => {
 
 		// Then: the bundle is a single file under worker conditions
 		assert(plan.build.args.includes("--outfile=dist/worker.js"));
+
 		assert(plan.build.args.includes("--conditions=workerd,worker,browser"));
+
 		assertEquals(plan.run.args[0], "runners/workerd.mjs");
 	});
 });
@@ -141,7 +153,9 @@ Deno.test("renderEntry imports every export path with a literal import()", async
 
 		// Then: each path is a literal import and the report goes to stdout
 		assertStringIncludes(source, 'load: () => import("@sekhmet/enum/option")');
+
 		assertStringIncludes(source, 'load: () => import("@sekhmet/vow")');
+
 		assertStringIncludes(
 			source,
 			"console.log(REPORT_MARKER + JSON.stringify(report));",
@@ -169,6 +183,7 @@ Deno.test("renderEntry imports every export path with a literal import()", async
 
 		// Then: the probe runs inside the fetch handler
 		assertStringIncludes(source, "async fetch(): Promise<Response> {");
+
 		assertStringIncludes(
 			source,
 			"return new Response(REPORT_MARKER + JSON.stringify(report));",
