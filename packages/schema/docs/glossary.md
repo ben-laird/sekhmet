@@ -66,7 +66,12 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   whose variant is the reason (`InvalidType`, `InvalidValue`,
   `InvalidFormat`, `TooSmall`, `TooBig`, `NotMultipleOf`, `UnknownKey`,
   `InvalidUnion`, `Custom`) and whose payload carries what a message needs,
-  including the rejected input.
+  including the rejected input. From `@sekhmet/schema/issue`: each variant
+  has a constructor of its name, an `is…` predicate, a `…Details` accessor
+  and unwraps, and `input` reads the rejected value of any of them.
+- **Main error** (`MainError<E>`, `toMainError`): a schema's error with every
+  `SchemaIssue` in it, however deep in `Issues`, as the main class. A schema
+  holds mini issues; the main `parse` and `parseSync` hand them out main.
 - **Format issue** (`formatIssue`): renders a `SchemaIssue` as an English
   message. The wording lives here, apart from the data, so a caller can say
   it another way.
@@ -153,13 +158,15 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 
 ## Self-description
 
-- **Node** (`SchemaNode`, `nodeOf`): what a schema is, as data: `Leaf` with a
-  primitive's type and options, `Object`, `Array`, `Transform` naming its
-  step, and so on. No node holds a callback. `children` lists the schemas a
-  node is built from.
-- **Opaque** (`Opaque`): the node of a schema with nothing to describe, such
-  as one built from a bare parser.
-- **Custom node** (`custom`, `nodeKind`, `customData`): a node of a kind
+- **Node** (`SchemaNode`, `nodeOf`, from `@sekhmet/schema/node`): what a
+  schema is, as data: `LeafNode` with a primitive's type and options,
+  `ObjectNode`, `ArrayNode`, `TransformNode` naming its step, and so on.
+  Every kind ends in `Node`, and has a constructor of its name, an
+  `is…Node` predicate, a `…NodeDetails` accessor and unwraps. No node holds
+  a callback. `children` lists the schemas a node is built from.
+- **Opaque node** (`OpaqueNode`): the node of a schema with nothing to
+  describe, such as one built from a bare parser.
+- **Custom node** (`CustomNode`, `custom`, `nodeKind`, `customData`): a node of a kind
   defined outside the package, carrying typed data only that kind can read.
 - **Annotation** (`Annotation`, `annotationKey`, `annotate`, `annotation`):
   typed data a schema carries for tools, under a key such as the built-in

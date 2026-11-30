@@ -7,9 +7,7 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { InvalidUnion, type SchemaIssue } from "@/src/core/mini/issue.ts";
 import { fromError, type Issues, toIssues } from "@/src/core/mini/issues.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { proceed, settled } from "@/src/core/mini/parsing.ts";
 import {
 	type AnySchema,
@@ -20,6 +18,8 @@ import {
 	type Schema,
 } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import { InvalidUnion, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { UnionNode } from "@/src/node/mini/core.ts";
 import type { Child, Parsed } from "./collect.ts";
 
 /**
@@ -88,7 +88,8 @@ export interface UnionView<T extends readonly AnySchema[]> {
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { union } from "@sekhmet/schema/composites/mini";
- * import { entries, formatIssue, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { entries, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { formatIssue } from "@sekhmet/schema/issue/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
@@ -151,7 +152,7 @@ export function union(
 
 				return attempt({ index: 0, failures: [] });
 			},
-			node: new SchemaNode("Union", { options }),
+			node: UnionNode({ options }),
 		},
 		view: { options },
 	});

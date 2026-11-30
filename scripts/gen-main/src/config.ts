@@ -187,6 +187,29 @@ export interface ClassFeature extends FeatureBase {
 	readonly constrained?: readonly string[];
 	/** Functions whose returned primary carries a wrap target they built themselves. */
 	readonly returnMappers?: readonly ReturnMapper[];
+	/** How listed functions convert a value of the primary's error parameter. */
+	readonly errors?: ErrorConversion;
+}
+
+/**
+ * How main converts the values of a type parameter that a wrap target can't
+ * name, deeply: schema's error parameter `E`, whose value may be a mini
+ * `SchemaIssue` or `Issues` of them. In each listed function's return type,
+ * a position where the parameter appears (reached through wrap targets'
+ * mappers, as `Outcome<O, E, unknown>`'s `mapErr`) is spelled `type<E>` and
+ * its value is passed through `convert`. Both are imported from `from`.
+ */
+export interface ErrorConversion {
+	/** The type parameter's name in each listed function (`E`). */
+	readonly parameter: string;
+	/** The functions whose returned values convert (`parse`, `parseSync`). */
+	readonly functions: readonly string[];
+	/** The generic type spelling a converted value (`MainError`). */
+	readonly type: string;
+	/** The function converting a value (`toMainError`). */
+	readonly convert: string;
+	/** The module exporting both, relative to the generated file. */
+	readonly from: string;
 }
 
 /**
@@ -904,8 +927,17 @@ export const FEATURES: readonly Feature[] = [
 			{
 				type: "ParseSyncError",
 				from: "../../parse-sync-error/main/mod.ts",
+				mappers: ["mapParseError"],
 			},
 		],
+		// A parse's error holds issues deeply, in `Issues` and union branches.
+		errors: {
+			parameter: "E",
+			functions: ["parse", "parseSync"],
+			type: "MainError",
+			convert: "toMainError",
+			from: "../../issue/main/error.ts",
+		},
 		// The shape modifiers belong to composites but read best chained.
 		borrows: [
 			{
@@ -995,7 +1027,8 @@ export const FEATURES: readonly Feature[] = [
 			'import { assertEquals } from "@std/assert";',
 			'import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";',
 			'import { definePanicRuntime } from "@sekhmet/panic";',
-			'import { InvalidType, Schema } from "@sekhmet/schema/core/mini";',
+			'import { Schema } from "@sekhmet/schema/core/mini";',
+			'import { InvalidType } from "@sekhmet/schema/issue/mini";',
 			'import { fromStandard, toStandard } from "@sekhmet/schema/standard";',
 			"",
 			"const text = new Schema({",
@@ -1323,11 +1356,46 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/schema/issue",
+		mini: "packages/schema/src/issue/mini/mod.ts",
+		output: "packages/schema/src/issue/main/mod.ts",
+		primary: "SchemaIssue",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { formatIssue, TooSmall } from "@sekhmet/schema/issue";',
+			"",
+			'const issue = TooSmall({ input: "ab", origin: "string", minimum: 3, inclusive: true });',
+			"",
+			'assertEquals(issue.isTooSmallAnd(({ minimum }) => minimum === 3), true, "the issue should hold its minimum");',
+			'assertEquals(formatIssue(issue), "Too small: expected string to have >= 3 characters", "it should render a default message");',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/schema/node",
+		mini: "packages/schema/src/node/mini/mod.ts",
+		output: "packages/schema/src/node/main/mod.ts",
+		primary: "SchemaNode",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { string } from "@sekhmet/schema/primitives";',
+			'import { nodeOf } from "@sekhmet/schema/node";',
+			"",
+			"const node = nodeOf(string({ minLength: 1 }));",
+			"",
+			'assertEquals(node.isLeafNodeAnd((details) => details.type === "string"), true, "a string schema should record a LeafNode");',
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/schema/parse-sync-error",
 		mini: "packages/schema/src/parse-sync-error/mini/mod.ts",
 		output: "packages/schema/src/parse-sync-error/main/mod.ts",
 		primary: "ParseSyncError",
 		construct: "variant",
+		mappers: ["mapParseError"],
 		wraps: [ENUM_OPTION],
 		example: [
 			'import { assertEquals } from "@std/assert";',

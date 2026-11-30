@@ -6,13 +6,13 @@
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals, assertThrows } from "@std/assert";
+import { parseSync } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
 	NotMultipleOf,
 	TooBig,
 	TooSmall,
-} from "@/src/core/mini/issue.ts";
-import { parseSync } from "@/src/core/mini/schema.ts";
+} from "@/src/issue/mini/core.ts";
 import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { bigint } from "./bigint.ts";
 

@@ -10,8 +10,8 @@ import { resume } from "@sekhmet/panic/outcome/mini";
 import { wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { InvalidValue } from "@/src/core/mini/issue.ts";
 import { type Output, parse, parseSync } from "@/src/core/mini/schema.ts";
+import { InvalidValue } from "@/src/issue/mini/core.ts";
 import { enumOf } from "./enum-of.ts";
 
 /** The panic runtime every parse in this file runs under. */

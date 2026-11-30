@@ -10,12 +10,8 @@ import { Handled } from "@sekhmet/issue/attempt";
 import { issue } from "@sekhmet/issue/issue";
 import { fail, succeed } from "@sekhmet/issue/recovery";
 import { object } from "@sekhmet/schema/composites";
-import {
-	entries,
-	formatIssue,
-	type Issues,
-	type SchemaIssue,
-} from "@sekhmet/schema/core";
+import { entries, type Issues } from "@sekhmet/schema/core";
+import { formatIssue, type SchemaIssue } from "@sekhmet/schema/issue";
 import { number, string } from "@sekhmet/schema/primitives";
 import { assertEquals } from "@std/assert";
 import { recordingPanicRuntime } from "../support/mod.ts";

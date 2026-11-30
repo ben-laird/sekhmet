@@ -15,7 +15,8 @@ import {
 	assertThrows,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { custom, nodeKind, nodeOf } from "./node.ts";
+import { custom, nodeKind } from "@/src/node/mini/custom.ts";
+import { nodeOf } from "@/src/node/mini/walk.ts";
 import { type Output, parseSync, Schema } from "./schema.ts";
 import {
 	RESERVED_VIEW_NAMES,

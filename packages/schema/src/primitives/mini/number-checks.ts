@@ -10,7 +10,7 @@ import {
 	NotMultipleOf,
 	TooBig,
 	TooSmall,
-} from "@/src/core/mini/issue.ts";
+} from "@/src/issue/mini/core.ts";
 import { atLeast, atMost, type Bound, limitOf } from "./bound.ts";
 import type { Inspect } from "./check.ts";
 

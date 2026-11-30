@@ -968,3 +968,41 @@ with `construct: "variant"`.
 - **`UnexpectedAsyncParse` has no unwraps,** since it holds nothing; the
   unwraps are `ParseError`'s, named `unwrap…Or` like breaker's `GuardError`,
   whose two variants are failures too.
+
+## `SchemaIssue` and `SchemaNode` are structured like `Option` (#110)
+
+_2026-11-30, decided by the owner._ The last two schema enums took the
+shape every enum has, each in a feature of its own, as `ParseSyncError`
+did: `@sekhmet/schema/issue` and `@sekhmet/schema/node`, each with its
+`/mini`. The `core/mini/issue` and `core/mini/node` subpaths are gone, with
+no alias, and `core` no longer exports either enum. This supersedes the
+locations in [Layout](#layout) and [`SchemaIssue`](#schemaissue).
+
+- **`SchemaNode`'s kinds end in `Node`:** `OpaqueNode`, `LeafNode`,
+  `OptionalNode`, `NullableNode`, `ObjectNode`, `ArrayNode`, `TupleNode`,
+  `RecordNode`, `UnionNode`, `DiscriminatedUnionNode`, `LazyNode`,
+  `TransformNode`, `PipeNode`, `ReadonlyNode` and `CustomNode`. A
+  constructor per kind takes its name, and `Object` or `Array` would
+  shadow the JavaScript globals wherever they were imported; `CustomNode`
+  no longer collides with `SchemaIssue`'s `Custom`. Every kind is renamed,
+  not only the colliding ones, so the names stay one family. `Opaque()` is
+  now `OpaqueNode()`, and `custom` stays as the builder of a `CustomNode`'s
+  details. `SchemaIssue` keeps its kinds.
+- **Each payload is labelled for its variant,** and each accessor is named
+  `<variant>Details`: `tooSmallDetails(issue)`, `objectNodeDetails(node)`.
+  Every issue also has `input(issue)`, the rejected value its details carry.
+- **The full set, with no exception:** every payload variant has an
+  `is…` predicate, an `is…And`, an accessor, and `expect…`, `unwrap…`,
+  `unwrap…Or` and `unwrap…OrElse`. `OpaqueNode` holds nothing, so it has
+  only `isOpaqueNode`.
+- **The main `parse` and `parseSync` hand out main issues, deeply.** A
+  schema holds mini issues (built-in schemas are mini code), so its error
+  type stays mini, `Schema<unknown, string, SchemaIssue>` with the mini
+  class. What a main parse hands out is `MainError<E>`: every `SchemaIssue`
+  in it, in `Issues` and in an `InvalidUnion`'s branches, converted by
+  `toMainError` (`@sekhmet/schema/issue/error`). gen-main's new `errors`
+  option names the functions and the converter, since `E` is a type
+  parameter no wrap target can name; `ParseSyncError` gained
+  `mapParseError` so `parseSync` converts inside it. A user who annotates a
+  schema's type names the mini `SchemaIssue`; one who reads a parse's
+  error gets the main one.

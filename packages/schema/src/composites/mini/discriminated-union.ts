@@ -8,14 +8,12 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { InvalidValue, type SchemaIssue } from "@/src/core/mini/issue.ts";
 import {
 	type Flatten,
 	type Issues,
 	locate,
 	toIssues,
 } from "@/src/core/mini/issues.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { proceed, settled } from "@/src/core/mini/parsing.ts";
 import {
 	type ErrorOf,
@@ -26,6 +24,8 @@ import {
 	type Schema,
 } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import { InvalidValue, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { DiscriminatedUnionNode } from "@/src/node/mini/core.ts";
 import { type Child, invalidType, isRecord, type Parsed } from "./collect.ts";
 
 /**
@@ -194,7 +194,8 @@ export interface DiscriminatedUnionView<K extends string, M> {
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { discriminatedUnion, object } from "@sekhmet/schema/composites/mini";
- * import { entries, formatIssue, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { entries, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { formatIssue } from "@sekhmet/schema/issue/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
@@ -270,7 +271,7 @@ export function discriminatedUnion(declaration: {
 					Err: (error) => settled(Err(toIssues(error))),
 				});
 			},
-			node: new SchemaNode("DiscriminatedUnion", { key, options }),
+			node: DiscriminatedUnionNode({ key, options }),
 		},
 		view: { key, options },
 	});

@@ -18,11 +18,6 @@ import {
 	assertStrictEquals,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import {
-	InvalidType,
-	type SchemaIssue,
-	UnknownKey,
-} from "@/src/core/mini/issue.ts";
 import { entries, type Issues } from "@/src/core/mini/issues.ts";
 import {
 	type ErrorOf,
@@ -34,6 +29,11 @@ import {
 	Schema,
 } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import {
+	InvalidType,
+	type SchemaIssue,
+	UnknownKey,
+} from "@/src/issue/mini/core.ts";
 import { nullable, optional } from "./modifiers.ts";
 import { object, type UnknownKeys } from "./object.ts";
 

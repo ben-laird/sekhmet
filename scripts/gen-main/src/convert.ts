@@ -123,6 +123,13 @@ export interface ConvertContext {
 	readonly views: (target: string) => boolean;
 	/** The interface main re-declares that a type names at its top level, if any. */
 	readonly record: (type: TypeNode) => RecordPlan | undefined;
+	/**
+	 * How a type parameter the function converts deeply is spelled and
+	 * converted (see `ErrorConversion` in `config.ts`), if `type` is one.
+	 */
+	readonly parameter?: (
+		type: TypeNode,
+	) => { readonly text: string; readonly convert: string } | undefined;
 }
 
 const ITERABLES: ReadonlySet<string> = new Set([
@@ -273,6 +280,15 @@ function planValue({
 		type.typeParams.length === 0
 	) {
 		return planFunction({ type, context, depth });
+	}
+
+	const parameter = context.parameter?.(type);
+	if (parameter !== undefined) {
+		return ok({
+			text: parameter.text,
+			apply: (expression) => `${parameter.convert}(${expression})`,
+			named: false,
+		});
 	}
 
 	const target = context.wrapTarget(type);

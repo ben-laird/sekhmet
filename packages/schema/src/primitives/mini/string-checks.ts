@@ -6,7 +6,7 @@
  * @module
  */
 
-import { InvalidFormat, TooBig, TooSmall } from "@/src/core/mini/issue.ts";
+import { InvalidFormat, TooBig, TooSmall } from "@/src/issue/mini/core.ts";
 import type { Inspect } from "./check.ts";
 
 /** A Unicode normalization form, as `String.prototype.normalize` takes. */

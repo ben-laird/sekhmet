@@ -4,8 +4,13 @@
  */
 
 import { assertEquals } from "@std/assert";
-import { type LeafDetails, nodeOf, SchemaNode } from "@/src/core/mini/node.ts";
 import type { AnySchema } from "@/src/core/mini/schema.ts";
+import {
+	type LeafDetails,
+	LeafNode,
+	type SchemaNode,
+} from "@/src/node/mini/core.ts";
+import { nodeOf } from "@/src/node/mini/walk.ts";
 import {
 	bigint,
 	boolean,
@@ -23,7 +28,7 @@ import {
 
 /** A Leaf node of `details`. */
 function leafOf(details: LeafDetails): SchemaNode {
-	return new SchemaNode("Leaf", details);
+	return LeafNode(details);
 }
 
 Deno.test("each primitive records a Leaf node with its options as passed", () => {

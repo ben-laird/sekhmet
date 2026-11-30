@@ -7,14 +7,14 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
+import type { Schema } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
 	NotMultipleOf,
 	type SchemaIssue,
 	TooBig,
 	TooSmall,
-} from "@/src/core/mini/issue.ts";
-import type { Schema } from "@/src/core/mini/schema.ts";
+} from "@/src/issue/mini/core.ts";
 import { atLeast, atMost, type Bound, limitOf } from "./bound.ts";
 import { type Inspect, leaf, when } from "./check.ts";
 

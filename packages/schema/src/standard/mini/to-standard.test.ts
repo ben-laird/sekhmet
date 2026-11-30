@@ -14,13 +14,13 @@ import {
 	assertThrows,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
+import { type Issues, issues } from "@/src/core/mini/issues.ts";
+import { Schema } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
 	type SchemaIssue,
 	TooSmall,
-} from "@/src/core/mini/issue.ts";
-import { type Issues, issues } from "@/src/core/mini/issues.ts";
-import { Schema } from "@/src/core/mini/schema.ts";
+} from "@/src/issue/mini/core.ts";
 import type { InferStandardInput, InferStandardOutput } from "./spec.ts";
 import { toStandard } from "./to-standard.ts";
 

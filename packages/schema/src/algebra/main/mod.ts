@@ -25,10 +25,10 @@
  * @module
  */
 
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
 import type { Issues } from "@/src/core/mini/issues.ts";
 import type { Schema as MiniSchema } from "@/src/core/mini/schema.ts";
 import type { ViewOf, WrapperView } from "@/src/core/mini/view.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
 import { Schema } from "../../core/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 

@@ -11,7 +11,6 @@ import { resume } from "@sekhmet/panic/outcome/mini";
 import { wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
 import { entries, type Flatten, type Issues } from "@/src/core/mini/issues.ts";
 import {
 	type ErrorOf,
@@ -21,6 +20,7 @@ import {
 	parseSync,
 	Schema,
 } from "@/src/core/mini/schema.ts";
+import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
 import { enumOf } from "./enum-of.ts";
 import { optional } from "./modifiers.ts";
 import { record } from "./record.ts";

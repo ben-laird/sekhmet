@@ -48,7 +48,7 @@ Now let's give it something that isn't a string:
 ```ts
 import { assert, assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { formatIssue } from "@sekhmet/schema/core";
+import { formatIssue } from "@sekhmet/schema/issue";
 import { string } from "@sekhmet/schema/primitives";
 
 const panics = definePanicRuntime();
@@ -108,7 +108,8 @@ all:
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { object } from "@sekhmet/schema/composites";
-import { entries, formatIssue } from "@sekhmet/schema/core";
+import { entries } from "@sekhmet/schema/core";
+import { formatIssue } from "@sekhmet/schema/issue";
 import { number, string } from "@sekhmet/schema/primitives";
 
 const panics = definePanicRuntime();
@@ -152,7 +153,8 @@ negative. Each check is an option of the schema it refines:
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { object } from "@sekhmet/schema/composites";
-import { entries, formatIssue } from "@sekhmet/schema/core";
+import { entries } from "@sekhmet/schema/core";
+import { formatIssue } from "@sekhmet/schema/issue";
 import { number, string } from "@sekhmet/schema/primitives";
 
 const panics = definePanicRuntime();

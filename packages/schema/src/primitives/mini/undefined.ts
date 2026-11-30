@@ -6,9 +6,9 @@
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { Schema } from "@/src/core/mini/schema.ts";
+import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 
 /**
  * Creates a schema that accepts only `undefined`, failing with an
@@ -40,6 +40,6 @@ export function undefined_(): Schema<unknown, undefined, SchemaIssue> {
 
 			return Err(InvalidType({ input, expected: "undefined" }));
 		},
-		node: new SchemaNode("Leaf", { type: "undefined" }),
+		node: LeafNode({ type: "undefined" }),
 	});
 }

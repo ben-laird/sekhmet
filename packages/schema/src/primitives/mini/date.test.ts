@@ -6,13 +6,9 @@
 import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
-import {
-	formatIssue,
-	InvalidType,
-	TooBig,
-	TooSmall,
-} from "@/src/core/mini/issue.ts";
 import { parseSync } from "@/src/core/mini/schema.ts";
+import { InvalidType, TooBig, TooSmall } from "@/src/issue/mini/core.ts";
+import { formatIssue } from "@/src/issue/mini/format.ts";
 import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { date } from "./date.ts";
 

@@ -7,9 +7,9 @@
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { Schema } from "@/src/core/mini/schema.ts";
+import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 import type { CoerceMode } from "./coerce.ts";
 import { coerceBoolean } from "./convert.ts";
 
@@ -91,6 +91,6 @@ export function boolean(
 
 			return Ok(value);
 		},
-		node: new SchemaNode("Leaf", { type: "boolean", options: options ?? {} }),
+		node: LeafNode({ type: "boolean", options: options ?? {} }),
 	});
 }

@@ -11,8 +11,20 @@ import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import * as mainComposites from "@/src/composites/main/mod.ts";
 import * as mainCore from "@/src/core/main/mod.ts";
-import { children, nodeOf, SchemaNode } from "@/src/core/mini/node.ts";
 import { map, Schema } from "@/src/core/mini/schema.ts";
+import {
+	ArrayNode,
+	DiscriminatedUnionNode,
+	LazyNode,
+	LeafNode,
+	NullableNode,
+	ObjectNode,
+	OptionalNode,
+	RecordNode,
+	TupleNode,
+	UnionNode,
+} from "@/src/node/mini/core.ts";
+import { children, nodeOf } from "@/src/node/mini/walk.ts";
 import { number, string } from "@/src/primitives/mini/mod.ts";
 import {
 	array,
@@ -47,13 +59,13 @@ Deno.test("object records its shape and unknownKeys as passed", () => {
 	// absent); its children are the fields' schemas in key order
 	assertEquals(
 		loose,
-		new SchemaNode("Object", { shape, unknownKeys: undefined }),
+		ObjectNode({ shape, unknownKeys: undefined }),
 		"an object built without unknownKeys should record it as undefined",
 	);
 
 	assertEquals(
 		strict,
-		new SchemaNode("Object", { shape, unknownKeys: "strict" }),
+		ObjectNode({ shape, unknownKeys: "strict" }),
 		"an object built strict should record unknownKeys as strict",
 	);
 
@@ -82,7 +94,7 @@ Deno.test("array records its item and bounds, absent bounds undefined", () => {
 	// Then: the bounds are as passed, and always present
 	assertEquals(
 		bounded,
-		new SchemaNode("Array", {
+		ArrayNode({
 			item: text,
 			minItems: MIN_ITEMS,
 			maxItems: MAX_ITEMS,
@@ -92,7 +104,7 @@ Deno.test("array records its item and bounds, absent bounds undefined", () => {
 
 	assertEquals(
 		plain,
-		new SchemaNode("Array", {
+		ArrayNode({
 			item: text,
 			minItems: undefined,
 			maxItems: undefined,
@@ -118,19 +130,19 @@ Deno.test("tuple, record and union record their children in order", () => {
 	// Then: each holds its children as passed
 	assertEquals(
 		pair,
-		new SchemaNode("Tuple", { items: [text, count] }),
+		TupleNode({ items: [text, count] }),
 		"a tuple should record its items as passed",
 	);
 
 	assertEquals(
 		scores,
-		new SchemaNode("Record", { key: text, value: count }),
+		RecordNode({ key: text, value: count }),
 		"a record should record its key and value schemas",
 	);
 
 	assertEquals(
 		either,
-		new SchemaNode("Union", { options: [text, count] }),
+		UnionNode({ options: [text, count] }),
 		"a union should record its options as passed",
 	);
 
@@ -169,7 +181,7 @@ Deno.test("discriminatedUnion records its key and options", () => {
 	// Then: it holds the key and options, and its children are the options
 	assertEquals(
 		node,
-		new SchemaNode("DiscriminatedUnion", {
+		DiscriminatedUnionNode({
 			key: KEY,
 			options: { circle, square },
 		}),
@@ -194,7 +206,7 @@ Deno.test("enumOf records a Leaf of its values", () => {
 	// Then: it is an enum Leaf of the values as passed
 	assertEquals(
 		nodeOf(enumOf(VALUES)),
-		new SchemaNode("Leaf", { type: "enum", values: VALUES }),
+		LeafNode({ type: "enum", values: VALUES }),
 		"an enum should record a Leaf of type enum holding its values as passed",
 	);
 });
@@ -209,13 +221,13 @@ Deno.test("optional and nullable record the schema they wrap", () => {
 	// Then: each records a wrapper over the schema itself
 	assertEquals(
 		maybe,
-		new SchemaNode("Optional", { inner: text }),
+		OptionalNode({ inner: text }),
 		"optional should record an Optional node over the schema it wraps",
 	);
 
 	assertEquals(
 		orNull,
-		new SchemaNode("Nullable", { inner: text }),
+		NullableNode({ inner: text }),
 		"nullable should record a Nullable node over the schema it wraps",
 	);
 
@@ -234,11 +246,15 @@ Deno.test("lazy records its getter, and has no children to walk", () => {
 	const node = nodeOf(lazy(getter));
 
 	// Then: it holds the getter, which children doesn't call
-	assertEquals(unionKinds(node), "Lazy", "a lazy schema's node should be Lazy");
+	assertEquals(
+		unionKinds(node),
+		"LazyNode",
+		"a lazy schema's node should be Lazy",
+	);
 
 	assertEquals(
 		node,
-		new SchemaNode("Lazy", { getter }),
+		LazyNode({ getter }),
 		"a lazy node should hold the getter as passed",
 	);
 

@@ -12,7 +12,6 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import { wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { nodeOf } from "@/src/core/mini/node.ts";
 import {
 	type ErrorOf,
 	type Input,
@@ -22,6 +21,7 @@ import {
 	Schema,
 } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import { nodeOf } from "@/src/node/mini/walk.ts";
 import { BRAND, type Branded, brand } from "./brand.ts";
 
 const panics = definePanicRuntime();

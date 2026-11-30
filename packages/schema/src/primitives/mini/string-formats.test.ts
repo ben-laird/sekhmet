@@ -11,8 +11,8 @@ import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { block } from "@sekhmet/primordials/scoping";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { InvalidFormat, type SchemaIssue } from "@/src/core/mini/issue.ts";
 import { parseSync, type Schema } from "@/src/core/mini/schema.ts";
+import { InvalidFormat, type SchemaIssue } from "@/src/issue/mini/core.ts";
 import {
 	ParseError,
 	type ParseSyncError,

@@ -10,9 +10,9 @@ import { union as variant } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { union } from "@/src/composites/mini/union.ts";
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
 import type { Issues } from "@/src/core/mini/issues.ts";
 import { type AnySchema, Schema } from "@/src/core/mini/schema.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
 
 /**
  * What {@linkcode or} builds a schema from: the schema to try first, and the
@@ -30,7 +30,8 @@ import { type AnySchema, Schema } from "@/src/core/mini/schema.ts";
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { or, type OrOptions } from "@sekhmet/schema/algebra/mini";
- * import { parseSync, type SchemaIssue } from "@sekhmet/schema/core/mini";
+ * import { parseSync } from "@sekhmet/schema/core/mini";
+ * import { type SchemaIssue } from "@sekhmet/schema/issue/mini";
  * import { number, string } from "@sekhmet/schema/primitives/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  *
@@ -58,7 +59,7 @@ export interface OrOptions<I, O, E, J, P, F> {
  */
 function branches(side: AnySchema): readonly [AnySchema, ...AnySchema[]] {
 	const { node, annotations } = getStructParams(side);
-	if (annotations.length === 0 && isolate(node, "Union")) {
+	if (annotations.length === 0 && isolate(node, "UnionNode")) {
 		return variant(node).options;
 	}
 

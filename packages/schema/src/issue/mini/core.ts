@@ -3,16 +3,14 @@
  * was rejected, with a constructor per variant ({@linkcode InvalidType},
  * {@linkcode InvalidValue}, {@linkcode InvalidFormat}, {@linkcode TooSmall},
  * {@linkcode TooBig}, {@linkcode NotMultipleOf}, {@linkcode UnknownKey},
- * {@linkcode InvalidUnion}, {@linkcode Custom}) and its details types,
- * {@linkcode isSchemaIssue}, {@linkcode formatIssue} for a default message, and
+ * {@linkcode InvalidUnion}, {@linkcode Custom}) and its details types, and
  * {@linkcode typeName} for naming a value's runtime type.
  *
  * @module
  */
 
 import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
-import { match } from "@sekhmet/enum/core/mini/exit";
-import type { Issues } from "./issues.ts";
+import type { Issues } from "@/src/core/mini/issues.ts";
 
 /**
  * The name of a runtime value's type, as a {@linkcode SchemaIssue} reports
@@ -48,7 +46,7 @@ export type TypeName =
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { typeName } from "@sekhmet/schema/core/mini/issue";
+ * import { typeName } from "@sekhmet/schema/issue/mini";
  *
  * assertEquals(typeName(null), "null");
  * assertEquals(typeName([1, 2]), "array");
@@ -197,15 +195,15 @@ export interface CustomDetails {
 
 /** The variants of a {@linkcode SchemaIssue}, each carrying its details. */
 export type SchemaIssueVariants = Split<{
-	InvalidType: [details: InvalidTypeDetails];
-	InvalidValue: [details: InvalidValueDetails];
-	InvalidFormat: [details: InvalidFormatDetails];
-	TooSmall: [details: TooSmallDetails];
-	TooBig: [details: TooBigDetails];
-	NotMultipleOf: [details: NotMultipleOfDetails];
-	UnknownKey: [details: UnknownKeyDetails];
-	InvalidUnion: [details: InvalidUnionDetails];
-	Custom: [details: CustomDetails];
+	InvalidType: [invalidTypeDetails: InvalidTypeDetails];
+	InvalidValue: [invalidValueDetails: InvalidValueDetails];
+	InvalidFormat: [invalidFormatDetails: InvalidFormatDetails];
+	TooSmall: [tooSmallDetails: TooSmallDetails];
+	TooBig: [tooBigDetails: TooBigDetails];
+	NotMultipleOf: [notMultipleOfDetails: NotMultipleOfDetails];
+	UnknownKey: [unknownKeyDetails: UnknownKeyDetails];
+	InvalidUnion: [invalidUnionDetails: InvalidUnionDetails];
+	Custom: [customDetails: CustomDetails];
 }>;
 
 /**
@@ -234,7 +232,7 @@ export type SchemaIssueVariants = Split<{
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini/exit";
- * import { InvalidType } from "@sekhmet/schema/core/mini/issue";
+ * import { InvalidType } from "@sekhmet/schema/issue/mini";
  *
  * const issue = InvalidType({ input: 42, expected: "string" });
  * const received = match(issue)({
@@ -264,7 +262,7 @@ export class SchemaIssue extends Enum<SchemaIssueVariants> {}
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { formatIssue, InvalidType } from "@sekhmet/schema/core/mini/issue";
+ * import { formatIssue, InvalidType } from "@sekhmet/schema/issue/mini";
  *
  * assertEquals(
  * 	formatIssue(InvalidType({ input: null, expected: "string" })),
@@ -291,7 +289,7 @@ export function InvalidType(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { formatIssue, InvalidValue } from "@sekhmet/schema/core/mini/issue";
+ * import { formatIssue, InvalidValue } from "@sekhmet/schema/issue/mini";
  *
  * assertEquals(
  * 	formatIssue(InvalidValue({ input: "maybe", expected: ["yes", "no"] })),
@@ -312,7 +310,7 @@ export function InvalidValue(details: InvalidValueDetails): SchemaIssue {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { formatIssue, InvalidFormat } from "@sekhmet/schema/core/mini/issue";
+ * import { formatIssue, InvalidFormat } from "@sekhmet/schema/issue/mini";
  *
  * assertEquals(
  * 	formatIssue(InvalidFormat({ input: "abc", format: "regex", pattern: /^\d+$/ })),
@@ -334,7 +332,7 @@ export function InvalidFormat(details: InvalidFormatDetails): SchemaIssue {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { formatIssue, TooSmall } from "@sekhmet/schema/core/mini/issue";
+ * import { formatIssue, TooSmall } from "@sekhmet/schema/issue/mini";
  *
  * const issue = TooSmall({
  * 	input: "ab",
@@ -359,7 +357,7 @@ export function TooSmall(details: TooSmallDetails): SchemaIssue {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { formatIssue, TooBig } from "@sekhmet/schema/core/mini/issue";
+ * import { formatIssue, TooBig } from "@sekhmet/schema/issue/mini";
  *
  * const issue = TooBig({ input: 11, origin: "number", maximum: 10, inclusive: true });
  * assertEquals(formatIssue(issue), "Too big: expected number to be <= 10");
@@ -378,7 +376,7 @@ export function TooBig(details: TooBigDetails): SchemaIssue {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { formatIssue, NotMultipleOf } from "@sekhmet/schema/core/mini/issue";
+ * import { formatIssue, NotMultipleOf } from "@sekhmet/schema/issue/mini";
  *
  * const issue = NotMultipleOf({ input: 7n, origin: "bigint", divisor: 2n });
  * assertEquals(formatIssue(issue), "Expected a multiple of 2n");
@@ -397,7 +395,7 @@ export function NotMultipleOf(details: NotMultipleOfDetails): SchemaIssue {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { formatIssue, UnknownKey } from "@sekhmet/schema/core/mini/issue";
+ * import { formatIssue, UnknownKey } from "@sekhmet/schema/issue/mini";
  *
  * assertEquals(
  * 	formatIssue(UnknownKey({ input: true, key: "admin" })),
@@ -418,11 +416,7 @@ export function UnknownKey(details: UnknownKeyDetails): SchemaIssue {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import {
- * 	formatIssue,
- * 	InvalidType,
- * 	InvalidUnion,
- * } from "@sekhmet/schema/core/mini/issue";
+ * import { formatIssue, InvalidType, InvalidUnion } from "@sekhmet/schema/issue/mini";
  * import { fromError } from "@sekhmet/schema/core/mini/issues";
  *
  * const input = null;
@@ -449,7 +443,7 @@ export function InvalidUnion(details: InvalidUnionDetails): SchemaIssue {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Custom, formatIssue } from "@sekhmet/schema/core/mini/issue";
+ * import { Custom, formatIssue } from "@sekhmet/schema/issue/mini";
  *
  * assertEquals(
  * 	formatIssue(Custom({ input: "bob", message: "Username is taken" })),
@@ -459,103 +453,4 @@ export function InvalidUnion(details: InvalidUnionDetails): SchemaIssue {
  */
 export function Custom(details: CustomDetails): SchemaIssue {
 	return new SchemaIssue("Custom", details);
-}
-
-/**
- * Whether a value is a {@linkcode SchemaIssue}.
- *
- * @param value The value to check
- * @returns `true` if it is a `SchemaIssue`
- *
- * @example
- * ```ts
- * import { assert, assertFalse } from "@std/assert";
- * import { Custom, isSchemaIssue } from "@sekhmet/schema/core/mini/issue";
- *
- * assert(isSchemaIssue(Custom({ input: 1, message: "no" })));
- * assertFalse(isSchemaIssue(new TypeError("no")));
- * ```
- */
-export function isSchemaIssue(value: unknown): value is SchemaIssue {
-	return value instanceof SchemaIssue;
-}
-
-/** Renders a value the way a message quotes it. */
-function formatValue(value: unknown): string {
-	switch (typeof value) {
-		case "string":
-			return JSON.stringify(value);
-		case "bigint":
-			return `${value}n`;
-		case "symbol":
-			return value.toString();
-		case "object":
-			return value instanceof Date ? value.toISOString() : String(value);
-		default:
-			return String(value);
-	}
-}
-
-const COUNTED: Partial<Record<Origin, string>> = {
-	string: "characters",
-	array: "items",
-	set: "items",
-	map: "entries",
-};
-
-function formatBound({
-	origin,
-	comparison,
-	limit,
-}: {
-	origin: Origin;
-	comparison: string;
-	limit: unknown;
-}): string {
-	const unit = COUNTED[origin];
-
-	return unit === undefined
-		? `${origin} to be ${comparison} ${formatValue(limit)}`
-		: `${origin} to have ${comparison} ${formatValue(limit)} ${unit}`;
-}
-
-/**
- * Renders a default English message for a {@linkcode SchemaIssue}. The
- * message describes the issue alone; its location (an {@linkcode Issues}
- * path) is the caller's to add.
- *
- * @param issue The issue to describe
- * @returns The message
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { formatIssue, TooSmall } from "@sekhmet/schema/core/mini/issue";
- *
- * const issue = TooSmall({ input: [], origin: "array", minimum: 1, inclusive: true });
- * assertEquals(formatIssue(issue), "Too small: expected array to have >= 1 items");
- * ```
- */
-export function formatIssue(issue: SchemaIssue): string {
-	return match(issue)({
-		InvalidType: ({ expected, received }) =>
-			`Expected ${expected}, received ${received}`,
-		InvalidValue: ({ expected }) =>
-			expected.length === 1
-				? `Expected ${formatValue(expected[0])}`
-				: `Expected one of ${expected.map(formatValue).join(", ")}`,
-		InvalidFormat: ({ format, pattern }) =>
-			pattern === undefined
-				? `Invalid ${format}`
-				: `Invalid ${format}: must match ${pattern}`,
-		TooSmall: ({ origin, minimum, inclusive }) =>
-			`Too small: expected ${formatBound({ origin, comparison: inclusive ? ">=" : ">", limit: minimum })}`,
-		TooBig: ({ origin, maximum, inclusive }) =>
-			`Too big: expected ${formatBound({ origin, comparison: inclusive ? "<=" : "<", limit: maximum })}`,
-		NotMultipleOf: ({ divisor }) =>
-			`Expected a multiple of ${formatValue(divisor)}`,
-		UnknownKey: ({ key }) => `Unknown key ${formatValue(key)}`,
-		InvalidUnion: () => "Invalid input: no union branch matched",
-		Custom: ({ message }) => message,
-	});
 }

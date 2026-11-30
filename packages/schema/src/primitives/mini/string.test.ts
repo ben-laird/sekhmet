@@ -8,8 +8,8 @@ import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
-import { InvalidType } from "@/src/core/mini/issue.ts";
 import { parseSync } from "@/src/core/mini/schema.ts";
+import { InvalidType } from "@/src/issue/mini/core.ts";
 import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { string } from "./string.ts";
 

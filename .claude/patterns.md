@@ -649,6 +649,15 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `eliminate`, panicking as unreachable otherwise, as mini does. Only a
   narrowing of one string-literal kind (`Enum<Eliminate<V, "K">> & P<…>`)
   whose variants take the same argument can be mapped.
+- **Error conversions.** A type parameter no wrap target can name, whose
+  values still hold enums deeply (schema's `E`: a `SchemaIssue`, or
+  `Issues` of them), converts through a hand-written function: the
+  feature's `errors` option names the parameter, the functions that convert
+  it, the type spelling it and the converter
+  (`{ parameter: "E", functions: ["parse", "parseSync"], type: "MainError", convert: "toMainError", from: "../../issue/main/error.ts" }`).
+  Where the parameter appears in those functions' return types, reached
+  through wrap targets' mappers, main spells it `MainError<E>` and converts
+  its value with `toMainError`.
 - **Functions that return their receiver.** A mini function that returns
   its first argument itself, retyped (`brand`), is declared in the config:
   `identities: ["brand"]` on its feature, `identity: true` on a borrowed

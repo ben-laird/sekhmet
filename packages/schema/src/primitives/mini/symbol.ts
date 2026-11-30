@@ -6,9 +6,9 @@
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { Schema } from "@/src/core/mini/schema.ts";
+import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 
 /**
  * Creates a schema that accepts only symbols, failing with an `InvalidType`
@@ -37,6 +37,6 @@ export function symbol(): Schema<unknown, symbol, SchemaIssue> {
 
 			return Err(InvalidType({ input, expected: "symbol" }));
 		},
-		node: new SchemaNode("Leaf", { type: "symbol" }),
+		node: LeafNode({ type: "symbol" }),
 	});
 }

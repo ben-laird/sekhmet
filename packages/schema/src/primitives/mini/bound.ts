@@ -1,4 +1,4 @@
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
 import type { Inspect } from "./check.ts";
 
 /**

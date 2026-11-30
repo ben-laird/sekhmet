@@ -12,12 +12,6 @@ import { resume } from "@sekhmet/panic/outcome/mini";
 import { wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import {
-	formatIssue,
-	InvalidType,
-	type SchemaIssue,
-	TooSmall,
-} from "@/src/core/mini/issue.ts";
 import { entries, type Issues, issues } from "@/src/core/mini/issues.ts";
 import {
 	type ErrorOf,
@@ -26,6 +20,12 @@ import {
 	parseSync,
 	Schema,
 } from "@/src/core/mini/schema.ts";
+import {
+	InvalidType,
+	type SchemaIssue,
+	TooSmall,
+} from "@/src/issue/mini/core.ts";
+import { formatIssue } from "@/src/issue/mini/format.ts";
 import { EMPTY_FAILURE_MESSAGE, fromStandard } from "./from-standard.ts";
 import type {
 	InferStandardOutput,

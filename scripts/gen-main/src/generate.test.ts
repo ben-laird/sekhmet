@@ -3783,3 +3783,41 @@ Deno.test("generateMain rejects return mappers it can't apply", async (t) => {
 		});
 	}
 });
+
+Deno.test("generateMain converts a listed function's error parameter deeply, and no other", () => {
+	// Given: a feature whose `errors` lists `opened`, and two functions returning the box
+	const feature: Feature = {
+		...FEATURE,
+		mappers: ["map"],
+		errors: {
+			parameter: "A",
+			functions: ["opened"],
+			type: "MainError",
+			convert: "toMainError",
+			from: "./error.ts",
+		},
+	};
+	const returnsBox = signature({
+		typeParams: ["A"],
+		params: [selfBox()],
+		returnType: named("Box", [typeParam("A")]),
+	});
+
+	// When: generating its main module
+	const output = source(
+		[fn("opened", returnsBox), fn("kept", returnsBox)],
+		feature,
+	);
+
+	// Then: the import is added, and only the listed function converts its parameter
+	assertStringIncludes(
+		output,
+		'import { type MainError, toMainError } from "./error.ts";',
+	);
+
+	assertStringIncludes(output, "opened(): Box<MainError<T>> {");
+
+	assertStringIncludes(output, "return toMainError($value0);");
+
+	assertStringIncludes(output, "kept(): Box<T> {");
+});

@@ -27,12 +27,18 @@ import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import { map as mapVow } from "@sekhmet/vow/mini/impl";
 import {
+	OpaqueNode,
+	PipeNode,
+	type SchemaNode,
+	TransformNode,
+	type TransformStep,
+} from "@/src/node/mini/core.ts";
+import {
 	ParseError,
 	type ParseSyncError,
 	UnexpectedAsyncParse,
 } from "@/src/parse-sync-error/mini/core.ts";
 import type { Annotation } from "./annotation.ts";
-import { Opaque, SchemaNode, type TransformStep } from "./node.ts";
 import { proceed, settled, step } from "./parsing.ts";
 import { type PipeView, type TransformView, viewed } from "./view.ts";
 
@@ -164,13 +170,13 @@ export class Schema<I, O, E> extends Struct<SchemaParams<I, O, E>> {
 	 * Builds a schema from its parser (or its runner), and optionally its
 	 * node and annotations.
 	 *
-	 * @param init The parser or runner, the node (default `Opaque()`) and
+	 * @param init The parser or runner, the node (default `OpaqueNode()`) and
 	 *   the annotations (default none)
 	 */
 	constructor(init: SchemaInit<I, O, E>) {
 		super({
 			run: runnerOf(init),
-			node: init.node ?? Opaque(),
+			node: init.node ?? OpaqueNode(),
 			annotations: init.annotations ?? [],
 		});
 	}
@@ -210,7 +216,7 @@ function runnerOf<I, O, E>(init: SchemaInit<I, O, E>): Runner<I, O, E> {
  * 	new Schema({ parse: (input: unknown) => Ok(input) }),
  * );
  *
- * assertEquals(unionKinds(params.node), "Opaque");
+ * assertEquals(unionKinds(params.node), "OpaqueNode");
  * assertEquals(params.annotations, []);
  * ```
  */
@@ -315,7 +321,7 @@ export interface SchemaInitBase {
 	/**
 	 * What the schema is, as data.
 	 *
-	 * @default Opaque()
+	 * @default OpaqueNode()
 	 */
 	readonly node?: SchemaNode;
 	/**
@@ -718,7 +724,7 @@ export function pipe<
 					Err: (error) => settled<P, E>(Err(error)),
 				});
 			},
-			node: new SchemaNode("Pipe", { inner: self, next: nextSchema }),
+			node: PipeNode({ inner: self, next: nextSchema }),
 		},
 		view: { inner: self, next: nextSchema },
 	});
@@ -736,7 +742,7 @@ export function pipe<
  * @example
  * ```ts
  * import type { FilterOptions } from "@sekhmet/schema/core/mini";
- * import { Custom, type SchemaIssue } from "@sekhmet/schema/core/mini/issue";
+ * import { Custom, type SchemaIssue } from "@sekhmet/schema/issue/mini";
  *
  * const positive: FilterOptions<number, SchemaIssue, number> = {
  * 	error: (n) => Custom({ input: n, message: "not positive" }),
@@ -854,7 +860,7 @@ function continueWith<I, O, E, P, F, S extends Schema<I, O, E>>(
 					},
 				});
 			},
-			node: new SchemaNode("Transform", { step, inner: schema }),
+			node: TransformNode({ step, inner: schema }),
 		},
 		view: { inner: schema },
 	});
@@ -1141,7 +1147,7 @@ export function preprocess<J, I, O, E, S extends Schema<I, O, E>>(
 					Err: (impossible) => impossible,
 				});
 			},
-			node: new SchemaNode("Transform", { step: "preprocess", inner: self }),
+			node: TransformNode({ step: "preprocess", inner: self }),
 		},
 		view: { inner: self },
 	});

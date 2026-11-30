@@ -9,9 +9,7 @@
  * @module
  */
 
-import { type SchemaIssue, UnknownKey } from "@/src/core/mini/issue.ts";
 import { type Flatten, type Issues, issues } from "@/src/core/mini/issues.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import {
 	type AnySchema,
 	type ErrorOf,
@@ -21,6 +19,8 @@ import {
 	Schema,
 } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import { type SchemaIssue, UnknownKey } from "@/src/issue/mini/core.ts";
+import { ObjectNode } from "@/src/node/mini/core.ts";
 import {
 	type Child,
 	compose,
@@ -215,7 +215,8 @@ export type ObjectOutput<
  * ```ts
  * import { assertType, type IsExact } from "@std/testing/types";
  * import type { ObjectError } from "@sekhmet/schema/composites/mini";
- * import type { Issues, Schema, SchemaIssue } from "@sekhmet/schema/core/mini";
+ * import type { Issues, Schema } from "@sekhmet/schema/core/mini";
+ * import { type SchemaIssue } from "@sekhmet/schema/issue/mini";
  *
  * type Errors = ObjectError<{ name: Schema<unknown, string, "empty"> }>;
  * assertType<IsExact<Errors, Issues<"empty" | SchemaIssue>>>(true);
@@ -508,7 +509,7 @@ export function object(options: {
 	return viewed({
 		init: {
 			run: parse,
-			node: new SchemaNode("Object", {
+			node: ObjectNode({
 				shape,
 				unknownKeys: options.unknownKeys,
 			}),

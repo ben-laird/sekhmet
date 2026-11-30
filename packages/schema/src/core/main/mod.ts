@@ -34,8 +34,10 @@ import { Result } from "@sekhmet/enum/result";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { Vow } from "@sekhmet/vow";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
 import * as algebra from "../../algebra/mini/mod.ts";
 import * as composites from "../../composites/mini/mod.ts";
+import { type MainError, toMainError } from "../../issue/main/error.ts";
 import { ParseSyncError } from "../../parse-sync-error/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -43,97 +45,48 @@ export type {
 	AnnotationKey,
 	AnnotationOptions,
 	AnySchema,
-	ArrayDetails,
-	CustomDataOptions,
-	CustomDetails,
-	CustomOptions,
-	DiscriminatedUnionDetails,
 	ErrorOf,
 	FilterOptions,
 	Flatten,
 	Infer,
 	Input,
-	InvalidFormatDetails,
-	InvalidTypeDetails,
-	InvalidUnionDetails,
-	InvalidValueDetails,
-	LazyDetails,
-	LeafDetails,
-	LimitOf,
 	Located,
 	MainSchemaMember,
 	MaybePromise,
-	NodeKind,
 	NonEmpty,
-	NotMultipleOfDetails,
-	ObjectDetails,
-	Origin,
 	Output,
 	ParseOptions,
 	Parser,
 	ParserInit,
-	PipeDetails,
 	PipeView,
-	RecordDetails,
 	ReservedViewKey,
 	ReservedViewNames,
 	Runner,
 	RunnerInit,
 	SchemaInit,
 	SchemaInitBase,
-	SchemaIssueVariants,
-	SchemaNodeVariants,
 	SchemaParams,
-	TooBigDetails,
-	TooSmallDetails,
-	TransformDetails,
-	TransformStep,
 	TransformView,
-	TupleDetails,
-	TypeName,
-	UnionDetails,
-	UnknownKeyDetails,
 	ViewedOptions,
 	ViewOf,
-	WrapperDetails,
 	WrapperView,
 } from "../mini/mod.ts";
 export {
 	Annotation,
 	annotationKey,
-	Custom,
-	CustomNodeDetails,
-	children,
 	concat,
-	custom,
 	description,
 	entries,
-	formatIssue,
 	fromError,
-	InvalidFormat,
-	InvalidType,
-	InvalidUnion,
-	InvalidValue,
 	Issues,
 	is,
 	isIssues,
-	isSchemaIssue,
 	issues,
 	locate,
-	NotMultipleOf,
-	nodeKind,
-	nodeOf,
-	Opaque,
 	prefix,
 	RESERVED_VIEW_NAMES,
-	SchemaIssue,
-	SchemaNode,
-	TooBig,
-	TooSmall,
 	title,
 	toIssues,
-	typeName,
-	UnknownKey,
 } from "../mini/mod.ts";
 
 /**
@@ -563,9 +516,11 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * ```
 	 * @see {@link mini.parse}
 	 */
-	parse(options: mini.ParseOptions<I>): Vow<Outcome<O, E, unknown>> {
+	parse(options: mini.ParseOptions<I>): Vow<Outcome<O, MainError<E>, unknown>> {
 		return Vow.fromMini(mini.parse(this, options)).map(($value0) => {
-			return Outcome.fromMini($value0);
+			return Outcome.fromMini($value0).mapErr(($value1) => {
+				return toMainError($value1);
+			});
 		});
 	}
 
@@ -606,9 +561,13 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * ```
 	 * @see {@link mini.parseSync}
 	 */
-	parseSync(options: mini.ParseOptions<I>): Result<O, ParseSyncError<E>> {
+	parseSync(
+		options: mini.ParseOptions<I>,
+	): Result<O, ParseSyncError<MainError<E>>> {
 		return Result.fromMini(mini.parseSync(this, options)).mapErr(($value0) => {
-			return ParseSyncError.fromMini($value0);
+			return ParseSyncError.fromMini($value0).mapParseError(($value1) => {
+				return toMainError($value1);
+			});
 		});
 	}
 
@@ -719,7 +678,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	array(): Schema<
 		composites.ArrayInput<I>,
 		O[],
-		mini.Issues<mini.Flatten<E> | mini.SchemaIssue>
+		mini.Issues<mini.Flatten<E> | SchemaIssue>
 	> &
 		composites.ArrayView<this> {
 		return Schema.fromMiniView(composites.array({ item: this }));
@@ -860,7 +819,7 @@ export class SchemaWith<
 	 */
 	or<J, P, F>(
 		right: algebra.OrOptions<I, O, E, J, P, F>["right"],
-	): Schema<I & J, O | P, mini.Issues<mini.SchemaIssue>> {
+	): Schema<I & J, O | P, mini.Issues<SchemaIssue>> {
 		return Schema.fromMini(algebra.or({ left: this.#self, right }));
 	}
 
@@ -942,7 +901,7 @@ export class SchemaWith<
  * import { isolate } from "@sekhmet/enum/core/mini/isolate";
  * import { unwrapOr } from "@sekhmet/enum/option/mini";
  * import { object } from "@sekhmet/schema/composites";
- * import { nodeOf } from "@sekhmet/schema/core";
+ * import { nodeOf } from "@sekhmet/schema/node/mini";
  * import { annotation, annotationKey } from "@sekhmet/schema/core";
  * import { string } from "@sekhmet/schema/primitives";
  *
@@ -958,7 +917,7 @@ export class SchemaWith<
  *
  * const node = nodeOf(signUp);
  * const fields: { key: string; label: string }[] = [];
- * if (isolate(node, "Object")) {
+ * if (isolate(node, "ObjectNode")) {
  * 	for (const [key, entry] of Object.entries(union(node).shape)) {
  * 		const schema = "schema" in entry ? entry.schema : entry;
  * 		const text = unwrapOr(annotation({ schema, key: label }), key);
@@ -976,29 +935,6 @@ export class SchemaWith<
  */
 export function annotation<T>(options: mini.AnnotationOptions<T>): Option<T> {
 	return Option.fromMini(mini.annotation(options));
-}
-
-/**
- * The data of a `Custom` node of `kind`; `None` for a node of another kind
- * or variant.
- *
- * @template D - The kind's data type
- * @param options - The node, and the kind to read it as
- * @returns The node's data, when it is of `kind`
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { custom, customData, nodeKind, Opaque } from "@sekhmet/schema/core";
- *
- * const money = nodeKind<string>({ name: "money" });
- *
- * assertEquals(unwrap(customData({ node: custom({ kind: money, data: "EUR" }), kind: money })), "EUR");
- * assertEquals(isNone(customData({ node: Opaque(), kind: money })), true);
- * ```
- */
-export function customData<D>(options: mini.CustomDataOptions<D>): Option<D> {
-	return Option.fromMini(mini.customData(options));
 }
 
 /**
@@ -1022,7 +958,7 @@ export function customData<D>(options: mini.CustomDataOptions<D>): Option<D> {
  * ```ts
  * import { assertStrictEquals } from "@std/assert";
  * import { getStructParams } from "@sekhmet/primordials/struct";
- * import { custom, nodeKind } from "@sekhmet/schema/core";
+ * import { custom, nodeKind } from "@sekhmet/schema/node/mini";
  * import { viewed } from "@sekhmet/schema/core";
  * import { string } from "@sekhmet/schema/primitives";
  *

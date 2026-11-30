@@ -8,13 +8,13 @@
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+import { Schema } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
 	InvalidValue,
 	type SchemaIssue,
-} from "@/src/core/mini/issue.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
-import { Schema } from "@/src/core/mini/schema.ts";
+} from "@/src/issue/mini/core.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 import { STRINGBOOL_FALSY, STRINGBOOL_TRUTHY, wordReader } from "./words.ts";
 
 export { STRINGBOOL_FALSY, STRINGBOOL_TRUTHY } from "./words.ts";
@@ -106,7 +106,7 @@ export function stringbool(
 
 			return Ok(value);
 		},
-		node: new SchemaNode("Leaf", {
+		node: LeafNode({
 			type: "stringbool",
 			options: options ?? {},
 		}),

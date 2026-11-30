@@ -13,17 +13,6 @@ import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as main from "@/src/core/main/mod.ts";
 import {
-	children,
-	custom,
-	customData,
-	type NodeKind,
-	nodeKind,
-	nodeOf,
-	Opaque,
-	SchemaNode,
-	type TransformStep,
-} from "./node.ts";
-import {
 	type AnySchema,
 	andThen,
 	type ErrorOf,
@@ -38,7 +27,19 @@ import {
 	pipe,
 	preprocess,
 	Schema,
-} from "./schema.ts";
+} from "@/src/core/mini/schema.ts";
+import {
+	CustomNode,
+	children,
+	custom,
+	customData,
+	LeafNode,
+	type NodeKind,
+	nodeKind,
+	nodeOf,
+	OpaqueNode,
+	type TransformStep,
+} from "./mod.ts";
 
 const text: Schema<unknown, string, "not text"> = new Schema({
 	parse: (input) => {
@@ -56,11 +57,15 @@ Deno.test("a schema built from a parser alone is Opaque, with no annotations", (
 	// Then: its node is Opaque and it has no annotations
 	assertEquals(
 		node,
-		Opaque(),
+		OpaqueNode(),
 		"a schema built from a parser alone should have an Opaque node",
 	);
 
-	assertEquals(unionKinds(node), "Opaque", "the node's kind should be Opaque");
+	assertEquals(
+		unionKinds(node),
+		"OpaqueNode",
+		"the node's kind should be Opaque",
+	);
 
 	assertEquals(
 		annotations,
@@ -71,7 +76,7 @@ Deno.test("a schema built from a parser alone is Opaque, with no annotations", (
 
 Deno.test("a schema keeps the node it was built with", () => {
 	// Given: a node
-	const node = new SchemaNode("Leaf", { type: "unknown" });
+	const node = LeafNode({ type: "unknown" });
 
 	// When: building a schema with it
 	const schema = new Schema({ parse: (input: unknown) => Ok(input), node });
@@ -110,7 +115,7 @@ Deno.test("each transform records a Transform node of its step over self", () =>
 		// Then: it is a Transform of that step, wrapping the schema itself
 		assertEquals(
 			unionKinds(node),
-			"Transform",
+			"TransformNode",
 			"every transform should record a Transform node",
 		);
 
@@ -135,7 +140,7 @@ Deno.test("pipe records a Pipe node of both schemas", () => {
 	const node = nodeOf(pipe(text, length));
 
 	// Then: the node holds both, in order
-	assertEquals(unionKinds(node), "Pipe", "pipe should record a Pipe node");
+	assertEquals(unionKinds(node), "PipeNode", "pipe should record a Pipe node");
 
 	assertEquals(
 		union(node),
@@ -243,7 +248,7 @@ Deno.test("a custom node can't be forged, nor its kind widened", () => {
 	// Then: each is a type error
 	// @ts-expect-error kinds are invariant in their data type
 	const loose: NodeKind<unknown> = money;
-	new SchemaNode("Custom", {
+	CustomNode({
 		// @ts-expect-error only custom() builds a Custom node's details
 		kind: money,
 		data: 42,
@@ -277,7 +282,7 @@ Deno.test("customData of a node of another variant is None", () => {
 
 	// Then: each is None
 	assertEquals(
-		isNone(customData({ node: Opaque(), kind: money })),
+		isNone(customData({ node: OpaqueNode(), kind: money })),
 		true,
 		"an Opaque node should read None as a custom kind",
 	);

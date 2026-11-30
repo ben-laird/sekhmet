@@ -7,8 +7,8 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
 import type { Schema } from "@/src/core/mini/schema.ts";
+import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
 import type { Bound } from "./bound.ts";
 import { firstIssue, type Inspect, leaf, when } from "./check.ts";
 import type { CoerceMode } from "./coerce.ts";

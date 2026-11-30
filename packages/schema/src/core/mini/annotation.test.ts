@@ -14,6 +14,7 @@ import { assertType, type IsExact } from "@std/testing/types";
 import { readonly } from "@/src/algebra/mini/readonly.ts";
 import { nullable, optional } from "@/src/composites/mini/modifiers.ts";
 import * as main from "@/src/core/main/mod.ts";
+import { nodeOf } from "@/src/node/mini/walk.ts";
 import {
 	type AnnotationKey,
 	annotate,
@@ -22,7 +23,6 @@ import {
 	description,
 	title,
 } from "./annotation.ts";
-import { nodeOf } from "./node.ts";
 import { map, type Output, parseSync, Schema } from "./schema.ts";
 import { viewed } from "./view.ts";
 
