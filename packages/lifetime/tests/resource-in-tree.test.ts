@@ -1,3 +1,12 @@
+/**
+ * A started resource adopted into an app's lifetime: `Resource.start` gives a
+ * connection its own `Lifetime`, `adopt` hangs it on the app's with a
+ * `fromParent` mapper from the app's cause to the connection's, and ending the
+ * app releases the tree in reverse acquisition order. Exercises
+ * `@sekhmet/lifetime`'s `Resource` and `Lifetime`, under a `@sekhmet/panic`
+ * runtime.
+ */
+
 import { Lifetime, Resource } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";

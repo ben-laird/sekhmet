@@ -1,6 +1,6 @@
 /**
- * A double fault, a panic hook that throws while it reports, escapes the
- * boundary it faulted and is caught by the next one out. An open breaker
+ * A double fault escapes the boundary it faulted: a panic hook that throws
+ * while it reports is caught by the next boundary out. An open breaker
  * (`@sekhmet/breaker`) turns a call away with an open-state policy that
  * throws, under a panic runtime (`@sekhmet/panic`) whose hook throws too, from
  * inside an app's teardown (`@sekhmet/lifetime`). The scenarios show the
