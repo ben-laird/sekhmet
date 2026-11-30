@@ -15,16 +15,27 @@ Deno.test("the constructors build each variant of an Outcome", () => {
 
 	// Then: each is an Outcome and an Enum of the matching kind
 	for (const outcome of subject) {
-		assertInstanceOf(outcome, TestSubject.Outcome);
+		assertInstanceOf(
+			outcome,
+			TestSubject.Outcome,
+			"every variant should be an Outcome",
+		);
 
-		assertInstanceOf(outcome, Enum);
+		assertInstanceOf(outcome, Enum, "every variant should be an Enum");
 	}
 
-	assertEquals(subject.map(unionKinds), ["Ok", "Err", "Panicked"]);
+	assertEquals(
+		subject.map(unionKinds),
+		["Ok", "Err", "Panicked"],
+		"each constructor should build the variant it is named for",
+	);
 });
 
 Deno.test("each constructor leaves the other channels never", () => {
 	// Given: one variant of each kind
+	/** One Outcome per variant: Ok, Err and Panicked. */
+	const VARIANTS = 3;
+
 	// When: building them without type arguments
 	const ok = TestSubject.Ok(1);
 	const err = TestSubject.Err("e");
@@ -42,7 +53,11 @@ Deno.test("each constructor leaves the other channels never", () => {
 	>(true);
 	const all: TestSubject.Outcome<number, string, Error>[] = [ok, err, panicked];
 
-	assertEquals(all.length, 3);
+	assertEquals(
+		all.length,
+		VARIANTS,
+		"every variant should fit one wider Outcome type",
+	);
 });
 
 Deno.test("an Outcome's payload type defaults to unknown", () => {
@@ -57,7 +72,11 @@ Deno.test("an Outcome's payload type defaults to unknown", () => {
 		true,
 	);
 
-	assertEquals(unionKinds(outcome), "Panicked");
+	assertEquals(
+		unionKinds(outcome),
+		"Panicked",
+		"an Outcome with a default payload type should hold a panic of any payload",
+	);
 });
 
 Deno.test("match() needs an arm for each of the three variants", () => {
@@ -78,5 +97,9 @@ Deno.test("match() needs an arm for each of the three variants", () => {
 	});
 
 	// Then: each arm saw its own value
-	assertEquals(subject, ["ok 1", "err e", "panicked p"]);
+	assertEquals(
+		subject,
+		["ok 1", "err e", "panicked p"],
+		"each variant should reach its own arm with its own value",
+	);
 });
