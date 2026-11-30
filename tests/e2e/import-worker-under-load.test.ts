@@ -28,7 +28,7 @@ import { defineJobs, type Job, runJobs, Succeeded } from "@sekhmet/job";
 import { all } from "@sekhmet/vow";
 import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
-import { fiberToVow, recordingPanicRuntime } from "../support/mod.ts";
+import { fiberToVow, recordingPanicRuntime, settle } from "../support/mod.ts";
 
 /** A ledger record, as the export file holds it. */
 interface LedgerRecord {
@@ -243,16 +243,6 @@ function eventLoopProbe({
 	return ticks;
 }
 
-/**
- * Runs every pending timer, flushing microtasks before each, until none is
- * left, so work that hops through promises and 0 ms timers settles.
- */
-async function settle(time: FakeTime): Promise<void> {
-	do {
-		await time.runMicrotasks();
-	} while (time.next());
-}
-
 Deno.test("an import under load keeps the event loop served, contains a poison record, and reports what SIGINT cancelled", async () => {
 	// Given: fake time, a recording panic hook, and an export of a thousand
 	// records, two of them invalid and one corrupt
@@ -300,7 +290,7 @@ Deno.test("an import under load keeps the event loop served, contains a poison r
 		jobs: { report },
 		meta: { records, runtime, interrupt: sigint.signal.toAbortSignal() },
 	});
-	await settle(time);
+	await settle({ time });
 	const { outcomes } = (await running).unwrap();
 
 	// Then: the event loop got a tick every ROWS_PER_TICK rows, until Ctrl-C
@@ -371,7 +361,7 @@ Deno.test({
 				fork(runtime, importRecord(record));
 			}
 			readWhileForking.push(store.rowsRead - before);
-			await settle(time);
+			await settle({ time });
 		}
 
 		// Then: like the first, no later batch read a row before forking

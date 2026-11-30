@@ -13,7 +13,8 @@ CONTRIBUTING.md, "Integration tests").
   panic runtime, a fake clock and `untilAborted`, and for effect fibers
   `effectRuntime` (a runtime on a chosen schedule), `fiberToVow` (a fiber's
   result as a vow of main values) and `untilCancelled` (an effect that runs
-  until its fiber is cancelled). They are plain modules with
+  until its fiber is cancelled); and for fake time `settle`, which runs
+  every pending `FakeTime` timer with the microtasks between them. They are plain modules with
   TSDoc and a co-located `*.test.ts` each, and import only `@sekhmet/*` main
   forms and `@std/*`, like the tests that use them. For a deferred promise,
   use `Promise.withResolvers()`, or `@sekhmet/vow`'s `vowWithResolver()` for
