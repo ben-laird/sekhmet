@@ -381,7 +381,7 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 	).unwrap();
 
 	// Then: the check ended Failed, not Panicked, with the invariant's panic
-	const payload = report.outcomes.check.error().unwrap();
+	const payload = report.outcomes.check.failed().unwrap();
 
 	assert(
 		isInvariantPanic(payload),
@@ -399,7 +399,7 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 	assertEquals(seen.length, 1, "the always() job should run once");
 
 	assertStrictEquals(
-		seen[0]?.error().unwrap(),
+		seen[0]?.failed().unwrap(),
 		payload,
 		"the always() job should see the check's Failed with the same panic",
 	);
@@ -452,7 +452,7 @@ Deno.test("a job body that unwraps a Panicked parse ends Failed with the panic, 
 	);
 
 	assertStrictEquals(
-		report.outcomes.parse.error().unwrap(),
+		report.outcomes.parse.failed().unwrap(),
 		payload,
 		"the job's Failed should hold the same payload the hook saw",
 	);

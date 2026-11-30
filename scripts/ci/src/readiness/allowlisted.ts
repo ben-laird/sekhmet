@@ -485,9 +485,9 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("job/src/need.ts", "Need", "Struct"),
 	privateTypeRef("job/src/need.ts", "Field", "Struct"),
 	privateTypeRef("job/src/end/mini/core.ts", "JobEnd", "Enum"),
-	privateTypeRef("job/src/end/mini/accessors.ts", "value", "Option"),
-	privateTypeRef("job/src/end/mini/accessors.ts", "error", "Option"),
-	privateTypeRef("job/src/end/mini/accessors.ts", "blockedBy", "Option"),
+	privateTypeRef("job/src/end/mini/accessors.ts", "succeeded", "Option"),
+	privateTypeRef("job/src/end/mini/accessors.ts", "failed", "Option"),
+	privateTypeRef("job/src/end/mini/accessors.ts", "blocked", "Option"),
 	...[
 		"isSucceeded",
 		"isSucceededAnd",
@@ -509,7 +509,11 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("job/src/end/mini/transform.ts", "catchFailure", "Enum"),
 	privateTypeRef("job/src/end/mini/transform.ts", "catchFailure", "Eliminate"),
 	privateTypeRef("job/src/end/mini/transform.ts", "catchFailure", "Result"),
-	privateTypeRef("job/src/end/main/mod.ts", "JobEnd.prototype.value", "Option"),
+	privateTypeRef(
+		"job/src/end/main/mod.ts",
+		"JobEnd.prototype.succeeded",
+		"Option",
+	),
 	privateTypeRef(
 		"job/src/end/main/mod.ts",
 		"JobEnd.prototype.isSucceeded",

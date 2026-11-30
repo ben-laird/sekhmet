@@ -371,7 +371,7 @@ Deno.test("needs nested in arrays and records resolve in place", async () => {
 	const report = (await run({ jobs: { sum } })).unwrap();
 
 	// Then: each need became its value; the Map passed through untouched
-	const value = report.outcomes.sum.value().unwrap();
+	const value = report.outcomes.sum.succeeded().unwrap();
 
 	assertEquals(
 		value.total,
@@ -672,7 +672,7 @@ Deno.test("runIf decides whether run is called", async (t) => {
 			name: "notify",
 			plan: (p) => ({ broken: p.needs(broken) }),
 			runIf: failure(),
-			run: (_r, { broken }) => broken.error().isSome(),
+			run: (_r, { broken }) => broken.failed().isSome(),
 		});
 		const quiet = job({
 			name: "quiet",
@@ -732,7 +732,7 @@ Deno.test("runIf decides whether run is called", async (t) => {
 			runIf: ({ meta, needs }) => {
 				return meta.enabled && needs.build.isSucceeded();
 			},
-			run: (_r, { build }) => build.value().unwrap(),
+			run: (_r, { build }) => build.succeeded().unwrap(),
 		});
 
 		// When: it runs enabled, then disabled
@@ -1089,7 +1089,7 @@ Deno.test("only the abort itself makes a body Cancelled", async (t) => {
 
 		// Then: it Failed with the bug, not Cancelled
 		assertInstanceOf(
-			report.outcomes.buggy.error().unwrap(),
+			report.outcomes.buggy.failed().unwrap(),
 			Error,
 			"a body's own error after the abort should fail the job, not cancel it",
 		);

@@ -1,6 +1,6 @@
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { assertEquals } from "@std/assert";
-import { blockedBy, error, value } from "./accessors.ts";
+import { blocked, failed, succeeded } from "./accessors.ts";
 import { Blocked, Cancelled, Failed, Skipped, Succeeded } from "./core.ts";
 
 Deno.test("each accessor reads its own variant's payload", () => {
@@ -17,21 +17,21 @@ Deno.test("each accessor reads its own variant's payload", () => {
 
 	// Then: the payload comes back as Some
 	assertEquals(
-		unwrap(value(Succeeded(OUT_DIR))),
+		unwrap(succeeded(Succeeded(OUT_DIR))),
 		OUT_DIR,
-		"value should read a success's value",
+		"succeeded should read a success's value",
 	);
 
 	assertEquals(
-		unwrap(error(Failed(failure))),
+		unwrap(failed(Failed(failure))),
 		failure,
-		"error should read a failure's error",
+		"failed should read a failure's error",
 	);
 
 	assertEquals(
-		unwrap(blockedBy(Blocked([BLOCKER]))),
+		unwrap(blocked(Blocked([BLOCKER]))),
 		[BLOCKER],
-		"blockedBy should read the keys a blocked job waited on",
+		"blocked should read the keys a blocked job waited on",
 	);
 });
 
@@ -42,19 +42,19 @@ Deno.test("an accessor is None for every other variant", () => {
 
 	// Then: the result is None
 	assertEquals(
-		isNone(value(Skipped())),
+		isNone(succeeded(Skipped())),
 		true,
 		"a skipped job should have no value",
 	);
 
 	assertEquals(
-		isNone(error(Cancelled())),
+		isNone(failed(Cancelled())),
 		true,
 		"a cancelled job should have no error",
 	);
 
 	assertEquals(
-		isNone(blockedBy(Succeeded(1))),
+		isNone(blocked(Succeeded(1))),
 		true,
 		"a succeeded job should have no blockers",
 	);

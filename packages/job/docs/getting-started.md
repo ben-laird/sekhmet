@@ -263,7 +263,7 @@ const cleanup = job({
 	plan: (p) => ({ site: p.needs(build), deploy: p.needs(deploy) }),
 	runIf: always(),
 	run: async (r, { site, deploy }) => {
-		await r.ctx.sh(`rm -rf ${site.value().unwrapOr("dist")}`);
+		await r.ctx.sh(`rm -rf ${site.succeeded().unwrapOr("dist")}`);
 		return deploy.isSucceeded();
 	},
 });
@@ -280,7 +280,7 @@ const report = (
 ).unwrap();
 
 assertEquals(
-	report.outcomes.cleanup.value().unwrap(),
+	report.outcomes.cleanup.succeeded().unwrap(),
 	false,
 	"the cleanup should run and see that deploy didn't succeed",
 );
@@ -293,7 +293,7 @@ assert(
 
 Because the cleanup may run when its needs didn't succeed, its `run` gets
 each need's outcome rather than its value. `site` is the build's outcome,
-and `site.value()` is the directory if the build succeeded. `deploy` is the
+and `site.succeeded()` is the directory if the build succeeded. `deploy` is the
 deploy's outcome, `Blocked` here, so the cleanup returns `false`.
 
 We now pass two roots, `deploy` and `cleanup`. The cleanup needs the deploy
@@ -343,7 +343,7 @@ const cleanup = job({
 	plan: (p) => ({ site: p.needs(build), deploy: p.needs(deploy) }),
 	runIf: always(),
 	run: async (r, { site, deploy }) => {
-		await r.ctx.sh(`rm -rf ${site.value().unwrapOr("dist")}`);
+		await r.ctx.sh(`rm -rf ${site.succeeded().unwrapOr("dist")}`);
 		return deploy.isSucceeded();
 	},
 });

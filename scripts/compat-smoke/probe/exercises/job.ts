@@ -24,7 +24,7 @@ import {
 } from "@sekhmet/job";
 import { Failed, Skipped } from "@sekhmet/job/end";
 import { all, isUnhealthy } from "@sekhmet/job/end/mini";
-import { blockedBy } from "@sekhmet/job/end/mini/accessors";
+import { blocked } from "@sekhmet/job/end/mini/accessors";
 import { all as allOf } from "@sekhmet/job/end/mini/all";
 import { JobEnd, Succeeded as miniSucceeded } from "@sekhmet/job/end/mini/core";
 import { isPassing } from "@sekhmet/job/end/mini/predicates";
@@ -80,9 +80,9 @@ async function exerciseRun(): Promise<void> {
 		label: "a failure blocks its dependent, and always() still runs",
 		actual: [
 			ran.outcomes.deploy.isBlocked(),
-			unwrapOr(blockedBy(ran.outcomes.deploy), []),
-			ran.outcomes.report.value().unwrap(),
-			ran.all.get("build")?.value().unwrap(),
+			unwrapOr(blocked(ran.outcomes.deploy), []),
+			ran.outcomes.report.succeeded().unwrap(),
+			ran.all.get("build")?.succeeded().unwrap(),
 			ran.passed,
 		],
 		expected: [true, ["lint"], true, "build: dist", false],
@@ -94,7 +94,7 @@ async function exerciseRun(): Promise<void> {
 	});
 	expectEqual({
 		label: "Blocked names the failed need",
-		actual: unwrapOr(blockedBy(Blocked(["lint"])), []),
+		actual: unwrapOr(blocked(Blocked(["lint"])), []),
 		expected: ["lint"],
 	});
 }
@@ -114,7 +114,7 @@ async function exerciseCleanupError(): Promise<void> {
 	});
 
 	const ran = unwrap(await runJobs({ jobs: { broken }, meta: null }));
-	const error = ran.outcomes.broken.error().unwrap();
+	const error = ran.outcomes.broken.failed().unwrap();
 	expectEqual({
 		label: "a throwing cleanup composes a SuppressedError over the body's",
 		actual: [
@@ -157,7 +157,7 @@ function exerciseJobEnd(): void {
 		actual: [
 			Succeeded(2)
 				.map((n) => n * 10)
-				.value()
+				.succeeded()
 				.unwrap(),
 			Failed(new Error("x")).toResult().isErr(),
 			Skipped().isPassing(),

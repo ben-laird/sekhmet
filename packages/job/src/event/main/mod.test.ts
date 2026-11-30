@@ -60,7 +60,7 @@ Deno.test("a main Finished event holds a main JobEnd, even built from a mini one
 	assertInstanceOf(outcome, JobEnd, "the outcome should be a main JobEnd");
 
 	assertEquals(
-		outcome.value().unwrap(),
+		outcome.succeeded().unwrap(),
 		VALUE,
 		"the outcome should hold the job's value",
 	);

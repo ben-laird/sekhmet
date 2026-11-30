@@ -1214,7 +1214,7 @@ export const FEATURES: readonly Feature[] = [
 			'import { assertEquals } from "@std/assert";',
 			'import { Blocked, Succeeded } from "@sekhmet/job/end";',
 			"",
-			"assertEquals(Succeeded(2).map((n) => n * 10).value().unwrap(), 20);",
+			"assertEquals(Succeeded(2).map((n) => n * 10).succeeded().unwrap(), 20);",
 			'assertEquals(Blocked(["lint"]).toResult().isErr(), true);',
 		].join("\n"),
 	},

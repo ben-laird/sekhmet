@@ -245,7 +245,7 @@ Deno.test("a request whose reply breaks an invariant in the schema's refinement 
 	);
 
 	assertStrictEquals(
-		service.pages[0]?.error().unwrap(),
+		service.pages[0]?.failed().unwrap(),
 		payload,
 		"the page should carry the same panic the hook logged",
 	);
