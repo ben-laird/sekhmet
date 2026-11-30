@@ -231,8 +231,10 @@ Outcomes have no `match` method. Matching is the one place outcome code
 uses enum's own `match(outcome)({ … })`, so there is one way to match any
 enum in the repo. Each accessor is named after the variant it reads, as
 `Result`'s `ok()` and `err()` are: `succeeded()`, `failed()` and `blocked()`
-return `Option`s, and `map`, `toResult` and `catchFailure` transform the
-outcome. `@sekhmet/job/end` has them as methods, and
+return `Option`s; `expectSucceeded`, `unwrapSucceeded`,
+`unwrapSucceededOr` and `unwrapSucceededOrElse` (and the same for `Failed`
+and `Blocked`) take the payload out or panic; and `map`, `toResult` and
+`catchFailure` transform the outcome. `@sekhmet/job/end` has them as methods, and
 `@sekhmet/job/end/mini` as tree-shakable functions of the same names.
 
 ## Everything is planned before anything runs

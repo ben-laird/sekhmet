@@ -29,6 +29,7 @@ import { all as allOf } from "@sekhmet/job/end/mini/all";
 import { JobEnd, Succeeded as miniSucceeded } from "@sekhmet/job/end/mini/core";
 import { isPassing } from "@sekhmet/job/end/mini/predicates";
 import { map, toResult } from "@sekhmet/job/end/mini/transform";
+import { unwrapSucceededOr } from "@sekhmet/job/end/mini/unwrap";
 import { expectEqual } from "../check.ts";
 
 function property(value: unknown, key: string): unknown {
@@ -161,8 +162,9 @@ function exerciseJobEnd(): void {
 				.unwrap(),
 			Failed(new Error("x")).toResult().isErr(),
 			Skipped().isPassing(),
+			Succeeded(2).unwrapSucceeded(),
 		],
-		expected: [20, true, true],
+		expected: [20, true, true, 2],
 	});
 
 	const doubled = map(miniSucceeded(21), (n) => n * 2);
@@ -174,8 +176,9 @@ function exerciseJobEnd(): void {
 			isPassing(doubled),
 			isUnhealthy(all({ a: doubled, b: Failed(new Error("b")) })),
 			isUnhealthy(allOf({ a: doubled })),
+			unwrapSucceededOr(doubled, 0),
 		],
-		expected: [true, true, true, true, false],
+		expected: [true, true, true, true, false, 42],
 	});
 }
 
