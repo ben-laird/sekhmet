@@ -340,8 +340,8 @@ Deno.test({
 });
 
 // A job body's throw ends it `Failed` (docs/decisions/job.md, "Outcomes are
-// values"), unreported, against #114's rule 3; these pin it until that's decided.
-
+// values"), unreported, against #114's rule 3; this test pins it until that's
+// decided.
 Deno.test("an invariant broken in a job body ends it Failed with the panic, unreported, and failFast cancels its sibling", async () => {
 	// Given: a job serving until its signal aborts
 	const { promise: serving, resolve: started } = Promise.withResolvers<void>();
@@ -408,6 +408,8 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 	assert(!report.passed, "a run with a failed job should not pass");
 });
 
+// Like the test above, this pins a job body's throw ending it `Failed`
+// until #114's rule 3 is decided.
 Deno.test("a job body that unwraps a Panicked parse ends Failed with the panic, reported once by the schema's runtime", async () => {
 	// Given: a recording runtime
 	const { panics, reported } = recordingPanicRuntime();

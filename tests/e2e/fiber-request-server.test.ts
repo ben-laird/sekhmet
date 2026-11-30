@@ -1,6 +1,6 @@
 /**
- * An API server that handles each request as a `@sekhmet/effect` fiber on
- * one shared `adaptive` scheduler. The server's dependencies, a customer
+ * An API server on fibers: it handles each request as a `@sekhmet/effect`
+ * fiber on one shared `adaptive` scheduler. The server's dependencies, a customer
  * directory and a stock ledger, arrive as the runtime's input. A
  * `@sekhmet/schema` schema parses each body, and a body it rejects becomes
  * the effect's typed failure and then a 400. The handler `zip`s its two
