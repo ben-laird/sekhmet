@@ -612,6 +612,51 @@ the rule at once and lists the files that predate it in
 file removes its entry (a stale entry fails the gate), and an entry is never
 added to get a new file past the check.
 
+#### Name magic values
+
+A literal the behavior depends on (a threshold, a timeout, a count), and any
+literal used more than once in a test, becomes a named constant at the top of
+that test:
+
+```ts ignore
+import { assertEquals } from "@std/assert";
+import { Some } from "@sekhmet/enum/option";
+
+Deno.test("filter keeps a value over the limit", () => {
+	// Given: a limit, and a value over it
+	/** The smallest value the filter keeps. */
+	const LIMIT = 40;
+
+	/** A value over {@linkcode LIMIT}. */
+	const OVER = 42;
+
+	const value = Some(OVER);
+
+	// When: it is filtered against the limit
+	const kept = value.filter((n) => n >= LIMIT);
+
+	// Then: it is kept
+	assertEquals(kept, Some(OVER));
+});
+```
+
+- **One constant per value, with a doc comment** saying what the value means
+  to the behavior, named in `SCREAMING_SNAKE_CASE`, with a blank line before
+  and after it.
+- **Scope is per test.** Declare the constants at the top of the test (or
+  step) that uses them, not at the top of the file, even when another test
+  uses the same value: each test reads as its own spec.
+- **Trivial structural literals are exempt** (`0`, `1`, `true`, `false`,
+  `""`, `undefined`), unless the behavior depends on them: a test of what a
+  zero threshold does names its `0`.
+
+No check reads the names; review does. The blank lines are checked: in
+`*.test.ts` files, the `deno lint` rule `sekhmet/room-to-breathe` requires a
+blank line between a doc-commented named constant and the statement before it
+(a leading comment such as `// Given:` belongs to the statement it sits on),
+and `deno lint --fix` adds it. Markdown code blocks are not linted, so there
+it stays a review rule.
+
 #### Type tests: exact, rejection and variance
 
 A public generic type (and every API whose safety rests on its types) gets

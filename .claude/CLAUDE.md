@@ -28,7 +28,8 @@ deno test packages/enum/src/core/mini/eliminate.test.ts
 CI_AI=true deno task ci
 
 # This runs ALL quality checks:
-# - Format and lint with Biome, and deno lint
+# - Format and lint with Biome, and deno lint (with the sekhmet/room-to-breathe
+#   rule: a blank line before each doc-commented constant in *.test.ts)
 # - Type checking
 # - Documentation lint per package, over its export set
 # - Publish readiness: README/LICENSE, exports, a @module doc on every
@@ -457,6 +458,12 @@ type MyVariants =
   main/mini split is main throughout. No import renames (`Ok as MiniOk`) to
   dodge a clash. Readiness `test-forms` checks it, with a per-file ratchet in
   `scripts/ci/src/readiness/allowlisted.ts`
+- Name magic values: a literal the behavior depends on, or any literal used
+  more than once in a test, is a doc-commented `SCREAMING_SNAKE_CASE`
+  constant at the top of that test, with blank lines around it. Scope is per
+  test; `0`, `1`, `true`, `false`, `""` and `undefined` are exempt unless the
+  behavior depends on them. `deno lint`'s `sekhmet/room-to-breathe` checks
+  the blank lines in `*.test.ts` (`deno lint --fix` adds them)
 
 ### Given-When-Then Structure
 
