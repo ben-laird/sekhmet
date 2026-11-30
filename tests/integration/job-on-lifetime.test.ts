@@ -1,4 +1,19 @@
-import { Cancelled, defineJobs, runJobs, Succeeded } from "@sekhmet/job";
+/**
+ * A `@sekhmet/job` run tied to an app's `@sekhmet/lifetime` lifetime. Passed
+ * as the run's signal, the app's ending cancels the jobs in flight with its
+ * cause; and the children the jobs acquire from the app are released, last
+ * acquired first, when the app ends.
+ *
+ * @module
+ */
+
+import {
+	Cancelled,
+	defineJobs,
+	type Job,
+	runJobs,
+	Succeeded,
+} from "@sekhmet/job";
 import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
@@ -16,26 +31,79 @@ const DONE: AppCause = "done";
 /** The artifact the build job returns. */
 const ARTIFACT = "dist";
 
-Deno.test("a lifetime's ending, as the run's signal, cancels the jobs in flight with its cause", async () => {
-	// Given: an app lifetime, and a job that serves until its signal aborts and
-	// reports when it has started and what it was aborted with
-	const app = new Lifetime<undefined, AppCause>({
+/**
+ * A fresh app lifetime, holding no value, under its own panic runtime.
+ *
+ * @returns The app's lifetime
+ */
+function appLifetime(): Lifetime<undefined, AppCause> {
+	return new Lifetime<undefined, AppCause>({
 		value: undefined,
 		panics: definePanicRuntime(),
 	});
-	const reasons: unknown[] = [];
+}
+
+/** A job that serves until its run's signal aborts. */
+interface ServingJob {
+	/** The job */
+	readonly serve: Job<never, unknown>;
+	/** Settles once the job is serving */
+	readonly serving: Promise<void>;
+}
+
+/**
+ * A job named `serve` that serves until its run's signal aborts, and hands
+ * the abort's reason to `onAbort`.
+ *
+ * @param onAbort What to do with the reason the run's signal aborts with
+ * @returns The job, with a promise that settles once it is serving
+ */
+function servingJob(onAbort: (reason: unknown) => void): ServingJob {
 	const { promise: serving, resolve: started } = Promise.withResolvers<void>();
 	const { job } = defineJobs(() => ({}));
 	const serve = job({
 		name: "serve",
 		run: (r) => {
-			r.signal.addEventListener("abort", () => reasons.push(r.signal.reason), {
+			r.signal.addEventListener("abort", () => onAbort(r.signal.reason), {
 				once: true,
 			});
 			started();
 			return untilAborted(r.signal);
 		},
 	});
+	return { serve, serving };
+}
+
+/**
+ * Acquires a child lifetime named `name` from `app`, whose cleanup logs
+ * `release <name>: <cause>`.
+ *
+ * @param options.app The app to acquire the child from
+ * @param options.name The child's value, and its name in the log
+ * @param options.log Where the child's cleanup records its release
+ */
+function acquireChild({
+	app,
+	name,
+	log,
+}: {
+	readonly app: Lifetime<undefined, AppCause>;
+	readonly name: string;
+	readonly log: string[];
+}): void {
+	app
+		.child({ value: name })
+		.defer((cause) => void log.push(`release ${name}: ${cause}`));
+	// {}
+}
+
+Deno.test("a lifetime's ending, as the run's signal, cancels the jobs in flight with its cause", async () => {
+	// Given: an app lifetime
+	const app = appLifetime();
+
+	// Given: a serving job that records what its signal aborts with
+	const reasons: unknown[] = [];
+	const { serve, serving } = servingJob((reason) => reasons.push(reason));
 
 	// When: the run gets the app's ending as its signal, and the app ends once
 	// the job is serving
@@ -65,23 +133,17 @@ Deno.test("a lifetime's ending, as the run's signal, cancels the jobs in flight 
 });
 
 Deno.test("children a run's jobs acquire from a lifetime are released in reverse acquisition order when it ends", async () => {
-	// Given: an app lifetime, and a build and a deploy that needs it, each
-	// acquiring a child lifetime from the app that logs its release
-	const app = new Lifetime<undefined, AppCause>({
-		value: undefined,
-		panics: definePanicRuntime(),
-	});
+	// Given: an app lifetime
+	const app = appLifetime();
 	const log: string[] = [];
-	const acquire = (name: string): void => {
-		app
-			.child({ value: name })
-			.defer((cause) => void log.push(`release ${name}: ${cause}`));
-	};
+
+	// Given: a build, and a deploy that needs it, each acquiring a child
+	// lifetime from the app
 	const { job } = defineJobs(() => ({}));
 	const build = job({
 		name: "build",
 		run: () => {
-			acquire("build");
+			acquireChild({ app, name: "build", log });
 			return ARTIFACT;
 		},
 	});
@@ -89,7 +151,7 @@ Deno.test("children a run's jobs acquire from a lifetime are released in reverse
 		name: "deploy",
 		plan: (p) => ({ site: p.needs(build) }),
 		run: (_r, { site }) => {
-			acquire("deploy");
+			acquireChild({ app, name: "deploy", log });
 			return `deployed ${site}`;
 		},
 	});
@@ -98,14 +160,15 @@ Deno.test("children a run's jobs acquire from a lifetime are released in reverse
 	const report = (await runJobs({ jobs: { deploy } })).unwrap();
 	const released = await app.end(DONE).wait();
 
-	// Then: the run passed, and the app released deploy's child before build's,
-	// each with its cause, in a teardown that succeeded
+	// Then: the run passed, with the build's artifact
 	assertEquals(
 		report.outcomes.deploy,
 		Succeeded(`deployed ${ARTIFACT}`),
 		"deploy should succeed with the build's artifact",
 	);
 
+	// Then: the app released deploy's child before build's, each with its
+	// cause, in a teardown that succeeded
 	assertEquals(
 		log,
 		[`release deploy: ${DONE}`, `release build: ${DONE}`],
