@@ -4,20 +4,19 @@
  * handle that replaces it, the role `&mut Option<T>` plays in Rust.
  */
 
-import { Enum, type Split, union } from "@sekhmet/enum/core/mini";
+import { Enum, type Split } from "@sekhmet/enum/core";
+import * as enumMini from "@sekhmet/enum/core/mini";
 import {
-	isNone,
-	isSome,
 	None,
 	type Option,
 	type OptionVariants,
 	Some,
-	unwrap as unwrapOption,
-} from "@sekhmet/enum/option/mini";
-import { Ok } from "@sekhmet/enum/result/mini";
+} from "@sekhmet/enum/option";
+import * as optionMini from "@sekhmet/enum/option/mini";
+import { Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { type Outcome, unwrap } from "@sekhmet/panic/outcome/mini";
-import { type Vow, value } from "@sekhmet/vow/mini";
+import type { Outcome } from "@sekhmet/panic/outcome";
+import type { Vow } from "@sekhmet/vow";
 import { assert, assertEquals } from "@std/assert";
 import {
 	type Arrival,
@@ -34,7 +33,7 @@ import {
 type Slot<T> = Spec<OptionVariants<T>, Split<{ insert: [value: T]; take: [] }>>;
 
 function fill<T>({ event }: Arrival<Slot<T>, StateKind<Slot<T>>, "insert">) {
-	return Ok(Some(union(event)));
+	return Ok(Some(enumMini.union(event)));
 }
 
 function empty<T>(_: Arrival<Slot<T>, StateKind<Slot<T>>, "take">) {
@@ -56,10 +55,10 @@ function slot<T>(initial: Option<T>): MachineWithWriter<Slot<T>> {
 function now<T>(
 	sending: Vow<Outcome<Transition<Slot<T>>, Rejection<Slot<T>>, unknown>>,
 ): Transition<Slot<T>> {
-	const settled = value(sending);
+	const settled = sending.value();
 
-	assert(isSome(settled), "a slot's sends settle synchronously");
-	return unwrap(unwrapOption(settled));
+	assert(settled.isSome(), "a slot's sends settle synchronously");
+	return settled.unwrap().unwrap();
 }
 
 /** Puts `value` in the slot, returning what it held. */
@@ -69,45 +68,65 @@ function insert<T>({
 }: {
 	readonly into: Writer<Slot<T>>;
 	readonly value: T;
-}): Option<T> {
+}): optionMini.Option<T> {
 	return now(into.send(new Enum("insert", inserted))).from;
 }
 
 /** Empties the slot, returning what it held. */
-function take<T>(from: Writer<Slot<T>>): Option<T> {
+function take<T>(from: Writer<Slot<T>>): optionMini.Option<T> {
 	return now(from.send(new Enum("take"))).from;
 }
 
 Deno.test("a slot inserts and takes, returning what it held", () => {
 	// Given: an empty slot of names
+	/** The name put in the slot. */
+	const NAME = "ada";
+
 	const { machine: names, writer } = slot<string>(None());
 
 	// When: a name is inserted, then taken
-	const before = insert({ into: writer, value: "ada" });
+	const before = insert({ into: writer, value: NAME });
 	const taken = take(writer);
 
 	// Then: each returned what the slot held, and it is empty again
-	assert(isNone(before));
+	assert(
+		optionMini.isNone(before),
+		"inserting into an empty slot should return None",
+	);
 
-	assertEquals(taken, Some("ada"));
+	assertEquals(
+		taken,
+		Some(NAME),
+		"taking should return the name the slot held",
+	);
 
-	assert(isNone(names.state()));
+	assert(
+		optionMini.isNone(names.state()),
+		"a taken slot should be empty again",
+	);
 });
 
 Deno.test("a slot's snapshot is an Option, and its narrowing never goes stale", () => {
 	// Given: a slot holding a name, and its snapshot narrowed to Some
-	const { machine: names, writer } = slot(Some("ada"));
-	const snapshot: Option<string> = names.state();
+	/** The name the slot holds. */
+	const NAME = "ada";
 
-	assert(isSome(snapshot));
+	const { machine: names, writer } = slot(Some(NAME));
+	const snapshot: optionMini.Option<string> = names.state();
+
+	assert(optionMini.isSome(snapshot), "a filled slot's snapshot is Some");
 
 	// When: the slot is taken through a helper
 	take(writer);
 
 	// Then: the snapshot still holds the name it was narrowed to (#98's second hole)
-	assertEquals(union(snapshot).toUpperCase(), "ADA");
+	assertEquals(
+		enumMini.union(snapshot).toUpperCase(),
+		"ADA",
+		"the old, narrowed snapshot should still hold its name",
+	);
 
-	assert(isNone(names.state()));
+	assert(optionMini.isNone(names.state()), "the taken slot should be empty");
 });
 
 Deno.test("a slot's writer cannot be widened, so it cannot write the wider type", () => {
@@ -121,8 +140,11 @@ Deno.test("a slot's writer cannot be widened, so it cannot write the wider type"
 	const wideMachine: Machine<Slot<unknown>> = names;
 
 	// Then: widening the snapshot, a value nobody can write, is fine
-	const view: Option<unknown> = names.state();
+	const view: optionMini.Option<unknown> = names.state();
 
-	assert(isNone(view));
+	assert(
+		optionMini.isNone(view),
+		"the widened snapshot should still read the empty slot",
+	);
 	void [widened, wideMachine];
 });

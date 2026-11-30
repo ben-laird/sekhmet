@@ -6,27 +6,11 @@
  * rule and the probe rule are parameters: no real timers.
  */
 
-import {
-	Enum,
-	type Isolate,
-	isolate,
-	type Kinds,
-	type Split,
-	union,
-	unionKinds,
-} from "@sekhmet/enum/core/mini";
-import { isSome, unwrap as unwrapOption } from "@sekhmet/enum/option/mini";
-import {
-	Err,
-	isErr as isResultErr,
-	isOk as isResultOk,
-	Ok,
-	type Result,
-	unwrapErr as unwrapResultErr,
-} from "@sekhmet/enum/result/mini";
+import { Enum, type Isolate, type Kinds, type Split } from "@sekhmet/enum/core";
+import * as enumMini from "@sekhmet/enum/core/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import type { Outcome } from "@sekhmet/panic/outcome";
-import { value, wait } from "@sekhmet/vow/mini";
 import { unreachable } from "@sekhmet/workflow/unreachable";
 import { assert, assertEquals } from "@std/assert";
 import {
@@ -92,7 +76,7 @@ const HalfOpen = (trials: number): BreakerState => {
  * own variant, so they fit `sendFrom` from a narrowed snapshot.
  */
 class BreakerEvent extends Enum<BreakerEventVariants> {}
-type BreakerEventOf<K extends Kinds<BreakerEventVariants>> = Enum<
+type BreakerEventOf<K extends Kinds<BreakerEventVariants>> = enumMini.Enum<
 	Isolate<BreakerEventVariants, K>
 > &
 	BreakerEvent;
@@ -104,7 +88,7 @@ function narrowed<K extends Kinds<BreakerEventVariants>>({
 	readonly kind: K;
 	readonly event: BreakerEvent;
 }): BreakerEventOf<K> {
-	if (!isolate(event, kind)) unreachable();
+	if (!enumMini.isolate(event, kind)) unreachable();
 	return event;
 }
 const success = (): BreakerEventOf<"success"> => {
@@ -141,13 +125,13 @@ function breakerTable({
 		Closed: {
 			success: () => Ok(Closed(0)),
 			failure: ({ state }) => {
-				const failures = union(state) + 1;
+				const failures = enumMini.union(state) + 1;
 				return Ok(trips(failures) ? Opened(clock()) : Closed(failures));
 			},
 		},
 		Open: {
 			probe: ({ state }) => {
-				if (!probes({ since: union(state), now: clock() })) {
+				if (!probes({ since: enumMini.union(state), now: clock() })) {
 					return Err("cooling down");
 				}
 				return Ok(HalfOpen(0));
@@ -155,8 +139,8 @@ function breakerTable({
 		},
 		HalfOpen: {
 			trial: ({ state }) => {
-				if (union(state) > 0) return Err("trial in flight");
-				return Ok(HalfOpen(union(state) + 1));
+				if (enumMini.union(state) > 0) return Err("trial in flight");
+				return Ok(HalfOpen(enumMini.union(state) + 1));
 			},
 			success: () => Ok(Closed(0)),
 			failure: () => Ok(Opened(clock())),
@@ -164,15 +148,29 @@ function breakerTable({
 	};
 }
 
-function breaker(): MachineWithWriter<Breaker> & {
+/** What a test breaker is built with. */
+interface BreakerOptions {
+	/** The clock's time when the breaker is made, in milliseconds */
+	readonly start: number;
+	/** How many consecutive failures trip it */
+	readonly threshold: number;
+	/** How long it stays open before a probe is let through, in milliseconds */
+	readonly cooldownMs: number;
+}
+
+function breaker({
+	start,
+	threshold,
+	cooldownMs,
+}: BreakerOptions): MachineWithWriter<Breaker> & {
 	readonly advance: (ms: number) => void;
 } {
-	let time = 1_000;
+	let time = start;
 	const { machine, writer } = machineWithWriter<Breaker>({
 		initial: Closed(0),
 		table: breakerTable({
-			trips: consecutiveFailures(3),
-			probes: cooldown(500),
+			trips: consecutiveFailures(threshold),
+			probes: cooldown(cooldownMs),
 			clock: () => time,
 		}),
 		panics: definePanicRuntime(),
@@ -202,10 +200,10 @@ async function guarded<T>({
 	readonly run: () => Promise<Result<T, unknown>>;
 }): Promise<Result<Result<T, unknown>, Turnaway>> {
 	const admitted = await admit({ machine, writer });
-	if (isResultErr(admitted)) return Err(unwrapResultErr(admitted));
+	if (admitted.isErr()) return Err(admitted.unwrapErr());
 
 	const result = await run();
-	writer.send(isResultOk(result) ? success() : failure());
+	writer.send(result.isOk() ? success() : failure());
 	return Ok(result);
 }
 
@@ -215,14 +213,14 @@ async function admit({
 	writer,
 }: MachineWithWriter<Breaker>): Promise<Result<void, Turnaway>> {
 	const state = machine.state();
-	if (isolate(state, "Closed")) return Ok(undefined);
-	if (isolate(state, "Open")) {
-		const probed = await wait(writer.sendFrom({ state, event: probe() }));
+	if (enumMini.isolate(state, "Closed")) return Ok(undefined);
+	if (enumMini.isolate(state, "Open")) {
+		const probed = await writer.sendFrom({ state, event: probe() }).wait();
 		if (probed.isErr()) return Err("open");
 	}
 	const now = machine.state();
-	if (!isolate(now, "HalfOpen")) return Err("open");
-	const admitted = await wait(writer.sendFrom({ state: now, event: trial() }));
+	if (!enumMini.isolate(now, "HalfOpen")) return Err("open");
+	const admitted = await writer.sendFrom({ state: now, event: trial() }).wait();
 	if (admitted.isErr()) return Err("trial in flight");
 	return Ok(undefined);
 }
@@ -235,20 +233,30 @@ function sendNow({
 	readonly writer: Writer<Breaker>;
 	readonly event: Event<Breaker>;
 }): Sent {
-	const now = value(writer.send(event));
+	const now = writer.send(event).value();
 
-	assert(isSome(now), "the breaker's handlers are synchronous");
-	return unwrapOption(now);
+	assert(now.isSome(), "the breaker's handlers are synchronous");
+	return now.unwrap();
 }
 
 function rejection(outcome: Sent): Rejection<Breaker> {
-	assert(outcome.isErr());
+	assert(outcome.isErr(), "the breaker should have rejected the event");
 	return outcome.unwrapErr();
 }
 
 Deno.test("Closed trips to Open after three consecutive failures", () => {
 	// Given: a closed breaker that failed twice, then succeeded
-	const { machine, writer } = breaker();
+	/** The clock's time when the breaker is made, and so when it trips. */
+	const START = 1_000;
+
+	/** How many consecutive failures trip the breaker. */
+	const THRESHOLD = 3;
+
+	const { machine, writer } = breaker({
+		start: START,
+		threshold: THRESHOLD,
+		cooldownMs: 500,
+	});
 	sendNow({ writer, event: failure() });
 	sendNow({ writer, event: failure() });
 	sendNow({ writer, event: success() });
@@ -257,52 +265,107 @@ Deno.test("Closed trips to Open after three consecutive failures", () => {
 	sendNow({ writer, event: failure() });
 	sendNow({ writer, event: failure() });
 
-	assertEquals(machine.state(), Closed(2));
+	assertEquals(
+		machine.state(),
+		Closed(THRESHOLD - 1),
+		"a failure short of the threshold should leave it closed, counting",
+	);
 	sendNow({ writer, event: failure() });
 
 	// Then: it is open since the clock's time
-	assertEquals(machine.state(), Opened(1_000));
+	assertEquals(
+		machine.state(),
+		Opened(START),
+		"the threshold-th consecutive failure should open it at the clock's time",
+	);
 });
 
 Deno.test("Open refuses a probe until the cooldown has passed", () => {
 	// Given: an open breaker
-	const { machine, writer, advance } = breaker();
-	for (let i = 0; i < 3; i++) sendNow({ writer, event: failure() });
+	/** How many consecutive failures trip the breaker. */
+	const THRESHOLD = 3;
+
+	/** How long the breaker stays open before a probe goes through. */
+	const COOLDOWN_MS = 500;
+
+	const { machine, writer, advance } = breaker({
+		start: 1_000,
+		threshold: THRESHOLD,
+		cooldownMs: COOLDOWN_MS,
+	});
+	for (let i = 0; i < THRESHOLD; i++) sendNow({ writer, event: failure() });
 
 	// When: it is probed too soon
-	advance(499);
+	advance(COOLDOWN_MS - 1);
 	const early = rejection(sendNow({ writer, event: probe() }));
 
 	// Then: the probe is refused, naming why
-	assert(early.isRefusedAnd(({ refusal }) => refusal === "cooling down"));
+	assert(
+		early.isRefusedAnd(({ refusal }) => refusal === "cooling down"),
+		"a probe before the cooldown should be refused as cooling down",
+	);
 
 	// When: it is probed once the cooldown has passed
 	advance(1);
 	sendNow({ writer, event: probe() });
 
 	// Then: it is half open, with no trial yet
-	assertEquals(machine.state(), HalfOpen(0));
+	assertEquals(
+		machine.state(),
+		HalfOpen(0),
+		"a probe once the cooldown has passed should half-open it",
+	);
 });
 
 Deno.test("Open has no handler for a call's success or failure", () => {
 	// Given: an open breaker
-	const { writer } = breaker();
-	for (let i = 0; i < 3; i++) sendNow({ writer, event: failure() });
+	/** How many consecutive failures trip the breaker. */
+	const THRESHOLD = 3;
+
+	const { writer } = breaker({
+		start: 1_000,
+		threshold: THRESHOLD,
+		cooldownMs: 500,
+	});
+	for (let i = 0; i < THRESHOLD; i++) sendNow({ writer, event: failure() });
 
 	// When: a success is reported, as a call that slipped through would
 	const reported = rejection(sendNow({ writer, event: success() }));
 
 	// Then: it is Unhandled, naming the state that rejected it
-	assert(reported.isUnhandled());
+	assert(
+		reported.isUnhandled(),
+		"an open breaker should leave a success Unhandled",
+	);
 
-	assertEquals(unionKinds(reported.rejectedState()), "Open");
+	assertEquals(
+		enumMini.unionKinds(reported.rejectedState()),
+		"Open",
+		"the rejection should name the Open state",
+	);
 });
 
 Deno.test("HalfOpen admits one trial at a time, and its result decides", async (t) => {
 	// Given: a half-open breaker
-	const { machine, writer, advance } = breaker();
-	for (let i = 0; i < 3; i++) sendNow({ writer, event: failure() });
-	advance(500);
+	/** The clock's time when the breaker is made, and so when it trips. */
+	const START = 1_000;
+
+	/** How many consecutive failures trip the breaker. */
+	const THRESHOLD = 3;
+
+	/** How long the breaker stays open before a probe goes through. */
+	const COOLDOWN_MS = 500;
+
+	/** How long the failing trial runs. */
+	const TRIAL_MS = 10;
+
+	const { machine, writer, advance } = breaker({
+		start: START,
+		threshold: THRESHOLD,
+		cooldownMs: COOLDOWN_MS,
+	});
+	for (let i = 0; i < THRESHOLD; i++) sendNow({ writer, event: failure() });
+	advance(COOLDOWN_MS);
 	sendNow({ writer, event: probe() });
 
 	// When: two trials ask to run
@@ -311,62 +374,102 @@ Deno.test("HalfOpen admits one trial at a time, and its result decides", async (
 
 	// Then: the first is admitted and the second refused
 	await t.step("one trial at a time", () => {
-		assert(first.isOk());
+		assert(first.isOk(), "the first trial should be admitted");
 
-		assert(second.isRefusedAnd(({ refusal }) => refusal === "trial in flight"));
+		assert(
+			second.isRefusedAnd(({ refusal }) => refusal === "trial in flight"),
+			"a second trial should be refused while the first is in flight",
+		);
 	});
 
 	// When: the trial fails
-	advance(10);
+	advance(TRIAL_MS);
 	sendNow({ writer, event: failure() });
 
 	// Then: the breaker reopens, from the trial's time
 	await t.step("a failed trial reopens it", () => {
-		assertEquals(machine.state(), Opened(1_510));
+		assertEquals(
+			machine.state(),
+			Opened(START + COOLDOWN_MS + TRIAL_MS),
+			"a failed trial should reopen it at the time the trial failed",
+		);
 	});
 
 	// When: a later trial succeeds
-	advance(500);
+	advance(COOLDOWN_MS);
 	sendNow({ writer, event: probe() });
 	sendNow({ writer, event: trial() });
 	sendNow({ writer, event: success() });
 
 	// Then: the breaker closes
 	await t.step("a successful trial closes it", () => {
-		assertEquals(machine.state(), Closed(0));
+		assertEquals(
+			machine.state(),
+			Closed(0),
+			"a successful trial should close it with no failures counted",
+		);
 	});
 });
 
 Deno.test("a guarded call is refused while open and runs as a trial after", async (t) => {
 	// Given: a breaker over a dependency that fails three times
-	const { machine, writer, advance } = breaker();
+	/** How many consecutive failures trip the breaker. */
+	const THRESHOLD = 3;
+
+	/** How long the breaker stays open before a probe goes through. */
+	const COOLDOWN_MS = 500;
+
+	/** What the dependency answers once it is healthy. */
+	const REPLY = "pong";
+
+	const { machine, writer, advance } = breaker({
+		start: 1_000,
+		threshold: THRESHOLD,
+		cooldownMs: COOLDOWN_MS,
+	});
 	let healthy = false;
 	let calls = 0;
 	const run = (): Promise<Result<string, unknown>> => {
 		calls += 1;
-		return Promise.resolve(healthy ? Ok("pong") : Err("timeout"));
+		return Promise.resolve(healthy ? Ok(REPLY) : Err("timeout"));
 	};
-	for (let i = 0; i < 3; i++) await guarded({ machine, writer, run });
+	for (let i = 0; i < THRESHOLD; i++) await guarded({ machine, writer, run });
 
 	// When: it is called while open
 	const refused = await guarded({ machine, writer, run });
 
 	// Then: the call never reached the dependency
 	await t.step("refused at once while open", () => {
-		assertEquals(refused, Err("open"));
+		assertEquals(
+			refused,
+			Err("open"),
+			"a call while open should be turned away as open",
+		);
 
-		assertEquals(calls, 3);
+		assertEquals(
+			calls,
+			THRESHOLD,
+			"the turned-away call should never reach the dependency",
+		);
 	});
 
 	// When: the dependency recovers and the cooldown passes
 	healthy = true;
-	advance(500);
+	advance(COOLDOWN_MS);
 	const probed = await guarded({ machine, writer, run });
 
 	// Then: the call ran as the trial, and closed the breaker
 	await t.step("the trial closes it", () => {
-		assertEquals(probed, Ok(Ok("pong")));
+		assertEquals(
+			probed,
+			Ok(Ok(REPLY)),
+			"the call after the cooldown should run as the trial",
+		);
 
-		assertEquals(machine.state(), Closed(0));
+		assertEquals(
+			machine.state(),
+			Closed(0),
+			"the successful trial should close the breaker",
+		);
 	});
 });

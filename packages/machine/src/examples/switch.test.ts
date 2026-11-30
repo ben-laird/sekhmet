@@ -4,16 +4,16 @@
  * the two holes #98 found in the in-place mutators are closed.
  */
 
-import { Enum, type Split, union } from "@sekhmet/enum/core/mini";
+import { Enum, type Split } from "@sekhmet/enum/core";
+import * as enumMini from "@sekhmet/enum/core/mini";
 import {
 	Active,
 	Inactive,
-	isActive,
-	isInactive,
 	type Latch,
 	type LatchVariants,
-} from "@sekhmet/enum/latch/mini";
-import { Ok } from "@sekhmet/enum/result/mini";
+} from "@sekhmet/enum/latch";
+import * as latchMini from "@sekhmet/enum/latch/mini";
+import { Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
 import {
@@ -39,10 +39,10 @@ type Flip<A, I, J extends "activate" | "deactivate"> = Arrival<
 
 function switchOf<A, I>(initial: Latch<A, I>): MachineWithWriter<Switch<A, I>> {
 	const activate = ({ event }: Flip<A, I, "activate">) => {
-		return Ok(Active<A, I>(union(event)));
+		return Ok(Active<A, I>(enumMini.union(event)));
 	};
 	const deactivate = ({ event }: Flip<A, I, "deactivate">) => {
-		return Ok(Inactive<A, I>(union(event)));
+		return Ok(Inactive<A, I>(enumMini.union(event)));
 	};
 
 	return machineWithWriter<Switch<A, I>>({
@@ -57,17 +57,27 @@ function switchOf<A, I>(initial: Latch<A, I>): MachineWithWriter<Switch<A, I>> {
 
 Deno.test("a switch flips between its two states", () => {
 	// Given: an active switch holding a port
+	/** Why the switch is deactivated. */
+	const REASON = "stopped";
+
 	const { machine: server, writer } = switchOf<number, string>(Active(8080));
 
 	// When: it is deactivated with a reason
-	writer.send(new Enum("deactivate", "stopped"));
+	writer.send(new Enum("deactivate", REASON));
 
 	// Then: its snapshot is an inactive latch holding the reason
-	const latch: Latch<number, string> = server.state();
+	const latch: latchMini.Latch<number, string> = server.state();
 
-	assert(isInactive(latch));
+	assert(
+		latchMini.isInactive(latch),
+		"a deactivated switch should hold an inactive latch",
+	);
 
-	assertEquals(union(latch), "stopped");
+	assertEquals(
+		enumMini.union(latch),
+		REASON,
+		"the inactive latch should hold the reason it was deactivated with",
+	);
 });
 
 Deno.test("a switch's writer cannot be widened, so it cannot write the wrong type", () => {
@@ -84,21 +94,31 @@ Deno.test("a switch's writer cannot be widened, so it cannot write the wrong typ
 
 Deno.test("a narrowed snapshot never goes stale", () => {
 	// Given: an active switch, its snapshot narrowed, and a helper that stops it
-	const { machine: server, writer } = switchOf<number, string>(Active(42));
+	/** The port the switch is active with. */
+	const PORT = 42;
+
+	const { machine: server, writer } = switchOf<number, string>(Active(PORT));
 	const stop = (to: Writer<Switch<number, string>>): void => {
 		to.send(new Enum("deactivate", "stopped"));
 	};
 	const latch = server.state();
 
-	assert(isActive(latch));
+	assert(latchMini.isActive(latch), "the switch should start active");
 
 	// When: the helper stops the switch
 	stop(writer);
 
 	// Then: #98's second hole is closed: the snapshot still holds its number
-	const port: number = union(latch);
+	const port: number = enumMini.union(latch);
 
-	assertEquals(port, 42);
+	assertEquals(
+		port,
+		PORT,
+		"the old, narrowed snapshot should still hold its port",
+	);
 
-	assert(isInactive(server.state()));
+	assert(
+		latchMini.isInactive(server.state()),
+		"the stopped switch should hold an inactive latch",
+	);
 });
