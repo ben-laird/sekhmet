@@ -2,9 +2,9 @@
  * How a shared scheduler and its fibers fail: a raw task that throws leaves
  * the scheduler stuck in `Running`, so later fibers never run; a
  * `stepBudget` that isn't a positive integer or `Infinity` is refused
- * up front; and a long left-nested chain of `map`s costs a call per level
- * on every step. Each runs on a hand-cranked schedule with a bounded number
- * of turns, so a stall shows up as a failed assertion rather than a hang.
+ * up front; and a long left-nested chain of `map`s completes. The failures
+ * run on a hand-cranked schedule with a bounded number of turns, so a stall
+ * shows up as a failed assertion rather than a hang.
  * Today's behavior is pinned where that's safe, and the expected behavior
  * is written down in ignored tests that link their issues. Exercises
  * `@sekhmet/effect`'s effect, fiber, runtime, scheduler and scheduler state.
@@ -227,28 +227,23 @@ Deno.test("a chain of a thousand left-nested maps completes", () => {
 	);
 });
 
-Deno.test({
-	// Left-nested chains cost O(n²) and overflow the stack: #219
-	ignore: true,
-	name: "a chain of ten thousand left-nested maps completes",
-	fn: () => {
-		// Given: ten thousand maps, each nested around the last
-		/** How many maps the chain nests; today it panics with a RangeError. */
-		const DEPTH = 10_000;
+Deno.test("a chain of ten thousand left-nested maps completes", () => {
+	// Given: ten thousand maps, each nested around the last
+	/** How many maps the chain nests. */
+	const DEPTH = 10_000;
 
-		const chain = leftNestedMaps(DEPTH);
+	const chain = leftNestedMaps(DEPTH);
 
-		// When: it runs on a sync scheduler
-		const results = forkAndCollect({
-			scheduler: new Scheduler({ schedule: sync() }),
-			effect: chain,
-		});
+	// When: it runs on a sync scheduler
+	const results = forkAndCollect({
+		scheduler: new Scheduler({ schedule: sync() }),
+		effect: chain,
+	});
 
-		// Then: every map applied
-		assertEquals(
-			results,
-			[miniResult.Ok(DEPTH)],
-			"the chain should count every map",
-		);
-	},
+	// Then: every map applied
+	assertEquals(
+		results,
+		[miniResult.Ok(DEPTH)],
+		"the chain should count every map",
+	);
 });
