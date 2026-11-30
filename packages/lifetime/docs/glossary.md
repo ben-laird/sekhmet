@@ -6,9 +6,14 @@ kind: reference
 
 The terms of `@sekhmet/lifetime`'s ubiquitous language, each named the way
 the code names it. The [concepts](./concepts.md) guide explains how they fit
-together. Terms Sekhmet's packages share, such as `Panic`, panic runtime and
-boundary, double fault, `Outcome`, `Vow`, `Option`, `Result`, `Poll`, enum
-and variant, `Struct`, and main and mini, live in the
+together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossary.md#panic),
+[panic runtime](../../../docs/glossary.md#panic-runtime) and
+[boundary](../../../docs/glossary.md#panic-boundary), [double fault](../../../docs/glossary.md#double-fault),
+[`Outcome`](../../../docs/glossary.md#outcome), [`Vow`](../../../docs/glossary.md#vow),
+[`Option`](../../../docs/glossary.md#option), [`Result`](../../../docs/glossary.md#result),
+[`Poll`](../../../docs/glossary.md#poll), [enum](../../../docs/glossary.md#enum) and
+[variant](../../../docs/glossary.md#variant), [`Struct`](../../../docs/glossary.md#struct), and
+[main and mini](../../../docs/glossary.md#main-and-mini), live in the
 [root glossary](../../../docs/glossary.md) and aren't redefined here.
 
 ## RAII's two edges

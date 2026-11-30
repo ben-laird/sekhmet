@@ -9,7 +9,7 @@ code names it. The [concepts](./concepts.md) guide explains how they fit
 together. Terms Sekhmet's packages share, such as
 [`Result`](../../../docs/glossary.md#result),
 [`Option`](../../../docs/glossary.md#option),
-[enum and variant](../../../docs/glossary.md#enum),
+[enum](../../../docs/glossary.md#enum) and [variant](../../../docs/glossary.md#variant),
 [`Struct`](../../../docs/glossary.md#struct),
 [`Panic`](../../../docs/glossary.md#panic) and
 [main and mini](../../../docs/glossary.md#main-and-mini), live in the

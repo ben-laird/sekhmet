@@ -9,7 +9,7 @@ code names it. Terms Sekhmet's packages share live once in the
 [root glossary](../../../docs/glossary.md), and this page links there rather
 than redefining them:
 
-- [**main/mini**](../../../docs/glossary.md): every feature here
+- [**main/mini**](../../../docs/glossary.md#main-and-mini): every feature here
   ships as a mini module of free functions and a main class generated from it.
 - [**Panic**](../../../docs/glossary.md#panic): what an unwrap or an assert
   guard does when a value is not the variant it needs.

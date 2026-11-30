@@ -5,10 +5,13 @@ kind: reference
 # Glossary
 
 The terms of `@sekhmet/machine`'s ubiquitous language, each named the way the
-code names it. Terms Sekhmet's packages share, such as `Enum` and variants,
-`Option`, `Result`, `Outcome`, `Vow`, `Panic`, panic boundaries, and main and
-mini, live in the [root glossary](../../../docs/glossary.md) and aren't
-redefined here. The
+code names it. Terms Sekhmet's packages share, such as
+[`Enum`](../../../docs/glossary.md#enum) and [variants](../../../docs/glossary.md#variant),
+[`Option`](../../../docs/glossary.md#option), [`Result`](../../../docs/glossary.md#result),
+[`Outcome`](../../../docs/glossary.md#outcome), [`Vow`](../../../docs/glossary.md#vow),
+[`Panic`](../../../docs/glossary.md#panic), [panic boundaries](../../../docs/glossary.md#panic-boundary), and
+[main and mini](../../../docs/glossary.md#main-and-mini), live in the
+[root glossary](../../../docs/glossary.md) and aren't redefined here. The
 [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/machine.md)
 says why each term is shaped the way it is.
 

@@ -97,10 +97,10 @@ as it does.
 These live in the [root glossary](../../../docs/glossary.md):
 
 - [Panic](../../../docs/glossary.md#panic), and the
-  [panic boundary](../../../docs/glossary.md#boundary) `fromPromise` runs
+  [panic boundary](../../../docs/glossary.md#panic-boundary) `fromPromise` runs
   its repair under
 - [Outcome](../../../docs/glossary.md#outcome), what a recovery settles
 - [Vow](../../../docs/glossary.md#vow), what `attempt`, `run` and
   `recoverWith` return
-- [main/mini](../../../docs/glossary.md#main-mini), the two forms of each
+- [main/mini](../../../docs/glossary.md#main-and-mini), the two forms of each
   feature

@@ -6,8 +6,11 @@ kind: reference
 
 The terms of `@sekhmet/dispatch`'s ubiquitous language, each named the way
 the code names it. The [concepts](./concepts.md) guide explains how they fit
-together. Terms Sekhmet's packages share, such as `Option`, `Poll`, `Vow`,
-`Panic`, panic boundary, double fault, and main and mini, live in the
+together. Terms Sekhmet's packages share, such as [`Option`](../../../docs/glossary.md#option),
+[`Poll`](../../../docs/glossary.md#poll), [`Vow`](../../../docs/glossary.md#vow),
+[`Panic`](../../../docs/glossary.md#panic), [panic boundary](../../../docs/glossary.md#panic-boundary),
+[double fault](../../../docs/glossary.md#double-fault), and
+[main and mini](../../../docs/glossary.md#main-and-mini), live in the
 [root glossary](../../../docs/glossary.md) and aren't redefined here.
 
 ## The two capabilities
