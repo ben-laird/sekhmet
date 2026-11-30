@@ -34,7 +34,8 @@ CI_AI=true deno task ci
 # - Publish readiness: README/LICENSE, exports, a @module doc on every
 #   published entrypoint, a code example in every published README, no
 #   external imports, tests excluded from publish, Given/When/Then
-#   comments, README/JSDoc import specifiers, no module-level mutable
+#   comments, tests in the forms their package hands out (test-forms),
+#   README/JSDoc import specifiers, no module-level mutable
 #   state in schema source, no todo from @sekhmet/workflow in package
 #   source (known failures: scripts/ci/src/readiness/allowlisted.ts)
 # - JSR publish dry run (fails on slow types)
@@ -451,6 +452,11 @@ type MyVariants =
 - Test file naming: `*.test.ts`
 - **REQUIRED**: Use Given-When-Then comments in ALL tests to document the test
   structure
+- Tests and examples use the forms their package hands out: a mini test uses
+  mini values and imports, a main test main ones, and a package with no
+  main/mini split is main throughout. No import renames (`Ok as MiniOk`) to
+  dodge a clash. Readiness `test-forms` checks it, with a per-file ratchet in
+  `scripts/ci/src/readiness/allowlisted.ts`
 
 ### Given-When-Then Structure
 
