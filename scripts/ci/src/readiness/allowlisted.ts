@@ -701,6 +701,29 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"isUnreachablePanic",
 		"Panic",
 	),
+	// Packages still without a ubiquitous-language glossary (#150)
+	...[
+		"breaker",
+		"dispatch",
+		"effect",
+		"enum",
+		"issue",
+		"job",
+		"lifetime",
+		"machine",
+		"matrix",
+		"panic",
+		"primordials",
+		"schema",
+		"vow",
+		"workflow",
+	].map((name): AllowlistEntry => {
+		return {
+			check: "glossary",
+			file: `packages/${name}/docs/glossary.md`,
+			until: "#150",
+		};
+	}),
 ];
 
 function privateTypeRef(
