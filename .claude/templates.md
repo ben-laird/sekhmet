@@ -63,31 +63,38 @@ commit it with the mini source.
 
 **File**: `feature.test.ts` (next to `feature.ts`)
 
+Name each value the behavior depends on, and any value used twice, as a
+doc-commented constant at the top of its test, with blank lines around it
+(CONTRIBUTING.md, "Name magic values").
+
 ```ts ignore
 import { assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as TestSubject from "./feature.ts";
 
 Deno.test("function handles basic case", () => {
-	// Given - Setup test data and preconditions
-	const input = "test value";
-	const expected = "expected result";
+	// Given: setup test data and preconditions
+	/** The input the behavior depends on. */
+	const INPUT = "test value";
 
-	// When - Execute the behavior being tested
-	const result = TestSubject.myFunction(input);
+	/** What the function returns for {@linkcode INPUT}. */
+	const EXPECTED = "expected result";
 
-	// Then - Assert expected outcomes
-	assertEquals(result, expected);
+	// When: execute the behavior being tested
+	const result = TestSubject.myFunction(INPUT);
+
+	// Then: assert expected outcomes
+	assertEquals(result, EXPECTED);
 });
 
 Deno.test("function validates types correctly", async (t) => {
-	// Given
+	// Given: complex input data
 	const input = setupComplexData();
 
-	// When
+	// When: the function runs on it
 	const result = TestSubject.myFunction(input);
 
-	// Then
+	// Then: the output has the expected type and value
 	await t.step("validates output type", () => {
 		assertType<IsExact<typeof result, ExpectedType>>(true);
 	});
@@ -98,15 +105,14 @@ Deno.test("function validates types correctly", async (t) => {
 });
 
 Deno.test("function throws on invalid input", () => {
-	// Given
+	/** Text the thrown error's message includes. */
+	const ERROR_TEXT = "Expected error message";
+
+	// Given: an invalid input
 	const invalidInput = null;
 
-	// When/Then
-	assertThrows(
-		() => TestSubject.myFunction(invalidInput),
-		Error,
-		"Expected error message",
-	);
+	// When/Then: the function throws
+	assertThrows(() => TestSubject.myFunction(invalidInput), Error, ERROR_TEXT);
 });
 ```
 
