@@ -482,7 +482,8 @@ an `Option`, `LatchSlot` a `Latch`, and `Issue` its `IssueState`. A slot is
 invariant, hands out an immutable snapshot from `state()`, and its own
 predicates return booleans that don't narrow. Never write to an enum's
 `variant`, and never add a function that changes the enum it is given. `Vow`,
-which only goes from pending to resolved, is the recorded exception; effect's
+which only goes from pending to resolved, is the recorded exception: its
+`isPending` returns a boolean, so no narrowing of one goes stale. Effect's
 `FiberState` and `SchedulerState` are tracked by #209. See
 [patterns.md](.claude/patterns.md), "Enums are immutable; slots change" (#98),
 for a slot's shape and its type tests.

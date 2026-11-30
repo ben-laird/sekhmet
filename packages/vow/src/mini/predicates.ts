@@ -2,8 +2,10 @@
  * Testing a vow's state synchronously: `isResolved`, `isResolvedAnd` and
  * `isPending`.
  *
- * Each predicate is a type guard, shaped like Poll's `isReady` and
- * `isPending` and Option's `isSomeAnd`.
+ * `isResolved` and `isResolvedAnd` are type guards, shaped like Poll's
+ * `isReady` and Option's `isSomeAnd`: a resolved vow never changes, so what
+ * they narrow stays true. `isPending` returns a plain `boolean`, since a
+ * pending vow can resolve at any time.
  *
  * @module
  */
@@ -88,8 +90,8 @@ export function isResolvedAnd<T, U extends T>(
 /**
  * Whether the vow is still waiting to resolve.
  *
- * Narrows the variant, so it can be matched without a `Resolved` arm, and
- * keeps the vow a `Vow<T>`.
+ * Reads the vow's current state and doesn't narrow it: the vow can resolve
+ * while code holds it as pending, so a match on it needs both arms.
  *
  * @template T The type of the resolved value
  * @param self The vow to check
@@ -107,8 +109,6 @@ export function isResolvedAnd<T, U extends T>(
  * assertEquals(isPending(vow), false);
  * ```
  */
-export function isPending<T>(
-	self: Vow<T>,
-): self is Enum<Isolate<VowVariants<T>, "Pending">> & Vow<T> {
+export function isPending<T>(self: Vow<T>): boolean {
 	return isolate(self, "Pending");
 }

@@ -4,8 +4,10 @@ import { Poll, Ready } from "@sekhmet/enum/poll";
 import {
 	assert,
 	assertEquals,
+	assertFalse,
 	assertInstanceOf,
 	assertStrictEquals,
+	assertThrows,
 } from "@std/assert";
 import * as mini from "../mini/mod.ts";
 import { all, resolved, Vow, vowWithResolver } from "./mod.ts";
@@ -238,7 +240,40 @@ Deno.test("Vow.value and Vow.poll return main Option and Poll", () => {
 	);
 });
 
-Deno.test("Vow predicates narrow a main vow", () => {
+Deno.test("isPending() doesn't narrow a main vow, so a match needs a Resolved arm", () => {
+	// Given: a main vow found pending
+	/** What the Pending arm answers. */
+	const WAITING = "waiting";
+
+	/** The value the vow resolves with. */
+	const READY = "ready";
+
+	const { vow, resolve } = vowWithResolver<string>();
+
+	assert(vow.isPending(), "a deferred vow should be pending before resolve");
+
+	// When: resolving it after that check, then matching it
+	resolve(READY);
+	const state = miniCore.match(vow)({
+		Pending: () => WAITING,
+		Resolved: (value) => value,
+	});
+
+	// Then: the Resolved arm runs, and leaving it out is a type error
+	assertEquals(state, READY, "a vow resolved since should match Resolved");
+
+	assertThrows(
+		() => {
+			// @ts-expect-error: isPending doesn't narrow, so Resolved is required
+			miniCore.match(vow)({ Pending: () => WAITING });
+		},
+		TypeError,
+		"",
+		"a match without the Resolved arm should have no arm to run",
+	);
+});
+
+Deno.test("isResolved() and isResolvedAnd() narrow a main vow", () => {
 	// Given: a vow resolved with a number, typed as a string or a number
 	/** The number the vow resolves with. */
 	const NUMBER = 42;
@@ -251,7 +286,7 @@ Deno.test("Vow predicates narrow a main vow", () => {
 	// Then: it narrows to a resolved Vow<number>
 	assert(vow.isResolved(), "a resolved vow should be resolved");
 
-	assert(!vow.isPending(), "a resolved vow should not be pending");
+	assertFalse(vow.isPending(), "a resolved vow should not be pending");
 	if (vow.isResolvedAnd(isNumber)) {
 		const narrowed: Vow<number> = vow;
 
