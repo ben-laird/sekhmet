@@ -4,6 +4,12 @@ import { getStructParams, Struct } from "./struct.ts";
 Deno.test("Struct usage", () => {
 	// Given
 
+	/** The person's name, which the greeting addresses. */
+	const NAME = "Alice";
+
+	/** The person's age, whose ordinal takes the "th" suffix. */
+	const AGE = 20;
+
 	interface BirthdayPersonParams {
 		name: string;
 		age: number;
@@ -31,11 +37,15 @@ Deno.test("Struct usage", () => {
 
 	// When
 
-	const person = new BirthdayPerson({ name: "Alice", age: 20 });
+	const person = new BirthdayPerson({ name: NAME, age: AGE });
 
 	const greeting = person.greet();
 
 	// Then
 
-	assertEquals(greeting, "Happy 20th birthday, Alice!");
+	assertEquals(
+		greeting,
+		`Happy ${AGE}th birthday, ${NAME}!`,
+		"a method should read the params its Struct was built with",
+	);
 });
