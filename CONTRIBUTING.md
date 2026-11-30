@@ -666,10 +666,13 @@ Deno.test("filter keeps a value over the limit", () => {
 
 No check reads the names; review does. The blank lines are checked: in
 `*.test.ts` files, the `deno lint` rule `sekhmet/room-to-breathe` requires a
-blank line between a doc-commented named constant and the statement before it
-(a leading comment such as `// Given:` belongs to the statement it sits on),
-and `deno lint --fix` adds it. Markdown code blocks are not linted, so there
-it stays a review rule.
+blank line between a doc-commented named constant and the statement before it,
+and `deno lint --fix` adds it. A leading comment such as `// Given:` belongs
+to the statement it sits on, and a `// {}` closer directly under a statement
+belongs to that statement. The rule lives in `scripts/ci/src/lint/` and is
+registered in the root `deno.json`'s `lint.plugins`, so `deno task ci`'s
+`deno lint` step runs it. Markdown code blocks are not linted, so there it
+stays a review rule.
 
 #### Every assertion says what should hold
 
@@ -721,8 +724,9 @@ there (`assertAlmostEquals(a, b, undefined, "…")`). `assertType` from
 are checked by `deno lint`'s `sekhmet/room-to-breathe` rule in `*.test.ts`
 files: an assertion statement needs a blank line before it, counting a
 leading comment such as `// Then:` as part of the assertion, and
-`deno lint --fix` adds it. In markdown code blocks, which are not linted,
-review checks them.
+`deno lint --fix` adds it. The rule knows an assertion by its callee, a name
+imported from `@std/assert`, so `assertType` from `@std/testing/types` is not
+matched. In markdown code blocks, which are not linted, review checks them.
 
 #### Type tests: exact, rejection and variance
 
