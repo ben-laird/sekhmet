@@ -47,10 +47,19 @@ app.defer((cause) => {
 	log.push(`log file closed (${cause})`);
 });
 
-assert(isolate(app.phase(), "Alive"));
+assert(isolate(app.phase(), "Alive"), "a new lifetime should be Alive");
 app.end("shutdown");
-assert(isolate(app.phase(), "Ended"));
-assertEquals(log, ["log file closed (shutdown)"]);
+
+assert(
+	isolate(app.phase(), "Ended"),
+	"a lifetime with only sync cleanups should end in one call",
+);
+
+assertEquals(
+	log,
+	["log file closed (shutdown)"],
+	"end should run the cleanup with the cause",
+);
 ```
 
 `defer` registers a cleanup, and `end` runs it with the cause. The lifetime
@@ -85,13 +94,21 @@ request.defer(() => void log.push("request aborted"));
 assertEquals(
 	db.with((conn) => conn.port),
 	Some(5432),
+	"a live child should lend its value",
 );
 app.end("shutdown");
+
 assertEquals(
 	db.with((conn) => conn.port),
 	None(),
+	"an ended child should lend nothing",
 );
-assertEquals(log, ["request aborted", "database closed", "log file closed"]);
+
+assertEquals(
+	log,
+	["request aborted", "database closed", "log file closed"],
+	"the teardown should run in reverse acquisition order",
+);
 ```
 
 The teardown ran in reverse acquisition order: the request, acquired last,
@@ -132,10 +149,14 @@ const db = database
 // {}
 db.end("shutdown");
 
-assertEquals(log, [
-	"connected to postgres://orders",
-	"disconnected from postgres://orders (shutdown)",
-]);
+assertEquals(
+	log,
+	[
+		"connected to postgres://orders",
+		"disconnected from postgres://orders (shutdown)",
+	],
+	"ending the connection's lifetime should run deinit with the cause",
+);
 ```
 
 `start` gave back a `Vow` of an `Outcome` from `@sekhmet/panic`: `Ok` with
@@ -183,11 +204,15 @@ const database = new Resource<string, { readonly url: string }, AppCause>({
 	db.with((conn) => void log.push(`serving from ${conn.url}`));
 }
 
-assertEquals(log, [
-	"serving from postgres://orders",
-	"disconnected from postgres://orders (shutdown)",
-	"log file closed",
-]);
+assertEquals(
+	log,
+	[
+		"serving from postgres://orders",
+		"disconnected from postgres://orders (shutdown)",
+		"log file closed",
+	],
+	"await using should end the app and the connection it adopted, newest first",
+);
 ```
 
 `adopt` made the connection a child of the app, just as `child` did for a
@@ -227,8 +252,17 @@ request.endWhen(disconnect.signal);
 disconnect.dispatch({ kind: "client gone" });
 app.end("shutdown");
 
-assertEquals(request.ending.poll(), Ready({ kind: "client gone" }));
-assertEquals(forFetch.reason, { kind: "client gone" });
+assertEquals(
+	request.ending.poll(),
+	Ready({ kind: "client gone" }),
+	"the request should end with the first cause to reach it, the client's",
+);
+
+assertEquals(
+	forFetch.reason,
+	{ kind: "client gone" },
+	"the request's AbortSignal should carry its cause",
+);
 ```
 
 The client left first, so the request ended with its own cause and left the

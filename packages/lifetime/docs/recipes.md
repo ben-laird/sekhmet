@@ -74,13 +74,17 @@ const database = new Resource<string, FakeClient, Cause>({
 	log.push("serving");
 }
 
-assertEquals(log, [
-	"connect postgres://primary",
-	"connect postgres://replica",
-	"serving",
-	"disconnect postgres://replica",
-	"disconnect postgres://primary",
-]);
+assertEquals(
+	log,
+	[
+		"connect postgres://primary",
+		"connect postgres://replica",
+		"serving",
+		"disconnect postgres://replica",
+		"disconnect postgres://primary",
+	],
+	"leaving the block should disconnect every connection, last connected first",
+);
 ```
 
 A connection whose `init` panics comes back as `Panicked` and never joins the
@@ -110,7 +114,12 @@ const signal = page.ending.toAbortSignal();
 // await fetch(url, { signal });
 
 page.end({ kind: "navigated" });
-assertEquals(signal.reason, { kind: "navigated" });
+
+assertEquals(
+	signal.reason,
+	{ kind: "navigated" },
+	"the AbortSignal should abort with the page's cause",
+);
 ```
 
 ## How to end a lifetime on a timeout or a cancel
@@ -137,7 +146,11 @@ job.endWhen(DispatchSignal.any([timeout.signal, user.signal]));
 user.dispatch("cancelled");
 timeout.dispatch("timed out");
 
-assertEquals(job.ending.poll(), Ready("cancelled"));
+assertEquals(
+	job.ending.poll(),
+	Ready("cancelled"),
+	"the first signal to dispatch, the user's cancel, should decide the cause",
+);
 ```
 
 The link holds a listener on the outside signal until the lifetime ends, or
@@ -178,10 +191,16 @@ const pending = app.child({
 served.end({ kind: "served" });
 app.end("crashed");
 
-assertEquals(served.ending.poll(), Ready({ kind: "served" }));
+assertEquals(
+	served.ending.poll(),
+	Ready({ kind: "served" }),
+	"a request that ended by itself should keep its own cause",
+);
+
 assertEquals(
 	pending.ending.poll(),
 	Ready({ kind: "app ended", because: "crashed" }),
+	"a request still pending should end with the app's cause, mapped",
 );
 ```
 
@@ -236,7 +255,11 @@ const users = repository
 // {}
 users.end("done");
 
-assertEquals(order, ["flush users", "disconnect db://main (closed)"]);
+assertEquals(
+	order,
+	["flush users", "disconnect db://main (closed)"],
+	"the outer deinit should run before the inner connection is released",
+);
 ```
 
 ## How to see why a teardown failed
@@ -261,12 +284,15 @@ lifetime.defer(() => {
 
 const report = await lifetime.end("shutdown").wait();
 
-assert(report.isErr());
+assert(report.isErr(), "a failed cleanup should make the report Err");
 const { cause, panics: failures } = report.unwrapErr();
-assertEquals(cause, "shutdown");
+
+assertEquals(cause, "shutdown", "the failure should carry the cause");
+
 assertEquals(
 	failures.map((failure) => failure.message),
 	["socket already closed", "disk full"],
+	"every failed cleanup should be a panic, in the order the cleanups ran",
 );
 ```
 
@@ -299,6 +325,7 @@ const removed = match(registration)({
 });
 lifetime.end("done");
 
-assert(removed);
-assertEquals(ran, []);
+assert(removed, "unregister should remove a cleanup while the lifetime lives");
+
+assertEquals(ran, [], "an unregistered cleanup should not run at the end");
 ```
