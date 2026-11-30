@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** isPending returns a plain boolean, in mini and main: it narrowed to the Pending variant, which went stale when the vow resolved, so a match with only a Pending arm type-checked and threw. Give the match a Resolved arm, or match poll(vow), an immutable Poll; isResolved and isResolvedAnd still narrow
+
 ## [0.7.0] - 2026-11-29
 
 ### Changed
