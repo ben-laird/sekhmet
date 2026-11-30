@@ -23,7 +23,7 @@ or a list of messages to send back.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { object } from "@sekhmet/schema/composites";
 import {
@@ -72,11 +72,15 @@ assertEquals(
 		sku: "A1",
 		quantity: 2,
 	},
+	"a well-formed order should parse to its typed value",
 );
+
 assertEquals(
 	messages((await body.parse({ input: "{", panics }).wait()).unwrapErr()),
 	["(body): Invalid JSON"],
+	"text that isn't JSON should fail once, at the body itself",
 );
+
 assertEquals(
 	messages(
 		(
@@ -90,6 +94,7 @@ assertEquals(
 		"quantity: Too small: expected number to be >= 1",
 		'x: Unknown key "x"',
 	],
+	"a JSON order with bad fields should report each one, extra keys included",
 );
 ```
 
@@ -112,7 +117,7 @@ guide shows you how to read them as numbers and booleans.
   `{ schema, key: "optional" }`.
 
 ```ts
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { object } from "@sekhmet/schema/composites";
 import { number, string, stringbool } from "@sekhmet/schema/primitives";
@@ -136,14 +141,27 @@ const read = (query: string) => {
 	// {}
 };
 
-assertEquals((await read("q=+tea+&page=2&archived=yes")).unwrap(), {
-	q: "tea",
-	page: 2,
-	archived: true,
-});
-assertEquals((await read("q=tea")).unwrap(), { q: "tea" });
-assertEquals((await read("q=tea&page=")).isErr(), true);
-assertEquals((await read("q=tea&archived=maybe")).isErr(), true);
+assertEquals(
+	(await read("q=+tea+&page=2&archived=yes")).unwrap(),
+	{ q: "tea", page: 2, archived: true },
+	"query strings should be trimmed, coerced to a number and read as a boolean",
+);
+
+assertEquals(
+	(await read("q=tea")).unwrap(),
+	{ q: "tea" },
+	"missing optional parameters should be left out",
+);
+
+assert(
+	(await read("q=tea&page=")).isErr(),
+	"an empty page should be rejected, not read as 0",
+);
+
+assert(
+	(await read("q=tea&archived=maybe")).isErr(),
+	"a word stringbool doesn't know should be rejected",
+);
 ```
 
 If a form uses other words for a checkbox, pass them:
@@ -191,14 +209,17 @@ assertEquals(
 		status: "ok",
 		items: ["a"],
 	},
+	"a response should parse with the case its status names",
 );
 
 const failed = (
 	await response.parse({ input: { status: "teapot" }, panics }).wait()
 ).unwrapErr();
+
 assertEquals(
 	entries(failed).map(({ path, error }) => [path, formatIssue(error)]),
 	[[["status"], 'Expected one of "ok", "error"']],
+	"an unknown status should fail once, at the key, listing the known cases",
 );
 ```
 
@@ -228,7 +249,12 @@ const userId = string({ startsWith: "u_" }).with.brand("UserId");
 const findUser = (id: UserId): string => `user ${id}`;
 
 const id = (await userId.parse({ input: "u_42", panics }).wait()).unwrap();
-assertEquals(findUser(id), "user u_42");
+
+assertEquals(
+	findUser(id),
+	"user u_42",
+	"a parsed ID should be accepted where a UserId is expected",
+);
 
 // @ts-expect-error: a plain string is not a UserId
 findUser("u_42");
@@ -250,7 +276,7 @@ public view, an update patch) from one shape.
 3. Extend a shape with an object spread.
 
 ```ts
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { omit, partial } from "@sekhmet/schema/algebra";
 import { object, type Shape } from "@sekhmet/schema/composites";
@@ -268,12 +294,13 @@ const stored = object({ shape: { ...account, id: string() } });
 const visible = object({ shape: omit({ shape: account, keys: ["password"] }) });
 const patch = object({ shape: partial(account) });
 
-assertEquals(
+assert(
 	(
 		await stored.parse({ input: { name: "Ada", password: "x" }, panics }).wait()
 	).isErr(),
-	true,
+	"the stored record should keep the shape's checks and require the added id",
 );
+
 assertEquals(
 	(
 		await visible
@@ -283,12 +310,15 @@ assertEquals(
 	{
 		name: "Ada",
 	},
+	"the public view should drop the omitted password",
 );
+
 assertEquals(
 	(await patch.parse({ input: { nickname: "ada" }, panics }).wait()).unwrap(),
 	{
 		nickname: "ada",
 	},
+	"a partial patch should accept any subset of the fields",
 );
 ```
 
@@ -304,7 +334,7 @@ itself through `lazy`, and annotate the schema's type, which TypeScript can't
 infer for a recursive value.
 
 ```ts
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { array, lazy, object } from "@sekhmet/schema/composites";
 import type { Issues, Schema, SchemaIssue } from "@sekhmet/schema/core";
@@ -325,15 +355,18 @@ const comment: Schema<unknown, Comment, Issues<SchemaIssue>> = object({
 });
 
 const thread = { text: "a", replies: [{ text: "b", replies: [] }] };
+
 assertEquals(
 	(await comment.parse({ input: thread, panics }).wait()).unwrap(),
 	thread,
+	"a thread with nested replies should parse at every depth",
 );
-assertEquals(
+
+assert(
 	(
 		await comment.parse({ input: { text: "a", replies: [{}] }, panics }).wait()
 	).isErr(),
-	true,
+	"a malformed reply should fail the whole thread",
 );
 ```
 
@@ -348,7 +381,7 @@ chain the `Result`-style transforms:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { string } from "@sekhmet/schema/primitives";
 
@@ -369,10 +402,13 @@ const port = string({ trim: true })
 assertEquals(
 	(await port.parse({ input: " 3000 ", panics }).wait()).unwrap(),
 	3000,
+	"a trimmed positive integer should convert to its port",
 );
+
 assertEquals(
 	(await port.parse({ input: "http", panics }).wait()).unwrap(),
 	8080,
+	"text that isn't a port should fall back to the default",
 );
 ```
 
@@ -388,7 +424,7 @@ first with `preprocess`. Its callback receives the raw input, so its
 parameter type becomes the new schema's input type.
 
 ```ts
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { string } from "@sekhmet/schema/primitives";
 
@@ -402,10 +438,12 @@ const tags = string({ trim: true, minLength: 1 })
 assertEquals(
 	(await tags.parse({ input: "tea, cake", panics }).wait()).unwrap(),
 	["tea", "cake"],
+	"a comma-separated list should split into trimmed tags",
 );
-assertEquals(
+
+assert(
 	(await tags.parse({ input: "tea,,cake", panics }).wait()).isErr(),
-	true,
+	"an empty tag between two commas should be rejected",
 );
 ```
 
@@ -428,7 +466,11 @@ const panics = definePanicRuntime();
 const values: (string | number)[] = ["a", 1, "b", 2];
 const numbers: number[] = values.filter(is(number(), { panics }));
 
-assertEquals(numbers, [1, 2]);
+assertEquals(
+	numbers,
+	[1, 2],
+	"filtering with the guard should keep only the numbers",
+);
 ```
 
 Only guard with a schema that doesn't transform. `number({ coerce: true })`
@@ -484,7 +526,11 @@ if (isolate(node, "Object")) {
 	}
 }
 
-assertEquals(labels, ["Full name", "Email", "Who sent you?"]);
+assertEquals(
+	labels,
+	["Full name", "Email", "Who sent you?"],
+	"each field's label should be read back, through .optional() too",
+);
 ```
 
 A field without the annotation falls back to its key. An annotation survives
@@ -516,9 +562,13 @@ const panics = definePanicRuntime();
 const user = object({ shape: { name: string() } });
 const standard = toStandard({ schema: user, panics });
 
-assertEquals(standard["~standard"].validate({ name: 1 }), {
-	issues: [{ message: "Expected string, received number", path: ["name"] }],
-});
+assertEquals(
+	standard["~standard"].validate({ name: 1 }),
+	{
+		issues: [{ message: "Expected string, received number", path: ["name"] }],
+	},
+	"a Standard Schema validate should report each issue's message and path",
+);
 
 // Any Standard schema, such as a Zod or Valibot one, wraps the same way.
 const wrapped = fromStandard(standard);
@@ -527,5 +577,6 @@ assertEquals(
 	{
 		name: "Ada",
 	},
+	"a wrapped Standard schema should parse like a sekhmet one",
 );
 ```

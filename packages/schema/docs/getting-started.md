@@ -35,7 +35,7 @@ const panics = definePanicRuntime();
 const name = string();
 const parsed = await name.parse({ input: "Ada", panics }).wait();
 
-assertEquals(parsed.unwrap(), "Ada");
+assertEquals(parsed.unwrap(), "Ada", "a string should parse to itself");
 ```
 
 `parse` returns a `Vow` of an `Outcome`, and `wait` gives us a `Promise` of
@@ -46,7 +46,7 @@ caught and reported, as a `Panicked` outcome instead of an `Ok` or `Err`.
 Now let's give it something that isn't a string:
 
 ```ts
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { formatIssue } from "@sekhmet/schema/core";
 import { string } from "@sekhmet/schema/primitives";
@@ -56,10 +56,12 @@ const panics = definePanicRuntime();
 const name = string();
 const parsed = await name.parse({ input: 42, panics }).wait();
 
-assertEquals(parsed.isErr(), true);
+assert(parsed.isErr(), "a number should fail to parse as a string");
+
 assertEquals(
 	formatIssue(parsed.unwrapErr()),
 	"Expected string, received number",
+	"the issue should say a string was expected and a number received",
 );
 ```
 
@@ -87,7 +89,11 @@ const parsed = await member
 	.wait();
 // {}
 
-assertEquals(parsed.unwrap(), { name: "Ada", age: 36 });
+assertEquals(
+	parsed.unwrap(),
+	{ name: "Ada", age: 36 },
+	"a member with a string name and a number age should parse",
+);
 ```
 
 The output is `{ name: "Ada", age: 36 }`, and TypeScript knows its type:
@@ -118,10 +124,14 @@ const report = entries(issues).map(({ path, error }) => {
 	return `${path.join(".")}: ${formatIssue(error)}`;
 });
 
-assertEquals(report, [
-	"name: Expected string, received number",
-	"age: Expected number, received undefined",
-]);
+assertEquals(
+	report,
+	[
+		"name: Expected string, received number",
+		"age: Expected number, received undefined",
+	],
+	"both the wrong name and the missing age should be reported",
+);
 ```
 
 Notice that both problems are reported, not just the first. An object's error
@@ -158,7 +168,12 @@ const good = await member
 	.parse({ input: { name: "Ada", age: 36 }, panics })
 	.wait();
 // {}
-assertEquals(good.unwrap(), { name: "Ada", age: 36 });
+
+assertEquals(
+	good.unwrap(),
+	{ name: "Ada", age: 36 },
+	"a sign-up that passes every check should still parse",
+);
 
 const issues = (
 	await member.parse({ input: { name: "", age: 1.5 }, panics }).wait()
@@ -167,10 +182,14 @@ const report = entries(issues).map(({ path, error }) => {
 	return `${path.join(".")}: ${formatIssue(error)}`;
 });
 
-assertEquals(report, [
-	"name: Too small: expected string to have >= 1 characters",
-	"age: Expected integer, received number",
-]);
+assertEquals(
+	report,
+	[
+		"name: Too small: expected string to have >= 1 characters",
+		"age: Expected integer, received number",
+	],
+	"an empty name and a fractional age should each fail their check",
+);
 ```
 
 The good sign-up still parses. The bad one now reports:
@@ -187,7 +206,7 @@ parsed member to a new value; the callback runs only when parsing succeeded,
 so it always receives a valid member:
 
 ```ts
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { object } from "@sekhmet/schema/composites";
 import { number, string } from "@sekhmet/schema/primitives";
@@ -207,13 +226,19 @@ const parsed = await member
 	.parse({ input: { name: "Ada", age: 36 }, panics })
 	.wait();
 // {}
-assertEquals(parsed.unwrap(), { name: "Ada", age: 36, adult: true });
+
+assertEquals(
+	parsed.unwrap(),
+	{ name: "Ada", age: 36, adult: true },
+	"a valid member should be mapped to one that says whether it is an adult",
+);
 
 const rejected = await member
 	.parse({ input: { name: "Ada", age: -1 }, panics })
 	.wait();
 // {}
-assertEquals(rejected.isErr(), true);
+
+assert(rejected.isErr(), "a negative age should be rejected before map runs");
 ```
 
 The output is `{ name: "Ada", age: 36, adult: true }`, while an age of `-1`
