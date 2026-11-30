@@ -35,33 +35,50 @@ Deno.test("each predicate holds for its own kind only", () => {
 	});
 
 	// Then: each holds on the diagonal alone
-	assertEquals(table, [
-		[true, false, false],
-		[false, true, false],
-		[false, false, true],
-	]);
+	assertEquals(
+		table,
+		[
+			[true, false, false],
+			[false, true, false],
+			[false, false, true],
+		],
+		"each predicate should hold for its own kind and no other",
+	);
 });
 
 Deno.test("a predicate narrows to what the variant names", () => {
 	// Given: a refused rejection, typed as any rejection
+	/** Why the lamp refused. */
+	const REFUSAL = "burnt out";
+
 	const rejection: Rejection<Lamp> = Refused({
 		state,
 		event,
-		refusal: "burnt out",
+		refusal: REFUSAL,
 	});
 
 	// When: it is narrowed
-	assert(isRefused(rejection));
+	assert(isRefused(rejection), "a Refused rejection should be refused");
 
 	// Then: the refusal reads directly
-	assertEquals(union(rejection).refusal, "burnt out");
+	assertEquals(
+		union(rejection).refusal,
+		REFUSAL,
+		"the narrowed rejection should read its refusal",
+	);
 });
 
 Deno.test("each …And predicate tests what the variant names too", () => {
 	// Given: one rejection of each kind
+	/** The refusal the shared Refused rejection carries. */
+	const REFUSAL = "burnt out";
+
 	const [unhandled, refused, stale] = rejections;
 
-	assert(unhandled && refused && stale);
+	assert(
+		unhandled && refused && stale,
+		"the fixture should hold one rejection of each kind",
+	);
 
 	// When: each is tested with a predicate that holds, and one that doesn't
 	// Then: only the right kind with a holding predicate passes
@@ -69,12 +86,13 @@ Deno.test("each …And predicate tests what the variant names too", () => {
 		[
 			isUnhandledAnd(unhandled, (u) => unionKinds(u.state) === "Off"),
 			isUnhandledAnd(refused, () => true),
-			isRefusedAnd(refused, ({ refusal }) => refusal === "burnt out"),
+			isRefusedAnd(refused, ({ refusal }) => refusal === REFUSAL),
 			isRefusedAnd(refused, ({ event: e }) => unionKinds(e) !== "toggle"),
 			isStaleAnd(stale, ({ expected }) => unionKinds(expected) === "On"),
 			isStaleAnd(unhandled, () => true),
 		],
 		[true, false, true, false, true, false],
+		"an …And predicate should hold only for its own kind, when its test holds",
 	);
 });
 
@@ -86,7 +104,7 @@ Deno.test("an …And test on a narrowed rejection keeps its false branch", () =>
 		event,
 	});
 
-	assert(isStale(rejection));
+	assert(isStale(rejection), "a Stale rejection should be stale");
 
 	// When: a failing predicate is tested on it
 	const fromOff = isStaleAnd(
@@ -95,10 +113,18 @@ Deno.test("an …And test on a narrowed rejection keeps its false branch", () =>
 	);
 
 	// Then: it doesn't hold, and the false branch still holds the Stale rejection
-	assertEquals(fromOff, false);
+	assertEquals(
+		fromOff,
+		false,
+		"a failing test should make the …And predicate false",
+	);
 	if (!isStaleAnd(rejection, (s) => unionKinds(s.expected) === "Off")) {
 		assertType<IsExact<typeof rejection, never>>(false);
 
-		assertEquals(unionKinds(union(rejection).expected), "On");
+		assertEquals(
+			unionKinds(union(rejection).expected),
+			"On",
+			"the false branch should still read the Stale rejection",
+		);
 	}
 });

@@ -34,94 +34,151 @@ Deno.test("the Unhandled unwraps return its unhandled event, or panic or fall ba
 	// When: each is unwrapped
 	// Then: the Unhandled value gives its unhandled event; the other panics or falls back
 	await t.step("expectUnhandled and unwrapUnhandled", () => {
-		assertEquals(expectUnhandled(held, "must be Unhandled"), { state, event });
+		/** The caller's expectation, which a panic should carry. */
+		const EXPECTATION = "must be Unhandled";
 
-		assertEquals(unwrapUnhandled(held), { state, event });
+		assertEquals(
+			expectUnhandled(held, EXPECTATION),
+			{ state, event },
+			"expectUnhandled should give an Unhandled rejection's state and event",
+		);
+
+		assertEquals(
+			unwrapUnhandled(held),
+			{ state, event },
+			"unwrapUnhandled should give an Unhandled rejection's state and event",
+		);
 
 		assertThrows(
-			() => expectUnhandled(other, "must be Unhandled"),
+			() => expectUnhandled(other, EXPECTATION),
 			Error,
-			"must be Unhandled",
+			EXPECTATION,
+			"expectUnhandled on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapUnhandled(other),
 			Error,
 			"Rejection unwrapUnhandled failed!",
+			"unwrapUnhandled on another kind should panic",
 		);
 	});
 	await t.step("unwrapUnhandledOr and unwrapUnhandledOrElse", () => {
 		const fallback = { state, event } as const;
 
-		assertEquals(unwrapUnhandledOr(held, fallback), { state, event });
+		assertEquals(
+			unwrapUnhandledOr(held, fallback),
+			{ state, event },
+			"unwrapUnhandledOr should give an Unhandled rejection's own value",
+		);
 
-		assertEquals(unwrapUnhandledOr(other, fallback), fallback);
+		assertEquals(
+			unwrapUnhandledOr(other, fallback),
+			fallback,
+			"unwrapUnhandledOr should fall back on another kind",
+		);
 
 		assertEquals(
 			unwrapUnhandledOrElse(held, () => fallback),
 			{ state, event },
+			"unwrapUnhandledOrElse should give an Unhandled rejection's own value",
 		);
 
 		assertEquals(
 			unwrapUnhandledOrElse(other, (value) => {
-				assertEquals(value, other);
+				assertEquals(
+					value,
+					other,
+					"the fallback should be given the rejection itself",
+				);
 				return fallback;
 			}),
 			fallback,
+			"unwrapUnhandledOrElse should fall back on another kind",
 		);
 	});
 });
 
 Deno.test("the Refused unwraps return its refused event, or panic or fall back otherwise", async (t) => {
 	// Given: a Refused value and another
-	const held = Refused<Lamp>({ state, event, refusal: "burnt out" });
+	/** Why the lamp refused. */
+	const REFUSAL = "burnt out";
+
+	const held = Refused<Lamp>({ state, event, refusal: REFUSAL });
 	const other = Unhandled<Lamp>({ state, event });
 
 	// When: each is unwrapped
 	// Then: the Refused value gives its refused event; the other panics or falls back
 	await t.step("expectRefused and unwrapRefused", () => {
-		assertEquals(expectRefused(held, "must be Refused"), {
-			state,
-			event,
-			refusal: "burnt out",
-		});
+		/** The caller's expectation, which a panic should carry. */
+		const EXPECTATION = "must be Refused";
 
-		assertEquals(unwrapRefused(held), { state, event, refusal: "burnt out" });
+		assertEquals(
+			expectRefused(held, EXPECTATION),
+			{
+				state,
+				event,
+				refusal: REFUSAL,
+			},
+			"expectRefused should give a Refused rejection's state, event and refusal",
+		);
+
+		assertEquals(
+			unwrapRefused(held),
+			{ state, event, refusal: REFUSAL },
+			"unwrapRefused should give a Refused rejection's state, event and refusal",
+		);
 
 		assertThrows(
-			() => expectRefused(other, "must be Refused"),
+			() => expectRefused(other, EXPECTATION),
 			Error,
-			"must be Refused",
+			EXPECTATION,
+			"expectRefused on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapRefused(other),
 			Error,
 			"Rejection unwrapRefused failed!",
+			"unwrapRefused on another kind should panic",
 		);
 	});
 	await t.step("unwrapRefusedOr and unwrapRefusedOrElse", () => {
-		const fallback = { state, event, refusal: "burnt out" } as const;
+		const fallback = { state, event, refusal: REFUSAL } as const;
 
-		assertEquals(unwrapRefusedOr(held, fallback), {
-			state,
-			event,
-			refusal: "burnt out",
-		});
+		assertEquals(
+			unwrapRefusedOr(held, fallback),
+			{
+				state,
+				event,
+				refusal: REFUSAL,
+			},
+			"unwrapRefusedOr should give a Refused rejection's own value",
+		);
 
-		assertEquals(unwrapRefusedOr(other, fallback), fallback);
+		assertEquals(
+			unwrapRefusedOr(other, fallback),
+			fallback,
+			"unwrapRefusedOr should fall back on another kind",
+		);
 
 		assertEquals(
 			unwrapRefusedOrElse(held, () => fallback),
-			{ state, event, refusal: "burnt out" },
+			{ state, event, refusal: REFUSAL },
+			"unwrapRefusedOrElse should give a Refused rejection's own value",
 		);
 
 		assertEquals(
 			unwrapRefusedOrElse(other, (value) => {
-				assertEquals(value, other);
+				assertEquals(
+					value,
+					other,
+					"the fallback should be given the rejection itself",
+				);
 				return fallback;
 			}),
 			fallback,
+			"unwrapRefusedOrElse should fall back on another kind",
 		);
 	});
 });
@@ -134,40 +191,67 @@ Deno.test("the Stale unwraps return its stale event, or panic or fall back other
 	// When: each is unwrapped
 	// Then: the Stale value gives its stale event; the other panics or falls back
 	await t.step("expectStale and unwrapStale", () => {
-		assertEquals(expectStale(held, "must be Stale"), union(held));
+		/** The caller's expectation, which a panic should carry. */
+		const EXPECTATION = "must be Stale";
 
-		assertEquals(unwrapStale(held), union(held));
+		assertEquals(
+			expectStale(held, EXPECTATION),
+			union(held),
+			"expectStale should give what a Stale rejection names",
+		);
+
+		assertEquals(
+			unwrapStale(held),
+			union(held),
+			"unwrapStale should give what a Stale rejection names",
+		);
 
 		assertThrows(
-			() => expectStale(other, "must be Stale"),
+			() => expectStale(other, EXPECTATION),
 			Error,
-			"must be Stale",
+			EXPECTATION,
+			"expectStale on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapStale(other),
 			Error,
 			"Rejection unwrapStale failed!",
+			"unwrapStale on another kind should panic",
 		);
 	});
 	await t.step("unwrapStaleOr and unwrapStaleOrElse", () => {
 		const fallback = { expected: state, state, event } as const;
 
-		assertEquals(unwrapStaleOr(held, fallback), union(held));
+		assertEquals(
+			unwrapStaleOr(held, fallback),
+			union(held),
+			"unwrapStaleOr should give a Stale rejection's own value",
+		);
 
-		assertEquals(unwrapStaleOr(other, fallback), fallback);
+		assertEquals(
+			unwrapStaleOr(other, fallback),
+			fallback,
+			"unwrapStaleOr should fall back on another kind",
+		);
 
 		assertEquals(
 			unwrapStaleOrElse(held, () => fallback),
 			union(held),
+			"unwrapStaleOrElse should give a Stale rejection's own value",
 		);
 
 		assertEquals(
 			unwrapStaleOrElse(other, (value) => {
-				assertEquals(value, other);
+				assertEquals(
+					value,
+					other,
+					"the fallback should be given the rejection itself",
+				);
 				return fallback;
 			}),
 			fallback,
+			"unwrapStaleOrElse should fall back on another kind",
 		);
 	});
 });
