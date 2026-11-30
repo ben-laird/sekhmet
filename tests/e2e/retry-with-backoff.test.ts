@@ -72,8 +72,8 @@ interface BackoffTimers {
 /**
  * An effect that succeeds after `ms`, on a timer its cleanup clears, so a
  * fiber cancelled while it sleeps leaves no timer behind. It can't fail,
- * but it is generic in its error so a step that can follows it: `andThen`
- * doesn't widen the error (#220).
+ * but it is generic in its error so a step that can follows it: by design,
+ * `andThen` refuses another error type instead of widening to a union.
  */
 function sleep<E>({
 	ms,

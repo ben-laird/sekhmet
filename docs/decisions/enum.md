@@ -48,3 +48,25 @@ _Decided by the owner on 2026-11-30._
   reads like every other enum. Its `mapOk` and `mapErr` keep their names:
   they map the `Ok` and `Err` of a `Result` inside `Ready`, as Rust's
   `Poll::map_ok` and `Poll::map_err` do.
+
+## 3. `or` and `orElse` keep the receiver's `T` (#15)
+
+_Decided by the owner on 2026-11-30._
+
+- **`Option`'s and `Result`'s `or` and `orElse` stay exact:** the fallback
+  holds the receiver's `T`. In main the receiver alone fixes it, so
+  `None().or(Some(1))` is a type error (`T` is `never`). As in Rust, the
+  caller annotates: `None<number>().or(Some(1))`. In mini, `or(None(),
+  Some(1))` infers `T` from both arguments.
+- **The reason:** a mismatch is an error at the call, instead of silently
+  becoming a union.
+- **The alternative was widening**, as in `or<T, U>(self: Option<T>, other:
+  Option<U>): Option<T | U>`, in mini and main alike. It would spare the
+  annotation, and let a mistaken fallback through as a `T | U` that only
+  fails later, where the value is used.
+- `Result`'s fallback may still change the error type: it replaces the error,
+  so `F` takes `E`'s place and no union forms.
+
+`@ts-expect-error` type tests in `option/main/mod.test.ts` and
+`result/main/mod.test.ts` pin it. Effect's combinators follow the same rule
+([effect, decision 5](effect.md#5-combinators-keep-types-exact-15-220)).
