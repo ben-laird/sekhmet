@@ -122,6 +122,25 @@ Deno.test("staticFindings asks package tests, not script tests, for their forms"
 	);
 });
 
+Deno.test("staticFindings asks the root tests/ for assertion messages and forms too", () => {
+	// Given: a workspace test with a renamed import and a bare assertion
+	const files = cleanRepo();
+	files.set(
+		"tests/a.test.ts",
+		`import { a as renamed } from "@sekhmet/a";\nimport { assert } from "@std/assert";\nDeno.test("a", () => {\n\t// Given: a\n\t// When: b\n\t// Then: c\n\tassert(renamed);\n});`,
+	);
+
+	// When: running the static checks
+	const findings = staticFindings(files);
+
+	// Then: both are reported, as for a package test
+	assertEquals(
+		findings.map(({ check, file, line }) => `${check} ${file}:${line}`),
+		["assertion-messages tests/a.test.ts:7", "test-forms tests/a.test.ts:1"],
+		"the root tests/ should be checked like package tests",
+	);
+});
+
 Deno.test("staticFindings reports each kind of failure with its check", () => {
 	// Given: the ready repo broken in one way per check
 	const files = cleanRepo();

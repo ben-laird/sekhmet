@@ -14,7 +14,7 @@ import {
 import { checkReadmeExamples } from "./readme-examples.ts";
 import { sourceViews } from "./source.ts";
 import { checkSpecifiers } from "./specifiers.ts";
-import { checkTestForms } from "./test-forms.ts";
+import { checkTestForms, type TestSuite } from "./test-forms.ts";
 import { checkTodo, isTodoCheckedPath } from "./todo.ts";
 import {
 	type Manifest,
@@ -30,6 +30,25 @@ export const ROOT_MANIFEST = "deno.json";
 
 /** The directory of library packages, the ones bound for JSR. */
 export const PACKAGES_ROOT = "packages";
+
+/** The root workspace member of cross-package integration tests. */
+export const WORKSPACE_TESTS_ROOT = "tests";
+
+/**
+ * The suite a test belongs to: its package's, or the workspace's when it is
+ * under {@linkcode WORKSPACE_TESTS_ROOT}; script tests belong to neither.
+ */
+function testSuite({
+	path,
+	owner,
+}: {
+	path: string;
+	owner: Member | undefined;
+}): TestSuite | undefined {
+	if (owner !== undefined) return { kind: "package", owner };
+	if (path.startsWith(`${WORKSPACE_TESTS_ROOT}/`)) return { kind: "workspace" };
+	return undefined;
+}
 
 /**
  * The member directories `deno doc --lint` covers: the packages and the
@@ -123,7 +142,8 @@ export function docLintMembers(workspace: Workspace): Member[] {
  *   source
  * - the root manifest: `publish-exclude`
  * - every `*.test.ts`: `given-when-then`
- * - every `*.test.ts` in a package: `assertion-messages`, `test-forms`
+ * - every `*.test.ts` in a package or in {@linkcode WORKSPACE_TESTS_ROOT}:
+ *   `assertion-messages`, `test-forms`
  * - every `README.md`, and JSDoc in package source: `specifiers`
  * - non-test source under a stateless root: `module-state`
  * - non-test source of every package but `@sekhmet/workflow`: `todo`
@@ -171,10 +191,11 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 		const views = sourceViews(text);
 		if (isTest) {
 			findings.push(...checkGivenWhenThen({ path, text, views }));
-			if (owner !== undefined) {
+			const suite = testSuite({ path, owner });
+			if (suite !== undefined) {
 				findings.push(...checkAssertionMessages({ path, text, views }));
 				findings.push(
-					...checkTestForms({ path, text, views, owner, packages }),
+					...checkTestForms({ path, text, views, suite, packages }),
 				);
 			}
 		} else {

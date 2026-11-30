@@ -1,8 +1,10 @@
 /**
- * The `test-forms` check: a package test imports the forms its location
- * hands out. A test outside a `mini/` directory is a main test and imports
- * no mini form; a test in one is a mini test and imports no main form of a
- * split feature; and no test renames a sekhmet import to dodge a clash.
+ * The `test-forms` check: a test imports the forms its location hands out.
+ * A package test outside a `mini/` directory is a main test and imports no
+ * mini form; one inside is a mini test and imports no main form of a split
+ * feature. A test in the workspace's root `tests/` is a main test of the
+ * packages' public exports. No test renames a sekhmet import to dodge a
+ * clash.
  *
  * @module
  */
@@ -13,6 +15,21 @@ import { importDeclarations } from "./imports.ts";
 import { lineAt, type SourceViews } from "./source.ts";
 import { parseSekhmetSpecifier } from "./specifiers.ts";
 import { type Member, memberPath } from "./workspace.ts";
+
+/**
+ * Where a test lives, which decides the forms it may import:
+ *
+ * - `package`: in a package (`owner`), its `tests/` included; a test inside
+ *   a `mini/` directory is a mini test, any other a main test
+ * - `workspace`: in the root `tests/` member, whose cross-package tests are
+ *   main tests that import only `@sekhmet/*` exports
+ */
+export type TestSuite =
+	| { kind: "package"; owner: Member }
+	| { kind: "workspace" };
+// {}
+
+const SEKHMET_SPECIFIER = /^(?:jsr:)?@sekhmet\//;
 
 /** What a sekhmet import specifier resolves to. */
 export interface ImportTarget {
@@ -26,21 +43,22 @@ export interface ImportTarget {
 
 /**
  * Resolves a specifier to a workspace package's module: a `@sekhmet/*`
- * export, a package-local `@/` path, a relative path, or a `@~/` repo path.
- * Any other specifier (`@std/*`, `npm:`) is not a sekhmet import.
+ * export, a package's `@/` path, a relative path, or a `@~/` repo path.
+ * Any other specifier (`@std/*`, `npm:`), or a path outside every package,
+ * is not a sekhmet import.
  */
 export function resolveImport({
 	specifier,
 	from,
-	owner,
+	suite,
 	packages,
 }: {
 	specifier: string;
 	from: string;
-	owner: Member;
+	suite: TestSuite;
 	packages: readonly Member[];
 }): ImportTarget | undefined {
-	if (/^(?:jsr:)?@sekhmet\//.test(specifier)) {
+	if (SEKHMET_SPECIFIER.test(specifier)) {
 		const { packageName, exportKey } = parseSekhmetSpecifier(
 			specifier.replace(/^jsr:/, ""),
 		);
@@ -51,7 +69,7 @@ export function resolveImport({
 		const repoPath = memberPath({ member, path: target });
 		return { member, exportKey, path: packagePath({ member, repoPath }) };
 	}
-	const repoPath = localRepoPath({ specifier, from, owner });
+	const repoPath = localRepoPath({ specifier, from, suite });
 	if (repoPath === undefined) return undefined;
 	const normalized = normalize(repoPath);
 	const member = packages.find((m) => normalized.startsWith(`${m.dir}/`));
@@ -92,29 +110,31 @@ export function isSplitMainForm(target: ImportTarget): boolean {
 }
 
 /**
- * A package test imports the forms its location hands out: outside a
- * `mini/` directory, no mini form (a namespace import, `* as mini`, is
- * allowed, for a test of the main/mini boundary such as `fromMini`); in
- * one, no main form of a split feature; and nowhere a renamed sekhmet
- * import (`Ok as MiniOk`).
+ * A test imports the forms its {@linkcode TestSuite} hands out: a main test
+ * no mini form (a namespace import, `* as mini`, is allowed, for a test of
+ * the main/mini boundary such as `fromMini`); a mini test no main form of a
+ * split feature; a workspace test nothing but `@sekhmet/*` exports; and
+ * none a renamed sekhmet import (`Ok as MiniOk`).
  */
 export function checkTestForms({
 	path,
 	text,
 	views,
-	owner,
+	suite,
 	packages,
 }: {
 	path: string;
 	text: string;
 	views: SourceViews;
-	owner: Member;
+	suite: TestSuite;
 	packages: readonly Member[];
 }): Finding[] {
-	const isMiniTest = hasSegment({
-		path: packagePath({ member: owner, repoPath: path }),
-		segment: "mini",
-	});
+	const isMiniTest =
+		suite.kind === "package" &&
+		hasSegment({
+			path: packagePath({ member: suite.owner, repoPath: path }),
+			segment: "mini",
+		});
 	const findings: Finding[] = [];
 	const report = ({
 		index,
@@ -133,7 +153,7 @@ export function checkTestForms({
 
 	for (const declaration of importDeclarations(views)) {
 		const { specifier } = declaration;
-		const target = resolveImport({ specifier, from: path, owner, packages });
+		const target = resolveImport({ specifier, from: path, suite, packages });
 		if (target === undefined) continue;
 		const namespaceOnly =
 			declaration.namespace !== undefined && declaration.names.length === 0;
@@ -142,6 +162,13 @@ export function checkTestForms({
 			report({
 				index: declaration.index,
 				message: `a main test imports the mini form "${specifier}"; import the main form, or, to test the main/mini boundary, the mini module as a namespace (\`import * as mini\`)`,
+			});
+		}
+		if (suite.kind === "workspace" && !SEKHMET_SPECIFIER.test(specifier)) {
+			const name = target.member.manifest.name ?? target.member.dir;
+			report({
+				index: declaration.index,
+				message: `a workspace test imports "${specifier}" from inside ${name}; import one of its @sekhmet/* exports`,
 			});
 		}
 		if (isMiniTest && isSplitMainForm(target)) {
@@ -183,19 +210,22 @@ function hasSegment({
 }
 
 /**
- * The repo path a package-local specifier names: `@/` from the package,
- * `@~/` from the repo root, or relative to the importing file.
+ * The repo path a local specifier names: `@/` from a package test's
+ * package, `@~/` from the repo root, or relative to the importing file.
  */
 function localRepoPath({
 	specifier,
 	from,
-	owner,
+	suite,
 }: {
 	specifier: string;
 	from: string;
-	owner: Member;
+	suite: TestSuite;
 }): string | undefined {
-	if (specifier.startsWith("@/")) return join(owner.dir, specifier.slice(2));
+	if (specifier.startsWith("@/")) {
+		if (suite.kind !== "package") return undefined;
+		return join(suite.owner.dir, specifier.slice(2));
+	}
 	if (specifier.startsWith("@~/")) return specifier.slice(3);
 	if (specifier.startsWith("./") || specifier.startsWith("../")) {
 		return join(dirname(from), specifier);
