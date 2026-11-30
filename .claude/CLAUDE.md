@@ -38,6 +38,7 @@ CI_AI=true deno task ci
 #   external imports, tests excluded from publish, Given/When/Then
 #   comments, tests in the forms their package hands out (test-forms),
 #   a should-string message on every assertion (assertion-messages),
+#   a docs/glossary.md in every package (glossary),
 #   README/JSDoc import specifiers, no module-level mutable
 #   state in schema source, no todo from @sekhmet/workflow in package
 #   source (known failures: scripts/ci/src/readiness/allowlisted.ts)
@@ -217,7 +218,9 @@ Scripts (`scripts/`, unpublished):
   packages; `docs:dev` passes `--include-unpublished` to preview them locally,
   each page under a "Prototype" banner. A package's decision log is not a guide: it
   lives at `docs/decisions/<package>.md` at the repo root, off the site and
-  JSR, linked from the package README's design-record line
+  JSR, linked from the package README's design-record line. Each package's
+  `docs/glossary.md` (`kind: reference`) holds its own terms; shared terms
+  live in the root glossary, `docs/glossary.md`, beside the decision logs
 - `@sekhmet/dv`: the pinned dv release CLI, run frozen (`deno task dv <args>`,
   e.g. `deno task dv add`, `deno task dv status`)
 - `@sekhmet/dv-plugin`: the dv plugin that versions and publishes `packages/*`
