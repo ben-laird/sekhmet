@@ -262,8 +262,8 @@ Deno.test("an init that panics settles Panicked, after releasing what it had acq
 	assertEquals(
 		released,
 		[
-			`sync: init panicked: ${HANDSHAKE_FAILED}`,
-			`async: init panicked: ${TIMED_OUT}`,
+			`sync: init panicked: Error: ${HANDSHAKE_FAILED}`,
+			`async: init panicked: Error: ${TIMED_OUT}`,
 		],
 		"what init acquired should be released, learning that init panicked and why",
 	);
@@ -369,8 +369,16 @@ Deno.test("an init panic whose setup teardown fails too settles both in one payl
 	assertEquals(
 		carried,
 		[
-			[HANDSHAKE_FAILED, `sync: ${LOCK_RELEASED}`, `sync: ${TEMP_DIR_GONE}`],
-			[TIMED_OUT, `async: ${LOCK_RELEASED}`, `async: ${TEMP_DIR_GONE}`],
+			[
+				`Error: ${HANDSHAKE_FAILED}`,
+				`Error: sync: ${LOCK_RELEASED}`,
+				`Error: sync: ${TEMP_DIR_GONE}`,
+			],
+			[
+				`Error: ${TIMED_OUT}`,
+				`Error: async: ${LOCK_RELEASED}`,
+				`Error: async: ${TEMP_DIR_GONE}`,
+			],
 		],
 		"each carrier should hold init's panic, then setup's failures in run order",
 	);

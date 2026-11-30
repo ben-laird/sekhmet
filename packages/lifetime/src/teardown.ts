@@ -13,111 +13,83 @@ import {
 	type Result,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { Panic, type PanicBoundary } from "@sekhmet/panic/mini";
+import { asPanic, type Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { map, type Vow } from "@sekhmet/vow/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
 import type { EndReport } from "./end-report.ts";
 
 /**
- * Wraps a thrown payload as a named `Panic`, keeping one that already is. The
- * wrapper keeps an `Error`'s message and stack, so a report of it shows where
- * the throw was.
+ * `work`, throwing a `Panic` of `name` in place of a value that is no
+ * `Panic`. Run inside the boundary, that panic is what gets reported, once,
+ * and what travels in `Panicked`: an outer boundary it is unwrapped into
+ * doesn't report it again.
  *
  * @internal
  */
-export function asPanic({
-	payload,
-	name,
-}: {
-	readonly payload: unknown;
-	readonly name: string;
-}): Panic<unknown> {
-	try {
-		if (payload instanceof Panic) return payload;
-
-		const isError = payload instanceof Error;
-		const wrapper = new Panic<unknown>({
-			name,
-			message: isError ? payload.message : String(payload),
-			cause: payload,
-		});
-		if (isError && payload.stack !== undefined) wrapper.stack = payload.stack;
-
-		return wrapper;
-	} catch {
-		// A getter or a Proxy trap threw: the payload can't be described
-		return new Panic({
-			name,
-			message: "an unreadable value was thrown",
-			cause: payload,
-		});
-	}
-}
-
-/**
- * `work`, throwing or rejecting with a `Panic` of `name` in place of a
- * payload that is no `Panic`. Run inside the boundary, that panic is what
- * gets reported, once, and what travels in `Panicked`: an outer boundary it
- * is unwrapped into doesn't report it again. A returned thenable's `then` is
- * read once, and called once, by the boundary that adopts it.
- *
- * @internal
- */
-export function throwingAs<T>({
+export function namingThrows<T>({
 	work,
 	name,
 }: {
-	readonly work: () => T | PromiseLike<T>;
+	readonly work: () => T;
 	readonly name: string;
-}): () => T | PromiseLike<T> {
+}): () => T {
 	return () => {
 		try {
-			const returned = work();
-			const mayHaveThen =
-				(typeof returned === "object" && returned !== null) ||
-				typeof returned === "function";
-			const then: unknown = mayHaveThen
-				? Reflect.get(returned, "then")
-				: undefined;
-			if (typeof then !== "function") return returned;
-
-			return rejectingAs<T>({
-				subscribe: (onFulfilled, onRejected) => {
-					return Reflect.apply(then, returned, [onFulfilled, onRejected]);
-				},
-				name,
-			});
-		} catch (payload: unknown) {
-			throw asPanic({ payload, name });
+			return work();
+		} catch (thrown: unknown) {
+			throw asPanic({ thrown, name });
 		}
 	};
 }
 
-/** A thenable that rejects with a `Panic` of `name`, around one's `then`. */
-function rejectingAs<T>({
-	subscribe,
+/** A thenable's `then`, as the boundary calls it. */
+type Then = (
+	onFulfilled: (value: unknown) => unknown,
+	onRejected: (reason: unknown) => unknown,
+) => unknown;
+// {}
+
+/**
+ * `value` as it is, unless it is a thenable: then one that fails with a
+ * `Panic` of `name`, at any depth of thenables it fulfils with. Its `then` is
+ * read once, and called by the boundary that adopts it.
+ */
+function namingRejections({
+	value,
 	name,
 }: {
-	readonly subscribe: PromiseLike<T>["then"];
+	readonly value: unknown;
 	readonly name: string;
-}): PromiseLike<T> {
-	return {
-		// biome-ignore lint/suspicious/noThenProperty: the boundary adopts it
-		then: (onFulfilled, onRejected) => {
-			const rejectAs = (payload: unknown) => {
-				const panic = asPanic({ payload, name });
-				if (!onRejected) throw panic;
+}): unknown {
+	const mayHaveThen =
+		(typeof value === "object" && value !== null) ||
+		typeof value === "function";
+	if (!mayHaveThen) return value;
+	const then: unknown = Reflect.get(value, "then");
+	if (typeof then !== "function") return value;
 
-				return onRejected(panic);
-			};
+	const named: Then = (onFulfilled, onRejected) => {
+		const reject = (thrown: unknown): unknown => {
+			return onRejected(asPanic({ thrown, name }));
+		};
+		const fulfil = (fulfilled: unknown): unknown => {
+			let next: unknown;
 			try {
-				return subscribe(onFulfilled, rejectAs);
-			} catch (payload: unknown) {
-				throw asPanic({ payload, name });
+				next = namingRejections({ value: fulfilled, name });
+			} catch (thrown: unknown) {
+				return reject(thrown);
 			}
-		},
+			return onFulfilled(next);
+		};
+		return namingThrows({
+			work: () => Reflect.apply(then, value, [fulfil, reject]),
+			name,
+		})();
 	};
+
+	// biome-ignore lint/suspicious/noThenProperty: the boundary adopts it
+	return { then: named };
 }
 
 /**
@@ -139,10 +111,14 @@ export function runCleanup({
 	cleanup,
 	panics,
 }: {
-	readonly cleanup: () => void | PromiseLike<void>;
+	readonly cleanup: () => unknown;
 	readonly panics: PanicBoundary;
 }): Vow<Result<void, Panic<unknown>>> {
-	const work = throwingAs({ work: cleanup, name: "CleanupFailed" });
+	const name = "CleanupFailed";
+	const work = namingThrows({
+		work: () => namingRejections({ value: cleanup(), name }),
+		name,
+	});
 
 	return map(panics.catchUnwind(work), (outcome) => {
 		if (isPanicked(outcome)) return cleanupFailed(unwrapPanicked(outcome));
@@ -151,7 +127,7 @@ export function runCleanup({
 }
 
 function cleanupFailed(payload: unknown): Result<void, Panic<unknown>> {
-	return Err(asPanic({ payload, name: "CleanupFailed" }));
+	return Err(asPanic({ thrown: payload, name: "CleanupFailed" }));
 }
 
 /**

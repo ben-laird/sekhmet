@@ -106,5 +106,10 @@ or a cause mapping that throws something that is no `Panic` throws a
   rethrowing it (`using`) into a boundary of the same runtime isn't reported
   twice, and the documented names survive. Wrapping after the boundary, as
   before, gave the report a panic the hook never saw.
-- The panic keeps the thrown error's message and stack, so a report still
-  shows where the throw was; the error itself is its `cause`.
+- Panic's `asPanic` builds the wrapper, so it describes what was thrown just
+  as a boundary's `Panic (Foreign)` does: the message holds the error's name
+  and message (`TypeError: socket closed`, where it was `socket closed`), and
+  the stack its frames, under the panic's own header. The value itself is its
+  `cause`. This covers `InitFailed` and `ListenerFailed` too.
+- A cleanup's thenable keeps the name however it fails, at any depth of
+  thenables it fulfils with.

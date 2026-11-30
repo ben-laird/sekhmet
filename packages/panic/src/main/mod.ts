@@ -30,6 +30,7 @@ import { Outcome } from "@/src/outcome/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
 export type {
+	AsPanicOptions,
 	PanicHook,
 	PanicHookFailure,
 	PanicHookInfo,
@@ -37,6 +38,7 @@ export type {
 	PanicSourceBase,
 } from "../mini/mod.ts";
 export {
+	asPanic,
 	defaultPanicHook,
 	isPanicHookFailure,
 	Panic,

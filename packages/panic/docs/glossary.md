@@ -48,6 +48,8 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   was thrown, or the wrapper of a foreign throw.
 - **Foreign throw**: a throw, or a rejection, of anything but a `Panic` this
   copy of the package built. The first boundary that catches one wraps it.
+- **`asPanic`** (`asPanic({ thrown, name })`): the panic a thrown value is:
+  itself when it is a `Panic`, otherwise a wrapper of that name.
 - **Wrapper** (`Panic (Foreign)`): the `Panic` a boundary makes of a foreign
   throw, whose `cause` is the thrown value and whose stack is that value's
   own. It is what is reported and what travels. Thrown again, the same value

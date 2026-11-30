@@ -19,6 +19,7 @@ import {
 } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { Panic, type PanicSource } from "@/src/mini/core.ts";
+import { asPanic } from "@/src/mini/foreign.ts";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
@@ -470,6 +471,108 @@ Deno.test("the console prints the thrown value as the wrapper's cause", () => {
 		),
 		"the wrapper's cause should be a standard Error.cause",
 	);
+});
+
+Deno.test("asPanic() gives a foreign throw's wrapper a name", async (t) => {
+	/** The name the wrapper is given. */
+	const NAME = "CleanupFailed";
+
+	await t.step("a foreign value is wrapped under it", () => {
+		// Given: a thrown Error
+		const thrown = new TypeError("bad port");
+
+		// When: it is made a panic by name
+		const wrapped = asPanic({ thrown, name: NAME });
+
+		// Then: the panic has the name, the Error's text, frames and identity
+		assertEquals(
+			[wrapped.name, wrapped.message],
+			[`Panic (${NAME})`, "TypeError: bad port"],
+			"the wrapper should carry its name and say what was thrown",
+		);
+
+		assert(
+			wrapped.stack?.startsWith(`Panic (${NAME}): TypeError: bad port\n`),
+			"the wrapper's stack should open with its own header",
+		);
+
+		assertStrictEquals(
+			wrapped.cause,
+			thrown,
+			"the wrapper's cause should be the thrown value",
+		);
+	});
+
+	await t.step("a Panic stays as it is", () => {
+		// Given: a Panic
+		const panic = new Panic({ message: "boom", cause: null });
+
+		// When: it is made a panic by name
+		const kept = asPanic({ thrown: panic, name: NAME });
+
+		// Then: it is the same panic
+		assertStrictEquals(kept, panic, "a Panic should never be wrapped");
+	});
+
+	await t.step("a boundary reports a wrapper thrown inside it as it is", () => {
+		// Given: a runtime with a recording hook, and a named wrapper
+		const { runtime, reports } = recordingRuntime();
+		const wrapped = asPanic({ thrown: "offline", name: NAME });
+
+		// When: a boundary catches it
+		const caught = settledNow(runtime.catchUnwind(throwing(wrapped)));
+
+		// Then: it was reported once, and settled, unwrapped
+		assertStrictEquals(
+			unwrapPanicked(caught),
+			wrapped,
+			"a named wrapper should travel as itself",
+		);
+
+		assertEquals(reports.length, 1, "a named wrapper should be reported once");
+	});
+});
+
+Deno.test("the default hook prints a Panic's object cause", async (t) => {
+	await t.step("a typed cause is handed to the console", () => {
+		// Given: a stubbed console.error, and a Panic with a typed cause
+		using error = stub(console, "error");
+		const cause = { field: "port" };
+
+		// When: the default hook reports it
+		definePanicRuntime().catchUnwind(
+			throwing(new Panic({ message: "bad config", cause })),
+		);
+
+		// Then: the cause is printed after the report
+		assertStrictEquals(
+			error.calls[0]?.args[1],
+			cause,
+			"a Panic's object cause should be handed to the console",
+		);
+	});
+
+	await t.step("a cause that throws when read is left out", () => {
+		// Given: a stubbed console.error, and a subclass whose cause throws
+		using error = stub(console, "error");
+		class Secretive extends Panic<unknown> {
+			override get cause(): unknown {
+				throw new Error("no cause for you");
+			}
+		}
+
+		// When: the default hook reports it
+		definePanicRuntime().catchUnwind(
+			throwing(new Secretive({ message: "boom", cause: null })),
+		);
+
+		// Then: the report's text is printed alone
+		assertEquals(
+			error.calls[0]?.args.length,
+			1,
+			"an unreadable cause should leave the report's text alone",
+		);
+	});
 });
 
 Deno.test("the default hook prints what was thrown", async (t) => {
