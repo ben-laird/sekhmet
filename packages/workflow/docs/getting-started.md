@@ -34,14 +34,24 @@ function label(_status: Status): string {
 	return todo({ description: "label each parcel status" });
 }
 
-const thrown = assertThrows(() => label("packed"));
+const thrown = assertThrows(
+	() => label("packed"),
+	"an unwritten label should panic",
+);
 
-assert(isTodoPanic(thrown));
-assertEquals(thrown.name, "Panic (Todo)");
+assert(isTodoPanic(thrown), "the panic should be a todo panic");
+
+assertEquals(
+	thrown.name,
+	"Panic (Todo)",
+	"the panic should be named after todo",
+);
+
 assertEquals(
 	thrown.message,
 	"a code path that is not implemented yet was executed\n" +
 		"Todo: label each parcel status",
+	"the message should say what is left to do",
 );
 ```
 
@@ -71,13 +81,21 @@ function label(status: Status): string {
 	}
 }
 
-assertEquals(label("shipped"), "Shipped");
+assertEquals(label("shipped"), "Shipped", "a known status should be labeled");
 
 const fromUntypedInput = JSON.parse('"lost"');
-const thrown = assertThrows(() => label(fromUntypedInput));
+const thrown = assertThrows(
+	() => label(fromUntypedInput),
+	"a status the types rule out should panic",
+);
 
-assert(isUnreachablePanic(thrown));
-assertEquals(thrown.cause.value, "lost");
+assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
+
+assertEquals(
+	thrown.cause.value,
+	"lost",
+	"the cause should keep the impossible status",
+);
 ```
 
 In the `default` branch, both statuses have been handled, so `status` is
@@ -106,16 +124,21 @@ function rate(zone: string): number {
 	});
 }
 
-assertEquals(rate("local"), 0);
+assertEquals(rate("local"), 0, "a zone's rate of 0 should count as present");
 
-const thrown = assertThrows(() => rate("lunar"));
+const thrown = assertThrows(
+	() => rate("lunar"),
+	"a zone without a rate should panic",
+);
 
-assert(isInvariantPanic(thrown));
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
 assertEquals(
 	thrown.message,
 	"an invariant was violated\n" +
 		"Expected behavior: every zone we ship to should have a rate\n" +
 		"Absent value: undefined",
+	"the message should say what should have held, and what was absent",
 );
 ```
 
@@ -155,12 +178,24 @@ function price({ zone, weight }: { zone: string; weight: number }): number {
 	return rate(zone) + weight * 2;
 }
 
-assertEquals(price({ zone: "national", weight: 1.5 }), 8);
+assertEquals(
+	price({ zone: "national", weight: 1.5 }),
+	8,
+	"a parcel should cost its zone's rate plus 2 per unit of weight",
+);
 
-const thrown = assertThrows(() => price({ zone: "local", weight: 0 }));
+const thrown = assertThrows(
+	() => price({ zone: "local", weight: 0 }),
+	"a weightless parcel should panic",
+);
 
-assert(isInvariantPanic(thrown));
-assertEquals(thrown.cause.check, { kind: "condition", condition: false });
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
+assertEquals(
+	thrown.cause.check,
+	{ kind: "condition", condition: false },
+	"the cause should keep the condition that failed",
+);
 ```
 
 The cause records which check failed, here a `"condition"`, and the falsy
@@ -228,6 +263,7 @@ runtime.setHook(({ payload }) => {
 assertEquals(
 	quote({ status: "shipped", zone: "national", weight: 1.5 }),
 	"Shipped: 8",
+	"a valid parcel should be quoted",
 );
 
 runtime.catchUnwind(() =>
@@ -238,11 +274,15 @@ runtime.catchUnwind(() =>
 );
 runtime.catchUnwind(() => quote(JSON.parse('{ "status": "lost" }')));
 
-assertEquals(bugs, [
-	"every zone we ship to should have a rate",
-	"a weighed parcel should weigh more than nothing",
-	"an impossible status",
-]);
+assertEquals(
+	bugs,
+	[
+		"every zone we ship to should have a rate",
+		"a weighed parcel should weigh more than nothing",
+		"an impossible status",
+	],
+	"the hook should have reported each bug once, in order",
+);
 ```
 
 A good parcel gets its quote. Each bad one panics inside its `catchUnwind`,
