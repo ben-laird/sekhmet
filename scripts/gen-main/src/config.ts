@@ -1344,8 +1344,7 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Recovery",
 		construct: "params",
 		mappers: [undefined, "map", "mapErr"],
-		// The residue widens from the receiver and the built recovery together
-		constrained: ["orElse"],
+		joint: [{ name: "orElse", parameters: ["T", "R"] }],
 		wraps: [PANIC_OUTCOME, VOW],
 		example: [
 			'import { assertEquals } from "@std/assert";',

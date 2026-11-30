@@ -157,9 +157,8 @@ export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * throws: it propagates in a sync chain, and reaches the panic hook in an
 	 * async one, where the attempt never settles.
 	 *
-	 * @template T - The value of the issues they repair
-	 * @template R - The residue they yield: the wider of the two
-	 * @template E - The error `self` fails with, which `next` receives
+	 * @template SelfT - The value of the issues they repair
+	 * @template SelfR - The residue they yield: the wider of the two
 	 * @template F - The error the built recovery fails with
 	 * @param next - Builds the recovery to try from `self`'s error
 	 * @returns A recovery that yields the first residue, or fails with the
@@ -180,10 +179,11 @@ export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<T, R, E, F>(
-		this: Recovery<T, R, E>,
-		next: (error: E) => mini.Recovery<T, R, F>,
-	): Recovery<T, R, F> {
+	orElse<F, SelfT = T, SelfR = R>(
+		this: Recovery<SelfT, SelfR, unknown>,
+		next: (error: E) => mini.Recovery<SelfT, SelfR, F>,
+	): Recovery<SelfT, SelfR, F>;
+	orElse<F>(next: (error: E) => mini.Recovery<T, R, F>): Recovery<T, R, F> {
 		return Recovery.fromMini(mini.orElse(this, next));
 	}
 

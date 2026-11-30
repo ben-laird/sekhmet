@@ -1,6 +1,6 @@
 /** The main Recovery, in method form. */
 
-import { Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
+import { Err, Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { resolved } from "@sekhmet/vow";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -212,6 +212,61 @@ Deno.test("orElse takes a receiver that repairs more than the fallback does", as
 		(await recovered.run("app.json").wait()).unwrap(),
 		DEFAULT_CONFIG,
 		"the composite should repair a path",
+	);
+});
+
+Deno.test("orElse reads an unrelated error from each arm of a union", () => {
+	// Given: two recoveries of one config, failing with a code and a reason
+	const timedOut = resolved(Err<Config, number>(504));
+	const unreachable = resolved(Err<Config, string>("offline"));
+	const pickRemote = ({ cached }: { readonly cached: boolean }) => {
+		if (cached) return new Recovery((_: string) => timedOut);
+
+		return new Recovery((_: string) => unreachable);
+	};
+
+	// When: their error is mapped to another failure
+	const named = pickRemote({ cached: true }).orElse((error) => {
+		return fail({ reason: error });
+	});
+
+	// Then: the callback is handed either error
+	type Named = Recovery<string, Config, { reason: string | number }>;
+	assertType<IsExact<typeof named, Named>>(true);
+});
+
+Deno.test("orElse takes the built recovery's error as its one type argument", () => {
+	// Given: a recovery that can fail
+	const readConfig = new Recovery((_: string) => {
+		return resolved(Err<Config, string>("no backup"));
+	});
+
+	// When: naming the error the built recovery fails with
+	const coded = readConfig.orElse<number>((error) => fail(error.length));
+
+	// Then: the input and the residue default to the receiver's
+	assertType<IsExact<typeof coded, Recovery<string, Config, number>>>(true);
+});
+
+Deno.test("orElse keeps a subclass's recovery, and its callback's error", () => {
+	// Given: a narrower Recovery: a subclass that fails with a string
+	class Backup extends Recovery<string, Config, string> {}
+	const backup = new Backup((_) => resolved(Err<Config, string>("no backup")));
+
+	// When: chaining it, with a callback of the right error and of a wrong one
+	const recovered = backup.orElse((error) => succeed({ port: error.length }));
+	const misuse = (): void => {
+		// @ts-expect-error: the error is a string, not a number
+		backup.orElse((error: number) => fail(error));
+	};
+
+	// Then: the first fits its inputs, and the second doesn't type-check
+	recovered satisfies Recovery<string, Config, never>;
+
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
 	);
 });
 
