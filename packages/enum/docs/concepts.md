@@ -251,12 +251,13 @@ if (latch.isActive()) {
 assertEquals(server.isActive(), false, "the slot should be inactive");
 ```
 
-A type written by hand can still get past a slot's invariance. TypeScript checks a method's parameters bivariantly everywhere, so a view
-with a wider method (`{ insert(value: unknown): unknown }`, or a `Struct` whose
-params declare `accepts` as a method) takes an `OptionSlot<string>`, and writing
-through it puts in a value that isn't a string. And `getStructParams` reaches a
-slot's params, whose `state` a wider type can assign. Don't view a slot through
-such a type, or write to its params.
+A type written by hand can still get past a slot's invariance. TypeScript checks
+a method's parameters bivariantly everywhere, so a view with a wider method (`{
+insert(value: unknown): unknown }`, or a `Struct` whose params declare `accepts`
+as a method) takes an `OptionSlot<string>`, and writing through it puts in a
+value that isn't a string. And `getStructParams` reaches a slot's params, whose
+`state` a wider type can assign. Don't view a slot through such a type, or write
+to its params.
 
 Two packages' enums still change in place:
 

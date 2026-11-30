@@ -125,8 +125,9 @@ assertEquals(port, undefined, "the view should have written a non-config");
 ```
 
 So don't hand an issue around as a structural type with its methods; pass
-the `Issue` class, or use the mini free functions, which take it and have no
-such gap. TypeScript makes that trade for every writable type (`Map.set`,
+the `Issue` class. The mini free functions take the class, so a method view
+doesn't reach them, but a `Struct` view whose `state` is widened to a plain
+`Enum` does. TypeScript makes that trade for every writable type (`Map.set`,
 arrays), so the gap is accepted (#98).
 
 ## A recovery is a typed repair
