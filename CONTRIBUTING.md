@@ -633,9 +633,10 @@ API, so a test uses the API in the form a user of that module would.
 `deno task ci` checks this with the readiness check `test-forms`. Like every
 readiness check that landed after the code it covers, it holds new files to
 the rule at once and lists the files that predate it in
-`scripts/ci/src/readiness/allowlisted.ts`, one entry per file: migrating a
-file removes its entry (a stale entry fails the gate), and an entry is never
-added to get a new file past the check.
+`scripts/ci/src/readiness/allowlisted.ts`, one entry per file. After
+migrating files, run `deno task readiness:ratchet` to drop their entries (a
+stale entry fails the gate); an entry is never added to get a new file past
+the check.
 
 #### Name magic values
 
@@ -1110,8 +1111,9 @@ No approval is required. Repository admins can bypass the ruleset.
   The site rewrites those links to its glossary page.
   `deno task ci` checks that every package's `docs/glossary.md` exists with
   the readiness check `glossary`. Packages that predate it are listed in
-  `scripts/ci/src/readiness/allowlisted.ts` until they gain one, so a new
-  package needs one from its first PR.
+  `scripts/ci/src/readiness/allowlisted.ts` until they gain one (then
+  `deno task readiness:ratchet` drops the entry), so a new package needs one
+  from its first PR.
 - **Decision logs** are project records, not guides: a package's log lives at
   `docs/decisions/<package>.md` at the repo root (e.g.
   `docs/decisions/schema.md`), outside `packages/`, so neither the docs site

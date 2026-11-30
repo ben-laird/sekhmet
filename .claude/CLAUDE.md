@@ -41,7 +41,8 @@ CI_AI=true deno task ci
 #   a docs/glossary.md in every package (glossary),
 #   README/JSDoc import specifiers, no module-level mutable
 #   state in schema source, no todo from @sekhmet/workflow in package
-#   source (known failures: scripts/ci/src/readiness/allowlisted.ts)
+#   source (known failures: scripts/ci/src/readiness/allowlisted.ts;
+#   after a migration, `deno task readiness:ratchet` drops fixed entries)
 # - JSR publish dry run (fails on slow types)
 # - All tests, with coverage (CI: a per-package table on the GitHub job
 #   summary; AI mode: totals in the "Coverage Summary" step outputs)
