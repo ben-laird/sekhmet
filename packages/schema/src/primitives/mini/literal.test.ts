@@ -51,7 +51,9 @@ Deno.test("literal rejects other values with InvalidValue", () => {
 
 Deno.test("literal compares with SameValueZero", () => {
 	// Given: literal schemas of NaN and of 0
+
 	// When: parsing NaN and -0
+
 	// Then: NaN matches NaN, and -0 matches 0
 	assertEquals(
 		parseSync(literal(Number.NaN), { input: Number.NaN, panics }),
@@ -67,6 +69,7 @@ Deno.test("literal's output type is the literal's own type", () => {
 	const answer = literal(42);
 
 	// When: reading their output types
+
 	// Then: they are the narrow literal types
 	assertType<IsExact<Output<typeof admin>, "admin">>(true);
 	assertType<IsExact<Output<typeof answer>, 42>>(true);

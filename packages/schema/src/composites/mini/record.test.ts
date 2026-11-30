@@ -123,6 +123,7 @@ Deno.test("record infers its input, output and error types", () => {
 	const flags = record({ key: enumOf(["a", "b"]), value: count });
 
 	// When: reading their types
+
 	// Then: string keys give a Record; finite keys are each optional
 	assertType<IsExact<Input<typeof scores>, unknown>>(true);
 	assertType<IsExact<Output<typeof scores>, Record<string, number>>>(true);

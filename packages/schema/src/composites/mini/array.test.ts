@@ -120,6 +120,7 @@ Deno.test("minItems and maxItems bound the array's length, inclusively", async (
 
 	await t.step("lengths within the bounds pass", () => {
 		// When: parsing arrays of one and two numbers
+
 		// Then: both pass
 		assertEquals(unwrap(parseSync(bounded, { input: [1], panics })), [1]);
 
@@ -214,6 +215,7 @@ Deno.test("array infers its input, output and error types", () => {
 	const bounded = array({ item: count, minItems: 1 });
 
 	// When: reading their types
+
 	// Then: the output is an array of the element's output, the error
 	// flattens it with SchemaIssue, and a typed element types the input
 	assertType<IsExact<Input<typeof counts>, unknown>>(true);

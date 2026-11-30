@@ -204,6 +204,7 @@ Deno.test("andThen() obeys the monad laws (Ok as unit)", async (t) => {
 	await t.step("left identity: andThen(Ok(a), f) ≡ f(a)", () => {
 		for (const a of [0, 1, -5, 60, 1000]) {
 			// Given: a plain value a
+
 			// When: lifting it then chaining f
 			const subject = TestSubject.andThen(Ok(a), f);
 
@@ -219,6 +220,7 @@ Deno.test("andThen() obeys the monad laws (Ok as unit)", async (t) => {
 	await t.step("right identity: andThen(m, Ok) ≡ m", () => {
 		for (const m of SAMPLES) {
 			// Given: a Result m
+
 			// When: chaining with Ok
 			const subject = TestSubject.andThen(m, Ok);
 
@@ -234,6 +236,7 @@ Deno.test("andThen() obeys the monad laws (Ok as unit)", async (t) => {
 	await t.step("associativity", () => {
 		for (const m of SAMPLES) {
 			// Given: a Result m and continuations f, g
+
 			// When: associating to the left versus the right
 			const left = TestSubject.andThen(TestSubject.andThen(m, f), g);
 			const right = TestSubject.andThen(m, (x) => TestSubject.andThen(f(x), g));
@@ -352,6 +355,7 @@ Deno.test("orElse() obeys the monad laws on the error channel (Err as unit)", as
 	await t.step("left identity: orElse(Err(e), f) ≡ f(e)", () => {
 		for (const e of ["", "a", "boom"]) {
 			// Given: an error value e
+
 			// When: lifting it then recovering with f
 			const subject = TestSubject.orElse(Err(e), f);
 
@@ -367,6 +371,7 @@ Deno.test("orElse() obeys the monad laws on the error channel (Err as unit)", as
 	await t.step("right identity: orElse(m, Err) ≡ m", () => {
 		for (const m of SAMPLES) {
 			// Given: a Result m
+
 			// When: recovering with Err
 			const subject = TestSubject.orElse(m, Err);
 
@@ -382,6 +387,7 @@ Deno.test("orElse() obeys the monad laws on the error channel (Err as unit)", as
 	await t.step("associativity", () => {
 		for (const m of SAMPLES) {
 			// Given: a Result m and recoveries f, g
+
 			// When: associating to the left versus the right
 			const left = TestSubject.orElse(TestSubject.orElse(m, f), g);
 			const right = TestSubject.orElse(m, (e) => TestSubject.orElse(f(e), g));
@@ -452,6 +458,7 @@ Deno.test("transpose() turns a Result of an Option inside out", async (t) => {
 		];
 		for (const sample of samples) {
 			// Given: a Result of an Option
+
 			// When: transposing it there and back
 			const subject = optionCombinators.transpose(
 				TestSubject.transpose(sample),
@@ -513,6 +520,7 @@ Deno.test("flatten() removes one layer of a nested Result", async (t) => {
 	await t.step("it undoes wrapping in Ok: flatten(Ok(r)) ≡ r", () => {
 		for (const r of SAMPLES) {
 			// Given: a Result r
+
 			// When: wrapping it in Ok, then flattening
 			const subject = TestSubject.flatten(Ok(r));
 

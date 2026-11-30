@@ -97,6 +97,7 @@ Deno.test("a Panicked attempt has no residue or error, and panicked() reads its 
 	];
 
 	// When: reading each one's residue, error and payload
+
 	// Then: only Panicked holds a payload, and it holds nothing else
 	assertEquals(
 		residue(broken),

@@ -15,7 +15,9 @@ const DEFAULT_WORDS = [...STRINGBOOL_TRUTHY, ...STRINGBOOL_FALSY];
 
 Deno.test("stringbool's default words are the design's lists", () => {
 	// Given: the default word lists
+
 	// When: reading them
+
 	// Then: they are exactly the documented words
 	assertEquals(STRINGBOOL_TRUTHY, ["true", "1", "yes", "on", "y", "enabled"]);
 
@@ -24,7 +26,9 @@ Deno.test("stringbool's default words are the design's lists", () => {
 
 Deno.test("stringbool's default words are frozen", () => {
 	// Given: the default word lists, shared by every stringbool and boolean
+
 	// When: checking whether they can change
+
 	// Then: both are frozen, so no caller can alter another's defaults
 	assertEquals(Object.isFrozen(STRINGBOOL_TRUTHY), true);
 
@@ -90,6 +94,7 @@ Deno.test("stringbool uses configured word lists in place of the defaults", () =
 	const schema = stringbool({ truthy: ["Oui"], falsy: ["non"] });
 
 	// When: parsing the configured words and a default one
+
 	// Then: the configured words read, matched ignoring case, and defaults fail
 	assertEquals(parseSync(schema, { input: "oui", panics }), Ok(true));
 
@@ -103,7 +108,9 @@ Deno.test("stringbool uses configured word lists in place of the defaults", () =
 
 Deno.test("stringbool panics on a word in both lists", () => {
 	// Given: word lists sharing a word, up to case
+
 	// When: building the schema
+
 	// Then: it panics with a RangeError
 	assertThrows(
 		() => stringbool({ truthy: ["yes", "Sure"], falsy: ["no", "sure"] }),

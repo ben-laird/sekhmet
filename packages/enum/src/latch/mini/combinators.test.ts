@@ -65,6 +65,7 @@ Deno.test("and() returns the second latch only when the first is Active", async 
 Deno.test("andThen() chains on Active and short-circuits on Inactive", async (t) => {
 	await t.step("Active", () => {
 		// Given: Active(4)
+
 		// When: chaining
 		const subject = TestSubject.andThen(Active(4), (n) => Active(n + 1));
 
@@ -121,6 +122,7 @@ Deno.test("andThen() obeys the monad laws (Active as unit)", async (t) => {
 	await t.step("left identity: andThen(Active(a), f) ≡ f(a)", () => {
 		for (const a of [0, 1, -1, 3, 10]) {
 			// Given: a plain value a
+
 			// When: lifting then chaining f
 			const subject = TestSubject.andThen(Active(a), f);
 
@@ -136,6 +138,7 @@ Deno.test("andThen() obeys the monad laws (Active as unit)", async (t) => {
 	await t.step("right identity: andThen(m, Active) ≡ m", () => {
 		for (const [index, m] of SAMPLES.entries()) {
 			// Given: a latch m
+
 			// When: chaining with Active
 			const subject = TestSubject.andThen(m, Active);
 
@@ -151,6 +154,7 @@ Deno.test("andThen() obeys the monad laws (Active as unit)", async (t) => {
 	await t.step("associativity", () => {
 		for (const [index, m] of SAMPLES.entries()) {
 			// Given: a latch m and continuations f, g
+
 			// When: associating left versus right
 			const left = TestSubject.andThen(TestSubject.andThen(m, f), g);
 			const right = TestSubject.andThen(m, (x) => TestSubject.andThen(f(x), g));
@@ -258,6 +262,7 @@ Deno.test("orElse() obeys the monad laws on the inactive channel (Inactive as un
 	await t.step("left identity", () => {
 		for (const s of ["", "a", "off"]) {
 			// Given: an inactive value s
+
 			// When: lifting then recovering with f
 			const subject = TestSubject.orElse(Inactive(s), f);
 
@@ -273,6 +278,7 @@ Deno.test("orElse() obeys the monad laws on the inactive channel (Inactive as un
 	await t.step("right identity", () => {
 		for (const [index, m] of SAMPLES.entries()) {
 			// Given: a latch m
+
 			// When: recovering with Inactive
 			const subject = TestSubject.orElse(m, Inactive);
 
@@ -288,6 +294,7 @@ Deno.test("orElse() obeys the monad laws on the inactive channel (Inactive as un
 	await t.step("associativity", () => {
 		for (const [index, m] of SAMPLES.entries()) {
 			// Given: a latch m and recoveries f, g
+
 			// When: associating left versus right
 			const left = TestSubject.orElse(TestSubject.orElse(m, f), g);
 			const right = TestSubject.orElse(m, (s) => TestSubject.orElse(f(s), g));
@@ -309,6 +316,7 @@ Deno.test("unwrapOr() laws", async (t) => {
 
 		for (const a of [0, 1, -1]) {
 			// Given: an Active latch and a default
+
 			// When: unwrapping with the default
 			const subject = TestSubject.unwrapOr(Active(a), DEFAULT);
 

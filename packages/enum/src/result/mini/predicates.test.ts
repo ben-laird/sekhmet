@@ -13,6 +13,7 @@ Deno.test("isOk() and isErr() are complementary", async (t) => {
 	for (const [label, result, expectOk] of cases) {
 		await t.step(label, () => {
 			// Given: a Result of a known variant
+
 			// When: checking both predicates
 			const ok = TestSubject.isOk(result);
 			const err = TestSubject.isErr(result);

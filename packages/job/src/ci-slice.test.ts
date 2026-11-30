@@ -91,6 +91,7 @@ async function ci(meta: Omit<CiMeta, "ran">) {
 
 Deno.test("scripts/ci slice: everything passes in CI", async () => {
 	// Given: CI mode, nothing failing
+
 	// When: the workflow runs
 	const { report, ran } = await ci({
 		reportsCoverage: true,

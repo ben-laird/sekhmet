@@ -820,6 +820,7 @@ Deno.test("a double fault a send's dependent met escapes once, not reported agai
 			"the dependent's panic should be reported once",
 		);
 	});
+
 	// Then: the queued open settled, and the machine isn't left busy
 	await t.step("the queued send settled, and nothing is busy", () => {
 		const [reopened] = queued;

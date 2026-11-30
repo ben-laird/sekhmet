@@ -8,6 +8,7 @@ Deno.test("each constructor builds its variant of GuardError", () => {
 	const blocked = Blocked("open");
 
 	// When: each is read as an enum
+
 	// Then: each is a GuardError, with its kind and what it holds
 	assertInstanceOf(failed, GuardError);
 

@@ -29,6 +29,7 @@ Deno.test("each variant predicate holds for its variant only", () => {
 	];
 
 	// When: each predicate is asked of each
+
 	// Then: it holds for its own variant only
 	assertEquals(
 		attempts.map(isAlreadyHandled),
@@ -58,6 +59,7 @@ Deno.test("isResolved holds for both handled variants", () => {
 	];
 
 	// When: isResolved is asked of each
+
 	// Then: it holds for AlreadyHandled and Handled, not Failed
 	assertEquals(
 		attempts.map(isResolved),
@@ -87,6 +89,7 @@ Deno.test("the …And forms also test the value held", () => {
 	const offline = (error: string): boolean => error === OFFLINE;
 
 	// When: each …And form is asked of each attempt
+
 	// Then: it holds only for its variant with a value that passes
 	assert(
 		isAlreadyHandledAnd(already, highPort),
@@ -167,6 +170,7 @@ Deno.test("the predicates narrow the variant and the type parameters", () => {
 	const attempt: Attempt<number | string, string> = Handled(PORT);
 
 	// When: narrowing with predicates
+
 	// Then: the value reads directly, and the other parameter is never
 	if (isResolved(handled)) {
 		const residue: number = union(handled);
@@ -242,6 +246,7 @@ Deno.test("the …And forms keep a narrowed attempt in their false branch", () =
 	);
 
 	// When: an …And form's predicate fails on each
+
 	// Then: the false branch still holds the narrowed attempt, not never
 	if (
 		!isAlreadyHandledAnd(alreadyAttempt, (port) => port < PRIVILEGED_PORT_LIMIT)
@@ -309,6 +314,7 @@ Deno.test("isPanicked() holds for Panicked only, and isResolved() not for it", (
 	];
 
 	// When: each predicate is asked of each
+
 	// Then: isPanicked holds for Panicked only, and no other predicate does
 	assertEquals(
 		attempts.map(isPanicked),
@@ -350,6 +356,7 @@ Deno.test("isPanicked() narrows, and isPanickedAnd() keeps a narrowed attempt", 
 	const attempt: Attempt<number, string> = Panicked(PAYLOAD);
 
 	// When: narrowed with isPanicked, then tested with a failing predicate
+
 	// Then: the payload reads directly, both parameters are never, and the
 	// false branch still holds the narrowed attempt
 	if (isPanicked(attempt)) {

@@ -19,6 +19,7 @@ Deno.test("isOk(), isErr() and isPanicked() hold for exactly one variant", async
 	for (const [label, outcome, expected] of cases) {
 		await t.step(label, () => {
 			// Given: an Outcome of a known variant
+
 			// When: checking every predicate
 			const subject = [
 				TestSubject.isOk(outcome),

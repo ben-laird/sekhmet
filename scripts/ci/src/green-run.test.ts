@@ -36,6 +36,7 @@ Deno.test("parseTreeId accepts SHA-1 and SHA-256 ids and rejects anything else",
 	const sha256 = `${"a".repeat(64)}\n`;
 
 	// When: parsing each
+
 	// Then: real ids parse (trimmed); others do not
 	assertEquals(parseTreeId(sha1), "4b825dc642cb6eb9a060e54bf8d69288fbe4904b");
 
@@ -77,6 +78,7 @@ Deno.test("parseStatus splits unstaged and untracked paths, and skips rename sou
 
 Deno.test("parseStatus of a clean tree finds no drift", () => {
 	// Given: empty status output
+
 	// When: parsing it
 	const drift = parseStatus("");
 
@@ -86,6 +88,7 @@ Deno.test("parseStatus of a clean tree finds no drift", () => {
 
 Deno.test("greenRunDecision records the staged tree when every step passed and the tree matched the index throughout", () => {
 	// Given: a passing run (skipped steps are fine) on a clean tree
+
 	// When: deciding
 	const decision = greenRunDecision({
 		steps: PASSED,
@@ -192,6 +195,7 @@ Deno.test("greenRunDecision skips when the index or working tree changed during 
 	});
 
 	// When: the decisions are made
+
 	// Then: neither is recorded
 	const changed: GreenRunDecision = {
 		kind: "skip",
@@ -230,6 +234,7 @@ Deno.test("greenRunDecision skips when a snapshot could not be taken", () => {
 
 Deno.test("commitVerdict allows a commit whose staged tree has a green run", () => {
 	// Given: the staged tree matches the green marker
+
 	// When: deciding
 	const verdict = commitVerdict({
 		staged: TREE,
@@ -259,6 +264,7 @@ Deno.test("commitVerdict refuses a code change whose staged tree has no green ru
 	});
 
 	// When: the verdicts are reached
+
 	// Then: both are refused, naming the staged tree
 	const refused: CommitVerdict = {
 		kind: "refuse",
@@ -286,6 +292,7 @@ Deno.test("commitVerdict exempts a markdown-only change and an unchanged tree", 
 	});
 
 	// When: the verdicts are reached
+
 	// Then: both go ahead, each for its own reason
 	assertEquals(markdown, { kind: "allow", reason: "markdown-only" });
 
@@ -294,6 +301,7 @@ Deno.test("commitVerdict exempts a markdown-only change and an unchanged tree", 
 
 Deno.test("commitVerdict refuses a markdown-only change that touches runnable code, and says why", () => {
 	// Given: only markdown staged, but one file's change edits a ts block
+
 	// When: deciding with no green run
 	const verdict = commitVerdict({
 		staged: TREE,
@@ -311,6 +319,7 @@ Deno.test("commitVerdict refuses a markdown-only change that touches runnable co
 
 Deno.test("commitVerdict holds a merge commit to the same rule, and says how to finish the merge", () => {
 	// Given: a merge whose result has no green run
+
 	// When: deciding
 	const verdict = commitVerdict({
 		staged: TREE,

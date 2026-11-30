@@ -60,6 +60,7 @@ Deno.test("issues holds exactly the entries it was given, in order", () => {
 
 Deno.test("issues rejects an empty list at the type level", () => {
 	// Given: no entries
+
 	// When: building issues from them, in a function that is never called
 	const build = (): void => {
 		// @ts-expect-error: Issues is never empty, so only the empty list errs
@@ -75,6 +76,7 @@ Deno.test("issues of a single root entry is fromError", () => {
 	const error = "invalid";
 
 	// When: building issues with it at the root, and collecting it
+
 	// Then: both are the same
 	assertEquals(
 		entries(issues([{ path: [], error }])),
@@ -107,6 +109,7 @@ Deno.test("prefix prepends the whole path to every path", () => {
 Deno.test("prefix by the empty path is the identity", () => {
 	for (const found of SAMPLES) {
 		// Given: issues
+
 		// When: prefixing them by the empty path
 		const same = prefix({ issues: found, path: [] });
 
@@ -122,6 +125,7 @@ Deno.test("prefix composes: inner then outer is the joined path", () => {
 		inner: PATHS,
 	})) {
 		// Given: issues and two paths
+
 		// When: prefixing with the inner path, then the outer
 		const twice = prefix({
 			issues: prefix({ issues: found, path: inner }),
@@ -139,6 +143,7 @@ Deno.test("prefix composes: inner then outer is the joined path", () => {
 Deno.test("concat is associative", () => {
 	for (const { a, b, c } of matrix({ a: SAMPLES, b: SAMPLES, c: SAMPLES })) {
 		// Given: three issues
+
 		// When: concatenating them grouped both ways, and flat
 		const left = concat([concat([a, b]), c]);
 		const right = concat([a, concat([b, c])]);
@@ -159,6 +164,7 @@ Deno.test("concat is associative", () => {
 Deno.test("concat of one issues is the identity", () => {
 	for (const found of SAMPLES) {
 		// Given: issues
+
 		// When: concatenating a list holding only them
 		const same = concat([found]);
 
@@ -174,6 +180,7 @@ Deno.test("prefix distributes over concat", () => {
 		path: PATHS,
 	})) {
 		// Given: two issues and a path
+
 		// When: prefixing the concatenation, and concatenating the prefixed
 		const outside = prefix({ issues: concat([a, b]), path });
 		const inside = concat([
@@ -191,6 +198,7 @@ Deno.test("isIssues recognises only Issues", () => {
 	const others: unknown[] = ["a", null, [{ path: [], error: "a" }], {}];
 
 	// When: checking each
+
 	// Then: only the Issues are recognised
 	for (const found of SAMPLES) assert(isIssues(found));
 	for (const other of others) assertFalse(isIssues(other));
@@ -199,6 +207,7 @@ Deno.test("isIssues recognises only Issues", () => {
 Deno.test("toIssues collects a bare error and keeps Issues as they are", () => {
 	for (const found of SAMPLES) {
 		// Given: issues
+
 		// When: flattening them
 		const flattened = toIssues(found);
 
@@ -207,7 +216,9 @@ Deno.test("toIssues collects a bare error and keeps Issues as they are", () => {
 	}
 
 	// Given: a bare error
+
 	// When: flattening it
+
 	// Then: it is collected at the root
 	assertEquals(entries(toIssues("bare")), entries(fromError("bare")));
 });
@@ -218,6 +229,7 @@ Deno.test("locate is toIssues followed by a one-key prefix", () => {
 
 	for (const { error, key } of matrix({ error: errors, key: keys })) {
 		// Given: a child error, bare or Issues, and its key
+
 		// When: locating it under the key
 		const located = locate({ key, error });
 
@@ -235,6 +247,7 @@ Deno.test("Flatten unwraps Issues and distributes over unions", () => {
 	type Collected = Issues<RangeError>;
 
 	// When: flattening them
+
 	// Then: Issues<F> contributes F, any other E contributes itself
 	assertType<IsExact<Flatten<Bare>, TypeError>>(true);
 	assertType<IsExact<Flatten<Collected>, RangeError>>(true);

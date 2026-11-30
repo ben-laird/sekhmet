@@ -14,6 +14,7 @@ Deno.test("an IssueState is an Enum holding its variant", () => {
 	const handled = new IssueState<string, number>("Handled", PORT);
 
 	// When: each is read as an enum
+
 	// Then: each is an Enum, with its kind and the value it holds
 	assertInstanceOf(unhandled, Enum, "an IssueState should be an Enum");
 

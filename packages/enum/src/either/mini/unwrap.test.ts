@@ -89,6 +89,7 @@ Deno.test("unwrapLeft() and expectLeft() panic on a Right", async (t) => {
 		const MESSAGE = "should be left";
 
 		// When: unwrapping its left side
+
 		// Then: it panics, with the custom message for expectLeft
 		assertThrows(
 			() => TestSubject.unwrapLeft(right),
@@ -132,6 +133,7 @@ Deno.test("unwrapRight() and expectRight() panic on a Left", async (t) => {
 		const MESSAGE = "should be right";
 
 		// When: unwrapping its right side
+
 		// Then: it panics, carrying the Either as the cause
 		const error = assertThrows(
 			() => TestSubject.unwrapRight(left),

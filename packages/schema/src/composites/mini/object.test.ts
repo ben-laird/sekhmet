@@ -236,6 +236,7 @@ Deno.test('an explicit key: "required" entry is the same as a bare schema', asyn
 	const entry = object({ shape: { name: { schema: text, key: "required" } } });
 
 	// When: parsing a valid value and a missing key with each
+
 	// Then: both give the same results and the same types
 	assertEquals(
 		parseSync(entry, { input: { name: "Ada" }, panics }),
@@ -428,6 +429,7 @@ Deno.test("object infers its input, output and error types", () => {
 		true,
 	);
 	assertType<IsExact<Input<typeof typed>, { id: string }>>(true);
+
 	// Then: passthrough keeps undeclared keys in the output type; strict doesn't
 	assertType<
 		IsExact<Output<typeof loose>, { [key: string]: unknown; name: string }>
@@ -462,6 +464,7 @@ Deno.test("each field kind has exact input and output types", () => {
 	};
 	assertType<IsExact<In, Exact>>(true);
 	assertType<IsExact<Out, Exact>>(true);
+
 	// Then: passthrough keeps the same field types, plus undeclared keys
 	assertType<IsExact<Output<typeof loose>, Exact & { [key: string]: unknown }>>(
 		true,

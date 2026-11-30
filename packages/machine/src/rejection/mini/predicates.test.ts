@@ -29,6 +29,7 @@ const rejections: Rejection<Lamp>[] = [
 
 Deno.test("each predicate holds for its own kind only", () => {
 	// Given: one rejection of each kind
+
 	// When: each predicate tests every rejection
 	const table = [isUnhandled, isRefused, isStale].map((is) => {
 		return rejections.map((rejection) => is(rejection));
@@ -81,6 +82,7 @@ Deno.test("each …And predicate tests what the variant names too", () => {
 	);
 
 	// When: each is tested with a predicate that holds, and one that doesn't
+
 	// Then: only the right kind with a holding predicate passes
 	assertEquals(
 		[

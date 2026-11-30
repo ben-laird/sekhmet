@@ -33,6 +33,7 @@ Deno.test("isSome() works with different types", () => {
 	const arrayOption = Some([1, 2, 3]);
 
 	// When: calling isSome() on each Option
+
 	// Then: true is returned for all Some variants
 	assertEquals(
 		TestSubject.isSome(stringOption),
@@ -171,6 +172,7 @@ Deno.test("isNone() works with different types", () => {
 	const arrayNone = None<number[]>();
 
 	// When: calling isNone() on each Option
+
 	// Then: true is returned for all None variants
 	assertEquals(
 		TestSubject.isNone(stringNone),

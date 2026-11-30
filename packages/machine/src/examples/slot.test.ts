@@ -136,6 +136,7 @@ Deno.test("a slot's writer cannot be widened, so it cannot write the wider type"
 	// When / Then: widening the writer is rejected (#98's first hole)
 	// @ts-expect-error a Writer<Slot<unknown>> could insert a number
 	const widened: Writer<Slot<unknown>> = writer;
+
 	// Then: widening the machine is fine, since it only reads
 	const wideMachine: Machine<Slot<unknown>> = names;
 

@@ -30,6 +30,7 @@ Deno.test("main Rejection is a mini one, and fromMini views a mini one", () => {
 	const main = Refused<Lamp>({ state, event, refusal: "burnt out" });
 
 	// When: each is checked against both classes
+
 	// Then: both are main and mini, and a main rejection views as itself
 	assertInstanceOf(
 		view,

@@ -36,6 +36,7 @@ const kinds = {
 
 Deno.test("pick keeps only the given keys, as declared", () => {
 	// Given: a shape with every field kind
+
 	// When: picking two keys
 	const picked = pick({ shape: kinds, keys: ["plain", "key"] });
 
@@ -55,6 +56,7 @@ Deno.test("pick keeps only the given keys, as declared", () => {
 
 Deno.test("omit drops the given keys, keeping the rest as declared", () => {
 	// Given: a shape with every field kind
+
 	// When: omitting two keys
 	const rest = omit({ shape: kinds, keys: ["plain", "key"] });
 
@@ -90,6 +92,7 @@ Deno.test("pick and omit reject keys the shape doesn't declare", () => {
 	const shape = { name: text };
 
 	// When: naming an undeclared key
+
 	// Then: it is a type error
 	// @ts-expect-error "age" is not a key of the shape
 	pick({ shape, keys: ["age"] });
@@ -166,6 +169,7 @@ Deno.test("reshaped shapes give the object types of the #28 table", () => {
 	const strict = object({ shape: required(kinds) });
 
 	// When: reading their output types
+
 	// Then: partial makes every key optional, required every key required,
 	// and both keep `| undefined` exactly where the value is optional
 	assertType<
@@ -195,6 +199,7 @@ Deno.test("reshaped shapes give the object types of the #28 table", () => {
 
 Deno.test("partial and required type each entry", () => {
 	// Given: a shape with every field kind
+
 	// When: reshaping it
 	const loose = partial(kinds);
 	const strict = required(kinds);

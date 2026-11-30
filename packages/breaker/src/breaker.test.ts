@@ -553,6 +553,7 @@ Deno.test("a closed call whose trip rule panics settles Panicked and leaves the 
 
 		assertEquals(reported, [broken]);
 	});
+
 	// Then: the count is unchanged, and the next failure counts as usual
 	await t.step("the count is left as it was", async () => {
 		assertEquals(before, Closed({ failures: 1, era: 0 }));
@@ -754,6 +755,7 @@ Deno.test("a queued whenOpen double fault settles that call, escapes once, and s
 
 		assertEquals(reported, thrown);
 	});
+
 	// Then: the queued call settled Panicked with its policy's own panic
 	await t.step("the queued call settles with the policy's panic", () => {
 		assert(inner !== undefined, "the probe rule should have made the call");

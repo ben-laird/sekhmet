@@ -53,6 +53,7 @@ Deno.test("object records its shape and unknownKeys as passed", () => {
 
 Deno.test("array records its item and bounds, absent bounds undefined", () => {
 	// Given: arrays with and without bounds
+
 	// When: reading their nodes
 	const bounded = nodeOf(array({ item: text, minItems: 1, maxItems: 3 }));
 	const plain = nodeOf(array({ item: text }));
@@ -77,6 +78,7 @@ Deno.test("array records its item and bounds, absent bounds undefined", () => {
 
 Deno.test("tuple, record and union record their children in order", () => {
 	// Given: a tuple, a record and a union of the same schemas
+
 	// When: reading their nodes
 	const pair = nodeOf(tuple([text, count]));
 	const scores = nodeOf(record({ key: text, value: count }));
@@ -120,7 +122,9 @@ Deno.test("discriminatedUnion records its key and options", () => {
 
 Deno.test("enumOf records a Leaf of its values", () => {
 	// Given: an enum of literals
+
 	// When: reading its node
+
 	// Then: it is an enum Leaf of the values as passed
 	assertEquals(
 		nodeOf(enumOf(["red", 1])),
@@ -130,6 +134,7 @@ Deno.test("enumOf records a Leaf of its values", () => {
 
 Deno.test("optional and nullable record the schema they wrap", () => {
 	// Given: a schema
+
 	// When: making it optional, and nullable
 	const maybe = nodeOf(optional(text));
 	const orNull = nodeOf(nullable(text));
@@ -162,6 +167,7 @@ Deno.test("a main view of a built-in keeps its node", () => {
 	const mini = object({ shape: { name: optional(text) } });
 
 	// When: viewing it as a main schema
+
 	// Then: the node is the mini schema's
 	assertStrictEquals(nodeOf(MainSchema.fromMini(mini)), nodeOf(mini));
 });

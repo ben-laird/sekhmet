@@ -46,6 +46,7 @@ const shape = discriminatedUnion({
 
 Deno.test("discriminatedUnion dispatches on the key and keeps the discriminant", () => {
 	// Given: a union of circles and squares
+
 	// When: parsing one of each
 	const circle = unwrap(
 		parseSync(shape, { input: { kind: "circle", radius: 2 }, panics }),
@@ -62,6 +63,7 @@ Deno.test("discriminatedUnion dispatches on the key and keeps the discriminant",
 
 Deno.test("discriminatedUnion reports the chosen option's issues", async () => {
 	// Given: a union of circles and squares
+
 	// When: parsing a circle with a bad radius
 	const issues = unwrapErr(
 		resume(
@@ -79,6 +81,7 @@ Deno.test("discriminatedUnion rejects an unknown discriminant with InvalidValue 
 	for (const kind of ["star", 1, undefined, "toString"]) {
 		await t.step(String(kind), async () => {
 			// Given: a union of circles and squares
+
 			// When: parsing an object whose kind names no option
 			const issues = unwrapErr(
 				resume(await wait(parse(shape, { input: { kind }, panics }))),
@@ -97,6 +100,7 @@ Deno.test("discriminatedUnion rejects an unknown discriminant with InvalidValue 
 
 Deno.test("discriminatedUnion rejects non-objects with InvalidType at the root", async () => {
 	// Given: a union of circles and squares
+
 	// When: parsing null
 	const issues = unwrapErr(
 		resume(await wait(parse(shape, { input: null, panics }))),
@@ -148,6 +152,7 @@ Deno.test("discriminatedUnion is pending when the chosen option is", async () =>
 
 Deno.test("discriminatedUnion infers a union narrowed by its key", () => {
 	// Given: a union of circles and squares
+
 	// When: reading its types
 	type Shape = Output<typeof shape>;
 
@@ -166,6 +171,7 @@ Deno.test("discriminatedUnion infers a union narrowed by its key", () => {
 
 Deno.test("discriminatedUnion views its key and options, exactly as passed", () => {
 	// Given: the shape union declared above
+
 	// When: reading its view
 	const { key, options } = shape;
 

@@ -249,6 +249,7 @@ Deno.test("MainSchemaMember names exactly the members main adds to mini", () => 
 	>;
 
 	// When: comparing what main adds with the names a view reserves
+
 	// Then: they are the same, so a view can shadow no main member
 	assertType<IsExact<Added, MainSchemaMember>>(true);
 });
@@ -288,6 +289,7 @@ Deno.test("Schema.fromMiniView panics on a subclass, which the copy would lose",
 	const tagged = new Tagged({ parse: (input: string) => Ok(input) });
 
 	// When: viewing it as main
+
 	// Then: it panics with a TypeError
 	assertThrows(() => Schema.fromMiniView(tagged), TypeError, "subclass");
 });
@@ -300,6 +302,7 @@ const digits = new Schema({
 
 Deno.test("parseSync returns enum's main Result, so its methods chain", () => {
 	// Given: a schema that accepts digit strings
+
 	// When: parsing a valid and an invalid input and chaining Result methods
 	const parsed = digits.parseSync({ input: "21", panics });
 	const doubled = parsed.map((n) => n * 2).unwrapOr(0);
@@ -323,6 +326,7 @@ Deno.test("Schema has exactly the modifier, transform and parsing methods", () =
 		.sort();
 
 	// When: listing its own methods
+
 	// Then: they are the shape modifiers, the transforms, the parsers and the
 	// algebra namespace's getter, only
 	assertEquals(methods, [
@@ -352,6 +356,7 @@ Deno.test("SchemaWith has exactly the algebra methods", () => {
 		.sort();
 
 	// When: listing its own methods
+
 	// Then: they are or, brand and readonly, only
 	assertEquals(methods, ["brand", "or", "readonly"]);
 });
@@ -474,6 +479,7 @@ Deno.test(".optional() and .nullable() pass undefined and null through", () => {
 	const maybe = number({ min: 0 }).optional().nullable();
 
 	// When: parsing undefined, null, a valid and an invalid number
+
 	// Then: the modifiers pass their value through and the rest is checked
 	assertEquals(
 		unwrap(maybe.parseSync({ input: undefined, panics })),
@@ -506,6 +512,7 @@ Deno.test("the modifiers' types: arrays, optional values and nullable values", (
 	const nickname = string().nullable();
 
 	// When: reading their types
+
 	// Then: .array() maps the element's types, .optional() adds undefined to
 	// the value (its key stays required), a key: "optional" entry makes the
 	// key optional, and .nullable() adds null to the input and output

@@ -122,6 +122,7 @@ function triageCount(count: number): Triage {
 
 Deno.test("triage holds back exactly a ratchet's count as one warning", () => {
 	// Given: as many findings at the file as its ratchet records
+
 	// When: triaging them
 	const result = triageCount(RECORDED);
 
@@ -146,6 +147,7 @@ Deno.test("triage holds back exactly a ratchet's count as one warning", () => {
 
 Deno.test("triage fails a file with more findings than its ratchet allows", () => {
 	// Given: one finding more than the ratchet records
+
 	// When: triaging them
 	const result = triageCount(RECORDED + 1);
 
@@ -168,6 +170,7 @@ Deno.test("triage fails a file with more findings than its ratchet allows", () =
 
 Deno.test("triage makes a ratchet stale when its file has fewer findings, so it only tightens", () => {
 	// Given: one finding fewer than recorded, and then none
+
 	// When: triaging each
 	const fewer = triageCount(RECORDED - 1);
 	const none = triageCount(0);

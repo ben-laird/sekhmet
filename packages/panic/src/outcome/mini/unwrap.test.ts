@@ -96,6 +96,7 @@ Deno.test("unwrapErr() and expectErr() return Err's error and throw on Ok", () =
 
 Deno.test("unwrapOr() and unwrapOrElse() fall back only on Err", () => {
 	// Given: an Ok and an Err
+
 	// When: unwrapping each with a fallback
 	const subject = [
 		TestSubject.unwrapOr(ok, FALLBACK),

@@ -46,6 +46,7 @@ Deno.test("each primitive records a Leaf node with its options as passed", () =>
 
 	for (const [schema, details] of cases) {
 		// When: reading the schema's node
+
 		// Then: it is a Leaf of its type, holding the options as passed
 		assertEquals(nodeOf(schema), leafOf(details));
 	}
@@ -64,6 +65,7 @@ Deno.test("a primitive built without options records {} as its options", () => {
 
 	for (const [schema, details] of cases) {
 		// When: reading the schema's node
+
 		// Then: its options are {}
 		assertEquals(nodeOf(schema), leafOf(details));
 	}
@@ -88,6 +90,7 @@ Deno.test("string keeps a time format's options in its Leaf as passed", () => {
 	const bare = { format: "time" } as const;
 
 	// When: reading their nodes
+
 	// Then: each Leaf holds its format as passed, object or name
 	assertEquals(
 		nodeOf(string(spelled)),

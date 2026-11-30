@@ -60,6 +60,7 @@ Deno.test("Results are equal by variant and payload", () => {
 	const differentKind = [Ok(PAYLOAD), Err(PAYLOAD)];
 
 	// When: comparing them structurally
+
 	// Then: only matching variant and payload are equal
 	assertEquals(
 		same[0],

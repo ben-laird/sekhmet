@@ -47,6 +47,7 @@ Deno.test("isShim recognizes the marker line only", () => {
 	const quoting = `#!/bin/sh\necho "${SHIM_MARKER}"\n`;
 
 	// When: asking whether each is a shim
+
 	// Then: only the marker line counts
 	assertEquals(isShim(old), true);
 
@@ -81,7 +82,9 @@ Deno.test("hookPlan writes the shim where there is none or an old one, leaves a 
 
 Deno.test("hooksPathPlan unsets the gate's old setting, relative or absolutized, keeps an unset one, and refuses any other", () => {
 	// Given: the values core.hooksPath may hold
+
 	// When: planning each
+
 	// Then: only the gate's own setting is unset
 	assertEquals(hooksPathPlan(undefined), { kind: "keep" });
 	for (const path of [
@@ -103,6 +106,7 @@ Deno.test("hooksPathPlan unsets the gate's old setting, relative or absolutized,
 
 Deno.test("hooksWarning is silent only with current shims and no core.hooksPath", () => {
 	// Given: current shims, a missing one, an old one, and a set hooksPath
+
 	// When: asking for a warning
 	const gated = hooksWarning({ hooksPath: undefined, hooks: CURRENT });
 	const missing = hooksWarning({

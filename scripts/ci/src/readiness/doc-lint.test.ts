@@ -17,6 +17,7 @@ const VOW: Member = {
 
 Deno.test("docLintArgs lints the package's export set", () => {
 	// Given: a package with two exports
+
 	// When: building the doc lint arguments
 	const args = docLintArgs(VOW);
 
@@ -81,6 +82,7 @@ Deno.test("parseDocLint reports other errors and silent failures on the manifest
 
 Deno.test("parseDocLint reports nothing for a clean run", () => {
 	// Given: empty output from a successful run
+
 	// When: parsing it
 	const findings = parseDocLint({
 		member: VOW,

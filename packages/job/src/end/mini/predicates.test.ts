@@ -54,6 +54,7 @@ Deno.test("each group pair is a true complement", () => {
 	// Given: one outcome of every variant
 	for (const outcome of EVERY_VARIANT) {
 		// When: each pair is asked
+
 		// Then: exactly one of each pair holds
 		assert(
 			isPassing(outcome) !== isFailing(outcome),
@@ -129,7 +130,9 @@ Deno.test("predicates narrow, as Result's isOk does", () => {
 
 Deno.test("isSucceededAnd is false for a success that fails the predicate", () => {
 	// Given: a success and a failure
+
 	// When: both are tested against a predicate
+
 	// Then: only a success whose value satisfies it passes
 	assertEquals(
 		isSucceededAnd(Succeeded(0), (n) => n > 1),

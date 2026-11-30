@@ -27,6 +27,7 @@ const text = new Schema({ parse: (input: string) => Ok(input) });
 
 Deno.test("annotate keeps the parser and node and adds the annotations", () => {
 	// Given: a schema
+
 	// When: annotating it
 	const labelled = annotate(text, [label("Name"), order(1)]);
 
@@ -51,6 +52,7 @@ Deno.test("a later annotation for a key wins, across annotate calls too", () => 
 	const twice = annotate(once, [label("Third")]);
 
 	// When: reading the key
+
 	// Then: the last entry wins
 	assertEquals(unwrap(annotation({ schema: once, key: label })), "Second");
 
@@ -63,6 +65,7 @@ Deno.test("a key without an annotation, or another key's, reads None", () => {
 	const otherLabel = annotationKey<string>({ name: "label" });
 
 	// When: reading a missing key and the look-alike
+
 	// Then: both are None: keys are told apart by identity
 	assertEquals(isNone(annotation({ schema: labelled, key: title })), true);
 
@@ -94,6 +97,7 @@ Deno.test("lookup falls back through optional, nullable and readonly", () => {
 
 	for (const schema of wrappers) {
 		// When: reading the key through the wrapper
+
 		// Then: the inner schema's annotation is found
 		assertEquals(unwrap(annotation({ schema, key: label })), "Name");
 	}
@@ -105,6 +109,7 @@ Deno.test("a wrapper's own annotation wins over its inner schema's", () => {
 	const outer = annotate(optional(inner), [label("Outer")]);
 
 	// When: reading the key
+
 	// Then: the wrapper's own annotation is found first
 	assertEquals(unwrap(annotation({ schema: outer, key: label })), "Outer");
 });
@@ -231,6 +236,7 @@ Deno.test("annotate panics on a subclass that adds prototype members", async (t)
 	for (const { name, schema } of cases) {
 		await t.step(name, () => {
 			// When: annotating it
+
 			// Then: it panics, since the copy would lack those members
 			assertThrows(
 				() => annotate(schema, [label("x")]),
@@ -262,6 +268,7 @@ Deno.test("an annotation can't be forged, nor a key read at another type", () =>
 
 	// When: forging an annotation from an object literal, and narrowing or
 	// widening the key
+
 	// Then: each is a type error, and the real annotation reads back as is
 	// @ts-expect-error only calling a key builds an annotation
 	annotate(text, [{ key: label, value: 42 }]);
@@ -280,6 +287,7 @@ Deno.test("description and title are well-known string keys", () => {
 	const email = annotate(text, [title("Email"), description("Where we write")]);
 
 	// When: reading them
+
 	// Then: each is found, and each key is named for what it holds
 	assertEquals(unwrap(annotation({ schema: email, key: title })), "Email");
 

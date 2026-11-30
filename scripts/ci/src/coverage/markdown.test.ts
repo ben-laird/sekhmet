@@ -4,6 +4,7 @@ import { formatTally, renderCoverageMarkdown } from "./markdown.ts";
 
 Deno.test("formatTally shows a percentage with counts, or n/a when empty", () => {
 	// Given: a partly covered tally and an empty one
+
 	// When: formatting both
 	const formatted = [
 		formatTally({ covered: 37, total: 40 }),

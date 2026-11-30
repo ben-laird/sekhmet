@@ -55,6 +55,7 @@ Deno.test("union accepts what any option accepts", () => {
 	const textOrCount = union([text, count]);
 
 	// When: parsing a string and a number
+
 	// Then: both are accepted
 	assertEquals(unwrap(parseSync(textOrCount, { input: "a", panics })), "a");
 
@@ -161,6 +162,7 @@ Deno.test("union infers its input, output and error types", () => {
 	]);
 
 	// When: reading their types
+
 	// Then: the output is the options' union, the input their intersection
 	assertType<IsExact<Input<typeof either>, unknown>>(true);
 	assertType<IsExact<Output<typeof either>, string | number>>(true);

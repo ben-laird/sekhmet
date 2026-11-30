@@ -18,6 +18,7 @@ Deno.test("enumOf accepts exactly its values", async (t) => {
 	for (const value of values) {
 		await t.step(`accepts ${String(value)}`, () => {
 			// When: parsing one of its values
+
 			// Then: it is accepted unchanged
 			assertEquals(unwrap(parseSync(literal, { input: value, panics })), value);
 		});
@@ -53,6 +54,7 @@ Deno.test("enumOf infers the union of its values", () => {
 	const color = enumOf(["red", "green"]);
 
 	// When: reading its output type
+
 	// Then: it is the union of the literals
 	assertType<IsExact<Output<typeof color>, "red" | "green">>(true);
 });

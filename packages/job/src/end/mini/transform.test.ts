@@ -22,6 +22,7 @@ const EVERY_VARIANT: readonly JobEnd<number>[] = [
 
 Deno.test("map touches only a success", () => {
 	// Given: every variant
+
 	// When: each is mapped
 	const mapped = EVERY_VARIANT.map((outcome) => map(outcome, (n) => n * 10));
 
@@ -59,6 +60,7 @@ Deno.test("toResult keeps the reason a job didn't succeed", () => {
 
 Deno.test("catchFailure folds Failed into the value, and out of the type", () => {
 	// Given: every variant
+
 	// When: each has its failure caught, then is matched with root match
 	const lines = EVERY_VARIANT.map((outcome) => {
 		return match(catchFailure(outcome))({

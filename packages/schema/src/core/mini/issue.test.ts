@@ -87,6 +87,7 @@ Deno.test("every constructor builds its variant and keeps the input", () => {
 
 	for (const [issue, kind] of issues) {
 		// When: reading its kind and input
+
 		// Then: the kind is the variant, and the input is the same value
 		assertEquals(unionKinds(issue), kind);
 
@@ -125,6 +126,7 @@ Deno.test("isSchemaIssue rejects other errors", () => {
 	const others: unknown[] = [new TypeError("no"), "no", null, {}];
 
 	// When: checking each
+
 	// Then: none is a SchemaIssue
 	for (const other of others) assertFalse(isSchemaIssue(other));
 });

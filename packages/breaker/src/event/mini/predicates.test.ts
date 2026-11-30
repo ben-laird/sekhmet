@@ -54,6 +54,7 @@ Deno.test("isSuccess and isFailure narrow to the admission", () => {
 	const event: BreakerEvent = success(closedCall);
 
 	// When: it is narrowed
+
 	// Then: its admission reads directly
 	assert(isSuccess(event));
 
@@ -71,6 +72,7 @@ Deno.test("isSuccessAnd and isFailureAnd test the admission too", async (t) => {
 	const failed: BreakerEvent = failure(closedCall);
 
 	// When: each is tested for its kind and for a trial's admission
+
 	// Then: the kind must match and the predicate must hold
 	await t.step("the predicate decides on the right kind", () => {
 		assertEquals(

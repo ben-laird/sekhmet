@@ -37,6 +37,7 @@ Deno.test("the wording accessors read what the issue was given", () => {
 	const subject = issue<string, number>({ value: "app.json", ...WORDING });
 
 	// When: each accessor reads it
+
 	// Then: each returns its field
 	assertEquals(
 		code(subject),
@@ -72,6 +73,7 @@ Deno.test("hint() and docs() are undefined when not given", () => {
 	});
 
 	// When: they are read
+
 	// Then: both are undefined
 	assertEquals(
 		hint(subject),

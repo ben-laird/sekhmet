@@ -65,6 +65,7 @@ Deno.test("brand keeps the parse's timing", () => {
 	);
 
 	// When: parsing
+
 	// Then: it is still pending, and a branded sync schema still resolved
 	assertEquals(unionKinds(parse(later, { input: "a", panics })), "Pending");
 
@@ -76,6 +77,7 @@ Deno.test("brand keeps the parse's timing", () => {
 
 Deno.test("brand is type-only: the schema is returned as is", () => {
 	// Given: a schema
+
 	// When: branding it, twice
 	const twice = brand(brand(text, "A"), "B");
 
@@ -91,6 +93,7 @@ Deno.test("brand types: only the output is branded", () => {
 	const name = brand(text, "Name");
 
 	// When: reading its types
+
 	// Then: the input and error are unchanged, and the output carries the brand
 	assertType<IsExact<Input<typeof name>, unknown>>(true);
 	assertType<IsExact<Output<typeof name>, Branded<string, "Name">>>(true);
@@ -102,6 +105,7 @@ Deno.test("Branded is assignable to its base but not the reverse", () => {
 	type UserId = Branded<string, "UserId">;
 
 	// When: comparing it with plain strings and other brands
+
 	// Then: a brand widens to its base, but nothing gains a brand unparsed
 	assertType<Assignable<UserId, string>>(true);
 	assertType<Assignable<string, UserId>>(false);
@@ -115,6 +119,7 @@ Deno.test("Brands compose: a twice-branded value is both", () => {
 	type Both = Branded<Branded<string, "A">, "B">;
 
 	// When: comparing it with each single brand
+
 	// Then: it is assignable to either, but neither single brand is to it
 	assertType<Assignable<Both, Branded<string, "A">>>(true);
 	assertType<Assignable<Both, Branded<string, "B">>>(true);
@@ -123,6 +128,7 @@ Deno.test("Brands compose: a twice-branded value is both", () => {
 
 Deno.test("brand records no node: it returns its schema", () => {
 	// Given: a schema
+
 	// When: branding it
 	const branded = brand(text, "Text");
 

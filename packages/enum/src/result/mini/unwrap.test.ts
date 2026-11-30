@@ -4,6 +4,7 @@ import * as TestSubject from "@/src/result/mini/unwrap.ts";
 
 Deno.test("expect() returns the Ok value", () => {
 	// Given: Ok(1)
+
 	// When: expecting it
 	const subject = TestSubject.expect(Ok(1), "must be ok");
 
@@ -55,6 +56,7 @@ Deno.test("unwrap() returns Ok and throws a fixed message on Err", async (t) => 
 		const result: Result<number, string> = Err("e");
 
 		// When: unwrapping
+
 		// Then: it throws the default message
 		assertThrows(
 			() => TestSubject.unwrap(result),
@@ -86,6 +88,7 @@ Deno.test("expectErr() returns the Err value and throws on Ok", async (t) => {
 		const result: Result<number, string> = Ok(1);
 
 		// When: expecting the error
+
 		// Then: it throws the custom message
 		assertThrows(
 			() => TestSubject.expectErr(result, MESSAGE),
@@ -117,6 +120,7 @@ Deno.test("unwrapErr() returns Err and throws a fixed message on Ok", async (t) 
 		const result: Result<number, string> = Ok(1);
 
 		// When: unwrapping the error
+
 		// Then: it throws the default message
 		assertThrows(
 			() => TestSubject.unwrapErr(result),

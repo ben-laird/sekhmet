@@ -43,6 +43,7 @@ Deno.test("map() maps Ok and passes Err and Panicked through", () => {
 
 Deno.test("mapErr() maps Err and passes Ok and Panicked through", () => {
 	// Given: an Outcome of each variant
+
 	// When: mapping each error
 	const subject = [ok, failed, bug].map((o) => {
 		return TestSubject.mapErr(o, (e) => e.toUpperCase());

@@ -19,6 +19,7 @@ Deno.test("Ready() builds the Ready variant holding the value", () => {
 
 Deno.test("Pending() builds the payload-free Pending variant", () => {
 	// Given: nothing
+
 	// When: constructing Pending()
 	const subject = Pending();
 
@@ -43,6 +44,7 @@ Deno.test("Polls are equal by variant and payload", () => {
 	const OTHER_PAYLOAD = 2;
 
 	// When: comparing them structurally
+
 	// Then: only matching variant and payload are equal
 	assertEquals(
 		Ready(PAYLOAD),

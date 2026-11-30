@@ -10,6 +10,7 @@ const finding: Finding = {
 
 Deno.test("formatFinding renders text as file:line: error[check]: message", () => {
 	// Given: a finding with a line
+
 	// When: formatting it as text
 	const line = formatFinding({ finding, format: "text" });
 

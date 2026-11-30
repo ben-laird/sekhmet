@@ -57,6 +57,7 @@ Deno.test("invariant panics around the expected behavior", () => {
 
 Deno.test("invariant without an issue URL leaves its line out", () => {
 	// Given: a broken condition and no issue URL
+
 	// When: invariant checks it
 	const thrown = assertThrows(
 		() => invariant(null, { expectedBehavior: EXPECTED }),
@@ -162,6 +163,7 @@ Deno.test("invariant requires an expected behavior and nothing else", () => {
 	// Given: calls that must not compile, never run
 	const neverRun = (): void => {
 		// When: leaving out the options, the expected behavior, or adding a name
+
 		// Then: each is a type error
 		// @ts-expect-error the options with the expected behavior are required
 		invariant(true);

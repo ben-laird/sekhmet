@@ -52,6 +52,7 @@ Deno.test("or tries left, then right", () => {
 	const either = or({ left: text, right: count });
 
 	// When: parsing what each side accepts
+
 	// Then: both are accepted
 	assertEquals(unwrap(parseSync(either, { input: "a", panics })), "a");
 
@@ -106,6 +107,7 @@ Deno.test("or chains flatten into one union", async () => {
 	);
 
 	// When: each chain accepts a value of the last side, and rejects another
+
 	// Then: it accepts what any side accepts, fails with one InvalidUnion of
 	// three branches, and records the flat union's node
 	for (const chain of [leftChain, rightChain]) {
@@ -127,6 +129,7 @@ Deno.test("or spreads an un-annotated union written with union", () => {
 	const nested = or({ left: union([inner]), right: flag });
 
 	// When: reading their nodes
+
 	// Then: each spreads its union's options one level deep only
 	assertEquals(nodeOf(extended), nodeOf(union([text, count, flag])));
 
@@ -160,7 +163,9 @@ Deno.test("or keeps an annotated union whole", async () => {
 
 Deno.test("or of two non-unions is a union of the two", () => {
 	// Given: two schemas that are not unions
+
 	// When: combining them with or
+
 	// Then: the node is the union of both, in order
 	assertEquals(
 		nodeOf(or({ left: text, right: count })),
@@ -174,6 +179,7 @@ Deno.test("or stays resolved when both sides are, and is pending otherwise", () 
 	const later = or({ left: text, right: laterCount });
 
 	// When: parsing a value only the right side accepts
+
 	// Then: the parse's timing follows the sides that ran
 	assertEquals(unionKinds(parse(now, { input: 1, panics })), "Resolved");
 
