@@ -64,6 +64,7 @@ import {
 	installDisposers,
 	runCleanup,
 	throwIfFailed,
+	throwingAs,
 } from "./teardown.ts";
 
 /**
@@ -1123,7 +1124,12 @@ function mapCause<C, D>({
 	readonly panics: PanicBoundary;
 }): Result<D, Panic<unknown>> {
 	// Boxed, so a thenable D stays a value instead of being adopted
-	const boundary = panics.catchUnwind(() => ({ mapped: fromParent(cause) }));
+	const boundary = panics.catchUnwind(
+		throwingAs({
+			work: () => ({ mapped: fromParent(cause) }),
+			name: "CauseMappingFailed",
+		}),
+	);
 	const caught = expectReady(poll(boundary), "the box settles at once");
 	if (isPanicked(caught)) {
 		return Err(causeMappingFailed(unwrapPanicked(caught)));

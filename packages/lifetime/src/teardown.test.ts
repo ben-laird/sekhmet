@@ -1,7 +1,12 @@
-import { Panic } from "@sekhmet/panic";
-import { assert, assertEquals } from "@std/assert";
+import { definePanicRuntime, Panic } from "@sekhmet/panic";
+import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import { Lifetime } from "./lifetime.ts";
-import { asPanic, installDisposers, suppressedError } from "./teardown.ts";
+import {
+	asPanic,
+	installDisposers,
+	suppressedError,
+	throwingAs,
+} from "./teardown.ts";
 
 Deno.test("suppressedError uses the platform's SuppressedError where there is one", () => {
 	// Given: a runtime with SuppressedError, or without it
@@ -130,6 +135,103 @@ Deno.test("asPanic keeps a Panic and wraps anything else, keeping it as the caus
 		text.message,
 		BARE,
 		"a wrapped string should become the panic's message",
+	);
+});
+
+Deno.test("asPanic keeps an Error's stack, so a report shows where it was thrown", () => {
+	// Given: an Error
+	const error = new TypeError("boom");
+
+	// When: it is made a panic
+	const wrapped = asPanic({ payload: error, name: "CleanupFailed" });
+
+	// Then: the panic's stack is the error's
+	assertEquals(
+		wrapped.stack,
+		error.stack,
+		"a wrapped Error's panic should keep the Error's stack",
+	);
+});
+
+Deno.test("asPanic wraps a value it can't read", () => {
+	// Given: a Proxy whose every read throws
+	const hostile = new Proxy(new Error("x"), {
+		get: () => {
+			throw new Error("trap");
+		},
+	});
+
+	// When: it is made a panic
+	const wrapped = asPanic({ payload: hostile, name: "CleanupFailed" });
+
+	// Then: the panic holds it as its cause
+	assertStrictEquals(
+		wrapped.cause,
+		hostile,
+		"an unreadable payload should still be the panic's cause",
+	);
+});
+
+Deno.test("a cleanup's thenable is waited for, even when its then returns nothing", async () => {
+	/** What the thenable rejects with. */
+	const REASON = "disk full";
+
+	// Given: a thenable that rejects later and whose `then` returns nothing
+	const bare = {
+		// biome-ignore lint/suspicious/noThenProperty: a thenable is the subject under test
+		then: (_onFulfilled: unknown, onRejected: (reason: unknown) => void) => {
+			queueMicrotask(() => onRejected(REASON));
+		},
+	};
+
+	// Given: a runtime whose hook records what it reports
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => void reported.push(payload));
+
+	// When: a boundary runs a cleanup that returns it
+	const caught = await panics
+		.catchUnwind(
+			throwingAs<unknown>({ work: () => bare, name: "CleanupFailed" }),
+		)
+		.wait();
+	// {}
+
+	// Then: it settled the named panic the hook saw
+	const payload = caught.unwrapPanicked();
+
+	assert(
+		payload instanceof Panic && payload.name === "Panic (CleanupFailed)",
+		"the rejection should settle as a panic of the given name",
+	);
+
+	assertStrictEquals(
+		payload.cause,
+		REASON,
+		"the panic's cause should be the rejection's reason",
+	);
+
+	assertEquals(reported, [payload], "the panic should be reported once");
+});
+
+Deno.test("a throwing cleanup's end report holds the panic the hook saw", () => {
+	// Given: a lifetime whose cleanup throws, under a recording hook
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => void reported.push(payload));
+	const app = new Lifetime<undefined, "done">({ value: undefined, panics });
+	app.defer(() => {
+		throw new TypeError("socket closed");
+	});
+
+	// When: it ends
+	const report = app.end("done").poll().expectReady("a sync teardown");
+
+	// Then: the report's panic is the one the hook saw
+	assertStrictEquals(
+		report.unwrapErr().panics[0],
+		reported[0],
+		"the end report should hold the very panic the hook saw",
 	);
 });
 

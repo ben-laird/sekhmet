@@ -93,3 +93,18 @@ aliases (pre-1.0).
   (`registration.unregister()` returned the function instead of calling
   it) or shadowed a well-known one (`setupEnd.panic()`).
 - **Pinned** in each feature's `accessors.test.ts`.
+
+## 3. A foreign throw keeps lifetime's name (2026-11-30)
+
+A panic boundary wraps a foreign throw in a `Panic (Foreign)`
+([panic's decision 1](panic.md#1-foreign-throws-are-wrapped-at-the-boundary-164)).
+A lifetime wraps first, inside the boundary, as `init` already did: a cleanup
+or a cause mapping that throws something that is no `Panic` throws a
+`Panic (CleanupFailed)` or `Panic (CauseMappingFailed)` in its place.
+
+- **Why:** the hook's payload and the end report's panic are one object, so
+  rethrowing it (`using`) into a boundary of the same runtime isn't reported
+  twice, and the documented names survive. Wrapping after the boundary, as
+  before, gave the report a panic the hook never saw.
+- The panic keeps the thrown error's message and stack, so a report still
+  shows where the throw was; the error itself is its `cause`.
