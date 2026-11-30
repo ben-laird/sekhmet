@@ -46,7 +46,11 @@ class Counter extends Struct<{ count: number }> {
 const counter = new Counter({ count: 0 });
 counter.increment();
 
-assertEquals(getStructParams(counter).count, 1);
+assertEquals(
+	getStructParams(counter).count,
+	1,
+	"a method should update the params its Struct holds",
+);
 ```
 
 ## Subtle
@@ -57,10 +61,11 @@ import { Subtle, useSubtle } from "@sekhmet/primordials/subtle";
 
 const connect = new Subtle({ create: (url: string) => ({ url, open: true }) });
 
-assertEquals(useSubtle(connect, "wss://example.test"), {
-	url: "wss://example.test",
-	open: true,
-});
+assertEquals(
+	useSubtle(connect, "wss://example.test"),
+	{ url: "wss://example.test", open: true },
+	"useSubtle should return what the creator builds from its parameters",
+);
 ```
 
 ## Scoping
@@ -81,7 +86,11 @@ interface Config {
 }
 const config = define<Config>({ port: 8080 });
 
-assertEquals([label, config.port], ["afternoon", 8080]);
+assertEquals(
+	[label, config.port],
+	["afternoon", 8080],
+	"block should yield its return value, and define its argument unchanged",
+);
 ```
 
 ## Learn more

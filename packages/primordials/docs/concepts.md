@@ -36,7 +36,11 @@ const b = new Box({ value: 0 });
 b[struct] = getStructParams(a); // b now shares a's params
 
 getStructParams(a).value = 2;
-assertEquals(getStructParams(b).value, 2);
+assertEquals(
+	getStructParams(b).value,
+	2,
+	"a change through one struct should be visible through another sharing its params",
+);
 ```
 
 ## Why `Subtle`
