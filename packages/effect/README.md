@@ -32,7 +32,7 @@ import { Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Ok } from "@sekhmet/enum/result/mini";
+import * as mini from "@sekhmet/enum/result/mini";
 
 // Describe the work
 const effect = Success(20)
@@ -49,7 +49,11 @@ const runtime = new Runtime({
 const results: unknown[] = [];
 fork(runtime, effect).join((result) => results.push(result));
 
-assertEquals(results, [Ok(42)]);
+assertEquals(
+	results,
+	[mini.Ok(42)],
+	"the fiber should succeed with the chained value",
+);
 ```
 
 ## Main and mini
@@ -81,7 +85,11 @@ join(
 	(result) => results.push(result),
 );
 
-assertEquals(results, [Ok(2)]);
+assertEquals(
+	results,
+	[Ok(2)],
+	"the fiber should succeed with the mapped value",
+);
 ```
 
 ## Entrypoints
