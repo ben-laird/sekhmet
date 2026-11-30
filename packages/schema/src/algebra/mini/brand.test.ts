@@ -1,6 +1,12 @@
+/**
+ * How `brand` tags a schema's output type without touching it at runtime:
+ * the branded schema is the schema itself, with the same output, failures,
+ * timing, node and view, and a `Branded` type widens to its base only.
+ */
+
 import { unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { resume } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { wait } from "@sekhmet/vow/mini";
@@ -39,12 +45,23 @@ Deno.test("brand passes the output through unchanged", () => {
 	const parsed = unwrap(parseSync(branded, { input: value, panics }));
 
 	// Then: the very same value comes back, with no brand key at runtime
-	assertStrictEquals(parsed, value);
+	assertStrictEquals(
+		parsed,
+		value,
+		"a branded schema should hand back the very value its schema outputs",
+	);
 
-	assertEquals(Object.getOwnPropertySymbols(parsed), []);
+	assertEquals(
+		Object.getOwnPropertySymbols(parsed),
+		[],
+		"a brand should live only in the type, adding no symbol key to the value",
+	);
 });
 
 Deno.test("brand keeps the schema's failures", async () => {
+	/** The failure the unbranded text schema reports for a non-string. */
+	const NOT_TEXT = "not text";
+
 	// Given: a branded text schema
 	const name = brand(text, "Name");
 
@@ -54,7 +71,11 @@ Deno.test("brand keeps the schema's failures", async () => {
 	);
 
 	// Then: it fails as the unbranded schema does
-	assertEquals(found, "not text");
+	assertEquals(
+		found,
+		NOT_TEXT,
+		"a branded schema should fail with its schema's own error",
+	);
 });
 
 Deno.test("brand keeps the parse's timing", () => {
@@ -67,11 +88,16 @@ Deno.test("brand keeps the parse's timing", () => {
 	// When: parsing
 
 	// Then: it is still pending, and a branded sync schema still resolved
-	assertEquals(unionKinds(parse(later, { input: "a", panics })), "Pending");
+	assertEquals(
+		unionKinds(parse(later, { input: "a", panics })),
+		"Pending",
+		"branding an async schema should leave its parse pending",
+	);
 
 	assertEquals(
 		unionKinds(parse(brand(text, "Now"), { input: "a", panics })),
 		"Resolved",
+		"branding a sync schema should leave its parse resolved at once",
 	);
 });
 
@@ -82,7 +108,11 @@ Deno.test("brand is type-only: the schema is returned as is", () => {
 	const twice = brand(brand(text, "A"), "B");
 
 	// Then: it is the same schema at runtime; only its type changed
-	assertStrictEquals(twice, text);
+	assertStrictEquals(
+		twice,
+		text,
+		"branding should return the schema itself, however often it is applied",
+	);
 	assertType<IsExact<Output<typeof twice>, Branded<Branded<string, "A">, "B">>>(
 		true,
 	);
@@ -111,7 +141,11 @@ Deno.test("Branded is assignable to its base but not the reverse", () => {
 	assertType<Assignable<string, UserId>>(false);
 	assertType<Assignable<UserId, Branded<string, "OrderId">>>(false);
 
-	assertEquals(typeof BRAND, "symbol");
+	assertEquals(
+		typeof BRAND,
+		"symbol",
+		"the brand key should be a symbol, which no string key can collide with",
+	);
 });
 
 Deno.test("Brands compose: a twice-branded value is both", () => {
@@ -133,7 +167,11 @@ Deno.test("brand records no node: it returns its schema", () => {
 	const branded = brand(text, "Text");
 
 	// Then: the branded schema has the schema's own node
-	assertStrictEquals(nodeOf(branded), nodeOf(text));
+	assertStrictEquals(
+		nodeOf(branded),
+		nodeOf(text),
+		"a branded schema should carry its schema's own node, adding none",
+	);
 });
 
 Deno.test("brand keeps the schema's view, since it returns the schema itself", () => {
@@ -147,7 +185,11 @@ Deno.test("brand keeps the schema's view, since it returns the schema itself", (
 	const branded = brand(wrapped, "Wrapped");
 
 	// Then: the view stays on the result, beside the branded output
-	assertStrictEquals(branded.inner, text);
+	assertStrictEquals(
+		branded.inner,
+		text,
+		"branding should keep the schema's view on the result",
+	);
 	assertType<IsExact<typeof branded.inner, typeof text>>(true);
 	assertType<IsExact<Output<typeof branded>, Branded<string, "Wrapped">>>(true);
 });

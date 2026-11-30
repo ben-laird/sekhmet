@@ -1,5 +1,12 @@
+/**
+ * How the shape reshapers work on an object's shape before `object` builds
+ * it: `pick` and `omit` keep or drop keys as declared, and `partial` and
+ * `required` change key-optionality while keeping value-optionality, as the
+ * #28 table of field kinds lays out.
+ */
+
 import { Err, isErr, Ok, unwrap } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { optional } from "@/src/composites/mini/modifiers.ts";
@@ -35,17 +42,32 @@ const kinds = {
 } satisfies Shape;
 
 Deno.test("pick keeps only the given keys, as declared", () => {
+	/** The keys to pick: a required field and a key-optional one. */
+	const PICKED = ["plain", "key"] as const;
+
 	// Given: a shape with every field kind
 
 	// When: picking two keys
-	const picked = pick({ shape: kinds, keys: ["plain", "key"] });
+	const picked = pick({ shape: kinds, keys: PICKED });
 
 	// Then: exactly those entries remain, unchanged
-	assertEquals(Object.keys(picked), ["plain", "key"]);
+	assertEquals(
+		Object.keys(picked),
+		[...PICKED],
+		"pick should keep exactly the given keys, in order",
+	);
 
-	assertStrictEquals(picked.plain, kinds.plain);
+	assertStrictEquals(
+		picked.plain,
+		kinds.plain,
+		"a picked plain field should be the shape's own entry",
+	);
 
-	assertStrictEquals(picked.key, kinds.key);
+	assertStrictEquals(
+		picked.key,
+		kinds.key,
+		"a picked key-optional field should be the shape's own entry",
+	);
 	assertType<
 		IsExact<
 			typeof picked,
@@ -61,13 +83,24 @@ Deno.test("omit drops the given keys, keeping the rest as declared", () => {
 	const rest = omit({ shape: kinds, keys: ["plain", "key"] });
 
 	// Then: the other entries remain, unchanged
-	assertEquals(Object.keys(rest), ["value", "both"]);
+	assertEquals(
+		Object.keys(rest),
+		["value", "both"],
+		"omit should keep every key but the given ones, in order",
+	);
 
-	assertStrictEquals(rest.both, kinds.both);
+	assertStrictEquals(
+		rest.both,
+		kinds.both,
+		"a kept field should be the shape's own entry",
+	);
 	assertType<IsExact<keyof typeof rest, "value" | "both">>(true);
 });
 
 Deno.test("pick and omit infer their keys when passed straight to object", () => {
+	/** The name in the parsed input, which the picked object keeps. */
+	const NAME = "a";
+
 	// Given: a shape
 	const user = { name: text, email: text };
 
@@ -80,10 +113,9 @@ Deno.test("pick and omit infer their keys when passed straight to object", () =>
 	assertType<IsExact<Output<typeof unmailed>, { name: string }>>(true);
 
 	assertEquals(
-		unwrap(parseSync(named, { input: { name: "a", email: "b" }, panics })),
-		{
-			name: "a",
-		},
+		unwrap(parseSync(named, { input: { name: NAME, email: "b" }, panics })),
+		{ name: NAME },
+		"an object of a picked shape should parse only the picked key",
 	);
 });
 
@@ -99,7 +131,11 @@ Deno.test("pick and omit reject keys the shape doesn't declare", () => {
 	// @ts-expect-error "age" is not a key of the shape
 	omit({ shape, keys: ["age"] });
 
-	assertEquals(Object.keys(pick({ shape, keys: ["name"] })), ["name"]);
+	assertEquals(
+		Object.keys(pick({ shape, keys: ["name"] })),
+		["name"],
+		"picking a declared key should still keep it",
+	);
 });
 
 Deno.test("partial makes every key optional, keeping value-optionality", () => {
@@ -116,14 +152,22 @@ Deno.test("partial makes every key optional, keeping value-optionality", () => {
 	});
 
 	// Then: every key may be missing; only the value-optional ones accept undefined
-	assertEquals(unwrap(empty), {});
+	assertEquals(
+		unwrap(empty),
+		{},
+		"a partial object should accept every key missing",
+	);
 
-	assertEquals(undefinedEach, [
-		["plain", true],
-		["value", false],
-		["key", true],
-		["both", false],
-	]);
+	assertEquals(
+		undefinedEach,
+		[
+			["plain", true],
+			["value", false],
+			["key", true],
+			["both", false],
+		],
+		"a partial object should reject undefined except where the value is optional",
+	);
 });
 
 Deno.test("required makes every key required, keeping value-optionality", () => {
@@ -148,19 +192,28 @@ Deno.test("required makes every key required, keeping value-optionality", () => 
 	});
 
 	// Then: every key must be present; only the value-optional ones accept undefined
-	assertEquals(unwrap(parseSync(all, { input: full, panics })), full);
+	assertEquals(
+		unwrap(parseSync(all, { input: full, panics })),
+		full,
+		"a required object should accept every key present",
+	);
 
 	assertEquals(
 		missingEach.map(([, failed]) => failed),
 		[true, true, true, true],
+		"a required object should reject any key missing",
 	);
 
-	assertEquals(undefinedEach, [
-		["plain", true],
-		["value", false],
-		["key", true],
-		["both", false],
-	]);
+	assertEquals(
+		undefinedEach,
+		[
+			["plain", true],
+			["value", false],
+			["key", true],
+			["both", false],
+		],
+		"a required object should reject undefined except where the value is optional",
+	);
 });
 
 Deno.test("reshaped shapes give the object types of the #28 table", () => {
@@ -211,12 +264,23 @@ Deno.test("partial and required type each entry", () => {
 	assertType<IsExact<typeof strict.key, Text>>(true);
 	assertType<IsExact<typeof strict.both, typeof maybeText>>(true);
 
-	assertStrictEquals(strict.key, text);
+	assertStrictEquals(
+		strict.key,
+		text,
+		"required should unwrap a key-optional field to its bare schema",
+	);
 
-	assertEquals(loose.plain, { schema: text, key: "optional" });
+	assertEquals(
+		loose.plain,
+		{ schema: text, key: "optional" },
+		"partial should wrap a plain field in a key-optional field",
+	);
 });
 
 Deno.test("a shape spread extends a shape", () => {
+	/** The name in the parsed input, which the object keeps. */
+	const NAME = "Ada";
+
 	// Given: a shape and an extension of it
 	const base = { name: text } satisfies Shape;
 	const extended = {
@@ -228,9 +292,11 @@ Deno.test("a shape spread extends a shape", () => {
 	const user = object({ shape: extended });
 
 	// Then: it has both fields, the new one with its optional key
-	assertEquals(unwrap(parseSync(user, { input: { name: "Ada" }, panics })), {
-		name: "Ada",
-	});
+	assertEquals(
+		unwrap(parseSync(user, { input: { name: NAME }, panics })),
+		{ name: NAME },
+		"an object of an extended shape should accept its optional new key missing",
+	);
 	assertType<IsExact<Output<typeof user>, { name: string; nickname?: string }>>(
 		true,
 	);

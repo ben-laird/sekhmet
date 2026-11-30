@@ -15,10 +15,6 @@ export const RATCHETED: readonly AllowlistEntry[] = [
 		check: "assertion-messages",
 		until: "#150",
 		counts: {
-			"packages/schema/src/algebra/mini/brand.test.ts": 9,
-			"packages/schema/src/algebra/mini/or.test.ts": 19,
-			"packages/schema/src/algebra/mini/readonly.test.ts": 28,
-			"packages/schema/src/algebra/mini/shape.test.ts": 15,
 			"packages/schema/src/standard/mini/from-standard.test.ts": 15,
 			"packages/schema/src/standard/mini/to-standard.test.ts": 24,
 		},
@@ -27,10 +23,6 @@ export const RATCHETED: readonly AllowlistEntry[] = [
 		check: "test-forms",
 		until: "#150",
 		counts: {
-			"packages/schema/src/algebra/mini/brand.test.ts": 1,
-			"packages/schema/src/algebra/mini/or.test.ts": 4,
-			"packages/schema/src/algebra/mini/readonly.test.ts": 1,
-			"packages/schema/src/algebra/mini/shape.test.ts": 1,
 			"packages/schema/src/standard/mini/from-standard.test.ts": 1,
 			"packages/schema/src/standard/mini/to-standard.test.ts": 1,
 		},
