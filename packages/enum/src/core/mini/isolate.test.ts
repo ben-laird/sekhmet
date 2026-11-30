@@ -33,14 +33,16 @@ Deno.test("isolate() isolates a specific variant", async (t) => {
 
 			assertType<IsExact<typeof greeting, Isolated>>(true);
 		} else {
-			assertUnreachable();
+			assertUnreachable("isolating the variant a greeting holds should hold");
 		}
 	});
 
 	await t.step("Returns false when variant doesn't match", () => {
 		// When/Then: isolate() returns false when variant doesn't match
 		if (TestSubject.isolate(greeting, "Informal")) {
-			assertUnreachable();
+			assertUnreachable(
+				"isolating a variant the greeting does not hold should fail",
+			);
 		} else {
 			assertType<IsExact<typeof greeting, Greeting>>(true);
 		}
@@ -49,38 +51,50 @@ Deno.test("isolate() isolates a specific variant", async (t) => {
 
 Deno.test("isolateAnd() isolates variant with additional predicate", async (t) => {
 	// Given: a Formal greeting
-	const greeting = new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
 
 	await t.step("Returns true when variant and predicate match", () => {
 		// When/Then: isolateAnd() returns true when variant and predicate match,
 		// narrowing the name to "Cady" (TypeScript infers the predicate as a guard)
-		if (TestSubject.isolateAnd(greeting, "Formal", (name) => name === "Cady")) {
+		if (TestSubject.isolateAnd(greeting, "Formal", (name) => name === NAME)) {
 			type Isolated = Enum<[kind: "Formal", name: "Cady"]>;
 
 			assertType<IsExact<typeof greeting, Isolated>>(true);
 		} else {
-			assertUnreachable();
+			assertUnreachable(
+				"isolateAnd should hold when the variant and its predicate both match",
+			);
 		}
 	});
 
 	await t.step(
 		"Returns false when variant matches but predicate doesn't",
 		() => {
+			/** A name other than the one the greeting addresses. */
+			const OTHER_NAME = "Alice";
+
 			// When/Then: isolateAnd() returns false when variant matches but predicate doesn't
 			if (
-				TestSubject.isolateAnd(greeting, "Formal", (name) => name === "Alice")
+				TestSubject.isolateAnd(
+					greeting,
+					"Formal",
+					(name) => name === OTHER_NAME,
+				)
 			) {
-				assertUnreachable();
+				assertUnreachable("isolateAnd should fail when its predicate fails");
 			}
 		},
 	);
 
 	await t.step("Returns false when variant doesn't match", () => {
 		// When/Then: isolateAnd() returns false when variant doesn't match
-		if (
-			TestSubject.isolateAnd(greeting, "Informal", (name) => name === "Cady")
-		) {
-			assertUnreachable();
+		if (TestSubject.isolateAnd(greeting, "Informal", (name) => name === NAME)) {
+			assertUnreachable(
+				"isolateAnd should fail when the variant does not match, whatever the predicate",
+			);
 		}
 	});
 });
@@ -91,7 +105,10 @@ Deno.test("isolateAnd() narrows the value to a type-guard predicate", async (t) 
 
 	await t.step("a valued variant's value narrows to the guarded type", () => {
 		// Given: a sensor whose value may be a string or a number
-		const sensor = new Sensor("Value", 42);
+		/** A numeric reading, which the number guard accepts. */
+		const READING = 42;
+
+		const sensor = new Sensor("Value", READING);
 
 		// When: isolating Value with a guard for numbers
 		if (
@@ -105,11 +122,15 @@ Deno.test("isolateAnd() narrows the value to a type-guard predicate", async (t) 
 			const value = union(sensor);
 			assertType<IsExact<typeof value, number>>(true);
 
-			assertEquals(value, 42);
+			assertEquals(value, READING, "the narrowed value should be the reading");
 
-			assertEquals(match(sensor)({ Value: (n) => n.toFixed(1) }), "42.0");
+			assertEquals(
+				match(sensor)({ Value: (n) => n.toFixed(1) }),
+				"42.0",
+				"a match on the narrowed sensor should need only the Value arm",
+			);
 		} else {
-			assertUnreachable();
+			assertUnreachable("a numeric reading should pass the number guard");
 		}
 	});
 
@@ -124,7 +145,9 @@ Deno.test("isolateAnd() narrows the value to a type-guard predicate", async (t) 
 				IsExact<typeof sensor, Enum<[kind: "Value", value: string | number]>>
 			>(true);
 		} else {
-			assertUnreachable();
+			assertUnreachable(
+				"a non-empty reading should pass the boolean predicate",
+			);
 		}
 	});
 
@@ -143,7 +166,9 @@ Deno.test("isolateAnd() narrows the value to a type-guard predicate", async (t) 
 			// Then: the sensor is the Missing variant
 			assertType<IsExact<typeof sensor, Enum<[kind: "Missing"]>>>(true);
 		} else {
-			assertUnreachable();
+			assertUnreachable(
+				"a Missing sensor should pass a guard on its absent value",
+			);
 		}
 	});
 
@@ -159,7 +184,7 @@ Deno.test("isolateAnd() narrows the value to a type-guard predicate", async (t) 
 				(value): value is number => typeof value === "number",
 			)
 		) {
-			assertUnreachable();
+			assertUnreachable("a string reading should fail the number guard");
 		} else {
 			// Then: the sensor keeps its declared type
 			assertType<IsExact<typeof sensor, Sensor>>(true);
@@ -180,7 +205,9 @@ Deno.test("isolateAny() isolates any variant from a set", async (t) => {
 
 			assertType<IsExact<typeof greeting, Isolated>>(true);
 		} else {
-			assertUnreachable();
+			assertUnreachable(
+				"isolateAny should hold when the set has the greeting's variant",
+			);
 		}
 	});
 
@@ -189,7 +216,9 @@ Deno.test("isolateAny() isolates any variant from a set", async (t) => {
 		if (
 			TestSubject.isolateAny(greeting, new Set(["Informal", "HappyBirthday"]))
 		) {
-			assertUnreachable();
+			assertUnreachable(
+				"isolateAny should fail when the set lacks the greeting's variant",
+			);
 		}
 	});
 });
@@ -210,23 +239,44 @@ Deno.test("assertIsolated() isolates or throws", async (t) => {
 
 	await t.step("Panics when variant doesn't match", async (t) => {
 		await t.step("Uses message passed in", () => {
+			/** The message the caller passes for the panic. */
+			const MESSAGE = "custom message";
+
 			// When: assertIsolated() panics on a matching variant
-			const error = assertThrows(() => {
-				TestSubject.assertIsolated(greeting, "Informal", "custom message");
-			}, Error);
+			const error = assertThrows(
+				() => {
+					TestSubject.assertIsolated(greeting, "Informal", MESSAGE);
+				},
+				Error,
+				undefined,
+				"assertIsolated should panic on a variant the greeting does not hold",
+			);
 
 			// Then: the panic carries the message passed in
-			assertEquals(error.message, "custom message");
+			assertEquals(
+				error.message,
+				MESSAGE,
+				"the panic should carry the message passed in",
+			);
 		});
 
 		await t.step("Generates message otherwise", () => {
 			// When: assertIsolated() panics on a matching variant
-			const error = assertThrows(() => {
-				TestSubject.assertIsolated(greeting, "Informal");
-			}, Error);
+			const error = assertThrows(
+				() => {
+					TestSubject.assertIsolated(greeting, "Informal");
+				},
+				Error,
+				undefined,
+				"assertIsolated should panic on a variant the greeting does not hold",
+			);
 
 			// Then: the panic carries a generated message
-			assertEquals(error.message, "Enum should be Informal, but it was Formal");
+			assertEquals(
+				error.message,
+				"Enum should be Informal, but it was Formal",
+				"the panic should name the expected and the actual variant",
+			);
 		});
 	});
 });
@@ -249,32 +299,50 @@ Deno.test("assertAnyIsolated() isolates or throws", async (t) => {
 
 	await t.step("Panics when variant doesn't match any in set", async (t) => {
 		await t.step("Uses message passed in", () => {
+			/** The message the caller passes for the panic. */
+			const MESSAGE = "custom message";
+
 			// When: assertAnyIsolated() panics on a matching variant
-			const error = assertThrows(() => {
-				TestSubject.assertAnyIsolated(
-					greeting,
-					new Set(["Informal", "HappyBirthday"]),
-					"custom message",
-				);
-			}, Error);
+			const error = assertThrows(
+				() => {
+					TestSubject.assertAnyIsolated(
+						greeting,
+						new Set(["Informal", "HappyBirthday"]),
+						MESSAGE,
+					);
+				},
+				Error,
+				undefined,
+				"assertAnyIsolated should panic when the set lacks the greeting's variant",
+			);
 
 			// Then: the panic carries the message passed in
-			assertEquals(error.message, "custom message");
+			assertEquals(
+				error.message,
+				MESSAGE,
+				"the panic should carry the message passed in",
+			);
 		});
 
 		await t.step("Generates message otherwise", () => {
 			// When: assertAnyIsolated() panics on a matching variant
-			const error = assertThrows(() => {
-				TestSubject.assertAnyIsolated(
-					greeting,
-					new Set(["Informal", "HappyBirthday"]),
-				);
-			}, Error);
+			const error = assertThrows(
+				() => {
+					TestSubject.assertAnyIsolated(
+						greeting,
+						new Set(["Informal", "HappyBirthday"]),
+					);
+				},
+				Error,
+				undefined,
+				"assertAnyIsolated should panic when the set lacks the greeting's variant",
+			);
 
 			// Then: the panic carries a generated message
 			assertEquals(
 				error.message,
 				"Enum should be any one of Informal, or HappyBirthday, but it was Formal",
+				"the panic should name the expected variants and the actual one",
 			);
 		});
 	});
@@ -282,7 +350,10 @@ Deno.test("assertAnyIsolated() isolates or throws", async (t) => {
 
 Deno.test("inspectIsolated() calls inspector when variant is isolated", async (t) => {
 	// Given: a Formal greeting
-	const greeting = new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
 
 	await t.step("Calls inspector with union value when isolated", () => {
 		// When: calling inspectIsolated()
@@ -295,9 +366,17 @@ Deno.test("inspectIsolated() calls inspector when variant is isolated", async (t
 		});
 
 		// Then: calls inspector with union value when isolated
-		assertEquals(called, true);
+		assertEquals(
+			called,
+			true,
+			"the inspector should run when the variant is isolated",
+		);
 
-		assertEquals(receivedValue, "Cady");
+		assertEquals(
+			receivedValue,
+			NAME,
+			"the inspector should receive the variant's value",
+		);
 	});
 
 	await t.step("Does not call inspector when variant is not isolated", () => {
@@ -309,13 +388,20 @@ Deno.test("inspectIsolated() calls inspector when variant is isolated", async (t
 		});
 
 		// Then: does not call inspector when variant is not isolated
-		assertEquals(called, false);
+		assertEquals(
+			called,
+			false,
+			"the inspector should not run when the variant is not isolated",
+		);
 	});
 });
 
 Deno.test("inspectAnyIsolated() calls inspector when any variant isolated", async (t) => {
 	// Given: a Formal greeting
-	const greeting = new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
 
 	await t.step("Calls inspector with variant when any isolated", () => {
 		// When: calling inspectAnyIsolated()
@@ -332,9 +418,17 @@ Deno.test("inspectAnyIsolated() calls inspector when any variant isolated", asyn
 		);
 
 		// Then: calls inspector with variant when any isolated
-		assertEquals(called, true);
+		assertEquals(
+			called,
+			true,
+			"the inspector should run when the set has the greeting's variant",
+		);
 
-		assertEquals(receivedVariant, ["Formal", "Cady"]);
+		assertEquals(
+			receivedVariant,
+			["Formal", NAME],
+			"the inspector should receive the whole variant tuple",
+		);
 	});
 
 	await t.step("Does not call inspector when no variant matches", () => {
@@ -350,22 +444,37 @@ Deno.test("inspectAnyIsolated() calls inspector when any variant isolated", asyn
 		);
 
 		// Then: does not call inspector when no variant matches
-		assertEquals(called, false);
+		assertEquals(
+			called,
+			false,
+			"the inspector should not run when the set lacks the greeting's variant",
+		);
 	});
 });
 
 Deno.test("iterIsolated() yields value when variant is isolated", async (t) => {
 	// Given: a Formal greeting
-	const greeting = new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
 
 	await t.step("Yields union value when isolated", () => {
 		// When: calling iterIsolated()
 		const results = Array.from(TestSubject.iterIsolated(greeting, "Formal"));
 
 		// Then: yields union value when isolated
-		assertEquals(results.length, 1);
+		assertEquals(
+			results.length,
+			1,
+			"an isolated variant should yield exactly once",
+		);
 
-		assertEquals(results[0], "Cady");
+		assertEquals(
+			results[0],
+			NAME,
+			"an isolated variant should yield its value",
+		);
 	});
 
 	await t.step("Yields nothing when variant is not isolated", () => {
@@ -373,7 +482,11 @@ Deno.test("iterIsolated() yields value when variant is isolated", async (t) => {
 		const results = Array.from(TestSubject.iterIsolated(greeting, "Informal"));
 
 		// Then: yields nothing when variant is not isolated
-		assertEquals(results.length, 0);
+		assertEquals(
+			results.length,
+			0,
+			"a variant that is not isolated should yield nothing",
+		);
 	});
 });
 
@@ -388,9 +501,17 @@ Deno.test("iterAnyIsolated() yields enum when any variant isolated", async (t) =
 		);
 
 		// Then: yields enum when any isolated
-		assertEquals(results.length, 1);
+		assertEquals(
+			results.length,
+			1,
+			"a greeting whose variant is in the set should yield exactly once",
+		);
 
-		assertEquals(results[0], greeting);
+		assertEquals(
+			results[0],
+			greeting,
+			"a greeting whose variant is in the set should yield itself",
+		);
 	});
 
 	await t.step("Yields nothing when no variant matches", () => {
@@ -403,6 +524,10 @@ Deno.test("iterAnyIsolated() yields enum when any variant isolated", async (t) =
 		);
 
 		// Then: yields nothing when no variant matches
-		assertEquals(results.length, 0);
+		assertEquals(
+			results.length,
+			0,
+			"a greeting whose variant is not in the set should yield nothing",
+		);
 	});
 });
