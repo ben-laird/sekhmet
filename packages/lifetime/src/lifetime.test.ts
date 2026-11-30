@@ -548,8 +548,8 @@ Deno.test("every cleanup runs and receives the cause; a throw is a Panic in the 
 
 	assertEquals(
 		report.unwrapErr().panics[0]?.message,
-		SOCKET_CLOSED,
-		"the panic should keep the thrown error's message",
+		`Error: ${SOCKET_CLOSED}`,
+		"the panic's message should be the thrown error's name and message",
 	);
 
 	assertEquals(reported.length, 1, "the hook should see the throw once");
@@ -582,8 +582,8 @@ Deno.test("a rejecting cleanup is a Panic in the report, kept as is when it is o
 
 	assertEquals(
 		second?.message,
-		TIMED_OUT,
-		"the panic should keep the rejected error's message",
+		`Error: ${TIMED_OUT}`,
+		"the panic's message should be the rejected error's name and message",
 	);
 });
 
@@ -660,7 +660,7 @@ Deno.test("a cleanup registered after the end that throws reports it in AfterEnd
 
 	assertEquals(
 		ran.unwrapErr().message,
-		TOO_LATE,
+		`Error: ${TOO_LATE}`,
 		"the vow should carry the late cleanup's panic",
 	);
 });
@@ -822,7 +822,7 @@ Deno.test("a child's failed cleanups are in its parent's report", () => {
 
 	assertEquals(
 		report.unwrapErr().panics.map((panic) => panic.message),
-		[CHILD_FAILED],
+		[`Error: ${CHILD_FAILED}`],
 		"the parent's report should carry the child's panic",
 	);
 });
@@ -1216,7 +1216,7 @@ Deno.test("only the `using` boundary throws: one panic as it is, several as a Su
 
 	// Then: the single panic is thrown as is; the latest is outermost in the chain
 	assert(
-		single instanceof Panic && single.message === ONLY,
+		single instanceof Panic && single.message === `Error: ${ONLY}`,
 		"a single failure should be thrown as its own panic",
 	);
 
@@ -1232,12 +1232,13 @@ Deno.test("only the `using` boundary throws: one panic as it is, several as a Su
 	const { error, suppressed } = chained;
 
 	assert(
-		error instanceof Panic && error.message === ACQUIRED_FIRST,
+		error instanceof Panic && error.message === `Error: ${ACQUIRED_FIRST}`,
 		"the panic that ran last should be outermost in the chain",
 	);
 
 	assert(
-		suppressed instanceof Panic && suppressed.message === ACQUIRED_LAST,
+		suppressed instanceof Panic &&
+			suppressed.message === `Error: ${ACQUIRED_LAST}`,
 		"the panic that ran first should be suppressed by it",
 	);
 });

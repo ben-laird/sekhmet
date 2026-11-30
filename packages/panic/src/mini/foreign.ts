@@ -1,75 +1,74 @@
 /**
- * The `Panic` a boundary wraps a foreign throw in: a throw of anything but a
- * `Panic`. The wrapper is what the boundary reports and what travels, so even
- * a thrown primitive has an identity to report once by.
+ * The `Panic` a foreign throw is wrapped in: a throw of anything but a
+ * `Panic`. A boundary wraps one when it catches it, and the wrapper is what
+ * it reports and what travels, so even a thrown primitive has an identity to
+ * report once by.
  *
  * @module
  */
 
 import { Panic } from "./core.ts";
-import { describeThrown, isObjectLike } from "./thrown.ts";
+import { describeThrown, isPanic } from "./thrown.ts";
 
-/**
- * The panic a caught value is: itself when it is a `Panic`, otherwise a new
- * wrapper around it. Each foreign throw is its own panic, even of a value
- * thrown before.
- */
-export function asPanic(thrown: unknown): Panic<unknown> {
-	return isPanic(thrown) ? thrown : new ForeignPanic(thrown);
+/** Options for {@linkcode asPanic}. */
+export interface AsPanicOptions {
+	/** What was thrown, or what a promise rejected with. */
+	readonly thrown: unknown;
+	/** The wrapper's name, shown as `Panic (name)`: `Foreign` by default. */
+	readonly name?: string;
 }
 
 /**
- * What a foreign throw's report should print after its text, since the text
- * can't show it: a thrown object with no stack of its own.
+ * The panic a thrown value is: itself when it is a `Panic`, otherwise a new
+ * wrapper around it, its `cause`. A boundary does this to whatever it
+ * catches, as `Panic (Foreign)`; call it inside one to give the wrapper a
+ * name of your own, then throw the result.
+ *
+ * The wrapper's message names the thrown value, and its stack holds that
+ * value's own frames, so a report shows where the throw was. A value that
+ * can't be read (a throwing getter or Proxy trap) is wrapped all the same.
+ * Each call on a foreign value makes a new panic.
+ *
+ * @param options What was thrown, and the wrapper's name
+ * @returns `thrown` itself if it is a `Panic`, otherwise its wrapper
+ *
+ * @example
+ * ```ts
+ * import { asPanic } from "@sekhmet/panic/mini";
+ * import { assertEquals, assertStrictEquals } from "@std/assert";
+ *
+ * const thrown = new TypeError("socket closed");
+ * const wrapped = asPanic({ thrown, name: "CleanupFailed" });
+ *
+ * assertEquals(wrapped.name, "Panic (CleanupFailed)");
+ * assertEquals(wrapped.message, "TypeError: socket closed");
+ * assertStrictEquals(wrapped.cause, thrown);
+ *
+ * // A Panic is never wrapped
+ * assertStrictEquals(asPanic({ thrown: wrapped }), wrapped);
+ * ```
  */
-export function unshownCauseOf(
-	payload: unknown,
-): { readonly cause: object } | undefined {
-	if (!ForeignPanic.is(payload)) return undefined;
-	const { cause } = payload;
-	if (!isObjectLike(cause)) return undefined;
-	return describeThrown(cause).frames === undefined ? { cause } : undefined;
-}
+export function asPanic({
+	thrown,
+	name = "Foreign",
+}: AsPanicOptions): Panic<unknown> {
+	if (isPanic(thrown)) return thrown;
 
-/**
- * Whether this copy's `Panic` (or a subclass) built `value`. Its getter reads
- * a private field, so it runs no Proxy trap and no look-alike passes.
- */
-function isPanic(value: unknown): value is Panic<unknown> {
-	try {
-		Reflect.get(Panic.prototype, "id", value);
-		return true;
-	} catch {
-		return false;
+	const { message, frames } = describeThrown(thrown);
+	const wrapper = new Panic<unknown>({ name, message, cause: thrown });
+	define({ on: wrapper, key: "cause", value: thrown });
+	if (frames !== undefined) {
+		const stack = `${wrapper.name}: ${message}\n${frames}`;
+		define({ on: wrapper, key: "stack", value: stack });
 	}
+
+	return wrapper;
 }
 
 /**
- * A foreign throw's wrapper. Its message names the thrown value and its stack
- * is the value's own, so a report shows where the throw was, not where the
- * boundary is. Its `cause` is an own property, as a plain `Error`'s is, so
- * the console prints it.
+ * Defines a property as `Error`'s constructor does, own and non-enumerable,
+ * so the console prints a wrapper's `cause` as it does a plain `Error`'s.
  */
-class ForeignPanic extends Panic<unknown> {
-	constructor(thrown: unknown) {
-		const { message, frames } = describeThrown(thrown);
-		super({ name: "Foreign", message, cause: thrown });
-
-		define({ on: this, key: "cause", value: thrown });
-		if (frames !== undefined) {
-			const stack = `${this.name}: ${message}\n${frames}`;
-			define({ on: this, key: "stack", value: stack });
-		}
-	}
-
-	#brand = true;
-
-	static is(value: unknown): value is ForeignPanic {
-		return isObjectLike(value) && #brand in value;
-	}
-}
-
-/** Defines a property as `Error`'s constructor does: own and non-enumerable. */
 function define({
 	on,
 	key,

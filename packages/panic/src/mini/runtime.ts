@@ -13,8 +13,8 @@ import type { Vow } from "@sekhmet/vow/mini/core";
 import { resolved, vowWithResolver } from "@sekhmet/vow/mini/impl";
 import { Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
 import { Panic } from "./core.ts";
-import { asPanic, unshownCauseOf } from "./foreign.ts";
-import { framesOf, isObjectLike, stackOf } from "./thrown.ts";
+import { asPanic } from "./foreign.ts";
+import { framesOf, isObjectLike, stackOf, unshownCauseOf } from "./thrown.ts";
 
 /**
  * What a {@linkcode PanicHook} receives about an unwind, like Rust's
@@ -253,8 +253,8 @@ export type PanicBoundary = Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">;
  * `panicked: <name>: <message>` (`panicked: <name>` when the message is
  * empty), then the stack frames on the lines below. A foreign throw's wrapper
  * reads `panicked: Panic (Foreign): TypeError: …` over the thrown error's own
- * frames, and a thrown object with no stack is handed to the console after
- * it. The header comes from the
+ * frames. A panic's cause that is an object with no stack of its own (a typed
+ * cause, or a thrown object) is handed to the console after it. The header comes from the
  * payload itself, so it reads the same on every engine: V8 and Bun open a
  * stack with a header line of their own, which is dropped, while Firefox and
  * WebKit stacks hold only frames. Any other object is handed to the console
@@ -379,7 +379,7 @@ export function definePanicRuntime(): PanicRuntime {
 				if (returned.kind === "Value") return resolved(Ok(returned.value));
 				then = returned.then;
 			} catch (thrown: unknown) {
-				const payload = asPanic(thrown);
+				const payload = asPanic({ thrown });
 				report(payload);
 				return resolved(Panicked(payload));
 			}
@@ -393,14 +393,14 @@ export function definePanicRuntime(): PanicRuntime {
 					try {
 						resolve(outcome);
 					} catch (thrown: unknown) {
-						report(asPanic(thrown));
+						report(asPanic({ thrown }));
 					}
 				},
 			});
 			return vow;
 		},
 		resumeUnwind: (payload: unknown): never => {
-			const resumed = asPanic(payload);
+			const resumed = asPanic({ thrown: payload });
 			reported.add(resumed);
 			throw resumed;
 		},
@@ -490,7 +490,7 @@ function adopt<T>({
 	readonly report: (payload: Panic<unknown>) => void;
 }): void {
 	const fail = (reason: unknown): void => {
-		const payload = asPanic(reason);
+		const payload = asPanic({ thrown: reason });
 		let doubleFault: { readonly thrown: unknown } | undefined;
 		try {
 			report(payload);
