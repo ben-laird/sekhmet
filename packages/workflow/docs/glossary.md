@@ -5,8 +5,10 @@ kind: reference
 # Glossary
 
 The terms of `@sekhmet/workflow`'s ubiquitous language, each named the way
-the code names it. Terms Sekhmet's packages share, such as Panic, panic
-boundary, main and mini, `Option` and `Result`, live in the
+the code names it. Terms Sekhmet's packages share, such as
+[Panic](../../../docs/glossary.md#panic), [panic boundary](../../../docs/glossary.md#panic-boundary),
+[main and mini](../../../docs/glossary.md#main-and-mini), [`Option`](../../../docs/glossary.md#option) and
+[`Result`](../../../docs/glossary.md#result), live in the
 [root glossary](../../../docs/glossary.md) and aren't redefined here. The
 [concepts](./concepts.md) explain why each term behaves as it does.
 

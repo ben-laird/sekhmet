@@ -6,10 +6,13 @@ kind: reference
 
 The terms of `@sekhmet/vow`'s ubiquitous language, each named the way the
 code names it. The [concepts](./concepts.md) guide explains how they fit
-together. Terms Sekhmet's packages share, such as `Enum` and variant, `Option`,
-`Result`, `Poll`, `Outcome`, `Panic` and the panic boundary, and main and
-mini, live in the [root glossary](../../../docs/glossary.md) and aren't
-redefined here.
+together. Terms Sekhmet's packages share, such as [`Enum`](../../../docs/glossary.md#enum)
+and [variant](../../../docs/glossary.md#variant), [`Option`](../../../docs/glossary.md#option),
+[`Result`](../../../docs/glossary.md#result), [`Poll`](../../../docs/glossary.md#poll),
+[`Outcome`](../../../docs/glossary.md#outcome), [`Panic`](../../../docs/glossary.md#panic) and the
+[panic boundary](../../../docs/glossary.md#panic-boundary), and
+[main and mini](../../../docs/glossary.md#main-and-mini), live in the
+[root glossary](../../../docs/glossary.md) and aren't redefined here.
 
 ## The vow
 

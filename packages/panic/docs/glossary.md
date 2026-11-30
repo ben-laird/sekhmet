@@ -6,8 +6,11 @@ kind: reference
 
 The terms of `@sekhmet/panic`'s ubiquitous language, each named the way the
 code names it. The [concepts](./concepts.md) explain why each term behaves as
-it does. Terms Sekhmet's packages share, such as `Vow`, `Result`, `Option`,
-`Either`, enum and variant, `Struct`, and main and mini, live in the
+it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.md#vow),
+[`Result`](../../../docs/glossary.md#result), [`Option`](../../../docs/glossary.md#option),
+[`Either`](../../../docs/glossary.md#either), [enum](../../../docs/glossary.md#enum) and
+[variant](../../../docs/glossary.md#variant), [`Struct`](../../../docs/glossary.md#struct), and
+[main and mini](../../../docs/glossary.md#main-and-mini), live in the
 [root glossary](../../../docs/glossary.md) and aren't redefined here.
 
 ## Panics
