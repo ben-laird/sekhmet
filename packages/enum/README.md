@@ -168,7 +168,7 @@ A `FailureMode` is the decision a guard makes when it fails: `FailedOpen(o)`
 lets the request through, `FailedClosed(c)` blocks it. It records which mode
 a guard failed into, not what caused the failure (the FMEA sense of "failure
 mode" is different). It is shaped like `Either`, with its own variants:
-`open()` and `closed()` read a side as an `Option`, and
+`failedOpen()` and `failedClosed()` read a side as an `Option`, and
 `toEither`/`fromEither` convert, `FailedOpen` on the left.
 
 Failing **open** lets the call through (the security sense); an **open**

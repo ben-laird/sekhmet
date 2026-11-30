@@ -71,7 +71,7 @@ than redefining them:
   lets the request through and `FailedClosed(c)` blocks it. It records which
   mode a guard failed into, not what caused the failure.
 - **Fail open, fail closed**: the two failure modes, in the security sense.
-  `open` and `closed` read a side as an `Option`, and `toEither` and
+  `failedOpen` and `failedClosed` read a side as an `Option`, and `toEither` and
   `fromEither` convert, with `FailedOpen` on the left.
 - **Ordering**: the result of a comparison, `Less()`, `Equal()` or
   `Greater()`. The `compare…` functions build one, and `andThen` breaks a tie

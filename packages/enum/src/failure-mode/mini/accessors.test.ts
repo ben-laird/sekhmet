@@ -1,17 +1,17 @@
 import { union, unionKinds } from "@sekhmet/enum/core/mini";
 import { left, right } from "@sekhmet/enum/either/mini";
 import {
-	closed,
 	FailedClosed,
 	FailedOpen,
 	type FailureMode,
-	open,
+	failedClosed,
+	failedOpen,
 	toEither,
 } from "@sekhmet/enum/failure-mode/mini";
 import { None, Some } from "@sekhmet/enum/option/mini";
 import { assertEquals } from "@std/assert";
 
-Deno.test("open and closed read the details of their own variant", () => {
+Deno.test("failedOpen and failedClosed read the details of their own variant", () => {
 	// Given: one failure mode of each kind
 	/** The details the open policy carries. */
 	const OPEN_DETAILS = "stale cache";
@@ -19,13 +19,13 @@ Deno.test("open and closed read the details of their own variant", () => {
 	/** The status the closed policy carries. */
 	const STATUS = 503;
 
-	const failedOpen = FailedOpen<string, number>(OPEN_DETAILS);
-	const failedClosed = FailedClosed<string, number>(STATUS);
+	const openMode = FailedOpen<string, number>(OPEN_DETAILS);
+	const closedMode = FailedClosed<string, number>(STATUS);
 
 	// When: each is read both ways
 	const read = [
-		[open(failedOpen), closed(failedOpen)],
-		[open(failedClosed), closed(failedClosed)],
+		[failedOpen(openMode), failedClosed(openMode)],
+		[failedOpen(closedMode), failedClosed(closedMode)],
 	];
 
 	// Then: only the variant's own accessor is Some
@@ -39,7 +39,7 @@ Deno.test("open and closed read the details of their own variant", () => {
 	);
 });
 
-Deno.test("open and closed agree with Either's left and right", () => {
+Deno.test("failedOpen and failedClosed agree with Either's left and right", () => {
 	// Given: failure modes of both kinds
 	const modes: FailureMode<string, number>[] = [
 		FailedOpen("a"),
@@ -51,15 +51,15 @@ Deno.test("open and closed agree with Either's left and right", () => {
 	// When / Then: reading a side matches reading it through toEither
 	for (const mode of modes) {
 		assertEquals(
-			open(mode),
+			failedOpen(mode),
 			left(toEither(mode)),
-			`open should agree with the left of toEither for ${unionKinds(mode)}(${JSON.stringify(union(mode))})`,
+			`failedOpen should agree with the left of toEither for ${unionKinds(mode)}(${JSON.stringify(union(mode))})`,
 		);
 
 		assertEquals(
-			closed(mode),
+			failedClosed(mode),
 			right(toEither(mode)),
-			`closed should agree with the right of toEither for ${unionKinds(mode)}(${JSON.stringify(union(mode))})`,
+			`failedClosed should agree with the right of toEither for ${unionKinds(mode)}(${JSON.stringify(union(mode))})`,
 		);
 	}
 });
