@@ -3,7 +3,6 @@ import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import type { Spec } from "@/src/spec.ts";
 import {
-	refusal,
 	refused,
 	rejectedEvent,
 	rejectedState,
@@ -52,28 +51,6 @@ Deno.test("every rejection names the state that rejected it and the event", () =
 			"the rejecting snapshot should be the Off lamp",
 		);
 	}
-});
-
-Deno.test("refusal is Some only for Refused", () => {
-	// Given: a refused and an unhandled rejection
-	/** Why the lamp refused. */
-	const REFUSAL = "burnt out";
-
-	const refused = Refused<Lamp>({ state, event, refusal: REFUSAL });
-	const unhandled = Unhandled<Lamp>({ state, event });
-
-	// When: each is read for its refusal
-	const some = refusal(refused);
-	const none = refusal(unhandled);
-
-	// Then: only the refused one has it
-	assertEquals(
-		unwrap(some),
-		REFUSAL,
-		"a Refused rejection should give its refusal",
-	);
-
-	assert(isNone(none), "an Unhandled rejection should have no refusal");
 });
 
 Deno.test("unhandled is Some for Unhandled only", () => {

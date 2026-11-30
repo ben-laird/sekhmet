@@ -25,7 +25,7 @@
  *
  * assertEquals(rejection.isRefusedAnd(({ refusal }) => refusal === "burnt out"), true);
  * assertEquals(unionKinds(rejection.rejectedState()), "Off");
- * assertEquals(rejection.refusal().unwrap(), "burnt out");
+ * assertEquals(rejection.refused().unwrap().refusal, "burnt out");
  * ```
  *
  * @module
@@ -34,7 +34,7 @@
 import type { Enum, Isolate } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
-import type { Event, Refusal, SomeSpec, State } from "../../spec.ts";
+import type { Event, SomeSpec, State } from "../../spec.ts";
 import * as mini from "../mini/mod.ts";
 
 export type {
@@ -141,29 +141,6 @@ export class Rejection<out M extends SomeSpec> extends mini.Rejection<M> {
 	 */
 	rejectedEvent(): Event<M> {
 		return mini.rejectedEvent(this);
-	}
-
-	/**
-	 * Why the handler refused the event, if it did.
-	 *
-	 * @returns `Some(refusal)` for `Refused`, else `None`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Enum, type Split } from "@sekhmet/enum/core/mini";
-	 * import { unwrap } from "@sekhmet/enum/option/mini";
-	 * import type { Spec } from "@sekhmet/machine";
-	 * import { Refused } from "@sekhmet/machine/rejection";
-	 *
-	 * type Lamp = Spec<Split<{ On: []; Off: [] }>, Split<{ toggle: [] }>, { On: "toggle"; Off: "toggle" }, "burnt out">;
-	 *
-	 * const rejection = Refused<Lamp>({ state: new Enum("Off"), event: new Enum("toggle"), refusal: "burnt out" });
-	 * assertEquals(unwrap(rejection.refusal()), "burnt out");
-	 * ```
-	 * @see {@link mini.refusal}
-	 */
-	refusal(): Option<Refusal<M>> {
-		return Option.fromMini(mini.refusal(this));
 	}
 
 	/**

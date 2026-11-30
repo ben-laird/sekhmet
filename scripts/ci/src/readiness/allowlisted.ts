@@ -694,7 +694,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	}),
 	privateTypeRef("machine/src/rejection/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("machine/src/rejection/mini/core.ts", "Rejection", "Enum"),
-	...["refusal", "unhandled", "refused", "stale"].map((accessor) => {
+	...["unhandled", "refused", "stale"].map((accessor) => {
 		return privateTypeRef(
 			"machine/src/rejection/mini/accessors.ts",
 			accessor,
@@ -725,7 +725,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	...[
 		["Rejection.prototype.isUnhandled", "Enum"],
 		["Rejection.prototype.isUnhandled", "Isolate"],
-		["Rejection.prototype.refusal", "Option"],
+		["Rejection.prototype.unhandled", "Option"],
 	].map(([publicType = "", privateType = ""]) => {
 		return privateTypeRef(
 			"machine/src/rejection/main/mod.ts",
