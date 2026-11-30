@@ -653,3 +653,74 @@ Deno.test("a subclass of Option infers through or as Option does", () => {
 		"a subclass receiver should recover with the fallback",
 	);
 });
+
+Deno.test("Option.or and Option.orElse take an explicit value type", () => {
+	// Given: a None with no value type
+	/** The value the fallback holds. */
+	const FALLBACK = 1;
+
+	const none = None();
+
+	// When: naming the value type
+	const withOr = none.or<number>(Some(FALLBACK));
+	const withOrElse = none.orElse<number>(() => Some(FALLBACK));
+
+	// Then: each is an Option of it
+	assertType<IsExact<typeof withOr, Option<number>>>(true);
+	assertType<IsExact<typeof withOrElse, Option<number>>>(true);
+
+	assertEquals(
+		[withOr.unwrap(), withOrElse.unwrap()],
+		[FALLBACK, FALLBACK],
+		"each should recover with the fallback",
+	);
+
+	// When: naming andThen's, whose only type argument is the next value's
+	const next = Some(FALLBACK).andThen<string>((n) => Some(String(n)));
+
+	// Then: it is an Option of it
+	assertType<IsExact<typeof next, Option<string>>>(true);
+});
+
+Deno.test("two string literals join into a union in or, as in mini", () => {
+	// Given: an Option of one literal, and a fallback of another
+	const a = Some<"a">("a");
+	const b = Some<"b">("b");
+
+	// When: recovering one with the other, in main and in mini
+	const joined = a.or(b);
+	const miniJoined = mini.or(a, b);
+
+	// Then: TypeScript joins the literals, unlike two unrelated types
+	assertType<IsExact<typeof joined, Option<"a" | "b">>>(true);
+	assertType<IsExact<typeof miniJoined, mini.Option<"a" | "b">>>(true);
+});
+
+Deno.test("a union of Options takes andThen, but not or or orElse", () => {
+	// Given: an Option of one of two types
+	const pick = (): Option<string> | Option<number> => Some("a");
+	const either = pick();
+
+	// When: chaining it, whose type parameter the receiver doesn't share
+	const chained = either.andThen((value) => Some(value));
+
+	// Then: the value is either type
+	assertType<IsExact<typeof chained, Option<string | number>>>(true);
+
+	// When: writing a recovery of it
+	// @ts-expect-error: or infers one value type for the whole receiver
+	const withOr = (): unknown => either.or(None());
+	// @ts-expect-error: orElse infers one value type for the whole receiver
+	const withOrElse = (): unknown => either.orElse(() => None());
+
+	// Then: neither compiles until the receiver has one type
+	const widened: Option<string | number> = either;
+	const recovered = widened.or(None());
+	assertType<IsExact<typeof recovered, Option<string | number>>>(true);
+
+	assertEquals(
+		[typeof withOr, typeof withOrElse],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
+});

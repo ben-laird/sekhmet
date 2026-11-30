@@ -108,7 +108,7 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<T, U>(this: Option<T>, optionB: mini.Option<U>): Option<U> {
+	and<U>(optionB: mini.Option<U>): Option<U> {
 		return Option.fromMini(mini.and(this, optionB));
 	}
 
@@ -134,10 +134,7 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<T, U>(
-		this: Option<T>,
-		optionB: (value: T) => mini.Option<U>,
-	): Option<U> {
+	andThen<U>(optionB: (value: T) => mini.Option<U>): Option<U> {
 		return Option.fromMini(mini.andThen(this, optionB));
 	}
 
@@ -188,7 +185,10 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<T>(this: Option<T>, optionB: mini.Option<T>): Option<T> {
+	or<SelfT = T>(
+		this: Option<SelfT>,
+		optionB: mini.Option<SelfT>,
+	): Option<SelfT> {
 		return Option.fromMini(mini.or(this, optionB));
 	}
 
@@ -216,7 +216,10 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<T>(this: Option<T>, optionB: () => mini.Option<T>): Option<T> {
+	orElse<SelfT = T>(
+		this: Option<SelfT>,
+		optionB: () => mini.Option<SelfT>,
+	): Option<SelfT> {
 		return Option.fromMini(mini.orElse(this, optionB));
 	}
 
