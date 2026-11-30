@@ -69,6 +69,9 @@ Deno.test("DecidedInput is the receiver's type, or the argument's where that is 
 	assertType<IsExact<DecidedInput<unknown, string>, string>>(true);
 	assertType<IsExact<DecidedInput<never, string>, never>>(true);
 
+	// Then: any is a type like any other
+	assertType<IsExact<DecidedInput<Any, string>, Any>>(true);
+
 	// Then: it is never an intersection of the two
 	assertType<IsExact<DecidedInput<{ a: 1 }, { b: 2 }>, { a: 1 }>>(true);
 
@@ -91,6 +94,7 @@ Deno.test("WhenInputOpen chooses the argument's type by the receiver's input", (
 	// Then: only the one that reads nothing takes the open type
 	assertType<IsExact<WhenInputOpen<number, "open", "fixed">, "fixed">>(true);
 	assertType<IsExact<WhenInputOpen<unknown, "open", "fixed">, "open">>(true);
+	assertType<IsExact<WhenInputOpen<Any, "open", "fixed">, "fixed">>(true);
 
 	assertEquals(
 		define<WhenInputOpen<unknown, "open", "fixed">>("open"),

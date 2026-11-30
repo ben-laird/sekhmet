@@ -199,6 +199,9 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
 - **Known limits.**
   - In code generic over the parameter an inferred type shows `Decided<E, E>`,
     though it is assignable to `E` both ways.
+  - A generic chain of about 100 steps or more is too deep for TypeScript (TS2321
+    or TS2589), since each result's type holds the last one. Concrete chains
+    aren't affected.
   - A generic step passed by name to an open receiver (`Ok(1).andThen(parse)`)
     still infers `unknown`, as it did before.
   - Checking takes exponential time in a generic chain that alternates

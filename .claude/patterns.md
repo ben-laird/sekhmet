@@ -649,7 +649,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 
   - **Open** means `never` for an `out` parameter (an `Ok`'s error) and
     `unknown` for an `in` one (the input of an effect that reads none). `any`
-    isn't open for an `out` one, and is for an `in` one.
+    isn't open for either.
   - **The deciding types** come from `@sekhmet/enum/decided`, which every
     package with an enum already depends on: `Decided<Self, Arg>` for an `out`
     parameter's result, `Accepted<Self, Arg>` for what an argument may be,

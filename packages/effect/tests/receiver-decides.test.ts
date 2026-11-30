@@ -403,9 +403,9 @@ Deno.test("an any argument doesn't change the receiver's type", () => {
 	const fromAny = anything.orElse(() => Success(1));
 	const reading = anything.andThen(() => readName);
 
-	// Then: an any input counts as open, so the step decides it
-	assertType<IsExact<typeof fromAny, Effect<unknown, Any, never>>>(true);
-	assertType<IsExact<typeof reading, Effect<Database, string, Any>>>(true);
+	// Then: its any is kept too, rather than taken for an open input
+	assertType<IsExact<typeof fromAny, Effect<Any, Any, never>>>(true);
+	assertType<IsExact<typeof reading, Effect<Any, string, Any>>>(true);
 });
 
 Deno.test("code generic over an Effect's types chains, and returns without an annotation", () => {

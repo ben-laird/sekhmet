@@ -72,9 +72,9 @@ export type Accepted<Self, Arg> = Decided<Self, Self> | Decided<Self, Arg>;
  * const decided: DecidedInput<string, Config> = "the receiver's";
  * ```
  */
-export type DecidedInput<Self, Arg = Self> = [unknown] extends [Self]
-	? Arg
-	: Self;
+export type DecidedInput<Self, Arg = Self> =
+	// Only unknown has no keys and takes an unknown: any has every key
+	[keyof Self, unknown] extends [never, Self] ? Arg : Self;
 
 /**
  * The argument a method takes for a receiver that reads `Self`: `Open` where
@@ -98,6 +98,6 @@ export type DecidedInput<Self, Arg = Self> = [unknown] extends [Self]
  * 	"a step it can feed";
  * ```
  */
-export type WhenInputOpen<Self, Open, Fixed> = [unknown] extends [Self]
-	? Open
-	: Fixed;
+export type WhenInputOpen<Self, Open, Fixed> =
+	// As in DecidedInput, only unknown passes
+	[keyof Self, unknown] extends [never, Self] ? Open : Fixed;
