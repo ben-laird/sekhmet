@@ -33,17 +33,32 @@ Deno.test("every rejection names the state that rejected it and the event", () =
 	// When: each is read for its state and event
 	// Then: each names the same snapshot and event it was built with
 	for (const rejection of rejections) {
-		assertStrictEquals(rejectedState(rejection), state);
+		assertStrictEquals(
+			rejectedState(rejection),
+			state,
+			"a rejection should name the very snapshot that rejected it",
+		);
 
-		assertStrictEquals(rejectedEvent(rejection), event);
+		assertStrictEquals(
+			rejectedEvent(rejection),
+			event,
+			"a rejection should name the very event it rejected",
+		);
 
-		assertEquals(unionKinds(rejectedState(rejection)), "Off");
+		assertEquals(
+			unionKinds(rejectedState(rejection)),
+			"Off",
+			"the rejecting snapshot should be the Off lamp",
+		);
 	}
 });
 
 Deno.test("refusal is Some only for Refused", () => {
 	// Given: a refused and an unhandled rejection
-	const refused = Refused<Lamp>({ state, event, refusal: "burnt out" });
+	/** Why the lamp refused. */
+	const REFUSAL = "burnt out";
+
+	const refused = Refused<Lamp>({ state, event, refusal: REFUSAL });
 	const unhandled = Unhandled<Lamp>({ state, event });
 
 	// When: each is read for its refusal
@@ -51,9 +66,13 @@ Deno.test("refusal is Some only for Refused", () => {
 	const none = refusal(unhandled);
 
 	// Then: only the refused one has it
-	assertEquals(unwrap(some), "burnt out");
+	assertEquals(
+		unwrap(some),
+		REFUSAL,
+		"a Refused rejection should give its refusal",
+	);
 
-	assert(isNone(none));
+	assert(isNone(none), "an Unhandled rejection should have no refusal");
 });
 
 Deno.test("unhandled is Some for Unhandled only", () => {
@@ -66,14 +85,21 @@ Deno.test("unhandled is Some for Unhandled only", () => {
 	const none = unhandled(other);
 
 	// Then: only the Unhandled value has it
-	assertEquals(unwrap(some), { state, event });
+	assertEquals(
+		unwrap(some),
+		{ state, event },
+		"an Unhandled rejection should give its state and event",
+	);
 
-	assert(isNone(none));
+	assert(isNone(none), "a Refused rejection should not read as Unhandled");
 });
 
 Deno.test("refused is Some for Refused only", () => {
 	// Given: a Refused value and another
-	const held = Refused<Lamp>({ state, event, refusal: "burnt out" });
+	/** Why the lamp refused. */
+	const REFUSAL = "burnt out";
+
+	const held = Refused<Lamp>({ state, event, refusal: REFUSAL });
 	const other = Unhandled<Lamp>({ state, event });
 
 	// When: each is read for its refused event
@@ -81,9 +107,13 @@ Deno.test("refused is Some for Refused only", () => {
 	const none = refused(other);
 
 	// Then: only the Refused value has it
-	assertEquals(unwrap(some), { state, event, refusal: "burnt out" });
+	assertEquals(
+		unwrap(some),
+		{ state, event, refusal: REFUSAL },
+		"a Refused rejection should give its state, event and refusal",
+	);
 
-	assert(isNone(none));
+	assert(isNone(none), "an Unhandled rejection should not read as Refused");
 });
 
 Deno.test("stale is Some for Stale only", () => {
@@ -96,7 +126,11 @@ Deno.test("stale is Some for Stale only", () => {
 	const none = stale(other);
 
 	// Then: only the Stale value has it
-	assertEquals(unwrap(some), union(held));
+	assertEquals(
+		unwrap(some),
+		union(held),
+		"a Stale rejection should give what it names",
+	);
 
-	assert(isNone(none));
+	assert(isNone(none), "an Unhandled rejection should not read as Stale");
 });
