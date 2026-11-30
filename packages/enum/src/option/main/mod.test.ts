@@ -549,3 +549,107 @@ Deno.test("main Option stays covariant with receiver-constrained methods", () =>
 		"a widened nested Option should still flatten to its literal",
 	);
 });
+
+Deno.test("Option.or and Option.orElse infer the value from the receiver and the fallback together", () => {
+	// Given: a None with no value type of its own, and a fallback
+	/** The value the fallback holds. */
+	const FALLBACK = 1;
+
+	const fallback = Some(FALLBACK);
+
+	// When: recovering the None, and giving a Some a None as its fallback
+	const withOr = None().or(fallback);
+	const withOrElse = None().orElse(() => fallback);
+	const withNone = fallback.or(None());
+
+	// Then: each is an Option of the value type that decides it
+	assertType<IsExact<typeof withOr, Option<number>>>(true);
+	assertType<IsExact<typeof withOrElse, Option<number>>>(true);
+	assertType<IsExact<typeof withNone, Option<number>>>(true);
+
+	assertEquals(
+		[withOr.unwrap(), withOrElse.unwrap(), withNone.unwrap()],
+		[FALLBACK, FALLBACK, FALLBACK],
+		"each recovery should hold the only value there is",
+	);
+
+	// Then: mini infers the same value type
+	const miniOr = mini.or(mini.None(), mini.Some(FALLBACK));
+	assertType<IsExact<typeof miniOr, mini.Option<number>>>(true);
+});
+
+Deno.test("Option.or and Option.orElse reject a fallback of another type", () => {
+	// Given: a Some of a string, and a fallback of a number
+	const name = Some("Ada");
+	const fallback = Some(1);
+
+	// When: writing each with the mismatched fallback
+	// @ts-expect-error: or's fallback must hold a string
+	const withOr = (): unknown => name.or(fallback);
+	// @ts-expect-error: orElse's fallback must hold a string
+	const withOrElse = (): unknown => name.orElse(() => fallback);
+
+	// Then: neither compiles, rather than widening to string | number
+	assertEquals(
+		[typeof withOr, typeof withOrElse],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
+});
+
+Deno.test("Option.and and Option.andThen infer the next step's value and take the receiver's", () => {
+	// Given: a Some of a number
+	/** The value the next step holds. */
+	const NEXT = "next";
+
+	const count = Some(1);
+
+	// When: following it with a step of another type
+	const withAnd = count.and(Some(NEXT));
+	const withAndThen = count.andThen((n) => (n > 0 ? Some(NEXT) : None()));
+
+	// Then: each is an Option of the next step's value
+	assertType<IsExact<typeof withAnd, Option<string>>>(true);
+	assertType<IsExact<typeof withAndThen, Option<string>>>(true);
+
+	assertEquals(
+		[withAnd.unwrap(), withAndThen.unwrap()],
+		[NEXT, NEXT],
+		"each should hold the next step's value",
+	);
+
+	// When: writing a step that isn't an Option, and one that takes a string
+	// @ts-expect-error: and's next step must be an Option
+	const notOption = (): unknown => count.and(1);
+	// @ts-expect-error: andThen's callback is handed the receiver's number
+	const wrongInput = (): unknown => count.andThen((s: string) => Some(s));
+
+	// Then: neither compiles
+	assertEquals(
+		[typeof notOption, typeof wrongInput],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
+});
+
+Deno.test("a subclass of Option infers through or as Option does", () => {
+	// Given: a subclass value that holds nothing, with no value type
+	/** The value the fallback holds. */
+	const FALLBACK = 1;
+
+	class Lookup<T> extends Option<T> {}
+
+	const missed = new Lookup<never>("None");
+
+	// When: recovering it
+	const recovered = missed.or(Some(FALLBACK));
+
+	// Then: the fallback decides the value type
+	assertType<IsExact<typeof recovered, Option<number>>>(true);
+
+	assertEquals(
+		recovered.unwrap(),
+		FALLBACK,
+		"a subclass receiver should recover with the fallback",
+	);
+});

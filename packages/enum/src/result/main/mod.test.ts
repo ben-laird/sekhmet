@@ -551,3 +551,105 @@ Deno.test("Result.flatten exists only for a Result of a Result with the same err
 		"the misuses should only be written, never called",
 	);
 });
+
+/** A lookup's error: nothing has the id. */
+class NotFound {
+	/** The id looked up */
+	readonly id = "a";
+}
+
+/** A lookup's error: the caller may not read it. */
+class Denied {
+	/** Who asked */
+	readonly user = "b";
+}
+
+Deno.test("Result.or and Result.orElse infer the value from the receiver and the fallback together", () => {
+	// Given: an Err with no value type of its own, and a fallback
+	/** The error the Err holds. */
+	const ERROR = "bad";
+
+	/** The value the fallback holds. */
+	const FALLBACK = 1;
+
+	const err = Err(ERROR);
+	const fallback = Ok(FALLBACK);
+
+	// When: recovering it
+	const withOr = err.or(fallback);
+	const withOrElse = err.orElse(() => fallback);
+
+	// Then: each takes its value type from the fallback, and its error too
+	assertType<IsExact<typeof withOr, Result<number, never>>>(true);
+	assertType<IsExact<typeof withOrElse, Result<number, never>>>(true);
+
+	assertEquals(
+		[withOr.unwrap(), withOrElse.unwrap()],
+		[FALLBACK, FALLBACK],
+		"each recovery should hold the fallback's value",
+	);
+
+	// Then: mini infers the same types
+	const miniOr = mini.or(mini.Err(ERROR), mini.Ok(FALLBACK));
+	assertType<IsExact<typeof miniOr, mini.Result<number, never>>>(true);
+});
+
+Deno.test("Result.and and Result.andThen infer the error from both steps", () => {
+	// Given: an Ok that can't fail
+	/** The value the next step holds. */
+	const NEXT = "next";
+
+	const ok = Ok(1);
+
+	// When: following it with a step that can fail
+	const withAnd = ok.and(Ok<string, NotFound>(NEXT));
+	const withAndThen = ok.andThen((n) => {
+		return n > 0 ? Ok(NEXT) : Err(new NotFound());
+	});
+
+	// Then: each takes its error from the step that can fail
+	assertType<IsExact<typeof withAnd, Result<string, NotFound>>>(true);
+	assertType<IsExact<typeof withAndThen, Result<string, NotFound>>>(true);
+
+	assertEquals(
+		[withAnd.unwrap(), withAndThen.unwrap()],
+		[NEXT, NEXT],
+		"each should hold the next step's value",
+	);
+
+	// When: following a fallible receiver with a step that can't fail
+	const thenOk = Ok<number, NotFound>(1).andThen(() => Ok(NEXT));
+
+	// Then: the receiver's error stays
+	assertType<IsExact<typeof thenOk, Result<string, NotFound>>>(true);
+
+	assertEquals(
+		thenOk.unwrap(),
+		NEXT,
+		"a step that can't fail should follow one that can",
+	);
+});
+
+Deno.test("Result's combinators reject two different errors, or two different values", () => {
+	// Given: a lookup that can miss, and steps with another error or value
+	const found = Ok<number, NotFound>(1);
+	const guarded = Err<number, Denied>(new Denied());
+	const named = Ok<string, NotFound>("Ada");
+
+	// When: writing each combinator with a mismatched step
+	// @ts-expect-error: and's next step must fail with NotFound
+	const withAnd = (): unknown => found.and(guarded);
+	// @ts-expect-error: andThen's next step must fail with NotFound
+	const withAndThen = (): unknown => found.andThen(() => guarded);
+	// @ts-expect-error: or's fallback must hold a number
+	const withOr = (): unknown => found.or(named);
+	// @ts-expect-error: orElse's fallback must hold a number
+	const withOrElse = (): unknown => found.orElse(() => named);
+
+	// Then: none compiles, rather than widening to a union
+	assertEquals(
+		[withAnd, withAndThen, withOr, withOrElse].map((call) => typeof call),
+		["function", "function", "function", "function"],
+		"the mismatches should only be written, never called",
+	);
+});
