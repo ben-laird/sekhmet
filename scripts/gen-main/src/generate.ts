@@ -31,6 +31,7 @@ import {
 	type Feature,
 	type FunctionFeature,
 	isClassFeature,
+	type JointMethod,
 	type MethodDoc,
 	type NamespaceProperty,
 	type Payloads,
@@ -166,6 +167,8 @@ interface Module {
 	readonly records: ReadonlyMap<string, InterfaceShape>;
 	/** The primary's variant payloads main converts (see {@linkcode payloadsOf}). */
 	readonly payloads: PayloadPlan | undefined;
+	/** The primary's `in`/`out` annotations, by type parameter. */
+	readonly variances: TypeParamModifiers;
 	readonly localNames: ReadonlySet<string>;
 	readonly sources: ReadonlyMap<string, string>;
 	readonly outputUrl: string;
@@ -645,7 +648,7 @@ function modifiersOf({
 	module,
 	declaration,
 }: {
-	module: Module;
+	module: Pick<Module, "sources">;
 	declaration: { readonly location: Location };
 }): TypeParamModifiers {
 	const source = module.sources.get(declaration.location.filename);
@@ -1036,6 +1039,9 @@ function classRename({
 /** The prefix of a joint type parameter's name, before the class's name for it. */
 const JOINT_PREFIX = "Self";
 
+/** The module of a barrel's functions that write through their receiver. */
+const MUTATION_MODULE = "/mutation.ts";
+
 /** The type parameters a method infers from its receiver and arguments together. */
 interface JointParams {
 	/** Their declarations, in mini's order. */
@@ -1044,8 +1050,8 @@ interface JointParams {
 	readonly names: ReadonlyMap<string, string>;
 	/** The class's type parameter each defaults to, by its mini name. */
 	readonly defaults: ReadonlyMap<string, string>;
-	/** The receiver the method's `this` is typed as, when it has any. */
-	readonly receiver: RefNode | undefined;
+	/** The type of the method's `this`, when it has any. */
+	readonly receiver: string | undefined;
 }
 
 /** What a method that isn't joint declares: nothing. */
@@ -1056,48 +1062,165 @@ const NO_JOINT: JointParams = {
 	receiver: undefined,
 };
 
+/** The feature's `joint` entry for one of its own functions, if any. */
+function jointEntry({
+	feature,
+	name,
+	receiver,
+}: {
+	feature: Feature;
+	name: string;
+	receiver: Receiver;
+}): JointMethod | undefined {
+	if (!isClassFeature(feature) || receiver.barrel !== undefined) {
+		return undefined;
+	}
+
+	return feature.joint?.find((method) => method.name === name);
+}
+
+/** What a type parameter's variance annotation erases it to, if it has one. */
+function erasure(modifiers: readonly string[]): string | undefined {
+	const isIn = modifiers.includes("in");
+	const isOut = modifiers.includes("out");
+	if (isIn === isOut) return undefined;
+
+	return isIn ? "never" : "unknown";
+}
+
+/**
+ * The `this` type of a joint method: the primary, with the `joint`
+ * parameters (by the class's name) and every other one erased. A joint
+ * parameter with a reader is read from it instead of from the primary.
+ */
+function jointReceiver({
+	module,
+	feature,
+	name,
+	classParams,
+	joint,
+}: {
+	module: Module;
+	feature: ClassFeature;
+	name: string;
+	classParams: readonly TypeParam[];
+	joint: ReadonlyMap<string, string>;
+}): Generated<string> {
+	const { primary, readers = [] } = feature;
+	const params = classParams.map((classParam, i) => ({
+		name: classParam.name,
+		joint: joint.get(classParam.name),
+		reader: readers[i],
+		erased: erasure(module.variances.get(classParam.name) ?? []),
+	}));
+	const bare = params.find((param) => {
+		const inferred = param.joint !== undefined && param.reader === undefined;
+
+		return !inferred && param.erased === undefined;
+	});
+	if (bare !== undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message: `a joint method erases ${bare.name} from its receiver, so ${primary} must annotate it \`in\` or \`out\``,
+		});
+	}
+
+	// Every erased position was just checked to have an erasure.
+	const applied = (keep: (param: (typeof params)[number]) => boolean) => {
+		const args = params.map((param) => {
+			const inferred = keep(param) ? param.joint : undefined;
+
+			return inferred ?? param.erased ?? param.name;
+		});
+
+		return `${primary}<${args.join(", ")}>`;
+	};
+	const read = params.filter((param) => {
+		return param.joint !== undefined && param.reader !== undefined;
+	});
+
+	return ok(
+		[
+			applied((param) => param.reader === undefined),
+			...read.map((param) => {
+				const held = applied((other) => other === param);
+
+				return `Pick<${held}, ${JSON.stringify(param.reader)}>`;
+			}),
+		].join(" & "),
+	);
+}
+
+/** Why a feature's `joint` entry for a function can't be generated, if it can't. */
+function jointError({
+	entry,
+	signature,
+	form,
+	rename,
+	names,
+}: {
+	entry: JointMethod;
+	signature: FunctionDeclaration;
+	form: ReceiverForm | undefined;
+	rename: ReadonlyMap<string, string>;
+	names: ReadonlyMap<string, string>;
+}): string | undefined {
+	if (form?.kind !== "plain") {
+		return "`joint` names a function whose receiver isn't `self: Primary<…>` passing distinct type parameters";
+	}
+	if (signature.location.filename.endsWith(MUTATION_MODULE)) {
+		return "`joint` names a function that writes through its receiver, which a wider type parameter would make unsound";
+	}
+	const stray = entry.parameters.find((param) => !rename.has(param));
+	if (stray !== undefined) {
+		return `\`joint\` names ${stray}, which isn't a type parameter its receiver passes`;
+	}
+	const supplied = new Set(
+		signature.params.slice(1).flatMap((param) => suppliedBy(param.type)),
+	);
+	const unshared = entry.parameters.find((param) => !supplied.has(param));
+	if (unshared !== undefined) {
+		return `\`joint\` names ${unshared}, which no argument supplies`;
+	}
+	const taken = new Set([
+		...rename.values(),
+		...signature.typeParams.flatMap((tp) => {
+			return rename.has(tp.name) ? [] : [tp.name];
+		}),
+	]);
+	const clash = [...names.values()].find((joint) => taken.has(joint));
+
+	return clash === undefined
+		? undefined
+		: `the joint type parameter ${clash} is already a type parameter; rename that one in mini`;
+}
+
 /**
  * The type parameters of a signature that the feature's `joint` entry for it
  * makes the method's own, given the `rename` of mini's parameters to the
  * class's. The receiver must be plain and pass each of them.
  */
 function jointParams({
-	feature,
+	module,
 	name,
 	signature,
 	form,
 	receiver,
 	rename,
+	classParams,
 }: {
-	feature: Feature;
+	module: Module;
 	name: string;
 	signature: FunctionDeclaration;
 	form: ReceiverForm | undefined;
 	receiver: Receiver;
 	rename: ReadonlyMap<string, string>;
+	classParams: readonly TypeParam[];
 }): Generated<JointParams> {
-	if (!isClassFeature(feature) || receiver.barrel !== undefined) {
-		return ok(NO_JOINT);
-	}
-	const entry = feature.joint?.find((method) => method.name === name);
-	if (entry === undefined) return ok(NO_JOINT);
-	if (form?.kind !== "plain") {
-		return failure({
-			feature,
-			symbol: name,
-			message:
-				"`joint` names a function whose receiver isn't `self: Primary<…>` passing distinct type parameters",
-		});
-	}
-	const passed = new Set(rename.keys());
-	const stray = entry.parameters.find((param) => !passed.has(param));
-	if (stray !== undefined) {
-		return failure({
-			feature,
-			symbol: name,
-			message: `\`joint\` names ${stray}, which isn't a type parameter its receiver passes`,
-		});
-	}
+	const { feature } = module;
+	const entry = jointEntry({ feature, name, receiver });
+	if (entry === undefined || !isClassFeature(feature)) return ok(NO_JOINT);
 
 	const defaults = new Map(
 		[...rename].filter(([param]) => entry.parameters.includes(param)),
@@ -1105,26 +1228,25 @@ function jointParams({
 	const names = new Map(
 		[...defaults].map(([param, own]) => [param, `${JOINT_PREFIX}${own}`]),
 	);
-	const taken = new Set([
-		...rename.values(),
-		...signature.typeParams.flatMap((tp) => {
-			return passed.has(tp.name) ? [] : [tp.name];
-		}),
-	]);
-	const clash = [...names.values()].find((joint) => taken.has(joint));
-	if (clash !== undefined) {
-		return failure({
-			feature,
-			symbol: name,
-			message: `the joint type parameter ${clash} is already a type parameter; rename that one in mini`,
-		});
-	}
+	const message = jointError({ entry, signature, form, rename, names });
+	if (message !== undefined) return failure({ feature, symbol: name, message });
+
+	const thisType = jointReceiver({
+		module,
+		feature,
+		name,
+		classParams,
+		joint: new Map(
+			[...defaults.values()].map((own) => [own, `${JOINT_PREFIX}${own}`]),
+		),
+	});
+	if (!thisType.ok) return thisType;
 
 	return ok({
 		typeParams: signature.typeParams.filter((tp) => names.has(tp.name)),
 		names,
 		defaults,
-		receiver: form.type,
+		receiver: thisType.value,
 	});
 }
 
@@ -1168,12 +1290,15 @@ function methodHead({
 	signature: declared,
 	classParams,
 	receiver,
+	plain = false,
 }: {
 	module: Module;
 	name: string;
 	signature: FunctionDeclaration;
 	classParams: readonly TypeParam[];
 	receiver: Receiver;
+	/** Whether to render a joint method in the class's type parameters. */
+	plain?: boolean;
 }): Generated<MethodHead> {
 	const { feature } = module;
 	const signature = labelled(module, declared);
@@ -1219,16 +1344,28 @@ function methodHead({
 	});
 	if (!renamed.ok) return renamed;
 	const joined = jointParams({
-		feature,
+		module,
 		name,
 		signature,
 		form,
 		receiver,
 		rename: renamed.value,
+		classParams,
 	});
 	if (!joined.ok) return joined;
-	const joint = joined.value;
+	const joint = plain ? NO_JOINT : joined.value;
 	const rename = new Map([...renamed.value, ...joint.names]);
+	const renames = new Set(rename.values());
+	const captured = [...signature.params, { type: signature.returnType }]
+		.flatMap((param) => nestedTypeParams(param.type))
+		.find((nested) => !rename.has(nested) && renames.has(nested));
+	if (captured !== undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message: `a nested type parameter named ${captured} would capture the method's; rename it in mini`,
+		});
+	}
 
 	const classNames = new Set(classParams.map((tp) => tp.name));
 	const ownParams = signature.typeParams.filter((tp) => !rename.has(tp.name));
@@ -1297,11 +1434,12 @@ function methodHead({
 		modifiers: modifiersOf({ module, declaration: signature }),
 		defaults: joint.defaults,
 	});
-	const thisType = constrained ?? narrowedWhole ?? joint.receiver;
-	const thisParam =
+	const thisType = constrained ?? narrowedWhole;
+	const thisText =
 		thisType === undefined
-			? []
-			: [`this: ${renderWrapped({ module, type: thisType, context })}`];
+			? joint.receiver
+			: renderWrapped({ module, type: thisType, context });
+	const thisParam = thisText === undefined ? [] : [`this: ${thisText}`];
 	const adapted = new Map<Param, AdaptedCallback>();
 	if (field === undefined && !curried) {
 		for (const param of params) {
@@ -1775,6 +1913,35 @@ function renderMethod({
 	}
 
 	const [only] = heads;
+	const joint = jointEntry({
+		feature: module.feature,
+		name: symbol.name,
+		receiver,
+	});
+	if (joint !== undefined && heads.length > 1) {
+		return failure({
+			feature: module.feature,
+			symbol: symbol.name,
+			message: "`joint` can't name an overloaded function",
+		});
+	}
+	const [signature] = signaturesOf(symbol);
+	if (joint !== undefined && only !== undefined && signature !== undefined) {
+		const plain = methodHead({
+			module,
+			name: symbol.name,
+			signature,
+			classParams,
+			receiver,
+			plain: true,
+		});
+		if (!plain.ok) return plain;
+
+		return ok({
+			name: symbol.name,
+			source: `${only.doc}\t${only.head};\n\t${plain.value.head} {\n\t\t${plain.value.body}\n\t}\n`,
+		});
+	}
 	if (heads.length === 1 && only !== undefined) {
 		return ok({
 			name: symbol.name,
@@ -2705,43 +2872,71 @@ function borrowedMethods({
  */
 function namesIn(type: TypeNode | undefined): string[] {
 	if (type === undefined) return [];
+	const own = interfaceName(type);
 
+	return [
+		...(own === undefined ? [] : [own]),
+		...childTypes(type).flatMap(namesIn),
+	];
+}
+
+/** The types a type is written with, one level down. */
+function childTypes(type: TypeNode): readonly TypeNode[] {
 	switch (type.kind) {
 		case "keyword":
 		case "literal":
 		case "this":
 			return [];
-		case "ref": {
-			const own = interfaceName(type);
-			return [
-				...(own === undefined ? [] : [own]),
-				...type.args.flatMap(namesIn),
-			];
-		}
+		case "ref":
+			return type.args;
 		case "union":
 		case "intersection":
-			return type.types.flatMap(namesIn);
+			return type.types;
 		case "array":
-			return namesIn(type.element);
+			return [type.element];
 		case "tuple":
-			return type.elements.flatMap(namesIn);
+			return type.elements;
 		case "rest":
 		case "optional":
 		case "parenthesized":
 		case "typeOperator":
-			return namesIn(type.type);
+			return [type.type];
 		case "indexedAccess":
-			return [...namesIn(type.object), ...namesIn(type.index)];
+			return [type.object, type.index];
 		case "function":
 			return [
-				...type.params.flatMap((param) => namesIn(param.type)),
-				...namesIn(type.returnType),
+				...type.params.flatMap((param) => param.type ?? []),
+				type.returnType,
 			];
 		case "predicate":
-			return namesIn(type.type);
+			return type.type === undefined ? [] : [type.type];
 		case "object":
-			return type.properties.flatMap((property) => namesIn(property.type));
+			return type.properties.flatMap((property) => property.type ?? []);
 	}
+}
+
+/** The type parameters that functions nested in a type declare. */
+function nestedTypeParams(type: TypeNode | undefined): string[] {
+	if (type === undefined) return [];
+	const own =
+		type.kind === "function" ? type.typeParams.map((tp) => tp.name) : [];
+
+	return [...own, ...childTypes(type).flatMap(nestedTypeParams)];
+}
+
+/**
+ * The type parameters an argument of a type supplies a value of: those it
+ * names, except in what a callback is handed.
+ */
+function suppliedBy(type: TypeNode | undefined): string[] {
+	if (type === undefined) return [];
+	if (type.kind === "function") return suppliedBy(type.returnType);
+	const own =
+		type.kind === "ref" && type.resolution.kind === "typeParam"
+			? [type.name]
+			: [];
+
+	return [...own, ...childTypes(type).flatMap(suppliedBy)];
 }
 
 /** The barrel interface a top-level type names, if it names one by name. */
@@ -3511,7 +3706,8 @@ export function generateMain(input: GenerateInput): Generated<string> {
 				"`constrained` names a function that isn't a `self`-first function of this feature",
 		});
 	}
-	const strayJoint = (isClassFeature(feature) ? feature.joint : [])?.find(
+	const joint = isClassFeature(feature) ? (feature.joint ?? []) : [];
+	const strayJoint = joint.find(
 		({ name, parameters }) => !ownMethods.has(name) || parameters.length === 0,
 	);
 	if (strayJoint !== undefined) {
@@ -3520,6 +3716,34 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			symbol: strayJoint.name,
 			message:
 				"`joint` must name a `self`-first function of this feature, and at least one type parameter",
+		});
+	}
+	const repeated = joint.find(({ name }, i) => {
+		return joint.findIndex((other) => other.name === name) !== i;
+	});
+	if (repeated !== undefined) {
+		return failure({
+			feature,
+			symbol: repeated.name,
+			message: "`joint` names the function twice",
+		});
+	}
+	const readers = isClassFeature(feature) ? (feature.readers ?? []) : [];
+	const strayReader = readers.find((reader) => {
+		const symbol = reader === undefined ? undefined : ownMethods.get(reader);
+		const signatures = symbol === undefined ? [] : signaturesOf(symbol);
+
+		return (
+			reader !== undefined &&
+			(signatures.length !== 1 || signatures[0]?.params.length !== 1)
+		);
+	});
+	if (strayReader !== undefined) {
+		return failure({
+			feature,
+			symbol: strayReader,
+			message:
+				"`readers` must name `self`-first functions of this feature that take no other argument",
 		});
 	}
 	const unconstrainable = listed.find((name) => {
@@ -3610,6 +3834,13 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		views: viewTargets(feature),
 		records,
 		payloads: payloads.value,
+		variances:
+			primary.value === undefined
+				? new Map()
+				: modifiersOf({
+						module: { sources },
+						declaration: primary.value.declaration,
+					}),
 		sources,
 		outputUrl,
 		typeImports: new Map(),

@@ -682,7 +682,7 @@ Deno.test("Option.or and Option.orElse take an explicit value type", () => {
 	assertType<IsExact<typeof next, Option<string>>>(true);
 });
 
-Deno.test("two string literals join into a union in or, as in mini", () => {
+Deno.test("two string literals, or null, join into a union in or, as in mini", () => {
 	// Given: an Option of one literal, and a fallback of another
 	const a = Some<"a">("a");
 	const b = Some<"b">("b");
@@ -694,6 +694,14 @@ Deno.test("two string literals join into a union in or, as in mini", () => {
 	// Then: TypeScript joins the literals, unlike two unrelated types
 	assertType<IsExact<typeof joined, Option<"a" | "b">>>(true);
 	assertType<IsExact<typeof miniJoined, mini.Option<"a" | "b">>>(true);
+
+	// When: the fallback holds null
+	const nullable = Some(1).or(Some(null));
+	const miniNullable = mini.or(mini.Some(1), mini.Some(null));
+
+	// Then: null joins too
+	assertType<IsExact<typeof nullable, Option<number | null>>>(true);
+	assertType<IsExact<typeof miniNullable, mini.Option<number | null>>>(true);
 });
 
 Deno.test("a union of Options takes andThen, but not or or orElse", () => {
@@ -708,9 +716,9 @@ Deno.test("a union of Options takes andThen, but not or or orElse", () => {
 	assertType<IsExact<typeof chained, Option<string | number>>>(true);
 
 	// When: writing a recovery of it
-	// @ts-expect-error: or infers one value type for the whole receiver
+	// @ts-expect-error: or's value can't be both a string and a number
 	const withOr = (): unknown => either.or(None());
-	// @ts-expect-error: orElse infers one value type for the whole receiver
+	// @ts-expect-error: orElse's value can't be both a string and a number
 	const withOrElse = (): unknown => either.orElse(() => None());
 
 	// Then: neither compiles until the receiver has one type
@@ -722,5 +730,31 @@ Deno.test("a union of Options takes andThen, but not or or orElse", () => {
 		[typeof withOr, typeof withOrElse],
 		["function", "function"],
 		"the mismatches should only be written, never called",
+	);
+});
+
+Deno.test("an Option from a conditional's two arms chains as it does in mini", () => {
+	// Given: a Some and a None from a helper with no return annotation
+	/** The value the Some holds. */
+	const VALUE = 2;
+
+	const arms = (some: boolean) => (some ? Some(VALUE) : None());
+
+	// When: chaining and recovering either arm
+	const doubled = arms(true).andThen((n) => Some(n * 2));
+	const replaced = arms(true).and(Some("a"));
+	const defaulted = arms(false).or(Some(0));
+	const recovered = arms(false).orElse(() => Some(0));
+
+	// Then: the chain holds what the Some arm supplies
+	assertType<IsExact<typeof doubled, Option<number>>>(true);
+	assertType<IsExact<typeof replaced, Option<string>>>(true);
+	assertType<IsExact<typeof defaulted, Option<number>>>(true);
+	assertType<IsExact<typeof recovered, Option<number>>>(true);
+
+	assertEquals(
+		doubled.unwrap(),
+		VALUE * 2,
+		"the Some arm should run the next step",
 	);
 });

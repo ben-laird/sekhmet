@@ -2200,18 +2200,30 @@ Deno.test("generateMain emits a plain receiver listed in constrained as this", (
 	assertStringIncludes(plain, "or(other: mini.Box<T>): Box<T> {");
 });
 
+/** Where {@link PAIR_CLASS} is declared, for its `in`/`out` annotations. */
+const PAIR_CORE = `${MINI_DIR}pair.ts`;
+
+/** A module of functions that write through their receiver. */
+const MUTATION = `${MINI_DIR}mutation.ts`;
+
 /** A two-parameter primary, `Pair<L, R>`. */
 const PAIR_CLASS: DocSymbol = {
 	name: "Pair",
 	declarations: [
 		{
 			kind: "class",
-			location: { filename: CORE, byteIndex: 0 },
+			location: { filename: PAIR_CORE, byteIndex: 0 },
 			jsDoc: undefined,
 			typeParams: [declare("L"), declare("R")],
 		},
 	],
 };
+
+/** `self: Pair<A, E>`. */
+const SELF_PAIR: Param = param(
+	"self",
+	named("Pair", [typeParam("A"), typeParam("E")]),
+);
 
 /** `Pair<U, E>`, what {@link PAIR_AND_THEN}'s callback and method return. */
 const NEXT_PAIR: TypeNode = named("Pair", [typeParam("U"), typeParam("E")]);
@@ -2243,18 +2255,49 @@ const PAIR_AND_THEN: DocSymbol = fn(
 	}),
 );
 
-/** Generates a Pair feature from `symbols`, whose joint methods are `joint`. */
+/** `rightOr<A, E>(self: Pair<A, E>, other: E): E`, a terminal. */
+const PAIR_RIGHT_OR: DocSymbol = fn(
+	"rightOr",
+	signature({
+		typeParams: ["A", "E"],
+		params: [SELF_PAIR, param("other", typeParam("E"))],
+		returnType: typeParam("E"),
+	}),
+);
+
+/** `right<A, E>(self: Pair<A, E>): E`, which reads the second value. */
+const PAIR_RIGHT: DocSymbol = fn(
+	"right",
+	signature({
+		typeParams: ["A", "E"],
+		params: [SELF_PAIR],
+		returnType: typeParam("E"),
+	}),
+);
+
+/**
+ * Generates a Pair feature from `symbols`, whose joint methods are `joint`
+ * and whose class declares `typeParams` (`out L, out R` by default).
+ */
 function generatePair({
 	symbols,
 	joint,
+	typeParams = "out L, out R",
+	readers = [],
 }: {
 	readonly symbols: readonly DocSymbol[];
 	readonly joint: readonly JointMethod[];
+	readonly typeParams?: string;
+	readonly readers?: readonly (string | undefined)[];
 }): ReturnType<typeof generateMain> {
 	return generateMain({
-		feature: { ...FEATURE, primary: "Pair", joint },
+		feature: { ...FEATURE, primary: "Pair", joint, readers },
 		symbols: [PAIR_CLASS, ...symbols],
-		sources: SOURCES,
+		sources: new Map([
+			...SOURCES,
+			[PAIR_CORE, `export class Pair<${typeParams}> extends Base {}`],
+			[MUTATION, "export function f() {}"],
+		]),
 		miniUrl: MINI_URL,
 		outputUrl: OUTPUT_URL,
 	});
@@ -2270,13 +2313,23 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 	const unlisted = generatePair({ symbols: [PAIR_AND_THEN], joint: [] });
 
 	// Then: listed, U stays first, so `andThen<string>(…)` still fits; E is
-	// the method's own, defaulting to the class's R; and A is the class's L
+	// the method's own, defaulting to the class's R; and A is erased from the
+	// receiver, while the callback is still handed the class's L
 	assert(listed.ok, "the joint feature should generate");
 
 	assertStringIncludes(
 		listed.value,
-		"andThen<U, SelfR = R>(this: Pair<L, SelfR>, next: (value: L) => mini.Pair<U, SelfR>): Pair<U, SelfR> {",
+		"andThen<U, SelfR = R>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, SelfR>): Pair<U, SelfR>;",
 		"a joint method should type its receiver in its own parameter",
+	);
+
+	// Then: the plain method implements it
+	const plain = "andThen<U>(next: (value: L) => mini.Pair<U, R>): Pair<U, R> {";
+
+	assertStringIncludes(
+		listed.value,
+		plain,
+		"the implementation should use the class's type parameters",
 	);
 
 	// Then: the docs follow the names
@@ -2292,18 +2345,66 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 		"a parameter the class fixes should lose its docs",
 	);
 
-	// Then: unlisted, the class fixes both
+	// Then: unlisted, the plain method is all there is
 	assert(unlisted.ok, "the plain feature should generate");
 
 	assertStringIncludes(
 		unlisted.value,
-		"andThen<U>(next: (value: L) => mini.Pair<U, R>): Pair<U, R> {",
+		plain,
 		"an unlisted method should use the class's type parameters",
 	);
 });
 
+Deno.test("generateMain erases a joint method's other parameters by their variance", () => {
+	// Given: a terminal, joint in E, on a Pair that consumes its first parameter
+	const joint: JointMethod[] = [{ name: "rightOr", parameters: ["E"] }];
+
+	// When: generating
+	const result = generatePair({
+		symbols: [PAIR_RIGHT_OR],
+		joint,
+		typeParams: "in L, out R",
+	});
+
+	// Then: an `in` parameter erases to never, and the terminal names E only
+	assert(result.ok, "the feature should generate");
+
+	assertStringIncludes(
+		result.value,
+		"rightOr<SelfR = R>(this: Pair<never, SelfR>, other: SelfR): SelfR;",
+		"a terminal should name its joint parameter only",
+	);
+
+	assertStringIncludes(
+		result.value,
+		"rightOr(other: R): R {",
+		"the terminal should be implemented by the plain method",
+	);
+});
+
+Deno.test("generateMain reads a joint parameter from its reader", () => {
+	// Given: andThen, joint in E, which `right` reads
+	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
+
+	// When: generating
+	const result = generatePair({
+		symbols: [PAIR_AND_THEN, PAIR_RIGHT],
+		joint,
+		readers: [undefined, "right"],
+	});
+
+	// Then: the receiver is any Pair, and E comes from its `right` alone
+	assert(result.ok, "the feature should generate");
+
+	assertStringIncludes(
+		result.value,
+		'(this: Pair<unknown, unknown> & Pick<Pair<unknown, SelfR>, "right">, next:',
+		"a joint parameter with a reader should be read from it",
+	);
+});
+
 Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
-	// Given: one listing per way to get it wrong
+	// Given: functions that each can't be joint in some way
 	const full = fn(
 		"full",
 		signature({
@@ -2325,13 +2426,66 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 		signature({
 			typeParams: ["A", "E", "SelfR"],
 			params: [
-				param("self", named("Pair", [typeParam("A"), typeParam("E")])),
+				SELF_PAIR,
 				param("other", typeParam("SelfR")),
+				param("right", typeParam("E")),
 			],
 			returnType: typeParam("E"),
 		}),
 	);
-	const cases = [
+	const nested = fn(
+		"nested",
+		signature({
+			typeParams: ["A", "E"],
+			params: [
+				SELF_PAIR,
+				param("pick", {
+					kind: "function",
+					constructor: false,
+					typeParams: [declare("SelfR")],
+					params: [param("other", typeParam("SelfR"))],
+					returnType: typeParam("E"),
+				}),
+			],
+			returnType: typeParam("E"),
+		}),
+	);
+	const write = fn("write", {
+		...signature({
+			typeParams: ["A", "E"],
+			params: [SELF_PAIR, param("value", typeParam("E"))],
+			returnType: typeParam("E"),
+		}),
+		location: { filename: MUTATION, byteIndex: 0 },
+	});
+	const overload = signature({
+		typeParams: ["A", "E"],
+		params: [SELF_PAIR, param("value", typeParam("E"))],
+		returnType: typeParam("E"),
+	});
+	const overloaded: DocSymbol = {
+		name: "overloaded",
+		declarations: [overload, overload],
+	};
+
+	const symbols = [
+		PAIR_AND_THEN,
+		PAIR_RIGHT,
+		full,
+		swap,
+		clash,
+		nested,
+		write,
+		overloaded,
+	];
+	const cases: readonly {
+		why: string;
+		name: string;
+		parameters: string[];
+		says: string;
+		typeParams?: string;
+		readers?: string[];
+	}[] = [
 		{ why: "a typo", name: "andThn", parameters: ["E"], says: "self" },
 		{ why: "no receiver", name: "full", parameters: ["A"], says: "self" },
 		{ why: "no parameter", name: "andThen", parameters: [], says: "at least" },
@@ -2343,19 +2497,72 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			says: "distinct type parameters",
 		},
 		{
+			why: "a parameter a callback only consumes",
+			name: "andThen",
+			parameters: ["A"],
+			says: "no argument supplies",
+		},
+		{
+			why: "no argument at all",
+			name: "right",
+			parameters: ["E"],
+			says: "no argument supplies",
+		},
+		{
 			why: "a name that is taken",
 			name: "clash",
 			parameters: ["E"],
 			says: "SelfR is already",
 		},
+		{
+			why: "a name a nested function declares",
+			name: "nested",
+			parameters: ["E"],
+			says: "would capture",
+		},
+		{
+			why: "a function that writes through its receiver",
+			name: "write",
+			parameters: ["E"],
+			says: "writes through",
+		},
+		{
+			why: "an overloaded function",
+			name: "overloaded",
+			parameters: ["E"],
+			says: "overloaded",
+		},
+		{
+			why: "a parameter with no variance to erase it by",
+			name: "andThen",
+			parameters: ["E"],
+			says: "annotate",
+			typeParams: "L, out R",
+		},
+		{
+			why: "a reader that isn't a method",
+			name: "lft",
+			parameters: [],
+			says: "readers",
+			readers: ["lft"],
+		},
+		{
+			why: "a reader that takes an argument",
+			name: "andThen",
+			parameters: [],
+			says: "readers",
+			readers: ["andThen"],
+		},
 	];
 
-	for (const { why, name, parameters, says } of cases) {
+	for (const { why, name, parameters, says, typeParams, readers } of cases) {
 		await t.step(why, () => {
 			// When: generating
 			const result = generatePair({
-				symbols: [PAIR_AND_THEN, full, swap, clash],
-				joint: [{ name, parameters }],
+				symbols,
+				joint: readers === undefined ? [{ name, parameters }] : [],
+				...(typeParams === undefined ? {} : { typeParams }),
+				...(readers === undefined ? {} : { readers }),
 			});
 
 			// Then: generation fails, naming the function and the reason
@@ -2374,6 +2581,21 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			);
 		});
 	}
+
+	await t.step("a function listed twice", () => {
+		// When: generating with two entries for one function
+		const entry: JointMethod = { name: "andThen", parameters: ["E"] };
+		const result = generatePair({ symbols, joint: [entry, entry] });
+
+		// Then: generation fails, rather than dropping the second
+		assert(!result.ok, "a repeated entry should fail");
+
+		assertStringIncludes(
+			result.error.message,
+			"twice",
+			"the failure should say why",
+		);
+	});
 });
 
 /** `Enum<A> & Box<A>`: a receiver already narrowed to a variant. */
