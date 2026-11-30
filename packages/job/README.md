@@ -65,9 +65,19 @@ const report = (
 	await runJobs({ jobs: { deploy, cleanup }, meta: { log } })
 ).unwrap();
 
-assertEquals(report.outcomes.deploy, Blocked(["lint"]));
-assertEquals(log, ["cleaned up after a block"]);
-assertEquals(report.passed, false);
+assertEquals(
+	report.outcomes.deploy,
+	Blocked(["lint"]),
+	"deploy should be blocked by the failed lint",
+);
+
+assertEquals(
+	log,
+	["cleaned up after a block"],
+	"the always() cleanup should still run, seeing the block",
+);
+
+assertEquals(report.passed, false, "a failed lint should fail the run");
 ```
 
 ## Learn more
