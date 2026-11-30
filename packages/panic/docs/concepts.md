@@ -62,8 +62,8 @@ The ordinary combinators (`map`, `mapErr`, `andThen`, `orElse`, …) pass a
 `Panicked` through untouched. Where there is no `Outcome` to pass it through
 in, as with `unwrapOr`, which returns a `T`, the panic is resumed: the payload
 is thrown again, so a fallback for an expected error never stands in for a
-bug. Only the panic channel sees a panic: `isPanicked`, `isPanicAnd` (which
-narrows `P` with a type guard), `mapPanic`, `inspectPanic`, `panicked`,
+bug. Only the panic channel sees a panic: `isPanicked`, `isPanickedAnd` (which
+narrows `P` with a type guard), `mapPanicked`, `inspectPanicked`, `panicked`,
 `recover` (a `Panicked` becomes the `Ok` or `Err` a handler returns, its
 error kept apart from the outcome's own in an `Either`) and
 `resume` (Rust's `resume_unwind`).

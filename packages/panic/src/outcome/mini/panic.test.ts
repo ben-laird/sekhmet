@@ -25,45 +25,45 @@ const failed: Outcome<number, string> = Err(ERROR);
 /** A Panicked of {@linkcode PAYLOAD}. */
 const bug: Outcome<number, string> = Panicked(PAYLOAD);
 
-Deno.test("mapPanic() maps Panicked and passes Ok and Err through", () => {
+Deno.test("mapPanicked() maps Panicked and passes Ok and Err through", () => {
 	// Given: an Outcome of each variant
 
 	// When: mapping each payload
 	const subject = [ok, failed, bug].map((o) => {
-		return TestSubject.mapPanic(o, (p) => `payload ${String(p)}`);
+		return TestSubject.mapPanicked(o, (p) => `payload ${String(p)}`);
 	});
 
 	// Then: only the panic is mapped
 	assertEquals(
 		subject,
 		[Ok(VALUE), Err(ERROR), Panicked(`payload ${PAYLOAD}`)],
-		"mapPanic() should map only the panic's payload",
+		"mapPanicked() should map only the panic's payload",
 	);
 	assertType<
 		IsExact<(typeof subject)[number], Outcome<number, string, string>>
 	>(true);
 });
 
-Deno.test("inspectPanic() sees only a panic and returns self", () => {
+Deno.test("inspectPanicked() sees only a panic and returns self", () => {
 	// Given: an Outcome of each variant
 	const seen: unknown[] = [];
 
 	// When: inspecting each payload
 	const returned = [ok, failed, bug].map((o) => {
-		return TestSubject.inspectPanic(o, (p) => seen.push(p));
+		return TestSubject.inspectPanicked(o, (p) => seen.push(p));
 	});
 
 	// Then: only the panic was seen, and each Outcome came back itself
 	assertEquals(
 		seen,
 		[PAYLOAD],
-		"inspectPanic() should see only the panic's payload",
+		"inspectPanicked() should see only the panic's payload",
 	);
 
 	assertStrictEquals(
 		returned[2],
 		bug,
-		"inspectPanic() should return the Panicked itself",
+		"inspectPanicked() should return the Panicked itself",
 	);
 });
 

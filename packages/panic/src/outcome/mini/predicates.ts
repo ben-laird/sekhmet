@@ -1,6 +1,6 @@
 /**
  * Testing an outcome: `isOk`, `isOkAnd`, `isErr`, `isErrAnd`, `isPanicked`
- * and `isPanicAnd`.
+ * and `isPanickedAnd`.
  *
  * @module
  */
@@ -204,21 +204,21 @@ export function isPanicked<T, E, P>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Panic } from "@sekhmet/panic";
- * import { type Outcome, Panicked, isPanicAnd } from "@sekhmet/panic/outcome/mini";
+ * import { type Outcome, Panicked, isPanickedAnd } from "@sekhmet/panic/outcome/mini";
  *
  * const outcome: Outcome<number, string> = Panicked(
  *   new Panic({ message: "bad state", cause: null }),
  * );
  *
- * if (isPanicAnd(outcome, (p): p is Panic<unknown> => p instanceof Panic)) {
+ * if (isPanickedAnd(outcome, (p): p is Panic<unknown> => p instanceof Panic)) {
  *   const narrowed: Outcome<number, string, Panic<unknown>> = outcome;
  *   assertEquals(narrowed, outcome);
  * }
  * const text: Outcome<number, string> = Panicked("text");
- * assertEquals(isPanicAnd(text, (p) => p instanceof Panic), false);
+ * assertEquals(isPanickedAnd(text, (p) => p instanceof Panic), false);
  * ```
  */
-export function isPanicAnd<T, E, P, Q extends P>(
+export function isPanickedAnd<T, E, P, Q extends P>(
 	self: Outcome<T, E, P>,
 	predicate: ((payload: P) => payload is Q) | ((payload: P) => boolean),
 ): self is Enum<Isolate<OutcomeVariants<T, E, Q>, "Panicked">> &

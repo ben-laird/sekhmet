@@ -1,6 +1,6 @@
 /**
- * The panic channel, the only functions that see a `Panicked`: `mapPanic`,
- * `inspectPanic`, `panicked`, `expectPanicked`, `unwrapPanicked`, `recover`
+ * The panic channel, the only functions that see a `Panicked`: `mapPanicked`,
+ * `inspectPanicked`, `panicked`, `expectPanicked`, `unwrapPanicked`, `recover`
  * and `resume`.
  *
  * @module
@@ -35,16 +35,16 @@ import { Err, Ok, type Outcome, Panicked } from "./core.ts";
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok, type Outcome, Panicked, mapPanic } from "@sekhmet/panic/outcome/mini";
+ * import { Ok, type Outcome, Panicked, mapPanicked } from "@sekhmet/panic/outcome/mini";
  *
  * const describe = (payload: unknown): string => String(payload);
  * const bug: Outcome<number, string> = Panicked(404);
  *
- * assertEquals(mapPanic(bug, describe), Panicked("404"));
- * assertEquals(mapPanic(Ok(1), describe), Ok(1));
+ * assertEquals(mapPanicked(bug, describe), Panicked("404"));
+ * assertEquals(mapPanicked(Ok(1), describe), Ok(1));
  * ```
  */
-export function mapPanic<T, E, P, Q>(
+export function mapPanicked<T, E, P, Q>(
 	self: Outcome<T, E, P>,
 	mapping: (payload: P) => Q,
 ): Outcome<T, E, Q> {
@@ -69,17 +69,17 @@ export function mapPanic<T, E, P, Q>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok, type Outcome, Panicked, inspectPanic } from "@sekhmet/panic/outcome/mini";
+ * import { Ok, type Outcome, Panicked, inspectPanicked } from "@sekhmet/panic/outcome/mini";
  *
  * const seen: unknown[] = [];
  * const bug: Outcome<number, string> = Panicked("boom");
  *
- * assertEquals(inspectPanic(bug, (p) => seen.push(p)), bug);
- * inspectPanic(Ok(1), (p) => seen.push(p)); // does nothing
+ * assertEquals(inspectPanicked(bug, (p) => seen.push(p)), bug);
+ * inspectPanicked(Ok(1), (p) => seen.push(p)); // does nothing
  * assertEquals(seen, ["boom"]);
  * ```
  */
-export function inspectPanic<T, E, P>(
+export function inspectPanicked<T, E, P>(
 	self: Outcome<T, E, P>,
 	inspector: (payload: P) => void,
 ): Outcome<T, E, P> {

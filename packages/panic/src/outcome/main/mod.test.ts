@@ -135,7 +135,7 @@ Deno.test("Outcome.ok, err and panicked return main Options", () => {
 	);
 });
 
-Deno.test("Outcome.isPanicAnd narrows a main Outcome's payload", () => {
+Deno.test("Outcome.isPanickedAnd narrows a main Outcome's payload", () => {
 	// Given: a main Outcome holding a Panic, typed unknown
 	/** The message of the Panic the Outcome holds. */
 	const MESSAGE = "bad state";
@@ -146,8 +146,8 @@ Deno.test("Outcome.isPanicAnd narrows a main Outcome's payload", () => {
 
 	// When: guarding with a Panic type guard
 	assert(
-		outcome.isPanicAnd((p): p is Panic<unknown> => p instanceof Panic),
-		"isPanicAnd() should hold for a payload that passes the guard",
+		outcome.isPanickedAnd((p): p is Panic<unknown> => p instanceof Panic),
+		"isPanickedAnd() should hold for a payload that passes the guard",
 	);
 
 	// Then: the payload is a Panic, and the value is still a main Outcome

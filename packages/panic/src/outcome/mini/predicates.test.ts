@@ -163,7 +163,7 @@ Deno.test("isOkAnd() and isErrAnd() require the variant and a passing predicate"
 	});
 });
 
-Deno.test("isPanicAnd() narrows the payload with a type guard", () => {
+Deno.test("isPanickedAnd() narrows the payload with a type guard", () => {
 	// Given: an Outcome whose payload is a Panic, typed as unknown
 	/** The message of the Panic the Outcome holds. */
 	const MESSAGE = "bad state";
@@ -174,11 +174,11 @@ Deno.test("isPanicAnd() narrows the payload with a type guard", () => {
 
 	// When: guarding with a Panic type guard
 	assert(
-		TestSubject.isPanicAnd(
+		TestSubject.isPanickedAnd(
 			outcome,
 			(p): p is Panic<unknown> => p instanceof Panic,
 		),
-		"isPanicAnd() should hold for a Panicked whose payload passes the guard",
+		"isPanickedAnd() should hold for a Panicked whose payload passes the guard",
 	);
 
 	// Then: the payload is a Panic, and the Outcome fits Outcome<T, E, Panic>
@@ -199,7 +199,7 @@ Deno.test("isPanicAnd() narrows the payload with a type guard", () => {
 	);
 });
 
-Deno.test("isPanicAnd() is false for a failing predicate or another variant", () => {
+Deno.test("isPanickedAnd() is false for a failing predicate or another variant", () => {
 	// Given: a non-Panic payload, and an Err
 	const text: Outcome<number, string> = Panicked("text");
 	const failed: Outcome<number, string> = Err("e");
@@ -207,15 +207,15 @@ Deno.test("isPanicAnd() is false for a failing predicate or another variant", ()
 
 	// When: checking both
 	const subject = [
-		TestSubject.isPanicAnd(text, isPanic),
-		TestSubject.isPanicAnd(failed, isPanic),
+		TestSubject.isPanickedAnd(text, isPanic),
+		TestSubject.isPanickedAnd(failed, isPanic),
 	];
 
 	// Then: neither holds
 	assertFalse(
 		subject[0],
-		"isPanicAnd() should not hold when the payload fails the predicate",
+		"isPanickedAnd() should not hold when the payload fails the predicate",
 	);
 
-	assertFalse(subject[1], "isPanicAnd() should not hold for an Err");
+	assertFalse(subject[1], "isPanickedAnd() should not hold for an Err");
 });

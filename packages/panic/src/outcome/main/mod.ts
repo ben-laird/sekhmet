@@ -46,11 +46,11 @@ export type { OutcomeVariants } from "../mini/mod.ts";
  * handling an expected error can never swallow a bug. Where a combinator has
  * no `Outcome` to pass it through in (`unwrapOr` returns a `T`), it resumes
  * the panic: it throws the payload again. Only the panic-channel functions see
- * a panic: `isPanicked`, `isPanicAnd`, `mapPanic`, `inspectPanic`,
+ * a panic: `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`,
  * `panicked`, `recover` and `resume`.
  *
  * `P` is the raw thrown payload, `unknown` by default: JavaScript can throw
- * anything, not only a `Panic`. Narrow it with `isPanicAnd`.
+ * anything, not only a `Panic`. Narrow it with `isPanickedAnd`.
  *
  * Prior art: Effect's `Exit` (`Fail` versus `Die`), ZIO's `Exit`, and Rust's
  * `JoinHandle::join`, which returns `thread::Result<Result<T, E>>`.
@@ -402,7 +402,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 			.mapErr(($value0) => {
 				return Either.fromMini($value0);
 			})
-			.mapPanic(($value0) => {
+			.mapPanicked(($value0) => {
 				return Either.fromMini($value0);
 			});
 	}
@@ -528,13 +528,13 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * const describe = (payload: unknown): string => String(payload);
 	 * const bug: Outcome<number, string> = Panicked(404);
 	 *
-	 * assertEquals(bug.mapPanic(describe), Panicked("404"));
-	 * assertEquals(Ok(1).mapPanic(describe), Ok(1));
+	 * assertEquals(bug.mapPanicked(describe), Panicked("404"));
+	 * assertEquals(Ok(1).mapPanicked(describe), Ok(1));
 	 * ```
-	 * @see {@link mini.mapPanic}
+	 * @see {@link mini.mapPanicked}
 	 */
-	mapPanic<Q>(mapping: (payload: P) => Q): Outcome<T, E, Q> {
-		return Outcome.fromMini(mini.mapPanic(this, mapping));
+	mapPanicked<Q>(mapping: (payload: P) => Q): Outcome<T, E, Q> {
+		return Outcome.fromMini(mini.mapPanicked(this, mapping));
 	}
 
 	/**
@@ -551,14 +551,14 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * const seen: unknown[] = [];
 	 * const bug: Outcome<number, string> = Panicked("boom");
 	 *
-	 * assertEquals(bug.inspectPanic((p) => seen.push(p)), bug);
-	 * Ok(1).inspectPanic((p) => seen.push(p)); // does nothing
+	 * assertEquals(bug.inspectPanicked((p) => seen.push(p)), bug);
+	 * Ok(1).inspectPanicked((p) => seen.push(p)); // does nothing
 	 * assertEquals(seen, ["boom"]);
 	 * ```
-	 * @see {@link mini.inspectPanic}
+	 * @see {@link mini.inspectPanicked}
 	 */
-	inspectPanic(inspector: (payload: P) => void): Outcome<T, E, P> {
-		return Outcome.fromMini(mini.inspectPanic(this, inspector));
+	inspectPanicked(inspector: (payload: P) => void): Outcome<T, E, P> {
+		return Outcome.fromMini(mini.inspectPanicked(this, inspector));
 	}
 
 	/**
@@ -862,20 +862,20 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *   new Panic({ message: "bad state", cause: null }),
 	 * );
 	 *
-	 * if (outcome.isPanicAnd((p): p is Panic<unknown> => p instanceof Panic)) {
+	 * if (outcome.isPanickedAnd((p): p is Panic<unknown> => p instanceof Panic)) {
 	 *   const narrowed: Outcome<number, string, Panic<unknown>> = outcome;
 	 *   assertEquals(narrowed, outcome);
 	 * }
 	 * const text: Outcome<number, string> = Panicked("text");
-	 * assertEquals(text.isPanicAnd((p) => p instanceof Panic), false);
+	 * assertEquals(text.isPanickedAnd((p) => p instanceof Panic), false);
 	 * ```
-	 * @see {@link mini.isPanicAnd}
+	 * @see {@link mini.isPanickedAnd}
 	 */
-	isPanicAnd<Q extends P>(
+	isPanickedAnd<Q extends P>(
 		predicate: ((payload: P) => payload is Q) | ((payload: P) => boolean),
 	): this is Enum<Isolate<mini.OutcomeVariants<T, E, Q>, "Panicked">> &
 		Outcome<never, never, Q> {
-		return mini.isPanicAnd(this, predicate);
+		return mini.isPanickedAnd(this, predicate);
 	}
 
 	/**
@@ -1014,7 +1014,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	/**
 	 * Calls a function with the expected error, if Err, and returns the Outcome
 	 * itself, so calls chain. A panic is not an error: it is never inspected
-	 * here (see `inspectPanic`).
+	 * here (see `inspectPanicked`).
 	 *
 	 * @param inspector - A function that receives the error
 	 * @returns `self`, unchanged

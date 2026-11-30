@@ -183,7 +183,7 @@ async function loadConfig(): Promise<string> {
 }
 
 const exit = await runtime.catchUnwind(() => loadConfig()).wait();
-const result = exit.mapPanic((payload) => {
+const result = exit.mapPanicked((payload) => {
 	if (payload instanceof Panic) {
 		return { kind: "panic", name: payload.name };
 	}
