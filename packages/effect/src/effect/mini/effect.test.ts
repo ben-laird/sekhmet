@@ -22,17 +22,30 @@ const ctx = new Runtime({
 
 Deno.test("Failed() is the typed-failure EffectError", () => {
 	// Given: a typed error
-	const error = "not found";
+	/** The typed error the effect error carries. */
+	const ERROR = "not found";
 
 	// When: building a Failed effect error
-	const subject = Failed(error);
+	const subject = Failed(ERROR);
 
 	// Then: it is an EffectError of kind Failed carrying the error
-	assertInstanceOf(subject, EffectError);
+	assertInstanceOf(
+		subject,
+		EffectError,
+		"Failed() should build an EffectError",
+	);
 
-	assertEquals(unionKinds(subject), "Failed");
+	assertEquals(
+		unionKinds(subject),
+		"Failed",
+		"Failed() should build the Failed variant",
+	);
 
-	assertEquals(union(subject), "not found");
+	assertEquals(
+		union(subject),
+		ERROR,
+		"a Failed effect error should carry its typed error",
+	);
 });
 
 Deno.test("ExceptionOccurred() is the untyped-exception EffectError", () => {
@@ -43,25 +56,48 @@ Deno.test("ExceptionOccurred() is the untyped-exception EffectError", () => {
 	const subject = ExceptionOccurred(exception);
 
 	// Then: it is an EffectError of kind ExceptionOccurred carrying it
-	assertInstanceOf(subject, EffectError);
+	assertInstanceOf(
+		subject,
+		EffectError,
+		"ExceptionOccurred() should build an EffectError",
+	);
 
-	assertEquals(unionKinds(subject), "ExceptionOccurred");
+	assertEquals(
+		unionKinds(subject),
+		"ExceptionOccurred",
+		"ExceptionOccurred() should build the ExceptionOccurred variant",
+	);
 
-	assertEquals(union(subject), exception);
+	assertEquals(
+		union(subject),
+		exception,
+		"an ExceptionOccurred effect error should carry the exception",
+	);
 });
 
 Deno.test("Effect is a Struct around its effect function", () => {
 	// Given: an effect function reading its input
+	/** The input the stored function is invoked with; it adds one. */
+	const INPUT = 41;
+
 	const fn = (input: number) => Ready(Ok(input + 1));
 
 	// When: wrapping it in an Effect and invoking the stored function
 	const effect = new Effect<number, number, never>(fn);
-	const output = getStructParams(effect)(41, ctx);
+	const output = getStructParams(effect)(INPUT, ctx);
 
 	// Then: the function is stored as-is and is not run until invoked
-	assertEquals(getStructParams(effect), fn);
+	assertEquals(
+		getStructParams(effect),
+		fn,
+		"an Effect should store its function as-is",
+	);
 
-	assertEquals(output, Ready(Ok(42)));
+	assertEquals(
+		output,
+		Ready(Ok(INPUT + 1)),
+		"invoking the stored function should run it on the given input",
+	);
 });
 
 Deno.test("Success() is an effect that is immediately Ready with Ok", () => {
@@ -72,7 +108,11 @@ Deno.test("Success() is an effect that is immediately Ready with Ok", () => {
 	const output = getStructParams(Success(value))(undefined, ctx);
 
 	// Then: the output is Ready(Ok(value))
-	assertEquals(output, Ready(Ok(value)));
+	assertEquals(
+		output,
+		Ready(Ok(value)),
+		"a Success effect should be Ready with its value at once",
+	);
 });
 
 Deno.test("Failure() is an effect that is immediately Ready with Err(Failed)", () => {
@@ -83,7 +123,11 @@ Deno.test("Failure() is an effect that is immediately Ready with Err(Failed)", (
 	const output = getStructParams(Failure(error))(undefined, ctx);
 
 	// Then: the output is Ready(Err(Failed(error)))
-	assertEquals(output, Ready(Err(Failed(error))));
+	assertEquals(
+		output,
+		Ready(Err(Failed(error))),
+		"a Failure effect should be Ready with its typed error at once",
+	);
 });
 
 Deno.test("Success() and Failure() are pure: each invocation yields a fresh output", () => {
@@ -95,7 +139,11 @@ Deno.test("Success() and Failure() are pure: each invocation yields a fresh outp
 	const second = getStructParams(effect)(undefined, ctx);
 
 	// Then: outputs are equal but distinct
-	assertEquals(first, second);
+	assertEquals(first, second, "two invocations should yield equal outputs");
 
-	assertEquals(first === second, false);
+	assertEquals(
+		first === second,
+		false,
+		"each invocation should yield a fresh output, not a shared one",
+	);
 });

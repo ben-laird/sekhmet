@@ -33,14 +33,22 @@ Deno.test("sync() runs tasks immediately in the same call stack", () => {
 	});
 
 	// Then: the task ran synchronously before run() returned
-	assertEquals(ran, true);
+	assertEquals(ran, true, "sync() should run a task before run() returns");
 });
 
 Deno.test("sync() completes 10_000 chained tasks without stack overflow", () => {
 	// Given: a sync scheduler and a chain of tasks (trampoline stress test)
+	/** Enough chained tasks to overflow the stack without a trampoline. */
 	const TASK_COUNT = 10_000;
+
+	/** Tasks per turn. */
+	const STEP_BUDGET = 128;
+
 	let count = 0;
-	const scheduler = new Scheduler({ schedule: sync(), stepBudget: 128 });
+	const scheduler = new Scheduler({
+		schedule: sync(),
+		stepBudget: STEP_BUDGET,
+	});
 
 	// When: tasks are chained
 	function enqueueNext(i: number): void {
@@ -53,7 +61,11 @@ Deno.test("sync() completes 10_000 chained tasks without stack overflow", () => 
 	enqueueNext(1);
 
 	// Then: all tasks complete without error
-	assertEquals(count, TASK_COUNT);
+	assertEquals(
+		count,
+		TASK_COUNT,
+		"sync() should run every chained task without overflowing the stack",
+	);
 });
 
 // ─── microtask ───────────────────────────────────────────────────────────────
@@ -69,23 +81,33 @@ Deno.test("microtask() defers task until microtask queue", async () => {
 	});
 
 	// Then: the task has NOT run synchronously
-	assertEquals(ran, false);
+	assertEquals(ran, false, "microtask() should not run a task synchronously");
 
 	// When: we flush the microtask queue
 	await Promise.resolve();
 
 	// Then: the task has run
-	assertEquals(ran, true);
+	assertEquals(
+		ran,
+		true,
+		"microtask() should run a task once microtasks flush",
+	);
 });
 
 Deno.test("microtask() runs all tasks after flushing", async () => {
 	// Given: a scheduler using microtask() with several tasks
+	/** Tasks the seed task enqueues. */
+	const TASK_COUNT = 4;
+
+	/** How long to wait for every microtask turn to flush, in ms. */
+	const FLUSH_WAIT_MS = 10;
+
 	const results: number[] = [];
 	const scheduler = new Scheduler({ schedule: microtask() });
 
 	// When: tasks are enqueued from a seed task
 	scheduler.run(() => {
-		for (let i = 1; i <= 4; i++) {
+		for (let i = 1; i <= TASK_COUNT; i++) {
 			scheduler.run(() => {
 				results.push(i);
 			});
@@ -93,16 +115,23 @@ Deno.test("microtask() runs all tasks after flushing", async () => {
 	});
 
 	// When: we wait for all microtask turns to flush
-	await new Promise<void>((resolve) => setTimeout(resolve, 10));
+	await new Promise<void>((resolve) => setTimeout(resolve, FLUSH_WAIT_MS));
 
 	// Then: all tasks ran in order
-	assertEquals(results, [1, 2, 3, 4]);
+	assertEquals(
+		results,
+		[1, 2, 3, 4],
+		"microtask() should run every enqueued task, in order",
+	);
 });
 
 // ─── macrotask ───────────────────────────────────────────────────────────────
 
 Deno.test("macrotask() defers task to macrotask queue", async () => {
 	// Given: a scheduler using macrotask()
+	/** How long to wait for the macrotask to fire, in ms. */
+	const DISPATCH_WAIT_MS = 10;
+
 	let ran = false;
 	const scheduler = new Scheduler({ schedule: macrotask() });
 
@@ -112,24 +141,39 @@ Deno.test("macrotask() defers task to macrotask queue", async () => {
 	});
 
 	// Then: the task has NOT run synchronously
-	assertEquals(ran, false);
+	assertEquals(ran, false, "macrotask() should not run a task synchronously");
 
 	// And: it has NOT run after flushing microtasks
 	await Promise.resolve();
 
-	assertEquals(ran, false);
+	assertEquals(
+		ran,
+		false,
+		"macrotask() should not run a task when only microtasks flush",
+	);
 
 	// When: we flush the macrotask queue
-	await new Promise<void>((resolve) => setTimeout(resolve, 10));
+	await new Promise<void>((resolve) => setTimeout(resolve, DISPATCH_WAIT_MS));
 
 	// Then: the task has run
-	assertEquals(ran, true);
+	assertEquals(ran, true, "macrotask() should run a task in a later macrotask");
 });
 
 Deno.test("macrotask() with delay waits at least the specified time", async () => {
 	// Given: a scheduler using macrotask() with a 20ms delay
+	/** The schedule's delay before each turn, in ms. */
+	const DELAY_MS = 20;
+
+	/** A wait shorter than {@linkcode DELAY_MS}, in ms. */
+	const BEFORE_DELAY_MS = 10;
+
+	/** A further wait that ends past {@linkcode DELAY_MS}, in ms. */
+	const PAST_DELAY_MS = 30;
+
 	let ran = false;
-	const scheduler = new Scheduler({ schedule: macrotask({ delay: 20 }) });
+	const scheduler = new Scheduler({
+		schedule: macrotask({ delay: DELAY_MS }),
+	});
 
 	// When: a task is enqueued
 	scheduler.run(() => {
@@ -137,31 +181,37 @@ Deno.test("macrotask() with delay waits at least the specified time", async () =
 	});
 
 	// Then: the task has not run after 10ms (less than the delay)
-	await new Promise<void>((resolve) => setTimeout(resolve, 10));
+	await new Promise<void>((resolve) => setTimeout(resolve, BEFORE_DELAY_MS));
 
-	assertEquals(ran, false);
+	assertEquals(ran, false, "the task should not run before the delay elapses");
 
 	// When: we wait past the delay
-	await new Promise<void>((resolve) => setTimeout(resolve, 30));
+	await new Promise<void>((resolve) => setTimeout(resolve, PAST_DELAY_MS));
 
 	// Then: the task has run
-	assertEquals(ran, true);
+	assertEquals(ran, true, "the task should run once the delay has elapsed");
 });
 
 // ─── adaptive ────────────────────────────────────────────────────────────────
 
 Deno.test("adaptive() uses microtask when queueDepth is at or above busyThreshold", async () => {
 	// Given: fake timers, and an adaptive scheduler with busyThreshold=3 and stepBudget=1
+	/** The queue depth at which adaptive() switches to microtasks. */
+	const BUSY_THRESHOLD = 3;
+
+	/** Tasks the seed task enqueues. */
+	const TASK_COUNT = 4;
+
 	using time = new FakeTime();
 	const ran: number[] = [];
 	const scheduler = new Scheduler({
-		schedule: adaptive({ busyThreshold: 3 }),
+		schedule: adaptive({ busyThreshold: BUSY_THRESHOLD }),
 		stepBudget: 1,
 	});
 
 	// When: a seed task is enqueued (queueDepth=1, below the threshold)
 	scheduler.run(() => {
-		for (let i = 1; i <= 4; i++) {
+		for (let i = 1; i <= TASK_COUNT; i++) {
 			scheduler.run(() => {
 				ran.push(i);
 			});
@@ -170,27 +220,45 @@ Deno.test("adaptive() uses microtask when queueDepth is at or above busyThreshol
 	await time.runMicrotasks();
 
 	// Then: the seed waits on a macrotask, so nothing ran
-	assertEquals(ran, []);
+	assertEquals(
+		ran,
+		[],
+		"a shallow queue should wait on a macrotask, not a microtask",
+	);
 
 	// When: the seed's macrotask fires and enqueues 4 tasks, then microtasks flush
 	time.next();
 	await time.runMicrotasks();
 
 	// Then: turns dispatched at queueDepth 4 and 3 ran as microtasks, with no timer firing
-	assertEquals(ran, [1, 2]);
+	assertEquals(
+		ran,
+		[1, 2],
+		"turns dispatched at or above the busy threshold should run as microtasks",
+	);
 
 	// When: the remaining shallow-queue turns (queueDepth 2 and 1) get their macrotasks
 	await settle(time);
 
 	// Then: every task ran in order
-	assertEquals(ran, [1, 2, 3, 4]);
+	assertEquals(
+		ran,
+		[1, 2, 3, 4],
+		"the shallow-queue turns should run on later macrotasks, in order",
+	);
 });
 
 Deno.test("adaptive() uses macrotask when queueDepth is below busyThreshold", async () => {
 	// Given: an adaptive scheduler with busyThreshold=10 and only 1 task
+	/** A busy threshold well above a single task's queue depth. */
+	const BUSY_THRESHOLD = 10;
+
+	/** How long to wait for the macrotask to fire, in ms. */
+	const DISPATCH_WAIT_MS = 10;
+
 	let ran = false;
 	const scheduler = new Scheduler({
-		schedule: adaptive({ busyThreshold: 10 }),
+		schedule: adaptive({ busyThreshold: BUSY_THRESHOLD }),
 	});
 
 	// When: a single task is enqueued (queueDepth=1 < busyThreshold=10)
@@ -200,27 +268,38 @@ Deno.test("adaptive() uses macrotask when queueDepth is below busyThreshold", as
 	});
 
 	// Then: not run synchronously
-	assertEquals(ran, false);
+	assertEquals(ran, false, "adaptive() should not run a task synchronously");
 
 	// And: not run after microtask flush (macrotask was used, not microtask)
 	await Promise.resolve();
 
-	assertEquals(ran, false);
+	assertEquals(
+		ran,
+		false,
+		"a queue below the busy threshold should not run on a microtask",
+	);
 
 	// When: we flush the macrotask queue
-	await new Promise<void>((resolve) => setTimeout(resolve, 10));
+	await new Promise<void>((resolve) => setTimeout(resolve, DISPATCH_WAIT_MS));
 
 	// Then: task ran
-	assertEquals(ran, true);
+	assertEquals(
+		ran,
+		true,
+		"a queue below the busy threshold should run on a macrotask",
+	);
 });
 
 // ─── throttled ───────────────────────────────────────────────────────────────
 
 Deno.test("throttled() runs first turn synchronously then yields", () => {
 	// Given: a throttled scheduler with turnsPerTick=2 (yield every 2 turns)
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 2;
+
 	const callLog: string[] = [];
 	const scheduler = new Scheduler({
-		schedule: throttled({ turnsPerTick: 2 }),
+		schedule: throttled({ turnsPerTick: TURNS_PER_TICK }),
 		stepBudget: 1,
 	});
 
@@ -241,21 +320,31 @@ Deno.test("throttled() runs first turn synchronously then yields", () => {
 
 	// Then: turn 0 used setTimeout (turnIndex=0 % 2 === 0 → setTimeout)
 	// so seed has not run yet
-	assertEquals(callLog, []);
+	assertEquals(
+		callLog,
+		[],
+		"throttled() should yield a macrotask on turn 0, so the seed has not run",
+	);
 });
 
 Deno.test("throttled() completes all tasks", async () => {
 	// Given: fake timers, and a throttled scheduler with turnsPerTick=3
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 3;
+
+	/** Tasks the seed task enqueues. */
+	const TASK_COUNT = 6;
+
 	using time = new FakeTime();
 	const results: number[] = [];
 	const scheduler = new Scheduler({
-		schedule: throttled({ turnsPerTick: 3 }),
+		schedule: throttled({ turnsPerTick: TURNS_PER_TICK }),
 		stepBudget: 1,
 	});
 
 	// When: tasks are enqueued from a seed
 	scheduler.run(() => {
-		for (let i = 1; i <= 6; i++) {
+		for (let i = 1; i <= TASK_COUNT; i++) {
 			scheduler.run(() => {
 				results.push(i);
 			});
@@ -266,11 +355,21 @@ Deno.test("throttled() completes all tasks", async () => {
 	await settle(time);
 
 	// Then: all tasks ran in order
-	assertEquals(results, [1, 2, 3, 4, 5, 6]);
+	assertEquals(
+		results,
+		[1, 2, 3, 4, 5, 6],
+		"throttled() should run every enqueued task, in order",
+	);
 });
 
 Deno.test("throttled() yields to macrotask on every Nth turn", async () => {
 	// Given: fake timers, and a throttled scheduler with turnsPerTick=3 and stepBudget=1
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 3;
+
+	/** Tasks the seed task enqueues, for six turns in all (0–5). */
+	const TASK_COUNT = 5;
+
 	using time = new FakeTime();
 	// Turns at indices 0, 3, 6, ... → setTimeout (macrotask yield)
 	// Turns at indices 1, 2, 4, 5, ... → sync (no yield)
@@ -279,7 +378,7 @@ Deno.test("throttled() yields to macrotask on every Nth turn", async () => {
 
 	const scheduler = new Scheduler({
 		schedule: (runStep, { turnIndex }) => {
-			if (turnIndex % 3 === 0) {
+			if (turnIndex % TURNS_PER_TICK === 0) {
 				macrotaskYields++;
 				setTimeout(runStep, 0);
 			} else {
@@ -291,7 +390,7 @@ Deno.test("throttled() yields to macrotask on every Nth turn", async () => {
 
 	// When: a seed task enqueues 5 tasks (6 total turns: 0–5)
 	scheduler.run(() => {
-		for (let i = 1; i <= 5; i++) {
+		for (let i = 1; i <= TASK_COUNT; i++) {
 			scheduler.run(() => {
 				results.push(i);
 			});
@@ -302,10 +401,18 @@ Deno.test("throttled() yields to macrotask on every Nth turn", async () => {
 	await settle(time);
 
 	// Then: all tasks ran in order
-	assertEquals(results, [1, 2, 3, 4, 5]);
+	assertEquals(
+		results,
+		[1, 2, 3, 4, 5],
+		"every enqueued task should run, in order",
+	);
 
 	// And: exactly 2 macrotask yields occurred (turns 0 and 3, out of 0–5)
-	assertEquals(macrotaskYields, 2);
+	assertEquals(
+		macrotaskYields,
+		2,
+		"six turns yielding every third should yield on turns 0 and 3 only",
+	);
 });
 
 // ─── batched ─────────────────────────────────────────────────────────────────
@@ -321,27 +428,36 @@ Deno.test("batched() uses microtask on first call (stepsLastTurn === 0)", async 
 	});
 
 	// Then: not run synchronously
-	assertEquals(ran, false);
+	assertEquals(ran, false, "batched() should not run a task synchronously");
 
 	// And: not run after microtask flush yet? No — microtask fires immediately after sync code
 	await Promise.resolve();
 
 	// Then: task ran via microtask
-	assertEquals(ran, true);
+	assertEquals(ran, true, "batched() should run its first turn on a microtask");
 });
 
 Deno.test("batched() uses microtask when last turn hit the threshold", async () => {
 	// Given: fake timers, and a batched scheduler where fullTurnThreshold=2 and stepBudget=2
+	/** Steps in a turn that count it as full. */
+	const FULL_TURN_THRESHOLD = 2;
+
+	/** Tasks per turn, equal to {@linkcode FULL_TURN_THRESHOLD}. */
+	const STEP_BUDGET = 2;
+
+	/** Tasks the seed task enqueues. */
+	const TASK_COUNT = 4;
+
 	using time = new FakeTime();
 	const results: number[] = [];
 	const scheduler = new Scheduler({
-		schedule: batched({ fullTurnThreshold: 2 }),
-		stepBudget: 2,
+		schedule: batched({ fullTurnThreshold: FULL_TURN_THRESHOLD }),
+		stepBudget: STEP_BUDGET,
 	});
 
 	// When: we queue enough tasks to trigger multiple turns
 	scheduler.run(() => {
-		for (let i = 1; i <= 4; i++) {
+		for (let i = 1; i <= TASK_COUNT; i++) {
 			scheduler.run(() => {
 				results.push(i);
 			});
@@ -352,17 +468,30 @@ Deno.test("batched() uses microtask when last turn hit the threshold", async () 
 	await settle(time);
 
 	// Then: all tasks ran
-	assertEquals(results, [1, 2, 3, 4]);
+	assertEquals(
+		results,
+		[1, 2, 3, 4],
+		"batched() should run every enqueued task, in order",
+	);
 });
 
 Deno.test("batched() uses macrotask when last turn ran below threshold", async () => {
 	// Given: a batched scheduler with fullTurnThreshold=10 and stepBudget=128
 	// When the queue drains in fewer than 10 steps, the next schedule call
 	// should use setTimeout.
+	/** Steps in a turn that count it as full; more than this test runs. */
+	const FULL_TURN_THRESHOLD = 10;
+
+	/** A budget large enough to drain the queue in one turn. */
+	const STEP_BUDGET = 128;
+
+	/** How long to wait for every pending turn, in ms. */
+	const FLUSH_WAIT_MS = 10;
+
 	let ran = false;
 	const scheduler = new Scheduler({
-		schedule: batched({ fullTurnThreshold: 10 }),
-		stepBudget: 128,
+		schedule: batched({ fullTurnThreshold: FULL_TURN_THRESHOLD }),
+		stepBudget: STEP_BUDGET,
 	});
 
 	// Seed runs, enqueues 1 task (only 2 total — well under fullTurnThreshold=10).
@@ -378,8 +507,8 @@ Deno.test("batched() uses macrotask when last turn ran below threshold", async (
 	});
 
 	// The first turn uses microtask (stepsLastTurn=0). After flushing microtasks all work is done.
-	await new Promise<void>((resolve) => setTimeout(resolve, 10));
+	await new Promise<void>((resolve) => setTimeout(resolve, FLUSH_WAIT_MS));
 
 	// Then: the nested task ran
-	assertEquals(ran, true);
+	assertEquals(ran, true, "the nested task should run once the queue drains");
 });

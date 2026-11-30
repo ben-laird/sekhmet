@@ -1,4 +1,4 @@
-import { match, union, unionKinds } from "@sekhmet/enum/core/mini/exit";
+import * as miniEnum from "@sekhmet/enum/core/mini";
 import {
 	assertEquals,
 	assertInstanceOf,
@@ -20,11 +20,23 @@ Deno.test("Ready() wraps an immediately available value", () => {
 	const subject = Ready(value);
 
 	// Then: it is a Ready continuation carrying the value
-	assertInstanceOf(subject, Continuation);
+	assertInstanceOf(
+		subject,
+		Continuation,
+		"Ready() should build a Continuation",
+	);
 
-	assertEquals(unionKinds(subject), "Ready");
+	assertEquals(
+		miniEnum.unionKinds(subject),
+		"Ready",
+		"Ready() should build the Ready variant",
+	);
 
-	assertStrictEquals(union(subject), value);
+	assertStrictEquals(
+		miniEnum.union(subject),
+		value,
+		"a Ready continuation should carry the very value it wraps",
+	);
 });
 
 Deno.test("Async() wraps a callback-driven computation without running it", () => {
@@ -38,11 +50,23 @@ Deno.test("Async() wraps a callback-driven computation without running it", () =
 	const subject = Async(fn);
 
 	// Then: it is an Async continuation holding the function, not yet started
-	assertEquals(unionKinds(subject), "Async");
+	assertEquals(
+		miniEnum.unionKinds(subject),
+		"Async",
+		"Async() should build the Async variant",
+	);
 
-	assertStrictEquals(union(subject), fn);
+	assertStrictEquals(
+		miniEnum.union(subject),
+		fn,
+		"an Async continuation should hold the very computation it wraps",
+	);
 
-	assertEquals(started, false);
+	assertEquals(
+		started,
+		false,
+		"wrapping a computation in Async() should not start it",
+	);
 });
 
 Deno.test("Deferred() wraps a lazy step without running it", () => {
@@ -57,21 +81,34 @@ Deno.test("Deferred() wraps a lazy step without running it", () => {
 	const subject = Deferred(fn);
 
 	// Then: it is a Deferred continuation holding the function, not yet run
-	assertEquals(unionKinds(subject), "Deferred");
+	assertEquals(
+		miniEnum.unionKinds(subject),
+		"Deferred",
+		"Deferred() should build the Deferred variant",
+	);
 
-	assertStrictEquals(union(subject), fn);
+	assertStrictEquals(
+		miniEnum.union(subject),
+		fn,
+		"a Deferred continuation should hold the very step it wraps",
+	);
 
-	assertEquals(ran, false);
+	assertEquals(ran, false, "wrapping a step in Deferred() should not run it");
 });
 
 Deno.test("Continuations nest: a Deferred step can yield another continuation", () => {
 	// Given: a Deferred that produces an Async that produces a Ready
-	const nested = Deferred(() => Async<number>((resolve) => resolve(Ready(7))));
+	/** The value at the bottom of the nested continuations. */
+	const INNERMOST = 7;
+
+	const nested = Deferred(() => {
+		return Async<number>((resolve) => resolve(Ready(INNERMOST)));
+	});
 
 	// When: driving it to completion by hand
 	let resolved: Continuation<number> | undefined;
-	const drive = (c: Continuation<number>): void =>
-		match(c)({
+	const drive = (c: Continuation<number>): void => {
+		miniEnum.match(c)({
 			Ready: () => {
 				resolved = c;
 			},
@@ -80,8 +117,13 @@ Deno.test("Continuations nest: a Deferred step can yield another continuation", 
 				fn(drive);
 			},
 		});
+	};
 	drive(nested);
 
 	// Then: the innermost value is reached
-	assertEquals(resolved, Ready(7));
+	assertEquals(
+		resolved,
+		Ready(INNERMOST),
+		"driving nested continuations should reach the innermost Ready",
+	);
 });
