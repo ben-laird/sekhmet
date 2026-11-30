@@ -32,6 +32,10 @@ Deno.test("Enum can be created", async (t) => {
 
 		assertType<IsExact<typeof data, TestSubject.RawEnum<GreetingKinds>>>(true);
 
-		assertEquals(data.variant, greetingKind);
+		assertEquals(
+			data.variant,
+			greetingKind,
+			"an enum's struct params should hold the variant it was built from",
+		);
 	});
 });

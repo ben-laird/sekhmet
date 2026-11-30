@@ -37,7 +37,9 @@ Deno.test("eliminate() eliminates a possible variant", async (t) => {
 		} else {
 			assertType<IsExact<typeof greeting, Greeting>>(true);
 
-			assertUnreachable();
+			assertUnreachable(
+				"eliminating a variant the greeting does not hold should hold",
+			);
 		}
 	});
 });
@@ -57,7 +59,9 @@ Deno.test("eliminateAll() eliminates multiple variants at once", async (t) => {
 		} else {
 			assertType<IsExact<typeof greeting, Greeting>>(true);
 
-			assertUnreachable();
+			assertUnreachable(
+				"eliminateAll should hold when the set lacks the greeting's variant",
+			);
 		}
 	});
 
@@ -70,7 +74,9 @@ Deno.test("eliminateAll() eliminates multiple variants at once", async (t) => {
 
 			assertType<IsExact<typeof greeting, Filtered>>(true);
 
-			assertUnreachable();
+			assertUnreachable(
+				"eliminateAll should fail when the set has the greeting's variant",
+			);
 		}
 	});
 });
@@ -94,37 +100,58 @@ Deno.test("assertEliminated() eliminates or throws", async (t) => {
 
 	await t.step("Errors when variant matches", async (t) => {
 		await t.step("Uses message passed in", () => {
+			/** The message the caller passes for the panic. */
+			const MESSAGE = "message";
+
 			// When: assertEliminated() panics on a matching variant
-			const error = assertThrows(() => {
-				TestSubject.assertEliminated(greeting, "Informal", "message");
+			const error = assertThrows(
+				() => {
+					TestSubject.assertEliminated(greeting, "Informal", MESSAGE);
 
-				type Filtered = Enum<
-					| [kind: "Formal", name: string]
-					| [kind: "HappyBirthday", greeting: BirthdayGreeting]
-				>;
+					type Filtered = Enum<
+						| [kind: "Formal", name: string]
+						| [kind: "HappyBirthday", greeting: BirthdayGreeting]
+					>;
 
-				assertType<IsExact<typeof greeting, Filtered>>(true);
-			}, Error);
+					assertType<IsExact<typeof greeting, Filtered>>(true);
+				},
+				Error,
+				undefined,
+				"assertEliminated should panic on the variant the greeting holds",
+			);
 
 			// Then: the panic carries the message passed in
-			assertEquals(error.message, "message");
+			assertEquals(
+				error.message,
+				MESSAGE,
+				"the panic should carry the message passed in",
+			);
 		});
 
 		await t.step("Generates message otherwise", () => {
 			// When: assertEliminated() panics on a matching variant
-			const error = assertThrows(() => {
-				TestSubject.assertEliminated(greeting, "Informal");
+			const error = assertThrows(
+				() => {
+					TestSubject.assertEliminated(greeting, "Informal");
 
-				type Filtered = Enum<
-					| [kind: "Formal", name: string]
-					| [kind: "HappyBirthday", greeting: BirthdayGreeting]
-				>;
+					type Filtered = Enum<
+						| [kind: "Formal", name: string]
+						| [kind: "HappyBirthday", greeting: BirthdayGreeting]
+					>;
 
-				assertType<IsExact<typeof greeting, Filtered>>(true);
-			}, Error);
+					assertType<IsExact<typeof greeting, Filtered>>(true);
+				},
+				Error,
+				undefined,
+				"assertEliminated should panic on the variant the greeting holds",
+			);
 
 			// Then: the panic carries a generated message
-			assertEquals(error.message, "Enum should not be Informal");
+			assertEquals(
+				error.message,
+				"Enum should not be Informal",
+				"the panic should name the variant that was not eliminated",
+			);
 		});
 	});
 });
@@ -148,42 +175,60 @@ Deno.test("assertAllEliminated() eliminates or throws", async (t) => {
 
 	await t.step("Errors when variant matches any in set", async (t) => {
 		await t.step("Uses message passed in", () => {
+			/** The message the caller passes for the panic. */
+			const MESSAGE = "custom message";
+
 			// When: assertAllEliminated() panics on a matching variant
-			const error = assertThrows(() => {
-				TestSubject.assertAllEliminated(
-					greeting,
-					new Set(["Informal", "Formal"]),
-					"custom message",
-				);
+			const error = assertThrows(
+				() => {
+					TestSubject.assertAllEliminated(
+						greeting,
+						new Set(["Informal", "Formal"]),
+						MESSAGE,
+					);
 
-				type Filtered = Enum<
-					[kind: "HappyBirthday", greeting: BirthdayGreeting]
-				>;
+					type Filtered = Enum<
+						[kind: "HappyBirthday", greeting: BirthdayGreeting]
+					>;
 
-				assertType<IsExact<typeof greeting, Filtered>>(true);
-			}, Error);
+					assertType<IsExact<typeof greeting, Filtered>>(true);
+				},
+				Error,
+				undefined,
+				"assertAllEliminated should panic when the set has the greeting's variant",
+			);
 
 			// Then: the panic carries the message passed in
-			assertEquals(error.message, "custom message");
+			assertEquals(
+				error.message,
+				MESSAGE,
+				"the panic should carry the message passed in",
+			);
 		});
 
 		await t.step("Generates message otherwise", () => {
 			// When: assertAllEliminated() panics on a matching variant
-			const error = assertThrows(() => {
-				TestSubject.assertAllEliminated(
-					greeting,
-					new Set(["Informal", "HappyBirthday"]),
-				);
+			const error = assertThrows(
+				() => {
+					TestSubject.assertAllEliminated(
+						greeting,
+						new Set(["Informal", "HappyBirthday"]),
+					);
 
-				type Filtered = Enum<[kind: "Formal", name: string]>;
+					type Filtered = Enum<[kind: "Formal", name: string]>;
 
-				assertType<IsExact<typeof greeting, Filtered>>(true);
-			}, Error);
+					assertType<IsExact<typeof greeting, Filtered>>(true);
+				},
+				Error,
+				undefined,
+				"assertAllEliminated should panic when the set has the greeting's variant",
+			);
 
 			// Then: the panic carries a generated message
 			assertEquals(
 				error.message,
 				"Enum should not be any one of Informal, or HappyBirthday, but it was Informal",
+				"the panic should name the eliminated variants and the actual one",
 			);
 		});
 	});
@@ -191,7 +236,10 @@ Deno.test("assertAllEliminated() eliminates or throws", async (t) => {
 
 Deno.test("inspectEliminated() calls inspector when variant is eliminated", async (t) => {
 	// Given: a Formal greeting
-	const greeting = new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
 
 	await t.step("Calls inspector with union value when eliminated", () => {
 		// When: calling inspectEliminated()
@@ -204,9 +252,17 @@ Deno.test("inspectEliminated() calls inspector when variant is eliminated", asyn
 		});
 
 		// Then: calls inspector with union value when eliminated
-		assertEquals(called, true);
+		assertEquals(
+			called,
+			true,
+			"the inspector should run when the variant is eliminated",
+		);
 
-		assertEquals(receivedValue, "Cady");
+		assertEquals(
+			receivedValue,
+			NAME,
+			"the inspector should receive the remaining variant's value",
+		);
 	});
 
 	await t.step("Does not call inspector when variant is not eliminated", () => {
@@ -218,13 +274,20 @@ Deno.test("inspectEliminated() calls inspector when variant is eliminated", asyn
 		});
 
 		// Then: does not call inspector when variant is not eliminated
-		assertEquals(called, false);
+		assertEquals(
+			called,
+			false,
+			"the inspector should not run when the variant is not eliminated",
+		);
 	});
 });
 
 Deno.test("inspectAllEliminated() calls inspector when all variants eliminated", async (t) => {
 	// Given: a Formal greeting
-	const greeting = new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
 
 	await t.step("Calls inspector with enum when all eliminated", () => {
 		// When: calling inspectAllEliminated()
@@ -241,9 +304,17 @@ Deno.test("inspectAllEliminated() calls inspector when all variants eliminated",
 		);
 
 		// Then: calls inspector with enum when all eliminated
-		assertEquals(called, true);
+		assertEquals(
+			called,
+			true,
+			"the inspector should run when the set lacks the greeting's variant",
+		);
 
-		assertEquals(receivedVariant, ["Formal", "Cady"]);
+		assertEquals(
+			receivedVariant,
+			["Formal", NAME],
+			"the inspector should receive the whole variant tuple",
+		);
 	});
 
 	await t.step("Does not call inspector when variant matches", () => {
@@ -259,13 +330,20 @@ Deno.test("inspectAllEliminated() calls inspector when all variants eliminated",
 		);
 
 		// Then: does not call inspector when variant matches
-		assertEquals(called, false);
+		assertEquals(
+			called,
+			false,
+			"the inspector should not run when the set has the greeting's variant",
+		);
 	});
 });
 
 Deno.test("iterEliminated() yields value when variant is eliminated", async (t) => {
 	// Given: a Formal greeting
-	const greeting = new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
 
 	await t.step("Yields union value when eliminated", () => {
 		// When: calling iterEliminated()
@@ -274,9 +352,17 @@ Deno.test("iterEliminated() yields value when variant is eliminated", async (t) 
 		);
 
 		// Then: yields union value when eliminated
-		assertEquals(results.length, 1);
+		assertEquals(
+			results.length,
+			1,
+			"an eliminated variant should yield exactly once",
+		);
 
-		assertEquals(results[0], "Cady");
+		assertEquals(
+			results[0],
+			NAME,
+			"an eliminated variant should yield the remaining value",
+		);
 	});
 
 	await t.step("Yields nothing when variant is not eliminated", () => {
@@ -284,7 +370,11 @@ Deno.test("iterEliminated() yields value when variant is eliminated", async (t) 
 		const results = Array.from(TestSubject.iterEliminated(greeting, "Formal"));
 
 		// Then: yields nothing when variant is not eliminated
-		assertEquals(results.length, 0);
+		assertEquals(
+			results.length,
+			0,
+			"a variant that is not eliminated should yield nothing",
+		);
 	});
 });
 
@@ -302,9 +392,17 @@ Deno.test("iterAllEliminated() yields enum when all variants eliminated", async 
 		);
 
 		// Then: yields enum when all eliminated
-		assertEquals(results.length, 1);
+		assertEquals(
+			results.length,
+			1,
+			"a greeting whose variant is not in the set should yield exactly once",
+		);
 
-		assertEquals(results[0], greeting);
+		assertEquals(
+			results[0],
+			greeting,
+			"a greeting whose variant is not in the set should yield itself",
+		);
 	});
 
 	await t.step("Yields nothing when variant matches", () => {
@@ -317,6 +415,10 @@ Deno.test("iterAllEliminated() yields enum when all variants eliminated", async 
 		);
 
 		// Then: yields nothing when variant matches
-		assertEquals(results.length, 0);
+		assertEquals(
+			results.length,
+			0,
+			"a greeting whose variant is in the set should yield nothing",
+		);
 	});
 });
