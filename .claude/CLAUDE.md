@@ -475,6 +475,16 @@ type MyVariants =
 - Test file naming: `*.test.ts`
 - **REQUIRED**: Use Given-When-Then comments in ALL tests to document the test
   structure
+- Tests are exemplary: a reader learns the API from them. Incidental setup
+  goes into helpers named for their intent (TSDoc, object params; in the test
+  file, or `tests/support/` once two root-suite files need one), and the call
+  under test stays inline. One short Given per concept, why comments (≤2
+  lines) where a line's reason isn't visible, and a `/** … */` file-level doc
+  comment before the imports saying what the file shows (and, for an
+  integration test, which packages it exercises). Each `// Given:`,
+  `// When:` or `// Then:` has a blank line before it unless it opens its
+  block: `sekhmet/room-to-breathe` checks that part (`deno lint --fix` adds
+  it); review checks the rest (CONTRIBUTING.md, "Tests are exemplary")
 - Tests and examples use the forms their package hands out: a mini test uses
   mini values and imports, a main test main ones, and a package with no
   main/mini split is main throughout, as are the root `tests/`. Test tooling
@@ -502,7 +512,8 @@ type MyVariants =
 
 ### Given-When-Then Structure
 
-Every test MUST include explicit Given-When-Then comments:
+Every test MUST include explicit Given-When-Then comments, each with a blank
+line before it unless it opens its block:
 
 ```ts ignore
 Deno.test("feature does something", () => {

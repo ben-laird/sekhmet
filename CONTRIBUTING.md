@@ -535,6 +535,8 @@ We use Behavior-Driven Development with Given-When-Then comments to make tests
 clear and maintainable:
 
 ```ts ignore
+/** How `myFunction` treats its input, case by case. */
+
 import { assertEquals } from "@std/assert";
 import { myFunction } from "./feature.ts";
 
@@ -565,13 +567,13 @@ import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 
 Deno.test("Feature behaves correctly", async (t) => {
-	// Given
+	// Given: the test data
 	const input = setupTestData();
 
-	// When
+	// When: the operation runs on it
 	const result = performOperation(input);
 
-	// Then
+	// Then: the output has the expected type and value
 	await t.step("validates output type", () => {
 		assertType<IsExact<typeof result, ExpectedType>>(true);
 	});
@@ -595,6 +597,155 @@ Deno.test("Feature behaves correctly", async (t) => {
   [Every assertion says what should hold](#every-assertion-says-what-should-hold))
 - Use descriptive test names that describe the behavior, not implementation
 - Group related assertions using `t.step()` for better test output
+
+#### Tests are exemplary
+
+Tests are examples and examples are tests, so a reader learns the API from
+them. A test reads like a short, annotated use of the API: the call it is
+about in plain sight, and the plumbing out of the way.
+
+1. **Incidental setup goes into named helpers; the API under test stays
+   inline.** Plumbing that isn't the point (pre-tripping a breaker, a
+   deferred latch, building a fixture) moves into a function named for its
+   intent, such as `breakerOneFailureFromTripping({ threshold, panics, clock })`,
+   with TSDoc and object parameters. The call the test is about stays in the
+   test body. A helper lives in its test file, or in a shared support module
+   once two files need it (`tests/support/` for the root suite).
+2. **One Given comment per concept, each short:** `// Given: a breaker one
+   failure from tripping`, then `// Given: a quote call that waits until
+   cancelled`. A Given that needs a paragraph is several Givens. The same
+   goes for When and Then where a test has several steps.
+3. **A blank line before each Given/When/Then group.** Each `// Given:`,
+   `// When:` or `// Then:` comment is preceded by a blank line, unless it
+   opens its block.
+4. **Why comments where a line's reason isn't visible in the code,** at most
+   two lines. They explain intent (an ordering the scenario depends on, a
+   bug the line guards against), never narrate what the code does.
+5. **A file-level doc comment** at the top of every test file, a `/** … */`
+   before the imports: one short paragraph saying what the file shows, and
+   for an integration test which packages it exercises, like the
+   introduction to a README section.
+
+Before, the setup buries the scenario, and one Given carries three concepts:
+
+```ts ignore
+import { Breaker, consecutiveFailures, failClosed } from "@sekhmet/breaker";
+import { fail } from "@sekhmet/issue/recovery";
+import { assert } from "@std/assert";
+import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";
+
+Deno.test("a breaker one failure from tripping opens on the next one", async () => {
+	// Given: a breaker that trips after three failures, on a fake clock and a
+	// recording panic runtime, that has already failed twice, and a guarded
+	// call that times out
+	const { panics } = recordingPanicRuntime();
+	const { clock } = fakeClock();
+	const breaker = new Breaker({ clock, panics, trips: consecutiveFailures(3) });
+	const timingOut = breaker.guard({
+		recovery: fail<string, string>("timeout"),
+		whenOpen: failClosed,
+	});
+	for (let failures = 1; failures < 3; failures++) {
+		await timingOut.run("ping").wait();
+	}
+	// When: the call fails once more
+	await timingOut.run("ping").wait();
+	// Then: the breaker is open
+	assert(breaker.isOpen(), "the third failure in a row should open it");
+});
+```
+
+After, a helper named for its intent does the pre-tripping, the call under
+test stays inline, and each concept has its own short Given:
+
+```ts ignore
+/**
+ * How a `Breaker` trips: consecutive failures of a guarded call open it.
+ * Exercises `@sekhmet/breaker` with `@sekhmet/issue` recoveries.
+ */
+
+import {
+	Breaker,
+	consecutiveFailures,
+	failClosed,
+	type GuardError,
+} from "@sekhmet/breaker";
+import { fail, type Recovery } from "@sekhmet/issue/recovery";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { assert } from "@std/assert";
+import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";
+
+/** A guarded call that always fails with a timeout. */
+function timingOutCall(
+	breaker: Breaker,
+): Recovery<string, never, GuardError<string, never>> {
+	return breaker.guard({
+		recovery: fail<string, string>("timeout"),
+		whenOpen: failClosed,
+	});
+}
+
+/**
+ * A breaker that trips after `threshold` failures in a row, with all but
+ * one of them already counted.
+ */
+async function breakerOneFailureFromTripping({
+	threshold,
+	panics,
+	clock,
+}: {
+	threshold: number;
+	panics: PanicBoundary;
+	clock: () => number;
+}): Promise<Breaker> {
+	const breaker = new Breaker({
+		clock,
+		panics,
+		trips: consecutiveFailures(threshold),
+	});
+	const timingOut = timingOutCall(breaker);
+	for (let failures = 1; failures < threshold; failures++) {
+		await timingOut.run("ping").wait();
+	}
+	return breaker;
+}
+
+Deno.test("a breaker one failure from tripping opens on the next one", async () => {
+	/** How many failures in a row trip the breaker. */
+	const THRESHOLD = 3;
+
+	// Given: a breaker one failure from tripping
+	const { panics } = recordingPanicRuntime();
+	const { clock } = fakeClock();
+	const breaker = await breakerOneFailureFromTripping({
+		threshold: THRESHOLD,
+		panics,
+		clock,
+	});
+
+	// Given: a guarded call that times out
+	const timingOut = timingOutCall(breaker);
+
+	// When: the call fails once more
+	await timingOut.run("ping").wait();
+
+	// Then: the breaker is open
+	assert(
+		breaker.isOpen(),
+		"the failure that meets the threshold should open it",
+	);
+});
+```
+
+Only the blank lines (3) are machine-checked: in `*.test.ts` files, the
+`deno lint` rule `sekhmet/room-to-breathe` requires a blank line before each
+Given/When/Then comment that doesn't open its block, and `deno lint --fix`
+adds it. A marker is a line comment of its own starting with `Given`, `When`
+or `Then` (or a combination such as `When/Then`), followed by a colon or
+nothing, as the Given/When/Then readiness check reads it; a comment trailing
+a line of code is not one. The rest is a review rule: helpers named for
+intent, one concept per Given, why comments and the file-level doc comment
+are for the reviewer to check.
 
 #### Tests use the forms their package hands out
 
@@ -680,8 +831,9 @@ No check reads the names; review does. The blank lines are checked: in
 `*.test.ts` files, the `deno lint` rule `sekhmet/room-to-breathe` requires a
 blank line between a doc-commented named constant and the statement before it,
 and `deno lint --fix` adds it. A leading comment such as `// Given:` belongs
-to the statement it sits on, and a `// {}` closer directly under a statement
-belongs to that statement. The rule lives in `scripts/ci/src/lint/` and is
+to the statement it sits on (and needs a blank line of its own, see
+[Tests are exemplary](#tests-are-exemplary)), and a `// {}` closer directly
+under a statement belongs to that statement. The rule lives in `scripts/ci/src/lint/` and is
 registered in the root `deno.json`'s `lint.plugins`, so `deno task ci`'s
 `deno lint` step runs it. Markdown code blocks are not linted, so there it
 stays a review rule.
@@ -809,7 +961,9 @@ several modules work together lives in a `tests/` directory instead:
   `*.test.ts` file or inline it until that is fixed (#153). The root
   `tests/` is not package source, so its helpers live in `tests/support/`.
 - **The same rules apply:** Given/When/Then comments, the forms the package
-  hands out, named magic values and should-string messages.
+  hands out, named magic values, should-string messages, and
+  [exemplary tests](#tests-are-exemplary): an integration test's file-level
+  doc comment names the packages it exercises.
 
 ### Running Tests
 
