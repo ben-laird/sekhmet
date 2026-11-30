@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Name IssueState's unwraps and Attempt's transforms after their variants (expectResidue, unwrapResidue, residueOr and residueOrElse become expectHandled, unwrapHandled, handledOr and handledOrElse; expectValue, unwrapValue, valueOr and valueOrElse become expectUnhandled, unwrapUnhandled, unhandledOr and unhandledOrElse; Attempt's mapErr and inspectErr become mapFailed and inspectFailed), and add Attempt's alreadyHandled and handled accessors
+
 ## [0.2.0] - 2026-11-30
 
 ### Changed

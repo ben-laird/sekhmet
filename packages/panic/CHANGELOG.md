@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Name Outcome's panic-channel functions after the Panicked variant: isPanicAnd, mapPanic and inspectPanic become isPanickedAnd, mapPanicked and inspectPanicked
+
 ## [0.4.0] - 2026-11-29
 
 ### Changed

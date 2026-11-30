@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Name FailureMode's unwraps and transforms after their variants (expectOpen, unwrapOpen, openOr, openOrElse, mapOpen and inspectOpen become expectFailedOpen, unwrapFailedOpen, failedOpenOr, failedOpenOrElse, mapFailedOpen and inspectFailedOpen, and the same for Closed), and add Poll's ready accessor
+
 ## [0.9.0] - 2026-11-30
 
 ### Changed
