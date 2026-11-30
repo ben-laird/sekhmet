@@ -286,6 +286,11 @@ contravariantly), not in this package, and is tracked under
 say to pass the class, not a structural view, and the mini free functions,
 which take the class, have no such gap.
 
+_Accepted by the owner, 2026-11-21: TypeScript makes this trade for every
+writable type (`Map.set`, arrays), so no gen-main fix is planned and the gap is
+documented. The rest of #98 closed with enum's slots
+([enum 4](enum.md#4-enums-are-immutable-slots-change-98))._
+
 ### 20. `orElse` and `firstOf` take the wider residue, without a union
 
 2026-11-21, the owner's call. A recovery is covariant in its residue, so the

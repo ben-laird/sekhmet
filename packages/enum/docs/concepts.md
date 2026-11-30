@@ -258,9 +258,14 @@ wider parameter (`{ insert(value: unknown): unknown }`) accepts an
 string. Don't view a slot through such a type; the mini functions take the slot
 class and have no such gap.
 
-`Vow` (from `@sekhmet/vow`) is the one exported enum outside the rule: it
-changes in place, once, from pending to resolved. It is sound because only its
-resolver writes to it, and only `isResolved` narrows, which never goes stale.
+Two packages' enums still change in place:
+
+- **`Vow`** (from `@sekhmet/vow`), by design, and once: from pending to
+  resolved. Only its resolver writes to it, so widening is safe, and what
+  `isResolved` narrows stays true. What `isPending` narrows holds only until the
+  vow resolves.
+- **`@sekhmet/effect`'s `FiberState` and `SchedulerState`**, until
+  [#209](https://github.com/ben-laird/sekhmet/issues/209) makes them snapshots.
 
 ## Panics
 

@@ -31,7 +31,8 @@ glossary links to rather than redefining (see
 `Enum<T>`, from `@sekhmet/enum`: the class whose instance holds exactly one
 [variant](#variant) of the union `T`. `Option`, `Result` and every other enum
 in Sekhmet extend it, and each is structured like `Option`: a `…Variants`
-type, a constructor per variant, and predicates, accessors and unwraps (see
+type, a constructor per variant, and predicates, accessors and unwraps. An enum
+never changes; a [slot](#slot) holds one and replaces it (see
 [enum's glossary](../packages/enum/docs/glossary.md#the-enum-model)).
 
 ### Variant
@@ -98,19 +99,27 @@ its params, under a symbol key instead of a named property, read with
 ### Snapshot
 
 An immutable value of something's state at one moment, so a narrowing on it
-stays true: issue's `IssueState`, and machine's `State`, which a breaker's
-`BreakerState` is. The thing itself changes by taking a new snapshot, never
+stays true: what a [slot](#slot)'s `state()` hands out, issue's `IssueState`,
+and machine's `State`, which a breaker's `BreakerState` is. The thing itself changes by taking a new snapshot, never
 by changing an old one (see
 [issue's glossary](../packages/issue/docs/glossary.md#issue-state) and
 [machine's](../packages/machine/docs/glossary.md#types)).
+
+### Slot
+
+A place that holds an [enum](#enum) and can change which value it holds, since
+an enum itself never changes: enum's `OptionSlot` and `LatchSlot`. Writing to
+one replaces what it holds, its predicates are booleans that don't narrow, and
+its `state()` hands out a [snapshot](#snapshot) (see
+[enum's glossary](../packages/enum/docs/glossary.md#slots)).
 
 ### Variance
 
 Whether a type can be widened along a type parameter. A value that is only
 read is covariant (`Vow<out T>`, `DispatchSignal<T>`, `Machine`, a `Schema`'s
 output and error), so a `Vow<Cat>` is a `Vow<Animal>`; one that changes in
-place or is written to is invariant (`Issue<T, R>`, a machine's `Writer`, a
-lifetime's cause type).
+place or is written to is invariant (`Issue<T, R>`, an `OptionSlot<T>`, a
+machine's `Writer`, a lifetime's cause type).
 
 ## Forms
 
