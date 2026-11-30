@@ -97,7 +97,11 @@ assertEquals(report.passed, false, "a failed lint should fail the run");
   outcome algebra, planning before running, cancellation, and how job
   differs from `@sekhmet/effect`.
 - **Reference:** the [API reference on JSR](https://jsr.io/@sekhmet/job/doc)
-  documents every export.
+  documents every export. The enums `JobEnd`, `JobEvent` and `GraphError`
+  are also features of their own (`@sekhmet/job/end`, `@sekhmet/job/event`
+  and `@sekhmet/job/graph-error`), each with a constructor per variant,
+  predicates, accessors and unwraps, and a `/mini` path of free functions.
+  The event constructors are imported from `@sekhmet/job/event` only.
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/job/).

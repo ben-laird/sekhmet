@@ -343,8 +343,79 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			privateType,
 		);
 	}),
-	privateTypeRef("job/src/event.ts", "JobEvent", "Enum"),
-	privateTypeRef("job/src/graph-error.ts", "GraphError", "Enum"),
+	...[
+		["event/mini/core.ts", "Variants", "Split"],
+		["event/mini/core.ts", "JobEvent", "Enum"],
+		["event/main/mod.ts", "JobEvent.prototype.struct", "RawEnum"],
+		["event/main/mod.ts", "JobEvent.prototype.struct", "struct"],
+		["event/main/mod.ts", "JobEventVariants", "Eliminate"],
+		["event/main/mod.ts", "JobEventVariants", "Split"],
+		["event/main/mod.ts", "JobEvent.prototype.started", "Option"],
+		["graph-error/mini/core.ts", "Variants", "Split"],
+		["graph-error/mini/core.ts", "GraphError", "Enum"],
+		["graph-error/main/mod.ts", "GraphError.prototype.duplicateName", "Option"],
+	].map(([file = "", publicType = "", privateType = ""]) => {
+		return privateTypeRef(`job/src/${file}`, publicType, privateType);
+	}),
+	...[
+		"started",
+		"stepStarted",
+		"stepSucceeded",
+		"stepFailed",
+		"finished",
+		"skipped",
+		"blocked",
+		"cancelled",
+	].map((accessor) => {
+		return privateTypeRef(
+			"job/src/event/mini/accessors.ts",
+			accessor,
+			"Option",
+		);
+	}),
+	...["duplicateName", "duplicateKey", "undeclaredGuardRead", "cycle"].map(
+		(accessor) => {
+			return privateTypeRef(
+				"job/src/graph-error/mini/accessors.ts",
+				accessor,
+				"Option",
+			);
+		},
+	),
+	...[
+		["event", "Started"],
+		["event", "StepStarted"],
+		["event", "StepSucceeded"],
+		["event", "StepFailed"],
+		["event", "Finished"],
+		["event", "Skipped"],
+		["event", "Blocked"],
+		["event", "Cancelled"],
+		["graph-error", "DuplicateName"],
+		["graph-error", "DuplicateKey"],
+		["graph-error", "UndeclaredGuardRead"],
+		["graph-error", "Cycle"],
+	]
+		.flatMap(([feature = "", kind = ""]) => {
+			return [
+				[`job/src/${feature}/mini/predicates.ts`, `is${kind}`],
+				[`job/src/${feature}/mini/predicates.ts`, `is${kind}And`],
+			];
+		})
+		.concat([
+			["job/src/event/main/mod.ts", "JobEvent.prototype.isStarted"],
+			[
+				"job/src/graph-error/main/mod.ts",
+				"GraphError.prototype.isDuplicateName",
+			],
+		])
+		.flatMap(([file = "", predicate = ""]) => {
+			return [
+				privateTypeRef(file, predicate, "Enum"),
+				privateTypeRef(file, predicate, "Isolate"),
+			];
+		}),
+	// {}
 	privateTypeRef("job/src/job.ts", "Job", "Struct"),
 	privateTypeRef("job/src/need.ts", "Need", "Struct"),
 	privateTypeRef("job/src/need.ts", "Field", "Struct"),

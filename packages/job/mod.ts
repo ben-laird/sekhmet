@@ -74,18 +74,21 @@ export {
 	Skipped,
 	Succeeded,
 } from "./src/end/main/mod.ts";
-export { JobEvent, type JobEventVariants } from "./src/event.ts";
-export type { NonPlainPlanCause } from "./src/graph.ts";
+// The event constructors live at `@sekhmet/job/event`: `Skipped`, `Blocked`
+// and `Cancelled` would collide with JobEnd's.
 export {
-	Cycle,
-	DuplicateKey,
-	type DuplicateKeyCause,
-	DuplicateName,
-	GraphError,
-	type GraphErrorVariants,
-	UndeclaredGuardRead,
-	type UndeclaredGuardReadCause,
-} from "./src/graph-error.ts";
+	type BlockedEvent,
+	type CancelledEvent,
+	type FinishedEvent,
+	JobEvent,
+	type JobEventVariants,
+	type SkippedEvent,
+	type StartedEvent,
+	type StepEvent,
+	type StepFailedEvent,
+} from "./src/event/main/mod.ts";
+export type { NonPlainPlanCause } from "./src/graph.ts";
+export * from "./src/graph-error/main/mod.ts";
 export {
 	failed,
 	type SucceededWithOptions,
