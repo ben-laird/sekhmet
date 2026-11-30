@@ -206,14 +206,15 @@ assertEquals(
 
 ## Lazily fill a cache slot
 
-The mutating `Option` operations suit a slot that is filled once.
+An `OptionSlot` suits a value that is computed once.
 
 ```ts
 import { assertEquals } from "@std/assert";
 import { None } from "@sekhmet/enum/option";
+import { optionSlot } from "@sekhmet/enum/option-slot";
 
 let computed = 0;
-const slot = None<number>();
+const slot = optionSlot<number>(None());
 const expensive = () => {
 	computed++;
 	return 42;

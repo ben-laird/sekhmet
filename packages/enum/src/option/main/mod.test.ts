@@ -151,47 +151,17 @@ Deno.test("Option.okOr returns a main Result", () => {
 	);
 });
 
-Deno.test("Option mutating methods mutate the receiver", () => {
-	// Given: a main None
-	/** The value getOrInsert() inserts. */
-	const INSERTED = 7;
-
-	const option = None<number>();
-
-	// When: inserting a value, then taking it back out
-	const inserted = option.getOrInsert(INSERTED);
-	const taken = option.take();
-
-	// Then: the receiver changed in place, and take returned a main Option
-	assertEquals(
-		inserted,
-		INSERTED,
-		"getOrInsert() of a None should return the inserted value",
-	);
-
-	assertInstanceOf(taken, Option, "take() should return a main Option");
-
-	assertEquals(
-		taken.unwrap(),
-		INSERTED,
-		"take() should return the value getOrInsert() put in",
-	);
-
-	assertEquals(option.isNone(), true, "take() should leave the receiver None");
-});
-
-Deno.test("a main view of a mini Option shares its state", () => {
+Deno.test("a main view of a mini Option holds the same variant", () => {
 	// Given: a mini Some returned through a main method
 	/** The value the mini Some holds. */
 	const VALUE = 1;
 
 	const miniOption = mini.Some(VALUE);
+
+	// When: it comes back as a main view
 	const view = None<number>().or(miniOption);
 
-	// When: taking the value out through the main view
-	const taken = view.take();
-
-	// Then: the mini source was emptied too, and the view is a main Option
+	// Then: the view is a main Option holding the mini Option's value
 	assertInstanceOf(
 		view,
 		Option,
@@ -199,15 +169,9 @@ Deno.test("a main view of a mini Option shares its state", () => {
 	);
 
 	assertEquals(
-		taken.unwrap(),
+		view.unwrap(),
 		VALUE,
-		"take() through the view should return the mini Option's value",
-	);
-
-	assertEquals(
-		mini.isNone(miniOption),
-		true,
-		"take() through the view should empty the mini source",
+		"the view should hold the mini Option's value",
 	);
 });
 
