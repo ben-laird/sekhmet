@@ -169,6 +169,8 @@ interface Module {
 	readonly payloads: PayloadPlan | undefined;
 	/** The primary's `in`/`out` annotations, by type parameter. */
 	readonly variances: TypeParamModifiers;
+	/** Whether a method of the feature narrows its receiver (`self is …`). */
+	readonly narrows: boolean;
 	readonly localNames: ReadonlySet<string>;
 	readonly sources: ReadonlyMap<string, string>;
 	readonly outputUrl: string;
@@ -1114,6 +1116,25 @@ function jointReceiver({
 			feature,
 			symbol: name,
 			message: `a joint method erases ${bare.name} from its receiver, so ${primary} must annotate it \`in\` or \`out\``,
+		});
+	}
+
+	// Narrowing one variant of several parameters misleads inference, and a
+	// parameter with no erasure can't be read, so it can't be asked for.
+	const misled =
+		feature.construct === "variant" && module.narrows && params.length > 1;
+	const unread = params.find((param) => {
+		return (
+			param.joint !== undefined &&
+			param.reader === undefined &&
+			param.erased !== undefined
+		);
+	});
+	if (misled && unread !== undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message: `a ${primary} narrowed to one variant would infer ${unread.name} from another's value, so \`readers\` must name the method that reads ${unread.name}`,
 		});
 	}
 
@@ -3727,6 +3748,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 				"`readers` must name `self`-first functions of this feature that take no other argument",
 		});
 	}
+
 	// A mapper's function must be rendered, as a method or a wrapper, to apply.
 	const rendered = new Set(
 		[...methodSymbols, ...wrapperSymbols].map((symbol) => symbol.name),
@@ -3804,6 +3826,13 @@ export function generateMain(input: GenerateInput): Generated<string> {
 						module: { sources },
 						declaration: primary.value.declaration,
 					}),
+		narrows: methodSymbols.some((symbol) => {
+			return signaturesOf(symbol).some(({ returnType }) => {
+				return (
+					returnType?.kind === "predicate" && returnType.subject === "self"
+				);
+			});
+		}),
 		sources,
 		outputUrl,
 		typeImports: new Map(),

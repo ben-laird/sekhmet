@@ -573,6 +573,11 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     parameters names the method that reads each, `readers: ["ok", "err"]`,
     and the parameter is inferred from that method's return instead:
     `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
+    Generation requires a reader for each joint parameter of an enum with two
+    or more type parameters and a narrowing predicate. An enum of one
+    (`Option`) has no other parameter's value to be misled by. A parameter
+    without an `in` or `out` annotation can't have a reader, so generation
+    doesn't ask: pin its narrowed receivers with type tests.
   - **Terminals** (`unwrapOr`) take the same form, naming their joint
     parameter only. Schema's exact receivers (`this & Schema<…>`) don't:
     `joint` takes plain receivers, so they would need a form of their own.

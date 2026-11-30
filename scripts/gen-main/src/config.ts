@@ -188,6 +188,11 @@ export interface ClassFeature extends FeatureBase {
 	 * (`this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`)
 	 * rather than from the class, whose structure misleads the inference of a
 	 * receiver that a predicate narrowed to one variant.
+	 *
+	 * Generation fails for an Enum of two or more type parameters, with a
+	 * predicate that narrows it, that leaves out a joint parameter's reader:
+	 * the misled inference would type-check. A parameter with no `in` or `out`
+	 * annotation can't have one, so none is asked for.
 	 */
 	readonly readers?: readonly (string | undefined)[];
 	/** Functions whose returned primary carries a wrap target they built themselves. */
