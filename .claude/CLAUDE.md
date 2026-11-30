@@ -210,8 +210,8 @@ Scripts (`scripts/`, unpublished):
   Bun, Chromium, Firefox, WebKit or workerd and imports and exercises every
   export path (`deno task compat:smoke <runtime>`; run by
   `.github/workflows/compat-smoke.yml`, never by `deno task ci`)
-- `@sekhmet/docs-site`: the VitePress docs site; assembles the root README and
-  every package's `README.md` and `docs/*.md` into a sidebar per package,
+- `@sekhmet/docs-site`: the VitePress docs site; assembles the root README,
+  the root glossary and every package's `README.md` and `docs/*.md` into a sidebar per package,
   grouped by each page's Diátaxis `kind` frontmatter (see CONTRIBUTING.md,
   "Documenting your change") (`deno task docs:dev`, `deno task docs:build`; deployed to GitHub Pages by
   `.github/workflows/docs.yml`). The deployed build leaves out unpublished
@@ -220,7 +220,8 @@ Scripts (`scripts/`, unpublished):
   lives at `docs/decisions/<package>.md` at the repo root, off the site and
   JSR, linked from the package README's design-record line. Each package's
   `docs/glossary.md` (`kind: reference`) holds its own terms; shared terms
-  live in the root glossary, `docs/glossary.md`, beside the decision logs
+  live in the root glossary, `docs/glossary.md`, which the site publishes
+  as a top-level page (`/glossary`) and rewrites relative links to
 - `@sekhmet/dv`: the pinned dv release CLI, run frozen (`deno task dv <args>`,
   e.g. `deno task dv add`, `deno task dv status`)
 - `@sekhmet/dv-plugin`: the dv plugin that versions and publishes `packages/*`
