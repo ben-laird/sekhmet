@@ -3,18 +3,18 @@ import {
 	FailedOpen,
 	type FailureMode,
 	failureMode,
-	inspectClosed,
-	inspectOpen,
+	inspectFailedClosed,
+	inspectFailedOpen,
 	map,
-	mapClosed,
-	mapOpen,
+	mapFailedClosed,
+	mapFailedOpen,
 } from "@sekhmet/enum/failure-mode/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 
 const open: FailureMode<string, number> = FailedOpen("cache");
 const closed: FailureMode<string, number> = FailedClosed(503);
 
-Deno.test("mapOpen and mapClosed map only their own side", () => {
+Deno.test("mapFailedOpen and mapFailedClosed map only their own side", () => {
 	// Given: one failure mode of each kind
 	/** The details {@linkcode open} carries. */
 	const OPEN_DETAILS = "cache";
@@ -26,20 +26,23 @@ Deno.test("mapOpen and mapClosed map only their own side", () => {
 	const describe = (status: number): string => `HTTP ${status}`;
 
 	// When: each side is mapped
-	const opened = [mapOpen(open, length), mapOpen(closed, length)];
-	const closedOnes = [mapClosed(open, describe), mapClosed(closed, describe)];
+	const opened = [mapFailedOpen(open, length), mapFailedOpen(closed, length)];
+	const closedOnes = [
+		mapFailedClosed(open, describe),
+		mapFailedClosed(closed, describe),
+	];
 
 	// Then: each mapping touches only its side
 	assertEquals(
 		opened,
 		[FailedOpen(OPEN_DETAILS.length), FailedClosed(STATUS)],
-		"mapOpen should map FailedOpen's details and leave FailedClosed alone",
+		"mapFailedOpen should map FailedOpen's details and leave FailedClosed alone",
 	);
 
 	assertEquals(
 		closedOnes,
 		[FailedOpen(OPEN_DETAILS), FailedClosed(`HTTP ${STATUS}`)],
-		"mapClosed should map FailedClosed's details and leave FailedOpen alone",
+		"mapFailedClosed should map FailedClosed's details and leave FailedOpen alone",
 	);
 });
 
@@ -61,14 +64,14 @@ Deno.test("failureMode collapses either side to one value", () => {
 	);
 });
 
-Deno.test("inspectOpen and inspectClosed see only their side, and return the value", () => {
+Deno.test("inspectFailedOpen and inspectFailedClosed see only their side, and return the value", () => {
 	// Given: a log
 	const seen: string[] = [];
 
 	// When: both sides are inspected on both values
 	const results = [open, closed].map((mode) => {
-		return inspectClosed(
-			inspectOpen(mode, (details) => seen.push(`open ${details}`)),
+		return inspectFailedClosed(
+			inspectFailedOpen(mode, (details) => seen.push(`open ${details}`)),
 			(status) => seen.push(`closed ${status}`),
 		);
 	});

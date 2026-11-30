@@ -589,7 +589,7 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/enum/src/failure-mode/main/mod.ts",
 		primary: "FailureMode",
 		construct: "variant",
-		mappers: ["mapOpen", "mapClosed"],
+		mappers: ["mapFailedOpen", "mapFailedClosed"],
 		wraps: [EITHER, OPTION],
 		example: [
 			'import { assertEquals } from "@std/assert";',
@@ -599,7 +599,7 @@ export const FEATURES: readonly Feature[] = [
 			'\tcritical ? FailedClosed(503) : FailedOpen("stale cache");',
 			"",
 			"const status = onOutage(true)",
-			"\t.mapClosed((code) => code + 1)",
+			"\t.mapFailedClosed((code) => code + 1)",
 			"\t.toEither() // a main Either",
 			"\t.rightOr(0);",
 			"",
@@ -696,7 +696,7 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Poll",
 		construct: "variant",
 		mappers: ["map"],
-		wraps: [RESULT],
+		wraps: [OPTION, RESULT],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Pending, Ready } from "@sekhmet/enum/poll";',

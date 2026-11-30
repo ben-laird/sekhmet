@@ -15,7 +15,7 @@ Deno.test("main FailureMode chains, and converts to a main Either", () => {
 	const mode: FailureMode<string, number> = FailedClosed(STATUS);
 
 	// When: it is mapped and converted by method
-	const either = mode.mapClosed((status) => status + 1).toEither();
+	const either = mode.mapFailedClosed((status) => status + 1).toEither();
 
 	// Then: the result is a main Either holding the mapped details
 	assertInstanceOf(
@@ -50,7 +50,7 @@ Deno.test("main guards narrow, and the …And form keeps its false branch", () =
 	assert(!live, "a predicate that fails should make the …And guard false");
 
 	assertEquals(
-		mode.unwrapOpen(),
+		mode.unwrapFailedOpen(),
 		DETAILS,
 		"the false branch should still read the open details",
 	);
@@ -83,7 +83,7 @@ Deno.test("main map maps either side and hands out a main FailureMode", () => {
 	);
 
 	assertEquals(
-		mapped.closedOr(0),
+		mapped.failedClosedOr(0),
 		STATUS,
 		"mapping should keep the closed side and map its details",
 	);

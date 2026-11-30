@@ -6,6 +6,7 @@ import {
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as coreMini from "@/src/core/mini/mod.ts";
+import { Option } from "@/src/option/main/mod.ts";
 import { Err, Ok, Result } from "@/src/result/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Pending, Poll, Ready } from "./mod.ts";
@@ -277,5 +278,33 @@ Deno.test("Poll.mapOk and mapErr exist only for a Poll of a Result", () => {
 		[typeof mapOk, typeof mapErr],
 		["function", "function"],
 		"the misuses should exist only as uncalled functions",
+	);
+});
+
+Deno.test("Poll.ready reads a main Option of a Ready poll's value", () => {
+	// Given: a ready poll and a pending one
+	/** The value the ready poll holds. */
+	const VALUE = 7;
+
+	const done = Ready(VALUE);
+	const waiting = Pending<number>();
+
+	// When: each is read with ready
+	const fromReady = done.ready();
+	const fromPending = waiting.ready();
+
+	// Then: both are main Options, Some only for the ready poll
+	assertInstanceOf(fromReady, Option, "ready() should return a main Option");
+
+	assertEquals(
+		fromReady.unwrap(),
+		VALUE,
+		"ready() of a Ready should be Some of its value",
+	);
+
+	assertEquals(
+		fromPending.isNone(),
+		true,
+		"ready() of a Pending should be None",
 	);
 });

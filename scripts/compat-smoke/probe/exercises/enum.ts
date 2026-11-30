@@ -31,7 +31,7 @@ import {
 import {
 	failureMode,
 	FailedOpen as MiniFailedOpen,
-	mapClosed,
+	mapFailedClosed,
 } from "@sekhmet/enum/failure-mode/mini";
 import { failedClosed } from "@sekhmet/enum/failure-mode/mini/accessors";
 import { FailedClosed as MiniFailedClosed } from "@sekhmet/enum/failure-mode/mini/core";
@@ -86,24 +86,27 @@ function exerciseFailureMode(): void {
 		label: "failure-mode main chain",
 		actual: [
 			onOutage(true)
-				.mapClosed((status) => status + 1)
+				.mapFailedClosed((status) => status + 1)
 				.failedClosed()
 				.unwrapOr(0),
 			onOutage(false).toEither().leftOr(""),
 			onOutage(true)
-				.mapOpen((source) => source.length)
+				.mapFailedOpen((source) => source.length)
 				.map((n) => n * 2)
-				.closedOr(0),
+				.failedClosedOr(0),
 		],
 		expected: [504, "stale cache", 1006],
 	});
 	expectEqual({
 		label: "failure-mode mini chain",
 		actual: [
-			failureMode(mapClosed(MiniFailedClosed<string, number>(503), String), {
-				onOpen: (source) => `served from ${source}`,
-				onClosed: (status) => `refused with ${status}`,
-			}),
+			failureMode(
+				mapFailedClosed(MiniFailedClosed<string, number>(503), String),
+				{
+					onOpen: (source) => `served from ${source}`,
+					onClosed: (status) => `refused with ${status}`,
+				},
+			),
 			unwrapOr(failedClosed(MiniFailedOpen<string, number>("cache")), 0),
 			isFailedOpen(MiniFailedOpen("cache")),
 		],

@@ -1,7 +1,7 @@
 /**
- * Transforming a failure mode: `map` (both sides), `mapOpen`, `mapClosed`,
- * collapsing it with `failureMode`, and looking at one side (`inspectOpen`,
- * `inspectClosed`).
+ * Transforming a failure mode: `map` (both sides), `mapFailedOpen`, `mapFailedClosed`,
+ * collapsing it with `failureMode`, and looking at one side (`inspectFailedOpen`,
+ * `inspectFailedClosed`).
  *
  * @module
  */
@@ -62,12 +62,12 @@ export function map<T, U>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { FailedOpen, mapOpen } from "@sekhmet/enum/failure-mode/mini";
+ * import { FailedOpen, mapFailedOpen } from "@sekhmet/enum/failure-mode/mini";
  *
- * assertEquals(mapOpen(FailedOpen("cache"), (s) => s.length), FailedOpen(5));
+ * assertEquals(mapFailedOpen(FailedOpen("cache"), (s) => s.length), FailedOpen(5));
  * ```
  */
-export function mapOpen<O, C, P>(
+export function mapFailedOpen<O, C, P>(
 	self: FailureMode<O, C>,
 	mapping: (details: O) => P,
 ): FailureMode<P, C> {
@@ -90,12 +90,12 @@ export function mapOpen<O, C, P>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { FailedClosed, mapClosed } from "@sekhmet/enum/failure-mode/mini";
+ * import { FailedClosed, mapFailedClosed } from "@sekhmet/enum/failure-mode/mini";
  *
- * assertEquals(mapClosed(FailedClosed(503), (s) => `HTTP ${s}`), FailedClosed("HTTP 503"));
+ * assertEquals(mapFailedClosed(FailedClosed(503), (s) => `HTTP ${s}`), FailedClosed("HTTP 503"));
  * ```
  */
-export function mapClosed<O, C, Q>(
+export function mapFailedClosed<O, C, Q>(
 	self: FailureMode<O, C>,
 	mapping: (details: C) => Q,
 ): FailureMode<O, Q> {
@@ -154,14 +154,14 @@ export function failureMode<O, C, T>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { FailedOpen, inspectOpen } from "@sekhmet/enum/failure-mode/mini";
+ * import { FailedOpen, inspectFailedOpen } from "@sekhmet/enum/failure-mode/mini";
  *
  * const seen: string[] = [];
- * inspectOpen(FailedOpen("cache"), (details) => seen.push(details));
+ * inspectFailedOpen(FailedOpen("cache"), (details) => seen.push(details));
  * assertEquals(seen, ["cache"]);
  * ```
  */
-export function inspectOpen<O, C>(
+export function inspectFailedOpen<O, C>(
 	self: FailureMode<O, C>,
 	inspector: (details: O) => void,
 ): FailureMode<O, C> {
@@ -183,14 +183,14 @@ export function inspectOpen<O, C>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { FailedClosed, inspectClosed } from "@sekhmet/enum/failure-mode/mini";
+ * import { FailedClosed, inspectFailedClosed } from "@sekhmet/enum/failure-mode/mini";
  *
  * const seen: number[] = [];
- * inspectClosed(FailedClosed(503), (status) => seen.push(status));
+ * inspectFailedClosed(FailedClosed(503), (status) => seen.push(status));
  * assertEquals(seen, [503]);
  * ```
  */
-export function inspectClosed<O, C>(
+export function inspectFailedClosed<O, C>(
 	self: FailureMode<O, C>,
 	inspector: (details: C) => void,
 ): FailureMode<O, C> {
