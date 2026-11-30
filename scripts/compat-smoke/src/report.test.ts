@@ -72,6 +72,7 @@ Deno.test("findReport reads the last marked line of the probe's output", async (
 
 		// Then: it is rejected
 		assert(isErr(report));
+
 		assert(unwrapErr(report).startsWith("the report is malformed"));
 	});
 });
@@ -88,6 +89,7 @@ Deno.test("judge passes a run where everything loaded and ran", () => {
 
 	// Then: there are no failures and each path is listed
 	assertEquals(verdict.failures, 0);
+
 	assertEquals(verdict.lines, [
 		"runtime: node 26.13.0",
 		"@sekhmet/matrix@0.1.0",
@@ -119,6 +121,7 @@ Deno.test("judge fails every kind of problem loudly", async (t) => {
 
 		// Then: the path is a failure with its error
 		assertEquals(verdict.failures, 1);
+
 		assert(
 			verdict.lines.includes("  FAIL @sekhmet/matrix/mini: TypeError: boom"),
 		);
@@ -152,6 +155,7 @@ Deno.test("judge fails every kind of problem loudly", async (t) => {
 
 		// Then: both fail
 		assert(verdicts[0]?.lines.includes("  FAIL exercise: Error: wrong"));
+
 		assert(verdicts[1]?.lines.includes("  FAIL exercise: never run"));
 	});
 
@@ -164,11 +168,13 @@ Deno.test("judge fails every kind of problem loudly", async (t) => {
 
 		// Then: the mismatch fails and the summary says FAIL
 		assertEquals(verdict.failures, 1);
+
 		assert(
 			verdict.lines.includes(
 				"  FAIL installed version is 0.1.1, expected 0.1.0",
 			),
 		);
+
 		assert(verdict.lines.at(-1)?.startsWith("FAIL: 1 failed checks"));
 	});
 });

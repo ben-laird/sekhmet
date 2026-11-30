@@ -111,5 +111,6 @@ Deno.test("parseModuleGraph accepts deno info output and rejects other shapes", 
 
 	// When / Then: the valid one parses, the malformed one explains itself
 	assertEquals(unwrap(parseModuleGraph(valid)).modules, [{ local: "/x.ts" }]);
+
 	assertStringIncludes(unwrapErr(parseModuleGraph({ modules: 1 })), "modules");
 });

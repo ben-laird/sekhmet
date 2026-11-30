@@ -23,6 +23,7 @@ Deno.test("isBreak() and isContinue() are complementary", async (t) => {
 
 			// Then: exactly one holds
 			assertEquals(isBreak, expectBreak);
+
 			assertEquals(isContinue, !expectBreak);
 		});
 	}
@@ -38,7 +39,9 @@ Deno.test("isBreak() narrows to the Break variant", () => {
 		const value = match(flow)({ Break: (b) => b });
 		const other: ControlFlow<string, boolean> = flow;
 		assertType<IsExact<typeof value, string>>(true);
+
 		assertEquals(value, "stop");
+
 		assertEquals(union(other), "stop");
 	} else {
 		unreachable();
@@ -55,7 +58,9 @@ Deno.test("isContinue() narrows to the Continue variant", () => {
 		const value = match(flow)({ Continue: (c) => c });
 		const other: ControlFlow<boolean, number> = flow;
 		assertType<IsExact<typeof value, number>>(true);
+
 		assertEquals(value, 7);
+
 		assertEquals(union(other), 7);
 	} else {
 		unreachable();

@@ -105,7 +105,9 @@ Deno.test("scripts/ci slice: everything passes in CI", async () => {
 		"Show coverage report",
 		"Cleanup coverage data",
 	]);
+
 	assertEquals(report.outcomes.explainFailure, Skipped());
+
 	assert(report.passed);
 });
 
@@ -119,11 +121,14 @@ Deno.test("scripts/ci slice: a lint failure blocks downstream", async () => {
 
 	// Then: test is blocked by lint; coverage's own condition is false
 	assertEquals(report.all.get("Deno Test"), Blocked(["Deno Lint"]));
+
 	assertEquals(report.all.get("Show coverage report"), Skipped());
 
 	// Then: the failure step and the always step still ran
 	assertEquals(ran, ["Deno Lint", "Explain failure", "Cleanup coverage data"]);
+
 	assertEquals(report.outcomes.explainFailure, Succeeded(undefined));
+
 	assertEquals(report.passed, false);
 });
 
@@ -137,9 +142,11 @@ Deno.test("scripts/ci slice: local runs skip coverage, cleanup may fail", async 
 
 	// Then: coverage is skipped by its predicate, and cleanup still ran
 	assertEquals(report.all.get("Show coverage report"), Skipped());
+
 	assertEquals(ran, ["Deno Lint", "Deno Test", "Cleanup coverage data"]);
 
 	// Then: cleanup failed, but continueOnError keeps the run passing
 	assert(report.outcomes.cleanup.isFailed());
+
 	assert(report.passed);
 });

@@ -34,8 +34,11 @@ Deno.test("dispose runs every registration once, last in first out", async () =>
 
 	// Then: each ran once, in reverse order, and nothing threw
 	assertEquals(adopted, "conn");
+
 	assertEquals(order, ["use", "adopt conn", "defer"]);
+
 	assertEquals(first, undefined);
+
 	assertEquals(second, undefined);
 });
 
@@ -77,6 +80,7 @@ Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 
 		// Then: the same value came back, and its async dispose ran
 		assertStrictEquals(used, resource);
+
 		assertEquals(disposed, ["async"]);
 	});
 
@@ -112,7 +116,9 @@ Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 
 		// Then: they came back as they were, and disposal had nothing to do
 		assertEquals(none, null);
+
 		assertEquals(missing, undefined);
+
 		assertEquals(thrown, undefined);
 	});
 
@@ -125,6 +131,7 @@ Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 
 		// Then: it panics
 		const error = assertThrows(misuse, Panic);
+
 		assertEquals(error.name, "Panic (NotDisposable)");
 	});
 });
@@ -143,6 +150,7 @@ Deno.test("registering once disposal started panics", async (t) => {
 			() => cleanup.adopt(1, () => {}),
 		]) {
 			const error = assertThrows(register, Panic);
+
 			assertEquals(error.name, "Panic (CleanupAfterDispose)");
 		}
 	});
@@ -159,6 +167,7 @@ Deno.test("registering once disposal started panics", async (t) => {
 
 		// Then: the late registration panicked, and disposal kept that panic
 		assertInstanceOf(thrown?.error, Panic);
+
 		assertEquals(thrown.error.name, "Panic (CleanupAfterDispose)");
 	});
 });
@@ -181,6 +190,7 @@ Deno.test("disposal errors compose as SuppressedError does", async (t) => {
 
 		// Then: the error is the throw itself, and later disposals still ran
 		assertStrictEquals(thrown?.error, boom);
+
 		assertEquals(disposed, ["first registered"]);
 	});
 
@@ -211,7 +221,9 @@ Deno.test("disposal errors compose as SuppressedError does", async (t) => {
 
 		// Then: the disposal's error suppresses the body's
 		assertInstanceOf(thrown?.error, SuppressedError);
+
 		assertStrictEquals(thrown.error.error, close);
+
 		assertStrictEquals(thrown.error.suppressed, body);
 	});
 
@@ -232,7 +244,9 @@ Deno.test("disposal errors compose as SuppressedError does", async (t) => {
 
 		// Then: the one disposed last (registered first) suppresses the other
 		assertInstanceOf(thrown?.error, SuppressedError);
+
 		assertStrictEquals(thrown.error.error, first);
+
 		assertStrictEquals(thrown.error.suppressed, last);
 	});
 });
@@ -247,9 +261,14 @@ Deno.test("suppressedError falls back to a local class of the same shape", () =>
 
 	// Then: it has SuppressedError's name, error and suppressed
 	assertInstanceOf(local, LocalSuppressedError);
+
 	assertInstanceOf(local, Error);
+
 	assertEquals(local.name, "SuppressedError");
+
 	assertStrictEquals(local.error, error);
+
 	assertStrictEquals(local.suppressed, suppressed);
+
 	assert(!(local instanceof SuppressedError));
 });

@@ -68,7 +68,9 @@ Deno.test("each job that starts builds its own context, once", async () => {
 
 	// Then: each job saw only its own writes, and each context was built once
 	assertEquals(report.outcomes.first, Succeeded(["first wrote"]));
+
 	assertEquals(report.outcomes.second, Succeeded(["second wrote"]));
+
 	assertEquals([...meta.built].sort(), ["first", "second"]);
 });
 
@@ -83,6 +85,7 @@ Deno.test("the factory gets the run's meta and the job's name", async () => {
 
 	// Then: the factory was called with the job's display name
 	assertEquals(report.outcomes.named, Succeeded("named"));
+
 	assertEquals(meta.built, ["named"]);
 });
 
@@ -127,7 +130,9 @@ Deno.test("a job that never starts never builds a context", async () => {
 
 	// Then: only the jobs that started built a context
 	assertEquals(report.outcomes.blocked, Blocked(["broken"]));
+
 	assertEquals(report.outcomes.skipped, Skipped());
+
 	assertEquals([...meta.built].sort(), ["broken", "ok"]);
 });
 
@@ -156,6 +161,7 @@ Deno.test("a job cancelled before it starts never builds a context", async (t) =
 
 		// Then: later was cancelled before it started, and built no context
 		assertEquals(report.outcomes.later, Cancelled());
+
 		assertEquals([...meta.built].sort(), ["broken", "long"]);
 	});
 
@@ -176,6 +182,7 @@ Deno.test("a job cancelled before it starts never builds a context", async (t) =
 
 		// Then: the job is Cancelled and the factory was never called
 		assertEquals(report.outcomes.plain, Cancelled());
+
 		assertEquals(meta.built, []);
 	});
 });
@@ -201,8 +208,11 @@ Deno.test("a factory that throws fails its job, and only its job", async () => {
 
 	// Then: the doomed job failed with the throw, before its run; fine ran
 	assert(report.outcomes.doomed.isFailed());
+
 	assertStrictEquals(report.outcomes.doomed.error().unwrap(), boom);
+
 	assertEquals(ran, false);
+
 	assertEquals(report.outcomes.fine, Succeeded("fine"));
 });
 
@@ -271,6 +281,7 @@ Deno.test("cleanup disposes LIFO, the factory's registrations last", async () =>
 
 	// Then: the run's resource went first, then the factory's, in reverse
 	assertEquals(report.outcomes.work, Succeeded(undefined));
+
 	assertEquals(log, [
 		"run",
 		"run's resource",
@@ -299,7 +310,9 @@ Deno.test("cleanup runs however run settles", async (t) => {
 
 		// Then: both disposed, and the failure is the body's own error
 		assertEquals(report.outcomes.fine, Succeeded("ok"));
+
 		assert(report.outcomes.broken.isFailed());
+
 		assertEquals([...log].sort(), [
 			"dispose broken factory",
 			"dispose fine factory",
@@ -339,7 +352,9 @@ Deno.test("cleanup runs however run settles", async (t) => {
 
 		// Then: long ended Cancelled and was disposed; after ran and was disposed
 		assertEquals(report.all.get("long"), Cancelled());
+
 		assertEquals(report.outcomes.after, Succeeded(true));
+
 		assertEquals(log, [
 			"dispose long factory",
 			"after saw abort",
@@ -433,6 +448,7 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 
 		// Then: the job is Failed with the cleanup's error, and the run fails
 		assertStrictEquals(report.outcomes.leaky.error().unwrap(), close);
+
 		assertEquals(report.passed, false);
 	});
 
@@ -456,8 +472,11 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 
 		// Then: the error is a SuppressedError: the cleanup's over the body's
 		const error = report.outcomes.doubly.error().unwrap();
+
 		assertInstanceOf(error, SuppressedError);
+
 		assertStrictEquals(error.error, close);
+
 		assertStrictEquals(error.suppressed, body);
 	});
 
@@ -485,11 +504,16 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 
 		// Then: each later disposal's error wraps the one before
 		const outer = report.outcomes.chained.error().unwrap();
+
 		assertInstanceOf(outer, SuppressedError);
+
 		assertStrictEquals(outer.error, early);
 		const inner = outer.suppressed;
+
 		assertInstanceOf(inner, SuppressedError);
+
 		assertStrictEquals(inner.error, late);
+
 		assertStrictEquals(inner.suppressed, body);
 	});
 
@@ -521,8 +545,11 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 
 		// Then: Failed, the abort kept as the suppressed error
 		const error = report.outcomes.cancelled.error().unwrap();
+
 		assertInstanceOf(error, SuppressedError);
+
 		assertStrictEquals(error.error, close);
+
 		assertStrictEquals(error.suppressed, reason);
 	});
 
@@ -544,6 +571,7 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 
 		// Then: it failed, but the run passes
 		assert(report.outcomes.tolerated.isFailed());
+
 		assert(report.passed);
 	});
 });
@@ -575,6 +603,7 @@ Deno.test("r.cleanup.use disposes sync, async and absent resources", async () =>
 
 	// Then: both were disposed, last used first
 	assertEquals(report.outcomes.work, Succeeded(undefined));
+
 	assertEquals(log, ["async", "sync"]);
 });
 
@@ -595,6 +624,7 @@ Deno.test("registering a cleanup after the job's disposal panics", async () => {
 
 	// Then: a CleanupAfterDispose panic
 	const thrown = assertThrows(register, Panic);
+
 	assertEquals(thrown.name, "Panic (CleanupAfterDispose)");
 });
 
@@ -622,5 +652,6 @@ Deno.test("a factory that throws after registering disposes what it registered",
 
 	// Then: the job failed with the factory's throw, after closing what it opened
 	assertStrictEquals(report.outcomes.doomed.error().unwrap(), boom);
+
 	assertEquals(log, ["closed"]);
 });

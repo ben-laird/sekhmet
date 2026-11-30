@@ -31,8 +31,11 @@ Deno.test("main Rejection is a mini one, and fromMini views a mini one", () => {
 	// When: each is checked against both classes
 	// Then: both are main and mini, and a main rejection views as itself
 	assertInstanceOf(view, Rejection);
+
 	assertInstanceOf(main, mini.Rejection);
+
 	assertEquals(unionKinds(view), "Unhandled");
+
 	assertStrictEquals(Rejection.fromMini(main), main);
 });
 
@@ -45,9 +48,14 @@ Deno.test("main Rejection methods read it, and return main values", () => {
 
 	// Then: they narrow and read it, and the refusal is a main Option
 	assert(rejection.isRefusedAnd(({ refusal }) => refusal === "burnt out"));
+
 	assert(!rejection.isUnhandled() && !rejection.isStale());
+
 	assertStrictEquals(rejection.rejectedState(), state);
+
 	assertStrictEquals(rejection.rejectedEvent(), event);
+
 	assertInstanceOf(why, Option);
+
 	assertEquals(why.unwrap(), "burnt out");
 });

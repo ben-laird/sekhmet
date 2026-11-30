@@ -131,6 +131,7 @@ Deno.test("zip() waits for both sides", () => {
 
 	// Then: the pair arrives only then
 	assertEquals(before, undefined);
+
 	assertEquals(result(), Ok([1, 2]));
 });
 
@@ -145,6 +146,7 @@ Deno.test("zip() fails fast with the first typed failure and cancels the other s
 
 	// Then: the failure surfaces and the suspended side was cleaned up
 	assertEquals(result, Err(Failed("right failed")));
+
 	assertEquals(left.cleanups(), 1);
 });
 
@@ -163,6 +165,7 @@ Deno.test("zip() never starts a side that is still queued when the other fails",
 
 	// Then: the failure surfaces and the right side was cancelled before it ran
 	assertEquals(result, Err(Failed("left failed")));
+
 	assertEquals(rightStarted, false);
 });
 
@@ -207,6 +210,7 @@ Deno.test("joinEffect() yields a pending fiber's success once it settles", () =>
 
 	// Then: the joining effect succeeds with the value
 	assertEquals(before, undefined);
+
 	assertEquals(joined(), Ok("done"));
 });
 
@@ -274,6 +278,8 @@ Deno.test("cancelling a zip cancels each side exactly once", () => {
 
 	// Then: it is cancelled and each side was cleaned up once
 	assertEquals(result(), Err(Cancelled<string>()));
+
 	assertEquals(left.cleanups(), 1);
+
 	assertEquals(right.cleanups(), 1);
 });

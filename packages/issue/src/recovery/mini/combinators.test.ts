@@ -45,8 +45,11 @@ Deno.test("or() and firstOf() take the wider residue, with no union", () => {
 	const asConfig: Recovery<string, Config, never> = backupFirst;
 	const asConfigToo: Recovery<string, Config, string> = defaultFirst;
 	const asConfigListed: Recovery<string, Config, string> = listed;
+
 	assertEquals(value(run(asConfig, "app.json")), Some(Ok({ port: 8080 })));
+
 	assertEquals(value(run(asConfigToo, "app.json")), Some(Ok({ port: 8080 })));
+
 	assertEquals(
 		value(run(asConfigListed, "app.json")),
 		Some(Ok({ port: 8080 })),
@@ -86,6 +89,7 @@ Deno.test("orElse(): a failure builds the next recovery from its error", () => {
 
 	// Then: the builder got the error, and its recovery ran on the same value
 	assertEquals(seen, [503]);
+
 	assertEquals(result, Some(Ok(511)));
 });
 
@@ -104,6 +108,7 @@ Deno.test("orElse(): a success never builds the next recovery", () => {
 
 	// Then: the first residue is kept, and nothing was built
 	assertEquals(result, Some(Ok(1)));
+
 	assertEquals(built, 0);
 });
 
@@ -135,7 +140,9 @@ Deno.test("orElse() takes the wider residue in either order, with no union", () 
 	// Then: each is a Config recovery
 	const asConfig: Recovery<string, Config, never> = backupFirst;
 	const asConfigToo: Recovery<string, Config, string> = defaultFirst;
+
 	assertEquals(value(run(asConfig, "app.json")), Some(Ok({ port: 8080 })));
+
 	assertEquals(value(run(asConfigToo, "app.json")), Some(Ok({ port: 8080 })));
 });
 
@@ -175,6 +182,7 @@ Deno.test("or(): a success never runs the next recovery", () => {
 
 	// Then: the first residue stands, and the second never ran
 	assertEquals(result, Some(Ok(1)));
+
 	assertEquals(next.runs(), 0);
 });
 
@@ -202,6 +210,7 @@ Deno.test("or(): an async failure moves on once it settles", async () => {
 
 	// Then: it was pending, and the fallback's residue is the result
 	assert(before);
+
 	assertEquals(await wait(result), Ok(8080));
 });
 
@@ -220,6 +229,7 @@ Deno.test("firstOf(): tries each in order and stops at the first success", () =>
 
 	// Then: the first success won, and nothing after it ran
 	assertEquals(result, Some(Ok(1)));
+
 	assertEquals(after.runs(), 0);
 });
 
@@ -269,6 +279,7 @@ Deno.test("retry(): runs again after each failure, up to times more", () => {
 
 	// Then: it succeeded on its third run, and stopped there
 	assertEquals(result, Some(Ok(3)));
+
 	assertEquals(flaky.runs(), 3);
 });
 
@@ -285,6 +296,7 @@ Deno.test("retry(): keeps the last error once retries run out", () => {
 
 	// Then: it ran three times, and the last error is the result
 	assertEquals(runs, 3);
+
 	assertEquals(result, Some(Err(3)));
 });
 
@@ -297,6 +309,7 @@ Deno.test("retry(): times 0 runs the recovery once", () => {
 
 	// Then: it ran once
 	assertEquals(result, Some(Err("nope")));
+
 	assertEquals(failing.runs(), 1);
 });
 
@@ -323,6 +336,7 @@ Deno.test("retry(): an async recovery runs again once each run settles", async (
 
 	// Then: each run started only after the last settled
 	assertEquals([runsBefore, runsBetween], [1, 2]);
+
 	assertEquals(await wait(result), Ok(9000));
 });
 
@@ -355,7 +369,9 @@ Deno.test("when(): runs the recovery only for values that pass the test", () => 
 
 	// Then: the passing one ran it, the other failed at once without running it
 	assertEquals(dev, Some(Ok(3000)));
+
 	assertEquals(app, Some(Err("not a dev config")));
+
 	assertEquals(guarded.runs(), 1);
 });
 
@@ -402,6 +418,7 @@ Deno.test("retry(): many sync retries loop without overflowing the stack", () =>
 
 	// Then: it ran every time, settled at once, and kept the last error
 	assertEquals(runs, 10_001);
+
 	assertEquals(result, Some(Err(10_001)));
 });
 
@@ -416,6 +433,7 @@ Deno.test("retry(): many async retries settle without nesting the stack", async 
 
 	// Then: it ran every time, and kept the last error
 	assertEquals(failing.runs(), 10_001);
+
 	assertEquals(result, Err(10_001));
 });
 
@@ -451,6 +469,7 @@ Deno.test("firstOf(): a long async list settles without nesting the stack", asyn
 
 	// Then: each ran in turn, and the last error is the result
 	assertEquals(failing.runs(), 10_000);
+
 	assertEquals(result, Err(10_000));
 });
 
@@ -486,7 +505,9 @@ Deno.test("or(), orElse() and firstOf() stop at a Panicked outcome", () => {
 		Some(Panicked(bug)),
 		Some(Panicked(bug)),
 	]);
+
 	assertEquals(fallback.runs(), 0);
+
 	assertEquals(built, 0);
 });
 
@@ -504,6 +525,7 @@ Deno.test("retry() doesn't retry a Panicked outcome", () => {
 
 	// Then: it ran once, and settled with the Panicked outcome
 	assertEquals(runs, 1);
+
 	assertEquals(result, Some(Panicked(bug)));
 });
 

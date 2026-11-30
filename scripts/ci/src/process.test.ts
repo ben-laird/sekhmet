@@ -22,7 +22,9 @@ Deno.test("runCommand reports a command that exits before its timeout as exited"
 
 	// Then: it exited normally with its output
 	assertEquals(run.kind, "exited");
+
 	assertEquals(run.output.success, true);
+
 	assertEquals(decoder.decode(run.output.stdout), "done");
 });
 
@@ -36,10 +38,15 @@ Deno.test("runCommand kills a command that outlives its timeout, keeping its out
 
 	// Then: it timed out promptly, was killed, and its partial output survives
 	assertEquals(run.kind, "timed-out");
+
 	assert(performance.now() - started < 10_000);
+
 	assertEquals(run.kind === "timed-out" ? run.afterMs : undefined, 200);
+
 	assertEquals(run.output.success, false);
+
 	assertEquals(run.output.signal, "SIGKILL");
+
 	assertEquals(decoder.decode(run.output.stdout), "started\n");
 });
 
@@ -56,7 +63,9 @@ Deno.test("runCommand kills a timed-out command's whole process tree, leaving no
 	// Then: the step returned, and the grandchild is gone too
 	assertEquals(run.kind, "timed-out");
 	const grandchild = Number(decoder.decode(run.output.stdout).trim());
+
 	assert(grandchild > 0);
+
 	assertEquals(isAlive(grandchild), false);
 });
 
@@ -69,6 +78,7 @@ Deno.test("runCommand closes the command's stdin so it can never wait on the ter
 
 	// Then: it saw end-of-input at once instead of blocking
 	assertEquals(run.kind, "exited");
+
 	assertEquals(decoder.decode(run.output.stdout), "eof");
 });
 
@@ -103,6 +113,7 @@ Deno.test("a runner stopped by a signal takes its running commands' process tree
 
 	// Then: it exits with 128 + SIGTERM, and every process it started is gone
 	assertEquals(status.code, 143);
+
 	assertEquals(pids.length, 2);
 	for (const pid of pids) assertEquals(isAlive(pid), false);
 });

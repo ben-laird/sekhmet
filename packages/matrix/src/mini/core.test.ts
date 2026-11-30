@@ -37,6 +37,7 @@ Deno.test("matrix() of no keys yields the single empty case", () => {
 
 	// Then: exactly one case with no keys
 	assertEquals(cases.length, 1);
+
 	assertEquals(Object.keys(cases[0] ?? { missing: true }), []);
 });
 
@@ -76,7 +77,9 @@ Deno.test("matrix() case count is the product of dimension sizes", async (t) => 
 
 			// Then: the count is the product, and every case is distinct
 			const product = sizes.reduce((acc, n) => acc * n, 1);
+
 			assertEquals(cases.length, product);
+
 			assertEquals(new Set(cases.map((c) => JSON.stringify(c))).size, product);
 		});
 	}
@@ -95,7 +98,9 @@ Deno.test("matrix() covers every value of every dimension", () => {
 
 	// Then: projecting any key recovers exactly its values
 	assertEquals([...new Set(cases.map((c) => c.browser))], definition.browser);
+
 	assertEquals([...new Set(cases.map((c) => c.viewport))], definition.viewport);
+
 	assertEquals([...new Set(cases.map((c) => c.theme))], definition.theme);
 });
 

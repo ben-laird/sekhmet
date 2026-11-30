@@ -143,6 +143,7 @@ Deno.test("andThen() chains on Ok and short-circuits on Err", async (t) => {
 
 		// Then: the Err passes through untouched
 		assertEquals(subject, Err("e"));
+
 		assertFalse(called);
 	});
 });
@@ -245,6 +246,7 @@ Deno.test("orElse() recovers on Err and short-circuits on Ok", async (t) => {
 
 		// Then: the Ok passes through
 		assertEquals(subject, Ok(1));
+
 		assertFalse(called);
 	});
 });

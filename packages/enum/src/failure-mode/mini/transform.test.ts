@@ -25,6 +25,7 @@ Deno.test("mapOpen and mapClosed map only their own side", () => {
 
 	// Then: each mapping touches only its side
 	assertEquals(opened, [FailedOpen(5), FailedClosed(503)]);
+
 	assertEquals(closedOnes, [FailedOpen("cache"), FailedClosed("HTTP 503")]);
 });
 
@@ -56,7 +57,9 @@ Deno.test("inspectOpen and inspectClosed see only their side, and return the val
 
 	// Then: each inspector ran once, and the values are unchanged
 	assertEquals(seen, ["open cache", "closed 503"]);
+
 	assertStrictEquals(results[0], open);
+
 	assertStrictEquals(results[1], closed);
 });
 

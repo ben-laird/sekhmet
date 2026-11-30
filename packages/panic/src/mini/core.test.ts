@@ -22,6 +22,7 @@ Deno.test("Panic is an Error carrying the source message", () => {
 
 	// Then: it is an Error whose message is the source message
 	assertInstanceOf(subject, Error);
+
 	assertEquals(subject.message, "invariant broken");
 });
 
@@ -86,7 +87,9 @@ Deno.test("Panic id is a v4 UUID unique per instance", () => {
 
 	// Then: each id is a UUID, and the ids differ
 	assertMatch(first.id, UUID);
+
 	assertMatch(second.id, UUID);
+
 	assertNotEquals(first.id, second.id);
 });
 
@@ -116,6 +119,7 @@ Deno.test("Panic.check() narrows by the cause predicate", async (t) => {
 
 		// Then: the check succeeds and the narrowed cause is usable
 		assert(matched);
+
 		assertEquals(subject.cause.code, 500);
 	});
 
@@ -145,6 +149,7 @@ Deno.test("panic() throws a Panic with the given source", () => {
 
 	// Then: the thrown Panic carries the name and cause
 	assertEquals(thrown.name, "Panic (ValidationError)");
+
 	assertEquals(thrown.cause, { field: "email" });
 });
 

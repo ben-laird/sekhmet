@@ -18,6 +18,7 @@ Deno.test("stringbool's default words are the design's lists", () => {
 	// When: reading them
 	// Then: they are exactly the documented words
 	assertEquals(STRINGBOOL_TRUTHY, ["true", "1", "yes", "on", "y", "enabled"]);
+
 	assertEquals(STRINGBOOL_FALSY, ["false", "0", "no", "off", "n", "disabled"]);
 });
 
@@ -26,6 +27,7 @@ Deno.test("stringbool's default words are frozen", () => {
 	// When: checking whether they can change
 	// Then: both are frozen, so no caller can alter another's defaults
 	assertEquals(Object.isFrozen(STRINGBOOL_TRUTHY), true);
+
 	assertEquals(Object.isFrozen(STRINGBOOL_FALSY), true);
 });
 
@@ -90,7 +92,9 @@ Deno.test("stringbool uses configured word lists in place of the defaults", () =
 	// When: parsing the configured words and a default one
 	// Then: the configured words read, matched ignoring case, and defaults fail
 	assertEquals(parseSync(schema, { input: "oui", panics }), Ok(true));
+
 	assertEquals(parseSync(schema, { input: " NON ", panics }), Ok(false));
+
 	assertEquals(
 		parseSync(schema, { input: "yes", panics }),
 		Err(ParseError(InvalidValue({ input: "yes", expected: ["Oui", "non"] }))),

@@ -210,7 +210,9 @@ Deno.test("describeValue and displayText cut long strings and keys", () => {
 
 	// Then: each keeps a bounded prefix and counts the rest
 	assertEquals(described, `"${"a".repeat(200)}"… 4999800 more chars`);
+
 	assertEquals(key, `{ "${"a".repeat(200)}"… 999800 more chars: 1 }`);
+
 	assertEquals(text, `${"a".repeat(1000)}… 4999000 more chars`);
 });
 
@@ -231,6 +233,7 @@ Deno.test("describeValue stays fast and small on huge collections", () => {
 		"[7, 7, 7, 7, 7, 7, 7, 7, 7, 7, … 99990 more]",
 		"Map(100000) { 0 => 7, 1 => 7, 2 => 7, 3 => 7, 4 => 7, 5 => 7, 6 => 7, 7 => 7, 8 => 7, 9 => 7, … 99990 more }",
 	]);
+
 	assertEquals(elapsed < 250, true, `took ${elapsed} ms`);
 });
 

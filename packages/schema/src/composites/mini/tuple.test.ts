@@ -81,6 +81,7 @@ Deno.test("tuple parses missing elements as undefined", async () => {
 
 	// Then: the optional element is undefined; the required one fails
 	assertEquals(parsed, ["apples", undefined]);
+
 	assertEquals(entries(issues), [{ path: [0], error: "not text" }]);
 });
 
@@ -128,6 +129,7 @@ Deno.test("tuple is pending when any element is", async () => {
 
 	// Then: the parse is pending and still succeeds
 	assertEquals(kind, "Pending");
+
 	assertEquals(
 		unwrap(resume(await wait(parse(pair, { input: ["a", 1], panics })))),
 		["a", 1],
@@ -164,6 +166,7 @@ Deno.test("tuple views its element schemas, exactly as passed", () => {
 
 	// Then: .items is the tuple passed, each element keeping its type
 	assertStrictEquals(pair.items[0], text);
+
 	assertStrictEquals(pair.items[1].inner, count);
 	assertType<
 		IsExact<typeof pair.items, readonly [typeof text, typeof maybeCount]>

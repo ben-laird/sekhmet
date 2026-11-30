@@ -56,9 +56,12 @@ Deno.test("isSuccess and isFailure narrow to the admission", () => {
 	// When: it is narrowed
 	// Then: its admission reads directly
 	assert(isSuccess(event));
+
 	assertEquals(union(event).generation, 1);
 	const failed: BreakerEvent = failure(closedCall);
+
 	assert(isFailure(failed));
+
 	assertEquals(union(failed).through, "closed");
 });
 
@@ -74,10 +77,12 @@ Deno.test("isSuccessAnd and isFailureAnd test the admission too", async (t) => {
 			isSuccessAnd(succeeded, (a) => a.through === "closed"),
 			true,
 		);
+
 		assertEquals(
 			isSuccessAnd(succeeded, (a) => a.through === "trial"),
 			false,
 		);
+
 		assertEquals(
 			isFailureAnd(failed, (a) => a.generation === 1),
 			true,
@@ -88,6 +93,7 @@ Deno.test("isSuccessAnd and isFailureAnd test the admission too", async (t) => {
 			isSuccessAnd(failed, () => true),
 			false,
 		);
+
 		assertEquals(
 			isFailureAnd(succeeded, () => true),
 			false,
@@ -98,6 +104,7 @@ Deno.test("isSuccessAnd and isFailureAnd test the admission too", async (t) => {
 Deno.test("an …And test on a narrowed event keeps its false branch", () => {
 	// Given: an event already narrowed to success
 	const event: BreakerEvent = success(closedCall);
+
 	assert(isSuccess(event));
 
 	// When: a failing predicate is tested on it
@@ -107,6 +114,7 @@ Deno.test("an …And test on a narrowed event keeps its false branch", () => {
 	assertEquals(trialOnly, false);
 	if (!isSuccessAnd(event, (a) => a.through === "trial")) {
 		assertType<IsExact<typeof event, never>>(false);
+
 		assertEquals(union(event).through, "closed");
 	}
 });
@@ -123,11 +131,14 @@ Deno.test("isRelease narrows to the admission, and isReleaseAnd tests it", () =>
 
 	// Then: only the release passes, and its admission reads directly
 	assert(isRelease(released));
+
 	assertEquals(union(released), { through: "trial", generation: 3 });
+
 	assertEquals(
 		[isTrialRelease(released), isTrialRelease(other)],
 		[true, false],
 	);
+
 	assertEquals(
 		isReleaseAnd(release(closedCall), ({ through }) => through === "trial"),
 		false,

@@ -43,6 +43,7 @@ Deno.test("parseManifest treats a string export as the root export and publish: 
 
 	// Then: the export is "." and the package is not published
 	assertEquals(parsed.ok && parsed.value.exports, { ".": "./mod.ts" });
+
 	assertEquals(parsed.ok && parsed.value.publish, false);
 });
 
@@ -55,6 +56,7 @@ Deno.test("parseManifest reports invalid JSON as a finding instead of throwing",
 
 	// Then: the error is a finding on that file
 	assertEquals(parsed.ok, false);
+
 	assertEquals(!parsed.ok && parsed.error.file, "packages/a/deno.json");
 });
 
@@ -115,5 +117,6 @@ Deno.test("memberPath and lineOfKey locate files and manifest keys", () => {
 
 	// Then: the path is repo-relative and the key is on line 3
 	assertEquals(path, "packages/a/mod.ts");
+
 	assertEquals(line, 3);
 });

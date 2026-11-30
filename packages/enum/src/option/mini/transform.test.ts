@@ -59,6 +59,7 @@ Deno.test("inspect() calls inspector on Some", () => {
 
 	// Then: the inspector is called with the value and the original Option is returned
 	assertEquals(inspected, 5);
+
 	assertEquals(subject, option);
 });
 
@@ -113,6 +114,7 @@ Deno.test("inspectNone() does not call inspector on Some", () => {
 
 	// Then: the inspector is not called and the Option is returned unchanged
 	assertEquals(called, false);
+
 	assertEquals(subject, option);
 });
 

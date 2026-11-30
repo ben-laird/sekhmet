@@ -30,6 +30,7 @@ Deno.test("expectResidue() and unwrapResidue() return a handled issue's residue"
 	// When: unwrapping it
 	// Then: both give the residue
 	assertEquals(expectResidue(subject, "must be loaded"), 8080);
+
 	assertEquals(unwrapResidue(subject), 8080);
 });
 
@@ -46,6 +47,7 @@ Deno.test("expectResidue() panics with its message while unhandled, with the iss
 
 	// Then: the panic carries the issue, which stays unhandled
 	assertStrictEquals(thrown.cause, subject);
+
 	assertEquals(isUnhandled(subject), true);
 });
 
@@ -70,7 +72,9 @@ Deno.test("residueOr() falls back while unhandled, without handling the issue", 
 
 	// Then: the fallback stood in only while unhandled, and handled nothing
 	assertEquals(before, 80);
+
 	assertEquals(stillUnhandled, true);
+
 	assertEquals(after, 8080);
 });
 
@@ -90,6 +94,7 @@ Deno.test("residueOrElse() computes from the value while unhandled", () => {
 
 	// Then: it ran once, on the value, and not once handled
 	assertEquals([before, after], [3000, 8080]);
+
 	assertEquals(calls, 1);
 });
 
@@ -100,7 +105,9 @@ Deno.test("expectValue() and unwrapValue() return an unhandled issue's value", (
 	// When: unwrapping its value
 	// Then: both give the value, and the issue stays unhandled
 	assertEquals(expectValue(subject, "still missing"), "dev.json");
+
 	assertEquals(unwrapValue(subject), "dev.json");
+
 	assertEquals(isUnhandled(subject), true);
 });
 
@@ -123,6 +130,7 @@ Deno.test("expectValue() and unwrapValue() panic once handled, with the issue as
 
 	// Then: each panic carries the issue as its cause
 	assertStrictEquals(expected.cause, subject);
+
 	assertStrictEquals(unwrapped.cause, subject);
 });
 
@@ -135,11 +143,14 @@ Deno.test("valueOr() and valueOrElse() fall back only once handled", () => {
 	// When: each is read with a fallback
 	// Then: the unhandled one gives its value, the handled one the fallback
 	assertEquals(valueOr(pending, "app.json"), "dev.json");
+
 	assertEquals(valueOr(done, "app.json"), "app.json");
+
 	assertEquals(
 		valueOrElse(pending, () => "app.json"),
 		"dev.json",
 	);
+
 	assertEquals(
 		valueOrElse(done, (port) => `port ${port}`),
 		"port 8080",

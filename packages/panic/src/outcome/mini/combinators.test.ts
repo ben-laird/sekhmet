@@ -30,8 +30,11 @@ Deno.test("ok() and err() convert Ok and Err to an Option", () => {
 
 	// Then: each channel is Some on its own variant, None on the other
 	assertEquals(unwrapOption(okValue), 1);
+
 	assertEquals(isNone(okError), true);
+
 	assertEquals(isNone(errValue), true);
+
 	assertEquals(unwrapOption(errError), "e");
 });
 
@@ -76,6 +79,7 @@ Deno.test("and() and andThen() continue from Ok and pass the rest through", () =
 
 	// Then: only Ok continues; Err and Panicked pass through
 	assertEquals(thens, [Ok("next 1"), Err("e"), Panicked("p")]);
+
 	assertEquals(ands, [Ok("other"), Err("e"), Panicked("p")]);
 });
 
@@ -94,7 +98,9 @@ Deno.test("or() and orElse() replace Err and never a panic", () => {
 
 	// Then: only Err is replaced; a panic is not an expected error
 	assertEquals(elses, [Ok(1), Ok(1), Panicked("p")]);
+
 	assertEquals(ors, [Ok(1), Ok(0), Panicked("p")]);
+
 	assertEquals(calls, 1);
 });
 
@@ -111,7 +117,9 @@ Deno.test("transpose() swaps an Outcome of an Option", () => {
 
 	// Then: Ok(None) is None, and the others are Some of an Outcome
 	assertEquals(unwrapOption(fromSome), Ok(5));
+
 	assertEquals(isNone(fromNone), true);
+
 	assertEquals(unwrapOption(fromPanic), Panicked("p"));
 });
 

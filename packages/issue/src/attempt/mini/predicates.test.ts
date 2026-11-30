@@ -33,7 +33,9 @@ Deno.test("each variant predicate holds for its variant only", () => {
 		false,
 		false,
 	]);
+
 	assertEquals([already, handled, failed].map(isHandled), [false, true, false]);
+
 	assertEquals([already, handled, failed].map(isFailed), [false, false, true]);
 });
 
@@ -52,17 +54,29 @@ Deno.test("the …And forms also test the value held", () => {
 	// When: each …And form is asked of each attempt
 	// Then: it holds only for its variant with a value that passes
 	assert(isAlreadyHandledAnd(already, highPort));
+
 	assertFalse(isAlreadyHandledAnd(AlreadyHandled(80), highPort));
+
 	assertFalse(isAlreadyHandledAnd(handled, highPort));
+
 	assert(isHandledAnd(handled, highPort));
+
 	assertFalse(isHandledAnd(Handled(80), highPort));
+
 	assertFalse(isHandledAnd(already, highPort));
+
 	assert(isFailedAnd(failed, offline));
+
 	assertFalse(isFailedAnd(Failed("timeout"), offline));
+
 	assertFalse(isFailedAnd(handled, offline));
+
 	assert(isResolvedAnd(already, highPort));
+
 	assert(isResolvedAnd(handled, highPort));
+
 	assertFalse(isResolvedAnd(Handled(80), highPort));
+
 	assertFalse(isResolvedAnd(failed, highPort));
 });
 
@@ -75,17 +89,22 @@ Deno.test("the predicates narrow the variant and the type parameters", () => {
 	if (isResolved(handled)) {
 		const residue: number = union(handled);
 		const wider: Attempt<number, Error> = handled;
+
 		assertEquals(residue, 8080);
+
 		assertEquals(wider, handled);
 	}
 	if (isFailed(failed)) {
 		const error: string = union(failed);
 		const wider: Attempt<boolean, string> = failed;
+
 		assertEquals(error, "offline");
+
 		assertEquals(wider, failed);
 	}
 	if (isHandledAnd(attempt, (r): r is number => typeof r === "number")) {
 		const port: number = union(attempt);
+
 		assertEquals(port, 8080);
 	}
 });
@@ -95,8 +114,11 @@ Deno.test("the …And forms keep a narrowed attempt in their false branch", () =
 	const alreadyAttempt: Attempt<number, string> = AlreadyHandled(8080);
 	const resolvedAttempt: Attempt<number, string> = Handled(8080);
 	const failedAttempt: Attempt<number, string> = Failed("offline");
+
 	assert(isAlreadyHandled(alreadyAttempt));
+
 	assert(isHandled(resolvedAttempt));
+
 	assert(isFailed(failedAttempt));
 
 	// When: an …And form's predicate fails on each
@@ -105,6 +127,7 @@ Deno.test("the …And forms keep a narrowed attempt in their false branch", () =
 		const port: number = union(alreadyAttempt);
 		// @ts-expect-error: the narrowed attempt isn't collapsed to never
 		const _gone: never = alreadyAttempt;
+
 		assertEquals(port, 8080);
 	} else {
 		assert(false, "8080 isn't a low port");
@@ -113,6 +136,7 @@ Deno.test("the …And forms keep a narrowed attempt in their false branch", () =
 		const port: number = union(resolvedAttempt);
 		// @ts-expect-error: the narrowed attempt isn't collapsed to never
 		const _gone: never = resolvedAttempt;
+
 		assertEquals(port, 8080);
 	} else {
 		assert(false, "8080 isn't a low port");
@@ -120,12 +144,14 @@ Deno.test("the …And forms keep a narrowed attempt in their false branch", () =
 	if (!isResolvedAnd(resolvedAttempt, (port) => port < 1024)) {
 		// @ts-expect-error: the narrowed attempt isn't collapsed to never
 		const _gone: never = resolvedAttempt;
+
 		assertEquals(union(resolvedAttempt), 8080);
 	}
 	if (!isFailedAnd(failedAttempt, (error) => error === "timeout")) {
 		const error: string = union(failedAttempt);
 		// @ts-expect-error: the narrowed attempt isn't collapsed to never
 		const _gone: never = failedAttempt;
+
 		assertEquals(error, "offline");
 	} else {
 		assert(false, "offline isn't a timeout");
@@ -145,10 +171,15 @@ Deno.test("isPanicked() holds for Panicked only, and isResolved() not for it", (
 		false,
 		true,
 	]);
+
 	assertFalse(isResolved(panicked));
+
 	assertFalse(isFailed(panicked));
+
 	assert(isPanickedAnd(panicked, (payload) => payload === bug));
+
 	assertFalse(isPanickedAnd(panicked, (payload) => payload === "other"));
+
 	assertFalse(isPanickedAnd(failed, () => true));
 });
 
@@ -162,11 +193,14 @@ Deno.test("isPanicked() narrows, and isPanickedAnd() keeps a narrowed attempt", 
 	if (isPanicked(attempt)) {
 		const payload: unknown = union(attempt);
 		const wider: Attempt<boolean, Error> = attempt;
+
 		assertEquals(payload, "bad cache");
+
 		assertEquals(wider, attempt);
 		if (!isPanickedAnd(attempt, (p) => p === "other")) {
 			// @ts-expect-error: the narrowed attempt isn't collapsed to never
 			const _gone: never = attempt;
+
 			assertEquals(union(attempt), "bad cache");
 		}
 	} else {

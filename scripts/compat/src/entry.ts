@@ -19,11 +19,21 @@ export const PROCESS_LAUNCHER = "run.mjs";
 export const WORKER_LAUNCHER = "worker.mjs";
 
 /**
- * Locates a test file under the repository root.
+ * The directory of the root workspace member that holds cross-package
+ * integration tests, and the name its files are reported under.
+ */
+export const ROOT_TESTS = "tests";
+
+/**
+ * Locates a test file under the repository root: a package's (under
+ * `packages/<name>/`, its `tests/` directory included) or a cross-package
+ * integration test (under the root {@linkcode ROOT_TESTS} directory).
  *
  * @param options.root - The absolute repository root
  * @param options.file - The absolute path of a file under `packages/<name>/`
- * @returns Its package and repository-relative path (always `/`-separated)
+ *   or `tests/`
+ * @returns Its package (`<name>`, or {@linkcode ROOT_TESTS} for the root
+ *   member) and repository-relative path (always `/`-separated)
  */
 export function locateTestFile({
 	root,
@@ -34,8 +44,11 @@ export function locateTestFile({
 }): TestFileLocation {
 	const path = relative(root, file).split(SEPARATOR).join("/");
 	const [top, name] = path.split("/");
+	if (top === ROOT_TESTS && name !== undefined) {
+		return { package: ROOT_TESTS, path };
+	}
 	if (top !== "packages" || name === undefined) {
-		throw new RangeError(`not a package test file: ${path}`);
+		throw new RangeError(`not a package or integration test file: ${path}`);
 	}
 	return { package: name, path };
 }

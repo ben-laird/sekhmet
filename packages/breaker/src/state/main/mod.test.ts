@@ -19,8 +19,11 @@ Deno.test("main BreakerState is a mini one, and fromMini views a mini one", () =
 	// When: each is checked against both classes
 	// Then: both are main and mini, and a main snapshot views as itself
 	assertInstanceOf(view, BreakerState);
+
 	assertInstanceOf(main, mini.BreakerState);
+
 	assertEquals(view, main);
+
 	assertStrictEquals(BreakerState.fromMini(main), main);
 });
 
@@ -31,6 +34,7 @@ Deno.test("main BreakerState methods narrow the snapshot", () => {
 	// When: it is tested with its methods
 	// Then: they hold, and the narrowed count reads directly
 	assert(state.isClosedAnd(({ failures }) => failures === 2));
+
 	assert(!state.isOpen() && !state.isHalfOpen());
 	if (state.isClosed()) assertEquals(union(state).era, 6);
 });

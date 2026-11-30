@@ -65,6 +65,7 @@ Deno.test("a dry run shows the whole graph, guards and conditions included", () 
 		[...graph.jobs.keys()],
 		["cleanup", "publish", "version", "sign"],
 	);
+
 	assertEquals(ran, false);
 
 	// Then: no context was built: the factory is for jobs that start
@@ -75,9 +76,13 @@ Deno.test("a dry run shows the whole graph, guards and conditions included", () 
 		{ job: "version", when: undefined },
 		{ job: "sign", when: "version succeeded with a stable version" },
 	]);
+
 	assertEquals(graph.jobs.get("publish")?.plan.dryRun, true);
+
 	assertEquals(graph.jobs.get("cleanup")?.runIf, "always()");
+
 	assertEquals(graph.jobs.get("cleanup")?.continueOnError, true);
+
 	assertEquals(graph.jobs.get("publish")?.runIf, "success()");
 });
 
@@ -133,6 +138,7 @@ Deno.test("planJobs hands out a main Result, read with methods", async (t) => {
 
 		// Then: a main Result, whose methods read the graph
 		assertInstanceOf(result, Result);
+
 		assertEquals(result.map(({ jobs }) => [...jobs.keys()]).unwrap(), [
 			"build",
 		]);
@@ -151,6 +157,7 @@ Deno.test("planJobs hands out a main Result, read with methods", async (t) => {
 
 		// Then: a main Result holding the graph error
 		assertInstanceOf(result, Result);
+
 		assertEquals(result.unwrapErr(), DuplicateName("build"));
 	});
 });

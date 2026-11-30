@@ -33,6 +33,7 @@ Deno.test("Either methods chain on main constructors", () => {
 
 	// Then: every step ran
 	assertEquals(fromLeft, 6);
+
 	assertEquals(fromRight, "ABC");
 });
 
@@ -49,6 +50,7 @@ Deno.test("main Either is an instance of mini Either and mini Enum", () => {
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(mini.unwrapLeft(value), 1);
 });
 
@@ -62,8 +64,11 @@ Deno.test("Either.left and Either.right return main Options", () => {
 
 	// Then: the projections are main Options
 	assertInstanceOf(left, Option);
+
 	assertInstanceOf(right, Option);
+
 	assertEquals(left.unwrap(), 6);
+
 	assertEquals(right.isNone(), true);
 });
 
@@ -83,6 +88,7 @@ Deno.test("Either.either and Either.intoInner collapse to one value", () => {
 
 	// Then: each side's handler ran, and intoInner gave a plain union
 	assertEquals(described, ["number 1", "text a"]);
+
 	assertEquals(inner, "a");
 	assertType<IsExact<typeof inner, number | string>>(true);
 });
@@ -97,6 +103,7 @@ Deno.test("Either.map exists only for an Either whose sides share a type", async
 
 		// Then: it is a main Either on the same side
 		assertInstanceOf(mapped, Either);
+
 		assertEquals(mapped.unwrapRight(), 20);
 	});
 
@@ -127,8 +134,11 @@ Deno.test("Either.factorNone exists only for an Either of Options", () => {
 
 	// Then: it returns a main Option of a main Either; the misuse doesn't compile
 	assertInstanceOf(factored, Option);
+
 	assertInstanceOf(factored.unwrap(), Either);
+
 	assertEquals(factored.unwrap().unwrapLeft(), 1);
+
 	assertEquals(typeof misuse, "function");
 });
 
@@ -145,7 +155,9 @@ Deno.test("Either.factorOk keeps two error sources apart in a main Result", () =
 	// Then: it is a main Result whose error is a main Either
 	assertInstanceOf(factored, Result);
 	const error = factored.unwrapErr();
+
 	assertInstanceOf(error, Either);
+
 	assertEquals(error.unwrapRight().message, "io");
 	assertType<IsExact<typeof factored, Result<number, Either<string, Error>>>>(
 		true,
@@ -161,7 +173,9 @@ Deno.test("Either.factorFirst returns a main Either in its pair", () => {
 
 	// Then: the rest is a main Either
 	assertEquals(shared, "id");
+
 	assertInstanceOf(rest, Either);
+
 	assertEquals(rest.unwrapLeft(), 1);
 });
 
@@ -174,6 +188,7 @@ Deno.test("Either.isLeftAnd narrows a main Either", () => {
 
 	// Then: only a Left arm is needed
 	const shout = coreMini.match(value)({ Left: (v) => v.toUpperCase() });
+
 	assertEquals(shout, "HELLO");
 });
 
@@ -188,6 +203,7 @@ Deno.test("Either.isLeftOr and Either.isRightOr don't narrow", async (t) => {
 		// Then: the value may still be Right, so it isn't a Left-only Either
 		// @ts-expect-error: isLeftOr is not a type guard
 		const narrowed: Either<number, never> = value;
+
 		assertEquals(narrowed.unwrapRight(), "ab");
 	});
 
@@ -201,6 +217,7 @@ Deno.test("Either.isLeftOr and Either.isRightOr don't narrow", async (t) => {
 		// Then: the value may still be Left, so it isn't a Right-only Either
 		// @ts-expect-error: isRightOr is not a type guard
 		const narrowed: Either<never, string> = value;
+
 		assertEquals(narrowed.unwrapLeft(), 1);
 	});
 });
@@ -214,6 +231,7 @@ Deno.test("a failed boolean-predicate Either.isLeftAnd keeps both sides", () => 
 
 	// Then: the else branch is still the whole main Either, not never
 	assertType<IsExact<typeof value, Either<number, string>>>(true);
+
 	assertEquals(value.unwrapLeft(), 1);
 });
 
@@ -230,6 +248,7 @@ Deno.test("Either.inspectLeft and inspectRight chain on the same main Either", (
 
 	// Then: only the Left was seen, and the chain returned the same instance
 	assertEquals(seen, ["left 2"]);
+
 	assertStrictEquals(chained, value);
 });
 

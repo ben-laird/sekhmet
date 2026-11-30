@@ -40,6 +40,7 @@ Deno.test("brand passes the output through unchanged", () => {
 
 	// Then: the very same value comes back, with no brand key at runtime
 	assertStrictEquals(parsed, value);
+
 	assertEquals(Object.getOwnPropertySymbols(parsed), []);
 });
 
@@ -66,6 +67,7 @@ Deno.test("brand keeps the parse's timing", () => {
 	// When: parsing
 	// Then: it is still pending, and a branded sync schema still resolved
 	assertEquals(unionKinds(parse(later, { input: "a", panics })), "Pending");
+
 	assertEquals(
 		unionKinds(parse(brand(text, "Now"), { input: "a", panics })),
 		"Resolved",
@@ -104,6 +106,7 @@ Deno.test("Branded is assignable to its base but not the reverse", () => {
 	assertType<Assignable<UserId, string>>(true);
 	assertType<Assignable<string, UserId>>(false);
 	assertType<Assignable<UserId, Branded<string, "OrderId">>>(false);
+
 	assertEquals(typeof BRAND, "symbol");
 });
 

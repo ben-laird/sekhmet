@@ -20,8 +20,12 @@ Deno.test("passed: every job is passing, or failed with continueOnError", () => 
 	// When: each set is judged
 	// Then: only passing outcomes and optional failures keep it passing
 	assertEquals(passed([]), true);
+
 	assertEquals(passed([ok, skipped, optional]), true);
+
 	assertEquals(passed([ok, failed]), false);
+
 	assertEquals(passed([blocked]), false);
+
 	assertEquals(passed([cancelled]), false);
 });

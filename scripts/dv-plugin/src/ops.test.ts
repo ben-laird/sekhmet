@@ -77,6 +77,7 @@ Deno.test("write-version resolves a relative package path against the repo root"
 
 	// Then: the manifest under the root is edited in place
 	assertEquals(outcome, { exitCode: 0, response: { ok: true } });
+
 	assertEquals(
 		files.get("/repo/packages/enum/deno.json"),
 		`{\n\t"version": "0.2.0"\n}\n`,
@@ -92,7 +93,9 @@ Deno.test("an op with a missing environment fails with a structured error", asyn
 
 	// Then: dv gets ok:false and a non-zero exit
 	assertEquals(outcome.exitCode, 1);
+
 	assertEquals(outcome.response.ok, false);
+
 	assertStringIncludes(String(outcome.response.error), "invalid environment");
 });
 
@@ -113,7 +116,9 @@ Deno.test("release reports a spawn failure as data with exit 0", async () => {
 
 	// Then: the failure is a release outcome, not a plugin error
 	assertEquals(outcome.exitCode, 0);
+
 	assertEquals(outcome.response.ok, false);
+
 	assertEquals(outcome.response.published, false);
 });
 
@@ -143,5 +148,6 @@ Deno.test("release runs a plain deno publish in the package, so a dirty tree fai
 	assertEquals(calls, [
 		{ command: "deno", args: ["publish"], cwd: "/repo/packages/enum" },
 	]);
+
 	assertEquals(outcome.response.published, true);
 });

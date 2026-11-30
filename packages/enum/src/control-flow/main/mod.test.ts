@@ -24,7 +24,9 @@ Deno.test("ControlFlow methods chain on main constructors", () => {
 	// Then: the results are main ControlFlows holding the mapped values
 	assertInstanceOf(mappedBreak, ControlFlow);
 	assertType<IsExact<typeof mappedBreak, ControlFlow<number, number>>>(true);
+
 	assertEquals(coreMini.union(mappedBreak), 20);
+
 	assertEquals(coreMini.union(mappedContinue), 1);
 });
 
@@ -41,6 +43,7 @@ Deno.test("main ControlFlow is an instance of mini ControlFlow and mini Enum", (
 
 	// Then: it is all of them, so mini functions accept it
 	assertEquals(classes, [true, true, true]);
+
 	assertEquals(mini.isBreak(flow), true);
 });
 
@@ -53,6 +56,7 @@ Deno.test("fromMini() views a mini ControlFlow as a main one", () => {
 
 	// Then: it is a main ControlFlow holding the same value
 	assertInstanceOf(subject, ControlFlow);
+
 	assertEquals(subject.continueValue().unwrap(), 3);
 });
 
@@ -65,7 +69,9 @@ Deno.test("main isBreak() narrows and keeps a main ControlFlow", () => {
 		// Then: only the Break arm is needed, and main methods still chain
 		const value = coreMini.match(flow)({ Break: (b) => b });
 		assertType<IsExact<typeof value, string>>(true);
+
 		assertEquals(value, "stop");
+
 		assertEquals(flow.mapBreak((s) => s.length).intoValue(), 4);
 	} else {
 		unreachable();
@@ -81,7 +87,9 @@ Deno.test("main isContinue() narrows and keeps a main ControlFlow", () => {
 		// Then: only the Continue arm is needed, and main methods still chain
 		const value = coreMini.match(flow)({ Continue: (c) => c });
 		assertType<IsExact<typeof value, number>>(true);
+
 		assertEquals(value, 5);
+
 		assertEquals(flow.mapContinue((n) => n + 1).intoValue(), 6);
 	} else {
 		unreachable();
@@ -98,9 +106,12 @@ Deno.test("breakValue() and continueValue() return main Options", () => {
 
 	// Then: both are main Options, so they chain
 	assertInstanceOf(onBreak, Option);
+
 	assertInstanceOf(onContinue, Option);
 	assertType<IsExact<typeof onBreak, Option<string>>>(true);
+
 	assertEquals(onBreak.map((s) => s.toUpperCase()).unwrapOr(""), "STOP");
+
 	assertEquals(onContinue.isNone(), true);
 });
 
@@ -114,10 +125,13 @@ Deno.test("breakOk() and continueOk() return main Results", () => {
 
 	// Then: both are main Results with the matching sides
 	assertInstanceOf(asBreakOk, Result);
+
 	assertInstanceOf(asContinueOk, Result);
 	assertType<IsExact<typeof asBreakOk, Result<string, number>>>(true);
 	assertType<IsExact<typeof asContinueOk, Result<number, string>>>(true);
+
 	assertEquals(asBreakOk.unwrapErr(), 1);
+
 	assertEquals(asContinueOk.map((n) => n + 1).unwrap(), 2);
 });
 

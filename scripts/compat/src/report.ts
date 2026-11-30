@@ -100,7 +100,10 @@ export function withHostErrors({
 
 /** Pass/fail counts for one package. */
 export interface PackageSummary {
-	/** The package directory name under `packages/` */
+	/**
+	 * The package directory name under `packages/`, or `tests` for the root
+	 * member's cross-package integration tests
+	 */
 	package: string;
 	/** Test files that loaded and ran */
 	files: number;

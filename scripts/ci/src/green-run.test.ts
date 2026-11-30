@@ -38,10 +38,15 @@ Deno.test("parseTreeId accepts SHA-1 and SHA-256 ids and rejects anything else",
 	// When: parsing each
 	// Then: real ids parse (trimmed); others do not
 	assertEquals(parseTreeId(sha1), "4b825dc642cb6eb9a060e54bf8d69288fbe4904b");
+
 	assertEquals(parseTreeId(sha256), "a".repeat(64));
+
 	assertEquals(parseTreeId(""), undefined);
+
 	assertEquals(parseTreeId("not a tree"), undefined);
+
 	assertEquals(parseTreeId("A".repeat(40)), undefined);
+
 	assertEquals(parseTreeId("a".repeat(41)), undefined);
 });
 
@@ -120,6 +125,7 @@ Deno.test("greenRunDecision never records a failed or partial run", () => {
 		kind: "skip",
 		reason: '"Deno Test" did not pass',
 	});
+
 	assertEquals(onBlocked, {
 		kind: "skip",
 		reason: '"Show coverage report" did not pass',
@@ -191,7 +197,9 @@ Deno.test("greenRunDecision skips when the index or working tree changed during 
 		kind: "skip",
 		reason: "the index or working tree changed during the run",
 	};
+
 	assertEquals(restaged, changed);
+
 	assertEquals(edited, changed);
 });
 
@@ -216,6 +224,7 @@ Deno.test("greenRunDecision skips when a snapshot could not be taken", () => {
 		kind: "skip",
 		reason: "no staged tree: not a repo",
 	});
+
 	assertEquals(noAfter, { kind: "skip", reason: "no staged tree: not a repo" });
 });
 
@@ -255,7 +264,9 @@ Deno.test("commitVerdict refuses a code change whose staged tree has no green ru
 		kind: "refuse",
 		message: `staged tree ${TREE} has no green \`deno task ci\` run; run it, then commit`,
 	};
+
 	assertEquals(stale, refused);
+
 	assertEquals(none, refused);
 });
 
@@ -277,6 +288,7 @@ Deno.test("commitVerdict exempts a markdown-only change and an unchanged tree", 
 	// When: the verdicts are reached
 	// Then: both go ahead, each for its own reason
 	assertEquals(markdown, { kind: "allow", reason: "markdown-only" });
+
 	assertEquals(unchanged, { kind: "allow", reason: "unchanged" });
 });
 

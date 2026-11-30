@@ -148,6 +148,7 @@ Deno.test("unwrapOrElse() computes the fallback from the error lazily", async (t
 
 		// Then: the Ok value, without consulting the fallback
 		assertEquals(subject, 7);
+
 		assertFalse(called);
 	});
 });

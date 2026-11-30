@@ -13,7 +13,9 @@ Deno.test("reverse swaps Less and Greater, keeps Equal", () => {
 
 	// Then: Less becomes Greater, Greater becomes Less, Equal stays Equal
 	assertEquals(unionKinds(reverse(less)), "Greater");
+
 	assertEquals(unionKinds(reverse(equal)), "Equal");
+
 	assertEquals(unionKinds(reverse(greater)), "Less");
 });
 
@@ -27,6 +29,7 @@ Deno.test("andThen returns first ordering if not Equal", () => {
 
 	// Then: the first ordering is returned, ignoring the second
 	assertEquals(unionKinds(andThen(less, other)), "Less");
+
 	assertEquals(unionKinds(andThen(greater, other)), "Greater");
 });
 
@@ -38,7 +41,9 @@ Deno.test("andThen returns second ordering if first is Equal", () => {
 
 	// Then: the second ordering is returned
 	assertEquals(unionKinds(andThen(equal, Less())), "Less");
+
 	assertEquals(unionKinds(andThen(equal, Equal())), "Equal");
+
 	assertEquals(unionKinds(andThen(equal, Greater())), "Greater");
 });
 
@@ -71,6 +76,7 @@ Deno.test("andThenWith only calls function when Equal", () => {
 
 	// Then: function was called and result returned
 	assertEquals(called, true);
+
 	assertEquals(unionKinds(actual), "Greater");
 });
 
@@ -81,6 +87,8 @@ Deno.test("toNumber returns -1 for Less, 0 for Equal, 1 for Greater", () => {
 
 	// Then: correct numeric values are returned
 	assertEquals(toNumber(Less()), -1);
+
 	assertEquals(toNumber(Equal()), 0);
+
 	assertEquals(toNumber(Greater()), 1);
 });

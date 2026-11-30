@@ -56,7 +56,9 @@ Deno.test("defined panics on what each absent mode counts as absent", async (t) 
 
 		// Then: null passes; undefined panics
 		assertEquals(kept, null);
+
 		assert(isInvariantPanic(thrown));
+
 		assertEquals(thrown.cause.check, {
 			kind: "defined",
 			absent: "undefined",
@@ -74,7 +76,9 @@ Deno.test("defined panics on what each absent mode counts as absent", async (t) 
 
 		// Then: undefined passes; null panics
 		assertEquals(kept, undefined);
+
 		assert(isInvariantPanic(thrown));
+
 		assertEquals(thrown.cause.check, {
 			kind: "defined",
 			absent: "null",
@@ -95,6 +99,7 @@ Deno.test("defined's panic shows the absent value and the issue URL", () => {
 
 	// Then: the message names the absent value; the cause keeps everything
 	assertEquals(thrown.name, "Panic (Invariant)");
+
 	assertEquals(
 		thrown.message,
 		[
@@ -104,7 +109,9 @@ Deno.test("defined's panic shows the absent value and the issue URL", () => {
 			"Please file an issue at https://example.com/issues",
 		].join("\n"),
 	);
+
 	assert(isInvariantPanic(thrown));
+
 	assertEquals(thrown.cause, {
 		check: { kind: "defined", absent: "nullish", value: undefined },
 		expectedBehavior: EXPECTED,
@@ -141,6 +148,7 @@ Deno.test("defined reads an untyped caller's options without throwing", () => {
 			{ kind: "defined", absent: "nullish", value: null },
 		],
 	);
+
 	assertEquals(
 		checks.map((cause) => cause?.expectedBehavior),
 		["(not given)", "(not given)", "[unrenderable value]"],
@@ -171,6 +179,7 @@ Deno.test("defined narrows by its absent mode", () => {
 	assertType<IsExact<DefinedValue<string | null, "undefined">, string | null>>(
 		true,
 	);
+
 	assertEquals([nullish, explicit, noUndefined, noNull], [1, 1, 1, 1]);
 });
 
@@ -188,6 +197,7 @@ Deno.test("defined with a mode only known as a union narrows to what every mode 
 
 	// Then: it is narrowed only as far as either mode would
 	assertType<IsExact<typeof value, string | null | undefined>>(true);
+
 	assertEquals(value, "x");
 });
 
@@ -250,11 +260,14 @@ Deno.test("defined with absent explicitly undefined narrows as nullish", () => {
 
 	// Then: the type and the runtime both treat it as "nullish"
 	assertType<IsExact<typeof value, number>>(true);
+
 	assert(isInvariantPanic(thrown));
+
 	assertEquals(thrown.cause.check, {
 		kind: "defined",
 		absent: "nullish",
 		value: null,
 	});
+
 	assertEquals(value, 1);
 });

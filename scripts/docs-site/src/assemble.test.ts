@@ -160,6 +160,7 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 		packages,
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -176,7 +177,9 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 			"glossary.md",
 		],
 	);
+
 	assertEquals(site.pages[1]?.text, "# Enum\n\nSee [concepts](./concepts.md).");
+
 	assertEquals(site.pages[2]?.text, "---\nkind: explanation\n---\n# Concepts");
 
 	// Then: the overview leads, then a sub-group per kind in Diátaxis order, titled by each page's heading
@@ -206,6 +209,7 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 			},
 		],
 	});
+
 	assertEquals(site.nav, [{ text: "enum", link: "/enum/" }]);
 });
 
@@ -234,6 +238,7 @@ Deno.test("planSite leads each group with getting-started, then sorts by title",
 		packages,
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -273,6 +278,7 @@ Deno.test("planSite lists untagged pages after the overview, before the kind gro
 		packages,
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -315,6 +321,7 @@ Deno.test("planSite rejects every page with an invalid kind, naming its file", (
 		packages,
 		includeUnpublished: false,
 	});
+
 	assert(!planned.ok);
 	const errors = planned.error;
 
@@ -343,6 +350,7 @@ Deno.test("planSite gives a docs-only package a placeholder overview", () => {
 		packages,
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -372,6 +380,7 @@ Deno.test("planSite leaves out unpublished packages unless previewing them", () 
 		packages,
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 
 	// Then: the prototype has no pages, no nav entry and no dead JSR link
@@ -379,10 +388,12 @@ Deno.test("planSite leaves out unpublished packages unless previewing them", () 
 		planned.value.pages.map((page) => page.path),
 		["index.md", "enum/index.md", "glossary.md"],
 	);
+
 	assertEquals(
 		planned.value.nav.map((link) => link.text),
 		["enum"],
 	);
+
 	assertEquals(Object.keys(planned.value.sidebar), ["/enum/"]);
 });
 
@@ -417,10 +428,12 @@ Deno.test("planSite's home page links an unpublished package to the repository",
 		packages,
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 
 	// Then: the home page has no route to the missing /job/ section
 	const home = planned.value.pages.find((page) => page.path === "index.md");
+
 	assertEquals(
 		home?.text,
 		"See [job](https://github.com/ben-laird/sekhmet/blob/main/packages/job/README.md) and [enum](/enum/).",
@@ -452,6 +465,7 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 		packages,
 		includeUnpublished: true,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -467,6 +481,7 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 			"glossary.md",
 		],
 	);
+
 	assertEquals(
 		site.nav.map((link) => link.text),
 		["enum", "job"],
@@ -477,14 +492,17 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 	const textOf = (path: string): string | undefined => {
 		return site.pages.find((page) => page.path === path)?.text;
 	};
+
 	assertEquals(
 		textOf("job/index.md"),
 		`${banner}\n# Job\n\nStart at [\`mod.ts\`](https://github.com/ben-laird/sekhmet/blob/main/packages/job/mod.ts).`,
 	);
+
 	assertEquals(
 		textOf("job/concepts.md"),
 		`---\nkind: explanation\n---\n${banner}\n# Concepts\n\nSee [\`mod.ts\`](https://github.com/ben-laird/sekhmet/blob/main/packages/job/mod.ts).`,
 	);
+
 	assertEquals(textOf("enum/index.md"), "# Enum");
 
 	// Then: the prototype's sidebar groups by kind like any package, but links no JSR API
@@ -504,6 +522,7 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 			],
 		},
 	]);
+
 	assertEquals(site.sidebar["/enum/"]?.[0]?.items.at(-1), {
 		text: "Reference",
 		items: [apiReferenceLink("enum")],
@@ -531,10 +550,12 @@ Deno.test("planSite's preview links the home page into an unpublished package's 
 		packages,
 		includeUnpublished: true,
 	});
+
 	assert(planned.ok);
 
 	// Then: the job links point at its site pages, not GitHub
 	const home = planned.value.pages.find((page) => page.path === "index.md");
+
 	assertEquals(
 		home?.text,
 		"See [job](/job/), [recipes](/job/recipes) and [enum](/enum/).",
@@ -550,9 +571,13 @@ Deno.test("prototypeBanner is a VitePress warning naming the package", () => {
 
 	// Then: it is a closed warning container saying the package is a local-only prototype
 	assert(banner.startsWith("::: warning Prototype\n"));
+
 	assert(banner.endsWith("\n:::\n"));
+
 	assert(banner.includes("`@sekhmet/job` is an unpublished prototype"));
+
 	assert(banner.includes("isn't on JSR"));
+
 	assert(banner.includes("`deno task docs:dev`"));
 });
 

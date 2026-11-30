@@ -105,7 +105,9 @@ Deno.test("array is resolved for sync elements and pending otherwise, collecting
 
 	// Then: the async array is pending and still reports every element
 	assertEquals(nowKind, "Resolved");
+
 	assertEquals(laterKind, "Pending");
+
 	assertEquals(
 		entries(issues).map(({ path }) => path),
 		[[0], [2]],
@@ -120,6 +122,7 @@ Deno.test("minItems and maxItems bound the array's length, inclusively", async (
 		// When: parsing arrays of one and two numbers
 		// Then: both pass
 		assertEquals(unwrap(parseSync(bounded, { input: [1], panics })), [1]);
+
 		assertEquals(unwrap(parseSync(bounded, { input: [1, 2], panics })), [1, 2]);
 	});
 
@@ -198,6 +201,7 @@ Deno.test("array panics when an element panics, once every element settles", asy
 
 	// Then: the array settles as the element's panic, reported once
 	assertEquals(outcome, Panicked(bug));
+
 	assertEquals(reported, [bug]);
 });
 
@@ -232,6 +236,7 @@ Deno.test("array views its element schema, exactly as passed", () => {
 
 	// Then: .item is the element schema, typed with its own view
 	assertStrictEquals(points.item, point);
+
 	assertStrictEquals(points.item.shape.x, count);
 	assertType<IsExact<typeof points.item, typeof point>>(true);
 	assertType<IsExact<Output<typeof points>, { x: number }[]>>(true);

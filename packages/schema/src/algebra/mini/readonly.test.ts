@@ -37,8 +37,11 @@ Deno.test("readonly freezes a copy of a plain object, never the input", () => {
 
 	// Then: the output is an equal, frozen copy, and the input is untouched
 	assertEquals(parsed, input);
+
 	assertNotStrictEquals(parsed, input);
+
 	assertEquals(Object.isFrozen(parsed), true);
+
 	assertEquals(Object.isFrozen(input), false);
 });
 
@@ -52,9 +55,13 @@ Deno.test("readonly freezes a copy of an array, never the input", () => {
 
 	// Then: the output is an equal, frozen array copy, and the input is untouched
 	assertEquals(parsed, [1, 2]);
+
 	assertEquals(Array.isArray(parsed), true);
+
 	assertNotStrictEquals(parsed, input);
+
 	assertEquals(Object.isFrozen(parsed), true);
+
 	assertEquals(Object.isFrozen(input), false);
 });
 
@@ -68,7 +75,9 @@ Deno.test("readonly is shallow: nested objects are not frozen", () => {
 
 	// Then: only the outer copy is frozen; the nested object is shared as is
 	assertEquals(Object.isFrozen(parsed), true);
+
 	assertEquals(Object.isFrozen(parsed.inner), false);
+
 	assertStrictEquals(parsed.inner, input.inner);
 });
 
@@ -86,7 +95,9 @@ Deno.test("readonly keeps a null prototype and symbol keys", () => {
 
 	// Then: the copy has the same prototype and keys
 	assertEquals(Object.getPrototypeOf(parsed), null);
+
 	assertEquals(parsed.a, 1);
+
 	assertEquals(parsed[key], 2);
 });
 
@@ -103,13 +114,18 @@ Deno.test("readonly passes primitives, Maps, Dates and class instances through",
 	// When: parsing each
 	// Then: each comes back as the very same value, not frozen
 	assertEquals(unwrap(parseSync(frozen, { input: "text", panics })), "text");
+
 	assertEquals(unwrap(parseSync(frozen, { input: null, panics })), null);
+
 	assertStrictEquals(unwrap(parseSync(frozen, { input: map, panics })), map);
+
 	assertStrictEquals(unwrap(parseSync(frozen, { input: date, panics })), date);
+
 	assertStrictEquals(
 		unwrap(parseSync(frozen, { input: point, panics })),
 		point,
 	);
+
 	assertEquals(Object.isFrozen(map), false);
 });
 
@@ -130,8 +146,11 @@ Deno.test("readonly keeps failures and the parse's timing", async () => {
 
 	// Then: the failure is unchanged, and the async output is frozen too
 	assertEquals(found, "nope");
+
 	assertEquals(unionKinds(parse(failing, { input: 1, panics })), "Resolved");
+
 	assertEquals(unionKinds(parse(later, { input: [1], panics })), "Pending");
+
 	assertEquals(Object.isFrozen(parsed), true);
 });
 
@@ -182,6 +201,7 @@ Deno.test("readonly records a Readonly node over its schema", () => {
 
 	// Then: the node wraps the schema itself, not a map of it
 	assertEquals(node, new SchemaNode("Readonly", { inner: anything }));
+
 	assertStrictEquals(children(node)[0], anything);
 });
 

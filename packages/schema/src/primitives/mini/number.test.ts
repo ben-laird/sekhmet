@@ -70,6 +70,7 @@ for (const { input, nan, infinite } of matrix({
 
 		// Then: it is accepted only when its option allows it
 		const allowed = Number.isNaN(input) ? nan : infinite;
+
 		assertEquals(
 			result,
 			allowed ? Ok(input) : failed(InvalidType({ input, expected: "number" })),
@@ -135,6 +136,7 @@ Deno.test("number excludes an exclusive minimum and allows an inclusive maximum"
 			TooSmall({ input: 0, origin: "number", minimum: 0, inclusive: false }),
 		),
 	);
+
 	assertEquals(atMax, Ok(10));
 });
 

@@ -42,10 +42,12 @@ Deno.test("object records its shape and unknownKeys as passed", () => {
 		loose,
 		new SchemaNode("Object", { shape, unknownKeys: undefined }),
 	);
+
 	assertEquals(
 		strict,
 		new SchemaNode("Object", { shape, unknownKeys: "strict" }),
 	);
+
 	assertEquals(children(loose), [text, count]);
 });
 
@@ -60,6 +62,7 @@ Deno.test("array records its item and bounds, absent bounds undefined", () => {
 		bounded,
 		new SchemaNode("Array", { item: text, minItems: 1, maxItems: 3 }),
 	);
+
 	assertEquals(
 		plain,
 		new SchemaNode("Array", {
@@ -68,6 +71,7 @@ Deno.test("array records its item and bounds, absent bounds undefined", () => {
 			maxItems: undefined,
 		}),
 	);
+
 	assertEquals(children(plain), [text]);
 });
 
@@ -80,10 +84,15 @@ Deno.test("tuple, record and union record their children in order", () => {
 
 	// Then: each holds its children as passed
 	assertEquals(pair, new SchemaNode("Tuple", { items: [text, count] }));
+
 	assertEquals(scores, new SchemaNode("Record", { key: text, value: count }));
+
 	assertEquals(either, new SchemaNode("Union", { options: [text, count] }));
+
 	assertEquals(children(pair), [text, count]);
+
 	assertEquals(children(scores), [text, count]);
+
 	assertEquals(children(either), [text, count]);
 });
 
@@ -105,6 +114,7 @@ Deno.test("discriminatedUnion records its key and options", () => {
 			options: { circle, square },
 		}),
 	);
+
 	assertEquals(children(node), [circle, square]);
 });
 
@@ -126,7 +136,9 @@ Deno.test("optional and nullable record the schema they wrap", () => {
 
 	// Then: each records a wrapper over the schema itself
 	assertEquals(maybe, new SchemaNode("Optional", { inner: text }));
+
 	assertEquals(orNull, new SchemaNode("Nullable", { inner: text }));
+
 	assertStrictEquals(children(maybe)[0], text);
 });
 
@@ -139,7 +151,9 @@ Deno.test("lazy records its getter, and has no children to walk", () => {
 
 	// Then: it holds the getter, which children doesn't call
 	assertEquals(unionKinds(node), "Lazy");
+
 	assertEquals(node, new SchemaNode("Lazy", { getter }));
+
 	assertEquals(children(node), []);
 });
 
@@ -162,9 +176,11 @@ Deno.test("a missing key reports the inner issue through main optional().nullabl
 
 	// Then: missing fails as text does for undefined; null and undefined pass
 	assertEquals(missing.isErr(), true);
+
 	assertEquals(person.parseSync({ input: { middle: null }, panics }).unwrap(), {
 		middle: null,
 	});
+
 	assertEquals(
 		person.parseSync({ input: { middle: undefined }, panics }).unwrap(),
 		{

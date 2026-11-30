@@ -109,6 +109,7 @@ Deno.test("tupleLabels reports unlabeled elements and too few tuples", () => {
 
 	// Then: elements without labels are undefined, and a missing tuple fails
 	assertEquals(one, [[undefined, undefined]]);
+
 	assertEquals(two, undefined);
 });
 

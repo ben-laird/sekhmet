@@ -93,6 +93,7 @@ function blocked<R, E>(
 ): Turnaway {
 	assert(isErr(outcome));
 	const error = unwrapErr(outcome);
+
 	assert(isolate(error, "Blocked"));
 	return union(error);
 }
@@ -122,6 +123,7 @@ Deno.test("Closed counts failures in a row and opens on the trip rule", async (t
 	// Then: it opened at the clock's time
 	await t.step("three in a row open it", () => {
 		assertEquals(breaker.state(), Open(1_000));
+
 		assert(breaker.isOpen() && !breaker.isClosed() && !breaker.isHalfOpen());
 	});
 });
@@ -144,7 +146,9 @@ Deno.test("an open breaker turns calls away without running them", async (t) => 
 	// Then: it is blocked, naming the snapshot and the reason
 	await t.step("failing closed blocks it", () => {
 		const turnaway = blocked(closedOutcome);
+
 		assertEquals(turnaway.reason, "cooling down");
+
 		assertEquals(turnaway.state, Open(1_000));
 	});
 
@@ -158,7 +162,9 @@ Deno.test("an open breaker turns calls away without running them", async (t) => 
 	// Then: the stand-in answers it, and the call never ran either time
 	await t.step("failing open answers with the stand-in", () => {
 		assertEquals(openOutcome, Ok("cached"));
+
 		assertEquals(runs, 0);
+
 		assert(breaker.isOpen());
 	});
 });
@@ -195,6 +201,7 @@ Deno.test("after the cooldown, one call runs as the trial and its result decides
 	// trial and its success are generations 1 to 6
 	await t.step("a successful trial closes it", async () => {
 		assertEquals(await wait(first), Ok("pong"));
+
 		assertEquals(breaker.state(), Closed({ failures: 0, era: 6 }));
 	});
 });
@@ -213,8 +220,11 @@ Deno.test("a failed trial opens the breaker again, from the trial's time", async
 	// Then: the call's own error comes back, and the breaker reopened now
 	assert(isErr(outcome));
 	const error = unwrapErr(outcome);
+
 	assert(isolate(error, "Failed"));
+
 	assertEquals(union(error), "timeout");
+
 	assertEquals(breaker.state(), Open(1_600));
 });
 
@@ -237,6 +247,7 @@ Deno.test("a call let through while closed is never taken for the trial", async 
 
 	// Then: the straggler's success did not close the breaker
 	assertEquals(await wait(straggler), Ok("late pong"));
+
 	assertEquals(breaker.state(), HalfOpen(1));
 
 	// When: the trial itself fails
@@ -261,6 +272,7 @@ Deno.test("a call let through in an earlier closed era doesn't count in a later 
 		breaker.guard({ recovery: pong, whenOpen: failClosed }).run("ping"),
 	);
 	const reclosed = breaker.state();
+
 	assertEquals(reclosed, Closed({ failures: 0, era: 6 }));
 
 	// When: the slow call from the first era fails
@@ -269,7 +281,9 @@ Deno.test("a call let through in an earlier closed era doesn't count in a later 
 	// Then: its own error comes back, and the new era did not count it
 	await t.step("the straggler's failure is not counted", async () => {
 		const outcome = await wait(straggler);
+
 		assert(isErr(outcome));
+
 		assertStrictEquals(breaker.state(), reclosed);
 	});
 
@@ -312,7 +326,9 @@ Deno.test("a panic in the call passes through, and counts as a failure", async (
 
 	// Then: the panic comes back as it was, and the breaker opened
 	assert(isPanicked(outcome));
+
 	assertEquals(unionKinds(breaker.state()), "Open");
+
 	assertStrictEquals(unwrapPanicked(outcome), bug);
 });
 
@@ -326,7 +342,9 @@ Deno.test("a guard over a synchronous recovery settles synchronously", () => {
 
 	// Then: it has already settled
 	const now = value(running);
+
 	assert(isSome(now));
+
 	assertEquals(union(now), Ok("pong"));
 });
 
@@ -346,6 +364,7 @@ Deno.test("the v1 defaults open after 5 failures and probe after 30 seconds", as
 
 	// Then: the fifth opened it
 	assertEquals(afterFour, Closed({ failures: 4, era: 0 }));
+
 	assertEquals(breaker.state(), Open(0));
 
 	// When: a call comes in just before, then at, 30 seconds
@@ -356,6 +375,7 @@ Deno.test("the v1 defaults open after 5 failures and probe after 30 seconds", as
 
 	// Then: the first was turned away, the second ran as the trial and failed
 	assertEquals(blocked(early).reason, "cooling down");
+
 	assertEquals(breaker.state(), Open(30_000));
 });
 
@@ -363,6 +383,7 @@ Deno.test("state() is a snapshot that stays narrowed", async () => {
 	// Given: a closed breaker's snapshot, narrowed
 	const { breaker } = fakeBreaker();
 	const snapshot = breaker.state();
+
 	assert(isolate(snapshot, "Closed"));
 
 	// When: the breaker trips
@@ -370,7 +391,9 @@ Deno.test("state() is a snapshot that stays narrowed", async () => {
 
 	// Then: the snapshot still holds its count, and the breaker moved on
 	const { failures }: { failures: number } = union(snapshot);
+
 	assertEquals(failures, 0);
+
 	assert(breaker.isOpen());
 });
 
@@ -421,10 +444,12 @@ Deno.test("a breaker hands out main values", async (t) => {
 	});
 	await t.step("a guarded call settles with a main Outcome", () => {
 		assertInstanceOf(outcome, MainOutcome);
+
 		assert(outcome.isErr());
 	});
 	await t.step("failClosed answers with a main FailureMode", () => {
 		assertInstanceOf(policy, FailureMode);
+
 		assert(policy.isFailedClosed());
 	});
 });
@@ -469,14 +494,19 @@ Deno.test("a trial whose report panics settles Panicked and releases its slot", 
 	// Then: the trial settles at once with the clock's panic, reported once
 	await t.step("the call settles Panicked with the report's panic", () => {
 		const settled = value(tried);
+
 		assert(isSome(settled), "a sync guard should settle at once");
 		const outcome = unwrapOption(settled);
+
 		assert(isPanicked(outcome));
+
 		assertStrictEquals(unwrapPanicked(outcome), offline);
+
 		assertEquals(reported, [offline]);
 	});
 	await t.step("the slot is free, without reading the clock", () => {
 		assertEquals(breaker.state(), HalfOpen(0));
+
 		assertEquals(reads, 3);
 	});
 
@@ -486,7 +516,9 @@ Deno.test("a trial whose report panics settles Panicked and releases its slot", 
 	// Then: it runs as the trial, and its failure reopens the breaker
 	await t.step("the next call runs as the trial", () => {
 		assert(isErr(later));
+
 		assert(isolate(unwrapErr(later), "Failed"));
+
 		assert(breaker.isOpen());
 	});
 });
@@ -516,14 +548,18 @@ Deno.test("a closed call whose trip rule panics settles Panicked and leaves the 
 	// Then: the call settles with the panic, reported once
 	await t.step("the call settles Panicked with the rule's panic", () => {
 		assert(isPanicked(outcome));
+
 		assertStrictEquals(unwrapPanicked(outcome), broken);
+
 		assertEquals(reported, [broken]);
 	});
 	// Then: the count is unchanged, and the next failure counts as usual
 	await t.step("the count is left as it was", async () => {
 		assertEquals(before, Closed({ failures: 1, era: 0 }));
+
 		assertEquals(breaker.state(), before);
 		await wait(failing.run("ping"));
+
 		assertEquals(breaker.state(), Closed({ failures: 2, era: 0 }));
 	});
 });
@@ -552,10 +588,14 @@ Deno.test("a whenOpen that throws settles the turned-away call Panicked", async 
 	// Then: it settles at once with the policy's panic, reported once
 	await t.step("the call settles Panicked with the policy's panic", () => {
 		const settled = value(turnedAway);
+
 		assert(isSome(settled), "a sync guard should settle at once");
 		const outcome = unwrapOption(settled);
+
 		assert(isPanicked(outcome));
+
 		assertStrictEquals(unwrapPanicked(outcome), offline);
+
 		assertEquals(reported, [offline]);
 	});
 	await t.step("the breaker is left as it was", () => {
@@ -599,15 +639,20 @@ Deno.test("a whenOpen that throws for a call turned away later settles it Panick
 	// reported once each; nothing escapes the outer call
 	assert(inner !== undefined, "the probe rule should have made the call");
 	const settled = value(inner);
+
 	assert(isSome(settled), "the inner call should have settled");
 	const outcomes = [outer, unwrapOption(settled)];
 	const payloads = outcomes.map((outcome) => {
 		assert(isPanicked(outcome));
 		return unwrapPanicked(outcome);
 	});
+
 	assertEquals(thrown.length, 2);
+
 	assertEquals(new Set(payloads), new Set(thrown));
+
 	assertEquals(new Set(reported), new Set(thrown));
+
 	assertEquals(reported.length, 2);
 });
 
@@ -643,14 +688,19 @@ Deno.test("a whenOpen double fault settles the call with the policy's panic and 
 	// Then: the hook's failure escapes the call, the policy's panic reported once
 	await t.step("the double fault escapes the call", () => {
 		assert(isPanicHookFailure(escaped));
+
 		assertStrictEquals(escaped.cause.payload, thrown[0]);
+
 		assertEquals(reported, [thrown[0]]);
 	});
 	await t.step("a later call is answered as usual", () => {
 		const later = value(guarded.run("ping"));
+
 		assert(isSome(later));
 		const outcome = unwrapOption(later);
+
 		assert(isPanicked(outcome));
+
 		assertStrictEquals(unwrapPanicked(outcome), thrown[1]);
 	});
 });
@@ -699,22 +749,29 @@ Deno.test("a queued whenOpen double fault settles that call, escapes once, and s
 	// only the policies' panics, never its own failure
 	await t.step("the double fault escapes, not reported again", () => {
 		assert(isPanicHookFailure(escaped));
+
 		assertStrictEquals(escaped.cause.payload, thrown[0]);
+
 		assertEquals(reported, thrown);
 	});
 	// Then: the queued call settled Panicked with its policy's own panic
 	await t.step("the queued call settles with the policy's panic", () => {
 		assert(inner !== undefined, "the probe rule should have made the call");
 		const settled = value(inner);
+
 		assert(isSome(settled), "the queued call should have settled");
 		const outcome = unwrapOption(settled);
+
 		assert(isPanicked(outcome));
+
 		assertStrictEquals(unwrapPanicked(outcome), thrown[0]);
 	});
 	await t.step("the breaker isn't stranded", () => {
 		armed = false;
 		const later = value(guarded.run("later"));
+
 		assert(isSome(later), "a later call should settle at once");
+
 		assert(breaker.isOpen());
 	});
 });
@@ -751,6 +808,7 @@ Deno.test("an async trial that panicked keeps its own panic when its report pani
 	// Then: it is turned away, the trial's slot still taken
 	await t.step("a racing call is turned away", () => {
 		assertEquals(blocked(raced).reason, "trial in flight");
+
 		assertEquals(breaker.state(), HalfOpen(1));
 	});
 
@@ -763,8 +821,11 @@ Deno.test("an async trial that panicked keeps its own panic when its report pani
 	// slot is free
 	await t.step("the call keeps its own panic", () => {
 		assert(isPanicked(outcome));
+
 		assertStrictEquals(unwrapPanicked(outcome), own);
+
 		assertEquals(reported, [offline]);
+
 		assertEquals(breaker.state(), HalfOpen(0));
 	});
 });
@@ -799,7 +860,10 @@ Deno.test("an async trial that failed settles with its report's panic", async ()
 	// Then: the call settles with the report's panic, reported once, and the
 	// slot is free
 	assert(isPanicked(outcome));
+
 	assertStrictEquals(unwrapPanicked(outcome), offline);
+
 	assertEquals(reported, [offline]);
+
 	assertEquals(breaker.state(), HalfOpen(0));
 });

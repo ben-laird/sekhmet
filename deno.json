@@ -8,7 +8,12 @@
 
 	"nodeModulesDir": "auto",
 
-	"workspace": ["./packages/*", "./scripts/*", "./scripts/add/templates/*"],
+	"workspace": [
+		"./packages/*",
+		"./scripts/*",
+		"./scripts/add/templates/*",
+		"./tests"
+	],
 
 	"tasks": {
 		"gaps": {
@@ -48,7 +53,7 @@
 			"command": "deno task docs:assemble && cd scripts/docs-site && deno run --no-prompt -A npm:vitepress@1.6.4 build"
 		},
 		"compat:test": {
-			"description": "Run every package's unit tests on a non-Deno runtime: node, bun, chromium, firefox, webkit or workerd",
+			"description": "Run every package and integration test on a non-Deno runtime: node, bun, chromium, firefox, webkit or workerd",
 			"command": "deno run --no-prompt --allow-all @sekhmet/compat"
 		},
 		"compat:smoke": {
@@ -85,11 +90,15 @@
 	},
 
 	"publish": {
-		"exclude": ["**/*.test.ts"]
+		"exclude": ["**/*.test.ts", "packages/*/tests/"]
 	},
 
 	"fmt": {
 		"useTabs": true
+	},
+
+	"lint": {
+		"plugins": ["./scripts/ci/src/lint/plugin.ts"]
 	},
 
 	"compilerOptions": {

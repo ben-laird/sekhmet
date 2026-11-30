@@ -29,7 +29,9 @@ Deno.test("new Recovery(fn) wraps a repair, and run() calls it with the value", 
 
 	// Then: it is a Struct, it saw the value, and its vow already holds Ok
 	assertInstanceOf(recovery, Struct);
+
 	assertEquals(seen, ["app.json"]);
+
 	assertEquals(value(result), Some(Ok(8)));
 });
 
@@ -45,6 +47,7 @@ Deno.test("run() of an async recovery stays pending until it settles", async () 
 
 	// Then: it was pending, and resolves with the result
 	assert(before);
+
 	assertEquals(await wait(result), Err("offline"));
 });
 
@@ -86,6 +89,7 @@ Deno.test("sync() wraps a Result-returning repair in a resolved vow", () => {
 
 	// Then: both are already resolved with the parser's results
 	assertEquals(good, Some(Ok(8080)));
+
 	assertEquals(bad, Some(Err("not a port: eighty")));
 });
 

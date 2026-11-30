@@ -38,7 +38,9 @@ Deno.test("a dispatch carries a typed value, and the first one wins", () => {
 
 	// Then: each returns the value already there; the first value stays
 	assert(first.isNone());
+
 	assertEquals(second, Some({ kind: "cancelled", by: "user" }));
+
 	assertEquals(
 		controller.signal.poll(),
 		Ready({ kind: "cancelled", by: "user" }),
@@ -65,6 +67,7 @@ Deno.test("a listener added after the dispatch still runs (AbortSignal's would n
 
 	// Then: the AbortSignal listener never fires; the dispatch listener runs at once
 	assert(!abortHeard);
+
 	assertEquals(dispatchHeard, "gone");
 });
 
@@ -82,7 +85,9 @@ Deno.test("unsubscribing before the dispatch stops the listener", () => {
 
 	// Then: only the subscribed one ran; unsubscribing afterwards reports false
 	assert(removed);
+
 	assertEquals(heard, ["b"]);
+
 	assertEquals(stopA(), false);
 });
 
@@ -102,8 +107,11 @@ Deno.test("a throwing listener is a reported panic; the others still run and dis
 
 	// Then: dispatch succeeded, both other listeners ran, and the throw reached the hook
 	assert(result.isNone());
+
 	assertEquals(heard, ["first", "third"]);
+
 	assertEquals(reported.length, 1);
+
 	assert(
 		reported[0] instanceof Error && reported[0].message === "listener bug",
 	);
@@ -122,6 +130,7 @@ Deno.test("a throwing listener added after the dispatch is a reported panic too"
 
 	// Then: it ran at once inside the boundary, and there's nothing to unsubscribe
 	assertEquals(reported.length, 1);
+
 	assertEquals(stop(), false);
 });
 
@@ -163,6 +172,7 @@ Deno.test("a listener can unsubscribe a later one mid-dispatch, which then never
 
 	// Then: the second was removed before its turn, and the rest still ran
 	assertEquals(heard, ["first", "third"]);
+
 	assertEquals(removed, [true]);
 });
 
@@ -180,6 +190,7 @@ Deno.test("a listener that dispatches again mid-dispatch gets the first value ba
 
 	// Then: the re-entrant dispatch changed nothing and returned the first value
 	assertEquals(again, [Some("first")]);
+
 	assertEquals(controller.signal.poll(), Ready("first"));
 });
 
@@ -203,8 +214,11 @@ Deno.test("a throwing panic hook (a double fault) propagates, but the dispatch s
 
 	// Then: the double fault reached the caller as a panic, yet every listener ran and the queue drained
 	assertInstanceOf(thrown, Panic);
+
 	assertEquals(heard, ["first", "third", "late"]);
+
 	assertEquals(controller.signal.poll(), Ready("go"));
+
 	assertEquals(controller.dispatch("next"), Some("go"));
 });
 
@@ -220,8 +234,12 @@ Deno.test("a controller hands out main values, so they chain", () => {
 
 	// Then: each is a main value, read with methods
 	assertInstanceOf(first, Option);
+
 	assertInstanceOf(second, Option);
+
 	assertInstanceOf(polled, Poll);
+
 	assertEquals(second.unwrapOr("none"), "first");
+
 	assertEquals(polled.expectReady("dispatched"), "first");
 });

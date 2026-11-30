@@ -33,6 +33,7 @@ Deno.test("triage allowlists a finding its entry matches and fails the rest", ()
 
 	// Then: the listed one is a warning until #8, the other an error
 	assertEquals(result.allowlisted, [{ finding: README, until: "#8" }]);
+
 	assertEquals(result.errors, [other]);
 });
 
@@ -53,6 +54,7 @@ Deno.test("triage matches an entry with a message only on that exact message", (
 
 	// Then: only the listed message is held back; the new one fails
 	assertEquals(result.allowlisted.length, 1);
+
 	assertEquals(result.errors, [newError]);
 });
 

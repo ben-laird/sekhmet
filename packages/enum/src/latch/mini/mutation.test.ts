@@ -16,6 +16,7 @@ Deno.test("deactivate() turns Active into Inactive in place", async (t) => {
 
 		// Then: the same latch is now Inactive with the new value
 		assertStrictEquals(subject, latch);
+
 		assertEquals(latch, Inactive("stopped"));
 	});
 
@@ -28,6 +29,7 @@ Deno.test("deactivate() turns Active into Inactive in place", async (t) => {
 
 		// Then: its existing inactive value is kept
 		assertStrictEquals(subject, latch);
+
 		assertEquals(latch, Inactive("off"));
 	});
 });
@@ -54,6 +56,7 @@ Deno.test("deactivateWith() derives the inactive value from the active one", asy
 
 		// Then: the latch is Inactive with the derived value
 		assertStrictEquals(subject, latch);
+
 		assertEquals(latch, Inactive("was 3"));
 	});
 
@@ -70,6 +73,7 @@ Deno.test("deactivateWith() derives the inactive value from the active one", asy
 
 		// Then: nothing changes
 		assertEquals(latch, Inactive("off"));
+
 		assertFalse(called);
 	});
 });
@@ -90,6 +94,7 @@ Deno.test("deactivateIf() deactivates only on Some", async (t) => {
 
 			// Then: it changes only for Some
 			assertStrictEquals(subject, latch);
+
 			assertEquals(latch, expected);
 		});
 	}
@@ -134,7 +139,9 @@ Deno.test("deactivateWhen() asks the active value whether to deactivate", async 
 
 		// Then: nothing changes
 		assertStrictEquals(subject, latch);
+
 		assertEquals(latch, Inactive("off"));
+
 		assertFalse(called);
 	});
 });
@@ -154,7 +161,9 @@ Deno.test("deactivateReplace() sets Inactive and returns a copy of the prior sta
 
 			// Then: the latch is Inactive, and the returned copy is the old state
 			assertEquals(latch, Inactive("replaced"));
+
 			assertEquals(previous, before);
+
 			assertFalse(previous === latch);
 		});
 	}
@@ -170,6 +179,7 @@ Deno.test("activate() turns Inactive into Active in place", async (t) => {
 
 		// Then: the same latch is now Active
 		assertStrictEquals(subject, latch);
+
 		assertEquals(latch, Active(9));
 	});
 
@@ -207,6 +217,7 @@ Deno.test("activateWith() derives the active value from the inactive one", async
 
 		// Then: the latch is Active with the derived value
 		assertStrictEquals(subject, latch);
+
 		assertEquals(latch, Active(3));
 	});
 
@@ -223,6 +234,7 @@ Deno.test("activateWith() derives the active value from the inactive one", async
 
 		// Then: nothing changes
 		assertEquals(latch, Active(1));
+
 		assertFalse(called);
 	});
 });
@@ -243,6 +255,7 @@ Deno.test("activateIf() activates only on Some", async (t) => {
 
 			// Then: it changes only for Some
 			assertStrictEquals(subject, latch);
+
 			assertEquals(latch, expected);
 		});
 	}
@@ -287,7 +300,9 @@ Deno.test("activateWhen() asks the inactive value whether to activate", async (t
 
 		// Then: nothing changes
 		assertStrictEquals(subject, latch);
+
 		assertEquals(latch, Active(1));
+
 		assertFalse(called);
 	});
 });
@@ -307,7 +322,9 @@ Deno.test("activateReplace() sets Active and returns a copy of the prior state",
 
 			// Then: the latch is Active, and the returned copy is the old state
 			assertEquals(latch, Active(42));
+
 			assertEquals(previous, before);
+
 			assertFalse(previous === latch);
 		});
 	}

@@ -34,6 +34,7 @@ Deno.test("toStandard declares Standard Schema v1 from the sekhmet vendor", () =
 
 	// Then: its props name version 1 and the sekhmet vendor
 	assertEquals(standard["~standard"].version, 1);
+
 	assertEquals(standard["~standard"].vendor, "sekhmet");
 });
 
@@ -57,6 +58,7 @@ Deno.test("toStandard validates synchronously when the parse is resolved", () =>
 
 	// Then: both results are plain objects, not promises
 	assertEquals(valid, { value: "a" });
+
 	assertEquals(invalid, {
 		issues: [{ message: "Expected string, received number" }],
 	});
@@ -83,8 +85,11 @@ Deno.test("toStandard returns a Promise when the parse is pending", async () => 
 
 	// Then: both results are promises of the Standard results
 	assertInstanceOf(valid, Promise);
+
 	assertInstanceOf(invalid, Promise);
+
 	assertEquals(await valid, { value: "a" });
+
 	assertEquals(await invalid, {
 		issues: [{ message: "Expected string, received null" }],
 	});
@@ -312,6 +317,7 @@ Deno.test("toStandard's types enforce its contract", async (t) => {
 			TypeError,
 			"needs a toIssue option",
 		);
+
 		assertEquals(reported, []);
 	});
 });
@@ -342,6 +348,7 @@ Deno.test("toStandard reports a panic, then resumes it out of validate", async (
 
 		// When / Then: validate throws the payload, reported once
 		assertThrows(() => standard["~standard"].validate("a"), Error, "bug");
+
 		assertEquals(reported, [bug]);
 	});
 
@@ -362,7 +369,9 @@ Deno.test("toStandard reports a panic, then resumes it out of validate", async (
 
 		// Then: the promise rejects with the payload, reported once
 		assertInstanceOf(validated, Promise);
+
 		await assertRejects(() => Promise.resolve(validated), Error, "bug");
+
 		assertEquals(reported, [bug]);
 	});
 
@@ -394,6 +403,7 @@ Deno.test("toStandard reports a panic, then resumes it out of validate", async (
 			} else {
 				await assertRejects(() => Promise.resolve(validate()), Error, "bug");
 			}
+
 			assertEquals(reported, []);
 		});
 	}

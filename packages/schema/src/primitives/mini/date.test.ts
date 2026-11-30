@@ -21,6 +21,7 @@ Deno.test("date accepts a valid Date and returns the same instance", () => {
 
 	// Then: it is accepted, not copied
 	assertEquals(result, Ok(input));
+
 	assertStrictEquals(unwrap(result), input);
 });
 
@@ -33,7 +34,9 @@ Deno.test("date rejects an Invalid Date, naming it as received", () => {
 
 	// Then: it fails with InvalidType, received "invalid date"
 	const issue = InvalidType({ input, expected: "date" });
+
 	assertEquals(result, Err(ParseError(issue)));
+
 	assertEquals(formatIssue(issue), "Expected date, received invalid date");
 });
 
@@ -64,6 +67,7 @@ Deno.test("date's min and max compare times, with each bound's inclusivity", () 
 		parseSync(schema, { input: new Date(start.getTime()), panics }),
 		Ok(new Date(start)),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: before, panics }),
 		Err(
@@ -77,6 +81,7 @@ Deno.test("date's min and max compare times, with each bound's inclusivity", () 
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: end, panics }),
 		Err(

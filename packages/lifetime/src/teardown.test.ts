@@ -14,8 +14,11 @@ Deno.test("suppressedError uses the platform's SuppressedError where there is on
 	if (typeof native === "function") {
 		assert(chained instanceof globalThis.SuppressedError);
 	}
+
 	assertEquals(chained.name, "SuppressedError");
+
 	assertEquals(Reflect.get(chained, "error"), "newer");
+
 	assertEquals(Reflect.get(chained, "suppressed"), "older");
 });
 
@@ -29,9 +32,13 @@ Deno.test("suppressedError falls back to an Error of the same shape, without ins
 
 		// Then: an Error named SuppressedError, holding both; no global appeared
 		assert(chained instanceof Error);
+
 		assertEquals(chained.name, "SuppressedError");
+
 		assertEquals(Reflect.get(chained, "error"), "newer");
+
 		assertEquals(Reflect.get(chained, "suppressed"), "older");
+
 		assertEquals(Reflect.get(globalThis, "SuppressedError"), undefined);
 	} finally {
 		if (native !== undefined) {
@@ -52,11 +59,14 @@ Deno.test("asPanic keeps a Panic and wraps anything else, keeping it as the caus
 
 	// Then: the Panic is unchanged; the others carry their message and payload
 	assert(kept === panic);
+
 	assertEquals(
 		[wrapped.name, wrapped.message],
 		["Panic (CleanupFailed)", "boom"],
 	);
+
 	assert(wrapped.cause === error);
+
 	assertEquals(text.message, "bare");
 });
 
@@ -86,10 +96,15 @@ Deno.test("installDisposers installs each disposer only under a symbol the runti
 
 	// Then: only defined symbols got a disposer, and no string key appeared
 	const [both, syncOnly, neither] = targets;
+
 	assert(Reflect.get(both ?? {}, dispose) === disposer);
+
 	assert(Reflect.get(both ?? {}, asyncDispose) === asyncDisposer);
+
 	assert(Reflect.get(syncOnly ?? {}, dispose) === disposer);
+
 	assertEquals(Reflect.ownKeys(syncOnly ?? {}).length, 1);
+
 	assertEquals(Reflect.ownKeys(neither ?? {}), []);
 });
 
@@ -109,5 +124,6 @@ Deno.test("Lifetime's disposers are installed under the runtime's own symbols", 
 			assert(keys.includes(symbol));
 		}
 	}
+
 	assert(!keys.includes("undefined"));
 });

@@ -24,6 +24,7 @@ Deno.test("each constructor builds its variant with its payload", () => {
 
 	// Then: each is a JobEnd of its kind, holding its payload
 	for (const outcome of outcomes) assertInstanceOf(outcome, JobEnd);
+
 	assertEquals(outcomes.map(unionKinds), [
 		"Succeeded",
 		"Failed",
@@ -31,6 +32,7 @@ Deno.test("each constructor builds its variant with its payload", () => {
 		"Blocked",
 		"Cancelled",
 	]);
+
 	assertEquals(outcomes.map(union), [
 		"dist",
 		failure,
@@ -49,5 +51,6 @@ Deno.test("constructors take the success type, as None<T>() does", () => {
 
 	// Then: the binding was a JobEnd<number> from the start
 	const typed: JobEnd<number> = outcome;
+
 	assertEquals(typed, Succeeded(42));
 });

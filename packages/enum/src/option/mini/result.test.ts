@@ -87,6 +87,7 @@ Deno.test("okOrElse() converts Some to Ok with value", () => {
 	});
 
 	assertEquals(result, 42);
+
 	assertEquals(called, false);
 });
 

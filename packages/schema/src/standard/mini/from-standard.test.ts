@@ -89,6 +89,7 @@ Deno.test("fromStandard parses synchronously when validate does", () => {
 
 	// Then: the parse is resolved and yields the Standard output
 	assertEquals(unionKinds(parsing), "Resolved");
+
 	assertEquals(unwrap(parseSync(schema, { input: { name: "Ada" }, panics })), {
 		name: "Ada",
 	});
@@ -103,6 +104,7 @@ Deno.test("fromStandard parses asynchronously when validate returns a Promise", 
 
 	// Then: the parse is pending and yields the Standard output
 	assertEquals(unionKinds(parsing), "Pending");
+
 	assertEquals(
 		unwrap(
 			resume(await wait(parse(schema, { input: { name: "Ada" }, panics }))),
@@ -283,6 +285,7 @@ Deno.test("fromStandard(toStandard({ panics, schema })) round-trips", async (t) 
 
 		// Then: the parse is pending, with the original output
 		assertEquals(unionKinds(parsing), "Pending");
+
 		assertEquals(
 			unwrap(resume(await wait(parse(schema, { input: 1, panics })))),
 			1,
@@ -304,6 +307,7 @@ Deno.test("toStandard(fromStandard(standard)) round-trips with toIssue", async (
 
 	// Then: the output and each issue's message and normalised path survive
 	assertEquals(valid, { value: { name: "Ada" } });
+
 	assertEquals(invalid, {
 		issues: [
 			{ message: "Expected string", path: ["name"] },

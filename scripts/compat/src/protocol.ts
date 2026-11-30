@@ -23,9 +23,15 @@ export interface TestReport {
 
 /** Where a test file lives: its package and its repository-relative path. */
 export interface TestFileLocation {
-	/** The package directory name under `packages/`, e.g. `enum` */
+	/**
+	 * The package directory name under `packages/`, e.g. `enum`, or `tests`
+	 * for the root member's cross-package integration tests
+	 */
 	package: string;
-	/** The path from the repository root, e.g. `packages/enum/mod.test.ts` */
+	/**
+	 * The path from the repository root, e.g. `packages/enum/mod.test.ts` or
+	 * `tests/job-on-lifetime.test.ts`
+	 */
 	path: string;
 }
 

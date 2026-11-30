@@ -21,8 +21,11 @@ Deno.test("main IssueState is a mini one, and fromMini views a mini one", () => 
 	// When: each is checked against both classes
 	// Then: both are main and mini, and a main state views as itself
 	assertInstanceOf(view, IssueState);
+
 	assertInstanceOf(main, mini.IssueState);
+
 	assertEquals(unionKinds(view), "Handled");
+
 	assertStrictEquals(IssueState.fromMini(main), main);
 });
 
@@ -41,8 +44,11 @@ Deno.test("main Issue's state() returns a main IssueState", () => {
 
 	// Then: both are main states, and the earlier one is unchanged
 	assertInstanceOf(before, IssueState);
+
 	assertInstanceOf(after, IssueState);
+
 	assertEquals(unionKinds(before), "Unhandled");
+
 	assertEquals(unionKinds(after), "Handled");
 });
 
@@ -62,24 +68,28 @@ Deno.test("main state methods narrow the snapshot from state()", () => {
 	// Then: each method narrows its own snapshot, so the value reads directly
 	if (before.isUnhandled()) {
 		const path: string = union(before);
+
 		assertEquals(path, "app.json");
 	} else {
 		assert(false, "the earlier snapshot stays Unhandled");
 	}
 	if (after.isHandled()) {
 		const port: number = union(after);
+
 		assertEquals(port, 8080);
 	} else {
 		assert(false, "the later snapshot is Handled");
 	}
 	if (before.isUnhandledAnd((path) => path === "app.json")) {
 		const path: string = union(before);
+
 		assertEquals(path, "app.json");
 	} else {
 		assert(false, "the earlier snapshot holds app.json");
 	}
 	if (after.isHandledAnd((port) => port > 1024)) {
 		const port: number = union(after);
+
 		assertEquals(port, 8080);
 	} else {
 		assert(false, "the later snapshot holds a high port");
@@ -89,6 +99,7 @@ Deno.test("main state methods narrow the snapshot from state()", () => {
 Deno.test("main …And methods keep a narrowed state in their false branch", () => {
 	// Given: a main state already narrowed to Unhandled
 	const current = new IssueState<string, number>("Unhandled", "app.json");
+
 	assert(current.isUnhandled());
 
 	// When: isUnhandledAnd's predicate fails on it
@@ -97,6 +108,7 @@ Deno.test("main …And methods keep a narrowed state in their false branch", () 
 		const path: string = union(current);
 		// @ts-expect-error: the narrowed state isn't collapsed to never
 		const _gone: never = current;
+
 		assertEquals(path, "app.json");
 	} else {
 		assert(false, "app.json isn't a .toml path");
@@ -111,10 +123,16 @@ Deno.test("main IssueState reads its value and residue as main Options", () => {
 	// When: they are read with methods
 	// Then: the accessors give main Options, and the unwraps the residue
 	assertInstanceOf(pending, IssueState);
+
 	assertEquals(done.residue(), Some(8080));
+
 	assertEquals(pending.value(), Some("app.json"));
+
 	assertEquals(done.unwrapResidue(), 8080);
+
 	assertEquals(pending.residueOr(80), 80);
+
 	assertEquals(pending.unwrapValue(), "app.json");
+
 	assertEquals(done.valueOr("dev.json"), "dev.json");
 });

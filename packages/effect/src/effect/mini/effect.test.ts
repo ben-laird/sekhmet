@@ -29,7 +29,9 @@ Deno.test("Failed() is the typed-failure EffectError", () => {
 
 	// Then: it is an EffectError of kind Failed carrying the error
 	assertInstanceOf(subject, EffectError);
+
 	assertEquals(unionKinds(subject), "Failed");
+
 	assertEquals(union(subject), "not found");
 });
 
@@ -42,7 +44,9 @@ Deno.test("ExceptionOccurred() is the untyped-exception EffectError", () => {
 
 	// Then: it is an EffectError of kind ExceptionOccurred carrying it
 	assertInstanceOf(subject, EffectError);
+
 	assertEquals(unionKinds(subject), "ExceptionOccurred");
+
 	assertEquals(union(subject), exception);
 });
 
@@ -56,6 +60,7 @@ Deno.test("Effect is a Struct around its effect function", () => {
 
 	// Then: the function is stored as-is and is not run until invoked
 	assertEquals(getStructParams(effect), fn);
+
 	assertEquals(output, Ready(Ok(42)));
 });
 
@@ -91,5 +96,6 @@ Deno.test("Success() and Failure() are pure: each invocation yields a fresh outp
 
 	// Then: outputs are equal but distinct
 	assertEquals(first, second);
+
 	assertEquals(first === second, false);
 });

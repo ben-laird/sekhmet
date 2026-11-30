@@ -13,7 +13,9 @@ Deno.test("parseRuntime() accepts exactly one known runtime", async (t) => {
 	await t.step("a missing, unknown or extra argument is an error", () => {
 		// Given/When/Then: each malformed argument list says what is wrong
 		assertEquals(parseRuntime([]), Err("missing <runtime>"));
+
 		assertEquals(parseRuntime(["deno"]), Err("unknown runtime 'deno'"));
+
 		assertEquals(
 			parseRuntime(["node", "--watch"]),
 			Err("unexpected arguments: --watch"),

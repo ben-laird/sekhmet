@@ -37,20 +37,34 @@ Deno.test("EXIT_CODES are defined with unique values", () => {
 
 	// Then: all exit codes should be defined and unique
 	assertEquals(EXIT_CODES.DENO_LINT_FAILED, 1);
+
 	assertEquals(EXIT_CODES.BIOME_CHECK_FAILED, 2);
+
 	assertEquals(EXIT_CODES.DOC_LINT_FAILED, 3);
+
 	assertEquals(EXIT_CODES.JSR_DRY_RUN_FAILED, 4);
+
 	assertEquals(EXIT_CODES.TESTS_FAILED, 5);
+
 	assertEquals(EXIT_CODES.COVERAGE_FAILED, 6);
+
 	assertEquals(EXIT_CODES.DENO_CHECK_FAILED, 7);
+
 	assertEquals(EXIT_CODES.CLEANUP_FAILED, 8);
+
 	assertEquals(EXIT_CODES.PUBLISH_READINESS_FAILED, 9);
+
 	assertEquals(EXIT_CODES.COVERAGE_SUMMARY_FAILED, 10);
+
 	assertEquals(EXIT_CODES.GENERATED_MAIN_STALE, 11);
+
 	assertEquals(EXIT_CODES.DV_VALIDATE_FAILED, 12);
+
 	assertEquals(EXIT_CODES.TESTS_TIMED_OUT, 13);
+
 	assertEquals(EXIT_CODES.STEP_TIMED_OUT, 14);
 	const uniqueValues = new Set(values);
+
 	assertEquals(values.length, uniqueValues.size, "Exit codes should be unique");
 });
 
@@ -71,7 +85,9 @@ Deno.test("ciSteps gives every step its own failure code, and no timeout code is
 			0,
 			`steps without an exit code in ${JSON.stringify(run)}`,
 		);
+
 		assertEquals(new Set(codes).size, codes.length);
+
 		// Then: steps may share a timeout code, but none is also a failure code
 		assertEquals(
 			codes.filter((code) => code !== undefined && timeoutCodes.has(code)),
@@ -92,10 +108,12 @@ Deno.test("ciSteps times out every step but Deno Test after the shared 10 minute
 		for (const step of others) {
 			assertEquals(step.timeout, STEP_TIMEOUT, step.name);
 		}
+
 		assertEquals(STEP_TIMEOUT, {
 			ms: STEP_TIMEOUT_MS,
 			exitCode: EXIT_CODES.STEP_TIMED_OUT,
 		});
+
 		assertEquals(STEP_TIMEOUT_MS, 600_000);
 	}
 });
@@ -113,6 +131,7 @@ Deno.test("ciSteps kills Deno Test after its timeout in every environment", () =
 			ms: TEST_TIMEOUT_MS,
 			exitCode: EXIT_CODES.TESTS_TIMED_OUT,
 		});
+
 		assertEquals(TEST_TIMEOUT_MS, 300_000);
 	}
 });
@@ -127,8 +146,11 @@ Deno.test("ciSteps validates dv Records with the pinned dv in every environment"
 
 		// Then: it runs `dv validate` through the frozen `deno task dv` launcher
 		assertExists(dvStep, `no dv step in ${JSON.stringify(run)}`);
+
 		assertEquals(dvStep.exitCode, EXIT_CODES.DV_VALIDATE_FAILED);
+
 		assertEquals(dvStep.command, dvValidateCommand());
+
 		assertEquals(dvValidateCommand(), {
 			program: "deno",
 			args: ["task", "--quiet", "dv", "validate"],
@@ -155,6 +177,7 @@ Deno.test("biomeCiCommand fails on a badly formatted file and passes on a clean 
 
 		// Then: the bad file fails the check (no silent exit 0); the clean one passes
 		assertEquals(badOutput.success, false);
+
 		assertEquals(goodOutput.success, true);
 	} finally {
 		await Deno.remove(dir, { recursive: true });
@@ -177,8 +200,11 @@ Deno.test("ciSteps runs Biome, deno check, lint and test over the paths git does
 		// Then: all go through the git-listed path wrapper, the tests with the
 		// run's coverage directory
 		assertEquals(biome, gateFilesCommand({ tool: "biome" }));
+
 		assertEquals(check, gateFilesCommand({ tool: "check" }));
+
 		assertEquals(lint, gateFilesCommand({ tool: "lint" }));
+
 		assertEquals(
 			test,
 			gateFilesCommand({
@@ -217,7 +243,9 @@ Deno.test("gateFilesCommand lints and tests a checkout but never its gitignored 
 
 		// Then: the scratch never reaches either tool
 		assertEquals(lint.success, true, new TextDecoder().decode(lint.stderr));
+
 		assertEquals(test.success, true, new TextDecoder().decode(test.stderr));
+
 		assertStringIncludes(new TextDecoder().decode(test.stdout), "1 passed");
 
 		// When: the same files sit untracked where git does not ignore them
@@ -227,6 +255,7 @@ Deno.test("gateFilesCommand lints and tests a checkout but never its gitignored 
 
 		// Then: both tools fail them, before they are ever staged
 		assertEquals(lintNew.success, false);
+
 		assertEquals(testNew.success, false);
 	} finally {
 		await Deno.remove(dir, { recursive: true });
@@ -255,6 +284,7 @@ Deno.test("gateFilesCommand ignores gitignored scratch but fails other broken fi
 
 		// Then: the scratch never reaches either tool
 		assertEquals(biome.success, true, new TextDecoder().decode(biome.stderr));
+
 		assertEquals(check.success, true, new TextDecoder().decode(check.stderr));
 
 		// When: the same broken file is an untracked file git does not ignore
@@ -264,7 +294,9 @@ Deno.test("gateFilesCommand ignores gitignored scratch but fails other broken fi
 		// Then: both tools fail it, before it is ever staged, and their
 		// diagnostics reach the step's output
 		assertEquals(biomeNew.success, false);
+
 		assertEquals(checkNew.success, false);
+
 		assertStringIncludes(new TextDecoder().decode(checkNew.stderr), "TS2322");
 	} finally {
 		await Deno.remove(dir, { recursive: true });
@@ -289,14 +321,17 @@ Deno.test("ciSteps cleans up coverage data locally even after a failure, and kee
 	// Then: locally it always runs after the report and summary, removing this
 	// run's coverage directory; CI omits it
 	assertEquals(localCleanup?.condition, "always");
+
 	assertEquals(localCleanup?.dependsOn, [
 		"Show coverage report",
 		"Coverage Summary",
 	]);
+
 	assertEquals(
 		localCleanup?.command,
 		coverageCleanupCommand({ dir: LOCAL_COVERAGE_DIR }),
 	);
+
 	assertEquals(ciCleanup, undefined);
 });
 
@@ -319,9 +354,13 @@ Deno.test("coverageDirFor gives two local runs distinct directories, and CI the 
 		// Then: the local runs never share one, so neither's `--clean` deletes
 		// the other's (#18); CI keeps the path ci.yml uploads, making no temp dir
 		assertEquals(first === second, false);
+
 		assertEquals(await exists(first), true);
+
 		assertEquals(await exists(second), true);
+
 		assertEquals(ci, "coverage");
+
 		assertEquals(made.length, 2);
 	} finally {
 		for (const dir of made) await Deno.remove(dir, { recursive: true });
@@ -346,7 +385,9 @@ Deno.test("ciSteps threads the run's coverage directory through every coverage s
 			test?.args?.filter((arg) => arg.startsWith("--coverage")),
 			[`--coverage=${run.coverageDir}`],
 		);
+
 		assertEquals(report?.args, ["coverage", "--detailed", run.coverageDir]);
+
 		assertEquals(
 			summary,
 			coverageSummaryCommand({
@@ -354,6 +395,7 @@ Deno.test("ciSteps threads the run's coverage directory through every coverage s
 				coverageDir: run.coverageDir,
 			}),
 		);
+
 		assertEquals(
 			cleanup,
 			run.isCI ? undefined : coverageCleanupCommand({ dir: run.coverageDir }),
@@ -378,6 +420,7 @@ Deno.test("coverageCleanupCommand removes a populated coverage directory", async
 
 		// Then: it succeeds and the directory is gone
 		assertEquals(output.success, true);
+
 		assertEquals(await exists(dir), false);
 	} finally {
 		await Deno.remove(root, { recursive: true });
@@ -418,8 +461,11 @@ Deno.test("the JSR dry run allows a dirty tree locally, so staged changes can be
 
 	// Then: only the local run passes --allow-dirty
 	assertEquals(localCommand, jsrDryRunCommand({ isCI: false }));
+
 	assertEquals(localCommand?.args, ["publish", "--dry-run", "--allow-dirty"]);
+
 	assertEquals(ciCommand, jsrDryRunCommand({ isCI: true }));
+
 	assertEquals(ciCommand?.args, ["publish", "--dry-run"]);
 });
 
@@ -428,6 +474,7 @@ Deno.test("main function exists and is callable", () => {
 	// When: reading main from them
 	// Then: it should be defined
 	assertExists(main);
+
 	assertEquals(typeof main, "function");
 });
 
@@ -480,7 +527,7 @@ async function fixtureRepo({ broken }: { broken: boolean }): Promise<string> {
 		"deno.json",
 		JSON.stringify({
 			workspace: ["./packages/*"],
-			publish: { exclude: ["**/*.test.ts"] },
+			publish: { exclude: ["**/*.test.ts", "packages/*/tests/"] },
 		}),
 	);
 	await write(
@@ -522,7 +569,9 @@ Deno.test("readinessCommand fails a repo with a missing README and names the fil
 
 		// Then: it fails with a file-located finding
 		const stdout = new TextDecoder().decode(output.stdout);
+
 		assertEquals(output.success, false);
+
 		assertEquals(
 			stdout.split("\n")[0],
 			"packages/a/README.md: error[package-files]: published package @sekhmet/a has no README.md",
@@ -548,6 +597,7 @@ Deno.test("readinessCommand passes a ready repo", async () => {
 
 		// Then: it passes and says so
 		assertEquals(output.success, true);
+
 		assertEquals(
 			new TextDecoder().decode(output.stdout).trim(),
 			"static: 0 error(s), 0 allowlisted",
@@ -584,12 +634,14 @@ Deno.test("coverageSummaryCommand appends a package table to the GitHub job summ
 		// Then: the job summary has the package and total rows
 		assertEquals(output.success, true);
 		const markdown = await Deno.readTextFile(stepSummary);
+
 		assertEquals(
 			markdown.includes(
 				"| **@sekhmet/a** | **50.0% (1/2)** | **n/a** | **n/a** |",
 			),
 			true,
 		);
+
 		assertEquals(markdown.includes("| **Total** | **50.0% (1/2)**"), true);
 	} finally {
 		await Deno.remove(root, { recursive: true });
@@ -615,6 +667,7 @@ Deno.test("coverageSummaryCommand fails when there is no LCOV report", async () 
 
 		// Then: it fails and says which file is missing
 		assertEquals(output.success, false);
+
 		assertEquals(
 			new TextDecoder()
 				.decode(output.stderr)
@@ -649,6 +702,7 @@ Deno.test("coverageSummaryCommand reads the LCOV report from a run's own coverag
 		// Then: it read that report, not the repo's coverage/
 		assertEquals(output.success, true);
 		const totals = coverageOutputs(output).context?.coverage;
+
 		assertEquals(JSON.stringify(totals).includes('"covered":1'), true);
 	} finally {
 		await Deno.remove(root, { recursive: true });
@@ -672,5 +726,6 @@ Deno.test("coverageOutputs captures JSON totals, and reports output that is not 
 
 	// Then: the totals become the coverage output; garbage an error
 	assertEquals(good, { context: { coverage: { total: {} } } });
+
 	assertEquals(bad, { context: { coverageError: "not JSON: oops" } });
 });

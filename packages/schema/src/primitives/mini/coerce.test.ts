@@ -204,6 +204,7 @@ Deno.test("native coercion still applies number's own checks", () => {
 			rejected,
 			Err(ParseError(InvalidType({ input: Number.NaN, expected: "number" }))),
 		);
+
 		assertEquals(accepted, Ok(Number.NaN));
 	}
 });
@@ -223,6 +224,7 @@ Deno.test("strict coercion of an overflowing exponent still rejects Infinity", (
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(lenient, { input: "1e999", panics }),
 		Ok(Number.POSITIVE_INFINITY),

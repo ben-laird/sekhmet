@@ -56,6 +56,7 @@ function runTable(table: Table): void {
 					pattern: table.pattern,
 				});
 			});
+
 			assertEquals(result, Err(ParseError(issue)), input);
 		}
 	});
@@ -276,6 +277,7 @@ for (const { name, offset, zone } of matrix<{
 
 			return offset !== "forbidden";
 		});
+
 		assertEquals(result, outcome({ accepted, input, name }));
 	});
 }
@@ -378,11 +380,14 @@ Deno.test("a precision makes the seconds required", () => {
 		parseSync(whole, { input: "09:30", panics }),
 		outcome({ accepted: false, input: "09:30", name: "time" }),
 	);
+
 	assertEquals(
 		parseSync(millis, { input: "09:30", panics }),
 		outcome({ accepted: false, input: "09:30", name: "time" }),
 	);
+
 	assertEquals(parseSync(whole, { input: "09:30:15", panics }), Ok("09:30:15"));
+
 	assertEquals(
 		parseSync(millis, { input: "09:30:15.250", panics }),
 		Ok("09:30:15.250"),
@@ -505,5 +510,6 @@ Deno.test("the time format option types", () => {
 	const vague: TimeFormat = { name: "time", offset: "maybe" };
 	// @ts-expect-error: only the time formats take options
 	const dated: TimeFormat = { name: "date", precision: 3 };
+
 	assertEquals([tooPrecise, vague, dated].length, 3);
 });

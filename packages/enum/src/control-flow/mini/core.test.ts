@@ -13,8 +13,11 @@ Deno.test("Continue() builds the Continue variant holding the value", () => {
 
 	// Then: it is a Continue ControlFlow carrying the value
 	assertInstanceOf(subject, ControlFlow);
+
 	assertInstanceOf(subject, Enum);
+
 	assertEquals(unionKinds(subject), "Continue");
+
 	assertEquals(union(subject), value);
 });
 
@@ -27,7 +30,9 @@ Deno.test("Break() builds the Break variant holding the value", () => {
 
 	// Then: it is a Break ControlFlow carrying the value
 	assertInstanceOf(subject, ControlFlow);
+
 	assertEquals(unionKinds(subject), "Break");
+
 	assertEquals(union(subject), value);
 });
 
@@ -40,7 +45,9 @@ Deno.test("ControlFlows are equal by variant and payload", () => {
 	// When: comparing them structurally
 	// Then: only matching variant and payload are equal
 	assertEquals(same[0], same[1]);
+
 	assertNotEquals(differentValue[0], differentValue[1]);
+
 	assertNotEquals(differentKind[0], differentKind[1]);
 });
 
@@ -63,6 +70,7 @@ Deno.test("the constructors' never defaults infer a mixed return", () => {
 		>
 	>(true);
 	const typed: ControlFlow<string, number> = subject;
+
 	assertEquals(union(typed), "negative: -1");
 });
 
@@ -73,6 +81,7 @@ Deno.test("ControlFlow's continue type defaults to undefined", () => {
 	// When: reading its type
 	// Then: it is a ControlFlow<number, undefined>, Rust's ControlFlow<B, ()>
 	assertType<IsExact<typeof subject, ControlFlow<number, undefined>>>(true);
+
 	assertEquals(union(subject), undefined);
 });
 
@@ -85,5 +94,6 @@ Deno.test("explicit type parameters name both sides", () => {
 	// Then: each is exactly a ControlFlow<string, number>
 	assertType<IsExact<typeof going, ControlFlow<string, number>>>(true);
 	assertType<IsExact<typeof stopped, ControlFlow<string, number>>>(true);
+
 	assertEquals([union(going), union(stopped)], [1, "done"]);
 });
