@@ -11,17 +11,15 @@ import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
 import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
 import { wait } from "@sekhmet/vow/mini/impl";
 import {
-	formatIssue,
-	isSchemaIssue,
-	type SchemaIssue,
-} from "@/src/core/mini/issue.ts";
-import {
 	entries,
 	type Flatten,
 	type Issues,
 	toIssues,
 } from "@/src/core/mini/issues.ts";
 import { parse, type Schema } from "@/src/core/mini/schema.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
+import { formatIssue } from "@/src/issue/mini/format.ts";
+import { isSchemaIssue } from "@/src/issue/mini/predicates.ts";
 import type {
 	StandardIssue,
 	StandardResult,
@@ -95,7 +93,8 @@ export interface ToStandardOptions<O, E> {
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { InvalidType, Schema } from "@sekhmet/schema/core/mini";
+ * import { Schema } from "@sekhmet/schema/core/mini";
+ * import { InvalidType } from "@sekhmet/schema/issue/mini";
  * import { toStandard } from "@sekhmet/schema/standard/mini";
  *
  * const text = new Schema({

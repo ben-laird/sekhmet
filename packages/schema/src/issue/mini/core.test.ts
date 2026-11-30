@@ -6,6 +6,7 @@
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { assert, assertEquals, assertFalse } from "@std/assert";
+import { fromError } from "@/src/core/mini/issues.ts";
 import {
 	Custom,
 	formatIssue,
@@ -21,8 +22,7 @@ import {
 	type TypeName,
 	typeName,
 	UnknownKey,
-} from "./issue.ts";
-import { fromError } from "./issues.ts";
+} from "./mod.ts";
 
 /** Reads the rejected input every variant carries. */
 function inputOf(issue: SchemaIssue): unknown {

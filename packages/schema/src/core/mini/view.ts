@@ -275,7 +275,7 @@ export interface ViewedOptions<I, O, E, V extends object> {
  * ```ts
  * import { assertStrictEquals } from "@std/assert";
  * import { getStructParams } from "@sekhmet/primordials/struct";
- * import { custom, nodeKind } from "@sekhmet/schema/core/mini/node";
+ * import { custom, nodeKind } from "@sekhmet/schema/node/mini";
  * import { viewed } from "@sekhmet/schema/core/mini/view";
  * import { string } from "@sekhmet/schema/primitives/mini";
  *

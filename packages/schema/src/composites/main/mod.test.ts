@@ -13,8 +13,9 @@ import {
 	assertStrictEquals,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { entries, Schema, UnknownKey } from "@/src/core/main/mod.ts";
+import { entries, Schema } from "@/src/core/main/mod.ts";
 import * as coreMini from "@/src/core/mini/mod.ts";
+import { UnknownKey } from "@/src/issue/main/mod.ts";
 import { string } from "@/src/primitives/main/mod.ts";
 import * as primitivesMini from "@/src/primitives/mini/mod.ts";
 import { array, object, optional } from "./mod.ts";

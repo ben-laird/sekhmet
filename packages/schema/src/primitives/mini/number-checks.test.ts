@@ -7,14 +7,14 @@
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals, assertThrows } from "@std/assert";
+import { parseSync, type Schema } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
 	NotMultipleOf,
 	type SchemaIssue,
 	TooBig,
 	TooSmall,
-} from "@/src/core/mini/issue.ts";
-import { parseSync, type Schema } from "@/src/core/mini/schema.ts";
+} from "@/src/issue/mini/core.ts";
 import {
 	ParseError,
 	type ParseSyncError,

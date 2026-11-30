@@ -186,6 +186,35 @@ export class ParseSyncError<out E> extends mini.ParseSyncError<E> {
 	}
 
 	/**
+	 * Maps the schema's error of a `ParseError` with `mapping`; an
+	 * `UnexpectedAsyncParse` passes through.
+	 *
+	 * @template F - The mapped error
+	 * @param mapping - Maps the schema's error
+	 * @returns The mapped parse sync error
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { ParseError, UnexpectedAsyncParse } from "@sekhmet/schema/parse-sync-error";
+	 *
+	 * assertEquals(
+	 * 	ParseError("odd").mapParseError((error) => error.length),
+	 * 	ParseError(3),
+	 * 	"a rejection should map its error",
+	 * );
+	 * assertEquals(
+	 * 	UnexpectedAsyncParse<string>().mapParseError((error) => error.length),
+	 * 	UnexpectedAsyncParse(),
+	 * 	"an async parse should pass through",
+	 * );
+	 * ```
+	 * @see {@link mini.mapParseError}
+	 */
+	mapParseError<F>(mapping: (error: E) => F): ParseSyncError<F> {
+		return ParseSyncError.fromMini(mini.mapParseError(this, mapping));
+	}
+
+	/**
 	 * Returns the error of `ParseError`, or panics with `message` otherwise.
 	 *
 	 * @param message - The panic's message if it is not `ParseError`

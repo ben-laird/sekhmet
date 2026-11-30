@@ -4,8 +4,8 @@ import { Err } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { InvalidType } from "@/src/core/mini/issue.ts";
 import { type Output, parseSync } from "@/src/core/mini/schema.ts";
+import { InvalidType } from "@/src/issue/mini/core.ts";
 import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { never } from "./never.ts";
 

@@ -9,17 +9,17 @@ import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
-	InvalidType,
-	type SchemaIssue,
-	TooBig,
-	TooSmall,
-} from "@/src/core/mini/issue.ts";
-import {
 	type ErrorOf,
 	type Input,
 	type Output,
 	parseSync,
 } from "@/src/core/mini/schema.ts";
+import {
+	InvalidType,
+	type SchemaIssue,
+	TooBig,
+	TooSmall,
+} from "@/src/issue/mini/core.ts";
 import {
 	ParseError,
 	type ParseSyncError,

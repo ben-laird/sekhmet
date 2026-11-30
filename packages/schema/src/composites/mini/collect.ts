@@ -25,16 +25,17 @@ import {
 import { map as mapOutcome } from "@sekhmet/panic/outcome/mini/transform";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import { all, andThen, map, resolved } from "@sekhmet/vow/mini/impl";
-import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
 import {
 	concat,
 	fromError,
 	type Issues,
 	locate,
 } from "@/src/core/mini/issues.ts";
-import { nodeOf, SchemaNode } from "@/src/core/mini/node.ts";
 import { type Parsing, settled, step } from "@/src/core/mini/parsing.ts";
 import { type ParseOptions, parse, Schema } from "@/src/core/mini/schema.ts";
+import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { NullableNode } from "@/src/node/mini/core.ts";
+import { nodeOf } from "@/src/node/mini/walk.ts";
 
 /** A child schema with its type parameters erased. */
 export type Child = Schema<unknown, unknown, unknown>;
@@ -61,7 +62,7 @@ export function acceptNull(inner: Child): Child {
 
 			return parse(inner, options);
 		},
-		node: new SchemaNode("Nullable", { inner }),
+		node: NullableNode({ inner }),
 	});
 }
 
@@ -79,8 +80,8 @@ export function acceptNull(inner: Child): Child {
 export function withoutOptional<I, O, E>(schema: Schema<I, O, E>): Child;
 export function withoutOptional(schema: Child): Child {
 	const node = nodeOf(schema);
-	if (isolate(node, "Optional")) return withoutOptional(union(node).inner);
-	if (isolate(node, "Nullable")) {
+	if (isolate(node, "OptionalNode")) return withoutOptional(union(node).inner);
+	if (isolate(node, "NullableNode")) {
 		return acceptNull(withoutOptional(union(node).inner));
 	}
 

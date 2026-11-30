@@ -7,9 +7,9 @@
 
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Child } from "@/src/composites/mini/collect.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { map, type Schema } from "@/src/core/mini/schema.ts";
 import { viewed, type WrapperView } from "@/src/core/mini/view.ts";
+import { ReadonlyNode } from "@/src/node/mini/core.ts";
 
 /**
  * The type {@linkcode readonly} gives an output: a `Map` becomes a
@@ -112,7 +112,7 @@ export function readonly(self: Child): Child & WrapperView<Child> {
 	return viewed({
 		init: {
 			run: getStructParams(map(self, frozenCopy)).run,
-			node: new SchemaNode("Readonly", { inner: self }),
+			node: ReadonlyNode({ inner: self }),
 		},
 		view: { inner: self },
 	});

@@ -7,9 +7,9 @@
 
 import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
-import { type LeafDetails, SchemaNode } from "@/src/core/mini/node.ts";
 import { Schema } from "@/src/core/mini/schema.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
+import { type LeafDetails, LeafNode } from "@/src/node/mini/core.ts";
 
 /**
  * Inspects a valid value: the issue it fails with, or `undefined` when it
@@ -58,7 +58,7 @@ export function leaf<O>({
 				Err: (issue) => Err(issue),
 			});
 		},
-		node: new SchemaNode("Leaf", details),
+		node: LeafNode(details),
 	});
 }
 

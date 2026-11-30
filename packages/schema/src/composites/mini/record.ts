@@ -7,11 +7,11 @@
  * @module
  */
 
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
 import type { Flatten, Issues } from "@/src/core/mini/issues.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import type { ParseOptions, Schema } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
+import { RecordNode } from "@/src/node/mini/core.ts";
 import {
 	type Child,
 	compose,
@@ -214,7 +214,7 @@ export function record(options: {
 					},
 				});
 			},
-			node: new SchemaNode("Record", { key, value }),
+			node: RecordNode({ key, value }),
 		},
 		view: { key, value },
 	});

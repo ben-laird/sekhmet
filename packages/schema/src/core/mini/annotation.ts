@@ -9,7 +9,7 @@ import { union as variant } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
 import { isSome, None, type Option, Some } from "@sekhmet/enum/option/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import type { SchemaNode } from "./node.ts";
+import type { SchemaNode } from "@/src/node/mini/core.ts";
 import { type AnySchema, Schema } from "./schema.ts";
 import { RESERVED_VIEW_NAMES, type ViewOf } from "./view.ts";
 
@@ -314,9 +314,9 @@ export interface AnnotationOptions<T> {
  * transform's output is a different value.
  */
 function wrapped(node: SchemaNode): AnySchema | undefined {
-	if (isolate(node, "Optional")) return variant(node).inner;
-	if (isolate(node, "Nullable")) return variant(node).inner;
-	if (isolate(node, "Readonly")) return variant(node).inner;
+	if (isolate(node, "OptionalNode")) return variant(node).inner;
+	if (isolate(node, "NullableNode")) return variant(node).inner;
+	if (isolate(node, "ReadonlyNode")) return variant(node).inner;
 
 	return undefined;
 }
@@ -340,7 +340,7 @@ function wrapped(node: SchemaNode): AnySchema | undefined {
  * import { isolate } from "@sekhmet/enum/core/mini/isolate";
  * import { unwrapOr } from "@sekhmet/enum/option/mini";
  * import { object, optional } from "@sekhmet/schema/composites/mini";
- * import { nodeOf } from "@sekhmet/schema/core/mini";
+ * import { nodeOf } from "@sekhmet/schema/node/mini";
  * import { annotate, annotation, annotationKey } from "@sekhmet/schema/core/mini/annotation";
  * import { string } from "@sekhmet/schema/primitives/mini";
  *
@@ -356,7 +356,7 @@ function wrapped(node: SchemaNode): AnySchema | undefined {
  *
  * const node = nodeOf(signUp);
  * const fields: { key: string; label: string }[] = [];
- * if (isolate(node, "Object")) {
+ * if (isolate(node, "ObjectNode")) {
  * 	for (const [key, entry] of Object.entries(union(node).shape)) {
  * 		const schema = "schema" in entry ? entry.schema : entry;
  * 		const text = unwrapOr(annotation({ schema, key: label }), key);

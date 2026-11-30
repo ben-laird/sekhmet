@@ -15,9 +15,7 @@ import { assertType, type IsExact } from "@std/testing/types";
 import { union } from "@/src/composites/mini/union.ts";
 import * as main from "@/src/core/main/mod.ts";
 import { annotationKey } from "@/src/core/mini/annotation.ts";
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
 import type { Issues } from "@/src/core/mini/issues.ts";
-import { children, nodeOf, SchemaNode } from "@/src/core/mini/node.ts";
 import {
 	type ErrorOf,
 	type Input,
@@ -26,6 +24,9 @@ import {
 	parseSync,
 	Schema,
 } from "@/src/core/mini/schema.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
+import { UnionNode } from "@/src/node/mini/core.ts";
+import { children, nodeOf } from "@/src/node/mini/walk.ts";
 import { or } from "./or.ts";
 
 const panics = definePanicRuntime();
@@ -213,7 +214,7 @@ Deno.test("or of two non-unions is a union of the two", () => {
 	// Then: the node is the union of both, in order
 	assertEquals(
 		nodeOf(or({ left: text, right: count })),
-		new SchemaNode("Union", { options: [text, count] }),
+		UnionNode({ options: [text, count] }),
 		"or of two non-unions should record a Union node of both, left first",
 	);
 });

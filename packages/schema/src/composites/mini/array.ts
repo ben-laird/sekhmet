@@ -7,15 +7,15 @@
  * @module
  */
 
-import { type SchemaIssue, TooBig, TooSmall } from "@/src/core/mini/issue.ts";
 import {
 	type Flatten,
 	fromError,
 	type Issues,
 } from "@/src/core/mini/issues.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import type { ParseOptions, Schema } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import { type SchemaIssue, TooBig, TooSmall } from "@/src/issue/mini/core.ts";
+import { ArrayNode } from "@/src/node/mini/core.ts";
 import {
 	type Child,
 	compose,
@@ -178,7 +178,8 @@ function lengthIssue({
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { array } from "@sekhmet/schema/composites/mini";
- * import { entries, formatIssue, parse, Schema } from "@sekhmet/schema/core/mini";
+ * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
+ * import { formatIssue } from "@sekhmet/schema/issue/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const anything = new Schema({ parse: (input: unknown) => Ok(input) });
@@ -216,7 +217,7 @@ export function array(options: {
 	return viewed({
 		init: {
 			run: parse,
-			node: new SchemaNode("Array", { item, minItems, maxItems }),
+			node: ArrayNode({ item, minItems, maxItems }),
 		},
 		view: { item },
 	});

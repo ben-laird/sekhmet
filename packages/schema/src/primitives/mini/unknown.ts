@@ -6,8 +6,8 @@
  */
 
 import { Ok } from "@sekhmet/enum/result/mini";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { Schema } from "@/src/core/mini/schema.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 
 /**
  * Creates a schema that accepts every value unchanged and never fails, so
@@ -34,6 +34,6 @@ import { Schema } from "@/src/core/mini/schema.ts";
 export function unknown(): Schema<unknown, unknown, never> {
 	return new Schema({
 		parse: (input) => Ok(input),
-		node: new SchemaNode("Leaf", { type: "unknown" }),
+		node: LeafNode({ type: "unknown" }),
 	});
 }

@@ -42,13 +42,9 @@ import { Adopted } from "@sekhmet/lifetime/adoption";
 import { matrix } from "@sekhmet/matrix";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { object } from "@sekhmet/schema/composites";
-import {
-	Custom,
-	fromError,
-	type Issues,
-	Schema,
-	type SchemaIssue,
-} from "@sekhmet/schema/core";
+import { fromError, type Issues, Schema } from "@sekhmet/schema/core";
+import { Custom } from "@sekhmet/schema/issue";
+import type * as issueMini from "@sekhmet/schema/issue/mini";
 import { string } from "@sekhmet/schema/primitives";
 import { Vow } from "@sekhmet/vow";
 import { assertEquals, assertInstanceOf } from "@std/assert";
@@ -116,16 +112,17 @@ type GuardedPush = Recovery<PushRequest, ImageRef, GuardError<unknown, never>>;
 
 /**
  * A schema from JSON text to `unknown`, which fails with `Issues` where
- * `JSON.parse` would throw, as schema's JSON recipe wraps it.
+ * `JSON.parse` would throw, as schema's JSON recipe wraps it. A schema holds
+ * mini issues; `parse` hands them out as main ones.
  */
-function jsonText(): Schema<string, unknown, Issues<SchemaIssue>> {
+function jsonText(): Schema<string, unknown, Issues<issueMini.SchemaIssue>> {
 	return new Schema({
 		parse: (text: string) => {
 			try {
-				return Ok<unknown, Issues<SchemaIssue>>(JSON.parse(text));
+				return Ok<unknown, Issues<issueMini.SchemaIssue>>(JSON.parse(text));
 			} catch {
 				const invalid = Custom({ input: text, message: "Invalid JSON" });
-				return Err<unknown, Issues<SchemaIssue>>(fromError(invalid));
+				return Err<unknown, Issues<issueMini.SchemaIssue>>(fromError(invalid));
 			}
 		},
 	});

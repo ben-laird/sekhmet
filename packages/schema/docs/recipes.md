@@ -26,15 +26,9 @@ import { assertEquals } from "@std/assert";
 import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { object } from "@sekhmet/schema/composites";
-import {
-	Custom,
-	entries,
-	formatIssue,
-	fromError,
-	type Issues,
-	Schema,
-	type SchemaIssue,
-} from "@sekhmet/schema/core";
+import { entries, fromError, type Issues, Schema } from "@sekhmet/schema/core";
+import { Custom, formatIssue, type SchemaIssue } from "@sekhmet/schema/issue";
+import type * as issueMini from "@sekhmet/schema/issue/mini";
 import { number, string } from "@sekhmet/schema/primitives";
 
 const panics = definePanicRuntime();
@@ -42,10 +36,10 @@ const panics = definePanicRuntime();
 const json = new Schema({
 	parse: (text: string) => {
 		try {
-			return Ok<unknown, Issues<SchemaIssue>>(JSON.parse(text));
+			return Ok<unknown, Issues<issueMini.SchemaIssue>>(JSON.parse(text));
 		} catch {
 			const issue = Custom({ input: text, message: "Invalid JSON" });
-			return Err<unknown, Issues<SchemaIssue>>(fromError(issue));
+			return Err<unknown, Issues<issueMini.SchemaIssue>>(fromError(issue));
 		}
 	},
 });
@@ -101,7 +95,7 @@ assertEquals(
 To return a single message instead, take the first entry. To show issues in
 another language, `match` on each `SchemaIssue` variant instead of calling
 `formatIssue`; the variants are listed on
-[`SchemaIssue`](https://jsr.io/@sekhmet/schema/doc/core/~/SchemaIssue).
+[`SchemaIssue`](https://jsr.io/@sekhmet/schema/doc/issue/~/SchemaIssue).
 
 ## How to read query-string and form values
 
@@ -184,7 +178,8 @@ case's.
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { array, discriminatedUnion, object } from "@sekhmet/schema/composites";
-import { entries, formatIssue } from "@sekhmet/schema/core";
+import { entries } from "@sekhmet/schema/core";
+import { formatIssue } from "@sekhmet/schema/issue";
 import { number, string } from "@sekhmet/schema/primitives";
 
 const panics = definePanicRuntime();
@@ -337,7 +332,8 @@ infer for a recursive value.
 import { assert, assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { array, lazy, object } from "@sekhmet/schema/composites";
-import type { Issues, Schema, SchemaIssue } from "@sekhmet/schema/core";
+import type { Issues, Schema } from "@sekhmet/schema/core";
+import type * as issueMini from "@sekhmet/schema/issue/mini";
 import { string } from "@sekhmet/schema/primitives";
 
 const panics = definePanicRuntime();
@@ -347,12 +343,14 @@ interface Comment {
 	replies: Comment[];
 }
 
-const comment: Schema<unknown, Comment, Issues<SchemaIssue>> = object({
-	shape: {
-		text: string(),
-		replies: array({ item: lazy(() => comment) }),
+const comment: Schema<unknown, Comment, Issues<issueMini.SchemaIssue>> = object(
+	{
+		shape: {
+			text: string(),
+			replies: array({ item: lazy(() => comment) }),
+		},
 	},
-});
+);
 
 const thread = { text: "a", replies: [{ text: "b", replies: [] }] };
 
@@ -494,12 +492,8 @@ import { assertEquals } from "@std/assert";
 import { union } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
 import { object } from "@sekhmet/schema/composites";
-import {
-	annotation,
-	annotationKey,
-	description,
-	nodeOf,
-} from "@sekhmet/schema/core";
+import { annotation, annotationKey, description } from "@sekhmet/schema/core";
+import { nodeOf } from "@sekhmet/schema/node";
 import { string } from "@sekhmet/schema/primitives";
 
 const label = annotationKey<string>({ name: "label" });
@@ -519,7 +513,7 @@ const signUp = object({
 
 const node = nodeOf(signUp);
 const labels: string[] = [];
-if (isolate(node, "Object")) {
+if (isolate(node, "ObjectNode")) {
 	for (const [key, entry] of Object.entries(union(node).shape)) {
 		const schema = "schema" in entry ? entry.schema : entry;
 		labels.push(annotation({ schema, key: label }).unwrapOr(key));

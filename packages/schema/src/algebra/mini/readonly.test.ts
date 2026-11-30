@@ -15,7 +15,6 @@ import {
 	assertStrictEquals,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { children, nodeOf, SchemaNode } from "@/src/core/mini/node.ts";
 import {
 	type ErrorOf,
 	type Input,
@@ -24,6 +23,8 @@ import {
 	parseSync,
 	Schema,
 } from "@/src/core/mini/schema.ts";
+import { ReadonlyNode } from "@/src/node/mini/core.ts";
+import { children, nodeOf } from "@/src/node/mini/walk.ts";
 import { type ReadonlyOutput, readonly } from "./readonly.ts";
 
 const panics = definePanicRuntime();
@@ -313,7 +314,7 @@ Deno.test("readonly records a Readonly node over its schema", () => {
 	// Then: the node wraps the schema itself, not a map of it
 	assertEquals(
 		node,
-		new SchemaNode("Readonly", { inner: anything }),
+		ReadonlyNode({ inner: anything }),
 		"readonly should record a Readonly node over its schema",
 	);
 

@@ -50,22 +50,23 @@ import {
 import { record } from "@sekhmet/schema/composites/mini/record";
 import { tuple } from "@sekhmet/schema/composites/mini/tuple";
 import { union as unionOf } from "@sekhmet/schema/composites/mini/union";
-import { description, is, nodeOf, Schema, title } from "@sekhmet/schema/core";
-import { formatIssue, map, parseSync } from "@sekhmet/schema/core/mini";
+import { description, is, Schema, title } from "@sekhmet/schema/core";
+import { map, parseSync } from "@sekhmet/schema/core/mini";
 import {
 	annotate,
 	annotation,
 	annotationKey,
 } from "@sekhmet/schema/core/mini/annotation";
 import { is as guard } from "@sekhmet/schema/core/mini/guard";
-import { isSchemaIssue } from "@sekhmet/schema/core/mini/issue";
 import { entries, isIssues } from "@sekhmet/schema/core/mini/issues";
-import { children, custom, nodeKind } from "@sekhmet/schema/core/mini/node";
 import {
 	Schema as MiniSchema,
 	parse as miniParse,
 } from "@sekhmet/schema/core/mini/schema";
 import { viewed } from "@sekhmet/schema/core/mini/view";
+import { formatIssue, isSchemaIssue } from "@sekhmet/schema/issue/mini";
+import { nodeOf } from "@sekhmet/schema/node";
+import { children, custom, nodeKind } from "@sekhmet/schema/node/mini";
 import type { ParseSyncError } from "@sekhmet/schema/parse-sync-error/mini";
 import { number, string } from "@sekhmet/schema/primitives";
 import { boolean as miniBoolean } from "@sekhmet/schema/primitives/mini";
@@ -277,9 +278,9 @@ function exerciseDescriptions(): void {
 		actual: [
 			unwrapOr(annotation({ schema: labelled, key: label }), "?"),
 			unwrapOr(annotation({ schema: miniString(), key: label }), "?"),
-			isolate(nodeOf(miniString({ minLength: 1 })), "Leaf"),
+			isolate(nodeOf(miniString({ minLength: 1 })), "LeafNode"),
 			children(nodeOf(miniArray({ item: miniString() }))).length,
-			isolate(nodeOf(point), "Custom"),
+			isolate(nodeOf(point), "CustomNode"),
 			point.x === point.y,
 		],
 		expected: ["Name", "?", true, 1, true, false],

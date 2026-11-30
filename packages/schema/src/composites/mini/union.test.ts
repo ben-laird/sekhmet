@@ -19,7 +19,6 @@ import { Panicked, resume } from "@sekhmet/panic/outcome/mini";
 import { value, wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { InvalidUnion, type SchemaIssue } from "@/src/core/mini/issue.ts";
 import {
 	entries,
 	fromError,
@@ -34,6 +33,7 @@ import {
 	parseSync,
 	Schema,
 } from "@/src/core/mini/schema.ts";
+import { InvalidUnion, type SchemaIssue } from "@/src/issue/mini/core.ts";
 import { object } from "./object.ts";
 import { union } from "./union.ts";
 

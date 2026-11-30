@@ -34,7 +34,6 @@
  * @module
  */
 
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
 import type { Flatten, Issues } from "@/src/core/mini/issues.ts";
 import type {
 	AnySchema,
@@ -43,6 +42,7 @@ import type {
 	Output,
 } from "@/src/core/mini/schema.ts";
 import type { WrapperView } from "@/src/core/mini/view.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
 import type { Literal } from "@/src/primitives/mini/literal.ts";
 import { Schema } from "../../core/main/mod.ts";
 import * as mini from "../mini/mod.ts";
@@ -127,7 +127,8 @@ export type {
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { array } from "@sekhmet/schema/composites";
- * import { entries, formatIssue, parse, Schema } from "@sekhmet/schema/core/mini";
+ * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
+ * import { formatIssue } from "@sekhmet/schema/issue/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const anything = new Schema({ parse: (input: unknown) => Ok(input) });
@@ -172,7 +173,8 @@ export function array<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { discriminatedUnion, object } from "@sekhmet/schema/composites";
- * import { entries, formatIssue, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { entries, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { formatIssue } from "@sekhmet/schema/issue/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
@@ -232,7 +234,8 @@ export function discriminatedUnion<
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { enumOf } from "@sekhmet/schema/composites";
- * import { formatIssue, parse, parseSync } from "@sekhmet/schema/core/mini";
+ * import { parse, parseSync } from "@sekhmet/schema/core/mini";
+ * import { formatIssue } from "@sekhmet/schema/issue/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
@@ -602,7 +605,8 @@ export function tuple<const T extends readonly AnySchema[]>(
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { union } from "@sekhmet/schema/composites";
- * import { entries, formatIssue, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { entries, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { formatIssue } from "@sekhmet/schema/issue/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();

@@ -8,7 +8,6 @@
 
 import { Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { settled } from "@/src/core/mini/parsing.ts";
 import {
 	type ParseOptions,
@@ -16,6 +15,7 @@ import {
 	type Schema,
 } from "@/src/core/mini/schema.ts";
 import { viewed, type WrapperView } from "@/src/core/mini/view.ts";
+import { LazyNode, OptionalNode } from "@/src/node/mini/core.ts";
 import { acceptNull, type Child, type ChildParsed } from "./collect.ts";
 
 /**
@@ -85,7 +85,7 @@ export function optional(self: Child): Child & WrapperView<Child> {
 
 				return parse(self, options);
 			},
-			node: new SchemaNode("Optional", { inner: self }),
+			node: OptionalNode({ inner: self }),
 		},
 		view: { inner: self },
 	});
@@ -169,7 +169,7 @@ export function lazy(getter: () => Child): Child & LazyView<Child> {
 	return viewed({
 		init: {
 			run: (options: ParseOptions<unknown>) => parse(getter(), options),
-			node: new SchemaNode("Lazy", { getter }),
+			node: LazyNode({ getter }),
 		},
 		view: { getter },
 	});

@@ -14,8 +14,8 @@ function found(text: string): string[] {
 Deno.test("isStatelessSource covers non-test schema source only", () => {
 	// Given: paths in and out of the stateless roots
 	const paths = [
-		"packages/schema/src/core/mini/node.ts",
-		"packages/schema/src/core/mini/node.test.ts",
+		"packages/schema/src/node/mini/core.ts",
+		"packages/schema/src/node/mini/core.test.ts",
 		"packages/schema/mod.ts",
 		"packages/enum/src/core/mini/core.ts",
 		"packages/schema/src/README.md",

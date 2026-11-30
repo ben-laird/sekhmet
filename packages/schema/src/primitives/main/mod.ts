@@ -24,7 +24,7 @@
  * @module
  */
 
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
 import { Schema } from "../../core/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 

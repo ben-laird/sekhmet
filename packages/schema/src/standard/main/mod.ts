@@ -12,7 +12,8 @@
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { InvalidType, Schema } from "@sekhmet/schema/core/mini";
+ * import { Schema } from "@sekhmet/schema/core/mini";
+ * import { InvalidType } from "@sekhmet/schema/issue/mini";
  * import { fromStandard, toStandard } from "@sekhmet/schema/standard";
  *
  * const text = new Schema({

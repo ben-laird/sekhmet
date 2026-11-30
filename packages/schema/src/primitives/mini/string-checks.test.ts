@@ -10,18 +10,18 @@ import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
-	InvalidFormat,
-	InvalidType,
-	type SchemaIssue,
-	TooBig,
-	TooSmall,
-} from "@/src/core/mini/issue.ts";
-import {
 	type ErrorOf,
 	type Input,
 	type Output,
 	parseSync,
 } from "@/src/core/mini/schema.ts";
+import {
+	InvalidFormat,
+	InvalidType,
+	type SchemaIssue,
+	TooBig,
+	TooSmall,
+} from "@/src/issue/mini/core.ts";
 import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { type StringSchemaOptions, string } from "./string.ts";
 import type { LetterCase } from "./string-checks.ts";

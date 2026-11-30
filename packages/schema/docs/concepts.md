@@ -213,9 +213,9 @@ instead.
 
 ## Schemas describe themselves
 
-Every schema carries what it is as data, its `SchemaNode`: a `Leaf` with the
-primitive's type and options, an `Object` with its shape, a `Transform`
-naming its step and the schema it transforms, and so on. `nodeOf` reads it
+Every schema carries what it is as data, its `SchemaNode`: a `LeafNode` with
+the primitive's type and options, an `ObjectNode` with its shape, a
+`TransformNode` naming its step and the schema it transforms, and so on. `nodeOf` reads it
 and `children` walks it. A schema can also carry typed annotations, such as a
 `title`, a `description` or a key of your own made with `annotationKey`.
 
@@ -225,7 +225,7 @@ reads the options. Some choices follow from that purpose:
 
 - **No node holds a callback.** A function can't be read or serialized, so a
   `map` records that it is a map, not what it does. A schema built with
-  `new Schema({ parse })` alone is `Opaque`, since there is nothing to
+  `new Schema({ parse })` alone is an `OpaqueNode`, since there is nothing to
   describe. A schema from outside the package can describe itself with a kind
   of its own (`nodeKind`, `custom`).
 - **Annotations live in the schema, not in a registry.** A registry keyed by

@@ -8,6 +8,7 @@ export type {
 	Borrow,
 	BorrowedMethod,
 	ClassFeature,
+	ErrorConversion,
 	Feature,
 	FeatureBase,
 	FunctionFeature,

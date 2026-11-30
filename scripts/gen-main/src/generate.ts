@@ -821,11 +821,38 @@ interface MethodHead {
 function convertContextFor({
 	module,
 	context,
+	name,
 }: {
 	module: Module;
 	context: RenderContext;
+	/** The function whose return is converted, for `ErrorConversion`. */
+	name?: string;
 }): ConvertContext {
+	const errors = isClassFeature(module.feature)
+		? module.feature.errors
+		: undefined;
+	const converts =
+		errors !== undefined &&
+		name !== undefined &&
+		errors.functions.includes(name);
+
 	return {
+		...(converts
+			? {
+					parameter: (type: TypeNode) => {
+						const matches =
+							type.kind === "ref" &&
+							type.resolution.kind === "typeParam" &&
+							type.name === errors.parameter;
+						if (!matches) return undefined;
+
+						return {
+							text: `${errors.type}<${renderType({ type, context })}>`,
+							convert: errors.convert,
+						};
+					},
+				}
+			: {}),
 		render: (type) => renderType({ type, context }),
 		wrapTarget: (type) => wrapTargetOf({ wrapNames: module.wrapNames, type }),
 		mappers: (target) => module.mappers.get(target) ?? [],
@@ -1226,7 +1253,7 @@ function methodHead({
 	if (finalReturn.kind !== "predicate") {
 		const converted = convertReturn({
 			type: finalReturn,
-			context: convertContextFor({ module, context }),
+			context: convertContextFor({ module, context, name }),
 			// A borrowed method's function belongs to another feature's config.
 			returnMapper,
 		});
@@ -2188,6 +2215,15 @@ function renderModuleDoc(feature: Feature, miniSpecifier: string): string {
 	return `/**\n${body}\n */\n`;
 }
 
+/** The import of a feature's `ErrorConversion` type and function, if any. */
+function errorImports(feature: Feature): string[] {
+	if (!isClassFeature(feature) || feature.errors === undefined) return [];
+
+	const { type, convert, from } = feature.errors;
+
+	return [`import { type ${type}, ${convert} } from "${from}";`];
+}
+
 function renderImports({
 	module,
 	miniSpecifier,
@@ -2212,6 +2248,7 @@ function renderImports({
 		...(module.feature.wraps ?? []).map(
 			(target) => `import { ${target.type} } from "${target.from}";`,
 		),
+		...errorImports(module.feature),
 		...narrowingImports(module.feature),
 		...[...module.typeImports].map(([specifier, names]) => {
 			const list = [...names]

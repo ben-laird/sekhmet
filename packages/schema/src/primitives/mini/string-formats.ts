@@ -1,4 +1,4 @@
-import { InvalidFormat } from "@/src/core/mini/issue.ts";
+import { InvalidFormat } from "@/src/issue/mini/core.ts";
 import type { Inspect } from "./check.ts";
 
 /**

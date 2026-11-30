@@ -15,28 +15,28 @@ import { assertType, type IsExact } from "@std/testing/types";
 import { type Branded, brand } from "@/src/algebra/main/mod.ts";
 import { object, union } from "@/src/composites/main/mod.ts";
 import * as mini from "@/src/core/mini/mod.ts";
+import { formatIssue, isSchemaIssue, TooSmall } from "@/src/issue/main/mod.ts";
+import type * as issueMini from "@/src/issue/mini/mod.ts";
+import {
+	custom,
+	customData,
+	nodeKind,
+	nodeOf,
+	OpaqueNode,
+} from "@/src/node/main/mod.ts";
 import { boolean, number, string } from "@/src/primitives/main/mod.ts";
 import { ParseError } from "../../parse-sync-error/main/mod.ts";
 import {
 	annotation,
 	annotationKey,
-	custom,
-	customData,
 	type ErrorOf,
 	entries,
-	formatIssue,
 	type Input,
 	type Issues,
-	isSchemaIssue,
 	type MainSchemaMember,
-	nodeKind,
-	nodeOf,
-	Opaque,
 	type Output,
 	Schema,
-	type SchemaIssue,
 	SchemaWith,
-	TooSmall,
 } from "./mod.ts";
 
 const panics = definePanicRuntime();
@@ -95,7 +95,7 @@ Deno.test("annotation and customData hand out main Options, read with methods", 
 	const found = annotation({ schema: name, key: label });
 	const missing = annotation({ schema: string(), key: label });
 	const data = customData({ node, kind: money });
-	const other = customData({ node: Opaque(), kind: money });
+	const other = customData({ node: OpaqueNode(), kind: money });
 
 	// Then: each is a main Option, equal to the main constructors
 	assertInstanceOf(found, Option, "a found annotation should be a main Option");
@@ -152,14 +152,14 @@ Deno.test("variance holds with views, checked narrowing-first (#31 was order-dep
 	// @ts-expect-error a string output is not an "a" output
 	const narrowWith: SchemaWith<unknown, "a", never> = string().with;
 	// @ts-expect-error a string output is not an "a" output
-	const narrowSchema: Schema<unknown, "a", SchemaIssue> = string();
+	const narrowSchema: Schema<unknown, "a", issueMini.SchemaIssue> = string();
 	// @ts-expect-error a wide object's view is not a narrow one's
 	const narrowView: typeof narrowUser = wideUser;
 	// @ts-expect-error the namespace's Self is the receiver: a wide one isn't narrow
 	const narrowSelf: SchemaWith<
 		unknown,
 		{ name: "a" },
-		Issues<SchemaIssue>,
+		Issues<issueMini.SchemaIssue>,
 		typeof narrowUser
 	> = wideUser.with;
 
@@ -595,7 +595,9 @@ Deno.test(".with.or infers the right schema's types", () => {
 		true,
 	);
 	assertType<IsExact<Output<typeof either>, string | number>>(true);
-	assertType<IsExact<ErrorOf<typeof either>, Issues<SchemaIssue>>>(true);
+	assertType<IsExact<ErrorOf<typeof either>, Issues<issueMini.SchemaIssue>>>(
+		true,
+	);
 });
 
 Deno.test("SchemaWith is covariant in its output, like the Schema it holds", () => {
@@ -716,7 +718,9 @@ Deno.test("the modifiers' types: arrays, optional values and nullable values", (
 	// key optional, and .nullable() adds null to the input and output
 	assertType<IsExact<Input<typeof tags>, unknown>>(true);
 	assertType<IsExact<Output<typeof tags>, string[]>>(true);
-	assertType<IsExact<ErrorOf<typeof tags>, Issues<SchemaIssue>>>(true);
+	assertType<IsExact<ErrorOf<typeof tags>, Issues<issueMini.SchemaIssue>>>(
+		true,
+	);
 	assertType<
 		IsExact<
 			Output<typeof user>,
@@ -959,7 +963,7 @@ Deno.test("SchemaWith's Self defaults to the mini Schema, which every receiver w
 	const plain: SchemaWith<
 		unknown,
 		{ name: string },
-		Issues<SchemaIssue>
+		Issues<issueMini.SchemaIssue>
 	> = user.with;
 
 	// Then: it type-checks, and its methods drop the view they can't see
@@ -967,7 +971,7 @@ Deno.test("SchemaWith's Self defaults to the mini Schema, which every receiver w
 	assertType<
 		IsExact<
 			typeof frozen.inner,
-			mini.Schema<unknown, { name: string }, Issues<SchemaIssue>>
+			mini.Schema<unknown, { name: string }, Issues<issueMini.SchemaIssue>>
 		>
 	>(true);
 
