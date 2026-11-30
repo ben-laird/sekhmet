@@ -9,7 +9,9 @@
  * only that trial through, whose result closes or reopens it. The guard
  * answers each turned-away call with `whenOpen`, the open-state policy:
  * `FailedOpen(standIn)` settles it `Ok(standIn)`, and `FailedClosed(details)`
- * (as `failClosed` does) settles it `Err(Blocked(details))`.
+ * (as `failClosed` does) settles it `Err(Blocked(details))`. Each move the
+ * breaker makes is one transition of its machine, counted by
+ * `generation()`; a turned-away call makes none.
  */
 
 import * as enumMini from "@sekhmet/enum/core/mini";
@@ -782,6 +784,215 @@ Deno.test("state() is a snapshot that stays narrowed", async () => {
 	assertEquals(failures, 0, "the old snapshot should keep its count");
 
 	assert(breaker.isOpen(), "the breaker itself should have opened");
+});
+
+Deno.test("generation() counts every transition, and a turnaway leaves it", async (t) => {
+	/** How many failures in a row trip the breaker. */
+	const THRESHOLD = 2;
+
+	/** How long the breaker cools down before it lets a trial through. */
+	const COOLDOWN_MS = 500;
+
+	// Given: a new breaker that trips on two failures in a row
+	const { breaker, advance } = breakerOnFakeClock({
+		start: 1_000,
+		threshold: THRESHOLD,
+		cooldownMs: COOLDOWN_MS,
+	});
+
+	// Then: it has made no transition yet
+	await t.step("a new breaker is at generation 0", () => {
+		assertEquals(
+			breaker.generation(),
+			0,
+			"a new breaker should be at generation 0",
+		);
+	});
+
+	// When: a call fails while closed, one short of tripping
+	await failCalls({ breaker, times: 1 });
+
+	// Then: the counted failure was one transition
+	await t.step("a counted failure moves it", () => {
+		assertEquals(
+			breaker.generation(),
+			1,
+			"a failure counted while closed should be a transition",
+		);
+	});
+
+	// When: a second failure trips the breaker
+	await failCalls({ breaker, times: 1 });
+
+	// Then: the trip was one more
+	await t.step("a trip moves it", () => {
+		assertEquals(
+			breaker.generation(),
+			2,
+			"tripping open should be a transition",
+		);
+	});
+
+	// When: a call comes in while the breaker cools down
+	const coolingDown = await breaker
+		.guard({ recovery: answering, whenOpen: failClosed })
+		.run("ping")
+		.wait();
+	// {}
+
+	// Then: it was turned away, and the generation stayed
+	await t.step("a turnaway while cooling down leaves it", () => {
+		assertEquals(
+			turnawayOf(coolingDown).reason,
+			"cooling down",
+			"a call before the cooldown should be turned away",
+		);
+
+		assertEquals(
+			breaker.generation(),
+			2,
+			"a refused probe should leave the generation as it was",
+		);
+	});
+
+	// When: after the cooldown, a call comes in and is held in flight
+	advance(COOLDOWN_MS);
+	const { recovery, settle } = callHeldInFlight<string, string>();
+	const trialRun = breaker
+		.guard({ recovery, whenOpen: failClosed })
+		.run("ping");
+
+	// Then: the probe and the trial were two transitions
+	await t.step("a probe and a trial each move it", () => {
+		assertEquals(
+			breaker.generation(),
+			4,
+			"the probe to half open and the trial it admits should each be a transition",
+		);
+	});
+
+	// When: a second call comes in while the trial is in flight
+	const trialInFlight = await breaker
+		.guard({ recovery: answering, whenOpen: failClosed })
+		.run("ping")
+		.wait();
+	// {}
+
+	// Then: it was turned away, and the generation stayed
+	await t.step("a turnaway while a trial is in flight leaves it", () => {
+		assertEquals(
+			turnawayOf(trialInFlight).reason,
+			"trial in flight",
+			"a second trial should be turned away",
+		);
+
+		assertEquals(
+			breaker.generation(),
+			4,
+			"a refused trial should leave the generation as it was",
+		);
+	});
+
+	// When: the trial succeeds
+	settle(Ok("pong"));
+	await trialRun.wait();
+
+	// Then: its settling was one more
+	await t.step("a trial settling moves it", () => {
+		assertEquals(
+			breaker.generation(),
+			5,
+			"the trial's success closing the breaker should be a transition",
+		);
+	});
+});
+
+Deno.test("generation() goes on moving within a closed era, which stays where it closed", async (t) => {
+	/** How many failures in a row trip the breaker. */
+	const THRESHOLD = 2;
+
+	/** How long the breaker cools down before it lets a trial through. */
+	const COOLDOWN_MS = 500;
+
+	/**
+	 * The generation the breaker recloses at: one per failure that tripped
+	 * it, then one each for the probe, the trial and the trial's success.
+	 */
+	const RECLOSED_AT = THRESHOLD + 3;
+
+	// Given: a new breaker, closed at generation 0
+	const { breaker, advance } = breakerOnFakeClock({
+		start: 1_000,
+		threshold: THRESHOLD,
+		cooldownMs: COOLDOWN_MS,
+	});
+
+	// When: a call fails while closed
+	await failCalls({ breaker, times: 1 });
+
+	// Then: the generation moved, and the era stayed at the one it closed at
+	await t.step("a counted result moves the generation, not the era", () => {
+		assertEquals(
+			breaker.generation(),
+			1,
+			"the counted failure should move the generation",
+		);
+
+		assertEquals(
+			breaker.state(),
+			Closed({ failures: 1, era: 0 }),
+			"the era should stay the generation the breaker closed at",
+		);
+	});
+
+	// When: the breaker trips, and a successful trial closes it again
+	await failCalls({ breaker, times: THRESHOLD - 1 });
+	advance(COOLDOWN_MS);
+	await breaker
+		.guard({ recovery: answering, whenOpen: failClosed })
+		.run("ping")
+		.wait();
+	// {}
+
+	// Then: the new era is the generation it closed at
+	await t.step("a breaker closes in the era of its generation", () => {
+		assertEquals(
+			breaker.generation(),
+			RECLOSED_AT,
+			"the closing transition should leave the breaker at its generation",
+		);
+
+		assertEquals(
+			breaker.state(),
+			Closed({ failures: 0, era: RECLOSED_AT }),
+			"the new era should be the generation the breaker closed at",
+		);
+	});
+
+	// When: a call succeeds in the new era
+	await breaker
+		.guard({ recovery: answering, whenOpen: failClosed })
+		.run("ping")
+		.wait();
+	// {}
+
+	// Then: the success moved the generation past the era, which stayed
+	await t.step(
+		"a success while closed moves the generation past the era",
+		() => {
+			assertEquals(
+				breaker.generation(),
+				RECLOSED_AT + 1,
+				"a success counted while closed should be a self-transition",
+			);
+
+			assertEquals(
+				breaker.state(),
+				Closed({ failures: 0, era: RECLOSED_AT }),
+				"the era should not move within a closed stretch",
+			);
+		},
+	);
 });
 
 Deno.test("a stand-in has the guarded recovery's own residue type", () => {

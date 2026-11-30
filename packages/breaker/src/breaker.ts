@@ -231,6 +231,56 @@ export class Breaker {
 	}
 
 	/**
+	 * How many transitions the breaker has made: its machine's generation,
+	 * `0` for a new breaker and one more for every transition,
+	 * self-transitions included. A failure or success counted in `Closed`
+	 * moves it, as do a trip, a probe, a trial and the trial's result; a
+	 * call turned away, or a result refused (from an earlier era, or not
+	 * the trial), leaves it as it was. Record it when work starts to tell
+	 * later whether the breaker has moved since.
+	 *
+	 * It is not the `era` in `Closed({ failures, era })`: the era is the
+	 * generation the breaker last closed at, fixed for that closed stretch,
+	 * while the generation goes on moving with every result counted in it.
+	 * The two are equal only until a closed breaker counts its first result.
+	 *
+	 * @returns The generation of the snapshot the breaker holds now
+	 *
+	 * @example
+	 * ```ts
+	 * import { fail } from "@sekhmet/issue/recovery";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { Breaker, failClosed } from "@sekhmet/breaker";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const breaker = new Breaker({ clock: () => 0, panics: definePanicRuntime() });
+	 * const failing = breaker.guard({
+	 * 	recovery: fail<string, string>("timeout"),
+	 * 	whenOpen: failClosed,
+	 * });
+	 *
+	 * assertEquals(breaker.generation(), 0, "a new breaker should be at generation 0");
+	 *
+	 * await failing.run("ping").wait();
+	 *
+	 * assertEquals(
+	 * 	breaker.generation(),
+	 * 	1,
+	 * 	"a failure counted while closed should be one transition",
+	 * );
+	 *
+	 * assertEquals(
+	 * 	breaker.state().unwrapClosed().era,
+	 * 	0,
+	 * 	"the era should stay the generation the breaker closed at",
+	 * );
+	 * ```
+	 */
+	generation(): number {
+		return this.#machine.generation();
+	}
+
+	/**
 	 * Whether the breaker is closed now.
 	 *
 	 * @returns A boolean, not a guard: the state may move after the check
