@@ -109,6 +109,10 @@ changed after the check. _Decided by the owner, 2026-11-30 (#216)._
 
 ## 5. Main's `and`, `andThen`, `or` and `orElse` infer as mini's do (#15, #220)
 
+_Superseded on 2026-11-30 by [decision 7](#7-the-receiver-decides-237): the
+receiver's types are kept, so nothing joins. Which parameters are shared, and
+`Effect`'s variance, still hold._
+
 Main's four sequencing combinators infer what the receiver and the argument
 both supply from the two together, as mini's free functions do, through a
 typed `this` ([enum, decision 3](enum.md#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15)):
@@ -145,3 +149,31 @@ by the owner, 2026-11-30 (#220)._
 `Failure<MyError>(error)` becomes `Failure<never, MyError>(error)`, with no
 alias (pre-1.0). The old spelling still compiles, but `MyError` is then the
 value and the error is `unknown`.
+
+## 7. The receiver decides (#237)
+
+Main's four sequencing combinators keep the receiver's types, as in enum
+([enum, decision 5](enum.md#5-the-receiver-decides-237)). A step supplies the
+value or the error only where the receiver's is `never`, and the input, which
+`Effect` consumes, only where the receiver's is `unknown`. So
+`Success("x").andThen(() => readsConfig)` still reads the config, and
+`Failure("x").orElse(() => Success(1))` is still an `Effect<unknown, number,
+never>`. _Decided by the owner, 2026-11-30 (#237)._
+
+- **A step that reads more than the receiver is rejected,** where decision 5's
+  form took the narrower input. Annotate the receiver
+  (`const both: Effect<Config & Db, string, never> = readsConfig`), or name its
+  input (`andThen<string, Config & Db>(…)`).
+- **The input is chosen around the step,** not inside it: `WhenInputOpen<SelfI,
+  mini.Effect<ArgI, …>, mini.Effect<DecidedInput<SelfI>, …>>`. With
+  `DecidedInput<SelfI, ArgI>` as the step's input, a `Success(x)` in a callback
+  took `DecidedInput<I, never>` from its context, so code generic over `I`
+  stopped compiling. Making that `unknown` instead crashed the compiler.
+- **An input of `any` counts as open,** since a conditional can't tell it from
+  `unknown`: an `Effect<any, …>` takes its next step's input.
+- **An input of exactly `never` isn't open.** A step that reads `never` no
+  longer follows one that reads a config.
+- **A union of effects** takes `and` and `or` in some orders of its arms and not
+  in others, as before: the next step must accept what either arm hands it, and
+  an argument inferred for one arm may not fit the other. `andThen` and `orElse`
+  aren't affected.

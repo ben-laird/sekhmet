@@ -52,7 +52,10 @@ _Decided by the owner on 2026-11-30._
 
 ## 3. Main's `and`, `andThen`, `or` and `orElse` infer as mini's do (#15)
 
-_Decided by the owner on 2026-11-30._
+_Decided by the owner on 2026-11-30. Superseded the same day by
+[decision 5](#5-the-receiver-decides-237): the receiver's type is kept, so
+nothing joins. The methods, the typed `this`, `readers` and the costs listed
+last still hold._
 
 - **The rule:** a type parameter that both the receiver and the argument
   supply is inferred from the two together, in main as in mini. Main declares
@@ -143,3 +146,48 @@ _Decided by the owner on 2026-11-30._
   goes stale. (`isPending` narrows too, and its narrowing holds only until the
   vow resolves.) Effect's `FiberState` and `SchedulerState` still change in
   place ([#209](https://github.com/ben-laird/sekhmet/issues/209)).
+
+## 5. The receiver decides (#237)
+
+_Decided by the owner on 2026-11-30. It supersedes the joining in
+[decision 3](#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15)._
+
+- **The rule:** a call never produces a union, or a wider type, that the
+  receiver didn't already have. Main's `and`, `andThen`, `or` and `orElse` keep
+  the receiver's type, and take the argument's only where the receiver leaves
+  it open (`never`): `Ok(1).andThen(() => Err("bad"))` is still a
+  `Result<never, string>`, and `None().or(Some(1))` an `Option<number>`.
+- **Why:** inferring from the two together let a fallback damage a good type.
+  `counts.or(Some(new Map()))` made an `Option<Map<any, any>>`, a fallback's
+  `{ a: 1 }` dropped an optional field, a misspelled literal became one more
+  member of a union, and `null` widened a value silently.
+- **The form:** `or<SelfT = T, ArgT = SelfT>(this: Option<SelfT>, optionB:
+  mini.Option<Decided<SelfT, ArgT>>): Option<Decided<SelfT, ArgT>>`, with
+  `Decided<Self, Arg>` = `[Self] extends [never] ? Arg : Self`. The conditional
+  is the whole mechanism: TypeScript infers `SelfT` from the receiver, and gives
+  a candidate it finds inside a conditional type's branch a lower priority.
+- **Not `NoInfer<E> | Decided<…>`,** the form first tried by hand. The bare
+  conditional accepts and rejects the same calls here, and the union showed up
+  in error messages (`NF | NoInfer<NF>`) and made one un-annotated arm infer a
+  wrong value. A method whose callback returns the bare type
+  (`unwrapOrElse`) does need it, or something like it.
+- **Where the types live:** `@sekhmet/enum/decided`, exported because main's
+  public signatures name them. Every package with a joint method depends on
+  enum already. `@sekhmet/primordials` was ruled out: a new minor of it would
+  load a second copy beside the one other packages pin, and a `Struct`'s key is
+  a symbol, so values of the two wouldn't fit each other.
+- **Stricter than mini, and than decision 3's main.** These stop compiling:
+  two literals of one primitive, `null` or `undefined` on a value type, an
+  argument of a class the receiver's structurally fits (the other order still
+  compiles, and keeps the receiver's), a misspelled literal, an argument typed
+  `unknown`, and a fallback that only an annotation on the result would widen
+  for. `or<number | null>(…)`, or an annotation on the receiver, widens.
+- **An `any` argument** no longer makes the result `any`: the receiver's type is
+  kept, and the `any` is taken only where the receiver is open.
+- **An argument's own arms are its own business:** a step whose two returns
+  are `Err("a" as const)` and `Err("b" as const)` supplies `"a" | "b"` to an
+  open receiver.
+- **Known limits.** In code generic over the parameter an inferred type shows
+  `Decided<E, E>`, though it is assignable to `E` both ways. Such code that
+  chains more than about ten steps reaches TypeScript's nesting limit, and a
+  mismatched step is then reported where the result is used, not at the call.

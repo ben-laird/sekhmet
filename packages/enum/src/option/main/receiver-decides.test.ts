@@ -1,0 +1,286 @@
+/**
+ * What main `Option.or` and `Option.orElse` accept, and the exact type they
+ * return: the receiver's type is kept, and a fallback supplies it only where
+ * the receiver's is `never`. So a call never makes a union.
+ */
+
+import { assertEquals } from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
+import type * as mini from "../mini/mod.ts";
+import { None, type Option, Some } from "./mod.ts";
+
+/** What a drawing holds: a type a fallback's literal must fit. */
+type Shape =
+	| { readonly kind: "circle"; readonly radius: number }
+	| { readonly kind: "square"; readonly side: number };
+// {}
+
+/** A missing file. */
+class Missing extends Error {}
+
+/** A slow file, which has everything {@link Missing} has. */
+class Timeout extends Error {
+	/** How long was waited */
+	readonly ms = 1;
+}
+
+/** A reading, or nothing, as a helper with no annotation returns it. */
+const reading = (found: boolean) => (found ? Some(1) : None());
+
+/** `any`, as untyped code hands it over. */
+type Any = ReturnType<typeof JSON.parse>;
+
+Deno.test("a fallback supplies the type of a receiver that has none", () => {
+	// Given: a None, and one narrowed from an Option
+	/** What the fallback holds. */
+	const FALLBACK = "a";
+
+	const narrowed: Option<number> = None();
+
+	// When: recovering each
+	const withOr = None().or(Some(FALLBACK));
+	const withOrElse = None().orElse(() => Some(FALLBACK));
+
+	// Then: the fallback decides
+	assertType<IsExact<typeof withOr, Option<string>>>(true);
+	assertType<IsExact<typeof withOrElse, Option<string>>>(true);
+
+	assertEquals(
+		[withOr.unwrap(), withOrElse.unwrap()],
+		[FALLBACK, FALLBACK],
+		"each should hold the fallback's value",
+	);
+
+	// Then: a receiver known to be None has no type left either
+	if (narrowed.isNone()) {
+		const replaced = narrowed.or(Some(FALLBACK));
+		assertType<IsExact<typeof replaced, Option<string>>>(true);
+	}
+
+	// Then: a None falls back to a None
+	const nothing = None().or(None());
+	assertType<IsExact<typeof nothing, Option<never>>>(true);
+});
+
+Deno.test("a receiver's type is kept, whatever the fallback could have inferred", () => {
+	// Given: receivers whose types say more than a fallback's literal does
+	const counts: Option<Map<string, number>> = None();
+	const named: Option<{ id: number; name?: string }> = None();
+	const mode: Option<"on" | "off"> = None();
+	const shape: Option<Shape> = None();
+	const pair: Option<[number, string]> = None();
+	const record: Option<Record<string, number>> = None();
+
+	// When: falling back to each, by value and by callback
+	const emptied = counts.or(Some(new Map()));
+	const emptiedLater = counts.orElse(() => Some(new Map()));
+	const anonymous = named.or(Some({ id: 1 }));
+	const off = mode.or(Some("off"));
+	const offLater = mode.orElse(() =>
+		reading(true).isSome() ? Some("off") : None(),
+	);
+	const circle = shape.or(Some({ kind: "circle", radius: 1 }));
+	const circleLater = shape.orElse(() => Some({ kind: "circle", radius: 1 }));
+	const tuple = pair.orElse(() => Some([1, "a"]));
+	const counted = record.or(Some({ a: 1 }));
+
+	// Then: each result is exactly the receiver's type
+	assertType<IsExact<typeof emptied, Option<Map<string, number>>>>(true);
+	assertType<IsExact<typeof emptiedLater, Option<Map<string, number>>>>(true);
+	assertType<IsExact<typeof anonymous, Option<{ id: number; name?: string }>>>(
+		true,
+	);
+	assertType<IsExact<typeof off, Option<"on" | "off">>>(true);
+	assertType<IsExact<typeof offLater, Option<"on" | "off">>>(true);
+	assertType<IsExact<typeof circle, Option<Shape>>>(true);
+	assertType<IsExact<typeof circleLater, Option<Shape>>>(true);
+	assertType<IsExact<typeof tuple, Option<[number, string]>>>(true);
+	assertType<IsExact<typeof counted, Option<Record<string, number>>>>(true);
+
+	// Then: a negative control, since IsExact tells any apart
+	assertType<IsExact<typeof emptied, Option<Map<Any, Any>>>>(false);
+});
+
+Deno.test("a fallback of another type is rejected, never joined", () => {
+	// Given: receivers of one type each
+	const count = Some(1);
+	const letter = Some<"a">("a");
+	const mode: Option<"on" | "off"> = None();
+	const shape: Option<Shape> = None();
+	const timeout = Some(new Timeout());
+	const unknowns: Option<unknown> = None();
+
+	// When: writing a fallback that doesn't fit each
+	const calls = [
+		// @ts-expect-error: a string isn't a number
+		(): unknown => count.or(Some("a")),
+		// @ts-expect-error: nor is one from a callback
+		(): unknown => count.orElse(() => Some("a")),
+		// @ts-expect-error: null isn't a number
+		(): unknown => count.or(Some(null)),
+		// @ts-expect-error: undefined isn't a number
+		(): unknown => count.orElse(() => Some(undefined)),
+		// @ts-expect-error: "b" isn't "a"
+		(): unknown => letter.or(Some<"b">("b")),
+		// @ts-expect-error: a misspelled mode
+		(): unknown => mode.orElse(() => Some("oof")),
+		// @ts-expect-error: a misspelled variant
+		(): unknown => shape.or(Some({ kind: "circel", radius: 1 })),
+		// @ts-expect-error: a misspelled variant from a callback
+		(): unknown => shape.orElse(() => Some({ kind: "circel", radius: 1 })),
+		// @ts-expect-error: a Missing has no ms, though a Timeout fits a Missing
+		(): unknown => timeout.or(Some(new Missing())),
+		// @ts-expect-error: an unknown may not be a number
+		(): unknown => count.or(unknowns),
+		// @ts-expect-error: an annotation on the result doesn't widen the receiver
+		(): Option<number | null> => count.or(Some(null)),
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 11, "each mismatch should only be written");
+
+	// Then: a fallback that fits a wider receiver is accepted, and the
+	// receiver's type kept
+	const missing = Some(new Missing()).or(Some(new Timeout()));
+	assertType<IsExact<typeof missing, Option<Missing>>>(true);
+
+	const nullable = Some<number | null>(1).or(Some(null));
+	assertType<IsExact<typeof nullable, Option<number | null>>>(true);
+});
+
+Deno.test("a conditional's two arms, and narrowed receivers, keep their type", () => {
+	// Given: an Option from a helper with no annotation
+	const arms = reading(false);
+
+	// When: recovering and chaining it
+	const withOr = arms.or(Some(0));
+	const withOrElse = arms.orElse(() => Some(0));
+	const withArms = arms.orElse(() => reading(true));
+	const withNone = arms.or(None());
+	const withAnd = arms.and(Some("a"));
+	const withAndThen = arms.andThen((n) => Some(n * 2));
+
+	// Then: the Some arm decides
+	assertType<IsExact<typeof withOr, Option<number>>>(true);
+	assertType<IsExact<typeof withOrElse, Option<number>>>(true);
+	assertType<IsExact<typeof withArms, Option<number>>>(true);
+	assertType<IsExact<typeof withNone, Option<number>>>(true);
+	assertType<IsExact<typeof withAnd, Option<string>>>(true);
+	assertType<IsExact<typeof withAndThen, Option<number>>>(true);
+
+	// When: writing a fallback of another type
+	// @ts-expect-error: the Some arm holds a number
+	const mismatched = (): unknown => arms.or(Some("a"));
+
+	assertEquals(typeof mismatched, "function", "it should only be written");
+
+	// Then: a receiver that a predicate narrowed keeps its value's type
+	const count: Option<number> = Some(1);
+	if (count.isSome()) {
+		const kept = count.or(Some(2));
+		assertType<IsExact<typeof kept, Option<number>>>(true);
+		// @ts-expect-error: a Some of a number still holds a number
+		const replaced = (): unknown => count.or(Some("a"));
+
+		assertEquals(typeof replaced, "function", "it should only be written");
+	}
+	if (count.isSomeAnd((n): n is 1 => n === 1)) {
+		const kept = count.or(Some(1));
+		assertType<IsExact<typeof kept, Option<1>>>(true);
+		// @ts-expect-error: known to be a 1, it doesn't fall back to a 2
+		const replaced = (): unknown => count.or(Some(2));
+
+		assertEquals(typeof replaced, "function", "it should only be written");
+	}
+	if (!count.isSome()) {
+		const kept = count.or(Some(2));
+		assertType<IsExact<typeof kept, Option<number>>>(true);
+	}
+});
+
+Deno.test("an any or unknown argument doesn't change the receiver's type", () => {
+	// Given: a receiver with a type, one with none, and an Option<any>
+	const count = Some(1);
+	const anything: Option<Any> = Some("a");
+
+	// When: falling back to the any, and from it
+	const kept = count.or(anything);
+	const keptLater = count.orElse(() => anything);
+	const open = None().or(anything);
+	const fromAny = anything.or(Some(1));
+	const fromUnknown = Some<unknown>(1).or(Some("a"));
+
+	// Then: only the receiver with no type takes it
+	assertType<IsExact<typeof kept, Option<number>>>(true);
+	assertType<IsExact<typeof keptLater, Option<number>>>(true);
+	assertType<IsExact<typeof open, Option<Any>>>(true);
+	assertType<IsExact<typeof fromAny, Option<Any>>>(true);
+	assertType<IsExact<typeof fromUnknown, Option<unknown>>>(true);
+});
+
+Deno.test("code generic over an Option's type chains, and returns without an annotation", () => {
+	// Given: helpers generic over the value
+	/** What the fallbacks hold. */
+	const FALLBACK = 1;
+
+	const orElseTwice = <T>(
+		option: Option<T>,
+		next: () => Option<T>,
+	): Option<T> => option.orElse(next).orElse(next);
+	const orValue = <T>(option: Option<T>, value: T): Option<T> => {
+		return option
+			.or(Some(value))
+			.andThen((held) => Some(held))
+			.or(option);
+	};
+	const inferred = <T>(option: Option<T>, next: mini.Option<T>) => {
+		return option.or(next).or(next);
+	};
+
+	// When: calling them, and naming the inferred one's result
+	const annotated = <T>(option: Option<T>, next: Option<T>): Option<T> => {
+		return inferred(option, next);
+	};
+	const results = [
+		orElseTwice(None<number>(), () => Some(FALLBACK)),
+		orValue(None<number>(), FALLBACK),
+		annotated(None<number>(), Some(FALLBACK)),
+	];
+
+	// Then: each is an Option of the value
+	assertType<IsExact<typeof results, Option<number>[]>>(true);
+
+	assertEquals(
+		results.map((option) => option.unwrap()),
+		[FALLBACK, FALLBACK, FALLBACK],
+		"each should fall back",
+	);
+
+	// When: a fallback of another type parameter, or null, is written
+	// @ts-expect-error: U isn't T
+	const mixed = <T, U>(o: Option<T>, p: Option<U>): Option<T | U> => o.or(p);
+	// @ts-expect-error: null isn't T
+	const nulled = <T>(o: Option<T>): Option<T | null> => o.or(Some(null));
+
+	// Then: neither compiles
+	assertEquals(
+		[typeof mixed, typeof nulled],
+		["function", "function"],
+		"each mismatch should only be written",
+	);
+});
+
+Deno.test("explicit type arguments name the receiver's type, in the position they had", () => {
+	// Given: a receiver with a type
+	const count = Some(1);
+
+	// When: naming it, or a wider one
+	const named = count.or<number>(Some(2));
+	const widened = count.or<number | null>(Some(null));
+	const widenedLater = count.orElse<number | null>(() => Some(null));
+
+	// Then: the result is what was named
+	assertType<IsExact<typeof named, Option<number>>>(true);
+	assertType<IsExact<typeof widened, Option<number | null>>>(true);
+	assertType<IsExact<typeof widenedLater, Option<number | null>>>(true);
+});

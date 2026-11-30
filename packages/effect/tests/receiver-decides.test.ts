@@ -1,0 +1,450 @@
+/**
+ * What main `Effect`'s `and`, `andThen`, `or` and `orElse` accept, and the
+ * exact type they return: the receiver's input, value and error are kept. The
+ * next step supplies a value or error only where the receiver's is `never`,
+ * and an input only where the receiver's is `unknown`. Exercises
+ * `@sekhmet/effect`'s effect module.
+ */
+
+import { Ready } from "@sekhmet/effect/continuation";
+import { Effect, Failure, Success } from "@sekhmet/effect/effect";
+import type * as mini from "@sekhmet/effect/effect/mini";
+import * as miniResult from "@sekhmet/enum/result/mini";
+import { assertEquals } from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
+
+/** What the app's effects read. */
+interface Config {
+	/** Where the database is */
+	readonly url: string;
+}
+
+/** A config that says more. */
+interface PooledConfig extends Config {
+	/** How many connections to hold */
+	readonly pool: number;
+}
+
+/** An open database. */
+interface Database {
+	/** The connection's name */
+	readonly connection: string;
+}
+
+/** A lookup's error: nothing has the id. */
+class NotFound {
+	/** The id looked up */
+	readonly id = "a";
+}
+
+/** A lookup's error: the caller may not read it. */
+class Denied {
+	/** Who asked */
+	readonly user = "b";
+}
+
+/** A missing file. */
+class Missing extends Error {}
+
+/** A slow file, which has everything {@link Missing} has. */
+class Timeout extends Error {
+	/** How long was waited */
+	readonly ms = 1;
+}
+
+/** What a drawing holds: a type a step's literal must fit. */
+type Shape =
+	| { readonly kind: "circle"; readonly radius: number }
+	| { readonly kind: "square"; readonly side: number };
+// {}
+
+/** An effect that needs the config and a database. */
+type NeedsBoth = Effect<Config & Database, string, NotFound>;
+
+/** An effect that reads the url, and could miss. */
+const readUrl = new Effect<Config, string, NotFound>((config) => {
+	return Ready(miniResult.Ok(config.url));
+});
+
+/** An effect that reads the pooled config, and could miss. */
+const readPool = new Effect<PooledConfig, string, NotFound>((config) => {
+	return Ready(miniResult.Ok(String(config.pool)));
+});
+
+/** An effect that reads a database. */
+const readName = new Effect<Database, string, NotFound>((database) => {
+	return Ready(miniResult.Ok(database.connection));
+});
+
+/** A lookup, as a helper with no annotation returns it. */
+const lookUp = (found: boolean) => {
+	return found ? Success(1) : Failure(new NotFound());
+};
+
+/** `any`, as untyped code hands it over. */
+type Any = ReturnType<typeof JSON.parse>;
+
+Deno.test("a step supplies the types of a receiver that has none", () => {
+	// Given: a Success, which can't fail, and a Failure, which holds nothing
+
+	// When: each is followed or recovered
+	const followed = Success(1).andThen(() => Failure(new NotFound()));
+	const followedBy = Success(1).and(Failure(new NotFound()));
+	const recovered = Failure("x").orElse(() => Success(1));
+	const recoveredBy = Failure("x").or(Success(1));
+
+	// Then: the step decides what the receiver leaves open
+	assertType<IsExact<typeof followed, Effect<unknown, never, NotFound>>>(true);
+	assertType<IsExact<typeof followedBy, Effect<unknown, never, NotFound>>>(
+		true,
+	);
+	assertType<IsExact<typeof recovered, Effect<unknown, number, never>>>(true);
+	assertType<IsExact<typeof recoveredBy, Effect<unknown, number, never>>>(true);
+
+	// When: the step is the one that leaves it open
+	const kept = Failure(new NotFound()).andThen(() => Success(1));
+	const keptValue = Success(1).orElse(() => Failure("x"));
+
+	// Then: the receiver decides
+	assertType<IsExact<typeof kept, Effect<unknown, number, NotFound>>>(true);
+	assertType<IsExact<typeof keptValue, Effect<unknown, number, string>>>(true);
+});
+
+Deno.test("a step supplies the input of a receiver that reads nothing of its own", () => {
+	// Given: effects that read nothing, and one that reads the config
+
+	// When: the config step follows or recovers one that reads nothing
+	const followed = Success("x").andThen(() => readUrl);
+	const recovered = Failure("x").orElse(() => readUrl);
+	const branching = Success(true).andThen((ready) => {
+		return ready ? readUrl : Success("not ready");
+	});
+	const chained = Success("x")
+		.andThen(() => Success("y"))
+		.andThen(() => readUrl)
+		.andThen((url) => Success(url.length));
+	// {}
+
+	// Then: the chain reads the config
+	assertType<IsExact<typeof followed, Effect<Config, string, NotFound>>>(true);
+	assertType<IsExact<typeof recovered, Effect<Config, string, NotFound>>>(true);
+	assertType<IsExact<typeof branching, Effect<Config, string, NotFound>>>(true);
+	assertType<IsExact<typeof chained, Effect<Config, number, NotFound>>>(true);
+
+	// When: a step that reads nothing, or less, follows one that reads more
+	const reading = readUrl.andThen(() => Success(1));
+	const readingLess = readPool.andThen(() => readUrl);
+
+	// Then: the receiver's input is kept
+	assertType<IsExact<typeof reading, Effect<Config, number, NotFound>>>(true);
+	assertType<
+		IsExact<typeof readingLess, Effect<PooledConfig, string, NotFound>>
+	>(true);
+
+	// When: writing a step that reads something else, or more
+	const calls = [
+		// @ts-expect-error: a config isn't a database
+		(): unknown => readUrl.andThen(() => readName),
+		// @ts-expect-error: nor is one a fallback reads
+		(): unknown => readUrl.orElse(() => readName),
+		// @ts-expect-error: a config has no pool
+		(): unknown => readUrl.andThen(() => readPool),
+		// @ts-expect-error: nor has one a fallback reads
+		(): unknown => readUrl.orElse(() => readPool),
+		// @ts-expect-error: an annotation on the result doesn't change the receiver
+		(): NeedsBoth => readUrl.andThen(() => readName),
+	];
+
+	// Then: none compiles, so nothing a call needs is added to silently
+	assertEquals(calls.length, 5, "each mismatch should only be written");
+
+	// Then: a receiver annotated to need both takes the step
+	const both: NeedsBoth = readUrl;
+	const needsBoth = both.andThen(() => readName);
+	assertType<IsExact<typeof needsBoth, NeedsBoth>>(true);
+});
+
+Deno.test("a receiver's type is kept, whatever the step could have inferred", () => {
+	// Given: receivers whose types say more than a step's literal does
+	const counts: Effect<unknown, Map<string, number>, NotFound> = Failure(
+		new NotFound(),
+	);
+	const named: Effect<unknown, { id: number; name?: string }, NotFound> =
+		Success({ id: 1 });
+	const mode: Effect<unknown, "on" | "off", NotFound> = Success("on");
+	const shape: Effect<unknown, Shape, NotFound> = Failure(new NotFound());
+	const shapeless: Effect<unknown, number, Shape> = Success(1);
+	const pair: Effect<unknown, [number, string], NotFound> = Success([1, "a"]);
+	const record: Effect<unknown, Record<string, number>, NotFound> = Success({});
+
+	// When: each is given a step
+	const emptied = counts.or(Success(new Map()));
+	const emptiedLater = counts.orElse(() => Success(new Map()));
+	const anonymous = named.orElse(() => Success({ id: 1 }));
+	const off = mode.orElse(() => Success("off"));
+	const circle = shape.or(Success({ kind: "circle", radius: 1 }));
+	const circleLater = shape.orElse(() => {
+		return Success({ kind: "circle", radius: 1 });
+	});
+	const square = shapeless.andThen((side) => {
+		return side > 0 ? Success("a") : Failure({ kind: "square", side });
+	});
+	const tuple = pair.orElse(() => Success([1, "a"]));
+	const counted = record.or(Success({ a: 1 }));
+
+	// Then: each result has exactly the receiver's type
+	assertType<
+		IsExact<typeof emptied, Effect<unknown, Map<string, number>, never>>
+	>(true);
+	assertType<
+		IsExact<typeof emptiedLater, Effect<unknown, Map<string, number>, never>>
+	>(true);
+	assertType<
+		IsExact<
+			typeof anonymous,
+			Effect<unknown, { id: number; name?: string }, never>
+		>
+	>(true);
+	assertType<IsExact<typeof off, Effect<unknown, "on" | "off", never>>>(true);
+	assertType<IsExact<typeof circle, Effect<unknown, Shape, never>>>(true);
+	assertType<IsExact<typeof circleLater, Effect<unknown, Shape, never>>>(true);
+	assertType<IsExact<typeof square, Effect<unknown, string, Shape>>>(true);
+	assertType<IsExact<typeof tuple, Effect<unknown, [number, string], never>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof counted, Effect<unknown, Record<string, number>, never>>
+	>(true);
+
+	// Then: a negative control, since IsExact tells any apart
+	assertType<IsExact<typeof emptied, Effect<unknown, Map<Any, Any>, never>>>(
+		false,
+	);
+
+	// When: the receiver's input says less, or more, than the step's does
+	const loose = new Effect<Map<Any, Any>, number, never>(() => {
+		return Ready(miniResult.Ok(1));
+	});
+	const strict = new Effect<Map<string, number>, number, never>(() => {
+		return Ready(miniResult.Ok(1));
+	});
+	const keptLoose = loose.andThen(() => strict);
+	const keptStrict = strict.andThen(() => loose);
+
+	// Then: it is kept too
+	assertType<IsExact<typeof keptLoose, Effect<Map<Any, Any>, number, never>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof keptStrict, Effect<Map<string, number>, number, never>>
+	>(true);
+});
+
+Deno.test("a step of another value or error is rejected, never joined", () => {
+	// Given: receivers of one value and one error each
+	const missing = Success<number, "missing">(1);
+	const mode: Effect<unknown, "on" | "off", NotFound> = Success("on");
+	const shape: Effect<unknown, Shape, NotFound> = Failure(new NotFound());
+	const timeout = Failure<number, Timeout>(new Timeout());
+	const refuseEmpty = (url: string) => {
+		return url === "" ? Failure(new Denied()) : Success(1);
+	};
+	type Nullable = Effect<Config, string | null, never>;
+
+	// When: writing a step that doesn't fit each
+	const calls = [
+		// @ts-expect-error: a Denied isn't a NotFound
+		(): unknown => readUrl.andThen(() => Failure(new Denied())),
+		// @ts-expect-error: nor is one that and's step fails with
+		(): unknown => readUrl.and(Failure(new Denied())),
+		// @ts-expect-error: nor is one arm of a callback's
+		(): unknown => readUrl.andThen(refuseEmpty),
+		// @ts-expect-error: "denied" isn't "missing"
+		(): unknown => missing.and(Success<number, "denied">(1)),
+		// @ts-expect-error: nor is one from a callback
+		(): unknown => missing.andThen(() => Failure("denied")),
+		// @ts-expect-error: a number isn't a string
+		(): unknown => readUrl.or(Success(1)),
+		// @ts-expect-error: null isn't a string
+		(): unknown => readUrl.or(Success(null)),
+		// @ts-expect-error: undefined isn't a string
+		(): unknown => readUrl.orElse(() => Success(undefined)),
+		// @ts-expect-error: a misspelled mode
+		(): unknown => mode.orElse(() => Success("oof")),
+		// @ts-expect-error: a misspelled variant
+		(): unknown => shape.or(Success({ kind: "circel", radius: 1 })),
+		// @ts-expect-error: a misspelled variant from a callback
+		(): unknown => shape.orElse(() => Success({ kind: "circel", radius: 1 })),
+		// @ts-expect-error: a Missing has no ms, though a Timeout fits a Missing
+		(): unknown => timeout.and(Failure<number, Missing>(new Missing())),
+		// @ts-expect-error: an unknown may not be a string
+		(): unknown => readUrl.or(Success<unknown>(1)),
+		// @ts-expect-error: an annotation on the result doesn't widen the receiver
+		(): Nullable => readUrl.orElse(() => Success(null)),
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 14, "each mismatch should only be written");
+
+	// Then: a step that fits a wider receiver is accepted, and the receiver's
+	// type kept
+	const wider = Failure<number, Missing>(new Missing()).andThen(() => {
+		return Failure<number, Timeout>(new Timeout());
+	});
+	assertType<IsExact<typeof wider, Effect<unknown, number, Missing>>>(true);
+});
+
+Deno.test("a conditional's two arms infer exactly", () => {
+	// Given: an effect from a helper with no annotation, and one with an arm
+	// that reads the config
+	const arms = lookUp(true);
+	const mixed = (ready: boolean) => (ready ? readUrl : Success(1));
+
+	// When: chaining and recovering it
+	const chained = arms.andThen((n) => Success(n * 2));
+	const failing = arms.andThen(() => Failure(new NotFound()));
+	const withArms = arms.andThen(() => lookUp(false));
+	const reading = arms.andThen(() => readUrl);
+	const recovered = arms.orElse((error) => Success(error.id.length));
+	const recoveredArms = arms.orElse(() => lookUp(false));
+	const configured = mixed(true).andThen((value) => Success(value));
+
+	// Then: each takes what the arms supply
+	assertType<IsExact<typeof chained, Effect<unknown, number, NotFound>>>(true);
+	assertType<IsExact<typeof failing, Effect<unknown, never, NotFound>>>(true);
+	assertType<IsExact<typeof withArms, Effect<unknown, number, NotFound>>>(true);
+	assertType<IsExact<typeof reading, Effect<Config, string, NotFound>>>(true);
+	assertType<IsExact<typeof recovered, Effect<unknown, number, never>>>(true);
+	assertType<IsExact<typeof recoveredArms, Effect<unknown, number, NotFound>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof configured, Effect<Config, string | number, NotFound>>
+	>(true);
+
+	// When: writing a step of another type
+	const calls = [
+		// @ts-expect-error: the Failure arm holds a NotFound
+		(): unknown => arms.andThen(() => Failure(new Denied())),
+		// @ts-expect-error: the Success arm holds a number
+		(): unknown => arms.orElse(() => Success("a")),
+	];
+
+	// Then: neither compiles
+	assertEquals(calls.length, 2, "each mismatch should only be written");
+});
+
+Deno.test("an any argument doesn't change the receiver's type", () => {
+	// Given: a receiver with types, and an Effect<any, any, any>
+	const anything: Effect<Any, Any, Any> = Success(1);
+
+	// When: combining them
+	const kept = readUrl.or(anything);
+	const keptError = readUrl.andThen(() => anything);
+	const open = Failure("x").or(Success<Any>(1));
+
+	// Then: the any is taken only where the receiver has no type
+	assertType<IsExact<typeof kept, Effect<Config, string, Any>>>(true);
+	assertType<IsExact<typeof keptError, Effect<Config, Any, NotFound>>>(true);
+	assertType<IsExact<typeof open, Effect<unknown, Any, never>>>(true);
+
+	// When: the any is the receiver
+	const fromAny = anything.orElse(() => Success(1));
+	const reading = anything.andThen(() => readName);
+
+	// Then: an any input counts as open, so the step decides it
+	assertType<IsExact<typeof fromAny, Effect<unknown, Any, never>>>(true);
+	assertType<IsExact<typeof reading, Effect<Database, string, Any>>>(true);
+});
+
+Deno.test("code generic over an Effect's types chains, and returns without an annotation", () => {
+	// Given: helpers generic over the input, the value and the error
+	const twice = <I, T, E>(
+		effect: Effect<I, T, E>,
+		next: (value: T) => Effect<I, T, E>,
+	): Effect<I, T, E> => effect.andThen(next).andThen(next);
+	const inferred = <I, T, E>(
+		effect: Effect<I, T, E>,
+		next: (value: T) => mini.Effect<I, T, E>,
+	) => effect.andThen(next).andThen(next);
+	const annotated = <I, T, E>(
+		effect: Effect<I, T, E>,
+		next: (value: T) => Effect<I, T, E>,
+	): Effect<I, T, E> => inferred(effect, next);
+
+	// Then: a Success or a Failure in a callback fits the generic input
+	const settled = <I, T, E>(
+		effect: Effect<I, T, E>,
+		value: T,
+	): Effect<I, T, never> => {
+		return effect
+			.andThen((held) => Success(held))
+			.orElse((error) => Failure(error))
+			.orElse(() => Success(value));
+		// {}
+	};
+	const read = <I, T, E>(
+		effect: Effect<unknown, T, E>,
+		next: (value: T) => Effect<I, T, E>,
+	): Effect<I, T, E> => effect.andThen(next);
+
+	// When: calling them
+	const next = (url: string): Effect<Config, string, NotFound> => {
+		return Success(url);
+	};
+	const results = [
+		twice(readUrl, next),
+		annotated(readUrl, next),
+		read(Success<string, NotFound>("x"), next),
+	];
+	const never = settled(readUrl, "none");
+
+	// Then: each is an Effect of them
+	assertType<IsExact<typeof results, Effect<Config, string, NotFound>[]>>(true);
+	assertType<IsExact<typeof never, Effect<Config, string, never>>>(true);
+
+	// When: a step fails with, or reads, another type parameter
+	const otherError = <T, E, F>(
+		effect: Effect<Config, T, E>,
+		next: Effect<Config, T, F>,
+	): unknown => {
+		// @ts-expect-error: F isn't E
+		return effect.andThen(() => next);
+	};
+	const otherInput = <I, J, T, E>(
+		effect: Effect<I, T, E>,
+		next: Effect<J, T, E>,
+	): unknown => {
+		// @ts-expect-error: J isn't I
+		return effect.andThen(() => next);
+	};
+
+	// Then: neither compiles
+	assertEquals(
+		[typeof otherError, typeof otherInput],
+		["function", "function"],
+		"each mismatch should only be written",
+	);
+});
+
+Deno.test("explicit type arguments keep their positions", () => {
+	// Given: effects that read the config, and a Success, which reads nothing
+
+	// When: naming the next value, then the receiver's input and error
+	const next = readUrl.andThen<number>((url) => Success(url.length));
+	const widened = readUrl.andThen<never, Config, NotFound | Denied>(() => {
+		return Failure(new Denied());
+	});
+	const reading = Success(1).andThen<string, Config, NotFound>(() => readUrl);
+	const both = readUrl.andThen<string, Config & Database>(() => readName);
+	const refused = readUrl.orElse<Denied>(() => Failure(new Denied()));
+
+	// Then: each is what was named
+	assertType<IsExact<typeof next, Effect<Config, number, NotFound>>>(true);
+	assertType<IsExact<typeof widened, Effect<Config, never, NotFound | Denied>>>(
+		true,
+	);
+	assertType<IsExact<typeof reading, Effect<Config, string, NotFound>>>(true);
+	assertType<IsExact<typeof both, NeedsBoth>>(true);
+	assertType<IsExact<typeof refused, Effect<Config, string, Denied>>>(true);
+});

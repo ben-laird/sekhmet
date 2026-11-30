@@ -2284,10 +2284,12 @@ function generatePair({
 	joint,
 	typeParams = "out L, out R",
 	readers = [],
+	outputUrl = OUTPUT_URL,
 }: {
 	readonly symbols: readonly DocSymbol[];
 	readonly joint: readonly JointMethod[];
 	readonly typeParams?: string;
+	readonly outputUrl?: string;
 	readonly readers?: readonly (string | undefined)[];
 }): ReturnType<typeof generateMain> {
 	return generateMain({
@@ -2299,7 +2301,7 @@ function generatePair({
 			[MUTATION, "export function f() {}"],
 		]),
 		miniUrl: MINI_URL,
-		outputUrl: OUTPUT_URL,
+		outputUrl,
 	});
 }
 
@@ -2313,14 +2315,14 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 	const unlisted = generatePair({ symbols: [PAIR_AND_THEN], joint: [] });
 
 	// Then: listed, U stays first, so `andThen<string>(…)` still fits; E is
-	// the method's own, defaulting to the class's R; and A is erased from the
-	// receiver, while the callback is still handed the class's L
+	// the method's own, once for the receiver and once for the argument; and A
+	// is erased from the receiver, while the callback is handed the class's L
 	assert(listed.ok, "the joint feature should generate");
 
 	assertStringIncludes(
 		listed.value,
-		"andThen<U, SelfR = R>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, SelfR>): Pair<U, SelfR>;",
-		"a joint method should type its receiver in its own parameter",
+		"andThen<U, SelfR = R, ArgR = SelfR>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, Decided<SelfR, ArgR>>): Pair<U, Decided<SelfR, ArgR>>;",
+		"a joint method should decide its result by the receiver's parameter, then the argument's",
 	);
 
 	// Then: the plain method implements it
@@ -2337,6 +2339,19 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 		listed.value,
 		"@template SelfR - What both pairs share",
 		"a joint parameter's docs should use its method name",
+	);
+
+	assertStringIncludes(
+		listed.value,
+		"@template ArgR - The argument's `SelfR`, used only where the receiver's is `never`",
+		"an argument's parameter should be documented",
+	);
+
+	// Then: the types that decide it are imported from where they live
+	assertStringIncludes(
+		listed.value,
+		'import type { Decided } from "@sekhmet/enum/decided";',
+		"another package's main should import Decided from the enum package",
 	);
 
 	assertEquals(
@@ -2371,7 +2386,7 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 
 	assertStringIncludes(
 		result.value,
-		"rightOr<SelfR = R>(this: Pair<never, SelfR>, other: SelfR): SelfR;",
+		"rightOr<SelfR = R, ArgR = SelfR>(this: Pair<never, SelfR>, other: Decided<SelfR, ArgR>): Decided<SelfR, ArgR>;",
 		"a terminal should name its joint parameter only",
 	);
 
@@ -2379,6 +2394,72 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 		result.value,
 		"rightOr(other: R): R {",
 		"the terminal should be implemented by the plain method",
+	);
+});
+
+Deno.test("generateMain chooses a step by the input its receiver reads", () => {
+	// Given: andThen, joint in both parameters, on a Pair that consumes one
+	const sameInput: DocSymbol = fn(
+		"follow",
+		signature({
+			typeParams: ["A", "E"],
+			params: [
+				SELF_PAIR,
+				param("next", {
+					kind: "function",
+					constructor: false,
+					typeParams: [],
+					params: [],
+					returnType: named("Pair", [typeParam("A"), typeParam("E")]),
+				}),
+			],
+			returnType: named("Pair", [typeParam("A"), typeParam("E")]),
+		}),
+	);
+	const joint: JointMethod[] = [{ name: "follow", parameters: ["A", "E"] }];
+
+	// When: generating
+	const result = generatePair({
+		symbols: [sameInput],
+		joint,
+		typeParams: "in L, out R",
+	});
+
+	// Then: the argument may decide the input only where the receiver leaves
+	// it open, and the choice wraps the step that takes it
+	assert(result.ok, "the feature should generate");
+
+	assertStringIncludes(
+		result.value,
+		"follow<SelfL = L, SelfR = R, ArgL = SelfL, ArgR = SelfR>(this: Pair<SelfL, SelfR>, next: () => WhenInputOpen<SelfL, mini.Pair<ArgL, Decided<SelfR, ArgR>>, mini.Pair<DecidedInput<SelfL>, Decided<SelfR, ArgR>>>): Pair<DecidedInput<SelfL, ArgL>, Decided<SelfR, ArgR>>;",
+		"an `in` joint parameter should be chosen around the type that takes it",
+	);
+
+	assertStringIncludes(
+		result.value,
+		"@template ArgL - The argument's `SelfL`, used only where the receiver's is `unknown`",
+		"an input's argument should be documented by what leaves it open",
+	);
+});
+
+Deno.test("generateMain imports the deciding types by path in their own package", () => {
+	// Given: a feature of the enum package
+	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
+
+	// When: generating its main
+	const result = generatePair({
+		symbols: [PAIR_AND_THEN],
+		joint,
+		outputUrl: "file:///repo/packages/enum/src/pair/main/mod.ts",
+	});
+
+	// Then: it doesn't import its own package by name
+	assert(result.ok, "the feature should generate");
+
+	assertStringIncludes(
+		result.value,
+		'import type { Decided } from "../../decided/mod.ts";',
+		"the enum package should import Decided by path",
 	);
 });
 
@@ -2450,6 +2531,37 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			returnType: typeParam("E"),
 		}),
 	);
+	const argued = fn(
+		"argued",
+		signature({
+			typeParams: ["A", "E", "ArgR"],
+			params: [
+				SELF_PAIR,
+				param("other", typeParam("ArgR")),
+				param("right", typeParam("E")),
+			],
+			returnType: typeParam("E"),
+		}),
+	);
+	const feed = fn(
+		"feed",
+		signature({
+			typeParams: ["A", "E"],
+			params: [SELF_PAIR, param("value", typeParam("A"))],
+			returnType: typeParam("E"),
+		}),
+	);
+	const twin = fn(
+		"twin",
+		signature({
+			typeParams: ["A", "E"],
+			params: [
+				SELF_PAIR,
+				param("other", named("Pair", [typeParam("A"), typeParam("E")])),
+			],
+			returnType: typeParam("E"),
+		}),
+	);
 	const write = fn("write", {
 		...signature({
 			typeParams: ["A", "E"],
@@ -2474,6 +2586,9 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 		full,
 		swap,
 		clash,
+		argued,
+		feed,
+		twin,
 		nested,
 		write,
 		overloaded,
@@ -2521,6 +2636,33 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			says: "would capture",
 		},
 		{
+			why: "an argument's name that is taken",
+			name: "argued",
+			parameters: ["E"],
+			says: "ArgR is already",
+		},
+		{
+			why: "a consumed parameter outside a named type",
+			name: "feed",
+			parameters: ["A"],
+			says: "only as a type argument",
+			typeParams: "in L, out R",
+		},
+		{
+			why: "two consumed parameters of one named type",
+			name: "twin",
+			parameters: ["A", "E"],
+			says: "never beside another",
+			typeParams: "in L, in R",
+		},
+		{
+			why: "a joint parameter with no variance",
+			name: "andThen",
+			parameters: ["E"],
+			says: "decides R",
+			typeParams: "out L, in out R",
+		},
+		{
 			why: "a function that writes through its receiver",
 			name: "write",
 			parameters: ["E"],
@@ -2533,7 +2675,7 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			says: "overloaded",
 		},
 		{
-			why: "a parameter with no variance to erase it by",
+			why: "another parameter with no variance to erase it by",
 			name: "andThen",
 			parameters: ["E"],
 			says: "annotate",

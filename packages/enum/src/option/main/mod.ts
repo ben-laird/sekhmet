@@ -23,6 +23,7 @@
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Result as MiniResult } from "@/src/result/mini/core.ts";
+import type { Decided } from "../../decided/mod.ts";
 import { Result } from "../../result/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -171,6 +172,7 @@ export class Option<out T> extends mini.Option<T> {
 	 * This is a logical OR operation on Options. Returns the first Some value encountered,
 	 * or None if both are None.
 	 *
+	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
 	 * @param optionB - The Option to return if self is None
 	 * @returns self if it is Some, otherwise optionB
 	 * @example
@@ -185,10 +187,10 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<SelfT = T>(
+	or<SelfT = T, ArgT = SelfT>(
 		this: Option<SelfT>,
-		optionB: mini.Option<SelfT>,
-	): Option<SelfT>;
+		optionB: mini.Option<Decided<SelfT, ArgT>>,
+	): Option<Decided<SelfT, ArgT>>;
 	or(optionB: mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.or(this, optionB));
 	}
@@ -198,6 +200,7 @@ export class Option<out T> extends mini.Option<T> {
 	 *
 	 * Lazily evaluates the alternative Option, computing it only if needed.
 	 *
+	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
 	 * @param optionB - Function that returns an Option if self is None
 	 * @returns self if it is Some, otherwise the result of calling optionB
 	 * @example
@@ -217,10 +220,10 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<SelfT = T>(
+	orElse<SelfT = T, ArgT = SelfT>(
 		this: Option<SelfT>,
-		optionB: () => mini.Option<SelfT>,
-	): Option<SelfT>;
+		optionB: () => mini.Option<Decided<SelfT, ArgT>>,
+	): Option<Decided<SelfT, ArgT>>;
 	orElse(optionB: () => mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.orElse(this, optionB));
 	}

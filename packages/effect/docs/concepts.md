@@ -32,11 +32,13 @@ Building an effect never runs it. You build them with `Success(value)`,
 | `inspect(f)`, `inspectError(f)`, `inspectException(f)` | that arm      | calls `f` for a side effect, keeps the outcome     |
 | `zip(other)`                                           | —             | runs both concurrently, succeeds with a tuple      |
 
-The four sequencing combinators (`andThen`, `and`, `orElse`, `or`) infer
-their types from both steps, so a step that can't fail may be followed by one
-that can, and a step that needs no input by one that reads it. Two
-errors of unrelated classes are a type error: map one to the other first, with
-`mapError`. Two string-literal errors become a union of the two.
+In the four sequencing combinators (`andThen`, `and`, `orElse`, `or`) the
+effect you call them on decides the input, value and error types it shares with
+the next step. That step supplies one only where the effect leaves it open: a
+step that can't fail may be followed by one that can, and a step that needs no
+input by one that reads it. Any other mismatch is a type error, never a union.
+Map one error to the other with `mapError`, or name the wider type
+(`andThen<User, Config, NotFound | Denied>(…)`).
 
 The input comes from the runtime (see below), so an effect can read
 configuration or dependencies without closures:

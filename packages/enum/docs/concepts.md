@@ -183,6 +183,31 @@ behaviour. The rules that follow from that:
   `and(other)`), a mini or a main value works.
 - **`fromMini` converts.** `Option.fromMini(miniOption)` gives a main view of a
   mini value. The view shares the mini value's state.
+- **The receiver decides.** Main's `and`, `andThen`, `or` and `orElse` keep the
+  receiver's error or value type, and take the argument's only where the
+  receiver has none: `None().or(Some(1))` is an `Option<number>`. An argument
+  that doesn't fit is an error at the call, never a union. Mini infers from the
+  two together, so it joins what TypeScript can join.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { None, type Option, Some } from "@sekhmet/enum/option";
+
+const counts: Option<Map<string, number>> = None();
+
+const found = None().or(Some(1)); // Option<number>, from the fallback
+const emptied = counts.or(Some(new Map())); // Option<Map<string, number>>
+
+// @ts-expect-error null isn't a number
+const nullable = (): unknown => Some(1).or(Some(null));
+const widened = Some(1).or<number | null>(Some(null)); // say so to widen
+
+assertEquals(
+	[found.unwrap(), emptied.unwrap().size, widened.unwrap(), typeof nullable],
+	[1, 0, 1, "function"],
+	"each fallback that type-checks should keep or supply the value",
+);
+```
 
 Use main for readable chains, and mini where bundle size matters: a bundler
 keeps only the mini functions you import, while importing a main class pulls in
