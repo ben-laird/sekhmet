@@ -1,8 +1,10 @@
 /**
  * Plans the docs site's content from the repository's markdown: the root
- * README becomes the home page, and each package's README and `docs/*.md`
- * become that package's section, with a sidebar per package that groups its
- * pages by their Diátaxis kind (see `doc-kind.ts`).
+ * README becomes the home page, the root glossary (`docs/glossary.md`) a
+ * top-level page, and each package's README and `docs/*.md` become that
+ * package's section, with a sidebar per package that groups its pages by
+ * their Diátaxis kind (see `doc-kind.ts`). The rest of the root `docs/`
+ * folder, such as the decision logs, stays off the site.
  *
  * Pure: the caller reads the sources and writes the pages.
  *
@@ -83,6 +85,8 @@ export interface Site {
 	readonly sidebar: Readonly<Record<string, readonly SidebarGroup[]>>;
 	/** A top-nav entry per package. */
 	readonly nav: readonly SidebarLink[];
+	/** The top-nav entry for the root glossary page. */
+	readonly glossary: SidebarLink;
 }
 
 /** Why a docs page cannot go on the site. */
@@ -176,6 +180,29 @@ function isMarkdown(target: string): boolean {
 	return /\.md(?:[#?]|$)/.test(target);
 }
 
+/** The root glossary's repository path, which the site publishes at {@linkcode GLOSSARY_LINK}. */
+export const ROOT_GLOSSARY: string = "docs/glossary.md";
+
+/** The site path of the root glossary page. */
+export const GLOSSARY_LINK: string = "/glossary";
+
+/**
+ * The site link for `target` when it names the root glossary, resolved from
+ * the repository directory `from`, keeping any `#anchor`; otherwise
+ * `undefined`.
+ */
+function glossaryLink({
+	from,
+	target,
+}: {
+	from: string;
+	target: string;
+}): string | undefined {
+	const [path = "", anchor] = target.split(/(?=#)/, 2);
+	if (join(from, path) !== ROOT_GLOSSARY) return undefined;
+	return `${GLOSSARY_LINK}${anchor ?? ""}`;
+}
+
 /** The repository URL of `target`, relative to the repository directory `from`. */
 function repositoryLink({
 	from,
@@ -189,8 +216,10 @@ function repositoryLink({
 
 /**
  * Rewrites a package README's links for the site: `docs/x.md` (a sibling
- * page there) becomes `./x.md`, and a relative link to a file the site has
- * no page for, such as `./mod.ts`, points at the file in the repository.
+ * page there) becomes `./x.md`, a link to the root glossary
+ * (`../../docs/glossary.md`) becomes its page, and a relative link to a file
+ * the site has no page for, such as `./mod.ts`, points at the file in the
+ * repository.
  *
  * @param options.text - The README markdown
  * @param options.dir - The package directory name, e.g. `enum`
@@ -203,39 +232,73 @@ export function readmeLinks({
 	text: string;
 	dir: string;
 }): string {
+	const from = `packages/${dir}`;
 	return rewriteLinks(text, (target) => {
-		if (!isRelative(target) || isMarkdown(target)) {
+		if (!isRelative(target)) return target;
+		const glossary = glossaryLink({ from, target });
+		if (glossary !== undefined) return glossary;
+		if (isMarkdown(target)) {
 			return target.replace(/^(?:\.\/)?docs\//, "./");
 		}
-		return repositoryLink({ from: `packages/${dir}`, target });
+		return repositoryLink({ from, target });
 	});
 }
 
 /**
  * Rewrites a `docs/*.md` page's links for the site: `../README.md` (the
- * package overview) becomes `./index.md`, and a relative link to a file the
- * site has no page for, such as `../mod.ts`, points at the file in the
- * repository.
+ * package overview) becomes `./index.md`, a link to the root glossary
+ * (`../../../docs/glossary.md`) becomes its page, and a relative link to a
+ * file the site has no page for, such as `../mod.ts`, points at the file in
+ * the repository.
  *
  * @param options.text - The page markdown
  * @param options.dir - The package directory name, e.g. `enum`
  * @returns The page markdown
  */
 export function docLinks({ text, dir }: { text: string; dir: string }): string {
+	const from = `packages/${dir}/docs`;
 	return rewriteLinks(text, (target) => {
-		if (!isRelative(target) || isMarkdown(target)) {
+		if (!isRelative(target)) return target;
+		const glossary = glossaryLink({ from, target });
+		if (glossary !== undefined) return glossary;
+		if (isMarkdown(target)) {
 			return target.replace(/^\.\.\/README\.md/, "./index.md");
 		}
-		return repositoryLink({ from: `packages/${dir}/docs`, target });
+		return repositoryLink({ from, target });
 	});
+}
+
+/** A link target relative to the repository root, rewritten for the site. */
+function rootTarget({
+	target,
+	offSite,
+}: {
+	target: string;
+	offSite: ReadonlySet<string>;
+}): string {
+	const dir = /^(?:\.\/)?packages\/([\w-]+)(?:\/|$)/.exec(target)?.[1];
+	if (dir !== undefined && offSite.has(dir)) {
+		return `${REPOSITORY_BLOB}${target.replace(/^\.\//, "")}`;
+	}
+	const packagePage = target
+		.replace(/^(?:\.\/)?packages\/([\w-]+)\/README\.md/, "/$1/")
+		.replace(/^(?:\.\/)?packages\/([\w-]+)\/docs\/([\w-]+)\.md/, "/$1/$2")
+		.replace(/^(?:\.\/)?packages\/([\w-]+)\/?$/, "/$1/");
+	if (packagePage !== target) return packagePage;
+
+	if (!isRelative(target)) return target;
+	const glossary = glossaryLink({ from: "", target });
+	if (glossary !== undefined) return glossary;
+	return `${REPOSITORY_BLOB}${target.replace(/^\.\//, "")}`;
 }
 
 /**
  * Rewrites the root README's links for the site: links into
  * `packages/<dir>/README.md` or `packages/<dir>/docs/<page>.md` become that
- * package's site pages, and other relative links (such as `LICENSE.md`)
- * point at the file in the repository. So do links into a package the site
- * leaves out, such as an unpublished one outside a preview.
+ * package's site pages, a link to `docs/glossary.md` becomes the glossary
+ * page, and other relative links (such as `LICENSE.md`) point at the file
+ * in the repository. So do links into a package the site leaves out, such
+ * as an unpublished one outside a preview.
  *
  * @param options.text - The root README markdown
  * @param options.offSite - The directory names of packages the site leaves out
@@ -248,20 +311,32 @@ export function rootLinks({
 	text: string;
 	offSite: ReadonlySet<string>;
 }): string {
-	return rewriteLinks(text, (target) => {
-		const dir = /^(?:\.\/)?packages\/([\w-]+)(?:\/|$)/.exec(target)?.[1];
-		if (dir !== undefined && offSite.has(dir)) {
-			return `${REPOSITORY_BLOB}${target.replace(/^\.\//, "")}`;
-		}
-		const packagePage = target
-			.replace(/^(?:\.\/)?packages\/([\w-]+)\/README\.md/, "/$1/")
-			.replace(/^(?:\.\/)?packages\/([\w-]+)\/docs\/([\w-]+)\.md/, "/$1/$2")
-			.replace(/^(?:\.\/)?packages\/([\w-]+)\/?$/, "/$1/");
-		if (packagePage !== target) return packagePage;
+	return rewriteLinks(text, (target) => rootTarget({ target, offSite }));
+}
 
-		return isRelative(target)
-			? `${REPOSITORY_BLOB}${target.replace(/^\.\//, "")}`
-			: target;
+/**
+ * Rewrites the root glossary's links for the site. They are relative to
+ * `docs/`, so each resolves from there, then is rewritten as the root
+ * README's are ({@linkcode rootLinks}); `../README.md` becomes the home page.
+ *
+ * @param options.text - The root glossary markdown
+ * @param options.offSite - The directory names of packages the site leaves out
+ * @returns The glossary page markdown
+ */
+export function glossaryLinks({
+	text,
+	offSite,
+}: {
+	text: string;
+	offSite: ReadonlySet<string>;
+}): string {
+	return rewriteLinks(text, (target) => {
+		if (!isRelative(target)) return target;
+		const resolved = join("docs", target);
+		if (/^README\.md(?:#|$)/.test(resolved)) {
+			return resolved.replace(/^README\.md/, "/");
+		}
+		return rootTarget({ target: resolved, offSite });
 	});
 }
 
@@ -299,6 +374,30 @@ function readDocPage({
 		title: titleOf({ text: body, fallback: slug }),
 		kind: kind.value,
 	});
+}
+
+/** Reads the root glossary's title, or why its frontmatter is invalid. */
+function readRootGlossary(text: string): Result<string, PageError> {
+	const frontmatter = splitFrontmatter(text);
+	if (!frontmatter.ok) {
+		return err({
+			kind: "frontmatter",
+			file: ROOT_GLOSSARY,
+			error: frontmatter.error,
+		});
+	}
+	const { fields, body } = frontmatter.value;
+
+	const kind = parseDocKind(fields.kind);
+	if (!kind.ok) {
+		return err({
+			kind: "unknown-kind",
+			file: ROOT_GLOSSARY,
+			error: kind.error,
+		});
+	}
+
+	return ok(titleOf({ text: body, fallback: "Glossary" }));
 }
 
 /** Reading order within a group: {@linkcode LEADING_SLUG} first, then by title. */
@@ -386,12 +485,15 @@ function withBanner({
 }
 
 /**
- * Plans the site from the root README and every package's markdown.
+ * Plans the site from the root README, the root glossary and every
+ * package's markdown.
  * Packages with neither a README nor docs are left out, and so are
  * unpublished packages unless `includeUnpublished` is set; then each of
  * their pages opens with the {@linkcode prototypeBanner}.
  *
  * @param options.rootReadme - The repository README, the home page
+ * @param options.rootGlossary - The root glossary ({@linkcode ROOT_GLOSSARY}),
+ *   a top-level page at {@linkcode GLOSSARY_LINK}
  * @param options.packages - Every package's markdown sources
  * @param options.includeUnpublished - Whether to preview unpublished
  *   packages: set by `deno task docs:dev`, never by the deployed build
@@ -400,10 +502,12 @@ function withBanner({
  */
 export function planSite({
 	rootReadme,
+	rootGlossary,
 	packages,
 	includeUnpublished,
 }: {
 	rootReadme: string;
+	rootGlossary: string;
 	packages: readonly PackageSource[];
 	includeUnpublished: boolean;
 }): Result<Site, readonly PageError[]> {
@@ -419,6 +523,13 @@ export function planSite({
 	const sidebar: Record<string, readonly SidebarGroup[]> = {};
 	const nav: SidebarLink[] = [];
 	const errors: PageError[] = [];
+
+	const glossaryPage = readRootGlossary(rootGlossary);
+	if (!glossaryPage.ok) errors.push(glossaryPage.error);
+	const glossary: SidebarLink = {
+		text: glossaryPage.ok ? glossaryPage.value : "Glossary",
+		link: GLOSSARY_LINK,
+	};
 
 	const present = packages
 		.filter((pkg) => {
@@ -466,5 +577,12 @@ export function planSite({
 		nav.push({ text: pkg.dir, link: base });
 	}
 
-	return errors.length > 0 ? err(errors) : ok({ pages, sidebar, nav });
+	pages.push({
+		path: `${GLOSSARY_LINK.slice(1)}.md`,
+		text: glossaryLinks({ text: rootGlossary, offSite }),
+	});
+
+	return errors.length > 0
+		? err(errors)
+		: ok({ pages, sidebar, nav, glossary });
 }
