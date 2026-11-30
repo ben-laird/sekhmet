@@ -149,11 +149,14 @@ Packages (`packages/`):
   `Lifetime<T, C>` (the falling edge: `Alive → Ending → Ended`, read from
   its `ending` and `ended` signals; one teardown stack of cleanups and
   adopted children, released in reverse acquisition order; `using` and
-  `await using`); enums `Registration`, `Adoption`, `Phase` and
-  `SetupEnd`. `Phase` (`@sekhmet/lifetime/phase`) and `Registration`
-  (`@sekhmet/lifetime/registration`) are main/mini features whose
+  `await using`); enums `Phase`, `Registration`, `Adoption` and
+  `SetupEnd`, each a main/mini feature structured like `Option`
+  (`@sekhmet/lifetime/phase`, `…/registration`, `…/adoption`,
+  `…/setup-end`: constructors, predicates, accessors, unwraps; the root
+  exports the main classes, not the constructors, since `Phase` and
+  `SetupEnd` both have an `Ended`). `Phase`'s and `Registration`'s
   generated mains convert their variant payloads; the rest is classes
-  only. It hands out main values: `start`, `value` and `with` (`Vow`,
+  only. Its decision record is `docs/decisions/lifetime.md`. It hands out main values: `start`, `value` and `with` (`Vow`,
   `Outcome`, `Option`), and every `EndReport` (a main `Result`) from
   `ended`, `end`, `phase()` and `defer`'s `AfterEnd`
 - `@sekhmet/machine` (prototype, `"publish": false`): state machines over

@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Structure Phase, Registration, Adoption and SetupEnd like Option: a constructor per variant, predicates, accessors and unwraps, each enum on its own export path (adoption and setup-end are new; phase/mini/phase and registration/mini/registration become …/mini/core); adopt returns a main Adoption and setup ends with a main SetupEnd
+
 ## [0.5.0] - 2026-11-29
 
 ### Changed

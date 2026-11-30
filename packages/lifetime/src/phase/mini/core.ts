@@ -1,5 +1,6 @@
 /**
- * Where a lifetime stands, as mini enums: {@linkcode Phase}, and the
+ * Where a lifetime stands, as mini enums: the {@linkcode Phase} class and its
+ * `Alive`, `Ending` and `Ended` constructors, and the
  * {@linkcode EndFailure} its teardown can end with. Lifetime hands out the
  * main `Phase`, generated from this one.
  *
@@ -8,7 +9,7 @@
 
 import { Enum, type Split } from "@sekhmet/enum/core/mini";
 import type { Result } from "@sekhmet/enum/result/mini";
-import type { Panic } from "@sekhmet/panic";
+import type { Panic } from "@sekhmet/panic/mini";
 
 /**
  * Why ending wasn't clean: the cause the lifetime ended with, and the panic
@@ -94,3 +95,67 @@ export type { Variants as PhaseVariants };
  * ```
  */
 export class Phase<out T, out C> extends Enum<Variants<T, C>> {}
+
+/**
+ * A live lifetime's phase: it holds `value`.
+ *
+ * @template T The type of the value the lifetime holds
+ * @template C The type of the cause
+ * @param value The value the lifetime holds
+ * @returns The `Alive` phase
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Alive, isAlive } from "@sekhmet/lifetime/phase/mini";
+ *
+ * assertEquals(isAlive(Alive(5432)), true);
+ * ```
+ */
+export function Alive<T, C = never>(value: T): Phase<T, C> {
+	return new Phase<T, C>("Alive", value);
+}
+
+/**
+ * An ending lifetime's phase: its teardown is running, with `cause`.
+ *
+ * @template T The type of the value the lifetime holds
+ * @template C The type of the cause
+ * @param cause The cause the lifetime is ending with
+ * @returns The `Ending` phase
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ending, isEnding } from "@sekhmet/lifetime/phase/mini";
+ *
+ * assertEquals(isEnding(Ending("shutdown")), true);
+ * ```
+ */
+export function Ending<T = never, C = unknown>(cause: C): Phase<T, C> {
+	return new Phase<T, C>("Ending", cause);
+}
+
+/**
+ * An ended lifetime's phase: its teardown has finished, with `report`.
+ *
+ * @template T The type of the value the lifetime holds
+ * @template C The type of the cause
+ * @param report How the teardown went: `Ok(cause)`, or `Err` of an
+ *   {@linkcode EndFailure}
+ * @returns The `Ended` phase
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Ended, isEnded } from "@sekhmet/lifetime/phase/mini";
+ *
+ * assertEquals(isEnded(Ended(Ok("done"))), true);
+ * ```
+ */
+export function Ended<T = never, C = unknown>(
+	report: Result<C, EndFailure<C>>,
+): Phase<T, C> {
+	return new Phase<T, C>("Ended", report);
+}

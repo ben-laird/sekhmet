@@ -63,10 +63,18 @@ The package hands out main values: `value()` and `with(fn)` return a main
 `ending` and `ended` signals poll main `Poll`s. Every `EndReport` is a main
 `Result` (`@sekhmet/enum/result`): the one `ended` dispatches, `Ended`'s in
 `phase()`, and the one `AfterEnd`'s vow settles in a `Registration`.
-`Phase` and `Registration` are main enums generated from their mini ones
-(`@sekhmet/lifetime/phase/mini`, `@sekhmet/lifetime/registration/mini`), so
-`(await lifetime.end("done").wait()).isOk()` reads without a mini import,
-and mini functions still accept these values.
+`Phase`, `Registration`, `Adoption` and `SetupEnd` are main enums
+generated from their mini ones (`@sekhmet/lifetime/phase/mini` and so on),
+so `(await lifetime.end("done").wait()).isOk()` and
+`lifetime.phase().isEnded()` read without a mini import, and mini functions
+still accept these values.
+
+Each enum is structured like `Option` and `Result`: its variants are values
+as well as types, with a constructor per variant (`Alive(value)`,
+`Adopted()`), a predicate per variant (`isAlive`, and `isAliveAnd` for one
+that holds a value), an accessor per variant that holds one, named after it (`alive`, `ending`, `ended`),
+and the `expect…`/`unwrap…` set (`unwrapEnded`, `unwrapEndedOr`, …). No
+`Adoption` variant holds a value, so it has predicates only.
 
 ## One stack, in reverse acquisition order
 
@@ -168,8 +176,9 @@ opened.
   panic was reported to the hook once, when it happened; the one that
   carries them is not reported again.
 
-A cleanup on `setup` reads the variant to know which happened, and a child
-adopted on it maps the variant into its own cause with `fromParent`.
+A cleanup on `setup` reads the variant to know which happened
+(`end.isEnded()`, or `end.unwrapInitPanicked()` for the panic), and a
+child adopted on it maps the variant into its own cause with `fromParent`.
 
 ## Adoption
 
