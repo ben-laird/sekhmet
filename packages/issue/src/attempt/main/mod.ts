@@ -692,6 +692,7 @@ export class Attempt<out R, out E> extends mini.Attempt<R, E> {
 	 * Returns the residue, or `fallback` if the recovery failed. A `Panicked`
 	 * attempt is resumed: its payload is thrown again.
 	 *
+	 * @template SelfR - The residue handling yields
 	 * @param fallback - The value to return if the attempt failed
 	 * @returns The residue, or `fallback`
 	 * @example
@@ -706,6 +707,10 @@ export class Attempt<out R, out E> extends mini.Attempt<R, E> {
 	 * ```
 	 * @see {@link mini.unwrapOr}
 	 */
+	unwrapOr<SelfR = R>(
+		this: Attempt<unknown, unknown> & Pick<Attempt<SelfR, unknown>, "residue">,
+		fallback: SelfR,
+	): SelfR;
 	unwrapOr(fallback: R): R {
 		return mini.unwrapOr(this, fallback);
 	}
@@ -714,6 +719,7 @@ export class Attempt<out R, out E> extends mini.Attempt<R, E> {
 	 * Returns the residue, or computes one from the error if the recovery failed.
 	 * A `Panicked` attempt is resumed: its payload is thrown again.
 	 *
+	 * @template SelfR - The residue handling yields
 	 * @param fallback - Turns the error into a residue
 	 * @returns The residue, or `fallback`'s value
 	 * @example
@@ -727,6 +733,10 @@ export class Attempt<out R, out E> extends mini.Attempt<R, E> {
 	 * ```
 	 * @see {@link mini.unwrapOrElse}
 	 */
+	unwrapOrElse<SelfR = R>(
+		this: Attempt<unknown, unknown> & Pick<Attempt<SelfR, unknown>, "residue">,
+		fallback: (error: E) => SelfR,
+	): SelfR;
 	unwrapOrElse(fallback: (error: E) => R): R {
 		return mini.unwrapOrElse(this, fallback);
 	}

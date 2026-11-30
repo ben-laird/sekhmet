@@ -9,6 +9,7 @@ import {
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
 import * as mini from "../mini/mod.ts";
 import { AlreadyHandled, Attempt, Failed, Handled, Panicked } from "./mod.ts";
 
@@ -200,4 +201,180 @@ Deno.test("main Panicked chains its predicates and converts to a main Outcome", 
 		bug,
 		"panicked() should read the payload",
 	);
+});
+
+Deno.test("unwrapOr and unwrapOrElse infer the residue from the fallback too", () => {
+	// Given: a failed attempt, whose residue nothing has fixed yet
+	/** The port to fall back to. */
+	const FALLBACK: number = 8080;
+
+	const failed = Failed("offline");
+
+	// When: unwrapping it with a fallback
+	const port = failed.unwrapOr(FALLBACK);
+	const computed = failed.unwrapOrElse((error) => error.length + FALLBACK);
+
+	// Then: the residue is the fallback's, where main used to reject it
+	assertType<IsExact<typeof port, number>>(true);
+	assertType<IsExact<typeof computed, number>>(true);
+
+	assertEquals(port, FALLBACK, "a failed attempt should yield the fallback");
+});
+
+Deno.test("unwrapOr and unwrapOrElse reject an unrelated fallback", () => {
+	// Given: an attempt that yields a port
+	const attempt = Failed<number, string>("offline");
+
+	// When: falling back to a string, or reading another error, is written
+	const misuses = [
+		// @ts-expect-error: a string and a number don't join
+		(): unknown => attempt.unwrapOr("none"),
+		// @ts-expect-error: a string and a number don't join
+		(): unknown => attempt.unwrapOrElse(() => "none"),
+		// @ts-expect-error: the error is a string, not a number
+		(): unknown => attempt.unwrapOrElse((error: number) => error),
+	];
+
+	// Then: none type-checks, in mini as in main
+	// @ts-expect-error: a string and a number don't join
+	const miniMisuse = (): unknown => mini.unwrapOr(attempt, "none");
+
+	assertEquals(
+		[...misuses, miniMisuse].map((misuse) => typeof misuse),
+		["function", "function", "function", "function"],
+		"the misuses should only be written, never run",
+	);
+});
+
+Deno.test("unwrapOr and unwrapOrElse take a conditional's arms", () => {
+	// Given: a helper whose arms are each variant
+	/** The port the handled arm yields. */
+	const PORT = 8080;
+
+	const arms = (end: "handled" | "already" | "failed" | "panicked") => {
+		if (end === "handled") return Handled(PORT);
+		if (end === "already") return AlreadyHandled(PORT);
+
+		return end === "failed" ? Failed("offline") : Panicked("bug");
+	};
+
+	// When: unwrapping an arm
+	const port = arms("failed").unwrapOr(PORT);
+	const computed = arms("failed").unwrapOrElse((error) => error.length);
+
+	// Then: the residue is what the arms and the fallback share
+	assertType<IsExact<typeof port, number>>(true);
+	assertType<IsExact<typeof computed, number>>(true);
+
+	assertEquals(port, PORT, "the failed arm should yield the fallback");
+
+	// When: the arms' residues are unrelated
+	const pick = (named: boolean) => {
+		return named ? Handled<string, string>("a") : Handled<number, string>(1);
+	};
+	// @ts-expect-error: the residue can't be both a string and a number
+	const misuse = (): unknown => pick(true).unwrapOr(1);
+
+	// Then: no fallback fits, as before
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("a narrowed attempt infers its residue from what it holds", () => {
+	// Given: an attempt that may have ended in any way
+	/** The port to fall back to. */
+	const FALLBACK: number = 8080;
+
+	const attempt: Attempt<number, string> = Failed<number, string>("offline");
+
+	// When: unwrapping it where it is known to have failed
+	assert(attempt.isFailed(), "the attempt should have failed");
+	const port = attempt.unwrapOr(FALLBACK);
+	const computed = attempt.unwrapOrElse((error) => error.length);
+
+	// Then: it has no residue of its own, so the fallback decides it, not the
+	// error the variant holds
+	assertType<IsExact<typeof port, number>>(true);
+	assertType<IsExact<typeof computed, number>>(true);
+
+	assertEquals(port, FALLBACK, "the failed attempt should yield the fallback");
+});
+
+Deno.test("an attempt narrowed to a residue rejects an unrelated fallback", () => {
+	// Given: an attempt that may have ended in any way
+	const unwrapEach = (attempt: Attempt<number, string>): unknown[] => {
+		// When: unwrapping it where its variant is known
+		if (attempt.isResolved()) {
+			const port = attempt.unwrapOr(0);
+			assertType<IsExact<typeof port, number>>(true);
+		}
+		if (attempt.isHandled()) {
+			// @ts-expect-error: a handled attempt holds a number, not a string
+			return [(): unknown => attempt.unwrapOr("none")];
+		}
+		if (attempt.isPanicked()) {
+			const named = attempt.unwrapOr(String(attempt));
+			assertType<IsExact<typeof named, string>>(true);
+		}
+
+		return [];
+	};
+
+	// Then: a residue it holds decides the type, and a panic leaves it open
+	assertEquals(
+		unwrapEach(Failed("offline")),
+		[],
+		"a failed attempt should match no narrowing here",
+	);
+});
+
+Deno.test("unwrapOr and unwrapOrElse take the residue as a type argument", () => {
+	// Given: an attempt that yields a port
+	const attempt = Failed<number, string>("offline");
+
+	// When: naming a residue wider than its own
+	const port = attempt.unwrapOr<number | null>(null);
+	const named = attempt.unwrapOrElse<number | string>((error) => error);
+	// @ts-expect-error: a port isn't a string
+	const misuse = (): unknown => attempt.unwrapOr<string>("none");
+
+	// Then: the fallback may be anything that fits
+	assertType<IsExact<typeof port, number | null>>(true);
+	assertType<IsExact<typeof named, number | string>>(true);
+
+	assertEquals(port, null, "a failed attempt should yield the fallback");
+
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("a fallback keeps a residue of literals, and widens a discriminated union's", () => {
+	// Given: attempts that yield a literal, and one case of a union
+	type Case = { readonly kind: "file" } | { readonly kind: "remote" };
+	const mode = Failed<"dev" | "prod", string>("offline");
+	const source = Failed<Case, string>("offline");
+
+	// When: falling back to one literal, and to a fresh case
+	const chosen = mode.unwrapOr("dev");
+	const widened = source.unwrapOr({ kind: "file" });
+	const annotated: Case = source.unwrapOr({ kind: "file" });
+	const named = source.unwrapOr<Case>({ kind: "file" });
+
+	// Then: the literals stay, and the fresh object widens the union, unless an
+	// annotation or a type argument says otherwise
+	assertType<IsExact<typeof chosen, "dev" | "prod">>(true);
+	assertType<IsExact<typeof widened, { kind: string }>>(true);
+	assertType<IsExact<typeof named, Case>>(true);
+
+	assertEquals(annotated, named, "both should be the fallback");
+
+	// Then: mini infers the same
+	const miniWidened = mini.unwrapOr(source, { kind: "file" });
+	assertType<IsExact<typeof miniWidened, { kind: string }>>(true);
 });

@@ -1313,6 +1313,11 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/issue/src/attempt/main/mod.ts",
 		primary: "Attempt",
 		construct: "variant",
+		readers: ["residue", "failed"],
+		joint: [
+			{ name: "unwrapOr", parameters: ["R"] },
+			{ name: "unwrapOrElse", parameters: ["R"] },
+		],
 		mappers: ["map", "mapFailed"],
 		wraps: [ENUM_OPTION, ENUM_RESULT, PANIC_OUTCOME],
 		example: [
