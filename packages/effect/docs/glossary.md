@@ -222,7 +222,7 @@ a macrotask).
 These come from other packages and are defined in the
 [root glossary](../../../docs/glossary.md):
 
-- [main/mini](../../../docs/glossary.md#mainmini): `effect` and `fiber` come
+- [main/mini](../../../docs/glossary.md#main-and-mini): `effect` and `fiber` come
   in both forms; the rest of the package is flat.
 - [Result](../../../docs/glossary.md#result): `Ok` and `Err`, which effect and
   fiber results are.

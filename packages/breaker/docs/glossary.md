@@ -5,13 +5,18 @@ kind: reference
 # Glossary
 
 The terms of `@sekhmet/breaker`'s ubiquitous language, each named the way the
-code names it. Terms Sekhmet's packages share, such as `Enum` and variants,
-`Option`, `Result`, `Outcome`, `Vow`, `Panic`, panic boundaries, and main and
-mini, live in the [root glossary](../../../docs/glossary.md) and aren't
-redefined here. Nor are the terms of the packages the breaker is built
+code names it. Terms Sekhmet's packages share, such as
+[`Enum`](../../../docs/glossary.md#enum) and [variants](../../../docs/glossary.md#variant),
+[`Option`](../../../docs/glossary.md#option), [`Result`](../../../docs/glossary.md#result),
+[`Outcome`](../../../docs/glossary.md#outcome), [`Vow`](../../../docs/glossary.md#vow),
+[`Panic`](../../../docs/glossary.md#panic), [panic boundaries](../../../docs/glossary.md#panic-boundary), and
+[main and mini](../../../docs/glossary.md#main-and-mini), live in the
+[root glossary](../../../docs/glossary.md) and aren't redefined here.
+Nor are the terms of the packages the breaker is built
 on: `@sekhmet/machine`'s generation and rejection (see its
 [glossary](../../machine/docs/glossary.md); a breaker's snapshot and event
-are that machine's), `@sekhmet/issue`'s `Recovery`, which a guard wraps,
+are that machine's), `@sekhmet/issue`'s
+[`Recovery`](../../../docs/glossary.md#recovery), which a guard wraps,
 and `@sekhmet/enum`'s `FailureMode`, which an open-state policy answers
 with. The
 [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/breaker.md)

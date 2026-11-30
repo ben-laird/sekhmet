@@ -6,10 +6,14 @@ kind: reference
 
 The terms of `@sekhmet/schema`'s ubiquitous language, each named the way the
 code names it. The [concepts](./concepts.md) guide explains how they fit
-together. Terms Sekhmet's packages share, such as `Panic`, panic runtime and
-boundary, `Outcome`, `Vow`, `Option`, `Result`, enum and variant, `Struct`,
-and main and mini, live in the [root glossary](../../../docs/glossary.md) and
-aren't redefined here.
+together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossary.md#panic),
+[panic runtime](../../../docs/glossary.md#panic-runtime) and
+[boundary](../../../docs/glossary.md#panic-boundary), [`Outcome`](../../../docs/glossary.md#outcome),
+[`Vow`](../../../docs/glossary.md#vow), [`Option`](../../../docs/glossary.md#option),
+[`Result`](../../../docs/glossary.md#result), [enum](../../../docs/glossary.md#enum) and
+[variant](../../../docs/glossary.md#variant), [`Struct`](../../../docs/glossary.md#struct), and
+[main and mini](../../../docs/glossary.md#main-and-mini), live in the
+[root glossary](../../../docs/glossary.md) and aren't redefined here.
 
 ## Schemas and parsing
 
@@ -82,7 +86,8 @@ aren't redefined here.
 - **Option**: a check or transform passed to the schema it refines, such as
   `number({ int: true, min: 0 })`, rather than a method chained on it. The
   schema records its options as passed, so tools can read them. (This is a
-  schema's option object, not `@sekhmet/enum`'s `Option`.)
+  schema's option object, not `@sekhmet/enum`'s
+  [`Option`](../../../docs/glossary.md#option).)
 - **Check**: an option that keeps or rejects a value, such as `minLength`,
   `format` or `multipleOf`. Checks run after coercion and the string
   transforms, on the transformed value, and a primitive reports the first

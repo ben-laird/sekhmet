@@ -6,7 +6,7 @@ kind: reference
 
 The terms of `@sekhmet/matrix`'s ubiquitous language, each named the way the
 code names it. Terms Sekhmet's packages share, such as
-[main/mini](../../../docs/glossary.md), live in the
+[main/mini](../../../docs/glossary.md#main-and-mini), live in the
 [root glossary](../../../docs/glossary.md) and are not redefined here.
 
 - **Matrix** (`matrix`): the function that expands a matrix definition into
