@@ -1431,7 +1431,7 @@ export const FEATURES: readonly Feature[] = [
 			"",
 			'assertEquals(rejection.isRefusedAnd(({ refusal }) => refusal === "burnt out"), true);',
 			'assertEquals(unionKinds(rejection.rejectedState()), "Off");',
-			'assertEquals(rejection.refusal().unwrap(), "burnt out");',
+			'assertEquals(rejection.refused().unwrap().refusal, "burnt out");',
 		].join("\n"),
 	},
 	{

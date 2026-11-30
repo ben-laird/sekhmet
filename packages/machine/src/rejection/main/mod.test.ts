@@ -65,9 +65,9 @@ Deno.test("main Rejection methods read it, and return main values", () => {
 	const rejection = Refused<Lamp>({ state, event, refusal: REFUSAL });
 
 	// When: it is read with its methods
-	const why = rejection.refusal();
+	const why = rejection.refused();
 
-	// Then: they narrow and read it, and the refusal is a main Option
+	// Then: they narrow and read it, and its payload is a main Option
 	assert(
 		rejection.isRefusedAnd(({ refusal }) => refusal === REFUSAL),
 		"a Refused rejection should be refused, with its refusal",
@@ -90,10 +90,10 @@ Deno.test("main Rejection methods read it, and return main values", () => {
 		"the rejection should name the very event it rejected",
 	);
 
-	assertInstanceOf(why, Option, "the refusal should be a main Option");
+	assertInstanceOf(why, Option, "the Refused payload should be a main Option");
 
 	assertEquals(
-		why.unwrap(),
+		why.unwrap().refusal,
 		REFUSAL,
 		"the refusal should hold why the handler refused",
 	);

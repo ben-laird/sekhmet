@@ -1,14 +1,14 @@
 /**
  * Reading a rejection: `rejectedState` and `rejectedEvent`, which every
- * variant names; `refusal`, which only `Refused` holds; and `unhandled`,
- * `refused` and `stale`, each variant's whole payload as an `Option`.
+ * variant names, and `unhandled`, `refused` and `stale`, each variant's
+ * whole payload as an `Option`.
  *
  * @module
  */
 
 import { match } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
-import type { Event, Refusal, SomeSpec, State } from "../../spec.ts";
+import type { Event, SomeSpec, State } from "../../spec.ts";
 import type {
 	RefusedEvent,
 	Rejection,
@@ -74,37 +74,6 @@ export function rejectedEvent<M extends SomeSpec>(
 		Unhandled: ({ event }) => event,
 		Refused: ({ event }) => event,
 		Stale: ({ event }) => event,
-	});
-}
-
-/**
- * Why the handler refused the event, if it did.
- *
- * @template M The machine's spec
- * @param self The rejection to read
- * @returns `Some(refusal)` for `Refused`, else `None`
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { Enum, type Split } from "@sekhmet/enum/core/mini";
- * import { unwrap } from "@sekhmet/enum/option/mini";
- * import type { Spec } from "@sekhmet/machine";
- * import { Refused, refusal } from "@sekhmet/machine/rejection/mini";
- *
- * type Lamp = Spec<Split<{ On: []; Off: [] }>, Split<{ toggle: [] }>, { On: "toggle"; Off: "toggle" }, "burnt out">;
- *
- * const rejection = Refused<Lamp>({ state: new Enum("Off"), event: new Enum("toggle"), refusal: "burnt out" });
- * assertEquals(unwrap(refusal(rejection)), "burnt out");
- * ```
- */
-export function refusal<M extends SomeSpec>(
-	self: Rejection<M>,
-): Option<Refusal<M>> {
-	return match(self)({
-		Unhandled: () => None<Refusal<M>>(),
-		Refused: (refused) => Some(refused.refusal),
-		Stale: () => None<Refusal<M>>(),
 	});
 }
 
