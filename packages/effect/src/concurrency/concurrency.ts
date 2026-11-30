@@ -13,10 +13,11 @@ import { None, type Option } from "@sekhmet/enum/option/mini/core";
 import { insert } from "@sekhmet/enum/option/mini/mutation";
 import { inspect as inspectOption } from "@sekhmet/enum/option/mini/transform";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { Async, Deferred, Ready } from "../continuation/continuation.ts";
-import { Effect, ExceptionOccurred, Failed } from "../effect/mini/effect.ts";
+import { Async, Deferred, Ready } from "../continuation/mini/core.ts";
+import { Effect } from "../effect/mini/effect.ts";
+import { ExceptionOccurred, Failed } from "../effect-error/mini/core.ts";
 import { cancel, type Fiber, join } from "../fiber/mini/fiber.ts";
-import type { FiberError } from "../fiber/mini/fiber-error.ts";
+import type { FiberError } from "../fiber-error/mini/core.ts";
 
 /**
  * Runs two effects concurrently using fibers and combines their results into a tuple.

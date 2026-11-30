@@ -6,10 +6,11 @@ import {
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
-import { Deferred, Ready } from "@/src/continuation/continuation.ts";
+import { Deferred, Ready } from "@/src/continuation/main/mod.ts";
 import * as miniEffect from "@/src/effect/mini/mod.ts";
 import { fork } from "@/src/execution/mod.ts";
 import * as miniFiber from "@/src/fiber/mini/mod.ts";
+import type * as miniFiberError from "@/src/fiber-error/mini/mod.ts";
 import {
 	ExecutionContext,
 	Runtime,
@@ -31,8 +32,8 @@ function manualSchedule(): { schedule: ScheduleFn; flush: () => void } {
 
 function resultOf<I, T, E>(
 	fiber: miniFiber.Fiber<I, T, E>,
-): miniFiber.FiberResult<T, E> | undefined {
-	let outcome: miniFiber.FiberResult<T, E> | undefined;
+): miniFiberError.FiberResult<T, E> | undefined {
+	let outcome: miniFiberError.FiberResult<T, E> | undefined;
 	miniFiber.join(fiber, (result) => {
 		outcome = result;
 	});

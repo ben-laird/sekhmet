@@ -102,7 +102,8 @@ To use a fiber from `async` code, wrap `join` in a promise:
 ```ts
 import { assertEquals } from "@std/assert";
 import { Success } from "@sekhmet/effect/effect";
-import { type FiberResult, fork } from "@sekhmet/effect/fiber";
+import { fork } from "@sekhmet/effect/fiber";
+import type { FiberResult } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { microtask, Scheduler } from "@sekhmet/effect/scheduler";
 import * as mini from "@sekhmet/enum/result/mini";
@@ -134,7 +135,8 @@ waits.
 import { assertEquals } from "@std/assert";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
-import { type FiberResult, fork } from "@sekhmet/effect/fiber";
+import { fork } from "@sekhmet/effect/fiber";
+import type { FiberResult } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as mini from "@sekhmet/enum/result/mini";

@@ -4,7 +4,8 @@ import {
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
-import { type FiberResult, fork } from "@/src/fiber/main/mod.ts";
+import { fork } from "@/src/fiber/main/mod.ts";
+import type { FiberResult } from "@/src/fiber-error/main/mod.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
 import { sync } from "@/src/scheduler/schedules.ts";

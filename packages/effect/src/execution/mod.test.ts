@@ -10,9 +10,11 @@ import {
 	type Continuation,
 	Deferred,
 	Ready,
-} from "../continuation/continuation.ts";
+} from "../continuation/main/mod.ts";
 import * as miniEffect from "../effect/mini/mod.ts";
+import * as miniEffectError from "../effect-error/mini/mod.ts";
 import * as miniFiber from "../fiber/mini/mod.ts";
+import * as miniFiberError from "../fiber-error/mini/mod.ts";
 import { Runtime } from "../runtime/runtime.ts";
 import { fork } from "./mod.ts";
 
@@ -424,7 +426,7 @@ Deno.test("Effect can be constructed with custom logic", () => {
 	const parseEffect = new miniEffect.Effect<string, number, string>((input) => {
 		const num = Number(input);
 		if (Number.isNaN(num)) {
-			return Ready(miniResult.Err(miniEffect.Failed("not a number")));
+			return Ready(miniResult.Err(miniEffectError.Failed("not a number")));
 		}
 		return Ready(miniResult.Ok(num));
 	});
@@ -676,7 +678,7 @@ Deno.test("and sequences two effects", () => {
 	const parseNumber = new miniEffect.Effect<string, number, string>((input) => {
 		const num = Number(input);
 		if (Number.isNaN(num)) {
-			return Ready(miniResult.Err(miniEffect.Failed("not a number")));
+			return Ready(miniResult.Err(miniEffectError.Failed("not a number")));
 		}
 		return Ready(miniResult.Ok(num));
 	});
@@ -943,7 +945,7 @@ Deno.test("a finalizer that cancels its completing fiber does not change the res
 		}),
 	);
 	miniFiber.join(fiber, () => miniFiber.cancel(fiber));
-	const seen: miniFiber.FiberResult<number, never>[] = [];
+	const seen: miniFiberError.FiberResult<number, never>[] = [];
 	miniFiber.join(fiber, (result) => seen.push(result));
 
 	// When: the fiber completes successfully
@@ -956,7 +958,7 @@ Deno.test("a finalizer that cancels its completing fiber does not change the res
 		"joiners should see only the success, not the late cancellation",
 	);
 
-	const late: miniFiber.FiberResult<number, never>[] = [];
+	const late: miniFiberError.FiberResult<number, never>[] = [];
 	miniFiber.join(fiber, (result) => late.push(result));
 
 	assertEquals(
@@ -1037,7 +1039,7 @@ Deno.test("an async step that resolves synchronously completes the fiber", () =>
 	});
 
 	// When: running it
-	const seen: miniFiber.FiberResult<number, never>[] = [];
+	const seen: miniFiberError.FiberResult<number, never>[] = [];
 	miniFiber.join(fork(runtime, effect), (result) => seen.push(result));
 
 	// Then: the fiber completes with the resolved value
@@ -1064,7 +1066,7 @@ Deno.test("an async step's resolver is one-shot", () => {
 		});
 	});
 	const fiber = fork(runtime, effect);
-	const seen: miniFiber.FiberResult<string, never>[] = [];
+	const seen: miniFiberError.FiberResult<string, never>[] = [];
 	miniFiber.join(fiber, (result) => seen.push(result));
 	first?.(Deferred(() => Async(() => {})));
 
@@ -1104,7 +1106,7 @@ function forkSelfAware<T>(
 	) => miniEffect.Effect<void, T, never>,
 ): {
 	fiber: miniFiber.Fiber<void, T, never>;
-	seen: miniFiber.FiberResult<T, never>[];
+	seen: miniFiberError.FiberResult<T, never>[];
 } {
 	const turns: (() => void)[] = [];
 	const runtime = new Runtime<void>({
@@ -1126,7 +1128,7 @@ function forkSelfAware<T>(
 	};
 	const forked = fork(runtime, build(self));
 	ref.fiber = forked;
-	const seen: miniFiber.FiberResult<T, never>[] = [];
+	const seen: miniFiberError.FiberResult<T, never>[] = [];
 	miniFiber.join(forked, (result) => seen.push(result));
 	for (let turn = turns.shift(); turn; turn = turns.shift()) turn();
 	return { fiber: forked, seen };
@@ -1147,13 +1149,13 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 		// Then: joiners saw only the cancellation, and it is the final result
 		assertEquals(
 			seen,
-			[miniResult.Err(miniFiber.Cancelled<never>())],
+			[miniResult.Err(miniFiberError.Cancelled<never>())],
 			"joiners should see only the cancellation",
 		);
 
 		assertEquals(
 			getStructParams(getStructParams(fiber).fiberState).variant,
-			["Complete", miniResult.Err(miniFiber.Cancelled<never>())],
+			["Complete", miniResult.Err(miniFiberError.Cancelled<never>())],
 			"the cancellation should stay the fiber's final result",
 		);
 	});
@@ -1174,7 +1176,7 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 		// Then: joiners saw only the cancellation
 		assertEquals(
 			seen,
-			[miniResult.Err(miniFiber.Cancelled<never>())],
+			[miniResult.Err(miniFiberError.Cancelled<never>())],
 			"joiners should see only the cancellation, not the deferred step's success",
 		);
 	});
@@ -1195,7 +1197,7 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 		// Then: joiners saw only the cancellation
 		assertEquals(
 			seen,
-			[miniResult.Err(miniFiber.Cancelled<never>())],
+			[miniResult.Err(miniFiberError.Cancelled<never>())],
 			"joiners should see only the cancellation, not the later resolution",
 		);
 	});
@@ -1219,13 +1221,13 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 		// Then: it stays cancelled, and the cleanup ran since cancel could not
 		assertEquals(
 			seen,
-			[miniResult.Err(miniFiber.Cancelled<never>())],
+			[miniResult.Err(miniFiberError.Cancelled<never>())],
 			"joiners should see only the cancellation",
 		);
 
 		assertEquals(
 			getStructParams(getStructParams(fiber).fiberState).variant,
-			["Complete", miniResult.Err(miniFiber.Cancelled<never>())],
+			["Complete", miniResult.Err(miniFiberError.Cancelled<never>())],
 			"the cancellation should stay the fiber's final result",
 		);
 

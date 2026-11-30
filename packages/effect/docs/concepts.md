@@ -164,7 +164,7 @@ import { assertEquals } from "@std/assert";
 import { Async } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import * as miniFiber from "@sekhmet/effect/fiber/mini";
+import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
@@ -184,7 +184,7 @@ fiber.join((result) => {
 	log.push("finalizer");
 	assertEquals(
 		result,
-		miniResult.Err(miniFiber.Cancelled()),
+		miniResult.Err(miniFiberError.Cancelled()),
 		"a cancelled fiber's finalizer should see Cancelled",
 	);
 });

@@ -24,13 +24,11 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
 export type {
-	EffectErrorVariants,
 	EffectFn,
 	EffectOutput,
 	EffectResult,
 	ResultArms,
 } from "../mini/mod.ts";
-export { EffectError, ExceptionOccurred, Failed } from "../mini/mod.ts";
 
 /**
  * An Effect represents a computation that takes input I, may succeed with value T,
@@ -292,7 +290,8 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { Failure } from "@sekhmet/effect/effect";
-	 * import { Failed, fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Failed } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Runtime } from "@sekhmet/effect/runtime";
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { Err } from "@sekhmet/enum/result/mini";
@@ -467,7 +466,8 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Failure } from "@sekhmet/effect/effect";
- * import { Failed, fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Failed } from "@sekhmet/effect/fiber-error/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Err } from "@sekhmet/enum/result/mini";

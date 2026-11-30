@@ -10,14 +10,15 @@
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import type { Cancellation } from "../continuation/continuation.ts";
+import type { Cancellation } from "../continuation/mini/core.ts";
 import type { Effect, EffectOutput } from "../effect/mini/effect.ts";
-import { Fiber, FiberState, type Finalizer } from "../fiber/mini/fiber.ts";
+import { Fiber, type Finalizer } from "../fiber/mini/fiber.ts";
 import {
 	Failed,
 	type FiberResult,
 	Panicked,
-} from "../fiber/mini/fiber-error.ts";
+} from "../fiber-error/mini/core.ts";
+import { Queued } from "../fiber-state/mini/core.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { randomUuid } from "./uuid.ts";
 
@@ -64,7 +65,7 @@ export function fork<I, T, E>(
 	const fiber = new Fiber<I, T, E>({
 		id: randomUuid(),
 		runtime: self,
-		fiberState: new FiberState("Queued", { effect, finalizers: [] }),
+		fiberState: Queued({ effect, finalizers: [] }),
 	});
 
 	scheduler.run(() => runFiber(fiber));
