@@ -70,10 +70,23 @@ as its message, with a blank line before it; `assertThrows` and
 `assertRejects` take it fourth, after the error class and the error-text
 matcher (CONTRIBUTING.md, "Every assertion says what should hold").
 
+Tests are exemplary (CONTRIBUTING.md, "Tests are exemplary"): the file opens
+with a doc comment saying what it shows, incidental setup lives in helpers
+named for their intent while the call under test stays inline, each Given
+names one concept, and each Given/When/Then comment has a blank line before
+it unless it opens its block.
+
 ```ts ignore
+/** How `myFunction` maps its input, and what it does with invalid input. */
+
 import { assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as TestSubject from "./feature.ts";
+
+/** Input shaped the way callers build it; incidental to the tests below. */
+function complexInput({ size, seed }: { size: number; seed: number }): Input {
+	return buildInput({ size, seed });
+}
 
 Deno.test("function handles basic case", () => {
 	// Given: setup test data and preconditions
@@ -92,7 +105,7 @@ Deno.test("function handles basic case", () => {
 
 Deno.test("function validates types correctly", async (t) => {
 	// Given: complex input data
-	const input = setupComplexData();
+	const input = complexInput({ size: 3, seed: 0 });
 
 	// When: the function runs on it
 	const result = TestSubject.myFunction(input);
