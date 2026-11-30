@@ -48,7 +48,11 @@ const order: string[] = [];
 		order.push(`close db: ${cause}`);
 	});
 }
-assertEquals(order, ["close db: shutdown", "close logs"]);
+assertEquals(
+	order,
+	["close db: shutdown", "close logs"],
+	"await using should close the db, then the logs acquired before it",
+);
 ```
 
 ## API
