@@ -2200,6 +2200,71 @@ Deno.test("generateMain emits a plain receiver listed in constrained as this", (
 	assertStringIncludes(plain, "or(other: mini.Box<T>): Box<T> {");
 });
 
+Deno.test("generateMain derives a constrained method from its mini signature, parameter by parameter", () => {
+	// Given: andThen<A, E, U>(self: Pair<A, E>, next: (value: A) => Pair<U, E>)
+	// and its twin, mapBoth, on a two-parameter Pair that lists andThen only
+	const pairOf = (second: string): TypeNode => {
+		return named("Pair", [typeParam("U"), typeParam(second)]);
+	};
+	const pairMethod = (name: string): DocSymbol => {
+		return fn(
+			name,
+			signature({
+				typeParams: ["A", "E", "U"],
+				params: [
+					param("self", named("Pair", [typeParam("A"), typeParam("E")])),
+					param("next", {
+						kind: "function",
+						constructor: false,
+						typeParams: [],
+						params: [param("value", typeParam("A"))],
+						returnType: pairOf("E"),
+					}),
+				],
+				returnType: pairOf("E"),
+			}),
+		);
+	};
+	const pairClass: DocSymbol = {
+		name: "Pair",
+		declarations: [
+			{
+				kind: "class",
+				location: { filename: CORE, byteIndex: 0 },
+				jsDoc: undefined,
+				typeParams: [declare("L"), declare("R")],
+			},
+		],
+	};
+
+	// When: generating
+	const result = generateMain({
+		feature: { ...FEATURE, primary: "Pair", constrained: ["andThen"] },
+		symbols: [pairClass, pairMethod("andThen"), pairMethod("mapBoth")],
+		sources: SOURCES,
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+	});
+
+	// Then: the listed one keeps mini's names and order, so E is inferred
+	// from the receiver and the callback's return together; the receiver and
+	// the return are main, and the callback's return stays mini
+	assert(result.ok, "the feature should generate");
+
+	assertStringIncludes(
+		result.value,
+		"andThen<A, E, U>(this: Pair<A, E>, next: (value: A) => mini.Pair<U, E>): Pair<U, E> {",
+		"a listed method should keep every type parameter and type its receiver",
+	);
+
+	// Then: the unlisted twin still takes A and E from the class
+	assertStringIncludes(
+		result.value,
+		"mapBoth<U>(next: (value: L) => mini.Pair<U, R>): Pair<U, R> {",
+		"an unlisted method should use the class's type parameters",
+	);
+});
+
 /** `Enum<A> & Box<A>`: a receiver already narrowed to a variant. */
 const NARROWED_BOX: TypeNode = {
 	kind: "intersection",

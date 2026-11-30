@@ -548,9 +548,19 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   arguments together, is listed in the feature's `constrained`. Its method
   then keeps every type parameter and takes the receiver as `this`:
   `or<A>(this: Box<A>, other: mini.Box<A>): Box<A>`, so a receiver typed
-  `Box<never>` widens to the argument's `A`. A listed name that isn't a
+  `Box<never>` widens to the argument's `A`. The signature is derived from
+  the mini function, so the method infers exactly what mini does, and a
+  feature opts a method in by naming it. A listed name that isn't a
   `self`-first function of the feature, or whose receiver isn't
-  `self: Primary<…>`, fails generation.
+  `self: Primary<…>`, fails generation. The form has costs, so it is opt-in:
+  - an explicit type argument list includes the receiver's parameters
+    (`andThen<number, string>(…)`, not `andThen<string>(…)`);
+  - a receiver whose type is a union of the class
+    (`Box<string> | Box<number>`) is rejected, as mini rejects it, where
+    TypeScript can sometimes resolve a plain method on it;
+  - a subclass that overrides the method must repeat the `this` form;
+  - a mismatch the argument fixes first is reported on the receiver ("The
+    'this' context of type … is not assignable").
 - **Narrowed receivers.** `self: N & Primary<A, B>`, in either order (an
   already-narrowed variant, such as `Enum<Isolate<…>> & IssueState<T, R>`),
   becomes a method with the class's type parameters and the whole
