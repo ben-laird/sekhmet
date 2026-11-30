@@ -43,6 +43,7 @@ export function expectReady<T>(self: Continuation<T>, message: string): T {
 		Ready: (value) => value,
 		Async: () => panic({ message, cause: self }),
 		Deferred: () => panic({ message, cause: self }),
+		Bind: () => panic({ message, cause: self }),
 	});
 }
 
@@ -102,6 +103,7 @@ export function unwrapReadyOr<T>(self: Continuation<T>, fallback: T): T {
 		Ready: (value) => value,
 		Async: () => fallback,
 		Deferred: () => fallback,
+		Bind: () => fallback,
 	});
 }
 
@@ -136,6 +138,7 @@ export function unwrapReadyOrElse<T>(
 		Ready: (value) => value,
 		Async: () => fallback(self),
 		Deferred: () => fallback(self),
+		Bind: () => fallback(self),
 	});
 }
 
@@ -171,6 +174,7 @@ export function expectAsync<T>(
 		Ready: () => panic({ message, cause: self }),
 		Async: (value) => value,
 		Deferred: () => panic({ message, cause: self }),
+		Bind: () => panic({ message, cause: self }),
 	});
 }
 
@@ -233,6 +237,7 @@ export function unwrapAsyncOr<T>(
 		Ready: () => fallback,
 		Async: (value) => value,
 		Deferred: () => fallback,
+		Bind: () => fallback,
 	});
 }
 
@@ -267,6 +272,7 @@ export function unwrapAsyncOrElse<T>(
 		Ready: () => fallback(self),
 		Async: (value) => value,
 		Deferred: () => fallback(self),
+		Bind: () => fallback(self),
 	});
 }
 
@@ -302,6 +308,7 @@ export function expectDeferred<T>(
 		Ready: () => panic({ message, cause: self }),
 		Async: () => panic({ message, cause: self }),
 		Deferred: (value) => value,
+		Bind: () => panic({ message, cause: self }),
 	});
 }
 
@@ -366,6 +373,7 @@ export function unwrapDeferredOr<T>(
 		Ready: () => fallback,
 		Async: () => fallback,
 		Deferred: (value) => value,
+		Bind: () => fallback,
 	});
 }
 
@@ -400,5 +408,6 @@ export function unwrapDeferredOrElse<T>(
 		Ready: () => fallback(self),
 		Async: () => fallback(self),
 		Deferred: (value) => value,
+		Bind: () => fallback(self),
 	});
 }

@@ -7,7 +7,7 @@
 import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { Async, Deferred, Ready } from "../../continuation/mini/core.ts";
+import { Bind, Deferred, Ready } from "../../continuation/mini/core.ts";
 import { ExceptionOccurred, Failed } from "../../effect-error/mini/core.ts";
 import type { ExecutionContext } from "../../runtime/runtime.ts";
 import { Effect, type EffectOutput, type EffectResult } from "./effect.ts";
@@ -33,7 +33,7 @@ function safeDeferred<T, E>(
 }
 
 /**
- * Internal helper: creates a new Effect with standardized error handling and continuation traversal.
+ * Internal helper: creates a new Effect that binds the handler to the result of `self`, or to what it throws.
  * The handler receives both the result and the input; functions that don't need input can ignore it.
  */
 function transformEffect<I, T, E, U, F>(
@@ -44,36 +44,11 @@ function transformEffect<I, T, E, U, F>(
 		ctx: ExecutionContext,
 	) => EffectOutput<U, F>,
 ): Effect<I, U, F> {
-	// Exceptions thrown by `self` at any step become an ExceptionOccurred result
-	// that `handleReady` sees, rather than bypassing it.
 	return new Effect((input, ctx) => {
-		return safeDeferred(() =>
-			loop(attempt(() => getStructParams(self)(input, ctx))),
-		);
-
-		function loop(output: EffectOutput<T, E>): EffectOutput<U, F> {
-			return match(output)({
-				Ready: (result) => handleReady(result, input, ctx),
-				Async: (continuationFn) => {
-					return Async((resolve) => {
-						let resolved = false;
-						try {
-							return continuationFn((continuation) => {
-								resolved = true;
-								resolve(loop(continuation));
-							});
-						} catch (exception: unknown) {
-							// A throw after resolving is a bug in the effect: rethrow so the
-							// fiber panics, exactly as it would for the unwrapped effect.
-							if (resolved) throw exception;
-							resolve(loop(Ready(Err(ExceptionOccurred(exception)))));
-						}
-					});
-				},
-				Deferred: (continuationFn) =>
-					Deferred(() => loop(attempt(continuationFn))),
-			});
-		}
+		return Bind({
+			source: () => getStructParams(self)(input, ctx),
+			handler: (result) => handleReady(result, input, ctx),
+		});
 	});
 }
 

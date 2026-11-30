@@ -4,6 +4,7 @@
  */
 
 import { Enum, match, union, unionKinds } from "@sekhmet/enum/core/mini";
+import { Ok } from "@sekhmet/enum/result/mini";
 import {
 	assertEquals,
 	assertInstanceOf,
@@ -12,6 +13,8 @@ import {
 import {
 	Async,
 	type AsyncContinuation,
+	Bind,
+	type Binding,
 	Continuation,
 	Deferred,
 	type DeferredContinuation,
@@ -119,6 +122,46 @@ Deno.test("Deferred() wraps a lazy step without running it", () => {
 	assertEquals(ran, false, "wrapping a step in Deferred() should not run it");
 });
 
+Deno.test("Bind() holds its source and handler without running either", () => {
+	// Given: a binding that records what runs
+	const ran: string[] = [];
+	const binding: Binding<number, never, string> = {
+		source: () => {
+			ran.push("source");
+			return Ready(Ok(1));
+		},
+		handler: () => {
+			ran.push("handler");
+			return Ready("handled");
+		},
+	};
+
+	// When: wrapping it with Bind()
+	const subject = Bind(binding);
+
+	// Then: it is a Bind continuation that opens to the binding, not yet run
+	assertEquals(
+		unionKinds(subject),
+		"Bind",
+		"Bind() should build the Bind variant",
+	);
+
+	const opened = match(subject)<unknown>({
+		Ready: () => undefined,
+		Async: () => undefined,
+		Deferred: () => undefined,
+		Bind: (open) => open<unknown>((held) => held),
+	});
+
+	assertStrictEquals(
+		opened,
+		binding,
+		"a Bind continuation should open to the very binding it holds",
+	);
+
+	assertEquals(ran, [], "wrapping a binding in Bind() should run nothing");
+});
+
 Deno.test("Continuations nest: a Deferred step can yield another continuation", () => {
 	// Given: a Deferred that produces an Async that produces a Ready
 	/** The value at the bottom of the nested continuations. */
@@ -138,6 +181,9 @@ Deno.test("Continuations nest: a Deferred step can yield another continuation", 
 			Deferred: (fn) => drive(fn()),
 			Async: (fn) => {
 				fn(drive);
+			},
+			Bind: () => {
+				throw new Error("Expected no Bind");
 			},
 		});
 	};

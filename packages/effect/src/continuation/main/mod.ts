@@ -28,6 +28,8 @@ import * as mini from "../mini/mod.ts";
 
 export type {
 	AsyncContinuation,
+	BindContinuation,
+	Binding,
 	Cancellation,
 	CancellationFn,
 	ContinuationVariants,
@@ -36,8 +38,9 @@ export type {
 
 /**
  * One step of an effect's computation: `Ready(value)` when it is done,
- * `Async(fn)` when it waits on async work, or `Deferred(fn)` when it needs
- * one more step. A fiber steps through continuations until one is `Ready`.
+ * `Async(fn)` when it waits on async work, `Deferred(fn)` when it needs one
+ * more step, or `Bind(binding)` when a handler waits for a source's result. A
+ * fiber steps through continuations until one is `Ready`.
  *
  * This is the main, method-chaining `Continuation`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Continuation` return this class. It extends the mini {@linkcode mini.Continuation}, so instances work with the mini functions too.
  *
@@ -52,6 +55,7 @@ export type {
  * 	Ready: () => undefined,
  * 	Async: () => undefined,
  * 	Deferred: (fn) => fn(),
+ * 	Bind: () => undefined,
  * });
  *
  * assertEquals(next, Ready(42));
@@ -753,4 +757,28 @@ export function Async<T>(fn: mini.AsyncContinuation<T>): Continuation<T> {
  */
 export function Deferred<T>(fn: mini.DeferredContinuation<T>): Continuation<T> {
 	return Continuation.fromMini(mini.Deferred(fn));
+}
+
+/**
+ * The computation runs a source, whose result a handler continues with.
+ *
+ * @template S - The source's success value type
+ * @template F - The source's error type
+ * @template T - The value the continuation eventually produces
+ * @param binding - The source and its handler
+ * @returns The `Bind` continuation
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { unionKinds } from "@sekhmet/enum/core/mini";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Bind, Ready } from "@sekhmet/effect/continuation";
+ *
+ * const bound = Bind({ source: () => Ready(Ok(42)), handler: Ready });
+ *
+ * assertEquals(unionKinds(bound), "Bind");
+ * ```
+ */
+export function Bind<S, F, T>(binding: mini.Binding<S, F, T>): Continuation<T> {
+	return Continuation.fromMini(mini.Bind(binding));
 }

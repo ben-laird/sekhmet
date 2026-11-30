@@ -40,6 +40,7 @@ export function ready<T>(self: Continuation<T>): Option<T> {
 		Ready: (value) => Some(value),
 		Async: () => None<T>(),
 		Deferred: () => None<T>(),
+		Bind: () => None<T>(),
 	});
 }
 
@@ -71,6 +72,7 @@ export function async<T>(self: Continuation<T>): Option<AsyncContinuation<T>> {
 		Ready: () => None<AsyncContinuation<T>>(),
 		Async: (value) => Some(value),
 		Deferred: () => None<AsyncContinuation<T>>(),
+		Bind: () => None<AsyncContinuation<T>>(),
 	});
 }
 
@@ -104,5 +106,6 @@ export function deferred<T>(
 		Ready: () => None<DeferredContinuation<T>>(),
 		Async: () => None<DeferredContinuation<T>>(),
 		Deferred: (value) => Some(value),
+		Bind: () => None<DeferredContinuation<T>>(),
 	});
 }

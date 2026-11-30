@@ -10,8 +10,17 @@
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import type { Cancellation } from "../continuation/mini/core.ts";
+import {
+	Async,
+	Bind,
+	type Binding,
+	type Cancellation,
+	type Continuation,
+	Deferred,
+	Ready,
+} from "../continuation/mini/core.ts";
 import type { Effect, EffectOutput } from "../effect/mini/effect.ts";
+import { ExceptionOccurred } from "../effect-error/mini/core.ts";
 import { Fiber, type Finalizer } from "../fiber/mini/fiber.ts";
 import {
 	Failed,
@@ -150,7 +159,7 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 		},
 
 		Running: ({ currentOutput, finalizers }) => {
-			// Process one step: unwrap one Deferred or complete with Ready
+			// Process one step: advance, set up async work, or complete with Ready
 			match(currentOutput)({
 				Ready: (effectResult) => {
 					match(effectResult)({
@@ -222,28 +231,117 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 					}
 				},
 
-				Deferred: (fn) => {
-					try {
-						// Unwrap one level and store the next continuation, unless the
-						// step cancelled this fiber.
-						const currentOutput = fn();
+				Deferred: advance,
 
-						if (unionKinds(fiberState) === "Running") {
-							getStructParams(fiberState).variant = [
-								"Running",
-								{ currentOutput, finalizers },
-							];
-						}
-					} catch (exception: unknown) {
-						complete(self, Err(Panicked(exception)));
-					}
-				},
+				Bind: (open) => advance(() => open((binding) => stepBinding(binding))),
 			});
+
+			function advance(next: () => EffectOutput<T, E>): void {
+				try {
+					// Unwrap one level and store the next continuation, unless the
+					// step cancelled this fiber.
+					const currentOutput = next();
+
+					if (unionKinds(fiberState) === "Running") {
+						getStructParams(fiberState).variant = [
+							"Running",
+							{ currentOutput, finalizers },
+						];
+					}
+				} catch (exception: unknown) {
+					complete(self, Err(Panicked(exception)));
+				}
+			}
 		},
 
 		Suspended: () => {},
 		Complete: () => {},
 	});
+}
+
+/**
+ * Takes one step of a binding: runs its source one step, with the handler
+ * still waiting for what comes next.
+ *
+ * Exceptions thrown by the source at any step become an ExceptionOccurred
+ * result that the handler sees, rather than bypassing it.
+ */
+function stepBinding<S, F, T>({
+	source,
+	handler,
+}: Binding<S, F, T>): Continuation<T> {
+	return bindOutput({ output: attempt(source), handler });
+}
+
+/**
+ * Binds a handler to a source's latest output, running neither of them. The
+ * chain of waiting handlers is the fiber's stack, so stepping its top makes
+ * the same few calls however deep it is.
+ */
+function bindOutput<S, F, T>({
+	output,
+	handler,
+}: {
+	output: EffectOutput<S, F>;
+	handler: Binding<S, F, T>["handler"];
+}): Continuation<T> {
+	return match(output)({
+		// Pop: the handler runs in its own step, so a source that cancelled this
+		// fiber never reaches it.
+		Ready: (result) => Deferred(() => handler(result)),
+
+		Async: (asyncFn) => {
+			return Async((resolve) => {
+				let resolved = false;
+				try {
+					return asyncFn((continuation) => {
+						resolved = true;
+						resolve(bindOutput({ output: continuation, handler }));
+					});
+				} catch (exception: unknown) {
+					// A throw after resolving is a bug in the effect: rethrow so the
+					// fiber panics, exactly as it would for the unwrapped effect.
+					if (resolved) throw exception;
+					resolve(bindOutput({ output: raised<S, F>(exception), handler }));
+				}
+			});
+		},
+
+		Deferred: (next) => Bind({ source: next, handler }),
+
+		// Push: the inner source runs next, its handler in front of this one.
+		Bind: (open) => {
+			return open((inner) => {
+				return Bind({
+					source: inner.source,
+					handler: (result) => {
+						return bindOutput({
+							output: attempt(() => inner.handler(result)),
+							handler,
+						});
+					},
+				});
+			});
+		},
+	});
+}
+
+/**
+ * Runs a step, converting a thrown exception to a Ready ExceptionOccurred.
+ */
+function attempt<T, E>(step: () => EffectOutput<T, E>): EffectOutput<T, E> {
+	try {
+		return step();
+	} catch (exception: unknown) {
+		return raised(exception);
+	}
+}
+
+/**
+ * The output of a step that threw the given exception.
+ */
+function raised<T, E>(exception: unknown): EffectOutput<T, E> {
+	return Ready(Err(ExceptionOccurred(exception)));
 }
 
 /**
