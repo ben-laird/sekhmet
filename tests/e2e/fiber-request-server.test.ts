@@ -32,7 +32,7 @@ import { object } from "@sekhmet/schema/composites";
 import { number, string } from "@sekhmet/schema/primitives";
 import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
-import { fiberToVow, recordingPanicRuntime } from "../support/mod.ts";
+import { fiberToVow, recordingPanicRuntime, settle } from "../support/mod.ts";
 
 /** Why a request, or the whole server, stops. */
 type Ending = "answered" | "timed out" | "shut down";
@@ -159,16 +159,6 @@ function fakeDeps({ aborted }: { readonly aborted: string[] }): Deps {
 			aborted,
 		}),
 	};
-}
-
-/**
- * Runs every pending timer, flushing microtasks before each, until none is
- * left, so work that hops through promises and 0 ms timers settles.
- */
-async function settle(time: FakeTime): Promise<void> {
-	do {
-		await time.runMicrotasks();
-	} while (time.next());
 }
 
 /**
@@ -409,7 +399,7 @@ Deno.test("each request is a fiber: lookups run side by side, a bad body is a 40
 	const malformed = serve({ server, body: MALFORMED });
 	const slow = serve({ server, body: SLOW_ORDER });
 	const orderAnsweredAt = settledAt({ promise: order.response, start });
-	await settle(time);
+	await settle({ time });
 
 	// Then: the order was confirmed once the slower lookup answered, since
 	// the two ran side by side
@@ -516,7 +506,7 @@ Deno.test({
 			() => Failure(TOO_MANY),
 		);
 		const result = fiberToVow(fork(server.runtime, checked));
-		await settle(time);
+		await settle({ time });
 
 		// Then: the fiber failed with the rule's problem
 		assertEquals(
