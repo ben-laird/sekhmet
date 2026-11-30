@@ -1179,9 +1179,11 @@ that combinators pass through untouched.
 4. **The boundary that catches a panic reports it once, by identity,** and
    hands back a `Vow<Outcome<T, never, unknown>>`. Once is per runtime:
    another runtime the same payload passes through reports it again, once.
-   A primitive payload (a string, `undefined`) can't be recorded, so every
-   boundary that catches one reports it, even after `resumeUnwind`; throw a
-   `Panic` for the once-only guarantee. **A vow's dependents:** a single
+   **A foreign throw** (of anything but a `Panic`) is wrapped at the first
+   boundary in a `Panic (Foreign)` whose `cause` is the thrown value; the
+   wrapper is what is reported and what travels, so a primitive is reported
+   once too. The same value thrown again is a new panic
+   (`docs/decisions/panic.md`, decision 1). **A vow's dependents:** a single
    throw in a `resolve` comes out unchanged, through any chain of derived
    vows, so `panics.catchUnwind(() => resolve(x))` reports a single throwing
    waiter once, even one that unwraps an already-reported `Panicked`. A panic
@@ -1190,7 +1192,7 @@ that combinators pass through untouched.
    so the aggregate is one payload. _Report-once was given up there on
    purpose (owner, 2026-11-28; `docs/decisions/vow.md`, decision 5)._
 5. **After that, a panic is a value.** In a result it is `Outcome`'s
-   `Panicked(payload)`. An enum with its own terminal for it uses a variant
+   `Panicked(payload)`, always a `Panic`, typed `unknown`. An enum with its own terminal for it uses a variant
    named `Panicked` with an `unknown` payload and the same meaning.
 6. **Combinators pass `Panicked` through untouched.** They never convert it
    to `Err`/`Failed`, swallow it, or report it again.

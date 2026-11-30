@@ -152,14 +152,22 @@ a name, a typed cause and a unique id (see
 [panic's glossary](../packages/panic/docs/glossary.md#panics)). Enum's
 unwraps and assert guards still throw a plain `Error`, since enum sits below
 panic; [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
-Sekhmet only ever throws `Panic`s.
+Sekhmet only ever throws `Panic`s. A boundary wraps any other throw in one.
 
 ### Payload
 
-Whatever a [panic boundary](#panic-boundary) caught, unchanged and typed
-`unknown`, since JavaScript can throw anything, not only a `Panic`. A
+The `Panic` a [panic boundary](#panic-boundary) caught, typed `unknown`: the
+one that was thrown, or the wrapper of a [foreign throw](#foreign-throw). A
 [Panicked](#panicked) holds it, and an unwrap or `resumeUnwind` throws the
 same payload on, so it isn't reported twice.
+
+### Foreign throw
+
+A throw, or a rejection, of anything but a `Panic`. The first boundary that
+catches one wraps it in a `Panic (Foreign)` whose `cause` is the thrown
+value; the wrapper is what is reported and what travels, so `throw` means
+panic for code you don't own too (see
+[panic's concepts](../packages/panic/docs/concepts.md#a-foreign-throw-is-wrapped)).
 
 ### Panic runtime
 
@@ -188,10 +196,10 @@ writes to `console.error`, and `setHook` and `takeHook` replace it.
 
 ### Report once
 
-A runtime reports an object payload to its hook once, by identity, however
-many of its boundaries it passes through, and never one it resumed. Once is
-per runtime, and a primitive payload can't be recorded, so every boundary
-that catches one reports it: panic with a `Panic` for the guarantee.
+A runtime reports a panic to its hook once, by identity, however many of its
+boundaries it passes through, and never one it resumed. Once is per runtime.
+A [foreign throw](#foreign-throw)'s wrapper gives even a primitive an
+identity; the same value thrown again is a new panic.
 
 ### Double fault
 

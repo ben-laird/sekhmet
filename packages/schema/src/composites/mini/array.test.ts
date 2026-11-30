@@ -12,7 +12,7 @@ import {
 	unwrap,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { Panicked, resume } from "@sekhmet/panic/outcome/mini";
 import { wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
@@ -273,7 +273,7 @@ Deno.test("array panics when an element panics, once every element settles", asy
 	recording.setHook(({ payload }) => reported.push(payload));
 
 	// Given: an element schema that rejects for one value, beside async siblings
-	const bug = new Error("bug");
+	const bug = new Panic({ message: "bug", cause: null });
 	const element = new Schema({
 		parse: (input: unknown): Promise<Result<unknown, "never">> => {
 			return input === BAD ? Promise.reject(bug) : Promise.resolve(Ok(input));

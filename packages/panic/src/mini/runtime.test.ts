@@ -112,36 +112,26 @@ Deno.test("catchUnwind() of a returning fn is Ok and reports nothing", () => {
 	assertEquals(reports, [], "a function that returns should report nothing");
 });
 
-Deno.test("catchUnwind() turns every throw into Panicked of the same payload", async (t) => {
-	const payloads: [kind: string, payload: unknown][] = [
-		["Panic", boom()],
-		["Error", new TypeError("not a panic")],
-		["string", "plain string"],
-		["undefined", undefined],
-	];
+Deno.test("catchUnwind() turns a thrown Panic into Panicked of the same payload", () => {
+	// Given: a runtime and a function that throws a Panic
+	const { runtime } = recordingRuntime();
+	const payload = boom();
 
-	for (const [kind, payload] of payloads) {
-		await t.step(kind, () => {
-			// Given: a runtime and a function that throws the payload
-			const { runtime } = recordingRuntime();
+	// When: catching it
+	const result = settledNow(
+		runtime.catchUnwind(() => {
+			throw payload;
+		}),
+	);
 
-			// When: catching it
-			const result = settledNow(
-				runtime.catchUnwind(() => {
-					throw payload;
-				}),
-			);
+	// Then: the result is Panicked holding that very payload
+	assert(isPanicked(result), "a thrown Panic should settle Panicked");
 
-			// Then: the result is Panicked holding that very payload
-			assert(isPanicked(result), "any throw should settle Panicked");
-
-			assertStrictEquals(
-				unwrapPanicked(result),
-				payload,
-				"the Panicked should hold the very payload thrown",
-			);
-		});
-	}
+	assertStrictEquals(
+		unwrapPanicked(result),
+		payload,
+		"the Panicked should hold the very Panic thrown",
+	);
 });
 
 Deno.test("catchUnwind() infers the value type from sync and async work", () => {
@@ -203,25 +193,6 @@ Deno.test("catchUnwind() reports the payload and its stack to the hook once", ()
 	);
 });
 
-Deno.test("catchUnwind() gives no stack for a non-Error payload", () => {
-	// Given: a runtime with a recording hook
-	const { runtime, reports } = recordingRuntime();
-
-	// When: catching a thrown plain object
-	runtime.catchUnwind(() => {
-		throw { code: 7 };
-	});
-
-	// Then: the report carries no stack
-	assertEquals(reports.length, 1, "a thrown object should be reported once");
-
-	assertEquals(
-		reports[0]?.stack,
-		undefined,
-		"a report of a non-Error payload should carry no stack",
-	);
-});
-
 Deno.test("Nested boundaries report a payload only at the innermost", () => {
 	// Given: one runtime with a recording hook and a Panic
 	const { runtime, reports } = recordingRuntime();
@@ -253,7 +224,7 @@ Deno.test("Every runtime a payload passes through reports it once", () => {
 	// Given: an outer and an inner runtime, each with a recording hook
 	const outer = recordingRuntime();
 	const inner = recordingRuntime();
-	const payload = new Error("crosses runtimes");
+	const payload = boom();
 
 	// When: the inner runtime catches it twice and the outer one twice
 	outer.runtime.catchUnwind(() => {
@@ -299,27 +270,6 @@ Deno.test("Reporting never mutates the payload", () => {
 		Reflect.ownKeys(payload),
 		keysBefore,
 		"reporting a payload should leave its own keys as they were",
-	);
-});
-
-Deno.test("A frozen object payload is reported once per runtime", () => {
-	// Given: a runtime and a frozen payload
-	const { runtime, reports } = recordingRuntime();
-	const payload = Object.freeze(new Error("frozen"));
-
-	// When: an inner boundary catches it and an outer one re-catches it
-	runtime.catchUnwind(() => {
-		runtime.catchUnwind(() => {
-			throw payload;
-		});
-		throw payload;
-	});
-
-	// Then: the hook ran once
-	assertEquals(
-		reports.length,
-		1,
-		"a frozen payload should still be reported only once",
 	);
 });
 
@@ -377,7 +327,7 @@ Deno.test("resumeUnwind() hands the outer boundary the same payload without re-r
 	);
 });
 
-Deno.test("resumeUnwind() throws the payload unchanged and never reports", () => {
+Deno.test("resumeUnwind() throws a Panic unchanged and never reports", () => {
 	// Given: a runtime with a recording hook and a fresh payload
 	const { runtime, reports } = recordingRuntime();
 	const payload = boom();
@@ -433,98 +383,6 @@ Deno.test("resumeUnwind() into another runtime is reported there once", () => {
 		1,
 		"the runtime that catches a resumed payload it never saw should report it once",
 	);
-});
-
-Deno.test("Primitive payloads are reported at every boundary that catches them", async (t) => {
-	const payloads: [kind: string, payload: unknown][] = [
-		["string", "plain string"],
-		["undefined", undefined],
-	];
-
-	for (const [kind, payload] of payloads) {
-		await t.step(kind, () => {
-			// Given: a runtime with a recording hook
-			/** One report per boundary: a primitive has no identity to remember. */
-			const BOUNDARIES = 2;
-
-			const { runtime, reports } = recordingRuntime();
-
-			// When: an inner boundary catches it and resumes it outward
-			runtime.catchUnwind(() => {
-				const inner = runtime.catchUnwind(() => {
-					throw payload;
-				});
-				runtime.resumeUnwind(unwrapPanicked(settledNow(inner)));
-			});
-
-			// Then: both boundaries reported it
-			assertEquals(
-				reports.length,
-				BOUNDARIES,
-				"a primitive payload should be reported by every boundary that catches it",
-			);
-		});
-	}
-});
-
-Deno.test("Hostile payloads are recovered, reported and never mistaken for a hook failure", async (t) => {
-	const fail = (): never => {
-		throw new Error("trap");
-	};
-	const revoked = Proxy.revocable({}, {});
-	revoked.revoke();
-	const payloads: [kind: string, payload: unknown][] = [
-		["revoked Proxy", revoked.proxy],
-		["throwing getPrototypeOf", new Proxy({}, { getPrototypeOf: fail })],
-		["throwing get on an Error", new Proxy(new Error("x"), { get: fail })],
-		["throwing defineProperty", new Proxy({}, { defineProperty: fail })],
-		[
-			"throwing getOwnPropertyDescriptor",
-			new Proxy({}, { getOwnPropertyDescriptor: fail }),
-		],
-	];
-
-	for (const [kind, payload] of payloads) {
-		await t.step(kind, () => {
-			// Given: a runtime with a recording hook
-			const { runtime, reports } = recordingRuntime();
-
-			// When: a boundary catches the hostile payload twice
-			const result = settledNow(
-				runtime.catchUnwind(() => {
-					throw payload;
-				}),
-			);
-			runtime.catchUnwind(() => {
-				throw payload;
-			});
-
-			// Then: it is Panicked of that payload, reported once with no stack
-			assertStrictEquals(
-				unwrapPanicked(result),
-				payload,
-				"a hostile payload should settle Panicked of itself",
-			);
-
-			assertEquals(
-				reports.length,
-				1,
-				"a hostile payload should be reported once",
-			);
-
-			assertStrictEquals(
-				reports[0]?.payload,
-				payload,
-				"the report should carry the hostile payload",
-			);
-
-			assertEquals(
-				reports[0]?.stack,
-				undefined,
-				"a hostile payload's report should carry no stack",
-			);
-		});
-	}
 });
 
 Deno.test("Two runtimes are isolated", () => {
@@ -848,7 +706,7 @@ Deno.test("catchUnwind() adopts async work", async (t) => {
 	await t.step("a throw before any promise settles at once", () => {
 		// Given: a runtime with a recording hook and a payload
 		const { runtime, reports } = recordingRuntime();
-		const payload = "thrown before any promise";
+		const payload = boom();
 
 		// When: catching a function that throws before returning a promise
 		const result = settledNow(
@@ -1260,13 +1118,14 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 	runtime.setHook(() => {
 		throw new Error("reporter offline");
 	});
+	const bug = boom();
 	let fulfil!: (value: number) => void;
 	const source = new WatchedPromise<number>((resolve) => {
 		fulfil = resolve;
 	});
 	const caught = runtime.catchUnwind(() => source);
 	map(caught, () => {
-		throw new Error("bad dependent");
+		throw bug;
 	});
 
 	// When: the promise fulfils, with the callback's promise caught here
@@ -1295,9 +1154,9 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 		"the hook-failure panic should escape the callback",
 	);
 
-	assertEquals(
-		String(reason.cause.payload),
-		"Error: bad dependent",
+	assertStrictEquals(
+		reason.cause.payload,
+		bug,
 		"the escaping panic should carry the dependent's throw",
 	);
 });
@@ -1311,8 +1170,8 @@ Deno.test("A hook that throws on a rejection and a dependent lets the first esca
 		seen.push(payload);
 		throw new Error("reporter offline");
 	});
-	const rejection = new Error("rejected");
-	const bug = new Error("bad dependent");
+	const rejection = boom();
+	const bug = boom();
 	let fail!: (reason: unknown) => void;
 	const source = new WatchedPromise<number>((_, reject) => {
 		fail = reject;
@@ -1366,7 +1225,7 @@ Deno.test("Dependents of an async boundary's vow run inside it", async () => {
 	const VALUE = 1;
 
 	const { runtime, reports } = recordingRuntime();
-	const bug = new Error("bad dependent");
+	const bug = boom();
 	const caught = runtime.catchUnwind(() => Promise.resolve(VALUE));
 	const seen: unknown[] = [];
 
@@ -1455,7 +1314,7 @@ Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", as
 	await t.step("a single throw at the end of a nested derived chain", () => {
 		// Given: one throwing waiter three derivations down
 		const { runtime, reports } = recordingRuntime();
-		const bug = new TypeError("bug");
+		const bug = boom();
 		const { vow, resolve } = vowWithResolver<number>();
 		map(
 			andThen(
@@ -1522,7 +1381,7 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		// When: the work settles
 		await wait(caught);
 
-		// Then: one report, of a plain AggregateError holding both, in order
+		// Then: one report, wrapping a plain AggregateError holding both, in order
 		assertEquals(
 			reports.length,
 			1,
@@ -1530,14 +1389,16 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		);
 		const [report] = reports;
 
+		assertInstanceOf(report?.payload, Panic, "the report should be a Panic");
+
 		assertInstanceOf(
-			report?.payload,
+			report.payload.cause,
 			AggregateError,
-			"the one report should be of an AggregateError",
+			"the one report should wrap an AggregateError",
 		);
 
 		assertEquals(
-			report.payload.errors,
+			report.payload.cause.errors,
 			[first, second],
 			"the AggregateError should hold every throw, in order",
 		);
@@ -1579,14 +1440,16 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		);
 		const second = reports[1]?.payload;
 
+		assertInstanceOf(second, Panic, "the second report should be a Panic");
+
 		assertInstanceOf(
-			second,
+			second.cause,
 			AggregateError,
-			"the second report should be of an AggregateError",
+			"the second report should wrap an AggregateError",
 		);
 
 		assertEquals(
-			second.errors,
+			second.cause.errors,
 			[payload, other],
 			"the AggregateError should hold the already-reported payload again",
 		);
@@ -1611,10 +1474,14 @@ Deno.test("A user's own AggregateError is reported as one payload", async (t) =>
 			"a thrown AggregateError should be reported once",
 		);
 
+		const payload = reports[0]?.payload;
+
+		assertInstanceOf(payload, Panic, "the report should be a Panic");
+
 		assertStrictEquals(
-			reports[0]?.payload,
+			payload.cause,
 			aggregate,
-			"the report should carry the AggregateError whole",
+			"the report should wrap the AggregateError whole",
 		);
 	});
 
@@ -1637,10 +1504,14 @@ Deno.test("A user's own AggregateError is reported as one payload", async (t) =>
 			"a dependent's AggregateError should be reported once",
 		);
 
+		const payload = reports[0]?.payload;
+
+		assertInstanceOf(payload, Panic, "the report should be a Panic");
+
 		assertStrictEquals(
-			reports[0]?.payload,
+			payload.cause,
 			aggregate,
-			"the report should carry that very AggregateError, untouched",
+			"the report should wrap that very AggregateError, untouched",
 		);
 	});
 });

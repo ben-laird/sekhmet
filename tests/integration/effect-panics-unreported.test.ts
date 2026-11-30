@@ -15,7 +15,7 @@ import { Panicked } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { microtask, Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Err } from "@sekhmet/enum/result";
-import type { PanicRuntime } from "@sekhmet/panic";
+import { Panic, type PanicRuntime } from "@sekhmet/panic";
 import type { Vow } from "@sekhmet/vow";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
@@ -142,7 +142,7 @@ Deno.test("a throwing finalizer is only logged to console.error, and the other f
 Deno.test("a joiner that throws a Panicked payload inside catchUnwind reports it once (the workaround for #212)", () => {
 	// Given: an app's recording panic runtime, and a bug in a mapping
 	const { panics, reported } = recordingPanicRuntime();
-	const bug = new Error("tax table missing");
+	const bug = new Panic({ message: "tax table missing", cause: null });
 
 	// When: a fiber runs the throwing map, watched by the workaround
 	const fiber = forkThrowingMap({ runtime: effectRuntime(sync()), bug });
@@ -176,7 +176,7 @@ Deno.test("handing a Panicked payload to resumeUnwind inside catchUnwind reports
 	});
 
 	// Then: the boundary caught the payload, yet reported nothing:
-	// resumeUnwind marks an object payload as already reported
+	// resumeUnwind marks what it throws as already reported
 	assert(
 		resumed
 			.poll()

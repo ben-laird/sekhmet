@@ -187,7 +187,11 @@ Packages (`packages/`):
   the main core (hand-written, not generated): its runtime's `catchUnwind`
   settles a main `Vow` of a main `Outcome`; `./mini` is the mini core.
   APIs take the mini `PanicBoundary`, which both runtimes satisfy.
-  Reporting is once per boundary, by identity; no error class is special
+  Reporting is once per boundary, by identity; no error class is special.
+  A throw of anything but a `Panic` is wrapped at the boundary in a
+  `Panic (Foreign)` whose `cause` is the thrown value, so `Panicked` always
+  holds a `Panic` (typed `unknown`) and even a primitive is reported once.
+  Its decision record is `docs/decisions/panic.md`
 - `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
   `define`)
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
