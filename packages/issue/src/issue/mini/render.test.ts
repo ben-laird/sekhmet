@@ -6,6 +6,7 @@ import { handle } from "./handling.ts";
 import { render } from "./render.ts";
 import { wrap } from "./transform.ts";
 
+/** A NotFound issue with all its wording. */
 function notFound(): Issue<string, number> {
 	return issue<string, number>({
 		value: "app.json",
@@ -31,6 +32,7 @@ Deno.test("render() prints the code, message, hint and docs", () => {
 			"  hint: Create one.",
 			"  docs: https://example.com/config",
 		].join("\n"),
+		"render should print a heading line, then the hint and docs indented",
 	);
 });
 
@@ -47,7 +49,11 @@ Deno.test("render() leaves out a missing hint or docs, and marks a handled issue
 	const text = render(subject);
 
 	// Then: one heading line, marked handled
-	assertEquals(text, "a/B (handled): Bad.");
+	assertEquals(
+		text,
+		"a/B (handled): Bad.",
+		"a bare handled issue should render as one heading line marked handled",
+	);
 });
 
 Deno.test("render() follows a wrapped chain, each cause once", () => {
@@ -77,6 +83,7 @@ Deno.test("render() follows a wrapped chain, each cause once", () => {
 			"  hint: Create one.",
 			"  docs: https://example.com/config",
 		].join("\n"),
+		"render should print every issue in the chain once, outermost first",
 	);
 });
 
@@ -103,6 +110,7 @@ Deno.test("render() stops at a handled issue, whose value is gone", () => {
 			"app/StartFailed: Couldn't start.",
 			"caused by config/LoadFailed (handled): Couldn't load.",
 		].join("\n"),
+		"render should mark a handled cause and stop there, its value gone",
 	);
 });
 
@@ -118,7 +126,11 @@ Deno.test("render() ignores a cause that isn't an issue", () => {
 	const text = render(subject);
 
 	// Then: only the issue itself
-	assertEquals(text, "io/WriteFailed: Couldn't write.");
+	assertEquals(
+		text,
+		"io/WriteFailed: Couldn't write.",
+		"a cause that isn't an issue should not be rendered",
+	);
 });
 
 Deno.test("render() prints each issue once, even in a cycle", () => {
@@ -147,5 +159,6 @@ Deno.test("render() prints each issue once, even in a cycle", () => {
 	assertEquals(
 		text,
 		["a/First: First.", "caused by a/Second: Second."].join("\n"),
+		"render should print each issue of a cycle once, then stop",
 	);
 });

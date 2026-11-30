@@ -21,58 +21,99 @@ interface Path {
 	readonly path: string;
 }
 
+/** The hint every NotFound issue gives. */
+const NOT_FOUND_HINT = "Create one, or run with the default config.";
+
+/** A NotFound issue for a config path. */
 function notFound(path: string): Issue<Path, Config> {
 	return issue<Path, Config>({
 		value: { path },
 		code: "config/NotFound",
 		message: `No config file at \`${path}\`.`,
-		hint: "Create one, or run with the default config.",
+		hint: NOT_FOUND_HINT,
 	});
 }
 
 Deno.test("a new issue is unhandled and holds its value", () => {
 	// Given: a NotFound issue
-	const notFoundIssue = notFound("app.json");
+	/** The config path the issue is built with. */
+	const PATH = "app.json";
+
+	const notFoundIssue = notFound(PATH);
 
 	// When: it is read
 	const { code, hint, docs } = getStructParams(notFoundIssue);
 	const current = state(notFoundIssue);
 
 	// Then: it is unhandled, holding the path, with only the wording given
-	assert(isolate(current, "Unhandled"));
+	assert(isolate(current, "Unhandled"), "a new issue should be unhandled");
 
-	assertEquals(union(current), { path: "app.json" });
+	assertEquals(
+		union(current),
+		{ path: PATH },
+		"a new issue should hold the value it was given",
+	);
 
-	assertEquals(code, "config/NotFound");
+	assertEquals(
+		code,
+		"config/NotFound",
+		"a new issue should hold the code it was given",
+	);
 
-	assertEquals(hint, "Create one, or run with the default config.");
+	assertEquals(
+		hint,
+		NOT_FOUND_HINT,
+		"a new issue should hold the hint it was given",
+	);
 
-	assertEquals(docs, undefined);
+	assertEquals(
+		docs,
+		undefined,
+		"a new issue should have no docs link when given none",
+	);
 });
 
 Deno.test("issue() builds a Struct whose state is an IssueState", () => {
 	// Given: an issue with every field of wording
+	/** The message the issue is given. */
+	const MESSAGE = "No config file.";
+
+	/** The docs link the issue is given. */
+	const DOCS = "https://example.com/config";
+
 	const subject = issue<string, number>({
 		value: "app.json",
 		code: "config/NotFound",
-		message: "No config file.",
+		message: MESSAGE,
 		hint: "Create one.",
-		docs: "https://example.com/config",
+		docs: DOCS,
 	});
 
 	// When: its params are read
 	const params = getStructParams(subject);
 
 	// Then: it is an Issue and a Struct, holding the wording and an IssueState
-	assertInstanceOf(subject, Issue);
+	assertInstanceOf(subject, Issue, "issue() should build an Issue");
 
-	assertInstanceOf(subject, Struct);
+	assertInstanceOf(subject, Struct, "an Issue should be a Struct");
 
-	assertInstanceOf(params.state, IssueState);
+	assertInstanceOf(
+		params.state,
+		IssueState,
+		"an issue's state should be an IssueState",
+	);
 
-	assertEquals(params.message, "No config file.");
+	assertEquals(
+		params.message,
+		MESSAGE,
+		"an issue should hold the message it was given",
+	);
 
-	assertEquals(params.docs, "https://example.com/config");
+	assertEquals(
+		params.docs,
+		DOCS,
+		"an issue should hold the docs link it was given",
+	);
 });
 
 Deno.test("issue() leaves out the optional wording it wasn't given", () => {
@@ -87,9 +128,9 @@ Deno.test("issue() leaves out the optional wording it wasn't given", () => {
 	const params = getStructParams(subject);
 
 	// Then: the keys are absent, not set to undefined
-	assertFalse("hint" in params);
+	assertFalse("hint" in params, "a hint not given should be absent");
 
-	assertFalse("docs" in params);
+	assertFalse("docs" in params, "a docs link not given should be absent");
 });
 
 Deno.test("an issue can't be widened, so nothing writes the wrong residue", () => {
@@ -107,9 +148,15 @@ Deno.test("an issue can't be widened, so nothing writes the wrong residue", () =
 	};
 
 	// Then: it doesn't type-check, and the issue is untouched
-	assert(typeof misuses === "function");
+	assert(
+		typeof misuses === "function",
+		"the misuses should only be written, never run",
+	);
 
-	assert(isolate(state(notFoundIssue), "Unhandled"));
+	assert(
+		isolate(state(notFoundIssue), "Unhandled"),
+		"the issue should stay unhandled, since nothing ran",
+	);
 });
 
 Deno.test("an issue can't be narrowed either: it is invariant in its value", () => {
@@ -129,7 +176,10 @@ Deno.test("an issue can't be narrowed either: it is invariant in its value", () 
 	};
 
 	// Then: it doesn't type-check
-	assert(typeof misuse === "function");
+	assert(
+		typeof misuse === "function",
+		"the misuse should only be written, never run",
+	);
 });
 
 Deno.test("an issue's residue can't be narrowed either: it is invariant in R", () => {
@@ -148,5 +198,8 @@ Deno.test("an issue's residue can't be narrowed either: it is invariant in R", (
 
 	// Then: it doesn't type-check; with the widening test above, an
 	// accidental `in R` or `out R` fails the suite
-	assert(typeof misuse === "function");
+	assert(
+		typeof misuse === "function",
+		"the misuse should only be written, never run",
+	);
 });
