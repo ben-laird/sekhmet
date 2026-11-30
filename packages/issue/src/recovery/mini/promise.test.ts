@@ -86,9 +86,7 @@ Deno.test("fromPromise() carries a rejection as Err, never unhandled", async () 
 
 Deno.test("fromPromise() reports a dependent that throws to the panic hook", async () => {
 	// Given: a panic runtime with a recording hook, and a recovery
-	/** The message the dependent throws with. */
-	const BAD_DEPENDENT = "bad dependent";
-
+	const bug = new Error("bad dependent");
 	const panics = definePanicRuntime();
 	const reported: unknown[] = [];
 	panics.setHook(({ payload }) => reported.push(payload));
@@ -100,24 +98,24 @@ Deno.test("fromPromise() reports a dependent that throws to the panic hook", asy
 	// When: a dependent of its vow throws when it resolves
 	const result = run(fetchRemote, "app.json");
 	map(result, () => {
-		throw new Error(BAD_DEPENDENT);
+		throw bug;
 	});
 	await wait(result);
 
-	// Then: the hook reported the throw itself, once, rather than an
-	// unhandled rejection
+	// Then: the hook reported the throw, wrapped in a Panic, once, rather
+	// than an unhandled rejection
 	assertEquals(reported.length, 1, "the hook should report the throw once");
 
 	assertInstanceOf(
 		reported[0],
-		Error,
-		"the hook should report the thrown Error itself",
+		Panic,
+		"the hook should report the foreign throw's Panic",
 	);
 
 	assertEquals(
-		reported[0].message,
-		BAD_DEPENDENT,
-		"the reported Error should be the dependent's throw",
+		reported[0].cause,
+		bug,
+		"the reported Panic's cause should be the dependent's throw",
 	);
 });
 

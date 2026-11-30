@@ -39,9 +39,39 @@ turning a payload into an app error is a `recover` away. Keeping the two apart
 means a reporter can be swapped without changing how the program recovers,
 and recovery code never has to know where reports go.
 
-A boundary catches every throw, not only `Panic`s, and hands back the thrown
-value unchanged, typed `unknown`, as Rust's payload is `Box<dyn Any>`. A throw
-from code you don't own still has to be reported and recovered from.
+A boundary catches every throw, not only `Panic`s: a throw from code you
+don't own still has to be reported and recovered from. What it hands back is
+always a `Panic`, though its type stays `unknown`, as Rust's payload is
+`Box<dyn Any>`.
+
+## A foreign throw is wrapped
+
+JavaScript can throw anything, and code you don't own throws `Error`s and
+strings. When a boundary catches a value that is no `Panic` (a throw, a
+rejection, a thenable's failure), it wraps it in one, named
+`Panic (Foreign)`, whose standard `Error.cause` is the thrown value. The
+wrapper is what the hook gets, what `Panicked` holds, and what an unwrap or
+`resumeUnwind` throws on. A `Panic` is never wrapped.
+
+That makes "throw means panic" hold for every throw, and gives even a thrown
+string an identity, so it is [reported once](#reported-once-per-runtime). The
+cost is that code outside a boundary reads `.cause` to find the original:
+`payload instanceof Panic && payload.cause instanceof SyntaxError`. An
+expected failure of foreign code is better turned into a `Result` at the edge,
+before a boundary sees it.
+
+The wrapper reads like what it wraps. Its message names the value
+(`TypeError: bad port`, or the string itself), and its stack holds the thrown
+error's own frames, so a report points at the throw, not at the boundary. A
+value with no stack of its own gets the boundary's. The default hook also
+hands a thrown object that has no stack to the console, and the `cause` is an
+own property, so `console.error(payload)` prints it. A value whose getters or
+Proxy traps throw is wrapped all the same.
+
+A `Panic` here means one this copy of the package built, or a subclass. A
+`Panic` from another realm or a second copy of the package, a Proxy of one and
+a look-alike are foreign, and are wrapped. So is an `AggregateError`, whatever
+is inside it.
 
 ## Two kinds of failure, kept apart: `Outcome`
 
@@ -68,8 +98,8 @@ narrows `P` with a type guard), `mapPanicked`, `inspectPanicked`, `panicked`,
 error kept apart from the outcome's own in an `Either`) and
 `resume` (Rust's `resume_unwind`).
 
-`P` is the raw payload, `unknown` by default, since JavaScript can throw
-anything, not only a `Panic`. Prior art: Effect's `Exit` (`Fail` versus
+`P` is the payload, `unknown` by default. A boundary's payload is always a
+`Panic`, but an `Outcome` you build yourself can hold anything. Prior art: Effect's `Exit` (`Fail` versus
 `Die`), ZIO's `Exit`, and Rust's `JoinHandle::join`.
 
 Flattening keeps sources apart too. `flattenResult` turns an
@@ -115,15 +145,17 @@ A payload may pass through several boundaries on its way out: a nested
 library's boundary inside yours. Reporting it at each would repeat the same
 report.
 
-Each runtime holds a private record, a `WeakSet`, of the object payloads it
-has reported or resumed. The hook runs at the runtime's innermost boundary
-that catches an unwind; that boundary records the payload, and every other
-boundary of the same runtime skips the hook for it. The payload itself is
-never touched: nothing is written onto it, so a frozen object or a `Panic`
-from another library is safe to record.
+Each runtime holds a private record, a `WeakSet`, of the panics it has
+reported or resumed. The hook runs at the runtime's innermost boundary that
+catches an unwind; that boundary records the panic, and every other boundary
+of the same runtime skips the hook for it. Nothing is written onto what was
+thrown, so a frozen error is safe to throw. A foreign throw's panic is its
+wrapper, made at the first boundary; the wrapper travels from there, so the
+boundaries further out recognize it.
 
 `resumeUnwind` re-throws a caught payload without reporting it, and records
-it too, so no boundary of the same runtime reports it afterwards.
+it too, so no boundary of the same runtime reports it afterwards. Given a raw
+value, such as a wrapper's `cause`, it throws a wrapper of it, unreported.
 
 A vow's dependents keep this whole in the common case. When one dependent
 throws, a vow's `resolve` rethrows that value unchanged, through any chain of
@@ -133,8 +165,8 @@ a waiter in the boundary, `panics.catchUnwind(() => resolve(x))`, and a single
 throwing waiter is reported once.
 
 When several dependents throw in one `resolve`, the vow throws a plain
-`AggregateError` of them, and the boundary reports it as one payload, like any
-`AggregateError`: no error class is treated specially. A panic inside it that
+`AggregateError` of them, and the boundary wraps and reports it as one foreign
+throw, like any `AggregateError`: no error class is treated specially. A panic inside it that
 was already reported is then reported a second time, inside the aggregate.
 That is the one place report-once gives way. Keeping it would mean either
 treating one error class specially or giving vows a routing option, and a
@@ -143,21 +175,27 @@ than once.
 
 The record belongs to the runtime, so reporting is per runtime. A payload
 that passes through a library's runtime and then yours is reported once by
-each, through each runtime's own hook. One runtime can never silence another,
-and two copies of this package simply act as two runtimes.
+each, through each runtime's own hook. One runtime can never silence another, and
+two copies of this package act as two runtimes, each wrapping the other's
+panics as foreign.
 
 This is the first difference from Rust. Rust calls its one global hook where
 `panic!` runs. Here the hook runs at the boundary, not at the throw, since
 only a boundary knows which runtime is catching.
 
-## Why primitives are reported every time
+## Why a value thrown again is a new panic
 
-Primitives (strings, numbers, `undefined` and so on) can't go in a `WeakSet`.
-Recording them in a `Set` instead would leak, and worse, would silence every
-later throw of an equal value, which is a different unwind. So every boundary
-that catches a primitive reports it, even after `resumeUnwind`: a duplicate
-report is safer than a lost one. Throw a `Panic` (or another `Error`) to get
-the once-only guarantee.
+Wrappers are not remembered by the value they wrap: each foreign throw that
+reaches a boundary raw makes a new panic, with its own id, timestamp and
+report, even when the same string or the same `Error` object was thrown
+before. A primitive has no identity to remember, and remembering objects
+alone would treat one kind of throw differently from another. It would also
+silence real failures, since code that throws one shared `Error` twice has
+failed twice. A duplicate report is safer than a lost one.
+
+So a rejected promise handed to two boundaries is reported twice, once per
+boundary that caught the raw rejection. Hand the first boundary's vow on
+instead, or throw a `Panic`, whose identity every boundary knows.
 
 ## When the hook throws
 
@@ -165,9 +203,10 @@ A hook that throws is a panic while panicking. Rust aborts the process when
 that happens. JavaScript has no portable abort, and killing the host would be
 wrong in a browser or a server anyway, so the boundary instead stops
 recovering: it throws a new `Panic` named `Panic (PanicHook)`, whose cause is
-`{ payload, thrown }`, the payload it was reporting and what the hook threw.
+`{ payload, thrown }`, the panic it was reporting (a foreign throw's wrapper
+included) and what the hook threw, unchanged.
 
-The runtime still records the original payload as reported. An outer
+The runtime still records that panic as reported. An outer
 boundary then reports and catches the `Panic (PanicHook)` like any other
 unwind; with no outer boundary, the host reports it as an uncaught error.
 

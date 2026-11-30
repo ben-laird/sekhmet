@@ -13,17 +13,23 @@ import type { Vow } from "@sekhmet/vow/mini/core";
 import { resolved, vowWithResolver } from "@sekhmet/vow/mini/impl";
 import { Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
 import { Panic } from "./core.ts";
+import { asPanic, unshownCauseOf } from "./foreign.ts";
+import { framesOf, isObjectLike, stackOf } from "./thrown.ts";
 
 /**
  * What a {@linkcode PanicHook} receives about an unwind, like Rust's
  * `PanicHookInfo`.
  */
 export interface PanicHookInfo {
-	/** The thrown value, unchanged. Narrow it with `instanceof Panic`. */
+	/**
+	 * The {@linkcode Panic} the boundary caught. A foreign throw (of anything
+	 * but a `Panic`) is wrapped in one, named `Panic (Foreign)`, whose `cause`
+	 * is the thrown value. Narrow it with `instanceof Panic`.
+	 */
 	readonly payload: unknown;
 	/**
-	 * The stack captured where the payload was constructed, when the payload
-	 * is an `Error` (a {@linkcode Panic} included); `undefined` otherwise.
+	 * The payload's stack. A foreign throw's is the thrown value's own, under
+	 * the wrapper's header, or the boundary's when the value has none.
 	 */
 	readonly stack: string | undefined;
 }
@@ -43,9 +49,9 @@ export type PanicHook = (info: PanicHookInfo) => void;
  * while reporting an unwind. That Panic is named `Panic (PanicHook)`.
  */
 export interface PanicHookFailure {
-	/** The payload the hook was reporting. */
+	/** The `Panic` the hook was reporting, a foreign throw's wrapper included. */
 	readonly payload: unknown;
-	/** What the hook threw. */
+	/** What the hook threw, unchanged. */
 	readonly thrown: unknown;
 }
 
@@ -55,18 +61,22 @@ export interface PanicHookFailure {
  * unwinds.
  *
  * Reporting is per runtime: the innermost boundary of a runtime that catches
- * an object payload reports it, and that runtime never reports it again. Each
- * other runtime the payload passes through reports it once through its own
- * hook. Payloads are never mutated; the record lives in the runtime.
+ * a panic reports it, and that runtime never reports it again. Each other
+ * runtime the panic passes through reports it once through its own hook.
+ * What was thrown is never mutated; the record lives in the runtime.
  *
- * A primitive payload (a string, `undefined` and so on) cannot be recorded
- * without leaking or silencing a later, equal throw, so every boundary that
- * catches one reports it, even after {@linkcode PanicRuntime.resumeUnwind}.
+ * A foreign throw, of anything but a {@linkcode Panic}, is wrapped at the
+ * first boundary that catches it: the payload is a new `Panic (Foreign)`
+ * whose `cause` is the thrown value, a primitive included. The wrapper is
+ * what travels from there, so it is reported once like any panic. A value
+ * thrown again later is a new throw, with a wrapper and a report of its own.
  */
 export interface PanicRuntime {
 	/**
 	 * Runs `fn` and catches every throw, like Rust's `catch_unwind`. The hook
-	 * reports the payload first, unless it has already been reported.
+	 * reports the payload first, unless it has already been reported. A
+	 * `Panic` is its own payload; anything else thrown is wrapped in one, as
+	 * its `cause`.
 	 *
 	 * It always returns a `Vow`, since a `Vow` means "sync or async, I don't
 	 * know which". Sync work settles the vow before `catchUnwind` returns, so
@@ -81,9 +91,9 @@ export interface PanicRuntime {
 	 * not reported again, through any chain of derived vows, and
 	 * `panics.catchUnwind(() => resolve(x))` reports a single throwing waiter
 	 * once. Two or more throws in one `resolve` come out as a plain
-	 * `AggregateError`, which is one payload like any other: it is reported
-	 * once, and a payload inside it may have been reported before. An
-	 * `AggregateError` of yours is one payload too.
+	 * `AggregateError`, which is one foreign throw like any other: its wrapper
+	 * is reported once, and a panic inside it may have been reported before.
+	 * An `AggregateError` of yours is one throw too.
 	 *
 	 * Here the vow and the `Outcome` in it are the mini forms, from
 	 * `@sekhmet/vow/mini` and `@sekhmet/panic/outcome/mini`. The root's
@@ -102,9 +112,10 @@ export interface PanicRuntime {
 	 * edge: return a `Result` (`promise.then(Ok, Err)`), and flatten the
 	 * caught `Result` into the `Outcome` with `fromCaught`.
 	 *
-	 * The payload is `unknown`, as Rust's is `Box<dyn Any>`: narrow it with
-	 * `instanceof Panic` or `isPanickedAnd`, and turn it into an app error with
-	 * `recover`. A boundary settles an `Outcome`, never a `Result`: its `Err`
+	 * The payload is typed `unknown`, as Rust's is `Box<dyn Any>`, and is
+	 * always a `Panic`: narrow it with `instanceof Panic` or `isPanickedAnd`,
+	 * read a foreign throw's value from its `cause`, and turn it into an app
+	 * error with `recover`. A boundary settles an `Outcome`, never a `Result`: its `Err`
 	 * channel is `never`, since a boundary catches only throws.
 	 *
 	 * If the hook throws while reporting a payload of sync work, the
@@ -130,12 +141,12 @@ export interface PanicRuntime {
 	 *
 	 * @template T The value `fn` returns, or its thenable fulfils with
 	 * @param fn The work to run, sync or async
-	 * @returns A vow of `Ok` of the value, or `Panicked` of the payload;
-	 *   settled already when `fn` was sync
+	 * @returns A vow of `Ok` of the value, or `Panicked` of a `Panic`; settled
+	 *   already when `fn` was sync
 	 *
 	 * @example
 	 * ```ts
-	 * import { definePanicRuntime } from "@sekhmet/panic/mini";
+	 * import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 	 * import { expectReady } from "@sekhmet/enum/poll/mini";
 	 * import { isPanicked, Ok, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 	 * import { poll, wait } from "@sekhmet/vow/mini";
@@ -148,7 +159,11 @@ export interface PanicRuntime {
 	 * const parsed = runtime.catchUnwind(() => JSON.parse("{ not json"));
 	 * const result = expectReady(poll(parsed), "sync work settles at once");
 	 * assert(isPanicked(result));
-	 * assertInstanceOf(unwrapPanicked(result), SyntaxError);
+	 *
+	 * // JSON.parse threw no Panic, so its error is the cause of one
+	 * const payload = unwrapPanicked(result);
+	 * assertInstanceOf(payload, Panic);
+	 * assertInstanceOf(payload.cause, SyntaxError);
 	 *
 	 * // Async work: the returned promise is adopted
 	 * assertEquals(await wait(runtime.catchUnwind(async () => 42)), Ok(42));
@@ -158,11 +173,11 @@ export interface PanicRuntime {
 		fn: () => T | PromiseLike<T>,
 	) => Vow<Outcome<T, never, unknown>>;
 	/**
-	 * Throws `payload` unchanged without reporting it, like Rust's
-	 * `resume_unwind`. Use it to pass a caught payload on to an outer
-	 * boundary. No boundary of this runtime reports an object payload it
-	 * resumed; another runtime's boundary still reports it once. A primitive
-	 * payload is reported by every boundary that catches it.
+	 * Throws `payload` without reporting it, like Rust's `resume_unwind`. Use
+	 * it to pass a caught payload on to an outer boundary. No boundary of this
+	 * runtime reports a payload it resumed; another runtime's boundary still
+	 * reports it once. A `Panic` is thrown unchanged; anything else is thrown
+	 * wrapped in one, as a boundary would wrap it.
 	 *
 	 * @param payload The payload to re-throw, usually a `Panicked` payload from a boundary
 	 * @returns Never; it always throws
@@ -236,7 +251,10 @@ export type PanicBoundary = Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">;
  *
  * For an `Error` payload (a {@linkcode Panic} included) the report is
  * `panicked: <name>: <message>` (`panicked: <name>` when the message is
- * empty), then the stack frames on the lines below. The header comes from the
+ * empty), then the stack frames on the lines below. A foreign throw's wrapper
+ * reads `panicked: Panic (Foreign): TypeError: …` over the thrown error's own
+ * frames, and a thrown object with no stack is handed to the console after
+ * it. The header comes from the
  * payload itself, so it reads the same on every engine: V8 and Bun open a
  * stack with a header line of their own, which is dropped, while Firefox and
  * WebKit stacks hold only frames. Any other object is handed to the console
@@ -246,7 +264,18 @@ export type PanicBoundary = Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">;
  */
 export const defaultPanicHook: PanicHook = ({ payload, stack }) => {
 	if (stack !== undefined) {
-		console.error(`panicked: ${errorReport({ payload, stack })}`);
+		const report = `panicked: ${errorReport({ payload, stack })}`;
+		const unshown = unshownCauseOf(payload);
+		if (unshown === undefined) {
+			console.error(report);
+			return;
+		}
+		try {
+			console.error(report, unshown.cause);
+		} catch {
+			// The console can't inspect a hostile object
+			console.error(report);
+		}
 	} else if (isObjectLike(payload)) {
 		console.error("panicked:", payload);
 	} else {
@@ -265,29 +294,6 @@ function headerOf(
 	} catch {
 		return undefined;
 	}
-}
-
-/**
- * Drops the header V8 and Bun put at the top of a stack. It is found by the
- * message, not by line, so a multi-line message is dropped whole, and not by
- * the name, which Bun records as `Error` for a subclass with a name getter.
- */
-function framesOf({
-	stack,
-	message,
-}: {
-	stack: string;
-	message: string;
-}): string {
-	if (message === "") {
-		const [first = "", ...rest] = stack.split("\n");
-		return /^\s+at |@/.test(first) ? stack : rest.join("\n");
-	}
-	const marker = `: ${message}`;
-	const at = stack.indexOf(marker);
-	return at >= 0 && !stack.slice(0, at).includes("\n")
-		? stack.slice(at + marker.length).replace(/^\n/, "")
-		: stack;
 }
 
 /** The `Error` report: the payload's own header, then the stack frames. */
@@ -347,20 +353,12 @@ function errorReport({
  */
 export function definePanicRuntime(): PanicRuntime {
 	let hook: PanicHook = defaultPanicHook;
-	// Object payloads this runtime has reported or resumed; adding a Proxy runs no trap
-	const reported = new WeakSet<object>();
+	// The panics this runtime has reported or resumed
+	const reported = new WeakSet<Panic<unknown>>();
 
-	const markReported = (payload: unknown): void => {
-		if (isObjectLike(payload)) {
-			reported.add(payload);
-		}
-	};
-
-	const report = (payload: unknown): void => {
-		if (isObjectLike(payload) && reported.has(payload)) {
-			return;
-		}
-		markReported(payload);
+	const report = (payload: Panic<unknown>): void => {
+		if (reported.has(payload)) return;
+		reported.add(payload);
 
 		const info: PanicHookInfo = { payload, stack: stackOf(payload) };
 		try {
@@ -380,7 +378,8 @@ export function definePanicRuntime(): PanicRuntime {
 				const returned = classify(fn());
 				if (returned.kind === "Value") return resolved(Ok(returned.value));
 				then = returned.then;
-			} catch (payload: unknown) {
+			} catch (thrown: unknown) {
+				const payload = asPanic(thrown);
 				report(payload);
 				return resolved(Panicked(payload));
 			}
@@ -394,15 +393,16 @@ export function definePanicRuntime(): PanicRuntime {
 					try {
 						resolve(outcome);
 					} catch (thrown: unknown) {
-						report(thrown);
+						report(asPanic(thrown));
 					}
 				},
 			});
 			return vow;
 		},
 		resumeUnwind: (payload: unknown): never => {
-			markReported(payload);
-			throw payload;
+			const resumed = asPanic(payload);
+			reported.add(resumed);
+			throw resumed;
 		},
 		setHook: (next: PanicHook): void => {
 			hook = next;
@@ -474,8 +474,8 @@ class HookFailurePanic extends Panic<PanicHookFailure> {
 /**
  * Adopts `thenable` as `await` does: it calls `then` once, follows a
  * thenable it fulfils with, and heeds only the first callback of each. A
- * rejection, or a `then` that throws, is reported and settled as `Panicked`.
- * If the hook throws, the vow still settles, then the `Panic (PanicHook)`
+ * rejection, or a `then` that throws, is wrapped if it is foreign, reported,
+ * and settled as `Panicked`. If the hook throws, the vow still settles, then the `Panic (PanicHook)`
  * escapes the callback, as an unhandled rejection in a promise's. When the
  * callback ran inside `then` itself (a thenable that rejects at once, or a
  * `then` that throws), it escapes `catchUnwind`, as sync work's does.
@@ -487,9 +487,10 @@ function adopt<T>({
 }: {
 	readonly then: Then<T>;
 	readonly settle: (outcome: Outcome<T, never, unknown>) => void;
-	readonly report: (payload: unknown) => void;
+	readonly report: (payload: Panic<unknown>) => void;
 }): void {
-	const fail = (payload: unknown): void => {
+	const fail = (reason: unknown): void => {
+		const payload = asPanic(reason);
 		let doubleFault: { readonly thrown: unknown } | undefined;
 		try {
 			report(payload);
@@ -581,20 +582,4 @@ function classify<T>(value: T | PromiseLike<T>): Returned<T> {
 	};
 	if (!isThenable(value)) return { kind: "Value", value };
 	return { kind: "Thenable", then };
-}
-
-function isObjectLike(value: unknown): value is object {
-	return (
-		(typeof value === "object" && value !== null) || typeof value === "function"
-	);
-}
-
-/** Reads an Error payload's stack; a Proxy trap that throws yields `undefined`. */
-function stackOf(payload: unknown): string | undefined {
-	try {
-		const stack = payload instanceof Error ? payload.stack : undefined;
-		return typeof stack === "string" ? stack : undefined;
-	} catch {
-		return undefined;
-	}
 }

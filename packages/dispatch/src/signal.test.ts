@@ -204,8 +204,8 @@ Deno.test("a throwing mapping poisons map: it runs once, and every later read is
 	);
 
 	assert(
-		reported[0] === payload,
-		"the first listener's boundary should report the mapping's own throw",
+		reported[0] instanceof Panic && reported[0].cause === payload,
+		"the first listener's boundary should report the mapping's own throw, wrapped",
 	);
 	const poison = reported[1];
 
@@ -610,9 +610,7 @@ Deno.test("it bridges to AbortSignal both ways, for fetch and friends", async ()
 
 Deno.test("a throwing listener on an aborted platform signal is a reported panic", () => {
 	// Given: a dispatch signal over a platform signal, with a throwing listener
-	/** What the throwing listener's error says. */
-	const BUG = "listener bug";
-
+	const bug = new Error("listener bug");
 	const { panics, reported } = recordingPanics();
 	const platform = new AbortController();
 	const fromPlatform = DispatchSignal.fromAbortSignal({
@@ -620,7 +618,7 @@ Deno.test("a throwing listener on an aborted platform signal is a reported panic
 		panics,
 	});
 	fromPlatform.whenDispatched(() => {
-		throw new Error(BUG);
+		throw bug;
 	});
 
 	// When: the platform signal aborts
@@ -634,8 +632,8 @@ Deno.test("a throwing listener on an aborted platform signal is a reported panic
 	);
 
 	assert(
-		reported[0] instanceof Error && reported[0].message === BUG,
-		"the report should carry the listener's own error",
+		reported[0] instanceof Panic && reported[0].cause === bug,
+		"the report should be a Panic caused by the listener's own error",
 	);
 });
 
@@ -684,7 +682,7 @@ Deno.test("dispatched runs a listener in the caller's call, so its throw propaga
 			// Given: a controller's signal zipped with a dispatched one, and a throwing listener
 			const { panics, reported } = recordingPanics();
 			const start = new DispatchController<string>({ panics });
-			const bug = new Error("listener bug");
+			const bug = new Panic({ message: "listener bug", cause: null });
 			start.signal
 				.zip(DispatchSignal.dispatched({ value: 1 }))
 				.whenDispatched(() => {

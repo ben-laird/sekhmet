@@ -15,8 +15,10 @@ In Sekhmet, errors are values (`Result`), and `throw` means panic.
    before `catchUnwind` returns, and async work settles it later.
 2. **No global state.** There is no default runtime and no module-level hook.
    You create a runtime and run your program inside it.
-3. **Reported once per runtime.** Each runtime reports a thrown `Panic` (or
-   any other object) once, however many of its boundaries it passes through.
+3. **Reported once per runtime.** Each runtime reports a panic once, however
+   many of its boundaries it passes through. A foreign throw (an `Error`, a
+   string, anything that is no `Panic`) is wrapped in a `Panic` at the first
+   boundary, with the thrown value as its `cause`, so it is reported once too.
 4. **Bugs stay apart from expected errors.** `Outcome<T, E, P>`
    (`@sekhmet/panic/outcome`) holds `Ok(T)`, an expected `Err(E)` or
    `Panicked(P)`. Its ordinary combinators pass a panic through untouched, so
@@ -118,13 +120,16 @@ assertThrows(
   attaching a cause, keeping your own metadata about panics and recognizing a
   hook that failed.
 - **Explanation:** [Concepts](./docs/concepts.md) covers panics versus error
-  values, why reporting and recovery are separate, how `Outcome` keeps bugs
-  apart from expected errors, one runtime per program
-  with no global state, why each panic is reported once per runtime, and what
-  happens when the hook throws.
+  values, why reporting and recovery are separate, why a foreign throw is
+  wrapped, how `Outcome` keeps bugs apart from expected errors, one runtime
+  per program with no global state, why each panic is reported once per
+  runtime, and what happens when the hook throws.
 - **Reference:** the [API reference on JSR](https://jsr.io/@sekhmet/panic/doc)
   documents every export and maps each Rust `std::panic` item to its
   counterpart.
+
+For the design and its history, see the
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/panic.md).
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/panic/).

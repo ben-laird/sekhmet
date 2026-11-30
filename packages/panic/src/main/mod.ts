@@ -67,17 +67,18 @@ export interface PanicRuntime extends Omit<mini.PanicRuntime, "catchUnwind"> {
 	 * `.poll().expectReady(…)`; wait for async work with `.wait()`.
 	 *
 	 * The vow's dependents run inside this boundary, as mini's do: a single
-	 * throw is reported once through the hook, with its identity kept, and
-	 * several thrown together are reported as one `AggregateError`.
+	 * panic is reported once through the hook, with its identity kept, and
+	 * several thrown together are reported as one wrapped `AggregateError`.
 	 *
 	 * @template T The value `fn` returns, or its thenable fulfils with
 	 * @param fn The work to run, sync or async
-	 * @returns A main vow of `Ok` of the value, or `Panicked` of the payload;
-	 *   settled already when `fn` was sync
+	 * @returns A main vow of `Ok` of the value, or `Panicked` of a `Panic`
+	 *   (a foreign throw's wrapper included); settled already when `fn` was
+	 *   sync
 	 *
 	 * @example
 	 * ```ts
-	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { definePanicRuntime, Panic } from "@sekhmet/panic";
 	 * import { Ok } from "@sekhmet/panic/outcome";
 	 * import { assert, assertEquals, assertInstanceOf } from "@std/assert";
 	 *
@@ -90,7 +91,11 @@ export interface PanicRuntime extends Omit<mini.PanicRuntime, "catchUnwind"> {
 	 *   .poll()
 	 *   .expectReady("sync work settles at once");
 	 * assert(parsed.isPanicked());
-	 * assertInstanceOf(parsed.unwrapPanicked(), SyntaxError);
+	 *
+	 * // JSON.parse threw no Panic, so its error is the cause of one
+	 * const payload = parsed.unwrapPanicked();
+	 * assertInstanceOf(payload, Panic);
+	 * assertInstanceOf(payload.cause, SyntaxError);
 	 *
 	 * // Async work: the returned promise is adopted
 	 * assertEquals(await runtime.catchUnwind(async () => 42).wait(), Ok(42));

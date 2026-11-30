@@ -1,7 +1,7 @@
 import { Enum, type Split } from "@sekhmet/enum/core";
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { Err, Ok } from "@sekhmet/enum/result";
-import { definePanicRuntime, isPanicHookFailure } from "@sekhmet/panic";
+import { definePanicRuntime, isPanicHookFailure, Panic } from "@sekhmet/panic";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { Vow, vowWithResolver } from "@sekhmet/vow";
 import {
@@ -660,7 +660,7 @@ Deno.test("events sent during an async handler wait their turn, in order", async
 Deno.test("a sync double fault escapes the send, and the machine keeps draining", async (t) => {
 	// Given: a door whose lock handler throws, whose close handler also locks
 	// it from inside, and a panic hook that throws too; each lock throws a
-	// fresh error, since a runtime reports a payload only once
+	// fresh panic, since a runtime reports a payload only once
 	const panics = definePanicRuntime();
 	const failures: Error[] = [];
 	panics.setHook(() => {
@@ -680,7 +680,7 @@ Deno.test("a sync double fault escapes the send, and the machine keeps draining"
 			Closed: {
 				...DOOR.Closed,
 				lock: () => {
-					const failure = new Error("jammed");
+					const failure = new Panic({ message: "jammed", cause: null });
 					failures.push(failure);
 					throw failure;
 				},
@@ -773,7 +773,7 @@ Deno.test("a double fault a send's dependent met escapes once, not reported agai
 		reported.push(payload);
 		throw new Error("reporter offline");
 	});
-	const failure = new Error("dependent jammed");
+	const failure = new Panic({ message: "dependent jammed", cause: null });
 	const queued: Vow<Sent>[] = [];
 	const { machine, writer }: MachineWithWriter<Door> = machineWithWriter<Door>({
 		initial: Open(),
@@ -842,7 +842,7 @@ Deno.test("a double fault a send's dependent met escapes once, not reported agai
 Deno.test("a handler that throws is Panicked, and the machine stays put", () => {
 	// Given: a door whose lock handler throws, and a quiet panic hook
 	const { panics, reported } = quietPanics();
-	const failure = new Error("jammed");
+	const failure = new Panic({ message: "jammed", cause: null });
 	const { machine, writer } = machineWithWriter<Door>({
 		initial: Closed(),
 		table: {
@@ -896,7 +896,7 @@ Deno.test("a handler that throws is Panicked, and the machine stays put", () => 
 Deno.test("an async handler that rejects is Panicked", async () => {
 	// Given: a door whose open handler rejects
 	const { panics, reported } = quietPanics();
-	const failure = new Error("hinge gave way");
+	const failure = new Panic({ message: "hinge gave way", cause: null });
 	const { machine, writer } = machineWithWriter<Door>({
 		initial: Closed(),
 		table: {

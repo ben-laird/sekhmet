@@ -6,7 +6,11 @@
  * require), and reports a panic once before resuming it out of `validate`.
  */
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic/mini";
+import {
+	definePanicRuntime,
+	Panic,
+	type PanicRuntime,
+} from "@sekhmet/panic/mini";
 import {
 	assertEquals,
 	assertInstanceOf,
@@ -416,7 +420,7 @@ function recordingPanics(): { panics: PanicRuntime; reported: unknown[] } {
 
 Deno.test("toStandard reports a panic, then resumes it out of validate", async (t) => {
 	/** The payload every panic here throws. */
-	const BUG = new Error("bug");
+	const BUG = new Panic({ message: "bug", cause: null });
 
 	await t.step("a synchronous panic throws from validate", () => {
 		// Given: a throwing schema, exposed under a recording runtime
@@ -433,7 +437,7 @@ Deno.test("toStandard reports a panic, then resumes it out of validate", async (
 		// When / Then: validate throws the payload, reported once
 		assertThrows(
 			() => standard["~standard"].validate("a"),
-			Error,
+			Panic,
 			BUG.message,
 			"a panicking parse should throw its payload out of validate",
 		);
@@ -469,7 +473,7 @@ Deno.test("toStandard reports a panic, then resumes it out of validate", async (
 
 		await assertRejects(
 			() => Promise.resolve(validated),
-			Error,
+			Panic,
 			BUG.message,
 			"a rejecting parse should reject validate's Promise with its payload",
 		);

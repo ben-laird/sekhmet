@@ -7,7 +7,7 @@
 import { unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Some } from "@sekhmet/enum/option/mini";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { Panicked, resume } from "@sekhmet/panic/outcome/mini";
 import { value, wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertStrictEquals } from "@std/assert";
@@ -216,7 +216,7 @@ Deno.test("lazy panics the parse when its getter throws", () => {
 	const recording = definePanicRuntime();
 	const reported: unknown[] = [];
 	recording.setHook(({ payload }) => reported.push(payload));
-	const bug = new Error("bug");
+	const bug = new Panic({ message: "bug", cause: null });
 	const broken = lazy((): Schema<unknown, string, typeof NOT_TEXT> => {
 		throw bug;
 	});
