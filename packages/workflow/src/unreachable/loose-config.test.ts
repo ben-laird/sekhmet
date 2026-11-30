@@ -1,10 +1,16 @@
-import { assert } from "@std/assert";
-
 /**
  * Type-checks the helpers in a project with TypeScript's defaults plus
  * `strict`, where `exactOptionalPropertyTypes` is off, as it is in most
  * projects that will use them. It shells out to `deno check`, so it runs
  * only where `Deno.Command` exists (not under the compat suite).
+ */
+
+import { assert } from "@std/assert";
+
+/**
+ * A module that calls every helper the way a loosely configured project
+ * would, importing them from the `modules` it is given; each
+ * `@ts-expect-error` marks a call that must still fail to compile.
  */
 const FIXTURE = (modules: {
 	unreachable: string;
@@ -107,7 +113,7 @@ Deno.test({
 
 			assert(
 				output.success,
-				decoder.decode(output.stdout) + decoder.decode(output.stderr),
+				`the fixture should type-check without exactOptionalPropertyTypes:\n${decoder.decode(output.stdout)}${decoder.decode(output.stderr)}`,
 			);
 		} finally {
 			await Deno.remove(dir, { recursive: true });

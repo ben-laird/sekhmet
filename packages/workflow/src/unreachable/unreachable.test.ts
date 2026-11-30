@@ -1,8 +1,10 @@
-import { expectReady } from "@sekhmet/enum/poll/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
-import { Panic } from "@sekhmet/panic/mini/core";
-import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow/mini";
+/**
+ * How `unreachable` marks code the types rule out: an exhaustive `switch`
+ * that meets a value it cannot, the message and cause it panics with, its
+ * guard, and the types that let it compile only where a value is `never`.
+ */
+
+import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
@@ -11,8 +13,16 @@ import {
 	unreachable,
 } from "@/src/unreachable/unreachable.ts";
 
+/** Where a user who hits an unreachable path should file an issue. */
+const ISSUE_URL = new URL("https://example.com/issues");
+
+/** The first line of every `unreachable` panic's message. */
+const UNREACHABLE_HEADER = "an unreachable code path was executed";
+
+/** The shapes {@linkcode area} handles, and so the only ones the types allow. */
 type Shape = { kind: "circle"; r: number } | { kind: "square"; side: number };
 
+/** An exhaustive switch over {@linkcode Shape}, ending in `unreachable`. */
 function area(shape: Shape): number {
 	switch (shape.kind) {
 		case "circle": {
@@ -24,7 +34,7 @@ function area(shape: Shape): number {
 		default: {
 			return unreachable({
 				value: shape,
-				issueUrl: new URL("https://example.com/issues"),
+				issueUrl: ISSUE_URL,
 			});
 		}
 	}
@@ -43,60 +53,106 @@ Deno.test("unreachable records and renders the impossible value", () => {
 	const triangle = JSON.parse('{ "kind": "triangle", "sides": [3, 4, 5] }');
 
 	// When: the exhaustive switch meets it
-	const thrown = assertThrows(() => area(triangle), Panic);
+	const thrown = assertThrows(
+		() => area(triangle),
+		Panic,
+		undefined,
+		"the switch should panic on a shape it has no case for",
+	);
 
 	// Then: the message shows the value and the issue URL; the cause keeps both
-	assertEquals(thrown.name, "Panic (Unreachable)");
+	assertEquals(
+		thrown.name,
+		"Panic (Unreachable)",
+		"the panic should be named after unreachable",
+	);
 
 	assertEquals(
 		thrown.message,
 		[
-			"an unreachable code path was executed",
+			UNREACHABLE_HEADER,
 			'Impossible value: { kind: "triangle", sides: [3, 4, 5] }',
-			"Please file an issue at https://example.com/issues",
+			`Please file an issue at ${ISSUE_URL}`,
 		].join("\n"),
+		"the message should render the impossible value, then where to file an issue",
 	);
 
-	assert(isUnreachablePanic(thrown));
+	assert(
+		isUnreachablePanic(thrown),
+		"isUnreachablePanic should recognize unreachable's panic",
+	);
 
-	assertEquals(thrown.cause, {
-		value: triangle,
-		issueUrl: new URL("https://example.com/issues"),
-	});
+	assertEquals(
+		thrown.cause,
+		{ value: triangle, issueUrl: ISSUE_URL },
+		"the cause should keep the impossible value and the issue URL",
+	);
 });
 
 Deno.test("unreachable without options panics with the header alone", () => {
 	// Given: no options
 
 	// When: unreachable runs
-	const thrown = assertThrows(() => unreachable(), Panic);
+	const thrown = assertThrows(
+		() => unreachable(),
+		Panic,
+		undefined,
+		"unreachable should panic",
+	);
 
 	// Then: no value line, no issue line, and no value in the cause
-	assertEquals(thrown.message, "an unreachable code path was executed");
+	assertEquals(
+		thrown.message,
+		UNREACHABLE_HEADER,
+		"without options the message should be the header alone",
+	);
 
-	assert(isUnreachablePanic(thrown));
+	assert(
+		isUnreachablePanic(thrown),
+		"isUnreachablePanic should recognize unreachable's panic",
+	);
 
-	assertFalse("value" in thrown.cause);
+	assertFalse(
+		"value" in thrown.cause,
+		"a cause given no value should have no value key",
+	);
 
-	assertEquals(thrown.cause, { issueUrl: undefined });
+	assertEquals(
+		thrown.cause,
+		{ issueUrl: undefined },
+		"a cause given no options should hold only an undefined issue URL",
+	);
 });
 
 Deno.test("unreachable tells a passed undefined from no value", () => {
 	// Given: an impossible value that is undefined at runtime
+	// Parsing hides the value from the types, which would rule it out
 	const missing = JSON.parse("null") ?? undefined;
 
 	// When: unreachable runs with it
-	const thrown = assertThrows(() => onlyTrue(missing), Panic);
+	const thrown = assertThrows(
+		() => onlyTrue(missing),
+		Panic,
+		undefined,
+		"onlyTrue should panic on a value other than true",
+	);
 
 	// Then: the value line and the cause both record undefined
 	assertEquals(
 		thrown.message,
-		"an unreachable code path was executed\nImpossible value: undefined",
+		`${UNREACHABLE_HEADER}\nImpossible value: undefined`,
+		"a passed undefined should get a value line",
 	);
 
-	assert(isUnreachablePanic(thrown));
+	assert(
+		isUnreachablePanic(thrown),
+		"isUnreachablePanic should recognize unreachable's panic",
+	);
 
-	assert("value" in thrown.cause);
+	assert(
+		"value" in thrown.cause,
+		"a cause given an undefined value should still have a value key",
+	);
 });
 
 Deno.test("unreachable never throws while rendering a hostile value", () => {
@@ -117,18 +173,26 @@ Deno.test("unreachable never throws while rendering a hostile value", () => {
 	const untyped = JSON.parse("null") ?? hostile;
 
 	// When: unreachable runs with it
-	const thrown = assertThrows(() => onlyTrue(untyped), Panic);
+	const thrown = assertThrows(
+		() => onlyTrue(untyped),
+		Panic,
+		undefined,
+		"onlyTrue should panic, not rethrow what the value's code throws",
+	);
 
 	// Then: it panics with every part rendered, and no user code ran
 	assertEquals(
 		thrown.message,
-		"an unreachable code path was executed\nImpossible value: { big: 1n, tag: Symbol(t), fn: [Function: area], boom: [Getter], toJSON: [Function: toJSON], self: [Circular] }",
+		`${UNREACHABLE_HEADER}\nImpossible value: { big: 1n, tag: Symbol(t), fn: [Function: area], boom: [Getter], toJSON: [Function: toJSON], self: [Circular] }`,
+		"every part should render without running the getter or toJSON",
 	);
 });
 
 Deno.test("isUnreachablePanic accepts only unreachable's panic", () => {
-	// Given: an unreachable panic and a hand-built one with the same name
-	const real = assertThrows(() => unreachable());
+	// Given: an unreachable panic
+	const real = assertThrows(() => unreachable(), "unreachable should panic");
+
+	// Given: a hand-built panic with the same name
 	const forged = new Panic<UnreachableCause>({
 		name: "Unreachable",
 		message: "",
@@ -139,18 +203,31 @@ Deno.test("isUnreachablePanic accepts only unreachable's panic", () => {
 	const verdicts = [real, forged, undefined].map(isUnreachablePanic);
 
 	// Then: only the real one passes
-	assertEquals(verdicts, [true, false, false]);
+	assertEquals(
+		verdicts,
+		[true, false, false],
+		"the guard should accept only the panic unreachable threw",
+	);
 });
 
 Deno.test("options cannot override unreachable's name", () => {
 	// Given: options carrying a name, passed through a wider variable
-	const options = { issueUrl: new URL("https://example.com"), name: "Evil" };
+	const options = { issueUrl: ISSUE_URL, name: "Evil" };
 
 	// When: unreachable runs with them
-	const thrown = assertThrows(() => unreachable(options), Panic);
+	const thrown = assertThrows(
+		() => unreachable(options),
+		Panic,
+		undefined,
+		"unreachable should panic",
+	);
 
 	// Then: the name is unreachable's own
-	assertEquals(thrown.name, "Panic (Unreachable)");
+	assertEquals(
+		thrown.name,
+		"Panic (Unreachable)",
+		"a name in the options should not rename the panic",
+	);
 });
 
 Deno.test("a runtime's hook and catchUnwind see an unreachable panic", () => {
@@ -164,18 +241,27 @@ Deno.test("a runtime's hook and catchUnwind see an unreachable panic", () => {
 	});
 
 	// When: unreachable runs inside the boundary
-	const caught = runtime.catchUnwind(() => unreachable());
-	const result = expectReady(poll(caught), "the work is sync");
+	const result = runtime
+		.catchUnwind(() => unreachable())
+		.poll()
+		.expectReady("the work is sync");
+	// {}
 
 	// Then: the hook reported it, and the boundary settled it as Panicked
-	assertEquals(bugs, 1);
+	assertEquals(bugs, 1, "the hook should report the panic once");
 
-	assert(isPanicked(result) && isUnreachablePanic(unwrapPanicked(result)));
+	assert(
+		result.isPanicked() && isUnreachablePanic(result.unwrapPanicked()),
+		"the boundary should settle the unreachable panic as Panicked",
+	);
 });
 
 Deno.test("unreachable and its guard have exact types", () => {
 	// Given: a caught value
-	const value: unknown = assertThrows(() => unreachable());
+	const value: unknown = assertThrows(
+		() => unreachable(),
+		"unreachable should panic",
+	);
 
 	// When: the guard narrows it
 
@@ -210,14 +296,23 @@ Deno.test("unreachable compiles only for a value narrowed to never", () => {
 		unreachable({ issueUrl: "https://example.com" });
 	};
 
-	assertEquals(typeof neverRun, "function");
+	assertEquals(
+		typeof neverRun,
+		"function",
+		"the rejected calls should exist only to be type-checked",
+	);
 });
 
 Deno.test("an unreachable panic widens to a Panic of unknown, never the reverse", () => {
-	// Given: a narrowed unreachable panic and a Panic of unknown cause
-	const narrow = assertThrows(() => unreachable());
+	// Given: a narrowed unreachable panic
+	const narrow = assertThrows(() => unreachable(), "unreachable should panic");
 
-	assert(isUnreachablePanic(narrow));
+	assert(
+		isUnreachablePanic(narrow),
+		"unreachable's panic should narrow to an unreachable panic",
+	);
+
+	// Given: a Panic of unknown cause
 	const wide = new Panic<unknown>({ message: "", cause: 1 });
 
 	// When: assigning between them both ways
@@ -226,5 +321,9 @@ Deno.test("an unreachable panic widens to a Panic of unknown, never the reverse"
 	const widened: Panic<unknown> = narrow;
 
 	// Then: only widening compiles
-	assertEquals([narrowed, widened], [wide, narrow]);
+	assertEquals(
+		[narrowed, widened],
+		[wide, narrow],
+		"both assignments should still run as plain assignments",
+	);
 });
