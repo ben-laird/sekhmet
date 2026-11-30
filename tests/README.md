@@ -6,7 +6,7 @@ CONTRIBUTING.md, "Integration tests").
 
 - `integration/`: two or three packages working together, one scenario per
   test, in a file named for the packages it crosses
-  (`job-on-lifetime.test.ts`).
+  (`job-on-lifetime.test.ts`, `schema-to-issue.test.ts`).
 - `support/`: shared helpers for those tests (`support/mod.ts`): a recording
   panic runtime, a fake clock and `untilAborted`. They are plain modules with
   TSDoc and a co-located `*.test.ts` each, and import only `@sekhmet/*` main
