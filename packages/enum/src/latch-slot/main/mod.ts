@@ -45,13 +45,18 @@ export type { LatchSlotParams } from "../mini/mod.ts";
  * since a narrowing of something that changes would go stale. To narrow, test
  * the snapshot.
  *
- * The main `LatchSlot` (from `@sekhmet/enum/latch-slot`) has a gap that
- * TypeScript accepts everywhere: a method's parameters are checked
- * bivariantly, so a structural type written by hand with a wider parameter,
- * such as `{ deactivate(value: unknown): unknown }`, accepts a main
- * `LatchSlot<number, string>`, and deactivating through it writes a value that
- * isn't a string. Don't view a slot through such a type; the mini functions,
- * which take the `LatchSlot` class, have no such gap.
+ * A type written by hand can still get past that invariance:
+ *
+ * - **A method view.** TypeScript checks a method's parameters bivariantly
+ *   everywhere, so `{ deactivate(value: unknown): unknown }` accepts a main
+ *   `LatchSlot<number, string>` (from `@sekhmet/enum/latch-slot`), and
+ *   deactivating through it writes a value that isn't a string. A `Struct`
+ *   whose params declare `accepts` as a method widens either form the same
+ *   way.
+ * - **The params.** `getStructParams` reaches them, and a wider type for
+ *   their `state` alone can assign the wrong latch to it.
+ *
+ * Don't view a slot through such a type, or write to its params.
  *
  * This is the main, method-chaining `LatchSlot`: every `self`-first function of the mini API is a method, and methods whose mini form returns `LatchSlot` return this class. It extends the mini {@linkcode mini.LatchSlot}, so instances work with the mini functions too.
  *
@@ -88,6 +93,9 @@ export class LatchSlot<in out A, in out I> extends mini.LatchSlot<A, I> {
 	 * The latch the slot holds now. It is an immutable snapshot: switching the
 	 * slot later makes the slot hold another latch, and this one stays as it was,
 	 * so narrowing it can't go stale.
+	 *
+	 * Here two reads with no write between give the same latch. The main `state()`
+	 * may wrap it anew on each read, so compare snapshots by content.
 	 *
 	 * @returns The latch it holds now
 	 * @example

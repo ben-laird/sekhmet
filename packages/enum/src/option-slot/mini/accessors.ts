@@ -13,6 +13,9 @@ import type { OptionSlot } from "./core.ts";
  * slot later makes the slot hold another option, and this one stays as it was,
  * so narrowing it can't go stale.
  *
+ * Here two reads with no write between give the same option. The main `state()`
+ * may wrap it anew on each read, so compare snapshots by content.
+ *
  * @template T The type of the value the slot may hold
  * @param self The slot to read
  * @returns The option it holds now

@@ -1,5 +1,6 @@
 /** The main OptionSlot, in method form: it hands out main Options. */
 
+import { getStructParams, type Struct } from "@sekhmet/primordials/struct";
 import {
 	assert,
 	assertEquals,
@@ -9,6 +10,7 @@ import {
 import { assertType, type IsExact } from "@std/testing/types";
 import * as coreMini from "@/src/core/mini/mod.ts";
 import { None, Option, Some } from "@/src/option/main/mod.ts";
+import type * as optionMini from "@/src/option/mini/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { OptionSlot, optionSlot } from "./mod.ts";
 
@@ -189,4 +191,44 @@ Deno.test("fromMini can't widen a slot", () => {
 	const widened: OptionSlot<unknown> = OptionSlot.fromMini(slot);
 
 	void [view, widened];
+});
+
+Deno.test("a main slot can't be widened in the reverse order either", () => {
+	// Given: a main slot, narrowed and viewed as mini first
+	const slot = optionSlot<string>(None());
+	// @ts-expect-error: the slot may hold a wider value
+	const narrowedMini: mini.OptionSlot<"ada"> = slot;
+
+	// When / Then: widening is still rejected, mini before main
+	// @ts-expect-error: an OptionSlot<unknown> could insert a number
+	const widenedMini: mini.OptionSlot<unknown> = slot;
+
+	// @ts-expect-error: an OptionSlot<unknown> could insert a number
+	const widened: OptionSlot<unknown> = slot;
+
+	// @ts-expect-error: the slot may hold a wider value
+	const narrowedAgain: OptionSlot<"ada"> = slot;
+
+	// Then: a mini slot isn't a main one
+	// @ts-expect-error: a mini slot has no methods
+	const main: OptionSlot<string> = mini.optionSlot<string>(None());
+
+	void [narrowedMini, widenedMini, widened, narrowedAgain, main];
+});
+
+Deno.test("a main slot can't be widened through a Struct of its state", () => {
+	// Given: a main slot
+	const slot = optionSlot<string>(None());
+
+	// When: it is viewed as a Struct, or params, of a wider state
+	const hop: Struct<{ state: optionMini.Option<unknown> }> = slot;
+	const params: { state: optionMini.Option<unknown> } = getStructParams(slot);
+
+	// Then: neither makes a wider slot over the same state
+	// @ts-expect-error: a Struct of a state alone doesn't say what it accepts
+	const widened: mini.OptionSlot<unknown> = hop;
+	// @ts-expect-error: the params don't say what they accept
+	const built = () => new OptionSlot<unknown>(params);
+
+	void [widened, built];
 });

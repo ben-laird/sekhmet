@@ -448,12 +448,14 @@ generic `Slot`), a feature of its own beside the enum's
 
 - **It holds the enum as `state`, and replaces it.** It never writes to the
   enum it holds, so what went in and what comes out share nothing with it.
-- **`state(self)` is an immutable snapshot**, whose guards narrow.
+- **`state(self)` is an immutable snapshot**, whose guards narrow. Main may wrap
+  it anew on each read, so compare snapshots by content.
 - **Its own predicates return `boolean`**, never `self is …`.
-- **It is invariant, `in out`, with a params field that takes each type
-  parameter as an input.** TypeScript doesn't check `in out` between a
+- **It is invariant, `in out`, with a required params field that takes each
+  type parameter as an input.** TypeScript doesn't check `in out` between a
   subclass and its base, so without the field a main `OptionSlot<string>`
-  fits a mini `OptionSlot<unknown>`.
+  fits a mini `OptionSlot<unknown>`; were it optional, a `Struct` view that
+  drops it would. Every slot shares one function, so slots compare as equal.
 - **Its writers live in `mini/mutation.ts`**, which gen-main keeps out of
   `joint`. One that can leave the slot unchanged and has nothing else to hand
   back returns the slot (`deactivate`), and one that replaces returns the enum
@@ -468,8 +470,8 @@ generic `Slot`), a feature of its own beside the enum's
 export interface OptionSlotParams<T> {
 	/** The option held now. A write replaces it and never changes it. */
 	state: Option<T>;
-	/** Never set. It takes `T` as an input, so a slot stays invariant. */
-	readonly accepts?: (value: T) => void;
+	/** Never called. It takes `T` as an input, so a slot stays invariant. */
+	readonly accepts: (value: T) => void;
 }
 
 export class OptionSlot<in out T> extends Struct<OptionSlotParams<T>> {}
@@ -477,7 +479,8 @@ export class OptionSlot<in out T> extends Struct<OptionSlotParams<T>> {}
 
 **The method view is accepted.** A main slot's methods are checked bivariantly,
 so a structural type written by hand with a wider parameter
-(`{ insert(value: unknown): unknown }`) accepts an `OptionSlot<string>`.
+(`{ insert(value: unknown): unknown }`, or a `Struct` whose params declare
+`accepts` as a method) accepts an `OptionSlot<string>`.
 TypeScript makes that trade everywhere (`Map.set`, arrays). Document it in the
 slot's TSDoc; don't engineer around it. _Owner, 2026-11-21 (#98)._
 
