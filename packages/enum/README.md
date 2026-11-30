@@ -51,30 +51,26 @@ Every feature comes in two styles with the same behaviour:
 ```ts
 import { assertEquals } from "@std/assert";
 import { Some } from "@sekhmet/enum/option";
-import {
-	filter,
-	map,
-	Some as MiniSome,
-	unwrapOr,
-} from "@sekhmet/enum/option/mini";
+import * as mini from "@sekhmet/enum/option/mini";
 
 // Main: methods
-const main = Some(21)
+const chained = Some(21)
 	.map((n) => n * 2)
 	.filter((n) => n > 40)
 	.unwrapOr(0);
 
 // Mini: functions
-const mini = unwrapOr(
-	filter(
-		map(MiniSome(21), (n) => n * 2),
+const composed = mini.unwrapOr(
+	mini.filter(
+		mini.map(mini.Some(21), (n) => n * 2),
 		(n) => n > 40,
 	),
 	0,
 );
 
-assertEquals(main, 42);
-assertEquals(mini, 42);
+assertEquals(chained, 42, "the main chain should double 21 and keep it");
+
+assertEquals(composed, 42, "the mini calls should give the same 42");
 ```
 
 A main value is also a mini value, so mini functions accept it. A main method
@@ -96,12 +92,15 @@ assertEquals(
 		.map((user) => user.name)
 		.unwrapOr("anonymous"),
 	"Ada",
+	"a found user should give their name",
 );
+
 assertEquals(
 	findUser(2)
 		.map((user) => user.name)
 		.unwrapOr("anonymous"),
 	"anonymous",
+	"a missing user should fall back to anonymous",
 );
 ```
 
@@ -118,12 +117,18 @@ function parsePort(text: string): Result<number, string> {
 		: Err(`invalid port: ${text}`);
 }
 
-assertEquals(parsePort("8080").unwrapOr(80), 8080);
+assertEquals(
+	parsePort("8080").unwrapOr(80),
+	8080,
+	"a numeric port should parse",
+);
+
 assertEquals(
 	parsePort("http")
 		.mapErr((e) => e.toUpperCase())
 		.unwrapErr(),
 	"INVALID PORT: HTTP",
+	"a non-numeric port should be an error",
 );
 ```
 
@@ -147,8 +152,14 @@ assertEquals(
 		onRight: (message) => message,
 	}),
 	"port 8080",
+	"a known key should come from the left",
 );
-assertEquals(lookup("host").flip().leftOr("none"), "unknown key: host");
+
+assertEquals(
+	lookup("host").flip().leftOr("none"),
+	"unknown key: host",
+	"flipping should move an unknown key's message to the left",
+);
 ```
 
 ## FailureMode
@@ -175,8 +186,17 @@ function onAuthOutage(route: string): FailureMode<string, number> {
 	return route.startsWith("/public") ? FailedOpen(route) : FailedClosed(503);
 }
 
-assertEquals(onAuthOutage("/admin").closedOr(200), 503);
-assertEquals(onAuthOutage("/public/logo.png").isFailedOpen(), true);
+assertEquals(
+	onAuthOutage("/admin").closedOr(200),
+	503,
+	"a private route should fail closed with a 503",
+);
+
+assertEquals(
+	onAuthOutage("/public/logo.png").isFailedOpen(),
+	true,
+	"a public route should fail open",
+);
 ```
 
 ## ControlFlow
@@ -200,8 +220,14 @@ assertEquals(
 		.map((ctx) => ctx.user)
 		.unwrap(),
 	"ada",
+	"a token should continue with its user",
 );
-assertEquals(guard("").breakValue().unwrap(), "401 Unauthorized");
+
+assertEquals(
+	guard("").breakValue().unwrap(),
+	"401 Unauthorized",
+	"an empty token should break with a 401",
+);
 ```
 
 ## Ordering
@@ -224,6 +250,7 @@ people.sort((a, b) =>
 assertEquals(
 	people.map((p) => p.name),
 	["Al", "Bea"],
+	"people of the same age should sort by name",
 );
 ```
 
@@ -238,7 +265,11 @@ import { Active, type Latch } from "@sekhmet/enum/latch";
 const connection: Latch<string, string> = Active("socket");
 connection.deactivate("closed by peer");
 
-assertEquals(connection.isActive(), false);
+assertEquals(
+	connection.isActive(),
+	false,
+	"deactivating should switch the latch in place",
+);
 ```
 
 ## Poll
@@ -252,8 +283,14 @@ assertEquals(
 		.map((n) => n + 1)
 		.isReady(),
 	true,
+	"mapping a ready poll should keep it ready",
 );
-assertEquals(Pending<number>().isPending(), true);
+
+assertEquals(
+	Pending<number>().isPending(),
+	true,
+	"a pending poll should be pending",
+);
 ```
 
 Like Rust's, some methods exist only for one shape of receiver: a `this`
@@ -276,6 +313,7 @@ const done: Poll<Result<number, string>> = Ready(Ok(1));
 assertEquals(
 	done.mapOk((n) => n + 1).map((result) => result.unwrap()),
 	Ready(2),
+	"mapOk should reach the Ok inside a ready poll",
 );
 ```
 
@@ -293,7 +331,7 @@ const area = square.match({
 	Square: (side) => side ** 2,
 });
 
-assertEquals(area, 9);
+assertEquals(area, 9, "a square of side 3 should have area 9");
 ```
 
 ## Learn more
