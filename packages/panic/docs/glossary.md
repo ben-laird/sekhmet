@@ -1,0 +1,112 @@
+---
+kind: reference
+---
+
+# Glossary
+
+The terms of `@sekhmet/panic`'s ubiquitous language, each named the way the
+code names it. The [concepts](./concepts.md) explain why each term behaves as
+it does. Terms Sekhmet's packages share, such as `Vow`, `Result`, `Option`,
+`Either`, enum and variant, `Struct`, and main and mini, live in the
+[root glossary](../../../docs/glossary.md) and aren't redefined here.
+
+## Panics
+
+- **Panic** (`Panic<T>`): a structured throw for something that cannot happen
+  unless the program is wrong, such as a broken invariant. It is an `Error`
+  with a message, an optional name, a typed cause, a unique id and a
+  timestamp. Expected failures are `Result` values, never panics.
+- **Panic source** (`PanicSource<T>`, `PanicSourceBase`): what a `Panic` is
+  built from: a message, an optional name and, for `PanicSource`, a cause.
+- **`panic`** (`panic(source)`): throws a `Panic` built from a source. It
+  returns `never`.
+- **`panicWithoutCause`** (`panicWithoutCause(source)`): throws a `Panic`
+  whose cause is `null`, for a broken invariant with nothing to attach.
+- **Name**: a panic's category. A `Panic` with the name `Storage` is named
+  `Panic (Storage)`; one with no name, or an empty one, is named `Panic`.
+- **Cause** (`cause`): the typed data behind a panic, the same object the
+  source gave. `check` narrows it.
+- **Check** (`panic.check(guard)`): narrows a panic's cause with a type
+  guard on it, so a cause that is a union reads without a cast.
+- **Id** (`id`): a version 4 UUID unique to each `Panic`, even two built from
+  one source. The metadata registry keys its entries by it.
+- **Timestamp** (`timestamp`): the time the `Panic` was constructed.
+- **Prelude** (`@sekhmet/panic/prelude`): `Panic`, `panic` and
+  `panicWithoutCause` alone, without the runtime.
+
+## The panic runtime
+
+- **Panic runtime** (`PanicRuntime`, `definePanicRuntime()`): a value that
+  pairs one panic hook with its boundaries and a report-once record. There
+  is no default runtime and no global state; a program creates one where it
+  starts, and runtimes never see each other's panics. The root's runtime is
+  main, `@sekhmet/panic/mini`'s is mini.
+- **Payload**: whatever a boundary caught, unchanged and typed `unknown`,
+  since JavaScript can throw anything, not only a `Panic`.
+- **Unwind**: a throw on its way out through the call stack, until a
+  boundary stops it.
+- **Boundary** (`catchUnwind(fn)`): where a runtime stops an unwind and
+  recovers. It runs `fn`, sync or async, and hands back a `Vow` of an
+  `Outcome`: `Ok` of what `fn` returned, or `Panicked` of what it threw or
+  rejected with. Sync work settles the vow before `catchUnwind` returns; a
+  returned thenable is adopted, as `await` adopts it.
+- **Panic boundary** (`PanicBoundary`): the slice of a runtime that APIs
+  taking user callbacks need, its `catchUnwind` and `resumeUnwind`. An API
+  types it with the mini `PanicBoundary`, which a main runtime satisfies too.
+- **Resume unwind** (`resumeUnwind(payload)`): throws a caught payload on to
+  an outer boundary, unchanged and without reporting it again.
+- **Panic hook** (`PanicHook`): the function a runtime reports a panic to.
+  It only reports; what the program does next is decided on the `Outcome`.
+  It runs at the innermost boundary of its runtime that catches the unwind.
+- **Hook info** (`PanicHookInfo`): what a hook is given: the payload, and its
+  stack when the payload is an `Error`.
+- **Default hook** (`defaultPanicHook`): a new runtime's hook, which writes a
+  `panicked:` report to `console.error`.
+- **Set and take the hook** (`setHook`, `takeHook`): `setHook` installs a
+  hook; `takeHook` returns the installed one and puts the default back, so
+  hooks can be chained, the new one calling the one it took.
+- **Reported once**: each runtime reports an object payload once, however
+  many of its boundaries it passes through, and never one it resumed. A
+  primitive payload is reported by every boundary that catches it.
+- **Hook failure** (`PanicHookFailure`, `isPanicHookFailure`): the
+  `Panic (PanicHook)` a boundary throws when its hook throws, whose cause
+  holds the payload and what the hook threw. On async work it escapes after
+  the vow settles. `isPanicHookFailure` accepts only one a boundary threw.
+- **Metadata registry** (`PanicMetadataRegistry<M>`): a store of your own
+  metadata about panics, keyed by each panic's id and built by a factory you
+  give it.
+
+## Outcome
+
+- **Outcome** (`Outcome<T, E, P>`, `@sekhmet/panic/outcome`): what a panic
+  boundary settles: `Ok(T)`, an expected `Err(E)`, or `Panicked(P)`. User
+  code returns a `Result`; holding an `Outcome` says a boundary was crossed.
+  A runtime's boundaries settle `Outcome<T, never, unknown>`, since they
+  catch only throws.
+- **Ok** (`Ok(value)`): the work returned a value.
+- **Err** (`Err(error)`): the work returned an expected error.
+- **Panicked** (`Panicked(payload)`): the work threw; it holds the payload.
+- **Panic channel**: the `Panicked` side of an `Outcome`, seen only by
+  `isPanicked`, `isPanicAnd`, `mapPanic`, `inspectPanic`, `panicked`,
+  `unwrapPanicked`, `expectPanicked`, `recover` and `resume`. The ordinary
+  combinators (`map`, `mapErr`, `andThen`, `orElse`, …) pass a `Panicked`
+  through untouched.
+- **Resume** (`resume`, and every extractor on a `Panicked`): throws the
+  payload again, unchanged. Where there is no `Outcome` to pass a panic
+  through in, as with `unwrapOr`, the panic is resumed, so a fallback never
+  stands in for a bug.
+- **Recover** (`recover(handler)`): turns a `Panicked` into the `Ok` or `Err`
+  the handler returns as a `Result`, keeping the handler's error apart from
+  the outcome's own in an `Either` (`Right` and `Left`). The `Outcome` left
+  has no panic in it.
+- **Flattening** (`flatten`, `flattenResult`, `flattenEither`): joining nested
+  layers. `flatten` joins layers that share their types; `flattenResult` and
+  `flattenEither` keep each layer's failures apart in an `Either`.
+- **Caught Result** (`fromCaught`): what a boundary catches around work that
+  returns a `Result`; `fromCaught` flattens it, so the `Result`'s channels
+  become the `Outcome`'s and a panic stays one.
+- **Bridges to `Result`** (`fromResult`, `intoResult`, `panicResult`,
+  `intoNested`): `fromResult` makes an `Outcome` with no panic in it;
+  `intoResult` needs one with no panic channel, `panicResult` one with no
+  error channel, and `intoNested` gives `Result<Result<T, E>, P>`, as Rust's
+  `JoinHandle::join` does.
