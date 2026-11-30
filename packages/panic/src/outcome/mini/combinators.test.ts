@@ -1,24 +1,33 @@
 import { type Either, Left, Right } from "@sekhmet/enum/either/mini/core";
+import * as option from "@sekhmet/enum/option/mini";
+import * as result from "@sekhmet/enum/result/mini/core";
 import {
-	isNone,
-	None,
-	type Option,
-	Some,
-	unwrap as unwrapOption,
-} from "@sekhmet/enum/option/mini";
-import {
-	type Result,
-	Err as ResultErr,
-	Ok as ResultOk,
-} from "@sekhmet/enum/result/mini/core";
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as TestSubject from "@/src/outcome/mini/combinators.ts";
 import { Err, Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
 
-const ok: Outcome<number, string> = Ok(1);
-const failed: Outcome<number, string> = Err("e");
-const bug: Outcome<number, string> = Panicked("p");
+/** The value {@linkcode ok} holds. */
+const VALUE = 1;
+
+/** The error {@linkcode failed} holds. */
+const ERROR = "e";
+
+/** The payload {@linkcode bug} holds. */
+const PAYLOAD = "p";
+
+/** An Ok of {@linkcode VALUE}. */
+const ok: Outcome<number, string> = Ok(VALUE);
+
+/** An Err of {@linkcode ERROR}. */
+const failed: Outcome<number, string> = Err(ERROR);
+
+/** A Panicked of {@linkcode PAYLOAD}. */
+const bug: Outcome<number, string> = Panicked(PAYLOAD);
 
 Deno.test("ok() and err() convert Ok and Err to an Option", () => {
 	// Given: an Ok and an Err
@@ -29,13 +38,21 @@ Deno.test("ok() and err() convert Ok and Err to an Option", () => {
 	const errError = TestSubject.err(failed);
 
 	// Then: each channel is Some on its own variant, None on the other
-	assertEquals(unwrapOption(okValue), 1);
+	assertEquals(
+		option.unwrap(okValue),
+		VALUE,
+		"ok() of an Ok should be Some of its value",
+	);
 
-	assertEquals(isNone(okError), true);
+	assert(option.isNone(okError), "err() of an Ok should be None");
 
-	assertEquals(isNone(errValue), true);
+	assert(option.isNone(errValue), "ok() of an Err should be None");
 
-	assertEquals(unwrapOption(errError), "e");
+	assertEquals(
+		option.unwrap(errError),
+		ERROR,
+		"err() of an Err should be Some of its error",
+	);
 });
 
 Deno.test("ok(), err() and iter() resume a Panicked", () => {
@@ -45,14 +62,27 @@ Deno.test("ok(), err() and iter() resume a Panicked", () => {
 
 	// When: converting it each way
 	const resumed = [
-		assertThrows(() => TestSubject.ok(outcome)),
-		assertThrows(() => TestSubject.err(outcome)),
-		assertThrows(() => Array.from(TestSubject.iter(outcome))),
+		assertThrows(
+			() => TestSubject.ok(outcome),
+			"ok() should resume a Panicked",
+		),
+		assertThrows(
+			() => TestSubject.err(outcome),
+			"err() should resume a Panicked",
+		),
+		assertThrows(
+			() => Array.from(TestSubject.iter(outcome)),
+			"iter() should resume a Panicked",
+		),
 	];
 
 	// Then: each threw the payload itself rather than reading the panic as None
 	for (const payload of resumed) {
-		assertStrictEquals(payload, thrown);
+		assertStrictEquals(
+			payload,
+			thrown,
+			"each conversion should throw the payload itself, not read it as None",
+		);
 	}
 });
 
@@ -65,50 +95,79 @@ Deno.test("iter() yields Ok's value once and nothing for Err", () => {
 	];
 
 	// Then: only Ok yields
-	assertEquals(subject, [[1], []]);
+	assertEquals(
+		subject,
+		[[VALUE], []],
+		"iter() should yield Ok's value once and nothing for an Err",
+	);
 });
 
 Deno.test("and() and andThen() continue from Ok and pass the rest through", () => {
 	// Given: an Outcome of each variant, and a next step
+	/** The value and() continues with. */
+	const OTHER = "other";
+
 	const next = (n: number): Outcome<string, string> => Ok(`next ${n}`);
-	const other: Outcome<string, string> = Ok("other");
+	const other: Outcome<string, string> = Ok(OTHER);
 
 	// When: chaining each
 	const thens = [ok, failed, bug].map((o) => TestSubject.andThen(o, next));
 	const ands = [ok, failed, bug].map((o) => TestSubject.and(o, other));
 
 	// Then: only Ok continues; Err and Panicked pass through
-	assertEquals(thens, [Ok("next 1"), Err("e"), Panicked("p")]);
+	assertEquals(
+		thens,
+		[Ok(`next ${VALUE}`), Err(ERROR), Panicked(PAYLOAD)],
+		"andThen() should continue only from Ok",
+	);
 
-	assertEquals(ands, [Ok("other"), Err("e"), Panicked("p")]);
+	assertEquals(
+		ands,
+		[Ok(OTHER), Err(ERROR), Panicked(PAYLOAD)],
+		"and() should continue only from Ok",
+	);
 });
 
 Deno.test("or() and orElse() replace Err and never a panic", () => {
 	// Given: an Outcome of each variant, and a fallback
+	/** The value or() falls back to. */
+	const FALLBACK = 0;
+
 	let calls = 0;
 	const retry = (error: string): Outcome<number, number> => {
 		calls++;
 		return Ok(error.length);
 	};
-	const fallback: Outcome<number, number> = Ok(0);
+	const fallback: Outcome<number, number> = Ok(FALLBACK);
 
 	// When: falling back on each
 	const elses = [ok, failed, bug].map((o) => TestSubject.orElse(o, retry));
 	const ors = [ok, failed, bug].map((o) => TestSubject.or(o, fallback));
 
 	// Then: only Err is replaced; a panic is not an expected error
-	assertEquals(elses, [Ok(1), Ok(1), Panicked("p")]);
+	assertEquals(
+		elses,
+		[Ok(VALUE), Ok(ERROR.length), Panicked(PAYLOAD)],
+		"orElse() should replace only an Err",
+	);
 
-	assertEquals(ors, [Ok(1), Ok(0), Panicked("p")]);
+	assertEquals(
+		ors,
+		[Ok(VALUE), Ok(FALLBACK), Panicked(PAYLOAD)],
+		"or() should replace only an Err",
+	);
 
-	assertEquals(calls, 1);
+	assertEquals(calls, 1, "the retry should run only for the Err");
 });
 
 Deno.test("transpose() swaps an Outcome of an Option", () => {
 	// Given: Outcomes of Options
-	const some: Outcome<Option<number>, string> = Ok(Some(5));
-	const none: Outcome<Option<number>, string> = Ok(None());
-	const panicked: Outcome<Option<number>, string> = Panicked("p");
+	/** The value inside the Some. */
+	const INNER = 5;
+
+	const some: Outcome<option.Option<number>, string> = Ok(option.Some(INNER));
+	const none: Outcome<option.Option<number>, string> = Ok(option.None());
+	const panicked: Outcome<option.Option<number>, string> = Panicked(PAYLOAD);
 
 	// When: transposing each
 	const fromSome = TestSubject.transpose(some);
@@ -116,55 +175,87 @@ Deno.test("transpose() swaps an Outcome of an Option", () => {
 	const fromPanic = TestSubject.transpose(panicked);
 
 	// Then: Ok(None) is None, and the others are Some of an Outcome
-	assertEquals(unwrapOption(fromSome), Ok(5));
+	assertEquals(
+		option.unwrap(fromSome),
+		Ok(INNER),
+		"Ok(Some(x)) should transpose to Some(Ok(x))",
+	);
 
-	assertEquals(isNone(fromNone), true);
+	assert(option.isNone(fromNone), "Ok(None) should transpose to None");
 
-	assertEquals(unwrapOption(fromPanic), Panicked("p"));
+	assertEquals(
+		option.unwrap(fromPanic),
+		Panicked(PAYLOAD),
+		"a Panicked should transpose to Some of the Panicked",
+	);
 });
 
 Deno.test("flatten() joins layers that share their types", () => {
 	// Given: nested Outcomes of every shape
+	/** The inner layer's error. */
+	const INNER_ERROR = "inner";
+
+	/** The inner layer's payload. */
+	const INNER_PAYLOAD = "inner bug";
+
+	/** The outer layer's error. */
+	const OUTER_ERROR = "outer";
+
+	/** The outer layer's payload. */
+	const OUTER_PAYLOAD = "outer bug";
+
 	const cases: Outcome<Outcome<number, string>, string>[] = [
 		Ok(Ok(1)),
-		Ok(Err("inner")),
-		Ok(Panicked("inner bug")),
-		Err("outer"),
-		Panicked("outer bug"),
+		Ok(Err(INNER_ERROR)),
+		Ok(Panicked(INNER_PAYLOAD)),
+		Err(OUTER_ERROR),
+		Panicked(OUTER_PAYLOAD),
 	];
 
 	// When: flattening each
 	const subject = cases.map(TestSubject.flatten);
 
 	// Then: the inner Outcome or the outer failure, unchanged
-	assertEquals(subject, [
-		Ok(1),
-		Err("inner"),
-		Panicked("inner bug"),
-		Err("outer"),
-		Panicked("outer bug"),
-	]);
+	assertEquals(
+		subject,
+		[
+			Ok(1),
+			Err(INNER_ERROR),
+			Panicked(INNER_PAYLOAD),
+			Err(OUTER_ERROR),
+			Panicked(OUTER_PAYLOAD),
+		],
+		"flatten() should give the inner Outcome, or the outer failure unchanged",
+	);
 });
 
 Deno.test("flattenResult() keeps the Result's and the Outcome's errors apart", () => {
 	// Given: Outcomes of Results with an error of the same type on each layer
-	const cases: Outcome<Result<number, string>, string>[] = [
-		Ok(ResultOk(1)),
-		Ok(ResultErr("returned")),
-		Err("outer"),
-		Panicked("bug"),
+	/** The error the inner Result returns. */
+	const RETURNED = "returned";
+
+	/** The outer Outcome's error. */
+	const OUTER_ERROR = "outer";
+
+	/** The outer Outcome's payload. */
+	const PANIC = "bug";
+
+	const cases: Outcome<result.Result<number, string>, string>[] = [
+		Ok(result.Ok(1)),
+		Ok(result.Err(RETURNED)),
+		Err(OUTER_ERROR),
+		Panicked(PANIC),
 	];
 
 	// When: flattening each
 	const subject = cases.map(TestSubject.flattenResult);
 
 	// Then: the returned error is Left and the outer one Right; a panic passes through
-	assertEquals(subject, [
-		Ok(1),
-		Err(Left("returned")),
-		Err(Right("outer")),
-		Panicked("bug"),
-	]);
+	assertEquals(
+		subject,
+		[Ok(1), Err(Left(RETURNED)), Err(Right(OUTER_ERROR)), Panicked(PANIC)],
+		"the Result's error should be Left, the Outcome's Right, and a panic pass through",
+	);
 	assertType<
 		IsExact<
 			(typeof subject)[number],
@@ -175,26 +266,36 @@ Deno.test("flattenResult() keeps the Result's and the Outcome's errors apart", (
 
 Deno.test("flattenEither() keeps each channel's two sources apart", () => {
 	// Given: nested Outcomes of every shape
+	/** The inner layer's error. */
+	const INNER_ERROR = "inner";
+
+	/** The outer layer's payload, a registered symbol so both uses are equal. */
+	const OUTER_PAYLOAD = Symbol.for("outer bug");
+
 	const innerBug = new Error("inner bug");
 	const cases: Outcome<Outcome<number, string, Error>, boolean, symbol>[] = [
 		Ok(Ok(1)),
-		Ok(Err("inner")),
+		Ok(Err(INNER_ERROR)),
 		Ok(Panicked(innerBug)),
 		Err(false),
-		Panicked(Symbol.for("outer bug")),
+		Panicked(OUTER_PAYLOAD),
 	];
 
 	// When: flattening each
 	const subject = cases.map(TestSubject.flattenEither);
 
 	// Then: the inner layer's failures are Left and the outer layer's Right
-	assertEquals(subject, [
-		Ok(1),
-		Err(Left("inner")),
-		Panicked(Left(innerBug)),
-		Err(Right(false)),
-		Panicked(Right(Symbol.for("outer bug"))),
-	]);
+	assertEquals(
+		subject,
+		[
+			Ok(1),
+			Err(Left(INNER_ERROR)),
+			Panicked(Left(innerBug)),
+			Err(Right(false)),
+			Panicked(Right(OUTER_PAYLOAD)),
+		],
+		"the inner layer's failures should be Left and the outer layer's Right",
+	);
 	assertType<
 		IsExact<
 			(typeof subject)[number],
