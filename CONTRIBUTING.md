@@ -932,7 +932,8 @@ No approval is required. Repository admins can bypass the ruleset.
 2. **Make your changes**:
    - Write code following the standards above
    - Add tests for new functionality
-   - Update documentation if needed
+   - Update the docs of every public surface you change, in the same PR
+     (see [Documenting your change](#documenting-your-change))
 
 3. **Stage your changes, then run checks** on exactly what is staged:
 
@@ -958,6 +959,11 @@ No approval is required. Repository admins can bypass the ruleset.
 
 ### Documenting your change
 
+- **Docs evolve with the code.** A change to a public surface updates its
+  README, guides, glossary and decision record in the same PR, not once the
+  code is "ready": the docs describe the code as it is on every commit to
+  `main`. CI can't tell whether prose still matches, so the
+  [PR checklist](#pr-checklist) asks for it.
 - **JSDoc** on every export, with an `@example` that runs. Every entrypoint
   module starts with a `@module` doc. JSR renders these as the API reference.
 - **JSR score.** `deno task ci` enforces every part of the
@@ -1041,6 +1047,8 @@ No approval is required. Repository admins can bypass the ruleset.
 - [ ] Code follows project style and conventions
 - [ ] Tests added/updated and passing
 - [ ] Documentation updated (README, JSDoc comments)
+- [ ] Every public surface this PR changes has its README, guides, glossary
+      and decision record updated in this PR
 - [ ] Commit messages follow conventional format
 - [ ] `isolatedDeclarations` compatibility maintained
 - [ ] No external dependencies added
