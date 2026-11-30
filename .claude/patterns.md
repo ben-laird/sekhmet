@@ -810,6 +810,10 @@ type ErgonomicVariants = Split<{
 
 ## Testing Patterns
 
+Every test names its magic values and gives each assertion a should-string
+(CONTRIBUTING.md, "Name magic values" and "Every assertion says what should
+hold"). `assertType` takes no message.
+
 ### Type assertion pattern
 
 ```ts ignore
@@ -857,7 +861,7 @@ Deno.test("complex feature behavior", async (t) => {
 		const result = setup.process("success");
 
 		// Then
-		assertEquals(unionKinds(result), "Ok");
+		assertEquals(unionKinds(result), "Ok", "a success should be Ok");
 	});
 
 	await t.step("handles error case", () => {
@@ -865,7 +869,7 @@ Deno.test("complex feature behavior", async (t) => {
 		const result = setup.process("error");
 
 		// Then
-		assertEquals(unionKinds(result), "Err");
+		assertEquals(unionKinds(result), "Err", "an error should be Err");
 	});
 
 	await t.step("validates type narrowing", () => {
@@ -948,8 +952,14 @@ function later({ panics }: { readonly panics: PanicBoundary }) {
 }
 
 const { now, fetched } = later({ panics: definePanicRuntime() });
-assertEquals(unwrap(now), 1);
-assertEquals(unwrapErr(fromCaught(await wait(fetched))), "offline");
+
+assertEquals(unwrap(now), 1, "sync work should settle with its value");
+
+assertEquals(
+	unwrapErr(fromCaught(await wait(fetched))),
+	"offline",
+	"an expected async failure should flatten to Err",
+);
 ```
 
 - **Type the parameter with the mini `PanicBoundary`** (`@sekhmet/panic/mini`),

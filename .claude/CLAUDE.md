@@ -29,13 +29,15 @@ CI_AI=true deno task ci
 
 # This runs ALL quality checks:
 # - Format and lint with Biome, and deno lint (with the sekhmet/room-to-breathe
-#   rule: a blank line before each doc-commented constant in *.test.ts)
+#   rule: a blank line before each assertion and doc-commented constant
+#   in *.test.ts)
 # - Type checking
 # - Documentation lint per package, over its export set
 # - Publish readiness: README/LICENSE, exports, a @module doc on every
 #   published entrypoint, a code example in every published README, no
 #   external imports, tests excluded from publish, Given/When/Then
 #   comments, tests in the forms their package hands out (test-forms),
+#   a should-string message on every assertion (assertion-messages),
 #   README/JSDoc import specifiers, no module-level mutable
 #   state in schema source, no todo from @sekhmet/workflow in package
 #   source (known failures: scripts/ci/src/readiness/allowlisted.ts)
@@ -464,6 +466,14 @@ type MyVariants =
   test; `0`, `1`, `true`, `false`, `""` and `undefined` are exempt unless the
   behavior depends on them. `deno lint`'s `sekhmet/room-to-breathe` checks
   the blank lines in `*.test.ts` (`deno lint --fix` adds them)
+- Every assertion passes a should-string as its message
+  (`assertEquals(1 + 1, 2, "1 + 1 should equal 2")`), with a blank line
+  before it. The position varies: `assert(cond, msg)`,
+  `assertEquals(actual, expected, msg)`, but
+  `assertThrows(fn, ErrorClass, msgIncludes, msg)` and `assertRejects` take
+  it fourth (the third is the error-text matcher). Readiness
+  `assertion-messages` checks it, with the same per-file ratchet; see the
+  table in CONTRIBUTING.md, "Every assertion says what should hold"
 
 ### Given-When-Then Structure
 
@@ -478,7 +488,7 @@ Deno.test("feature does something", () => {
 	const result = feature(input);
 
 	// Then: expected outcome
-	assertEquals(result, expected);
+	assertEquals(result, expected, "feature should return the expected value");
 });
 ```
 
