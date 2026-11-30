@@ -5,7 +5,12 @@ import { code, docs, hint, message, unhandled } from "./accessors.ts";
 import { type Issue, issue } from "./core.ts";
 import { handle } from "./handling.ts";
 import { isHandled, isUnhandled } from "./predicates.ts";
-import { inspect, inspectHandled, toResult, wrap } from "./transform.ts";
+import {
+	inspectHandled,
+	inspectUnhandled,
+	toResult,
+	wrap,
+} from "./transform.ts";
 
 /** A NotFound issue for a config path. */
 function notFound(path: string): Issue<string, number> {
@@ -139,7 +144,7 @@ Deno.test("wrap() starts unhandled even when its cause is handled, and they stay
 	);
 });
 
-Deno.test("inspect() sees the value while unhandled and returns the issue", () => {
+Deno.test("inspectUnhandled() sees the value while unhandled and returns the issue", () => {
 	// Given: an issue, and a log
 	/** The config path the issue starts with. */
 	const PATH = "app.json";
@@ -148,18 +153,22 @@ Deno.test("inspect() sees the value while unhandled and returns the issue", () =
 	const seen: string[] = [];
 
 	// When: it is inspected before and after handling
-	const returned = inspect(subject, (path) => seen.push(path));
+	const returned = inspectUnhandled(subject, (path) => seen.push(path));
 	handle(subject, 8080);
-	inspect(subject, (path) => seen.push(path));
+	inspectUnhandled(subject, (path) => seen.push(path));
 
 	// Then: it saw the value once, and returned the issue itself
 	assertEquals(
 		seen,
 		[PATH],
-		"inspect should see the value only while unhandled",
+		"inspectUnhandled should see the value only while unhandled",
 	);
 
-	assertStrictEquals(returned, subject, "inspect should return the issue");
+	assertStrictEquals(
+		returned,
+		subject,
+		"inspectUnhandled should return the issue",
+	);
 });
 
 Deno.test("inspectHandled() sees the residue once handled and returns the issue", () => {

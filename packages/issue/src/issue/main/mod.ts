@@ -562,14 +562,14 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 *
 	 * const seen: string[] = [];
 	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * notFound.inspect((path) => seen.push(path));
+	 * notFound.inspectUnhandled((path) => seen.push(path));
 	 *
 	 * assertEquals(seen, ["app.json"]);
 	 * ```
-	 * @see {@link mini.inspect}
+	 * @see {@link mini.inspectUnhandled}
 	 */
-	inspect(inspector: (value: T) => void): Issue<T, R> {
-		return Issue.fromMini(mini.inspect(this, inspector));
+	inspectUnhandled(inspector: (value: T) => void): Issue<T, R> {
+		return Issue.fromMini(mini.inspectUnhandled(this, inspector));
 	}
 
 	/**
