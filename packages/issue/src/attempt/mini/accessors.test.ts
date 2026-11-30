@@ -54,7 +54,9 @@ Deno.test("a Panicked attempt has no residue or error, and panicked() reads its 
 	// When: reading each one's residue, error and payload
 	// Then: only Panicked holds a payload, and it holds nothing else
 	assertEquals(residue(broken), None());
+
 	assertEquals(error(broken), None());
+
 	assertEquals([already, handled, failed, broken].map(panicked), [
 		None(),
 		None(),
@@ -80,5 +82,6 @@ Deno.test("toOutcome() keeps a panic, and toResult() resumes it", () => {
 		OutcomePanicked(bug),
 	]);
 	const thrown = assertThrows(() => toResult(broken));
+
 	assertStrictEquals(thrown, bug);
 });

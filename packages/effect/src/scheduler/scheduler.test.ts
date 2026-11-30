@@ -181,6 +181,7 @@ Deno.test("scheduler respects step budget with synchronous scheduler", () => {
 
 	// Then: all 7 tasks run in order
 	assertEquals(order, [1, 2, 3, 4, 5, 6, 7]);
+
 	// And: splice snapshots the queue at the start of each turn, so the seed task
 	// runs alone in turn 1 (budget 3, but only 1 task in queue), enqueuing 7 tasks.
 	// turn 1: seed (1 step), turn 2: tasks 1,2,3 (3 steps), turn 3: tasks 4,5,6 (3 steps), turn 4: task 7 (1 step)
@@ -354,6 +355,7 @@ Deno.test("scheduler enforces budget across multiple async turns", async () => {
 
 	// Then: all tasks ran in order
 	assertEquals(order, [1, 2, 3, 4, 5]);
+
 	// And: the seed + 5 tasks = 6 total, budget 2 per turn:
 	// turn 1: seed task + task 1 (2 steps), turn 2: tasks 2,3, turn 3: tasks 4,5
 	// = at least ceil(6/2) = 3 turns
@@ -431,5 +433,6 @@ Deno.test("schedule context reports correct stepsLastTurn", () => {
 	// then its 4 enqueued tasks are processed two per turn (budget=2).
 	// second call has stepsLastTurn=1 (only the seed ran in turn 1)
 	assertEquals(stepsRecorded[0], 0);
+
 	assertEquals(stepsRecorded[1], 1);
 });

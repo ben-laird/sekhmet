@@ -152,6 +152,7 @@ Deno.test("runs", async () => {
 
 	// Then: neither step call is a test step, so nothing is reported
 	assertEquals(findings, []);
+
 	assertEquals(
 		blocks.map(({ name, children }) => [name, children.length]),
 		[["runs", 0]],

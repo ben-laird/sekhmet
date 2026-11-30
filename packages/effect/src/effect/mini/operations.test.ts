@@ -129,6 +129,7 @@ Deno.test("map() passes failures and exceptions through untouched", async (t) =>
 
 		// Then: the failure is preserved and the mapping never ran
 		assertEquals(result, Err(Failed("bad")));
+
 		assertEquals(called, false);
 	});
 
@@ -168,6 +169,7 @@ Deno.test("map() waits for an async source", () => {
 
 	// Then: the mapped value arrives only then
 	assertEquals(before, undefined);
+
 	assertEquals(probe(), Ok(42));
 });
 
@@ -332,6 +334,7 @@ Deno.test("mapError() transforms only the typed error", async (t) => {
 
 		// Then: the exception passes through without the mapping
 		assertEquals(result, Err(Panicked(boom)));
+
 		assertEquals(called, false);
 	});
 
@@ -397,6 +400,7 @@ Deno.test("inspect family observes exactly its own channel and preserves the res
 
 			// Then: the result is unchanged and exactly one channel was observed
 			assertEquals(result, run(effect));
+
 			assertEquals(seen.length, 1);
 		});
 	}
@@ -411,6 +415,7 @@ Deno.test("inspect() sees the success value", () => {
 
 	// Then: the value was observed and preserved
 	assertEquals(seen, [5]);
+
 	assertEquals(result, Ok(5));
 });
 
@@ -425,6 +430,7 @@ Deno.test("inspectError() sees the typed error", () => {
 
 	// Then: the error was observed and preserved
 	assertEquals(seen, ["bad"]);
+
 	assertEquals(result, Err(Failed("bad")));
 });
 
@@ -441,6 +447,7 @@ Deno.test("inspectException() sees the thrown exception", () => {
 
 	// Then: the exception was observed and preserved
 	assertEquals(seen, [boom]);
+
 	assertEquals(result, Err(Panicked(boom)));
 });
 
@@ -466,6 +473,7 @@ Deno.test("an exception thrown by the wrapped effect reaches the operation", asy
 
 			// Then: the operation observed the exception like a settled one
 			assertEquals(seen, [boom]);
+
 			assertEquals(result, Err(Panicked(boom)));
 		});
 	}
@@ -502,6 +510,7 @@ Deno.test("an Async setup that resolves and then throws panics, wrapped or not",
 
 		// Then: both match the bare effect
 		assertEquals(once, run(resolveThenThrow));
+
 		assertEquals(twice, run(resolveThenThrow));
 	});
 });
@@ -573,6 +582,7 @@ Deno.test("and() short-circuits on failure and exception", async (t) => {
 
 			// Then: the first outcome passes through and next never runs
 			assertEquals(result, expected);
+
 			assertEquals(called, false);
 		});
 	}
@@ -645,6 +655,7 @@ Deno.test("andThen() short-circuits on failure and exception", async (t) => {
 
 			// Then: the first outcome passes through and the continuation never runs
 			assertEquals(result, expected);
+
 			assertEquals(called, false);
 		});
 	}
@@ -676,6 +687,7 @@ Deno.test("andThen() waits for an async first step", () => {
 
 	// Then: the chained value arrives only then
 	assertEquals(before, undefined);
+
 	assertEquals(probe(), Ok(9));
 });
 
@@ -753,6 +765,7 @@ Deno.test("or() does not run the fallback on success or exception", async (t) =>
 
 			// Then: the first outcome stands and the fallback never runs
 			assertEquals(result, expected);
+
 			assertEquals(called, false);
 		});
 	}
@@ -807,6 +820,7 @@ Deno.test("orElse() does not run the recovery on success or exception", async (t
 
 			// Then: the first outcome stands and the recovery never runs
 			assertEquals(result, expected);
+
 			assertEquals(called, false);
 		});
 	}

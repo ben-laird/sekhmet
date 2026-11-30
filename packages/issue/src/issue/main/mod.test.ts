@@ -37,7 +37,9 @@ Deno.test("main Issue is a mini one, and fromMini shares the mini one's state", 
 
 	// Then: the mini issue switched too, since both share one state
 	assertInstanceOf(view, mini.Issue);
+
 	assertEquals(mini.isHandled(original), true);
+
 	assertStrictEquals(Issue.fromMini(view), view);
 });
 
@@ -50,7 +52,9 @@ Deno.test("attempt resolves with a main Attempt and switches the issue", async (
 
 	// Then: the attempt is main, and the issue is handled
 	assertInstanceOf(ended, Attempt);
+
 	assertEquals(ended.isHandled(), true);
+
 	assertEquals(subject.unwrapResidue(), 8080);
 });
 
@@ -65,14 +69,20 @@ Deno.test("readers return main Option and Result, and wrap returns a main Issue"
 
 	// Then: each is the main class, so chaining continues
 	assertInstanceOf(value, Option);
+
 	assertInstanceOf(result, Result);
+
 	assertInstanceOf(wrapped, Issue);
+
 	assertEquals(value.unwrap(), "app.json");
+
 	assertStrictEquals(result.unwrapErr(), subject);
+
 	assertEquals(
 		wrapped.render(),
 		"config/LoadFailed: No.\ncaused by config/NotFound: No config file.",
 	);
+
 	assertEquals(subject.residueOr(80), 80);
 });
 
@@ -88,5 +98,6 @@ Deno.test("recoverWith resolves with a main Outcome", async () => {
 
 	// Then: a main Outcome whose Err is the same issue, viewed as main
 	assertInstanceOf(result, Outcome);
+
 	assertStrictEquals(result.unwrapErr(), subject);
 });

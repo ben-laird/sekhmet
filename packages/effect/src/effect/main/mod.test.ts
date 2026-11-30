@@ -38,6 +38,7 @@ Deno.test("Success() returns a main Effect that chains methods", () => {
 
 	// Then: it is a main Effect and yields the mapped value
 	assertInstanceOf(effect, Effect);
+
 	assertEquals(match(result)({ Ok: (value) => value, Err: () => -1 }), 10);
 });
 
@@ -59,6 +60,7 @@ Deno.test("Failure() returns a main Effect that fails with the error", () => {
 				Panicked: () => "panicked",
 			}),
 	});
+
 	assertEquals(message, "error: boom");
 });
 
@@ -86,6 +88,7 @@ Deno.test("Effect methods return main Effects so calls chain", () => {
 
 	// Then: each step is a main Effect and the chain computes the value
 	assertInstanceOf(chained, Effect);
+
 	assertEquals(
 		match(runSync(chained))({ Ok: (value) => value, Err: () => [] }),
 		[6, "z"],
@@ -103,5 +106,6 @@ Deno.test("Effect.fromMini converts a mini Effect and keeps a main one", () => {
 
 	// Then: the mini one becomes main, and the main one comes back unchanged
 	assertInstanceOf(converted, Effect);
+
 	assertStrictEquals(kept, mainEffect);
 });

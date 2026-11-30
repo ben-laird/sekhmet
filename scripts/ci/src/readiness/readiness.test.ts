@@ -3,7 +3,7 @@ import { docLintMembers, readWorkspace, staticFindings } from "./readiness.ts";
 
 const ROOT = JSON.stringify({
 	workspace: ["./packages/*", "./scripts/*", "./scripts/add/templates/*"],
-	publish: { exclude: ["**/*.test.ts"] },
+	publish: { exclude: ["**/*.test.ts", "packages/*/tests/"] },
 });
 const MIT = "MIT License\n";
 

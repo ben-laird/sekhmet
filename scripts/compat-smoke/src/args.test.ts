@@ -12,9 +12,13 @@ Deno.test("parseOptions reads a runtime and defaults to the latest versions", ()
 	// Then: no version is requested and nothing is kept
 	assert(isOk(options));
 	const parsed = unwrap(options);
+
 	assertEquals(parsed.runtime, "webkit");
+
 	assertEquals(parsed.requests.all, undefined);
+
 	assertEquals(parsed.requests.byPackage.size, 0);
+
 	assertEquals(parsed.keep, false);
 });
 
@@ -34,8 +38,11 @@ Deno.test("parseOptions reads global and per-package versions", () => {
 	// Then: both requests are kept apart
 	assert(isOk(options));
 	const parsed = unwrap(options);
+
 	assertEquals(parsed.requests.all, "0.1.0");
+
 	assertEquals([...parsed.requests.byPackage], [["@sekhmet/enum", "0.2.0"]]);
+
 	assertEquals(parsed.keep, true);
 });
 

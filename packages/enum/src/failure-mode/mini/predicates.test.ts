@@ -18,6 +18,7 @@ Deno.test("isFailedOpen and isFailedClosed narrow the variant and its type", () 
 
 	// When / Then: each guard holds for its own kind only
 	assertEquals([isFailedOpen(open), isFailedOpen(closed)], [true, false]);
+
 	assertEquals([isFailedClosed(closed), isFailedClosed(open)], [true, false]);
 
 	// Then: narrowing gives the details and drops the other side
@@ -29,11 +30,13 @@ Deno.test("isFailedOpen and isFailedClosed narrow the variant and its type", () 
 			>
 		>(true);
 		const other: FailureMode<string, boolean> = open;
+
 		assertEquals(union(open), "cache");
 		void other;
 	}
 	if (isFailedClosed(closed)) {
 		const status: number = union(closed);
+
 		assertEquals(status, 503);
 	}
 });
@@ -51,6 +54,7 @@ Deno.test("the …And guards narrow by a type-guard predicate", () => {
 	if (isFailedOpenAnd(mode, isText)) {
 		assertEquals(union(mode).toUpperCase(), "CACHE");
 	}
+
 	assert(!isFailedClosedAnd(mode, isText));
 });
 
@@ -58,7 +62,9 @@ Deno.test("the …And guards keep the false branch of a narrowed value (#104)", 
 	// Given: one value of each kind, already narrowed
 	const open = FailedOpen<string, number>("cache");
 	const closed = FailedClosed<string, number>(503);
+
 	assert(isFailedOpen(open));
+
 	assert(isFailedClosed(closed));
 
 	// When: their predicates fail
@@ -66,6 +72,7 @@ Deno.test("the …And guards keep the false branch of a narrowed value (#104)", 
 		if (!isFailedOpenAnd(open, (details) => details === "live")) {
 			// Then: the value is still FailedOpen, not never
 			const details: string = union(open);
+
 			assertEquals(details, "cache");
 		}
 	});
@@ -74,6 +81,7 @@ Deno.test("the …And guards keep the false branch of a narrowed value (#104)", 
 		if (!isFailedClosedAnd(closed, (status) => status === 429)) {
 			// Then: the value is still FailedClosed, not never
 			const status: number = union(closed);
+
 			assertEquals(status, 503);
 		}
 	});

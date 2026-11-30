@@ -14,7 +14,9 @@ Deno.test("admission is Some for success, failure or release only", () => {
 
 	// Then: only the success or failure value has it
 	assertEquals(unwrap(some), { through: "trial", generation: 5 });
+
 	assert(isNone(none));
+
 	assertEquals(
 		unwrap(admission(release({ through: "trial", generation: 2 }))),
 		{

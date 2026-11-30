@@ -34,7 +34,9 @@ Deno.test("every rejection names the state that rejected it and the event", () =
 	// Then: each names the same snapshot and event it was built with
 	for (const rejection of rejections) {
 		assertStrictEquals(rejectedState(rejection), state);
+
 		assertStrictEquals(rejectedEvent(rejection), event);
+
 		assertEquals(unionKinds(rejectedState(rejection)), "Off");
 	}
 });
@@ -50,6 +52,7 @@ Deno.test("refusal is Some only for Refused", () => {
 
 	// Then: only the refused one has it
 	assertEquals(unwrap(some), "burnt out");
+
 	assert(isNone(none));
 });
 
@@ -64,6 +67,7 @@ Deno.test("unhandled is Some for Unhandled only", () => {
 
 	// Then: only the Unhandled value has it
 	assertEquals(unwrap(some), { state, event });
+
 	assert(isNone(none));
 });
 
@@ -78,6 +82,7 @@ Deno.test("refused is Some for Refused only", () => {
 
 	// Then: only the Refused value has it
 	assertEquals(unwrap(some), { state, event, refusal: "burnt out" });
+
 	assert(isNone(none));
 });
 
@@ -92,5 +97,6 @@ Deno.test("stale is Some for Stale only", () => {
 
 	// Then: only the Stale value has it
 	assertEquals(unwrap(some), union(held));
+
 	assert(isNone(none));
 });

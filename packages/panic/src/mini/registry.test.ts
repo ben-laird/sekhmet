@@ -19,6 +19,7 @@ Deno.test("PanicMetadataRegistry starts empty", () => {
 
 	// Then: it holds nothing
 	assertEquals(size, 0);
+
 	assertEquals([...registry], []);
 });
 
@@ -32,8 +33,11 @@ Deno.test("PanicMetadataRegistry.set() stores metadata built by the factory", ()
 
 	// Then: set chains and the metadata is retrievable
 	assertStrictEquals(returned, registry);
+
 	assert(registry.has(p));
+
 	assertEquals(registry.get(p), { seen: "boom" });
+
 	assertEquals(registry.size, 1);
 });
 
@@ -59,6 +63,7 @@ Deno.test("PanicMetadataRegistry.set() rebuilds metadata on re-registration", ()
 
 	// Then: metadata is replaced, and only one entry exists
 	assertEquals(registry.get(p), 2);
+
 	assertEquals(registry.size, 1);
 });
 
@@ -74,7 +79,9 @@ Deno.test("PanicMetadataRegistry.getOrInsert() is idempotent", () => {
 
 	// Then: the factory ran once and both calls see the same metadata
 	assertEquals(first, 1);
+
 	assertEquals(second, 1);
+
 	assertEquals(calls, 1);
 });
 
@@ -89,6 +96,7 @@ Deno.test("PanicMetadataRegistry keys panics by id, not by message", () => {
 
 	// Then: the other is not considered registered
 	assert(registry.has(a));
+
 	assertFalse(registry.has(b));
 });
 
@@ -105,8 +113,11 @@ Deno.test("PanicMetadataRegistry.delete() removes a single entry", async (t) => 
 
 		// Then: it reports success and only the other remains
 		assert(deleted);
+
 		assertFalse(registry.has(a));
+
 		assert(registry.has(b));
+
 		assertEquals(registry.size, 1);
 	});
 
@@ -150,7 +161,9 @@ Deno.test("PanicMetadataRegistry iterates [id, metadata] pairs in insertion orde
 		[a.id, "a"],
 		[b.id, "b"],
 	];
+
 	assertEquals(viaEntries, expected);
+
 	assertEquals(viaIterator, expected);
 });
 
@@ -169,5 +182,6 @@ Deno.test("PanicMetadataRegistry.getOrInsert() keeps undefined metadata", () => 
 
 	// Then: the stored undefined counts as registered, so the factory ran once
 	assert(registry.has(p));
+
 	assertEquals(calls, 1);
 });

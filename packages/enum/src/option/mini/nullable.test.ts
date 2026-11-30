@@ -45,6 +45,7 @@ Deno.test("maybe() by default treats null and undefined as absent", async (t) =>
 
 		// Then: they match the default mode
 		assertEquals(none, None());
+
 		assertEquals(some, Some("text"));
 	});
 });
@@ -150,6 +151,7 @@ Deno.test("maybe() treats an undefined mode as the nullish default", () => {
 	// undefined mode narrows to what its mode removes
 	assertType<IsExact<typeof explicit, Option<string>>>(true);
 	assertType<IsExact<typeof loose, Option<string | undefined>>>(true);
+
 	assertEquals([explicit, loose], [None(), None()]);
 });
 
@@ -179,6 +181,7 @@ Deno.test("maybe() rejects unknown modes and narrowed reads", () => {
 
 	// Then: the default mode's narrowed type does compile
 	const narrowed: Option<number> = maybe(value);
+
 	assertEquals([kept, narrowed], [Some(1), Some(1)]);
 });
 
@@ -197,5 +200,6 @@ Deno.test("maybe()'s Option is covariant in the narrowed type", () => {
 
 	// Then: widening still holds when checked after a rejection
 	const widenedAgain: Option<number | null | undefined> = narrow;
+
 	assertEquals([widened, narrowed, widenedAgain], [Some(1), Some(1), Some(1)]);
 });

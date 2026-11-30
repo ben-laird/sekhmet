@@ -36,6 +36,7 @@ Deno.test("isFailed narrows the other type parameter to never", () => {
 
 	// Then: the error reads directly, and the details type is never
 	const noDetails: GuardError<string, never> = error;
+
 	assertEquals(union(noDetails), "timeout");
 });
 
@@ -47,8 +48,10 @@ Deno.test("an …And predicate tests the value, and may narrow it", async (t) =>
 	// Then: the guard narrows the error type, and the kind must match
 	await t.step("a type guard narrows the error", () => {
 		const isTimeout = (e: string): e is "timeout" => e === "timeout";
+
 		assert(isFailedAnd(error, isTimeout));
 		const timeout: "timeout" = union(error);
+
 		assertEquals(timeout, "timeout");
 	});
 	await t.step("the wrong kind or a failing predicate never holds", () => {
@@ -56,10 +59,12 @@ Deno.test("an …And predicate tests the value, and may narrow it", async (t) =>
 			isFailedAnd(error, (e) => e === "refused"),
 			false,
 		);
+
 		assertEquals(
 			isBlockedAnd(error, () => true),
 			false,
 		);
+
 		assertEquals(
 			isBlockedAnd(Blocked("open"), (d) => d === "open"),
 			true,
@@ -70,6 +75,7 @@ Deno.test("an …And predicate tests the value, and may narrow it", async (t) =>
 Deno.test("an …And test on a narrowed guard error keeps its false branch", () => {
 	// Given: a guard error already narrowed to Blocked
 	const error: GuardError<string, string> = Blocked("open");
+
 	assert(isBlocked(error));
 
 	// When: a failing predicate is tested on it
@@ -79,6 +85,7 @@ Deno.test("an …And test on a narrowed guard error keeps its false branch", () 
 	assertEquals(busy, false);
 	if (!isBlockedAnd(error, (details) => details === "busy")) {
 		assertType<IsExact<typeof error, never>>(false);
+
 		assertEquals(union(error), "open");
 	}
 });

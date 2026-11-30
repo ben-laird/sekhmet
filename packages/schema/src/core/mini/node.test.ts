@@ -47,7 +47,9 @@ Deno.test("a schema built from a parser alone is Opaque, with no annotations", (
 
 	// Then: its node is Opaque and it has no annotations
 	assertEquals(node, Opaque());
+
 	assertEquals(unionKinds(node), "Opaque");
+
 	assertEquals(annotations, []);
 });
 
@@ -87,7 +89,9 @@ Deno.test("each transform records a Transform node of its step over self", () =>
 
 		// Then: it is a Transform of that step, wrapping the schema itself
 		assertEquals(unionKinds(node), "Transform");
+
 		assertEquals(union(node), { step, inner: text });
+
 		assertStrictEquals(children(node)[0], text);
 	}
 });
@@ -99,7 +103,9 @@ Deno.test("pipe records a Pipe node of both schemas", () => {
 
 	// Then: the node holds both, in order
 	assertEquals(unionKinds(node), "Pipe");
+
 	assertEquals(union(node), { inner: text, next: length });
+
 	assertEquals(children(node), [text, length]);
 });
 
@@ -112,6 +118,7 @@ Deno.test("a main view of a mini schema keeps its node and annotations", () => {
 
 	// Then: the node and annotations are the mini schema's
 	assertStrictEquals(nodeOf(main), nodeOf(mini));
+
 	assertStrictEquals(
 		getStructParams(main).annotations,
 		getStructParams(mini).annotations,
@@ -147,7 +154,9 @@ Deno.test("a custom node round-trips its data through its own kind only", () => 
 	// Then: its own kind reads the data, another kind (even of the same name)
 	// reads None, and its children are as given
 	assertEquals(unwrap(own), { currency: "EUR" });
+
 	assertEquals(isNone(foreign), true);
+
 	assertEquals(children(nodeOf(euros)), [text]);
 	assertType<IsExact<typeof own, typeof foreign>>(true);
 });
@@ -166,7 +175,9 @@ Deno.test("a custom node can't be forged, nor its kind widened", () => {
 		data: 42,
 		children: [],
 	});
+
 	assertStrictEquals(loose, money);
+
 	assertEquals(
 		unwrap(
 			customData({
@@ -185,6 +196,7 @@ Deno.test("customData of a node of another variant is None", () => {
 	// When: reading them as the kind
 	// Then: each is None
 	assertEquals(isNone(customData({ node: Opaque(), kind: money })), true);
+
 	assertEquals(
 		isNone(customData({ node: nodeOf(map(text, String)), kind: money })),
 		true,

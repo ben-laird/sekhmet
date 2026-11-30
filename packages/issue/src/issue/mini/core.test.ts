@@ -40,9 +40,13 @@ Deno.test("a new issue is unhandled and holds its value", () => {
 
 	// Then: it is unhandled, holding the path, with only the wording given
 	assert(isolate(current, "Unhandled"));
+
 	assertEquals(union(current), { path: "app.json" });
+
 	assertEquals(code, "config/NotFound");
+
 	assertEquals(hint, "Create one, or run with the default config.");
+
 	assertEquals(docs, undefined);
 });
 
@@ -61,9 +65,13 @@ Deno.test("issue() builds a Struct whose state is an IssueState", () => {
 
 	// Then: it is an Issue and a Struct, holding the wording and an IssueState
 	assertInstanceOf(subject, Issue);
+
 	assertInstanceOf(subject, Struct);
+
 	assertInstanceOf(params.state, IssueState);
+
 	assertEquals(params.message, "No config file.");
+
 	assertEquals(params.docs, "https://example.com/config");
 });
 
@@ -80,6 +88,7 @@ Deno.test("issue() leaves out the optional wording it wasn't given", () => {
 
 	// Then: the keys are absent, not set to undefined
 	assertFalse("hint" in params);
+
 	assertFalse("docs" in params);
 });
 
@@ -99,6 +108,7 @@ Deno.test("an issue can't be widened, so nothing writes the wrong residue", () =
 
 	// Then: it doesn't type-check, and the issue is untouched
 	assert(typeof misuses === "function");
+
 	assert(isolate(state(notFoundIssue), "Unhandled"));
 });
 

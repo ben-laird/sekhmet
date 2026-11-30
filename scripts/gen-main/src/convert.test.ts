@@ -64,6 +64,7 @@ Deno.test("convertReturn converts a returned record's converting fields", () => 
 
 	// When: planning it and rendering the body of its wrapper
 	const planned = convertReturn({ type, context: PAIR_CONTEXT });
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "mini.pair(a)",
@@ -74,10 +75,12 @@ Deno.test("convertReturn converts a returned record's converting fields", () => 
 
 	// Then: it keeps main's name and replaces only option on a spread of the mini value
 	assertEquals(planned.value.text, "Pair<A>");
+
 	assertEquals(
 		body,
 		"const $converted = mini.pair(a);\n\treturn { ...$converted, option: Option.fromMini($converted.option) };",
 	);
+
 	assertEquals(
 		conversionKey(planned.value.conversion),
 		"record:option:Option.fromMini(x)",
@@ -106,6 +109,7 @@ Deno.test("convertReturn rejects a returned record's optional converting field",
 
 	// Then: it fails, naming the field
 	assert(!planned.ok);
+
 	assertEquals(
 		planned.error,
 		"the returned interface's optional field `option` names a main class, which can't be converted; make it required",
@@ -121,7 +125,9 @@ Deno.test("convertReturn leaves types without wrap targets alone", () => {
 
 	// Then: it keeps its mini spelling and needs no conversion
 	assert(planned.ok);
+
 	assertEquals(planned.value.text, "mini.Other");
+
 	assertEquals(planned.value.conversion.kind, "none");
 });
 
@@ -134,6 +140,7 @@ Deno.test("convertReturn maps wrap targets in each mapped type argument", () => 
 
 	// When: planning it and rendering its body
 	const planned = convertReturn({ type, context: CONTEXT });
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "f()",
@@ -144,6 +151,7 @@ Deno.test("convertReturn maps wrap targets in each mapped type argument", () => 
 
 	// Then: both arguments convert through their own mapper
 	assertEquals(planned.value.text, "Result<Option<mini.A>, Option<mini.B>>");
+
 	assertEquals(
 		body,
 		"return Result.fromMini(f()).map(($value0) => { return Option.fromMini($value0); }).mapErr(($value0) => { return Option.fromMini($value0); });",
@@ -156,6 +164,7 @@ Deno.test("convertReturn converts an Option's value through the option's map", (
 
 	// When: planning it and rendering its body
 	const planned = convertReturn({ type, context: CONTEXT });
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "f()",
@@ -166,6 +175,7 @@ Deno.test("convertReturn converts an Option's value through the option's map", (
 
 	// Then: the option becomes main, and its result converts through its map
 	assertEquals(planned.value.text, "Option<Result<mini.A, mini.E>>");
+
 	assertEquals(
 		body,
 		"return Option.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
@@ -184,6 +194,7 @@ Deno.test("convertReturn leaves tuples with optional elements unconverted", () =
 
 	// Then: it isn't converted, since destructuring would change its length
 	assert(planned.ok);
+
 	assertEquals(planned.value.conversion.kind, "none");
 });
 
@@ -255,6 +266,7 @@ const FUNCTION_CONTEXT: ConvertContext = {
 
 const bodyOf = (type: TypeNode): { text: string; body: string } => {
 	const planned = convertReturn({ type, context: FUNCTION_CONTEXT });
+
 	assert(planned.ok);
 
 	return {
@@ -277,6 +289,7 @@ Deno.test("convertReturn converts a promise's fulfilled value", () => {
 
 	// Then: the result converts once the promise fulfills
 	assertEquals(text, "Promise<Result<mini.A, mini.E>>");
+
 	assertEquals(
 		body,
 		"return f().then(($value0) => { return Result.fromMini($value0); });",
@@ -310,6 +323,7 @@ const VOW_CONTEXT: ConvertContext = {
 
 const vowBodyOf = (type: TypeNode): { text: string; body: string } => {
 	const planned = convertReturn({ type, context: VOW_CONTEXT });
+
 	assert(planned.ok);
 
 	return {
@@ -332,6 +346,7 @@ Deno.test("convertReturn converts a Vow and its value through the vow's map", ()
 
 	// Then: the vow becomes main, and its result converts through its map
 	assertEquals(text, "Vow<Result<mini.A, mini.E>>");
+
 	assertEquals(
 		body,
 		"return Vow.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
@@ -361,6 +376,7 @@ Deno.test("convertReturn converts a Vow of a plain value to the main Vow", () =>
 
 	// Then: the vow itself still becomes main
 	assertEquals(text, "Vow<mini.A>");
+
 	assertEquals(body, "return Vow.fromMini(f());");
 });
 
@@ -373,6 +389,7 @@ Deno.test("convertReturn converts what a returned function returns", () => {
 
 	// Then: the mini call runs once, and each call of its function converts
 	assertEquals(text, "(...args: mini.A) => Result<mini.A, mini.E>");
+
 	assertEquals(
 		body,
 		"const $converted = f();\nreturn (...$args0) => { return Result.fromMini($converted(...$args0)); };",
@@ -388,6 +405,7 @@ Deno.test("convertReturn converts a returned function's promise", () => {
 
 	// Then: each call's promise converts its value when it fulfills
 	assertEquals(text, "(...args: mini.A) => Promise<Option<mini.A>>");
+
 	assertEquals(
 		body,
 		"const $converted = f();\nreturn (...$args0) => { return $converted(...$args0).then(($value1) => { return Option.fromMini($value1); }); };",
@@ -418,6 +436,7 @@ Deno.test("convertReturn leaves promises and functions of other types alone", ()
 	// When: planning each
 	const kinds = types.map((type) => {
 		const planned = convertReturn({ type, context: FUNCTION_CONTEXT });
+
 		assert(planned.ok);
 		return planned.value.conversion.kind;
 	});
@@ -462,6 +481,7 @@ Deno.test("convertReturn's curried wrapper runs each call once", () => {
 
 	// Then: the outer mini call ran once, and each inner call ran once
 	assertEquals(calls, { outer: 1, inner: 2 });
+
 	assertEquals(results, [1, 2]);
 });
 
@@ -474,6 +494,7 @@ Deno.test("convertReturn leaves generic function types alone", () => {
 
 	// Then: it keeps its mini type
 	assert(planned.ok);
+
 	assertEquals(planned.value.conversion.kind, "none");
 });
 
@@ -486,6 +507,7 @@ Deno.test("convertReturn converts an intersection's one wrap target through from
 
 	// When: planning it and rendering its body
 	const planned = convertReturn({ type, context: CONTEXT });
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "f()",
@@ -497,6 +519,7 @@ Deno.test("convertReturn converts an intersection's one wrap target through from
 	// Then: the target is spelled main, the view as it is, and the value
 	// keeps its view's own properties
 	assertEquals(planned.value.text, "Option<mini.A> & mini.View");
+
 	assertEquals(body, "return Option.fromMiniView(f());");
 });
 
@@ -512,6 +535,7 @@ Deno.test("convertReturn converts a narrowing of a target without views through 
 
 	// When: planning it and rendering its body
 	const planned = convertReturn({ type, context: CONTEXT });
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "f()",
@@ -523,6 +547,7 @@ Deno.test("convertReturn converts a narrowing of a target without views through 
 	// Then: the target is spelled main with its arguments as they are, so
 	// the narrowing still names them, and the value keeps its own properties
 	assertEquals(planned.value.text, "mini.Enum & Result<mini.Option, mini.B>");
+
 	assertEquals(
 		body,
 		"const $converted = f();\nreturn Object.assign(Result.fromMini($converted), $converted);",
@@ -538,7 +563,9 @@ Deno.test("convertReturn leaves an intersection without a wrap target alone", ()
 
 	// Then: it needs no conversion
 	assert(planned.ok);
+
 	assertEquals(planned.value.text, "mini.A & mini.B");
+
 	assertEquals(planned.value.conversion.kind, "none");
 });
 
@@ -580,6 +607,7 @@ Deno.test("convertReturn rejects intersections it can't convert", async (t) => {
 
 			// Then: it fails, saying why
 			assert(!planned.ok);
+
 			assertEquals(planned.error, message);
 		});
 	}
@@ -648,6 +676,7 @@ Deno.test("convertReturn maps a return mapper's target and re-applies the narrow
 		context: BOX_CONTEXT,
 		returnMapper: CATCH_FAILURE,
 	});
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "f()",
@@ -662,6 +691,7 @@ Deno.test("convertReturn maps a return mapper's target and re-applies the narrow
 		planned.value.text,
 		'mini.Enum<mini.Eliminate<mini.BoxVariants<Result<mini.A, mini.E>>, "Failed">> & Box<Result<mini.A, mini.E>>',
 	);
+
 	assertEquals(
 		body,
 		[
@@ -738,6 +768,7 @@ Deno.test("convertReturn rejects a return mapper it can't apply", async (t) => {
 
 			// Then: it fails, saying why
 			assert(!planned.ok);
+
 			assertEquals(planned.error, message);
 		});
 	}

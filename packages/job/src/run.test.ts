@@ -96,6 +96,7 @@ function reached({
 	readonly name: string;
 }): JobEnd<unknown> {
 	const outcome = report.all.get(name);
+
 	assert(outcome !== undefined, `no outcome for ${name}`);
 	return outcome;
 }
@@ -131,9 +132,13 @@ Deno.test("the report mirrors the roots, typed per key", async () => {
 	// Then: each root's outcome sits under its key, with its own type
 	const text: JobEnd<string> = report.outcomes.version;
 	const number: JobEnd<number> = report.outcomes.count;
+
 	assertEquals(text, Succeeded("1.2.0"));
+
 	assertEquals(number, Succeeded(3));
+
 	assertEquals([...report.all.keys()].sort(), ["count", "version"]);
+
 	assert(report.passed);
 });
 
@@ -147,6 +152,7 @@ Deno.test("runJobs hands out a main Result, read with methods", async (t) => {
 
 		// Then: a main Result, whose methods read the report
 		assertInstanceOf(result, Result);
+
 		assertEquals(result.map((report) => report.passed).unwrap(), true);
 	});
 
@@ -160,6 +166,7 @@ Deno.test("runJobs hands out a main Result, read with methods", async (t) => {
 
 		// Then: a main Result holding the graph error
 		assertInstanceOf(result, Result);
+
 		assertEquals(result.unwrapErr(), DuplicateName("build"));
 	});
 });
@@ -195,6 +202,7 @@ Deno.test("each job runs once per run, and dependents share its result", async (
 
 	// Then: build ran once, and both dependents got the same object
 	assertEquals(builds, 1);
+
 	assertEquals(report.outcomes.gate, Succeeded(true));
 });
 
@@ -218,8 +226,11 @@ Deno.test("a failed need blocks its dependents, transitively", async () => {
 
 	// Then: Blocked names every unhealthy need, in declaration order
 	assertEquals(reached({ report, name: "test" }), Blocked(["lint"]));
+
 	assertEquals(report.outcomes.gate, Blocked(["test", "lint"]));
+
 	assertEquals(reached({ report, name: "build" }), Succeeded("dist"));
+
 	assertEquals(report.passed, false);
 });
 
@@ -273,8 +284,11 @@ Deno.test("needs nested in arrays and records resolve in place", async () => {
 
 	// Then: each need became its value; the Map passed through untouched
 	const value = report.outcomes.sum.value().unwrap();
+
 	assertEquals(value.total, 3);
+
 	assertEquals(value.labels, ["a", "b"]);
+
 	assert(value.found === lookup);
 });
 
@@ -311,6 +325,7 @@ Deno.test("needsIf pulls a job in only when its guard holds", async (t) => {
 
 		// Then: sign ran, and publish got its value
 		assertEquals(report.outcomes.publish, Succeeded("1.4.0 sig"));
+
 		assertEquals(signed, 1);
 	});
 
@@ -342,7 +357,9 @@ Deno.test("needsIf pulls a job in only when its guard holds", async (t) => {
 
 			// Then: sign was never reached
 			assertEquals(report.outcomes.draft, Succeeded("none"));
+
 			assertEquals(signed, 0);
+
 			assertEquals(report.all.has("sign"), false);
 		},
 	);
@@ -413,6 +430,7 @@ Deno.test("a guard may read only its own plan's unconditional needs", async (t) 
 				read: "version",
 			}),
 		);
+
 		assertEquals(ran, 0);
 	});
 
@@ -436,6 +454,7 @@ Deno.test("a guard may read only its own plan's unconditional needs", async (t) 
 
 		// Then: the guard read version, and sign was pulled in
 		assertEquals(report.outcomes.publish, Succeeded("1.2.0 sig"));
+
 		assertEquals(ran, 2);
 	});
 
@@ -495,6 +514,7 @@ Deno.test("a guard may read only its own plan's unconditional needs", async (t) 
 
 		// Then: the run rejects with an UndeclaredGuardRead panic
 		assertInstanceOf(thrown, Panic);
+
 		assertEquals(thrown.name, "Panic (UndeclaredGuardRead)");
 	});
 });
@@ -522,6 +542,7 @@ Deno.test("runIf decides whether run is called", async (t) => {
 
 		// Then: the notifier ran with the outcome; the other was Skipped
 		assertEquals(report.outcomes.notify, Succeeded(true));
+
 		assertEquals(report.outcomes.quiet, Skipped());
 	});
 
@@ -565,6 +586,7 @@ Deno.test("runIf decides whether run is called", async (t) => {
 
 		// Then: true runs it; false skips it
 		assertEquals(on.outcomes.report, Succeeded("dist"));
+
 		assertEquals(off.outcomes.report, Skipped());
 	});
 });
@@ -587,6 +609,7 @@ Deno.test("a hand-written runIf that is false after a cancel ends Skipped", asyn
 
 	// Then: a false runIf other than success() is Skipped, not Cancelled
 	assertEquals(report.outcomes.careful, Skipped());
+
 	assertEquals(started, false);
 });
 
@@ -616,6 +639,7 @@ Deno.test("a guarded field follows its guard, even when its job ran for another 
 	// Then: build ran once for the plain need, and the guarded field is
 	// undefined, since its own guard was false
 	assertEquals(report.outcomes.deploy, Succeeded(["dist", "left out"]));
+
 	assertEquals(ran, 1);
 });
 
@@ -633,6 +657,7 @@ Deno.test("under success(), a need's outcome propagates as all() folds it", asyn
 
 	// Then: the dependent is Skipped, which still passes
 	assertEquals(report.outcomes.after, Skipped());
+
 	assert(report.passed);
 });
 
@@ -670,7 +695,9 @@ Deno.test("failFast cancels the run when a job fails", async () => {
 
 	// Then: the running sibling and its waiting dependent are Cancelled
 	assertEquals(reached({ report, name: "long" }), Cancelled());
+
 	assertEquals(report.outcomes.later, Cancelled());
+
 	assert(events.includes("Started long"));
 
 	// Then: the failure's own dependent is Blocked, not Cancelled
@@ -678,6 +705,7 @@ Deno.test("failFast cancels the run when a job fails", async () => {
 
 	// Then: the cleanup still ran, with its signal already aborted
 	assertEquals(report.outcomes.cleanup, Succeeded(true));
+
 	assertEquals(report.passed, false);
 });
 
@@ -723,8 +751,11 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 
 			// Then: the trigger finished, the rest are Cancelled, and the run failed
 			assertEquals(report.outcomes.trigger, Succeeded(undefined));
+
 			assertEquals(reached({ report, name: "long" }), Cancelled());
+
 			assertEquals(report.outcomes.after, Cancelled());
+
 			assertEquals(report.passed, false);
 		},
 	);
@@ -768,11 +799,14 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 
 			// Then: the default job is Cancelled without starting
 			assertEquals(report.outcomes.plain, Cancelled());
+
 			assertEquals(started, false);
 
 			// Then: always() and cancelled() ran; failure() found nothing unhealthy
 			assertEquals(report.outcomes.cleanup, Succeeded(true));
+
 			assertEquals(report.outcomes.onCancel, Succeeded(1));
+
 			assertEquals(report.outcomes.onFailure, Skipped());
 		},
 	);
@@ -843,7 +877,9 @@ Deno.test("continueOnError exempts a failure from failFast and the verdict", asy
 
 	// Then: the sibling never saw an abort, and the run passed
 	assertEquals(report.outcomes.slow, Succeeded(false));
+
 	assert(report.outcomes.optional.isFailed());
+
 	assert(report.passed);
 });
 
@@ -867,6 +903,7 @@ Deno.test("a job blocked by a continueOnError failure still fails the verdict", 
 
 	// Then: the blocked job isn't passing, so neither is the run
 	assertEquals(report.outcomes.after, Blocked(["optional"]));
+
 	assertEquals(report.passed, false);
 });
 
@@ -887,6 +924,7 @@ Deno.test("an invalid graph is an Err before anything runs", async (t) => {
 
 		// Then: DuplicateName, and nothing started
 		assertEquals(unwrapErr(result), DuplicateName("build"));
+
 		assertEquals(started, false);
 	});
 
@@ -936,6 +974,7 @@ Deno.test("an invalid graph is an Err before anything runs", async (t) => {
 
 		// Then: the cycle is found, though the guard would be false
 		assert(isErr(result));
+
 		assert(isolate(unwrapErr(result), "Cycle"));
 	});
 });
@@ -966,6 +1005,7 @@ Deno.test("a plan that throws is a bug, rethrown before anything runs", async ()
 
 	// Then: the plan's error escaped, and nothing started
 	assert(thrown === planError);
+
 	assertEquals(started, false);
 });
 
@@ -982,6 +1022,7 @@ Deno.test("an untyped caller's non-plain plan panics", async () => {
 
 	// Then: a NonPlainPlan panic
 	assertInstanceOf(thrown, Panic);
+
 	assertEquals(thrown.name, "Panic (NonPlainPlan)");
 });
 
@@ -1011,6 +1052,7 @@ Deno.test("events arrive in order: needs end before dependents start", async () 
 		events.filter((event) => event.includes("deploy")),
 		["Skipped deploy"],
 	);
+
 	assertEquals(
 		events.filter((event) => !event.includes("deploy")),
 		[
@@ -1051,6 +1093,7 @@ Deno.test("a failing step is reported, then fails its job", async () => {
 		"StepFailed build/compile",
 		"Finished build Failed",
 	]);
+
 	assert(report.outcomes.build.isFailed());
 });
 
@@ -1083,6 +1126,7 @@ Deno.test("a body cancelled mid-step reports the step, then Cancelled", async ()
 		"StepFailed deploy/upload",
 		"Cancelled deploy",
 	]);
+
 	assertEquals(report.outcomes.deploy, Cancelled());
 });
 
@@ -1105,6 +1149,7 @@ Deno.test("r.step after the body finished panics", async () => {
 
 	// Then: a StepAfterFinish panic
 	assertInstanceOf(thrown, Panic);
+
 	assertEquals(thrown.name, "Panic (StepAfterFinish)");
 });
 
@@ -1155,7 +1200,9 @@ Deno.test("a throwing onEvent cancels the run instead of orphaning jobs", async 
 	// Then: the sibling saw its signal abort, runJobs rejected with the bug,
 	// and no listener leaked onto the caller's signal
 	assertEquals(sawAbort, true);
+
 	assert(thrown === hookError);
+
 	assertEquals(listeners, 0);
 });
 
@@ -1206,6 +1253,7 @@ Deno.test("a throwing runIf or guard is a bug: the run winds down, then rethrows
 
 			// Then: the sibling saw the abort, and runJobs rejected with the bug
 			assertEquals(sawAbort, true);
+
 			assert(thrown === decisionError);
 		});
 	}

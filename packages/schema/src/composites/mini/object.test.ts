@@ -151,6 +151,7 @@ Deno.test("each field kind handles a missing key and a key present as undefined"
 
 				// Then: both fail with the schema's issue at the key
 				assertEquals(entries(missing), [{ path: ["name"], error: "not text" }]);
+
 				assertEquals(entries(blank), [{ path: ["name"], error: "not text" }]);
 			},
 		);
@@ -171,7 +172,9 @@ Deno.test("each field kind handles a missing key and a key present as undefined"
 				assertEquals(entries(missing), [
 					{ path: ["middle"], error: "not text" },
 				]);
+
 				assertEquals(blank.middle, undefined);
+
 				assert(Object.hasOwn(blank, "middle"));
 			},
 		);
@@ -197,6 +200,7 @@ Deno.test("each field kind handles a missing key and a key present as undefined"
 
 				// Then: missing is left out of the output; undefined fails at the key
 				assertFalse(Object.hasOwn(missing, "nickname"));
+
 				assertEquals(entries(blank), [
 					{ path: ["nickname"], error: "not text" },
 				]);
@@ -217,7 +221,9 @@ Deno.test("each field kind handles a missing key and a key present as undefined"
 
 				// Then: missing is left out, and undefined is kept as given
 				assertFalse(Object.hasOwn(missing, "alias"));
+
 				assert(Object.hasOwn(blank, "alias"));
+
 				assertEquals(blank.alias, undefined);
 			},
 		);
@@ -235,6 +241,7 @@ Deno.test('an explicit key: "required" entry is the same as a bare schema', asyn
 		parseSync(entry, { input: { name: "Ada" }, panics }),
 		parseSync(bare, { input: { name: "Ada" }, panics }),
 	);
+
 	assertEquals(
 		entries(unwrapErr(resume(await wait(parse(entry, { input: {}, panics }))))),
 		entries(unwrapErr(resume(await wait(parse(bare, { input: {}, panics }))))),
@@ -254,6 +261,7 @@ Deno.test("a missing required key is checked without its .optional(), through .n
 
 	// Then: the missing key reports the inner issue, and null still passes
 	assertEquals(entries(missing), [{ path: ["middle"], error: "not text" }]);
+
 	assertEquals(nulled, { middle: null });
 });
 
@@ -271,6 +279,7 @@ Deno.test("a required field whose own schema accepts undefined passes a missing 
 
 	// Then: it parses as undefined, and the output has the key, as its type says
 	assertEquals(parsed, { content: undefined });
+
 	assert(Object.hasOwn(parsed, "content"));
 });
 
@@ -306,6 +315,7 @@ Deno.test('unknownKeys: "passthrough" copies undeclared keys, "strip" drops them
 
 	// Then: passthrough keeps it, strip drops it
 	assertEquals(unwrap(parseSync(loose, { input: input, panics })), input);
+
 	assertEquals(unwrap(parseSync(lenient, { input: input, panics })), {
 		name: "Ada",
 	});
@@ -321,6 +331,7 @@ Deno.test("passthrough can't set the output's prototype through __proto__", () =
 
 	// Then: __proto__ is an own data property; the prototype is untouched
 	assertEquals(Object.getPrototypeOf(parsed), Object.prototype);
+
 	assertEquals(Object.hasOwn(parsed, "__proto__"), true);
 });
 
@@ -339,7 +350,9 @@ Deno.test("object stays resolved when every field is resolved, and is pending ot
 
 	// Then: only the mixed object is pending, and it still parses
 	assertEquals(nowKind, "Resolved");
+
 	assertEquals(mixedKind, "Pending");
+
 	assertEquals(
 		unwrap(
 			resume(
@@ -468,7 +481,9 @@ Deno.test("a viewed schema with a `key` of its own is a required key, not a fiel
 
 	// Then: the key is required, in the type and at parse time
 	assertType<IsExact<Output<typeof holder>, { value: string }>>(true);
+
 	assertFalse(isOk(parseSync(holder, { input: {}, panics })));
+
 	assertEquals(unwrap(parseSync(holder, { input: { value: "a" }, panics })), {
 		value: "a",
 	});
@@ -493,8 +508,11 @@ Deno.test("object views its shape: all four field kinds keep their exact types",
 	// Then: .shape is the shape passed, its field entries stay literal, and
 	// the output is unchanged
 	assertStrictEquals(person.shape.name, typedText);
+
 	assertStrictEquals(person.shape.middle.inner, typedText);
+
 	assertStrictEquals(person.shape.nickname.schema, typedText);
+
 	assertStrictEquals(person.shape.alias.schema.inner, typedText);
 	assertType<IsExact<typeof person.shape.nickname.key, "optional">>(true);
 	assertType<IsExact<typeof person.shape.alias.schema, typeof alias>>(true);
@@ -523,8 +541,10 @@ Deno.test("a view can't be forged, nor survive a transform in its type", () => {
 
 	// Then: only the real view type-checks, and map's result has no shape
 	assertEquals(forged.shape, undefined);
+
 	// @ts-expect-error map's result is a transform: its own view is inner
 	assertEquals(mapped.shape, undefined);
+
 	assertStrictEquals(user.shape.name, text);
 });
 
@@ -534,6 +554,7 @@ Deno.test("object panics when building its output reads a throwing value", async
 		parse: (input: unknown) => Promise.resolve(Ok(input)),
 	});
 	const now = new Schema({ parse: (input: unknown) => Ok(input) });
+
 	/** An input whose undeclared key `b` throws when read. */
 	const trap = (): Record<string, unknown> => {
 		const input: Record<string, unknown> = { a: 1 };
@@ -564,6 +585,7 @@ Deno.test("object panics when building its output reads a throwing value", async
 
 			// Then: the parse settles as the raw payload, reported once
 			assertEquals(outcome, Panicked(bug));
+
 			assertEquals(reported, [bug]);
 		});
 	}

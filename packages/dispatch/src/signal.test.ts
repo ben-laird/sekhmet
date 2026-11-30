@@ -87,7 +87,9 @@ Deno.test("map and zip derive new signals", () => {
 
 	// Then: the derived signal waits for both
 	assert(halfway.isPending());
+
 	assertEquals(url.poll(), Ready("http://localhost:8080"));
+
 	assertEquals(heard, "http://localhost:8080");
 });
 
@@ -109,6 +111,7 @@ Deno.test("map runs its mapping once, however many readers it has", () => {
 
 	// Then: the mapping ran once
 	assertEquals(calls, 1);
+
 	assertEquals(polls, [Ready(42), Ready(42)]);
 });
 
@@ -132,14 +135,21 @@ Deno.test("a throwing mapping poisons map: it runs once, and every later read is
 
 	// Then: the mapping ran once; the first listener's boundary reported its throw, the second a poison panic
 	assertEquals(runs, 1);
+
 	assertEquals(heard, []);
+
 	assertEquals(reported.length, 2);
+
 	assert(reported[0] === payload);
 	const poison = reported[1];
+
 	assert(poison instanceof Panic && poison.name === "Panic (Poisoned)");
+
 	assert(poison.cause === payload);
+
 	// Then: poll threw a poison panic of its own to its caller
 	assert(polled instanceof Panic && polled.cause === payload);
+
 	assert(polled !== poison);
 });
 
@@ -176,8 +186,11 @@ Deno.test("a derived signal holds a source's subscription only while it has list
 
 	// Then: the platform signal holds listeners only while someone listens downstream
 	assertEquals(idle, 0);
+
 	assertEquals(listening, 2);
+
 	assertEquals(source.live(), 0);
+
 	assertEquals(other.live(), 0);
 });
 
@@ -205,8 +218,11 @@ Deno.test("zip holds only its first source until it fires, then only its second"
 
 	// Then: it held A alone, then B alone, then nothing
 	assertEquals(beforeFirst, [1, 0]);
+
 	assertEquals(afterFirst, [0, 1]);
+
 	assert(removed);
+
 	assertEquals([source.live(), other.live()], [0, 0]);
 });
 
@@ -221,6 +237,7 @@ Deno.test("toAbortSignal on a signal that has already dispatched aborts at once"
 
 	// Then: the platform signal is already aborted with the value
 	assert(platform.aborted);
+
 	assertEquals(platform.reason, "gone");
 });
 
@@ -264,7 +281,9 @@ Deno.test("any dispatches with the first source and lets go of the rest", () => 
 
 	// Then: the first one decided it, once
 	assertEquals(stop.poll(), Ready("user pressed stop"));
+
 	assertEquals(heard, ["user pressed stop"]);
+
 	assert(DispatchSignal.any<string>([]).poll().isPending());
 });
 
@@ -295,7 +314,9 @@ Deno.test("an Unsubscribe reports true only the first time it removes a waiting 
 
 	// Then: only the waiting ones were removed, once, and neither ran
 	assertEquals(first, [true, true, false, false]);
+
 	assertEquals(second, [false, false, false, false]);
+
 	assertEquals(heard, []);
 });
 
@@ -329,6 +350,7 @@ Deno.test("any decides the earliest Ready source even when a listener dispatches
 
 	// Then: b's listener fired first, but a was Ready and earlier in the array, so a won
 	assertEquals(heard, ["a"]);
+
 	assertEquals(either.poll(), Ready("a"));
 });
 
@@ -347,7 +369,9 @@ Deno.test("any, read after its sources dispatched, picks the earliest in order",
 
 	// Then: the earliest in the list won, the listener ran at once, and nothing is held
 	assertEquals(either.poll(), Ready("a"));
+
 	assertEquals(heard, ["a"]);
+
 	assertEquals(stop(), false);
 });
 
@@ -369,8 +393,11 @@ Deno.test("it bridges to AbortSignal both ways, for fetch and friends", async ()
 
 	// Then: the AbortSignal aborted with the typed value, and the dispatch carries the abort reason
 	assert(forFetch.aborted);
+
 	assertEquals(forFetch.reason, "user cancelled");
+
 	assertEquals(await heard, "socket closed");
+
 	assertEquals(fromPlatform.poll(), Ready("socket closed"));
 });
 
@@ -391,6 +418,7 @@ Deno.test("a throwing listener on an aborted platform signal is a reported panic
 
 	// Then: the throw reached the hook instead of the platform's event dispatch
 	assertEquals(reported.length, 1);
+
 	assert(
 		reported[0] instanceof Error && reported[0].message === "listener bug",
 	);
@@ -408,6 +436,7 @@ Deno.test("toVow makes a new Vow, settled synchronously", () => {
 
 	// Then: each call made its own vow, and both resolved with no microtask in between
 	assert(first !== second);
+
 	assert(first.isResolved() && second.isResolved());
 });
 
@@ -461,6 +490,7 @@ Deno.test("dispatched and never are signals with no controller", () => {
 
 	// Then: one is ready, the other pending
 	assertEquals(polled[0]?.expectReady("dispatched is ready"), "done");
+
 	assert(polled[1]?.isPending());
 });
 
@@ -501,6 +531,7 @@ Deno.test("DispatchSignal is covariant", () => {
 	// Then: it type-checks (and the reverse would not)
 	// @ts-expect-error: a DispatchSignal<string> is not a DispatchSignal<"done" | "cancelled">
 	const back: DispatchSignal<"done" | "cancelled"> = wide;
+
 	assert(back === narrow);
 });
 
@@ -528,6 +559,8 @@ Deno.test("every signal polls a main Poll, and toVow hands out a main Vow", () =
 	for (const polled of polls) {
 		assertInstanceOf(polled, Poll);
 	}
+
 	assertInstanceOf(vow, Vow);
+
 	assertEquals(vow.poll().expectReady("dispatched"), 1);
 });

@@ -39,6 +39,7 @@ Deno.test("fork returns a main Fiber that is also a mini Fiber", () => {
 		[fiber instanceof Fiber, fiber instanceof mini.Fiber],
 		[true, true],
 	);
+
 	assertEquals(match(outcome(fiber))({ Ok: (v) => v, Err: () => -1 }), 3);
 });
 
@@ -63,6 +64,7 @@ Deno.test("Fiber.joinEffect returns a main Effect that chains", async () => {
 
 	// Then: the joined effect is a main Effect and carries the value through
 	assertInstanceOf(joined, Effect);
+
 	assertEquals(match(result)({ Ok: (v) => v, Err: () => -1 }), 40);
 });
 
@@ -92,6 +94,8 @@ Deno.test("Fiber.cancel completes a suspended fiber as cancelled", () => {
 				Panicked: () => "panicked",
 			}),
 	});
+
 	assertEquals(kind, "cancelled");
+
 	assertEquals(cleanedUp, true);
 });

@@ -35,9 +35,13 @@ Deno.test("annotate keeps the parser and node and adds the annotations", () => {
 		unwrapResult(parseSync(labelled, { input: "Ada", panics })),
 		"Ada",
 	);
+
 	assertStrictEquals(getStructParams(labelled).run, getStructParams(text).run);
+
 	assertStrictEquals(nodeOf(labelled), nodeOf(text));
+
 	assertEquals(unwrap(annotation({ schema: labelled, key: label })), "Name");
+
 	assertEquals(unwrap(annotation({ schema: labelled, key: order })), 1);
 });
 
@@ -49,6 +53,7 @@ Deno.test("a later annotation for a key wins, across annotate calls too", () => 
 	// When: reading the key
 	// Then: the last entry wins
 	assertEquals(unwrap(annotation({ schema: once, key: label })), "Second");
+
 	assertEquals(unwrap(annotation({ schema: twice, key: label })), "Third");
 });
 
@@ -60,6 +65,7 @@ Deno.test("a key without an annotation, or another key's, reads None", () => {
 	// When: reading a missing key and the look-alike
 	// Then: both are None: keys are told apart by identity
 	assertEquals(isNone(annotation({ schema: labelled, key: title })), true);
+
 	assertEquals(isNone(annotation({ schema: labelled, key: otherLabel })), true);
 });
 
@@ -72,6 +78,7 @@ Deno.test("every other operation starts with no annotations", () => {
 
 	// Then: the transform has none of its own, and lookup doesn't reach in
 	assertEquals(getStructParams(mapped).annotations, []);
+
 	assertEquals(isNone(annotation({ schema: mapped, key: label })), true);
 });
 
@@ -113,6 +120,7 @@ Deno.test("annotations survive a main view and the main method", () => {
 
 	// Then: the view keeps its annotations, and lookup sees through optional
 	assertEquals(unwrap(annotation({ schema: viewed, key: label })), "Mini");
+
 	assertEquals(unwrap(annotation({ schema: chained, key: label })), "Main");
 });
 
@@ -133,15 +141,22 @@ Deno.test("annotate keeps the view, on a new mini or main Schema", () => {
 	assertType<IsExact<typeof miniLabelled.child, typeof text>>(true);
 	assertType<IsExact<typeof mainLabelled.child, typeof text>>(true);
 	assertType<IsExact<Output<typeof mainLabelled>, string>>(true);
+
 	assertStrictEquals(miniLabelled.child, text);
+
 	assertStrictEquals(mainLabelled.child, text);
+
 	assertStrictEquals(Object.getPrototypeOf(miniLabelled), Schema.prototype);
+
 	assertStrictEquals(Object.getPrototypeOf(mainLabelled), MainSchema.prototype);
+
 	assertEquals(
 		unwrap(annotation({ schema: mainLabelled, key: label })),
 		"Main",
 	);
+
 	assertEquals(isNone(annotation({ schema: mainViewed, key: label })), true);
+
 	assertEquals(mainLabelled.parseSync({ input: "a", panics }).unwrap(), "a");
 });
 
@@ -166,17 +181,23 @@ Deno.test("annotate works on frozen schemas and on subclasses adding only own fi
 	// Then: each is a new, unfrozen Schema with the annotation, and an own
 	// field comes along as the view; it is a plain Schema, not the subclass
 	assertEquals(labelledFrozen.parseSync({ input: "a", panics }).unwrap(), "a");
+
 	assertEquals(Object.isFrozen(labelledFrozen), false);
+
 	assertEquals(labelledTagged.tag, "t");
+
 	assertEquals(labelledMini.tag, "m");
+
 	assertEquals(
 		unwrap(annotation({ schema: labelledMini, key: label })),
 		"Mini",
 	);
+
 	assertStrictEquals(
 		Object.getPrototypeOf(labelledTagged),
 		MainSchema.prototype,
 	);
+
 	assertEquals(labelledTagged instanceof Tagged, false);
 });
 
@@ -248,7 +269,9 @@ Deno.test("an annotation can't be forged, nor a key read at another type", () =>
 	const narrow: AnnotationKey<"a"> = label;
 	// @ts-expect-error keys are invariant: no wider type
 	const wide: AnnotationKey<unknown> = label;
+
 	assertEquals([narrow, wide], [label, label]);
+
 	assertEquals(unwrap(annotation({ schema: labelled, key: label })), "Name");
 });
 
@@ -259,9 +282,11 @@ Deno.test("description and title are well-known string keys", () => {
 	// When: reading them
 	// Then: each is found, and each key is named for what it holds
 	assertEquals(unwrap(annotation({ schema: email, key: title })), "Email");
+
 	assertEquals(
 		unwrap(annotation({ schema: email, key: description })),
 		"Where we write",
 	);
+
 	assertEquals([title.name, description.name], ["title", "description"]);
 });

@@ -98,6 +98,7 @@ Deno.test("prefix prepends the whole path to every path", () => {
 				error: entry.error,
 			})),
 		);
+
 		// Then: the original is unchanged
 		assertEquals(entries(found), before);
 	}
@@ -145,7 +146,9 @@ Deno.test("concat is associative", () => {
 
 		// Then: the entries are the same, in order
 		assertEquals(entries(left), entries(right));
+
 		assertEquals(entries(left), entries(flat));
+
 		assertEquals(
 			entries(flat).length,
 			entries(a).length + entries(b).length + entries(c).length,
@@ -252,6 +255,7 @@ Deno.test("a composite of E1 and Issues<E2> children is Issues<E1 | E2>", () => 
 
 	// Then: the error type is the union of both, flattened
 	assertType<IsExact<typeof found, Issues<"required" | 404>>>(true);
+
 	assertEquals(entries(found), [
 		{ path: ["name"], error: "required" },
 		{ path: ["response", "status"], error: 404 },

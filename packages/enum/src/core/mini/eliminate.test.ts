@@ -205,6 +205,7 @@ Deno.test("inspectEliminated() calls inspector when variant is eliminated", asyn
 
 		// Then: calls inspector with union value when eliminated
 		assertEquals(called, true);
+
 		assertEquals(receivedValue, "Cady");
 	});
 
@@ -241,6 +242,7 @@ Deno.test("inspectAllEliminated() calls inspector when all variants eliminated",
 
 		// Then: calls inspector with enum when all eliminated
 		assertEquals(called, true);
+
 		assertEquals(receivedVariant, ["Formal", "Cady"]);
 	});
 
@@ -273,6 +275,7 @@ Deno.test("iterEliminated() yields value when variant is eliminated", async (t) 
 
 		// Then: yields union value when eliminated
 		assertEquals(results.length, 1);
+
 		assertEquals(results[0], "Cady");
 	});
 
@@ -300,6 +303,7 @@ Deno.test("iterAllEliminated() yields enum when all variants eliminated", async 
 
 		// Then: yields enum when all eliminated
 		assertEquals(results.length, 1);
+
 		assertEquals(results[0], greeting);
 	});
 

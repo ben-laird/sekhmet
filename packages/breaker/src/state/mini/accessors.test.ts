@@ -14,6 +14,7 @@ Deno.test("count is Some for Closed only", () => {
 
 	// Then: only the Closed value has it
 	assertEquals(unwrap(some), { failures: 2, era: 0 });
+
 	assert(isNone(none));
 });
 
@@ -28,6 +29,7 @@ Deno.test("since is Some for Open only", () => {
 
 	// Then: only the Open value has it
 	assertEquals(unwrap(some), 1_000);
+
 	assert(isNone(none));
 });
 
@@ -42,5 +44,6 @@ Deno.test("trials is Some for HalfOpen only", () => {
 
 	// Then: only the HalfOpen value has it
 	assertEquals(unwrap(some), 1);
+
 	assert(isNone(none));
 });

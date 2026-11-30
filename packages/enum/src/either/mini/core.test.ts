@@ -13,8 +13,11 @@ Deno.test("Left() builds the Left variant holding the value", () => {
 
 	// Then: it is a Left Either carrying the value, with a never right side
 	assertInstanceOf(subject, Either);
+
 	assertInstanceOf(subject, Enum);
+
 	assertEquals(unionKinds(subject), "Left");
+
 	assertEquals(union(subject), value);
 	assertType<IsExact<typeof subject, Either<{ id: number }, never>>>(true);
 });
@@ -28,7 +31,9 @@ Deno.test("Right() builds the Right variant holding the value", () => {
 
 	// Then: it is a Right Either carrying the value, with a never left side
 	assertInstanceOf(subject, Either);
+
 	assertEquals(unionKinds(subject), "Right");
+
 	assertEquals(union(subject), value);
 	assertType<IsExact<typeof subject, Either<never, string>>>(true);
 });
@@ -54,6 +59,8 @@ Deno.test("Eithers are equal by variant and payload", () => {
 	// When: comparing them structurally
 	// Then: only matching variant and payload are equal
 	assertEquals(same[0], same[1]);
+
 	assertNotEquals(differentValue[0], differentValue[1]);
+
 	assertNotEquals(differentSide[0], differentSide[1]);
 });

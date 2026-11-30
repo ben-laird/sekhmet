@@ -14,6 +14,7 @@ Deno.test("mapFailed maps a Failed error and leaves Blocked as it was", () => {
 
 	// Then: only the failed one's value changed; both keep their kinds
 	assertEquals([unionKinds(mappedFailed), union(mappedFailed)], ["Failed", 7]);
+
 	assertEquals(
 		[unionKinds(mappedBlocked), union(mappedBlocked)],
 		["Blocked", "open"],
@@ -34,6 +35,7 @@ Deno.test("mapBlocked maps Blocked details and leaves Failed as it was", () => {
 		[unionKinds(mappedFailed), union(mappedFailed)],
 		["Failed", "timeout"],
 	);
+
 	assertEquals(
 		[unionKinds(mappedBlocked), union(mappedBlocked)],
 		["Blocked", "breaker open"],

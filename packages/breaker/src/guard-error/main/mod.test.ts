@@ -14,7 +14,9 @@ Deno.test("main GuardError is a mini one, and fromMini views a mini one", () => 
 	// When: each is checked against both classes
 	// Then: both are main and mini, and a main one views as itself
 	assertInstanceOf(view, GuardError);
+
 	assertInstanceOf(main, mini.GuardError);
+
 	assertStrictEquals(GuardError.fromMini(main), main);
 });
 
@@ -25,6 +27,7 @@ Deno.test("main GuardError methods narrow the error", () => {
 	// When: it is tested with its methods
 	// Then: they hold, and the narrowed error reads directly
 	assert(error.isFailedAnd((cause) => cause === "timeout"));
+
 	assert(!error.isBlocked());
 	if (error.isFailed()) assertStrictEquals(union(error), "timeout");
 });

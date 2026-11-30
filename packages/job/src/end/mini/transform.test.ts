@@ -37,7 +37,9 @@ Deno.test("toResult keeps the reason a job didn't succeed", () => {
 
 	// Then: Err carries the outcome; Ok carries the value
 	assert(isErr(blocked));
+
 	assertEquals(unwrapErr(blocked), Blocked(["build"]));
+
 	assertEquals(unwrap(ok), "dist");
 });
 
@@ -65,5 +67,6 @@ Deno.test("catchFailure folds Failed into the value, and out of the type", () =>
 		"blocked by build",
 		"cancelled",
 	]);
+
 	assert(isSucceeded(catchFailure(Failed(new Error("boom")))));
 });

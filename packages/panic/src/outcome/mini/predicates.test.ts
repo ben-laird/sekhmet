@@ -44,6 +44,7 @@ Deno.test("isOk(), isErr() and isPanicked() narrow variant and type parameters",
 		const value = union(outcome);
 		assertType<IsExact<typeof value, number>>(true);
 		const widened: Outcome<number, boolean, never> = outcome;
+
 		assertEquals(widened, Ok(1));
 	});
 
@@ -58,6 +59,7 @@ Deno.test("isOk(), isErr() and isPanicked() narrow variant and type parameters",
 		const error = union(outcome);
 		assertType<IsExact<typeof error, string>>(true);
 		const widened: Outcome<boolean, string, never> = outcome;
+
 		assertEquals(widened, Err("e"));
 	});
 
@@ -72,6 +74,7 @@ Deno.test("isOk(), isErr() and isPanicked() narrow variant and type parameters",
 		const payload = union(outcome);
 		assertType<IsExact<typeof payload, Error>>(true);
 		const widened: Outcome<boolean, boolean, Error> = outcome;
+
 		assertEquals(widened, outcome);
 	});
 });
@@ -93,6 +96,7 @@ Deno.test("isOkAnd() and isErrAnd() require the variant and a passing predicate"
 
 		// Then: only the passing Ok holds, and the panic never reaches the predicate
 		assertEquals(subject, [true, false, false]);
+
 		assertEquals(calls, 2);
 	});
 
@@ -130,7 +134,9 @@ Deno.test("isPanicAnd() narrows the payload with a type guard", () => {
 	const payload = union(outcome);
 	assertType<IsExact<typeof payload, Panic<unknown>>>(true);
 	const narrowed: Outcome<number, string, Panic<unknown>> = outcome;
+
 	assertEquals(payload.message, "bad state");
+
 	assertEquals(narrowed, outcome);
 });
 
@@ -148,5 +154,6 @@ Deno.test("isPanicAnd() is false for a failing predicate or another variant", ()
 
 	// Then: neither holds
 	assertFalse(subject[0]);
+
 	assertFalse(subject[1]);
 });

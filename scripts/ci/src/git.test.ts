@@ -79,8 +79,11 @@ Deno.test("stagedSnapshot sees staged, unstaged, untracked and ignored files as 
 		// Then: staging changes the tree without drift; the later edit and the
 		// untracked file are drift; the ignored file is not
 		assertNotEquals(stagedOnly.tree, headTree);
+
 		assertEquals(stagedOnly.unstaged, []);
+
 		assertEquals(stagedOnly.untracked, []);
+
 		assertEquals(drifted, {
 			tree: stagedOnly.tree,
 			unstaged: ["a.ts"],
@@ -102,10 +105,12 @@ Deno.test("greenMarkerPath gives each linked worktree its own marker", async () 
 			// Then: the main checkout's is in .git, the linked one's in its own
 			// git dir
 			assertEquals(main, join(dir, ".git", "ci-green"));
+
 			assert(
 				side.startsWith(join(dir, ".git", "worktrees")),
 				`unexpected marker path ${side}`,
 			);
+
 			assertNotEquals(side, main);
 		} finally {
 			await run(dir, "worktree", "remove", "--force", linked);
@@ -128,8 +133,11 @@ Deno.test("the green marker round-trips a tree id, and reads as none when absent
 
 		// Then: only a written id reads back
 		assertEquals(absent, undefined);
+
 		assertEquals(written, { ok: true, value: undefined });
+
 		assertEquals(read, tree);
+
 		assertEquals(malformed, undefined);
 	});
 });
@@ -188,6 +196,7 @@ Deno.test("hooksPath reads core.hooksPath, and is undefined when it is unset", a
 
 		// Then: it is undefined, then the configured path
 		assertEquals(unset, undefined);
+
 		assertEquals(set, ".githooks");
 	});
 });
@@ -201,6 +210,7 @@ Deno.test("git returns an error value naming the command when git fails", async 
 
 		// Then: the failure is a value naming the command
 		assertEquals(tree.ok, false);
+
 		assert(!tree.ok && tree.error.startsWith("git write-tree: "));
 	} finally {
 		await Deno.remove(dir, { recursive: true });

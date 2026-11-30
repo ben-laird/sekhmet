@@ -16,6 +16,7 @@ Deno.test("isUnhandled and isHandled hold for their own variant only", () => {
 	// When: each predicate is asked of each
 	// Then: it holds for its own variant only
 	assertEquals([unhandled, handled].map(isUnhandled), [true, false]);
+
 	assertEquals([unhandled, handled].map(isHandled), [false, true]);
 });
 
@@ -27,17 +28,22 @@ Deno.test("the …And forms also test the value held", () => {
 	// When: each …And form is asked of each state
 	// Then: it holds only for its variant with a value that passes
 	assert(isUnhandledAnd(unhandled, isJson));
+
 	assertFalse(
 		isUnhandledAnd(
 			new IssueState<string, number>("Unhandled", "app.toml"),
 			isJson,
 		),
 	);
+
 	assertFalse(isUnhandledAnd(handled, isJson));
+
 	assert(isHandledAnd(handled, highPort));
+
 	assertFalse(
 		isHandledAnd(new IssueState<string, number>("Handled", 80), highPort),
 	);
+
 	assertFalse(isHandledAnd(unhandled, highPort));
 });
 
@@ -52,7 +58,9 @@ Deno.test("the …And forms narrow a state to their variant", () => {
 	if (isUnhandledAnd(unhandledState, (path) => path.endsWith(".json"))) {
 		const path: string = union(unhandledState);
 		const same: IssueState<string, number> = unhandledState;
+
 		assertEquals(path, "app.json");
+
 		assertEquals(same, unhandledState);
 	} else {
 		assert(false, "an Unhandled state with a .json path narrows");
@@ -60,7 +68,9 @@ Deno.test("the …And forms narrow a state to their variant", () => {
 	if (isHandledAnd(handledState, (port) => port > 1024)) {
 		const port: number = union(handledState);
 		const line = match(handledState)({ Handled: (held) => `port ${held}` });
+
 		assertEquals(port, 8080);
+
 		assertEquals(line, "port 8080");
 	} else {
 		assert(false, "a Handled state with a high port narrows");
@@ -77,8 +87,11 @@ Deno.test("isUnhandled narrows a state to its Unhandled variant", () => {
 		const path: string = union(current);
 		const same: IssueState<string, number> = current;
 		const line = match(current)({ Unhandled: (held) => `missing ${held}` });
+
 		assertEquals(path, "app.json");
+
 		assertEquals(same, current);
+
 		assertEquals(line, "missing app.json");
 	} else {
 		assert(false, "an Unhandled state narrows");
@@ -94,7 +107,9 @@ Deno.test("isHandled narrows a state to its Handled variant", () => {
 	if (isHandled(current)) {
 		const port: number = union(current);
 		const line = match(current)({ Handled: (held) => `port ${held}` });
+
 		assertEquals(port, 8080);
+
 		assertEquals(line, "port 8080");
 	} else {
 		assert(false, "a Handled state narrows");
@@ -105,7 +120,9 @@ Deno.test("the …And forms keep a narrowed state in their false branch", () => 
 	// Given: states already narrowed to their variant
 	const unhandledState: IssueState<string, number> = unhandled;
 	const handledState: IssueState<string, number> = handled;
+
 	assert(isUnhandled(unhandledState));
+
 	assert(isHandled(handledState));
 
 	// When: an …And form's predicate fails on each
@@ -114,6 +131,7 @@ Deno.test("the …And forms keep a narrowed state in their false branch", () => 
 		const path: string = union(unhandledState);
 		// @ts-expect-error: the narrowed state isn't collapsed to never
 		const _gone: never = unhandledState;
+
 		assertEquals(path, "app.json");
 	} else {
 		assert(false, "app.json isn't a .toml path");
@@ -122,6 +140,7 @@ Deno.test("the …And forms keep a narrowed state in their false branch", () => 
 		const port: number = union(handledState);
 		// @ts-expect-error: the narrowed state isn't collapsed to never
 		const _gone: never = handledState;
+
 		assertEquals(port, 8080);
 	} else {
 		assert(false, "8080 isn't a low port");

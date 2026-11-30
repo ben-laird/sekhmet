@@ -104,7 +104,9 @@ Deno.test("isolateAnd() narrows the value to a type-guard predicate", async (t) 
 			// Then: only the Value variant remains, and its value is a number
 			const value = union(sensor);
 			assertType<IsExact<typeof value, number>>(true);
+
 			assertEquals(value, 42);
+
 			assertEquals(match(sensor)({ Value: (n) => n.toFixed(1) }), "42.0");
 		} else {
 			assertUnreachable();
@@ -294,6 +296,7 @@ Deno.test("inspectIsolated() calls inspector when variant is isolated", async (t
 
 		// Then: calls inspector with union value when isolated
 		assertEquals(called, true);
+
 		assertEquals(receivedValue, "Cady");
 	});
 
@@ -330,6 +333,7 @@ Deno.test("inspectAnyIsolated() calls inspector when any variant isolated", asyn
 
 		// Then: calls inspector with variant when any isolated
 		assertEquals(called, true);
+
 		assertEquals(receivedVariant, ["Formal", "Cady"]);
 	});
 
@@ -360,6 +364,7 @@ Deno.test("iterIsolated() yields value when variant is isolated", async (t) => {
 
 		// Then: yields union value when isolated
 		assertEquals(results.length, 1);
+
 		assertEquals(results[0], "Cady");
 	});
 
@@ -384,6 +389,7 @@ Deno.test("iterAnyIsolated() yields enum when any variant isolated", async (t) =
 
 		// Then: yields enum when any isolated
 		assertEquals(results.length, 1);
+
 		assertEquals(results[0], greeting);
 	});
 

@@ -14,6 +14,7 @@ Deno.test("mapLeft() maps a Left and passes a Right through", () => {
 
 	// Then: only the Left changed
 	assertEquals(mappedLeft, Left(20));
+
 	assertEquals(mappedRight, Right("abc"));
 });
 
@@ -25,6 +26,7 @@ Deno.test("mapRight() maps a Right and passes a Left through", () => {
 
 	// Then: only the Right changed
 	assertEquals(mappedLeft, Left(2));
+
 	assertEquals(mappedRight, Right(3));
 });
 
@@ -41,6 +43,7 @@ Deno.test("mapEither() maps each side with its own handler", () => {
 
 	// Then: each kept its side, mapped by its handler
 	assertEquals(mappedLeft, Left(true));
+
 	assertEquals(mappedRight, Right(3));
 	assertType<IsExact<typeof mappedLeft, Either<boolean, number>>>(true);
 });
@@ -56,6 +59,7 @@ Deno.test("map() maps an Either whose sides share a type", () => {
 
 	// Then: the value changed and the side stayed
 	assertEquals(mappedLeft, Left("2"));
+
 	assertEquals(mappedRight, Right("3"));
 	assertType<IsExact<typeof mappedLeft, Either<string, string>>>(true);
 });
@@ -80,6 +84,7 @@ Deno.test("either() calls only the handler for its side", () => {
 
 	// Then: each used its own handler, once
 	assertEquals([fromLeft, fromRight], ["n=2", "s=abc"]);
+
 	assertEquals(calls, ["left", "right"]);
 });
 
@@ -91,6 +96,7 @@ Deno.test("flip() swaps the sides and is its own inverse", () => {
 
 	// Then: once swaps the side keeping the value; twice restores it
 	assertEquals(once, [Right(2), Left("abc")]);
+
 	assertEquals(twice, [left, right]);
 	assertType<IsExact<(typeof once)[number], Either<string, number>>>(true);
 });
@@ -143,7 +149,9 @@ Deno.test("inspectLeft() sees a Left only and returns the Either itself", () => 
 
 	// Then: only the Left's value was seen, and each call returned its receiver
 	assertEquals(seen, [2]);
+
 	assertStrictEquals(fromLeft, left);
+
 	assertStrictEquals(fromRight, right);
 });
 
@@ -157,6 +165,8 @@ Deno.test("inspectRight() sees a Right only and returns the Either itself", () =
 
 	// Then: only the Right's value was seen, and each call returned its receiver
 	assertEquals(seen, ["abc"]);
+
 	assertStrictEquals(fromLeft, left);
+
 	assertStrictEquals(fromRight, right);
 });

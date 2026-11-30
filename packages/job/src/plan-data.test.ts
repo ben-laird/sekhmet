@@ -22,6 +22,7 @@ function needs(): {
 		run: () => {},
 	});
 	getStructParams(probe).bind(null).plan();
+
 	assert(found !== undefined);
 	return found;
 }
@@ -31,9 +32,13 @@ Deno.test("isPlainRecord accepts only plain objects", () => {
 	// When: each is tested
 	// Then: object literals and null-prototype objects are plain; the rest aren't
 	assertEquals(isPlainRecord({}), true);
+
 	assertEquals(isPlainRecord(Object.create(null)), true);
+
 	assertEquals(isPlainRecord([]), false);
+
 	assertEquals(isPlainRecord(new Map()), false);
+
 	assertEquals(isPlainRecord(null), false);
 });
 
@@ -48,6 +53,7 @@ Deno.test("collectNeeds finds needs at any depth, in order", () => {
 
 	// Then: both plain-data needs, in order; the Map isn't walked
 	assertEquals(found.length, 2);
+
 	assert(found[0] === onA && found[1] === onB);
 });
 
@@ -66,8 +72,12 @@ Deno.test("resolveNeeds copies plain data, replacing each need", () => {
 
 	// Then: needs are replaced in copies; the Map is passed through
 	assert(isPlainRecord(resolved));
+
 	assertEquals(resolved.list, ["a", 3]);
+
 	assertEquals(resolved[key], "b");
+
 	assert(resolved.lookup === lookup);
+
 	assertEquals(plan.list[0], onA);
 });

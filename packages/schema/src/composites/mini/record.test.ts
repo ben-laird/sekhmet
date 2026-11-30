@@ -110,6 +110,7 @@ Deno.test("record is pending when its value schema is", async () => {
 
 	// Then: the parse is pending and still succeeds
 	assertEquals(kind, "Pending");
+
 	assertEquals(
 		unwrap(resume(await wait(parse(scores, { input: { ada: 1 }, panics })))),
 		{ ada: 1 },
@@ -146,6 +147,7 @@ Deno.test("record views its key and value schemas, and still infers every type",
 	// Then: .key and .value are the schemas passed, exactly, and the record's
 	// input, output and error are inferred as before
 	assertStrictEquals(byName.key, name);
+
 	assertStrictEquals(byLevel.value.inner, count);
 	assertType<IsExact<typeof byLevel.key, typeof level>>(true);
 	assertType<IsExact<typeof byLevel.value, typeof scores>>(true);

@@ -35,12 +35,15 @@ Deno.test("the Unhandled unwraps return its unhandled event, or panic or fall ba
 	// Then: the Unhandled value gives its unhandled event; the other panics or falls back
 	await t.step("expectUnhandled and unwrapUnhandled", () => {
 		assertEquals(expectUnhandled(held, "must be Unhandled"), { state, event });
+
 		assertEquals(unwrapUnhandled(held), { state, event });
+
 		assertThrows(
 			() => expectUnhandled(other, "must be Unhandled"),
 			Error,
 			"must be Unhandled",
 		);
+
 		assertThrows(
 			() => unwrapUnhandled(other),
 			Error,
@@ -49,12 +52,16 @@ Deno.test("the Unhandled unwraps return its unhandled event, or panic or fall ba
 	});
 	await t.step("unwrapUnhandledOr and unwrapUnhandledOrElse", () => {
 		const fallback = { state, event } as const;
+
 		assertEquals(unwrapUnhandledOr(held, fallback), { state, event });
+
 		assertEquals(unwrapUnhandledOr(other, fallback), fallback);
+
 		assertEquals(
 			unwrapUnhandledOrElse(held, () => fallback),
 			{ state, event },
 		);
+
 		assertEquals(
 			unwrapUnhandledOrElse(other, (value) => {
 				assertEquals(value, other);
@@ -78,12 +85,15 @@ Deno.test("the Refused unwraps return its refused event, or panic or fall back o
 			event,
 			refusal: "burnt out",
 		});
+
 		assertEquals(unwrapRefused(held), { state, event, refusal: "burnt out" });
+
 		assertThrows(
 			() => expectRefused(other, "must be Refused"),
 			Error,
 			"must be Refused",
 		);
+
 		assertThrows(
 			() => unwrapRefused(other),
 			Error,
@@ -92,16 +102,20 @@ Deno.test("the Refused unwraps return its refused event, or panic or fall back o
 	});
 	await t.step("unwrapRefusedOr and unwrapRefusedOrElse", () => {
 		const fallback = { state, event, refusal: "burnt out" } as const;
+
 		assertEquals(unwrapRefusedOr(held, fallback), {
 			state,
 			event,
 			refusal: "burnt out",
 		});
+
 		assertEquals(unwrapRefusedOr(other, fallback), fallback);
+
 		assertEquals(
 			unwrapRefusedOrElse(held, () => fallback),
 			{ state, event, refusal: "burnt out" },
 		);
+
 		assertEquals(
 			unwrapRefusedOrElse(other, (value) => {
 				assertEquals(value, other);
@@ -121,12 +135,15 @@ Deno.test("the Stale unwraps return its stale event, or panic or fall back other
 	// Then: the Stale value gives its stale event; the other panics or falls back
 	await t.step("expectStale and unwrapStale", () => {
 		assertEquals(expectStale(held, "must be Stale"), union(held));
+
 		assertEquals(unwrapStale(held), union(held));
+
 		assertThrows(
 			() => expectStale(other, "must be Stale"),
 			Error,
 			"must be Stale",
 		);
+
 		assertThrows(
 			() => unwrapStale(other),
 			Error,
@@ -135,12 +152,16 @@ Deno.test("the Stale unwraps return its stale event, or panic or fall back other
 	});
 	await t.step("unwrapStaleOr and unwrapStaleOrElse", () => {
 		const fallback = { expected: state, state, event } as const;
+
 		assertEquals(unwrapStaleOr(held, fallback), union(held));
+
 		assertEquals(unwrapStaleOr(other, fallback), fallback);
+
 		assertEquals(
 			unwrapStaleOrElse(held, () => fallback),
 			union(held),
 		);
+
 		assertEquals(
 			unwrapStaleOrElse(other, (value) => {
 				assertEquals(value, other);

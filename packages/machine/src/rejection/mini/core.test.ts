@@ -26,12 +26,15 @@ Deno.test("each constructor builds its variant of Rejection", () => {
 	// Then: each is a Rejection, with its kind and what it names
 	for (const rejection of rejections) {
 		assertInstanceOf(rejection, Rejection);
+
 		assertInstanceOf(rejection, Enum);
 	}
+
 	assertEquals(
 		rejections.map((rejection) => unionKinds(rejection)),
 		["Unhandled", "Refused", "Stale"],
 	);
+
 	assertEquals(union(refused), {
 		state,
 		event,
@@ -62,5 +65,6 @@ Deno.test("a Rejection is covariant in its spec", () => {
 
 	// Then: only the widening type-checks
 	assertEquals(unionKinds(wide), "Refused");
+
 	assert(typeof misuse === "function");
 });

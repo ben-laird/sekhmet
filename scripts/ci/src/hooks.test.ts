@@ -23,14 +23,19 @@ Deno.test("shimScript execs the worktree's own .githooks hook with its arguments
 		// Then: it resolves the worktree at run time, passes "$@" through,
 		// falls back to exit 0, and carries the marker
 		assert(script.startsWith("#!/bin/sh\n"));
+
 		assert(
 			script.includes(
 				`hook="$(git rev-parse --show-toplevel)/.githooks/${name}"`,
 			),
 		);
+
 		assert(script.includes('exec "$hook" "$@"'));
+
 		assert(script.trimEnd().endsWith("exit 0"));
+
 		assert(isShim(script));
+
 		assert(!/\s\/Users\/|\s\/home\//.test(script));
 	}
 });
@@ -44,7 +49,9 @@ Deno.test("isShim recognizes the marker line only", () => {
 	// When: asking whether each is a shim
 	// Then: only the marker line counts
 	assertEquals(isShim(old), true);
+
 	assertEquals(isShim(foreign), false);
+
 	assertEquals(isShim(quoting), false);
 });
 
@@ -60,9 +67,13 @@ Deno.test("hookPlan writes the shim where there is none or an old one, leaves a 
 
 	// Then: write, write, current, refuse naming the hook
 	assertEquals(absent, { kind: "write", name, script: shimScript(name) });
+
 	assertEquals(old, { kind: "write", name, script: shimScript(name) });
+
 	assertEquals(current, { kind: "current", name });
+
 	assertEquals(foreign.kind, "refuse");
+
 	assert(
 		foreign.kind === "refuse" && foreign.reason.includes("hooks/pre-commit"),
 	);
@@ -83,7 +94,9 @@ Deno.test("hooksPathPlan unsets the gate's old setting, relative or absolutized,
 	}
 	for (const path of [".husky", "/dev/null", "hooks/.githooks", "x.githooks"]) {
 		const plan = hooksPathPlan(path);
+
 		assertEquals(plan.kind, "refuse", path);
+
 		assert(plan.kind === "refuse" && plan.reason.includes(path));
 	}
 });
@@ -104,7 +117,10 @@ Deno.test("hooksWarning is silent only with current shims and no core.hooksPath"
 
 	// Then: only the first is silent; each warning names what is wrong
 	assertEquals(gated, undefined);
+
 	assert(missing?.includes("pre-merge-commit"));
+
 	assert(old?.includes("pre-commit"));
+
 	assert(shadowed?.includes("core.hooksPath is .githooks"));
 });

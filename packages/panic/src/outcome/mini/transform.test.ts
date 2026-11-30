@@ -19,6 +19,7 @@ Deno.test("map() maps Ok and passes Err and Panicked through", () => {
 
 	// Then: only Ok is mapped
 	assertEquals(subject, [Ok(4), Err("e"), Panicked("p")]);
+
 	assertEquals(calls, 1);
 });
 
@@ -47,6 +48,7 @@ Deno.test("mapOr() maps Ok, falls back on Err and resumes Panicked", () => {
 	const resumed = assertThrows(() => {
 		return TestSubject.mapOr(Panicked(thrown), options);
 	});
+
 	assertStrictEquals(resumed, thrown);
 });
 
@@ -62,6 +64,7 @@ Deno.test("mapOrElse() handles Ok and Err and resumes Panicked", () => {
 
 	// Then: each goes to its handler, and a panic is thrown again
 	assertEquals(subject, ["ok 2", "err e"]);
+
 	assertThrows(() => TestSubject.mapOrElse(bug, handlers));
 });
 
@@ -79,7 +82,10 @@ Deno.test("inspect(), inspectErr() see only their own channel and return self", 
 
 	// Then: each inspector ran once, never for the panic, and self came back
 	assertEquals(seen, ["ok 2", "err e"]);
+
 	assertStrictEquals(returned[0], ok);
+
 	assertStrictEquals(returned[3], failed);
+
 	assertStrictEquals(returned[5], bug);
 });

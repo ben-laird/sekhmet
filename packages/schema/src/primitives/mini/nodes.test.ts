@@ -93,6 +93,7 @@ Deno.test("string keeps a time format's options in its Leaf as passed", () => {
 		nodeOf(string(spelled)),
 		leafOf({ type: "string", options: spelled }),
 	);
+
 	assertEquals(nodeOf(string(bare)), leafOf({ type: "string", options: bare }));
 });
 

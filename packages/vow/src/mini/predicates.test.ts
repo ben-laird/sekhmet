@@ -15,6 +15,7 @@ Deno.test("isResolved() narrows a resolved vow to its value", () => {
 	assert(resolvedNow);
 	if (isResolved(vow)) {
 		const read: string = union(vow);
+
 		assertEquals(read, "ready");
 	}
 });
@@ -30,6 +31,7 @@ Deno.test("isResolved() and isPending() track a deferred vow", () => {
 
 	// Then: the two are complementary, and flip once on resolution
 	assertEquals(before, [true, false]);
+
 	assertEquals(after, [false, true]);
 });
 
@@ -44,6 +46,7 @@ Deno.test("isPending() narrows to the Pending variant alone", () => {
 
 	// Then: no Resolved arm is needed, and the vow is pending
 	assertEquals(state, "waiting");
+
 	assertFalse(isResolved(vow));
 });
 
@@ -76,6 +79,7 @@ Deno.test("isResolvedAnd() never calls the predicate on a pending vow", () => {
 
 	// Then: it is false without calling the predicate
 	assertFalse(passed);
+
 	assertEquals(seen, []);
 });
 
@@ -90,7 +94,9 @@ Deno.test("isResolvedAnd() with a type guard narrows the value and the vow", () 
 	if (isResolvedAnd(vow, isNumber)) {
 		const read: number = union(vow);
 		const narrowed: Vow<number> = vow;
+
 		assertEquals(read, 42);
+
 		assertEquals(narrowed, vow);
 	} else {
 		throw new Error("expected the vow to pass");

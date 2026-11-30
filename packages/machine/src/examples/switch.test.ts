@@ -64,7 +64,9 @@ Deno.test("a switch flips between its two states", () => {
 
 	// Then: its snapshot is an inactive latch holding the reason
 	const latch: Latch<number, string> = server.state();
+
 	assert(isInactive(latch));
+
 	assertEquals(union(latch), "stopped");
 });
 
@@ -87,6 +89,7 @@ Deno.test("a narrowed snapshot never goes stale", () => {
 		to.send(new Enum("deactivate", "stopped"));
 	};
 	const latch = server.state();
+
 	assert(isActive(latch));
 
 	// When: the helper stops the switch
@@ -94,6 +97,8 @@ Deno.test("a narrowed snapshot never goes stale", () => {
 
 	// Then: #98's second hole is closed: the snapshot still holds its number
 	const port: number = union(latch);
+
 	assertEquals(port, 42);
+
 	assert(isInactive(server.state()));
 });

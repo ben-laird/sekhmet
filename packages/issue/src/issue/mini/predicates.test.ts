@@ -32,6 +32,7 @@ Deno.test("isUnhandled and isHandled are complements that track the switch", () 
 
 	// Then: exactly one holds each time, and they swapped
 	assertEquals(before, [true, false]);
+
 	assertEquals(after, [false, true]);
 });
 
@@ -48,6 +49,7 @@ Deno.test("isUnhandledAnd tests the value while unhandled", () => {
 
 	// Then: it holds only while unhandled and the value passes
 	assertEquals(before, [true, false]);
+
 	assertEquals(after, false);
 });
 
@@ -66,6 +68,7 @@ Deno.test("isHandledAnd tests the residue once handled", () => {
 
 	// Then: it holds only once handled and the residue passes
 	assertEquals(before, false);
+
 	assertEquals(after, [true, false]);
 });
 
@@ -73,6 +76,7 @@ Deno.test("a state snapshot keeps its narrowing after the issue is handled", asy
 	// Given: an unhandled issue, and its state read and narrowed before an attempt
 	const subject = notFound();
 	const snapshot = state(subject);
+
 	assert(stateGuards.isUnhandled(snapshot));
 
 	// When: an attempt handles the issue
@@ -81,8 +85,11 @@ Deno.test("a state snapshot keeps its narrowing after the issue is handled", asy
 	// Then: the issue reads handled, but the snapshot is unchanged, so its
 	// narrowing still holds
 	assertEquals(isHandled(subject), true);
+
 	assertEquals(stateGuards.isUnhandled(snapshot), true);
 	const path: string = union(snapshot);
+
 	assertEquals(path, "app.json");
+
 	assertEquals(stateGuards.isHandled(state(subject)), true);
 });

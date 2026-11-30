@@ -19,6 +19,7 @@ Deno.test("WorkflowPanic is a Panic named after its kind", () => {
 
 	// Then: it is a Panic that surfaces as `Panic (Todo)`
 	assertInstanceOf(subject, Panic);
+
 	assertEquals([name, message, cause], ["Panic (Todo)", "later", { n: 1 }]);
 });
 

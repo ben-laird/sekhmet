@@ -29,7 +29,9 @@ Deno.test("minLength and maxLength bound a string's length inclusively", () => {
 	// When: parsing strings at, inside and beyond the bounds
 	// Then: the bounds pass and the strings beyond fail with their issue
 	assertEquals(parseSync(schema, { input: "ab", panics }), Ok("ab"));
+
 	assertEquals(parseSync(schema, { input: "abcd", panics }), Ok("abcd"));
+
 	assertEquals(
 		parseSync(schema, { input: "a", panics }),
 		Err(
@@ -38,6 +40,7 @@ Deno.test("minLength and maxLength bound a string's length inclusively", () => {
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "abcde", panics }),
 		Err(
@@ -80,6 +83,7 @@ Deno.test("regex accepts matches and reports the pattern on a mismatch", () => {
 	// When: parsing a slug and a non-slug
 	// Then: the slug passes and the other fails with InvalidFormat
 	assertEquals(parseSync(schema, { input: "a-slug", panics }), Ok("a-slug"));
+
 	assertEquals(
 		parseSync(schema, { input: "Not a slug", panics }),
 		Err(
@@ -110,6 +114,7 @@ Deno.test("startsWith and endsWith accept a string with the prefix and suffix", 
 	// When: parsing strings with both, and the bare affixes
 	// Then: they pass unchanged
 	assertEquals(parseSync(schema, { input: "v1.json", panics }), Ok("v1.json"));
+
 	assertEquals(parseSync(schema, { input: "v.json", panics }), Ok("v.json"));
 });
 
@@ -123,10 +128,12 @@ Deno.test("startsWith and endsWith report InvalidFormat naming the check", () =>
 		parseSync(schema, { input: "1.json", panics }),
 		Err(ParseError(InvalidFormat({ input: "1.json", format: "starts-with" }))),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "v1.yaml", panics }),
 		Err(ParseError(InvalidFormat({ input: "v1.yaml", format: "ends-with" }))),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "1.yaml", panics }),
 		Err(ParseError(InvalidFormat({ input: "1.yaml", format: "starts-with" }))),
@@ -145,6 +152,7 @@ Deno.test("startsWith and endsWith compare code units, case-sensitively", () => 
 			ParseError(InvalidFormat({ input: "HTTP://x", format: "starts-with" })),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "http://x", panics }),
 		Ok("http://x"),
@@ -169,6 +177,7 @@ Deno.test("trim removes surrounding whitespace before the checks", () => {
 	// When: parsing padded text and whitespace alone
 	// Then: the text is trimmed, and the whitespace fails as empty
 	assertEquals(parseSync(schema, { input: "\t hi \n", panics }), Ok("hi"));
+
 	assertEquals(
 		parseSync(schema, { input: "   ", panics }),
 		Err(
@@ -188,11 +197,14 @@ Deno.test("normalize converts to the given Unicode form", () => {
 	// When: normalizing each to NFC, NFD and NFKC
 	// Then: both become the same string in each form
 	assertEquals(parseSync(nfc, { input: decomposed, panics }), Ok(composed));
+
 	assertEquals(parseSync(nfc, { input: composed, panics }), Ok(composed));
+
 	assertEquals(
 		parseSync(string({ normalize: "NFD" }), { input: composed, panics }),
 		Ok(decomposed),
 	);
+
 	assertEquals(
 		parseSync(string({ normalize: "NFKC" }), { input: "ﬁ", panics }),
 		Ok("fi"),
@@ -243,6 +255,7 @@ Deno.test("case runs after trim and normalize, and before the checks", () => {
 	// When: parsing a padded ligature word, and one without the prefix
 	// Then: the ligature expands, then uppers, and the checks see the result
 	assertEquals(parseSync(schema, { input: "  ﬁne ", panics }), Ok("FINE"));
+
 	assertEquals(
 		parseSync(schema, { input: "fun", panics }),
 		Err(ParseError(InvalidFormat({ input: "FUN", format: "starts-with" }))),
@@ -279,6 +292,7 @@ Deno.test("coercion runs before the transforms and checks", () => {
 	// When: parsing numbers that convert to long and short strings
 	// Then: the check sees the converted string
 	assertEquals(parseSync(schema, { input: 123, panics }), Ok("123"));
+
 	assertEquals(
 		parseSync(schema, { input: 12, panics }),
 		Err(
@@ -314,6 +328,7 @@ Deno.test("checks report the first failure: lengths, then format, then regex", (
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "not an email", panics }),
 		Err(
@@ -326,6 +341,7 @@ Deno.test("checks report the first failure: lengths, then format, then regex", (
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "ada@example.com", panics }),
 		Err(
@@ -334,6 +350,7 @@ Deno.test("checks report the first failure: lengths, then format, then regex", (
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "xada@example.com", panics }),
 		Ok("xada@example.com"),
@@ -376,6 +393,7 @@ Deno.test("case takes one of two letter cases", () => {
 
 	// @ts-expect-error: title case is not a letter case
 	const title: StringSchemaOptions = { case: "title" };
+
 	assertEquals(title.case, "title");
 });
 
@@ -403,6 +421,7 @@ Deno.test("checks report the first failure: lengths, then affixes, then format",
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "b@example.org", panics }),
 		Err(
@@ -411,6 +430,7 @@ Deno.test("checks report the first failure: lengths, then affixes, then format",
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "a@example.org", panics }),
 		Err(
@@ -419,6 +439,7 @@ Deno.test("checks report the first failure: lengths, then affixes, then format",
 			),
 		),
 	);
+
 	assertEquals(
 		parseSync(schema, { input: "a@.com", panics }),
 		Err(

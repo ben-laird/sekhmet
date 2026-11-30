@@ -66,6 +66,7 @@ function deferred<E>(): {
 /** A settled vow's value. */
 function settled<T>(vow: Vow<T>): T {
 	const current = vowValue(vow);
+
 	assert(isolate(current, "Some"), "expected a settled vow");
 	return union(current);
 }
@@ -79,9 +80,12 @@ Deno.test("a recovery that succeeds switches the issue in place", () => {
 
 	// Then: the attempt handled it, and the same issue now holds the residue
 	assert(isolate(ended, "Handled"));
+
 	assertEquals(union(ended), DEFAULT_CONFIG);
 	const current = state(notFoundIssue);
+
 	assert(isolate(current, "Handled"));
+
 	assertStrictEquals(union(current), DEFAULT_CONFIG);
 });
 
@@ -94,7 +98,9 @@ Deno.test("a recovery that fails leaves the issue unhandled", () => {
 
 	// Then: it failed with the error, and the issue still holds its value
 	assert(isolate(ended, "Failed"));
+
 	assertEquals(union(ended), "`app.bak` can't be read.");
+
 	assert(isolate(state(notFoundIssue), "Unhandled"));
 });
 
@@ -113,7 +119,9 @@ Deno.test("a handled issue isn't recovered again", () => {
 
 	// Then: it didn't run, and the first residue stands
 	assertEquals(runs, 0);
+
 	assert(isolate(ended, "AlreadyHandled"));
+
 	assertEquals(union(ended), DEFAULT_CONFIG);
 });
 
@@ -131,6 +139,7 @@ Deno.test("a recovery reads the issue's value", () => {
 
 	// Then: the residue came from the value
 	assert(isolate(ended, "Handled"));
+
 	assertEquals(union(ended), { port: 3000 });
 });
 
@@ -144,6 +153,7 @@ Deno.test("or: a failure moves on to the next recovery", () => {
 
 	// Then: useDefault handled it
 	assert(isolate(ended, "Handled"));
+
 	assertEquals(union(ended), DEFAULT_CONFIG);
 });
 
@@ -161,6 +171,7 @@ Deno.test("or: a success doesn't run the next recovery", () => {
 
 	// Then: the first one handled it, and the second never ran
 	assert(isolate(ended, "Handled"));
+
 	assertEquals(runs, 0);
 });
 
@@ -176,7 +187,9 @@ Deno.test("or: when both fail, the last error is the one reported", () => {
 
 	// Then: it failed with the second error, and the issue is still unhandled
 	assert(isolate(ended, "Failed"));
+
 	assertEquals(union(ended), 130);
+
 	assert(isolate(state(notFoundIssue), "Unhandled"));
 });
 
@@ -193,8 +206,11 @@ Deno.test("an async recovery switches the issue when it settles", async () => {
 	// Then: the issue stayed unhandled until then, and is handled after
 	assert(isolate(before, "Unhandled"));
 	const ended = await wait(pending);
+
 	assert(isolate(ended, "Handled"));
+
 	assertEquals(union(ended), { port: 9000 });
+
 	assert(isolate(state(notFoundIssue), "Handled"));
 });
 
@@ -213,11 +229,16 @@ Deno.test("concurrent attempts: the first to finish handles the issue", async ()
 	// Then: it handled the issue, and the other reports its residue
 	const fastEnded = await wait(second);
 	const slowEnded = await wait(first);
+
 	assert(isolate(fastEnded, "Handled"));
+
 	assert(isolate(slowEnded, "AlreadyHandled"));
+
 	assertEquals(union(slowEnded), { port: 2 });
 	const current = state(notFoundIssue);
+
 	assert(isolate(current, "Handled"));
+
 	assertEquals(union(current), { port: 2 });
 });
 
@@ -233,7 +254,9 @@ Deno.test("concurrent attempts: a late failure still reports the handling", asyn
 
 	// Then: the issue is handled, so it reports AlreadyHandled, not Failed
 	const ended = await wait(pending);
+
 	assert(isolate(ended, "AlreadyHandled"));
+
 	assertEquals(union(ended), DEFAULT_CONFIG);
 });
 
@@ -254,9 +277,13 @@ Deno.test("concurrent attempts: an early failure reports Failed, and the issue w
 	// Then: the failure is Failed, the issue stayed unhandled until the winner
 	// settled, and the winner handled it
 	assert(isolate(failed, "Failed"));
+
 	assertEquals(union(failed), "timed out");
+
 	assert(isolate(between, "Unhandled"));
+
 	assertEquals(await wait(won), Handled({ port: 9000 }));
+
 	assert(isolate(state(notFoundIssue), "Handled"));
 });
 
@@ -265,6 +292,7 @@ Deno.test("or: an async failure moves on to a sync recovery", async () => {
 	const notFoundIssue = notFound("app.json");
 	const remote = deferred<string>();
 	const pending = attempt(notFoundIssue, or(remote.recovery, useDefault));
+
 	assert(isPending(pending));
 
 	// When: the async one fails
@@ -272,7 +300,9 @@ Deno.test("or: an async failure moves on to a sync recovery", async () => {
 
 	// Then: useDefault handled it
 	const ended = await wait(pending);
+
 	assert(isolate(ended, "Handled"));
+
 	assertEquals(union(ended), DEFAULT_CONFIG);
 });
 
@@ -305,6 +335,7 @@ Deno.test("a cause is just part of the value", () => {
 
 	// Then: both are handled, with no cause support in Issue itself
 	assert(isolate(ended, "Handled"));
+
 	assert(isolate(state(cause), "Handled"));
 });
 
@@ -318,7 +349,9 @@ Deno.test("handle() switches an unhandled issue in place", () => {
 	// Then: it is Handled, and the issue holds the residue
 	assertEquals(ended, Handled(DEFAULT_CONFIG));
 	const current = state(notFoundIssue);
+
 	assert(isolate(current, "Handled"));
+
 	assertStrictEquals(union(current), DEFAULT_CONFIG);
 });
 
@@ -332,6 +365,7 @@ Deno.test("handle() never switches a handled issue back or again", () => {
 
 	// Then: the first residue stands
 	assertEquals(ended, AlreadyHandled(DEFAULT_CONFIG));
+
 	assertEquals(union(state(notFoundIssue)), DEFAULT_CONFIG);
 });
 
@@ -347,6 +381,7 @@ Deno.test("handle() wins over an attempt still running", async () => {
 
 	// Then: the attempt reports the handling it lost to
 	assertEquals(await wait(pending), AlreadyHandled(DEFAULT_CONFIG));
+
 	assertEquals(union(state(notFoundIssue)), DEFAULT_CONFIG);
 });
 
@@ -364,6 +399,7 @@ Deno.test("recoverWith(): an Ok passes through without running the recovery", ()
 
 	// Then: it is the same residue, and the recovery never ran
 	assertEquals(result, Ok(DEFAULT_CONFIG));
+
 	assertEquals(runs, 0);
 });
 
@@ -377,6 +413,7 @@ Deno.test("recoverWith(): an Err becomes Ok once the recovery handles its issue"
 
 	// Then: it is Ok with the residue, and the issue switched in place
 	assertEquals(result, Ok(DEFAULT_CONFIG));
+
 	assert(isolate(state(notFoundIssue), "Handled"));
 });
 
@@ -406,7 +443,9 @@ Deno.test("recoverWith(): a failed recovery keeps the same, unhandled issue", as
 
 	// Then: the Err holds the very same issue, still unhandled
 	assert(isolate(result, "Err"));
+
 	assertStrictEquals(union(result), notFoundIssue);
+
 	assert(isolate(state(notFoundIssue), "Unhandled"));
 });
 
@@ -435,6 +474,7 @@ Deno.test("attempt() accepts fail and succeed recoveries of the issue's types", 
 
 	// Then: the first failed and the second handled it
 	assert(isolate(failed, "Failed"));
+
 	assertEquals(handled, Handled(DEFAULT_CONFIG));
 });
 
@@ -455,6 +495,7 @@ Deno.test("attempt(): a Panicked outcome settles Panicked and leaves the issue u
 
 	// Then: the attempt is Panicked with the payload, and the issue unhandled
 	assertEquals(ended, AttemptPanicked(bug));
+
 	assert(isolate(state(notFoundIssue), "Unhandled"));
 });
 
@@ -488,5 +529,6 @@ Deno.test("recoverWith(): a panicking recovery resurfaces as Panicked", () => {
 
 	// Then: the outcome is Panicked with the payload, and the issue unhandled
 	assertEquals(result, Panicked(bug));
+
 	assert(isolate(state(notFoundIssue), "Unhandled"));
 });

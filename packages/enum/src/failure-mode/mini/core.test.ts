@@ -18,6 +18,7 @@ Deno.test("the constructors build each variant with its details", () => {
 
 	// Then: each holds its kind and details, and defaults the other side to never
 	assertEquals([unionKinds(open), union(open)], ["FailedOpen", "/public"]);
+
 	assertEquals([unionKinds(closed), union(closed)], ["FailedClosed", 503]);
 	assertType<IsExact<typeof open, FailureMode<string, never>>>(true);
 	assertType<IsExact<typeof closed, FailureMode<never, number>>>(true);

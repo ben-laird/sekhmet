@@ -14,7 +14,9 @@ Deno.test("isLt returns true only for Less", () => {
 
 	// Then: only Less returns true
 	assertEquals(isLt(less), true);
+
 	assertEquals(isLt(equal), false);
+
 	assertEquals(isLt(greater), false);
 });
 
@@ -28,7 +30,9 @@ Deno.test("isGt returns true only for Greater", () => {
 
 	// Then: only Greater returns true
 	assertEquals(isGt(less), false);
+
 	assertEquals(isGt(equal), false);
+
 	assertEquals(isGt(greater), true);
 });
 
@@ -42,7 +46,9 @@ Deno.test("isEq returns true only for Equal", () => {
 
 	// Then: only Equal returns true
 	assertEquals(isEq(less), false);
+
 	assertEquals(isEq(equal), true);
+
 	assertEquals(isEq(greater), false);
 });
 
@@ -56,7 +62,9 @@ Deno.test("isNe returns true for Less and Greater, false for Equal", () => {
 
 	// Then: Less and Greater return true, Equal returns false
 	assertEquals(isNe(less), true);
+
 	assertEquals(isNe(equal), false);
+
 	assertEquals(isNe(greater), true);
 });
 
@@ -70,7 +78,9 @@ Deno.test("isLe returns true for Less and Equal, false for Greater", () => {
 
 	// Then: Less and Equal return true, Greater returns false
 	assertEquals(isLe(less), true);
+
 	assertEquals(isLe(equal), true);
+
 	assertEquals(isLe(greater), false);
 });
 
@@ -84,7 +94,9 @@ Deno.test("isGe returns true for Greater and Equal, false for Less", () => {
 
 	// Then: Greater and Equal return true, Less returns false
 	assertEquals(isGe(less), false);
+
 	assertEquals(isGe(equal), true);
+
 	assertEquals(isGe(greater), true);
 });
 
@@ -97,6 +109,7 @@ Deno.test("isLt() narrows to Less and keeps the Ordering type", async (t) => {
 		if (isLt(ordering)) {
 			// Then: only the Less arm is required
 			const value = match(ordering)({ Less: () => "lt" });
+
 			assertEquals(value, "lt");
 		} else {
 			unreachable();
@@ -123,6 +136,7 @@ Deno.test("isLt() narrows to Less and keeps the Ordering type", async (t) => {
 		if (isLt(ordering)) {
 			// Then: it is still assignable to Ordering
 			const same: Ordering = ordering;
+
 			assertEquals(same, Less());
 		} else {
 			unreachable();
@@ -152,6 +166,7 @@ Deno.test("isEq() narrows to Equal and keeps the Ordering type", async (t) => {
 		if (isEq(ordering)) {
 			// Then: only the Equal arm is required
 			const value = match(ordering)({ Equal: () => "eq" });
+
 			assertEquals(value, "eq");
 		} else {
 			unreachable();
@@ -178,6 +193,7 @@ Deno.test("isEq() narrows to Equal and keeps the Ordering type", async (t) => {
 		if (isEq(ordering)) {
 			// Then: it is still assignable to Ordering
 			const same: Ordering = ordering;
+
 			assertEquals(same, Equal());
 		} else {
 			unreachable();
@@ -207,6 +223,7 @@ Deno.test("isGt() narrows to Greater and keeps the Ordering type", async (t) => 
 		if (isGt(ordering)) {
 			// Then: only the Greater arm is required
 			const value = match(ordering)({ Greater: () => "gt" });
+
 			assertEquals(value, "gt");
 		} else {
 			unreachable();
@@ -233,6 +250,7 @@ Deno.test("isGt() narrows to Greater and keeps the Ordering type", async (t) => 
 		if (isGt(ordering)) {
 			// Then: it is still assignable to Ordering
 			const same: Ordering = ordering;
+
 			assertEquals(same, Greater());
 		} else {
 			unreachable();
@@ -267,6 +285,7 @@ Deno.test("isNe() narrows to Less or Greater and keeps the Ordering type", async
 					Less: () => "lt",
 					Greater: () => "gt",
 				});
+
 				assertEquals(value, "lt");
 			} else {
 				unreachable();
@@ -294,6 +313,7 @@ Deno.test("isNe() narrows to Less or Greater and keeps the Ordering type", async
 		if (isNe(ordering)) {
 			// Then: it is still assignable to Ordering
 			const same: Ordering = ordering;
+
 			assertEquals(same, Less());
 		} else {
 			unreachable();
@@ -325,6 +345,7 @@ Deno.test("isLe() narrows to Less or Equal and keeps the Ordering type", async (
 			if (isLe(ordering)) {
 				// Then: only the Less or Equal arms are required
 				const value = match(ordering)({ Less: () => "lt", Equal: () => "eq" });
+
 				assertEquals(value, "eq");
 			} else {
 				unreachable();
@@ -352,6 +373,7 @@ Deno.test("isLe() narrows to Less or Equal and keeps the Ordering type", async (
 		if (isLe(ordering)) {
 			// Then: it is still assignable to Ordering
 			const same: Ordering = ordering;
+
 			assertEquals(same, Equal());
 		} else {
 			unreachable();
@@ -386,6 +408,7 @@ Deno.test("isGe() narrows to Greater or Equal and keeps the Ordering type", asyn
 					Equal: () => "eq",
 					Greater: () => "gt",
 				});
+
 				assertEquals(value, "eq");
 			} else {
 				unreachable();
@@ -413,6 +436,7 @@ Deno.test("isGe() narrows to Greater or Equal and keeps the Ordering type", asyn
 		if (isGe(ordering)) {
 			// Then: it is still assignable to Ordering
 			const same: Ordering = ordering;
+
 			assertEquals(same, Equal());
 		} else {
 			unreachable();

@@ -16,7 +16,9 @@ Deno.test("Failed() carries the typed error", () => {
 
 	// Then: it is a Failed FiberError carrying the error
 	assertInstanceOf(subject, FiberError);
+
 	assertEquals(unionKinds(subject), "Failed");
+
 	assertEquals(union(subject), error);
 });
 
@@ -27,7 +29,9 @@ Deno.test("Cancelled() carries no payload", () => {
 
 	// Then: it is a payload-free Cancelled FiberError
 	assertInstanceOf(subject, FiberError);
+
 	assertEquals(unionKinds(subject), "Cancelled");
+
 	assertEquals(union(subject), undefined);
 });
 
@@ -40,7 +44,9 @@ Deno.test("Panicked() carries the untyped exception", () => {
 
 	// Then: it is a Panicked FiberError carrying the exception
 	assertInstanceOf(subject, FiberError);
+
 	assertEquals(unionKinds(subject), "Panicked");
+
 	assertEquals(union(subject), exception);
 });
 
@@ -49,7 +55,10 @@ Deno.test("FiberErrors are equal by variant and payload", () => {
 	// When: comparing them structurally
 	// Then: only matching variant and payload are equal
 	assertEquals(Failed("e"), Failed("e"));
+
 	assertEquals(Cancelled(), Cancelled());
+
 	assertNotEquals(Failed("e"), Panicked("e"));
+
 	assertNotEquals<FiberError<undefined>>(Failed(undefined), Cancelled());
 });

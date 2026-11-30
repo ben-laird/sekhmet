@@ -41,6 +41,7 @@ Deno.test("enumOf rejects anything else with InvalidValue listing its values", a
 		blue,
 		InvalidValue({ input: "blue", expected: ["red", "green"] }),
 	);
+
 	assertEquals(
 		boxed,
 		InvalidValue({ input: new String("red"), expected: ["red", "green"] }),

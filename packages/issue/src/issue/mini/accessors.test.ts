@@ -30,8 +30,11 @@ Deno.test("the wording accessors read what the issue was given", () => {
 	// When: each accessor reads it
 	// Then: each returns its field
 	assertEquals(code(subject), "config/NotFound");
+
 	assertEquals(message(subject), "No config file.");
+
 	assertEquals(hint(subject), "Create one.");
+
 	assertEquals(docs(subject), "https://example.com/config");
 });
 
@@ -46,6 +49,7 @@ Deno.test("hint() and docs() are undefined when not given", () => {
 	// When: they are read
 	// Then: both are undefined
 	assertEquals(hint(subject), undefined);
+
 	assertEquals(docs(subject), undefined);
 });
 
@@ -60,8 +64,11 @@ Deno.test("state() is a snapshot: handling later leaves it as it was", () => {
 
 	// Then: the old snapshot is still Unhandled, and the new one Handled
 	assert(isolate(before, "Unhandled"));
+
 	assertEquals(union(before), "app.json");
+
 	assertEquals(unionKinds(after), "Handled");
+
 	assertEquals(union(after), 8080);
 });
 
@@ -76,6 +83,7 @@ Deno.test("value() is Some while unhandled, then None", () => {
 
 	// Then: handling dropped the value
 	assertEquals(before, Some("app.json"));
+
 	assertEquals(after, None());
 });
 
@@ -90,5 +98,6 @@ Deno.test("residue() is None while unhandled, then Some", () => {
 
 	// Then: handling gave it the residue
 	assertEquals(before, None());
+
 	assertEquals(after, Some(8080));
 });
