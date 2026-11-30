@@ -1,18 +1,18 @@
+/**
+ * How the main, method-chaining `Schema` behaves: what parsing hands out (a
+ * main `Vow` of a main `Outcome`, a main `Result`), the methods it adds to
+ * mini and the `.with` algebra namespace, the views its modifiers and
+ * transforms keep, and the variance of its type parameters.
+ */
+
 import { None, Option, Some } from "@sekhmet/enum/option";
-import { Ok as MainOk, Result } from "@sekhmet/enum/result";
-import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+import { Err, Ok, Result } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
-import {
-	Outcome,
-	Err as OutcomeErr,
-	Ok as OutcomeOk,
-} from "@sekhmet/panic/outcome";
-import { resume } from "@sekhmet/panic/outcome/mini";
+import * as outcome from "@sekhmet/panic/outcome";
 import { Vow } from "@sekhmet/vow";
-import { wait } from "@sekhmet/vow/mini";
 import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { type Branded, brand as brandSchema } from "@/src/algebra/main/mod.ts";
+import { type Branded, brand } from "@/src/algebra/main/mod.ts";
 import { object, union } from "@/src/composites/main/mod.ts";
 import * as mini from "@/src/core/mini/mod.ts";
 import { boolean, number, string } from "@/src/primitives/main/mod.ts";
@@ -42,33 +42,54 @@ import {
 const panics = definePanicRuntime();
 
 Deno.test("parse hands out a main Vow of a main Outcome, so it chains", async () => {
+	/** The input both schemas parse. */
+	const NAME = "Ada";
+
 	// Given: a sync schema and an async one
 	const now = string();
 	const later = string().andThen((s) => Promise.resolve(Ok(s.length)));
 
 	// When: each parses
-	const settled = now.parse({ input: "Ada", panics });
-	const pending = later.parse({ input: "Ada", panics });
+	const settled = now.parse({ input: NAME, panics });
+	const pending = later.parse({ input: NAME, panics });
 
 	// Then: both vows are main, read with methods, and settle to main Outcomes
-	assertInstanceOf(settled, Vow);
+	assertInstanceOf(settled, Vow, "a sync parse should hand out a main Vow");
 
-	assertInstanceOf(pending, Vow);
-	const outcome = settled.poll().expectReady("a sync parse settles at once");
+	assertInstanceOf(pending, Vow, "an async parse should hand out a main Vow");
+	const parsed = settled.poll().expectReady("a sync parse settles at once");
 
-	assertInstanceOf(outcome, Outcome);
+	assertInstanceOf(
+		parsed,
+		outcome.Outcome,
+		"a sync parse should settle to a main Outcome",
+	);
 
-	assertEquals(outcome.unwrap(), "Ada");
+	assertEquals(
+		parsed,
+		outcome.Ok(NAME),
+		"the string schema should parse its input unchanged",
+	);
 
-	assertEquals((await pending.wait()).unwrap(), 3);
+	assertEquals(
+		await pending.wait(),
+		outcome.Ok(NAME.length),
+		"the async andThen should settle to the input's length",
+	);
 });
 
 Deno.test("annotation and customData hand out main Options, read with methods", () => {
+	/** The label the schema is annotated with. */
+	const LABEL = "Full name";
+
+	/** The data the custom node carries. */
+	const CURRENCY = "EUR";
+
 	// Given: a schema annotated with a label, and a custom node of a kind
 	const label = annotationKey<string>({ name: "label" });
-	const name = string().annotate([label("Full name")]);
+	const name = string().annotate([label(LABEL)]);
 	const money = nodeKind<string>({ name: "money" });
-	const node = custom({ kind: money, data: "EUR" });
+	const node = custom({ kind: money, data: CURRENCY });
 
 	// When: reading the label and the node's data, and each from where it is absent
 	const found = annotation({ schema: name, key: label });
@@ -77,21 +98,45 @@ Deno.test("annotation and customData hand out main Options, read with methods", 
 	const other = customData({ node: Opaque(), kind: money });
 
 	// Then: each is a main Option, equal to the main constructors
-	assertInstanceOf(found, Option);
+	assertInstanceOf(found, Option, "a found annotation should be a main Option");
 
-	assertInstanceOf(missing, Option);
+	assertInstanceOf(
+		missing,
+		Option,
+		"a missing annotation should be a main Option",
+	);
 
-	assertInstanceOf(data, Option);
+	assertInstanceOf(data, Option, "found custom data should be a main Option");
 
-	assertInstanceOf(other, Option);
+	assertInstanceOf(
+		other,
+		Option,
+		"custom data of another node should be a main Option",
+	);
 
-	assertEquals(found, Some("Full name"));
+	assertEquals(
+		found,
+		Some(LABEL),
+		"the annotated schema should carry its label",
+	);
 
-	assertEquals(missing.unwrapOr("name"), "name");
+	assertEquals(
+		missing.unwrapOr("name"),
+		"name",
+		"a schema never annotated should have no label, so the fallback applies",
+	);
 
-	assertEquals(data.unwrap(), "EUR");
+	assertEquals(
+		data,
+		Some(CURRENCY),
+		"a custom node of the kind should carry its data",
+	);
 
-	assertEquals(other, None());
+	assertEquals(
+		other,
+		None(),
+		"an opaque node should have no data of the custom kind",
+	);
 });
 
 Deno.test("variance holds with views, checked narrowing-first (#31 was order-dependent)", () => {
@@ -127,19 +172,31 @@ Deno.test("variance holds with views, checked narrowing-first (#31 was order-dep
 	const wideSelf: SchemaWith<unknown, { name: string }, unknown> =
 		narrowUser.with;
 
-	assertInstanceOf(narrowWith, SchemaWith);
+	assertInstanceOf(
+		narrowWith,
+		SchemaWith,
+		"a .with namespace should be a SchemaWith",
+	);
 
-	assertInstanceOf(narrowSchema, Schema);
+	assertInstanceOf(narrowSchema, Schema, "string() should be a main Schema");
 
-	assertInstanceOf(narrowView, Schema);
+	assertInstanceOf(narrowView, Schema, "an object should be a main Schema");
 
-	assertInstanceOf(narrowSelf, SchemaWith);
+	assertInstanceOf(
+		narrowSelf,
+		SchemaWith,
+		"an object's .with namespace should be a SchemaWith",
+	);
 
-	assertInstanceOf(wideSchema, Schema);
+	assertInstanceOf(wideSchema, Schema, "a widened schema should stay main");
 
-	assertInstanceOf(wideView, Schema);
+	assertInstanceOf(wideView, Schema, "a widened object should stay main");
 
-	assertInstanceOf(wideSelf, SchemaWith);
+	assertInstanceOf(
+		wideSelf,
+		SchemaWith,
+		"a widened namespace should stay a SchemaWith",
+	);
 });
 
 Deno.test("a main Schema is covariant in its output and error at once, in both orders", () => {
@@ -174,28 +231,46 @@ Deno.test("a main Schema is covariant in its output and error at once, in both o
 	assertType<IsExact<Output<typeof narrow>, "a">>(true);
 	assertType<IsExact<ErrorOf<typeof narrow>, "x">>(true);
 
-	assertInstanceOf(narrowedFirst, Schema);
+	assertInstanceOf(
+		narrowedFirst,
+		Schema,
+		"a narrowed schema should still be the main Schema it was",
+	);
 
-	assertInstanceOf(widened, Schema);
+	assertInstanceOf(widened, Schema, "a widened schema should stay main");
 
-	assertInstanceOf(narrowedOutput, Schema);
+	assertInstanceOf(
+		narrowedOutput,
+		Schema,
+		"a schema narrowed in its output should still be main",
+	);
 
-	assertInstanceOf(narrowedError, Schema);
+	assertInstanceOf(
+		narrowedError,
+		Schema,
+		"a schema narrowed in its error should still be main",
+	);
 });
 
 Deno.test("filter's error adds to the schema's, as andThen's does", () => {
-	// Given: a schema failing with "x"
+	/** The schema's own error. */
+	const NOT_TEXT = "x";
+
+	/** The filter's error. */
+	const EMPTY = "empty";
+
+	// Given: a schema failing with its own error
 	const text = new Schema({
 		parse: (input: unknown) => {
-			if (typeof input === "string") return Ok<string, "x">(input);
+			if (typeof input === "string") return Ok<string, typeof NOT_TEXT>(input);
 
-			return Err<string, "x">("x");
+			return Err<string, typeof NOT_TEXT>(NOT_TEXT);
 		},
 	});
 
-	// When: filtering it with a check that fails with "empty"
+	// When: filtering it with a check that fails with another
 	const nonEmpty = text.filter({
-		error: () => "empty" as const,
+		error: (): typeof EMPTY => EMPTY,
 		predicate: (value): value is string => value !== "",
 	});
 
@@ -203,18 +278,20 @@ Deno.test("filter's error adds to the schema's, as andThen's does", () => {
 	assertType<IsExact<ErrorOf<typeof nonEmpty>, "x" | "empty">>(true);
 
 	assertEquals(
-		nonEmpty.parseSync({ input: "", panics }).unwrapErr(),
-		ParseError("empty"),
+		nonEmpty.parseSync({ input: "", panics }),
+		Err(ParseError(EMPTY)),
+		"an empty string should pass the schema and fail the filter",
 	);
 
 	assertEquals(
-		nonEmpty.parseSync({ input: 1, panics }).unwrapErr(),
-		ParseError("x"),
+		nonEmpty.parseSync({ input: 1, panics }),
+		Err(ParseError(NOT_TEXT)),
+		"a non-string should fail the schema before the filter runs",
 	);
 	// @ts-expect-error its error is not only the schema's own
 	const narrowed: Schema<unknown, string, "x"> = nonEmpty;
 
-	assertInstanceOf(narrowed, Schema);
+	assertInstanceOf(narrowed, Schema, "a filtered schema should be main");
 });
 
 Deno.test("a main Schema is covariant in its error, checked in both orders", () => {
@@ -232,13 +309,25 @@ Deno.test("a main Schema is covariant in its error, checked in both orders", () 
 
 	// Then: widening is accepted (orElse and mapErr only ever receive a
 	// narrower error), and narrowing is rejected either way round
-	assertInstanceOf(narrowedFirst, Schema);
+	assertInstanceOf(
+		narrowedFirst,
+		Schema,
+		"a narrowed schema should still be the main Schema it was",
+	);
 
-	assertInstanceOf(widened, Schema);
+	assertInstanceOf(widened, Schema, "a widened schema should stay main");
 
-	assertInstanceOf(widenedWith, SchemaWith);
+	assertInstanceOf(
+		widenedWith,
+		SchemaWith,
+		"a widened namespace should stay a SchemaWith",
+	);
 
-	assertInstanceOf(narrowedAfter, Schema);
+	assertInstanceOf(
+		narrowedAfter,
+		Schema,
+		"a schema narrowed after widening should still be main",
+	);
 });
 
 Deno.test("MainSchemaMember names exactly the members main adds to mini", () => {
@@ -255,14 +344,20 @@ Deno.test("MainSchemaMember names exactly the members main adds to mini", () => 
 });
 
 Deno.test("Schema.fromMiniView copies a view onto a main Schema, from mini or main", () => {
+	/** The mini schema's view. */
+	const MINI_LABEL = "text";
+
+	/** The main schema's view. */
+	const MAIN_LABEL = "main";
+
 	// Given: a mini and a main schema, each with a view
 	const text = mini.viewed({
 		init: { parse: (input: string) => Ok(input) },
-		view: { label: "text" },
+		view: { label: MINI_LABEL },
 	});
 	const main = Object.assign(
 		new Schema({ parse: (input: string) => Ok(input) }),
-		{ label: "main" },
+		{ label: MAIN_LABEL },
 	);
 
 	// When: viewing each as main
@@ -270,17 +365,33 @@ Deno.test("Schema.fromMiniView copies a view onto a main Schema, from mini or ma
 	const fromMain = Schema.fromMiniView(main);
 
 	// Then: each is a new main Schema over the same params, with the view
-	assertEquals(fromMini.label, "text");
+	assertEquals(
+		fromMini.label,
+		MINI_LABEL,
+		"the mini schema's view should be copied on",
+	);
 
-	assertEquals(fromMain.label, "main");
+	assertEquals(
+		fromMain.label,
+		MAIN_LABEL,
+		"the main schema's view should be copied on",
+	);
 
-	assertEquals(fromMini.parseSync({ input: "a", panics }).unwrap(), "a");
+	assertEquals(
+		fromMini.parseSync({ input: "a", panics }),
+		Ok("a"),
+		"the copy should parse with the mini schema's parser",
+	);
 
-	assertEquals(fromMain === main, false);
+	assertEquals(
+		fromMain === main,
+		false,
+		"a main receiver should be copied, not returned as is",
+	);
 
-	assertInstanceOf(fromMini, Schema);
+	assertInstanceOf(fromMini, Schema, "a mini receiver's copy should be main");
 
-	assertInstanceOf(fromMain, Schema);
+	assertInstanceOf(fromMain, Schema, "a main receiver's copy should be main");
 });
 
 Deno.test("Schema.fromMiniView panics on a subclass, which the copy would lose", () => {
@@ -291,32 +402,49 @@ Deno.test("Schema.fromMiniView panics on a subclass, which the copy would lose",
 	// When: viewing it as main
 
 	// Then: it panics with a TypeError
-	assertThrows(() => Schema.fromMiniView(tagged), TypeError, "subclass");
+	assertThrows(
+		() => Schema.fromMiniView(tagged),
+		TypeError,
+		"subclass",
+		"a subclass instance should panic, since its copy would lose its prototype",
+	);
 });
 
+/** The error {@linkcode digits} fails with. */
+const NOT_DIGITS = "not digits";
+
+/** A schema of digit strings, parsed to the number they spell. */
 const digits = new Schema({
 	parse: (input: string) => {
-		return /^\d+$/.test(input) ? Ok(Number(input)) : Err("not digits");
+		return /^\d+$/.test(input) ? Ok(Number(input)) : Err(NOT_DIGITS);
 	},
 });
 
 Deno.test("parseSync returns enum's main Result, so its methods chain", () => {
+	/** What a failed parse's chain falls back to. */
+	const FALLBACK = 0;
+
 	// Given: a schema that accepts digit strings
 
 	// When: parsing a valid and an invalid input and chaining Result methods
 	const parsed = digits.parseSync({ input: "21", panics });
-	const doubled = parsed.map((n) => n * 2).unwrapOr(0);
+	const doubled = parsed.map((n) => n * 2).unwrapOr(FALLBACK);
 	const fallback = digits
 		.parseSync({ input: "abc", panics })
 		.map((n) => n * 2)
-		.unwrapOr(0);
+		.unwrapOr(FALLBACK);
+	// {}
 
 	// Then: the result is a main Result and each chain ran to its end
-	assertInstanceOf(parsed, Result);
+	assertInstanceOf(parsed, Result, "parseSync should hand out a main Result");
 
-	assertEquals(doubled, 42);
+	assertEquals(doubled, 42, "a valid parse's chain should double its number");
 
-	assertEquals(fallback, 0);
+	assertEquals(
+		fallback,
+		FALLBACK,
+		"an invalid parse's chain should skip map and fall back",
+	);
 });
 
 Deno.test("Schema has exactly the modifier, transform and parsing methods", () => {
@@ -324,29 +452,34 @@ Deno.test("Schema has exactly the modifier, transform and parsing methods", () =
 	const methods = Object.getOwnPropertyNames(Schema.prototype)
 		.filter((name) => name !== "constructor")
 		.sort();
+	// {}
 
 	// When: listing its own methods
 
 	// Then: they are the shape modifiers, the transforms, the parsers and the
 	// algebra namespace's getter, only
-	assertEquals(methods, [
-		"andThen",
-		"annotate",
-		"array",
-		"filter",
-		"inspect",
-		"inspectErr",
-		"map",
-		"mapErr",
-		"nullable",
-		"optional",
-		"orElse",
-		"parse",
-		"parseSync",
-		"pipe",
-		"preprocess",
-		"with",
-	]);
+	assertEquals(
+		methods,
+		[
+			"andThen",
+			"annotate",
+			"array",
+			"filter",
+			"inspect",
+			"inspectErr",
+			"map",
+			"mapErr",
+			"nullable",
+			"optional",
+			"orElse",
+			"parse",
+			"parseSync",
+			"pipe",
+			"preprocess",
+			"with",
+		],
+		"main Schema should add exactly the modifiers, transforms, parsers and .with",
+	);
 });
 
 Deno.test("SchemaWith has exactly the algebra methods", () => {
@@ -354,11 +487,16 @@ Deno.test("SchemaWith has exactly the algebra methods", () => {
 	const methods = Object.getOwnPropertyNames(SchemaWith.prototype)
 		.filter((name) => name !== "constructor")
 		.sort();
+	// {}
 
 	// When: listing its own methods
 
 	// Then: they are or, brand and readonly, only
-	assertEquals(methods, ["brand", "or", "readonly"]);
+	assertEquals(
+		methods,
+		["brand", "or", "readonly"],
+		"SchemaWith should have exactly the algebra's or, brand and readonly",
+	);
 });
 
 Deno.test("union([a, b]).with.or(c) is union([a, b, c])", async () => {
@@ -368,21 +506,28 @@ Deno.test("union([a, b]).with.or(c) is union([a, b, c])", async () => {
 	const flat = union([a, b, c]);
 
 	// When: both reject a value
-	const found = unwrapErr(
-		resume(await wait(extended.parse({ input: null, panics }))),
-	);
+	const extendedFailure = await extended.parse({ input: null, panics }).wait();
+	const flatFailure = await flat.parse({ input: null, panics }).wait();
 
 	// Then: they fail alike (one InvalidUnion of three branches) and record
 	// the same node
 	assertEquals(
-		found,
-		unwrapErr(resume(await wait(flat.parse({ input: null, panics })))),
+		extendedFailure.resume().unwrapErr(),
+		flatFailure.resume().unwrapErr(),
+		"the extended union should fail with the flat union's issues",
 	);
 
-	assertEquals(nodeOf(extended), nodeOf(flat));
+	assertEquals(
+		nodeOf(extended),
+		nodeOf(flat),
+		"the extended union should record the flat union's node",
+	);
 });
 
 Deno.test(".with's methods return main Schemas that keep chaining", async () => {
+	/** The index of the failing element. */
+	const FAILING_INDEX = 0;
+
 	// Given: a chain through each algebra method
 	const id = string()
 		.with.or(number())
@@ -394,27 +539,43 @@ Deno.test(".with's methods return main Schemas that keep chaining", async () => 
 	// {}
 
 	// When: parsing a valid list and an invalid one
-	const parsed = unwrap(id.parseSync({ input: ["a", 1, true], panics }));
-	const found = unwrapErr(
-		resume(await wait(id.parse({ input: [null], panics }))),
-	);
+	const parsed = id.parseSync({ input: ["a", 1, true], panics }).unwrap();
+	const invalid = await id.parse({ input: [null], panics }).wait();
+	const found = invalid.resume().unwrapErr();
 
 	// Then: each step returned a main Schema, the output is a frozen array of
 	// branded ids, and a failing element is reported at its index
-	assertInstanceOf(string().with, SchemaWith);
+	assertInstanceOf(
+		string().with,
+		SchemaWith,
+		".with should be a SchemaWith namespace",
+	);
 
-	assertInstanceOf(id, Schema);
+	assertInstanceOf(id, Schema, "the whole chain should end in a main Schema");
 
-	assertEquals<readonly string[]>(parsed, ["a", "1", "true"]);
+	assertEquals<readonly string[]>(
+		parsed,
+		["a", "1", "true"],
+		"each element should match a branch and be mapped to a string",
+	);
 
-	assertEquals(Object.isFrozen(parsed), true);
+	assertEquals(
+		Object.isFrozen(parsed),
+		true,
+		".with.readonly should freeze the parsed array",
+	);
 	const [{ path, error }] = entries(found);
 
-	assertEquals(path, [0]);
+	assertEquals(
+		path,
+		[FAILING_INDEX],
+		"the failing element should be reported at its index",
+	);
 
 	assertEquals(
 		isSchemaIssue(error) && formatIssue(error),
 		"Invalid input: no union branch matched",
+		"a null element should match no branch of the union",
 	);
 	assertType<IsExact<Output<typeof id>, readonly Branded<string, "Id">[]>>(
 		true,
@@ -451,50 +612,87 @@ Deno.test("SchemaWith is covariant in its output, like the Schema it holds", () 
 	const narrowed: SchemaWith<unknown, "a", never> = string().with;
 
 	// Then: only the widening type-checks
-	assertInstanceOf(wide, SchemaWith);
+	assertInstanceOf(wide, SchemaWith, "a widened namespace should be unchanged");
 
-	assertInstanceOf(narrowed, SchemaWith);
+	assertInstanceOf(
+		narrowed,
+		SchemaWith,
+		"a narrowed namespace should be unchanged at runtime",
+	);
 });
 
 Deno.test(".array() parses every element with the receiver, and chains", async () => {
+	/** The index of the element that isn't digits. */
+	const FAILING_INDEX = 1;
+
 	// Given: an array of digit strings, built by the method
 	const all = digits.array();
 
 	// When: parsing a valid array and one with a failing element
-	const parsed = unwrap(all.parseSync({ input: ["1", "22"], panics }));
-	const found = unwrapErr(
-		resume(await wait(all.parse({ input: ["1", "x"], panics }))),
-	);
+	const parsed = all.parseSync({ input: ["1", "22"], panics });
+	const invalid = await all.parse({ input: ["1", "x"], panics }).wait();
+	const found = invalid.resume().unwrapErr();
 
 	// Then: it is a main Schema of arrays, reporting each element at its index
-	assertInstanceOf(all, Schema);
+	assertInstanceOf(all, Schema, ".array() should return a main Schema");
 
-	assertEquals(parsed, [1, 22]);
+	assertEquals(
+		parsed,
+		Ok([1, 22]),
+		"every element should be parsed by the receiver",
+	);
 
-	assertEquals(entries(found), [{ path: [1], error: "not digits" }]);
+	assertEquals(
+		entries(found),
+		[{ path: [FAILING_INDEX], error: NOT_DIGITS }],
+		"the failing element should be reported at its index with its error",
+	);
 });
 
 Deno.test(".optional() and .nullable() pass undefined and null through", () => {
+	/** The smallest number the schema accepts. */
+	const MINIMUM = 0;
+
+	/** A number just under {@linkcode MINIMUM}. */
+	const UNDER = -1;
+
 	// Given: a number schema that may be missing or null
-	const maybe = number({ min: 0 }).optional().nullable();
+	const maybe = number({ min: MINIMUM }).optional().nullable();
 
 	// When: parsing undefined, null, a valid and an invalid number
 
 	// Then: the modifiers pass their value through and the rest is checked
 	assertEquals(
-		unwrap(maybe.parseSync({ input: undefined, panics })),
-		undefined,
+		maybe.parseSync({ input: undefined, panics }),
+		Ok(undefined),
+		".optional() should pass undefined through",
 	);
 
-	assertEquals(unwrap(maybe.parseSync({ input: null, panics })), null);
-
-	assertEquals(unwrap(maybe.parseSync({ input: 1, panics })), 1);
+	assertEquals(
+		maybe.parseSync({ input: null, panics }),
+		Ok(null),
+		".nullable() should pass null through",
+	);
 
 	assertEquals(
-		unwrapErr(maybe.parseSync({ input: -1, panics })),
-		ParseError(
-			TooSmall({ input: -1, origin: "number", minimum: 0, inclusive: true }),
+		maybe.parseSync({ input: 1, panics }),
+		Ok(1),
+		"a number at or over the minimum should parse",
+	);
+
+	assertEquals(
+		maybe.parseSync({ input: UNDER, panics }),
+		Err(
+			ParseError(
+				TooSmall({
+					input: UNDER,
+					origin: "number",
+					minimum: MINIMUM,
+					inclusive: true,
+				}),
+			),
 		),
+		"a number under the minimum should still be checked, failing with TooSmall",
 	);
 });
 
@@ -532,26 +730,35 @@ Deno.test("the modifiers' types: arrays, optional values and nullable values", (
 });
 
 Deno.test("the Result-style transforms chain as methods and take main Results", async () => {
-	// Given: digits trimmed first, halved if even, logged, and recovered to -1
+	/** The error the even check fails with. */
+	const ODD = "odd";
+
+	/** What an odd number recovers to. */
+	const RECOVERED = -1;
+
+	/** What inspectErr records for a failure. */
+	const FAILURE_SEEN = 0;
+
+	// Given: digits trimmed first, halved if even, logged, and recovered
 	const seen: number[] = [];
 	const halved = digits
 		.preprocess((input: string) => input.trim())
 		.andThen((n) => {
 			if (n % 2 === 0) {
-				return MainOk<number, "odd">(n / 2);
+				return Ok<number, typeof ODD>(n / 2);
 			}
 
-			return Err<number, "odd">("odd");
+			return Err<number, typeof ODD>(ODD);
 		})
 		.inspect((n) => {
 			seen.push(n);
 		})
 		.inspectErr(() => {
-			seen.push(0);
+			seen.push(FAILURE_SEEN);
 		})
 		.orElse((error) => {
-			if (error === "odd") {
-				return Promise.resolve(Ok(-1));
+			if (error === ODD) {
+				return Promise.resolve(Ok(RECOVERED));
 			}
 
 			return Promise.resolve(Err(error));
@@ -560,26 +767,36 @@ Deno.test("the Result-style transforms chain as methods and take main Results", 
 
 	// When: parsing an even, an odd and a non-digit input, in order
 	const results = [
-		await wait(halved.parse({ input: " 42 ", panics })),
-		await wait(halved.parse({ input: "7", panics })),
-		await wait(halved.parse({ input: "x", panics })),
+		await halved.parse({ input: " 42 ", panics }).wait(),
+		await halved.parse({ input: "7", panics }).wait(),
+		await halved.parse({ input: "x", panics }).wait(),
 	];
 
 	// Then: each method ran in the chain's order and returned a main Schema
 	// with the chain's types, and parse settled to main Outcomes
-	assertEquals(results, [
-		OutcomeOk(21),
-		OutcomeOk(-1),
-		OutcomeErr("not digits"),
-	]);
-	for (const result of results) assertInstanceOf(result, Outcome);
+	assertEquals(
+		results,
+		[outcome.Ok(21), outcome.Ok(RECOVERED), outcome.Err(NOT_DIGITS)],
+		"an even input should halve, an odd one recover, and a non-digit fail",
+	);
+	for (const result of results) {
+		assertInstanceOf(
+			result,
+			outcome.Outcome,
+			"each parse should settle to a main Outcome",
+		);
+	}
 
-	assertEquals(seen, [21, 0, 0]);
+	assertEquals(
+		seen,
+		[21, FAILURE_SEEN, FAILURE_SEEN],
+		"inspect should see the halved value and inspectErr each failure, before orElse",
+	);
 	assertType<IsExact<Input<typeof halved>, string>>(true);
 	assertType<IsExact<Output<typeof halved>, number>>(true);
 	assertType<IsExact<ErrorOf<typeof halved>, string>>(true);
 
-	assertInstanceOf(halved, Schema);
+	assertInstanceOf(halved, Schema, "the chain should end in a main Schema");
 });
 
 Deno.test("each transform method views its receiver, exactly", () => {
@@ -595,16 +812,21 @@ Deno.test("each transform method views its receiver, exactly", () => {
 	const piped = text.pipe(digits);
 
 	// Then: .inner is the receiver with its view, and .next the piped schema
-	assertEquals(name.inner, user);
-
-	assertEquals(piped.inner, text);
-
 	assertEquals(
-		checked.inner.shape.name.parseSync({ input: "a", panics }).unwrap(),
-		"a",
+		name.inner,
+		user,
+		"a mapped schema's .inner should be its receiver",
 	);
 
-	assertEquals(piped.next, digits);
+	assertEquals(piped.inner, text, "a pipe's .inner should be its receiver");
+
+	assertEquals(
+		checked.inner.shape.name.parseSync({ input: "a", panics }),
+		Ok("a"),
+		"an inspected schema's .inner should keep the receiver's view",
+	);
+
+	assertEquals(piped.next, digits, "a pipe's .next should be the piped schema");
 	assertType<IsExact<typeof name.inner, typeof user>>(true);
 	assertType<IsExact<typeof checked.inner, typeof user>>(true);
 	assertType<IsExact<typeof piped.next, typeof digits>>(true);
@@ -621,20 +843,26 @@ Deno.test("a transform's view holds the receiver's view, not its own", () => {
 	// Then: the view reaches the object through each step, and no step
 	// claims the object's shape as its own
 	assertEquals(
-		maybeName.inner.inner.shape.name.parseSync({ input: "a", panics }).unwrap(),
-		"a",
+		maybeName.inner.inner.shape.name.parseSync({ input: "a", panics }),
+		Ok("a"),
+		"the view should reach the object's shape through .optional() and .map()",
 	);
 
-	// @ts-expect-error a mapped schema's view is .inner, not the receiver's .shape
-	assertEquals(user.map((value) => value.name).shape, undefined);
+	assertEquals(
+		// @ts-expect-error a mapped schema's view is .inner, not the receiver's .shape
+		user.map((value) => value.name).shape,
+		undefined,
+		"a mapped schema should not claim the receiver's .shape",
+	);
 });
 
 Deno.test("a long chain of transforms and modifiers type-checks, keeping every step", () => {
+	/** The input the chain parses. */
+	const INPUT = "four";
+
 	// Given: a long chain of .map and .optional steps
 	const chain = string()
 		.map((text) => text.length)
-		.optional()
-		.map((length) => length ?? 0)
 		.optional()
 		.map((length) => length ?? 0)
 		.optional()
@@ -668,16 +896,21 @@ Deno.test("a long chain of transforms and modifiers type-checks, keeping every s
 	// {}
 
 	// When: parsing with it, and walking its view back
-	const parsed = chain.parseSync({ input: "four", panics }).unwrap();
+	const parsed = chain.parseSync({ input: INPUT, panics });
 	const optionalStep = chain.inner.inner.inner.inner.inner;
 
 	// Then: it parses through every step, and the view reaches back
-	assertEquals(parsed, 4);
+	assertEquals(
+		parsed,
+		Ok(INPUT.length),
+		"the input's length should pass through every step unchanged",
+	);
 	assertType<IsExact<Output<typeof chain>, number>>(true);
 
 	assertEquals(
-		optionalStep.parseSync({ input: undefined, panics }).unwrap(),
-		undefined,
+		optionalStep.parseSync({ input: undefined, panics }),
+		Ok(undefined),
+		"an .optional() step reached through the view should pass undefined",
 	);
 });
 
@@ -690,9 +923,13 @@ Deno.test(".with keeps the receiver's view: readonly views it, brand keeps it", 
 	const branded = user.with.brand("User");
 
 	// Then: readonly's .inner is the receiver, and brand keeps its .shape
-	assertEquals(frozen.inner, user);
+	assertEquals(frozen.inner, user, "readonly's .inner should be its receiver");
 
-	assertEquals(branded.shape, user.shape);
+	assertEquals(
+		branded.shape,
+		user.shape,
+		"a branded object should keep the receiver's .shape",
+	);
 	assertType<IsExact<typeof frozen.inner, typeof user>>(true);
 	assertType<IsExact<typeof branded.shape, typeof user.shape>>(true);
 	assertType<
@@ -700,13 +937,18 @@ Deno.test(".with keeps the receiver's view: readonly views it, brand keeps it", 
 	>(true);
 
 	assertEquals(
-		branded.shape.name.parseSync({ input: "a", panics }).unwrap(),
-		"a",
+		branded.shape.name.parseSync({ input: "a", panics }),
+		Ok("a"),
+		"the branded object's shape children should still parse",
 	);
 
-	assertInstanceOf(frozen, Schema);
+	assertInstanceOf(
+		frozen,
+		Schema,
+		".with.readonly should return a main Schema",
+	);
 
-	assertInstanceOf(branded, Schema);
+	assertInstanceOf(branded, Schema, ".with.brand should return a main Schema");
 });
 
 Deno.test("SchemaWith's Self defaults to the mini Schema, which every receiver widens to", () => {
@@ -729,49 +971,82 @@ Deno.test("SchemaWith's Self defaults to the mini Schema, which every receiver w
 		>
 	>(true);
 
-	assertEquals(frozen.inner, user);
+	assertEquals(
+		frozen.inner,
+		user,
+		"the widened namespace should still hold the receiver at runtime",
+	);
 });
 
 Deno.test("brand returns a main subclass instance itself, keeping its members", () => {
+	/** The subclass's own member. */
+	const TAG = "t";
+
+	/** The brand applied both ways. */
+	const BRAND = "B";
+
 	// Given: a user subclass of the main Schema
 	class Tagged extends Schema<string, string, never> {
-		readonly tag: string = "t";
+		readonly tag: string = TAG;
 	}
 	const tagged = new Tagged({ parse: (input: string) => Ok(input) });
 
 	// When: branding it through the namespace and the algebra function
-	const viaWith = tagged.with.brand("B");
-	const viaFunction = brandSchema(tagged, "B");
+	const viaWith = tagged.with.brand(BRAND);
+	const viaFunction = brand(tagged, BRAND);
 
 	// Then: each is the receiver itself, so its subclass and members survive
-	assertEquals(viaWith === tagged, true);
+	assertEquals(
+		viaWith === tagged,
+		true,
+		".with.brand should return its receiver itself",
+	);
 
-	assertEquals(viaFunction === tagged, true);
+	assertEquals(
+		viaFunction === tagged,
+		true,
+		"brand should return a main receiver itself",
+	);
 
-	assertEquals(viaWith.tag, "t");
+	assertEquals(viaWith.tag, TAG, "the subclass's member should survive brand");
 
-	assertEquals(viaWith.parseSync({ input: "x", panics }).unwrap(), "x");
+	assertEquals(
+		viaWith.parseSync({ input: "x", panics }),
+		Ok("x"),
+		"the branded subclass should parse as before",
+	);
 	assertType<IsExact<Output<typeof viaWith>, Branded<string, "B">>>(true);
 	// @ts-expect-error a plain string is not the branded output
 	const plain: Schema<string, Branded<string, "B">, never> = tagged;
 
-	assertInstanceOf(plain, Tagged);
+	assertInstanceOf(plain, Tagged, "the receiver should keep its subclass");
 });
 
 Deno.test("brand converts a mini receiver to a main Schema with its view", () => {
+	/** The mini schema's view. */
+	const LABEL = "text";
+
 	// Given: a mini schema with a view
 	const labelled = mini.viewed({
 		init: { parse: (input: string) => Ok(input) },
-		view: { label: "text" },
+		view: { label: LABEL },
 	});
 
 	// When: branding it with the main algebra function
-	const branded = brandSchema(labelled, "Label");
+	const branded = brand(labelled, "Label");
 
 	// Then: it is a main copy over the same params, with the view
-	assertEquals(branded.label, "text");
+	assertEquals(branded.label, LABEL, "the copy should keep the mini view");
 
-	assertEquals(branded.parseSync({ input: "a", panics }).unwrap(), "a");
+	assertEquals(
+		branded.parseSync({ input: "a", panics }),
+		Ok("a"),
+		"the copy should parse with the mini schema's parser",
+	);
 
-	assertInstanceOf(branded, Schema);
+	assertInstanceOf(
+		branded,
+		Schema,
+		"brand should convert a mini receiver to main",
+	);
 });

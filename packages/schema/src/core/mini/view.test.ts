@@ -1,5 +1,12 @@
+/**
+ * How `viewed` builds a schema that carries a view: named properties, such
+ * as a child schema, readable on the schema itself. It shows the view's
+ * types surviving exactly, and every reserved key being refused, at the type
+ * level and at runtime.
+ */
+
 import { Ok, unwrap } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import {
 	assertEquals,
@@ -39,15 +46,31 @@ Deno.test("viewed builds the schema init describes, with the view's own properti
 	// Then: it is a Schema parsing as init says, whose view is the child itself
 	assertType<IsExact<Output<typeof labelled>, string>>(true);
 
-	assertInstanceOf(labelled, Schema);
+	assertInstanceOf(labelled, Schema, "a viewed schema should be a Schema");
 
-	assertEquals(unwrap(parseSync(labelled, { input: "x", panics })), "x");
+	assertEquals(
+		unwrap(parseSync(labelled, { input: "x", panics })),
+		"x",
+		"a viewed schema should parse with the run its init gives",
+	);
 
-	assertStrictEquals(nodeOf(labelled), node);
+	assertStrictEquals(
+		nodeOf(labelled),
+		node,
+		"a viewed schema's node should be the node its init gives",
+	);
 
-	assertStrictEquals(labelled.text, text);
+	assertStrictEquals(
+		labelled.text,
+		text,
+		"the view's child should be readable on the schema as the same schema",
+	);
 
-	assertEquals(Object.keys(labelled), ["text"]);
+	assertEquals(
+		Object.keys(labelled),
+		["text"],
+		"a viewed schema's own keys should be exactly the view's keys",
+	);
 	assertType<IsExact<typeof labelled.text, typeof text>>(true);
 });
 
@@ -62,7 +85,11 @@ Deno.test("viewed keeps a view's literal types, and ViewOf reads the view back",
 	type View = ViewOf<typeof tagged>;
 
 	// Then: the literal stays, and the view is exactly what was passed
-	assertEquals(tagged.key, "kind");
+	assertEquals(
+		tagged.key,
+		"kind",
+		"a literal in the view should be readable on the schema unchanged",
+	);
 	assertType<
 		IsExact<View, { readonly key: "kind"; readonly text: typeof text }>
 	>(true);
@@ -75,20 +102,43 @@ Deno.test("viewed rejects reserved keys at the type level", () => {
 	// When: viewing it under each reserved key
 
 	// Then: each is a type error, and a panic too
-	// @ts-expect-error `schema` marks a field entry
-	assertThrows(() => viewed({ init, view: { schema: text } }), TypeError);
+	assertThrows(
+		// @ts-expect-error `schema` marks a field entry
+		() => viewed({ init, view: { schema: text } }),
+		TypeError,
+		undefined,
+		"a view keyed `schema` should panic, since it marks a field entry",
+	);
 
-	// @ts-expect-error a view can't shadow a main Schema method
-	assertThrows(() => viewed({ init, view: { map: text } }), TypeError);
+	assertThrows(
+		// @ts-expect-error a view can't shadow a main Schema method
+		() => viewed({ init, view: { map: text } }),
+		TypeError,
+		undefined,
+		"a view keyed by a main Schema method should panic",
+	);
 
-	// @ts-expect-error a view can't shadow the `with` getter
-	assertThrows(() => viewed({ init, view: { with: text } }), TypeError);
+	assertThrows(
+		// @ts-expect-error a view can't shadow the `with` getter
+		() => viewed({ init, view: { with: text } }),
+		TypeError,
+		undefined,
+		"a view keyed `with` should panic, since it would shadow the getter",
+	);
 
-	// @ts-expect-error a view has no symbol keys: a schema keeps its params under one
-	assertThrows(() => viewed({ init, view: { [struct]: text } }), TypeError);
+	assertThrows(
+		// @ts-expect-error a view has no symbol keys: a schema keeps its params under one
+		() => viewed({ init, view: { [struct]: text } }),
+		TypeError,
+		undefined,
+		"a view keyed by the struct symbol should panic",
+	);
 });
 
 Deno.test("viewed panics on a reserved key smuggled past the types by widening", async (t) => {
+	/** The prefix of the panic message `viewed` throws on a reserved key. */
+	const VIEWED_PANIC = "viewed:";
+
 	// Given: views widened by assignment, each hiding a reserved key
 	const evil = new Schema({ parse: (input: string) => Ok(input.length) });
 	const init = { parse: (input: string) => Ok(input) };
@@ -109,12 +159,20 @@ Deno.test("viewed panics on a reserved key smuggled past the types by widening",
 			// When: building a schema with it
 
 			// Then: it panics, rather than replace the params or a member
-			assertThrows(() => viewed({ init, view }), TypeError, "viewed:");
+			assertThrows(
+				() => viewed({ init, view }),
+				TypeError,
+				VIEWED_PANIC,
+				"a reserved key hidden by widening should still panic",
+			);
 		});
 	}
 });
 
 Deno.test("RESERVED_VIEW_NAMES names every reserved key that is a name", () => {
+	/** How many reserved names there are: `schema` and each main Schema member. */
+	const RESERVED_NAME_COUNT = 17;
+
 	// Given: the runtime record of reserved names
 	const names = Object.keys(RESERVED_VIEW_NAMES);
 
@@ -124,10 +182,22 @@ Deno.test("RESERVED_VIEW_NAMES names every reserved key that is a name", () => {
 	// Then: its keys are exactly the string reserved keys, and it is frozen
 	assertType<IsExact<Names, Exclude<ReservedViewKey, symbol>>>(true);
 
-	assertEquals(names.length, 17);
+	assertEquals(
+		names.length,
+		RESERVED_NAME_COUNT,
+		"the record should name every reserved name once",
+	);
 
-	assertEquals(Object.isFrozen(RESERVED_VIEW_NAMES), true);
+	assertEquals(
+		Object.isFrozen(RESERVED_VIEW_NAMES),
+		true,
+		"the record of reserved names should be frozen",
+	);
 
-	// @ts-expect-error a view key that isn't reserved is no key of the record
-	assertEquals(RESERVED_VIEW_NAMES.shape, undefined);
+	assertEquals(
+		// @ts-expect-error a view key that isn't reserved is no key of the record
+		RESERVED_VIEW_NAMES.shape,
+		undefined,
+		"a name that isn't reserved should not be in the record",
+	);
 });

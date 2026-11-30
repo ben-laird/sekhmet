@@ -1,10 +1,17 @@
+/**
+ * How a schema carries its structure as data: a `SchemaNode` that is `Opaque`
+ * for a hand-written parser, a `Transform` or `Pipe` over the schemas an
+ * operation was built from, or a `Custom` node whose data only its own
+ * `nodeKind` reads; and how main schemas keep and record the same nodes.
+ */
+
 import { union, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { Schema as MainSchema } from "@/src/core/main/mod.ts";
+import * as main from "@/src/core/main/mod.ts";
 import {
 	children,
 	custom,
@@ -47,11 +54,19 @@ Deno.test("a schema built from a parser alone is Opaque, with no annotations", (
 	const { node, annotations } = getStructParams(text);
 
 	// Then: its node is Opaque and it has no annotations
-	assertEquals(node, Opaque());
+	assertEquals(
+		node,
+		Opaque(),
+		"a schema built from a parser alone should have an Opaque node",
+	);
 
-	assertEquals(unionKinds(node), "Opaque");
+	assertEquals(unionKinds(node), "Opaque", "the node's kind should be Opaque");
 
-	assertEquals(annotations, []);
+	assertEquals(
+		annotations,
+		[],
+		"a schema built from a parser alone should have no annotations",
+	);
 });
 
 Deno.test("a schema keeps the node it was built with", () => {
@@ -62,7 +77,11 @@ Deno.test("a schema keeps the node it was built with", () => {
 	const schema = new Schema({ parse: (input: unknown) => Ok(input), node });
 
 	// Then: nodeOf returns that node
-	assertStrictEquals(nodeOf(schema), node);
+	assertStrictEquals(
+		nodeOf(schema),
+		node,
+		"a schema should keep the very node it was built with",
+	);
 });
 
 Deno.test("each transform records a Transform node of its step over self", () => {
@@ -89,11 +108,23 @@ Deno.test("each transform records a Transform node of its step over self", () =>
 		const node = nodeOf(schema);
 
 		// Then: it is a Transform of that step, wrapping the schema itself
-		assertEquals(unionKinds(node), "Transform");
+		assertEquals(
+			unionKinds(node),
+			"Transform",
+			"every transform should record a Transform node",
+		);
 
-		assertEquals(union(node), { step, inner: text });
+		assertEquals(
+			union(node),
+			{ step, inner: text },
+			"the Transform node should name its step and hold the source schema",
+		);
 
-		assertStrictEquals(children(node)[0], text);
+		assertStrictEquals(
+			children(node)[0],
+			text,
+			"the Transform node's child should be the source schema itself",
+		);
 	}
 });
 
@@ -104,11 +135,19 @@ Deno.test("pipe records a Pipe node of both schemas", () => {
 	const node = nodeOf(pipe(text, length));
 
 	// Then: the node holds both, in order
-	assertEquals(unionKinds(node), "Pipe");
+	assertEquals(unionKinds(node), "Pipe", "pipe should record a Pipe node");
 
-	assertEquals(union(node), { inner: text, next: length });
+	assertEquals(
+		union(node),
+		{ inner: text, next: length },
+		"the Pipe node should hold the first schema as inner and the second as next",
+	);
 
-	assertEquals(children(node), [text, length]);
+	assertEquals(
+		children(node),
+		[text, length],
+		"the Pipe node's children should be both schemas, in order",
+	);
 });
 
 Deno.test("a main view of a mini schema keeps its node and annotations", () => {
@@ -116,60 +155,92 @@ Deno.test("a main view of a mini schema keeps its node and annotations", () => {
 	const mini = map(text, (value) => value.length);
 
 	// When: viewing it as a main schema
-	const main = MainSchema.fromMini(mini);
+	const asMain = main.Schema.fromMini(mini);
 
 	// Then: the node and annotations are the mini schema's
-	assertStrictEquals(nodeOf(main), nodeOf(mini));
+	assertStrictEquals(
+		nodeOf(asMain),
+		nodeOf(mini),
+		"a main view should keep the mini schema's node itself",
+	);
 
 	assertStrictEquals(
-		getStructParams(main).annotations,
+		getStructParams(asMain).annotations,
 		getStructParams(mini).annotations,
+		"a main view should keep the mini schema's annotations themselves",
 	);
 });
 
 Deno.test("main methods record nodes over the main receiver", () => {
 	// Given: a main schema
-	const main = MainSchema.fromMini(text);
+	const mainText = main.Schema.fromMini(text);
 
 	// When: mapping it with a method
-	const node = nodeOf(main.map((value) => value.length));
+	const node = nodeOf(mainText.map((value) => value.length));
 
 	// Then: the node is a map Transform over the receiver
-	assertEquals(union(node), { step: "map", inner: main });
+	assertEquals(
+		union(node),
+		{ step: "map", inner: mainText },
+		"a main method should record a Transform over the main receiver",
+	);
 });
 
 Deno.test("a custom node round-trips its data through its own kind only", () => {
-	// Given: two kinds, and a schema with a custom node of one
+	/** The data the custom node carries. */
+	const DATA = { currency: "EUR" };
+
+	// Given: two kinds of the same name
 	const money = nodeKind<{ currency: string }>({ name: "money" });
 	const other = nodeKind<{ currency: string }>({ name: "money" });
+
+	// Given: a schema with a custom node of one
 	const euros = new Schema({
 		parse: (input: unknown) => {
 			return typeof input === "number" ? Ok(input) : Err("not an amount");
 		},
-		node: custom({ kind: money, data: { currency: "EUR" }, children: [text] }),
+		node: custom({ kind: money, data: DATA, children: [text] }),
 	});
 
 	// When: reading its data as each kind
 	const own = customData({ node: nodeOf(euros), kind: money });
 	const foreign = customData({ node: nodeOf(euros), kind: other });
 
-	// Then: its own kind reads the data, another kind (even of the same name)
-	// reads None, and its children are as given
-	assertEquals(unwrap(own), { currency: "EUR" });
+	// Then: its own kind reads the data
+	assertEquals(
+		unwrap(own),
+		DATA,
+		"the node's own kind should read back the data it was built with",
+	);
 
-	assertEquals(isNone(foreign), true);
+	// Then: another kind, even of the same name, reads None
+	assertEquals(
+		isNone(foreign),
+		true,
+		"another kind of the same name should read None",
+	);
 
-	assertEquals(children(nodeOf(euros)), [text]);
+	// Then: its children are as given
+	assertEquals(
+		children(nodeOf(euros)),
+		[text],
+		"the custom node's children should be the ones it was built with",
+	);
+
+	// Then: both reads have the same type, whichever kind reads them
 	assertType<IsExact<typeof own, typeof foreign>>(true);
 });
 
 Deno.test("a custom node can't be forged, nor its kind widened", () => {
+	/** The data the custom node carries. */
+	const DATA = { currency: "EUR" };
+
 	// Given: a kind
 	const money = nodeKind<{ currency: string }>({ name: "money" });
 
 	// When: widening the kind, and building Custom details by hand
 
-	// Then: each is a type error, and custom() still reads back as built
+	// Then: each is a type error
 	// @ts-expect-error kinds are invariant in their data type
 	const loose: NodeKind<unknown> = money;
 	new SchemaNode("Custom", {
@@ -179,16 +250,22 @@ Deno.test("a custom node can't be forged, nor its kind widened", () => {
 		children: [],
 	});
 
-	assertStrictEquals(loose, money);
+	assertStrictEquals(
+		loose,
+		money,
+		"the rejected assignment should still hold the kind itself at runtime",
+	);
 
+	// Then: custom() still reads back as built
 	assertEquals(
 		unwrap(
 			customData({
-				node: custom({ kind: money, data: { currency: "EUR" } }),
+				node: custom({ kind: money, data: DATA }),
 				kind: money,
 			}),
 		),
-		{ currency: "EUR" },
+		DATA,
+		"a node built by custom() should read back its data",
 	);
 });
 
@@ -199,11 +276,16 @@ Deno.test("customData of a node of another variant is None", () => {
 	// When: reading them as the kind
 
 	// Then: each is None
-	assertEquals(isNone(customData({ node: Opaque(), kind: money })), true);
+	assertEquals(
+		isNone(customData({ node: Opaque(), kind: money })),
+		true,
+		"an Opaque node should read None as a custom kind",
+	);
 
 	assertEquals(
 		isNone(customData({ node: nodeOf(map(text, String)), kind: money })),
 		true,
+		"a Transform node should read None as a custom kind",
 	);
 });
 
@@ -214,7 +296,11 @@ Deno.test("a custom node without children has none", () => {
 	// When: listing its children
 
 	// Then: there are none
-	assertEquals(children(custom({ kind: tag, data: 1 })), []);
+	assertEquals(
+		children(custom({ kind: tag, data: 1 })),
+		[],
+		"a custom node built without children should list none",
+	);
 });
 
 Deno.test("new Schema takes no explicit undefined node or annotations", () => {

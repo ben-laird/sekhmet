@@ -1,6 +1,14 @@
+/**
+ * How `is` turns a schema into a type guard: it answers whether the schema
+ * accepts a value, narrowing it in an `if` and in `Array.prototype.filter`.
+ * It also shows the guard's caveats: it checks a transforming schema's
+ * output, not its input, and it panics on a schema that parses
+ * asynchronously.
+ */
+
 import { union } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals, assertThrows, fail } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { number } from "@/src/primitives/mini/number.ts";
@@ -26,11 +34,15 @@ Deno.test("is narrows its input in an if", () => {
 		// Then: the value is narrowed to string inside the branch
 		assertType<IsExact<typeof value, string>>(true);
 
-		assertEquals(value.toUpperCase(), "ADA");
+		assertEquals(
+			value.toUpperCase(),
+			"ADA",
+			"a narrowed value should be usable as a string",
+		);
 		return;
 	}
 
-	fail("expected the guard to accept a string");
+	fail("a guard from string() should accept a string");
 });
 
 Deno.test("is answers whether the schema accepts the input", () => {
@@ -42,9 +54,13 @@ Deno.test("is answers whether the schema accepts the input", () => {
 	const rejected = isString(1);
 
 	// Then: only the accepted value passes
-	assertEquals(accepted, true);
+	assertEquals(accepted, true, "a guard should accept what its schema parses");
 
-	assertEquals(rejected, false);
+	assertEquals(
+		rejected,
+		false,
+		"a guard should reject what its schema fails to parse",
+	);
 });
 
 Deno.test("is narrows the element type of Array.prototype.filter", () => {
@@ -57,28 +73,42 @@ Deno.test("is narrows the element type of Array.prototype.filter", () => {
 	// Then: the result is typed and filled as the schema's output
 	assertType<IsExact<typeof numbers, number[]>>(true);
 
-	assertEquals(numbers, [1, 2]);
+	assertEquals(
+		numbers,
+		[1, 2],
+		"filtering with a number guard should keep only the numbers, in order",
+	);
 });
 
 Deno.test("is keeps the input type the schema's input narrows", () => {
+	/** The one role the schema accepts. */
+	const ADMIN = "admin";
+
 	// Given: a schema whose input is a string, accepting one literal
 	const admin = new Schema({
 		parse: (input: string) => {
-			return input === "admin" ? Ok<"admin", string>(input) : Err("not admin");
+			return input === ADMIN ? Ok<"admin", string>(input) : Err("not admin");
 		},
 	});
 
 	// When: a guard from it filters strings
-	const roles = ["user", "admin"].filter(is(admin, { panics }));
+	const roles = ["user", ADMIN].filter(is(admin, { panics }));
 
 	// Then: the result is the output intersected with the input
 	assertType<IsExact<typeof roles, "admin"[]>>(true);
 
-	assertEquals(roles, ["admin"]);
+	assertEquals(
+		roles,
+		[ADMIN],
+		"filtering with the guard should keep only the accepted literal",
+	);
 });
 
 Deno.test("is works as filter's predicate", () => {
-	// Given: a schema accepting strings or numbers, filtered to strings by a guard
+	/** The error the filter fails with on a non-string. */
+	const NOT_TEXT = "not text";
+
+	// Given: a schema accepting strings or numbers
 	const scalar = new Schema({
 		parse: (input: unknown) => {
 			if (typeof input === "string" || typeof input === "number") {
@@ -88,8 +118,10 @@ Deno.test("is works as filter's predicate", () => {
 			return Err<string | number, string>("not a scalar");
 		},
 	});
+
+	// Given: it filtered to strings by a guard
 	const text = filter(scalar, {
-		error: () => "not text",
+		error: () => NOT_TEXT,
 		predicate: is(string(), { panics }),
 	});
 
@@ -101,9 +133,17 @@ Deno.test("is works as filter's predicate", () => {
 	assertType<IsExact<Output<typeof text>, string>>(true);
 	assertType<IsExact<ErrorOf<typeof text>, string>>(true);
 
-	assertEquals(unwrap(accepted), "a");
+	assertEquals(
+		unwrap(accepted),
+		"a",
+		"a string should pass the guard and be the output",
+	);
 
-	assertEquals(union(unwrapErr(rejected)), "not text");
+	assertEquals(
+		union(unwrapErr(rejected)),
+		NOT_TEXT,
+		"a number should fail the guard with the filter's error",
+	);
 });
 
 Deno.test("is only checks a transforming schema's output, not the input", () => {
@@ -117,14 +157,29 @@ Deno.test("is only checks a transforming schema's output, not the input", () => 
 	const coerced = isNumber(numeric);
 
 	// Then: both guards accept, though neither input is the output (the documented caveat)
-	assertEquals(padded, true);
+	assertEquals(
+		padded,
+		true,
+		"a padded string should pass a trimming guard, though it is too long",
+	);
 
-	assertEquals(coerced, true);
+	assertEquals(
+		coerced,
+		true,
+		"a numeric string should pass a coercing number guard",
+	);
 
-	assertEquals(typeof numeric, "string");
+	assertEquals(
+		typeof numeric,
+		"string",
+		"the guard should leave its input a string, unconverted",
+	);
 });
 
 Deno.test("is panics on a schema that parses asynchronously", () => {
+	/** What the guard's panic message says went wrong. */
+	const ASYNC_PANIC = "the schema parsed asynchronously";
+
 	// Given: a guard from an async schema
 	const later = new Schema({
 		parse: (input: string) => Promise.resolve(Ok<string, string>(input)),
@@ -137,6 +192,7 @@ Deno.test("is panics on a schema that parses asynchronously", () => {
 	assertThrows(
 		() => isLater("a"),
 		TypeError,
-		"the schema parsed asynchronously",
+		ASYNC_PANIC,
+		"a guard from an async schema should panic, since it can't answer synchronously",
 	);
 });

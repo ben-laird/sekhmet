@@ -1,3 +1,9 @@
+/**
+ * What a `SchemaIssue` is: one variant per way an input can fail, each built
+ * by its constructor and keeping the rejected input, named by `typeName`,
+ * recognised by `isSchemaIssue`, and rendered in English by `formatIssue`.
+ */
+
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import {
@@ -60,7 +66,11 @@ Deno.test("typeName names every kind of runtime value", () => {
 		const name = typeName(value);
 
 		// Then: it is the expected name
-		assertEquals(name, expected, `typeName(${String(value)})`);
+		assertEquals(
+			name,
+			expected,
+			`typeName should name ${String(value)} as ${expected}`,
+		);
 	}
 });
 
@@ -89,20 +99,30 @@ Deno.test("every constructor builds its variant and keeps the input", () => {
 		// When: reading its kind and input
 
 		// Then: the kind is the variant, and the input is the same value
-		assertEquals(unionKinds(issue), kind);
+		assertEquals(
+			unionKinds(issue),
+			kind,
+			"each constructor should build its own variant",
+		);
 
-		assert(inputOf(issue) === input);
+		assert(
+			inputOf(issue) === input,
+			"each variant should keep the very input it was built from",
+		);
 
-		assert(isSchemaIssue(issue));
+		assert(isSchemaIssue(issue), "each variant should be a SchemaIssue");
 	}
 });
 
 Deno.test("InvalidType derives received from the input", () => {
+	/** The type the schema expected. */
+	const EXPECTED = "string";
+
 	// Given: an input of the wrong type
 	const input = [1, 2];
 
 	// When: building the issue
-	const issue = InvalidType({ input, expected: "string" });
+	const issue = InvalidType({ input, expected: EXPECTED });
 
 	// Then: received names the input's type
 	assertEquals(
@@ -117,7 +137,8 @@ Deno.test("InvalidType derives received from the input", () => {
 			InvalidUnion: () => undefined,
 			Custom: () => undefined,
 		}),
-		["string", "array"],
+		[EXPECTED, "array"],
+		"InvalidType should keep what was expected and name the array it received",
 	);
 });
 
@@ -128,7 +149,12 @@ Deno.test("isSchemaIssue rejects other errors", () => {
 	// When: checking each
 
 	// Then: none is a SchemaIssue
-	for (const other of others) assertFalse(isSchemaIssue(other));
+	for (const other of others) {
+		assertFalse(
+			isSchemaIssue(other),
+			"a value that is not a SchemaIssue should not be recognised as one",
+		);
+	}
 });
 
 Deno.test("formatIssue renders a default English message", () => {
@@ -201,6 +227,10 @@ Deno.test("formatIssue renders a default English message", () => {
 		const message = formatIssue(issue);
 
 		// Then: it is the expected message
-		assertEquals(message, expected);
+		assertEquals(
+			message,
+			expected,
+			"formatIssue should render the issue's default English message",
+		);
 	}
 });
