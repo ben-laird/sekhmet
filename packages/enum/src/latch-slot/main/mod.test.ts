@@ -5,6 +5,7 @@ import {
 	assert,
 	assertEquals,
 	assertInstanceOf,
+	assertNotStrictEquals,
 	assertStrictEquals,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -222,4 +223,19 @@ Deno.test("a main slot can't be widened through a Struct of its state", () => {
 	const built = () => new LatchSlot<unknown, unknown>(params);
 
 	void [widened, built];
+});
+
+Deno.test("main snapshots compare by content, not identity", () => {
+	// Given: a main slot switched by a write
+	const slot = latchSlot<number, string>(Active(42));
+	slot.deactivate("paused");
+
+	// When: it is read twice with no switch between
+	const first = slot.state();
+	const second = slot.state();
+
+	// Then: the snapshots are equal, though each read wraps the latch anew
+	assertEquals(first, second, "two reads should be equal");
+
+	assertNotStrictEquals(first, second, "each read should be its own wrapper");
 });
