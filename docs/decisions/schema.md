@@ -944,3 +944,27 @@ in "Parsing to a Vow of an Outcome (#84)"; those are kept as history.
   (it keeps the rule-3 break as the default), and stopping the abandoned
   parse's continuations (a rejecting async schema would still leave an
   unhandled rejection).
+
+## `ParseSyncError` is structured like `Option` (#110)
+
+_2026-11-30._ `ParseSyncError` moved out of `core` into a feature of its
+own, `src/parse-sync-error/` (`@sekhmet/schema/parse-sync-error` and its
+`/mini`), and took the shape every enum has (`.claude/patterns.md`, "Every
+enum is structured like `Option` and `Result`"): an exported
+`ParseSyncErrorVariants`, the mini class, the constructors
+`UnexpectedAsyncParse()` and `ParseError(error)`, the predicates
+`isUnexpectedAsyncParse`, `isParseError` and `isParseErrorAnd`, the accessor
+`error` (an `Option`), and `expectParseError`, `unwrapParseError`,
+`unwrapParseErrorOr` and `unwrapParseErrorOrElse`. Its main is generated
+with `construct: "variant"`.
+
+- **Its own feature, because gen-main generates one primary per feature.**
+  `core`'s primary is `Schema`, so an enum in `core` could not get a main
+  class; breaker's and machine's enums are features of their own for the
+  same reason. `core` no longer exports any of it.
+- **The main `Schema`'s `parseSync` hands out the main `ParseSyncError`**
+  (gen-main's `wraps`, through `Result`'s `mapErr`), so a main user reads it
+  with methods (#109). Mini `parseSync` still returns the mini one.
+- **`UnexpectedAsyncParse` has no unwraps,** since it holds nothing; the
+  unwraps are `ParseError`'s, named `unwrap…Or` like breaker's `GuardError`,
+  whose two variants are failures too.

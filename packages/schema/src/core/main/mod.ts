@@ -36,6 +36,7 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import { Vow } from "@sekhmet/vow";
 import * as algebra from "../../algebra/mini/mod.ts";
 import * as composites from "../../composites/mini/mod.ts";
+import { ParseSyncError } from "../../parse-sync-error/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
 export type {
@@ -71,7 +72,6 @@ export type {
 	ParseOptions,
 	Parser,
 	ParserInit,
-	ParseSyncErrorVariants,
 	PipeDetails,
 	PipeView,
 	RecordDetails,
@@ -124,8 +124,6 @@ export {
 	nodeKind,
 	nodeOf,
 	Opaque,
-	ParseError,
-	ParseSyncError,
 	prefix,
 	RESERVED_VIEW_NAMES,
 	SchemaIssue,
@@ -135,7 +133,6 @@ export {
 	title,
 	toIssues,
 	typeName,
-	UnexpectedAsyncParse,
 	UnknownKey,
 } from "../mini/mod.ts";
 
@@ -609,8 +606,10 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * ```
 	 * @see {@link mini.parseSync}
 	 */
-	parseSync(options: mini.ParseOptions<I>): Result<O, mini.ParseSyncError<E>> {
-		return Result.fromMini(mini.parseSync(this, options));
+	parseSync(options: mini.ParseOptions<I>): Result<O, ParseSyncError<E>> {
+		return Result.fromMini(mini.parseSync(this, options)).mapErr(($value0) => {
+			return ParseSyncError.fromMini($value0);
+		});
 	}
 
 	/**

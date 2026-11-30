@@ -15,5 +15,6 @@
 export * from "./src/algebra/main/mod.ts";
 export * from "./src/composites/main/mod.ts";
 export * from "./src/core/main/mod.ts";
+export * from "./src/parse-sync-error/main/mod.ts";
 export * from "./src/primitives/main/mod.ts";
 export * from "./src/standard/main/mod.ts";

@@ -18,10 +18,12 @@ import {
 	type ErrorOf,
 	type Input,
 	type Output,
-	ParseError,
-	type ParseSyncError,
 	parseSync,
 } from "@/src/core/mini/schema.ts";
+import {
+	ParseError,
+	type ParseSyncError,
+} from "@/src/parse-sync-error/mini/core.ts";
 import { type NumberSchemaOptions, number } from "./number.ts";
 
 const panics = definePanicRuntime();

@@ -16,6 +16,7 @@ import { type Branded, brand } from "@/src/algebra/main/mod.ts";
 import { object, union } from "@/src/composites/main/mod.ts";
 import * as mini from "@/src/core/mini/mod.ts";
 import { boolean, number, string } from "@/src/primitives/main/mod.ts";
+import { ParseError } from "../../parse-sync-error/main/mod.ts";
 import {
 	annotation,
 	annotationKey,
@@ -32,7 +33,6 @@ import {
 	nodeOf,
 	Opaque,
 	type Output,
-	ParseError,
 	Schema,
 	type SchemaIssue,
 	SchemaWith,

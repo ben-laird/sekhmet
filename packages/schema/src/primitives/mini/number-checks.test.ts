@@ -14,12 +14,11 @@ import {
 	TooBig,
 	TooSmall,
 } from "@/src/core/mini/issue.ts";
+import { parseSync, type Schema } from "@/src/core/mini/schema.ts";
 import {
 	ParseError,
 	type ParseSyncError,
-	parseSync,
-	type Schema,
-} from "@/src/core/mini/schema.ts";
+} from "@/src/parse-sync-error/mini/core.ts";
 import { number } from "./number.ts";
 
 const panics = definePanicRuntime();

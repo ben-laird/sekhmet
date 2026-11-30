@@ -51,12 +51,7 @@ import { record } from "@sekhmet/schema/composites/mini/record";
 import { tuple } from "@sekhmet/schema/composites/mini/tuple";
 import { union as unionOf } from "@sekhmet/schema/composites/mini/union";
 import { description, is, nodeOf, Schema, title } from "@sekhmet/schema/core";
-import {
-	formatIssue,
-	map,
-	type ParseSyncError,
-	parseSync,
-} from "@sekhmet/schema/core/mini";
+import { formatIssue, map, parseSync } from "@sekhmet/schema/core/mini";
 import {
 	annotate,
 	annotation,
@@ -71,6 +66,7 @@ import {
 	parse as miniParse,
 } from "@sekhmet/schema/core/mini/schema";
 import { viewed } from "@sekhmet/schema/core/mini/view";
+import type { ParseSyncError } from "@sekhmet/schema/parse-sync-error/mini";
 import { number, string } from "@sekhmet/schema/primitives";
 import { boolean as miniBoolean } from "@sekhmet/schema/primitives/mini";
 import { bigint } from "@sekhmet/schema/primitives/mini/bigint";

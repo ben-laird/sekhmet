@@ -9,7 +9,8 @@ import { Err } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { InvalidType } from "@/src/core/mini/issue.ts";
-import { ParseError, parseSync } from "@/src/core/mini/schema.ts";
+import { parseSync } from "@/src/core/mini/schema.ts";
+import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { string } from "./string.ts";
 
 const panics = definePanicRuntime();

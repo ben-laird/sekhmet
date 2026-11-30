@@ -808,7 +808,16 @@ export const FEATURES: readonly Feature[] = [
 		construct: "params",
 		mappers: SCHEMA_MAPPERS,
 		views: { any: "AnySchema" },
-		wraps: [ENUM_OPTION, ENUM_RESULT, PANIC_OUTCOME, VOW],
+		wraps: [
+			ENUM_OPTION,
+			ENUM_RESULT,
+			PANIC_OUTCOME,
+			VOW,
+			{
+				type: "ParseSyncError",
+				from: "../../parse-sync-error/main/mod.ts",
+			},
+		],
 		// The shape modifiers belong to composites but read best chained.
 		borrows: [
 			{
@@ -1150,6 +1159,23 @@ export const FEATURES: readonly Feature[] = [
 			"",
 			"assertEquals(ended.isHandled(), true);",
 			"assertEquals(notFound.residue().unwrap(), 8080);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/schema/parse-sync-error",
+		mini: "packages/schema/src/parse-sync-error/mini/mod.ts",
+		output: "packages/schema/src/parse-sync-error/main/mod.ts",
+		primary: "ParseSyncError",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { ParseError, UnexpectedAsyncParse } from "@sekhmet/schema/parse-sync-error";',
+			"",
+			'const rejected = ParseError("odd");',
+			"",
+			'assertEquals(rejected.isParseErrorAnd((error) => error === "odd"), true, "a rejection should hold its error");',
+			'assertEquals(UnexpectedAsyncParse().isUnexpectedAsyncParse(), true, "an async parse should be unexpected");',
 		].join("\n"),
 	},
 	{

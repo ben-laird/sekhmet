@@ -104,12 +104,9 @@ export {
 	mapErr,
 	type Output,
 	orElse,
-	ParseError,
 	type ParseOptions,
 	type Parser,
 	type ParserInit,
-	ParseSyncError,
-	type ParseSyncErrorVariants,
 	parse,
 	parseSync,
 	pipe,
@@ -120,7 +117,6 @@ export {
 	type SchemaInit,
 	type SchemaInitBase,
 	type SchemaParams,
-	UnexpectedAsyncParse,
 } from "./schema.ts";
 export {
 	type MainSchemaMember,
