@@ -4,7 +4,11 @@
  * top-level page, and each package's README and `docs/*.md` become that
  * package's section, with a sidebar per package that groups its pages by
  * their Diátaxis kind (see `doc-kind.ts`). The rest of the root `docs/`
- * folder, such as the decision logs, stays off the site.
+ * folder, such as the decision logs, stays off the site. Test files become
+ * literate Examples pages (see `example.ts` and `example-page.ts`): the root
+ * `tests/e2e/` as Scenarios and `tests/integration/` as Compositions, under
+ * a top-level Examples section, and each package's `tests/` in its own
+ * section.
  *
  * Pure: the caller reads the sources and writes the pages.
  *
@@ -21,6 +25,18 @@ import {
 	type UnknownDocKind,
 } from "./doc-kind.ts";
 import {
+	describeExampleError,
+	type Example,
+	type ExampleError,
+	parseExample,
+} from "./example.ts";
+import {
+	exampleLabel,
+	exampleSlug,
+	exampleTitle,
+	renderExample,
+} from "./example-page.ts";
+import {
 	describeFrontmatterError,
 	type FrontmatterError,
 	splitFrontmatter,
@@ -35,6 +51,14 @@ export interface DocFile {
 	readonly text: string;
 }
 
+/** One `*.test.ts` file of a tests directory, read for an Examples page. */
+export interface TestFile {
+	/** The file name, e.g. `deploy-pipeline.test.ts`. */
+	readonly name: string;
+	/** The TypeScript source. */
+	readonly text: string;
+}
+
 /** A package's markdown sources. */
 export interface PackageSource {
 	/** The package directory name under `packages/`, e.g. `enum`. */
@@ -43,6 +67,8 @@ export interface PackageSource {
 	readonly readme: string | undefined;
 	/** The package's `docs/*.md` files. */
 	readonly docs: readonly DocFile[];
+	/** The `*.test.ts` files directly in the package's `tests/` directory. */
+	readonly tests: readonly TestFile[];
 	/**
 	 * Whether the package is released to JSR: `false` when its `deno.json`
 	 * sets `"publish": false` (a prototype), as dv and compat-smoke read it.
@@ -87,6 +113,8 @@ export interface Site {
 	readonly nav: readonly SidebarLink[];
 	/** The top-nav entry for the root glossary page. */
 	readonly glossary: SidebarLink;
+	/** The top-nav entry for the Examples section; `undefined` when it has no pages. */
+	readonly examples: SidebarLink | undefined;
 }
 
 /** Why a docs page cannot go on the site. */
@@ -104,7 +132,15 @@ export type PageError =
 			readonly file: string;
 			/** The `kind` value it declares. */
 			readonly error: UnknownDocKind;
+	  }
+	| {
+			readonly kind: "example";
+			/** The test file's repository path, e.g. `tests/e2e/deploy-pipeline.test.ts`. */
+			readonly file: string;
+			/** Why it can't be read as an example. */
+			readonly error: ExampleError;
 	  };
+// {}
 
 /**
  * Describes a page error for a build log.
@@ -119,6 +155,9 @@ export function describePageError(error: PageError): string {
 		}
 		case "unknown-kind": {
 			return `${error.file}: ${describeUnknownDocKind(error.error)}`;
+		}
+		case "example": {
+			return `${error.file}: ${describeExampleError(error.error)}`;
 		}
 	}
 }
@@ -413,15 +452,20 @@ function byReadingOrder(a: DocPage, b: DocPage): number {
  * then a sub-group per Diátaxis kind that has pages. A published package's
  * Reference always has pages, since it leads with the package's API on JSR;
  * an unpublished one has no JSR page, so its Reference lists only its own.
+ * Last comes an Examples group, when the package has examples or is
+ * imported by one: its own `tests/` pages first, then the Scenarios and
+ * Compositions that import it.
  */
 function packageSidebar({
 	dir,
 	pages,
 	published,
+	examples,
 }: {
 	dir: string;
 	pages: readonly DocPage[];
 	published: boolean;
+	examples: readonly SidebarLink[];
 }): SidebarGroup {
 	const base = `/${dir}/`;
 	const linksTo = (kind: DocKind | undefined): SidebarLink[] => {
@@ -438,6 +482,7 @@ function packageSidebar({
 		if (kind === "reference" && published) items.unshift(apiReferenceLink(dir));
 		if (items.length > 0) groups.push({ text: DOC_KIND_HEADINGS[kind], items });
 	}
+	if (examples.length > 0) groups.push({ text: "Examples", items: examples });
 
 	return {
 		text: `@sekhmet/${dir}`,
@@ -484,31 +529,153 @@ function withBanner({
 	return `${frontmatter}${banner}\n${text.slice(frontmatter.length)}`;
 }
 
+/** The site path of the Examples section's index page. */
+export const EXAMPLES_LINK: string = "/examples/";
+
+/** The two root example groups: which tests directory each reads, and where its pages go. */
+const EXAMPLE_GROUPS = {
+	scenarios: { text: "Scenarios", dir: "tests/e2e" },
+	compositions: { text: "Compositions", dir: "tests/integration" },
+} as const;
+
+/** A test file read as an example, with its page's site path. */
+interface ExamplePage {
+	readonly example: Example;
+	/** The page's site path, e.g. `/examples/scenarios/deploy-pipeline`. */
+	readonly link: string;
+	/** Its sidebar label, from the file name. */
+	readonly label: string;
+}
+
 /**
- * Plans the site from the root README, the root glossary and every
- * package's markdown.
+ * Reads each test file in `files` as an example whose page sits under
+ * `base`. A file with no tests (a helper) has no page; a file that can't be
+ * read is an error in `errors`.
+ */
+function readExamples({
+	files,
+	dir,
+	base,
+	errors,
+}: {
+	files: readonly TestFile[];
+	dir: string;
+	base: string;
+	errors: PageError[];
+}): ExamplePage[] {
+	return files
+		.toSorted((a, b) => a.name.localeCompare(b.name))
+		.flatMap((test) => {
+			const file = `${dir}/${test.name}`;
+			const parsed = parseExample({ file, text: test.text });
+			if (!parsed.ok) {
+				errors.push({ kind: "example", file, error: parsed.error });
+				return [];
+			}
+			if (parsed.value.tests.length === 0) return [];
+			return [
+				{
+					example: parsed.value,
+					link: `${base}${exampleSlug(test.name)}`,
+					label: exampleLabel(test.name),
+				},
+			];
+		});
+	// {}
+}
+
+/** An example's page, at its link's path under the content directory. */
+function examplePage(page: ExamplePage): Page {
+	return {
+		path: `${page.link.slice(1)}.md`,
+		text: renderExample({
+			example: page.example,
+			source: `${REPOSITORY_BLOB}${page.example.file}`,
+		}),
+	};
+}
+
+/**
+ * The callout that heads an example, in a preview, whose packages are all
+ * unpublished: a VitePress `warning` naming them, like
+ * {@linkcode prototypeBanner}.
+ *
+ * @param dirs - The directory names of the packages it imports, e.g. `["machine"]`
+ * @returns The callout markdown, ending in a newline
+ */
+export function examplePrototypeBanner(dirs: readonly string[]): string {
+	const names = dirs.map((dir) => `\`@sekhmet/${dir}\``).join(", ");
+	return [
+		"::: warning Prototype",
+		`This example uses only unpublished prototypes (${names}): they aren't on`,
+		"JSR, and their API may change without notice. This page is a local",
+		"preview from `deno task docs:dev`; the published site leaves it out.",
+		":::",
+		"",
+	].join("\n");
+}
+
+/** The Examples index page: each root group's pages, by title. */
+function examplesIndex(
+	groups: readonly {
+		text: string;
+		dir: string;
+		pages: readonly ExamplePage[];
+	}[],
+): string {
+	const sections = groups
+		.filter((group) => group.pages.length > 0)
+		.map((group) => {
+			const items = group.pages.map((page) => {
+				return `- [${exampleTitle(page.example)}](${page.link})`;
+			});
+			return `## ${group.text}\n\nFrom \`${group.dir}/\`.\n\n${items.join("\n")}`;
+		});
+	// {}
+	return [
+		"# Examples",
+		"Every example here is a test that `deno task ci` runs. Its prose is the test file's doc comment and its Given/When/Then comments, and its code is the test's own source. Scenarios are realistic uses across many packages; Compositions show two or three packages working together. Each package's own examples, from its `tests/` directory, are in its sidebar.",
+		...sections,
+	]
+		.join("\n\n")
+		.concat("\n");
+}
+
+/**
+ * Plans the site from the root README, the root glossary, every package's
+ * markdown, and the test files that become Examples pages.
  * Packages with neither a README nor docs are left out, and so are
  * unpublished packages unless `includeUnpublished` is set; then each of
- * their pages opens with the {@linkcode prototypeBanner}.
+ * their pages opens with the {@linkcode prototypeBanner}. The same rule
+ * holds for a root example that imports only unpublished packages: left out
+ * unless previewing, then under {@linkcode examplePrototypeBanner}.
  *
  * @param options.rootReadme - The repository README, the home page
  * @param options.rootGlossary - The root glossary ({@linkcode ROOT_GLOSSARY}),
  *   a top-level page at {@linkcode GLOSSARY_LINK}
- * @param options.packages - Every package's markdown sources
+ * @param options.packages - Every package's markdown sources and tests
+ * @param options.scenarios - The `*.test.ts` files directly in `tests/e2e/`
+ * @param options.compositions - The `*.test.ts` files directly in
+ *   `tests/integration/`
  * @param options.includeUnpublished - Whether to preview unpublished
  *   packages: set by `deno task docs:dev`, never by the deployed build
  * @returns The pages to write and the navigation, or every page whose
- *   frontmatter is invalid or names an unknown kind
+ *   frontmatter is invalid or names an unknown kind, and every test file
+ *   that can't be read as an example
  */
 export function planSite({
 	rootReadme,
 	rootGlossary,
 	packages,
+	scenarios,
+	compositions,
 	includeUnpublished,
 }: {
 	rootReadme: string;
 	rootGlossary: string;
 	packages: readonly PackageSource[];
+	scenarios: readonly TestFile[];
+	compositions: readonly TestFile[];
 	includeUnpublished: boolean;
 }): Result<Site, readonly PageError[]> {
 	const onSite = (pkg: PackageSource): boolean => {
@@ -516,6 +683,9 @@ export function planSite({
 	};
 	const offSite = new Set(
 		packages.filter((pkg) => !onSite(pkg)).map((pkg) => pkg.dir),
+	);
+	const unpublished = new Set(
+		packages.filter((pkg) => !pkg.published).map((pkg) => pkg.dir),
 	);
 	const pages: Page[] = [
 		{ path: "index.md", text: rootLinks({ text: rootReadme, offSite }) },
@@ -530,6 +700,43 @@ export function planSite({
 		text: glossaryPage.ok ? glossaryPage.value : "Glossary",
 		link: GLOSSARY_LINK,
 	};
+
+	const onlyUnpublished = (page: ExamplePage): boolean => {
+		const used = page.example.packages;
+		return used.length > 0 && used.every((dir) => unpublished.has(dir));
+	};
+	const exampleGroups = [
+		{ ...EXAMPLE_GROUPS.scenarios, files: scenarios },
+		{ ...EXAMPLE_GROUPS.compositions, files: compositions },
+	].map((group) => {
+		const read = readExamples({
+			files: group.files,
+			dir: group.dir,
+			base: `${EXAMPLES_LINK}${group.text.toLowerCase()}/`,
+			errors,
+		});
+		return {
+			text: group.text,
+			dir: group.dir,
+			pages: read.filter((page) => {
+				return includeUnpublished || !onlyUnpublished(page);
+			}),
+		};
+	});
+	// {}
+	const rootExamples = exampleGroups.flatMap((group) => group.pages);
+	for (const example of rootExamples) {
+		const page = examplePage(example);
+		if (!onlyUnpublished(example)) {
+			pages.push(page);
+			continue;
+		}
+		const banner = examplePrototypeBanner(example.example.packages);
+		pages.push({
+			path: page.path,
+			text: withBanner({ text: page.text, banner }),
+		});
+	}
 
 	const present = packages
 		.filter((pkg) => {
@@ -567,14 +774,47 @@ export function planSite({
 			);
 		}
 
+		const ownExamples = readExamples({
+			files: pkg.tests,
+			dir: `packages/${pkg.dir}/tests`,
+			base: `${base}examples/`,
+			errors,
+		});
+		for (const example of ownExamples) pages.push(page(examplePage(example)));
+		const exercising = rootExamples.filter((example) => {
+			return example.example.packages.includes(pkg.dir);
+		});
+		const examples = [...ownExamples, ...exercising].map((example) => {
+			return { text: example.label, link: example.link };
+		});
+
 		sidebar[base] = [
 			packageSidebar({
 				dir: pkg.dir,
 				pages: docPages,
 				published: pkg.published,
+				examples,
 			}),
 		];
 		nav.push({ text: pkg.dir, link: base });
+	}
+
+	let examples: SidebarLink | undefined;
+	if (rootExamples.length > 0) {
+		pages.push({
+			path: `${EXAMPLES_LINK.slice(1)}index.md`,
+			text: examplesIndex(exampleGroups),
+		});
+		sidebar[EXAMPLES_LINK] = exampleGroups
+			.filter((group) => group.pages.length > 0)
+			.map((group) => {
+				const items = group.pages.map((page) => {
+					return { text: page.label, link: page.link };
+				});
+				return { text: group.text, items };
+			});
+		// {}
+		examples = { text: "Examples", link: EXAMPLES_LINK };
 	}
 
 	pages.push({
@@ -582,7 +822,6 @@ export function planSite({
 		text: glossaryLinks({ text: rootGlossary, offSite }),
 	});
 
-	return errors.length > 0
-		? err(errors)
-		: ok({ pages, sidebar, nav, glossary });
+	if (errors.length > 0) return err(errors);
+	return ok({ pages, sidebar, nav, glossary, examples });
 }

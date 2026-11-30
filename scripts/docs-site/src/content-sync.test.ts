@@ -99,6 +99,7 @@ Deno.test("siteTree holds every page plus the navigation file", () => {
 		sidebar: {},
 		nav: [{ text: "Vow", link: "/vow/" }],
 		glossary: { text: "Glossary", link: "/glossary" },
+		examples: undefined,
 	};
 
 	// When: turning it into a content tree

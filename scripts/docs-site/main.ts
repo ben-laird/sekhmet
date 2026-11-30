@@ -1,7 +1,10 @@
 // deno-coverage-ignore-file
 /**
  * CLI that assembles the docs site's content: it reads the root README, the
- * root glossary and every package's `README.md` and `docs/*.md`, and writes the pages and the
+ * root glossary, every package's `README.md`, `docs/*.md` and
+ * `tests/*.test.ts`, and the root `tests/e2e/*.test.ts` and
+ * `tests/integration/*.test.ts` (the test files become literate Examples
+ * pages; see `src/example.ts`), and writes the pages and the
  * navigation (`site.json`) into `scripts/docs-site/content/`, which
  * VitePress then builds. The content directory is generated and ignored by
  * git. A run writes only the files whose text changed and removes only the
@@ -30,10 +33,12 @@ import {
 	planSite,
 	ROOT_GLOSSARY,
 	siteTree,
+	type TestFile,
 } from "@/mod.ts";
 
 const ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const PACKAGES = join(ROOT, "packages");
+const ROOT_TESTS = join(ROOT, "tests");
 
 /** Where the assembled pages go; VitePress's `srcDir`. */
 export const CONTENT_DIR: string = fromFileUrl(
@@ -66,6 +71,24 @@ async function readDocs(dir: string): Promise<DocFile[]> {
 	return docs;
 }
 
+/** Reads the `*.test.ts` files directly in `dir`; its subdirectories, such as `support/`, are not examples. */
+async function readTests(dir: string): Promise<TestFile[]> {
+	const tests: TestFile[] = [];
+	try {
+		for await (const entry of Deno.readDir(dir)) {
+			if (entry.isFile && entry.name.endsWith(".test.ts")) {
+				tests.push({
+					name: entry.name,
+					text: await Deno.readTextFile(join(dir, entry.name)),
+				});
+			}
+		}
+	} catch (error: unknown) {
+		if (!(error instanceof Deno.errors.NotFound)) throw error;
+	}
+	return tests;
+}
+
 /** A manifest publishes unless it sets `"publish": false`. */
 function isPublished(manifest: unknown): boolean {
 	if (typeof manifest !== "object" || manifest === null) return true;
@@ -81,6 +104,7 @@ async function readPackages(): Promise<PackageSource[]> {
 			dir: entry.name,
 			readme: await readIfExists(join(dir, "README.md")),
 			docs: await readDocs(join(dir, "docs")),
+			tests: await readTests(join(dir, "tests")),
 			published: isPublished(
 				JSON.parse(await Deno.readTextFile(join(dir, "deno.json"))),
 			),
@@ -162,6 +186,8 @@ export async function main(args: readonly string[]): Promise<number> {
 		rootReadme: await Deno.readTextFile(join(ROOT, "README.md")),
 		rootGlossary: await Deno.readTextFile(join(ROOT, ROOT_GLOSSARY)),
 		packages: await readPackages(),
+		scenarios: await readTests(join(ROOT_TESTS, "e2e")),
+		compositions: await readTests(join(ROOT_TESTS, "integration")),
 		includeUnpublished,
 	});
 	if (!planned.ok) {
