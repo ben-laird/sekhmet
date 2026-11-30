@@ -363,8 +363,8 @@ export class Vow<out T> extends mini.Vow<T> {
 	/**
 	 * Whether the vow is still waiting to resolve.
 	 *
-	 * Narrows the variant, so it can be matched without a `Resolved` arm, and
-	 * keeps the vow a `Vow<T>`.
+	 * Reads the vow's current state and doesn't narrow it: the vow can resolve
+	 * while code holds it as pending, so a match on it needs both arms.
 	 *
 	 * @returns `true` while the vow is `Pending`
 	 * @example
@@ -380,7 +380,7 @@ export class Vow<out T> extends mini.Vow<T> {
 	 * ```
 	 * @see {@link mini.isPending}
 	 */
-	isPending(): this is Enum<Isolate<mini.VowVariants<T>, "Pending">> & Vow<T> {
+	isPending(): boolean {
 		return mini.isPending(this);
 	}
 }

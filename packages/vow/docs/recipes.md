@@ -188,7 +188,9 @@ assertEquals(
 ```
 
 To branch on the state without reading the value, use the type guards
-`isResolved`, `isResolvedAnd` and `isPending`.
+`isResolved` and `isResolvedAnd`, or `isPending`, which returns a plain
+`boolean`: a pending vow can resolve at any time, so a match on one needs both
+arms.
 
 ## How to await a vow in async code
 

@@ -1,5 +1,5 @@
 import { match, union } from "@sekhmet/enum/core/mini";
-import { assert, assertEquals, assertFalse } from "@std/assert";
+import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import type { Vow } from "@/src/mini/core.ts";
 import { resolved, vowWithResolver } from "@/src/mini/impl.ts";
 import { isPending, isResolved, isResolvedAnd } from "@/src/mini/predicates.ts";
@@ -50,26 +50,37 @@ Deno.test("isResolved() and isPending() track a deferred vow", () => {
 	);
 });
 
-Deno.test("isPending() narrows to the Pending variant alone", () => {
-	// Given: a pending vow
+Deno.test("isPending() doesn't narrow, so a match needs a Resolved arm", () => {
+	// Given: a vow found pending
 	/** What the Pending arm answers. */
 	const WAITING = "waiting";
 
-	const { vow } = vowWithResolver<number>();
+	/** The value the vow resolves with. */
+	const READY = "ready";
 
-	// When: matching it after narrowing with isPending
-	const state = isPending(vow)
-		? match(vow)({ Pending: () => WAITING })
-		: "resolved";
+	const { vow, resolve } = vowWithResolver<string>();
 
-	// Then: no Resolved arm is needed, and the vow is pending
-	assertEquals(
-		state,
-		WAITING,
-		"a pending vow narrowed by isPending should match on Pending alone",
+	assert(isPending(vow), "a deferred vow should be pending before resolve");
+
+	// When: resolving it after that check, then matching it
+	resolve(READY);
+	const state = match(vow)({
+		Pending: () => WAITING,
+		Resolved: (value) => value,
+	});
+
+	// Then: the Resolved arm runs, and leaving it out is a type error
+	assertEquals(state, READY, "a vow resolved since should match Resolved");
+
+	assertThrows(
+		() => {
+			// @ts-expect-error: isPending doesn't narrow, so Resolved is required
+			match(vow)({ Pending: () => WAITING });
+		},
+		TypeError,
+		"",
+		"a match without the Resolved arm should have no arm to run",
 	);
-
-	assertFalse(isResolved(vow), "a pending vow should not be resolved");
 });
 
 Deno.test("isResolvedAnd() is true only for a resolved vow whose value passes", () => {

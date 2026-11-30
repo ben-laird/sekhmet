@@ -72,8 +72,9 @@ taking the vow first (`map(vow, f)`), for when bundle size matters. A main
 | `vow.wait()`                              | a `Promise` of the value                                     |
 | `vow.value()`                             | `Some(value)` once resolved, `None` while pending, read now  |
 | `vow.poll()`                              | `Ready(value)` once resolved, `Pending()` while pending, now |
-| `vow.isResolved()`, `vow.isPending()`     | type guards for the vow's current state                      |
-| `vow.isResolvedAnd(f)`                    | whether the vow has resolved with a value that passes `f`    |
+| `vow.isResolved()`                        | a type guard: whether the vow has resolved                   |
+| `vow.isPending()`                         | a `boolean`: whether the vow is still pending                |
+| `vow.isResolvedAnd(f)`                    | a type guard: whether its resolved value passes `f`          |
 
 ## Learn more
 

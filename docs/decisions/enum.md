@@ -140,6 +140,6 @@ _Decided by the owner on 2026-11-30._
   does any `Struct`.
 - **Exceptions.** `Vow` changes in place, once, from pending to resolved: only
   its resolver writes, so widening is safe, and `isResolved`'s narrowing never
-  goes stale. (`isPending` narrows too, and its narrowing holds only until the
-  vow resolves.) Effect's `FiberState` and `SchedulerState` still change in
+  goes stale. `isPending` returns a `boolean`, since a narrowing to pending
+  would ([vow 8](vow.md#8-ispending-returns-a-boolean-244)). Effect's `FiberState` and `SchedulerState` still change in
   place ([#209](https://github.com/ben-laird/sekhmet/issues/209)).

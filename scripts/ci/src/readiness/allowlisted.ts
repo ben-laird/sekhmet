@@ -1094,7 +1094,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("vow/src/mini/accessors.ts", "poll", "Poll"),
 	privateTypeRef("vow/src/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("vow/src/mini/core.ts", "Vow", "Enum"),
-	...["isResolved", "isResolvedAnd", "isPending"].flatMap((predicate) => {
+	...["isResolved", "isResolvedAnd"].flatMap((predicate) => {
 		return [
 			privateTypeRef("vow/src/mini/predicates.ts", predicate, "Enum"),
 			privateTypeRef("vow/src/mini/predicates.ts", predicate, "Isolate"),
