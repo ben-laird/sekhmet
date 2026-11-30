@@ -18,10 +18,18 @@ import {
 	unwrapInitPanickedOrElse,
 } from "./unwrap.ts";
 
-/** The panic `init` panicked with. */
-const FAILURE = new Panic({ message: "handshake failed", cause: null });
+/**
+ * The panic `init` panicked with, made per test: a `Panic` draws a random
+ * id, which workerd forbids at module scope.
+ */
+function handshakeFailure(): Panic<unknown> {
+	return new Panic({ message: "handshake failed", cause: null });
+}
 
 Deno.test("the Ended unwraps return the cause the resource's lifetime ended with, or panic or fall back otherwise", async (t) => {
+	/** The panic `init` panicked with. */
+	const FAILURE = handshakeFailure();
+
 	/** The cause the resource's lifetime ended with. */
 	const CAUSE = "done";
 
@@ -101,6 +109,9 @@ Deno.test("the Ended unwraps return the cause the resource's lifetime ended with
 });
 
 Deno.test("the InitPanicked unwraps return the panic `init` panicked with, or panic or fall back otherwise", async (t) => {
+	/** The panic `init` panicked with. */
+	const FAILURE = handshakeFailure();
+
 	/** A stand-in panic, for a setup end that isn't `InitPanicked`. */
 	const FALLBACK = new Panic({ message: "none", cause: null });
 

@@ -9,10 +9,18 @@ import { assert, assertEquals } from "@std/assert";
 import { ended, initPanicked } from "./accessors.ts";
 import { Ended, InitPanicked } from "./core.ts";
 
-/** The panic `init` panicked with. */
-const FAILURE = new Panic({ message: "handshake failed", cause: null });
+/**
+ * The panic `init` panicked with, made per test: a `Panic` draws a random
+ * id, which workerd forbids at module scope.
+ */
+function handshakeFailure(): Panic<unknown> {
+	return new Panic({ message: "handshake failed", cause: null });
+}
 
 Deno.test("ended is Some for Ended only", () => {
+	/** The panic `init` panicked with. */
+	const FAILURE = handshakeFailure();
+
 	/** The cause the resource's lifetime ended with. */
 	const CAUSE = "done";
 
@@ -35,6 +43,9 @@ Deno.test("ended is Some for Ended only", () => {
 });
 
 Deno.test("initPanicked is Some for InitPanicked only", () => {
+	/** The panic `init` panicked with. */
+	const FAILURE = handshakeFailure();
+
 	// Given: an InitPanicked setup end and another
 	const held = InitPanicked(FAILURE);
 	const other = Ended("done");

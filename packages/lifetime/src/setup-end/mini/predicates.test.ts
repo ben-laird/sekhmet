@@ -16,14 +16,22 @@ import {
 	isInitPanickedAnd,
 } from "./predicates.ts";
 
-/** The panic `init` panicked with. */
-const FAILURE = new Panic({ message: "handshake failed", cause: null });
+/**
+ * The panic `init` panicked with, made per test: a `Panic` draws a random
+ * id, which workerd forbids at module scope.
+ */
+function handshakeFailure(): Panic<unknown> {
+	return new Panic({ message: "handshake failed", cause: null });
+}
 
-/** One setup end of each kind, in order. */
-const setupEnds: SetupEnd<string>[] = [Ended("done"), InitPanicked(FAILURE)];
+/** One setup end of each kind, in order: `Ended`, then `InitPanicked`. */
+function oneOfEachKind(): SetupEnd<string>[] {
+	return [Ended("done"), InitPanicked(handshakeFailure())];
+}
 
 Deno.test("each predicate holds for its own kind only", () => {
 	// Given: one setup end of each kind
+	const setupEnds = oneOfEachKind();
 
 	// When: each predicate tests every setup end
 	const table = [isEnded, isInitPanicked].map((is) => {
@@ -60,6 +68,9 @@ Deno.test("a predicate narrows the setup end to what it holds", () => {
 });
 
 Deno.test("each …And predicate tests the value too", () => {
+	/** The panic `init` panicked with. */
+	const FAILURE = handshakeFailure();
+
 	// Given: setup ends of each kind that holds a value
 
 	// When: each is tested with a predicate that holds, one that doesn't, and
