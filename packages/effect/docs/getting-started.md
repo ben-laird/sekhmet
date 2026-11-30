@@ -25,7 +25,7 @@ make effects that finish immediately, and methods derive new effects.
 ```ts
 import { Success } from "@sekhmet/effect/effect";
 
-const price = Success(40).map((n) => n + 2); // Effect<void, number, never>
+const price = Success(40).map((n) => n + 2); // Effect<unknown, number, never>
 ```
 
 ## 2. Choose where it runs

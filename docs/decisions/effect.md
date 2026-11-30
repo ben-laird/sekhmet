@@ -125,3 +125,17 @@ Two errors of different classes are still a mismatch, as in Rust. Widening to
 silently. Two string-literal errors do join, as in mini, since TypeScript
 infers a union of literals. An effect whose type is a union of `Effect`s must
 be annotated with one type before it is chained (enum, decision 3).
+
+## 6. `Success` and `Failure` are generic in everything (#220)
+
+`Success<T = unknown, E = never, I = unknown>(value: T): Effect<I, T, E>` and
+`Failure<T = never, E = unknown, I = unknown>(error: E): Effect<I, T, E>`, in
+mini and main, so they infer or take annotations as `Ok` and `Err` do. They
+were `Effect<void, …>`, and `Effect` is contravariant in its input, so neither
+fit in a chain on a runtime with an input. The default is `unknown`, not
+`void`, because a stored `Effect<unknown, …>` fits under any input. _Decided
+by the owner, 2026-11-30 (#220)._
+
+`Failure`'s first type parameter is now the value: an explicit
+`Failure<MyError>(error)` becomes `Failure<never, MyError>(error)`, with no
+alias (pre-1.0).

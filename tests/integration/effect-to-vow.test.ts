@@ -68,7 +68,7 @@ const CASES = matrix({
  * @returns The effect
  */
 function checkout(ending: Ending): Effect<void, number, CheckoutError> {
-	if (ending === "fails") return Failure<CheckoutError>(EMPTY_CART);
+	if (ending === "fails") return Failure(EMPTY_CART);
 	return Success(SUBTOTAL_CENTS).map((cents) => cents + TAX_CENTS);
 }
 

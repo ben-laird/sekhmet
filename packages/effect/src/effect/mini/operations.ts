@@ -142,7 +142,7 @@ export function map<I, T, E, U>(
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Ok } from "@sekhmet/enum/result/mini";
  *
- * const safe = mapOr(Failure<number>(404), 0, (x: number) => x * 2);
+ * const safe = mapOr(Failure(404), 0, (x: number) => x * 2);
  *
  * const runtime = new Runtime({
  *   input: undefined,

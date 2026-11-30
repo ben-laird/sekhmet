@@ -18,7 +18,7 @@
 
 import { DispatchController } from "@sekhmet/dispatch";
 import { Async, Ready } from "@sekhmet/effect/continuation";
-import { Effect, Failure } from "@sekhmet/effect/effect";
+import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { fork } from "@sekhmet/effect/fiber";
 import * as fiberError from "@sekhmet/effect/fiber-error";
@@ -219,8 +219,7 @@ function orderSchema() {
 
 /**
  * An effect that parses `body` as an order. A body the schema rejects is
- * the effect's typed failure, {@link BAD_REQUEST}. It is built by hand,
- * since `Failure` can't take a handler's input (#220).
+ * the effect's typed failure, {@link BAD_REQUEST}.
  */
 function parseOrder({
 	body,
@@ -229,9 +228,14 @@ function parseOrder({
 	readonly body: unknown;
 	readonly panics: PanicBoundary;
 }): Effect<Deps, Order, Problem> {
-	return new Effect<Deps, Order, Problem>(() => {
-		const parsed = orderSchema().parseSync({ input: body, panics });
-		return Ready(parsed.mapErr(() => Failed(BAD_REQUEST)));
+	return Success(body).andThen((input) => {
+		return orderSchema()
+			.parseSync({ input, panics })
+			.mapOrElse(
+				(order): Effect<Deps, Order, Problem> => Success(order),
+				() => Failure(BAD_REQUEST),
+			);
+		// {}
 	});
 }
 
@@ -479,40 +483,32 @@ Deno.test("each request is a fiber: lookups run side by side, a bad body is a 40
 	assertEquals(reported, [], "nothing should be reported to the panic hook");
 });
 
-Deno.test({
-	name: "a handler step on deps can fail with Failure (ignored until #220)",
-	ignore: true,
-	fn: async () => {
-		// Given: fake time, a server, and a rule that fails an order for more
-		// than it allows with Failure
-		/** The most units one order may ask for. */
-		const LIMIT = 5;
+Deno.test("a handler step on deps can fail with Failure", async () => {
+	// Given: fake time, a server, and a rule that fails an order for more
+	// than it allows with Failure
+	/** The most units one order may ask for. */
+	const LIMIT = 5;
 
-		/** What the rule fails an order over {@link LIMIT} with. */
-		const TOO_MANY: Problem = { status: 422, detail: `at most ${LIMIT}` };
+	/** What the rule fails an order over {@link LIMIT} with. */
+	const TOO_MANY: Problem = { status: 422, detail: `at most ${LIMIT}` };
 
-		using time = new FakeTime();
-		const { panics } = recordingPanicRuntime();
-		const server = startServer({ deps: fakeDeps({ aborted: [] }), panics });
-		const body = { customerId: "c-1", sku: "widget", quantity: LIMIT + 1 };
+	using time = new FakeTime();
+	const { panics } = recordingPanicRuntime();
+	const server = startServer({ deps: fakeDeps({ aborted: [] }), panics });
+	const body = { customerId: "c-1", sku: "widget", quantity: LIMIT + 1 };
 
-		// When: a step of a handler on deps fails with Failure
-		const checked: Effect<Deps, Order, Problem> = parseOrder({
-			body,
-			panics,
-		}).andThen(
-			// Remove this directive, and `ignore`, once #220 lands.
-			// @ts-expect-error: Failure is an Effect<void, …>, not one on deps
-			() => Failure(TOO_MANY),
-		);
-		const result = fiberToVow(fork(server.runtime, checked));
-		await settle({ time });
+	// When: a step of a handler on deps fails with Failure
+	const checked: Effect<Deps, Order, Problem> = parseOrder({
+		body,
+		panics,
+	}).andThen(() => Failure(TOO_MANY));
+	const result = fiberToVow(fork(server.runtime, checked));
+	await settle({ time });
 
-		// Then: the fiber failed with the rule's problem
-		assertEquals(
-			await result.wait(),
-			Err(fiberError.Failed(TOO_MANY)),
-			"Failure should fail a step of an effect whose input is the deps",
-		);
-	},
+	// Then: the fiber failed with the rule's problem
+	assertEquals(
+		await result.wait(),
+		Err(fiberError.Failed(TOO_MANY)),
+		"Failure should fail a step of an effect whose input is the deps",
+	);
 });

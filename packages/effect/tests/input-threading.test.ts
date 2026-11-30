@@ -4,8 +4,7 @@
  * previous error, and `ctx.fork` gives a child its own input. Type tests
  * pin `Effect<I, T, E>`'s parameters: exact inference from the receiver and
  * the next step together, rejection of a mismatched input, value or error,
- * and variance, including where `Success`/`Failure` (typed
- * `Effect<void, …>`) don't fit today.
+ * variance, and `Success` and `Failure` fitting under any input.
  * Exercises `@sekhmet/effect`'s effect, continuation, fiber and runtime.
  */
 
@@ -233,28 +232,80 @@ Deno.test("Effect<I, T, E> is covariant in T and E and contravariant in I", () =
 	);
 });
 
-Deno.test("Success and Failure don't fit an Effect<Config, …> chain (today)", () => {
-	// Given: Success and Failure, typed Effect<void, …>
+Deno.test("Success and Failure fit an Effect<Config, …> chain", () => {
+	// Given: a Success and a Failure
 	const ok = Success(CONFIG.name);
+	const failed = Failure(MISSING_GREETING);
 
-	// When: a Success is used where a config is supplied
+	// When: each is inferred with no annotation
 
-	// Then: it doesn't fit (#220)
-	// @ts-expect-error Success is Effect<void, …>, and Config isn't assignable to void
-	const _asConfigEffect: Effect<Config, string, never> = ok;
+	// Then: it needs nothing of its input, and can end one way only
+	assertType<IsExact<typeof ok, Effect<unknown, string, never>>>(true);
+	assertType<IsExact<typeof failed, Effect<unknown, never, MissingGreeting>>>(
+		true,
+	);
 
-	// When: a Failure is used there
+	// When: each is used where a config is supplied
+	const asConfigEffect: Effect<Config, string, never> = ok;
+	const asConfigFailure: Effect<Config, string, MissingGreeting> = failed;
 
-	// Then: it doesn't fit either (#220)
-	// @ts-expect-error Failure is Effect<void, …>, and Config isn't assignable to void
-	const _asConfigFailure: Effect<Config, never, MissingGreeting> =
-		Failure(MISSING_GREETING);
+	// Then: it fits
+	assertType<IsExact<typeof asConfigEffect, Effect<Config, string, never>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof asConfigFailure, Effect<Config, string, MissingGreeting>>
+	>(true);
 
-	// When: a Success is the next step of a config chain
+	// When: each is the next step of a config chain
+	const thenOk = readConfig((config) => config.name).andThen((name) => {
+		return Success(name.length);
+	});
+	const thenFailed = readConfig((config) => config.name).andThen((name) => {
+		return name === "" ? Failure(MISSING_GREETING) : Success(name);
+	});
 
-	// Then: it doesn't fit there either (#220)
-	// @ts-expect-error andThen's next step must take the receiver's Config input
-	readConfig((config) => config.name).andThen(() => Success(CONFIG.name));
+	// Then: the chain keeps the config as its input
+	assertType<IsExact<typeof thenOk, Effect<Config, number, never>>>(true);
+	assertType<
+		IsExact<typeof thenFailed, Effect<Config, string, MissingGreeting>>
+	>(true);
+
+	assertEquals(
+		[
+			runWith({ input: CONFIG, effect: thenOk }),
+			runWith({ input: CONFIG, effect: thenFailed }),
+		],
+		[miniResult.Ok(CONFIG.name.length), miniResult.Ok(CONFIG.name)],
+		"each chain should run on the config runtime",
+	);
+});
+
+Deno.test("Success and Failure take annotations, as Ok and Err do", () => {
+	// Given: a Success and a Failure with every type spelled out
+	const ok = Success<string, MissingGreeting, Config>(CONFIG.name);
+	const failed = Failure<string, MissingGreeting, Config>(MISSING_GREETING);
+
+	// When: their types are read
+
+	// Then: they are exactly what was spelled, and mini's are too
+	assertType<IsExact<typeof ok, Effect<Config, string, MissingGreeting>>>(true);
+	assertType<IsExact<typeof failed, Effect<Config, string, MissingGreeting>>>(
+		true,
+	);
+
+	const miniOk = mini.Success<string, MissingGreeting, Config>(CONFIG.name);
+	assertType<
+		IsExact<typeof miniOk, mini.Effect<Config, string, MissingGreeting>>
+	>(true);
+
+	// When: either is given a value or an error of another type
+
+	// Then: it doesn't compile
+	// @ts-expect-error a Success of a string isn't an effect of a number
+	const _wrongValue: Effect<Config, number, never> = Success(CONFIG.name);
+	// @ts-expect-error a Failure with a string isn't one with a number
+	const _wrongError: Effect<Config, never, number> = Failure(MISSING_GREETING);
 });
 
 Deno.test("andThen and and infer the error from both steps", () => {
@@ -355,7 +406,7 @@ Deno.test("or and orElse infer the value from the receiver and the fallback toge
 	const settled = Failure(MISSING_GREETING).orElse(() => Success(RECOVERED));
 
 	// Then: the Success decides the value, and nothing is left to fail
-	assertType<IsExact<typeof settled, Effect<void, number, never>>>(true);
+	assertType<IsExact<typeof settled, Effect<unknown, number, never>>>(true);
 
 	assertEquals(
 		runWith({ input: undefined, effect: settled }),
