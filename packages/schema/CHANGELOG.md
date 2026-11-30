@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-30
+
+### Changed
+
+- **BREAKING** Move ParseSyncError to @sekhmet/schema/parse-sync-error, with predicates, an error accessor and unwraps; main parseSync hands out the main ParseSyncError
+
 ## [0.5.0] - 2026-11-29
 
 ### Changed
