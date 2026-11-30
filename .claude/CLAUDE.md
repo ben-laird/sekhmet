@@ -476,9 +476,13 @@ type MyVariants =
   structure
 - Tests and examples use the forms their package hands out: a mini test uses
   mini values and imports, a main test main ones, and a package with no
-  main/mini split is main throughout. No import renames (`Ok as MiniOk`) to
-  dodge a clash; a main test that needs a mini value imports mini as a
-  namespace (`import * as mini from "…/mini"`), the one exception. Readiness `test-forms` checks it, with a per-file ratchet in
+  main/mini split is main throughout, as are the root `tests/`. Test tooling
+  too: a mini test uses `@sekhmet/matrix/mini` and the mini panic runtime
+  (`@sekhmet/panic/mini`). No named imports of the other form either way
+  (`Ok as MiniOk`); the one exception is a namespace import of it:
+  `import * as mini from "…/mini"` in a main test, or
+  `import * as main from` the main entrypoint in a mini test. Readiness
+  `test-forms` checks it, with a per-file ratchet in
   `scripts/ci/src/readiness/allowlisted.ts`
 - Name magic values: a literal the behavior depends on, or any literal used
   more than once in a test, is a doc-commented `SCREAMING_SNAKE_CASE`
