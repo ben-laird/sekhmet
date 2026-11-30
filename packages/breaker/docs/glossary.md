@@ -9,9 +9,9 @@ code names it. Terms Sekhmet's packages share, such as `Enum` and variants,
 `Option`, `Result`, `Outcome`, `Vow`, `Panic`, panic boundaries, and main and
 mini, live in the [root glossary](../../../docs/glossary.md) and aren't
 redefined here. Nor are the terms of the packages the breaker is built
-on: `@sekhmet/machine`'s generation and rejection (see its
-[glossary](../../machine/docs/glossary.md); a breaker's snapshot and event
-are that machine's), `@sekhmet/issue`'s `Recovery`, which a guard wraps,
+on: `@sekhmet/machine`'s rejection (see its
+[glossary](../../machine/docs/glossary.md); a breaker's snapshot, event and
+generation are that machine's), `@sekhmet/issue`'s `Recovery`, which a guard wraps,
 and `@sekhmet/enum`'s `FailureMode`, which an open-state policy answers
 with. The
 [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/breaker.md)
@@ -25,7 +25,15 @@ says why each term is shaped the way it is.
 - **Closed** (`Closed({ failures, era })`): calls go through; failures in a
   row are counted, in the current era.
 - **Era** (`ClosedCount["era"]`): the machine generation a breaker closed
-  at. A result whose call was let through before it doesn't count.
+  at. A result whose call was let through before it doesn't count. It stays
+  put while the breaker is closed; the generation doesn't.
+- **Generation** (`generation()`): how many transitions the breaker has
+  made, its machine's
+  [generation](../../machine/docs/glossary.md#handling-events):
+  0 for a new breaker, and one more for each counted result, trip, probe,
+  trial and trial's result. A turned-away call or a refused result leaves
+  it. Not the era: every result counted while closed moves the generation
+  past it.
 - **Open** (`Open(since)`): calls are turned away until the probe rule
   allows a trial. An open breaker _blocks_, the electrical sense.
 - **Half open** (`HalfOpen(trials)`): one trial at a time probes the
