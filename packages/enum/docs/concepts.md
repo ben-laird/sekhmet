@@ -66,7 +66,7 @@ function double(option: Option<number>): number {
 	return 0;
 }
 
-assertEquals(double(Some(4)), 8);
+assertEquals(double(Some(4)), 8, "a narrowed Some should double its value");
 ```
 
 Each feature also has named guards: `isSome`/`isNone`, `isOk`/`isErr`,
@@ -87,9 +87,15 @@ import { None, type Option } from "@sekhmet/enum/option";
 
 const option: Option<number> = None();
 if (option.isNone()) {
-	assertEquals(match(option)({ None: () => "empty" }), "empty"); // no Some arm
+	assertEquals(
+		match(option)({ None: () => "empty" }), // no Some arm
+		"empty",
+		"a narrowed None should need only the None arm",
+	);
+
 	const other: Option<string> = option; // an Option<never> fits any Option
-	assertEquals(other.isNone(), true);
+
+	assertEquals(other.isNone(), true, "the widened option should still be None");
 }
 ```
 
@@ -105,8 +111,14 @@ import { compareNumbers } from "@sekhmet/enum/ordering";
 const ordering = compareNumbers(1, 2);
 if (ordering.isLe()) {
 	const strict = match(ordering)({ Less: () => true, Equal: () => false }); // no Greater arm
-	assertEquals(strict, true);
-	assertEquals(ordering.reverse().isGe(), true); // still an Ordering
+
+	assertEquals(strict, true, "1 should be strictly less than 2");
+
+	assertEquals(
+		ordering.reverse().isGe(), // still an Ordering
+		true,
+		"the narrowed ordering should still reverse",
+	);
 }
 ```
 
@@ -134,7 +146,11 @@ const render = (load: Enum<Load>): string =>
 		Failed: (error) => `error: ${error.message}`,
 	});
 
-assertEquals(render(new Enum<Load>("Loaded", 3)), "3 rows");
+assertEquals(
+	render(new Enum<Load>("Loaded", 3)),
+	"3 rows",
+	"a Loaded value should match its Loaded arm",
+);
 ```
 
 The main `Enum` class from `@sekhmet/enum/core` has `match` as a method
@@ -188,8 +204,13 @@ import { Some } from "@sekhmet/enum/option";
 const slot = Some("job");
 const taken = slot.take();
 
-assertEquals(taken.unwrap(), "job");
-assertEquals(slot.isNone(), true); // the original was emptied
+assertEquals(taken.unwrap(), "job", "take should return the old contents");
+
+assertEquals(
+	slot.isNone(), // the original was emptied
+	true,
+	"take should leave the slot empty",
+);
 ```
 
 ## Panics
@@ -208,6 +229,7 @@ assertThrows(
 	() => None().expect("config must be loaded"),
 	Error,
 	"config must be loaded",
+	"expect on a None should throw with its message",
 );
 ```
 
