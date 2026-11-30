@@ -826,7 +826,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("schema/src/core/mini/annotation.ts", "annotation", "Option"),
 	privateTypeRef("schema/src/core/mini/issues.ts", "Issues", "Struct"),
 	...[
-		["SchemaIssue.prototype.invalidTypeDetails", "Option"],
+		["SchemaIssue.prototype.invalidType", "Option"],
 		["SchemaIssue.prototype.isInvalidType", "Enum"],
 		["SchemaIssue.prototype.isInvalidType", "Isolate"],
 	].map(([publicType = "", privateType = ""]) => {
@@ -837,15 +837,15 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		);
 	}),
 	...[
-		["invalidTypeDetails", "Option"],
-		["invalidValueDetails", "Option"],
-		["invalidFormatDetails", "Option"],
-		["tooSmallDetails", "Option"],
-		["tooBigDetails", "Option"],
-		["notMultipleOfDetails", "Option"],
-		["unknownKeyDetails", "Option"],
-		["invalidUnionDetails", "Option"],
-		["customDetails", "Option"],
+		["invalidType", "Option"],
+		["invalidValue", "Option"],
+		["invalidFormat", "Option"],
+		["tooSmall", "Option"],
+		["tooBig", "Option"],
+		["notMultipleOf", "Option"],
+		["unknownKey", "Option"],
+		["invalidUnion", "Option"],
+		["custom", "Option"],
 	].map(([publicType = "", privateType = ""]) => {
 		return privateTypeRef(
 			"schema/src/issue/mini/accessors.ts",
@@ -908,7 +908,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		);
 	}),
 	...[
-		["SchemaNode.prototype.leafNodeDetails", "Option"],
+		["SchemaNode.prototype.leafNode", "Option"],
 		["SchemaNode.prototype.isOpaqueNode", "Enum"],
 		["SchemaNode.prototype.isOpaqueNode", "Isolate"],
 		["customData", "Option"],
@@ -920,20 +920,20 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		);
 	}),
 	...[
-		["leafNodeDetails", "Option"],
-		["optionalNodeDetails", "Option"],
-		["nullableNodeDetails", "Option"],
-		["objectNodeDetails", "Option"],
-		["arrayNodeDetails", "Option"],
-		["tupleNodeDetails", "Option"],
-		["recordNodeDetails", "Option"],
-		["unionNodeDetails", "Option"],
-		["discriminatedUnionNodeDetails", "Option"],
-		["lazyNodeDetails", "Option"],
-		["transformNodeDetails", "Option"],
-		["pipeNodeDetails", "Option"],
-		["readonlyNodeDetails", "Option"],
-		["customNodeDetails", "Option"],
+		["leafNode", "Option"],
+		["optionalNode", "Option"],
+		["nullableNode", "Option"],
+		["objectNode", "Option"],
+		["arrayNode", "Option"],
+		["tupleNode", "Option"],
+		["recordNode", "Option"],
+		["unionNode", "Option"],
+		["discriminatedUnionNode", "Option"],
+		["lazyNode", "Option"],
+		["transformNode", "Option"],
+		["pipeNode", "Option"],
+		["readonlyNode", "Option"],
+		["customNode", "Option"],
 	].map(([publicType = "", privateType = ""]) => {
 		return privateTypeRef(
 			"schema/src/node/mini/accessors.ts",
@@ -1051,8 +1051,8 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	...[
 		["mini/core.ts", "Variants", "Split"],
 		["mini/core.ts", "ParseSyncError", "Enum"],
-		["mini/accessors.ts", "error", "Option"],
-		["main/mod.ts", "ParseSyncError.prototype.error", "Option"],
+		["mini/accessors.ts", "parseError", "Option"],
+		["main/mod.ts", "ParseSyncError.prototype.parseError", "Option"],
 		...["isUnexpectedAsyncParse", "isParseError", "isParseErrorAnd"].flatMap(
 			(predicate) => {
 				return [

@@ -954,7 +954,8 @@ enum is structured like `Option` and `Result`"): an exported
 `ParseSyncErrorVariants`, the mini class, the constructors
 `UnexpectedAsyncParse()` and `ParseError(error)`, the predicates
 `isUnexpectedAsyncParse`, `isParseError` and `isParseErrorAnd`, the accessor
-`error` (an `Option`), and `expectParseError`, `unwrapParseError`,
+`error` (an `Option`; now `parseError`, see
+[Accessors take their variant's name](#accessors-take-their-variants-name-110)), and `expectParseError`, `unwrapParseError`,
 `unwrapParseErrorOr` and `unwrapParseErrorOrElse`. Its main is generated
 with `construct: "variant"`.
 
@@ -988,8 +989,10 @@ locations in [Layout](#layout) and [`SchemaIssue`](#schemaissue).
   not only the colliding ones, so the names stay one family. `Opaque()` is
   now `OpaqueNode()`, and `custom` stays as the builder of a `CustomNode`'s
   details. `SchemaIssue` keeps its kinds.
-- **Each payload is labelled for its variant,** and each accessor is named
+- **Each payload is labelled for its variant,** and each accessor was named
   `<variant>Details`: `tooSmallDetails(issue)`, `objectNodeDetails(node)`.
+  Superseded the same day by
+  [Accessors take their variant's name](#accessors-take-their-variants-name-110).
   Every issue also has `input(issue)`, the rejected value its details carry.
 - **The full set, with no exception:** every payload variant has an
   `is…` predicate, an `is…And`, an accessor, and `expect…`, `unwrap…`,
@@ -1006,3 +1009,28 @@ locations in [Layout](#layout) and [`SchemaIssue`](#schemaissue).
   `mapParseError` so `parseSync` converts inside it. A user who annotates a
   schema's type names the mini `SchemaIssue`; one who reads a parse's
   error gets the main one.
+
+## Accessors take their variant's name (#110)
+
+_2026-11-30, the owner's repo-wide rule._ A variant's kind and its
+constructor share one PascalCase name, and its accessor is the camelCase
+form of that same name. It supersedes the `<variant>Details` accessors
+above.
+
+- `SchemaIssue`'s accessors are `invalidType`, `invalidValue`,
+  `invalidFormat`, `tooSmall`, `tooBig`, `notMultipleOf`, `unknownKey`,
+  `invalidUnion` and `custom`. `input(issue)` stays: it reads a field every
+  variant shares, so it is not a variant's accessor.
+- `SchemaNode`'s are `leafNode`, `optionalNode`, `nullableNode`,
+  `objectNode`, `arrayNode`, `tupleNode`, `recordNode`, `unionNode`,
+  `discriminatedUnionNode`, `lazyNode`, `transformNode`, `pipeNode`,
+  `readonlyNode` and `customNode`.
+- `ParseSyncError`'s `error` is `parseError`.
+- Each payload's label is the accessor's name (`TooSmall: [tooSmall:
+  TooSmallDetails]`), so the variants type reads as the accessors do.
+- **No root collision.** In main the accessors are methods, so the root
+  `@sekhmet/schema` never exports them as free functions: `SchemaIssue`'s
+  `custom` accessor is `issue.custom()`, and the root's `custom` stays node's
+  builder. The mini accessors live in their own barrels
+  (`@sekhmet/schema/issue/mini`, `…/node/mini`), which share no barrel with
+  each other, so nothing is left out of the root.

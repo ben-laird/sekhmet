@@ -67,13 +67,13 @@ Deno.test("main SchemaIssue reads its details with methods", () => {
 	assertEquals(issue.input(), INPUT, "input should read the rejected value");
 
 	assertEquals(
-		issue.tooSmallDetails(),
+		issue.tooSmall(),
 		Some({ input: INPUT, origin: "string", minimum: MINIMUM, inclusive: true }),
-		"tooSmallDetails should be a main Some of its details",
+		"tooSmall should be a main Some of its details",
 	);
 
 	assertEquals(
-		issue.customDetails(),
+		issue.custom(),
 		None(),
 		"another kind's accessor should be a main None",
 	);

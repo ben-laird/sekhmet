@@ -1,6 +1,6 @@
 /**
- * Reading a SchemaNode's details as an `Option`: a `…Details` accessor per
- * variant with details.
+ * Reading a SchemaNode's details as an `Option`: an accessor per variant with
+ * details, named for its kind in camelCase.
  *
  * @module
  */
@@ -33,14 +33,14 @@ import type {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { LeafNode, leafNodeDetails, OpaqueNode } from "@sekhmet/schema/node/mini";
+ * import { leafNode, LeafNode, OpaqueNode } from "@sekhmet/schema/node/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(leafNodeDetails(LeafNode({ type: "string", options: { minLength: 1 } }))), true, "a LeafNode should have its details");
- * assertEquals(isNone(leafNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(leafNode(LeafNode({ type: "string", options: { minLength: 1 } }))), true, "a LeafNode should have its details");
+ * assertEquals(isNone(leafNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function leafNodeDetails(self: SchemaNode): Option<LeafDetails> {
+export function leafNode(self: SchemaNode): Option<LeafDetails> {
 	if (isolate(self, "LeafNode")) return Some(union(self));
 
 	return None();
@@ -56,18 +56,18 @@ export function leafNodeDetails(self: SchemaNode): Option<LeafDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { OpaqueNode, OptionalNode, optionalNodeDetails } from "@sekhmet/schema/node/mini";
+ * import { OpaqueNode, OptionalNode, optionalNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(optionalNodeDetails(OptionalNode({ inner: text }))), true, "a OptionalNode should have its details");
- * assertEquals(isNone(optionalNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(optionalNode(OptionalNode({ inner: text }))), true, "a OptionalNode should have its details");
+ * assertEquals(isNone(optionalNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function optionalNodeDetails(self: SchemaNode): Option<WrapperDetails> {
+export function optionalNode(self: SchemaNode): Option<WrapperDetails> {
 	if (isolate(self, "OptionalNode")) return Some(union(self));
 
 	return None();
@@ -83,18 +83,18 @@ export function optionalNodeDetails(self: SchemaNode): Option<WrapperDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { NullableNode, nullableNodeDetails, OpaqueNode } from "@sekhmet/schema/node/mini";
+ * import { nullableNode, NullableNode, OpaqueNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(nullableNodeDetails(NullableNode({ inner: text }))), true, "a NullableNode should have its details");
- * assertEquals(isNone(nullableNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(nullableNode(NullableNode({ inner: text }))), true, "a NullableNode should have its details");
+ * assertEquals(isNone(nullableNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function nullableNodeDetails(self: SchemaNode): Option<WrapperDetails> {
+export function nullableNode(self: SchemaNode): Option<WrapperDetails> {
 	if (isolate(self, "NullableNode")) return Some(union(self));
 
 	return None();
@@ -110,18 +110,18 @@ export function nullableNodeDetails(self: SchemaNode): Option<WrapperDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { ObjectNode, objectNodeDetails, OpaqueNode } from "@sekhmet/schema/node/mini";
+ * import { ObjectNode, objectNode, OpaqueNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(objectNodeDetails(ObjectNode({ shape: { name: text }, unknownKeys: undefined }))), true, "a ObjectNode should have its details");
- * assertEquals(isNone(objectNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(objectNode(ObjectNode({ shape: { name: text }, unknownKeys: undefined }))), true, "a ObjectNode should have its details");
+ * assertEquals(isNone(objectNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function objectNodeDetails(self: SchemaNode): Option<ObjectDetails> {
+export function objectNode(self: SchemaNode): Option<ObjectDetails> {
 	if (isolate(self, "ObjectNode")) return Some(union(self));
 
 	return None();
@@ -137,18 +137,18 @@ export function objectNodeDetails(self: SchemaNode): Option<ObjectDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { ArrayNode, arrayNodeDetails, OpaqueNode } from "@sekhmet/schema/node/mini";
+ * import { ArrayNode, arrayNode, OpaqueNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(arrayNodeDetails(ArrayNode({ item: text, minItems: 1, maxItems: undefined }))), true, "a ArrayNode should have its details");
- * assertEquals(isNone(arrayNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(arrayNode(ArrayNode({ item: text, minItems: 1, maxItems: undefined }))), true, "a ArrayNode should have its details");
+ * assertEquals(isNone(arrayNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function arrayNodeDetails(self: SchemaNode): Option<ArrayDetails> {
+export function arrayNode(self: SchemaNode): Option<ArrayDetails> {
 	if (isolate(self, "ArrayNode")) return Some(union(self));
 
 	return None();
@@ -164,18 +164,18 @@ export function arrayNodeDetails(self: SchemaNode): Option<ArrayDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { OpaqueNode, TupleNode, tupleNodeDetails } from "@sekhmet/schema/node/mini";
+ * import { OpaqueNode, tupleNode, TupleNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(tupleNodeDetails(TupleNode({ items: [text, text] }))), true, "a TupleNode should have its details");
- * assertEquals(isNone(tupleNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(tupleNode(TupleNode({ items: [text, text] }))), true, "a TupleNode should have its details");
+ * assertEquals(isNone(tupleNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function tupleNodeDetails(self: SchemaNode): Option<TupleDetails> {
+export function tupleNode(self: SchemaNode): Option<TupleDetails> {
 	if (isolate(self, "TupleNode")) return Some(union(self));
 
 	return None();
@@ -191,18 +191,18 @@ export function tupleNodeDetails(self: SchemaNode): Option<TupleDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { OpaqueNode, RecordNode, recordNodeDetails } from "@sekhmet/schema/node/mini";
+ * import { OpaqueNode, RecordNode, recordNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(recordNodeDetails(RecordNode({ key: text, value: text }))), true, "a RecordNode should have its details");
- * assertEquals(isNone(recordNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(recordNode(RecordNode({ key: text, value: text }))), true, "a RecordNode should have its details");
+ * assertEquals(isNone(recordNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function recordNodeDetails(self: SchemaNode): Option<RecordDetails> {
+export function recordNode(self: SchemaNode): Option<RecordDetails> {
 	if (isolate(self, "RecordNode")) return Some(union(self));
 
 	return None();
@@ -218,18 +218,18 @@ export function recordNodeDetails(self: SchemaNode): Option<RecordDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { OpaqueNode, UnionNode, unionNodeDetails } from "@sekhmet/schema/node/mini";
+ * import { OpaqueNode, unionNode, UnionNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(unionNodeDetails(UnionNode({ options: [text, text] }))), true, "a UnionNode should have its details");
- * assertEquals(isNone(unionNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(unionNode(UnionNode({ options: [text, text] }))), true, "a UnionNode should have its details");
+ * assertEquals(isNone(unionNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function unionNodeDetails(self: SchemaNode): Option<UnionDetails> {
+export function unionNode(self: SchemaNode): Option<UnionDetails> {
 	if (isolate(self, "UnionNode")) return Some(union(self));
 
 	return None();
@@ -245,18 +245,18 @@ export function unionNodeDetails(self: SchemaNode): Option<UnionDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { DiscriminatedUnionNode, discriminatedUnionNodeDetails, OpaqueNode } from "@sekhmet/schema/node/mini";
+ * import { DiscriminatedUnionNode, discriminatedUnionNode, OpaqueNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(discriminatedUnionNodeDetails(DiscriminatedUnionNode({ key: "type", options: { text } }))), true, "a DiscriminatedUnionNode should have its details");
- * assertEquals(isNone(discriminatedUnionNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(discriminatedUnionNode(DiscriminatedUnionNode({ key: "type", options: { text } }))), true, "a DiscriminatedUnionNode should have its details");
+ * assertEquals(isNone(discriminatedUnionNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function discriminatedUnionNodeDetails(
+export function discriminatedUnionNode(
 	self: SchemaNode,
 ): Option<DiscriminatedUnionDetails> {
 	if (isolate(self, "DiscriminatedUnionNode")) return Some(union(self));
@@ -274,18 +274,18 @@ export function discriminatedUnionNodeDetails(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { LazyNode, lazyNodeDetails, OpaqueNode } from "@sekhmet/schema/node/mini";
+ * import { LazyNode, lazyNode, OpaqueNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(lazyNodeDetails(LazyNode({ getter: () => text }))), true, "a LazyNode should have its details");
- * assertEquals(isNone(lazyNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(lazyNode(LazyNode({ getter: () => text }))), true, "a LazyNode should have its details");
+ * assertEquals(isNone(lazyNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function lazyNodeDetails(self: SchemaNode): Option<LazyDetails> {
+export function lazyNode(self: SchemaNode): Option<LazyDetails> {
 	if (isolate(self, "LazyNode")) return Some(union(self));
 
 	return None();
@@ -301,20 +301,18 @@ export function lazyNodeDetails(self: SchemaNode): Option<LazyDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { OpaqueNode, TransformNode, transformNodeDetails } from "@sekhmet/schema/node/mini";
+ * import { OpaqueNode, transformNode, TransformNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(transformNodeDetails(TransformNode({ step: "map", inner: text }))), true, "a TransformNode should have its details");
- * assertEquals(isNone(transformNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(transformNode(TransformNode({ step: "map", inner: text }))), true, "a TransformNode should have its details");
+ * assertEquals(isNone(transformNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function transformNodeDetails(
-	self: SchemaNode,
-): Option<TransformDetails> {
+export function transformNode(self: SchemaNode): Option<TransformDetails> {
 	if (isolate(self, "TransformNode")) return Some(union(self));
 
 	return None();
@@ -330,18 +328,18 @@ export function transformNodeDetails(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { OpaqueNode, PipeNode, pipeNodeDetails } from "@sekhmet/schema/node/mini";
+ * import { OpaqueNode, pipeNode, PipeNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(pipeNodeDetails(PipeNode({ inner: text, next: text }))), true, "a PipeNode should have its details");
- * assertEquals(isNone(pipeNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(pipeNode(PipeNode({ inner: text, next: text }))), true, "a PipeNode should have its details");
+ * assertEquals(isNone(pipeNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function pipeNodeDetails(self: SchemaNode): Option<PipeDetails> {
+export function pipeNode(self: SchemaNode): Option<PipeDetails> {
 	if (isolate(self, "PipeNode")) return Some(union(self));
 
 	return None();
@@ -357,18 +355,18 @@ export function pipeNodeDetails(self: SchemaNode): Option<PipeDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { OpaqueNode, ReadonlyNode, readonlyNodeDetails } from "@sekhmet/schema/node/mini";
+ * import { OpaqueNode, readonlyNode, ReadonlyNode } from "@sekhmet/schema/node/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
  * const text = new Schema({ parse: (input: unknown) => Ok(String(input)) });
  *
- * assertEquals(isSome(readonlyNodeDetails(ReadonlyNode({ inner: text }))), true, "a ReadonlyNode should have its details");
- * assertEquals(isNone(readonlyNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(readonlyNode(ReadonlyNode({ inner: text }))), true, "a ReadonlyNode should have its details");
+ * assertEquals(isNone(readonlyNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function readonlyNodeDetails(self: SchemaNode): Option<WrapperDetails> {
+export function readonlyNode(self: SchemaNode): Option<WrapperDetails> {
 	if (isolate(self, "ReadonlyNode")) return Some(union(self));
 
 	return None();
@@ -384,14 +382,14 @@ export function readonlyNodeDetails(self: SchemaNode): Option<WrapperDetails> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { CustomNode, CustomNodeDetails, customNodeDetails, nodeKind, OpaqueNode } from "@sekhmet/schema/node/mini";
+ * import { CustomNode, customNode, CustomNodeDetails, nodeKind, OpaqueNode } from "@sekhmet/schema/node/mini";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(isSome(customNodeDetails(CustomNode(CustomNodeDetails.of({ kind: nodeKind<string>({ name: "money" }), data: "EUR", children: [] })))), true, "a CustomNode should have its details");
- * assertEquals(isNone(customNodeDetails(OpaqueNode())), true, "another kind should have none");
+ * assertEquals(isSome(customNode(CustomNode(CustomNodeDetails.of({ kind: nodeKind<string>({ name: "money" }), data: "EUR", children: [] })))), true, "a CustomNode should have its details");
+ * assertEquals(isNone(customNode(OpaqueNode())), true, "another kind should have none");
  * ```
  */
-export function customNodeDetails(self: SchemaNode): Option<CustomNodeDetails> {
+export function customNode(self: SchemaNode): Option<CustomNodeDetails> {
 	if (isolate(self, "CustomNode")) return Some(union(self));
 
 	return None();

@@ -1,7 +1,7 @@
 /**
  * How a `SchemaNode`'s accessors read its details as an `Option`: each
- * `…Details` accessor is `Some` of the details for its own kind, and `None`
- * for every other.
+ * accessor, named for its kind in camelCase, is `Some` of the details for its
+ * own kind, and `None` for every other.
  */
 
 import { union } from "@sekhmet/enum/core/mini";
@@ -10,20 +10,20 @@ import { Ok } from "@sekhmet/enum/result/mini";
 import { assertEquals } from "@std/assert";
 import { Schema } from "@/src/core/mini/schema.ts";
 import {
-	arrayNodeDetails,
-	customNodeDetails,
-	discriminatedUnionNodeDetails,
-	lazyNodeDetails,
-	leafNodeDetails,
-	nullableNodeDetails,
-	objectNodeDetails,
-	optionalNodeDetails,
-	pipeNodeDetails,
-	readonlyNodeDetails,
-	recordNodeDetails,
-	transformNodeDetails,
-	tupleNodeDetails,
-	unionNodeDetails,
+	arrayNode,
+	customNode,
+	discriminatedUnionNode,
+	lazyNode,
+	leafNode,
+	nullableNode,
+	objectNode,
+	optionalNode,
+	pipeNode,
+	readonlyNode,
+	recordNode,
+	transformNode,
+	tupleNode,
+	unionNode,
 } from "./accessors.ts";
 import {
 	ArrayNode,
@@ -55,79 +55,79 @@ const MONEY = nodeKind<string>({ name: "money" });
 const KINDS: readonly {
 	readonly kind: string;
 	readonly value: SchemaNode;
-	readonly details: (self: SchemaNode) => Option<unknown>;
+	readonly accessor: (self: SchemaNode) => Option<unknown>;
 }[] = [
 	{
 		kind: "LeafNode",
 		value: LeafNode({ type: "string", options: { minLength: 1 } }),
-		details: leafNodeDetails,
+		accessor: leafNode,
 	},
 	{
 		kind: "OptionalNode",
 		value: OptionalNode({ inner: TEXT }),
-		details: optionalNodeDetails,
+		accessor: optionalNode,
 	},
 	{
 		kind: "NullableNode",
 		value: NullableNode({ inner: TEXT }),
-		details: nullableNodeDetails,
+		accessor: nullableNode,
 	},
 	{
 		kind: "ObjectNode",
 		value: ObjectNode({ shape: { name: TEXT }, unknownKeys: undefined }),
-		details: objectNodeDetails,
+		accessor: objectNode,
 	},
 	{
 		kind: "ArrayNode",
 		value: ArrayNode({ item: TEXT, minItems: 1, maxItems: undefined }),
-		details: arrayNodeDetails,
+		accessor: arrayNode,
 	},
 	{
 		kind: "TupleNode",
 		value: TupleNode({ items: [TEXT, TEXT] }),
-		details: tupleNodeDetails,
+		accessor: tupleNode,
 	},
 	{
 		kind: "RecordNode",
 		value: RecordNode({ key: TEXT, value: TEXT }),
-		details: recordNodeDetails,
+		accessor: recordNode,
 	},
 	{
 		kind: "UnionNode",
 		value: UnionNode({ options: [TEXT, TEXT] }),
-		details: unionNodeDetails,
+		accessor: unionNode,
 	},
 	{
 		kind: "DiscriminatedUnionNode",
 		value: DiscriminatedUnionNode({ key: "type", options: { text: TEXT } }),
-		details: discriminatedUnionNodeDetails,
+		accessor: discriminatedUnionNode,
 	},
 	{
 		kind: "LazyNode",
 		value: LazyNode({ getter: () => TEXT }),
-		details: lazyNodeDetails,
+		accessor: lazyNode,
 	},
 	{
 		kind: "TransformNode",
 		value: TransformNode({ step: "map", inner: TEXT }),
-		details: transformNodeDetails,
+		accessor: transformNode,
 	},
 	{
 		kind: "PipeNode",
 		value: PipeNode({ inner: TEXT, next: TEXT }),
-		details: pipeNodeDetails,
+		accessor: pipeNode,
 	},
 	{
 		kind: "ReadonlyNode",
 		value: ReadonlyNode({ inner: TEXT }),
-		details: readonlyNodeDetails,
+		accessor: readonlyNode,
 	},
 	{
 		kind: "CustomNode",
 		value: CustomNode(
 			CustomNodeDetails.of({ kind: MONEY, data: "EUR", children: [] }),
 		),
-		details: customNodeDetails,
+		accessor: customNode,
 	},
 ];
 
@@ -136,7 +136,7 @@ Deno.test("each accessor is Some of its own kind's details, and None otherwise",
 	const values = [...KINDS.map(({ value }) => value), OpaqueNode()];
 
 	// When: each kind's accessor reads every node
-	const read = KINDS.map(({ details }) => values.map(details));
+	const read = KINDS.map(({ accessor }) => values.map(accessor));
 
 	// Then: each reads its own kind's details, and None for every other
 	assertEquals(

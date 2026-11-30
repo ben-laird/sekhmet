@@ -33,7 +33,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   `@sekhmet/schema/parse-sync-error`): why `parseSync` gave no output:
   `ParseError(error)` when the schema rejected the input, or
   `UnexpectedAsyncParse` when the schema needed a promise. Test it with
-  `isParseError` or `isUnexpectedAsyncParse`, read the error with `error`,
+  `isParseError` or `isUnexpectedAsyncParse`, read the error with `parseError`,
   or take it with `expectParseError` and the `unwrapParseError…` set. An
   async parse is abandoned, not cancelled.
 - **Input, output, error** (`Input<S>`, `Output<S>` or `Infer<S>`,
@@ -67,8 +67,9 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   `InvalidFormat`, `TooSmall`, `TooBig`, `NotMultipleOf`, `UnknownKey`,
   `InvalidUnion`, `Custom`) and whose payload carries what a message needs,
   including the rejected input. From `@sekhmet/schema/issue`: each variant
-  has a constructor of its name, an `is…` predicate, a `…Details` accessor
-  and unwraps, and `input` reads the rejected value of any of them.
+  has a constructor of its name, an `is…` predicate, an accessor of its name
+  in camelCase (`tooSmall`) and unwraps, and `input` reads the rejected
+  value of any of them.
 - **Main error** (`MainError<E>`, `toMainError`): a schema's error with every
   `SchemaIssue` in it, however deep in `Issues`, as the main class. A schema
   holds mini issues; the main `parse` and `parseSync` hand them out main.
@@ -162,8 +163,9 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   schema is, as data: `LeafNode` with a primitive's type and options,
   `ObjectNode`, `ArrayNode`, `TransformNode` naming its step, and so on.
   Every kind ends in `Node`, and has a constructor of its name, an
-  `is…Node` predicate, a `…NodeDetails` accessor and unwraps. No node holds
-  a callback. `children` lists the schemas a node is built from.
+  `is…Node` predicate, an accessor of its name in camelCase
+  (`objectNode`) and unwraps. No node holds a callback. `children` lists the
+  schemas a node is built from.
 - **Opaque node** (`OpaqueNode`): the node of a schema with nothing to
   describe, such as one built from a bare parser.
 - **Custom node** (`CustomNode`, `custom`, `nodeKind`, `customData`): a node of a kind

@@ -83,13 +83,13 @@ export class ParseSyncError<out E> extends mini.ParseSyncError<E> {
 	 * const rejected: ParseSyncError<string> = ParseError("odd");
 	 * const async: ParseSyncError<string> = UnexpectedAsyncParse();
 	 *
-	 * assertEquals(unwrap(rejected.error()), "odd", "a rejection should give its error");
-	 * assertEquals(isNone(async.error()), true, "an async parse should have no error");
+	 * assertEquals(unwrap(rejected.parseError()), "odd", "a rejection should give its error");
+	 * assertEquals(isNone(async.parseError()), true, "an async parse should have no error");
 	 * ```
-	 * @see {@link mini.error}
+	 * @see {@link mini.parseError}
 	 */
-	error(): Option<E> {
-		return Option.fromMini(mini.error(this));
+	parseError(): Option<E> {
+		return Option.fromMini(mini.parseError(this));
 	}
 
 	/**
