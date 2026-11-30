@@ -1,3 +1,13 @@
+/**
+ * What a throwing mapping does to the signals chained off a lifetime's end.
+ * A `@sekhmet/dispatch` `map` of a `@sekhmet/lifetime` ending that throws
+ * poisons the mapped signal: the throw is reported once through
+ * `@sekhmet/panic`, later reads panic or never settle, and neither the
+ * lifetime's teardown nor its end report is harmed.
+ *
+ * @module
+ */
+
 import { Pending, Ready } from "@sekhmet/enum/poll";
 import { Ok } from "@sekhmet/enum/result";
 import { Lifetime, Phase } from "@sekhmet/lifetime";
@@ -8,43 +18,83 @@ import { recordingPanicRuntime } from "../support/mod.ts";
 /** What the lifetimes end with. */
 type Cause = "shutdown" | "done";
 
+/** The cause a lifetime ends with while a signal chained off it is live. */
+const SHUTDOWN: Cause = "shutdown";
+
+/** The cause a lifetime ends with in the end-report scenario. */
+const DONE: Cause = "done";
+
+/** The value the child lifetime holds. */
+const CONNECTION = "conn";
+
+/** The message of every read of a poisoned mapped signal. */
+const POISONED_MESSAGE =
+	"map's mapping panicked earlier; this signal is poisoned";
+
+/** The reports: the mapping's throw, then a poison panic each for the wait and the vow. */
+const REPORT_COUNT = 3;
+
+/** What {@link settledSoFar} answers for a promise that hasn't settled yet. */
+const STILL_PENDING = "still pending";
+
+/**
+ * A mapping that always throws `error`, to poison the signal it maps.
+ *
+ * @param error What the mapping throws
+ * @returns The throwing mapping
+ */
+function throwing(error: Error): () => never {
+	return () => {
+		throw error;
+	};
+}
+
+/**
+ * What `promise` has settled with so far, or {@link STILL_PENDING}, without
+ * waiting on it: the race's other side is already resolved, so it never hangs.
+ *
+ * @param promise The promise to look at
+ * @returns Its value if it has already settled, else {@link STILL_PENDING}
+ */
+function settledSoFar<T>(
+	promise: Promise<T>,
+): Promise<T | typeof STILL_PENDING> {
+	const { promise: bound, resolve: release } =
+		Promise.withResolvers<typeof STILL_PENDING>();
+	release(STILL_PENDING);
+	return Promise.race([promise, bound]);
+}
+
 Deno.test("a lifetime set to end on a throwing map of another's ending stays alive, and the throw is reported once", () => {
-	// Given: a parent and a child lifetime, the child set to end when a mapping
-	// of the parent's ending dispatches, and a mapping that throws
-	/** The cause the parent ends with. */
-	const SHUTDOWN: Cause = "shutdown";
-
-	/** The value the child holds. */
-	const CONNECTION = "conn";
-
+	// Given: a parent and a child lifetime
 	const { panics, reported } = recordingPanicRuntime();
 	const parent = new Lifetime<undefined, Cause>({ value: undefined, panics });
 	const child = new Lifetime<string, Cause>({ value: CONNECTION, panics });
+
+	// Given: the child set to end on a mapping of the parent's ending that
+	// throws
 	const boom = new Error("the mapping failed");
-	child.endWhen(
-		parent.ending.map((): Cause => {
-			throw boom;
-		}),
-	);
+	child.endWhen(parent.ending.map(throwing(boom)));
 
 	// When: the parent ends
 	parent.end(SHUTDOWN);
 
-	// Then: the parent's teardown succeeded, the mapping's throw was reported
-	// once, and the child, never told to end, is still alive with its value.
-	// Pinned, not decided: nothing ends the child once its trigger is poisoned.
+	// Then: the parent's teardown succeeded
 	assertEquals(
 		parent.ended.poll(),
 		Ready(Ok(SHUTDOWN)),
 		"the parent should end cleanly: a listener's panic is not its cleanup's",
 	);
 
+	// Then: the mapping's throw was reported once
 	assertEquals(
 		reported,
 		[boom],
 		"the mapping's throw should be reported once, by the listener's boundary",
 	);
 
+	// Then: the child, never told to end, is still alive with its value.
+	// Pinned, not decided: nothing ends the child once its trigger is poisoned.
 	assertEquals(
 		child.phase(),
 		new Phase<string, Cause>("Alive", CONNECTION),
@@ -53,39 +103,24 @@ Deno.test("a lifetime set to end on a throwing map of another's ending stays ali
 });
 
 Deno.test("reading a poisoned map of a lifetime's ending panics on poll, and a wait or vow of it never settles", async () => {
-	// Given: a lifetime, a mapping of its ending that throws, and a first
-	// listener that runs the mapping when the lifetime ends
-	/** The cause the lifetime ends with. */
-	const SHUTDOWN: Cause = "shutdown";
-
-	/** The message of every read of a poisoned mapped signal. */
-	const POISONED_MESSAGE =
-		"map's mapping panicked earlier; this signal is poisoned";
-
-	/** The reports: the mapping's throw, then a poison panic each for the wait and the vow. */
-	const REPORT_COUNT = 3;
-
-	/** What the bounding promise settles with, proving the wait still pending. */
-	const STILL_PENDING = "still pending";
-
+	// Given: a lifetime, and a mapping of its ending that throws
 	const { panics, reported } = recordingPanicRuntime();
 	const app = new Lifetime<undefined, Cause>({ value: undefined, panics });
 	const boom = new Error("the mapping failed");
-	const mapped = app.ending.map((): Cause => {
-		throw boom;
-	});
+	const mapped = app.ending.map(throwing(boom));
+
+	// Given: a first listener on the mapped signal, and the lifetime ended
+	// The first reader takes the mapping's throw; a listener's boundary
+	// reports it, so every later read sees only the poison.
 	mapped.whenDispatched(() => undefined);
 	app.end(SHUTDOWN);
 
 	// When: the poisoned signal is polled, waited on and turned into a vow,
-	// the wait bounded by a promise the test settles itself
+	// the wait read without waiting on it
 	const polling = (): unknown => mapped.poll();
 	const waiting = mapped.wait();
 	const vow = mapped.toVow();
-	const { promise: bound, resolve: release } =
-		Promise.withResolvers<typeof STILL_PENDING>();
-	release(STILL_PENDING);
-	const first = await Promise.race([waiting, bound]);
+	const first = await settledSoFar(waiting);
 
 	// Then: a poll throws the poison panic, whose cause is the first throw
 	assertThrows(
@@ -139,35 +174,31 @@ Deno.test("reading a poisoned map of a lifetime's ending panics on poll, and a w
 });
 
 Deno.test("a throwing map of a lifetime's ended vow is reported once through dispatch's boundary", () => {
-	// Given: a lifetime, a vow of its end report, and a map of it that throws
-	/** The cause the lifetime ends with. */
-	const DONE: Cause = "done";
-
+	// Given: a lifetime, and a throwing map of a vow of its end report
 	const { panics, reported } = recordingPanicRuntime();
 	const app = new Lifetime<undefined, Cause>({ value: undefined, panics });
 	const boom = new Error("the mapping failed");
-	const mapped = app.ended.toVow().map(() => {
-		throw boom;
-	});
+	const mapped = app.ended.toVow().map(throwing(boom));
 
 	// When: the lifetime ends
 	const ended = app.end(DONE);
 
-	// Then: the end did not throw and its report is clean, the mapping's throw
-	// was reported once, by the ended signal's listener boundary, and the
-	// mapped vow never resolved
+	// Then: the end did not throw and its report is clean
 	assertEquals(
 		ended.poll(),
 		Ready(Ok(DONE)),
 		"a throw in a dependent of the end report should not fail the teardown",
 	);
 
+	// Then: the mapping's throw was reported once, by the ended signal's
+	// listener boundary
 	assertEquals(
 		reported,
 		[boom],
 		"the mapping's throw should be reported once, through dispatch's boundary",
 	);
 
+	// Then: the mapped vow never resolved
 	assertEquals(
 		mapped.poll(),
 		Pending(),
