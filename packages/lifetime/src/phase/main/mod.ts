@@ -113,13 +113,13 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 * import { Alive, Ending } from "@sekhmet/lifetime/phase";
 	 *
-	 * assertEquals(unwrap(Alive(5432).value()), 5432);
-	 * assertEquals(isNone(Ending("shutdown").value()), true);
+	 * assertEquals(unwrap(Alive(5432).alive()), 5432);
+	 * assertEquals(isNone(Ending("shutdown").alive()), true);
 	 * ```
-	 * @see {@link mini.value}
+	 * @see {@link mini.alive}
 	 */
-	value(): Option<T> {
-		return Option.fromMini(mini.value<T, C>(this));
+	alive(): Option<T> {
+		return Option.fromMini(mini.alive<T, C>(this));
 	}
 
 	/**
@@ -133,13 +133,13 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Ended, Ending } from "@sekhmet/lifetime/phase";
 	 *
-	 * assertEquals(unwrap(Ending("shutdown").cause()), "shutdown");
-	 * assertEquals(isNone(Ended(Ok("done")).cause()), true);
+	 * assertEquals(unwrap(Ending("shutdown").ending()), "shutdown");
+	 * assertEquals(isNone(Ended(Ok("done")).ending()), true);
 	 * ```
-	 * @see {@link mini.cause}
+	 * @see {@link mini.ending}
 	 */
-	cause(): Option<C> {
-		return Option.fromMini(mini.cause<T, C>(this));
+	ending(): Option<C> {
+		return Option.fromMini(mini.ending<T, C>(this));
 	}
 
 	/**
@@ -154,13 +154,13 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Alive, Ended } from "@sekhmet/lifetime/phase";
 	 *
-	 * assertEquals(union(unwrap(Ended(Ok("done")).report())), "done");
-	 * assertEquals(isNone(Alive(5432).report()), true);
+	 * assertEquals(union(unwrap(Ended(Ok("done")).ended())), "done");
+	 * assertEquals(isNone(Alive(5432).ended()), true);
 	 * ```
-	 * @see {@link mini.report}
+	 * @see {@link mini.ended}
 	 */
-	report(): Option<Result<C, mini.EndFailure<C>>> {
-		return Option.fromMini(mini.report<T, C>(this)).map(($value0) => {
+	ended(): Option<Result<C, mini.EndFailure<C>>> {
+		return Option.fromMini(mini.ended<T, C>(this)).map(($value0) => {
 			return Result.fromMini($value0);
 		});
 	}

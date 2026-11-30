@@ -557,17 +557,17 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		},
 		"phase/main/mod.ts": {
 			Ended: ["Result"],
+			"Phase.prototype.alive": ["Option"],
+			"Phase.prototype.ended": ["Result"],
 			"Phase.prototype.isAlive": ["Enum", "Isolate"],
-			"Phase.prototype.report": ["Result"],
 			"Phase.prototype.struct": ["RawEnum", "struct"],
 			"Phase.prototype.unwrapEndedOr": ["Result"],
-			"Phase.prototype.value": ["Option"],
 			PhaseVariants: ["Eliminate", "Result", "Split"],
 		},
 		"phase/mini/accessors.ts": {
-			cause: ["Option"],
-			report: ["Option", "Result"],
-			value: ["Option"],
+			alive: ["Option"],
+			ended: ["Option", "Result"],
+			ending: ["Option"],
 		},
 		"phase/mini/core.ts": {
 			'EndFailure["panics"]': ["Panic"],
@@ -592,16 +592,16 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"registration/main/mod.ts": {
 			AfterEnd: ["Panic", "Result", "Vow"],
 			Registered: ["Unsubscribe"],
+			"Registration.prototype.afterEnd": ["Panic", "Result", "Vow"],
 			"Registration.prototype.isRegistered": ["Enum", "Isolate"],
-			"Registration.prototype.ran": ["Panic", "Result", "Vow"],
+			"Registration.prototype.registered": ["Option", "Unsubscribe"],
 			"Registration.prototype.struct": ["RawEnum", "struct"],
-			"Registration.prototype.unregister": ["Option", "Unsubscribe"],
 			"Registration.prototype.unwrapAfterEndOr": ["Result", "Vow"],
 			RegistrationVariants: ["Eliminate", "Panic", "Result", "Split", "Vow"],
 		},
 		"registration/mini/accessors.ts": {
-			ran: ["Option", "Panic", "Result", "Vow"],
-			unregister: ["Option", "Unsubscribe"],
+			afterEnd: ["Option", "Panic", "Result", "Vow"],
+			registered: ["Option", "Unsubscribe"],
 		},
 		"registration/mini/core.ts": {
 			AfterEnd: ["Panic", "Result", "Vow"],
@@ -633,13 +633,13 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		},
 		"setup-end/main/mod.ts": {
 			InitPanicked: ["Panic"],
-			"SetupEnd.prototype.cause": ["Option"],
+			"SetupEnd.prototype.ended": ["Option"],
+			"SetupEnd.prototype.initPanicked": ["Panic"],
 			"SetupEnd.prototype.isEnded": ["Enum", "Isolate"],
-			"SetupEnd.prototype.panic": ["Panic"],
 		},
 		"setup-end/mini/accessors.ts": {
-			cause: ["Option"],
-			panic: ["Option", "Panic"],
+			ended: ["Option"],
+			initPanicked: ["Option", "Panic"],
 		},
 		"setup-end/mini/core.ts": {
 			InitPanicked: ["Panic"],

@@ -42,7 +42,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 - **Setup end** (`SetupEnd<C>`): why a setup was torn down, its cause:
   `Ended(cause)` after a normal end, or `InitPanicked(panic)` when `init`
   panicked before the resource existed. Its constructors are at
-  `@sekhmet/lifetime/setup-end`; `cause` and `panic` read it as an
+  `@sekhmet/lifetime/setup-end`; `ended` and `initPanicked` read it as an
   `Option`.
 - **Setup teardown failure** (`SetupTeardownFailure`,
   `isSetupTeardownPanic`): the `Panic (SetupTeardownFailed)` a start
@@ -58,8 +58,8 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 - **Phase** (`Phase<T, C>`): where a lifetime is, read from its two
   signals, never kept by hand: `Alive(value)`, `Ending(cause)` while its
   teardown runs, or `Ended(report)`. There is no phase before `Alive`.
-  Its constructors are at `@sekhmet/lifetime/phase`; `value`, `cause` and
-  `report` read it as an `Option`, and `unwrapEnded` takes the report.
+  Its constructors are at `@sekhmet/lifetime/phase`; `alive`, `ending` and
+  `ended` read it as an `Option`, and `unwrapEnded` takes the report.
 - **Cause** (`C`): why a lifetime ends, the value `end` takes. Each
   cleanup receives it, and the first cause wins.
 - **End** (`end(cause)`): starts a lifetime's teardown with a cause and
@@ -98,7 +98,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   `DuringEnd` when it joins a teardown already running, or `AfterEnd(vow)`
   when it ran at once because the lifetime had ended, with a vow of how it
   ran: `Ok`, or `Err` of its panic. Its constructors are at
-  `@sekhmet/lifetime/registration`; `unregister` and `ran` read it as an
+  `@sekhmet/lifetime/registration`; `registered` and `afterEnd` read it as an
   `Option`.
 - **Unregister** (the `Unsubscribe` that `Registered` holds): removes a
   cleanup from the stack while the lifetime is alive, reporting whether it
