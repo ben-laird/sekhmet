@@ -82,7 +82,7 @@ export interface SchedulerOptions {
 	/**
 	 * The scheduling function that controls when each batch of tasks runs.
 	 */
-	schedule: ScheduleFn;
+	readonly schedule: ScheduleFn;
 
 	/**
 	 * Maximum number of tasks to execute per scheduler turn before yielding:
@@ -90,7 +90,7 @@ export interface SchedulerOptions {
 	 *
 	 * The {@linkcode Scheduler} constructor panics on any other number.
 	 */
-	stepBudget?: number;
+	readonly stepBudget?: number;
 }
 
 /**

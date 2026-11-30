@@ -34,11 +34,11 @@ export interface RuntimeConfig {
 	/**
 	 * The scheduler that manages fiber execution turns.
 	 */
-	scheduler: Scheduler;
+	readonly scheduler: Scheduler;
 	/**
 	 * Optional fiber execution configuration. Defaults to a step budget of 1024.
 	 */
-	fiberConfig?: FiberConfig | undefined;
+	readonly fiberConfig?: FiberConfig | undefined;
 }
 
 /**
@@ -54,7 +54,7 @@ export interface RuntimeParams<I> {
 	/**
 	 * The runtime configuration including scheduler and fiber settings.
 	 */
-	config: RuntimeConfig;
+	readonly config: RuntimeConfig;
 }
 
 /**
@@ -96,7 +96,7 @@ export interface ExecutionContextParams {
 	/**
 	 * The runtime configuration for this execution context.
 	 */
-	config: RuntimeConfig;
+	readonly config: RuntimeConfig;
 }
 
 /**

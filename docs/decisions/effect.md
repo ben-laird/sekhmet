@@ -98,3 +98,11 @@ Everything else is refused, including fractions, though some of them made
 progress (a scheduler rounded 2.5 down, a fiber rounded it up, and a fiber even
 accepted 0.5). Refusing exactly the budgets that make no progress would give
 the two budgets different rules. _Decided by the owner, 2026-11-30 (#216)._
+
+The config fields a budget is reached through are `readonly`
+(`SchedulerOptions`, `RuntimeConfig`, `FiberConfig`, and the `config` of
+`RuntimeParams` and `ExecutionContextParams`), so the types don't let a checked
+budget be replaced. A `Scheduler` copies its options out, but a `Runtime` keeps
+the caller's `config` object, shared with every child fiber. TypeScript lets a
+mutable object alias a `readonly` one, so an untyped config object can still be
+changed after the check. _Decided by the owner, 2026-11-30 (#216)._
