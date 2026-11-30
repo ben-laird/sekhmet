@@ -17,7 +17,11 @@ Deno.test("maybe() by default treats null and undefined as absent", async (t) =>
 		const options = values.map((value) => maybe(value));
 
 		// Then: both are None
-		assertEquals(options, [None(), None()]);
+		assertEquals(
+			options,
+			[None(), None()],
+			"null and undefined should both be None by default",
+		);
 	});
 
 	await t.step("falsy values are Some", () => {
@@ -31,22 +35,34 @@ Deno.test("maybe() by default treats null and undefined as absent", async (t) =>
 		assertEquals(
 			options,
 			values.map((value) => Some(value)),
+			"a falsy but present value should be Some of itself by default",
 		);
 	});
 
 	await t.step("an explicit nullish mode matches the default", () => {
 		// Given: a nullish value and a present one
+		/** The present value, which Some should keep. */
+		const PRESENT = "text";
+
 		const absent: string | null | undefined = undefined;
-		const present: string | null | undefined = "text";
+		const present: string | null | undefined = PRESENT;
 
 		// When: each is wrapped with absent: "nullish"
 		const none = maybe(absent, { absent: "nullish" });
 		const some = maybe(present, { absent: "nullish" });
 
 		// Then: they match the default mode
-		assertEquals(none, None());
+		assertEquals(
+			none,
+			None(),
+			'a nullish value should be None under absent: "nullish"',
+		);
 
-		assertEquals(some, Some("text"));
+		assertEquals(
+			some,
+			Some(PRESENT),
+			'a present value should be Some of itself under absent: "nullish"',
+		);
 	});
 });
 
@@ -59,7 +75,11 @@ Deno.test('maybe() with absent: "undefined" keeps null', async (t) => {
 		const option = maybe(value, { absent: "undefined" });
 
 		// Then: it is None
-		assertEquals(option, None());
+		assertEquals(
+			option,
+			None(),
+			'undefined should be None under absent: "undefined"',
+		);
 	});
 
 	await t.step("null and falsy values are Some", () => {
@@ -75,6 +95,7 @@ Deno.test('maybe() with absent: "undefined" keeps null', async (t) => {
 		assertEquals(
 			options,
 			values.map((value) => Some(value)),
+			'null and falsy values should be Some of themselves under absent: "undefined"',
 		);
 	});
 });
@@ -88,7 +109,7 @@ Deno.test('maybe() with absent: "null" keeps undefined', async (t) => {
 		const option = maybe(value, { absent: "null" });
 
 		// Then: it is None
-		assertEquals(option, None());
+		assertEquals(option, None(), 'null should be None under absent: "null"');
 	});
 
 	await t.step("undefined and falsy values are Some", () => {
@@ -102,6 +123,7 @@ Deno.test('maybe() with absent: "null" keeps undefined', async (t) => {
 		assertEquals(
 			options,
 			values.map((value) => Some(value)),
+			'undefined and falsy values should be Some of themselves under absent: "null"',
 		);
 	});
 });
@@ -152,7 +174,11 @@ Deno.test("maybe() treats an undefined mode as the nullish default", () => {
 	assertType<IsExact<typeof explicit, Option<string>>>(true);
 	assertType<IsExact<typeof loose, Option<string | undefined>>>(true);
 
-	assertEquals([explicit, loose], [None(), None()]);
+	assertEquals(
+		[explicit, loose],
+		[None(), None()],
+		"null should be None under an explicit undefined mode and a loose one",
+	);
 });
 
 Deno.test("Present of a never mode is the nullish default's narrowing", () => {
@@ -169,7 +195,10 @@ Deno.test("Present of a never mode is the nullish default's narrowing", () => {
 
 Deno.test("maybe() rejects unknown modes and narrowed reads", () => {
 	// Given: a possibly absent value
-	const value = typed<number | null | undefined>(1);
+	/** The present value, which every mode keeps as Some. */
+	const PRESENT = 1;
+
+	const value = typed<number | null | undefined>(PRESENT);
 
 	// When / Then: a mode outside Absent does not compile
 	// @ts-expect-error "falsy" is not a mode: truthiness is never checked
@@ -182,12 +211,19 @@ Deno.test("maybe() rejects unknown modes and narrowed reads", () => {
 	// Then: the default mode's narrowed type does compile
 	const narrowed: Option<number> = maybe(value);
 
-	assertEquals([kept, narrowed], [Some(1), Some(1)]);
+	assertEquals(
+		[kept, narrowed],
+		[Some(PRESENT), Some(PRESENT)],
+		"a present value should be Some of itself in either mode",
+	);
 });
 
 Deno.test("maybe()'s Option is covariant in the narrowed type", () => {
 	// Given: a narrowed Option and a wide one
-	const value = typed<number | null>(1);
+	/** The present value, which both Options hold. */
+	const PRESENT = 1;
+
+	const value = typed<number | null>(PRESENT);
 	const narrow = maybe(value);
 	const wide = maybe(value, { absent: "undefined" });
 
@@ -201,5 +237,9 @@ Deno.test("maybe()'s Option is covariant in the narrowed type", () => {
 	// Then: widening still holds when checked after a rejection
 	const widenedAgain: Option<number | null | undefined> = narrow;
 
-	assertEquals([widened, narrowed, widenedAgain], [Some(1), Some(1), Some(1)]);
+	assertEquals(
+		[widened, narrowed, widenedAgain],
+		[Some(PRESENT), Some(PRESENT), Some(PRESENT)],
+		"every assignment should keep the same Some of the present value",
+	);
 });
