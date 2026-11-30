@@ -29,8 +29,8 @@ CI_AI=true deno task ci
 
 # This runs ALL quality checks:
 # - Format and lint with Biome, and deno lint (with the sekhmet/room-to-breathe
-#   rule: a blank line before each assertion and doc-commented constant
-#   in *.test.ts)
+#   plugin, scripts/ci/src/lint/: a blank line before each @std/assert
+#   assertion and doc-commented constant in *.test.ts; deno lint --fix)
 # - Type checking
 # - Documentation lint per package, over its export set
 # - Publish readiness: README/LICENSE, exports, a @module doc on every
