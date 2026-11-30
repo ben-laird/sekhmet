@@ -88,37 +88,21 @@ assertEquals(
 
 assert(breaker.isClosed(), "a successful trial should close the breaker");
 ```
+
 ## Ubiquitous language
 
-| Term                  | Meaning                                                                                                                      | In code                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| **Breaker**           | The handle that guards calls to a dependency; its predicates are booleans                                                    | `Breaker`                                                                                                 |
-| **Closed**            | Calls go through; failures in a row are counted, in the current era                                                          | `Closed({ failures, era })`                                                                               |
-| **Era**               | The machine generation a breaker closed at; a result admitted before it doesn't count                                        | `ClosedCount["era"]`                                                                                      |
-| **Open**              | Calls are turned away until the probe rule allows a trial (an open breaker _blocks_, the electrical sense)                   | `Open(since)`                                                                                             |
-| **Half open**         | One trial at a time probes the dependency; its result closes or reopens the breaker                                          | `HalfOpen(trials)`                                                                                        |
-| **Snapshot**          | The state at one moment, to narrow; it never changes                                                                         | `BreakerState` (`@sekhmet/breaker/state`), `state()`                                                      |
-| **Trip rule**         | Should `Closed` open, after a failure?                                                                                       | `TripRule`, `consecutiveFailures(n)`                                                                      |
-| **Probe rule**        | May `Open` let a trial through now?                                                                                          | `ProbeRule`, `cooldown(ms)`                                                                               |
-| **Clock**             | The time now; a parameter, never `Date.now()`                                                                                | `Clock`                                                                                                   |
-| **Admission**         | How a call got through (closed, or as the trial) and at which machine generation; its result carries it                      | `Admission`: `{ through, generation }`                                                                    |
-| **Event**             | What the breaker's machine is sent: a call's result, a probe, a trial or a release; each constructor returns its own variant | `BreakerEvent` (`@sekhmet/breaker/event`): `success(a)`, `failure(a)`, `probe()`, `trial()`, `release(a)` |
-| **Trial**             | The one call a half-open breaker lets through                                                                                | `trial()`                                                                                                 |
-| **Release**           | Frees the trial slot of a call whose result panicked while being reported (a clock or rule that threw); reads neither        | `release(admitted)`                                                                                       |
-| **Turnaway**          | A call the breaker would not let through, and why                                                                            | `Turnaway`                                                                                                |
-| **Open-state policy** | What a guard answers a turnaway with: a stand-in of the residue's own type (`FailedOpen`) or a block (`FailedClosed`)        | `OpenPolicy`, `failClosed`                                                                                |
-| **Guard error**       | How a guarded call failed: its own error, or blocked                                                                         | `GuardError` (`@sekhmet/breaker/guard-error`): `Failed(e)`, `Blocked(c)`                                  |
+The package's terms (breaker, closed, era, open, half open, snapshot, trip
+rule, probe rule, clock, guard, admission, event, trial, release, turnaway,
+open-state policy and guard error) are defined in its
+[glossary](./docs/glossary.md), along with why "open" means opposite things
+in two of them; the terms Sekhmet's packages share are in the
+[root glossary](../../docs/glossary.md).
 
 Its enums are structured like `Option` and `Result`: each has a
 tree-shakable `…/mini` path (the class, its constructors, and its
 predicates, accessors, unwraps and transforms as functions) and a main
 path, whose class adds them as methods. The root export hands out the
 main forms.
-
-**"Open" means opposite things in two terms, and both are kept.** An open
-_breaker_ blocks calls. Failing _open_ (`FailedOpen`, from
-`@sekhmet/enum/failure-mode`) lets the caller through, here with a stand-in
-residue.
 
 ## Design record
 
