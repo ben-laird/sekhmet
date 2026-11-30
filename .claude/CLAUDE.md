@@ -461,9 +461,14 @@ type MyVariants =
 
 - Place unit tests next to source: `feature.ts` → `feature.test.ts`
 - Integration tests between a package's own modules go in its `tests/`
-  directory; cross-package ones go in the root `tests/` workspace member.
-  Both are excluded from publish and run in `deno task ci` and the compat
-  suite on all seven runtimes (CONTRIBUTING.md, "Integration tests")
+  directory and import it through its public `@sekhmet/<pkg>/…` specifiers,
+  not `@/`; cross-package ones go in the root `tests/` (an unnamed workspace
+  member) and import only `@sekhmet/*` and `@std/*`. Both are excluded from
+  publish by the root `publish.exclude` and run in `deno task ci` and
+  `deno task compat:test <runtime>`; run them alone with `deno test tests/`
+  or `deno test packages/<pkg>/tests/`. Keep helpers in `*.test.ts` files
+  for now: readiness reads other files there as package source
+  (CONTRIBUTING.md, "Integration tests")
 - Use `@std/assert` for assertions
 - Import from source using `@/` alias within packages
 - Test file naming: `*.test.ts`
