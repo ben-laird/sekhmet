@@ -6,18 +6,9 @@
  * @module
  */
 
-import { Enum, match, type Split } from "@sekhmet/enum/core/mini";
+import { match } from "@sekhmet/enum/core/mini";
 import { panic } from "@sekhmet/panic";
-
-/** Where a memo stands: not yet computed, computed, or poisoned by a throw. */
-type MemoVariants<T> = Split<{
-	Unset: [];
-	Value: [value: T];
-	Poisoned: [payload: unknown];
-}>;
-
-/** A memo's state, as an enum so the poisoned case is explicit. */
-class Memo<out T> extends Enum<MemoVariants<T>> {}
+import { type Memo, Poisoned, Unset, Value } from "./memo/mini/mod.ts";
 
 /** The message of the panic a read of a poisoned memo throws. */
 export const POISONED_MESSAGE =
@@ -34,16 +25,16 @@ export const POISONED_MESSAGE =
  *   the outcome
  */
 export function once<A, U>(compute: (input: A) => U): (input: A) => U {
-	let memo: Memo<U> = new Memo<U>("Unset");
+	let memo: Memo<U> = Unset<U>();
 	return (input) => {
 		return match(memo)({
 			Unset: () => {
 				try {
 					const value = compute(input);
-					memo = new Memo<U>("Value", value);
+					memo = Value(value);
 					return value;
 				} catch (payload: unknown) {
-					memo = new Memo<U>("Poisoned", payload);
+					memo = Poisoned<U>(payload);
 					throw payload;
 				}
 			},
