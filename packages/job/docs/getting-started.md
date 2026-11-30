@@ -46,8 +46,13 @@ const shell: Shell = {
 };
 const report = (await runJobs({ jobs: { lint }, meta: shell })).unwrap();
 
-assertEquals(report.outcomes.lint, Succeeded(undefined));
-assertEquals(ran, ["deno lint"]);
+assertEquals(
+	report.outcomes.lint,
+	Succeeded(undefined),
+	"lint should succeed, returning nothing",
+);
+
+assertEquals(ran, ["deno lint"], "lint should run its command");
 ```
 
 `defineJobs` takes a context factory. The type we annotate its parameter
@@ -107,10 +112,25 @@ const shell: Shell = {
 };
 const report = (await runJobs({ jobs: { deploy }, meta: shell })).unwrap();
 
-assertEquals(report.outcomes.deploy, Succeeded(undefined));
-assertEquals(ran.length, 4);
-assertEquals(ran[0], "deno lint");
-assertEquals(ran[3], "deploy dist");
+assertEquals(
+	report.outcomes.deploy,
+	Succeeded(undefined),
+	"deploy should succeed once its needs did",
+);
+
+assertEquals(
+	ran.length,
+	4,
+	"lint should run once, though test and build both need it",
+);
+
+assertEquals(ran[0], "deno lint", "lint should run first");
+
+assertEquals(
+	ran[3],
+	"deploy dist",
+	"deploy should run last, with the site build returned",
+);
 ```
 
 We only asked for `deploy`, but everything it needs ran first. Lint ran once,
@@ -168,11 +188,26 @@ const shell: Shell = {
 };
 const report = (await runJobs({ jobs: { deploy }, meta: shell })).unwrap();
 
-assert(report.all.get("test")?.isFailed());
-assertEquals(report.all.get("build"), Succeeded("dist"));
-assertEquals(report.outcomes.deploy, Blocked(["test"]));
-assertEquals(report.passed, false);
-assert(!ran.includes("deploy dist"));
+assert(
+	report.all.get("test")?.isFailed(),
+	"the failing tests should end Failed",
+);
+
+assertEquals(
+	report.all.get("build"),
+	Succeeded("dist"),
+	"build, which doesn't need the tests, should still run",
+);
+
+assertEquals(
+	report.outcomes.deploy,
+	Blocked(["test"]),
+	"deploy should be blocked by the failed tests",
+);
+
+assertEquals(report.passed, false, "a failure should fail the run");
+
+assert(!ran.includes("deploy dist"), "a blocked deploy should never run");
 ```
 
 The throw didn't escape `runJobs`: it became the test job's `Failed`
@@ -244,8 +279,16 @@ const report = (
 	await runJobs({ jobs: { deploy, cleanup }, meta: shell })
 ).unwrap();
 
-assertEquals(report.outcomes.cleanup.value().unwrap(), false);
-assert(ran.includes("rm -rf dist"));
+assertEquals(
+	report.outcomes.cleanup.value().unwrap(),
+	false,
+	"the cleanup should run and see that deploy didn't succeed",
+);
+
+assert(
+	ran.includes("rm -rf dist"),
+	"the cleanup should remove the build's directory",
+);
 ```
 
 Because the cleanup may run when its needs didn't succeed, its `run` gets
@@ -325,9 +368,19 @@ const summary = match(deployed)({
 	Cancelled: () => "deploy cancelled",
 });
 
-assertEquals(summary, "deploy blocked by test");
-assertEquals(cleanedUp.isSucceeded(), true);
-assertEquals(report.all.size, 5);
+assertEquals(
+	summary,
+	"deploy blocked by test",
+	"the summary should say what blocked the deploy",
+);
+
+assertEquals(cleanedUp.isSucceeded(), true, "the cleanup should still succeed");
+
+assertEquals(
+	report.all.size,
+	5,
+	"the report should hold all five jobs the run reached",
+);
 ```
 
 `report.outcomes.deploy` is a `JobEnd<void>` and
