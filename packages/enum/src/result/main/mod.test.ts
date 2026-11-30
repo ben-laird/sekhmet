@@ -14,25 +14,43 @@ import {
 
 Deno.test("Result methods chain on main constructors", () => {
 	// Given: a main Ok and a main Err
-	const ok = Ok<number, string>(2);
-	const err = Err<number, string>("bad");
+	/** The value the Ok holds, which clears andThen()'s bound once mapped. */
+	const VALUE = 2;
+
+	/** The error the Err holds. */
+	const ERROR = "bad";
+
+	const ok = Ok<number, string>(VALUE);
+	const err = Err<number, string>(ERROR);
 
 	// When: chaining transformations on each
 	const fromOk = ok
 		.map((n) => n + 1)
 		.andThen((n) => (n > 2 ? Ok(n * 2) : Err("small")))
 		.unwrapOr(0);
+	// {}
 	const fromErr = err.mapErr((e) => e.toUpperCase()).unwrapErr();
 
 	// Then: every step ran
-	assertEquals(fromOk, 6);
+	assertEquals(
+		fromOk,
+		(VALUE + 1) * 2,
+		"an Ok should run map, andThen and unwrapOr in turn",
+	);
 
-	assertEquals(fromErr, "BAD");
+	assertEquals(
+		fromErr,
+		ERROR.toUpperCase(),
+		"an Err should run mapErr and unwrapErr in turn",
+	);
 });
 
 Deno.test("main Result is an instance of mini Result and mini Enum", () => {
 	// Given: a main Ok
-	const result = Ok(1);
+	/** The value the Ok holds. */
+	const VALUE = 1;
+
+	const result = Ok(VALUE);
 
 	// When: checking it against the mini classes
 	const classes = [
@@ -42,26 +60,48 @@ Deno.test("main Result is an instance of mini Result and mini Enum", () => {
 	];
 
 	// Then: it is all of them, so mini functions accept it
-	assertEquals(classes, [true, true, true]);
+	assertEquals(
+		classes,
+		[true, true, true],
+		"a main Ok should be a main Result, a mini Result and a mini Enum",
+	);
 
-	assertEquals(mini.unwrap(result), 1);
+	assertEquals(
+		mini.unwrap(result),
+		VALUE,
+		"mini unwrap() should accept a main Result",
+	);
 });
 
 Deno.test("Result.ok and Result.err return main Options", () => {
 	// Given: a main Ok and a main Err
-	const ok = Ok<number, string>(3);
-	const err = Err<number, string>("nope");
+	/** The value the Ok holds. */
+	const VALUE = 3;
+
+	/** The error the Err holds. */
+	const ERROR = "nope";
+
+	const ok = Ok<number, string>(VALUE);
+	const err = Err<number, string>(ERROR);
 
 	// When: projecting them to Options and chaining Option methods
 	const value = ok.ok().map((n) => n * 2);
 	const error = err.err().map((e) => e.length);
 
 	// Then: the projections chain as main Options
-	assertInstanceOf(value, Option);
+	assertInstanceOf(value, Option, "ok() should return a main Option");
 
-	assertEquals(value.unwrap(), 6);
+	assertEquals(
+		value.unwrap(),
+		VALUE * 2,
+		"ok()'s Option should chain map on the Ok's value",
+	);
 
-	assertEquals(error.unwrap(), 4);
+	assertEquals(
+		error.unwrap(),
+		ERROR.length,
+		"err()'s Option should chain map on the Err's error",
+	);
 });
 
 Deno.test("main isOk() narrows to Ok and to a main Result<T, never>", async (t) => {
@@ -69,7 +109,10 @@ Deno.test("main isOk() narrows to Ok and to a main Result<T, never>", async (t) 
 		"the guarded result matches on Ok alone and keeps its methods",
 		() => {
 			// Given: a main Result typed as either variant
-			const result: Result<number, string> = Ok(42);
+			/** The value the Ok holds. */
+			const VALUE = 42;
+
+			const result: Result<number, string> = Ok(VALUE);
 
 			// When: guarding it with isOk()
 			if (result.isOk()) {
@@ -79,23 +122,34 @@ Deno.test("main isOk() narrows to Ok and to a main Result<T, never>", async (t) 
 				assertType<IsExact<typeof value, number>>(true);
 				const other: Result<number, Error> = result;
 
-				assertEquals(other.map((n) => n + 1).unwrap(), 43);
+				assertEquals(
+					other.map((n) => n + 1).unwrap(),
+					VALUE + 1,
+					"the narrowed Ok should keep its main methods under another error type",
+				);
 			} else {
-				unreachable();
+				unreachable("isOk() should hold for an Ok");
 			}
 		},
 	);
 
 	await t.step("an unguarded result needs the Err arm too", () => {
 		// Given: a main Result typed as either variant
-		const result: Result<number, string> = Ok(42);
+		/** The value the Ok holds. */
+		const VALUE = 42;
+
+		const result: Result<number, string> = Ok(VALUE);
 
 		// When: matching it with only an Ok arm
 		// @ts-expect-error: the Err arm is missing
 		const value = coreMini.match(result)({ Ok: (n: number) => n });
 
 		// Then: the match is rejected at compile time
-		assertEquals(value, 42);
+		assertEquals(
+			value,
+			VALUE,
+			"the rejected match should still run the Ok arm at runtime",
+		);
 	});
 
 	await t.step("the else-branch is not narrowed", () => {
@@ -104,7 +158,7 @@ Deno.test("main isOk() narrows to Ok and to a main Result<T, never>", async (t) 
 
 		// When: the guard fails
 		if (result.isOk()) {
-			unreachable();
+			unreachable("isOk() should not hold for an Err");
 		} else {
 			// Then: the result keeps its declared type
 			assertType<IsExact<typeof result, Result<number, string>>>(true);
@@ -115,7 +169,10 @@ Deno.test("main isOk() narrows to Ok and to a main Result<T, never>", async (t) 
 Deno.test("main isOkAnd() narrows to Ok and a main Result<U, never>", async (t) => {
 	await t.step("a type-guard predicate narrows the value", () => {
 		// Given: a main Result whose value may be a string or a number
-		const result: Result<string | number, Error> = Ok("hi");
+		/** The string the Ok holds. */
+		const VALUE = "hi";
+
+		const result: Result<string | number, Error> = Ok(VALUE);
 
 		// When: guarding it with a guard for strings
 		if (result.isOkAnd((v): v is string => typeof v === "string")) {
@@ -124,9 +181,13 @@ Deno.test("main isOkAnd() narrows to Ok and a main Result<U, never>", async (t) 
 			assertType<IsExact<typeof value, string>>(true);
 			const narrowed: Result<string, boolean> = result;
 
-			assertEquals(narrowed.map((s) => s.length).unwrap(), 2);
+			assertEquals(
+				narrowed.map((s) => s.length).unwrap(),
+				VALUE.length,
+				"the narrowed Ok should keep its main methods on the string",
+			);
 		} else {
-			unreachable();
+			unreachable("isOkAnd() should hold for an Ok holding a string");
 		}
 	});
 
@@ -136,7 +197,7 @@ Deno.test("main isOkAnd() narrows to Ok and a main Result<U, never>", async (t) 
 
 		// When: the string guard fails
 		if (result.isOkAnd((v): v is string => typeof v === "string")) {
-			unreachable();
+			unreachable("isOkAnd() should not hold for an Ok holding a number");
 		} else {
 			// Then: the result keeps its declared type
 			assertType<IsExact<typeof result, Result<string | number, Error>>>(true);
@@ -149,7 +210,10 @@ Deno.test("main isErr() narrows to Err and to a main Result<never, E>", async (t
 		"the guarded result matches on Err alone and keeps its methods",
 		() => {
 			// Given: a main Result typed as either variant
-			const result: Result<number, string> = Err("bad");
+			/** The error the Err holds. */
+			const ERROR = "bad";
+
+			const result: Result<number, string> = Err(ERROR);
 
 			// When: guarding it with isErr()
 			if (result.isErr()) {
@@ -159,23 +223,34 @@ Deno.test("main isErr() narrows to Err and to a main Result<never, E>", async (t
 				assertType<IsExact<typeof error, string>>(true);
 				const other: Result<boolean, string> = result;
 
-				assertEquals(other.mapErr((e) => e.length).unwrapErr(), 3);
+				assertEquals(
+					other.mapErr((e) => e.length).unwrapErr(),
+					ERROR.length,
+					"the narrowed Err should keep its main methods under another value type",
+				);
 			} else {
-				unreachable();
+				unreachable("isErr() should hold for an Err");
 			}
 		},
 	);
 
 	await t.step("an unguarded result needs the Ok arm too", () => {
 		// Given: a main Result typed as either variant
-		const result: Result<number, string> = Err("bad");
+		/** The error the Err holds. */
+		const ERROR = "bad";
+
+		const result: Result<number, string> = Err(ERROR);
 
 		// When: matching it with only an Err arm
 		// @ts-expect-error: the Ok arm is missing
 		const value = coreMini.match(result)({ Err: (e: string) => e.length });
 
 		// Then: the match is rejected at compile time
-		assertEquals(value, 3);
+		assertEquals(
+			value,
+			ERROR.length,
+			"the rejected match should still run the Err arm at runtime",
+		);
 	});
 
 	await t.step("the else-branch is not narrowed", () => {
@@ -184,7 +259,7 @@ Deno.test("main isErr() narrows to Err and to a main Result<never, E>", async (t
 
 		// When: the guard fails
 		if (result.isErr()) {
-			unreachable();
+			unreachable("isErr() should not hold for an Ok");
 		} else {
 			// Then: the result keeps its declared type
 			assertType<IsExact<typeof result, Result<number, string>>>(true);
@@ -194,12 +269,16 @@ Deno.test("main isErr() narrows to Err and to a main Result<never, E>", async (t
 
 Deno.test("main isErrAnd() narrows to Err and a main Result<never, F>", async (t) => {
 	type NetworkError = { code: number };
-	const isNetworkError = (e: Error | NetworkError): e is NetworkError =>
-		"code" in e;
+	const isNetworkError = (e: Error | NetworkError): e is NetworkError => {
+		return "code" in e;
+	};
 
 	await t.step("a type-guard predicate narrows the error", () => {
 		// Given: a main Result whose error is a union
-		const result: Result<string, Error | NetworkError> = Err({ code: 404 });
+		/** The network error's status code. */
+		const CODE = 404;
+
+		const result: Result<string, Error | NetworkError> = Err({ code: CODE });
 
 		// When: guarding it with a type-guard predicate
 		if (result.isErrAnd(isNetworkError)) {
@@ -208,9 +287,13 @@ Deno.test("main isErrAnd() narrows to Err and a main Result<never, F>", async (t
 			assertType<IsExact<typeof error, NetworkError>>(true);
 			const narrowed: Result<boolean, NetworkError> = result;
 
-			assertEquals(narrowed.mapErr((e) => e.code).unwrapErr(), 404);
+			assertEquals(
+				narrowed.mapErr((e) => e.code).unwrapErr(),
+				CODE,
+				"the narrowed Err should keep its main methods on the NetworkError",
+			);
 		} else {
-			unreachable();
+			unreachable("isErrAnd() should hold for an Err holding a NetworkError");
 		}
 	});
 
@@ -220,7 +303,7 @@ Deno.test("main isErrAnd() narrows to Err and a main Result<never, F>", async (t
 
 		// When: the NetworkError guard fails
 		if (result.isErrAnd(isNetworkError)) {
-			unreachable();
+			unreachable("isErrAnd() should not hold for an Err holding an Error");
 		} else {
 			// Then: the result keeps its declared type
 			assertType<IsExact<typeof result, Result<string, Error | NetworkError>>>(
@@ -232,6 +315,12 @@ Deno.test("main isErrAnd() narrows to Err and a main Result<never, F>", async (t
 
 Deno.test("fallible's wrapper returns main Results that chain", () => {
 	// Given: a main fallible wrapper
+	/** Text that parses as a number. */
+	const NUMERAL = "21";
+
+	/** Text that does not parse as a number. */
+	const NOT_A_NUMBER = "x";
+
 	const parse = fallible({
 		fn: (text: string) => {
 			const parsed = Number(text);
@@ -242,17 +331,25 @@ Deno.test("fallible's wrapper returns main Results that chain", () => {
 	});
 
 	// When: calling it and chaining on each outcome
-	const ok = parse("21");
-	const err = parse("x");
+	const ok = parse(NUMERAL);
+	const err = parse(NOT_A_NUMBER);
 
 	// Then: both are main Results whose methods chain
-	assertInstanceOf(ok, Result);
+	assertInstanceOf(ok, Result, "a return should be a main Result");
 
-	assertInstanceOf(err, Result);
+	assertInstanceOf(err, Result, "a throw should be a main Result");
 
-	assertEquals(ok.map((n) => n * 2).unwrapOr(0), 42);
+	assertEquals(
+		ok.map((n) => n * 2).unwrapOr(0),
+		Number(NUMERAL) * 2,
+		"the Ok should chain main methods on the parsed number",
+	);
 
-	assertEquals(err.mapErr((e) => e.toUpperCase()).unwrapErr(), "BAD: X");
+	assertEquals(
+		err.mapErr((e) => e.toUpperCase()).unwrapErr(),
+		`BAD: ${NOT_A_NUMBER.toUpperCase()}`,
+		"the Err should chain main methods on parseErr's value",
+	);
 	assertType<IsExact<typeof parse, (text: string) => Result<number, string>>>(
 		true,
 	);
@@ -260,26 +357,43 @@ Deno.test("fallible's wrapper returns main Results that chain", () => {
 
 Deno.test("fallibleAsync's wrapper resolves to main Results that chain", async () => {
 	// Given: a main fallibleAsync wrapper
+	/** The only id the loader finds. */
+	const KNOWN_ID = 1;
+
+	/** An id the loader does not find. */
+	const UNKNOWN_ID = 2;
+
+	/** The name the loader finds for {@linkcode KNOWN_ID}. */
+	const NAME = "Ada";
+
 	const load = fallibleAsync({
 		fn: (id: number): Promise<string> => {
-			if (id !== 1) return Promise.reject(new Error(`no user ${id}`));
-			return Promise.resolve("Ada");
+			if (id !== KNOWN_ID) return Promise.reject(new Error(`no user ${id}`));
+			return Promise.resolve(NAME);
 		},
 		parseErr: ({ args: [id] }) => id,
 	});
 
 	// When: awaiting each outcome
-	const found = await load(1);
-	const missing = await load(2);
+	const found = await load(KNOWN_ID);
+	const missing = await load(UNKNOWN_ID);
 
 	// Then: both are main Results whose methods chain
-	assertInstanceOf(found, Result);
+	assertInstanceOf(found, Result, "a resolved value should be a main Result");
 
-	assertInstanceOf(missing, Result);
+	assertInstanceOf(missing, Result, "a rejection should be a main Result");
 
-	assertEquals(found.map((name) => name.length).unwrapOr(0), 3);
+	assertEquals(
+		found.map((name) => name.length).unwrapOr(0),
+		NAME.length,
+		"the Ok should chain main methods on the loaded name",
+	);
 
-	assertEquals(missing.mapErr((id) => id * 10).unwrapErr(), 20);
+	assertEquals(
+		missing.mapErr((id) => id * 10).unwrapErr(),
+		UNKNOWN_ID * 10,
+		"the Err should chain main methods on parseErr's value",
+	);
 	assertType<
 		IsExact<typeof load, (id: number) => Promise<Result<string, number>>>
 	>(true);
@@ -287,11 +401,17 @@ Deno.test("fallibleAsync's wrapper resolves to main Results that chain", async (
 
 Deno.test("promiseResult resolves to a main Result that chains", async () => {
 	// Given: an executor that resolves and one that rejects
+	/** The value the first executor resolves with. */
+	const VALUE = 21;
+
+	/** The error the second executor rejects with. */
+	const ERROR = "bad";
+
 	const resolved = promiseResult<number, string>((resolve) => {
-		resolve(21);
+		resolve(VALUE);
 	});
 	const rejected = promiseResult<number, string>((_resolve, reject) => {
-		reject("bad");
+		reject(ERROR);
 	});
 
 	// When: awaiting each
@@ -299,37 +419,71 @@ Deno.test("promiseResult resolves to a main Result that chains", async () => {
 	const err = await rejected;
 
 	// Then: both are main Results whose methods chain
-	assertInstanceOf(ok, Result);
+	assertInstanceOf(ok, Result, "a resolve should settle as a main Result");
 
-	assertInstanceOf(err, Result);
+	assertInstanceOf(err, Result, "a reject should settle as a main Result");
 
-	assertEquals(ok.map((n) => n * 2).unwrapOr(0), 42);
+	assertEquals(
+		ok.map((n) => n * 2).unwrapOr(0),
+		VALUE * 2,
+		"the Ok should chain main methods on the resolved value",
+	);
 
-	assertEquals(err.mapErr((e) => e.toUpperCase()).unwrapErr(), "BAD");
+	assertEquals(
+		err.mapErr((e) => e.toUpperCase()).unwrapErr(),
+		ERROR.toUpperCase(),
+		"the Err should chain main methods on the rejected error",
+	);
 	assertType<IsExact<typeof resolved, Promise<Result<number, string>>>>(true);
 });
 
 Deno.test("Result.transpose returns a main Option holding a main Result", () => {
 	// Given: an Ok holding a Some, an Ok holding a None, and an Err
-	const okSome = Ok<Option<number>, string>(Some(5));
+	/** The value inside the Some. */
+	const VALUE = 5;
+
+	/** The error the Err holds. */
+	const ERROR = "bad";
+
+	const okSome = Ok<Option<number>, string>(Some(VALUE));
 	const okNone = Ok<Option<number>, string>(None());
-	const err = Err<Option<number>, string>("bad");
+	const err = Err<Option<number>, string>(ERROR);
 
 	// When: transposing them and chaining through both layers
 	const transposed = okSome.transpose();
 	const inner = transposed.unwrap();
 
 	// Then: the Option and the Result inside it are both main
-	assertInstanceOf(transposed, Option);
+	assertInstanceOf(
+		transposed,
+		Option,
+		"transpose() should return a main Option",
+	);
 
-	assertInstanceOf(inner, Result);
+	assertInstanceOf(
+		inner,
+		Result,
+		"the transposed Option should hold a main Result",
+	);
 	assertType<IsExact<typeof transposed, Option<Result<number, string>>>>(true);
 
-	assertEquals(inner.map((n) => n * 2).unwrap(), 10);
+	assertEquals(
+		inner.map((n) => n * 2).unwrap(),
+		VALUE * 2,
+		"the inner Result should chain main methods on the Some's value",
+	);
 
-	assertEquals(okNone.transpose().isNone(), true);
+	assertEquals(
+		okNone.transpose().isNone(),
+		true,
+		"transpose() should turn Ok(None) into None",
+	);
 
-	assertEquals(err.transpose().unwrap().unwrapErr(), "bad");
+	assertEquals(
+		err.transpose().unwrap().unwrapErr(),
+		ERROR,
+		"transpose() should keep an Err's error inside a Some",
+	);
 });
 
 Deno.test("Result.transpose exists only for a Result of an Option", () => {
@@ -341,24 +495,42 @@ Deno.test("Result.transpose exists only for a Result of an Option", () => {
 	const misuse = (): unknown => plain.transpose();
 
 	// Then: it doesn't compile, so it is never called
-	assertEquals(typeof misuse, "function");
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never called",
+	);
 });
 
 Deno.test("Result.flatten returns a main Result", () => {
 	// Given: an Ok holding an Ok, and an Ok holding an Err
-	const okOk = Ok<Result<number, string>, string>(Ok(3));
-	const okErr = Ok<Result<number, string>, string>(Err("bad"));
+	/** The value inside the inner Ok. */
+	const VALUE = 3;
+
+	/** The error inside the inner Err. */
+	const ERROR = "bad";
+
+	const okOk = Ok<Result<number, string>, string>(Ok(VALUE));
+	const okErr = Ok<Result<number, string>, string>(Err(ERROR));
 
 	// When: flattening them
 	const flat = okOk.flatten();
 
 	// Then: the result is a main Result<number, string> that chains
-	assertInstanceOf(flat, Result);
+	assertInstanceOf(flat, Result, "flatten() should return a main Result");
 	assertType<IsExact<typeof flat, Result<number, string>>>(true);
 
-	assertEquals(flat.map((n) => n + 1).unwrap(), 4);
+	assertEquals(
+		flat.map((n) => n + 1).unwrap(),
+		VALUE + 1,
+		"the flattened Ok should chain main methods on the inner value",
+	);
 
-	assertEquals(okErr.flatten().unwrapErr(), "bad");
+	assertEquals(
+		okErr.flatten().unwrapErr(),
+		ERROR,
+		"flatten() should turn Ok(Err(e)) into Err(e)",
+	);
 });
 
 Deno.test("Result.flatten exists only for a Result of a Result with the same error", () => {
@@ -373,5 +545,9 @@ Deno.test("Result.flatten exists only for a Result of a Result with the same err
 	const onMixed = (): unknown => mixed.flatten();
 
 	// Then: neither compiles, so neither is called
-	assertEquals([typeof onPlain, typeof onMixed], ["function", "function"]);
+	assertEquals(
+		[typeof onPlain, typeof onMixed],
+		["function", "function"],
+		"the misuses should only be written, never called",
+	);
 });
