@@ -20,7 +20,9 @@ _superseded_ with a link to its successor.
 - States `Closed(failures)` (now `Closed({ failures, era })`, see
   [decision 10](#10-an-admission-records-its-generation-owner-decided-2026-11-24)),
   `Open(since)` and `HalfOpen(trials)`; events
-  `success`, `failure`, `probe`, and `trial` as its own event.
+  `success`, `failure`, `probe`, and `trial` as its own event. _The
+  lowercase kinds were superseded by [19](#19-breakerevents-kinds-are-pascalcase-owner-decided-2026-11-30) (2026-11-30): they are
+  `Success`, `Failure`, `Probe` and `Trial`._
 - The trip rule, the probe rule and the clock are parameters (seams now);
   v1 rules are consecutive failures and a cooldown read from the clock.
 - One trial at a time in `HalfOpen`.
@@ -230,7 +232,7 @@ The root export hands out the main forms
   _A fifth variant, `release(admitted)`, with `isRelease(And)`, came with
   [decision 16](#16-a-report-that-panics-releases-the-trial-owner-decided-2026-11-29)
   (owner, 2026-11-29); `admission` and the `Admission` unwraps read it
-  too._
+  too._ _The kinds and constructors are PascalCase since [19](#19-breakerevents-kinds-are-pascalcase-owner-decided-2026-11-30)._
 - `@sekhmet/breaker/guard-error`: `Failed(error)`, `Blocked(details)`;
   `isFailed(And)`, `isBlocked(And)`.
 - `BreakerSpec` and `BreakerRefusal` live in `src/spec.ts`;
@@ -385,8 +387,34 @@ aliases (pre-1.0). The unwraps already used the variant's name
   ([Given](#given-owner-2026-11-21)), and its constructors share them, so
   an accessor named after a variant would collide with its constructor.
   Conforming means renaming the kinds, an open question for the owner.
-  Its `admission` reads the admission any result event holds.
+  Its `admission` reads the admission any result event holds. _Superseded
+  by [19](#19-breakerevents-kinds-are-pascalcase-owner-decided-2026-11-30): the owner renamed the kinds._
 - **Pinned** in each feature's `accessors.test.ts`.
+
+### 19. BreakerEvent's kinds are PascalCase (owner decided, 2026-11-30)
+
+Supersedes the lowercase event kinds of the [Given](#given-owner-2026-11-21)
+(2026-11-21) and decision 18's `BreakerEvent` bullet. The variant-name rule
+(patterns.md, "A variant has one name", #110) now covers predicates and
+unwraps too, and the owner renamed the kinds so the event conforms, with
+no aliases (the breaker is unpublished):
+
+- **Kinds and constructors:** `success`, `failure`, `probe`, `trial` and
+  `release` become `Success`, `Failure`, `Probe`, `Trial` and `Release`,
+  as kinds (the machine table's keys and `BreakerSpec`'s accepted events)
+  and as constructors. The predicates (`isSuccess`, `isFailureAnd`, …)
+  already used the variant names and are unchanged. `Admission.through`'s
+  `"closed"` and `"trial"` are values, not kinds, and stay lowercase.
+- **Accessors:** `success`, `failure` and `release`, each `Some` of its own
+  variant's admission, replace `admission`, which read any of the three.
+  An accessor is never named for the payload, and nothing outside the
+  event's own tests read `admission`: the breaker matches on the event.
+- **Unwraps:** `expectAdmission`, `unwrapAdmission`, `unwrapAdmissionOr`
+  and `unwrapAdmissionOrElse` become a set per variant that holds an
+  admission: `expectSuccess`, `unwrapSuccess`, `unwrapSuccessOr`,
+  `unwrapSuccessOrElse`, and the same for `Failure` and `Release`.
+- **Pinned** in `src/event/mini/core.test.ts`, `accessors.test.ts` and
+  `unwrap.test.ts`, and `src/event/main/mod.test.ts`.
 
 ## How the machine carried it (2026-11-21)
 

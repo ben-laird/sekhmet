@@ -10,12 +10,12 @@
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { failure, success } from "@sekhmet/breaker/event";
+ * import { Failure, Success } from "@sekhmet/breaker/event";
  *
- * const event = success({ through: "trial", generation: 5 });
+ * const event = Success({ through: "trial", generation: 5 });
  *
  * assertEquals(event.isSuccessAnd(({ through }) => through === "trial"), true);
- * assertEquals(failure({ through: "closed", generation: 0 }).isSuccess(), false);
+ * assertEquals(Failure({ through: "closed", generation: 0 }).isSuccess(), false);
  * ```
  *
  * @module
@@ -29,11 +29,11 @@ import * as mini from "../mini/mod.ts";
 export type { Admission, BreakerEventVariants } from "../mini/mod.ts";
 
 /**
- * An event a breaker's machine is sent: `success(admitted)` or
- * `failure(admitted)`, the result of a call let through as `admitted`;
- * `probe()`, asking an open breaker whether a trial may run yet;
- * `trial()`, asking a half-open breaker to let one trial through; or
- * `release(admitted)`, freeing the trial slot of a call whose report
+ * An event a breaker's machine is sent: `Success(admitted)` or
+ * `Failure(admitted)`, the result of a call let through as `admitted`;
+ * `Probe()`, asking an open breaker whether a trial may run yet;
+ * `Trial()`, asking a half-open breaker to let one trial through; or
+ * `Release(admitted)`, freeing the trial slot of a call whose report
  * panicked, without reading the clock or a rule.
  *
  * Each constructor returns its own variant, so an event can be sent from a
@@ -45,15 +45,15 @@ export type { Admission, BreakerEventVariants } from "../mini/mod.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini";
- * import { type BreakerEvent, success } from "@sekhmet/breaker/event";
+ * import { type BreakerEvent, Success } from "@sekhmet/breaker/event";
  *
- * const event: BreakerEvent = success({ through: "trial", generation: 5 });
+ * const event: BreakerEvent = Success({ through: "trial", generation: 5 });
  * const line = match(event)({
- * 	success: ({ through }) => `${through} call succeeded`,
- * 	failure: ({ through }) => `${through} call failed`,
- * 	probe: () => "probe",
- * 	trial: () => "trial",
- * 	release: ({ through }) => `${through} call released`,
+ * 	Success: ({ through }) => `${through} call succeeded`,
+ * 	Failure: ({ through }) => `${through} call failed`,
+ * 	Probe: () => "probe",
+ * 	Trial: () => "trial",
+ * 	Release: ({ through }) => `${through} call released`,
  * });
  *
  * assertEquals(line, "trial call succeeded");
@@ -77,22 +77,60 @@ export class BreakerEvent extends mini.BreakerEvent {
 	}
 
 	/**
-	 * How the call this event is about got through: `Some` of its admission for `success`, `failure` or `release`, else `None`.
+	 * The admission, if the event is `Success`: a call let through as `admitted` succeeded.
 	 *
-	 * @returns `Some(admission)` for `success`, `failure` or `release`, else `None`
+	 * @returns `Some(admitted)` for `Success`, else `None`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { probe, success } from "@sekhmet/breaker/event";
+	 * import { Success, Probe } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(unwrap(success({ through: "trial", generation: 5 }).admission()), { through: "trial", generation: 5 });
-	 * assertEquals(isNone(probe().admission()), true);
+	 * assertEquals(unwrap(Success({ through: "closed", generation: 0 }).success()), { through: "closed", generation: 0 });
+	 * assertEquals(isNone(Probe().success()), true);
 	 * ```
-	 * @see {@link mini.admission}
+	 * @see {@link mini.success}
 	 */
-	admission(): Option<mini.Admission> {
-		return Option.fromMini(mini.admission(this));
+	success(): Option<mini.Admission> {
+		return Option.fromMini(mini.success(this));
+	}
+
+	/**
+	 * The admission, if the event is `Failure`: a call let through as `admitted` failed.
+	 *
+	 * @returns `Some(admitted)` for `Failure`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Failure, Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(unwrap(Failure({ through: "trial", generation: 3 }).failure()), { through: "trial", generation: 3 });
+	 * assertEquals(isNone(Probe().failure()), true);
+	 * ```
+	 * @see {@link mini.failure}
+	 */
+	failure(): Option<mini.Admission> {
+		return Option.fromMini(mini.failure(this));
+	}
+
+	/**
+	 * The admission, if the event is `Release`: a trial's report panicked and its slot is freed.
+	 *
+	 * @returns `Some(admitted)` for `Release`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Release, Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(unwrap(Release({ through: "trial", generation: 5 }).release()), { through: "trial", generation: 5 });
+	 * assertEquals(isNone(Probe().release()), true);
+	 * ```
+	 * @see {@link mini.release}
+	 */
+	release(): Option<mini.Admission> {
+		return Option.fromMini(mini.release(this));
 	}
 
 	/**
@@ -100,18 +138,18 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 *
 	 * Narrows the variant, so its admission can be read directly.
 	 *
-	 * @returns Whether it is `success`
+	 * @returns Whether it is `Success`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { probe, success } from "@sekhmet/breaker/event";
+	 * import { Probe, Success } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(success({ through: "closed", generation: 0 }).isSuccess(), true);
-	 * assertEquals(probe().isSuccess(), false);
+	 * assertEquals(Success({ through: "closed", generation: 0 }).isSuccess(), true);
+	 * assertEquals(Probe().isSuccess(), false);
 	 * ```
 	 * @see {@link mini.isSuccess}
 	 */
-	isSuccess(): this is Enum<Isolate<mini.BreakerEventVariants, "success">> &
+	isSuccess(): this is Enum<Isolate<mini.BreakerEventVariants, "Success">> &
 		BreakerEvent {
 		return mini.isSuccess(this);
 	}
@@ -126,33 +164,33 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 * variant, as the guard below does.
 	 *
 	 * @param predicate - Tests the admission
-	 * @returns Whether it is `success` and the predicate holds
+	 * @returns Whether it is `Success` and the predicate holds
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { success } from "@sekhmet/breaker/event";
+	 * import { Success } from "@sekhmet/breaker/event";
 	 *
-	 * const event = success({ through: "trial", generation: 5 });
+	 * const event = Success({ through: "trial", generation: 5 });
 	 * assertEquals(event.isSuccessAnd(({ through }) => through === "trial"), true);
 	 * ```
 	 * @see {@link mini.isSuccessAnd}
 	 */
 	isSuccessAnd(
-		this: Enum<Isolate<mini.BreakerEventVariants, "success">> & BreakerEvent,
+		this: Enum<Isolate<mini.BreakerEventVariants, "Success">> & BreakerEvent,
 		predicate: (admitted: mini.Admission) => boolean,
 	): boolean;
 	/**
-	 * Checks whether an event is `success`, with an admission that satisfies a
+	 * Checks whether an event is `Success`, with an admission that satisfies a
 	 * predicate, narrowing the variant when it is: the form for an event not
-	 * yet narrowed to `success`.
+	 * yet narrowed to `Success`.
 	 *
 	 * @param predicate - Tests the admission
-	 * @returns Whether it is `success` and the predicate holds
+	 * @returns Whether it is `Success` and the predicate holds
 	 * @see {@link mini.isSuccessAnd}
 	 */
 	isSuccessAnd(
 		predicate: (admitted: mini.Admission) => boolean,
-	): this is Enum<Isolate<mini.BreakerEventVariants, "success">> & BreakerEvent;
+	): this is Enum<Isolate<mini.BreakerEventVariants, "Success">> & BreakerEvent;
 	isSuccessAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isSuccessAnd, undefined, [this, ...args]);
 	}
@@ -162,18 +200,18 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 *
 	 * Narrows the variant, so its admission can be read directly.
 	 *
-	 * @returns Whether it is `failure`
+	 * @returns Whether it is `Failure`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { failure, trial } from "@sekhmet/breaker/event";
+	 * import { Failure, Trial } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(failure({ through: "closed", generation: 0 }).isFailure(), true);
-	 * assertEquals(trial().isFailure(), false);
+	 * assertEquals(Failure({ through: "closed", generation: 0 }).isFailure(), true);
+	 * assertEquals(Trial().isFailure(), false);
 	 * ```
 	 * @see {@link mini.isFailure}
 	 */
-	isFailure(): this is Enum<Isolate<mini.BreakerEventVariants, "failure">> &
+	isFailure(): this is Enum<Isolate<mini.BreakerEventVariants, "Failure">> &
 		BreakerEvent {
 		return mini.isFailure(this);
 	}
@@ -188,33 +226,33 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 * variant, as the guard below does.
 	 *
 	 * @param predicate - Tests the admission
-	 * @returns Whether it is `failure` and the predicate holds
+	 * @returns Whether it is `Failure` and the predicate holds
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { failure } from "@sekhmet/breaker/event";
+	 * import { Failure } from "@sekhmet/breaker/event";
 	 *
-	 * const event = failure({ through: "closed", generation: 2 });
+	 * const event = Failure({ through: "closed", generation: 2 });
 	 * assertEquals(event.isFailureAnd(({ through }) => through === "trial"), false);
 	 * ```
 	 * @see {@link mini.isFailureAnd}
 	 */
 	isFailureAnd(
-		this: Enum<Isolate<mini.BreakerEventVariants, "failure">> & BreakerEvent,
+		this: Enum<Isolate<mini.BreakerEventVariants, "Failure">> & BreakerEvent,
 		predicate: (admitted: mini.Admission) => boolean,
 	): boolean;
 	/**
-	 * Checks whether an event is `failure`, with an admission that satisfies a
+	 * Checks whether an event is `Failure`, with an admission that satisfies a
 	 * predicate, narrowing the variant when it is: the form for an event not
-	 * yet narrowed to `failure`.
+	 * yet narrowed to `Failure`.
 	 *
 	 * @param predicate - Tests the admission
-	 * @returns Whether it is `failure` and the predicate holds
+	 * @returns Whether it is `Failure` and the predicate holds
 	 * @see {@link mini.isFailureAnd}
 	 */
 	isFailureAnd(
 		predicate: (admitted: mini.Admission) => boolean,
-	): this is Enum<Isolate<mini.BreakerEventVariants, "failure">> & BreakerEvent;
+	): this is Enum<Isolate<mini.BreakerEventVariants, "Failure">> & BreakerEvent;
 	isFailureAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isFailureAnd, undefined, [this, ...args]);
 	}
@@ -222,18 +260,18 @@ export class BreakerEvent extends mini.BreakerEvent {
 	/**
 	 * Checks whether an event is a probe.
 	 *
-	 * @returns Whether it is `probe`
+	 * @returns Whether it is `Probe`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { probe, trial } from "@sekhmet/breaker/event";
+	 * import { Probe, Trial } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(probe().isProbe(), true);
-	 * assertEquals(trial().isProbe(), false);
+	 * assertEquals(Probe().isProbe(), true);
+	 * assertEquals(Trial().isProbe(), false);
 	 * ```
 	 * @see {@link mini.isProbe}
 	 */
-	isProbe(): this is Enum<Isolate<mini.BreakerEventVariants, "probe">> &
+	isProbe(): this is Enum<Isolate<mini.BreakerEventVariants, "Probe">> &
 		BreakerEvent {
 		return mini.isProbe(this);
 	}
@@ -241,18 +279,18 @@ export class BreakerEvent extends mini.BreakerEvent {
 	/**
 	 * Checks whether an event asks for a trial.
 	 *
-	 * @returns Whether it is `trial`
+	 * @returns Whether it is `Trial`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { probe, trial } from "@sekhmet/breaker/event";
+	 * import { Probe, Trial } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(trial().isTrial(), true);
-	 * assertEquals(probe().isTrial(), false);
+	 * assertEquals(Trial().isTrial(), true);
+	 * assertEquals(Probe().isTrial(), false);
 	 * ```
 	 * @see {@link mini.isTrial}
 	 */
-	isTrial(): this is Enum<Isolate<mini.BreakerEventVariants, "trial">> &
+	isTrial(): this is Enum<Isolate<mini.BreakerEventVariants, "Trial">> &
 		BreakerEvent {
 		return mini.isTrial(this);
 	}
@@ -263,24 +301,24 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 *
 	 * Narrows the variant, so its admission can be read directly.
 	 *
-	 * @returns Whether it is `release`
+	 * @returns Whether it is `Release`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { release, trial } from "@sekhmet/breaker/event";
+	 * import { Release, Trial } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(release({ through: "trial", generation: 5 }).isRelease(), true);
-	 * assertEquals(trial().isRelease(), false);
+	 * assertEquals(Release({ through: "trial", generation: 5 }).isRelease(), true);
+	 * assertEquals(Trial().isRelease(), false);
 	 * ```
 	 * @see {@link mini.isRelease}
 	 */
-	isRelease(): this is Enum<Isolate<mini.BreakerEventVariants, "release">> &
+	isRelease(): this is Enum<Isolate<mini.BreakerEventVariants, "Release">> &
 		BreakerEvent {
 		return mini.isRelease(this);
 	}
 
 	/**
-	 * Checks whether an event is a `release`, with an admission that satisfies
+	 * Checks whether an event is a `Release`, with an admission that satisfies
 	 * a predicate.
 	 *
 	 * On an event already narrowed to that variant, it returns a plain
@@ -289,115 +327,285 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 * variant, as the guard below does.
 	 *
 	 * @param predicate - Tests the admission
-	 * @returns Whether it is `release` and the predicate holds
+	 * @returns Whether it is `Release` and the predicate holds
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { release } from "@sekhmet/breaker/event";
+	 * import { Release } from "@sekhmet/breaker/event";
 	 *
-	 * const event = release({ through: "trial", generation: 5 });
+	 * const event = Release({ through: "trial", generation: 5 });
 	 * assertEquals(event.isReleaseAnd(({ through }) => through === "trial"), true);
 	 * ```
 	 * @see {@link mini.isReleaseAnd}
 	 */
 	isReleaseAnd(
-		this: Enum<Isolate<mini.BreakerEventVariants, "release">> & BreakerEvent,
+		this: Enum<Isolate<mini.BreakerEventVariants, "Release">> & BreakerEvent,
 		predicate: (admitted: mini.Admission) => boolean,
 	): boolean;
 	/**
-	 * Checks whether an event is `release`, with an admission that satisfies a
+	 * Checks whether an event is `Release`, with an admission that satisfies a
 	 * predicate, narrowing the variant when it is: the form for an event not
-	 * yet narrowed to `release`.
+	 * yet narrowed to `Release`.
 	 *
 	 * @param predicate - Tests the admission
-	 * @returns Whether it is `release` and the predicate holds
+	 * @returns Whether it is `Release` and the predicate holds
 	 * @see {@link mini.isReleaseAnd}
 	 */
 	isReleaseAnd(
 		predicate: (admitted: mini.Admission) => boolean,
-	): this is Enum<Isolate<mini.BreakerEventVariants, "release">> & BreakerEvent;
+	): this is Enum<Isolate<mini.BreakerEventVariants, "Release">> & BreakerEvent;
 	isReleaseAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isReleaseAnd, undefined, [this, ...args]);
 	}
 
 	/**
-	 * Returns the admission of `success`, `failure` or `release`, or panics with `message` otherwise.
+	 * Returns the admission of a `Success` event, or panics with `message`
+	 * otherwise.
 	 *
-	 * @param message - The panic's message if it is not `success`, `failure` or `release`
+	 * @param message - The panic's message if it is not `Success`
 	 * @returns The admission
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} With `message`, and the event as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { probe, success } from "@sekhmet/breaker/event";
+	 * import { Success, Probe } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(success({ through: "trial", generation: 5 }).expectAdmission("must be Admission"), { through: "trial", generation: 5 });
-	 * assertThrows(() => probe().expectAdmission("must be Admission"), Error, "must be Admission");
+	 * assertEquals(Success({ through: "closed", generation: 0 }).expectSuccess("must be Success"), { through: "closed", generation: 0 });
+	 * assertThrows(() => Probe().expectSuccess("must be Success"), Error, "must be Success");
 	 * ```
-	 * @see {@link mini.expectAdmission}
+	 * @see {@link mini.expectSuccess}
 	 */
-	expectAdmission(message: string): mini.Admission {
-		return mini.expectAdmission(this, message);
+	expectSuccess(message: string): mini.Admission {
+		return mini.expectSuccess(this, message);
 	}
 
 	/**
-	 * Returns the admission of `success`, `failure` or `release`, or panics otherwise. Prefer
-	 * {@linkcode expectAdmission}, whose message says why it should be `success`, `failure` or `release`.
+	 * Returns the admission of a `Success` event, or panics otherwise. Prefer
+	 * {@linkcode expectSuccess}, whose message says why it should be `Success`.
 	 *
 	 * @returns The admission
-	 * @throws {Panic} BreakerEvent unwrapAdmission failed!, with the value as its cause, otherwise
+	 * @throws {Panic} BreakerEvent unwrapSuccess failed!, with the event as its
+	 * cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { probe, success } from "@sekhmet/breaker/event";
+	 * import { Success, Probe } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(success({ through: "trial", generation: 5 }).unwrapAdmission(), { through: "trial", generation: 5 });
-	 * assertThrows(() => probe().unwrapAdmission(), Error, "BreakerEvent unwrapAdmission failed!");
+	 * assertEquals(Success({ through: "closed", generation: 0 }).unwrapSuccess(), { through: "closed", generation: 0 });
+	 * assertThrows(() => Probe().unwrapSuccess(), Error, "BreakerEvent unwrapSuccess failed!");
 	 * ```
-	 * @see {@link mini.unwrapAdmission}
+	 * @see {@link mini.unwrapSuccess}
 	 */
-	unwrapAdmission(): mini.Admission {
-		return mini.unwrapAdmission(this);
+	unwrapSuccess(): mini.Admission {
+		return mini.unwrapSuccess(this);
 	}
 
 	/**
-	 * Returns the admission of `success`, `failure` or `release`, or `fallback` otherwise.
+	 * Returns the admission of a `Success` event, or `fallback` otherwise.
 	 *
-	 * @param fallback - The admission to return if it is not `success`, `failure` or `release`
+	 * @param fallback - The admission to return if it is not `Success`
 	 * @returns The admission, or `fallback`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { probe, success } from "@sekhmet/breaker/event";
+	 * import { Success, Probe } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(success({ through: "trial", generation: 5 }).unwrapAdmissionOr({ through: "closed", generation: 0 }), { through: "trial", generation: 5 });
-	 * assertEquals(probe().unwrapAdmissionOr({ through: "closed", generation: 0 }), { through: "closed", generation: 0 });
+	 * assertEquals(Probe().unwrapSuccessOr({ through: "closed", generation: 0 }), { through: "closed", generation: 0 });
+	 * assertEquals(Success({ through: "closed", generation: 0 }).unwrapSuccessOr({ through: "closed", generation: 9 }), { through: "closed", generation: 0 });
 	 * ```
-	 * @see {@link mini.unwrapAdmissionOr}
+	 * @see {@link mini.unwrapSuccessOr}
 	 */
-	unwrapAdmissionOr(fallback: mini.Admission): mini.Admission {
-		return mini.unwrapAdmissionOr(this, fallback);
+	unwrapSuccessOr(fallback: mini.Admission): mini.Admission {
+		return mini.unwrapSuccessOr(this, fallback);
 	}
 
 	/**
-	 * Returns the admission of `success`, `failure` or `release`, or computes one from the value
-	 * otherwise.
+	 * Returns the admission of a `Success` event, or computes one from the
+	 * event otherwise.
 	 *
-	 * @param fallback - Computes the admission from the value, if it is not `success`, `failure` or `release`
+	 * @param fallback - Computes the admission from the event, if it is not `Success`
 	 * @returns The admission, or `fallback`'s
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { probe, success } from "@sekhmet/breaker/event";
+	 * import { Probe } from "@sekhmet/breaker/event";
 	 *
-	 * assertEquals(probe().unwrapAdmissionOrElse(() => ({ through: "closed", generation: 0 })), { through: "closed", generation: 0 });
+	 * assertEquals(Probe().unwrapSuccessOrElse(() => ({ through: "closed", generation: 0 })), { through: "closed", generation: 0 });
 	 * ```
-	 * @see {@link mini.unwrapAdmissionOrElse}
+	 * @see {@link mini.unwrapSuccessOrElse}
 	 */
-	unwrapAdmissionOrElse(
+	unwrapSuccessOrElse(
 		fallback: (other: BreakerEvent) => mini.Admission,
 	): mini.Admission {
-		return mini.unwrapAdmissionOrElse(this, ($arg0) => {
+		return mini.unwrapSuccessOrElse(this, ($arg0) => {
+			return fallback(BreakerEvent.fromMini($arg0));
+		});
+	}
+
+	/**
+	 * Returns the admission of a `Failure` event, or panics with `message`
+	 * otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Failure`
+	 * @returns The admission
+	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Failure, Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(Failure({ through: "trial", generation: 3 }).expectFailure("must be Failure"), { through: "trial", generation: 3 });
+	 * assertThrows(() => Probe().expectFailure("must be Failure"), Error, "must be Failure");
+	 * ```
+	 * @see {@link mini.expectFailure}
+	 */
+	expectFailure(message: string): mini.Admission {
+		return mini.expectFailure(this, message);
+	}
+
+	/**
+	 * Returns the admission of a `Failure` event, or panics otherwise. Prefer
+	 * {@linkcode expectFailure}, whose message says why it should be `Failure`.
+	 *
+	 * @returns The admission
+	 * @throws {Panic} BreakerEvent unwrapFailure failed!, with the event as its
+	 * cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Failure, Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(Failure({ through: "trial", generation: 3 }).unwrapFailure(), { through: "trial", generation: 3 });
+	 * assertThrows(() => Probe().unwrapFailure(), Error, "BreakerEvent unwrapFailure failed!");
+	 * ```
+	 * @see {@link mini.unwrapFailure}
+	 */
+	unwrapFailure(): mini.Admission {
+		return mini.unwrapFailure(this);
+	}
+
+	/**
+	 * Returns the admission of a `Failure` event, or `fallback` otherwise.
+	 *
+	 * @param fallback - The admission to return if it is not `Failure`
+	 * @returns The admission, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Failure, Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(Probe().unwrapFailureOr({ through: "closed", generation: 0 }), { through: "closed", generation: 0 });
+	 * assertEquals(Failure({ through: "trial", generation: 3 }).unwrapFailureOr({ through: "closed", generation: 9 }), { through: "trial", generation: 3 });
+	 * ```
+	 * @see {@link mini.unwrapFailureOr}
+	 */
+	unwrapFailureOr(fallback: mini.Admission): mini.Admission {
+		return mini.unwrapFailureOr(this, fallback);
+	}
+
+	/**
+	 * Returns the admission of a `Failure` event, or computes one from the
+	 * event otherwise.
+	 *
+	 * @param fallback - Computes the admission from the event, if it is not `Failure`
+	 * @returns The admission, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(Probe().unwrapFailureOrElse(() => ({ through: "closed", generation: 0 })), { through: "closed", generation: 0 });
+	 * ```
+	 * @see {@link mini.unwrapFailureOrElse}
+	 */
+	unwrapFailureOrElse(
+		fallback: (other: BreakerEvent) => mini.Admission,
+	): mini.Admission {
+		return mini.unwrapFailureOrElse(this, ($arg0) => {
+			return fallback(BreakerEvent.fromMini($arg0));
+		});
+	}
+
+	/**
+	 * Returns the admission of a `Release` event, or panics with `message`
+	 * otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Release`
+	 * @returns The admission
+	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Release, Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(Release({ through: "trial", generation: 5 }).expectRelease("must be Release"), { through: "trial", generation: 5 });
+	 * assertThrows(() => Probe().expectRelease("must be Release"), Error, "must be Release");
+	 * ```
+	 * @see {@link mini.expectRelease}
+	 */
+	expectRelease(message: string): mini.Admission {
+		return mini.expectRelease(this, message);
+	}
+
+	/**
+	 * Returns the admission of a `Release` event, or panics otherwise. Prefer
+	 * {@linkcode expectRelease}, whose message says why it should be `Release`.
+	 *
+	 * @returns The admission
+	 * @throws {Panic} BreakerEvent unwrapRelease failed!, with the event as its
+	 * cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Release, Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(Release({ through: "trial", generation: 5 }).unwrapRelease(), { through: "trial", generation: 5 });
+	 * assertThrows(() => Probe().unwrapRelease(), Error, "BreakerEvent unwrapRelease failed!");
+	 * ```
+	 * @see {@link mini.unwrapRelease}
+	 */
+	unwrapRelease(): mini.Admission {
+		return mini.unwrapRelease(this);
+	}
+
+	/**
+	 * Returns the admission of a `Release` event, or `fallback` otherwise.
+	 *
+	 * @param fallback - The admission to return if it is not `Release`
+	 * @returns The admission, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Release, Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(Probe().unwrapReleaseOr({ through: "closed", generation: 0 }), { through: "closed", generation: 0 });
+	 * assertEquals(Release({ through: "trial", generation: 5 }).unwrapReleaseOr({ through: "closed", generation: 9 }), { through: "trial", generation: 5 });
+	 * ```
+	 * @see {@link mini.unwrapReleaseOr}
+	 */
+	unwrapReleaseOr(fallback: mini.Admission): mini.Admission {
+		return mini.unwrapReleaseOr(this, fallback);
+	}
+
+	/**
+	 * Returns the admission of a `Release` event, or computes one from the
+	 * event otherwise.
+	 *
+	 * @param fallback - Computes the admission from the event, if it is not `Release`
+	 * @returns The admission, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Probe } from "@sekhmet/breaker/event";
+	 *
+	 * assertEquals(Probe().unwrapReleaseOrElse(() => ({ through: "closed", generation: 0 })), { through: "closed", generation: 0 });
+	 * ```
+	 * @see {@link mini.unwrapReleaseOrElse}
+	 */
+	unwrapReleaseOrElse(
+		fallback: (other: BreakerEvent) => mini.Admission,
+	): mini.Admission {
+		return mini.unwrapReleaseOrElse(this, ($arg0) => {
 			return fallback(BreakerEvent.fromMini($arg0));
 		});
 	}
@@ -407,19 +615,19 @@ export class BreakerEvent extends mini.BreakerEvent {
  * A call let through as `admitted` succeeded.
  *
  * @param admitted - How the call got through
- * @returns The `success` event, narrowed to its variant
+ * @returns The `Success` event, narrowed to its variant
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { success } from "@sekhmet/breaker/event";
+ * import { Success } from "@sekhmet/breaker/event";
  *
- * assertEquals(success({ through: "closed", generation: 0 }).isSuccess(), true);
+ * assertEquals(Success({ through: "closed", generation: 0 }).isSuccess(), true);
  * ```
  */
-export function success(
+export function Success(
 	admitted: mini.Admission,
-): Enum<Isolate<mini.BreakerEventVariants, "success">> & BreakerEvent {
-	const $converted = mini.success(admitted);
+): Enum<Isolate<mini.BreakerEventVariants, "Success">> & BreakerEvent {
+	const $converted = mini.Success(admitted);
 	return Object.assign(BreakerEvent.fromMini($converted), $converted);
 }
 
@@ -427,55 +635,55 @@ export function success(
  * A call let through as `admitted` failed, or panicked.
  *
  * @param admitted - How the call got through
- * @returns The `failure` event, narrowed to its variant
+ * @returns The `Failure` event, narrowed to its variant
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { failure } from "@sekhmet/breaker/event";
+ * import { Failure } from "@sekhmet/breaker/event";
  *
- * assertEquals(failure({ through: "closed", generation: 0 }).isFailure(), true);
+ * assertEquals(Failure({ through: "closed", generation: 0 }).isFailure(), true);
  * ```
  */
-export function failure(
+export function Failure(
 	admitted: mini.Admission,
-): Enum<Isolate<mini.BreakerEventVariants, "failure">> & BreakerEvent {
-	const $converted = mini.failure(admitted);
+): Enum<Isolate<mini.BreakerEventVariants, "Failure">> & BreakerEvent {
+	const $converted = mini.Failure(admitted);
 	return Object.assign(BreakerEvent.fromMini($converted), $converted);
 }
 
 /**
  * Asks an open breaker whether a trial may run yet.
  *
- * @returns The `probe` event, narrowed to its variant
+ * @returns The `Probe` event, narrowed to its variant
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { probe } from "@sekhmet/breaker/event";
+ * import { Probe } from "@sekhmet/breaker/event";
  *
- * assertEquals(probe().isProbe(), true);
+ * assertEquals(Probe().isProbe(), true);
  * ```
  */
-export function probe(): Enum<Isolate<mini.BreakerEventVariants, "probe">> &
+export function Probe(): Enum<Isolate<mini.BreakerEventVariants, "Probe">> &
 	BreakerEvent {
-	const $converted = mini.probe();
+	const $converted = mini.Probe();
 	return Object.assign(BreakerEvent.fromMini($converted), $converted);
 }
 
 /**
  * Asks a half-open breaker to let one trial through.
  *
- * @returns The `trial` event, narrowed to its variant
+ * @returns The `Trial` event, narrowed to its variant
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { trial } from "@sekhmet/breaker/event";
+ * import { Trial } from "@sekhmet/breaker/event";
  *
- * assertEquals(trial().isTrial(), true);
+ * assertEquals(Trial().isTrial(), true);
  * ```
  */
-export function trial(): Enum<Isolate<mini.BreakerEventVariants, "trial">> &
+export function Trial(): Enum<Isolate<mini.BreakerEventVariants, "Trial">> &
 	BreakerEvent {
-	const $converted = mini.trial();
+	const $converted = mini.Trial();
 	return Object.assign(BreakerEvent.fromMini($converted), $converted);
 }
 
@@ -486,18 +694,18 @@ export function trial(): Enum<Isolate<mini.BreakerEventVariants, "trial">> &
  * reads neither the clock nor a rule, so it can't panic the same way.
  *
  * @param admitted - How the call got through
- * @returns The `release` event, narrowed to its variant
+ * @returns The `Release` event, narrowed to its variant
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { release } from "@sekhmet/breaker/event";
+ * import { Release } from "@sekhmet/breaker/event";
  *
- * assertEquals(release({ through: "trial", generation: 5 }).isRelease(), true);
+ * assertEquals(Release({ through: "trial", generation: 5 }).isRelease(), true);
  * ```
  */
-export function release(
+export function Release(
 	admitted: mini.Admission,
-): Enum<Isolate<mini.BreakerEventVariants, "release">> & BreakerEvent {
-	const $converted = mini.release(admitted);
+): Enum<Isolate<mini.BreakerEventVariants, "Release">> & BreakerEvent {
+	const $converted = mini.Release(admitted);
 	return Object.assign(BreakerEvent.fromMini($converted), $converted);
 }

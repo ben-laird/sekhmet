@@ -22,8 +22,10 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	}),
 	privateTypeRef("breaker/src/spec.ts", "BreakerSpec", "Spec"),
 	...[
-		["event/mini/accessors.ts", "admission"],
-		["event/main/mod.ts", "BreakerEvent.prototype.admission"],
+		["event/mini/accessors.ts", "success"],
+		["event/mini/accessors.ts", "failure"],
+		["event/mini/accessors.ts", "release"],
+		["event/main/mod.ts", "BreakerEvent.prototype.success"],
 		["guard-error/mini/accessors.ts", "failed"],
 		["guard-error/mini/accessors.ts", "blocked"],
 		["guard-error/main/mod.ts", "GuardError.prototype.failed"],
@@ -44,7 +46,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			privateType,
 		);
 	}),
-	...["success", "failure", "probe", "trial", "release"].flatMap(
+	...["Success", "Failure", "Probe", "Trial", "Release"].flatMap(
 		(predicate) => {
 			return [
 				privateTypeRef("breaker/src/event/mini/core.ts", predicate, "Enum"),
@@ -73,11 +75,11 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	}),
 	...[
 		"BreakerEvent.prototype.isSuccess",
-		"success",
-		"failure",
-		"probe",
-		"trial",
-		"release",
+		"Success",
+		"Failure",
+		"Probe",
+		"Trial",
+		"Release",
 	].flatMap((predicate) => {
 		return [
 			privateTypeRef("breaker/src/event/main/mod.ts", predicate, "Enum"),

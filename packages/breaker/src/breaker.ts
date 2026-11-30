@@ -50,11 +50,11 @@ import {
 } from "@sekhmet/vow/mini";
 import {
 	type Admission,
-	failure,
-	probe,
-	release,
-	success,
-	trial,
+	Failure,
+	Probe,
+	Release,
+	Success,
+	Trial,
 } from "./event/main/mod.ts";
 import { Blocked, Failed, type GuardError } from "./guard-error/main/mod.ts";
 import {
@@ -353,11 +353,11 @@ export class Breaker {
 		readonly admitted: Admission;
 	}): Vow<Outcome<R, GuardError<E, C>, unknown>> {
 		return andThen(run(recovery, value), (outcome) => {
-			const report = isOk(outcome) ? success(admitted) : failure(admitted);
+			const report = isOk(outcome) ? Success(admitted) : Failure(admitted);
 			return map(this.#writer.send(report), (reported) => {
 				if (isPanicked(reported)) {
 					// Its handler reads no clock or rule, so it can't panic the same way.
-					this.#writer.send(release(admitted));
+					this.#writer.send(Release(admitted));
 					if (!isPanicked(outcome)) return Panicked(unwrapPanicked(reported));
 				}
 				return mapErr(outcome, (error) => Failed<E, C>(error));
@@ -398,7 +398,7 @@ export class Breaker {
 		}
 		if (isolate(state, "Open")) {
 			return andThen(
-				this.#writer.sendFrom({ state, event: probe() }),
+				this.#writer.sendFrom({ state, event: Probe() }),
 				(probed) => {
 					return match(probed)({
 						Ok: () => this.#trial(),
@@ -418,7 +418,7 @@ export class Breaker {
 			return resolved(Err(turnawayAt({ state, reason: "busy" })));
 		}
 
-		return map(this.#writer.sendFrom({ state, event: trial() }), (tried) => {
+		return map(this.#writer.sendFrom({ state, event: Trial() }), (tried) => {
 			return match(tried)<Outcome<Admission, Turnaway, unknown>>({
 				Ok: ({ toGeneration }) => {
 					return Ok({ through: "trial", generation: toGeneration });
@@ -480,12 +480,12 @@ function breakerTable({
 }): Table<BreakerSpec> {
 	return {
 		Closed: {
-			success: ({ state, event }) => {
+			Success: ({ state, event }) => {
 				const { era } = union(state);
 				if (union(event).generation < era) return ResultErr("earlier era");
 				return ResultOk(Closed({ failures: 0, era }));
 			},
-			failure: ({ state, event }) => {
+			Failure: ({ state, event }) => {
 				const { failures: before, era } = union(state);
 				if (union(event).generation < era) return ResultErr("earlier era");
 				const failures = before + 1;
@@ -494,7 +494,7 @@ function breakerTable({
 			},
 		},
 		Open: {
-			probe: ({ state }) => {
+			Probe: ({ state }) => {
 				if (!probes({ since: union(state), now: clock() })) {
 					return ResultErr("cooling down");
 				}
@@ -502,20 +502,20 @@ function breakerTable({
 			},
 		},
 		HalfOpen: {
-			trial: ({ state }) => {
+			Trial: ({ state }) => {
 				if (union(state) > 0) return ResultErr("trial in flight");
 				return ResultOk(HalfOpen(union(state) + 1));
 			},
-			success: ({ event, generation }) => {
+			Success: ({ event, generation }) => {
 				if (union(event).through !== "trial") return ResultErr("not the trial");
 				// The era is the closing transition's toGeneration.
 				return ResultOk(Closed({ failures: 0, era: generation + 1 }));
 			},
-			failure: ({ event }) => {
+			Failure: ({ event }) => {
 				if (union(event).through !== "trial") return ResultErr("not the trial");
 				return ResultOk(Open(clock()));
 			},
-			release: ({ event }) => {
+			Release: ({ event }) => {
 				// Defensive: a closed call's report only panics in Closed.
 				if (union(event).through !== "trial") return ResultErr("not the trial");
 				return ResultOk(HalfOpen(0));

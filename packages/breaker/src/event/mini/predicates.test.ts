@@ -9,11 +9,11 @@ import { assert, assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
 	type BreakerEvent,
-	failure,
-	probe,
-	release,
-	success,
-	trial,
+	Failure,
+	Probe,
+	Release,
+	Success,
+	Trial,
 } from "./core.ts";
 import {
 	isFailure,
@@ -32,11 +32,11 @@ const closedCall = { through: "closed", generation: 1 } as const;
 Deno.test("each predicate holds for its own kind only", () => {
 	// Given: one event of each kind
 	const events: BreakerEvent[] = [
-		success(closedCall),
-		failure(closedCall),
-		probe(),
-		trial(),
-		release(closedCall),
+		Success(closedCall),
+		Failure(closedCall),
+		Probe(),
+		Trial(),
+		Release(closedCall),
 	];
 
 	// When: each predicate tests every event
@@ -62,7 +62,7 @@ Deno.test("each predicate holds for its own kind only", () => {
 
 Deno.test("isSuccess and isFailure narrow to the admission", () => {
 	// Given: a success, typed as any event
-	const event: BreakerEvent = success(closedCall);
+	const event: BreakerEvent = Success(closedCall);
 
 	// When: it is narrowed
 
@@ -76,7 +76,7 @@ Deno.test("isSuccess and isFailure narrow to the admission", () => {
 	);
 
 	// Given: a failure, typed as any event
-	const failed: BreakerEvent = failure(closedCall);
+	const failed: BreakerEvent = Failure(closedCall);
 
 	// Then: it narrows the same way
 	assert(isFailure(failed), "a failure should be a failure");
@@ -90,8 +90,8 @@ Deno.test("isSuccess and isFailure narrow to the admission", () => {
 
 Deno.test("isSuccessAnd and isFailureAnd test the admission too", async (t) => {
 	// Given: a closed call's success and failure
-	const succeeded: BreakerEvent = success(closedCall);
-	const failed: BreakerEvent = failure(closedCall);
+	const succeeded: BreakerEvent = Success(closedCall);
+	const failed: BreakerEvent = Failure(closedCall);
 
 	// When: each is tested for its kind and for a trial's admission
 
@@ -132,7 +132,7 @@ Deno.test("isSuccessAnd and isFailureAnd test the admission too", async (t) => {
 
 Deno.test("an …And test on a narrowed event keeps its false branch", () => {
 	// Given: an event already narrowed to success
-	const event: BreakerEvent = success(closedCall);
+	const event: BreakerEvent = Success(closedCall);
 
 	assert(isSuccess(event), "a success should be a success");
 
@@ -157,8 +157,8 @@ Deno.test("isRelease narrows to the admission, and isReleaseAnd tests it", () =>
 	const RELEASED = { through: "trial", generation: 3 } as const;
 
 	// Given: a release of a trial, and an event of another kind
-	const released: BreakerEvent = release(RELEASED);
-	const other: BreakerEvent = probe();
+	const released: BreakerEvent = Release(RELEASED);
+	const other: BreakerEvent = Probe();
 
 	// When: each is tested, the admission by its predicate too
 	const isTrialRelease = (event: BreakerEvent): boolean => {
@@ -181,7 +181,7 @@ Deno.test("isRelease narrows to the admission, and isReleaseAnd tests it", () =>
 	);
 
 	assertEquals(
-		isReleaseAnd(release(closedCall), ({ through }) => through === "trial"),
+		isReleaseAnd(Release(closedCall), ({ through }) => through === "trial"),
 		false,
 		"isReleaseAnd should not hold when its predicate fails",
 	);

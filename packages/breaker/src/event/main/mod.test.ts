@@ -1,20 +1,21 @@
 /**
- * The main `BreakerEvent`: a mini event with its predicates, accessor and
+ * The main `BreakerEvent`: a mini event with its predicates, accessors and
  * unwraps as methods, and `fromMini` to view a mini one as main.
  */
 
 import * as enumMini from "@sekhmet/enum/core/mini";
+import { Option } from "@sekhmet/enum/option";
 import type { EventOf } from "@sekhmet/machine";
 import { assert, assertInstanceOf, assertStrictEquals } from "@std/assert";
 import type { BreakerSpec } from "@/src/spec.ts";
 import * as mini from "../mini/mod.ts";
-import { BreakerEvent, probe, success } from "./mod.ts";
+import { BreakerEvent, Probe, Success } from "./mod.ts";
 
 Deno.test("main BreakerEvent is a mini one, and fromMini views a mini one", () => {
 	// Given: a mini event, its main view, and a main event
-	const miniEvent = mini.probe();
+	const miniEvent = mini.Probe();
 	const view = BreakerEvent.fromMini(miniEvent);
-	const main = probe();
+	const main = Probe();
 
 	// When: each is checked against both classes
 
@@ -43,7 +44,7 @@ Deno.test("main constructors keep their variant and gain methods", () => {
 	const GENERATION = 5;
 
 	// Given: a main success, typed as the machine event it is
-	const event: EventOf<BreakerSpec, "success"> & BreakerEvent = success({
+	const event: EventOf<BreakerSpec, "Success"> & BreakerEvent = Success({
 		through: "trial",
 		generation: GENERATION,
 	});
@@ -63,4 +64,27 @@ Deno.test("main constructors keep their variant and gain methods", () => {
 		GENERATION,
 		"the success should read its admission's generation directly",
 	);
+});
+
+Deno.test("main accessors read a main Option of their own variant's admission", () => {
+	/** The admission the success holds. */
+	const ADMITTED = { through: "closed", generation: 0 } as const;
+
+	// Given: a main success
+	const event = Success(ADMITTED);
+
+	// When: it is read with the success and failure accessors
+	const succeeded = event.success();
+	const failed = event.failure();
+
+	// Then: both are main Options, Some only for its own variant
+	assertInstanceOf(succeeded, Option, "success() should return a main Option");
+
+	assertStrictEquals(
+		succeeded.unwrap(),
+		ADMITTED,
+		"success() should be Some of a Success's admission",
+	);
+
+	assert(failed.isNone(), "failure() should be None for a Success");
 });

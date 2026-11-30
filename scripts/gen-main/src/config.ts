@@ -1443,12 +1443,12 @@ export const FEATURES: readonly Feature[] = [
 		wraps: [ENUM_OPTION],
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { failure, success } from "@sekhmet/breaker/event";',
+			'import { Failure, Success } from "@sekhmet/breaker/event";',
 			"",
-			'const event = success({ through: "trial", generation: 5 });',
+			'const event = Success({ through: "trial", generation: 5 });',
 			"",
 			'assertEquals(event.isSuccessAnd(({ through }) => through === "trial"), true);',
-			'assertEquals(failure({ through: "closed", generation: 0 }).isSuccess(), false);',
+			'assertEquals(Failure({ through: "closed", generation: 0 }).isSuccess(), false);',
 		].join("\n"),
 	},
 	{

@@ -63,12 +63,13 @@ says why each term is shaped the way it is.
 - **Admission** (`Admission`: `{ through, generation }`): how a call got
   through (closed, or as the trial) and at which machine generation; its
   result carries it.
-- **Event** (`BreakerEvent`, `@sekhmet/breaker/event`: `success(a)`,
-  `failure(a)`, `probe()`, `trial()`, `release(a)`): what the breaker's
+- **Event** (`BreakerEvent`, `@sekhmet/breaker/event`: `Success(a)`,
+  `Failure(a)`, `Probe()`, `Trial()`, `Release(a)`): what the breaker's
   machine is sent: a call's result, a probe, a trial or a release. Each
-  constructor returns its own variant.
-- **Trial** (`trial()`): the one call a half-open breaker lets through.
-- **Release** (`release(admitted)`): frees the trial slot of a call whose
+  constructor returns its own variant, and `success`, `failure` and
+  `release` read the admission of their own variant as an `Option`.
+- **Trial** (`Trial()`): the one call a half-open breaker lets through.
+- **Release** (`Release(admitted)`): frees the trial slot of a call whose
   result panicked while being reported (a clock or rule that threw); it
   reads neither.
 - **Turnaway** (`Turnaway`): a call the breaker would not let through, and

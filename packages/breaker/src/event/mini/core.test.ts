@@ -11,11 +11,11 @@ import type { BreakerSpec } from "@/src/spec.ts";
 import {
 	type Admission,
 	BreakerEvent,
-	failure,
-	probe,
-	release,
-	success,
-	trial,
+	Failure,
+	Probe,
+	Release,
+	Success,
+	Trial,
 } from "./core.ts";
 
 /** A trial's admission, at generation 5, that the result events carry. */
@@ -24,11 +24,11 @@ const admitted: Admission = { through: "trial", generation: 5 };
 Deno.test("each constructor builds its variant of BreakerEvent", () => {
 	// Given: one event of each kind
 	const events: BreakerEvent[] = [
-		success(admitted),
-		failure(admitted),
-		probe(),
-		trial(),
-		release(admitted),
+		Success(admitted),
+		Failure(admitted),
+		Probe(),
+		Trial(),
+		Release(admitted),
 	];
 
 	// When: each is read as an enum
@@ -42,28 +42,28 @@ Deno.test("each constructor builds its variant of BreakerEvent", () => {
 		);
 	}
 
-	assertInstanceOf(probe(), Enum, "an event should be an Enum");
+	assertInstanceOf(Probe(), Enum, "an event should be an Enum");
 
 	assertEquals(
 		events.map((event) => unionKinds(event)),
-		["success", "failure", "probe", "trial", "release"],
+		["Success", "Failure", "Probe", "Trial", "Release"],
 		"each constructor should build its own kind",
 	);
 
 	assertEquals(
-		union(success(admitted)),
+		union(Success(admitted)),
 		admitted,
 		"a success should hold its admission",
 	);
 
 	assertEquals(
-		union(failure(admitted)),
+		union(Failure(admitted)),
 		admitted,
 		"a failure should hold its admission",
 	);
 
 	assertEquals(
-		union(release(admitted)),
+		union(Release(admitted)),
 		admitted,
 		"a release should hold its admission",
 	);
@@ -73,13 +73,13 @@ Deno.test("an event's constructor fits a state that accepts only its kind", () =
 	// Given: the events an open and a half-open breaker accept
 
 	// When: each constructor's result is typed as its narrowed machine event
-	const probed: EventOf<BreakerSpec, "probe"> = probe();
-	const tried: EventOf<BreakerSpec, "trial"> = trial();
-	const succeeded: EventOf<BreakerSpec, "success"> = success(admitted);
-	const released: EventOf<BreakerSpec, "release"> = release(admitted);
+	const probed: EventOf<BreakerSpec, "Probe"> = Probe();
+	const tried: EventOf<BreakerSpec, "Trial"> = Trial();
+	const succeeded: EventOf<BreakerSpec, "Success"> = Success(admitted);
+	const released: EventOf<BreakerSpec, "Release"> = Release(admitted);
 	const misuse = (): void => {
 		// @ts-expect-error: a trial is not a probe
-		const _wrong: EventOf<BreakerSpec, "probe"> = trial();
+		const _wrong: EventOf<BreakerSpec, "Probe"> = Trial();
 	};
 
 	// Then: they type-check, and hold their kinds at run time
@@ -90,7 +90,7 @@ Deno.test("an event's constructor fits a state that accepts only its kind", () =
 			unionKinds(succeeded),
 			unionKinds(released),
 		],
-		["probe", "trial", "success", "release"],
+		["Probe", "Trial", "Success", "Release"],
 		"each narrowed event should keep its kind at run time",
 	);
 
