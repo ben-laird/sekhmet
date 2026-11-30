@@ -643,6 +643,43 @@ Deno.test("generateMain converts a bare payload in fromMini and keeps the rest",
 	);
 });
 
+Deno.test("generateMain passes a payload primary's type arguments to its mini calls", () => {
+	// Given: a Box whose Full payload converts, with a reader and a type guard
+	const symbols = [
+		BARE_VARIANTS,
+		fn(
+			"size",
+			signature({
+				typeParams: ["A"],
+				params: [selfBox()],
+				returnType: keyword("number"),
+			}),
+		),
+		fn(
+			"isFull",
+			signature({
+				typeParams: ["A"],
+				params: [selfBox()],
+				returnType: {
+					kind: "predicate",
+					asserts: false,
+					subject: "self",
+					type: named("Box", [typeParam("A")]),
+				},
+			}),
+		),
+	];
+
+	// When: generating main
+	const output = source(symbols, BARE_FEATURE);
+
+	// Then: each call names the class's type argument, which `this` can't infer
+	// back through main's variants
+	assertStringIncludes(output, "return mini.size<T>(this);");
+
+	assertStringIncludes(output, "return mini.isFull<T>(this);");
+});
+
 Deno.test("generateMain reads only the listed variants of the variants alias", () => {
 	// Given: a bare Bag in Full, and an unlisted Odd whose type doesn't decode
 	const symbols = [
