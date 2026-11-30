@@ -1247,7 +1247,15 @@ function methodHead({
 		return ok({
 			head: `${generatorStar(conversion)}${name}${typeParams}(${paramList}): ${text}`,
 			body: convertedBody({
-				call: callWith(boundTypeArgs({ signature, conversion, rename })),
+				call: callWith(
+					boundTypeArgs({
+						signature,
+						conversion,
+						rename,
+						payloads:
+							receiver.self === "this" && feature.payloads !== undefined,
+					}),
+				),
 				conversion,
 				isVoid,
 				indent: "\t\t",
@@ -1266,9 +1274,18 @@ function methodHead({
 			: ` is ${renderWrapped({ module, type: finalReturn.type, context })}`;
 	const asserts = finalReturn.asserts ? "asserts " : "";
 
+	const call = callWith(
+		boundTypeArgs({
+			signature,
+			conversion: { kind: "none" },
+			rename,
+			payloads: receiver.self === "this" && feature.payloads !== undefined,
+		}),
+	);
+
 	return ok({
 		head: `${name}${typeParams}(${paramList}): ${asserts}${subject}${target}`,
-		body: finalReturn.asserts ? `${callWith("")};` : `return ${callWith("")};`,
+		body: finalReturn.asserts ? `${call};` : `return ${call};`,
 		doc,
 		conversion: { kind: "none" },
 		isAssertion: finalReturn.asserts,
@@ -1780,19 +1797,26 @@ function renderWrapper({
  * names (`vowWithResolver<T>()`) would infer as `unknown`; passing the
  * caller's own parameters keeps it. A method passes each mini parameter
  * under its `rename` (the class's name for one the receiver fixes).
+ *
+ * A method of a primary whose variant payloads main converts (`payloads`)
+ * always passes them: its `this` holds main's variants, which spell the
+ * converted payloads through `Eliminate`, and TypeScript can't infer the
+ * mini call's type arguments back through that (lifetime's `Phase<T, C>`
+ * inferred `Phase<T, T>`).
  */
 function boundTypeArgs({
 	signature,
 	conversion,
 	rename = EMPTY_RENAME,
+	payloads = false,
 }: {
 	signature: FunctionDeclaration;
 	conversion: Conversion;
 	rename?: ReadonlyMap<string, string>;
+	payloads?: boolean;
 }): string {
-	if (conversion.kind !== "record" || signature.typeParams.length === 0) {
-		return "";
-	}
+	if (signature.typeParams.length === 0) return "";
+	if (conversion.kind !== "record" && !payloads) return "";
 
 	const names = signature.typeParams.map(
 		(tp) => rename.get(tp.name) ?? tp.name,
