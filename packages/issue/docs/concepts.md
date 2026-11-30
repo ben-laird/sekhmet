@@ -47,11 +47,12 @@ issue a new state and never changes an old one. So the state's own
 `isUnhandled` and `isHandled` (from `@sekhmet/issue/state`) are type guards,
 and their narrowing stays true. `IssueState` is structured like `Option`:
 the `Unhandled` and `Handled` constructors build one, `unhandled` and
-`handled` read it as an `Option` (each named after its variant), and
-`expectResidue`, `unwrapResidue`, `residueOr` and `residueOrElse` (for a
-`Handled` state) and `expectValue`, `unwrapValue`, `valueOr` and
-`valueOrElse` (for an `Unhandled` one) unwrap it, with the issue's own
-names.
+`handled` read it as an `Option`, and `expectHandled`, `unwrapHandled`,
+`handledOr` and `handledOrElse` (for a `Handled` state) and
+`expectUnhandled`, `unwrapUnhandled`, `unhandledOr` and `unhandledOrElse`
+(for an `Unhandled` one) unwrap it, each named after its variant. The
+issue itself keeps its own names (`unwrapResidue`, `valueOr`), since it is
+not an enum.
 
 ```ts
 import { union } from "@sekhmet/enum/core/mini";

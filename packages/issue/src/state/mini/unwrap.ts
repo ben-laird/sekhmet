@@ -1,8 +1,8 @@
 /**
- * Getting the residue or the value out of an issue state, with the issue's
- * own names: `expectResidue`/`unwrapResidue` panic on an `Unhandled` state,
- * and `expectValue`/`unwrapValue` on a `Handled` one; `residueOr`,
- * `residueOrElse`, `valueOr` and `valueOrElse` take a fallback.
+ * Getting the residue or the value out of an issue state, named after its
+ * variants: `expectHandled`/`unwrapHandled` panic on an `Unhandled` state,
+ * and `expectUnhandled`/`unwrapUnhandled` on a `Handled` one; `handledOr`,
+ * `handledOrElse`, `unhandledOr` and `unhandledOrElse` take a fallback.
  *
  * @module
  */
@@ -25,16 +25,16 @@ import type { IssueState } from "./core.ts";
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { expectResidue, Handled, type IssueState, Unhandled } from "@sekhmet/issue/state/mini";
+ * import { expectHandled, Handled, type IssueState, Unhandled } from "@sekhmet/issue/state/mini";
  *
  * const pending: IssueState<string, number> = Unhandled("app.json");
  * const done: IssueState<string, number> = Handled(8080);
  *
- * assertThrows(() => expectResidue(pending, "the config must be loaded"), Error, "the config must be loaded");
- * assertEquals(expectResidue(done, "the config must be loaded"), 8080);
+ * assertThrows(() => expectHandled(pending, "the config must be loaded"), Error, "the config must be loaded");
+ * assertEquals(expectHandled(done, "the config must be loaded"), 8080);
  * ```
  */
-export function expectResidue<T, R>(
+export function expectHandled<T, R>(
 	self: IssueState<T, R>,
 	message: string,
 ): R {
@@ -46,7 +46,7 @@ export function expectResidue<T, R>(
 
 /**
  * Returns the residue of a `Handled` state, or panics on an `Unhandled`
- * one. Prefer {@linkcode expectResidue}, whose message says why it should
+ * one. Prefer {@linkcode expectHandled}, whose message says why it should
  * have been handled.
  *
  * @template T The typed facts about the problem
@@ -58,17 +58,17 @@ export function expectResidue<T, R>(
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { Handled, type IssueState, Unhandled, unwrapResidue } from "@sekhmet/issue/state/mini";
+ * import { Handled, type IssueState, Unhandled, unwrapHandled } from "@sekhmet/issue/state/mini";
  *
  * const pending: IssueState<string, number> = Unhandled("app.json");
  * const done: IssueState<string, number> = Handled(8080);
  *
- * assertThrows(() => unwrapResidue(pending), Error, "IssueState unwrap failed!");
- * assertEquals(unwrapResidue(done), 8080);
+ * assertThrows(() => unwrapHandled(pending), Error, "IssueState unwrap failed!");
+ * assertEquals(unwrapHandled(done), 8080);
  * ```
  */
-export function unwrapResidue<T, R>(self: IssueState<T, R>): R {
-	return expectResidue(self, "IssueState unwrap failed!");
+export function unwrapHandled<T, R>(self: IssueState<T, R>): R {
+	return expectHandled(self, "IssueState unwrap failed!");
 }
 
 /**
@@ -84,14 +84,14 @@ export function unwrapResidue<T, R>(self: IssueState<T, R>): R {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { type IssueState, residueOr, Unhandled } from "@sekhmet/issue/state/mini";
+ * import { type IssueState, handledOr, Unhandled } from "@sekhmet/issue/state/mini";
  *
  * const pending: IssueState<string, number> = Unhandled("app.json");
  *
- * assertEquals(residueOr(pending, 8080), 8080);
+ * assertEquals(handledOr(pending, 8080), 8080);
  * ```
  */
-export function residueOr<T, R>(self: IssueState<T, R>, fallback: R): R {
+export function handledOr<T, R>(self: IssueState<T, R>, fallback: R): R {
 	return match(self)({
 		Unhandled: () => fallback,
 		Handled: (held) => held,
@@ -111,14 +111,14 @@ export function residueOr<T, R>(self: IssueState<T, R>, fallback: R): R {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { type IssueState, residueOrElse, Unhandled } from "@sekhmet/issue/state/mini";
+ * import { type IssueState, handledOrElse, Unhandled } from "@sekhmet/issue/state/mini";
  *
  * const pending: IssueState<string, number> = Unhandled("dev.json");
  *
- * assertEquals(residueOrElse(pending, (path) => (path === "dev.json" ? 3000 : 80)), 3000);
+ * assertEquals(handledOrElse(pending, (path) => (path === "dev.json" ? 3000 : 80)), 3000);
  * ```
  */
-export function residueOrElse<T, R>(
+export function handledOrElse<T, R>(
 	self: IssueState<T, R>,
 	fallback: (value: T) => R,
 ): R {
@@ -142,16 +142,19 @@ export function residueOrElse<T, R>(
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { expectValue, Handled, type IssueState, Unhandled } from "@sekhmet/issue/state/mini";
+ * import { expectUnhandled, Handled, type IssueState, Unhandled } from "@sekhmet/issue/state/mini";
  *
  * const pending: IssueState<string, number> = Unhandled("app.json");
  * const done: IssueState<string, number> = Handled(8080);
  *
- * assertEquals(expectValue(pending, "the config must still be missing"), "app.json");
- * assertThrows(() => expectValue(done, "the config must still be missing"), Error, "the config must still be missing");
+ * assertEquals(expectUnhandled(pending, "the config must still be missing"), "app.json");
+ * assertThrows(() => expectUnhandled(done, "the config must still be missing"), Error, "the config must still be missing");
  * ```
  */
-export function expectValue<T, R>(self: IssueState<T, R>, message: string): T {
+export function expectUnhandled<T, R>(
+	self: IssueState<T, R>,
+	message: string,
+): T {
 	return match(self)({
 		Unhandled: (held) => held,
 		Handled: () => panic({ message, cause: self }),
@@ -160,7 +163,7 @@ export function expectValue<T, R>(self: IssueState<T, R>, message: string): T {
 
 /**
  * Returns the value of an `Unhandled` state, or panics on a `Handled` one.
- * Prefer {@linkcode expectValue}, whose message says why it should still be
+ * Prefer {@linkcode expectUnhandled}, whose message says why it should still be
  * unhandled.
  *
  * @template T The typed facts about the problem
@@ -172,17 +175,17 @@ export function expectValue<T, R>(self: IssueState<T, R>, message: string): T {
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { Handled, type IssueState, Unhandled, unwrapValue } from "@sekhmet/issue/state/mini";
+ * import { Handled, type IssueState, Unhandled, unwrapUnhandled } from "@sekhmet/issue/state/mini";
  *
  * const pending: IssueState<string, number> = Unhandled("app.json");
  * const done: IssueState<string, number> = Handled(8080);
  *
- * assertEquals(unwrapValue(pending), "app.json");
- * assertThrows(() => unwrapValue(done), Error, "IssueState unwrap failed!");
+ * assertEquals(unwrapUnhandled(pending), "app.json");
+ * assertThrows(() => unwrapUnhandled(done), Error, "IssueState unwrap failed!");
  * ```
  */
-export function unwrapValue<T, R>(self: IssueState<T, R>): T {
-	return expectValue(self, "IssueState unwrap failed!");
+export function unwrapUnhandled<T, R>(self: IssueState<T, R>): T {
+	return expectUnhandled(self, "IssueState unwrap failed!");
 }
 
 /**
@@ -198,14 +201,14 @@ export function unwrapValue<T, R>(self: IssueState<T, R>): T {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Handled, type IssueState, valueOr } from "@sekhmet/issue/state/mini";
+ * import { Handled, type IssueState, unhandledOr } from "@sekhmet/issue/state/mini";
  *
  * const done: IssueState<string, number> = Handled(8080);
  *
- * assertEquals(valueOr(done, "app.json"), "app.json");
+ * assertEquals(unhandledOr(done, "app.json"), "app.json");
  * ```
  */
-export function valueOr<T, R>(self: IssueState<T, R>, fallback: T): T {
+export function unhandledOr<T, R>(self: IssueState<T, R>, fallback: T): T {
 	return match(self)({
 		Unhandled: (held) => held,
 		Handled: () => fallback,
@@ -225,14 +228,14 @@ export function valueOr<T, R>(self: IssueState<T, R>, fallback: T): T {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Handled, type IssueState, valueOrElse } from "@sekhmet/issue/state/mini";
+ * import { Handled, type IssueState, unhandledOrElse } from "@sekhmet/issue/state/mini";
  *
  * const done: IssueState<string, number> = Handled(8080);
  *
- * assertEquals(valueOrElse(done, (port) => `port ${port}`), "port 8080");
+ * assertEquals(unhandledOrElse(done, (port) => `port ${port}`), "port 8080");
  * ```
  */
-export function valueOrElse<T, R>(
+export function unhandledOrElse<T, R>(
 	self: IssueState<T, R>,
 	fallback: (residue: R) => T,
 ): T {

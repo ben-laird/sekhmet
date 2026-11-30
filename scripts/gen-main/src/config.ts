@@ -1263,7 +1263,7 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/issue/src/attempt/main/mod.ts",
 		primary: "Attempt",
 		construct: "variant",
-		mappers: ["map", "mapErr"],
+		mappers: ["map", "mapFailed"],
 		wraps: [ENUM_OPTION, ENUM_RESULT, PANIC_OUTCOME],
 		example: [
 			'import { assertEquals } from "@std/assert";',
@@ -1272,7 +1272,7 @@ export const FEATURES: readonly Feature[] = [
 			'const failed: Attempt<number, string> = Failed("offline");',
 			"",
 			"assertEquals(Handled(8080).map((port) => port + 1).unwrap(), 8081);",
-			"assertEquals(failed.mapErr((e) => e.length).failed().unwrap(), 7);",
+			"assertEquals(failed.mapFailed((e) => e.length).failed().unwrap(), 7);",
 		].join("\n"),
 	},
 	{
@@ -1334,7 +1334,7 @@ export const FEATURES: readonly Feature[] = [
 			{
 				type: "Attempt",
 				from: "../../attempt/main/mod.ts",
-				mappers: ["map", "mapErr"],
+				mappers: ["map", "mapFailed"],
 			},
 			{ type: "IssueState", from: "../../state/main/mod.ts" },
 			VOW,
