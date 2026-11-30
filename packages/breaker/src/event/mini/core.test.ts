@@ -1,3 +1,9 @@
+/**
+ * How the `BreakerEvent` constructors build what a breaker's machine is
+ * sent: one variant per event, each an `Enum`, and each typed as the
+ * narrowed machine event a state that accepts only its kind takes.
+ */
+
 import { Enum, union, unionKinds } from "@sekhmet/enum/core/mini";
 import type { EventOf } from "@sekhmet/machine";
 import { assert, assertEquals, assertInstanceOf } from "@std/assert";
@@ -12,6 +18,7 @@ import {
 	trial,
 } from "./core.ts";
 
+/** A trial's admission, at generation 5, that the result events carry. */
 const admitted: Admission = { through: "trial", generation: 5 };
 
 Deno.test("each constructor builds its variant of BreakerEvent", () => {
@@ -27,20 +34,39 @@ Deno.test("each constructor builds its variant of BreakerEvent", () => {
 	// When: each is read as an enum
 
 	// Then: each is a BreakerEvent, with its kind and what it holds
-	for (const event of events) assertInstanceOf(event, BreakerEvent);
+	for (const event of events) {
+		assertInstanceOf(
+			event,
+			BreakerEvent,
+			"each constructor should build a BreakerEvent",
+		);
+	}
 
-	assertInstanceOf(probe(), Enum);
+	assertInstanceOf(probe(), Enum, "an event should be an Enum");
 
 	assertEquals(
 		events.map((event) => unionKinds(event)),
 		["success", "failure", "probe", "trial", "release"],
+		"each constructor should build its own kind",
 	);
 
-	assertEquals(union(success(admitted)), admitted);
+	assertEquals(
+		union(success(admitted)),
+		admitted,
+		"a success should hold its admission",
+	);
 
-	assertEquals(union(failure(admitted)), admitted);
+	assertEquals(
+		union(failure(admitted)),
+		admitted,
+		"a failure should hold its admission",
+	);
 
-	assertEquals(union(release(admitted)), admitted);
+	assertEquals(
+		union(release(admitted)),
+		admitted,
+		"a release should hold its admission",
+	);
 });
 
 Deno.test("an event's constructor fits a state that accepts only its kind", () => {
@@ -65,7 +91,11 @@ Deno.test("an event's constructor fits a state that accepts only its kind", () =
 			unionKinds(released),
 		],
 		["probe", "trial", "success", "release"],
+		"each narrowed event should keep its kind at run time",
 	);
 
-	assert(typeof misuse === "function");
+	assert(
+		typeof misuse === "function",
+		"the rejected assignment should only be type-checked, never run",
+	);
 });

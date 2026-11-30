@@ -1,6 +1,9 @@
-/** The main BreakerEvent. */
+/**
+ * The main `BreakerEvent`: a mini event with its predicates, accessor and
+ * unwraps as methods, and `fromMini` to view a mini one as main.
+ */
 
-import { union } from "@sekhmet/enum/core/mini";
+import * as enumMini from "@sekhmet/enum/core/mini";
 import type { EventOf } from "@sekhmet/machine";
 import { assert, assertInstanceOf, assertStrictEquals } from "@std/assert";
 import type { BreakerSpec } from "@/src/spec.ts";
@@ -16,26 +19,48 @@ Deno.test("main BreakerEvent is a mini one, and fromMini views a mini one", () =
 	// When: each is checked against both classes
 
 	// Then: both are main and mini, and a main event views as itself
-	assertInstanceOf(view, BreakerEvent);
+	assertInstanceOf(
+		view,
+		BreakerEvent,
+		"fromMini should view a mini event as a main one",
+	);
 
-	assertInstanceOf(main, mini.BreakerEvent);
+	assertInstanceOf(
+		main,
+		mini.BreakerEvent,
+		"a main event should also be a mini one",
+	);
 
-	assertStrictEquals(BreakerEvent.fromMini(main), main);
+	assertStrictEquals(
+		BreakerEvent.fromMini(main),
+		main,
+		"fromMini should return a main event unchanged",
+	);
 });
 
 Deno.test("main constructors keep their variant and gain methods", () => {
+	/** The generation the trial was admitted at. */
+	const GENERATION = 5;
+
 	// Given: a main success, typed as the machine event it is
 	const event: EventOf<BreakerSpec, "success"> & BreakerEvent = success({
 		through: "trial",
-		generation: 5,
+		generation: GENERATION,
 	});
 
 	// When: it is tested with its methods
 
 	// Then: they hold, and its admission reads directly
-	assert(event.isSuccessAnd(({ through }) => through === "trial"));
+	assert(
+		event.isSuccessAnd(({ through }) => through === "trial"),
+		"isSuccessAnd should hold for a trial's success",
+	);
 
-	assert(!event.isProbe());
+	assert(!event.isProbe(), "a success should not be a probe");
 
-	assertStrictEquals(union(event).generation, 5);
+	assertStrictEquals(
+		enumMini.union(event).generation,
+		GENERATION,
+		"the success should read its admission's generation directly",
+	);
 });
