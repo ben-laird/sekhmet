@@ -19,6 +19,7 @@ const states: BreakerState[] = [
 
 Deno.test("each predicate holds for its own kind only", () => {
 	// Given: one snapshot of each kind
+
 	// When: each predicate tests every snapshot
 	const table = [isClosed, isOpen, isHalfOpen].map((is) => {
 		return states.map((state) => is(state));
@@ -50,6 +51,7 @@ Deno.test("each …And predicate tests the value too", () => {
 	assert(closed !== undefined && open !== undefined && halfOpen !== undefined);
 
 	// When: each is tested with a predicate that holds, and one that doesn't
+
 	// Then: only the right kind with a holding predicate passes
 	assertEquals(
 		[

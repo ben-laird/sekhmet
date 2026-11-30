@@ -41,6 +41,7 @@ function runTable<T>(table: Table<T>): void {
 	for (const [input, output] of table.accepts) {
 		Deno.test(`${table.name} converts ${label(input)}`, () => {
 			// Given: the coercing schema
+
 			// When: parsing a convertible input
 			const result = parseSync(table.schema, { input: input, panics });
 
@@ -51,6 +52,7 @@ function runTable<T>(table: Table<T>): void {
 	for (const input of table.rejects) {
 		Deno.test(`${table.name} rejects ${label(input)}`, () => {
 			// Given: the coercing schema
+
 			// When: parsing an input it must not convert
 			const result = parseSync(table.schema, { input: input, panics });
 
@@ -215,6 +217,7 @@ Deno.test("strict coercion of an overflowing exponent still rejects Infinity", (
 	const lenient = number({ coerce: true, infinite: true });
 
 	// When: parsing an exponent string beyond the number range
+
 	// Then: Infinity fails unless infinite: true
 	assertEquals(
 		parseSync(strict, { input: "1e999", panics }),
@@ -240,6 +243,7 @@ Deno.test("native coercion lets errors other than TypeError propagate", () => {
 	};
 
 	// When: native-coercing it
+
 	// Then: the error is a bug in the input, so it propagates
 	assertThrows(
 		() => parseSync(number({ coerce: "native" }), { input: broken, panics }),

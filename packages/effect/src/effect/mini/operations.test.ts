@@ -150,6 +150,7 @@ Deno.test("map() passes failures and exceptions through untouched", async (t) =>
 
 	await t.step("exception", () => {
 		// Given: an effect that settles with an exception
+
 		// When: mapping it
 		const result = run(
 			TestSubject.map(excepting<number, string>(BOOM), (n) => n),
@@ -166,6 +167,7 @@ Deno.test("map() passes failures and exceptions through untouched", async (t) =>
 
 Deno.test("map() captures a throwing mapping as a panic", () => {
 	// Given: a successful effect and a throwing mapping
+
 	// When: mapping it
 	const result = run(
 		TestSubject.map(succeed(1), () => {
@@ -214,6 +216,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 	for (const [label, effect] of SOURCES) {
 		await t.step(`identity on ${label}`, () => {
 			// Given: an effect
+
 			// When: mapping with identity
 			const mapped = run(TestSubject.map(effect, (x) => x));
 
@@ -227,6 +230,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 
 		await t.step(`composition on ${label}`, () => {
 			// Given: an effect
+
 			// When: mapping in two steps versus once
 			const twoSteps = run(TestSubject.map(TestSubject.map(effect, f), g));
 			const oneStep = run(TestSubject.map(effect, (x) => g(f(x))));
@@ -278,6 +282,7 @@ Deno.test("mapOr() maps success or substitutes the default on failure", async (t
 
 	await t.step("exception is not replaced by the default", () => {
 		// Given: an effect that settles with an exception
+
 		// When: mapping with a default
 		const result = run(
 			TestSubject.mapOr(excepting<number, string>(BOOM), -1, (n) => n),
@@ -293,6 +298,7 @@ Deno.test("mapOr() maps success or substitutes the default on failure", async (t
 
 	await t.step("throwing mapping", () => {
 		// Given: a successful effect and a throwing mapping
+
 		// When: mapping with a default
 		const result = run(
 			TestSubject.mapOr(succeed(1), 0, () => {
@@ -351,6 +357,7 @@ Deno.test("mapOrElse() folds both arms into a success", async (t) => {
 
 	await t.step("exception bypasses both arms", () => {
 		// Given: an effect that settles with an exception
+
 		// When: folding
 		const result = run(
 			TestSubject.mapOrElse(excepting<number, string>(BOOM), arms),
@@ -366,6 +373,7 @@ Deno.test("mapOrElse() folds both arms into a success", async (t) => {
 
 	await t.step("throwing arm", () => {
 		// Given: a failing effect and a throwing Err arm
+
 		// When: folding
 		const result = run(
 			TestSubject.mapOrElse(fail("bad"), {
@@ -444,6 +452,7 @@ Deno.test("mapError() transforms only the typed error", async (t) => {
 
 	await t.step("throwing mapping", () => {
 		// Given: a failing effect and a throwing mapping
+
 		// When: mapping the error
 		const result = run(
 			TestSubject.mapError(fail("bad"), () => {
@@ -467,6 +476,7 @@ Deno.test("mapError() obeys the functor laws on the error channel", async (t) =>
 	for (const [label, effect] of SOURCES) {
 		await t.step(`identity on ${label}`, () => {
 			// Given: an effect
+
 			// When: mapping the error with identity
 			const mapped = run(TestSubject.mapError(effect, (e) => e));
 
@@ -480,6 +490,7 @@ Deno.test("mapError() obeys the functor laws on the error channel", async (t) =>
 
 		await t.step(`composition on ${label}`, () => {
 			// Given: an effect
+
 			// When: mapping the error in two steps versus once
 			const twoSteps = run(
 				TestSubject.mapError(TestSubject.mapError(effect, f), g),
@@ -640,6 +651,7 @@ Deno.test("an Async setup that resolves and then throws panics, wrapped or not",
 
 	await t.step("bare effect", () => {
 		// Given: the effect on its own
+
 		// When: running it
 		const result = run(resolveThenThrow);
 
@@ -653,6 +665,7 @@ Deno.test("an Async setup that resolves and then throws panics, wrapped or not",
 
 	await t.step("identity law: map(e, x => x) ≡ e", () => {
 		// Given: the effect, wrapped once and twice in identity maps
+
 		// When: running each
 		const once = run(TestSubject.map(resolveThenThrow, (x) => x));
 		const twice = run(
@@ -685,6 +698,7 @@ Deno.test("a throwing inspector turns the result into a panic", async (t) => {
 
 	await t.step("inspect", () => {
 		// Given: a successful effect with a throwing inspector
+
 		// When: running it
 		const result = run(TestSubject.inspect(succeed(1), throwOther));
 
@@ -698,6 +712,7 @@ Deno.test("a throwing inspector turns the result into a panic", async (t) => {
 
 	await t.step("inspectError", () => {
 		// Given: a failing effect with a throwing inspector
+
 		// When: running it
 		const result = run(TestSubject.inspectError(fail("bad"), throwOther));
 
@@ -711,6 +726,7 @@ Deno.test("a throwing inspector turns the result into a panic", async (t) => {
 
 	await t.step("inspectException", () => {
 		// Given: an exception-settling effect with a throwing inspector
+
 		// When: running it
 		const result = run(
 			TestSubject.inspectException(excepting<number, string>(BOOM), throwOther),
@@ -881,6 +897,7 @@ Deno.test("andThen() short-circuits on failure and exception", async (t) => {
 
 Deno.test("andThen() captures a throwing continuation as a panic", () => {
 	// Given: a continuation that throws instead of returning an effect
+
 	// When: chaining
 	const result = run(
 		TestSubject.andThen(succeed(1), (): Effect<void, number, string> => {
@@ -935,6 +952,7 @@ Deno.test("andThen() obeys the monad laws (Success as unit)", async (t) => {
 	await t.step("left identity: andThen(Success(a), f) ≡ f(a)", () => {
 		for (const a of [0, 1, -1, 7, 100]) {
 			// Given: a plain value a
+
 			// When: lifting then chaining f
 			const result = run(TestSubject.andThen(succeed(a), f));
 
@@ -950,6 +968,7 @@ Deno.test("andThen() obeys the monad laws (Success as unit)", async (t) => {
 	for (const [label, m] of SOURCES) {
 		await t.step(`right identity on ${label}: andThen(m, Success) ≡ m`, () => {
 			// Given: an effect m
+
 			// When: chaining with Success
 			const result = run(TestSubject.andThen(m, succeed));
 
@@ -963,6 +982,7 @@ Deno.test("andThen() obeys the monad laws (Success as unit)", async (t) => {
 
 		await t.step(`associativity on ${label}`, () => {
 			// Given: an effect m and continuations f, g
+
 			// When: associating left versus right
 			const left = run(TestSubject.andThen(TestSubject.andThen(m, f), g));
 			const right = run(
@@ -1126,6 +1146,7 @@ Deno.test("orElse() does not run the recovery on success or exception", async (t
 
 Deno.test("orElse() captures a throwing recovery as a panic", () => {
 	// Given: a recovery that throws instead of returning an effect
+
 	// When: recovering a failure
 	const result = run(
 		TestSubject.orElse(fail("bad"), (): Effect<void, number, string> => {
@@ -1152,6 +1173,7 @@ Deno.test("orElse() obeys the monad laws on the error channel (Failure as unit)"
 	await t.step("left identity: orElse(Failure(e), f) ≡ f(e)", () => {
 		for (const e of ["", "a", "boom"]) {
 			// Given: an error value e
+
 			// When: lifting then recovering with f
 			const result = run(TestSubject.orElse(fail(e), f));
 
@@ -1167,6 +1189,7 @@ Deno.test("orElse() obeys the monad laws on the error channel (Failure as unit)"
 	for (const [label, m] of SOURCES) {
 		await t.step(`right identity on ${label}: orElse(m, Failure) ≡ m`, () => {
 			// Given: an effect m
+
 			// When: recovering with Failure
 			const result = run(TestSubject.orElse(m, (e) => fail(e)));
 
@@ -1180,6 +1203,7 @@ Deno.test("orElse() obeys the monad laws on the error channel (Failure as unit)"
 
 		await t.step(`associativity on ${label}`, () => {
 			// Given: an effect m and recoveries f, g
+
 			// When: associating left versus right
 			const left = run(TestSubject.orElse(TestSubject.orElse(m, f), g));
 			const right = run(

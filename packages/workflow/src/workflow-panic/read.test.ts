@@ -104,6 +104,7 @@ Deno.test("the typed readers never throw and fall back by type", () => {
 
 Deno.test("guardedMessage falls back to the header when building throws", () => {
 	// Given: a builder that works and one that throws
+
 	// When: building each
 	const messages = [
 		guardedMessage({ header: "h", build: () => "h\nbody" }),
@@ -197,6 +198,7 @@ Deno.test("every helper panics, never throws something else, on hostile options"
 
 Deno.test("hostile options render as markers, not as thrown errors", () => {
 	// Given: getters that throw on every field
+
 	// When: each helper panics with them
 	const messages = [
 		assertThrows(() => Reflect.apply(todo, undefined, [throwingGetters]), Panic)

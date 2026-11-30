@@ -25,6 +25,7 @@ Deno.test("unknown never fails, so its error type is never", () => {
 	const schema = unknown();
 
 	// When: reading its error type
+
 	// Then: it is never
 	assertType<IsExact<ErrorOf<typeof schema>, never>>(true);
 });

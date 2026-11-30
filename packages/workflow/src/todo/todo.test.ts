@@ -51,6 +51,7 @@ Deno.test("todo renders a header, the description and the checklist", () => {
 Deno.test("todo leaves absent parts out of the message", async (t) => {
 	await t.step("with no options, only the header", () => {
 		// Given: no options
+
 		// When: todo runs
 		const thrown = assertThrows(() => todo(), Panic);
 
@@ -63,6 +64,7 @@ Deno.test("todo leaves absent parts out of the message", async (t) => {
 
 	await t.step("with a description only, no tracking suffix", () => {
 		// Given: a description without a URL
+
 		// When: todo runs
 		const thrown = assertThrows(() => todo({ description: "retry" }), Panic);
 
@@ -75,6 +77,7 @@ Deno.test("todo leaves absent parts out of the message", async (t) => {
 
 	await t.step("with a URL only, a tracking line", () => {
 		// Given: a URL without a description
+
 		// When: todo runs
 		const thrown = assertThrows(
 			() => todo({ trackingUrl: TRACKING_URL }),
@@ -90,6 +93,7 @@ Deno.test("todo leaves absent parts out of the message", async (t) => {
 
 	await t.step("with subtasks only, the checklist under the header", () => {
 		// Given: a checklist alone
+
 		// When: todo runs
 		const thrown = assertThrows(
 			() => todo({ subtasks: [{ description: "a", complete: true }] }),
@@ -244,6 +248,7 @@ Deno.test("todo and its guards have exact types", () => {
 	const value: unknown = assertThrows(() => todo());
 
 	// When: the guards narrow it
+
 	// Then: each narrows to a Panic of its cause, and the helpers return never
 	if (isTodoPanic(value)) {
 		assertType<IsExact<typeof value, Panic<TodoCause>>>(true);
@@ -269,6 +274,7 @@ Deno.test("todo rejects options it does not define", () => {
 	// Given: calls that must not compile, never run
 	const neverRun = (): void => {
 		// When: passing a name, a string URL or a subtask without a description
+
 		// Then: each is a type error
 		// @ts-expect-error options have no name: they cannot rename the panic
 		todo({ name: "Evil" });

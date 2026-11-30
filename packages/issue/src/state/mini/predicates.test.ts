@@ -14,6 +14,7 @@ Deno.test("isUnhandled and isHandled hold for their own variant only", () => {
 	const handled = new IssueState<string, number>("Handled", 8080);
 
 	// When: each predicate is asked of each
+
 	// Then: it holds for its own variant only
 	assertEquals(
 		[unhandled, handled].map(isUnhandled),
@@ -42,6 +43,7 @@ Deno.test("the …And forms also test the value held", () => {
 	const highPort = (port: number): boolean => port > PRIVILEGED_PORT_LIMIT;
 
 	// When: each …And form is asked of each state
+
 	// Then: it holds only for its variant with a value that passes
 	assert(
 		isUnhandledAnd(unhandled, isJson),
@@ -98,6 +100,7 @@ Deno.test("the …And forms narrow a state to their variant", () => {
 	>("Handled", PORT);
 
 	// When: each is narrowed with its …And form
+
 	// Then: the value reads directly, typed as the variant's, and the type
 	// parameters stay as they were
 	if (isUnhandledAnd(unhandledState, (path) => path.endsWith(".json"))) {
@@ -141,6 +144,7 @@ Deno.test("isUnhandled narrows a state to its Unhandled variant", () => {
 	);
 
 	// When: it is narrowed with isUnhandled
+
 	// Then: its value reads directly, and match needs only the Unhandled arm
 	if (isUnhandled(current)) {
 		const path: string = union(current);
@@ -176,6 +180,7 @@ Deno.test("isHandled narrows a state to its Handled variant", () => {
 	);
 
 	// When: it is narrowed with isHandled
+
 	// Then: its residue reads directly, and match needs only the Handled arm
 	if (isHandled(current)) {
 		const port: number = union(current);
@@ -221,6 +226,7 @@ Deno.test("the …And forms keep a narrowed state in their false branch", () => 
 	assert(isHandled(handledState), "the handled state should narrow to Handled");
 
 	// When: an …And form's predicate fails on each
+
 	// Then: the false branch still holds the narrowed state, not never
 	if (!isUnhandledAnd(unhandledState, (path) => path.endsWith(".toml"))) {
 		const path: string = union(unhandledState);

@@ -132,6 +132,7 @@ Deno.test("is panics on a schema that parses asynchronously", () => {
 	const isLater = is(later, { panics });
 
 	// When: the guard tests a value
+
 	// Then: it panics with a message naming the cause
 	assertThrows(
 		() => isLater("a"),

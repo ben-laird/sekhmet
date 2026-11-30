@@ -34,6 +34,7 @@ Deno.test("main JobEnd is a mini one, and fromMini views a mini one", () => {
 	const main = Succeeded(1);
 
 	// When: each is checked against both classes
+
 	// Then: both are main and mini, so either API accepts them
 	assertInstanceOf(
 		fromMini,
@@ -64,6 +65,7 @@ Deno.test("each class has a true complement", () => {
 	// Given: one outcome of every variant
 	for (const outcome of EVERY_VARIANT) {
 		// When: each pair is asked
+
 		// Then: exactly one of each pair holds
 		assert(
 			outcome.isPassing() !== outcome.isFailing(),
@@ -172,7 +174,9 @@ Deno.test("predicates narrow, as Result's isOk does", () => {
 
 Deno.test("map touches only a success", () => {
 	// Given: a success and a skip
+
 	// When: both are mapped
+
 	// Then: the success's value changes; the skip passes through
 	assertEquals(
 		Succeeded(2).map((n) => n * 10),
@@ -186,6 +190,7 @@ Deno.test("map touches only a success", () => {
 
 Deno.test("catchFailure folds Failed into the value, and out of the type", () => {
 	// Given: every variant
+
 	// When: each has its failure caught, then is matched with root match
 	const lines = EVERY_VARIANT.map((outcome) => {
 		return miniEnum.match(outcome.catchFailure())({

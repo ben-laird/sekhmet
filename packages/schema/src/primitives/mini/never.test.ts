@@ -29,6 +29,7 @@ Deno.test("never's output type is never", () => {
 	const schema = never();
 
 	// When: reading its output type
+
 	// Then: it is never
 	assertType<IsExact<Output<typeof schema>, never>>(true);
 });

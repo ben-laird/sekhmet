@@ -67,6 +67,7 @@ Deno.test("Eithers are equal by variant and payload", () => {
 	const differentSide = [Left(PAYLOAD), Right(PAYLOAD)];
 
 	// When: comparing them structurally
+
 	// Then: only matching variant and payload are equal
 	assertEquals(
 		same[0],

@@ -199,6 +199,7 @@ Deno.test("invariantEqual requires values of one type", () => {
 	};
 	const neverRun = (): void => {
 		// When: comparing different types, or leaving out what is required
+
 		// Then: each is a type error
 		// @ts-expect-error a number never equals a string
 		invariantEqual({ actual: 1, expected: "1", expectedBehavior: EXPECTED });

@@ -28,7 +28,9 @@ Deno.test("all: every success gives the values, keyed the same", () => {
 
 Deno.test("all: an empty record succeeds, as Promise.all([]) does", () => {
 	// Given: no outcomes
+
 	// When: they're combined
+
 	// Then: an empty success
 	assertEquals(
 		all({}),
@@ -50,6 +52,7 @@ Deno.test("all: unhealthy beats cancelled beats skipped", () => {
 	};
 
 	// When: they're combined
+
 	// Then: Blocked, naming the unhealthy keys in order
 	assertEquals(
 		all(outcomes),

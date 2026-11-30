@@ -58,6 +58,7 @@ Deno.test("Latches are equal by variant and payload", () => {
 	const OTHER_PAYLOAD = 2;
 
 	// When: comparing them structurally
+
 	// Then: only matching variant and payload are equal
 	assertEquals(
 		Active(PAYLOAD),

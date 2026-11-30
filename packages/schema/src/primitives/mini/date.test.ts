@@ -43,6 +43,7 @@ Deno.test("date rejects an Invalid Date, naming it as received", () => {
 Deno.test("date does not coerce strings or timestamps", () => {
 	for (const input of ["2026-11-16", 0, null, undefined, {}]) {
 		// Given: a value that only describes a date
+
 		// When: parsing it
 		const result = parseSync(date(), { input: input, panics });
 
@@ -62,6 +63,7 @@ Deno.test("date's min and max compare times, with each bound's inclusivity", () 
 	const before = new Date("1999-12-31T23:59:59Z");
 
 	// When: parsing the bounds, a copy of the start, and a date before it
+
 	// Then: the inclusive start passes, by time, and the exclusive end fails
 	assertEquals(
 		parseSync(schema, { input: new Date(start.getTime()), panics }),

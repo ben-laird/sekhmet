@@ -73,6 +73,7 @@ Deno.test("viewed rejects reserved keys at the type level", () => {
 	const init = { parse: (input: string) => Ok(input) };
 
 	// When: viewing it under each reserved key
+
 	// Then: each is a type error, and a panic too
 	// @ts-expect-error `schema` marks a field entry
 	assertThrows(() => viewed({ init, view: { schema: text } }), TypeError);
@@ -106,6 +107,7 @@ Deno.test("viewed panics on a reserved key smuggled past the types by widening",
 	for (const { name, view } of cases) {
 		await t.step(name, () => {
 			// When: building a schema with it
+
 			// Then: it panics, rather than replace the params or a member
 			assertThrows(() => viewed({ init, view }), TypeError, "viewed:");
 		});

@@ -21,6 +21,7 @@ Deno.test("the Closed unwraps return its count, or panic or fall back otherwise"
 	const other = Open(1_000);
 
 	// When: each is unwrapped
+
 	// Then: the Closed value gives its count; the other panics or falls back
 	await t.step("expectClosed and unwrapClosed", () => {
 		assertEquals(expectClosed(held, "must be Closed"), { failures: 2, era: 0 });
@@ -67,6 +68,7 @@ Deno.test("the Open unwraps return its time it opened, or panic or fall back oth
 	const other = HalfOpen(1);
 
 	// When: each is unwrapped
+
 	// Then: the Open value gives its time it opened; the other panics or falls back
 	await t.step("expectOpen and unwrapOpen", () => {
 		assertEquals(expectOpen(held, "must be Open"), 1_000);
@@ -113,6 +115,7 @@ Deno.test("the HalfOpen unwraps return its trials in flight, or panic or fall ba
 	const other = Open(1_000);
 
 	// When: each is unwrapped
+
 	// Then: the HalfOpen value gives its trials in flight; the other panics or falls back
 	await t.step("expectHalfOpen and unwrapHalfOpen", () => {
 		assertEquals(expectHalfOpen(held, "must be HalfOpen"), 1);

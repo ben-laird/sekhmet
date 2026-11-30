@@ -59,6 +59,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 	await t.step("identity: map(r, x => x) ≡ r", () => {
 		for (const r of SAMPLES) {
 			// Given: a Result r
+
 			// When: mapping with identity
 			const subject = TestSubject.map(r, (x) => x);
 
@@ -74,6 +75,7 @@ Deno.test("map() obeys the functor laws", async (t) => {
 	await t.step("composition: map(map(r, f), g) ≡ map(r, x => g(f(x)))", () => {
 		for (const r of SAMPLES) {
 			// Given: a Result r
+
 			// When: mapping in two steps versus once
 			const twoSteps = TestSubject.map(TestSubject.map(r, f), g);
 			const oneStep = TestSubject.map(r, (x) => g(f(x)));
@@ -133,6 +135,7 @@ Deno.test("mapErr() obeys the functor laws on the error channel", async (t) => {
 	await t.step("identity", () => {
 		for (const r of SAMPLES) {
 			// Given: a Result r
+
 			// When: mapping the error with identity
 			const subject = TestSubject.mapErr(r, (e) => e);
 
@@ -148,6 +151,7 @@ Deno.test("mapErr() obeys the functor laws on the error channel", async (t) => {
 	await t.step("composition", () => {
 		for (const r of SAMPLES) {
 			// Given: a Result r
+
 			// When: mapping the error in two steps versus once
 			const twoSteps = TestSubject.mapErr(TestSubject.mapErr(r, f), g);
 			const oneStep = TestSubject.mapErr(r, (e) => g(f(e)));

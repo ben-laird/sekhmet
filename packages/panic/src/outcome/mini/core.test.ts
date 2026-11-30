@@ -6,6 +6,7 @@ import * as TestSubject from "@/src/outcome/mini/core.ts";
 
 Deno.test("the constructors build each variant of an Outcome", () => {
 	// Given: one value per channel
+
 	// When: building each variant
 	const subject: TestSubject.Outcome<number, string, Error>[] = [
 		TestSubject.Ok(1),

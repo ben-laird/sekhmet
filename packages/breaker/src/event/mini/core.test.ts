@@ -25,6 +25,7 @@ Deno.test("each constructor builds its variant of BreakerEvent", () => {
 	];
 
 	// When: each is read as an enum
+
 	// Then: each is a BreakerEvent, with its kind and what it holds
 	for (const event of events) assertInstanceOf(event, BreakerEvent);
 
@@ -44,6 +45,7 @@ Deno.test("each constructor builds its variant of BreakerEvent", () => {
 
 Deno.test("an event's constructor fits a state that accepts only its kind", () => {
 	// Given: the events an open and a half-open breaker accept
+
 	// When: each constructor's result is typed as its narrowed machine event
 	const probed: EventOf<BreakerSpec, "probe"> = probe();
 	const tried: EventOf<BreakerSpec, "trial"> = trial();

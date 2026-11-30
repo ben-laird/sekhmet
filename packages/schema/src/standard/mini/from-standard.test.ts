@@ -69,6 +69,7 @@ const asyncUser = user({ async: true });
 
 Deno.test("fromStandard infers the Standard Schema's output", () => {
 	// Given: a Standard Schema of { name: string }
+
 	// When: wrapping it
 	const schema = fromStandard(syncUser);
 

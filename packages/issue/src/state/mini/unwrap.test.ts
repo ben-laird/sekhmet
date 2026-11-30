@@ -20,6 +20,7 @@ Deno.test("expectResidue and unwrapResidue return a Handled state's residue", ()
 	const done = Handled<string, number>(PORT);
 
 	// When: its residue is unwrapped both ways
+
 	// Then: both give the residue
 	assertEquals(
 		expectResidue(done, "loaded"),
@@ -87,6 +88,7 @@ Deno.test("residueOr and residueOrElse fall back for an Unhandled state only", (
 	const done = Handled<string, number>(PORT);
 
 	// When: each is read with a fallback
+
 	// Then: the handled one gives its residue, the unhandled one the fallback
 	assertEquals(
 		residueOr(pending, FALLBACK_PORT),
@@ -121,6 +123,7 @@ Deno.test("expectValue and unwrapValue return an Unhandled state's value", () =>
 	const pending = Unhandled<string, number>(PATH);
 
 	// When: its value is unwrapped both ways
+
 	// Then: both give the value
 	assertEquals(
 		expectValue(pending, "still missing"),
@@ -188,6 +191,7 @@ Deno.test("valueOr and valueOrElse fall back for a Handled state only", () => {
 	const done = Handled<string, number>(PORT);
 
 	// When: each is read with a fallback
+
 	// Then: the unhandled one gives its value, the handled one the fallback
 	assertEquals(
 		valueOr(pending, FALLBACK_PATH),

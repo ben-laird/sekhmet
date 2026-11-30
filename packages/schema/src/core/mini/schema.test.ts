@@ -612,6 +612,7 @@ Deno.test("Input, Output, Infer and ErrorOf extract a schema's types", () => {
 	type S = typeof schema;
 
 	// When: extracting its type parameters
+
 	// Then: each helper names the matching one
 	assertType<IsExact<Input<S>, string>>(true);
 	assertType<IsExact<Output<S>, number>>(true);
@@ -671,6 +672,7 @@ Deno.test("andThen transforms a successful output into its Result", () => {
 	});
 
 	// When: parsing an even, an odd and a non-digit input
+
 	// Then: next's Ok and Err become the parse's, and self's error passes
 	// through
 	assertEquals(unwrap(parseSync(halved, { input: "42", panics })), 21);
@@ -703,6 +705,7 @@ Deno.test("andThen with a promise is async, and parseSync reports it", async () 
 	const afterAsync = andThen(laterDigits, (n) => Ok(n + 1));
 
 	// When: parsing each
+
 	// Then: both parses are pending, parseSync reports UnexpectedAsyncParse, and
 	// waiting for the parse gives the chained result
 	assertEquals(unionKinds(parse(fetched, { input: "1", panics })), "Pending");
@@ -738,6 +741,7 @@ Deno.test("andThen accepts enum's main Result from next", () => {
 	const chained = andThen(digits, (n) => MainOk(n * 2));
 
 	// When: parsing
+
 	// Then: the main Result's value is the output
 	assertEquals(unwrap(parseSync(chained, { input: "21", panics })), 42);
 });
@@ -749,6 +753,7 @@ Deno.test("law: andThen with an Ok-wrapping next equals map", () => {
 	const chained = andThen(digits, (n) => Ok(double(n)));
 
 	// When: parsing valid and invalid inputs with both
+
 	// Then: the results are equal
 	for (const input of ["0", "21", "x", ""]) {
 		assertEquals(
@@ -765,6 +770,7 @@ Deno.test("andThen panics when next throws", () => {
 	});
 
 	// When: parsing an input self accepts
+
 	// Then: the throw is not caught
 	assertThrows(() => parseSync(broken, { input: "1", panics }), Error, "bug");
 });
@@ -775,6 +781,7 @@ Deno.test("orElse replaces a failure with recover's Result", () => {
 	const reworded = orElse(digits, (error) => Err(`${error}!`));
 
 	// When: parsing a valid and an invalid input
+
 	// Then: a success passes through, and recover's Result replaces a failure
 	assertEquals(unwrap(parseSync(lenient, { input: "7", panics })), 7);
 
@@ -805,6 +812,7 @@ Deno.test("orElse with a promise is async", async () => {
 	const retried = orElse(digits, () => Promise.resolve(Ok(-1)));
 
 	// When: parsing an input self rejects, and one it accepts
+
 	// Then: the failing parse is pending and resolves recover's result, and the
 	// successful one stays resolved
 	assertEquals(unionKinds(parse(retried, { input: "x", panics })), "Pending");
@@ -894,6 +902,7 @@ Deno.test("preprocess transforms the input before parsing", () => {
 	const trimmed = preprocess(digits, (input: string) => input.trim());
 
 	// When: parsing padded valid and invalid inputs
+
 	// Then: digits parsed the trimmed input, synchronously
 	assertEquals(unwrap(parseSync(trimmed, { input: " 42 ", panics })), 42);
 
@@ -909,6 +918,7 @@ Deno.test("preprocess with a promise is async", async () => {
 	});
 
 	// When: parsing
+
 	// Then: the parse is pending and resolves the prepared input's result
 	assertEquals(unionKinds(parse(fetched, { input: 7, panics })), "Pending");
 
@@ -923,6 +933,7 @@ Deno.test("law: preprocess with the identity equals the schema", () => {
 	const same = preprocess(digits, (input: string) => input);
 
 	// When: parsing valid and invalid inputs with both
+
 	// Then: the results are equal
 	for (const input of ["0", "21", "x", ""]) {
 		assertEquals(
@@ -947,6 +958,7 @@ Deno.test("the Result-style transforms' types", () => {
 	const prepared = preprocess(digits, (input: number) => String(input));
 
 	// When: reading their types
+
 	// Then: andThen adds next's error, orElse replaces the error, the taps
 	// keep every type, and preprocess changes only the input
 	assertType<IsExact<Output<typeof chained>, string>>(true);

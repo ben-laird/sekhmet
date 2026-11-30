@@ -40,6 +40,7 @@ Deno.test("optional passes undefined through and parses anything else", async ()
 	const maybe = optional(text);
 
 	// When: parsing undefined, a string and a number
+
 	// Then: undefined and the string pass; the number fails as text would
 	assertEquals(
 		unwrap(parseSync(maybe, { input: undefined, panics })),
@@ -59,6 +60,7 @@ Deno.test("nullable passes null through and parses anything else", async () => {
 	const maybe = nullable(text);
 
 	// When: parsing null, a string and undefined
+
 	// Then: null and the string pass; undefined fails as text would
 	assertEquals(unwrap(parseSync(maybe, { input: null, panics })), null);
 
@@ -76,6 +78,7 @@ Deno.test("optional and nullable keep the inner schema's timing", () => {
 	const orNull = nullable(laterText);
 
 	// When: parsing the empty value and a string
+
 	// Then: the empty value is resolved; anything else runs the async schema
 	assertEquals(
 		unionKinds(parse(maybe, { input: undefined, panics })),
@@ -97,6 +100,7 @@ Deno.test("optional and nullable widen the input and output types", () => {
 	const orNull = nullable(text);
 
 	// When: reading their types
+
 	// Then: undefined or null joins the input and output, the error is kept
 	assertType<IsExact<Input<typeof maybe>, string | undefined>>(true);
 	assertType<IsExact<Output<typeof maybe>, number | undefined>>(true);
@@ -170,7 +174,9 @@ Deno.test("lazy panics the parse when its getter throws", () => {
 
 Deno.test("lazy keeps the deferred schema's types", () => {
 	// Given: the recursive tree schema
+
 	// When: reading its output type
+
 	// Then: it is the recursive Tree
 	assertType<IsExact<Output<typeof tree>, Tree>>(true);
 });

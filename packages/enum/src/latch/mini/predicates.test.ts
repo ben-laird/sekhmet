@@ -13,6 +13,7 @@ Deno.test("isActive() and isInactive() are complementary", async (t) => {
 	for (const [label, latch, expectActive] of cases) {
 		await t.step(label, () => {
 			// Given: a latch of a known variant
+
 			// When: checking both predicates
 			const active = TestSubject.isActive(latch);
 			const inactive = TestSubject.isInactive(latch);
@@ -36,6 +37,7 @@ Deno.test("isActive() and isInactive() are complementary", async (t) => {
 Deno.test("isActiveAnd() requires Active and a passing predicate", async (t) => {
 	await t.step("Active and passes", () => {
 		// Given: Active(10)
+
 		// When: checking with a passing predicate
 		const subject = TestSubject.isActiveAnd(Active(10), (n) => n > 5);
 
@@ -48,6 +50,7 @@ Deno.test("isActiveAnd() requires Active and a passing predicate", async (t) => 
 
 	await t.step("Active and fails", () => {
 		// Given: Active(1)
+
 		// When: checking with a failing predicate
 		const subject = TestSubject.isActiveAnd(Active(1), (n) => n > 5);
 

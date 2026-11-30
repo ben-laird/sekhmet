@@ -44,6 +44,7 @@ Deno.test("addCoverage is associative and commutative with NO_COVERAGE as identi
 
 Deno.test("percent is undefined when there is nothing to cover", () => {
 	// Given: an empty tally and a partly covered one
+
 	// When: taking their percentages
 	const empty = percent({ covered: 0, total: 0 });
 	const half = percent({ covered: 1, total: 2 });

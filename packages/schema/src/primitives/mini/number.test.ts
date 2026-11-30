@@ -83,6 +83,7 @@ Deno.test("number's options don't change its types", () => {
 	const schema = number({ coerce: true, int: true, min: 0 });
 
 	// When: reading its types
+
 	// Then: it takes anything, gives a number and fails with a SchemaIssue
 	assertType<IsExact<Input<typeof schema>, unknown>>(true);
 	assertType<IsExact<Output<typeof schema>, number>>(true);

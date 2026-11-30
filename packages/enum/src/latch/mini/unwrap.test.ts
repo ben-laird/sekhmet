@@ -63,6 +63,7 @@ Deno.test("unwrap() returns Active and throws a fixed message on Inactive", asyn
 		const latch: Latch<number, string> = Inactive("off");
 
 		// When: unwrapping
+
 		// Then: it throws the default message
 		assertThrows(
 			() => TestSubject.unwrap(latch),
@@ -101,6 +102,7 @@ Deno.test("expectInactive() returns the Inactive value and throws on Active", as
 		const latch: Latch<number, string> = Active(1);
 
 		// When: expecting the inactive value
+
 		// Then: it throws the custom message
 		assertThrows(
 			() => TestSubject.expectInactive(latch, EXPECT_MESSAGE),
@@ -133,6 +135,7 @@ Deno.test("unwrapInactive() returns Inactive and throws a fixed message on Activ
 		const latch: Latch<number, string> = Active(1);
 
 		// When: unwrapping the inactive value
+
 		// Then: it throws the default message
 		assertThrows(
 			() => TestSubject.unwrapInactive(latch),

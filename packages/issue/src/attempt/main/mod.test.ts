@@ -18,6 +18,7 @@ Deno.test("main Attempt is a mini one, and fromMini views a mini one", () => {
 	const main = Handled(1);
 
 	// When: each is checked against both classes
+
 	// Then: both are main and mini, so either API accepts them
 	assertInstanceOf(
 		fromMini,
@@ -117,6 +118,7 @@ Deno.test("main …And methods keep a narrowed attempt in their false branch", (
 	);
 
 	// When: isAlreadyHandledAnd's predicate fails on it
+
 	// Then: the false branch still holds the narrowed attempt, not never
 	if (!already.isAlreadyHandledAnd((port) => port < PRIVILEGED_PORT_LIMIT)) {
 		// @ts-expect-error: the narrowed attempt isn't collapsed to never

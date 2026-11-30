@@ -42,6 +42,7 @@ const length = new Schema({ parse: (input: string) => Ok(input.length) });
 
 Deno.test("a schema built from a parser alone is Opaque, with no annotations", () => {
 	// Given: a hand-written schema
+
 	// When: reading its params
 	const { node, annotations } = getStructParams(text);
 
@@ -98,6 +99,7 @@ Deno.test("each transform records a Transform node of its step over self", () =>
 
 Deno.test("pipe records a Pipe node of both schemas", () => {
 	// Given: two schemas
+
 	// When: piping them
 	const node = nodeOf(pipe(text, length));
 
@@ -166,6 +168,7 @@ Deno.test("a custom node can't be forged, nor its kind widened", () => {
 	const money = nodeKind<{ currency: string }>({ name: "money" });
 
 	// When: widening the kind, and building Custom details by hand
+
 	// Then: each is a type error, and custom() still reads back as built
 	// @ts-expect-error kinds are invariant in their data type
 	const loose: NodeKind<unknown> = money;
@@ -194,6 +197,7 @@ Deno.test("customData of a node of another variant is None", () => {
 	const money = nodeKind<string>({ name: "money" });
 
 	// When: reading them as the kind
+
 	// Then: each is None
 	assertEquals(isNone(customData({ node: Opaque(), kind: money })), true);
 
@@ -208,6 +212,7 @@ Deno.test("a custom node without children has none", () => {
 	const tag = nodeKind<number>({ name: "tag" });
 
 	// When: listing its children
+
 	// Then: there are none
 	assertEquals(children(custom({ kind: tag, data: 1 })), []);
 });
@@ -217,6 +222,7 @@ Deno.test("new Schema takes no explicit undefined node or annotations", () => {
 	const parse = (input: unknown) => Ok(input);
 
 	// When: passing undefined for the optional fields
+
 	// Then: each is a type error (exactOptionalPropertyTypes)
 	// @ts-expect-error node may be omitted, not undefined
 	new Schema({ parse, node: undefined });
@@ -229,6 +235,7 @@ Deno.test("Input, Output and ErrorOf read the three type parameters", () => {
 	type Length = Schema<string, number, "too long">;
 
 	// When: reading its parameters
+
 	// Then: each is the one it was declared with
 	assertType<IsExact<Input<Length>, string>>(true);
 	assertType<IsExact<Output<Length>, number>>(true);

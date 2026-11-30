@@ -60,6 +60,7 @@ Deno.test("Some() works with complex types", () => {
 
 Deno.test("None() creates Option with None variant", () => {
 	// Given: no value to wrap
+
 	// When: creating an Option with None()
 	const subject = TestSubject.None();
 
@@ -79,6 +80,7 @@ Deno.test("None() creates Option with None variant", () => {
 
 Deno.test("None() creates variant without value", () => {
 	// Given: no value to wrap
+
 	// When: creating an Option with None()
 	const subject = TestSubject.None();
 
@@ -88,6 +90,7 @@ Deno.test("None() creates variant without value", () => {
 
 Deno.test("None() can be typed explicitly", () => {
 	// Given: an explicit type parameter
+
 	// When: creating a None Option with explicit type
 	const subject = TestSubject.None<string>();
 
@@ -107,6 +110,7 @@ Deno.test("None() can be typed explicitly", () => {
 
 Deno.test("Option class extends Enum", () => {
 	// Given: Some and None constructors
+
 	// When: creating both Some and None instances
 	const some = TestSubject.Some(100);
 	const none = TestSubject.None();

@@ -27,7 +27,9 @@ const build = job({
 
 Deno.test("defineJobs infers meta from the factory's parameter, ctx from its return", () => {
 	// Given: a factory annotating only its meta parameter
+
 	// When: the kit's type is read
+
 	// Then: it carries both, with no type argument written
 	assertType<
 		IsExact<typeof kit, JobKit<Meta, { prefix: string; release: boolean }>>
@@ -36,7 +38,9 @@ Deno.test("defineJobs infers meta from the factory's parameter, ctx from its ret
 
 Deno.test("job infers what its run returns", () => {
 	// Given: jobs defined with no plan type annotations
+
 	// When: their types are read
+
 	// Then: each is a Job of what its run returns, for the kit's meta
 	assertType<IsExact<typeof version, Job<string, Meta>>>(true);
 	assertType<IsExact<typeof build, Job<Build, Meta>>>(true);
@@ -62,7 +66,9 @@ Deno.test("a plan sees meta, never ctx", () => {
 Deno.test("run's needs are typed by the plan and the runIf", async (t) => {
 	await t.step("under success(), needs arrive as Readonly values", () => {
 		// Given: a plan returning needs and data
+
 		// When: run receives it
+
 		// Then: each need is its job's Readonly result, data as is
 		job({
 			name: "publish",
@@ -84,7 +90,9 @@ Deno.test("run's needs are typed by the plan and the runIf", async (t) => {
 
 	await t.step("under any other runIf, needs arrive as outcomes", () => {
 		// Given: an always() job
+
 		// When: run receives its needs
+
 		// Then: each is the job's JobEnd
 		job({
 			name: "cleanup",
@@ -98,7 +106,9 @@ Deno.test("run's needs are typed by the plan and the runIf", async (t) => {
 
 	await t.step("a needsIf may be absent", () => {
 		// Given: a conditional need
+
 		// When: run receives it
+
 		// Then: it is the value or undefined
 		job({
 			name: "sign",
@@ -119,7 +129,9 @@ Deno.test("run's needs are typed by the plan and the runIf", async (t) => {
 		"needs nested in arrays and records resolve at any depth",
 		() => {
 			// Given: needs in an array of records, and a function beside them
+
 			// When: run receives them
+
 			// Then: each need is resolved in place, and the function is kept
 			job({
 				name: "matrix",
@@ -144,7 +156,9 @@ Deno.test("run's needs are typed by the plan and the runIf", async (t) => {
 
 	await t.step("a job without a plan takes only r", () => {
 		// Given: a leaf job
+
 		// When: its run is read
+
 		// Then: it needs no second parameter, and r has meta and the ctx
 		job({
 			name: "leaf",
@@ -160,7 +174,9 @@ Deno.test("run's needs are typed by the plan and the runIf", async (t) => {
 
 Deno.test("a hand-written runIf reads meta and the needs' outcomes", () => {
 	// Given: a predicate runIf
+
 	// When: it is typed
+
 	// Then: it gets meta, the cancel flag and outcomes, but no ctx
 	job({
 		name: "report",
@@ -235,6 +251,7 @@ Deno.test("Job is covariant in its result, contravariant in its meta", () => {
 	});
 
 	// When: each is assigned to the other's type
+
 	// Then: a narrower result widens, and a wider one does not narrow
 	const widened: Job<string, Meta> = narrow;
 	// @ts-expect-error a Job<string> is not a Job<"a">
@@ -252,6 +269,7 @@ Deno.test("a success() job can't take a non-success runIf's outcome type", () =>
 	job({
 		name: "strict",
 		plan: (p) => ({ build: p.needs(build) }),
+
 		// When / Then: treating a value as an outcome is a type error
 		// @ts-expect-error under success(), build is a value, not an outcome
 		run: (_r, { build }) => build.isSucceeded(),

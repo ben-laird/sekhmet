@@ -245,6 +245,7 @@ Deno.test("fromPromise() lets a synchronous throw from repair propagate", () => 
 	});
 
 	// When: it is run
+
 	// Then: the throw reaches the caller, and nothing was reported
 	assertThrows(
 		() => run(broken, "app.json"),

@@ -29,7 +29,9 @@ function needs(): {
 
 Deno.test("isPlainRecord accepts only plain objects", () => {
 	// Given: plain and non-plain values
+
 	// When: each is tested
+
 	// Then: object literals and null-prototype objects are plain; the rest aren't
 	assertEquals(isPlainRecord({}), true, "an object literal should be plain");
 

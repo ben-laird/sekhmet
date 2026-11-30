@@ -19,6 +19,7 @@ Deno.test("main IssueState is a mini one, and fromMini views a mini one", () => 
 	const main = new IssueState<string, number>("Unhandled", "app.json");
 
 	// When: each is checked against both classes
+
 	// Then: both are main and mini, and a main state views as itself
 	assertInstanceOf(
 		view,
@@ -163,6 +164,7 @@ Deno.test("main …And methods keep a narrowed state in their false branch", () 
 	assert(current.isUnhandled(), "the state should narrow to Unhandled");
 
 	// When: isUnhandledAnd's predicate fails on it
+
 	// Then: the false branch still holds the narrowed state, not never
 	if (!current.isUnhandledAnd((path) => path.endsWith(".toml"))) {
 		const path: string = enumMini.union(current);
@@ -197,6 +199,7 @@ Deno.test("main IssueState reads its value and residue as main Options", () => {
 	const done = Handled<string, number>(PORT);
 
 	// When: they are read with methods
+
 	// Then: the accessors give main Options, and the unwraps the residue
 	assertInstanceOf(
 		pending,

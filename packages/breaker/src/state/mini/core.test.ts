@@ -7,6 +7,7 @@ Deno.test("each constructor builds its variant of BreakerState", () => {
 	const states = [Closed({ failures: 2, era: 6 }), Open(1_000), HalfOpen(1)];
 
 	// When: each is read as an enum
+
 	// Then: each is a BreakerState, with its kind and what it holds
 	for (const state of states) {
 		assertInstanceOf(state, BreakerState);

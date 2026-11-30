@@ -112,6 +112,7 @@ Deno.test("readonly passes primitives, Maps, Dates and class instances through",
 	const frozen = readonly(identity<unknown>());
 
 	// When: parsing each
+
 	// Then: each comes back as the very same value, not frozen
 	assertEquals(unwrap(parseSync(frozen, { input: "text", panics })), "text");
 
@@ -161,6 +162,7 @@ Deno.test("readonly types: only the output changes", () => {
 	);
 
 	// When: reading its types
+
 	// Then: the input and error are kept, and the output is Readonly
 	assertType<IsExact<Input<typeof frozen>, string>>(true);
 	assertType<IsExact<Output<typeof frozen>, { readonly name: string }>>(true);
@@ -169,7 +171,9 @@ Deno.test("readonly types: only the output changes", () => {
 
 Deno.test("ReadonlyOutput maps each kind of output", () => {
 	// Given: outputs of every kind
+
 	// When: applying ReadonlyOutput
+
 	// Then: containers become read-only, shallowly, and the rest is unchanged
 	assertType<
 		IsExact<ReadonlyOutput<{ a: { b: 1 } }>, { readonly a: { b: 1 } }>

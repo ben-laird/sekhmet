@@ -17,6 +17,7 @@ Deno.test("the Failed unwraps return its error, or panic or fall back otherwise"
 	const other = Blocked<string, string>("open");
 
 	// When: each is unwrapped
+
 	// Then: the Failed value gives its error; the other panics or falls back
 	await t.step("expectFailed and unwrapFailed", () => {
 		assertEquals(expectFailed(held, "must be Failed"), "timeout");
@@ -63,6 +64,7 @@ Deno.test("the Blocked unwraps return its details, or panic or fall back otherwi
 	const other = Failed<string, string>("timeout");
 
 	// When: each is unwrapped
+
 	// Then: the Blocked value gives its details; the other panics or falls back
 	await t.step("expectBlocked and unwrapBlocked", () => {
 		assertEquals(expectBlocked(held, "must be Blocked"), "open");

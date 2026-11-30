@@ -46,6 +46,7 @@ Deno.test("int accepts integers and rejects fractions", () => {
 	const schema = number({ int: true });
 
 	// When: parsing integers and a fraction
+
 	// Then: integers pass and the fraction fails expecting an integer
 	assertParses({
 		schema,
@@ -65,6 +66,7 @@ Deno.test("safe accepts only integers a number represents exactly", () => {
 	const below = Number.MIN_SAFE_INTEGER - 1;
 
 	// When: parsing values at and beyond the safe range, and a fraction
+
 	// Then: the range's ends pass and everything else fails with its issue
 	assertParses({
 		schema,
@@ -104,6 +106,7 @@ Deno.test("multipleOf compares decimals at their written precision", () => {
 	const cents = number({ multipleOf: 0.01 });
 
 	// When: parsing multiples and non-multiples
+
 	// Then: multiples pass, despite floating point, and others fail
 	assertParses({
 		schema: even,
@@ -136,7 +139,9 @@ Deno.test("multipleOf compares decimals at their written precision", () => {
 Deno.test("multipleOf panics on a divisor that is not positive and finite", () => {
 	for (const divisor of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
 		// Given: an invalid divisor
+
 		// When: building the schema
+
 		// Then: it panics with a RangeError
 		assertThrows(() => number({ multipleOf: divisor }), RangeError);
 	}
@@ -148,6 +153,7 @@ Deno.test("a bare min or max is inclusive", () => {
 	const atMost = number({ max: 10 });
 
 	// When: parsing the bounds and values beyond them
+
 	// Then: the bounds pass and the values beyond fail
 	assertParses({
 		schema: atLeast,
@@ -186,6 +192,7 @@ Deno.test("min and max with inclusive: false reject the bound itself", () => {
 	const below = number({ max: { value: 10, inclusive: false } });
 
 	// When: parsing the bounds and a value inside
+
 	// Then: the bounds fail and the value inside passes
 	assertParses({
 		schema: above,
@@ -233,6 +240,7 @@ Deno.test("{ value, inclusive: true } is the same as a bare bound", () => {
 
 	for (const input of [-1, 0, 5, 10, 11]) {
 		// When: parsing a value with each
+
 		// Then: both give the same result
 		assertEquals(
 			parseSync(spelled, { input: input, panics }),
@@ -246,6 +254,7 @@ Deno.test("checks report the first failure in their documented order", () => {
 	const schema = number({ min: 1, max: 100, int: true, multipleOf: 2 });
 
 	// When: parsing a valid value, a non-number and values failing several checks
+
 	// Then: int comes before min and max, which come before multipleOf
 	assertEquals(parseSync(schema, { input: 50, panics }), Ok(50));
 	assertParses({
@@ -313,6 +322,7 @@ Deno.test("an allowed ±Infinity meets min and max, but no other check", async (
 		const negInf = Number.NEGATIVE_INFINITY;
 
 		// When: parsing each infinity against each bound
+
 		// Then: Infinity passes min and fails max, -Infinity the reverse
 		assertParses({
 			schema: atLeast,
@@ -356,6 +366,7 @@ Deno.test("an allowed ±Infinity meets min and max, but no other check", async (
 			const schema = number({ infinite: true, ...options });
 
 			// When: parsing both infinities
+
 			// Then: they pass, since the check means nothing for them
 			assertParses({
 				schema,
@@ -373,6 +384,7 @@ Deno.test("without nan or infinite, NaN and ±Infinity fail before any check", (
 	const schema = number({ min: 0, int: true, multipleOf: 2 });
 
 	// When: parsing NaN and the infinities
+
 	// Then: each fails as the wrong type, not a failed check
 	assertParses({
 		schema,
@@ -396,6 +408,7 @@ Deno.test("allowing NaN or ±Infinity leaves finite numbers fully checked", () =
 	const schema = number({ nan: true, infinite: true, int: true, min: 0 });
 
 	// When: parsing finite values failing a check
+
 	// Then: the checks still apply to them
 	assertParses({
 		schema,

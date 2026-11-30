@@ -31,6 +31,7 @@ Deno.test("every rejection names the state that rejected it and the event", () =
 	];
 
 	// When: each is read for its state and event
+
 	// Then: each names the same snapshot and event it was built with
 	for (const rejection of rejections) {
 		assertStrictEquals(

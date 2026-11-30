@@ -13,7 +13,9 @@ const BROKEN = { build: Failed(new Error("boom")), test: Blocked(["build"]) };
 
 Deno.test("success() holds when all needs succeeded and the run goes on", () => {
 	// Given: successful, skipped and cancelled needs
+
 	// When: success() is tested
+
 	// Then: only all-succeeded needs in a live run pass
 	assertEquals(
 		success().test({ cancelled: false, outcomes: FINE }),
@@ -42,7 +44,9 @@ Deno.test("success() holds when all needs succeeded and the run goes on", () => 
 
 Deno.test("failure() holds when some need is unhealthy", () => {
 	// Given: unhealthy, cancelled and fine needs
+
 	// When: failure() is tested
+
 	// Then: only an unhealthy need passes; a cancel alone doesn't
 	assertEquals(
 		failure().test({ cancelled: false, outcomes: BROKEN }),
@@ -65,7 +69,9 @@ Deno.test("failure() holds when some need is unhealthy", () => {
 
 Deno.test("cancelled() and always() read only the cancel flag", () => {
 	// Given: a live run and a cancelled one
+
 	// When: each condition is tested
+
 	// Then: cancelled() follows the flag; always() always holds
 	assertEquals(
 		cancelled().test({ cancelled: true, outcomes: FINE }),
@@ -88,7 +94,9 @@ Deno.test("cancelled() and always() read only the cancel flag", () => {
 
 Deno.test("each condition describes itself for a dry run", () => {
 	// Given: every built-in
+
 	// When: their descriptions are read
+
 	// Then: each names itself, and only success() is of kind success
 	assertEquals(
 		[success(), failure(), cancelled(), always()].map((c) => [

@@ -9,6 +9,7 @@ Deno.test("every exercise passes against the workspace source", async (t) => {
 			const { exercise } = await load();
 
 			// When: it runs
+
 			// Then: it completes without a failed check
 			await exercise();
 		});
@@ -19,6 +20,7 @@ Deno.test("expectEqual throws on a mismatch, naming the check", () => {
 	// Given: two different values
 
 	// When: they are compared
+
 	// Then: the failure names the label and both values
 	assertThrows(
 		() => expectEqual({ label: "sum", actual: 3, expected: 4 }),

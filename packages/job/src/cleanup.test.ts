@@ -194,6 +194,7 @@ Deno.test("registering once disposal started panics", async (t) => {
 		await dispose(undefined);
 
 		// When: each method is called
+
 		// Then: each panics
 		for (const register of [
 			() => cleanup.defer(() => {}),
