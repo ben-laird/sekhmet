@@ -61,9 +61,6 @@ than redefining them:
 
 - **Option**: a value that may be missing, `Some(value)` or `None()`. `maybe`
   converts a nullable value to one.
-- **OptionSlot**: a place that holds an `Option` and can change which one. It is
-  invariant, and its `state` hands out the option it holds now as a
-  [snapshot](../../../docs/glossary.md#snapshot).
 - **Result**: the outcome of a fallible operation, `Ok(value)` or
   `Err(error)`. `fallible` and `fallibleAsync` capture a function's throw as an
   `Err`.
@@ -79,29 +76,38 @@ than redefining them:
 - **Ordering**: the result of a comparison, `Less()`, `Equal()` or
   `Greater()`. The `compare…` functions build one, and `andThen` breaks a tie
   with another.
-- **Latch**: a two-state value you switch in place, `Active(a)` or
-  `Inactive(i)`.
+- **Latch**: where a two-state system stands, `Active(a)` or `Inactive(i)`.
 - **Poll**: whether work has finished, `Ready(value)` or `Pending()`; its
   `ready` accessor reads the value as an `Option`.
 - **ControlFlow**: whether the caller should go on or exit early,
   `Continue(value)` or `Break(value)`, like Rust's `std::ops::ControlFlow`.
+
+## Slots
+
+- **Slot**: a place that holds an enum value and can change which one, the
+  mutable counterpart of an immutable enum. It is invariant, its predicates are
+  booleans, and its `state` hands out the value it holds now as a
+  [snapshot](../../../docs/glossary.md#snapshot).
+- **OptionSlot**: a slot holding an `Option`, filled and emptied with `insert`,
+  `getOrInsert`, `getOrInsertWith`, `replace`, `take` and `takeIf`. `optionSlot`
+  builds one.
+- **LatchSlot**: a slot holding a `Latch`, switched with the `activate…` and
+  `deactivate…` functions. `latchSlot` builds one.
 
 ## Operations
 
 - **Unwrap**: to take the value out of the variant that holds it, panicking on
   any other (`unwrap`, `expect` with a message, `unwrapErr`, `expectReady`).
   `unwrapOr` takes a default instead, and `unwrapOrElse` computes one lazily.
-- **Mutation**: an operation that changes the value it is given rather than
-  returning a new one. Only two groups mutate: `OptionSlot`'s `insert`,
-  `getOrInsert`, `getOrInsertWith`, `take`, `takeIf` and `replace`, and
-  `Latch`'s `activate…` and `deactivate…` functions.
+- **Mutation**: an operation that makes a [slot](#slots) hold another value. Only
+  slots mutate: an enum's operations leave it alone and return a new value.
 - **Receiver-shaped method**: a main method that exists only for one shape of
   receiver, through a `this` parameter: `flatten` of an `Option<Option<T>>`,
   `transpose` of an `Option<Result<T, E>>`, `intoValue` of a
   `ControlFlow<T, T>`. Calling one on any other receiver is a type error.
 - **`fromMini`**: the static method of each main class that gives a main view
   of a mini value (`Option.fromMini(miniOption)`). The view shares the mini
-  value's state.
+  value's state, so a main slot writes to the mini slot it views.
 
 ## See also
 

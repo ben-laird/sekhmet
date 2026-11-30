@@ -59,18 +59,17 @@ type Variants<A, I> = Split<{
 export type { Variants as LatchVariants };
 
 /**
- * A 2-stage latch, AKA a 2-state state machine. Latches can switch between an
- * "Active" state and an "Inactive" state.
+ * Where a 2-state system stands: in its "Active" state or its "Inactive"
+ * state. A latch is immutable, like every enum; a `LatchSlot`
+ * (`@sekhmet/enum/latch-slot`) holds one and switches between the two states,
+ * handing out a latch as the snapshot of where it stands.
  *
  * ## Usage
  *
  * Use a `Latch` to model a 2-state system with two distinct generic values,
- * as opposed to an Option that has only takes one generic value, or a Result
- * that comes with extra semantics attached to the values and no dedicated way
- * to change between states.
- *
- * A common pattern is to have a `Latch` as a private property of another class
- * to control access to it and its state.
+ * as opposed to an Option, which takes only one generic value, an Either, whose
+ * two sides are types rather than states, or a Result, which comes with extra
+ * semantics attached to the values.
  *
  * ## Semantics
  *

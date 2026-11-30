@@ -36,7 +36,15 @@ import {
 import { failedClosed } from "@sekhmet/enum/failure-mode/mini/accessors";
 import { FailedClosed as MiniFailedClosed } from "@sekhmet/enum/failure-mode/mini/core";
 import { isFailedOpen } from "@sekhmet/enum/failure-mode/mini/predicates";
-import { Active, type Latch } from "@sekhmet/enum/latch";
+import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
+import { Active as MiniActive } from "@sekhmet/enum/latch/mini";
+import { latchSlot } from "@sekhmet/enum/latch-slot";
+import {
+	deactivate,
+	latchSlot as miniLatchSlot,
+} from "@sekhmet/enum/latch-slot/mini";
+import { state as latchState } from "@sekhmet/enum/latch-slot/mini/accessors";
+import { isInactive } from "@sekhmet/enum/latch-slot/mini/predicates";
 import { maybe, None, type Option, Some } from "@sekhmet/enum/option";
 import { filter, Some as MiniSome } from "@sekhmet/enum/option/mini";
 import { maybe as miniMaybe } from "@sekhmet/enum/option/mini/nullable";
@@ -341,12 +349,36 @@ export async function exercise(): Promise<void> {
 		expected: [2, 2, false],
 	});
 
-	const connection: Latch<string, string> = Active("socket");
+	const closed: Latch<string, string> = Inactive("closed by peer");
+	expectEqual({
+		label: "latch",
+		actual: [closed.isActive(), closed.unwrapInactive()],
+		expected: [false, "closed by peer"],
+	});
+
+	const connection = latchSlot<string, string>(Active("socket"));
+	const open = connection.state();
 	connection.deactivate("closed by peer");
 	expectEqual({
-		label: "latch deactivate",
-		actual: connection.isActive(),
-		expected: false,
+		label: "latch-slot main",
+		actual: [
+			connection.isActive(),
+			connection.state().unwrapInactive(),
+			open.unwrap(),
+		],
+		expected: [false, "closed by peer", "socket"],
+	});
+
+	const miniConnection = miniLatchSlot<string, string>(MiniActive("socket"));
+	const miniOpen = latchState(miniConnection);
+	deactivate(miniConnection, "closed by peer");
+	expectEqual({
+		label: "latch-slot mini",
+		actual: [
+			isInactive(miniConnection),
+			miniOpen === latchState(miniConnection),
+		],
+		expected: [true, false],
 	});
 
 	expectEqual({

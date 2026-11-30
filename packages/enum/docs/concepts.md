@@ -5,7 +5,8 @@ kind: explanation
 # Concepts
 
 The model behind `@sekhmet/enum`: what an enum value is, how you narrow and
-match it, how the main and mini APIs relate, and which operations mutate.
+match it, how the main and mini APIs relate, and why enums are
+immutable while slots change.
 
 ## Variants are tuples
 
@@ -187,17 +188,26 @@ Use main for readable chains, and mini where bundle size matters: a bundler
 keeps only the mini functions you import, while importing a main class pulls in
 all of its methods.
 
-## Mutation
+## Enums are immutable; slots change
 
-Most operations return a new value and leave their input alone. Two groups
-change the value they are given:
+An enum value never changes: every operation on one returns a new value. That
+is what makes two things the type system assumes true:
 
-- `OptionSlot`, a place that holds an `Option`: `insert`, `getOrInsert`,
-  `getOrInsertWith`, `take`, `takeIf` and `replace` make it hold another one.
-  `take` empties the slot and returns the option it held. The option itself
-  never changes.
-- `Latch`: the `activate*` and `deactivate*` functions switch the latch between
-  its two states in place. That is the reason `Latch` exists.
+- **Widening.** An `Option<string>` is an `Option<unknown>`, since nothing can
+  insert a number through the wider view.
+- **Narrowing.** After `isSome`, the value stays a `Some`, whatever runs next.
+
+To change something, hold an enum in a **slot**. `OptionSlot` holds an `Option`,
+and `LatchSlot` a `Latch`:
+
+- `OptionSlot`: `insert`, `getOrInsert`, `getOrInsertWith`, `take`, `takeIf` and
+  `replace` make it hold another option. `take` empties the slot and returns the
+  option it held.
+- `LatchSlot`: the `activate…` and `deactivate…` functions switch it between a
+  latch's two states.
+
+A slot's `state()` hands out the enum it holds now as a **snapshot**. A later
+write makes the slot hold another value and leaves the snapshot as it was.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -214,6 +224,43 @@ assertEquals(slot.state(), None(), "take should leave the slot empty");
 
 assertEquals(held, Some("job"), "the earlier snapshot should not change");
 ```
+
+A slot gives up what an enum can assume:
+
+- **It is invariant.** An `OptionSlot<string>` is not an `OptionSlot<unknown>`:
+  the wider view could insert a number.
+- **Its predicates don't narrow.** `slot.isSome()` is a plain boolean, which the
+  next write can make untrue. Narrow the snapshot instead.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { union } from "@sekhmet/enum/core/mini";
+import { Active } from "@sekhmet/enum/latch";
+import { latchSlot } from "@sekhmet/enum/latch-slot";
+
+const server = latchSlot<number, string>(Active(8080));
+const latch = server.state();
+
+if (latch.isActive()) {
+	server.deactivate("stopped");
+	const port: number = union(latch); // the snapshot is still active
+
+	assertEquals(port, 8080, "the snapshot should keep its port");
+}
+
+assertEquals(server.isActive(), false, "the slot should be inactive");
+```
+
+A main slot has one gap, which TypeScript accepts everywhere: a method's
+parameters are checked bivariantly, so a structural type written by hand with a
+wider parameter (`{ insert(value: unknown): unknown }`) accepts an
+`OptionSlot<string>`, and inserting through it writes a value that isn't a
+string. Don't view a slot through such a type; the mini functions take the slot
+class and have no such gap.
+
+`Vow` (from `@sekhmet/vow`) is the one exported enum outside the rule: it
+changes in place, once, from pending to resolved. It is sound because only its
+resolver writes to it, and only `isResolved` narrows, which never goes stale.
 
 ## Panics
 
@@ -237,13 +284,13 @@ assertThrows(
 
 ## The types at a glance
 
-| Type               | Variants                   | Use it for                          |
-| ------------------ | -------------------------- | ----------------------------------- |
-| `Option<T>`        | `Some(T)`, `None`          | a value that may be absent          |
-| `Result<T,E>`      | `Ok(T)`, `Err(E)`          | an operation that can fail          |
-| `Either<L,R>`      | `Left(L)`, `Right(R)`      | a value of one of two types         |
-| `Ordering`         | `Less`, `Equal`, `Greater` | the outcome of a comparison         |
-| `Latch<A,I>`       | `Active(A)`, `Inactive(I)` | a two-state value switched in place |
-| `Poll<T>`          | `Ready(T)`, `Pending`      | a value that may not be ready yet   |
-| `ControlFlow<B,C>` | `Continue(C)`, `Break(B)`  | going on or exiting early           |
-| `Enum<T>`          | any `Split<{ ... }>`       | your own sum types                  |
+| Type               | Variants                   | Use it for                        |
+| ------------------ | -------------------------- | --------------------------------- |
+| `Option<T>`        | `Some(T)`, `None`          | a value that may be absent        |
+| `Result<T,E>`      | `Ok(T)`, `Err(E)`          | an operation that can fail        |
+| `Either<L,R>`      | `Left(L)`, `Right(R)`      | a value of one of two types       |
+| `Ordering`         | `Less`, `Equal`, `Greater` | the outcome of a comparison       |
+| `Latch<A,I>`       | `Active(A)`, `Inactive(I)` | where a two-state system stands   |
+| `Poll<T>`          | `Ready(T)`, `Pending`      | a value that may not be ready yet |
+| `ControlFlow<B,C>` | `Continue(C)`, `Break(B)`  | going on or exiting early         |
+| `Enum<T>`          | any `Split<{ ... }>`       | your own sum types                |

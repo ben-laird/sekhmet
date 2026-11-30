@@ -2,8 +2,8 @@
 
 Rust-style enums for TypeScript: an `Enum` base class whose variants are tuples,
 plus the types built on it: `Option`, `Result`, `Either`, `FailureMode`,
-`Ordering`, `Latch`, `Poll` and `ControlFlow`, and `OptionSlot`, a place that
-holds an `Option` and can change which one.
+`Ordering`, `Latch`, `Poll` and `ControlFlow`, and `OptionSlot` and
+`LatchSlot`, places that hold an `Option` or a `Latch` and can change which one.
 
 Each value is a class instance holding one variant, `[kind]` or `[kind, value]`.
 You narrow it with type guards (`isolate`, `isSome`, `isOk`) or handle every
@@ -39,6 +39,7 @@ The package has no root export: import the feature you need.
 | `@sekhmet/enum/failure-mode` | `FailureMode`: `FailedOpen(o)` or `FailedClosed(c)` |
 | `@sekhmet/enum/ordering`     | `Ordering`: `Less()`, `Equal()`, `Greater()`        |
 | `@sekhmet/enum/latch`        | `Latch`: `Active(a)` or `Inactive(i)`               |
+| `@sekhmet/enum/latch-slot`   | `LatchSlot`: holds a `Latch` you can switch         |
 | `@sekhmet/enum/poll`         | `Poll`: `Ready(value)` or `Pending()`               |
 | `@sekhmet/enum/control-flow` | `ControlFlow`: `Continue(value)` or `Break(value)`  |
 
@@ -280,19 +281,42 @@ assertEquals(before, None(), "the earlier snapshot should not change");
 
 ## Latch
 
-A `Latch` is a two-state value you switch in place.
+A `Latch` is a two-state value: where something that switches stands now.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Active, type Latch } from "@sekhmet/enum/latch";
+import { Inactive, type Latch } from "@sekhmet/enum/latch";
 
-const connection: Latch<string, string> = Active("socket");
+const connection: Latch<string, string> = Inactive("closed by peer");
+
+assertEquals(
+	connection.mapOrElse(
+		(socket) => `open on ${socket}`,
+		(reason) => `closed: ${reason}`,
+	),
+	"closed: closed by peer",
+	"an inactive latch should take the second mapping",
+);
+```
+
+## LatchSlot
+
+A `LatchSlot` holds a `Latch` and switches it: the `activate…` and
+`deactivate…` methods make it hold another, and `state()` hands out the latch
+it holds now.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { Active, Inactive } from "@sekhmet/enum/latch";
+import { latchSlot } from "@sekhmet/enum/latch-slot";
+
+const connection = latchSlot<string, string>(Active("socket"));
 connection.deactivate("closed by peer");
 
 assertEquals(
-	connection.isActive(),
-	false,
-	"deactivating should switch the latch in place",
+	connection.state(),
+	Inactive("closed by peer"),
+	"deactivating should switch the slot",
 );
 ```
 

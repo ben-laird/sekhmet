@@ -1,7 +1,8 @@
 /**
- * Example client: a `Latch` handle (#98). `Latch<A, I>` stays a covariant
- * value; a `Switch<A, I>` machine is the invariant handle that flips it, so
- * the two holes #98 found in the in-place mutators are closed.
+ * Example client: a `Latch` handle (#98). `Latch<A, I>` is an immutable,
+ * covariant value; a `Switch<A, I>` machine is the invariant handle that flips
+ * it. Enum's own `LatchSlot` (`@sekhmet/enum/latch-slot`) is that handle with
+ * no machine around it.
  */
 
 import { Enum, type Split } from "@sekhmet/enum/core";
