@@ -72,9 +72,36 @@ assertEquals(
 | `lifetime.ending`, `lifetime.ended`                    | signals of the cause, and of the `EndReport` (a main `Result`)               |
 | `using`, `await using`                                 | end it with its dispose cause, and throw its cleanups' panics                |
 
-Lifetime hands out main values. `Phase` and `Registration` are also at
-`@sekhmet/lifetime/phase` and `@sekhmet/lifetime/registration`, with their
-tree-shakable mini enums at `…/phase/mini` and `…/registration/mini`.
+Lifetime hands out main values. Its enums, `Phase`, `Registration`,
+`Adoption` and `SetupEnd`, are structured like `Option`: each has a
+constructor per variant, predicates (`isEnded`, `isEndedAnd`), accessors
+(`report`) and unwraps (`expectEnded`, `unwrapEnded`, `unwrapEndedOr`,
+`unwrapEndedOrElse`), as methods on the main class the root exports. The
+constructors live on each enum's own path, `@sekhmet/lifetime/phase`,
+`…/registration`, `…/adoption` and `…/setup-end` (`Phase` and `SetupEnd`
+both have an `Ended`), with the tree-shakable mini enums at `…/phase/mini`
+and so on.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { Lifetime } from "@sekhmet/lifetime";
+import { Alive } from "@sekhmet/lifetime/phase";
+import { assert, assertEquals } from "@std/assert";
+
+const server = new Lifetime<number, string>({
+	value: 8080,
+	panics: definePanicRuntime(),
+});
+
+assertEquals(server.phase(), Alive(8080), "a new lifetime should be Alive");
+
+server.end("shutdown");
+
+assert(
+	server.phase().isEndedAnd((report) => report.isOk()),
+	"a lifetime with no cleanups should end cleanly",
+);
+```
 
 ## Learn more
 
@@ -96,6 +123,11 @@ tree-shakable mini enums at `…/phase/mini` and `…/registration/mini`.
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/lifetime/).
+
+## Design record
+
+The decisions behind the package's public surface are in the
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/lifetime.md).
 
 ## License
 

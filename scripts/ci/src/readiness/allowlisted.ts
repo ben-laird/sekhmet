@@ -532,82 +532,138 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	),
 	privateTypeRef("job/src/plan.ts", "planJobs", "Result"),
 	privateTypeRef("job/src/run.ts", "runJobs", "Result"),
-	privateTypeRef("lifetime/src/adoption.ts", "Variants", "Split"),
-	privateTypeRef("lifetime/src/adoption.ts", "Adoption", "Enum"),
-	privateTypeRef(
-		"lifetime/src/lifetime.ts",
-		"Lifetime.prototype.ending",
-		"DispatchSignal",
-	),
-	privateTypeRef(
-		"lifetime/src/lifetime.ts",
-		"Lifetime.prototype.value",
-		"Option",
-	),
-	privateTypeRef(
-		"lifetime/src/lifetime.ts",
-		"Lifetime.prototype.endWhen",
-		"Unsubscribe",
-	),
-	privateTypeRef("lifetime/src/end-report.ts", "EndReport", "Result"),
-	privateTypeRef(
-		"lifetime/src/phase/mini/phase.ts",
-		'EndFailure["panics"]',
-		"Panic",
-	),
-	...["Split", "Result"].map((privateType) => {
-		return privateTypeRef(
-			"lifetime/src/phase/mini/phase.ts",
-			"Variants",
-			privateType,
-		);
-	}),
-	privateTypeRef("lifetime/src/phase/mini/phase.ts", "Phase", "Enum"),
-	...[
-		{ file: "phase", primary: "Phase", variants: ["Split", "Result"] },
-		{
-			file: "registration",
-			primary: "Registration",
-			variants: ["Split", "Vow", "Result", "Panic"],
+	...Object.entries({
+		"adoption/main/mod.ts": {
+			"Adoption.prototype.isAdopted": ["Enum", "Isolate"],
 		},
-	].flatMap(({ file, primary, variants }) => {
-		const path = `lifetime/src/${file}/main/mod.ts`;
-		return [
-			...["RawEnum", "struct"].map((privateType) => {
-				return privateTypeRef(path, `${primary}.prototype.struct`, privateType);
-			}),
-			...[...variants, "Eliminate"].map((privateType) => {
-				return privateTypeRef(path, `${primary}Variants`, privateType);
-			}),
-		];
-	}),
-	...["Split", "Unsubscribe", "Vow", "Result", "Panic"].map((privateType) => {
-		return privateTypeRef(
-			"lifetime/src/registration/mini/registration.ts",
-			"Variants",
-			privateType,
-		);
-	}),
-	privateTypeRef(
-		"lifetime/src/registration/mini/registration.ts",
-		"Registration",
-		"Enum",
-	),
-	privateTypeRef("lifetime/src/resource.ts", "Variants", "Split"),
-	privateTypeRef("lifetime/src/resource.ts", "Variants", "Panic"),
-	privateTypeRef("lifetime/src/resource.ts", "SetupEnd", "Enum"),
-	privateTypeRef(
-		"lifetime/src/resource.ts",
-		'SetupTeardownFailure["init"]',
-		"Panic",
-	),
-	privateTypeRef("lifetime/src/resource.ts", "isSetupTeardownPanic", "Panic"),
-	...["Vow", "Outcome", "PanicBoundary"].map((privateType) => {
-		return privateTypeRef(
-			"lifetime/src/resource.ts",
-			"Resource.prototype.start",
-			privateType,
-		);
+		"adoption/mini/core.ts": {
+			Adoption: ["Enum"],
+			Variants: ["Split"],
+		},
+		"adoption/mini/predicates.ts": {
+			isAdopted: ["Enum", "Isolate"],
+			isAlreadyOwned: ["Enum", "Isolate"],
+			isChildEnded: ["Enum", "Isolate"],
+			isParentEnded: ["Enum", "Isolate"],
+			isWouldCycle: ["Enum", "Isolate"],
+		},
+		"end-report.ts": {
+			EndReport: ["Result"],
+		},
+		"lifetime.ts": {
+			"Lifetime.prototype.endWhen": ["Unsubscribe"],
+			"Lifetime.prototype.ending": ["DispatchSignal"],
+			"Lifetime.prototype.value": ["Option"],
+		},
+		"phase/main/mod.ts": {
+			Ended: ["Result"],
+			"Phase.prototype.isAlive": ["Enum", "Isolate"],
+			"Phase.prototype.report": ["Result"],
+			"Phase.prototype.struct": ["RawEnum", "struct"],
+			"Phase.prototype.unwrapEndedOr": ["Result"],
+			"Phase.prototype.value": ["Option"],
+			PhaseVariants: ["Eliminate", "Result", "Split"],
+		},
+		"phase/mini/accessors.ts": {
+			cause: ["Option"],
+			report: ["Option", "Result"],
+			value: ["Option"],
+		},
+		"phase/mini/core.ts": {
+			'EndFailure["panics"]': ["Panic"],
+			Ended: ["Result"],
+			Phase: ["Enum"],
+			Variants: ["Result", "Split"],
+		},
+		"phase/mini/predicates.ts": {
+			isAlive: ["Enum", "Isolate"],
+			isAliveAnd: ["Enum", "Isolate"],
+			isEnded: ["Enum", "Isolate"],
+			isEndedAnd: ["Enum", "Isolate", "Result"],
+			isEnding: ["Enum", "Isolate"],
+			isEndingAnd: ["Enum", "Isolate"],
+		},
+		"phase/mini/unwrap.ts": {
+			expectEnded: ["Result"],
+			unwrapEnded: ["Result"],
+			unwrapEndedOr: ["Result"],
+			unwrapEndedOrElse: ["Result"],
+		},
+		"registration/main/mod.ts": {
+			AfterEnd: ["Panic", "Result", "Vow"],
+			Registered: ["Unsubscribe"],
+			"Registration.prototype.isRegistered": ["Enum", "Isolate"],
+			"Registration.prototype.ran": ["Panic", "Result", "Vow"],
+			"Registration.prototype.struct": ["RawEnum", "struct"],
+			"Registration.prototype.unregister": ["Option", "Unsubscribe"],
+			"Registration.prototype.unwrapAfterEndOr": ["Result", "Vow"],
+			RegistrationVariants: ["Eliminate", "Panic", "Result", "Split", "Vow"],
+		},
+		"registration/mini/accessors.ts": {
+			ran: ["Option", "Panic", "Result", "Vow"],
+			unregister: ["Option", "Unsubscribe"],
+		},
+		"registration/mini/core.ts": {
+			AfterEnd: ["Panic", "Result", "Vow"],
+			Registered: ["Unsubscribe"],
+			Registration: ["Enum"],
+			Variants: ["Panic", "Result", "Split", "Unsubscribe", "Vow"],
+		},
+		"registration/mini/predicates.ts": {
+			isAfterEnd: ["Enum", "Isolate"],
+			isAfterEndAnd: ["Enum", "Isolate", "Panic", "Result", "Vow"],
+			isDuringEnd: ["Enum", "Isolate"],
+			isRegistered: ["Enum", "Isolate"],
+			isRegisteredAnd: ["Enum", "Isolate", "Unsubscribe"],
+		},
+		"registration/mini/unwrap.ts": {
+			expectAfterEnd: ["Panic", "Result", "Vow"],
+			expectRegistered: ["Unsubscribe"],
+			unwrapAfterEnd: ["Panic", "Result", "Vow"],
+			unwrapAfterEndOr: ["Panic", "Result", "Vow"],
+			unwrapAfterEndOrElse: ["Panic", "Result", "Vow"],
+			unwrapRegistered: ["Unsubscribe"],
+			unwrapRegisteredOr: ["Unsubscribe"],
+			unwrapRegisteredOrElse: ["Unsubscribe"],
+		},
+		"resource.ts": {
+			"Resource.prototype.start": ["Outcome", "PanicBoundary", "Vow"],
+			'SetupTeardownFailure["init"]': ["Panic"],
+			isSetupTeardownPanic: ["Panic"],
+		},
+		"setup-end/main/mod.ts": {
+			InitPanicked: ["Panic"],
+			"SetupEnd.prototype.cause": ["Option"],
+			"SetupEnd.prototype.isEnded": ["Enum", "Isolate"],
+			"SetupEnd.prototype.panic": ["Panic"],
+		},
+		"setup-end/mini/accessors.ts": {
+			cause: ["Option"],
+			panic: ["Option", "Panic"],
+		},
+		"setup-end/mini/core.ts": {
+			InitPanicked: ["Panic"],
+			SetupEnd: ["Enum"],
+			Variants: ["Panic", "Split"],
+		},
+		"setup-end/mini/predicates.ts": {
+			isEnded: ["Enum", "Isolate"],
+			isEndedAnd: ["Enum", "Isolate"],
+			isInitPanicked: ["Enum", "Isolate"],
+			isInitPanickedAnd: ["Enum", "Isolate", "Panic"],
+		},
+		"setup-end/mini/unwrap.ts": {
+			expectInitPanicked: ["Panic"],
+			unwrapInitPanicked: ["Panic"],
+			unwrapInitPanickedOr: ["Panic"],
+			unwrapInitPanickedOrElse: ["Panic"],
+		},
+	}).flatMap(([file, refs]) => {
+		return Object.entries(refs).flatMap(([publicType, privateTypes]) => {
+			return privateTypes.map((privateType) => {
+				return privateTypeRef(`lifetime/src/${file}`, publicType, privateType);
+			});
+		});
 	}),
 	...["mini/runtime.ts", "main/mod.ts"].map((file) => {
 		return privateTypeRef(

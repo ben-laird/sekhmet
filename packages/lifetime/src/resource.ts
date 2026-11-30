@@ -1,12 +1,12 @@
 /**
  * The rising edge: {@linkcode Resource}, one adapter over any kind of setup
- * and teardown, and {@linkcode SetupEnd}, why what its `init` acquired was
- * released.
+ * and teardown. Why what its `init` acquired was released is a
+ * `SetupEnd` (`@sekhmet/lifetime/setup-end`).
  *
  * @module
  */
 
-import { Enum, isolate, type Split, union } from "@sekhmet/enum/core/mini";
+import { union } from "@sekhmet/enum/core/mini";
 import { isReady } from "@sekhmet/enum/poll/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
 import { Panic, type PanicBoundary } from "@sekhmet/panic/mini";
@@ -27,54 +27,8 @@ import {
 } from "@sekhmet/vow/mini";
 import type { EndReport } from "./end-report.ts";
 import { Lifetime } from "./lifetime.ts";
+import { Ended, InitPanicked, type SetupEnd } from "./setup-end/main/mod.ts";
 import { asPanic } from "./teardown.ts";
-
-/**
- * The variants of {@linkcode SetupEnd}.
- *
- * @template C The type of the resource's cause
- */
-type Variants<C> = Split<{
-	/** The resource's lifetime ended normally, with this cause. */
-	Ended: [cause: C];
-	/** `init` panicked before the resource existed; this is the panic. */
-	InitPanicked: [panic: Panic<unknown>];
-}>;
-
-export type { Variants as SetupEndVariants };
-
-/**
- * Why a resource's setup was torn down: the cause of the `setup` lifetime
- * its `init` receives. `Ended(cause)` when the resource's lifetime ended
- * normally (after `deinit`), or `InitPanicked(panic)` when `init` panicked
- * and setup was torn down at once, so nothing it acquired leaks. Read it
- * with `match`.
- *
- * @template C The type of the resource's cause
- *
- * @example
- * ```ts
- * import { match } from "@sekhmet/enum/core/mini";
- * import { Panic } from "@sekhmet/panic";
- * import { SetupEnd } from "@sekhmet/lifetime";
- * import { assertEquals } from "@std/assert";
- *
- * const show = (end: SetupEnd<string>): string => {
- * 	return match(end)({
- * 		Ended: (cause) => `ended: ${cause}`,
- * 		InitPanicked: (panic) => `init panicked: ${panic.message}`,
- * 	});
- * };
- * const failure = new Panic({ message: "handshake failed", cause: null });
- *
- * assertEquals(show(new SetupEnd<string>("Ended", "done")), "ended: done");
- * assertEquals(
- * 	show(new SetupEnd<string>("InitPanicked", failure)),
- * 	"init panicked: handshake failed",
- * );
- * ```
- */
-export class SetupEnd<out C> extends Enum<Variants<C>> {}
 
 /**
  * The rising edge of RAII, one adapter over any kind of setup and teardown:
@@ -259,9 +213,9 @@ export class Resource<I, T, C> {
 			// Adopted first, so it sits beneath deinit and outlives it.
 			const adoption = lifetime.adopt({
 				child: setup,
-				fromParent: (cause) => new SetupEnd<C>("Ended", cause),
+				fromParent: (cause) => Ended(cause),
 			});
-			if (isolate(adoption, "AlreadyOwned")) {
+			if (adoption.isAlreadyOwned()) {
 				// init gave setup another owner: it still ends after deinit.
 				lifetime.defer((cause) => endSetup({ setup, cause }));
 			}
@@ -279,7 +233,7 @@ export class Resource<I, T, C> {
 		};
 		// Tears setup down; throws only on a synchronous double fault in it.
 		const fail = (failure: Panic<unknown>): MiniVow<Started> => {
-			setup.end(new SetupEnd<C>("InitPanicked", failure));
+			setup.end(InitPanicked(failure));
 			return afterSetup(failure);
 		};
 
@@ -314,7 +268,7 @@ export class Resource<I, T, C> {
 			}
 			const failure = initFailed(unwrapPanicked(settled));
 			try {
-				setup.end(new SetupEnd<C>("InitPanicked", failure));
+				setup.end(InitPanicked(failure));
 			} catch {
 				// Recorded in setup's report; see above.
 			}
@@ -475,8 +429,8 @@ function endSetup<C>({
 	readonly setup: Lifetime<undefined, SetupEnd<C>>;
 	readonly cause: C;
 }): void | Promise<void> {
-	const ended = setup.end(new SetupEnd<C>("Ended", cause));
-	if (isolate(ended.poll(), "Ready")) {
+	const ended = setup.end(Ended(cause));
+	if (ended.poll().isReady()) {
 		return;
 	}
 	return ended.wait().then(() => {});

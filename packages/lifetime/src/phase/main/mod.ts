@@ -10,7 +10,6 @@
  * @example
  * ```ts
  * import { assert, assertInstanceOf } from "@std/assert";
- * import { isolate, union } from "@sekhmet/enum/core/mini";
  * import { Result } from "@sekhmet/enum/result";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Lifetime } from "@sekhmet/lifetime";
@@ -22,15 +21,23 @@
  * lifetime.end("done");
  *
  * const phase = lifetime.phase();
- * assert(isolate(phase, "Ended"));
- * assertInstanceOf(union(phase), Result);
+ * assert(phase.isEnded());
+ * assertInstanceOf(phase.unwrapEnded(), Result);
  * ```
  *
  * @module
  */
 
-import type { Eliminate, RawEnum, Split } from "@sekhmet/enum/core/mini";
+import type {
+	Eliminate,
+	Enum,
+	Isolate,
+	RawEnum,
+	Split,
+} from "@sekhmet/enum/core/mini";
+import { Option } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
+import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -95,6 +102,516 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 
 		return view;
 	}
+
+	/**
+	 * The value a live lifetime holds: `Some` of it for `Alive`, else `None`.
+	 *
+	 * @returns `Some(value)` for `Alive`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Alive, Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(unwrap(Alive(5432).value()), 5432);
+	 * assertEquals(isNone(Ending("shutdown").value()), true);
+	 * ```
+	 * @see {@link mini.value}
+	 */
+	value(): Option<T> {
+		return Option.fromMini(mini.value<T, C>(this));
+	}
+
+	/**
+	 * The cause an ending lifetime ends with: `Some` of it for `Ending`, else `None`.
+	 *
+	 * @returns `Some(cause)` for `Ending`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ended, Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(unwrap(Ending("shutdown").cause()), "shutdown");
+	 * assertEquals(isNone(Ended(Ok("done")).cause()), true);
+	 * ```
+	 * @see {@link mini.cause}
+	 */
+	cause(): Option<C> {
+		return Option.fromMini(mini.cause<T, C>(this));
+	}
+
+	/**
+	 * The report an ended lifetime's teardown gave: `Some` of it for `Ended`, else `None`.
+	 *
+	 * @returns `Some(report)` for `Ended`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { union } from "@sekhmet/enum/core/mini";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Alive, Ended } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(union(unwrap(Ended(Ok("done")).report())), "done");
+	 * assertEquals(isNone(Alive(5432).report()), true);
+	 * ```
+	 * @see {@link mini.report}
+	 */
+	report(): Option<Result<C, mini.EndFailure<C>>> {
+		return Option.fromMini(mini.report<T, C>(this)).map(($value0) => {
+			return Result.fromMini($value0);
+		});
+	}
+
+	/**
+	 * Checks whether a phase is `Alive`: the lifetime holds its value.
+	 *
+	 * Narrows the variant, so the value it holds can be read directly.
+	 *
+	 * @returns Whether it is `Alive`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Alive, Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Alive(5432).isAlive(), true);
+	 * assertEquals(Ending("shutdown").isAlive(), false);
+	 * ```
+	 * @see {@link mini.isAlive}
+	 */
+	isAlive(): this is Enum<Isolate<PhaseVariants<T, C>, "Alive">> & Phase<T, C> {
+		return mini.isAlive<T, C>(this);
+	}
+
+	/**
+	 * Checks whether a phase is `Alive` and the value it holds satisfies a
+	 * predicate.
+	 *
+	 * On a phase already narrowed to that variant, it returns a plain
+	 * boolean, so a failing predicate leaves the phase as it was instead of
+	 * collapsing it to `never` in the false branch; otherwise it narrows the
+	 * variant, as the guard below does.
+	 *
+	 * @param predicate - Tests the value it holds
+	 * @returns Whether it is `Alive` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Alive } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Alive(5432).isAliveAnd((value) => value === 5432), true);
+	 * ```
+	 * @see {@link mini.isAliveAnd}
+	 */
+	isAliveAnd(
+		this: Enum<Isolate<PhaseVariants<T, C>, "Alive">> & Phase<T, C>,
+		predicate: (value: T) => boolean,
+	): boolean;
+	/**
+	 * Checks whether a phase is `Alive` and the value it holds satisfies a
+	 * predicate, narrowing the variant when it is: the form for a phase not
+	 * yet narrowed to `Alive`.
+	 *
+	 * @param predicate - Tests the value it holds
+	 * @returns Whether it is `Alive` and the predicate holds
+	 * @see {@link mini.isAliveAnd}
+	 */
+	isAliveAnd(
+		predicate: (value: T) => boolean,
+	): this is Enum<Isolate<PhaseVariants<T, C>, "Alive">> & Phase<T, C>;
+	isAliveAnd(...args: unknown[]): unknown {
+		return Reflect.apply(mini.isAliveAnd, undefined, [this, ...args]);
+	}
+
+	/**
+	 * Checks whether a phase is `Ending`: the lifetime's teardown is running.
+	 *
+	 * Narrows the variant, so the cause it is ending with can be read directly.
+	 *
+	 * @returns Whether it is `Ending`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ended, Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Ending("shutdown").isEnding(), true);
+	 * assertEquals(Ended(Ok("done")).isEnding(), false);
+	 * ```
+	 * @see {@link mini.isEnding}
+	 */
+	isEnding(): this is Enum<Isolate<PhaseVariants<T, C>, "Ending">> &
+		Phase<T, C> {
+		return mini.isEnding<T, C>(this);
+	}
+
+	/**
+	 * Checks whether a phase is `Ending` and the cause it is ending with satisfies a
+	 * predicate.
+	 *
+	 * On a phase already narrowed to that variant, it returns a plain
+	 * boolean, so a failing predicate leaves the phase as it was instead of
+	 * collapsing it to `never` in the false branch; otherwise it narrows the
+	 * variant, as the guard below does.
+	 *
+	 * @param predicate - Tests the cause it is ending with
+	 * @returns Whether it is `Ending` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Ending("shutdown").isEndingAnd((cause) => cause === "shutdown"), true);
+	 * ```
+	 * @see {@link mini.isEndingAnd}
+	 */
+	isEndingAnd(
+		this: Enum<Isolate<PhaseVariants<T, C>, "Ending">> & Phase<T, C>,
+		predicate: (cause: C) => boolean,
+	): boolean;
+	/**
+	 * Checks whether a phase is `Ending` and the cause it is ending with satisfies a
+	 * predicate, narrowing the variant when it is: the form for a phase not
+	 * yet narrowed to `Ending`.
+	 *
+	 * @param predicate - Tests the cause it is ending with
+	 * @returns Whether it is `Ending` and the predicate holds
+	 * @see {@link mini.isEndingAnd}
+	 */
+	isEndingAnd(
+		predicate: (cause: C) => boolean,
+	): this is Enum<Isolate<PhaseVariants<T, C>, "Ending">> & Phase<T, C>;
+	isEndingAnd(...args: unknown[]): unknown {
+		return Reflect.apply(mini.isEndingAnd, undefined, [this, ...args]);
+	}
+
+	/**
+	 * Checks whether a phase is `Ended`: the lifetime's teardown has finished.
+	 *
+	 * Narrows the variant, so the report its teardown ended with can be read directly.
+	 *
+	 * @returns Whether it is `Ended`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Alive, Ended } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Ended(Ok("done")).isEnded(), true);
+	 * assertEquals(Alive(5432).isEnded(), false);
+	 * ```
+	 * @see {@link mini.isEnded}
+	 */
+	isEnded(): this is Enum<Isolate<PhaseVariants<T, C>, "Ended">> & Phase<T, C> {
+		return mini.isEnded<T, C>(this);
+	}
+
+	/**
+	 * Checks whether a phase is `Ended` and the report its teardown ended with satisfies a
+	 * predicate.
+	 *
+	 * On a phase already narrowed to that variant, it returns a plain
+	 * boolean, so a failing predicate leaves the phase as it was instead of
+	 * collapsing it to `never` in the false branch; otherwise it narrows the
+	 * variant, as the guard below does.
+	 *
+	 * @param predicate - Tests the report its teardown ended with
+	 * @returns Whether it is `Ended` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isOk, Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ended } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Ended(Ok("done")).isEndedAnd((report) => isOk(report)), true);
+	 * ```
+	 * @see {@link mini.isEndedAnd}
+	 */
+	isEndedAnd(
+		this: Enum<Isolate<PhaseVariants<T, C>, "Ended">> & Phase<T, C>,
+		predicate: (report: Result<C, mini.EndFailure<C>>) => boolean,
+	): boolean;
+	/**
+	 * Checks whether a phase is `Ended` and the report its teardown ended with satisfies a
+	 * predicate, narrowing the variant when it is: the form for a phase not
+	 * yet narrowed to `Ended`.
+	 *
+	 * @param predicate - Tests the report its teardown ended with
+	 * @returns Whether it is `Ended` and the predicate holds
+	 * @see {@link mini.isEndedAnd}
+	 */
+	isEndedAnd(
+		predicate: (report: Result<C, mini.EndFailure<C>>) => boolean,
+	): this is Enum<Isolate<PhaseVariants<T, C>, "Ended">> & Phase<T, C>;
+	isEndedAnd(...args: unknown[]): unknown {
+		return Reflect.apply(mini.isEndedAnd, undefined, [this, ...args]);
+	}
+
+	/**
+	 * Returns the value it holds of `Alive`, or panics with `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Alive`
+	 * @returns The value it holds
+	 * @throws {Panic} With `message`, and the phase as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Alive, Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Alive(5432).expectAlive("must be Alive"), 5432);
+	 * assertThrows(() => Ending("shutdown").expectAlive("must be Alive"), Error, "must be Alive");
+	 * ```
+	 * @see {@link mini.expectAlive}
+	 */
+	expectAlive(message: string): T {
+		return mini.expectAlive<T, C>(this, message);
+	}
+
+	/**
+	 * Returns the value it holds of `Alive`, or panics otherwise. Prefer
+	 * {@linkcode expectAlive}, whose message says why it should be `Alive`.
+	 *
+	 * @returns The value it holds
+	 * @throws {Panic} Phase unwrapAlive failed!, with the phase as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Alive, Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Alive(5432).unwrapAlive(), 5432);
+	 * assertThrows(() => Ending("shutdown").unwrapAlive(), Error, "Phase unwrapAlive failed!");
+	 * ```
+	 * @see {@link mini.unwrapAlive}
+	 */
+	unwrapAlive(): T {
+		return mini.unwrapAlive<T, C>(this);
+	}
+
+	/**
+	 * Returns the value it holds of `Alive`, or `fallback` otherwise.
+	 *
+	 * @param fallback - What to return if it is not `Alive`
+	 * @returns The value it holds, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Alive, Ending, type Phase } from "@sekhmet/lifetime/phase";
+	 *
+	 * const other: Phase<number, string> = Ending("shutdown");
+	 * assertEquals(Alive(5432).unwrapAliveOr(0), 5432);
+	 * assertEquals(other.unwrapAliveOr(0), 0);
+	 * ```
+	 * @see {@link mini.unwrapAliveOr}
+	 */
+	unwrapAliveOr(fallback: T): T {
+		return mini.unwrapAliveOr<T, C>(this, fallback);
+	}
+
+	/**
+	 * Returns the value it holds of `Alive`, or computes a stand-in from the phase
+	 * otherwise.
+	 *
+	 * @param fallback - Computes the stand-in from the phase, if it is not `Alive`
+	 * @returns The value it holds, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ending, type Phase } from "@sekhmet/lifetime/phase";
+	 *
+	 * const other: Phase<number, string> = Ending("shutdown");
+	 * assertEquals(other.unwrapAliveOrElse(() => 0), 0);
+	 * ```
+	 * @see {@link mini.unwrapAliveOrElse}
+	 */
+	unwrapAliveOrElse(fallback: (other: Phase<T, C>) => T): T {
+		return mini.unwrapAliveOrElse<T, C>(this, ($arg0) => {
+			return fallback(Phase.fromMini($arg0));
+		});
+	}
+
+	/**
+	 * Returns the cause it is ending with of `Ending`, or panics with `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Ending`
+	 * @returns The cause it is ending with
+	 * @throws {Panic} With `message`, and the phase as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ended, Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Ending("shutdown").expectEnding("must be Ending"), "shutdown");
+	 * assertThrows(() => Ended(Ok("done")).expectEnding("must be Ending"), Error, "must be Ending");
+	 * ```
+	 * @see {@link mini.expectEnding}
+	 */
+	expectEnding(message: string): C {
+		return mini.expectEnding<T, C>(this, message);
+	}
+
+	/**
+	 * Returns the cause it is ending with of `Ending`, or panics otherwise. Prefer
+	 * {@linkcode expectEnding}, whose message says why it should be `Ending`.
+	 *
+	 * @returns The cause it is ending with
+	 * @throws {Panic} Phase unwrapEnding failed!, with the phase as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ended, Ending } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(Ending("shutdown").unwrapEnding(), "shutdown");
+	 * assertThrows(() => Ended(Ok("done")).unwrapEnding(), Error, "Phase unwrapEnding failed!");
+	 * ```
+	 * @see {@link mini.unwrapEnding}
+	 */
+	unwrapEnding(): C {
+		return mini.unwrapEnding<T, C>(this);
+	}
+
+	/**
+	 * Returns the cause it is ending with of `Ending`, or `fallback` otherwise.
+	 *
+	 * @param fallback - What to return if it is not `Ending`
+	 * @returns The cause it is ending with, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ended, Ending, type Phase } from "@sekhmet/lifetime/phase";
+	 *
+	 * const other: Phase<number, string> = Ended(Ok("done"));
+	 * assertEquals(Ending("shutdown").unwrapEndingOr("none"), "shutdown");
+	 * assertEquals(other.unwrapEndingOr("none"), "none");
+	 * ```
+	 * @see {@link mini.unwrapEndingOr}
+	 */
+	unwrapEndingOr(fallback: C): C {
+		return mini.unwrapEndingOr<T, C>(this, fallback);
+	}
+
+	/**
+	 * Returns the cause it is ending with of `Ending`, or computes a stand-in from the phase
+	 * otherwise.
+	 *
+	 * @param fallback - Computes the stand-in from the phase, if it is not `Ending`
+	 * @returns The cause it is ending with, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ended, type Phase } from "@sekhmet/lifetime/phase";
+	 *
+	 * const other: Phase<number, string> = Ended(Ok("done"));
+	 * assertEquals(other.unwrapEndingOrElse(() => "none"), "none");
+	 * ```
+	 * @see {@link mini.unwrapEndingOrElse}
+	 */
+	unwrapEndingOrElse(fallback: (other: Phase<T, C>) => C): C {
+		return mini.unwrapEndingOrElse<T, C>(this, ($arg0) => {
+			return fallback(Phase.fromMini($arg0));
+		});
+	}
+
+	/**
+	 * Returns the report its teardown ended with of `Ended`, or panics with `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Ended`
+	 * @returns The report its teardown ended with
+	 * @throws {Panic} With `message`, and the phase as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { union } from "@sekhmet/enum/core/mini";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Alive, Ended } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(union(Ended(Ok("done")).expectEnded("must be Ended")), "done");
+	 * assertThrows(() => Alive(5432).expectEnded("must be Ended"), Error, "must be Ended");
+	 * ```
+	 * @see {@link mini.expectEnded}
+	 */
+	expectEnded(message: string): Result<C, mini.EndFailure<C>> {
+		return Result.fromMini(mini.expectEnded<T, C>(this, message));
+	}
+
+	/**
+	 * Returns the report its teardown ended with of `Ended`, or panics otherwise. Prefer
+	 * {@linkcode expectEnded}, whose message says why it should be `Ended`.
+	 *
+	 * @returns The report its teardown ended with
+	 * @throws {Panic} Phase unwrapEnded failed!, with the phase as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { union } from "@sekhmet/enum/core/mini";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Alive, Ended } from "@sekhmet/lifetime/phase";
+	 *
+	 * assertEquals(union(Ended(Ok("done")).unwrapEnded()), "done");
+	 * assertThrows(() => Alive(5432).unwrapEnded(), Error, "Phase unwrapEnded failed!");
+	 * ```
+	 * @see {@link mini.unwrapEnded}
+	 */
+	unwrapEnded(): Result<C, mini.EndFailure<C>> {
+		return Result.fromMini(mini.unwrapEnded<T, C>(this));
+	}
+
+	/**
+	 * Returns the report its teardown ended with of `Ended`, or `fallback` otherwise.
+	 *
+	 * @param fallback - What to return if it is not `Ended`
+	 * @returns The report its teardown ended with, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { union } from "@sekhmet/enum/core/mini";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Alive, Ended, type Phase } from "@sekhmet/lifetime/phase";
+	 *
+	 * const other: Phase<number, string> = Alive(5432);
+	 * assertEquals(union(Ended(Ok("done")).unwrapEndedOr(Ok("none"))), "done");
+	 * assertEquals(union(other.unwrapEndedOr(Ok("none"))), "none");
+	 * ```
+	 * @see {@link mini.unwrapEndedOr}
+	 */
+	unwrapEndedOr(
+		fallback: MiniResult<C, mini.EndFailure<C>>,
+	): Result<C, mini.EndFailure<C>> {
+		return Result.fromMini(mini.unwrapEndedOr<T, C>(this, fallback));
+	}
+
+	/**
+	 * Returns the report its teardown ended with of `Ended`, or computes a stand-in from the phase
+	 * otherwise.
+	 *
+	 * @param fallback - Computes the stand-in from the phase, if it is not `Ended`
+	 * @returns The report its teardown ended with, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { union } from "@sekhmet/enum/core/mini";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Alive, type Phase } from "@sekhmet/lifetime/phase";
+	 *
+	 * const other: Phase<number, string> = Alive(5432);
+	 * assertEquals(union(other.unwrapEndedOrElse(() => Ok("none"))), "none");
+	 * ```
+	 * @see {@link mini.unwrapEndedOrElse}
+	 */
+	unwrapEndedOrElse(
+		fallback: (other: Phase<T, C>) => MiniResult<C, mini.EndFailure<C>>,
+	): Result<C, mini.EndFailure<C>> {
+		return Result.fromMini(
+			mini.unwrapEndedOrElse<T, C>(this, ($arg0) => {
+				return fallback(Phase.fromMini($arg0));
+			}),
+		);
+	}
 }
 
 /** A main `Phase`'s struct params, whose variant holds main payloads. */
@@ -109,3 +626,64 @@ export interface Phase<out T, out C> {
 export type PhaseVariants<T, C> =
 	| Split<{ Ended: [report: Result<C, mini.EndFailure<C>>] }>
 	| Eliminate<mini.PhaseVariants<T, C>, "Ended">;
+
+/**
+ * A live lifetime's phase: it holds `value`.
+ *
+ * @template T - The type of the value the lifetime holds
+ * @template C - The type of the cause
+ * @param value - The value the lifetime holds
+ * @returns The `Alive` phase
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Alive } from "@sekhmet/lifetime/phase";
+ *
+ * assertEquals(Alive(5432).isAlive(), true);
+ * ```
+ */
+export function Alive<T, C = never>(value: T): Phase<T, C> {
+	return Phase.fromMini(mini.Alive(value));
+}
+
+/**
+ * An ending lifetime's phase: its teardown is running, with `cause`.
+ *
+ * @template T - The type of the value the lifetime holds
+ * @template C - The type of the cause
+ * @param cause - The cause the lifetime is ending with
+ * @returns The `Ending` phase
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ending } from "@sekhmet/lifetime/phase";
+ *
+ * assertEquals(Ending("shutdown").isEnding(), true);
+ * ```
+ */
+export function Ending<T = never, C = unknown>(cause: C): Phase<T, C> {
+	return Phase.fromMini(mini.Ending(cause));
+}
+
+/**
+ * An ended lifetime's phase: its teardown has finished, with `report`.
+ *
+ * @template T - The type of the value the lifetime holds
+ * @template C - The type of the cause
+ * @param report - How the teardown went: `Ok(cause)`, or `Err` of an
+ * {@linkcode EndFailure}
+ * @returns The `Ended` phase
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Ended } from "@sekhmet/lifetime/phase";
+ *
+ * assertEquals(Ended(Ok("done")).isEnded(), true);
+ * ```
+ */
+export function Ended<T = never, C = unknown>(
+	report: MiniResult<C, mini.EndFailure<C>>,
+): Phase<T, C> {
+	return Phase.fromMini(mini.Ended(report));
+}

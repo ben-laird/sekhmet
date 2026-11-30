@@ -37,12 +37,28 @@ import {
 	value as vowValue,
 } from "@sekhmet/vow/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
-import { Adoption } from "./adoption.ts";
+import {
+	Adopted,
+	type Adoption,
+	AlreadyOwned,
+	ChildEnded,
+	ParentEnded,
+	WouldCycle,
+} from "./adoption/main/mod.ts";
 import { causeOf, type EndReport } from "./end-report.ts";
-import { type EndFailure, Phase } from "./phase/main/mod.ts";
-import { Phase as MiniPhase } from "./phase/mini/mod.ts";
-import { Registration } from "./registration/main/mod.ts";
-import { Registration as MiniRegistration } from "./registration/mini/mod.ts";
+import {
+	Alive,
+	Ended,
+	type EndFailure,
+	Ending,
+	type Phase,
+} from "./phase/main/mod.ts";
+import {
+	AfterEnd,
+	DuringEnd,
+	Registered,
+	type Registration,
+} from "./registration/main/mod.ts";
 import {
 	asPanic,
 	installDisposers,
@@ -245,7 +261,6 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isolate } from "@sekhmet/enum/core/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert } from "@std/assert";
@@ -254,31 +269,27 @@ export class Lifetime<T, C> {
 	 * 	value: 1,
 	 * 	panics: definePanicRuntime(),
 	 * });
-	 * assert(isolate(lifetime.phase(), "Alive"));
+	 * assert(lifetime.phase().isAlive());
 	 *
 	 * lifetime.end("done");
-	 * assert(isolate(lifetime.phase(), "Ended"));
+	 * assert(lifetime.phase().isEnded());
 	 * ```
 	 */
 	phase(): Phase<T, C> {
-		return Phase.fromMini(this.#phase());
-	}
-
-	#phase(): MiniPhase<T, C> {
 		const ended = this.ended.poll();
 		if (isolate(ended, "Ready")) {
-			return new MiniPhase<T, C>("Ended", union(ended));
+			return Ended<T, C>(union(ended));
 		}
 		const ending = this.ending.poll();
 		if (isolate(ending, "Ready")) {
-			return new MiniPhase<T, C>("Ending", union(ending));
+			return Ending<T, C>(union(ending));
 		}
 		const value = this.#value;
 		invariant(isolate(value, "Some"), {
 			expectedBehavior:
 				"a lifetime should hold its value until it starts ending",
 		});
-		return new MiniPhase<T, C>("Alive", union(value));
+		return Alive<T, C>(union(value));
 	}
 
 	/**
@@ -305,7 +316,7 @@ export class Lifetime<T, C> {
 	 * ```
 	 */
 	value(): Option<T> {
-		return match(this.#phase())({
+		return match(this.phase())({
 			Alive: (value) => Some(value),
 			Ending: () => None(),
 			Ended: () => None(),
@@ -363,7 +374,6 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isolate } from "@sekhmet/enum/core/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert, assertEquals } from "@std/assert";
@@ -377,7 +387,7 @@ export class Lifetime<T, C> {
 	 * 	ran.push(`closed: ${cause}`);
 	 * });
 	 *
-	 * assert(isolate(registration, "Registered"));
+	 * assert(registration.isRegistered());
 	 * lifetime.end("done");
 	 * assertEquals(ran, ["closed: done"]);
 	 * ```
@@ -399,20 +409,18 @@ export class Lifetime<T, C> {
 				}
 			},
 		};
-		const registration = match(this.#phase())({
-			Alive: () => new MiniRegistration("Registered", this.#push(entry)),
+		return match(this.phase())({
+			Alive: () => Registered(this.#push(entry)),
 			Ending: () => {
 				this.#stack.push(entry);
-				return new MiniRegistration("DuringEnd");
+				return DuringEnd();
 			},
 			Ended: (report) => {
-				return new MiniRegistration(
-					"AfterEnd",
+				return AfterEnd(
 					runCleanup({ cleanup: () => cleanup(causeOf(report)), panics }),
 				);
 			},
 		});
-		return Registration.fromMini(registration);
 	}
 
 	#push(entry: Entry<C>): Unsubscribe {
@@ -489,7 +497,6 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isolate } from "@sekhmet/enum/core/mini";
 	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
@@ -499,7 +506,7 @@ export class Lifetime<T, C> {
 	 * const server = new Lifetime<string, string>({ value: "server", panics });
 	 * const socket = new Lifetime<string, string>({ value: "socket", panics });
 	 *
-	 * assert(isolate(server.adopt({ child: socket }), "Adopted"));
+	 * assert(server.adopt({ child: socket }).isAdopted());
 	 * server.end("shutdown");
 	 * assertEquals(socket.ending.poll(), Ready("shutdown"));
 	 * ```
@@ -534,16 +541,16 @@ export class Lifetime<T, C> {
 		readonly fromParent: (cause: C) => D;
 	}): Adoption {
 		if (child.#owner !== undefined) {
-			return new Adoption("AlreadyOwned");
+			return AlreadyOwned();
 		}
 		if (this.#ownedBy(child)) {
-			return new Adoption("WouldCycle");
+			return WouldCycle();
 		}
-		if (!isolate(child.#phase(), "Alive")) {
-			return new Adoption("ChildEnded");
+		if (!child.phase().isAlive()) {
+			return ChildEnded();
 		}
 		const panics = this.#panics;
-		return match(this.#phase())({
+		return match(this.phase())({
 			Alive: () => {
 				let remove: Unsubscribe = () => false;
 				// A fromParent panic leaves the child a root: no owner, no entry.
@@ -581,7 +588,7 @@ export class Lifetime<T, C> {
 						return Ok(Some(unwrap(mapped)));
 					},
 				};
-				return new Adoption("Adopted");
+				return Adopted();
 			},
 			Ending: (cause) => {
 				// Born dead: ended at once, and the teardown running waits for it.
@@ -600,7 +607,7 @@ export class Lifetime<T, C> {
 				if (doubleFault !== undefined) {
 					throw doubleFault.thrown;
 				}
-				return new Adoption("ParentEnded");
+				return ParentEnded();
 			},
 			Ended: (report) => {
 				let doubleFault: { readonly thrown: unknown } | undefined;
@@ -617,7 +624,7 @@ export class Lifetime<T, C> {
 				if (doubleFault !== undefined) {
 					throw doubleFault.thrown;
 				}
-				return new Adoption("ParentEnded");
+				return ParentEnded();
 			},
 		});
 	}
@@ -830,7 +837,7 @@ export class Lifetime<T, C> {
 	 * ```
 	 */
 	end(cause: C): DispatchSignal<EndReport<C>> {
-		if (!isolate(this.#phase(), "Alive")) {
+		if (!this.phase().isAlive()) {
 			return this.ended;
 		}
 		this.#value = None();
@@ -983,7 +990,7 @@ export class Lifetime<T, C> {
 	}
 
 	#dispose(): void {
-		if (!isolate(this.#phase(), "Alive")) {
+		if (!this.phase().isAlive()) {
 			return;
 		}
 		const polled = this.end(this.#requireDisposeCause()).poll();
@@ -999,7 +1006,7 @@ export class Lifetime<T, C> {
 	}
 
 	async #asyncDispose(): Promise<void> {
-		if (!isolate(this.#phase(), "Alive")) {
+		if (!this.phase().isAlive()) {
 			await this.ended.wait();
 			return;
 		}
@@ -1044,7 +1051,7 @@ function childEntry<C, U, D>({
 }): Entry<C> {
 	return {
 		run: ({ cause, onDoubleFault }) => {
-			if (!isolate(child.phase(), "Alive")) {
+			if (!child.phase().isAlive()) {
 				return map(child.ended.toVow(), () => []);
 			}
 			return endChild({

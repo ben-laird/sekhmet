@@ -31,7 +31,6 @@ value is `undefined`. It takes a panic runtime, the boundary its cleanups
 will run in:
 
 ```ts
-import { isolate } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assert, assertEquals } from "@std/assert";
@@ -47,11 +46,11 @@ app.defer((cause) => {
 	log.push(`log file closed (${cause})`);
 });
 
-assert(isolate(app.phase(), "Alive"), "a new lifetime should be Alive");
+assert(app.phase().isAlive(), "a new lifetime should be Alive");
 app.end("shutdown");
 
 assert(
-	isolate(app.phase(), "Ended"),
+	app.phase().isEnded(),
 	"a lifetime with only sync cleanups should end in one call",
 );
 

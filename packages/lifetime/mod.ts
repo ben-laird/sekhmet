@@ -19,6 +19,12 @@
  *   parent's with `fromParent`.
  * - **`using` and `await using`** end a lifetime with its dispose cause,
  *   and only that boundary turns a failed report into a throw.
+ * - **Its enums are structured like `Option`.** `Phase`, `Registration`,
+ *   `Adoption` and `SetupEnd` are main classes here, with their predicates,
+ *   accessors and unwraps as methods. Their variant constructors live on
+ *   their own paths (`@sekhmet/lifetime/phase`, `…/registration`,
+ *   `…/adoption`, `…/setup-end`, and each one's `/mini`), since `Phase` and
+ *   `SetupEnd` both have an `Ended`.
  *
  * @example
  * ```ts
@@ -48,7 +54,7 @@
  * @module
  */
 
-export { Adoption, type AdoptionVariants } from "./src/adoption.ts";
+export { Adoption, type AdoptionVariants } from "./src/adoption/main/mod.ts";
 export { type Cleanup, Lifetime } from "./src/lifetime.ts";
 export {
 	type EndFailure,
@@ -63,7 +69,9 @@ export {
 export {
 	isSetupTeardownPanic,
 	Resource,
-	SetupEnd,
-	type SetupEndVariants,
 	type SetupTeardownFailure,
 } from "./src/resource.ts";
+export {
+	SetupEnd,
+	type SetupEndVariants,
+} from "./src/setup-end/main/mod.ts";
