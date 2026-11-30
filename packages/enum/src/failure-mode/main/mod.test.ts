@@ -89,7 +89,7 @@ Deno.test("main map maps either side and hands out a main FailureMode", () => {
 	);
 });
 
-Deno.test("main open and closed hand out a main Option", () => {
+Deno.test("main failedOpen and failedClosed hand out a main Option", () => {
 	// Given: a main failure mode that failed open
 	/** The details the policy fails open with. */
 	const DETAILS = "cache";
@@ -97,13 +97,17 @@ Deno.test("main open and closed hand out a main Option", () => {
 	const mode = FailedOpen<string, number>(DETAILS);
 
 	// When: both sides are read by method
-	const open = mode.open();
-	const closed = mode.closed();
+	const open = mode.failedOpen();
+	const closed = mode.failedClosed();
 
 	// Then: both are main Options, read with methods
-	assertInstanceOf(open, Option, "open should hand out a main Option");
+	assertInstanceOf(open, Option, "failedOpen should hand out a main Option");
 
-	assertInstanceOf(closed, Option, "closed should hand out a main Option");
+	assertInstanceOf(
+		closed,
+		Option,
+		"failedClosed should hand out a main Option",
+	);
 
 	assertEquals(
 		open.unwrapOr(""),

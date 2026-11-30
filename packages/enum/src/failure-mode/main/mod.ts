@@ -104,13 +104,13 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(unwrap(FailedOpen("stale cache").open()), "stale cache");
-	 * assertEquals(isNone(FailedClosed(503).open()), true);
+	 * assertEquals(unwrap(FailedOpen("stale cache").failedOpen()), "stale cache");
+	 * assertEquals(isNone(FailedClosed(503).failedOpen()), true);
 	 * ```
-	 * @see {@link mini.open}
+	 * @see {@link mini.failedOpen}
 	 */
-	open(): Option<O> {
-		return Option.fromMini(mini.open(this));
+	failedOpen(): Option<O> {
+		return Option.fromMini(mini.failedOpen(this));
 	}
 
 	/**
@@ -123,13 +123,13 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * import { FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(unwrap(FailedClosed(503).closed()), 503);
-	 * assertEquals(isNone(FailedOpen("stale cache").closed()), true);
+	 * assertEquals(unwrap(FailedClosed(503).failedClosed()), 503);
+	 * assertEquals(isNone(FailedOpen("stale cache").failedClosed()), true);
 	 * ```
-	 * @see {@link mini.closed}
+	 * @see {@link mini.failedClosed}
 	 */
-	closed(): Option<C> {
-		return Option.fromMini(mini.closed(this));
+	failedClosed(): Option<C> {
+		return Option.fromMini(mini.failedClosed(this));
 	}
 
 	/**

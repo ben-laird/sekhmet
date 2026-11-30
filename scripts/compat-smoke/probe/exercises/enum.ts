@@ -33,7 +33,7 @@ import {
 	FailedOpen as MiniFailedOpen,
 	mapClosed,
 } from "@sekhmet/enum/failure-mode/mini";
-import { closed } from "@sekhmet/enum/failure-mode/mini/accessors";
+import { failedClosed } from "@sekhmet/enum/failure-mode/mini/accessors";
 import { FailedClosed as MiniFailedClosed } from "@sekhmet/enum/failure-mode/mini/core";
 import { isFailedOpen } from "@sekhmet/enum/failure-mode/mini/predicates";
 import { Active, type Latch } from "@sekhmet/enum/latch";
@@ -87,7 +87,7 @@ function exerciseFailureMode(): void {
 		actual: [
 			onOutage(true)
 				.mapClosed((status) => status + 1)
-				.closed()
+				.failedClosed()
 				.unwrapOr(0),
 			onOutage(false).toEither().leftOr(""),
 			onOutage(true)
@@ -104,7 +104,7 @@ function exerciseFailureMode(): void {
 				onOpen: (source) => `served from ${source}`,
 				onClosed: (status) => `refused with ${status}`,
 			}),
-			unwrapOr(closed(MiniFailedOpen<string, number>("cache")), 0),
+			unwrapOr(failedClosed(MiniFailedOpen<string, number>("cache")), 0),
 			isFailedOpen(MiniFailedOpen("cache")),
 		],
 		expected: ["refused with 503", 0, true],
