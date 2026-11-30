@@ -42,12 +42,12 @@ import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Ok } from "@sekhmet/enum/result/mini";
+import * as mini from "@sekhmet/enum/result/mini";
 
 type Config = { greeting: string };
 
 const greet = new Effect<Config, string, never>((config) =>
-	Ready(Ok(`${config.greeting}, world`)),
+	Ready(mini.Ok(`${config.greeting}, world`)),
 );
 
 const runtime = new Runtime({
@@ -57,7 +57,12 @@ const runtime = new Runtime({
 
 const results: unknown[] = [];
 fork(runtime, greet).join((result) => results.push(result));
-assertEquals(results, [Ok("Hello, world")]);
+
+assertEquals(
+	results,
+	[mini.Ok("Hello, world")],
+	"the effect should greet with the runtime's input",
+);
 ```
 
 ## Continuations
@@ -158,11 +163,11 @@ cancelled async work is ignored.
 import { assertEquals } from "@std/assert";
 import { Async } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
-import { Cancelled } from "@sekhmet/effect/fiber/mini";
 import { fork } from "@sekhmet/effect/fiber";
+import * as miniFiber from "@sekhmet/effect/fiber/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Err } from "@sekhmet/enum/result/mini";
+import * as miniResult from "@sekhmet/enum/result/mini";
 
 const log: string[] = [];
 const wait = new Effect<void, never, never>(() =>
@@ -177,11 +182,20 @@ const runtime = new Runtime({
 const fiber = fork(runtime, wait);
 fiber.join((result) => {
 	log.push("finalizer");
-	assertEquals(result, Err(Cancelled()));
+	assertEquals(
+		result,
+		miniResult.Err(miniFiber.Cancelled()),
+		"a cancelled fiber's finalizer should see Cancelled",
+	);
 });
 
 fiber.cancel();
-assertEquals(log, ["cleanup", "finalizer"]);
+
+assertEquals(
+	log,
+	["cleanup", "finalizer"],
+	"cancel should run the pending cleanup before the finalizers",
+);
 ```
 
 `zip` uses cancellation for you: if either side fails, it cancels the other, and

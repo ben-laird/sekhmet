@@ -56,7 +56,7 @@ import { Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { match } from "@sekhmet/enum/core/mini";
+import * as mini from "@sekhmet/enum/core/mini";
 
 const runtime = new Runtime({
 	input: undefined,
@@ -70,10 +70,10 @@ const fiber = fork(
 
 let message = "";
 fiber.join((result) => {
-	message = match(result)({
+	message = mini.match(result)({
 		Ok: (value) => `price: ${value}`,
 		Err: (error) =>
-			match(error)({
+			mini.match(error)({
 				Failed: (cause) => `failed: ${String(cause)}`,
 				Cancelled: () => "cancelled",
 				Panicked: (exception) => `bug: ${String(exception)}`,
@@ -81,7 +81,11 @@ fiber.join((result) => {
 	});
 });
 
-assertEquals(message, "price: 42");
+assertEquals(
+	message,
+	"price: 42",
+	"the finalizer should read the fiber's success value",
+);
 ```
 
 A fiber ends in one of four ways:
@@ -101,7 +105,7 @@ import { Success } from "@sekhmet/effect/effect";
 import { type FiberResult, fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { microtask, Scheduler } from "@sekhmet/effect/scheduler";
-import { Ok } from "@sekhmet/enum/result/mini";
+import * as mini from "@sekhmet/enum/result/mini";
 
 const runtime = new Runtime({
 	input: undefined,
@@ -112,7 +116,11 @@ const result = await new Promise<FiberResult<number, never>>((resolve) =>
 	fork(runtime, Success(1)).join(resolve),
 );
 
-assertEquals(result, Ok(1));
+assertEquals(
+	result,
+	mini.Ok(1),
+	"the promise should resolve with the fiber's result",
+);
 ```
 
 ## 5. Do asynchronous work
@@ -129,12 +137,12 @@ import { Effect } from "@sekhmet/effect/effect";
 import { type FiberResult, fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Ok } from "@sekhmet/enum/result/mini";
+import * as mini from "@sekhmet/enum/result/mini";
 
 const sleep = (ms: number) =>
 	new Effect<void, number, never>(() =>
 		Async((resolve) => {
-			const timer = setTimeout(() => resolve(Ready(Ok(ms))), ms);
+			const timer = setTimeout(() => resolve(Ready(mini.Ok(ms))), ms);
 			return () => clearTimeout(timer); // runs on cancel
 		}),
 	);
@@ -151,7 +159,11 @@ const result = await new Promise<FiberResult<number, never>>((resolve) =>
 	).join(resolve),
 );
 
-assertEquals(result, Ok(20));
+assertEquals(
+	result,
+	mini.Ok(20),
+	"the fiber should succeed once the async work resolves",
+);
 ```
 
 Next: [concepts](./concepts.md) covers inputs, errors, fibers, schedulers and
