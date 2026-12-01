@@ -831,8 +831,9 @@ interface MethodHead {
 	readonly isAssertion: boolean;
 	/**
 	 * The head without its `this` parameter and return type, when the body
-	 * hands mini an adapted callback ({@linkcode AdaptedCallback}): what the
-	 * implementation of an overload set declares, to adapt it too.
+	 * hands mini an adapted callback whose arguments mini doesn't carry as
+	 * main ({@linkcode AdaptedCallback}): what the implementation of an
+	 * overload set declares, to adapt it too.
 	 */
 	readonly adapts: string | undefined;
 }
@@ -1639,10 +1640,10 @@ function methodHead({
 		);
 	});
 	const paramList = [...thisParam, ...declaredParams].join(", ");
-	const adapts =
-		adapted.size === 0
-			? undefined
-			: `${name}${typeParams}(${declaredParams.join(", ")})`;
+	const carried = [...adapted.values()].every((callback) => callback.carried);
+	const adapts = carried
+		? undefined
+		: `${name}${typeParams}(${declaredParams.join(", ")})`;
 	const forward = (param: Param): string => {
 		return adapted.get(param)?.argument ?? forwardParam(param);
 	};
@@ -1768,6 +1769,35 @@ interface AdaptedCallback {
 	readonly param: string;
 	/** The adapter passed to the mini call, converting each argument. */
 	readonly argument: string;
+	/**
+	 * Whether every argument that converts is a variant payload, which the
+	 * receiver holds as main already: mini then hands it on as main.
+	 */
+	readonly carried: boolean;
+}
+
+/**
+ * Whether a callback argument is one of the primary's variant payloads: a
+ * payload interface main re-declares, or a bare payload, by its main spelling.
+ */
+function isPayload({
+	module,
+	type,
+	text,
+}: {
+	module: Module;
+	type: TypeNode;
+	text: string;
+}): boolean {
+	const plan = module.payloads;
+	if (plan === undefined) return false;
+	if (recordOf({ records: plan.records, type }) !== undefined) return true;
+
+	return [...plan.bare].some(([kind, payload]) => {
+		const bare = barePayload({ module, kind, payload });
+
+		return bare.ok && bare.value.text === text;
+	});
 }
 
 /** A callback's function type, if a parameter's type is one (parenthesized or not). */
@@ -1810,6 +1840,7 @@ function adaptedCallback({
 	const convert = convertContextFor({ module, context });
 	const declared: string[] = [];
 	const passed: string[] = [];
+	let carried = true;
 	for (const [index, arg] of callback.params.entries()) {
 		const local = `${GENERATED_PREFIX}arg${index}`;
 		const optional = arg.kind === "identifier" && arg.optional ? "?" : "";
@@ -1823,9 +1854,15 @@ function adaptedCallback({
 		const value = argumentValue({ conversion, local });
 		if (value === undefined) return ok(undefined);
 
-		if (planned === undefined || conversion.kind === "none") {
+		if (
+			arg.type === undefined ||
+			planned === undefined ||
+			conversion.kind === "none"
+		) {
 			declared.push(renderParam({ param: arg, context }));
 		} else {
+			const { text } = planned.value;
+			carried &&= isPayload({ module, type: arg.type, text });
 			declared.push(`${arg.name}${optional}: ${planned.value.text}`);
 		}
 		passed.push(value);
@@ -1846,6 +1883,7 @@ function adaptedCallback({
 	return ok({
 		param: `${param.name}${optional}: (${declared.join(", ")}) => ${returned}`,
 		argument: param.optional ? `${param.name} && (${adapter})` : adapter,
+		carried,
 	});
 }
 
@@ -1914,8 +1952,7 @@ function checkIdentity({
  * The implementation of an overload set whose callback main adapts: the
  * heads' shared parameters, and their shared body, which adapts it as a
  * single signature's does. `undefined` when no overload adapts one, or when
- * the feature's variants already hold main payloads (`payloads`), which mini
- * hands the callback as they are.
+ * each only takes variant payloads, which mini hands it as main already.
  */
 function adaptingImplementation({
 	feature,
@@ -1928,9 +1965,7 @@ function adaptingImplementation({
 }): Generated<{ signature: string; body: string } | undefined> {
 	const [first] = heads;
 	const adapts = heads.some((head) => head.adapts !== undefined);
-	if (first === undefined || !adapts || feature.payloads !== undefined) {
-		return ok(undefined);
-	}
+	if (first === undefined || !adapts) return ok(undefined);
 
 	const agree = heads.every((head) => {
 		return head.adapts === first.adapts && head.body === first.body;
@@ -1940,7 +1975,7 @@ function adaptingImplementation({
 			feature,
 			symbol: name,
 			message:
-				"overloads that hand a callback main values must take the same parameters and convert their return the same way",
+				"overloads that hand a callback main values share one implementation, so they must declare the same parameters (type, parameter and callback argument names included), and all or none return `void`",
 		});
 	}
 

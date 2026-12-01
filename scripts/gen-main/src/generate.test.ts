@@ -3027,50 +3027,165 @@ Deno.test("generateMain adapts a callback that every overload takes", () => {
 	);
 });
 
-Deno.test("generateMain forwards a callback of a payload's main values as it is", () => {
-	// Given: a Box whose Full variant holds a main Bag, and a guard whose
-	// overloads take a predicate of that Bag
-	const predicate = param(
-		"predicate",
-		callbackOf(
-			[param("bag", named("Bag", [typeParam("A")]))],
-			keyword("boolean"),
-		),
-	);
-	const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+Deno.test("generateMain rejects an adapted callback in overloads that declare different parameters", async (t) => {
+	/** Why one implementation can't adapt the callback of both overloads. */
+	const REASON =
+		"overloads that hand a callback main values share one implementation, so they must declare the same parameters (type, parameter and callback argument names included), and all or none return `void`";
 
-	// When: generating
-	const output = source([BARE_VARIANTS, guard], BARE_FEATURE);
+	// Given: overloads that differ from the first by one thing
+	const box = named("Box", [typeParam("A")]);
+	const others: readonly { name: string; params: Param[] }[] = [
+		{
+			name: "another parameter",
+			params: [BOX_PREDICATE, param("label", keyword("string"))],
+		},
+		{
+			name: "another parameter name",
+			params: [
+				param("test", callbackOf([param("box", box)], keyword("boolean"))),
+			],
+		},
+		{
+			name: "another callback argument name",
+			params: [
+				param(
+					"predicate",
+					callbackOf([param("other", box)], keyword("boolean")),
+				),
+			],
+		},
+	];
 
-	// Then: mini hands the predicate the main Bag the variant holds, so
-	// nothing is converted a second time
-	assertStringIncludes(
-		output,
-		"return Reflect.apply(mini.isFullAnd, undefined, [this, ...args]);",
-		"a payload feature's overloads should forward every argument",
-	);
+	for (const { name, params } of others) {
+		await t.step(name, () => {
+			// When: generating
+			const error = rejection([
+				guardTaking({ narrowed: [BOX_PREDICATE], open: params }),
+			]);
+
+			// Then: generation fails, and the message covers the difference
+			assertEquals(
+				error,
+				{ symbol: "isFullAnd", message: REASON },
+				"overloads that can't share an adapter should fail generation",
+			);
+		});
+	}
 });
 
-Deno.test("generateMain rejects an adapted callback in overloads that take different parameters", () => {
-	// Given: a guard with one overload that takes a label after its predicate
-	const guard = guardTaking({
-		narrowed: [BOX_PREDICATE],
-		open: [BOX_PREDICATE, param("label", keyword("string"))],
-	});
-
-	// When: generating
-	const error = rejection([guard]);
-
-	// Then: generation fails, since one implementation can't adapt both
-	assertEquals(
-		error,
+Deno.test("generateMain forwards a callback that only takes payloads as it is", async (t) => {
+	// Given: payload features, and the payload their variants hold as main
+	const cases: readonly {
+		name: string;
+		feature: Feature;
+		symbols: DocSymbol[];
+		payload: string;
+	}[] = [
 		{
-			symbol: "isFullAnd",
-			message:
-				"overloads that hand a callback main values must take the same parameters and convert their return the same way",
+			name: "a bare payload",
+			feature: BARE_FEATURE,
+			symbols: [BARE_VARIANTS],
+			payload: "Bag",
 		},
-		"overloads that can't share an adapter should fail generation",
-	);
+		{
+			name: "a payload interface",
+			feature: PAYLOAD_FEATURE,
+			symbols: [SLOT_INTERFACE, BOX_VARIANTS],
+			payload: "Slot",
+		},
+	];
+
+	for (const { name, feature, symbols, payload } of cases) {
+		await t.step(name, () => {
+			// Given: a guard whose overloads take a predicate of the payload
+			const predicate = param(
+				"predicate",
+				callbackOf(
+					[param("held", named(payload, [typeParam("A")]))],
+					keyword("boolean"),
+				),
+			);
+			const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+			// When: generating
+			const output = source([...symbols, guard], feature);
+
+			// Then: mini hands the predicate the main payload the variant holds,
+			// so it isn't converted a second time
+			assertStringIncludes(
+				output,
+				`isFullAnd(predicate: (held: ${payload}<T>) => boolean): this is`,
+				"the predicate should take the main payload",
+			);
+
+			assertStringIncludes(
+				output,
+				"return Reflect.apply(mini.isFullAnd, undefined, [this, ...args]);",
+				"the arguments should be forwarded as they are",
+			);
+		});
+	}
+});
+
+Deno.test("generateMain adapts a payload feature's callback that takes another main value", async (t) => {
+	// Given: a Box whose Full variant holds a main Bag, and a wrap target
+	// that no variant holds
+	const feature: Feature = {
+		...BARE_FEATURE,
+		wraps: [
+			{ type: "Bag", from: "../../bag/main/mod.ts" },
+			{ type: "Sack", from: "../../sack/main/mod.ts" },
+		],
+	};
+	const bag = param("bag", named("Bag", [typeParam("A")]));
+	const cases: readonly { name: string; args: Param[]; passed: string }[] = [
+		{
+			name: "another wrap target",
+			args: [param("sack", named("Sack", [typeParam("A")]))],
+			passed: "Sack.fromMini($arg0)",
+		},
+		{
+			name: "the payload's class over another type",
+			args: [param("names", named("Bag", [keyword("string")]))],
+			passed: "Bag.fromMini($arg0)",
+		},
+		{
+			name: "the primary",
+			args: [param("box", named("Box", [typeParam("A")]))],
+			passed: "Box.fromMini($arg0)",
+		},
+		{
+			name: "the payload and another wrap target",
+			args: [bag, param("sack", named("Sack", [typeParam("A")]))],
+			passed: "Bag.fromMini($arg0), Sack.fromMini($arg1)",
+		},
+	];
+
+	for (const { name, args, passed } of cases) {
+		await t.step(name, () => {
+			// Given: a guard whose overloads take a predicate of it
+			const predicate = param(
+				"predicate",
+				callbackOf(args, keyword("boolean")),
+			);
+			const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+			// When: generating
+			const output = source([BARE_VARIANTS, guard], feature);
+
+			// Then: the implementation converts what the variant doesn't hold
+			assertStringIncludes(
+				output,
+				`return predicate(${passed});`,
+				"the implementation should hand mini an adapter",
+			);
+
+			assert(
+				!output.includes("Reflect.apply(mini.isFullAnd"),
+				"the arguments should not be forwarded as they are",
+			);
+		});
+	}
 });
 
 Deno.test("generateMain takes a narrowed receiver in either order", () => {
