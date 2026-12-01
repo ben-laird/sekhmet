@@ -17,6 +17,7 @@ export {
 	and,
 	andThen,
 	inspect,
+	inspectEffect,
 	inspectError,
 	inspectException,
 	map,

@@ -617,3 +617,56 @@ export function orElse<I, T, E, F>(
 		});
 	});
 }
+
+/**
+ * Runs an effect on the success value for what it does, and keeps the value.
+ * The effect form of `inspect`, for a side effect that is itself an
+ * effect, such as writing to a log: what follows waits for it.
+ *
+ * It reads the same input as `self`, and what it succeeds with is dropped. If it
+ * fails, the whole fails with its error: to carry on instead, recover it
+ * (`orElse`, `mapOr`). If it throws, the exception is captured as
+ * `ExceptionOccurred`.
+ *
+ * @template I - Input type
+ * @template T - Success value type
+ * @template E - Error type
+ * @param self - The effect to inspect
+ * @param inspector - Makes the effect to run from the success value
+ * @returns An effect that ends as `self` does, unless the inspector's fails
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Effect, inspectEffect } from "@sekhmet/effect/effect/mini";
+ * import { Ready } from "@sekhmet/effect/continuation/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Runtime } from "@sekhmet/effect/runtime";
+ * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ *
+ * interface Logger {
+ *   readonly write: (line: string) => void;
+ * }
+ * const load = new Effect<Logger, number, never>(() => Ready(Ok(7)));
+ * const log = (line: string) =>
+ *   new Effect<Logger, void, never>(({ write }) => Ready(Ok(write(line))));
+ * const loaded = inspectEffect(load, (id) => log(`loaded ${id}`));
+ *
+ * const lines: string[] = [];
+ * const runtime = new Runtime({
+ *   input: { write: (line: string) => void lines.push(line) },
+ *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * });
+ * const results: unknown[] = [];
+ * join(fork(runtime, loaded), (result) => results.push(result));
+ * assertEquals(lines, ["loaded 7"]);
+ * assertEquals(results, [Ok(7)]);
+ * ```
+ */
+export function inspectEffect<I, T, E>(
+	self: Effect<I, T, E>,
+	inspector: (value: T) => Effect<I, unknown, E>,
+): Effect<I, T, E> {
+	return andThen(self, (value) => map(inspector(value), () => value));
+}

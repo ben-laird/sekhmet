@@ -1218,3 +1218,134 @@ Deno.test("orElse() obeys the monad laws on the error channel (Failure as unit)"
 		});
 	}
 });
+
+// --- inspectEffect ---
+
+Deno.test("inspectEffect() runs an effect on the value, and keeps the value", () => {
+	// Given: an effect on a numeric input, and an inspector that reads it too
+	/** The input the effects share. */
+	const INPUT = 3;
+
+	/** What the effect succeeds with. */
+	const VALUE = 5;
+
+	const seen: number[][] = [];
+	const source: Effect<number, number, string> = Success(VALUE);
+	const record = (value: number) => {
+		return new Effect<number, string, string>((input) => {
+			seen.push([input, value]);
+			return Ready(Ok("recorded"));
+		});
+	};
+
+	// When: inspecting it
+	const result = runWith(TestSubject.inspectEffect(source, record), INPUT);
+
+	// Then: the inspector read the input and the value, which stays
+	assertEquals(
+		seen,
+		[[INPUT, VALUE]],
+		"the inspector should read the same input, and the value",
+	);
+
+	assertEquals(result, Ok(VALUE), "inspectEffect() should keep the value");
+});
+
+Deno.test("inspectEffect() passes failures and exceptions through, inspecting nothing", async (t) => {
+	for (const [label, effect] of SOURCES.slice(-2)) {
+		await t.step(label, () => {
+			// Given: an effect that doesn't succeed
+			let inspected = 0;
+
+			// When: inspecting it
+			const result = run(
+				TestSubject.inspectEffect(effect, () => {
+					inspected++;
+					return succeed(0);
+				}),
+			);
+
+			// Then: it ends as it would have
+			assertEquals(inspected, 0, "there should be no value to inspect");
+
+			assertEquals(result, run(effect), "the ending should be unchanged");
+		});
+	}
+});
+
+Deno.test("inspectEffect() ends as the inspecting effect does when that fails or throws", async (t) => {
+	/** The inspector's typed error. */
+	const ERROR = "log full";
+
+	const endings: [string, () => Effect<void, number, string>, unknown][] = [
+		["a typed failure", () => fail(ERROR), Err(fiberError.Failed(ERROR))],
+		[
+			"an exception",
+			() => excepting(BOOM),
+			Err(fiberError.Panicked<string>(BOOM)),
+		],
+		[
+			"a throw as the effect is made",
+			() => {
+				throw BOOM;
+			},
+			Err(fiberError.Panicked<string>(BOOM)),
+		],
+	];
+
+	for (const [label, inspector, expected] of endings) {
+		await t.step(label, () => {
+			// Given: an inspector that ends that way
+
+			// When: it inspects a success
+			const result: unknown = run(
+				TestSubject.inspectEffect(succeed(0), inspector),
+			);
+
+			// Then: the whole does too
+			assertEquals(result, expected, "the inspector's ending should win");
+		});
+	}
+});
+
+Deno.test("inspectEffect() waits for an async inspector", () => {
+	// Given: an inspector that settles later
+	const source = deferredSource<string, string>();
+	const probe = runLater(
+		TestSubject.inspectEffect(succeed(1), () => source.effect),
+	);
+	const before = probe();
+
+	// When: it settles
+	source.settle(Ok("recorded"));
+
+	// Then: the value arrives only then
+	assertEquals(before, undefined, "the value should wait for the inspector");
+
+	assertEquals(probe(), Ok(1), "the value should arrive once it settles");
+});
+
+Deno.test("inspectEffect() with inspect's side effect is inspect()", async (t) => {
+	for (const [label, effect] of SOURCES) {
+		await t.step(label, () => {
+			// Given: the same side effect, as a function and as an effect
+			const seenSync: number[] = [];
+			const seenEffect: number[] = [];
+
+			// When: each inspects the effect
+			const sync = run(
+				TestSubject.inspect(effect, (value) => seenSync.push(value)),
+			);
+			const asEffect = run(
+				TestSubject.inspectEffect(effect, (value) => {
+					return new Effect(() => Ready(Ok(seenEffect.push(value))));
+				}),
+			);
+
+			// Then: they see and give the same
+			assertEquals(seenEffect, seenSync, "both should see the same value");
+
+			assertEquals(asEffect, sync, "both should end the same");
+		});
+	}
+});

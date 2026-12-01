@@ -285,6 +285,54 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	}
 
 	/**
+	 * Runs an effect on the success value for what it does, and keeps the value.
+	 * The effect form of `inspect`, for a side effect that is itself an
+	 * effect, such as writing to a log: what follows waits for it.
+	 *
+	 * It reads the same input as `self`, and what it succeeds with is dropped. If it
+	 * fails, the whole fails with its error: to carry on instead, recover it
+	 * (`orElse`, `mapOr`). If it throws, the exception is captured as
+	 * `ExceptionOccurred`.
+	 *
+	 * @param inspector - Makes the effect to run from the success value
+	 * @returns An effect that ends as `self` does, unless the inspector's fails
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Effect } from "@sekhmet/effect/effect";
+	 * import { Ready } from "@sekhmet/effect/continuation/mini";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * interface Logger {
+	 *   readonly write: (line: string) => void;
+	 * }
+	 * const load = new Effect<Logger, number, never>(() => Ready(Ok(7)));
+	 * const log = (line: string) =>
+	 *   new Effect<Logger, void, never>(({ write }) => Ready(Ok(write(line))));
+	 * const loaded = load.inspectEffect((id) => log(`loaded ${id}`));
+	 *
+	 * const lines: string[] = [];
+	 * const runtime = new Runtime({
+	 *   input: { write: (line: string) => void lines.push(line) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, loaded), (result) => results.push(result));
+	 * assertEquals(lines, ["loaded 7"]);
+	 * assertEquals(results, [Ok(7)]);
+	 * ```
+	 * @see {@link mini.inspectEffect}
+	 */
+	inspectEffect(
+		inspector: (value: T) => mini.Effect<I, unknown, E>,
+	): Effect<I, T, E> {
+		return Effect.fromMini(mini.inspectEffect(this, inspector));
+	}
+
+	/**
 	 * Runs a side-effecting inspector on the typed error value without altering the effect.
 	 * Only called for `Failed` errors, not for `ExceptionOccurred`.
 	 * If the inspector throws, the exception is captured as `ExceptionOccurred`.
