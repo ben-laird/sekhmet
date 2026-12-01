@@ -191,8 +191,7 @@ _Decided by the owner on 2026-11-30, for every main enum
 ([enum, decision 5](./enum.md#5-the-receiver-decides-237))._
 
 - **Methods:** `and` and `andThen` share the error and the payload with their
-  step, `or` and `orElse` the value and the payload, and `recover`, `unwrapOr` and
-  `unwrapOrElse` the value.
+  step, `or` and `orElse` the value and the payload, and `recover` the value.
   Main keeps the receiver's, and takes the step's only where the receiver's is
   `never`. Before, they were fixed to the class's, so a step couldn't supply
   one: `Ok(1).andThen(() => Err("bad"))` didn't type-check.
@@ -201,10 +200,6 @@ _Decided by the owner on 2026-11-30, for every main enum
   union of two of the step's type,
   `mini.Outcome<U, SelfE | Nothing, SelfP | Nothing> | mini.Outcome<U,
   Decided<SelfE, ArgE>, Decided<SelfP, ArgP>>`, with one `Nothing`.
-- **A terminal's fallback** is `T | Decided<SelfT, ArgT | Nothing>`, with the
-  class's `T` (gen-main's form for a bare parameter; `.claude/patterns.md`, "Joint
-  type parameters"): `unwrapOrElse(() => "off")` on an `Outcome<"on" | "off", E>`
-  is an `"on" | "off"`, and a misspelled one is rejected.
 - **`readers` are `ok`, `err` and `panicked`,** so a receiver that a predicate
   narrowed is read through them, not from its variant.
 - **`unknown` isn't open.** A boundary's payload is `unknown`, which any step's
@@ -216,5 +211,5 @@ _Decided by the owner on 2026-11-30, for every main enum
   called, `ReturnType<Outcome<T, E>["or"]>` is an `Outcome` of `unknown`s, and in
   generic code an inferred result shows `Decided<E, E>`.
 - **Known limit:** a step whose own types nothing fixes, passed by name to an
-  open receiver (`Ok(1).andThen(parse)`, `Err(e).unwrapOrElse(make)`), infers `unknown` where it inferred
+  open receiver (`Ok(1).andThen(parse)`), infers `unknown` where it inferred
   `never`. Called in a callback (`(n) => parse(n)`) it is `never`.
