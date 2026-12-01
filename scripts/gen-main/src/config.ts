@@ -200,15 +200,6 @@ export interface ClassFeature extends FeatureBase {
 	 * (`None().or(Some(1))`); see {@linkcode JointMethod}.
 	 */
 	readonly joint?: readonly JointMethod[];
-	/**
-	 * The main method reading each of the primary's type arguments, by
-	 * position (`["ok", "err"]` for `Result<T, E>`), as no-argument methods.
-	 * A joint method then infers that argument from the reader's return
-	 * (`this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`)
-	 * rather than from the class, whose structure misleads the inference of a
-	 * receiver that a predicate narrowed to one variant.
-	 */
-	readonly readers?: readonly (string | undefined)[];
 	/** Functions whose returned primary carries a wrap target they built themselves. */
 	readonly returnMappers?: readonly ReturnMapper[];
 	/** How listed functions convert a value of the primary's error parameter. */
@@ -221,13 +212,14 @@ export interface ClassFeature extends FeatureBase {
  * receiver and the arguments together. The signature is derived from mini's:
  * the method's own parameters come first, so explicit type arguments still
  * fit, then each joint one, named `Self` and the class's name for it and
- * defaulting to the class's. The receiver is a typed `this` that names the
- * joint parameters and erases the others (`unknown` for an `out` one,
- * `never` for an `in` one, as the primary annotates them), so a union of
- * `Primary`s infers as mini's does; an argument that only consumes an
- * erased one (`andThen`'s `T`) still names the class's. Option's `or`,
- * joint in `T`, is
- * `or<SelfT = T>(this: Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT>`,
+ * defaulting to the class's. The receiver is a typed `this`, spelled as mini
+ * spells the function's `self` (`mini.Option`, or an alias such as
+ * `mini.SelfResult`), that names the joint parameters and erases the others
+ * (`unknown` for an `out` one, `never` for an `in` one, as the primary
+ * annotates them), so a union of `Primary`s infers as one; an argument that
+ * only consumes an erased one (`andThen`'s `T`) still names the class's.
+ * Option's `or`, joint in `T`, is
+ * `or<SelfT = T>(this: mini.Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT>`,
  * implemented by the plain method.
  *
  * Name only parameters that both the receiver and an argument supply; one
@@ -349,8 +341,6 @@ export interface FunctionFeature extends FeatureBase {
 	readonly constrained?: never;
 	/** Absent: there is no primary class to infer a receiver's parameters of. */
 	readonly joint?: never;
-	/** Absent: there is no primary class to read a type argument of. */
-	readonly readers?: never;
 	/** Absent: there is no primary class to map. */
 	readonly returnMappers?: never;
 }
@@ -745,7 +735,6 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Result",
 		construct: "variant",
 		mappers: ["map", "mapErr"],
-		readers: ["ok", "err"],
 		wraps: [OPTION],
 		joint: [
 			{ name: "and", parameters: ["E"] },

@@ -1127,34 +1127,33 @@ function erasure(modifiers: readonly string[]): string | undefined {
 }
 
 /**
- * The `this` type of a joint method: the primary, with the `joint`
- * parameters (by the class's name) and every other one erased. A joint
- * parameter with a reader is read from it instead of from the primary.
+ * The `this` type of a joint method: the type mini's `self` has, as mini
+ * names it (`mini.Option`, `mini.SelfResult`), with the `joint` parameters
+ * (by the class's name) and every other one erased.
  */
 function jointReceiver({
 	module,
 	feature,
 	name,
+	signature,
 	classParams,
 	joint,
 }: {
 	module: Module;
 	feature: ClassFeature;
 	name: string;
+	signature: FunctionDeclaration;
 	classParams: readonly TypeParam[];
 	joint: ReadonlyMap<string, string>;
 }): Generated<string> {
-	const { primary, readers = [] } = feature;
-	const params = classParams.map((classParam, i) => ({
+	const { primary } = feature;
+	const params = classParams.map((classParam) => ({
 		name: classParam.name,
 		joint: joint.get(classParam.name),
-		reader: readers[i],
 		erased: erasure(module.variances.get(classParam.name) ?? []),
 	}));
 	const bare = params.find((param) => {
-		const inferred = param.joint !== undefined && param.reader === undefined;
-
-		return !inferred && param.erased === undefined;
+		return param.joint === undefined && param.erased === undefined;
 	});
 	if (bare !== undefined) {
 		return failure({
@@ -1165,29 +1164,14 @@ function jointReceiver({
 	}
 
 	// Every erased position was just checked to have an erasure.
-	const applied = (keep: (param: (typeof params)[number]) => boolean) => {
-		const args = params.map((param) => {
-			const inferred = keep(param) ? param.joint : undefined;
+	const args = params.map((param) => param.joint ?? param.erased ?? param.name);
+	const [self] = signature.params;
+	const type = self?.kind === "identifier" ? self.type : undefined;
+	const named = namesClass(type, selfAlias(primary))
+		? selfAlias(primary)
+		: primary;
 
-			return inferred ?? param.erased ?? param.name;
-		});
-
-		return `${primary}<${args.join(", ")}>`;
-	};
-	const read = params.filter((param) => {
-		return param.joint !== undefined && param.reader !== undefined;
-	});
-
-	return ok(
-		[
-			applied((param) => param.reader === undefined),
-			...read.map((param) => {
-				const held = applied((other) => other === param);
-
-				return `Pick<${held}, ${JSON.stringify(param.reader)}>`;
-			}),
-		].join(" & "),
-	);
+	return ok(`mini.${named}<${args.join(", ")}>`);
 }
 
 /** Why a feature's `joint` entry for a function can't be generated, if it can't. */
@@ -1273,6 +1257,7 @@ function jointParams({
 		module,
 		feature,
 		name,
+		signature,
 		classParams,
 		joint: new Map(
 			[...defaults.values()].map((own) => [own, `${JOINT_PREFIX}${own}`]),
@@ -3873,24 +3858,6 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			feature,
 			symbol: repeated.name,
 			message: "`joint` names the function twice",
-		});
-	}
-	const readers = isClassFeature(feature) ? (feature.readers ?? []) : [];
-	const strayReader = readers.find((reader) => {
-		const symbol = reader === undefined ? undefined : ownMethods.get(reader);
-		const signatures = symbol === undefined ? [] : signaturesOf(symbol);
-
-		return (
-			reader !== undefined &&
-			(signatures.length !== 1 || signatures[0]?.params.length !== 1)
-		);
-	});
-	if (strayReader !== undefined) {
-		return failure({
-			feature,
-			symbol: strayReader,
-			message:
-				"`readers` must name `self`-first functions of this feature that take no other argument",
 		});
 	}
 	const unconstrainable = listed.find((name) => {

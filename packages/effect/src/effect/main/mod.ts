@@ -117,7 +117,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @see {@link mini.and}
 	 */
 	and<U, SelfE = E>(
-		this: Effect<never, unknown, SelfE>,
+		this: mini.Effect<never, unknown, SelfE>,
 		nextStep: mini.Effect<T, U, SelfE>,
 	): Effect<I, U, SelfE>;
 	and<U>(nextStep: mini.Effect<T, U, E>): Effect<I, U, E> {
@@ -157,7 +157,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @see {@link mini.andThen}
 	 */
 	andThen<U, SelfI = I, SelfE = E>(
-		this: Effect<SelfI, unknown, SelfE>,
+		this: mini.Effect<SelfI, unknown, SelfE>,
 		nextStep: (value: T) => mini.Effect<SelfI, U, SelfE>,
 	): Effect<SelfI, U, SelfE>;
 	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
@@ -427,7 +427,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @see {@link mini.or}
 	 */
 	or<F, SelfT = T>(
-		this: Effect<never, SelfT, unknown>,
+		this: mini.Effect<never, SelfT, unknown>,
 		fallbackStep: mini.Effect<E, SelfT, F>,
 	): Effect<I, SelfT, F>;
 	or<F>(fallbackStep: mini.Effect<E, T, F>): Effect<I, T, F> {
@@ -468,7 +468,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @see {@link mini.orElse}
 	 */
 	orElse<F, SelfI = I, SelfT = T>(
-		this: Effect<SelfI, SelfT, unknown>,
+		this: mini.Effect<SelfI, SelfT, unknown>,
 		fallbackStep: (error: E) => mini.Effect<SelfI, SelfT, F>,
 	): Effect<SelfI, SelfT, F>;
 	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {

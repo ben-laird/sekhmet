@@ -241,7 +241,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * @see {@link mini.and}
 	 */
 	and<U, SelfE = E>(
-		this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">,
+		this: mini.SelfResult<unknown, SelfE>,
 		res: mini.Result<U, SelfE>,
 	): Result<U, SelfE>;
 	and<U>(res: mini.Result<U, E>): Result<U, E> {
@@ -279,7 +279,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * @see {@link mini.andThen}
 	 */
 	andThen<U, SelfE = E>(
-		this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">,
+		this: mini.SelfResult<unknown, SelfE>,
 		res: (value: T) => mini.Result<U, SelfE>,
 	): Result<U, SelfE>;
 	andThen<U>(res: (value: T) => mini.Result<U, E>): Result<U, E> {
@@ -313,7 +313,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * @see {@link mini.or}
 	 */
 	or<F, SelfT = T>(
-		this: Result<unknown, unknown> & Pick<Result<SelfT, unknown>, "ok">,
+		this: mini.SelfResult<SelfT, unknown>,
 		res: mini.Result<SelfT, F>,
 	): Result<SelfT, F>;
 	or<F>(res: mini.Result<T, F>): Result<T, F> {
@@ -348,7 +348,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * @see {@link mini.orElse}
 	 */
 	orElse<F, SelfT = T>(
-		this: Result<unknown, unknown> & Pick<Result<SelfT, unknown>, "ok">,
+		this: mini.SelfResult<SelfT, unknown>,
 		res: (err: E) => mini.Result<SelfT, F>,
 	): Result<SelfT, F>;
 	orElse<F>(res: (err: E) => mini.Result<T, F>): Result<T, F> {

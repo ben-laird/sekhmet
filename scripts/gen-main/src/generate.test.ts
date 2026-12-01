@@ -2283,15 +2283,13 @@ function generatePair({
 	symbols,
 	joint,
 	typeParams = "out L, out R",
-	readers = [],
 }: {
 	readonly symbols: readonly DocSymbol[];
 	readonly joint: readonly JointMethod[];
 	readonly typeParams?: string;
-	readonly readers?: readonly (string | undefined)[];
 }): ReturnType<typeof generateMain> {
 	return generateMain({
-		feature: { ...FEATURE, primary: "Pair", joint, readers },
+		feature: { ...FEATURE, primary: "Pair", joint },
 		symbols: [PAIR_CLASS, ...symbols],
 		sources: new Map([
 			...SOURCES,
@@ -2319,7 +2317,7 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 
 	assertStringIncludes(
 		listed.value,
-		"andThen<U, SelfR = R>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, SelfR>): Pair<U, SelfR>;",
+		"andThen<U, SelfR = R>(this: mini.Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, SelfR>): Pair<U, SelfR>;",
 		"a joint method should type its receiver in its own parameter",
 	);
 
@@ -2382,8 +2380,16 @@ Deno.test("generateMain reads a receiver through its self alias, erased or not",
 	});
 	const plain = generatePair({ symbols: [aliased], joint: [] });
 
-	// Then: A and E are the class's, as through `Pair<A, E>`
+	// Then: the joint method's this is the alias
 	assert(joint.ok && plain.ok, "both features should generate");
+
+	assertStringIncludes(
+		joint.value,
+		"andThen<U, SelfR = R>(this: mini.SelfPair<unknown, SelfR>, next:",
+		"a joint method should take the receiver as mini does",
+	);
+
+	// Then: A and E are the class's, as through `Pair<A, E>`
 
 	for (const { value } of [joint, plain]) {
 		assertStringIncludes(
@@ -2410,7 +2416,7 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 
 	assertStringIncludes(
 		result.value,
-		"rightOr<SelfR = R>(this: Pair<never, SelfR>, other: SelfR): SelfR;",
+		"rightOr<SelfR = R>(this: mini.Pair<never, SelfR>, other: SelfR): SelfR;",
 		"a terminal should name its joint parameter only",
 	);
 
@@ -2418,27 +2424,6 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 		result.value,
 		"rightOr(other: R): R {",
 		"the terminal should be implemented by the plain method",
-	);
-});
-
-Deno.test("generateMain reads a joint parameter from its reader", () => {
-	// Given: andThen, joint in E, which `right` reads
-	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
-
-	// When: generating
-	const result = generatePair({
-		symbols: [PAIR_AND_THEN, PAIR_RIGHT],
-		joint,
-		readers: [undefined, "right"],
-	});
-
-	// Then: the receiver is any Pair, and E comes from its `right` alone
-	assert(result.ok, "the feature should generate");
-
-	assertStringIncludes(
-		result.value,
-		'(this: Pair<unknown, unknown> & Pick<Pair<unknown, SelfR>, "right">, next:',
-		"a joint parameter with a reader should be read from it",
 	);
 });
 
@@ -2523,7 +2508,6 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 		parameters: string[];
 		says: string;
 		typeParams?: string;
-		readers?: string[];
 	}[] = [
 		{ why: "a typo", name: "andThn", parameters: ["E"], says: "self" },
 		{ why: "no receiver", name: "full", parameters: ["A"], says: "self" },
@@ -2578,30 +2562,15 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			says: "annotate",
 			typeParams: "L, out R",
 		},
-		{
-			why: "a reader that isn't a method",
-			name: "lft",
-			parameters: [],
-			says: "readers",
-			readers: ["lft"],
-		},
-		{
-			why: "a reader that takes an argument",
-			name: "andThen",
-			parameters: [],
-			says: "readers",
-			readers: ["andThen"],
-		},
 	];
 
-	for (const { why, name, parameters, says, typeParams, readers } of cases) {
+	for (const { why, name, parameters, says, typeParams } of cases) {
 		await t.step(why, () => {
 			// When: generating
 			const result = generatePair({
 				symbols,
-				joint: readers === undefined ? [{ name, parameters }] : [],
+				joint: [{ name, parameters }],
 				...(typeParams === undefined ? {} : { typeParams }),
-				...(readers === undefined ? {} : { readers }),
 			});
 
 			// Then: generation fails, naming the function and the reason

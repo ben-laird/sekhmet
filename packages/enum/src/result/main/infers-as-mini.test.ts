@@ -6,6 +6,7 @@
 
 import { assertEquals } from "@std/assert";
 import type { IsExact } from "@std/testing/types";
+import * as core from "@/src/core/mini/isolate.ts";
 import * as mini from "../mini/mod.ts";
 import { Err, Ok, type Result } from "./mod.ts";
 
@@ -965,6 +966,55 @@ Deno.test("a narrowed receiver, and a union of them, infer as mini's do", () => 
 		[[true, true, true, true, true], true],
 		"each should infer alike",
 	);
+});
+
+Deno.test("a main receiver that mini's predicates or enum core narrowed infers alike", () => {
+	// Given: main Results, each narrowed by a function that isn't a method
+	const isolated: Result<number, NotFound> = Ok(1);
+	const found: Result<number, NotFound> = Ok(1);
+	const failed: Result<number, NotFound> = Err(new NotFound());
+	if (
+		!core.isolate(isolated, "Ok") ||
+		!mini.isOk(found) ||
+		!mini.isErr(failed)
+	) {
+		throw new Error("two are an Ok, and one an Err");
+	}
+
+	// When: following and recovering them through both forms
+	const alike = [
+		infersAlike(
+			{
+				main: isolated.and(Err(new NotFound())),
+				mini: mini.and(isolated, mini.Err(new NotFound())),
+			},
+			true,
+		),
+		infersAlike(
+			{
+				main: found.and(Err(new NotFound())),
+				mini: mini.and(found, mini.Err(new NotFound())),
+			},
+			true,
+		),
+		infersAlike(
+			{
+				main: failed.or(Ok("a")),
+				mini: mini.or(failed, mini.Ok("a")),
+			},
+			true,
+		),
+		infersAlike(
+			{
+				main: failed.orElse((error) => Ok(error.id)),
+				mini: mini.orElse(failed, (error) => mini.Ok(error.id)),
+			},
+			true,
+		),
+	];
+
+	// Then: the two agree
+	assertEquals(alike, [true, true, true, true], "each should infer alike");
 });
 
 Deno.test("a control: the comparison tells two inferences apart", () => {
