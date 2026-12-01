@@ -716,9 +716,14 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     - generic code over `T | null` or `E | NotFound`: after one step that supplies
       only one part and one that supplies only the other, a step that leaves the
       type open (`Ok(1)`) doesn't fit without an annotation on what it returns;
+      where the chain's result is annotated, one part is enough, after a step that
+      leaves the type open or has all of it;
+    - after any step, `instanceof`, `typeof` and `Array.isArray` don't narrow such a
+      union to its type parameter, and `await` doesn't give an `Awaited<T>`;
     - a generic step passed by name fills an open parameter with `unknown`, or its
       own constraint, on a receiver open in only one parameter too; on a generic
-      receiver its result doesn't fit an annotation with the receiver's types;
+      receiver its result doesn't fit an annotation with the receiver's types, and
+      most steps don't chain onto it (`.andThen((t) => Ok(t))`);
     - a `Pick` of the primary, or a method pulled off its receiver, can't be called;
     - TypeScript 5.8 and older reject a fresh literal, tuple or tagged object.
   - **Schema's exact receivers** (`this & Schema<…>`) don't fit: `joint` takes

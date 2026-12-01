@@ -156,16 +156,22 @@ Some calls cost more than they did when these types were the class's alone:
   wider of the two.
 - **Generic code** over `T | null`, `E | NotFound` or `P | Crash`: after one step
   that has only one part of it and one that has only the other, a step that
-  leaves it open (`Ok(1)`) is an error. Annotate what that step returns
-  (`(): Outcome<number, never, never> => Ok(1)`). And after a step that has only
-  part of it, an `instanceof` doesn't narrow the result. Annotate the result
-  with the receiver's type.
+  leaves it open (`Ok(1)`) is an error. Where the chain's result is annotated,
+  one part is enough, if a step before it left the type open or had all of it.
+  Annotate what the open step returns
+  (`(): Outcome<number, never, never> => Ok(1)`). And after any step, `instanceof`,
+  `typeof` and `Array.isArray` don't narrow the union to its type parameter, in a
+  later callback either; `=== null` does. Annotate the step's result with the
+  receiver's type.
+- **`await`** of a generic value after a step isn't an `Awaited<T>`. Annotate the
+  value as a `T` first.
 - **A generic step passed by name** (`caught.andThen(parse)`) fills an open error
   or payload, or an open value, with `unknown`, or with the constraint of its
   own parameter. Call it in a callback (`(n) => parse(n)`), where it is `never`.
   In generic code its result doesn't fit the receiver's type either, so
   `(o: Outcome<T, E, P>): Outcome<T, E, P> => o.andThen(parse)` is an error (as
-  are `orElse` and `recover`), and the callback isn't.
+  are `orElse` and `recover`), and so are most steps chained onto it
+  (`.andThen((t) => Ok(t))`, `.or(Ok(t))`). With the callback none is.
 - **Part of an `Outcome`**: the methods need the whole receiver, so they can't be
   called on a `Pick` of it, or once pulled off it.
 - **TypeScript 5.8 and older** reject a fresh literal, tuple or tagged object

@@ -342,23 +342,39 @@ _Decided by the owner on 2026-11-30, for every main enum
   - **Generic code over `T | null`, `E | NotFound` or `P | Crash`:** after one
     step that supplies only one part and one that supplies only the other
     (`both.and(step).and(Err(new NotFound()))`, where `step` fails with `E`), a
-    step that leaves the type open (`Ok(1)`) no longer fits. An annotation on the
-    chain's result doesn't help; one on what that step returns does
-    (`(): Outcome<number, never, never> => Ok(1)`), or naming the receiver's type
-    (`and<number, E | NotFound>(Ok(1))`). An `instanceof` on what `unwrapErr`
-    gives doesn't narrow it to `E` in the other branch.
+    step that leaves the type open (`Ok(1)`), in one arm or whole, no longer fits.
+    Where the chain's result is annotated, one part is enough, after a step that
+    leaves the type open or has all of it:
+    `return o.and(Ok(1)).and(step).and(Ok(1))`. There, a `const` for the chain that
+    the function then returns compiles. In both, an annotation on what the open
+    step returns does (`(): Outcome<number, never, never> => Ok(1)`), or naming the
+    receiver's type (`and<number, E | NotFound>(Ok(1))`).
+  - **Narrowing to a type parameter** after any step, in generic code over such a
+    union: `instanceof`, `typeof` and `Array.isArray` on what `unwrapErr` (or
+    `unwrap`, or `unwrapPanicked`) gives, or on what a later callback is handed
+    (`orElse((e) => e instanceof NotFound ? Ok(1) : Err(e))`, `mapErr`,
+    `isErrAnd`), don't leave `E` in the other branch. `=== null` and
+    `=== undefined` do. An annotation on the step's result does too.
+  - **`await`** of a generic value after a step is an `Awaited<Decided<T, T>>`,
+    which isn't an `Awaited<T>`: annotate the value (`const value: T = …`) first.
   - **A generic step passed by name** fills an open parameter with `unknown`, or
     with its own constraint, where it gave `never`, on a half-open receiver too:
     a boundary's `Outcome<number, never>` and `andThen(parse)` is an
     `Outcome<number, unknown>`, whose `unknown` then accepts any later error.
-    `(n) => parse(n)` is `never`.
+    `(n) => parse(n)` is `never`. A result annotated with another type
+    (`Outcome<number, NotFound>`, or the `never` it was) is rejected.
   - **A generic step passed by name to a generic receiver** doesn't give back the
     receiver's types: `o.andThen(parse)` on an `Outcome<T, E, P>` is an
     `Outcome<T, Decided<E, unknown>, Decided<P, unknown>>`, which isn't an
     `Outcome<T, E, P>`, so a result annotated as one is rejected. The same goes
     for `orElse(refuse)` and `recover(rescue)`, wherever a type the method shares
-    is a type parameter. The call itself, and a chain that goes on from it,
-    compile. `(t) => parse(t)` gives the receiver's types.
+    is a type parameter. A chain that goes on from one is rejected too, where the
+    next step is a constructor (`.andThen((t) => Ok(t))`, `.or(Ok(t))`,
+    `.andThen(() => Err(e))`), a generic step in a callback
+    (`.andThen((t) => parse(t))`) or a callback that takes an `E`
+    (`.inspectErr(log)`). A declared step (`.and(step)`) or another by name isn't,
+    if the result isn't annotated. `(t) => parse(t)` in the first place gives the
+    receiver's types.
   - **A `Pick`, `Omit` or `Partial` of an `Outcome`** can't be called through,
     nor a method pulled off its receiver (`const { or } = outcome`).
     `ReturnType<Outcome<T, E>["or"]>` is an `Outcome` of `unknown`s.
