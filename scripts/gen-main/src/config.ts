@@ -865,6 +865,8 @@ export const FEATURES: readonly Feature[] = [
 			{ name: "or", parameters: ["T", "P"] },
 			{ name: "orElse", parameters: ["T", "P"] },
 			{ name: "recover", parameters: ["T"] },
+			{ name: "unwrapOr", parameters: ["T"] },
+			{ name: "unwrapOrElse", parameters: ["T"] },
 		],
 		example: [
 			'import { assertEquals } from "@std/assert";',

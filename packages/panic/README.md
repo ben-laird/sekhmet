@@ -121,9 +121,9 @@ assertThrows(
 );
 ```
 
-In a chain, the receiver decides. `and`, `andThen`, `or`, `orElse` and
-`recover` keep the value, error and payload types it has, and a step supplies
-one only where the receiver has none. A step that doesn't fit is an error at
+In a chain, the receiver decides. `and`, `andThen`, `or`, `orElse`, `recover`,
+`unwrapOr` and `unwrapOrElse` keep the value, error and payload types it has,
+and a step or fallback supplies one only where the receiver has none. A step that doesn't fit is an error at
 the call, never a union:
 
 ```ts

@@ -124,10 +124,10 @@ channel (`E` is `never`), and `intoNested` gives the nested form for interop.
 
 ## What a chain infers
 
-Main's `and`, `andThen`, `or`, `orElse` and `recover` keep the types the
-receiver has: the error and the payload in `and` and `andThen`, the value and
-the payload in `or` and `orElse`, and the value in `recover`. A step supplies
-one only where the receiver has none, which its type says with `never`. So
+Main's `and`, `andThen`, `or`, `orElse`, `recover`, `unwrapOr` and
+`unwrapOrElse` keep the types the receiver has: the error and the payload in
+`and` and `andThen`, the value and the payload in `or` and `orElse`, and the
+value in the rest. A step, or a fallback, supplies one only where the receiver has none, which its type says with `never`. So
 `Ok(1).andThen(() => Err("bad"))` is an `Outcome<never, string, never>`, and
 each type is decided alone: a receiver with a payload type and no error takes
 the step's error and keeps its own payload.
