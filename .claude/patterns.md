@@ -740,7 +740,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 - **Rule: conversions to another feature's type return that feature's main
   class.** In main, chaining never drops back to mini, even across types:
   `Some(1).okOr("e")` is a main `Result`, `Ok(1).ok()` a main `Option`,
-  `fiber.joinEffect()` a main `Effect`. A feature lists the other features'
+  `fiber.joinEffect()` a main `Effect` (from a hand-written main function it
+  borrows, since mapping an `Effect` would add fiber steps). A feature lists the other features'
   types it returns under `wraps` in `scripts/gen-main/src/config.ts`; they
   convert through that class's `fromMini` exactly like the primary.
 - **Where conversion applies.** Every position of a return type that a caller

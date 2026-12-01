@@ -22,6 +22,7 @@ import { Effect } from "../effect/mini/effect.ts";
 import { ExceptionOccurred, Failed } from "../effect-error/mini/core.ts";
 import { cancel, type Fiber, join } from "../fiber/mini/fiber.ts";
 import type { FiberError } from "../fiber-error/mini/core.ts";
+import { awaitResult } from "./await-result.ts";
 
 /**
  * Runs two effects concurrently using fibers and combines their results into a tuple.
@@ -165,17 +166,6 @@ export function joinEffect<I, T, E>(
 	self: Fiber<I, T, E>,
 ): Effect<void, T, FiberError<E>> {
 	return new Effect(() => {
-		return Async((resolve) => {
-			join(self, (result) => {
-				match(result)({
-					Ok: (value) => {
-						resolve(Ready(Ok(value)));
-					},
-					Err: (fiberError) => {
-						resolve(Ready(Err(Failed(fiberError))));
-					},
-				});
-			});
-		});
+		return awaitResult<T, FiberError<E>>((finalizer) => join(self, finalizer));
 	});
 }

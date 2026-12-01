@@ -1,7 +1,8 @@
 /**
  * The main `Fiber`: a mini fiber whose `join` and `joinEffect` hand out main
- * `Result`s and `FiberError`s, while the user's own values and errors, and
- * what a mini reader of the same fiber sees, stay as they are.
+ * `Result`s and `FiberError`s, while the user's own values and errors, what a
+ * mini reader of the same fiber sees, and the steps a wait takes, stay as they
+ * are.
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
@@ -17,8 +18,10 @@ import {
 } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { assertType, type IsExact } from "@std/testing/types";
+import * as concurrency from "@/src/concurrency/mod.ts";
 import { Async, Ready } from "@/src/continuation/main/mod.ts";
 import { Effect, Failure, Success } from "@/src/effect/main/mod.ts";
+import type * as miniEffect from "@/src/effect/mini/mod.ts";
 import {
 	Cancelled,
 	Failed,
@@ -29,7 +32,7 @@ import * as miniFiberError from "@/src/fiber-error/mini/mod.ts";
 import { FiberState } from "@/src/fiber-state/main/mod.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
-import { sync } from "@/src/scheduler/schedules.ts";
+import { microtask, sync } from "@/src/scheduler/schedules.ts";
 import * as mini from "../mini/mod.ts";
 import { Fiber, fork } from "./mod.ts";
 
@@ -102,6 +105,102 @@ function waitingCallbacks<T, E>(fiber: Fiber<void, T, E>): number {
 	const state = FiberState.fromMini(getStructParams(fiber).fiberState);
 
 	return state.expectSuspended("the fiber should wait").finalizers.length;
+}
+
+/** Each form of joining a fiber as an effect. */
+const JOINS: Record<
+	"mini" | "main" | "concurrency",
+	<T, E>(fiber: Fiber<void, T, E>) => miniEffect.Effect<void, T, unknown>
+> = {
+	mini: (fiber) => mini.joinEffect(fiber),
+	main: (fiber) => fiber.joinEffect(),
+	concurrency: (fiber) => concurrency.joinEffect(fiber),
+};
+
+/**
+ * The steps a fiber takes to run `effect`, as scheduler turns of one step:
+ * until it ends, or waits, then (after `wake`) until it ends.
+ */
+function stepsToRun<T, E>({
+	effect,
+	wake,
+}: {
+	effect: miniEffect.Effect<void, T, E>;
+	wake: () => void;
+}): { beforeWake: number; afterWake: number; ended: boolean } {
+	const turns: (() => void)[] = [];
+	const runtime = new Runtime<void>({
+		input: undefined,
+		config: {
+			scheduler: new Scheduler({
+				schedule: (runTurn) => void turns.push(runTurn),
+				stepBudget: 1,
+			}),
+			fiberConfig: { stepBudget: 1 },
+		},
+	});
+	let ended = false;
+	fork(runtime, effect).join(() => {
+		ended = true;
+	});
+	const runTurns = (): number => {
+		let steps = 0;
+		while (!ended) {
+			const runTurn = turns.shift();
+			if (runTurn === undefined) break;
+			runTurn();
+			steps++;
+		}
+
+		return steps;
+	};
+	const beforeWake = runTurns();
+	wake();
+	const afterWake = runTurns();
+
+	return { beforeWake, afterWake, ended };
+}
+
+/**
+ * Which ends first on one microtask scheduler whose fibers take `stepBudget`
+ * steps a turn: a fiber waiting for a complete one, joined by `join`, or
+ * `other`, forked after it.
+ */
+async function firstToEnd({
+	join,
+	other,
+	stepBudget,
+}: {
+	join: keyof typeof JOINS;
+	other: Effect<void, number, never>;
+	stepBudget: number;
+}): Promise<string | undefined> {
+	const runtime = new Runtime<void>({
+		input: undefined,
+		config: {
+			scheduler: new Scheduler({ schedule: microtask() }),
+			fiberConfig: { stepBudget },
+		},
+	});
+	const complete = fork(runtime, Success(0));
+	await new Promise<void>((resolve) => complete.join(() => resolve()));
+	const ended: string[] = [];
+	const fibers = [
+		{ name: "waiter", fiber: fork(runtime, JOINS[join](complete)) },
+		{ name: "other", fiber: fork(runtime, other) },
+	];
+	await Promise.all(
+		fibers.map(({ name, fiber }) => {
+			return new Promise<void>((resolve) => {
+				fiber.join(() => {
+					ended.push(name);
+					resolve();
+				});
+			});
+		}),
+	);
+
+	return ended[0];
 }
 
 /** A fiber that waits for `release`, then runs `effect`. */
@@ -311,6 +410,103 @@ Deno.test("Fiber.joinEffect joins nothing until the effect runs", () => {
 		[0, 1],
 		"joinEffect should join the fiber only when its effect runs",
 	);
+});
+
+Deno.test("main joinEffect takes the steps mini's does", async (t) => {
+	/** What the fiber succeeds with. */
+	const VALUE = 42;
+
+	/** What the fiber fails with. */
+	const OFFLINE = "offline";
+
+	/** What the fiber throws. */
+	const BUG = new Error("bug");
+
+	for (const { ending, joinTime } of matrix({
+		ending: ["succeeds", "fails", "throws", "is cancelled"] satisfies Ending[],
+		joinTime: ["while suspended", "once complete"] satisfies JoinTime[],
+	})) {
+		await t.step(`a fiber that ${ending}, joined ${joinTime}`, () => {
+			// Given: a wait for a fiber, joined before or after it ends so
+			const stepsWith = (join: keyof typeof JOINS) => {
+				const { effect } = endings({
+					value: VALUE,
+					error: OFFLINE,
+					bug: BUG,
+				})[ending];
+				const { fiber, release } = gatedFiber(effect);
+				const end = () => {
+					release();
+					if (ending === "is cancelled") fiber.cancel();
+				};
+				if (joinTime === "once complete") end();
+
+				return stepsToRun({
+					effect: JOINS[join](fiber),
+					wake: joinTime === "while suspended" ? end : () => {},
+				});
+			};
+
+			// When: each form's wait runs, one step a turn
+			const miniSteps = stepsWith("mini");
+			const mainSteps = stepsWith("main");
+			const concurrencySteps = stepsWith("concurrency");
+
+			// Then: both main ones took the steps mini's took, and ended
+			assert(miniSteps.ended, "the wait should end");
+
+			assertEquals(
+				mainSteps,
+				miniSteps,
+				"the method should take the steps mini's joinEffect takes",
+			);
+
+			assertEquals(
+				concurrencySteps,
+				miniSteps,
+				"concurrency's joinEffect should take the steps mini's takes",
+			);
+		});
+	}
+});
+
+Deno.test("main joinEffect ends in the order mini's does, at any step budget", async (t) => {
+	/** Step budgets that end a waiting fiber's turn at different steps. */
+	const STEP_BUDGETS = [1, 2, 3, 4, 1024];
+
+	/** Effects forked after the wait, of different lengths. */
+	const others = {
+		"a Success": () => Success(0),
+		"a Success with one map": () => Success(0).map((n) => n),
+	};
+
+	for (const stepBudget of STEP_BUDGETS) {
+		for (const [name, other] of Object.entries(others)) {
+			await t.step(`${name}, at a budget of ${stepBudget}`, async () => {
+				// Given: a wait for a complete fiber, and a fiber forked after it
+
+				// When: each form's wait races it
+				const [miniFirst, mainFirst, concurrencyFirst] = await Promise.all([
+					firstToEnd({ join: "mini", other: other(), stepBudget }),
+					firstToEnd({ join: "main", other: other(), stepBudget }),
+					firstToEnd({ join: "concurrency", other: other(), stepBudget }),
+				]);
+
+				// Then: the same one ends first
+				assertEquals(
+					mainFirst,
+					miniFirst,
+					"the method's wait should end when mini's does",
+				);
+
+				assertEquals(
+					concurrencyFirst,
+					miniFirst,
+					"concurrency's wait should end when mini's does",
+				);
+			});
+		}
+	}
 });
 
 Deno.test("Fiber.join and joinEffect leave the user's own values as they are", () => {

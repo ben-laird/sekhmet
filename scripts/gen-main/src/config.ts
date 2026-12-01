@@ -439,6 +439,39 @@ const SCHEMA_MAPPERS: readonly (string | undefined)[] = [
 	"mapErr",
 ];
 
+/** `Fiber.joinEffect()`'s docs, written for the receiver. */
+const JOIN_EFFECT_METHOD_DOC: MethodDoc = {
+	description: [
+		"Returns an effect that completes when the fiber completes, propagating the",
+		"fiber's result as the effect's result. It takes the same steps as mini's.",
+	].join("\n"),
+	returns:
+		"An effect that resolves with the fiber's result, and fails with a main `FiberError`",
+	example: [
+		'import { assertEquals } from "@std/assert";',
+		'import { Failure } from "@sekhmet/effect/effect";',
+		'import { fork } from "@sekhmet/effect/fiber";',
+		'import { Runtime } from "@sekhmet/effect/runtime";',
+		'import { Scheduler, sync } from "@sekhmet/effect/scheduler";',
+		'import { Ok } from "@sekhmet/enum/result";',
+		"",
+		"const runtime = new Runtime({",
+		"\tinput: undefined,",
+		"\tconfig: { scheduler: new Scheduler({ schedule: sync() }) },",
+		"});",
+		'const fiber = fork(runtime, Failure("offline"));',
+		"// An effect that waits for the fiber and reads the main FiberError",
+		"const reason = fiber.joinEffect().mapOrElse({",
+		'\tOk: () => "fine",',
+		'\tErr: (error) => error.unwrapFailedOr("a bug"),',
+		"});",
+		"",
+		"const results: unknown[] = [];",
+		"fork(runtime, reason).join((result) => results.push(result));",
+		'assertEquals(results, [Ok("offline")]);',
+	].join("\n"),
+};
+
 /** `Schema.array()`'s docs: composites' `array` documents `item` and its bounds. */
 const ARRAY_METHOD_DOC: MethodDoc = {
 	description: [
@@ -924,14 +957,18 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/effect/src/fiber/main/mod.ts",
 		primary: "Fiber",
 		construct: "params",
-		wraps: [
+		wraps: [ENUM_RESULT, FIBER_ERROR],
+		// Mapping mini's return would add an operator, so two steps: the method
+		// comes from the hand-written main function, whose return type is an
+		// alias (`JoinedEffect`), so it isn't converted again.
+		omit: ["joinEffect"],
+		borrows: [
 			{
-				type: "Effect",
-				from: "../../effect/main/mod.ts",
-				mappers: [undefined, "map", "mapError"],
+				entrypoint: "@sekhmet/effect/fiber",
+				mini: "packages/effect/src/concurrency/mod.ts",
+				namespace: "concurrency",
+				methods: [{ name: "joinEffect", doc: JOIN_EFFECT_METHOD_DOC }],
 			},
-			ENUM_RESULT,
-			FIBER_ERROR,
 		],
 		example: [
 			'import { assertEquals } from "@std/assert";',

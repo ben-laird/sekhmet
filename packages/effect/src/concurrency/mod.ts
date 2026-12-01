@@ -13,7 +13,18 @@ import type { Effect as MiniEffect } from "../effect/mini/effect.ts";
 import { Fiber } from "../fiber/main/mod.ts";
 import type { Fiber as MiniFiber } from "../fiber/mini/fiber.ts";
 import type { FiberError } from "../fiber-error/main/mod.ts";
+import { awaitResult } from "./await-result.ts";
 import * as mini from "./concurrency.ts";
+
+/**
+ * What main's `joinEffect` returns: an effect that fails with a main
+ * `FiberError`. gen-main converts the returns it can name, by adding an
+ * operator; this alias keeps it from converting one that is main already.
+ *
+ * @template T - The fiber's success value type
+ * @template E - The fiber's typed error
+ */
+export type JoinedEffect<T, E> = Effect<void, T, FiberError<E>>;
 
 /**
  * Runs two effects concurrently using fibers and combines their results into a
@@ -58,8 +69,7 @@ export function zip<I, T, E, U>(
 
 /**
  * Returns an effect that completes when the fiber completes, propagating the
- * fiber's result as the effect's result. The same as main `Fiber`'s
- * `joinEffect` method.
+ * fiber's result as the effect's result. It takes the same steps as mini's.
  *
  * @template I - Input type
  * @template T - Success value type
@@ -95,6 +105,10 @@ export function zip<I, T, E, U>(
  */
 export function joinEffect<I, T, E>(
 	self: MiniFiber<I, T, E>,
-): Effect<void, T, FiberError<E>> {
-	return Fiber.fromMini(self).joinEffect();
+): JoinedEffect<T, E> {
+	const fiber = Fiber.fromMini(self);
+
+	return new Effect(() => {
+		return awaitResult<T, FiberError<E>>((finalizer) => fiber.join(finalizer));
+	});
 }

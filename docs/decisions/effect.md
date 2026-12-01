@@ -284,7 +284,8 @@ no split, so #109's rule gives them main ones: `zip` and `joinEffect` return a
 main `Effect`, and `fork` a main `Fiber`, at their entrypoints and at the root,
 whose `fork` already was. The implementations stay mini, in `concurrency.ts` and
 `execution.ts`, and mini's barrels import those files, so a mini import bundles
-to the same bytes as before. No export path is added or removed:
+as before (to the same bytes, but for some 30 more with `joinEffect`, whose wait
+is now shared). No export path is added or removed:
 `@sekhmet/effect/concurrency/concurrency` is the mini file, as it was, and the
 mini `fork` is `@sekhmet/effect/fiber/mini`'s, which bundles alone to within a
 few bytes of what `@sekhmet/effect/execution` did. Importing
@@ -303,12 +304,20 @@ _Decided by the owner, 2026-12-01 (#277)._
 - The aliases main re-exports: `FiberResult`, `Finalizer`, `EffectResult` and
   `EffectOutput` name mini classes.
 
-What follows from converting in generated main methods, as #109's other mains
-do:
+**`joinEffect` takes the steps mini's does.** gen-main converts a returned
+`Effect` by mapping it, and an operator costs two steps (decision 7): waiting on
+a complete fiber took 5 steps where mini's takes 3, which changed which of two
+fibers ends first at step budgets of 1 to 4. So main's is written by hand, in
+the `concurrency` entrypoint, and converts as the fiber completes, through main
+`join`; `Fiber`'s method is that function, borrowed. Both forms share the step
+that waits (`await-result.ts`), and tests compare their steps and their order.
+Accepting the two steps was decided and reversed the same day. _Decided by the
+owner, 2026-12-01 (#277)._
 
-- **`joinEffect` costs two steps more than mini's**, the cost of any operator
-  (decision 7): it maps the error. Waiting on a complete fiber takes 5 steps
-  where mini's takes 3.
+What follows from converting what main hands out:
+
+- **A fiber holds main `join`'s callback inside an adapter**, so the finalizers
+  in a `FiberState`'s record aren't the functions main's `join` was given.
 - **Each read is a new `Result`.** A result main hands out equals another read's
   but isn't the same object, and neither is a main fallback given to
   `unwrapCompleteOr`.
