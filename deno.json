@@ -101,6 +101,11 @@
 		"useTabs": true
 	},
 
+	"test": {
+		"sanitizeOps": true,
+		"sanitizeResources": true
+	},
+
 	"lint": {
 		"plugins": ["./scripts/ci/src/lint/plugin.ts"]
 	},

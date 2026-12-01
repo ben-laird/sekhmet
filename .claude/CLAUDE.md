@@ -9,12 +9,13 @@ code in this repository.
 
 ```bash
 # Run all tests
-deno test --no-prompt --parallel
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
 
 # Run tests with coverage analysis
 deno task gaps
 
-# Run tests for specific package
+# Run tests for specific package (packages/workflow/ also needs
+# --allow-write --allow-run)
 deno test packages/enum/
 
 # Run a single test file
@@ -534,6 +535,13 @@ type MyVariants =
   it fourth (the third is the error-text matcher). Readiness
   `assertion-messages` checks it, with the same per-file ratchet; see the
   table in CONTRIBUTING.md, "Every assertion says what should hold"
+- A test that leaks a timer or an open file fails: the root `deno.json` turns
+  on `sanitizeOps` and `sanitizeResources` for every test and doc test,
+  except in a linked `playground/` run from inside it. Fix the leak at its
+  cause; only a test that leaks on purpose opts itself out, with a why
+  comment. They miss fake timers, `AbortSignal.timeout`, suspended fibers and
+  unreleased `Lifetime`s, and compat ignores them (CONTRIBUTING.md, "A leaking
+  test fails")
 
 ### Given-When-Then Structure
 
