@@ -1504,6 +1504,39 @@ export const FEATURES: readonly Feature[] = [
 			"}",
 		].join("\n"),
 	},
+	// Prototypes of #164
+	{
+		entrypoint: "@sekhmet/issue/description",
+		mini: "packages/issue/src/description/mini/mod.ts",
+		output: "packages/issue/src/description/main/mod.ts",
+		primary: "Issue",
+		construct: "params",
+	},
+	{
+		entrypoint: "@sekhmet/issue/recoverable",
+		mini: "packages/issue/src/recoverable/mini/mod.ts",
+		output: "packages/issue/src/recoverable/main/mod.ts",
+		primary: "Recoverable",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+	},
+	{
+		entrypoint: "@sekhmet/issue/recoverable-slot",
+		mini: "packages/issue/src/recoverable-slot/mini/mod.ts",
+		output: "packages/issue/src/recoverable-slot/main/mod.ts",
+		primary: "RecoverableSlot",
+		construct: "params",
+		wraps: [
+			PANIC_OUTCOME,
+			{
+				type: "Attempt",
+				from: "../../attempt/main/mod.ts",
+				mappers: ["map", "mapFailed"],
+			},
+			{ type: "Recoverable", from: "../../recoverable/main/mod.ts" },
+			VOW,
+		],
+	},
 	{
 		entrypoint: "@sekhmet/issue/issue",
 		mini: "packages/issue/src/issue/mini/mod.ts",
