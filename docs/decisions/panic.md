@@ -110,7 +110,15 @@ catches raw (or `resumeUnwind` is given) to its wrapper, and reuses it.
   remembers it: one rejection behind two cleanups is two panics, where it was
   one report before wrappers.
 - **The map is the runtime's**, with no module-level state, so two runtimes
-  wrap a raw value separately and each reports it once.
+  that each catch a value raw wrap it separately, and each reports it once.
+- **Two runtimes are the second exception.** A runtime doesn't index another
+  runtime's wrappers by their `cause`. If A catches a value raw, B catches A's
+  wrapper and B then catches the value raw, B reports two panics. Reading the
+  `cause` of every `Panic` would mistake a typed cause, or an `asPanic` under a
+  name, for a wrapper of the boundary's.
+- **The map is read again after wrapping.** Wrapping reads the value, whose
+  getter may throw it into the same runtime. Without the second read the outer
+  wrapper replaced the inner one, and the one object was reported twice.
 - **It leaks nothing.** An entry's value reaches its key through `cause`, but a
   `WeakMap` entry is an ephemeron: the value is held only while the key is
   reachable some other way. Checked on 2026-11-30 with forced collections on
@@ -168,7 +176,8 @@ and `@sekhmet/panic` re-exports them, so nobody's imports change.
   properties of undefined (reading 'variant')`. So everything that depends on
   primordials is released with it: enum and vow get patches, so panic 0.6.0
   asks for versions of them that ask for `^0.1.1`, and effect, job and workflow
-  get patches for panic 0.6.0. An app that updates only some of its sekhmet
+  get minors (owner, 2026-11-30), since their ranges start asking for a panic
+  that is incompatible with the one before. An app that updates only some of its sekhmet
   packages under an old lockfile can still mix the two. From 0.1.1 on, copies
   of primordials share the struct key and read each other's structs
   ([primordials' decision 1](./primordials.md#1-copies-of-the-package-share-structs-key-164)),
