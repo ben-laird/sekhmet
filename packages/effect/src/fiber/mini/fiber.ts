@@ -18,6 +18,10 @@ import type { Runtime } from "../../runtime/runtime.ts";
 /**
  * Callback invoked when a fiber completes, receiving its final result.
  *
+ * It names the mini classes, in main too: main's `join` takes a callback of a
+ * main `Result` of a main `FiberError`, and this fits there, since a main
+ * result is a mini one.
+ *
  * @template T - Success value type
  * @template E - Error type
  */

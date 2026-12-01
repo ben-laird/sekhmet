@@ -141,6 +141,8 @@ an `Async` step) or `Complete` (finished with its result). A fiber's state
 changes in place as it runs, so a predicate's narrowing holds only until the
 next step. Main's `complete`, `isCompleteAnd`, `expectComplete` and the
 `unwrapComplete` set hand out the [fiber result](#fiber-result) as main values.
+A `match` on a main fiber state hands its `Complete` arm the mini result the
+state holds.
 
 ### Fiber result
 
@@ -169,7 +171,8 @@ values.
 `Finalizer<T, E>`: a callback that receives a fiber's result when it
 completes, or at once if it already has. Every finalizer runs exactly once, in
 registration order; one that throws is logged with `console.error` and the
-others still run.
+others still run. The alias names the mini classes, in main too: one fits
+main's `join`, whose callbacks receive a main [fiber result](#fiber-result).
 
 ### Cancel
 

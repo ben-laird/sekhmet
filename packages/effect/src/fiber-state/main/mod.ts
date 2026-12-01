@@ -47,7 +47,10 @@ export type {
  * or `Complete` (finished with its result).
  *
  * A fiber's state is the one value that changes in place as the fiber runs,
- * so a predicate's narrowing holds only until the fiber next steps.
+ * so a predicate's narrowing holds only until the fiber next steps. It holds
+ * its result as a mini one, in main too, so `match` hands the `Complete` arm a
+ * mini `Result` even for a main fiber state; main's `complete`,
+ * `isCompleteAnd`, `expectComplete` and `unwrapComplete` set hand out main ones.
  *
  * This is the main, method-chaining `FiberState`: every `self`-first function of the mini API is a method, and methods whose mini form returns `FiberState` return this class. It extends the mini {@linkcode mini.FiberState}, so instances work with the mini functions too.
  *
