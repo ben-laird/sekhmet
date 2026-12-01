@@ -190,8 +190,11 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   an object type (`NotFound | NoInfer<NotFound>`). The class's own
   `NoInfer<E> | …`, the form first tried by hand, still infers `unknown` for a step
   nothing fixes, and one un-annotated arm's value wrongly.
-- **Terminals aren't covered.** A callback that returns the bare type
-  (`unwrapOrElse`) needs another form, which #237 adds.
+- **Terminals** (`unwrapOr`, `unwrapOrElse`) have a form of their own, since they
+  take the bare type: `T | Decided<SelfT, ArgT | Nothing>`, with the class's `T`.
+  `Outcome` uses it first
+  ([panic, decision 4](./panic.md#4-the-receiver-decides-an-outcomes-chain-237));
+  enum's own terminals aren't listed yet (#237).
 - **Where `Decided` lives:** `@sekhmet/enum/decided`, exported because main's
   public signatures name it. Every package with a joint method depends on
   enum already. `@sekhmet/primordials` was ruled out: a new minor of it would
