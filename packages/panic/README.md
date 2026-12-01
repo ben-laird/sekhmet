@@ -37,6 +37,12 @@ The package is published on [JSR](https://jsr.io/@sekhmet/panic).
 deno add jsr:@sekhmet/panic
 ```
 
+Update your `@sekhmet` packages together when you move to 0.6.0. A lockfile
+that holds `@sekhmet/primordials` 0.1.0 keeps it beside the newer copy this
+release asks for, and the two can't read each other's values: the main
+`catchUnwind` then fails with `Cannot read properties of undefined (reading
+'variant')` ([Concepts](./docs/concepts.md#update-your-sekhmet-packages-together)).
+
 For Node.js, Bun and other npm-compatible runtimes, install through JSR's npm
 compatibility layer:
 
