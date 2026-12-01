@@ -284,14 +284,15 @@ export function gitHubReleases({
 	);
 	return releasedPackages(result).map(({ tag, version, path }) => {
 		const fromPlan = planNotes.get(tag)?.trim();
+		if (fromPlan !== undefined && fromPlan.length > 0) {
+			return { tag, notes: fromPlan };
+		}
 		const changelog = changelogs.get(path);
-		const notes =
-			fromPlan !== undefined && fromPlan.length > 0
-				? fromPlan
-				: changelog === undefined
-					? undefined
-					: changelogSection({ changelog, version });
-		return { tag, notes: notes ?? `Release ${tag}.` };
+		if (changelog === undefined) {
+			return { tag, notes: `Release ${tag}.` };
+		}
+		const section = changelogSection({ changelog, version });
+		return { tag, notes: section ?? `Release ${tag}.` };
 	});
 }
 

@@ -86,14 +86,18 @@ Deno.test("releasedPackages lists only packages this run uploaded", () => {
 	const released = releasedPackages(result);
 
 	// Then: only @fx/a, located through the tracked packages
-	assertEquals(released, [
-		{
-			package: "@fx/a",
-			tag: "@fx/a@0.1.0",
-			version: "0.1.0",
-			path: "packages/a",
-		},
-	]);
+	assertEquals(
+		released,
+		[
+			{
+				package: "@fx/a",
+				tag: "@fx/a@0.1.0",
+				version: "0.1.0",
+				path: "packages/a",
+			},
+		],
+		"only the uploaded package should be listed",
+	);
 });
 
 Deno.test("gitHubReleases uses dv's release notes on a normal run", () => {
@@ -104,28 +108,38 @@ Deno.test("gitHubReleases uses dv's release notes on a normal run", () => {
 	const releases = gitHubReleases({ result, changelogs: new Map() });
 
 	// Then: @fx/a gets one with its notes; the failed @fx/b gets none
-	assertEquals(releases, [
-		{ tag: "@fx/a@0.1.0", notes: "### Added\n\n- Add the first thing" },
-	]);
+	assertEquals(
+		releases,
+		[{ tag: "@fx/a@0.1.0", notes: "### Added\n\n- Add the first thing" }],
+		"the uploaded package should get a Release with dv's notes",
+	);
 });
 
 Deno.test("gitHubReleases covers a forced recovery run, whose plan is empty", () => {
+	/** The notes under @fx/b's 0.1.0 heading. */
+	const NOTES_B = "### Fixed\n\n- b";
+
 	// Given: the --force run: no awaiting entries, @fx/a skipped, @fx/b uploaded
 	const result = FORCE_RECOVERY;
-
-	assertEquals(result.plan.awaitingRelease, []);
 	const changelogs = new Map([
-		[
-			"packages/b",
-			"# Changelog\n\n## [0.1.0] - 2026-11-16\n\n### Fixed\n\n- b\n",
-		],
+		["packages/b", `# Changelog\n\n## [0.1.0] - 2026-11-16\n\n${NOTES_B}\n`],
 	]);
+
+	assertEquals(
+		result.plan.awaitingRelease,
+		[],
+		"a forced run's plan should await nothing",
+	);
 
 	// When: choosing Releases
 	const releases = gitHubReleases({ result, changelogs });
 
 	// Then: @fx/b gets its Release, notes taken from its CHANGELOG
-	assertEquals(releases, [{ tag: "@fx/b@0.1.0", notes: "### Fixed\n\n- b" }]);
+	assertEquals(
+		releases,
+		[{ tag: "@fx/b@0.1.0", notes: NOTES_B }],
+		"the uploaded package should get its CHANGELOG section as notes",
+	);
 });
 
 Deno.test("gitHubReleases falls back when there is no changelog section", () => {
@@ -136,9 +150,11 @@ Deno.test("gitHubReleases falls back when there is no changelog section", () => 
 	const releases = gitHubReleases({ result, changelogs: new Map() });
 
 	// Then: the body is the fallback
-	assertEquals(releases, [
-		{ tag: "@fx/b@0.1.0", notes: "Release @fx/b@0.1.0." },
-	]);
+	assertEquals(
+		releases,
+		[{ tag: "@fx/b@0.1.0", notes: "Release @fx/b@0.1.0." }],
+		"a package without a CHANGELOG should get the one-line fallback",
+	);
 });
 
 Deno.test("changelogSection slices one version's section out of a Keep a Changelog file", () => {
