@@ -163,6 +163,9 @@ Some calls cost more than they did when these types were the class's alone:
 - **A generic step passed by name** (`caught.andThen(parse)`) fills an open error
   or payload, or an open value, with `unknown`, or with the constraint of its
   own parameter. Call it in a callback (`(n) => parse(n)`), where it is `never`.
+  In generic code its result doesn't fit the receiver's type either, so
+  `(o: Outcome<T, E, P>): Outcome<T, E, P> => o.andThen(parse)` is an error (as
+  are `orElse` and `recover`), and the callback isn't.
 - **Part of an `Outcome`**: the methods need the whole receiver, so they can't be
   called on a `Pick` of it, or once pulled off it.
 - **TypeScript 5.8 and older** reject a fresh literal, tuple or tagged object

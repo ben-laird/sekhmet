@@ -352,6 +352,13 @@ _Decided by the owner on 2026-11-30, for every main enum
     a boundary's `Outcome<number, never>` and `andThen(parse)` is an
     `Outcome<number, unknown>`, whose `unknown` then accepts any later error.
     `(n) => parse(n)` is `never`.
+  - **A generic step passed by name to a generic receiver** doesn't give back the
+    receiver's types: `o.andThen(parse)` on an `Outcome<T, E, P>` is an
+    `Outcome<T, Decided<E, unknown>, Decided<P, unknown>>`, which isn't an
+    `Outcome<T, E, P>`, so a result annotated as one is rejected. The same goes
+    for `orElse(refuse)` and `recover(rescue)`, wherever a type the method shares
+    is a type parameter. The call itself, and a chain that goes on from it,
+    compile. `(t) => parse(t)` gives the receiver's types.
   - **A `Pick`, `Omit` or `Partial` of an `Outcome`** can't be called through,
     nor a method pulled off its receiver (`const { or } = outcome`).
     `ReturnType<Outcome<T, E>["or"]>` is an `Outcome` of `unknown`s.

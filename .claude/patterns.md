@@ -701,7 +701,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
       only one part and one that supplies only the other, a step that leaves the
       type open (`Ok(1)`) doesn't fit without an annotation on what it returns;
     - a generic step passed by name fills an open parameter with `unknown`, or its
-      own constraint, on a receiver open in only one parameter too;
+      own constraint, on a receiver open in only one parameter too; on a generic
+      receiver its result doesn't fit an annotation with the receiver's types;
     - a `Pick` of the primary, or a method pulled off its receiver, can't be called;
     - TypeScript 5.8 and older reject a fresh literal, tuple or tagged object.
   - **Schema's exact receivers** (`this & Schema<…>`) don't fit: `joint` takes
