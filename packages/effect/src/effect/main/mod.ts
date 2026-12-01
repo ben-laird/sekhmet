@@ -87,6 +87,48 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	}
 
 	/**
+	 * Adapts an effect to another input: `adapt` turns the new input into the one
+	 * the effect reads. Use it to run an effect that reads a little on a runtime
+	 * that holds a lot, or to supply part of a record and leave the rest to the
+	 * runtime.
+	 *
+	 * `adapt` runs each time the effect does, as it starts, and not before. If it
+	 * throws, the exception is captured as `ExceptionOccurred`, and the effect
+	 * doesn't run.
+	 *
+	 * @template U - The input the adapted effect reads
+	 * @param adapt - Turns the new input into the one the effect reads
+	 * @returns An effect that reads the new input
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Effect } from "@sekhmet/effect/effect";
+	 * import { Ready } from "@sekhmet/effect/continuation/mini";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * const greet = new Effect<string, string, never>((name) =>
+	 *   Ready(Ok(`hello, ${name}`))
+	 * );
+	 * const greetUser = greet.mapInput((user: { readonly name: string }) => user.name);
+	 *
+	 * const runtime = new Runtime({
+	 *   input: { name: "Ada" },
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, greetUser), (result) => results.push(result));
+	 * assertEquals(results, [Ok("hello, Ada")]);
+	 * ```
+	 * @see {@link mini.mapInput}
+	 */
+	mapInput<U>(adapt: (input: U) => I): Effect<U, T, E> {
+		return Effect.fromMini(mini.mapInput(this, adapt));
+	}
+
+	/**
 	 * Sequences two effects, passing the success value of the first as input to the second.
 	 *
 	 * @template SelfE - Error type
