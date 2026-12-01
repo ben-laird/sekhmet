@@ -150,17 +150,19 @@ export function or<T, R, F>(
  * A `Panicked` outcome (see `fromPromise`) is a bug, not a failure, so the
  * composite stops there and settles with it: `next` is never called.
  *
- * The residue widens as `or`'s does, with no union: a `fail` (residue
- * `never`) whose `next` builds a `Recovery<T, Config, F>` is a
- * `Recovery<T, Config, F>`, in either order. Unrelated residues (`number`
- * and `Config`) don't type-check.
+ * The residue is never a union of the two: a `fail` (residue `never`) whose
+ * `next` builds a `Recovery<T, Config, F>` is a `Recovery<T, Config, F>`, in
+ * either order, and unrelated residues (`number` and `Config`) don't
+ * type-check. The main method keeps `self`'s residue, and takes the built
+ * recovery's only where `self` has none; the free function takes the wider of
+ * the two, as `or` does.
  *
  * A throw from `next` or the recovery it builds is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
  * async one, where the attempt never settles.
  *
  * @template T The value of the issues they repair
- * @template R The residue they yield: the wider of the two
+ * @template R The residue they yield
  * @template E The error `self` fails with, which `next` receives
  * @template F The error the built recovery fails with
  * @param self The recovery to try first
