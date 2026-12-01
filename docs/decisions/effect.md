@@ -316,9 +316,10 @@ owner, 2026-12-01 (#277)._
 
 It is the first case of a rule for every package: main and mini behave the same,
 except for the values they hand out, which is the documented difference, since
-any observable behavior will be depended on by someone (Hyrum's law). The rule
-is in `.claude/patterns.md`, "What a package hands out". _Decided by the owner,
-2026-12-01 (#277)._
+any observable behavior will be depended on by someone (Hyrum's law). _Decided by
+the owner, 2026-12-01 (#281)._ `.claude/patterns.md`, "What a package hands out",
+says how it applies; #281 tracks comparing the other packages' mains, and enum's
+`promiseResult` and `fallibleAsync`, which break it today.
 
 What follows from converting what main hands out, all of it the documented
 difference:

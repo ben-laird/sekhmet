@@ -284,8 +284,10 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   `joinEffect` is, and compare the two forms in tests. A conversion that predates
   the rule still breaks it: a `Promise` converts through `.then`, so it settles a
   microtask later than mini's (enum's `promiseResult` and `fallibleAsync`). Only
-  effect's mains have been compared with mini so far. _Decided by the owner,
-  2026-12-01 (#277)._
+  effect's mains have been compared with mini so far; #281 tracks the rest. _The
+  owner decided the rule and its reason, 2026-12-01 (#281). That the difference
+  includes a new object and an adapter, and that converting may take time, is how
+  #277 applies it._
 - **An enum's own definition is built only from mini enums** (#110): its
   variants, and anything it holds inside it, so a variant holding an `Option`
   holds the mini `Option`. The mini core then never depends on a main module;
