@@ -675,6 +675,9 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     parameters names the method that reads each, `readers: ["ok", "err"]`,
     and the parameter is inferred from that method's return instead:
     `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
+    Generation requires a reader for each joint parameter of an enum with two
+    or more type parameters and a narrowing predicate. An enum of one
+    (`Option`) has no other parameter's value to be misled by.
   - **Terminals aren't covered.** `joint` generates a signature for one, but a
     callback that returns the bare type (`unwrapOrElse(() => "off")`) loses its
     literals and tuples, so don't list one. `T | Decided<SelfT, ArgT | Nothing>`,
