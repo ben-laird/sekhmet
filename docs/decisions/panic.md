@@ -165,5 +165,8 @@ and `@sekhmet/panic` re-exports them, so nobody's imports change.
   resolves a new `^0.1.1` to 0.1.1 beside it (checked with a hand-locked
   `@std/internal`). Then structs don't cross either: with enum and vow on
   0.1.0 and panic on 0.1.1, the main `catchUnwind` fails with `Cannot read
-  properties of undefined (reading 'variant')`. An app that updates
-  only some of its sekhmet packages under an old lockfile can mix the two.
+  properties of undefined (reading 'variant')`. So everything that depends on
+  primordials is released with it: enum and vow get patches, so panic 0.6.0
+  asks for versions of them that ask for `^0.1.1`, and effect, job and workflow
+  get patches for panic 0.6.0. An app that updates only some of its sekhmet
+  packages under an old lockfile can still mix the two.
