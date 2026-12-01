@@ -152,7 +152,9 @@ class is the structured throw for it, an `Error` with a name, a typed cause
 and a unique id (see
 [panic's glossary](../packages/panic/docs/glossary.md#panics)). It lives in
 `@sekhmet/primordials/panic`, as `panic!` lives in Rust's `core`, and is
-imported from `@sekhmet/panic`, which re-exports it and handles panics. Enum's
+imported from `@sekhmet/panic`, which re-exports it and handles panics. Two
+copies of primordials recognize each other's panics: `instanceof Panic` reads
+the [panic mark](../packages/primordials/docs/glossary.md). Enum's
 unwraps and assert guards still throw a plain `Error`;
 [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
 Sekhmet only ever throws `Panic`s. A boundary wraps any other throw in one.

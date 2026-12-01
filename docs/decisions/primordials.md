@@ -45,7 +45,8 @@ _Decided by the owner on 2026-11-30. Implemented the same day._
   unique per copy: what must be unforgeable uses `#private` fields, `WeakMap`s or
   a symbol of its own (dispatch's `BUILT_HERE`).
 - **What stays per copy:** classes (`instanceof`, and `Panic`'s private field, so
-  one copy wraps the other's panics), types (a `unique symbol` is one
+  one copy wraps the other's panics; _superseded for `Panic` by
+  [panic's decision 4](./panic.md#4-a-panic-is-recognized-across-copies-270)_), types (a `unique symbol` is one
   declaration's, so a mix TypeScript can see is an error) and `Subtle`'s key,
   which no other package uses.
 
