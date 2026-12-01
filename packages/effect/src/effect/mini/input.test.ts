@@ -228,3 +228,64 @@ Deno.test("mapInput() supplies part of a record, and the caller keeps the rest",
 	// @ts-expect-error the mode may be missing
 	TestSubject.mapInput(effect, withMaybe);
 });
+
+Deno.test("provide() gives the effect its input, whatever the runtime holds", () => {
+	// Given: an effect that reads a config, given one
+	const supplied = TestSubject.provide(readInput<Config>(), CONFIG);
+
+	// When: it runs on runtimes that hold something else
+	const results = [undefined, 0].flatMap((input) => {
+		return runWith({ effect: supplied, input });
+	});
+
+	// Then: it read the config it was given
+	assertEquals(
+		results,
+		[Ok(CONFIG), Ok(CONFIG)],
+		"the effect should read its own input, not the runtime's",
+	);
+
+	assertType<IsExact<typeof supplied, Effect<unknown, Config, never>>>(true);
+});
+
+Deno.test("provide() is mapInput() with a constant, and the inner one wins", () => {
+	// Given: an effect given an input two ways, and one given it twice
+	const effect = readInput<Config>();
+	const other: Config = { name: "Grace", mode: "off" };
+	const provided = TestSubject.provide(effect, CONFIG);
+	const mapped = TestSubject.mapInput(effect, () => CONFIG);
+	const twice = TestSubject.provide(provided, other);
+
+	// When: they run
+	const results = [provided, mapped, twice].flatMap((each) => {
+		return runWith({ effect: each, input: undefined });
+	});
+
+	// Then: each read the first config it was given
+	assertEquals(
+		results,
+		[Ok(CONFIG), Ok(CONFIG), Ok(CONFIG)],
+		"the effect should read the input given to it first",
+	);
+});
+
+Deno.test("provide() types the input by the effect", () => {
+	// Given: an effect that reads a config
+	const effect = readInput<Config>();
+
+	// When: the input is a literal
+	const supplied = TestSubject.provide(effect, { name: "Ada", mode: "on" });
+
+	// Then: it needs no annotation
+	assertType<IsExact<typeof supplied, Effect<unknown, Config, never>>>(true);
+
+	// When: the input misses a field, misspells one, or has one too many
+
+	// Then: it doesn't compile
+	// @ts-expect-error the mode is missing
+	TestSubject.provide(effect, { name: "Ada" });
+	// @ts-expect-error a mode is on or off
+	TestSubject.provide(effect, { name: "Ada", mode: "open" });
+	// @ts-expect-error a config has no host
+	TestSubject.provide(effect, { name: "Ada", mode: "on", host: "" });
+});

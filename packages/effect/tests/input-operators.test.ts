@@ -31,10 +31,19 @@ const readInput = new Effect<Input, number, never>((input) => {
 	return Ready(miniResult.Ok(input));
 });
 
-/** The ways to adapt `readInput`, by the form that does it. */
-const ADAPTED: Record<string, mini.Effect<Input, number, never>> = {
-	main: readInput.mapInput((input: Input) => input + 1),
-	mini: mini.mapInput(readInput, (input: Input) => input + 1),
+/** The ways to change `readInput`'s input, by operator and form. */
+const CHANGED: Record<
+	"mapInput" | "provide",
+	Record<"main" | "mini", mini.Effect<Input, number, never>>
+> = {
+	mapInput: {
+		main: readInput.mapInput((input: Input) => input + 1),
+		mini: mini.mapInput(readInput, (input: Input) => input + 1),
+	},
+	provide: {
+		main: readInput.provide(1),
+		mini: mini.provide(readInput, 1),
+	},
 };
 
 /** Runs `effect` on tasks of one step each, giving the order that fibers end in. */
@@ -104,42 +113,45 @@ function syncRuntime(): Runtime<Input> {
 	});
 }
 
-Deno.test("adapting an input costs a fiber one step, in main and in mini", async (t) => {
+Deno.test("changing an input costs a fiber one step, in main and in mini", async (t) => {
 	const alone = countSteps(readInput);
-	for (const [form, effect] of Object.entries(ADAPTED)) {
-		await t.step(form, () => {
-			// Given: an effect adapted once, and adapted again
-			const twice = mini.mapInput(effect, (input: Input) => input);
+	for (const [operator, forms] of Object.entries(CHANGED)) {
+		for (const [form, effect] of Object.entries(forms)) {
+			await t.step(`${form} ${operator}`, () => {
+				// Given: an effect whose input is changed once, and again
+				const twice = mini.mapInput(effect, (input: Input) => input);
 
-			// When: their steps are counted
+				// When: their steps are counted
 
-			// Then: each adaptation added one
-			assertEquals(
-				[countSteps(effect) - alone, countSteps(twice) - alone],
-				[1, 2],
-				"each adaptation should cost one step",
-			);
-		});
+				// Then: each change added one
+				assertEquals(
+					[countSteps(effect) - alone, countSteps(twice) - alone],
+					[1, 2],
+					"each change of input should cost one step",
+				);
+			});
+		}
 	}
 });
 
-Deno.test("an adapted effect ends at the same point in main and in mini", async (t) => {
-	for (const stepBudget of [1, 2, 4]) {
-		await t.step(`at a step budget of ${stepBudget}`, () => {
-			// Given: fibers of different lengths, sharing a scheduler with one more
+Deno.test("an effect whose input is changed ends at the same point in main and in mini", async (t) => {
+	for (const [operator, forms] of Object.entries(CHANGED)) {
+		for (const stepBudget of [1, 2, 4]) {
+			await t.step(`${operator} at a step budget of ${stepBudget}`, () => {
+				// Given: fibers of different lengths, sharing a scheduler with one more
 
-			// When: that one runs main's adapted effect, or mini's
-			const orders = Object.values(ADAPTED).map((effect) => {
-				return raceWorkers({ effect, stepBudget });
+				// When: that one runs main's effect, or mini's
+				const main = raceWorkers({ effect: forms.main, stepBudget });
+				const inMini = raceWorkers({ effect: forms.mini, stepBudget });
+
+				// Then: the fibers end in the same order
+				assertEquals(
+					main,
+					inMini,
+					"main and mini should end at the same point among other fibers",
+				);
 			});
-
-			// Then: the fibers end in the same order
-			assertEquals(
-				orders[0],
-				orders[1],
-				"main and mini should end at the same point among other fibers",
-			);
-		});
+		}
 	}
 });
 
@@ -155,6 +167,14 @@ Deno.test("inputs adapted a hundred thousand deep run on a constant stack", asyn
 		) => Effect<Input, number, never>
 	> = {
 		"adapted only": (inner) => inner.mapInput((input: Input) => input + 1),
+		"provided between adaptations": (inner, level) => {
+			if (level % 2 === 0) return inner.map((value) => value + 1);
+			return inner
+				.map((value) => value + 1)
+				.provide(0)
+				.mapInput((input: Input) => input);
+			// {}
+		},
 		"adapted between maps": (inner, level) => {
 			if (level % 2 === 0) return inner.mapInput((input: Input) => input + 1);
 			return inner.map((value) => value + 1);
@@ -250,4 +270,28 @@ Deno.test("main's mapInput infers the new input from adapt", () => {
 	// Then: it doesn't compile
 	// @ts-expect-error adapt must return a mode
 	readMode.mapInput((input: Input) => input);
+});
+
+Deno.test("main's provide takes the input the effect reads", () => {
+	// Given: an effect that reads a mode
+	const readMode = new Effect<"on" | "off", string, never>((mode) => {
+		return Ready(miniResult.Ok(mode));
+	});
+
+	// When: it is given one
+	const supplied = readMode.provide("on");
+
+	// Then: the result reads nothing, so it runs anywhere
+	assertType<IsExact<typeof supplied, Effect<unknown, string, never>>>(true);
+
+	const results: unknown[] = [];
+	fork(syncRuntime(), supplied).join((result) => results.push(result));
+
+	assertEquals(results, [Ok("on")], "the effect should read what it was given");
+
+	// When: it is given something else
+
+	// Then: it doesn't compile
+	// @ts-expect-error the mode is on or off
+	readMode.provide("open");
 });

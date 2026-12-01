@@ -129,6 +129,43 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	}
 
 	/**
+	 * Gives an effect its input, so that it reads nothing from the runtime. The
+	 * simple case of `mapInput`, for an input that is the same on every
+	 * run: use `mapInput` for one made as the effect runs, or for part of a record,
+	 * and `and` for one that takes an effect to make.
+	 *
+	 * @param input - The input
+	 * @returns An effect that reads nothing from the runtime
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Effect } from "@sekhmet/effect/effect";
+	 * import { Ready } from "@sekhmet/effect/continuation/mini";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * const greet = new Effect<{ readonly name: string }, string, never>(({ name }) =>
+	 *   Ready(Ok(`hello, ${name}`))
+	 * );
+	 * const greetAda = greet.provide({ name: "Ada" });
+	 *
+	 * const runtime = new Runtime({
+	 *   input: undefined,
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, greetAda), (result) => results.push(result));
+	 * assertEquals(results, [Ok("hello, Ada")]);
+	 * ```
+	 * @see {@link mini.provide}
+	 */
+	provide(input: I): Effect<unknown, T, E> {
+		return Effect.fromMini(mini.provide(this, input));
+	}
+
+	/**
 	 * Sequences two effects, passing the success value of the first as input to the second.
 	 *
 	 * @template SelfE - Error type
