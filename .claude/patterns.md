@@ -622,7 +622,9 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `or`), **the receiver decides**: its type is kept, and the argument's is used
   only where the receiver leaves the parameter open. A call never makes a union,
   or a value or error type wider than the receiver's, so main is stricter than
-  mini, which joins the two (#237). An `in` one, which a value is handed to
+  mini, which joins the two (#237). The stated exception is `Recovery`'s `when`,
+  whose `otherwise` adds a failure instead of sharing the receiver's, so it fails
+  with `E | F`. An `in` one, which a value is handed to
   (`Effect`'s input), is inferred from the two together, as in mini, so a step
   may read more than the receiver. A method works this way when the feature's
   `joint` lists it: `joint: [{ name: "andThen", parameters: ["E"] }]`. The

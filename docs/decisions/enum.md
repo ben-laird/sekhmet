@@ -157,6 +157,10 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   the receiver's type, and take the argument's only where the receiver leaves
   it open (`never`): `Ok(1).andThen(() => Err("bad"))` is still a
   `Result<never, string>`, and `None().or(Some(1))` an `Option<number>`.
+- **The stated exception:** `Recovery`'s `when` fails with `E | F`. The rule is
+  that a call never infers a union out of types that should agree. `when`'s
+  `otherwise` adds a failure of its own and shares none with the receiver, so
+  either can come out. _Decided by the owner, 2026-11-30._
 - **Why:** inferring from the two together let a fallback damage a good type.
   `counts.or(Some(new Map()))` made an `Option<Map<any, any>>`, a fallback's
   `{ a: 1 }` dropped an optional field, a misspelled literal became one more
