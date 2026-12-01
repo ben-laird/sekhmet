@@ -716,8 +716,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     a step of one type, of a declared union, and of a type nothing fixes; a kept
     precise type; a rejected mismatch (a literal, `null`, a class the other
     structurally fits); a union of arms; a narrowed receiver where the enum
-    narrows; and generic code, with the exact type of a chain of open steps and
-    an open step's result used with a declared one's.
+    narrows; and generic code, with a chain of open steps whose type is its first
+    step's, and an open step's result used with a declared one's.
   - **A subclass that overrides the method** repeats its joint signature.
 
   Generation fails for a name that isn't a `self`-first function with a plain
