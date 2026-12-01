@@ -93,7 +93,8 @@ their state now as one, never waiting; sync work reads its result with
 
 `Struct<T>`, from `@sekhmet/primordials`: a base class that keeps one value,
 its params, under a symbol key instead of a named property, read with
-`getStructParams`. Enums, recoveries, effects and fibers are built on it (see
+`getStructParams`. Copies of the package share the key, so each reads the
+other's structs. Enums, recoveries, effects and fibers are built on it (see
 [primordials' glossary](../packages/primordials/docs/glossary.md)).
 
 ### Snapshot
