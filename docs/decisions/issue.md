@@ -238,7 +238,9 @@ because `@sekhmet/machine` settles a send whose handler panics as
   `AggregateError`, and that attempt never settles. Whether to change that
   is an open question for the owner. _(Since #125 the throw reaches the hook
   unchanged, reported once; the attempt still never settles, tracked in
-  [#127](https://github.com/ben-laird/sekhmet/issues/127).)_
+  [#127](https://github.com/ben-laird/sekhmet/issues/127). Since 2026-11-30 a
+  throw that is no `Panic` reaches it as the `cause` of one,
+  [panic's decision 1](panic.md#1-foreign-throws-are-wrapped-at-the-boundary-164).)_
 - `or`, `orElse`, `firstOf` and `retry` stop at `Panicked`: no fallback and
   no further runs, and they settle with it. `when`, `map`, `mapErr`,
   `andThen` and the inspectors pass it through. `andThen`'s step returns a
@@ -413,7 +415,10 @@ above; it changed how they are built:
   throwing dependent is still reported to its hook.
 - **A throw in an async chain reaches the hook unchanged.** Since #125 a
   vow rethrows a single dependent's throw as it is, so the hook sees the
-  callback's own error, once, not an `AggregateError`. The attempt still
+  callback's own error, once, not an `AggregateError`. _(Since 2026-11-30, as
+  the `cause` of a `Panic` when it is none:
+  [panic's decision 1](panic.md#1-foreign-throws-are-wrapped-at-the-boundary-164).)_
+  The attempt still
   never settles; that hole is
   [#127](https://github.com/ben-laird/sekhmet/issues/127).
 - **The generated mains hand out main values.** `Vow` is a gen-main wrap

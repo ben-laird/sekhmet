@@ -53,9 +53,10 @@ export type {
  * In a sync chain, it propagates to whoever ran the recovery. Once an async
  * recovery has run before it (say a `sync` repair that `or` runs after a
  * `fromPromise` one fails), the callback runs inside a vow dependent: the
- * throw reaches the panic hook of `fromPromise`'s boundary, unchanged and
- * once, and that attempt never settles (a derived vow has no state for a
- * throw in place of a value; tracked in #127).
+ * throw reaches the panic hook of `fromPromise`'s boundary, once (a `Panic`
+ * as it is, anything else as the `cause` of one), and that attempt never
+ * settles (a derived vow has no state for a throw in place of a value;
+ * tracked in #127).
  *
  * Its type decides which issues it fits (their value type `T` and residue
  * type `R`), so it never needs to decline at runtime. Build one with

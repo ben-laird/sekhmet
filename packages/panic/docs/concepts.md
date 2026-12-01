@@ -180,9 +180,13 @@ than once.
 
 The record belongs to the runtime, so reporting is per runtime. A payload
 that passes through a library's runtime and then yours is reported once by
-each, through each runtime's own hook. One runtime can never silence another, and
-two copies of this package act as two runtimes, each wrapping the other's
-panics as foreign.
+each, through each runtime's own hook. One runtime can never silence another.
+
+Two copies of this package in one program don't recognize each other's panics:
+each wraps the other's as foreign, so every crossing from one copy to the
+other makes a new panic. A panic that passes boundaries of copies A, B and A
+again is reported twice by A's runtime and once by B's. Keep one copy of the
+package where you can.
 
 This is the first difference from Rust. Rust calls its one global hook where
 `panic!` runs. Here the hook runs at the boundary, not at the throw, since

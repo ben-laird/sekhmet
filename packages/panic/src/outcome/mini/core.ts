@@ -60,7 +60,7 @@ export function Err<T = never, E = unknown, P = never>(
  * @template T The type of the success value (defaults to never since Panicked never holds one)
  * @template E The type of the error (defaults to never since Panicked never holds one)
  * @template P The type of the panic payload
- * @param payload The thrown value, unchanged
+ * @param payload What the work panicked with; from a boundary, a `Panic`
  * @returns An Outcome in the Panicked variant holding the payload
  *
  * @example
@@ -114,8 +114,9 @@ export type { Variants as OutcomeVariants };
  * a panic: `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`,
  * `panicked`, `recover` and `resume`.
  *
- * `P` is the raw thrown payload, `unknown` by default: JavaScript can throw
- * anything, not only a `Panic`. Narrow it with `isPanickedAnd`.
+ * `P` is the payload, `unknown` by default. A boundary's is always a `Panic`
+ * (a foreign throw's wrapper holds the value as its `cause`), but one you
+ * build can hold anything. Narrow it with `isPanickedAnd`.
  *
  * Prior art: Effect's `Exit` (`Fail` versus `Die`), ZIO's `Exit`, and Rust's
  * `JoinHandle::join`, which returns `thread::Result<Result<T, E>>`.
