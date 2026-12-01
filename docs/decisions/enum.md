@@ -274,7 +274,7 @@ With the first member:
   loop, pushed to an array of the other, taken through a ternary to another
   step, or accumulated by `reduce`.
 
-Two ways to drop it were ruled out. Neither changes a concrete type:
+Two ways to drop it were ruled out. Neither changes the type of a concrete call:
 
 - **The second member alone** (`mini.Option<Decided<SelfT, ArgT>>`, with
   `ArgT = SelfT`): an open step names its receiver's type twice, so the type
@@ -289,20 +289,36 @@ Two ways to drop it were ruled out. Neither changes a concrete type:
 What staying gives up: about 1,244 of the sampled generic or mixed main and mini
 calls would compile with either (#279's count).
 
-**Found after the decision: in generic code, two steps off one receiver can let
-the second have the wrong type.** With `kept = result.orElse((e) => Err(e))`,
-`kept.orElse(next)`, whose `next` returns a `Result<T, E>`, makes TypeScript
-accept `kept.orElse(other)` after it, where `other` returns a `Result<U, E>`.
-The second's result is then typed as a `T` once `T` is known, and holds a `U`.
-Alone, first, or with both in one chain, the wrong step is rejected.
-`Option`, with one type parameter, isn't affected. The cause is TypeScript's
-cache of what is assignable (the same in 5.8.3 to 7.0.2), which takes `Result<U,
-E>` for `Result<T, E>` when both are compared with one type that has a bare type
-parameter (`E`) and another type holding one. It needs no `Decided`: a variable
-of type `Result<T | null, E>` that was assigned a `Result<T, E>` takes a
-`Result<U, E>` too. Today's form compares the step with the same first member in
-both calls, so the cache answers for the second; the two forms above don't, and
-reject it. _Whether that changes the decision is open._
+**A known bug: in un-annotated generic code, a wrong step can be accepted after a
+right one** ([#285](https://github.com/ben-laird/sekhmet/issues/285)). With
+`kept = result.orElse((e) => Err(e))`, once TypeScript has checked
+`kept.orElse(next)`, whose `next` returns a `Result<T, E>`, it accepts
+`kept.orElse(other)`, whose `other` returns a `Result<U, E>`. The second's result
+is then typed as holding a `T` once `T` is known, and holds a `U`. So this form
+is not as sound as the two above, which reject it.
+
+- **Where:** `and`, `andThen`, `or` and `orElse` of `Result` and `Effect`.
+  `Option`, with one type parameter, rejects it.
+- **It depends on order,** the order TypeScript checks in, which isn't always the
+  source's. Alone, or both in one chain, or straight on a `Result<T, E>`, the
+  wrong step is rejected.
+- **An annotation catches it:** where the function's result is annotated as a
+  `Result<T, E>`, the wrong value is an error there.
+- **Since #250:** before it the step was rejected (05c8cb79); after it, and before
+  #273, it is accepted (2097e2e0), so #273 didn't cause it.
+- **The cause is in TypeScript** (the same in 5.8.3 to 7.0.2). Its cache of what
+  is assignable takes `Result<U, E>` for `Result<T, E>` when both are compared
+  with one type that has a bare type parameter (`E`) beside another argument. No
+  sekhmet code is needed: where a `Result<T, E>` was assigned to a variable of
+  type `Result<T | null, E>`, a `Result<U, E>` is too. Today's form compares both
+  calls' steps with the same first member, so the cache answers for the second.
+  In the other forms the type compared with holds the second call's own `U`.
+
+_Decided by the owner, 2026-12-01: today's form is kept, knowing of this, because
+the `never` form stops ordinary generic code from compiling. #285 tracks looking
+for a form that avoids both._ `known-bug.test.ts`, beside `Result`'s main and
+`Effect`'s, pins it: it stops compiling once the wrong step is rejected, and is
+then deleted.
 
 The `receiver-decides.test.ts` files of `Option`, `Result` and `Effect` pin what
 each part of the argument is for: the first member (flat chains, and the uses of
