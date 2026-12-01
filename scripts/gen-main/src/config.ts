@@ -138,8 +138,17 @@ export interface NamespaceProperty {
 export interface Borrow {
 	/** The other feature's public entrypoint (e.g. `@sekhmet/schema/composites`). */
 	readonly entrypoint: string;
-	/** The other feature's mini barrel, relative to the repository root. */
+	/**
+	 * The module the methods' functions come from, relative to the repository
+	 * root: the other feature's mini barrel, or, with `specifier`, another
+	 * module (a flat feature's, whose functions hand out main values).
+	 */
 	readonly mini: string;
+	/**
+	 * The entrypoint that exports {@linkcode Borrow.mini}, when it isn't
+	 * `<entrypoint>/mini`.
+	 */
+	readonly specifier?: string;
 	/** The name the generated module imports the barrel under. */
 	readonly namespace: string;
 	/** The barrel's functions that become methods. */
@@ -422,6 +431,11 @@ const VOW: WrapTarget = {
 	from: "@sekhmet/vow",
 	mappers: ["map"],
 };
+/** Effect's main `FiberError`, for features in the same package. */
+const FIBER_ERROR: WrapTarget = {
+	type: "FiberError",
+	from: "../../fiber-error/main/mod.ts",
+};
 /** Job's main `JobEnd`, for features in the same package. */
 const JOB_END: WrapTarget = {
 	type: "JobEnd",
@@ -433,6 +447,39 @@ const SCHEMA_MAPPERS: readonly (string | undefined)[] = [
 	"map",
 	"mapErr",
 ];
+
+/** `Fiber.joinEffect()`'s docs, written for the receiver. */
+const JOIN_EFFECT_METHOD_DOC: MethodDoc = {
+	description: [
+		"Returns an effect that completes when the fiber completes, propagating the",
+		"fiber's result as the effect's result. It takes the same steps as mini's.",
+	].join("\n"),
+	returns:
+		"An effect that resolves with the fiber's result, and fails with a main `FiberError`",
+	example: [
+		'import { assertEquals } from "@std/assert";',
+		'import { Failure } from "@sekhmet/effect/effect";',
+		'import { fork } from "@sekhmet/effect/fiber";',
+		'import { Runtime } from "@sekhmet/effect/runtime";',
+		'import { Scheduler, sync } from "@sekhmet/effect/scheduler";',
+		'import { Ok } from "@sekhmet/enum/result";',
+		"",
+		"const runtime = new Runtime({",
+		"\tinput: undefined,",
+		"\tconfig: { scheduler: new Scheduler({ schedule: sync() }) },",
+		"});",
+		'const fiber = fork(runtime, Failure("offline"));',
+		"// An effect that waits for the fiber and reads the main FiberError",
+		"const reason = fiber.joinEffect().mapOrElse({",
+		'\tOk: () => "fine",',
+		'\tErr: (error) => error.unwrapFailedOr("a bug"),',
+		"});",
+		"",
+		"const results: unknown[] = [];",
+		"fork(runtime, reason).join((result) => results.push(result));",
+		'assertEquals(results, [Ok("offline")]);',
+	].join("\n"),
+};
 
 /** `Schema.array()`'s docs: composites' `array` documents `item` and its bounds. */
 const ARRAY_METHOD_DOC: MethodDoc = {
@@ -919,11 +966,19 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/effect/src/fiber/main/mod.ts",
 		primary: "Fiber",
 		construct: "params",
-		wraps: [
+		wraps: [ENUM_RESULT, FIBER_ERROR],
+		// Mapping mini's return would add an operator's two steps, so the method
+		// is the hand-written main function. It returns an alias (`JoinedEffect`):
+		// spelled out, main's types would be imported under mini's local names
+		// (a second `Effect`, and `FiberError` as `MiniFiberError`).
+		omit: ["joinEffect"],
+		borrows: [
 			{
-				type: "Effect",
-				from: "../../effect/main/mod.ts",
-				mappers: [undefined, "map", "mapError"],
+				entrypoint: "@sekhmet/effect/concurrency",
+				mini: "packages/effect/src/concurrency/mod.ts",
+				specifier: "@sekhmet/effect/concurrency",
+				namespace: "concurrency",
+				methods: [{ name: "joinEffect", doc: JOIN_EFFECT_METHOD_DOC }],
 			},
 		],
 		example: [
@@ -932,7 +987,7 @@ export const FEATURES: readonly Feature[] = [
 			'import { fork } from "@sekhmet/effect/fiber";',
 			'import { Runtime } from "@sekhmet/effect/runtime";',
 			'import { Scheduler, sync } from "@sekhmet/effect/scheduler";',
-			'import { Ok } from "@sekhmet/enum/result/mini";',
+			'import { Ok } from "@sekhmet/enum/result";',
 			"",
 			"const runtime = new Runtime({",
 			"\tinput: undefined,",
@@ -1004,10 +1059,10 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/effect/src/fiber-state/main/mod.ts",
 		primary: "FiberState",
 		construct: "variant",
-		wraps: [ENUM_OPTION],
+		wraps: [ENUM_OPTION, ENUM_RESULT, FIBER_ERROR],
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { Ok } from "@sekhmet/enum/result/mini";',
+			'import { Ok } from "@sekhmet/enum/result";',
 			'import { Complete } from "@sekhmet/effect/fiber-state";',
 			"",
 			"const state = Complete(Ok(42));",

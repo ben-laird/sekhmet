@@ -36,7 +36,9 @@ are four:
 An effect is a function `(input, ctx) => Continuation` inside `new Effect(…)`. To
 run one effect from another, take its function out with `getStructParams` and
 call it with an input and a `ctx`. The result inside a continuation is a mini
-`Result`, so the examples build it with `miniResult.Ok` and `miniResult.Err`.
+`Result`, so the examples build it with `miniResult.Ok` and `miniResult.Err`. The
+result a fiber's `join` hands you is a main one, which they compare with `Ok` and
+`Err`.
 
 ## Ready: you have the answer
 
@@ -52,6 +54,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Ok } from "@sekhmet/enum/result";
 
 interface Settings {
 	readonly port?: number;
@@ -75,7 +78,7 @@ fork(runtime, readPort).join((result) => results.push(result));
 
 assertEquals(
 	results,
-	[miniResult.Ok(8080)],
+	[Ok(8080)],
 	"the effect should answer with the port it was given",
 );
 ```
@@ -115,7 +118,7 @@ const runtime = new Runtime<void>({
 
 const ids: unknown[] = [];
 for (const effect of [tooEarly, tooEarly, eachRun, eachRun]) {
-	fork(runtime, effect).join((result) => ids.push(miniResult.unwrap(result)));
+	fork(runtime, effect).join((result) => ids.push(result.unwrap()));
 }
 
 assertEquals(
@@ -138,6 +141,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Ok } from "@sekhmet/enum/result";
 
 function collatz({
 	n,
@@ -165,7 +169,7 @@ fork(runtime, work).join((result) => results.push(result));
 
 assertEquals(
 	results,
-	[miniResult.Ok(111)],
+	[Ok(111)],
 	"the loop should answer with what its last step returned",
 );
 ```
@@ -185,10 +189,11 @@ import { assertEquals } from "@std/assert";
 import { Deferred, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Panicked } from "@sekhmet/effect/fiber-error";
+import { Err } from "@sekhmet/enum/result";
 
 const boom = new Error("boom");
 
@@ -212,7 +217,7 @@ fork(runtime, uncaught).join((result) => results.push(result));
 
 assertEquals(
 	results,
-	[miniResult.Err(miniFiberError.Panicked(boom))],
+	[Err(Panicked(boom))],
 	"the throw should reach the fiber, past the catch that had already returned",
 );
 ```
@@ -232,11 +237,11 @@ import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 
 function fromAbortable<T>(
 	start: (signal: AbortSignal) => Promise<T>,
@@ -261,16 +266,18 @@ const runtime = new Runtime<void>({
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
 });
 
-const result = await new Promise<FiberResult<number, unknown>>((resolve) => {
-	fork(
-		runtime,
-		fromAbortable(() => Promise.resolve(3)),
-	).join(resolve);
-});
+const result = await new Promise<Result<number, FiberError<unknown>>>(
+	(resolve) => {
+		fork(
+			runtime,
+			fromAbortable(() => Promise.resolve(3)),
+		).join(resolve);
+	},
+);
 
 assertEquals(
 	result,
-	miniResult.Ok(3),
+	Ok(3),
 	"the effect should succeed with the promise's value",
 );
 
@@ -295,7 +302,7 @@ assertEquals(aborted, ["aborted"], "cancelling should abort the request");
 
 assertEquals(
 	results,
-	[miniResult.Err(miniFiberError.Cancelled())],
+	[Err(Cancelled())],
 	"the late rejection should be ignored, since the fiber is complete",
 );
 ```
@@ -323,10 +330,11 @@ import { assertEquals } from "@std/assert";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Cancelled } from "@sekhmet/effect/fiber-error";
+import { Err } from "@sekhmet/enum/result";
 
 const outbox: string[] = [];
 const timers = new Set<() => void>(); // stands for setTimeout
@@ -367,10 +375,7 @@ for (const fire of timers) fire();
 
 assertEquals(
 	results,
-	[
-		miniResult.Err(miniFiberError.Cancelled()),
-		miniResult.Err(miniFiberError.Cancelled()),
-	],
+	[Err(Cancelled()), Err(Cancelled())],
 	"both fibers should end cancelled",
 );
 
@@ -393,12 +398,13 @@ import { assertEquals } from "@std/assert";
 import { Chained, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniEnum from "@sekhmet/enum/core/mini";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import { Failed } from "@sekhmet/effect/fiber-error";
+import { Err, Ok } from "@sekhmet/enum/result";
 
 function recoverThrow<I, T, E>({
 	work,
@@ -447,11 +453,7 @@ for (const work of works) {
 
 assertEquals(
 	results,
-	[
-		miniResult.Ok(1),
-		miniResult.Err(miniFiberError.Failed("offline")),
-		miniResult.Ok(0),
-	],
+	[Ok(1), Err(Failed("offline")), Ok(0)],
 	"only the work that threw should fall back",
 );
 ```
@@ -483,11 +485,12 @@ import { assertEquals } from "@std/assert";
 import { type Continuation, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import { Panicked } from "@sekhmet/effect/fiber-error";
+import { Err, Ok } from "@sekhmet/enum/result";
 
 function wrongRecoverThrow<I, T, E>({
 	work,
@@ -527,7 +530,7 @@ for (const work of works) {
 
 assertEquals(
 	results,
-	[miniResult.Ok(0), miniResult.Err(miniFiberError.Panicked(boom))],
+	[Ok(0), Err(Panicked(boom))],
 	"a throw after the first step should get past the catch",
 );
 ```
@@ -620,16 +623,16 @@ import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 
 /** Runs `work` on a fiber of its own, and fails with however that one fails. */
 function onItsOwnFiber<I, T, E>(
 	work: Effect<I, T, E>,
-): Effect<I, T, miniFiberError.FiberError<E>> {
-	return new Effect<I, T, miniFiberError.FiberError<E>>((input, ctx) => {
+): Effect<I, T, FiberError<E>> {
+	return new Effect<I, T, FiberError<E>>((input, ctx) => {
 		return Async((resolve) => {
 			const child = Fiber.fromMini(ctx.fork(work, input));
 			child.join((result) => {
@@ -766,6 +769,7 @@ import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import { Ok } from "@sekhmet/enum/result";
 
 function provide<I, T, E>({
 	work,
@@ -794,7 +798,7 @@ fork(runtime, greetAda).join((result) => results.push(result));
 
 assertEquals(
 	results,
-	[miniResult.Ok("hello, Ada")],
+	[Ok("hello, Ada")],
 	"the effect should read the input it was provided",
 );
 ```
@@ -856,12 +860,13 @@ import { assertEquals } from "@std/assert";
 import { Async, Chained, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniEnum from "@sekhmet/enum/core/mini";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import { Failed, Panicked } from "@sekhmet/effect/fiber-error";
+import { Err, Ok } from "@sekhmet/enum/result";
 
 function thenAlways<I, T, E>({
 	work,
@@ -918,12 +923,7 @@ for (const effect of effects) {
 
 assertEquals(
 	results,
-	[
-		miniResult.Ok(1),
-		miniResult.Err(miniFiberError.Failed("offline")),
-		miniResult.Err(miniFiberError.Panicked(boom)),
-		miniResult.Err(miniFiberError.Failed("log full")),
-	],
+	[Ok(1), Err(Failed("offline")), Err(Panicked(boom)), Err(Failed("log full"))],
 	"each should end as its work did, unless last fails",
 );
 

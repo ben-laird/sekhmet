@@ -53,6 +53,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as mini from "@sekhmet/enum/result/mini";
+import { Ok } from "@sekhmet/enum/result";
 
 type Config = { greeting: string };
 
@@ -70,7 +71,7 @@ fork(runtime, greet).join((result) => results.push(result));
 
 assertEquals(
 	results,
-	[mini.Ok("Hello, world")],
+	[Ok("Hello, world")],
 	"the effect should greet with the runtime's input",
 );
 ```
@@ -158,8 +159,16 @@ the others still run.
 compose a running fiber with other effects. Its error is the fiber's whole
 `FiberError`.
 
+Both hand out main values: the result is a main `Result`, and its error a main
+`FiberError`, so `result.isErrAnd((error) => error.isCancelled())` chains. Your
+own value and error, inside them, are left as they are. `joinEffect(fiber)` from
+`@sekhmet/effect/concurrency` is the same as the method. Mini's `join` and
+`joinEffect` hand out mini ones for the same fiber, and take the same steps.
+
 Inside an effect, `ctx.fork(effect, input)` (on the `ExecutionContext` passed as
 the second argument) starts a child fiber with the same runtime configuration.
+It hands out a mini fiber: `Fiber.fromMini(ctx.fork(effect, input))` has main's
+methods.
 `zip` is built this way. Cancelling a fiber doesn't cancel the children it
 forked: an effect that forks one
 [cancels it in its cleanup](./continuations.md#cancellation-and-cleanup).
@@ -209,10 +218,10 @@ import { assertEquals } from "@std/assert";
 import { Async } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import * as miniResult from "@sekhmet/enum/result/mini";
+import { Cancelled } from "@sekhmet/effect/fiber-error";
+import { Err } from "@sekhmet/enum/result";
 
 const log: string[] = [];
 const wait = new Effect<void, never, never>(() =>
@@ -229,7 +238,7 @@ fiber.join((result) => {
 	log.push("finalizer");
 	assertEquals(
 		result,
-		miniResult.Err(miniFiberError.Cancelled()),
+		Err(Cancelled()),
 		"a cancelled fiber's finalizer should see Cancelled",
 	);
 });

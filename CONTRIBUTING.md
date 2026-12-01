@@ -377,6 +377,17 @@ entry in `scripts/gen-main/src/config.ts`. A feature with no class of its own
 module re-declares each function returning a `wraps` target so it returns that
 target's main class, and re-exports the rest.
 
+**Main and mini behave the same, except for the values they hand out,** which is
+the documented difference: the class of each, and so a new object where one is
+converted, and an adapter in place of a callback whose arguments are. Timing,
+order, steps, call counts, laziness, throws and reporting are all the same,
+because of Hyrum's law: any observable behavior will be depended on by someone.
+Converting may take time. Where the generator's conversion would add more than
+that, write the main function by hand and borrow it, and test the two forms side
+by side (effect's `joinEffect`). See [patterns.md](.claude/patterns.md), "What a
+package hands out", for what still breaks the rule (#281). _Decided by the owner,
+2026-12-01 (#281, #277)._
+
 Mini functions that operate on a primary class instance name their first
 parameter `self`. That is the signal that the function becomes a method on
 the main class:
@@ -405,6 +416,9 @@ takes `self` first, like any method's, or names the `field` of its single
 options object that the receiver fills (`array({ item })` becomes
 `.array()`, a method with no arguments). The generated module imports the
 barrel as a namespace, and borrowed examples are rewritten to method form.
+A borrow whose functions another entrypoint than `<entrypoint>/mini` exports
+(effect's main `joinEffect`, from `@sekhmet/effect/concurrency`) names it as its
+`specifier`.
 When the function's prose talks about parameters the method doesn't take, a
 borrow can give the method its own `doc` (description, params, returns,
 example).

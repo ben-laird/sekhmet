@@ -6,7 +6,8 @@
 
 import { match } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
-import type { FiberResult } from "../../fiber-error/mini/core.ts";
+import type { Result } from "@sekhmet/enum/result/mini";
+import type { FiberError } from "../../fiber-error/mini/core.ts";
 import type {
 	FiberState,
 	QueuedFiberState,
@@ -141,8 +142,8 @@ export function suspended<I, T, E>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { isNone, isSomeAnd } from "@sekhmet/enum/option/mini";
+ * import { isOkAnd, Ok } from "@sekhmet/enum/result/mini";
  * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
  * import { Success } from "@sekhmet/effect/effect/mini";
  * import { Complete, complete, type FiberState, Queued, type QueuedFiberState } from "@sekhmet/effect/fiber-state/mini";
@@ -153,17 +154,17 @@ export function suspended<I, T, E>(
  * const held: FiberState<void, number, string> = Complete(result);
  * const other: FiberState<void, number, string> = Queued(queuedState);
  *
- * assertEquals(unwrap(complete(held)), result);
+ * assertEquals(isSomeAnd(complete(held), (ended) => isOkAnd(ended, (n) => n === 1)), true);
  * assertEquals(isNone(complete(other)), true);
  * ```
  */
 export function complete<I, T, E>(
 	self: FiberState<I, T, E>,
-): Option<FiberResult<T, E>> {
+): Option<Result<T, FiberError<E>>> {
 	return match(self)({
-		Queued: () => None<FiberResult<T, E>>(),
-		Running: () => None<FiberResult<T, E>>(),
-		Suspended: () => None<FiberResult<T, E>>(),
+		Queued: () => None<Result<T, FiberError<E>>>(),
+		Running: () => None<Result<T, FiberError<E>>>(),
+		Suspended: () => None<Result<T, FiberError<E>>>(),
 		Complete: (value) => Some(value),
 	});
 }

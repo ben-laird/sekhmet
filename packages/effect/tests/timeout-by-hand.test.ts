@@ -11,11 +11,15 @@
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
+import {
+	Cancelled,
+	Failed,
+	type FiberError,
+} from "@sekhmet/effect/fiber-error";
 import { FiberState } from "@sekhmet/effect/fiber-state";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { assertEquals } from "@std/assert";
@@ -75,24 +79,22 @@ function withTimeout<T, E>({
 	work: Effect<void, T, E>;
 	ms: number;
 	log: string[];
-}): Effect<void, T, miniFiberError.FiberError<E>> {
-	return new Effect<void, Fiber<void, T, E>, miniFiberError.FiberError<E>>(
-		(_input, ctx) => {
-			const worker = Fiber.fromMini(ctx.fork<void, T, E>(work, undefined));
-			const sleep = delayed({
-				ms,
-				value: undefined,
-				released: "timer cleared",
-				log,
-			});
-			const timer = Fiber.fromMini(
-				ctx.fork<void, undefined, never>(sleep, undefined),
-			);
-			timer.join(() => worker.cancel());
-			worker.join(() => timer.cancel());
-			return Ready(miniResult.Ok(worker));
-		},
-	).andThen((worker) => worker.joinEffect());
+}): Effect<void, T, FiberError<E>> {
+	return new Effect<void, Fiber<void, T, E>, FiberError<E>>((_input, ctx) => {
+		const worker = Fiber.fromMini(ctx.fork<void, T, E>(work, undefined));
+		const sleep = delayed({
+			ms,
+			value: undefined,
+			released: "timer cleared",
+			log,
+		});
+		const timer = Fiber.fromMini(
+			ctx.fork<void, undefined, never>(sleep, undefined),
+		);
+		timer.join(() => worker.cancel());
+		worker.join(() => timer.cancel());
+		return Ready(miniResult.Ok(worker));
+	}).andThen((worker) => worker.joinEffect());
 }
 
 /** Forks `effect` and collects its result once it completes. */
@@ -102,8 +104,8 @@ function forkAndCollect<T, E>({
 }: {
 	runtime: Runtime<void>;
 	effect: Effect<void, T, E>;
-}): { fiber: Fiber<void, T, E>; results: FiberResult<T, E>[] } {
-	const results: FiberResult<T, E>[] = [];
+}): { fiber: Fiber<void, T, E>; results: Result<T, FiberError<E>>[] } {
+	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
 	fiber.join((result) => void results.push(result));
 	return { fiber, results };
@@ -150,7 +152,7 @@ Deno.test("a lookup slower than the timeout is cancelled, and the joiner sees Ca
 
 	assertEquals(
 		results,
-		[miniResult.Err(miniFiberError.Failed(miniFiberError.Cancelled<never>()))],
+		[Err(Failed(Cancelled<never>()))],
 		"a timed-out joiner should fail with the lookup's Cancelled error",
 	);
 });
@@ -184,7 +186,7 @@ Deno.test("a lookup faster than the timeout wins, and the timer is cleared", () 
 
 	assertEquals(
 		results,
-		[miniResult.Ok(PROFILE)],
+		[Ok(PROFILE)],
 		"the joiner should succeed with the lookup's value",
 	);
 });

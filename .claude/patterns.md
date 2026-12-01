@@ -251,6 +251,7 @@ feature/
 
 - `runtime/` — flat (single file, no tree-shaking benefit)
 - `scheduler/` — flat (cohesive scheduler + schedules, no benefit to splitting further); its `SchedulerState` enum is its own `scheduler-state/` feature (#110)
+- `concurrency/`, `execution/` — flat: the entrypoint (`mod.ts`) hands out main values, over a mini implementation file that the mini barrels import; `execution` has no path to that file, since `./fiber/mini` exports its `fork` (#277)
 - `continuation/`, `effect-error/`, `fiber-error/`, `fiber-state/`, `scheduler-state/` — one main/mini feature per enum, each with a generated main (#110)
 - `effect/` — main/mini split: `./effect` → generated method-chaining `Effect` class; `./effect/mini` → functional API
 - `fiber/` — main/mini split: `./fiber` → generated method-chaining `Fiber` class; `./fiber/mini` → functional API
@@ -271,6 +272,21 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   (lifetime's `Resource.start` returns
   `Vow.fromMini(started).map(Outcome.fromMini)`). A generated main gets this
   from gen-main's `wraps`.
+- **Main and mini behave the same, except for the values they hand out.** That
+  is the documented difference, and the only one, because of Hyrum's law: any
+  observable behavior will be depended on by someone. It covers timing (what
+  settles when), order, steps, how often a callback is called, laziness, what
+  throws and where, and what is reported. The documented difference is the class
+  of what is handed out, and so a new object where a value is converted, and an
+  adapter that holds a callback whose arguments are. Converting takes time, which
+  is allowed. Where gen-main's conversion would add behavior (an operator's
+  steps), write the main function by hand and borrow it, as effect's
+  `joinEffect` is, and compare the two forms in tests. A conversion that predates
+  the rule still breaks it: a `Promise` converts through `.then`, so it settles a
+  microtask later than mini's (enum's `promiseResult` and `fallibleAsync`). Only
+  effect's mains have been compared with mini so far; #281 tracks the rest. _Decided by the owner,
+  2026-12-01: the rule and its reason (#281), and that the adapter and the time
+  converting takes are allowed (#277)._
 - **An enum's own definition is built only from mini enums** (#110): its
   variants, and anything it holds inside it, so a variant holding an `Option`
   holds the mini `Option`. The mini core then never depends on a main module;
@@ -739,7 +755,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 - **Rule: conversions to another feature's type return that feature's main
   class.** In main, chaining never drops back to mini, even across types:
   `Some(1).okOr("e")` is a main `Result`, `Ok(1).ok()` a main `Option`,
-  `fiber.joinEffect()` a main `Effect`. A feature lists the other features'
+  `fiber.joinEffect()` a main `Effect` (from a hand-written main function it
+  borrows, since mapping an `Effect` would add fiber steps). A feature lists the other features'
   types it returns under `wraps` in `scripts/gen-main/src/config.ts`; they
   convert through that class's `fromMini` exactly like the primary.
 - **Where conversion applies.** Every position of a return type that a caller
@@ -777,10 +794,10 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     main values. A payload interface is spelled as main in return types and
     in a callback's arguments (below); other parameters keep the mini one,
     so they accept mini values;
-  - the arguments a method's callback receives (a `Phase` method taking
-    `onEnded: (report: Result<C, EndFailure<C>>) => R`, spelled out as a
-    wrap target must be, would hand it a main `Result`;
-    no generated main has one yet). The main method types each argument
+  - the arguments a method's callback receives (mini `join`'s
+    `finalizer: (result: Result<T, FiberError<E>>) => void`, spelled out as a
+    wrap target must be, not as its alias `Finalizer<T, E>`: main's hands it
+    a main `Result` of a main `FiberError`). The main method types each argument
     that has a main form (a wrap target, a re-declared interface or
     payload) as main, and passes the mini
     function an adapter, `($arg0) => { return onEnded(convert($arg0)); }`,
@@ -789,7 +806,12 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     only when given (`onEnded && (…)`). A callback's return flows back
     into mini unconverted, since a main value is a mini one; a generic
     callback, one with a rest or destructured argument, or one whose
-    argument converts as a tuple or iterable is passed through as it is;
+    argument converts as a tuple or iterable is passed through as it is.
+    Overloads that adapt a callback share one implementation that adapts
+    it, so they must declare the same parameters, names included, or
+    generation fails. An overloaded callback that only takes the
+    feature's variant payloads (`payloads`) is forwarded as it is: the
+    values in its variants are main already;
   - the yielded values of a returned `Generator`/`IterableIterator` whose
     return type is `void`; the method becomes a generator that re-yields each
     value, so it stays lazy (`Enum.iterAnyIsolated`);

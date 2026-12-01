@@ -131,7 +131,11 @@ functions that take the value first (`map(option, f)`); main is a class
 generated from mini that extends the mini class with every operation as a
 method (`option.map(f)`). A small feature is flat, with no split, and a
 package hands out main values from its main and wherever it has no split,
-while its parameters keep mini types, which accept both (see
+while its parameters keep mini types, which accept both. By rule, the two are
+to behave the same (timing, order, steps, calls, laziness, throws and reporting)
+except for the values they hand out: their class, and so a new object where one
+is converted, and an adapter in place of a callback whose arguments are.
+Converting may take time (owner, 2026-12-01; see
 [CONTRIBUTING.md](../CONTRIBUTING.md#main-is-generated-from-mini)).
 
 ### fromMini
