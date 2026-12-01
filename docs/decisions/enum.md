@@ -212,8 +212,8 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
     while `Arg` is generic, so an open receiver rejects a generic step it took
     before (the retry test in `tests/e2e/` stops compiling). `Self | (…)` outside
     the conditional lets the argument widen the receiver. The same form with a
-    plain `Self | Arg` and no index is shorter, and loses only the names of unions
-    with `null` or `undefined` in hovers.
+    plain `Self | Arg` and no index is shorter, but loses the names of unions with
+    `null` or `undefined` in hovers, and changes what some generic code infers.
 
   _Implemented 2026-11-30 (#237)._
 
