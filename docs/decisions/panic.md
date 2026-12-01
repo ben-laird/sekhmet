@@ -44,8 +44,12 @@ The rest was settled from the code while implementing it:
   no runtime has seen. A panic crossing boundaries of copies A, B, A is
   reported twice by A and once by B, and six alternating boundaries report
   three times each, with six wrappers nested. Before, each copy's runtime
-  reported it once. Whether to change that is open, with the owner.
-- **The same value thrown again is a new panic.** No map from value to wrapper
+  reported it once. The cure is one class, not unwrapping: the owner decided
+  (2026-11-30) that moving `Panic` to `@sekhmet/primordials/panic` ships in
+  the same release as this change (#164, "Shipping the move").
+- **The same value thrown again is a new panic** _(superseded the same day by
+  [decision 2](#2-a-runtime-remembers-each-thrown-objects-wrapper-164), for
+  objects and functions; it still holds for primitives)_. No map from value to wrapper
   is kept. A primitive can't be a key, so remembering objects alone would
   make report-once depend on what was thrown, and a shared `Error` thrown
   twice is two failures: a duplicate report is safer than a lost one. This
@@ -78,3 +82,34 @@ The rest was settled from the code while implementing it:
 - **An `AggregateError` is foreign**, including the one a vow's `resolve`
   throws for several dependents. No error class is special.
 - **Main and mini runtimes behave the same**: main wraps a mini runtime.
+
+## 2. A runtime remembers each thrown object's wrapper (#164)
+
+_Decided by the owner on 2026-11-30, in review of decision 1._
+
+A runtime keeps a `WeakMap` from each object or function one of its boundaries
+catches raw (or `resumeUnwind` is given) to its wrapper, and reuses it.
+
+- **Why:** one failure seen raw by several boundaries is reported once again,
+  as it was before wrappers. Without it, a cached rejection awaited by five
+  boundaries was reported five times, and so was one rejected promise given to
+  two boundaries (twice), an aborted signal's reason thrown by four workers
+  (four times) and a raw error rethrown after being caught (twice).
+- **Primitives get a fresh wrapper each time**: they can't be keys, and equal
+  ones are different throws.
+- **Accepted cost:** one shared object thrown for two failures is reported
+  once, as before wrappers. The wrapper is the first throw's: its id,
+  timestamp, message and stack stay as they were, even if the object has
+  changed since. One raw value keeps its first wrapper, and so its name.
+- **Lifetime is an accepted exception.** It names a throw (`CleanupFailed`)
+  with `asPanic` before the boundary sees the raw value, so the runtime never
+  remembers it: one rejection behind two cleanups is two panics, where it was
+  one report before wrappers.
+- **The map is the runtime's**, with no module-level state, so two runtimes
+  wrap a raw value separately and each reports it once.
+- **It leaks nothing.** An entry's value reaches its key through `cause`, but a
+  `WeakMap` entry is an ephemeron: the value is held only while the key is
+  reachable some other way. Checked on 2026-11-30 with forced collections on
+  V8 (Deno) and JavaScriptCore (Bun): with the runtime still alive, every
+  value and wrapper that nothing else held was collected. It isn't in the
+  suite, which can't force a collection on every runtime.

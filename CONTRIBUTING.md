@@ -507,7 +507,7 @@ then the API takes a `PanicBoundary`. When you write an API:
   is per runtime: a payload that crosses another runtime's boundary is
   reported there too. A throw of anything but a `Panic` is wrapped in one at
   the first boundary, with the thrown value as its `cause`; pass the wrapper
-  on, never its `cause`, which would be a new panic. Don't
+  on, not its `cause`: a primitive thrown raw again is a new panic. Don't
   write a private `try`/`catch` that turns a throw into an `Outcome`
   without reporting it, and don't wrap `catchUnwind` in a package-private
   `guard`.
