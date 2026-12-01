@@ -487,40 +487,38 @@ Deno.test("batched() uses microtask when last turn hit the threshold", async () 
 });
 
 Deno.test("batched() uses macrotask when last turn ran below threshold", async () => {
-	// Given: a batched scheduler with fullTurnThreshold=10 and stepBudget=128
-	// When the queue drains in fewer than 10 steps, the next schedule call
-	// should use setTimeout.
+	// Given: fake timers, and a batched scheduler with fullTurnThreshold=10
 	/** Steps in a turn that count it as full; more than this test runs. */
 	const FULL_TURN_THRESHOLD = 10;
 
-	/** A budget large enough to drain the queue in one turn. */
-	const STEP_BUDGET = 128;
-
-	/** How long to wait for every pending turn, in ms. */
-	const FLUSH_WAIT_MS = 10;
-
+	using time = new FakeTime();
 	let ran = false;
 	const scheduler = new Scheduler({
 		schedule: batched({ fullTurnThreshold: FULL_TURN_THRESHOLD }),
-		stepBudget: STEP_BUDGET,
 	});
 
-	// Seed runs, enqueues 1 task (only 2 total — well under fullTurnThreshold=10).
-	// After the first turn completes with stepsLastTurn=1 (<10), next call → macrotask.
-	// But since the queue drains in one turn, schedule() is only called once (for the
-	// first turn) with stepsLastTurn=0 → microtask. A second call only happens if the
-	// budget is exhausted. Here we directly verify the scheduling logic.
-
-	// When: a seed task schedules one nested task and the queue drains
+	// When: a seed task enqueues one more task, and microtasks flush
 	scheduler.run(() => {
 		scheduler.run(() => {
 			ran = true;
 		});
 	});
+	await time.runMicrotasks();
 
-	// The first turn uses microtask (stepsLastTurn=0). After flushing microtasks all work is done.
-	await new Promise<void>((resolve) => setTimeout(resolve, FLUSH_WAIT_MS));
+	// Then: the seed's one-step turn is over, and the next waits on a macrotask
+	assertEquals(
+		ran,
+		false,
+		"a turn after one below the threshold should not run on a microtask",
+	);
+
+	// When: that macrotask fires
+	time.next();
 
 	// Then: the nested task ran
-	assertEquals(ran, true, "the nested task should run once the queue drains");
+	assertEquals(
+		ran,
+		true,
+		"a turn after one below the threshold should run on a macrotask",
+	);
 });
