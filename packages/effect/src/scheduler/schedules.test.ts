@@ -159,34 +159,28 @@ Deno.test("macrotask() defers task to macrotask queue", async () => {
 	assertEquals(ran, true, "macrotask() should run a task in a later macrotask");
 });
 
-Deno.test("macrotask() with delay waits at least the specified time", async () => {
-	// Given: a scheduler using macrotask() with a 20ms delay
+Deno.test("macrotask() with delay waits at least the specified time", () => {
+	// Given: fake timers, and a scheduler using macrotask() with a delay
 	/** The schedule's delay before each turn, in ms. */
 	const DELAY_MS = 20;
 
-	/** A wait shorter than {@linkcode DELAY_MS}, in ms. */
-	const BEFORE_DELAY_MS = 10;
-
-	/** A further wait that ends past {@linkcode DELAY_MS}, in ms. */
-	const PAST_DELAY_MS = 30;
-
+	using time = new FakeTime();
 	let ran = false;
 	const scheduler = new Scheduler({
 		schedule: macrotask({ delay: DELAY_MS }),
 	});
 
-	// When: a task is enqueued
+	// When: a task is enqueued, and all but the last millisecond passes
 	scheduler.run(() => {
 		ran = true;
 	});
+	time.tick(DELAY_MS - 1);
 
-	// Then: the task has not run after 10ms (less than the delay)
-	await new Promise<void>((resolve) => setTimeout(resolve, BEFORE_DELAY_MS));
-
+	// Then: the task has not run
 	assertEquals(ran, false, "the task should not run before the delay elapses");
 
-	// When: we wait past the delay
-	await new Promise<void>((resolve) => setTimeout(resolve, PAST_DELAY_MS));
+	// When: the last millisecond passes
+	time.tick(1);
 
 	// Then: the task has run
 	assertEquals(ran, true, "the task should run once the delay has elapsed");
