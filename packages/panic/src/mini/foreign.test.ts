@@ -7,7 +7,7 @@
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { poll } from "@sekhmet/vow/mini/accessors";
 import type { Vow } from "@sekhmet/vow/mini/core";
-import { wait } from "@sekhmet/vow/mini/impl";
+import { map, wait } from "@sekhmet/vow/mini/impl";
 import {
 	assert,
 	assertEquals,
@@ -372,11 +372,18 @@ Deno.test("a hostile value never makes the boundary throw", async (t) => {
 			using error = stub(console, "error");
 			const runtime = definePanicRuntime();
 
-			// When: a boundary catches the hostile value
+			// When: two boundaries of it catch the hostile value raw
 			const caught = settledNow(runtime.catchUnwind(throwing(value)));
+			const again = settledNow(runtime.catchUnwind(throwing(value)));
 
-			// Then: it settled a Panic wrapping it, reported once
+			// Then: both settled one Panic wrapping it, reported once
 			const payload = unwrapPanicked(caught);
+
+			assertStrictEquals(
+				unwrapPanicked(again),
+				payload,
+				"a hostile value should be remembered like any object",
+			);
 
 			assertInstanceOf(
 				payload,
@@ -435,9 +442,12 @@ Deno.test("a wrapped Error keeps its own stack, so a report shows where it was t
 	/** The wrapped error's message. */
 	const MESSAGE = "bad port";
 
-	// Given: an Error, with its stack's frames
-	const thrown = new TypeError(MESSAGE);
-	const frames = (thrown.stack ?? "").split("\n").slice(-1).join("");
+	// Given: an Error made in a function that has returned by the time it is
+	// caught, so only the error's own frames name that function
+	function readBadPort(): TypeError {
+		return new TypeError(MESSAGE);
+	}
+	const thrown = readBadPort();
 
 	// When: a boundary catches it
 	const payload = caughtPanic(thrown);
@@ -448,10 +458,10 @@ Deno.test("a wrapped Error keeps its own stack, so a report shows where it was t
 		"the wrapper's stack should open with its own header",
 	);
 
-	// Then: the frames are the error's
+	// Then: the frames are the error's, from where it was made
 	assert(
-		payload.stack?.endsWith(frames),
-		"the wrapper's frames should be the thrown error's",
+		payload.stack?.includes(readBadPort.name),
+		"the wrapper's frames should name the function that made the error",
 	);
 });
 
@@ -741,6 +751,28 @@ Deno.test("one failure that reaches several boundaries raw is reported once", as
 		);
 	});
 
+	await t.step(
+		"a raw error thrown by a dependent of the boundary's vow",
+		async () => {
+			// Given: async work, and a dependent that throws an error caught before
+			const { runtime, reports } = recordingRuntime();
+			const error = new Error("offline");
+			const caught = settledNow(runtime.catchUnwind(throwing(error)));
+			const work = runtime.catchUnwind(() => Promise.resolve("settled"));
+			map(work, throwing(error));
+
+			// When: the work settles, and its dependent runs
+			await wait(work);
+
+			// Then: the dependent's throw is the panic already reported
+			assertEquals(
+				reports.map((report) => report.payload),
+				[unwrapPanicked(caught)],
+				"a dependent's raw throw should be remembered too",
+			);
+		},
+	);
+
 	await t.step("a thrown function", () => {
 		// Given: a function to throw
 		const { runtime, reports } = recordingRuntime();
@@ -859,6 +891,25 @@ Deno.test("a raw error seen by two runtimes is reported once by each, as its own
 		one.reports[0]?.payload,
 		other.reports[0]?.payload,
 		"each runtime should wrap a raw error for itself",
+	);
+});
+
+Deno.test("a runtime handed another's wrapper, then the raw error, reports both", () => {
+	// Given: two runtimes, one of which has wrapped an error
+	const one = recordingRuntime();
+	const other = recordingRuntime();
+	const error = new Error("offline");
+	const wrapped = settledNow(one.runtime.catchUnwind(throwing(error)));
+
+	// When: the other catches that wrapper, then the error raw
+	other.runtime.catchUnwind(() => unwrap(wrapped));
+	other.runtime.catchUnwind(throwing(error));
+
+	// Then: it can't tell they are one failure, so it reports two panics
+	assertEquals(
+		other.reports.map((report) => report.payload === unwrapPanicked(wrapped)),
+		[true, false],
+		"a runtime should know only the wrappers it made",
 	);
 });
 
