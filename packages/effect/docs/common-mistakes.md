@@ -40,7 +40,8 @@ isn't your mistake.
 | Two errors, or two values, don't fit together                  | [Two errors do not unify](#two-errors-do-not-unify)                                                                         |
 | The error is `unknown`                                         | [The error type is unknown](#the-error-type-is-unknown)                                                                     |
 | `'Promise<void>' is not assignable to type 'Cancellation'`     | [An async function is a type error](#an-async-function-is-a-type-error)                                                     |
-| `Property 'unwrap' does not exist`, or two equal values aren't | [A method is missing](#a-method-is-missing)                                                                                 |
+| `Property 'cancel' does not exist`, or two equal values aren't | [A method is missing](#a-method-is-missing)                                                                                 |
+| `FiberError` isn't assignable to `FiberError`                  | [A method is missing](#a-method-is-missing)                                                                                 |
 | `FiberError` isn't assignable to `EffectError`                 | [The wrong Failed](#the-wrong-failed)                                                                                       |
 | A state you saved has changed                                  | [A state you saved changes](#a-state-you-saved-changes)                                                                     |
 | `RangeError` before anything runs                              | [Building the effect overflows the stack](#building-the-effect-overflows-the-stack)                                         |
@@ -1920,54 +1921,101 @@ assertEquals(result, Ok(1), "the effect should load the value");
 
 ### A method is missing
 
-You see: `Property 'unwrap' does not exist on type 'FiberResult<…>'`, or
-`Property 'cancel' does not exist on type 'Fiber<…>'`. Or a test says two equal
-results differ.
+You see: `Property 'cancel' does not exist on type 'Fiber<…>'`, or the same of an
+`EffectResult<…>` or a `FiberResult<…>`. Or `Type 'FiberError<…>' is missing the
+following properties from type 'FiberError<…>'`. Or a test says two equal results
+differ.
 
 What went wrong: you have a [mini](../../../docs/glossary.md#main-and-mini) value,
-which has no methods. `join` hands out a mini `Result`, the `result` in a
-`nextStep` is one, and `ctx.fork` hands out a mini `Fiber`. A main and a mini value
+which has no methods, where you want a main one. `fork`, `join` and `joinEffect`
+hand out main values. These are mini:
+
+- the `Fiber` that `ctx.fork` hands out
+- the `result` in a `nextStep`
+- what a `match` on a `FiberState` hands its arms
+- whatever you annotate with `FiberResult`, which names the mini types
+
+A main value fits where a mini one is asked for, and never the other way. The two
 are never equal in `assertEquals`, since their classes differ.
 
-Fix: use mini functions on it, or convert it with the main class's `fromMini`. In
-a test, compare with `miniResult.Ok` and `miniResult.Err`.
+Fix: convert a mini value with the main class's `fromMini`, or use mini functions
+on it. Name a fiber's result `Result<T, FiberError<E>>`, with the main types. In a
+test, compare it with the main `Ok` and `Err`.
 
 ```ts
-import { assertEquals, assertThrows } from "@std/assert";
-import { Ready } from "@sekhmet/effect/continuation";
-import { Effect, Success } from "@sekhmet/effect/effect";
+import { assertEquals, assertNotEquals, assertThrows } from "@std/assert";
+import { Chained, Ready } from "@sekhmet/effect/continuation";
+import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
+import {
+	Cancelled,
+	type FiberError,
+	type FiberResult,
+} from "@sekhmet/effect/fiber-error";
+import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Ok } from "@sekhmet/enum/result";
+import { Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { getStructParams } from "@sekhmet/primordials/struct";
 
 const runtime = new Runtime<void>({
 	input: undefined,
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
 });
 
-fork(runtime, Success(1)).join((result) => {
-	assertThrows(
-		() => assertEquals<unknown>(result, miniResult.Ok(1)),
-		Error,
-		"not equal",
-		"a main result should not equal a mini one",
-	);
-	assertEquals(result, Ok(1), "the result should be a main Ok"); // the fix
-});
-
-const cancelsItsChild = new Effect<void, void, never>((_input, ctx) => {
+// The Fiber that ctx.fork hands out
+const cancelsItsChild = new Effect<void, string, never>((_input, ctx) => {
 	const child = ctx.fork(Success(1), undefined);
 	// @ts-expect-error Property 'cancel' does not exist
 	assertThrows(() => child.cancel(), TypeError, "", "there is no method");
 
 	Fiber.fromMini(child).cancel(); // the fix
-	return Ready(miniResult.Ok(undefined));
+	return Ready(miniResult.Ok("cancelled"));
 });
-fork(runtime, cancelsItsChild).join((result) => {
-	assertEquals(result, Ok(undefined), "nothing should have thrown");
+
+// The result in a nextStep
+const addsOne = new Effect<void, number, never>((input, ctx) => {
+	return Chained({
+		firstStep: () => getStructParams(Success(1))(input, ctx),
+		nextStep: (result) => {
+			// @ts-expect-error Property 'isOk' does not exist
+			assertThrows(() => result.isOk(), TypeError, "", "there is no method");
+
+			return Ready(miniResult.map(result, (n) => n + 1)); // the fix
+		},
+	});
 });
+
+const results: unknown[] = [];
+fork(runtime, cancelsItsChild).join((result) => results.push(result));
+fork(runtime, addsOne).join((result) => results.push(result));
+
+assertNotEquals(
+	results,
+	[miniResult.Ok("cancelled"), miniResult.Ok(2)],
+	"main results should not equal mini ones",
+);
+assertEquals(results, [Ok("cancelled"), Ok(2)], "main ones should"); // the fix
+
+// What you annotate with FiberResult
+const typedMini: FiberResult<number, never>[] = [];
+const typedMain: Result<number, FiberError<never>>[] = []; // the fix
+const fiber = fork(runtime, Success(1));
+fiber.join((result) => {
+	typedMini.push(result);
+	typedMain.push(result);
+});
+// @ts-expect-error Property 'unwrap' does not exist on type 'FiberResult<…>'
+typedMini[0]?.unwrap();
+
+assertEquals(typedMain[0]?.unwrap(), 1, "the main type should have unwrap");
+
+// A mini error where joinEffect's main one is asked for
+const joined = fiber.joinEffect();
+// @ts-expect-error 'FiberError<never>' is missing the following properties
+joined.andThen(() => Failure(miniFiberError.Cancelled<never>()));
+joined.andThen(() => Failure(Cancelled<never>())); // the fix
 ```
 
 ### The wrong Failed
