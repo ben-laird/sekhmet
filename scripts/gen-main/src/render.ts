@@ -34,6 +34,8 @@ export interface RenderContext {
 	readonly reference: (ref: NamedRef) => string;
 	/** Spells a type its own way, or returns `undefined` to render it as usual. */
 	readonly override?: (type: TypeNode) => string | undefined;
+	/** How names are rewritten in what a function type is handed, when not as elsewhere. */
+	readonly handed?: RenderContext;
 }
 
 /**
@@ -96,8 +98,11 @@ export function renderType({
 				context,
 			});
 			const params = type.params
-				.map((param) => renderParam({ param, context }))
+				.map((param) => {
+					return renderParam({ param, context: context.handed ?? context });
+				})
 				.join(", ");
+			// {}
 
 			return `${prefix}${typeParams}(${params}) => ${render(type.returnType)}`;
 		}

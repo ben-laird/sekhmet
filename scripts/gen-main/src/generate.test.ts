@@ -2392,7 +2392,7 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 
 	assertStringIncludes(
 		result.value,
-		"rightOr<SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<never, SelfR>, other: Decided<SelfR, ArgR>): Decided<SelfR, ArgR>;",
+		"rightOr<SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<never, SelfR>, other: R | Decided<SelfR, ArgR | Nothing>): Decided<SelfR, ArgR>;",
 		"a terminal should name its joint parameter only",
 	);
 
@@ -2482,6 +2482,280 @@ Deno.test("generateMain reads a joint parameter from its reader", () => {
 		'(this: Pair<unknown, unknown> & Pick<Pair<unknown, SelfR>, "right">, next:',
 		"a joint parameter with a reader should be read from it",
 	);
+});
+
+/** `(…params) => returnType`. */
+function callback({
+	params = [],
+	returnType,
+}: {
+	readonly params?: readonly Param[];
+	readonly returnType: TypeNode;
+}): TypeNode {
+	return {
+		kind: "function",
+		constructor: false,
+		typeParams: [],
+		params,
+		returnType,
+	};
+}
+
+Deno.test("generateMain checks what a joint terminal's callback returns as the class's type", () => {
+	// Given: rightOrElse(self, fallback: (left: A) => E): E, joint in E
+	const rightOrElse = fn(
+		"rightOrElse",
+		signature({
+			typeParams: ["A", "E"],
+			params: [
+				SELF_PAIR,
+				param(
+					"fallback",
+					callback({
+						params: [param("left", typeParam("A"))],
+						returnType: typeParam("E"),
+					}),
+				),
+			],
+			returnType: typeParam("E"),
+		}),
+	);
+
+	// When: generating
+	const result = generatePair({
+		symbols: [rightOrElse],
+		joint: [{ name: "rightOrElse", parameters: ["E"] }],
+	});
+
+	// Then: the class's R is in the callback's return, so its literals are
+	// checked as one, and Nothing is what its own type parameter falls back to
+	assert(result.ok, "the terminal should generate");
+
+	assertStringIncludes(
+		result.value,
+		"rightOrElse<SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<unknown, SelfR>, fallback: (left: L) => R | Decided<SelfR, ArgR | Nothing>): Decided<SelfR, ArgR>;",
+		"a terminal's callback should return the class's type, or what the receiver leaves open",
+	);
+
+	assertStringIncludes(
+		result.value,
+		"rightOrElse(fallback: (left: L) => R): R {",
+		"the terminal should be implemented by the plain method",
+	);
+});
+
+Deno.test("generateMain hands a joint method's callback the class's type", async (t) => {
+	/** A Pair of both class parameters, which main hands over as its own. */
+	const other = param("other", named("Pair", [typeParam("A"), typeParam("E")]));
+
+	/** A callback that gives E, which main hands over as it is. */
+	const pick = param("pick", callback({ returnType: typeParam("E") }));
+
+	const cases = [
+		{
+			why: "a terminal's",
+			params: [other, pick],
+			returnType: typeParam("E"),
+			head: "(other: Pair<L, R>, pick: () => R) => R | Decided<SelfR, ArgR | Nothing>",
+		},
+		{
+			why: "a step's",
+			params: [other, pick],
+			returnType: named("Pair", [typeParam("A"), typeParam("E")]),
+			head: "(other: Pair<L, R>, pick: () => R) => (mini.Pair<L, SelfR | Nothing> | mini.Pair<L, Decided<SelfR, ArgR>>)",
+		},
+		{
+			why: "one that needs no adapting",
+			params: [pick],
+			returnType: typeParam("E"),
+			head: "(pick: () => R) => R | Decided<SelfR, ArgR | Nothing>",
+		},
+	];
+	for (const { why, params, returnType, head } of cases) {
+		await t.step(why, () => {
+			// Given: a function whose callback is handed a type naming E
+			const symbol = fn(
+				"settle",
+				signature({
+					typeParams: ["A", "E"],
+					params: [
+						SELF_PAIR,
+						param("fallback", callback({ params, returnType })),
+					],
+					returnType: typeParam("E"),
+				}),
+			);
+
+			// When: generating
+			const result = generatePair({
+				symbols: [symbol],
+				joint: [{ name: "settle", parameters: ["E"] }],
+			});
+
+			// Then: what it is handed is the class's, and never the union
+			assert(result.ok, "the feature should generate");
+
+			assertStringIncludes(
+				result.value,
+				`fallback: ${head}): Decided<SelfR, ArgR>;`,
+				"only what the callback returns should be a union",
+			);
+		});
+	}
+});
+
+Deno.test("generateMain rejects a joint parameter where it has no form for it", async (t) => {
+	/** The joint parameter. */
+	const E = typeParam("E");
+
+	/** What a rejected argument's message says. */
+	const SPELL = "can't spell what right supplies";
+
+	const right = (type: TypeNode): readonly Param[] => [param("right", type)];
+	const cases: readonly {
+		why: string;
+		params: readonly Param[];
+		returnType?: TypeNode;
+		typeParams?: readonly (string | TypeParam)[];
+		says: string;
+	}[] = [
+		{
+			why: "an array",
+			params: right({ kind: "array", element: E }),
+			says: SPELL,
+		},
+		{
+			why: "a union",
+			params: right({
+				kind: "union",
+				types: [E, { kind: "keyword", keyword: "undefined" }],
+			}),
+			says: SPELL,
+		},
+		{
+			why: "a tuple",
+			params: right({ kind: "tuple", elements: [E] }),
+			says: SPELL,
+		},
+		{
+			why: "an options object's field",
+			params: right({
+				kind: "object",
+				properties: [
+					{ name: "right", optional: false, readonly: true, type: E },
+				],
+			}),
+			says: SPELL,
+		},
+		{
+			why: "a named type inside a named type",
+			params: right(named("Box", [named("Box", [E])])),
+			says: SPELL,
+		},
+		{
+			why: "a named type beside one inside it",
+			params: right(named("Pair", [E, named("Box", [E])])),
+			says: SPELL,
+		},
+		{
+			why: "a named type that takes it twice",
+			params: right(named("Pair", [E, E])),
+			says: SPELL,
+		},
+		{
+			why: "a callback that returns a callback",
+			params: right(callback({ returnType: callback({ returnType: E }) })),
+			says: SPELL,
+		},
+		{
+			why: "a callback that returns an array",
+			params: right(callback({ returnType: { kind: "array", element: E } })),
+			says: SPELL,
+		},
+		{
+			why: "a type predicate",
+			params: right(
+				callback({
+					params: [param("value", typeParam("A"))],
+					returnType: {
+						kind: "predicate",
+						asserts: false,
+						subject: "value",
+						type: E,
+					},
+				}),
+			),
+			says: SPELL,
+		},
+		{
+			why: "an optional argument",
+			params: [{ kind: "identifier", name: "right", optional: true, type: E }],
+			says: "needs right to be one required argument",
+		},
+		{
+			why: "a rest argument",
+			params: [{ kind: "rest", name: "right", type: named("Box", [E]) }],
+			says: "needs right to be one required argument",
+		},
+		{
+			why: "two arguments",
+			params: [param("right", E), param("other", E)],
+			says: "more than one argument supplies",
+		},
+		{
+			why: "another type parameter's bound",
+			params: right(E),
+			typeParams: ["A", "E", { name: "U", constraint: E, default: undefined }],
+			says: "U's bound",
+		},
+		{
+			why: "what a returned function is handed",
+			params: right(E),
+			returnType: callback({
+				params: [param("value", E)],
+				returnType: typeParam("A"),
+			}),
+			says: "a result with a function",
+		},
+	];
+
+	for (const { why, params, returnType = E, typeParams, says } of cases) {
+		await t.step(why, () => {
+			// Given: a function joint in E, which it names there
+			const declared = signature({
+				typeParams: ["A", "E"],
+				params: [SELF_PAIR, ...params],
+				returnType,
+			});
+			const symbol = fn("odd", {
+				...declared,
+				typeParams: (typeParams ?? ["A", "E"]).map((tp) => {
+					return typeof tp === "string" ? declare(tp) : tp;
+				}),
+			});
+
+			// When: generating
+			const result = generatePair({
+				symbols: [symbol],
+				joint: [{ name: "odd", parameters: ["E"] }],
+			});
+
+			// Then: generation fails, saying why, rather than emit a wrong form
+			assert(!result.ok, "a shape with no form should fail");
+
+			assertEquals(
+				result.error.symbol,
+				"odd",
+				"the failure should name the function",
+			);
+
+			assertStringIncludes(
+				result.error.message,
+				says,
+				"the failure should say why",
+			);
+		});
+	}
 });
 
 Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
