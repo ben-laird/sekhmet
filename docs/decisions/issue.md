@@ -408,8 +408,8 @@ two names for one reading made the pair harder to learn. So `Issue` takes
 
 [#237](https://github.com/ben-laird/sekhmet/issues/237) applies to `Recovery`
 what [enum's decision 5](enum.md#5-the-receiver-decides-237) decided for
-`Option` and `Result`: a call never makes a union, or a type wider than the
-receiver's. Mini still joins.
+`Option` and `Result`: a call never infers a union, or a type wider than the
+receiver's, out of types that should agree. Mini still joins.
 
 - **`orElse` keeps the receiver's residue,** and takes the built recovery's
   only where the receiver has none (a `fail`):
@@ -429,7 +429,13 @@ receiver's. Mini still joins.
   is ([effect, decision 8](effect.md#8-the-receiver-decides-values-and-errors-237)):
   the composite repairs what both do, and unrelated inputs are rejected. So
   `succeed(3000).when({ test: (path: string) => …, otherwise })` repairs
-  paths. `when` still fails with `E | F`: its own error, not one it shares.
+  paths.
+- **`when` keeps failing with `E | F`** (owner decided, 2026-11-30), a stated
+  exception that the rule doesn't reach. `orElse` replaces the error, and
+  `andThen` shares the error slot, so there the receiver decides it. `when`'s
+  `otherwise` adds a failure of its own and shares none with the receiver:
+  either error can really come out. _The cost:_ a careless `otherwise: null`
+  gives `E | null`.
 - **`Recovery` is declared `in T`,** in mini and main: the variance it already
   had, which gen-main reads to tell an input from a residue.
 - **gen-main's `constrained` list,** which only `orElse` used, is deleted.
