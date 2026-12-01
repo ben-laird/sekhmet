@@ -34,7 +34,8 @@ assertEquals(
 
 Each recipe below repeats the imports it needs so it runs on its own. For a
 pattern that isn't here, [choose a continuation](./continuations.md) shows how to
-write an effect or an operator by hand.
+write an effect or an operator by hand, and [testing effects](./testing.md) how to
+test one.
 
 ## Wrap a promise
 
