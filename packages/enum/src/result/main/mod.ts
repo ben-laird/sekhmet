@@ -244,7 +244,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 */
 	and<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
 		this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">,
-		res: mini.Result<U, SelfE | Nothing | Decided<SelfE, ArgE>>,
+		res: mini.Result<U, SelfE | Nothing> | mini.Result<U, Decided<SelfE, ArgE>>,
 	): Result<U, Decided<SelfE, ArgE>>;
 	and<U>(res: mini.Result<U, E>): Result<U, E> {
 		return Result.fromMini(mini.and(this, res));
@@ -284,7 +284,9 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 */
 	andThen<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
 		this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">,
-		res: (value: T) => mini.Result<U, SelfE | Nothing | Decided<SelfE, ArgE>>,
+		res: (
+			value: T,
+		) => mini.Result<U, SelfE | Nothing> | mini.Result<U, Decided<SelfE, ArgE>>,
 	): Result<U, Decided<SelfE, ArgE>>;
 	andThen<U>(res: (value: T) => mini.Result<U, E>): Result<U, E> {
 		return Result.fromMini(mini.andThen(this, res));
@@ -320,7 +322,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 */
 	or<F, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Result<unknown, unknown> & Pick<Result<SelfT, unknown>, "ok">,
-		res: mini.Result<SelfT | Nothing | Decided<SelfT, ArgT>, F>,
+		res: mini.Result<SelfT | Nothing, F> | mini.Result<Decided<SelfT, ArgT>, F>,
 	): Result<Decided<SelfT, ArgT>, F>;
 	or<F>(res: mini.Result<T, F>): Result<T, F> {
 		return Result.fromMini(mini.or(this, res));
@@ -357,7 +359,9 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 */
 	orElse<F, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Result<unknown, unknown> & Pick<Result<SelfT, unknown>, "ok">,
-		res: (err: E) => mini.Result<SelfT | Nothing | Decided<SelfT, ArgT>, F>,
+		res: (
+			err: E,
+		) => mini.Result<SelfT | Nothing, F> | mini.Result<Decided<SelfT, ArgT>, F>,
 	): Result<Decided<SelfT, ArgT>, F>;
 	orElse<F>(res: (err: E) => mini.Result<T, F>): Result<T, F> {
 		return Result.fromMini(mini.orElse(this, res));

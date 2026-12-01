@@ -121,7 +121,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 */
 	and<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
 		this: Effect<never, unknown, SelfE>,
-		nextStep: mini.Effect<T, U, SelfE | Nothing | Decided<SelfE, ArgE>>,
+		nextStep:
+			| mini.Effect<T, U, SelfE | Nothing>
+			| mini.Effect<T, U, Decided<SelfE, ArgE>>,
 	): Effect<I, U, Decided<SelfE, ArgE>>;
 	and<U>(nextStep: mini.Effect<T, U, E>): Effect<I, U, E> {
 		return Effect.fromMini(mini.and(this, nextStep));
@@ -165,7 +167,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 		this: Effect<SelfI, unknown, SelfE>,
 		nextStep: (
 			value: T,
-		) => mini.Effect<SelfI, U, SelfE | Nothing | Decided<SelfE, ArgE>>,
+		) =>
+			| mini.Effect<SelfI, U, SelfE | Nothing>
+			| mini.Effect<SelfI, U, Decided<SelfE, ArgE>>,
 	): Effect<SelfI, U, Decided<SelfE, ArgE>>;
 	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
 		return Effect.fromMini(mini.andThen(this, nextStep));
@@ -437,7 +441,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 */
 	or<F, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Effect<never, SelfT, unknown>,
-		fallbackStep: mini.Effect<E, SelfT | Nothing | Decided<SelfT, ArgT>, F>,
+		fallbackStep:
+			| mini.Effect<E, SelfT | Nothing, F>
+			| mini.Effect<E, Decided<SelfT, ArgT>, F>,
 	): Effect<I, Decided<SelfT, ArgT>, F>;
 	or<F>(fallbackStep: mini.Effect<E, T, F>): Effect<I, T, F> {
 		return Effect.fromMini(mini.or(this, fallbackStep));
@@ -482,7 +488,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 		this: Effect<SelfI, SelfT, unknown>,
 		fallbackStep: (
 			error: E,
-		) => mini.Effect<SelfI, SelfT | Nothing | Decided<SelfT, ArgT>, F>,
+		) =>
+			| mini.Effect<SelfI, SelfT | Nothing, F>
+			| mini.Effect<SelfI, Decided<SelfT, ArgT>, F>,
 	): Effect<SelfI, Decided<SelfT, ArgT>, F>;
 	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {
 		return Effect.fromMini(mini.orElse(this, fallbackStep));

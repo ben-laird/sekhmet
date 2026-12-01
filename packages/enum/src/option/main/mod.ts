@@ -190,7 +190,7 @@ export class Option<out T> extends mini.Option<T> {
 	 */
 	or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Option<SelfT>,
-		optionB: mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>,
+		optionB: mini.Option<SelfT | Nothing> | mini.Option<Decided<SelfT, ArgT>>,
 	): Option<Decided<SelfT, ArgT>>;
 	or(optionB: mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.or(this, optionB));
@@ -224,7 +224,9 @@ export class Option<out T> extends mini.Option<T> {
 	 */
 	orElse<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Option<SelfT>,
-		optionB: () => mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>,
+		optionB: () =>
+			| mini.Option<SelfT | Nothing>
+			| mini.Option<Decided<SelfT, ArgT>>,
 	): Option<Decided<SelfT, ArgT>>;
 	orElse(optionB: () => mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.orElse(this, optionB));

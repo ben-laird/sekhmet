@@ -632,7 +632,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   // Option
   or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
   	this: Option<SelfT>,
-  	optionB: mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>,
+  	optionB: mini.Option<SelfT | Nothing> | mini.Option<Decided<SelfT, ArgT>>,
   ): Option<Decided<SelfT, ArgT>>;
   or(optionB: mini.Option<T>): Option<T> {
 
@@ -641,7 +641,9 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   	this: Effect<SelfI, unknown, SelfE>,
   	nextStep: (
   		value: T,
-  	) => mini.Effect<SelfI, U, SelfE | Nothing | Decided<SelfE, ArgE>>,
+  	) =>
+  		| mini.Effect<SelfI, U, SelfE | Nothing>
+  		| mini.Effect<SelfI, U, Decided<SelfE, ArgE>>,
   ): Effect<SelfI, U, Decided<SelfE, ArgE>>;
   ```
 
@@ -649,18 +651,27 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   - **`Decided<Self, Arg>`** comes from `@sekhmet/enum/decided`, which every
     package with an enum already depends on. It resolves in hovers and error
     messages, except in code generic over the parameter.
-  - **The argument** is `SelfE | Nothing | Decided<SelfE, ArgE>`, the same type
-    as `Decided<SelfE, ArgE>`, since `Nothing` is always `never`. `SelfE` gives
-    a step's own type parameter something to fall back to, so an error nothing
-    fixes (`parse = <T, E>(x: T): Result<T, E>` after an `Ok`) is `never`, not
-    `unknown`. `Nothing` is why the argument can't widen `SelfE`: with one bare
-    type parameter in a union TypeScript infers it from the argument as well as
-    the receiver, and with two only as a last resort. The tests pin both.
+  - **The argument** is a union of two of its named type (`mini.Result`): one
+    with the receiver's type, `SelfE | Nothing`, and one with
+    `Decided<SelfE, ArgE>`. The first gives a step's own type parameter something
+    to fall back to, so an error nothing fixes
+    (`parse = <T, E>(x: T): Result<T, E>` after an `Ok`) is `never`, not
+    `unknown`.
+  - **The union is outside the named type.** Through one inside it
+    (`mini.Result<U, SelfE | Nothing | Decided<…>>`) TypeScript infers a declared
+    union member by member, so an open receiver rejected a step that returns
+    `Result<U, NotFound | Denied>`, or kept one of the two where it fits the
+    other.
+  - **`Nothing`,** always `never`, is why the argument can't widen `SelfE`: with
+    one bare type parameter in a union TypeScript infers it from the argument as
+    well as the receiver, and with two only as a last resort. The tests pin all
+    three.
   - **Order:** the method's own parameters come first, so explicit type
     arguments still fit, then the receiver's type for each joint one, named
     `Self` and the class's name and defaulting to the class's, then each `out`
-    one's argument's, named `Arg` and defaulting to the receiver's, then `Nothing`. An explicit
-    receiver's type is the way to widen: `count.or<number | null>(Some(null))`.
+    one's argument's, named `Arg` and defaulting to the receiver's, then
+    `Nothing`. An explicit receiver's type is the way to widen:
+    `count.or<number | null>(Some(null))`.
   - **Receiver:** `this` names the joint parameters and erases the rest,
     `unknown` for an `out` one and `never` for an `in` one, so the primary
     annotates its parameters. A union of `Effect`s (a conditional's two arms)
@@ -674,17 +685,18 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
   - **Terminals aren't covered.** `joint` generates a signature for one, but a
     callback that returns the bare type (`unwrapOrElse(() => "off")`) loses its
-    literals and tuples in that union, so don't list one. It needs a second
+    literals and tuples, so don't list one. It needs a second
     form, `NoInfer<T> | Decided<SelfT, ArgT>` with the class's `T`, which #237
     adds; a step that returns the primary (`andThen`, `recover`) uses this one.
   - **Schema's exact receivers** (`this & Schema<…>`) don't fit: `joint` takes
     plain receivers, so they would need a form of their own.
   - **The joint signature isn't checked against a body.** TypeScript compares
     an overload with its implementation loosely, so pin each joint method with
-    type tests, as the `receiver-decides.test.ts` files do: an open receiver, a
-    step whose own type nothing fixes, a kept precise type, a rejected mismatch (a literal, `null`, a class the
-    other structurally fits), a union of arms, a narrowed receiver where the
-    enum narrows, and generic code.
+    type tests, as the `receiver-decides.test.ts` files do: an open receiver with
+    a step of one type, of a declared union, and of a type nothing fixes; a kept
+    precise type; a rejected mismatch (a literal, `null`, a class the other
+    structurally fits); a union of arms; a narrowed receiver where the enum
+    narrows; and generic code.
   - **A subclass that overrides the method** repeats its joint signature.
 
   Generation fails for a name that isn't a `self`-first function with a plain

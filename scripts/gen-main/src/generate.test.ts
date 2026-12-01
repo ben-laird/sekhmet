@@ -2321,7 +2321,7 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 
 	assertStringIncludes(
 		listed.value,
-		"andThen<U, SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, (SelfR | Nothing | Decided<SelfR, ArgR>)>): Pair<U, Decided<SelfR, ArgR>>;",
+		"andThen<U, SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<unknown, SelfR>, next: (value: L) => (mini.Pair<U, SelfR | Nothing> | mini.Pair<U, Decided<SelfR, ArgR>>)): Pair<U, Decided<SelfR, ArgR>>;",
 		"a joint method should decide its result by the receiver's parameter, then the argument's",
 	);
 
@@ -2392,7 +2392,7 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 
 	assertStringIncludes(
 		result.value,
-		"rightOr<SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<never, SelfR>, other: (SelfR | Nothing | Decided<SelfR, ArgR>)): Decided<SelfR, ArgR>;",
+		"rightOr<SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<never, SelfR>, other: Decided<SelfR, ArgR>): Decided<SelfR, ArgR>;",
 		"a terminal should name its joint parameter only",
 	);
 
@@ -2437,7 +2437,7 @@ Deno.test("generateMain infers a joint input from the receiver and the argument 
 
 	assertStringIncludes(
 		result.value,
-		"follow<SelfL = L, SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<SelfL, SelfR>, next: () => mini.Pair<SelfL, (SelfR | Nothing | Decided<SelfR, ArgR>)>): Pair<SelfL, Decided<SelfR, ArgR>>;",
+		"follow<SelfL = L, SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<SelfL, SelfR>, next: () => (mini.Pair<SelfL, SelfR | Nothing> | mini.Pair<SelfL, Decided<SelfR, ArgR>>)): Pair<SelfL, Decided<SelfR, ArgR>>;",
 		"an `in` joint parameter should be the receiver's and the argument's alike",
 	);
 });

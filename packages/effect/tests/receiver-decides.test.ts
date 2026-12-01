@@ -296,6 +296,351 @@ Deno.test("a step of another value or error is rejected, never joined", () => {
 	assertType<IsExact<typeof wider, Effect<unknown, number, Missing>>>(true);
 });
 
+Deno.test("a step's declared union is kept whole where the receiver has no type", async (t) => {
+	await t.step("two unrelated classes", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Success<string, NotFound | Denied, Config>("a");
+		const anyInput = Success<string, NotFound | Denied>("a");
+		const holds = Failure<NotFound | Denied, Denied, Config>(new Denied());
+		const anyHolds = Failure<NotFound | Denied, Denied>(new Denied());
+
+		// When: the first follows a Success, by value, by callback and by name
+		const withAnd = Success(1).and(anyInput);
+		const withAndThen = Success(1).andThen(() => fails);
+		const byName = Success(1).andThen(
+			(_: number): Effect<Config, string, NotFound | Denied> => fails,
+		);
+		const branching = Success(1).andThen((n) => (n > 0 ? fails : Success("b")));
+
+		// Then: the chain fails with either
+		assertType<
+			IsExact<typeof withAnd, Effect<unknown, string, NotFound | Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof withAndThen, Effect<Config, string, NotFound | Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof byName, Effect<Config, string, NotFound | Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof branching, Effect<Config, string, NotFound | Denied>>
+		>(true);
+
+		// When: the second recovers a Failure
+		const withOr = Failure(1).or(anyHolds);
+		const withOrElse = Failure(1).orElse(() => holds);
+		const orByName = Failure(1).orElse(
+			(_: number): Effect<Config, NotFound | Denied, Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<
+			IsExact<typeof withOr, Effect<unknown, NotFound | Denied, Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof withOrElse, Effect<Config, NotFound | Denied, Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof orByName, Effect<Config, NotFound | Denied, Denied>>
+		>(true);
+
+		// When: steps of each follow
+		const again = withAndThen.and(anyInput).andThen(() => fails);
+		const orAgain = withOrElse.or(anyHolds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<
+			IsExact<typeof again, Effect<Config, string, NotFound | Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof orAgain, Effect<Config, NotFound | Denied, Denied>>
+		>(true);
+
+		assertEquals(
+			[again, orAgain].map((effect) => effect instanceof Effect),
+			[true, true],
+			"each should be a main Effect",
+		);
+	});
+
+	await t.step("two where Timeout fits Missing", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Success<string, Missing | Timeout, Config>("a");
+		const anyInput = Success<string, Missing | Timeout>("a");
+		const holds = Failure<Missing | Timeout, Denied, Config>(new Denied());
+		const anyHolds = Failure<Missing | Timeout, Denied>(new Denied());
+
+		// When: the first follows a Success, by value, by callback and by name
+		const withAnd = Success(1).and(anyInput);
+		const withAndThen = Success(1).andThen(() => fails);
+		const byName = Success(1).andThen(
+			(_: number): Effect<Config, string, Missing | Timeout> => fails,
+		);
+		const branching = Success(1).andThen((n) => (n > 0 ? fails : Success("b")));
+
+		// Then: the chain fails with either
+		assertType<
+			IsExact<typeof withAnd, Effect<unknown, string, Missing | Timeout>>
+		>(true);
+		assertType<
+			IsExact<typeof withAndThen, Effect<Config, string, Missing | Timeout>>
+		>(true);
+		assertType<
+			IsExact<typeof byName, Effect<Config, string, Missing | Timeout>>
+		>(true);
+		assertType<
+			IsExact<typeof branching, Effect<Config, string, Missing | Timeout>>
+		>(true);
+
+		// When: the second recovers a Failure
+		const withOr = Failure(1).or(anyHolds);
+		const withOrElse = Failure(1).orElse(() => holds);
+		const orByName = Failure(1).orElse(
+			(_: number): Effect<Config, Missing | Timeout, Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<
+			IsExact<typeof withOr, Effect<unknown, Missing | Timeout, Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof withOrElse, Effect<Config, Missing | Timeout, Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof orByName, Effect<Config, Missing | Timeout, Denied>>
+		>(true);
+
+		// When: steps of each follow
+		const again = withAndThen.and(anyInput).andThen(() => fails);
+		const orAgain = withOrElse.or(anyHolds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<
+			IsExact<typeof again, Effect<Config, string, Missing | Timeout>>
+		>(true);
+		assertType<
+			IsExact<typeof orAgain, Effect<Config, Missing | Timeout, Denied>>
+		>(true);
+
+		assertEquals(
+			[again, orAgain].map((effect) => effect instanceof Effect),
+			[true, true],
+			"each should be a main Effect",
+		);
+	});
+
+	await t.step("two tagged objects", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Success<string, Shape, Config>("a");
+		const anyInput = Success<string, Shape>("a");
+		const holds = Failure<Shape, Denied, Config>(new Denied());
+		const anyHolds = Failure<Shape, Denied>(new Denied());
+
+		// When: the first follows a Success, by value, by callback and by name
+		const withAnd = Success(1).and(anyInput);
+		const withAndThen = Success(1).andThen(() => fails);
+		const byName = Success(1).andThen(
+			(_: number): Effect<Config, string, Shape> => fails,
+		);
+		const branching = Success(1).andThen((n) => (n > 0 ? fails : Success("b")));
+
+		// Then: the chain fails with either
+		assertType<IsExact<typeof withAnd, Effect<unknown, string, Shape>>>(true);
+		assertType<IsExact<typeof withAndThen, Effect<Config, string, Shape>>>(
+			true,
+		);
+		assertType<IsExact<typeof byName, Effect<Config, string, Shape>>>(true);
+		assertType<IsExact<typeof branching, Effect<Config, string, Shape>>>(true);
+
+		// When: the second recovers a Failure
+		const withOr = Failure(1).or(anyHolds);
+		const withOrElse = Failure(1).orElse(() => holds);
+		const orByName = Failure(1).orElse(
+			(_: number): Effect<Config, Shape, Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<IsExact<typeof withOr, Effect<unknown, Shape, Denied>>>(true);
+		assertType<IsExact<typeof withOrElse, Effect<Config, Shape, Denied>>>(true);
+		assertType<IsExact<typeof orByName, Effect<Config, Shape, Denied>>>(true);
+
+		// When: steps of each follow
+		const again = withAndThen.and(anyInput).andThen(() => fails);
+		const orAgain = withOrElse.or(anyHolds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<IsExact<typeof again, Effect<Config, string, Shape>>>(true);
+		assertType<IsExact<typeof orAgain, Effect<Config, Shape, Denied>>>(true);
+
+		assertEquals(
+			[again, orAgain].map((effect) => effect instanceof Effect),
+			[true, true],
+			"each should be a main Effect",
+		);
+	});
+
+	await t.step("primitives of several kinds", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Success<string, string | number | null, Config>("a");
+		const anyInput = Success<string, string | number | null>("a");
+		const holds = Failure<string | number | null, Denied, Config>(new Denied());
+		const anyHolds = Failure<string | number | null, Denied>(new Denied());
+
+		// When: the first follows a Success, by value, by callback and by name
+		const withAnd = Success(1).and(anyInput);
+		const withAndThen = Success(1).andThen(() => fails);
+		const byName = Success(1).andThen(
+			(_: number): Effect<Config, string, string | number | null> => fails,
+		);
+		const branching = Success(1).andThen((n) => (n > 0 ? fails : Success("b")));
+
+		// Then: the chain fails with either
+		assertType<
+			IsExact<typeof withAnd, Effect<unknown, string, string | number | null>>
+		>(true);
+		assertType<
+			IsExact<
+				typeof withAndThen,
+				Effect<Config, string, string | number | null>
+			>
+		>(true);
+		assertType<
+			IsExact<typeof byName, Effect<Config, string, string | number | null>>
+		>(true);
+		assertType<
+			IsExact<typeof branching, Effect<Config, string, string | number | null>>
+		>(true);
+
+		// When: the second recovers a Failure
+		const withOr = Failure(1).or(anyHolds);
+		const withOrElse = Failure(1).orElse(() => holds);
+		const orByName = Failure(1).orElse(
+			(_: number): Effect<Config, string | number | null, Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<
+			IsExact<typeof withOr, Effect<unknown, string | number | null, Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof withOrElse, Effect<Config, string | number | null, Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof orByName, Effect<Config, string | number | null, Denied>>
+		>(true);
+
+		// When: steps of each follow
+		const again = withAndThen.and(anyInput).andThen(() => fails);
+		const orAgain = withOrElse.or(anyHolds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<
+			IsExact<typeof again, Effect<Config, string, string | number | null>>
+		>(true);
+		assertType<
+			IsExact<typeof orAgain, Effect<Config, string | number | null, Denied>>
+		>(true);
+
+		assertEquals(
+			[again, orAgain].map((effect) => effect instanceof Effect),
+			[true, true],
+			"each should be a main Effect",
+		);
+	});
+
+	await t.step("tuples", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Success<string, [number] | [string, string], Config>("a");
+		const anyInput = Success<string, [number] | [string, string]>("a");
+		const holds = Failure<[number] | [string, string], Denied, Config>(
+			new Denied(),
+		);
+		const anyHolds = Failure<[number] | [string, string], Denied>(new Denied());
+
+		// When: the first follows a Success, by value, by callback and by name
+		const withAnd = Success(1).and(anyInput);
+		const withAndThen = Success(1).andThen(() => fails);
+		const byName = Success(1).andThen(
+			(_: number): Effect<Config, string, [number] | [string, string]> => fails,
+		);
+		const branching = Success(1).andThen((n) => (n > 0 ? fails : Success("b")));
+
+		// Then: the chain fails with either
+		assertType<
+			IsExact<
+				typeof withAnd,
+				Effect<unknown, string, [number] | [string, string]>
+			>
+		>(true);
+		assertType<
+			IsExact<
+				typeof withAndThen,
+				Effect<Config, string, [number] | [string, string]>
+			>
+		>(true);
+		assertType<
+			IsExact<
+				typeof byName,
+				Effect<Config, string, [number] | [string, string]>
+			>
+		>(true);
+		assertType<
+			IsExact<
+				typeof branching,
+				Effect<Config, string, [number] | [string, string]>
+			>
+		>(true);
+
+		// When: the second recovers a Failure
+		const withOr = Failure(1).or(anyHolds);
+		const withOrElse = Failure(1).orElse(() => holds);
+		const orByName = Failure(1).orElse(
+			(_: number): Effect<Config, [number] | [string, string], Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<
+			IsExact<
+				typeof withOr,
+				Effect<unknown, [number] | [string, string], Denied>
+			>
+		>(true);
+		assertType<
+			IsExact<
+				typeof withOrElse,
+				Effect<Config, [number] | [string, string], Denied>
+			>
+		>(true);
+		assertType<
+			IsExact<
+				typeof orByName,
+				Effect<Config, [number] | [string, string], Denied>
+			>
+		>(true);
+
+		// When: steps of each follow
+		const again = withAndThen.and(anyInput).andThen(() => fails);
+		const orAgain = withOrElse.or(anyHolds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<
+			IsExact<typeof again, Effect<Config, string, [number] | [string, string]>>
+		>(true);
+		assertType<
+			IsExact<
+				typeof orAgain,
+				Effect<Config, [number] | [string, string], Denied>
+			>
+		>(true);
+
+		assertEquals(
+			[again, orAgain].map((effect) => effect instanceof Effect),
+			[true, true],
+			"each should be a main Effect",
+		);
+	});
+});
+
 Deno.test("a step whose own type nothing fixes takes the receiver's", () => {
 	// Given: a step built inline, and steps generic in what they don't use
 	const succeed = <I, T, E>(value: T): Effect<I, T, E> => Success(value);

@@ -1052,8 +1052,8 @@ const ARGUMENT_PREFIX = "Arg";
 
 /**
  * The type parameter that a joint method declares beside its own, always
- * `never`. With two bare parameters in a union, TypeScript infers neither from
- * an argument while it can infer it elsewhere, so the receiver's stays its own.
+ * `never`. With two bare parameters in a union, TypeScript infers either from
+ * an argument only as a last resort, so the receiver's stays its own.
  */
 const NOTHING = "Nothing";
 
@@ -1088,8 +1088,8 @@ interface JointSignature {
 	readonly defaults: ReadonlyMap<string, string>;
 	/** The method's name for each receiver's type, by its mini name. */
 	readonly names: ReadonlyMap<string, string>;
-	/** How an argument spells each (`SelfE | Nothing | Decided<…>`), by its mini name. */
-	readonly accepted: ReadonlyMap<string, string>;
+	/** How a step that doesn't decide one spells it (`SelfE | Nothing`), by its mini name. */
+	readonly undecided: ReadonlyMap<string, string>;
 	/** How the result spells each (`Decided<SelfE, ArgE>`), by its mini name. */
 	readonly decided: ReadonlyMap<string, string>;
 	/** The type of the method's `this`, when it has any. */
@@ -1103,7 +1103,7 @@ const NO_JOINT: JointSignature = {
 	typeParams: [],
 	defaults: new Map(),
 	names: new Map(),
-	accepted: new Map(),
+	undecided: new Map(),
 	decided: new Map(),
 	receiver: undefined,
 	templates: [],
@@ -1262,6 +1262,45 @@ function decidedType(module: Module): string {
 }
 
 /**
+ * How an argument spells its types, given how the result spells them. A named
+ * type that takes a joint parameter becomes a union of two of itself: one with
+ * the receiver's type, which a step's own type parameter falls back to, and
+ * the decided one. The union is outside the named type, since TypeScript
+ * infers a declared union (`Result<T, A | B>`) member by member through one
+ * inside it.
+ */
+function stepContext({
+	context,
+	undecided,
+}: {
+	context: RenderContext;
+	undecided: ReadonlyMap<string, string>;
+}): RenderContext {
+	const open: RenderContext = {
+		...context,
+		rename: new Map([...context.rename, ...undecided]),
+	};
+
+	return {
+		...context,
+		override(type) {
+			const takesOne =
+				type.kind === "ref" &&
+				type.args.some((arg) => {
+					return (
+						arg.kind === "ref" &&
+						arg.resolution.kind === "typeParam" &&
+						undecided.has(arg.name)
+					);
+				});
+			if (!takesOne) return undefined;
+
+			return `(${renderType({ type, context: open })} | ${renderType({ type, context })})`;
+		},
+	};
+}
+
+/**
  * How a signature spells the type parameters that the feature's `joint` entry
  * for it lists, given the `rename` of mini's parameters to the class's. The
  * receiver must be plain and pass each of them.
@@ -1345,12 +1384,11 @@ function jointSignature({
 			...settled.map(({ argument, self }) => [argument, self] as const),
 		]),
 		names,
-		accepted: new Map([
-			...names,
-			...settled.map(({ declared, self, decided }) => {
-				return [declared.name, `(${self} | ${NOTHING} | ${decided})`] as const;
+		undecided: new Map(
+			settled.map(({ declared, self }) => {
+				return [declared.name, `${self} | ${NOTHING}`] as const;
 			}),
-		]),
+		),
 		decided: new Map([
 			...names,
 			...settled.map(({ declared, decided }) => {
@@ -1561,10 +1599,7 @@ function methodHead({
 		rename,
 		...(receiver.barrel === undefined ? {} : { barrel: receiver.barrel }),
 	});
-	const argumentContext: RenderContext = {
-		...context,
-		rename: new Map([...context.rename, ...joint.accepted]),
-	};
+	const argumentContext = stepContext({ context, undecided: joint.undecided });
 	const typeParams = renderTypeParams({
 		typeParams: [...methodTypeParams, ...joint.typeParams],
 		context: { ...context, rename: names },

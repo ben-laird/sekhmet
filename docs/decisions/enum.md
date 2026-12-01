@@ -162,27 +162,34 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   `{ a: 1 }` dropped an optional field, a misspelled literal became one more
   member of a union, and `null` widened a value silently.
 - **The form:** `or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(this:
-  Option<SelfT>, optionB: mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>):
-  Option<Decided<SelfT, ArgT>>`, where `Decided<Self, Arg>` is
-  `[Self] extends [never] ? Arg : Self`.
-- **Why the argument isn't just `Decided<SelfT, ArgT>`,** which is the same type:
-  with that alone, a step whose own error nothing fixes
-  (`parse = <T, E>(x: T): Result<T, E>`, or `new Effect(fn)` inline) made an open
-  receiver's error `unknown`, which then accepted any error. `SelfE` in the union
-  is what TypeScript infers for it instead: `never`.
-- **Why `Nothing`:** a lone bare `SelfE` in the union is inferred from the
-  argument too, so the argument could widen it. TypeScript infers two bare
-  parameters there only as a last resort, and `Nothing` is a second one that is
-  always `never`. It is the cost of the form: one more type parameter in every
-  hover, last, so no explicit type argument moves.
-- **Other spellings that infer the same:** `NoInfer<SelfE> | Decided<SelfE, ArgE>`
-  is printed in every hover and error message of an object type
-  (`NotFound | NoInfer<NotFound>`). `Decided<SelfE, SelfE> | Decided<SelfE, ArgE>`
-  took exponential time on a generic chain that alternates
-  `andThen((t) => Ok(t))` and `orElse((e) => Err(e))` (22s at 48 steps), since
-  each result's type names the last one twice, and so does `NoInfer`'s. The
-  class's own `NoInfer<E> | …`, the form first tried by hand, still infers
-  `unknown` for such a step, and one un-annotated arm's value wrongly.
+  Option<SelfT>, optionB: mini.Option<SelfT | Nothing> |
+  mini.Option<Decided<SelfT, ArgT>>): Option<Decided<SelfT, ArgT>>`, where
+  `Decided<Self, Arg>` is `[Self] extends [never] ? Arg : Self`.
+- **Why the argument isn't just the second member:** a step whose own error
+  nothing fixes (`parse = <T, E>(x: T): Result<T, E>`, or `new Effect(fn)` inline)
+  made an open receiver's error `unknown`, which then accepted any error. The
+  first member is what TypeScript infers for it instead: `never`.
+- **Why the union is outside the enum:** it accepts the same values as
+  `mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>` but doesn't infer the
+  same. Through a union inside, TypeScript infers a declared union member by
+  member and then picks one, so an open receiver rejected a step that returns
+  `Result<U, NotFound | Denied>`, and kept only `Missing` of
+  `Missing | Timeout`.
+- **Why `Nothing`:** a lone bare `SelfE` is inferred from the argument too, so the
+  argument could widen it. TypeScript infers two bare parameters in a union only
+  as a last resort, and `Nothing` is a second one that is always `never`.
+- **The cost:** one more type parameter in every hover, last, so no explicit type
+  argument moves, and on an open receiver the argument is shown as a union
+  (`Result<string, A | B> | Result<string, never>`). On any other receiver its
+  members are the same type and show as one.
+- **Other spellings:** `Decided<SelfE, ArgE | SelfE>`, with no `Nothing`, infers the
+  same, but takes exponential time on a generic chain that alternates
+  `andThen((t) => Ok(t))` and `orElse((e) => Err(e))` (5.8s at 44 steps), since
+  each result's type names the last one twice, and prints a union alias
+  expanded. `NoInfer<SelfE> | …` is printed in every hover and error message of
+  an object type (`NotFound | NoInfer<NotFound>`). The class's own
+  `NoInfer<E> | …`, the form first tried by hand, still infers `unknown` for a step
+  nothing fixes, and one un-annotated arm's value wrongly.
 - **Terminals aren't covered.** A callback that returns the bare type
   (`unwrapOrElse`) needs another form, which #237 adds.
 - **Where `Decided` lives:** `@sekhmet/enum/decided`, exported because main's
@@ -206,6 +213,13 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
     though it is assignable to `E` both ways.
   - A generic step passed by name to an open receiver (`Ok(1).andThen(parse)`)
     still infers `unknown`, as it did before.
+  - In generic code a step leaves a `Result<T, E | NotFound>` as a
+    `Result<T, Decided<E | NotFound, E>>`, which a later `Err(new NotFound())`
+    doesn't fit. Annotate the result with its own type
+    (`const next: Result<T, E | NotFound> = …`).
+  - TypeScript 5.8 and older don't infer a fresh literal, tuple or tagged object
+    from an `or`'s receiver, so `mode.or(Some("off"))` on `"on" | "off"` is
+    rejected there, where decision 3's form widened it to `string`.
   - A generic chain of about 100 steps or more is too deep for TypeScript (TS2321
     or TS2589), since each result's type holds the last one. Concrete chains
     aren't affected.

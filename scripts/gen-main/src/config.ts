@@ -217,10 +217,10 @@ export interface ClassFeature extends FeatureBase {
  * The signature is derived from mini's: the method's own parameters come
  * first, so explicit type arguments still fit, then the receiver's type for
  * each joint one (`SelfT`, defaulting to the class's), then the argument's for
- * each `out` one (`ArgT`, defaulting to the receiver's), then `Nothing`, always `never`, which
- * keeps the argument from changing the receiver's types. The receiver is a
- * typed `this` that names the joint parameters and erases the others
- * (`unknown` for an `out` one, `never` for an `in` one, as the primary
+ * each `out` one (`ArgT`, defaulting to the receiver's), then `Nothing`, always
+ * `never`, which keeps the argument from changing the receiver's types. The
+ * receiver is a typed `this` that names the joint parameters and erases the
+ * others (`unknown` for an `out` one, `never` for an `in` one, as the primary
  * annotates them), so a union of `Primary`s infers as one; an argument that
  * only consumes an erased one (`andThen`'s `T`) still names the class's.
  * Option's `or`, joint in `T`, is
@@ -228,7 +228,9 @@ export interface ClassFeature extends FeatureBase {
  * ```ts ignore
  * or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
  * 	this: Option<SelfT>,
- * 	optionB: mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>,
+ * 	optionB:
+ * 		| mini.Option<SelfT | Nothing>
+ * 		| mini.Option<Decided<SelfT, ArgT>>,
  * ): Option<Decided<SelfT, ArgT>>
  * ```
  *

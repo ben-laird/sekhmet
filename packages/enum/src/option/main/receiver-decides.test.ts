@@ -24,6 +24,18 @@ class Timeout extends Error {
 	readonly ms = 1;
 }
 
+/** A lookup's error: nothing has the id. */
+interface NotFound {
+	/** The id looked up */
+	readonly id: string;
+}
+
+/** A lookup's error: the caller may not read it. */
+interface Denied {
+	/** Who asked */
+	readonly user: string;
+}
+
 /** A reading, or nothing, as a helper with no annotation returns it. */
 const reading = (found: boolean) => (found ? Some(1) : None());
 
@@ -146,6 +158,152 @@ Deno.test("a fallback of another type is rejected, never joined", () => {
 
 	const nullable = Some<number | null>(1).or(Some(null));
 	assertType<IsExact<typeof nullable, Option<number | null>>>(true);
+});
+
+Deno.test("a fallback's declared union is kept whole where the receiver has no type", async (t) => {
+	// Given: a None, and an Option known to be one
+	const known: Option<boolean> = None();
+
+	await t.step("two unrelated classes", () => {
+		// Given: a fallback declared to hold either
+		const declared = None<NotFound | Denied>();
+
+		// When: it recovers a None, by value, by callback and by name
+		const withOr = None().or(declared);
+		const withOrElse = None().orElse(() => declared);
+		const byName = None().orElse((): Option<NotFound | Denied> => declared);
+		const narrowed = known.isNone() ? known.or(declared) : declared;
+
+		// Then: the result holds either
+		assertType<IsExact<typeof withOr, Option<NotFound | Denied>>>(true);
+		assertType<IsExact<typeof withOrElse, Option<NotFound | Denied>>>(true);
+		assertType<IsExact<typeof byName, Option<NotFound | Denied>>>(true);
+		assertType<IsExact<typeof narrowed, Option<NotFound | Denied>>>(true);
+
+		// When: a fallback of it follows
+		const again = withOr.or(declared).orElse(() => declared);
+
+		// Then: it fits
+		assertType<IsExact<typeof again, Option<NotFound | Denied>>>(true);
+
+		assertEquals(again.isNone(), true, "nothing should be held");
+	});
+
+	await t.step("two where Timeout fits Missing", () => {
+		// Given: a fallback declared to hold either
+		const declared = None<Missing | Timeout>();
+
+		// When: it recovers a None, by value, by callback and by name
+		const withOr = None().or(declared);
+		const withOrElse = None().orElse(() => declared);
+		const byName = None().orElse((): Option<Missing | Timeout> => declared);
+		const narrowed = known.isNone() ? known.or(declared) : declared;
+
+		// Then: the result holds either
+		assertType<IsExact<typeof withOr, Option<Missing | Timeout>>>(true);
+		assertType<IsExact<typeof withOrElse, Option<Missing | Timeout>>>(true);
+		assertType<IsExact<typeof byName, Option<Missing | Timeout>>>(true);
+		assertType<IsExact<typeof narrowed, Option<Missing | Timeout>>>(true);
+
+		// When: a fallback of it follows
+		const again = withOr.or(declared).orElse(() => declared);
+
+		// Then: it fits
+		assertType<IsExact<typeof again, Option<Missing | Timeout>>>(true);
+
+		assertEquals(again.isNone(), true, "nothing should be held");
+	});
+
+	await t.step("two tagged objects", () => {
+		// Given: a fallback declared to hold either
+		const declared = None<Shape>();
+
+		// When: it recovers a None, by value, by callback and by name
+		const withOr = None().or(declared);
+		const withOrElse = None().orElse(() => declared);
+		const byName = None().orElse((): Option<Shape> => declared);
+		const narrowed = known.isNone() ? known.or(declared) : declared;
+
+		// Then: the result holds either
+		assertType<IsExact<typeof withOr, Option<Shape>>>(true);
+		assertType<IsExact<typeof withOrElse, Option<Shape>>>(true);
+		assertType<IsExact<typeof byName, Option<Shape>>>(true);
+		assertType<IsExact<typeof narrowed, Option<Shape>>>(true);
+
+		// When: a fallback of it follows
+		const again = withOr.or(declared).orElse(() => declared);
+
+		// Then: it fits
+		assertType<IsExact<typeof again, Option<Shape>>>(true);
+
+		assertEquals(again.isNone(), true, "nothing should be held");
+	});
+
+	await t.step("primitives of several kinds", () => {
+		// Given: a fallback declared to hold either
+		const declared = None<string | number | null>();
+
+		// When: it recovers a None, by value, by callback and by name
+		const withOr = None().or(declared);
+		const withOrElse = None().orElse(() => declared);
+		const byName = None().orElse(
+			(): Option<string | number | null> => declared,
+		);
+		const narrowed = known.isNone() ? known.or(declared) : declared;
+
+		// Then: the result holds either
+		assertType<IsExact<typeof withOr, Option<string | number | null>>>(true);
+		assertType<IsExact<typeof withOrElse, Option<string | number | null>>>(
+			true,
+		);
+		assertType<IsExact<typeof byName, Option<string | number | null>>>(true);
+		assertType<IsExact<typeof narrowed, Option<string | number | null>>>(true);
+
+		// When: a fallback of it follows
+		const again = withOr.or(declared).orElse(() => declared);
+
+		// Then: it fits
+		assertType<IsExact<typeof again, Option<string | number | null>>>(true);
+
+		assertEquals(again.isNone(), true, "nothing should be held");
+	});
+
+	await t.step("tuples", () => {
+		// Given: a fallback declared to hold either
+		const declared = None<[number] | [string, string]>();
+
+		// When: it recovers a None, by value, by callback and by name
+		const withOr = None().or(declared);
+		const withOrElse = None().orElse(() => declared);
+		const byName = None().orElse(
+			(): Option<[number] | [string, string]> => declared,
+		);
+		const narrowed = known.isNone() ? known.or(declared) : declared;
+
+		// Then: the result holds either
+		assertType<IsExact<typeof withOr, Option<[number] | [string, string]>>>(
+			true,
+		);
+		assertType<IsExact<typeof withOrElse, Option<[number] | [string, string]>>>(
+			true,
+		);
+		assertType<IsExact<typeof byName, Option<[number] | [string, string]>>>(
+			true,
+		);
+		assertType<IsExact<typeof narrowed, Option<[number] | [string, string]>>>(
+			true,
+		);
+
+		// When: a fallback of it follows
+		const again = withOr.or(declared).orElse(() => declared);
+
+		// Then: it fits
+		assertType<IsExact<typeof again, Option<[number] | [string, string]>>>(
+			true,
+		);
+
+		assertEquals(again.isNone(), true, "nothing should be held");
+	});
 });
 
 Deno.test("a fallback whose own type nothing fixes takes the receiver's", () => {
