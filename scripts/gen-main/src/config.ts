@@ -245,6 +245,13 @@ export interface ClassFeature extends FeatureBase {
  *
  * implemented by the plain method.
  *
+ * The argument's first alternative is for code generic over the parameter
+ * with no annotations: a chain of steps that leave the type open (`None()`)
+ * stays an `Option<Decided<T, T>>`, and its result goes where that of a step
+ * declared to return an `Option<T>` does. With the second alone the type
+ * doubles at each open step, or, with `ArgT = never`, the two don't fit each
+ * other. The joint methods' type tests pin both.
+ *
  * Name only parameters that both the receiver and an argument supply; one
  * no argument supplies fails generation, and so does one without an `in` or
  * `out` annotation, and a function of a `mutation.ts` module: writing through

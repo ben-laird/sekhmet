@@ -1271,7 +1271,7 @@ function decidedType(module: Module): string {
 /**
  * How an argument spells its types, given how the result spells them. A named
  * type that takes a joint parameter becomes a union of two of itself: one with
- * the receiver's type, which a step's own type parameter falls back to, and
+ * the receiver's type, which keeps a generic chain's types flat and alike, and
  * the decided one. The union is outside the named type, since TypeScript
  * infers a declared union (`Result<T, A | B>`) member by member through one
  * inside it.

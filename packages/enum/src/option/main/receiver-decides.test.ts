@@ -6,6 +6,7 @@
 
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
+import type { Decided } from "../../decided/mod.ts";
 import type * as mini from "../mini/mod.ts";
 import { None, type Option, Some } from "./mod.ts";
 
@@ -38,6 +39,27 @@ interface Denied {
 
 /** A reading, or nothing, as a helper with no annotation returns it. */
 const reading = (found: boolean) => (found ? Some(1) : None());
+
+/**
+ * Whether two types are one, as `IsExact` asks of types that no type parameter
+ * is in: it maps over a type's members, which it can't do to a generic one's.
+ */
+type Same<A, B> =
+	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
+		? true
+		: false;
+
+/** What the generic helpers below build their chains from. */
+interface Parts<T> {
+	/** The receiver */
+	readonly option: Option<T>;
+	/** A fallback declared to hold the value's type */
+	readonly other: Option<T>;
+	/** One from a callback */
+	readonly next: () => Option<T>;
+	/** Which arm a ternary takes */
+	readonly ready: boolean;
+}
 
 /** `any`, as untyped code hands it over. */
 type Any = ReturnType<typeof JSON.parse>;
@@ -521,6 +543,245 @@ Deno.test("a fallback that holds nothing leaves generic code its value", () => {
 
 	// Then: neither compiles
 	assertEquals(calls.length, 2, "each mismatch should only be written");
+});
+
+Deno.test("a generic chain's type doesn't nest as its open steps add up", () => {
+	// Given: chains generic over the value, whose every fallback holds nothing
+	const chains = <T>(option: Option<T>) => {
+		const or = option.or(None());
+		const ors = or.or(None()).or(None());
+		const orElse = option.orElse(() => None());
+		const orElses = orElse.orElse(() => None()).orElse(() => None());
+
+		// Then: each chain's type is its first step's
+		assertType<Same<typeof or, typeof ors>>(true);
+		assertType<Same<typeof orElse, typeof orElses>>(true);
+
+		// Then: a negative control, since Same tells a nested type apart
+		type Flat = Option<Decided<T, T>>;
+		type Nested = Option<Decided<Decided<T, T>, Decided<T, T>>>;
+		// @ts-expect-error: one names T once more than the other
+		assertType<Same<Flat, Nested>>(true);
+
+		return [ors, orElses];
+	};
+
+	// When: running them on an Option with a type
+	const results = chains(Some(1));
+
+	// Then: each is an Option of it
+	assertType<IsExact<typeof results, Option<number>[]>>(true);
+
+	assertEquals(
+		results.map((option) => option.unwrap()),
+		[1, 1],
+		"each should keep the value",
+	);
+});
+
+Deno.test("in generic code, an open step's result goes where a declared step's does", async (t) => {
+	// Given: a None, with the parts of each chain
+	/** What each declared fallback holds. */
+	const LAST = 2;
+
+	const missing: Parts<number> = {
+		option: None<number>(),
+		other: Some(LAST),
+		next: () => Some(LAST),
+		ready: true,
+	};
+
+	await t.step("a variable takes one after the other", () => {
+		// Given: helpers that reassign a variable, one per method
+		const ors = <T>({ option, other }: Parts<T>) => {
+			let chained = option.or(None());
+			chained = option.or(other);
+
+			return chained;
+		};
+		const orElses = <T>({ option, next }: Parts<T>) => {
+			let chained = option.orElse(() => None());
+			chained = option.orElse(next);
+
+			return chained;
+		};
+
+		// When: calling them
+		const results = [ors(missing), orElses(missing)];
+
+		// Then: each ends with the declared step's result
+		assertType<IsExact<typeof results, Option<number>[]>>(true);
+
+		assertEquals(
+			results.map((option) => option.unwrap()),
+			[LAST, LAST],
+			"each should fall back to its last step",
+		);
+	});
+
+	await t.step("a loop's variable takes a declared step on itself", () => {
+		// Given: helpers that chain each of a list's steps, one per method
+		const ors = <T>({ option, other }: Parts<T>) => {
+			let chained = option.or(None());
+			for (const step of [other, other]) {
+				chained = chained.or(step);
+			}
+
+			return chained;
+		};
+		const orElses = <T>({ option, next }: Parts<T>) => {
+			let chained = option.orElse(() => None());
+			for (const step of [next, next]) {
+				chained = chained.orElse(step);
+			}
+
+			return chained;
+		};
+
+		// When: calling them
+		const results = [ors(missing), orElses(missing)];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Option<number>[]>>(true);
+
+		assertEquals(
+			results.map((option) => option.unwrap()),
+			[LAST, LAST],
+			"each should fall back to its last step",
+		);
+	});
+
+	await t.step("an array takes both", () => {
+		// Given: helpers that collect both, one per method
+		const ors = <T>({ option, other }: Parts<T>) => {
+			const results = [option.or(None())];
+			results.push(option.or(other));
+
+			return results;
+		};
+		const orElses = <T>({ option, next }: Parts<T>) => {
+			const results = [option.orElse(() => None())];
+			results.push(option.orElse(next));
+
+			return results;
+		};
+
+		// When: calling them
+		const results = [ors(missing), orElses(missing)];
+
+		// Then: each holds both results
+		assertType<IsExact<typeof results, Option<number>[][]>>(true);
+
+		assertEquals(
+			results.map((pair) => pair.map((option) => option.isSome())),
+			[
+				[false, true],
+				[false, true],
+			],
+			"each should hold the open step's result, then the declared one's",
+		);
+	});
+
+	await t.step("a ternary of the two takes another step", () => {
+		// Given: helpers that take a declared step or not, then another, one
+		// per method
+		const ors = <T>({ option, other, ready }: Parts<T>) => {
+			const kept = option.or(None());
+
+			return (ready ? kept.or(other) : kept).or(other);
+		};
+		const orElses = <T>({ option, next, ready }: Parts<T>) => {
+			const kept = option.orElse(() => None());
+
+			return (ready ? kept.orElse(next) : kept).orElse(next);
+		};
+
+		// When: calling them
+		const results = [ors(missing), orElses(missing)];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Option<number>[]>>(true);
+
+		assertEquals(
+			results.map((option) => option.unwrap()),
+			[LAST, LAST],
+			"each should fall back to its last step",
+		);
+	});
+
+	await t.step("a reduce started by an open step takes declared ones", () => {
+		// Given: helpers that fold a list's steps, one per method
+		const ors = <T>({ option, other }: Parts<T>) => {
+			return [() => other].reduce((chained, step) => {
+				return chained.or(step());
+			}, option.or(None()));
+		};
+		const orElses = <T>({ option, next }: Parts<T>) => {
+			return [next].reduce(
+				(chained, step) => {
+					return chained.orElse(step);
+				},
+				option.orElse(() => None()),
+			);
+		};
+
+		// When: calling them
+		const results = [ors(missing), orElses(missing)];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Option<number>[]>>(true);
+
+		assertEquals(
+			results.map((option) => option.unwrap()),
+			[LAST, LAST],
+			"each should fall back to its last step",
+		);
+	});
+
+	await t.step("none of them takes another type", () => {
+		// When: writing each with a step of another type
+		const calls = [
+			<T, U>({ option }: Parts<T>, other: Option<U>) => {
+				let chained = option.or(None());
+				// @ts-expect-error: U isn't T
+				chained = other.or(other);
+
+				return chained;
+			},
+			<T>({ option }: Parts<T>) => {
+				let chained = option.orElse(() => None());
+				for (const step of [() => Some(null)]) {
+					// @ts-expect-error: null isn't T
+					chained = chained.orElse(step);
+				}
+
+				return chained;
+			},
+			<T, U>({ option }: Parts<T>, other: Option<U>) => {
+				const results = [option.or(None())];
+				// @ts-expect-error: U isn't T
+				results.push(other.or(other));
+
+				return results;
+			},
+			<T, U>({ option, next, ready }: Parts<T>, other: () => Option<U>) => {
+				const kept = option.orElse(() => None());
+
+				// @ts-expect-error: U isn't T
+				return (ready ? kept.orElse(next) : kept).orElse(other);
+			},
+			<T, U>({ option }: Parts<T>, next: () => Option<U>) => {
+				return [next].reduce(
+					// @ts-expect-error: U isn't T
+					(chained, step) => chained.orElse(step),
+					option.orElse(() => None()),
+				);
+			},
+		];
+
+		// Then: none compiles
+		assertEquals(calls.length, 5, "each mismatch should only be written");
+	});
 });
 
 Deno.test("explicit type arguments name the receiver's type, in the position they had", () => {

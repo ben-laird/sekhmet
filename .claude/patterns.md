@@ -671,10 +671,12 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     messages, except in code generic over the parameter.
   - **The argument** is a union of two of its named type (`mini.Result`): one
     with the receiver's type, `SelfE | Nothing`, and one with
-    `Decided<SelfE, ArgE>`. The first gives a step's own type parameter something
-    to fall back to, so an error nothing fixes
-    (`parse = <T, E>(x: T): Result<T, E>` after an `Ok`) is `never`, not
-    `unknown`.
+    `Decided<SelfE, ArgE>`. The first is for generic code with no annotations: a
+    chain of steps that leave the type open (`Ok(t)`) stays a
+    `Result<T, Decided<E, E>>`, and such a step's result goes where one declared
+    to return a `Result<T, E>` does (a reassigned variable, a loop, an array, a
+    ternary, a `reduce`). Without it the type doubles at each step, or the two
+    don't fit each other (`docs/decisions/enum.md`, decision 5).
   - **The union is outside the named type.** Through one inside it
     (`mini.Result<U, SelfE | Nothing | Decided<…>>`) TypeScript infers a declared
     union member by member, so an open receiver rejected a step that returns
@@ -683,7 +685,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   - **`Nothing`,** always `never`, is why the argument can't widen `SelfE`: with
     one bare type parameter in a union TypeScript infers it from the argument as
     well as the receiver, and with two only as a last resort. The tests pin all
-    three.
+    three: the first member, where the union is, and `Nothing`.
   - **Order:** the method's own parameters come first, so explicit type
     arguments still fit, then the receiver's type for each joint one, named
     `Self` and the class's name and defaulting to the class's, then each `out`
@@ -714,7 +716,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     a step of one type, of a declared union, and of a type nothing fixes; a kept
     precise type; a rejected mismatch (a literal, `null`, a class the other
     structurally fits); a union of arms; a narrowed receiver where the enum
-    narrows; and generic code.
+    narrows; and generic code, with a chain of open steps whose type is its first
+    step's, and an open step's result used with a declared one's.
   - **A subclass that overrides the method** repeats its joint signature.
 
   Generation fails for a name that isn't a `self`-first function with a plain

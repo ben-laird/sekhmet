@@ -170,10 +170,13 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   mini.Option<Decided<SelfT, ArgT>>): Option<Decided<SelfT, ArgT>>`, where
   `Decided<Self, Arg>` means `[Self] extends [never] ? Arg : Self`, spelled so
   that generic code can use it (below).
-- **Why the argument isn't just the second member:** a step whose own error
-  nothing fixes (`parse = <T, E>(x: T): Result<T, E>`, or `new Effect(fn)` inline)
-  made an open receiver's error `unknown`, which then accepted any error. The
-  first member is what TypeScript infers for it instead: `never`.
+- **Why the argument isn't just the second member:** generic chains whose
+  results fit together and don't nest
+  ([below](#what-the-first-member-is-for-279)). _Corrected 2026-12-01 (#279):_ the
+  first reason was that a step whose own error nothing fixes
+  (`parse = <T, E>(x: T): Result<T, E>`, or `new Effect(fn)` inline) made an open
+  receiver's error `unknown`, which then accepted any error. Since #273 it is
+  `never` without the first member too.
 - **Why the union is outside the enum:** it accepts the same values as
   `mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>` but doesn't infer the
   same. Through a union inside, TypeScript infers a declared union member by
@@ -193,8 +196,9 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   each result's type names the last one twice, and prints a union alias
   expanded. `NoInfer<SelfE> | …` is printed in every hover and error message of
   an object type (`NotFound | NoInfer<NotFound>`). The class's own
-  `NoInfer<E> | …`, the form first tried by hand, still infers `unknown` for a step
-  nothing fixes, and one un-annotated arm's value wrongly.
+  `NoInfer<E> | …`, the form first tried by hand, infers one un-annotated arm's
+  value wrongly. It inferred `unknown` for a step nothing fixes too, until #273
+  _(corrected 2026-12-01)_.
 - **Why `Decided` isn't spelled as it reads:** while `Self` is generic
   TypeScript leaves the plain conditional deferred, and assigns a type to it
   only if it fits both arms. `Decided<E, never>` is always `E`, but nothing fit
@@ -247,7 +251,94 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   - TypeScript 5.8 and older don't infer a fresh literal, tuple or tagged object
     from an `or`'s receiver, so `mode.or(Some("off"))` on `"on" | "off"` is
     rejected there, where decision 3's form widened it to `string`.
-  - A generic chain of about 100 steps or more is too deep for TypeScript (TS2321
-    or TS2589), since each result's type holds the last one. From about 24 steps,
-    a mismatch in such a chain is reported with a TS2321 beside it. Concrete
-    chains aren't affected.
+  - A generic chain of 98 or more declared steps (ones whose own type names the
+    parameter, such as `(value: T) => Result<T, E>` or `Some(value)`) is too deep for
+    TypeScript (TS2321 or TS2589), since each result's type holds the last one.
+    From about 24, a mismatch in such a chain can be reported with a TS2321 beside
+    it. Steps that leave the type open (`Ok(value)`) don't nest: 400 compile.
+    Concrete chains aren't affected.
+
+### What the first member is for (#279)
+
+_Decided by the owner, 2026-12-01: the two-member form stays. What each form
+does was measured on TypeScript 6.0.3, 5.9.3 and 5.8.3._
+
+The first member, `mini.Option<SelfT | Nothing>`, is for code generic over the
+parameter whose results aren't annotated. An **open** step there is one that
+leaves the type to the receiver (`Ok(t)` after a `Result<T, E>`), and a
+**declared** step one whose own type names it (`(value: T) => Result<T, E>`).
+With the first member:
+
+- **A chain of open steps stays flat.** Its type is `Result<T, Decided<E, E>>`,
+  however many there are. A declared step still adds a level each.
+- **An open step's result goes where a declared one's does.** Both are a
+  `Result<T, Decided<E, E>>` after one step, and after more each is assignable to
+  the other, so a variable can be reassigned from one to the other, chained in a
+  loop, pushed to an array of the other, taken through a ternary to another
+  step, or accumulated by `reduce`.
+
+Two ways to drop it were ruled out. Neither changes the type of a concrete call:
+
+- **The second member alone** (`mini.Option<Decided<SelfT, ArgT>>`, with
+  `ArgT = SelfT`): an open step names its receiver's type twice, so the type
+  doubles at each one (`Decided<Decided<E, E>, Decided<E, E>>`). 44 alternating
+  `andThen((t) => Ok(t))` and `orElse((e) => Err(e))` take 6.7s to check on
+  6.0.3, where today's take about 10ms, and 16 open steps whose type is exported
+  without an annotation are too long to declare (TS7056).
+- **The same with `ArgT = never`:** no doubling (76ms), but an open step is a
+  `Decided<E, never>`, which a declared one's `Decided<E, E>` isn't assignable
+  to. Each use of the two together above then needs an annotation.
+
+What staying gives up: about 1,244 of the sampled generic or mixed main and mini
+calls would compile with either (#279's count).
+
+**A known bug: in un-annotated generic code, a wrong step can compile after a
+right one** ([#285](https://github.com/ben-laird/sekhmet/issues/285)). With
+`kept = result.orElse((e) => Err(e))`, after `kept.orElse(next)`, whose `next`
+returns a `Result<T, E>`, TypeScript can accept `kept.orElse(other)`, whose `other`
+returns a `Result<U, E>`. The second's result is then typed as holding a `T` once
+`T` is known, and holds a `U` at runtime. The two forms above reject it.
+
+- **Where:** `and`, `andThen`, `or` and `orElse` of `Result` and `Effect`, for the
+  value and the error alike, on a value that an earlier step returned, open or
+  declared. The right step may be in another of these methods, or on another
+  value of `kept`'s type, in the same function or in another method of a
+  class whose type parameters they are.
+- **Without an earlier step too,** on a receiver of a union: with a
+  `Result<T | null, E>` or a `Result<T, E | NotFound>`, `r.orElse(next)` and
+  `r.orElse(other)`, or the same with `andThen`.
+- **An `Option` of a bare type parameter,** `Option<T>` or `Option<T | null>`,
+  rejects it. One that holds a `Result` doesn't:
+  `options.map((result) => result.orElse((e) => Err(e)))`, then `or` or `orElse` on
+  it. Here the two forms above accept it as well.
+- **It depends on the order** TypeScript checks in, which isn't always the
+  source's: a function with no result type that returns `first` before `second` has
+  it checked first. Checked before the right step, a wrong one is rejected. So is
+  one alone, both in one chain, one straight on a `Result<T, E>`, one of a concrete
+  type, and one in another generic function.
+- **An annotation catches it:** `kept`, what the second step gives, or the
+  function's result where it holds that, as a `Result<T, E>`. A result of `unknown`
+  doesn't.
+- **Since #250,** for a step after another: 05c8cb79, before it, rejects it, and
+  2097e2e0, after it and before #273, accepts it. 05c8cb79 rejects it for an
+  `Option` of a `Result` too, and accepts it on a receiver of a union.
+- **The cause is in TypeScript** (the same in 5.8.3 to 7.0.2). Its cache of what
+  is assignable takes `Result<U, E>` for `Result<T, E>` when both are compared
+  with one type that has a bare type parameter (`E`) beside another argument. No
+  sekhmet code is needed: where a `Result<T, E>` was assigned to a variable of
+  type `Result<T | null, E>`, a `Result<U, E>` is too. Today's form compares both
+  calls' steps with the same first member, so the cache answers for the second.
+  In the other forms the type compared with holds the second call's own `U`, except
+  in an `Option` of a `Result`.
+
+_Decided by the owner, 2026-12-01: today's form is kept, knowing of this, because
+the `never` form stops ordinary generic code from compiling. #285 tracks looking
+for a form that avoids both._ `known-bug.test.ts`, beside `Result`'s main and
+`Effect`'s, pins the steps after an open one: it stops compiling once they are
+rejected, and is then deleted.
+
+The `receiver-decides.test.ts` files of `Option`, `Result` and `Effect` pin what
+each part of the argument is for: the first member (flat chains, and the uses of
+two results, in every joint method), the union outside the enum (declared unions
+on an open receiver) and `Nothing` (a receiver's type kept). Before #279 they
+pinned only the last two: both forms above passed them.
