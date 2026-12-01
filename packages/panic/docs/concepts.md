@@ -146,6 +146,28 @@ no error or payload, and where `isErr` or `isPanicked` holds, no value. Mini
 infers from the receiver and the step together instead, so it joins what
 TypeScript can join.
 
+One wrong step compiles, a known bug
+([#285](https://github.com/ben-laird/sekhmet/issues/285)): in code generic over an
+`Outcome`'s types, after a step that fits, on a value that another step returned,
+a step of another type parameter is accepted too. It may be on that value, or
+on another of its type later in the same function or class.
+
+```ts ignore
+const bad = <T, U, E, P>(
+	outcome: Outcome<T, E, P>,
+	next: () => Outcome<T, E, P>,
+	other: () => Outcome<U, E, P>,
+) => {
+	const kept = outcome.orElse((error) => Err(error));
+	const first = kept.orElse(next);
+	const second = kept.orElse(other); // accepted: typed as a T, and holds a U
+	return { first, second };
+};
+```
+
+In such code, annotate `kept`, `second` or what the function returns with the types
+you mean: each makes the second step an error.
+
 Some calls cost more than they did when these types were the class's alone:
 
 - **A union of receivers** is read as one `Outcome`. Where TypeScript infers no

@@ -327,6 +327,26 @@ _Decided by the owner on 2026-11-30, for every main enum
   types. A form for them (`T | Decided<SelfT, ArgT | Nothing>`) was built and
   reverted: it broke calls main accepts
   ([#237](https://github.com/ben-laird/sekhmet/issues/237) lists them).
+- **A known bug: a wrong step can compile**
+  ([#285](https://github.com/ben-laird/sekhmet/issues/285)). In code generic
+  over the receiver's types, after a step that fits, on a value that an earlier
+  step returned, a step of another type parameter is accepted: `kept.orElse(() =>
+  next)` and then `kept.orElse(() => other)`, where `kept` is
+  `o.orElse((e) => Err(e))` and `other` an `Outcome<U, E, P>`. The result is typed
+  as the receiver's `T` and holds a `U` at runtime. It holds for all five methods,
+  and for the value, the error and the payload alike, after a conditional of `kept`
+  and a step on it, and for a step on another value of `kept`'s type, later in the
+  same function or in another method of a class whose type parameters they are.
+  **This decision introduces it for `Outcome`**: the signatures before it rejected
+  each of these. TypeScript reuses a relation it checked once for type parameters
+  in the same positions, and the first alternative gives both calls the same
+  target. So one written before the step that fits is rejected, unless the function
+  has no result type and returns the fitting one first, which TypeScript then
+  checks first. A step alone is rejected, and so is one of a concrete type, one on
+  the receiver itself, and one in another generic function. Annotating `kept`, or what the second step gives, or the function's
+  result where it holds that, with the receiver's types rejects it; a result of
+  `unknown` doesn't. _Known and accepted by the
+  owner, 2026-12-01 (#285), while a form is looked for that avoids it._
 - **The costs,** each of which compiled before:
   - **A union of receivers whose arms disagree** on a shared type takes no step,
     where one that fits every arm gave an `Outcome` of each:

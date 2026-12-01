@@ -1755,6 +1755,112 @@ Deno.test("a method needs the whole Outcome, not a part of one", () => {
 	assertEquals(find().or(Ok(2)).unwrap(), 1, "the whole one should keep 1");
 });
 
+Deno.test("KNOWN BUG (#285), not a promise: in generic code, a wrong step after a right one compiles", () => {
+	// Given: helpers that chain a right step, then one of another type
+	// parameter, on one value. Each should be an error. When #285 is fixed, it
+	// is, and this test stops compiling: delete it, and what decision 5 of
+	// docs/decisions/panic.md and the concepts say of the bug.
+	const wrongAnd = <T, E, F, P>(
+		outcome: Outcome<T, E, P>,
+		next: Outcome<T, E, P>,
+		other: Outcome<T, F, P>,
+	) => {
+		const kept = outcome.and(Ok(1));
+		return [kept.and(next), kept.and(other)] as const;
+	};
+	const wrongAndThen = <T, E, P, Q>(
+		outcome: Outcome<T, E, P>,
+		next: Outcome<T, E, P>,
+		other: Outcome<T, E, Q>,
+	) => {
+		const kept = outcome.andThen((value) => Ok(value));
+		return [kept.andThen(() => next), kept.andThen(() => other)] as const;
+	};
+	const wrongOr = <T, U, E, P>(
+		outcome: Outcome<T, E, P>,
+		next: Outcome<T, E, P>,
+		other: Outcome<U, E, P>,
+	) => {
+		const kept = outcome.or(Err("x"));
+		return [kept.or(next), kept.or(other)] as const;
+	};
+	const wrongOrElse = <T, U, E, P>(
+		outcome: Outcome<T, E, P>,
+		next: Outcome<T, E, P>,
+		other: Outcome<U, E, P>,
+	) => {
+		const kept = outcome.orElse((error) => Err(error));
+		return [kept.orElse(() => next), kept.orElse(() => other)] as const;
+	};
+	const wrongRecover = <T, U, E, P>(
+		outcome: Outcome<T, E, P>,
+		next: resultMain.Result<T, E>,
+		other: resultMain.Result<U, E>,
+	) => {
+		const kept = outcome.orElse((error) => Err(error));
+		return [kept.recover(() => next), kept.recover(() => other)] as const;
+	};
+
+	// When: the wrong step of each runs
+	const missing = Err<number, Denied, Crash>(new Denied());
+	const crashing = Panicked<number, NotFound, Denied>(new Denied());
+	const text = Ok<string, NotFound, Crash>("a");
+	const [, error] = wrongAnd(find(), find(), missing);
+	const [, payload] = wrongAndThen(find(), find(), crashing);
+	const [, value] = wrongOr(miss(), miss(), text);
+	const [, later] = wrongOrElse(miss(), miss(), text);
+	const [, rescued] = wrongRecover(
+		crash(),
+		resultMain.Ok<number, NotFound>(1),
+		resultMain.Ok<string, NotFound>("a"),
+	);
+
+	// Then: each is typed as the receiver's, and holds the other's
+	assertType<IsExact<typeof error, Outcome<number, NotFound, Crash>>>(true);
+	assertType<IsExact<typeof payload, Outcome<number, NotFound, Crash>>>(true);
+	assertType<IsExact<typeof value, Outcome<number, NotFound, Crash>>>(true);
+	assertType<IsExact<typeof later, Outcome<number, NotFound, Crash>>>(true);
+
+	assertEquals<unknown>(
+		[error.unwrapErr(), payload.unwrapPanicked()],
+		[new Denied(), new Denied()],
+		"the error and the payload should be the wrong step's, for now",
+	);
+
+	assertEquals<unknown>(
+		[value.unwrap(), later.unwrap(), rescued.unwrap()],
+		["a", "a", "a"],
+		"the value should be the wrong step's, for now",
+	);
+
+	// When: the function's result, or the value between, is annotated
+	const calls = [
+		<T, U, E, P>(
+			outcome: Outcome<T, E, P>,
+			next: Outcome<T, E, P>,
+			other: Outcome<U, E, P>,
+		): Outcome<T, E, P> => {
+			const kept = outcome.orElse((error) => Err(error));
+			kept.orElse(() => next);
+			// @ts-expect-error: U isn't T
+			return kept.orElse(() => other);
+		},
+		<T, U, E, P>(
+			outcome: Outcome<T, E, P>,
+			next: Outcome<T, E, P>,
+			other: Outcome<U, E, P>,
+		): unknown => {
+			const kept: Outcome<T, E, P> = outcome.orElse((error) => Err(error));
+			kept.orElse(() => next);
+			// @ts-expect-error: U isn't T
+			return kept.orElse(() => other);
+		},
+	];
+
+	// Then: neither compiles
+	assertEquals(calls.length, 2, "each mismatch should only be written");
+});
+
 Deno.test("explicit type arguments keep their positions", () => {
 	// Given: a lookup that can miss and crash
 	const found = find();
