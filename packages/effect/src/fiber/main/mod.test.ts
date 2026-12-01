@@ -7,6 +7,7 @@
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { matrix } from "@sekhmet/matrix";
+import { getStructParams } from "@sekhmet/primordials/struct";
 import {
 	assert,
 	assertEquals,
@@ -25,6 +26,7 @@ import {
 	Panicked,
 } from "@/src/fiber-error/main/mod.ts";
 import * as miniFiberError from "@/src/fiber-error/mini/mod.ts";
+import { FiberState } from "@/src/fiber-state/main/mod.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
 import { sync } from "@/src/scheduler/schedules.ts";
@@ -37,31 +39,32 @@ type Ending = "succeeds" | "fails" | "throws" | "is cancelled";
 /** When a fiber is joined. */
 type JoinTime = "while suspended" | "once complete";
 
-/** What the joined fibers succeed with. */
-const VALUE = 42;
+/** An effect that ends a fiber one way, and the main result a joiner sees. */
+interface End {
+	readonly effect: () => Effect<void, number, string>;
+	readonly result: Result<number, FiberError<string>>;
+}
 
-/** What the joined fibers fail with. */
-const OFFLINE = "offline";
-
-/** What the joined fibers, and the throwing callbacks, throw. */
-const BUG = new Error("bug");
-
-/** An effect per ending, and the main result a joiner should see for it. */
-const ENDINGS: Record<
-	Ending,
-	{
-		readonly effect: () => Effect<void, number, string>;
-		readonly result: Result<number, FiberError<string>>;
-	}
-> = {
-	succeeds: { effect: () => Success(VALUE), result: Ok(VALUE) },
-	fails: { effect: () => Failure(OFFLINE), result: Err(Failed(OFFLINE)) },
-	throws: { effect: () => throwing(BUG), result: Err(Panicked(BUG)) },
-	"is cancelled": {
-		effect: () => untilCancelled(),
-		result: Err(Cancelled()),
-	},
-};
+/** How each ending ends a fiber: with `value`, `error` or a throw of `bug`. */
+function endings({
+	value,
+	error,
+	bug,
+}: {
+	value: number;
+	error: string;
+	bug: Error;
+}): Record<Ending, End> {
+	return {
+		succeeds: { effect: () => Success(value), result: Ok(value) },
+		fails: { effect: () => Failure(error), result: Err(Failed(error)) },
+		throws: { effect: () => throwing(bug), result: Err(Panicked(bug)) },
+		"is cancelled": {
+			effect: () => untilCancelled(),
+			result: Err(Cancelled()),
+		},
+	};
+}
 
 /** A runtime on the sync schedule, so each fiber runs as soon as it can. */
 function syncRuntime(): Runtime<void> {
@@ -94,6 +97,13 @@ function throwing<T, E>(exception: unknown): Effect<void, T, E> {
 	});
 }
 
+/** How many callbacks wait for a suspended fiber to complete. */
+function waitingCallbacks<T, E>(fiber: Fiber<void, T, E>): number {
+	const state = FiberState.fromMini(getStructParams(fiber).fiberState);
+
+	return state.expectSuspended("the fiber should wait").finalizers.length;
+}
+
 /** A fiber that waits for `release`, then runs `effect`. */
 function gatedFiber<T, E>(
 	effect: () => Effect<void, T, E>,
@@ -120,6 +130,9 @@ function gatedFiber<T, E>(
 }
 
 Deno.test("fork returns a main Fiber that is also a mini Fiber", () => {
+	/** What the fiber succeeds with. */
+	const VALUE = 42;
+
 	// Given: a synchronous runtime and an effect
 	const runtime = syncRuntime();
 
@@ -141,13 +154,26 @@ Deno.test("fork returns a main Fiber that is also a mini Fiber", () => {
 });
 
 Deno.test("Fiber.join hands out a main Result of a main FiberError", async (t) => {
+	/** What the fiber succeeds with. */
+	const VALUE = 42;
+
+	/** What the fiber fails with. */
+	const OFFLINE = "offline";
+
+	/** What the fiber throws. */
+	const BUG = new Error("bug");
+
 	for (const { ending, joinTime } of matrix({
 		ending: ["succeeds", "fails", "throws", "is cancelled"] satisfies Ending[],
 		joinTime: ["while suspended", "once complete"] satisfies JoinTime[],
 	})) {
 		await t.step(`a fiber that ${ending}, joined ${joinTime}`, () => {
 			// Given: a fiber suspended until it is released, then ending so
-			const { effect, result } = ENDINGS[ending];
+			const { effect, result } = endings({
+				value: VALUE,
+				error: OFFLINE,
+				bug: BUG,
+			})[ending];
 			const { fiber, release } = gatedFiber(effect);
 			const seen: Result<number, FiberError<string>>[] = [];
 
@@ -172,6 +198,9 @@ Deno.test("Fiber.join hands out a main Result of a main FiberError", async (t) =
 });
 
 Deno.test("Fiber.joinEffect returns a main Effect that chains", async () => {
+	/** What the fiber succeeds with. */
+	const VALUE = 42;
+
 	/** How long the fiber's work takes, in milliseconds: a later tick. */
 	const DELAY_MS = 0;
 
@@ -213,35 +242,52 @@ Deno.test("Fiber.joinEffect returns a main Effect that chains", async () => {
 });
 
 Deno.test("Fiber.joinEffect fails with a main FiberError", async (t) => {
-	for (const ending of ["fails", "throws", "is cancelled"] satisfies Ending[]) {
-		await t.step(`a fiber that ${ending}`, () => {
-			// Given: a fiber that has ended so
-			const { effect, result } = ENDINGS[ending];
-			const runtime = syncRuntime();
-			const fiber = fork(runtime, effect());
-			if (ending === "is cancelled") fiber.cancel();
+	/** What the fiber succeeds with. */
+	const VALUE = 42;
+
+	/** What the fiber fails with. */
+	const OFFLINE = "offline";
+
+	/** What the fiber throws. */
+	const BUG = new Error("bug");
+
+	for (const { ending, joinTime } of matrix({
+		ending: ["fails", "throws", "is cancelled"] satisfies Ending[],
+		joinTime: ["while suspended", "once complete"] satisfies JoinTime[],
+	})) {
+		await t.step(`a fiber that ${ending}, joined ${joinTime}`, () => {
+			// Given: a fiber suspended until it is released, then ending so
+			const { effect, result } = endings({
+				value: VALUE,
+				error: OFFLINE,
+				bug: BUG,
+			})[ending];
+			const { fiber, release } = gatedFiber(effect);
+			const end = () => {
+				release();
+				if (ending === "is cancelled") fiber.cancel();
+			};
 
 			// Given: an effect waiting on it, which reads the error it fails with
 			const seen: FiberError<string>[] = [];
 			const waiting = fiber.joinEffect().inspectError((error) => {
 				seen.push(error);
 			});
-			const seenBeforeRun = seen.length;
 
-			// When: the effect runs
-			const waited = outcome(fork(runtime, waiting));
+			// When: the effect runs before or after the fiber ends
+			if (joinTime === "once complete") end();
+			const waiter = fork(syncRuntime(), waiting);
+			if (joinTime === "while suspended") end();
 
-			// Then: it ran nothing until forked, then failed with the main error
-			assertEquals(seenBeforeRun, 0, "joinEffect should run nothing itself");
-
+			// Then: it failed with the main error, read once
 			assertEquals(
 				seen,
 				[result.unwrapErr()],
-				"joinEffect's error should be a main FiberError",
+				"joinEffect's error should be a main FiberError, read once",
 			);
 
 			assertEquals(
-				waited,
+				outcome(waiter),
 				Err(Failed(result.unwrapErr())),
 				"the waiting fiber should fail with that error as its own",
 			);
@@ -249,15 +295,43 @@ Deno.test("Fiber.joinEffect fails with a main FiberError", async (t) => {
 	}
 });
 
-Deno.test("Fiber.join leaves the user's own values and errors as they are", () => {
-	// Given: a value and an error that are the user's own mini enums
-	const value = miniResult.Ok(VALUE);
-	const error = miniFiberError.Failed(OFFLINE);
-	const runtime = syncRuntime();
+Deno.test("Fiber.joinEffect joins nothing until the effect runs", () => {
+	// Given: a suspended fiber
+	const fiber = fork(syncRuntime(), untilCancelled<number, string>());
 
-	// When: fibers that end with them are joined
+	// When: it is joined as an effect, which then runs
+	const waiting = fiber.joinEffect();
+	const beforeItRuns = waitingCallbacks(fiber);
+	fork(syncRuntime(), waiting);
+	const onceItRuns = waitingCallbacks(fiber);
+
+	// Then: only running the effect joined the fiber, once
+	assertEquals(
+		[beforeItRuns, onceItRuns],
+		[0, 1],
+		"joinEffect should join the fiber only when its effect runs",
+	);
+});
+
+Deno.test("Fiber.join and joinEffect leave the user's own values as they are", () => {
+	/** What the fiber throws. */
+	const BUG = new Error("bug");
+
+	// Given: a value and an error that are the user's own mini enums
+	const value = miniResult.Ok(0);
+	const error = miniFiberError.Failed("");
+	const runtime = syncRuntime();
+	const failing = fork(runtime, Failure(error));
+	const panicking = fork(runtime, throwing<number, string>(BUG));
+
+	// When: fibers that end with them, or throw, are joined
 	const succeeded = outcome(fork(runtime, Success(value)));
-	const failed = outcome(fork(runtime, Failure(error)));
+	const failed = outcome(failing);
+	const panicked = outcome(panicking);
+
+	// When: they are joined as effects
+	const joinedFailed = outcome(fork(runtime, failing.joinEffect()));
+	const joinedPanicked = outcome(fork(runtime, panicking.joinEffect()));
 
 	// Then: only the Result and FiberError around them were converted
 	assertStrictEquals(
@@ -271,9 +345,30 @@ Deno.test("Fiber.join leaves the user's own values and errors as they are", () =
 		error,
 		"the fiber's typed error should be the user's own",
 	);
+
+	assertStrictEquals(
+		panicked.unwrapErr().unwrapPanicked(),
+		BUG,
+		"the fiber's exception should be what it threw",
+	);
+
+	assertStrictEquals(
+		joinedFailed.unwrapErr().unwrapFailed().unwrapFailed(),
+		error,
+		"joinEffect should keep the user's typed error",
+	);
+
+	assertStrictEquals(
+		joinedPanicked.unwrapErr().unwrapFailed().unwrapPanicked(),
+		BUG,
+		"joinEffect should keep what the fiber threw",
+	);
 });
 
 Deno.test("main and mini joiners of one fiber each see their own form", () => {
+	/** What the fiber fails with. */
+	const OFFLINE = "offline";
+
 	// Given: a failed mini fiber, as `ctx.fork` gives, and a main view of it
 	const miniFiber = mini.fork(syncRuntime(), Failure(OFFLINE));
 	const view = Fiber.fromMini(miniFiber);
@@ -307,9 +402,12 @@ Deno.test("main and mini joiners of one fiber each see their own form", () => {
 });
 
 Deno.test("a throw in a join callback behaves as it does in mini", async (t) => {
+	/** What the joining callback throws. */
+	const BUG = new Error("bug");
+
 	await t.step("a complete fiber throws it to the caller of join", () => {
 		// Given: a fiber that has completed
-		const fiber = fork(syncRuntime(), Success(VALUE));
+		const fiber = fork(syncRuntime(), Success(0));
 
 		// When: it is joined with a callback that throws
 		const join = () => {
@@ -393,7 +491,7 @@ Deno.test("main Fiber's types name main values, and keep mini's variance", () =>
 	// Given: a main fiber with a union of typed errors
 	const fiber: Fiber<void, number, LookupError> = fork(
 		syncRuntime(),
-		new Effect<void, number, LookupError>(() => Ready(miniResult.Ok(VALUE))),
+		new Effect<void, number, LookupError>(() => Ready(miniResult.Ok(0))),
 	);
 
 	// When / Then: join and joinEffect name the main classes, over the union
@@ -426,7 +524,7 @@ Deno.test("main Fiber's types name main values, and keep mini's variance", () =>
 	const widerValue: Fiber<void, number | string, LookupError> = fiber;
 
 	// @ts-expect-error the value type doesn't narrow
-	const narrowerValue: Fiber<void, 42, LookupError> = fiber;
+	const narrowerValue: Fiber<void, 0, LookupError> = fiber;
 
 	// @ts-expect-error the error type doesn't widen
 	const widerError: Fiber<void, number, string> = fiber;
