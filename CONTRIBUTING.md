@@ -1477,8 +1477,10 @@ first run publishes every package at its current `0.1.0`. A merge with no
 Records and nothing untagged releases nothing. If a publish fails (or takes
 longer than five minutes), the job fails after the other packages publish;
 rerun the `release` workflow on `main` from the Actions tab with **force**
-checked. Versions already on JSR are skipped, and the recovered packages get
-their GitHub Releases.
+checked. Versions already on JSR are not uploaded again, and every package
+that is on JSR at its current version and has no GitHub Release gets one, with
+its changelog section. That includes a version whose upload reached JSR before
+`deno publish` failed. Existing Releases are left alone.
 
 A package's first release needs the package to exist on JSR already: JSR
 never creates one on upload, and `deno publish` fails with "Following
