@@ -940,6 +940,28 @@ leading comment such as `// Then:` as part of the assertion, and
 imported from `@std/assert`, so `assertType` from `@std/testing/types` is not
 matched. In markdown code blocks, which are not linted, review checks them.
 
+#### A leaking test fails
+
+A test that ends with a timer pending or a file open fails with `Leaks
+detected`. The root `deno.json` turns on Deno's `sanitizeOps` and
+`sanitizeResources`, which are off by default, for every test: `deno task ci`,
+`deno task gaps`, `deno test` with or without a path or from inside a
+workspace, and the doc tests' code blocks. Nothing needs setting per test or
+per package.
+
+- **Fix the cause.** Clear the timer, close the file or await the work, and
+  don't wait longer instead. A leak in package source is a bug to file.
+  `--trace-leaks` shows where the leaked work started. A second test may fail
+  only because the timer fired in it.
+- **Opt out only to leak on purpose,** on that one `Deno.test`, with a why
+  comment. A leaked timer needs both `sanitizeOps: false` and
+  `sanitizeResources: false`, since either one reports it; an open file needs
+  only `sanitizeResources: false`.
+- **What they miss:** a `FakeTime` timer, a promise that never settles, a
+  suspended fiber and an unreleased `Lifetime`, since Deno tracks only its own
+  ops and resources. A timer that a step leaks is missed if it fires before
+  the whole test ends. `deno task compat:test` ignores them.
+
 #### Type tests: exact, rejection and variance
 
 A public generic type (and every API whose safety rests on its types) gets
