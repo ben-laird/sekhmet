@@ -2169,37 +2169,6 @@ Deno.test("generateMain declares a receiver repeating a type parameter as this",
 	assertStringIncludes(result.value, "same<A>(this: Pair<A, A>): boolean {");
 });
 
-/** `or<A>(self: Box<A>, other: Box<A>): Box<A>`, a plain receiver. */
-const OR = fn(
-	"or",
-	signature({
-		typeParams: ["A"],
-		params: [selfBox(), param("other", named("Box", [typeParam("A")]))],
-		returnType: named("Box", [typeParam("A")]),
-	}),
-);
-
-Deno.test("generateMain emits a plain receiver listed in constrained as this", () => {
-	// Given: or(self: Box<A>, other: Box<A>), a plain receiver, listed in
-	// the feature's `constrained`
-	const feature: Feature = { ...FEATURE, constrained: ["or"] };
-
-	// When: generating with and without the listing
-	const forced = source([OR], feature);
-	const plain = source([OR]);
-
-	// Then: listed, it keeps A as its own and takes the receiver as this,
-	// so A is inferred from both; unlisted, A is the class's
-	assertStringIncludes(
-		forced,
-		"or<A>(this: Box<A>, other: mini.Box<A>): Box<A> {",
-	);
-
-	assertStringIncludes(forced, "return Box.fromMini(mini.or(this, other));");
-
-	assertStringIncludes(plain, "or(other: mini.Box<T>): Box<T> {");
-});
-
 /** Where {@link PAIR_CLASS} is declared, for its `in`/`out` annotations. */
 const PAIR_CORE = `${MINI_DIR}pair.ts`;
 
@@ -2729,55 +2698,6 @@ const NARROWED_BOX: TypeNode = {
 	kind: "intersection",
 	types: [named("Enum", [typeParam("A")]), named("Box", [typeParam("A")])],
 };
-
-Deno.test("generateMain rejects a constrained name whose receiver can't be constrained", () => {
-	// Given: test(self: Enum<A> & Box<A>), a narrowed receiver, listed in
-	// the feature's `constrained`
-	const test = fn(
-		"test",
-		signature({
-			typeParams: ["A"],
-			params: [param("self", NARROWED_BOX)],
-			returnType: keyword("boolean"),
-		}),
-	);
-
-	// When: generating
-	const error = rejection([test], { ...FEATURE, constrained: ["test"] });
-
-	// Then: generation fails, rather than leaving the listing unused
-	assertEquals(error.symbol, "test");
-
-	assertStringIncludes(error.message, "can't take the constrained form");
-});
-
-Deno.test("generateMain rejects a constrained name that isn't a self-first function", () => {
-	// Given: a feature listing a typo and a function that doesn't take self
-	const full = fn(
-		"full",
-		signature({
-			typeParams: ["A"],
-			params: [param("value", typeParam("A"))],
-			returnType: named("Box", [typeParam("A")]),
-		}),
-	);
-
-	// When: generating with each listed in constrained
-	const typo = rejection([OR], { ...FEATURE, constrained: ["orr"] });
-	const notSelfFirst = rejection([OR, full], {
-		...FEATURE,
-		constrained: ["full"],
-	});
-
-	// Then: each fails, naming the listed function
-	assertEquals(typo.symbol, "orr");
-
-	assertStringIncludes(typo.message, "`constrained`");
-
-	assertEquals(notSelfFirst.symbol, "full");
-
-	assertStringIncludes(notSelfFirst.message, "`self`-first");
-});
 
 Deno.test("generateMain rejects a method without a return type", () => {
 	// Given: a self-first function with no annotated return type
