@@ -7,8 +7,8 @@ kind: explanation
 ## Why `Struct`
 
 A `Struct<T>` stores one value of type `T` under a symbol key instead of a named
-property. The data is not hidden (JavaScript has no way to do that for a
-subclass-friendly field), but it stays out of autocomplete, out of the class's
+property. The data is [not a secret](#not-a-secret) (JavaScript has no way to do that for
+a subclass-friendly field), but it stays out of autocomplete, out of the class's
 public shape, and out of the way of method names. You reach it deliberately,
 with `getStructParams`.
 
@@ -20,6 +20,8 @@ This is the base of every Sekhmet value type:
   option it has now, which methods such as `take` replace.
 - `Effect` and `Fiber` (from `@sekhmet/effect`) are `Struct`s holding their
   function and their state.
+
+### Sharing params
 
 Because the data lives in one object, two class instances can share it. The
 generated main classes in `@sekhmet/enum` and `@sekhmet/effect` use this: a main
@@ -43,6 +45,47 @@ assertEquals(
 	"a change through one struct should be visible through another sharing its params",
 );
 ```
+
+### One key for every copy
+
+An app can load two copies of this package: a lockfile that holds an old
+version while something asks for a newer one is enough. So the key is
+registered, `Symbol.for("@sekhmet/struct@1")`, and copies that store data the
+same way share it. A struct, and so an enum, a vow or an effect, built by one
+copy is read by the other's functions.
+
+What sharing doesn't cover:
+
+- **Classes.** `instanceof`, and the private fields of a class such as `Panic`,
+  belong to one copy.
+- **Types.** TypeScript keeps each copy's `Struct` apart, so a mix it can see is
+  a type error, though it runs.
+- **`Subtle`.** Its key is each copy's own.
+- **0.1.0.** Its struct key is its own too, so it can't read a newer copy's
+  structs, nor they its. Keep one copy of the package where you can.
+
+The number in the key is the layout's version, not the package's. The
+**layout** is what `Struct` itself stores: the params, exactly as given, in one
+own property that can be reassigned. Only a change to that bumps it. Copies
+with different numbers don't read each other, so a bump is a breaking change,
+released with every package that depends on this one.
+
+The layout stops at the params. Their shape, such as an enum's `{ variant }` and
+the tuple in it or a slot's `{ state, accepts }`, belongs to the package that
+defines the struct. The key's number couldn't guard it: two versions of
+`@sekhmet/enum` can run on one copy of this package, and share its key whatever
+its number is. So a package that changes its params' shape makes a breaking
+change of its own, even if no type changes: another version reads the wrong
+shape, with no error from `Struct`.
+
+### Not a secret
+
+A struct keeps data out of the way; it doesn't protect it. The key and
+`getStructParams` are exported, and `Object.getOwnPropertySymbols` lists the
+key. Since it is registered, any code in the program can also name it without
+importing this package, in another realm too (an iframe, or Node's `vm`). JSON
+has no symbol keys and `structuredClone` drops them, so neither makes a struct
+from outside data. For data no other code may touch, use a `#private` field.
 
 ## Why `Subtle`
 

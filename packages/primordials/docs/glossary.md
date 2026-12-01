@@ -16,9 +16,13 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Struct params** (`getStructParams`): the one value a struct holds, read
   with `getStructParams`. Two instances can share the same params object, so a
   change through one is visible through the other.
-- **Struct key** (`struct`): the symbol a struct stores its params under. Code
-  reads params through `getStructParams` rather than this key, and assigns it
+- **Struct key** (`struct`): the symbol a struct stores its params under,
+  `Symbol.for("@sekhmet/struct@1")`. It is registered, so copies of the package
+  with the same struct layout read each other's structs. Code reads params through `getStructParams` rather than this key, and assigns it
   only to make two instances share params.
+- **Struct layout**: what a struct stores: its params, as given, in one own
+  property that can be reassigned. Its version is the number in the struct key,
+  and changes only when that does. The shape of the params isn't part of it.
 - **Subtle** (`Subtle<T, U>`): a wrapper that keeps a capability, such as a
   controller or an implementation hook, off the public surface of the object
   that carries it. Only code that calls `useSubtle` reaches it.

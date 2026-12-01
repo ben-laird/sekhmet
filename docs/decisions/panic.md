@@ -169,4 +169,8 @@ and `@sekhmet/panic` re-exports them, so nobody's imports change.
   primordials is released with it: enum and vow get patches, so panic 0.6.0
   asks for versions of them that ask for `^0.1.1`, and effect, job and workflow
   get patches for panic 0.6.0. An app that updates only some of its sekhmet
-  packages under an old lockfile can still mix the two.
+  packages under an old lockfile can still mix the two. From 0.1.1 on, copies
+  of primordials share the struct key and read each other's structs
+  ([primordials' decision 1](./primordials.md#1-copies-of-the-package-share-structs-key-164)),
+  so only a mix with 0.1.0 fails. The table above is unchanged by that (measured
+  again): `Panic` is still one copy's class.
