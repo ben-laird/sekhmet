@@ -462,8 +462,11 @@ Deno.test("batched() uses microtask when last turn hit the threshold", async () 
 	/** Tasks per turn, equal to {@linkcode FULL_TURN_THRESHOLD}. */
 	const STEP_BUDGET = 2;
 
-	/** Tasks the seed task enqueues. */
+	/** Tasks the seed task enqueues, for two full turns. */
 	const TASK_COUNT = 4;
+
+	/** The delay of batched()'s back-off macrotask, in ms. */
+	const BACK_OFF_MS = 0;
 
 	using time = new FakeTime();
 	const results: number[] = [];
@@ -472,7 +475,7 @@ Deno.test("batched() uses microtask when last turn hit the threshold", async () 
 		stepBudget: STEP_BUDGET,
 	});
 
-	// When: we queue enough tasks to trigger multiple turns
+	// When: a seed task enqueues the tasks, and microtasks flush
 	scheduler.run(() => {
 		for (let i = 1; i <= TASK_COUNT; i++) {
 			scheduler.run(() => {
@@ -481,14 +484,33 @@ Deno.test("batched() uses microtask when last turn hit the threshold", async () 
 		}
 	});
 
-	// When: the seed turn (1 step) backs off to a macrotask and later full turns flush
-	await settle(time);
+	await time.runMicrotasks();
 
-	// Then: all tasks ran
+	// Then: the seed's one-step turn is below the threshold, so the next backs off
+	assertEquals(
+		results,
+		[],
+		"a turn after one below the threshold should not run on a microtask",
+	);
+
+	// When: the back-off macrotask fires, with no microtask after it
+	time.tick(BACK_OFF_MS);
+
+	// Then: one full turn ran, and the next did not start in a timer
+	assertEquals(
+		results,
+		[1, 2],
+		"the turn after a full one should not run on a macrotask",
+	);
+
+	// When: microtasks flush, with no timer firing
+	await time.runMicrotasks();
+
+	// Then: the next turn ran on a microtask
 	assertEquals(
 		results,
 		[1, 2, 3, 4],
-		"batched() should run every enqueued task, in order",
+		"the turn after a full one should run on a microtask",
 	);
 });
 
