@@ -128,7 +128,9 @@ cleanup is logged, not rethrown.
 ### Fork
 
 `fork(runtime, effect)`: creates a fiber for the effect and queues its first
-step on the runtime's [scheduler](#scheduler). Inside an effect,
+step on the runtime's [scheduler](#scheduler). `@sekhmet/effect/fiber`,
+`…/execution` and the root share one `fork`, which hands out a main fiber;
+`@sekhmet/effect/fiber/mini` has the mini one. Inside an effect,
 `ctx.fork(effect, input)` starts a child fiber with the same runtime
 configuration. `ctx.fork` hands out a mini fiber, which `Fiber.fromMini` views
 as a main one.
@@ -142,7 +144,8 @@ changes in place as it runs, so a predicate's narrowing holds only until the
 next step. Main's `complete`, `isCompleteAnd`, `expectComplete` and the
 `unwrapComplete` set hand out the [fiber result](#fiber-result) as main values.
 A `match` on a main fiber state hands its `Complete` arm the mini result the
-state holds.
+state holds, and the records of the other three hold a mini effect,
+continuation and finalizers.
 
 ### Fiber result
 
@@ -183,13 +186,15 @@ nothing.
 
 ### Join effect
 
-`joinEffect(fiber)` (`fiber.joinEffect()` in main): an effect that waits for a
+`fiber.joinEffect()` in main, or `joinEffect(fiber)` from
+`@sekhmet/effect/concurrency` or mini: an effect that waits for a
 fiber and succeeds with its value. Its typed error is the fiber's whole
 [fiber error](#fiber-error), a main one in main.
 
 ### Zip
 
-`zip(left, right)`: runs both effects concurrently on child fibers with the
+`left.zip(right)` in main, or `zip(left, right)` from
+`@sekhmet/effect/concurrency` or mini: runs both effects concurrently on child fibers with the
 same input, and succeeds with `[left, right]` in argument order. If either side
 fails, it cancels the other; cancelling the zip cancels both sides.
 

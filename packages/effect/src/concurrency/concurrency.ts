@@ -3,7 +3,9 @@
  *
  * This module owns the functions that require knowledge of both the Effect
  * and Fiber abstractions. Keeping them here breaks the circular dependency
- * that would otherwise exist between `effect/mini` and `fiber/mini`.
+ * that would otherwise exist between `effect/mini` and `fiber/mini`. They are
+ * the mini functions, which those two export; `@sekhmet/effect/concurrency`
+ * hands out main values.
  *
  * @module
  */

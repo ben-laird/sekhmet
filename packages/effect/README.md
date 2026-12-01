@@ -115,6 +115,7 @@ assertEquals(
 | `@sekhmet/effect`                 | everything below (main style), except `Failed` and `Running`: import those from their subpaths     |
 | `@sekhmet/effect/effect`          | `Effect`, `Success`, `Failure`                                                                     |
 | `@sekhmet/effect/effect-error`    | `EffectError`: `Failed`, `ExceptionOccurred`                                                       |
+| `@sekhmet/effect/execution`       | `fork`                                                                                             |
 | `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                    |
 | `@sekhmet/effect/fiber-error`     | `FiberError`: `Failed`, `Cancelled`, `Panicked`; and `FiberResult`                                 |
 | `@sekhmet/effect/fiber-state`     | `FiberState`: `Queued`, `Running`, `Suspended`, `Complete`                                         |
@@ -124,7 +125,16 @@ assertEquals(
 | `@sekhmet/effect/scheduler-state` | `SchedulerState`: `Idle`, `Scheduled`, `Running`                                                   |
 | `@sekhmet/effect/concurrency`     | `zip` and `joinEffect`                                                                             |
 
-Every split entrypoint has a `/mini` twin of free functions.
+Every split entrypoint has a `/mini` twin of free functions. `concurrency` and
+`execution` have no split, so they hand out main values, as `zip`, `joinEffect`
+and `fork` do at the root; the mini ones are in `@sekhmet/effect/effect/mini`
+(`zip`) and `@sekhmet/effect/fiber/mini` (`joinEffect`, `fork`), and
+`@sekhmet/effect/concurrency/concurrency` holds the mini `zip` and `joinEffect`.
+
+Some values are mini in main too: the `Fiber` that `ctx.fork` starts, what a
+`match` on a `FiberState` hands its arms and what its `Queued`, `Running` and
+`Suspended` records hold, the results inside a continuation, and the types the
+aliases `FiberResult`, `Finalizer`, `EffectResult` and `EffectOutput` name.
 
 ## Learn more
 

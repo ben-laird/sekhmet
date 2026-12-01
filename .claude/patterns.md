@@ -251,6 +251,7 @@ feature/
 
 - `runtime/` — flat (single file, no tree-shaking benefit)
 - `scheduler/` — flat (cohesive scheduler + schedules, no benefit to splitting further); its `SchedulerState` enum is its own `scheduler-state/` feature (#110)
+- `concurrency/`, `execution/` — flat: the entrypoint (`mod.ts`) hands out main values, over a mini implementation file that the mini barrels import (#277)
 - `continuation/`, `effect-error/`, `fiber-error/`, `fiber-state/`, `scheduler-state/` — one main/mini feature per enum, each with a generated main (#110)
 - `effect/` — main/mini split: `./effect` → generated method-chaining `Effect` class; `./effect/mini` → functional API
 - `fiber/` — main/mini split: `./fiber` → generated method-chaining `Fiber` class; `./fiber/mini` → functional API

@@ -279,6 +279,30 @@ no main/mini split, so one `ctx.fork` serves both forms and hands out a mini
 it, or to hand out main there, goes with #249's rework of `ctx.fork`. _Decided
 by the owner, 2026-12-01 (#277)._
 
+**The flat `concurrency` and `execution` hand out main values too.** They have
+no split, so #109's rule gives them main ones: `zip` and `joinEffect` return a
+main `Effect`, and `fork` a main `Fiber`, at their entrypoints and at the root,
+whose `fork` already was. The implementations stay mini, in `concurrency.ts` and
+`execution.ts`, and mini's barrels import those files, so a mini import bundles
+to the same bytes as before. No export path is added or removed:
+`@sekhmet/effect/concurrency/concurrency` is the mini file, as it was, and the
+mini `fork` is `@sekhmet/effect/fiber/mini`'s, which bundles alone to within a
+few bytes of what `@sekhmet/effect/execution` did. Importing
+`@sekhmet/effect/execution` or `…/concurrency` now loads the main classes.
+_Decided by the owner, 2026-12-01 (#277)._
+
+**What main still hands out as mini:**
+
+- `ctx.fork`'s `Fiber`, until #249.
+- What a `match` on a main `FiberState` hands its arms, until #209 (below).
+- `FiberState`'s `Queued`, `Running` and `Suspended` records, which hold a mini
+  `Effect`, `EffectOutput` and `Finalizer`s.
+- Main `Continuation`'s functions: an `Async`'s `resolve` takes a mini
+  `Continuation`, a `Deferred` or a `Chained`'s steps return one, and a
+  `nextStep` is handed the mini `EffectResult` the fiber builds for a throw.
+- The aliases main re-exports: `FiberResult`, `Finalizer`, `EffectResult` and
+  `EffectOutput` name mini classes.
+
 What follows from converting in generated main methods, as #109's other mains
 do:
 

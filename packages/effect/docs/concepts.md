@@ -161,7 +161,8 @@ compose a running fiber with other effects. Its error is the fiber's whole
 
 Both hand out main values: the result is a main `Result`, and its error a main
 `FiberError`, so `result.isErrAnd((error) => error.isCancelled())` chains. Your
-own value and error, inside them, are left as they are. Mini's `join` and
+own value and error, inside them, are left as they are. `joinEffect(fiber)` from
+`@sekhmet/effect/concurrency` is the same as the method. Mini's `join` and
 `joinEffect` hand out mini ones for the same fiber. Main's `joinEffect` maps the
 error to do so, which costs the waiting fiber
 [two steps](#how-a-chain-runs) more than mini's.

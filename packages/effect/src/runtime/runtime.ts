@@ -6,7 +6,7 @@
 
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import type { Effect } from "@/src/effect/mini/mod.ts";
-import { fork } from "@/src/execution/mod.ts";
+import { fork } from "@/src/execution/execution.ts";
 import type { Fiber } from "@/src/fiber/mini/mod.ts";
 import type { Scheduler } from "@/src/scheduler/mod.ts";
 import { requireStepBudget } from "@/src/step-budget.ts";
