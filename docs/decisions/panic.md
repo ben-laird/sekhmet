@@ -226,7 +226,8 @@ boundary's wrapping and report-once, `asPanic`, the default hook, and issue's
   every realm of an agent, so without that check a panic from an iframe or
   `vm` would be recognized. Decision 1 makes it foreign, and code that gets a
   `Panic` may ask `instanceof Error` of it (the default hook does). This is the
-  conservative choice; the struct key, by contrast, does cross realms.
+  conservative choice, confirmed by the owner on 2026-12-01; the struct key, by
+  contrast, does cross realms.
 - **The private brand is tried first,** so this copy's own panics never read the
   mark. `instanceof Panic` never throws: a Proxy trap or forged mark that does
   is a miss. It may run a foreign Proxy's `get` and `getPrototypeOf` traps,
@@ -250,11 +251,17 @@ boundary's wrapping and report-once, `asPanic`, the default hook, and issue's
   (keyed by `id`) and report-once (keyed by identity).
 - **What doesn't:** the guards above, a direct call of one copy's getter on
   another's panic, and TypeScript's `Panic` types, whose private field is each
-  copy's own.
+  copy's own. The owner left the guards for #276 (2026-12-01), which blocks
+  publishing machine and breaker, the only other packages that call
+  `isPanicHookFailure`.
 - **The published 0.1.1 has no mark.** Beside it, both copies behave as before:
   each recognizes only its own, and nothing crashes. Panic 0.6.0 doesn't read
   the mark, so its boundaries wrap the other copy's panics even when
   `instanceof` accepts them. Update the packages together.
+- **Patches, not minors** (owner, 2026-12-01), though `instanceof Panic` now
+  refuses Proxies and prototype look-alikes: boundaries already refused them,
+  and the published `^0.1.1` and `^0.6.0` ranges take a patch, so the fix
+  reaches users without a release of every dependent.
 - **The number is the mark's contract:** what one copy may assume of another's
   panic. Different numbers don't recognize each other, so a bump is breaking.
 - **Tests:** a `?copy` import loads a second module instance on Deno. `deno
