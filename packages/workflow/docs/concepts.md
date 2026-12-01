@@ -55,8 +55,9 @@ The brand belongs to the class in one copy of `@sekhmet/workflow`, so a guard
 recognizes only panics thrown by that same copy, in the same realm. A panic
 from a second copy of the package (two versions in one dependency tree, say)
 or from another realm (an iframe, a worker, a `vm` context) fails every
-guard. Such a panic is still a `Panic` named `Panic (Todo)` and so on; to
-handle it, deduplicate the package, or fall back to its `name`.
+guard. A panic from a second copy is still `instanceof Panic`, named
+`Panic (Todo)` and so on; to handle it, deduplicate the package, or fall back to
+its `name`.
 
 ## Equality in `invariantEqual`
 

@@ -991,8 +991,10 @@ several modules work together lives in a `tests/` directory instead:
   `@sekhmet/<name>/…` specifiers, never `@/`.
 - **Across packages:** the root `tests/` directory holds the integration
   tests that exercise more than one package. It is an unnamed workspace
-  member (`tests/deno.json` is `{ "publish": false }`, since a name would
-  require exports), and its tests import only `@sekhmet/*` and `@std/*`.
+  member (`tests/deno.json` is unpublished, since a name would require
+  exports), and its tests import only `@sekhmet/*` and `@std/*`. Its one
+  import alias, `@sekhmet/primordials/panic?copy`, loads a second copy of that
+  module on Deno (compat's bundle merges the two).
   Scenarios of two or three packages go in `tests/integration/`, shared
   helpers in `tests/support/` (see `tests/README.md`).
 - **Both are tests, not package source.** The root `deno.json`'s

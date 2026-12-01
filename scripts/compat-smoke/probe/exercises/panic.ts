@@ -2,8 +2,9 @@
  * Exercises `@sekhmet/panic`: a panic runtime's hook and its `catchUnwind`
  * boundary, which settles a `Vow` of an `Outcome` at once for sync work and
  * later for async work, with panics thrown from the prelude, through its
- * main and mini entrypoints; and that the one `Panic` class behind them is
- * `@sekhmet/primordials/panic`'s.
+ * main and mini entrypoints; and that every entrypoint's `Panic` recognizes
+ * `@sekhmet/primordials/panic`'s panics and the reverse, though npm and Bun
+ * install two copies of the class.
  *
  * @module
  */
@@ -52,12 +53,38 @@ export async function exercise(): Promise<void> {
 		expected: [true, true, "config is missing a port", 1],
 	});
 
+	const entrypoints = [RootPanic, MiniPanic, CorePanic, Panic];
 	expectEqual({
-		label: "every entrypoint's Panic is primordials' one class",
-		actual: [RootPanic, MiniPanic, CorePanic, Panic].map((entrypoint) => {
-			return entrypoint === PrimordialsPanic;
-		}),
+		label: "every entrypoint of the package has one Panic class",
+		actual: entrypoints.map((entrypoint) => entrypoint === RootPanic),
 		expected: [true, true, true, true],
+	});
+	const ofPrimordials = new PrimordialsPanic({ message: "app", cause: null });
+	expectEqual({
+		label: "every entrypoint's Panic and primordials' recognize each other's",
+		actual: entrypoints.map((Entrypoint) => [
+			ofPrimordials instanceof Entrypoint,
+			new Entrypoint({ message: "m", cause: 1 }) instanceof PrimordialsPanic,
+		]),
+		expected: entrypoints.map(() => [true, true]),
+	});
+
+	const kept = expectReady(
+		poll(
+			runtime.catchUnwind(() => {
+				throw ofPrimordials;
+			}),
+		),
+		"sync work settles at once",
+	);
+	expectEqual({
+		label: "a boundary keeps primordials' Panic as is and reports it once",
+		actual: [
+			unwrapPanicked(kept) === ofPrimordials,
+			reported.filter((report) => report === ofPrimordials).length,
+			reported.length,
+		],
+		expected: [true, 1, 2],
 	});
 
 	expectEqual({

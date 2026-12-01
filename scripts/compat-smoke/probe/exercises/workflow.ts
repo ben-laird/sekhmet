@@ -1,7 +1,8 @@
 /**
  * Exercises `@sekhmet/workflow`: each helper panics through a panic runtime,
  * whose boundary settles sync work at once, and its guard recognizes the
- * payload, through the root and the subpaths.
+ * payload, through the root and the subpaths. It is a panic to
+ * `@sekhmet/primordials/panic`'s `Panic` too, whichever copy that is.
  * The 0.2.0 checks `defined`, `satisfies` and `invariantEqual` pass on good
  * values and panic with their own `cause.check.kind` on bad ones.
  *
@@ -14,6 +15,7 @@ import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
 import { unwrapPanicked } from "@sekhmet/panic/outcome/mini/panic";
 import { isOk } from "@sekhmet/panic/outcome/mini/predicates";
 import { unwrap } from "@sekhmet/panic/outcome/mini/unwrap";
+import { Panic as PrimordialsPanic } from "@sekhmet/primordials/panic";
 import { poll } from "@sekhmet/vow/mini";
 import { isTodoPanic, todo } from "@sekhmet/workflow";
 import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
@@ -123,9 +125,11 @@ export function exercise(): void {
 		label: "todo panics with its checklist",
 		actual: [
 			isTodoPanic(fromTodo),
+			fromTodo instanceof PrimordialsPanic,
 			fromTodo instanceof Error ? fromTodo.message : undefined,
 		],
 		expected: [
+			true,
 			true,
 			"a code path that is not implemented yet was executed\nTodo: export to CSV\n  - [x] escape quotes",
 		],

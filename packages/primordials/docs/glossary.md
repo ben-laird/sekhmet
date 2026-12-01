@@ -44,6 +44,11 @@ the code names it. Terms Sekhmet's packages share, such as
   timestamp. The class lives here and is re-exported by `@sekhmet/panic`,
   whose boundaries catch it; see
   [Panic](../../../docs/glossary.md#panic) in the root glossary.
+- **Panic mark**: the method every panic carries under
+  `Symbol.for("@sekhmet/panic@1")`, which tells whether a value is a panic its
+  copy of the package built. `instanceof Panic` asks it, so every copy with the
+  same mark recognizes the others' panics. Its version is the number in the
+  key, and changes only when what a copy may assume of another's panic does.
 - **Panic source** (`PanicSource<T>`, `PanicSourceBase`): what a panic is built
   from: a message, an optional name and, for `PanicSource`, a cause.
 - **`panic`** (`panic(source)`): throw a `Panic` built from a source.

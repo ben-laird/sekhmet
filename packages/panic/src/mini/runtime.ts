@@ -65,7 +65,7 @@ export interface PanicHookFailure {
  * runtime the panic passes through reports it once through its own hook.
  * What was thrown is never mutated; the record lives in the runtime.
  *
- * A foreign throw, of anything but a {@linkcode Panic}, is wrapped at the
+ * A foreign throw, of anything that isn't `instanceof Panic`, is wrapped at the
  * first boundary that catches it: the payload is a new `Panic (Foreign)`
  * whose `cause` is the thrown value, a primitive included. The wrapper is
  * what travels from there, so it is reported once like any panic. The
