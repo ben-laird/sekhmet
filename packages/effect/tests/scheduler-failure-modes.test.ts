@@ -12,10 +12,10 @@
 
 import { type Effect, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import * as miniResult from "@sekhmet/enum/result/mini";
+import { Ok, type Result } from "@sekhmet/enum/result";
 import { Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
@@ -86,8 +86,8 @@ function forkAndCollect({
 	scheduler: Scheduler;
 	effect: Effect<void, number, never>;
 	stepBudget?: number;
-}): FiberResult<number, never>[] {
-	const results: FiberResult<number, never>[] = [];
+}): Result<number, FiberError<never>>[] {
+	const results: Result<number, FiberError<never>>[] = [];
 	const runtime = new Runtime<void>({
 		input: undefined,
 		config: {
@@ -166,7 +166,7 @@ Deno.test({
 
 		assertEquals(
 			results,
-			[miniResult.Ok(VALUE)],
+			[Ok(VALUE)],
 			"a fiber forked after a throwing task should still complete",
 		);
 	},
@@ -220,11 +220,7 @@ Deno.test("a chain of a thousand left-nested maps completes", () => {
 	});
 
 	// Then: every map applied
-	assertEquals(
-		results,
-		[miniResult.Ok(DEPTH)],
-		"the chain should count every map",
-	);
+	assertEquals(results, [Ok(DEPTH)], "the chain should count every map");
 });
 
 Deno.test("a chain of ten thousand left-nested maps completes", () => {
@@ -241,9 +237,5 @@ Deno.test("a chain of ten thousand left-nested maps completes", () => {
 	});
 
 	// Then: every map applied
-	assertEquals(
-		results,
-		[miniResult.Ok(DEPTH)],
-		"the chain should count every map",
-	);
+	assertEquals(results, [Ok(DEPTH)], "the chain should count every map");
 });

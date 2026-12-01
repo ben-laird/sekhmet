@@ -777,10 +777,10 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     main values. A payload interface is spelled as main in return types and
     in a callback's arguments (below); other parameters keep the mini one,
     so they accept mini values;
-  - the arguments a method's callback receives (a `Phase` method taking
-    `onEnded: (report: Result<C, EndFailure<C>>) => R`, spelled out as a
-    wrap target must be, would hand it a main `Result`;
-    no generated main has one yet). The main method types each argument
+  - the arguments a method's callback receives (mini `join`'s
+    `finalizer: (result: Result<T, FiberError<E>>) => void`, spelled out as a
+    wrap target must be, not as its alias `Finalizer<T, E>`: main's hands it
+    a main `Result` of a main `FiberError`). The main method types each argument
     that has a main form (a wrap target, a re-declared interface or
     payload) as main, and passes the mini
     function an adapter, `($arg0) => { return onEnded(convert($arg0)); }`,

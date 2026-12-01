@@ -144,7 +144,7 @@ export function zip<I, T, E, U>(
  * import { fork, join, joinEffect } from "@sekhmet/effect/fiber/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
  *
  * const runtime = new Runtime({
  *   input: undefined,
@@ -154,9 +154,9 @@ export function zip<I, T, E, U>(
  * // An effect that waits for the fiber and continues with its value
  * const awaited = map(joinEffect(fiber), (n) => n * 10);
  *
- * const results: unknown[] = [];
- * join(fork(runtime, awaited), (result) => results.push(result));
- * assertEquals(results, [Ok(40)]);
+ * const values: number[] = [];
+ * join(fork(runtime, awaited), (result) => values.push(unwrap(result)));
+ * assertEquals(values, [40]);
  * ```
  */
 export function joinEffect<I, T, E>(

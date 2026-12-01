@@ -11,8 +11,7 @@ import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect, type EffectResult } from "@sekhmet/effect/effect";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
+import * as fiberError from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import {
 	batched,
@@ -20,7 +19,7 @@ import {
 	type ScheduleFn,
 	Scheduler,
 } from "@sekhmet/effect/scheduler";
-import * as miniResult from "@sekhmet/enum/result/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
 
@@ -78,8 +77,8 @@ function forkAndCollect<T>({
 }: {
 	schedule: ScheduleFn;
 	effect: Effect<void, T, LookupError>;
-}): FiberResult<T, LookupError>[] {
-	const results: FiberResult<T, LookupError>[] = [];
+}): Result<T, fiberError.FiberError<LookupError>>[] {
+	const results: Result<T, fiberError.FiberError<LookupError>>[] = [];
 	const runtime = new Runtime<void>({
 		input: undefined,
 		config: { scheduler: new Scheduler({ schedule }) },
@@ -119,13 +118,13 @@ Deno.test("zip on a yielding schedule succeeds with both values in argument orde
 			const log: string[] = [];
 			const user = lookup({
 				ms: SLOW_MS,
-				result: miniResult.Ok(USER),
+				result: Ok(USER),
 				released: "user released",
 				log,
 			});
 			const posts = lookup({
 				ms: FAST_MS,
-				result: miniResult.Ok(POSTS),
+				result: Ok(POSTS),
 				released: "posts released",
 				log,
 			});
@@ -140,7 +139,7 @@ Deno.test("zip on a yielding schedule succeeds with both values in argument orde
 			// Then: the tuple follows argument order, not finishing order
 			assertEquals(
 				results,
-				[miniResult.Ok<[left: string, right: string[]]>([USER, POSTS])],
+				[Ok<[left: string, right: string[]]>([USER, POSTS])],
 				"zip should succeed with [left, right] whichever finishes first",
 			);
 
@@ -163,13 +162,13 @@ Deno.test("zip on a yielding schedule fails fast and releases the other lookup",
 			const log: string[] = [];
 			const user = lookup({
 				ms: USER_MS,
-				result: miniResult.Ok(USER),
+				result: Ok(USER),
 				released: "user released",
 				log,
 			});
 			const posts = lookup<string[]>({
 				ms: FAIL_MS,
-				result: miniResult.Err(Failed(POSTS_UNAVAILABLE)),
+				result: Err(Failed(POSTS_UNAVAILABLE)),
 				released: "posts released",
 				log,
 			});
@@ -184,7 +183,7 @@ Deno.test("zip on a yielding schedule fails fast and releases the other lookup",
 			// Then: zip has already failed with the posts error
 			assertEquals(
 				results,
-				[miniResult.Err(miniFiberError.Failed(POSTS_UNAVAILABLE))],
+				[Err(fiberError.Failed(POSTS_UNAVAILABLE))],
 				"zip should fail with the first failure without waiting for the other side",
 			);
 

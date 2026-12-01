@@ -10,7 +10,7 @@
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Ok } from "@sekhmet/enum/result";
  * import { Complete } from "@sekhmet/effect/fiber-state";
  *
  * const state = Complete(Ok(42));
@@ -24,8 +24,14 @@
 
 import type { Enum, Isolate } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
+import { Result } from "@sekhmet/enum/result";
+import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
-import type { FiberResult } from "../../fiber-error/mini/core.ts";
+import { FiberError } from "../../fiber-error/main/mod.ts";
+import type {
+	FiberResult,
+	FiberError as MiniFiberError,
+} from "../../fiber-error/mini/core.ts";
 import * as mini from "../mini/mod.ts";
 
 export type {
@@ -174,8 +180,8 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { isNone, isSomeAnd } from "@sekhmet/enum/option/mini";
+	 * import { isOkAnd, Ok } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
 	 * import { Complete, type FiberState, Queued, type QueuedFiberState } from "@sekhmet/effect/fiber-state";
@@ -186,13 +192,17 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const held: FiberState<void, number, string> = Complete(result);
 	 * const other: FiberState<void, number, string> = Queued(queuedState);
 	 *
-	 * assertEquals(unwrap(held.complete()), result);
+	 * assertEquals(isSomeAnd(held.complete(), (ended) => isOkAnd(ended, (n) => n === 1)), true);
 	 * assertEquals(isNone(other.complete()), true);
 	 * ```
 	 * @see {@link mini.complete}
 	 */
-	complete(): Option<FiberResult<T, E>> {
-		return Option.fromMini(mini.complete(this));
+	complete(): Option<Result<T, FiberError<E>>> {
+		return Option.fromMini(mini.complete(this)).map(($value0) => {
+			return Result.fromMini($value0).mapErr(($value1) => {
+				return FiberError.fromMini($value1);
+			});
+		});
 	}
 
 	/**
@@ -479,7 +489,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { isOkAnd, Ok } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Complete, type FiberState } from "@sekhmet/effect/fiber-state";
 	 *
@@ -487,7 +497,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 *
 	 * const held: FiberState<void, number, string> = Complete(result);
 	 *
-	 * assertEquals(held.isCompleteAnd((candidate) => candidate === result), true);
+	 * assertEquals(held.isCompleteAnd((ended) => isOkAnd(ended, (n) => n === 1)), true);
 	 * assertEquals(held.isCompleteAnd(() => false), false);
 	 * ```
 	 * @see {@link mini.isCompleteAnd}
@@ -495,7 +505,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	isCompleteAnd(
 		this: Enum<Isolate<mini.FiberStateVariants<I, T, E>, "Complete">> &
 			FiberState<I, T, E>,
-		predicate: (result: FiberResult<T, E>) => boolean,
+		predicate: (result: Result<T, FiberError<E>>) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a fiber state is `Complete`, with the fiber's result satisfying a
@@ -507,11 +517,19 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * @see {@link mini.isCompleteAnd}
 	 */
 	isCompleteAnd(
-		predicate: (result: FiberResult<T, E>) => boolean,
+		predicate: (result: Result<T, FiberError<E>>) => boolean,
 	): this is Enum<Isolate<mini.FiberStateVariants<I, T, E>, "Complete">> &
 		FiberState<I, T, E>;
-	isCompleteAnd(...args: unknown[]): unknown {
-		return Reflect.apply(mini.isCompleteAnd, undefined, [this, ...args]);
+	isCompleteAnd(
+		predicate: (result: Result<T, FiberError<E>>) => boolean,
+	): unknown {
+		return mini.isCompleteAnd(this, ($arg0) => {
+			return predicate(
+				Result.fromMini($arg0).mapErr(($value0) => {
+					return FiberError.fromMini($value0);
+				}),
+			);
+		});
 	}
 
 	/**
@@ -875,7 +893,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
 	 * import { Complete, type FiberState, Queued, type QueuedFiberState } from "@sekhmet/effect/fiber-state";
@@ -886,13 +904,17 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const held: FiberState<void, number, string> = Complete(result);
 	 * const other: FiberState<void, number, string> = Queued(queuedState);
 	 *
-	 * assertEquals(held.expectComplete("must be Complete"), result);
+	 * assertEquals(unwrap(held.expectComplete("must be Complete")), 1);
 	 * assertThrows(() => other.expectComplete("must be Complete"), Error, "must be Complete");
 	 * ```
 	 * @see {@link mini.expectComplete}
 	 */
-	expectComplete(message: string): FiberResult<T, E> {
-		return mini.expectComplete(this, message);
+	expectComplete(message: string): Result<T, FiberError<E>> {
+		return Result.fromMini(mini.expectComplete(this, message)).mapErr(
+			($value0) => {
+				return FiberError.fromMini($value0);
+			},
+		);
 	}
 
 	/**
@@ -904,7 +926,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
 	 * import { Complete, type FiberState, Queued, type QueuedFiberState } from "@sekhmet/effect/fiber-state";
@@ -915,13 +937,15 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const held: FiberState<void, number, string> = Complete(result);
 	 * const other: FiberState<void, number, string> = Queued(queuedState);
 	 *
-	 * assertEquals(held.unwrapComplete(), result);
+	 * assertEquals(unwrap(held.unwrapComplete()), 1);
 	 * assertThrows(() => other.unwrapComplete(), Error, "FiberState unwrapComplete failed!");
 	 * ```
 	 * @see {@link mini.unwrapComplete}
 	 */
-	unwrapComplete(): FiberResult<T, E> {
-		return mini.unwrapComplete(this);
+	unwrapComplete(): Result<T, FiberError<E>> {
+		return Result.fromMini(mini.unwrapComplete(this)).mapErr(($value0) => {
+			return FiberError.fromMini($value0);
+		});
 	}
 
 	/**
@@ -932,7 +956,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
 	 * import { Complete, type FiberState, Queued, type QueuedFiberState } from "@sekhmet/effect/fiber-state";
@@ -943,13 +967,19 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const held: FiberState<void, number, string> = Complete(result);
 	 * const other: FiberState<void, number, string> = Queued(queuedState);
 	 *
-	 * assertEquals(held.unwrapCompleteOr(Ok(2)), result);
-	 * assertEquals(other.unwrapCompleteOr(result), result);
+	 * assertEquals(unwrap(held.unwrapCompleteOr(Ok(2))), 1);
+	 * assertEquals(unwrap(other.unwrapCompleteOr(Ok(2))), 2);
 	 * ```
 	 * @see {@link mini.unwrapCompleteOr}
 	 */
-	unwrapCompleteOr(fallback: FiberResult<T, E>): FiberResult<T, E> {
-		return mini.unwrapCompleteOr(this, fallback);
+	unwrapCompleteOr(
+		fallback: MiniResult<T, MiniFiberError<E>>,
+	): Result<T, FiberError<E>> {
+		return Result.fromMini(mini.unwrapCompleteOr(this, fallback)).mapErr(
+			($value0) => {
+				return FiberError.fromMini($value0);
+			},
+		);
 	}
 
 	/**
@@ -960,7 +990,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
 	 * import { Complete, type FiberState, Queued, type QueuedFiberState } from "@sekhmet/effect/fiber-state";
@@ -971,16 +1001,20 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const held: FiberState<void, number, string> = Complete(result);
 	 * const other: FiberState<void, number, string> = Queued(queuedState);
 	 *
-	 * assertEquals(held.unwrapCompleteOrElse(() => (Ok(2))), result);
-	 * assertEquals(other.unwrapCompleteOrElse(() => result), result);
+	 * assertEquals(unwrap(held.unwrapCompleteOrElse(() => Ok(2))), 1);
+	 * assertEquals(unwrap(other.unwrapCompleteOrElse(() => Ok(2))), 2);
 	 * ```
 	 * @see {@link mini.unwrapCompleteOrElse}
 	 */
 	unwrapCompleteOrElse(
-		fallback: (other: FiberState<I, T, E>) => FiberResult<T, E>,
-	): FiberResult<T, E> {
-		return mini.unwrapCompleteOrElse(this, ($arg0) => {
-			return fallback(FiberState.fromMini($arg0));
+		fallback: (other: FiberState<I, T, E>) => MiniResult<T, MiniFiberError<E>>,
+	): Result<T, FiberError<E>> {
+		return Result.fromMini(
+			mini.unwrapCompleteOrElse(this, ($arg0) => {
+				return fallback(FiberState.fromMini($arg0));
+			}),
+		).mapErr(($value0) => {
+			return FiberError.fromMini($value0);
 		});
 	}
 }

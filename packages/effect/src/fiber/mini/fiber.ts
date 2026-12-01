@@ -5,9 +5,13 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini/exit";
-import { Err } from "@sekhmet/enum/result/mini";
+import { Err, type Result } from "@sekhmet/enum/result/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
-import { Cancelled, type FiberResult } from "../../fiber-error/mini/core.ts";
+import {
+	Cancelled,
+	type FiberError,
+	type FiberResult,
+} from "../../fiber-error/mini/core.ts";
 import type { FiberState } from "../../fiber-state/mini/core.ts";
 import type { Runtime } from "../../runtime/runtime.ts";
 
@@ -62,10 +66,30 @@ export class Fiber<I, T, E> extends Struct<FiberParams<I, T, E>> {}
  * @template E - Error type
  * @param self - The fiber to observe
  * @param finalizer - Callback to invoke with the fiber's result
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Success } from "@sekhmet/effect/effect/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Runtime } from "@sekhmet/effect/runtime";
+ * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
+ *
+ * const runtime = new Runtime({
+ *   input: undefined,
+ *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * });
+ * const fiber = fork(runtime, Success(42));
+ *
+ * const values: number[] = [];
+ * join(fiber, (result) => values.push(unwrap(result)));
+ * assertEquals(values, [42]);
+ * ```
  */
 export function join<I, T, E>(
 	self: Fiber<I, T, E>,
-	finalizer: Finalizer<T, E>,
+	finalizer: (result: Result<T, FiberError<E>>) => void,
 ): void {
 	const { fiberState } = getStructParams(self);
 
@@ -99,10 +123,10 @@ export function join<I, T, E>(
  * import { Async } from "@sekhmet/effect/continuation";
  * import { Effect } from "@sekhmet/effect/effect/mini";
  * import { cancel, fork, join } from "@sekhmet/effect/fiber/mini";
- * import { Cancelled } from "@sekhmet/effect/fiber-error/mini";
+ * import { isCancelled } from "@sekhmet/effect/fiber-error/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
- * import { Err } from "@sekhmet/enum/result/mini";
+ * import { isErrAnd } from "@sekhmet/enum/result/mini";
  *
  * let cleanedUp = false;
  * // Suspends on async work that never resolves on its own
@@ -117,13 +141,15 @@ export function join<I, T, E>(
  *   config: { scheduler: new Scheduler({ schedule: sync() }) },
  * });
  * const fiber = fork(runtime, forever);
- * const results: unknown[] = [];
- * join(fiber, (result) => results.push(result));
+ * const endedCancelled: boolean[] = [];
+ * join(fiber, (result) => {
+ *   endedCancelled.push(isErrAnd(result, (error) => isCancelled(error)));
+ * });
  *
  * cancel(fiber);
  *
  * assertEquals(cleanedUp, true);
- * assertEquals(results, [Err(Cancelled())]);
+ * assertEquals(endedCancelled, [true]);
  * ```
  */
 export function cancel<I, T, E>(self: Fiber<I, T, E>): void {

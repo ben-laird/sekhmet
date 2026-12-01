@@ -42,7 +42,7 @@ const DEFAULT_STEP_BUDGET = 1024;
  * import { fork, join } from "@sekhmet/effect/fiber/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
  *
  * const runtime = new Runtime({
  *   input: undefined,
@@ -50,9 +50,9 @@ const DEFAULT_STEP_BUDGET = 1024;
  * });
  * const fiber = fork(runtime, Success(42));
  *
- * const results: unknown[] = [];
- * join(fiber, (result) => results.push(result));
- * assertEquals(results, [Ok(42)]);
+ * const values: number[] = [];
+ * join(fiber, (result) => values.push(unwrap(result)));
+ * assertEquals(values, [42]);
  * ```
  */
 export function fork<I, T, E>(

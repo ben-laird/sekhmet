@@ -422,6 +422,11 @@ const VOW: WrapTarget = {
 	from: "@sekhmet/vow",
 	mappers: ["map"],
 };
+/** Effect's main `FiberError`, for features in the same package. */
+const FIBER_ERROR: WrapTarget = {
+	type: "FiberError",
+	from: "../../fiber-error/main/mod.ts",
+};
 /** Job's main `JobEnd`, for features in the same package. */
 const JOB_END: WrapTarget = {
 	type: "JobEnd",
@@ -925,6 +930,8 @@ export const FEATURES: readonly Feature[] = [
 				from: "../../effect/main/mod.ts",
 				mappers: [undefined, "map", "mapError"],
 			},
+			ENUM_RESULT,
+			FIBER_ERROR,
 		],
 		example: [
 			'import { assertEquals } from "@std/assert";',
@@ -932,7 +939,7 @@ export const FEATURES: readonly Feature[] = [
 			'import { fork } from "@sekhmet/effect/fiber";',
 			'import { Runtime } from "@sekhmet/effect/runtime";',
 			'import { Scheduler, sync } from "@sekhmet/effect/scheduler";',
-			'import { Ok } from "@sekhmet/enum/result/mini";',
+			'import { Ok } from "@sekhmet/enum/result";',
 			"",
 			"const runtime = new Runtime({",
 			"\tinput: undefined,",
@@ -1004,10 +1011,10 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/effect/src/fiber-state/main/mod.ts",
 		primary: "FiberState",
 		construct: "variant",
-		wraps: [ENUM_OPTION],
+		wraps: [ENUM_OPTION, ENUM_RESULT, FIBER_ERROR],
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { Ok } from "@sekhmet/enum/result/mini";',
+			'import { Ok } from "@sekhmet/enum/result";',
 			'import { Complete } from "@sekhmet/effect/fiber-state";',
 			"",
 			"const state = Complete(Ok(42));",

@@ -32,7 +32,7 @@ import { Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import * as mini from "@sekhmet/enum/result/mini";
+import { Ok } from "@sekhmet/enum/result";
 
 // Describe the work
 const effect = Success(20)
@@ -51,7 +51,7 @@ fork(runtime, effect).join((result) => results.push(result));
 
 assertEquals(
 	results,
-	[mini.Ok(42)],
+	[Ok(42)],
 	"the fiber should succeed with the chained value",
 );
 ```
@@ -73,6 +73,11 @@ import { Cancelled, Failed } from "@sekhmet/effect/fiber-error";
 assertEquals(Failed("offline").unwrapFailed(), "offline");
 assertEquals(Cancelled().isCancelled(), true);
 ```
+
+Each style hands out its own values, and both read the same fibers. Main's
+`fiber.join` and `fiber.joinEffect`, and main `FiberState`'s `complete` and
+`unwrapComplete`, give a main `Result` of a main `FiberError`; mini's functions
+give mini ones:
 
 ```ts
 import { assertEquals } from "@std/assert";

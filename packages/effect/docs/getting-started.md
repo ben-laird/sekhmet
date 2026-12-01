@@ -48,7 +48,8 @@ const runtime = new Runtime({
 
 `fork` starts the effect on a new fiber. `join` registers a callback that
 receives the fiber's result once it completes (immediately, if it already has).
-The result is a `Result`: `Ok(value)`, or `Err` holding a `FiberError`.
+The result is a main `Result`: `Ok(value)`, or `Err` holding a main
+`FiberError`.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -103,23 +104,23 @@ To use a fiber from `async` code, wrap `join` in a promise:
 import { assertEquals } from "@std/assert";
 import { Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { microtask, Scheduler } from "@sekhmet/effect/scheduler";
-import * as mini from "@sekhmet/enum/result/mini";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
+import { Ok, type Result } from "@sekhmet/enum/result";
 
 const runtime = new Runtime({
 	input: undefined,
 	config: { scheduler: new Scheduler({ schedule: microtask() }) },
 });
 
-const result = await new Promise<FiberResult<number, never>>((resolve) =>
+const result = await new Promise<Result<number, FiberError<never>>>((resolve) =>
 	fork(runtime, Success(1)).join(resolve),
 );
 
 assertEquals(
 	result,
-	mini.Ok(1),
+	Ok(1),
 	"the promise should resolve with the fiber's result",
 );
 ```
@@ -136,10 +137,11 @@ import { assertEquals } from "@std/assert";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as mini from "@sekhmet/enum/result/mini";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
+import { Ok, type Result } from "@sekhmet/enum/result";
 
 const sleep = (ms: number) =>
 	new Effect<void, number, never>(() =>
@@ -154,7 +156,7 @@ const runtime = new Runtime({
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
 });
 
-const result = await new Promise<FiberResult<number, never>>((resolve) =>
+const result = await new Promise<Result<number, FiberError<never>>>((resolve) =>
 	fork(
 		runtime,
 		sleep(10).map((ms) => ms * 2),
@@ -163,7 +165,7 @@ const result = await new Promise<FiberResult<number, never>>((resolve) =>
 
 assertEquals(
 	result,
-	mini.Ok(20),
+	Ok(20),
 	"the fiber should succeed once the async work resolves",
 );
 ```

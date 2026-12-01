@@ -250,3 +250,45 @@ unrelated inputs are still a mismatch: annotate the receiver with what both need
   in others, as before: the next step must accept what either arm hands it, and
   an argument inferred for one arm may not fit the other. `andThen` and `orElse`
   aren't affected.
+
+## 9. Main fibers hand out main results and errors (#109, #277)
+
+Main `Fiber`'s `join` hands its callback a main `Result` of a main
+`FiberError`, and `joinEffect` is an effect that fails with a main
+`FiberError`. Main `FiberState` does the same wherever it hands out a complete
+fiber's result: `complete`, `isCompleteAnd`'s predicate, `expectComplete` and
+the `unwrapComplete` set. Before, all of them handed out mini ones, against
+#109's rule, and main users converted by hand
+(`Result.fromMini(result).mapErr(FiberError.fromMini)`). Mini is unchanged, and
+a mini reader of the same fiber still sees mini values. Parameters stay mini: a
+`Finalizer`, a fallback, a `Complete`'s result. _Decided by the owner,
+2026-12-01 (#277)._
+
+**Only the `Result` and `FiberError` that effect builds are converted.** The
+effect's own value and typed error, inside them, are the user's, so a mini enum
+there stays mini.
+
+**Now, rather than with #249.** #249 replaces `FiberError` with `FiberEnd`, so
+main users see a second break then. Waiting would have left the guides in #260
+and #261 teaching the conversion by hand. _Decided by the owner, 2026-12-01
+(#277)._
+
+**`ctx.fork` waits for #249.** `Runtime` and the `ctx` an effect receives have
+no main/mini split, so one `ctx.fork` serves both forms and hands out a mini
+`Fiber`, which main users wrap (`Fiber.fromMini(ctx.fork(…))`). Whether to split
+it, or to hand out main there, goes with #249's rework of `ctx.fork`. _Decided
+by the owner, 2026-12-01 (#277)._
+
+What follows from converting in generated main methods, as #109's other mains
+do:
+
+- **`joinEffect` costs two steps more than mini's**, the cost of any operator
+  (decision 7): it maps the error. Waiting on a complete fiber takes 5 steps
+  where mini's takes 3.
+- **Each read is a new `Result`.** A result main hands out equals another read's
+  but isn't the same object, and neither is a main fallback given to
+  `unwrapCompleteOr`.
+- **`match` on a main `FiberState` still hands its `Complete` arm the mini
+  result**, as its types say. A state changes in place (decision 3), so the
+  payloads a main enum converts when it is made would miss the result that
+  arrives later. It can change once #209 makes the state immutable.
