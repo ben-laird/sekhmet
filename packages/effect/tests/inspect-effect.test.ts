@@ -1,5 +1,5 @@
 /**
- * How a fiber runs `inspectEffect`: the inspecting
+ * How a fiber runs `inspectEffect` and `inspectErrorEffect`: the inspecting
  * effect runs after the work and before what follows, on the work's input; it
  * costs four steps where it runs and two where it doesn't, at the same point in
  * main and in mini; a hundred thousand nest; a cancel reaches it. Type tests pin
@@ -42,10 +42,17 @@ const SUCCEEDING: Work = Success(0);
 const FAILING: Work = Failure(0);
 
 /** Each operator, in each form. */
-const INSPECTS: Record<"inspectEffect", { main: Inspect; mini: Inspect }> = {
+const INSPECTS: Record<
+	"inspectEffect" | "inspectErrorEffect",
+	{ main: Inspect; mini: Inspect }
+> = {
 	inspectEffect: {
 		main: (work) => work.inspectEffect(() => SUCCEEDING),
 		mini: (work) => mini.inspectEffect(work, () => SUCCEEDING),
+	},
+	inspectErrorEffect: {
+		main: (work) => work.inspectErrorEffect(() => SUCCEEDING),
+		mini: (work) => mini.inspectErrorEffect(work, () => SUCCEEDING),
 	},
 };
 
@@ -136,7 +143,7 @@ Deno.test("an inspecting effect costs four steps where it runs, and two where it
 				// Then: it costs four steps on the side it inspects
 				assertEquals(
 					steps,
-					[4, 2],
+					name === "inspectEffect" ? [4, 2] : [2, 4],
 					"the side it inspects should cost four steps, the other two",
 				);
 			});
@@ -204,6 +211,10 @@ Deno.test("a hundred thousand inspecting effects run on a constant stack", async
 		inspectEffect: {
 			work: SUCCEEDING,
 			wrap: (inner) => inner.inspectEffect(() => count),
+		},
+		inspectErrorEffect: {
+			work: FAILING,
+			wrap: (inner) => inner.inspectErrorEffect(() => count),
 		},
 	};
 
@@ -288,12 +299,16 @@ Deno.test("an inspecting effect keeps the value's type and the error's", () => {
 		return Ready(miniResult.Ok(0));
 	});
 
-	// When: the value is inspected
+	// When: the value is inspected, and the error
 	const byValue = work.inspectEffect(() => audit);
+	const byError = work.inspectErrorEffect(() => audit);
 
 	// Then: what the inspector succeeds with is left out
 	assertType<
 		IsExact<typeof byValue, Effect<{ name: string }, string, "offline">>
+	>(true);
+	assertType<
+		IsExact<typeof byError, Effect<{ name: string }, string, "offline">>
 	>(true);
 
 	// When: the inspector can't fail, and reads nothing

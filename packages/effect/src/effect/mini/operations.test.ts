@@ -1349,3 +1349,92 @@ Deno.test("inspectEffect() with inspect's side effect is inspect()", async (t) =
 		});
 	}
 });
+
+// --- inspectErrorEffect ---
+
+Deno.test("inspectErrorEffect() runs an effect on the error, and keeps the error", () => {
+	// Given: a failing effect on a numeric input, and an inspector that reads it too
+	/** The input the effects share. */
+	const INPUT = 3;
+
+	/** The effect's typed error. */
+	const ERROR = "bad";
+
+	const seen: unknown[][] = [];
+	const source: Effect<number, number, string> = Failure(ERROR);
+	const record = (error: string) => {
+		return new Effect<number, string, string>((input) => {
+			seen.push([input, error]);
+			return Ready(Ok("recorded"));
+		});
+	};
+
+	// When: inspecting it
+	const result = runWith(TestSubject.inspectErrorEffect(source, record), INPUT);
+
+	// Then: the inspector read the input and the error, which stays
+	assertEquals(
+		seen,
+		[[INPUT, ERROR]],
+		"the inspector should read the same input, and the error",
+	);
+
+	assertEquals(
+		result,
+		Err(fiberError.Failed(ERROR)),
+		"inspectErrorEffect() should keep the typed failure",
+	);
+});
+
+Deno.test("inspectErrorEffect() passes values and exceptions through, inspecting nothing", async (t) => {
+	for (const [label, effect] of SOURCES.filter(
+		([label]) => label !== "Failure",
+	)) {
+		await t.step(label, () => {
+			// Given: an effect that doesn't fail
+			let inspected = 0;
+
+			// When: inspecting it
+			const result = run(
+				TestSubject.inspectErrorEffect(effect, () => {
+					inspected++;
+					return succeed(0);
+				}),
+			);
+
+			// Then: it ends as it would have
+			assertEquals(inspected, 0, "there should be no typed error to inspect");
+
+			assertEquals(result, run(effect), "the ending should be unchanged");
+		});
+	}
+});
+
+Deno.test("inspectErrorEffect() ends as the inspecting effect does when that fails or throws", () => {
+	// Given: inspectors that fail, and throw
+	/** The inspector's typed error. */
+	const ERROR = "log full";
+
+	// When: each inspects a failure
+	const failed = run(
+		TestSubject.inspectErrorEffect(fail("bad"), () => fail(ERROR)),
+	);
+	const threw = run(
+		TestSubject.inspectErrorEffect(fail("bad"), () => {
+			throw BOOM;
+		}),
+	);
+
+	// Then: their endings replace the one they inspect
+	assertEquals(
+		failed,
+		Err(fiberError.Failed(ERROR)),
+		"the inspector's error should replace the one it inspects",
+	);
+
+	assertEquals(
+		threw,
+		Err(fiberError.Panicked(BOOM)),
+		"a throw should replace the failure it inspects",
+	);
+});

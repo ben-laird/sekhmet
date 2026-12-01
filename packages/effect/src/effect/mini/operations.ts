@@ -10,7 +10,12 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import { Chained, Ready } from "../../continuation/mini/core.ts";
 import { ExceptionOccurred, Failed } from "../../effect-error/mini/core.ts";
 import type { ExecutionContext } from "../../runtime/runtime.ts";
-import { Effect, type EffectOutput, type EffectResult } from "./effect.ts";
+import {
+	Effect,
+	type EffectOutput,
+	type EffectResult,
+	Failure,
+} from "./effect.ts";
 
 /**
  * Internal helper: creates a new Effect that chains the handler to the result of `self`, or to what it throws.
@@ -669,4 +674,56 @@ export function inspectEffect<I, T, E>(
 	inspector: (value: T) => Effect<I, unknown, E>,
 ): Effect<I, T, E> {
 	return andThen(self, (value) => map(inspector(value), () => value));
+}
+
+/**
+ * Runs an effect on the typed error for what it does, and keeps the error. The
+ * effect form of `inspectError`: only called for `Failed` errors, not
+ * for `ExceptionOccurred`.
+ *
+ * It reads the same input as `self`, and what it succeeds with is dropped. If it
+ * fails, its error replaces the one it inspects: to keep that, recover the
+ * inspector's (`orElse`, `mapOr`). If it throws, the exception is captured as
+ * `ExceptionOccurred`.
+ *
+ * @template I - Input type
+ * @template T - Success value type
+ * @template E - Error type
+ * @param self - The effect to inspect
+ * @param inspector - Makes the effect to run from the typed error
+ * @returns An effect that ends as `self` does, unless the inspector's fails
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Effect, Failure, inspectErrorEffect } from "@sekhmet/effect/effect/mini";
+ * import { Ready } from "@sekhmet/effect/continuation/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Failed } from "@sekhmet/effect/fiber-error/mini";
+ * import { Runtime } from "@sekhmet/effect/runtime";
+ * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+ * import { Err, Ok } from "@sekhmet/enum/result/mini";
+ *
+ * const lines: string[] = [];
+ * const log = (line: string) =>
+ *   new Effect<unknown, number, string>(() => Ready(Ok(lines.push(line))));
+ * const failing = inspectErrorEffect(Failure("offline"), (error) => log(error));
+ *
+ * const runtime = new Runtime({
+ *   input: undefined,
+ *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * });
+ * const results: unknown[] = [];
+ * join(fork(runtime, failing), (result) => results.push(result));
+ * assertEquals(lines, ["offline"]);
+ * assertEquals(results, [Err(Failed("offline"))]);
+ * ```
+ */
+export function inspectErrorEffect<I, T, E>(
+	self: Effect<I, T, E>,
+	inspector: (error: E) => Effect<I, unknown, E>,
+): Effect<I, T, E> {
+	return orElse(self, (error) => {
+		return andThen(inspector(error), () => Failure<T, E, I>(error));
+	});
 }

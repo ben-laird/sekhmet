@@ -19,6 +19,7 @@ export {
 	inspect,
 	inspectEffect,
 	inspectError,
+	inspectErrorEffect,
 	inspectException,
 	map,
 	mapError,

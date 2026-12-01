@@ -364,6 +364,51 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	}
 
 	/**
+	 * Runs an effect on the typed error for what it does, and keeps the error. The
+	 * effect form of `inspectError`: only called for `Failed` errors, not
+	 * for `ExceptionOccurred`.
+	 *
+	 * It reads the same input as `self`, and what it succeeds with is dropped. If it
+	 * fails, its error replaces the one it inspects: to keep that, recover the
+	 * inspector's (`orElse`, `mapOr`). If it throws, the exception is captured as
+	 * `ExceptionOccurred`.
+	 *
+	 * @param inspector - Makes the effect to run from the typed error
+	 * @returns An effect that ends as `self` does, unless the inspector's fails
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Effect, Failure } from "@sekhmet/effect/effect";
+	 * import { Ready } from "@sekhmet/effect/continuation/mini";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Failed } from "@sekhmet/effect/fiber-error/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Err, Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * const lines: string[] = [];
+	 * const log = (line: string) =>
+	 *   new Effect<unknown, number, string>(() => Ready(Ok(lines.push(line))));
+	 * const failing = Failure("offline").inspectErrorEffect((error) => log(error));
+	 *
+	 * const runtime = new Runtime({
+	 *   input: undefined,
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, failing), (result) => results.push(result));
+	 * assertEquals(lines, ["offline"]);
+	 * assertEquals(results, [Err(Failed("offline"))]);
+	 * ```
+	 * @see {@link mini.inspectErrorEffect}
+	 */
+	inspectErrorEffect(
+		inspector: (error: E) => mini.Effect<I, unknown, E>,
+	): Effect<I, T, E> {
+		return Effect.fromMini(mini.inspectErrorEffect(this, inspector));
+	}
+
+	/**
 	 * Runs a side-effecting inspector on an `ExceptionOccurred` error without altering the effect.
 	 * Only called for unhandled exceptions, not for typed `Failed` errors.
 	 * If the inspector throws, the new exception replaces the original.
