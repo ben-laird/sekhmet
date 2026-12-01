@@ -3127,6 +3127,34 @@ Deno.test("generateMain forwards a callback that only takes payloads as it is", 
 	}
 });
 
+Deno.test("generateMain adapts a callback that takes a payload interface over another type", () => {
+	// Given: a Box whose variants hold a Slot of its own type, and a guard
+	// whose overloads take a predicate of a Slot of strings
+	const predicate = param(
+		"predicate",
+		callbackOf(
+			[param("names", named("Slot", [keyword("string")]))],
+			keyword("boolean"),
+		),
+	);
+	const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+	// When: generating
+	const output = source([SLOT_INTERFACE, BOX_VARIANTS, guard], PAYLOAD_FEATURE);
+
+	// Then: no variant holds that Slot, so the implementation converts it
+	assertStringIncludes(
+		output,
+		"return predicate({ ...$arg0, bag: Bag.fromMini($arg0.bag) });",
+		"the implementation should hand mini an adapter",
+	);
+
+	assert(
+		!output.includes("Reflect.apply(mini.isFullAnd"),
+		"the arguments should not be forwarded as they are",
+	);
+});
+
 Deno.test("generateMain adapts a payload feature's callback that takes another main value", async (t) => {
 	// Given: a Box whose Full variant holds a main Bag, and a wrap target
 	// that no variant holds

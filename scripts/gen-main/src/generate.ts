@@ -1624,6 +1624,7 @@ function methodHead({
 		for (const param of params) {
 			const callback = adaptedCallback({
 				module,
+				classParams,
 				context: argumentContext,
 				param,
 			});
@@ -1776,22 +1777,37 @@ interface AdaptedCallback {
 	readonly carried: boolean;
 }
 
+/** A class's type parameters as its own arguments: `<T, C>`, or nothing. */
+function typeArgs(classParams: readonly TypeParam[]): string {
+	if (classParams.length === 0) return "";
+
+	return `<${classParams.map(({ name }) => name).join(", ")}>`;
+}
+
 /**
  * Whether a callback argument is one of the primary's variant payloads: a
- * payload interface main re-declares, or a bare payload, by its main spelling.
+ * payload interface main re-declares, over the class's own type parameters, or
+ * a bare payload, by its main spelling.
  */
 function isPayload({
 	module,
+	classParams,
 	type,
 	text,
 }: {
 	module: Module;
+	classParams: readonly TypeParam[];
 	type: TypeNode;
 	text: string;
 }): boolean {
 	const plan = module.payloads;
 	if (plan === undefined) return false;
-	if (recordOf({ records: plan.records, type }) !== undefined) return true;
+	if (recordOf({ records: plan.records, type }) !== undefined) {
+		const applied = typeArgs(classParams);
+		return [...plan.records.keys()].some((name) => {
+			return text === `${name}${applied}`;
+		});
+	}
 
 	return [...plan.bare].some(([kind, payload]) => {
 		const bare = barePayload({ module, kind, payload });
@@ -1821,10 +1837,12 @@ function callbackType(
  */
 function adaptedCallback({
 	module,
+	classParams,
 	context,
 	param,
 }: {
 	module: Module;
+	classParams: readonly TypeParam[];
 	context: RenderContext;
 	param: Param;
 }): Result<AdaptedCallback | undefined, string> {
@@ -1862,7 +1880,7 @@ function adaptedCallback({
 			declared.push(renderParam({ param: arg, context }));
 		} else {
 			const { text } = planned.value;
-			carried &&= isPayload({ module, type: arg.type, text });
+			carried &&= isPayload({ module, classParams, type: arg.type, text });
 			declared.push(`${arg.name}${optional}: ${planned.value.text}`);
 		}
 		passed.push(value);
