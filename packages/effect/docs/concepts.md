@@ -192,6 +192,8 @@ the next turn runs. The built-in schedules:
 `Async`) before `fork` returns. In an app, a yielding schedule keeps the event
 loop responsive. You can also pass your own function; it receives the step to
 run and a context with `queueDepth`, `turnIndex` and `stepsLastTurn`.
+[Testing effects](./testing.md#crank-a-fiber-by-hand) uses one to run turns by
+hand.
 
 ## Cancellation and cleanup
 
