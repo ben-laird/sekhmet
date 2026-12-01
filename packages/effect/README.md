@@ -130,6 +130,7 @@ Every split entrypoint has a `/mini` twin of free functions. `concurrency` and
 and `fork` do at the root; the mini ones are in `@sekhmet/effect/effect/mini`
 (`zip`) and `@sekhmet/effect/fiber/mini` (`joinEffect`, `fork`), and
 `@sekhmet/effect/concurrency/concurrency` holds the mini `zip` and `joinEffect`.
+`execution` has no mini path of its own.
 
 Some values are mini in main too: the `Fiber` that `ctx.fork` starts, what a
 `match` on a `FiberState` hands its arms and what its `Queued`, `Running` and

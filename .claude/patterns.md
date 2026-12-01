@@ -251,7 +251,7 @@ feature/
 
 - `runtime/` — flat (single file, no tree-shaking benefit)
 - `scheduler/` — flat (cohesive scheduler + schedules, no benefit to splitting further); its `SchedulerState` enum is its own `scheduler-state/` feature (#110)
-- `concurrency/`, `execution/` — flat: the entrypoint (`mod.ts`) hands out main values, over a mini implementation file that the mini barrels import (#277)
+- `concurrency/`, `execution/` — flat: the entrypoint (`mod.ts`) hands out main values, over a mini implementation file that the mini barrels import; `execution` has no path to that file, since `./fiber/mini` exports its `fork` (#277)
 - `continuation/`, `effect-error/`, `fiber-error/`, `fiber-state/`, `scheduler-state/` — one main/mini feature per enum, each with a generated main (#110)
 - `effect/` — main/mini split: `./effect` → generated method-chaining `Effect` class; `./effect/mini` → functional API
 - `fiber/` — main/mini split: `./fiber` → generated method-chaining `Fiber` class; `./fiber/mini` → functional API
@@ -284,10 +284,9 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   `joinEffect` is, and compare the two forms in tests. A conversion that predates
   the rule still breaks it: a `Promise` converts through `.then`, so it settles a
   microtask later than mini's (enum's `promiseResult` and `fallibleAsync`). Only
-  effect's mains have been compared with mini so far; #281 tracks the rest. _The
-  owner decided the rule and its reason, 2026-12-01 (#281). That the difference
-  includes a new object and an adapter, and that converting may take time, is how
-  #277 applies it._
+  effect's mains have been compared with mini so far; #281 tracks the rest. _Decided by the owner,
+  2026-12-01: the rule and its reason (#281), and that the adapter and the time
+  converting takes are allowed (#277)._
 - **An enum's own definition is built only from mini enums** (#110): its
   variants, and anything it holds inside it, so a variant holding an `Option`
   holds the mini `Option`. The mini core then never depends on a main module;

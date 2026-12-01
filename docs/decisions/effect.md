@@ -288,8 +288,8 @@ as before (to the same bytes, but for some 30 more with `joinEffect`, whose wait
 is now shared). No export path is added or removed:
 `@sekhmet/effect/concurrency/concurrency` is the mini file, as it was, and the
 mini `fork` is `@sekhmet/effect/fiber/mini`'s, which bundles alone to within a
-few bytes of what `@sekhmet/effect/execution` did. _Decided by the owner,
-2026-12-01 (#277)._
+few bytes of what `@sekhmet/effect/execution` did, so `execution` gets no mini
+path. _Decided by the owner, 2026-12-01 (#277)._
 
 **Main's bundles grow,** since main `Fiber` and `FiberState` now use the main
 `Result` and `FiberError` classes, and methods can't be shaken off a class. Of
@@ -331,7 +331,9 @@ bytes, for `import * as m` of an entrypoint unless it says otherwise, bundled wi
 a complete fiber took 5 steps where mini's takes 3, which changed which of two
 fibers ends first at step budgets of 1 to 4. So main's is written by hand, in
 the `concurrency` entrypoint, and converts as the fiber completes, through main
-`join`; `Fiber`'s method is that function, borrowed. Both forms share the step
+`join`; `Fiber`'s method is that function, borrowed. Its return type is the
+exported alias `JoinedEffect<T, E>`, which the owner kept (2026-12-01): spelled
+out, gen-main would import main's types under mini's names. Both forms share the step
 that waits (`await-result.ts`), and tests compare their steps and their order.
 Accepting the two steps was decided and reversed the same day. _Decided by the
 owner, 2026-12-01 (#277)._

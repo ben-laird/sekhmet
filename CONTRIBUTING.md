@@ -385,7 +385,8 @@ because of Hyrum's law: any observable behavior will be depended on by someone.
 Converting may take time. Where the generator's conversion would add more than
 that, write the main function by hand and borrow it, and test the two forms side
 by side (effect's `joinEffect`). See [patterns.md](.claude/patterns.md), "What a
-package hands out", for what still breaks the rule (#281).
+package hands out", for what still breaks the rule (#281). _Decided by the owner,
+2026-12-01 (#281, #277)._
 
 Mini functions that operate on a primary class instance name their first
 parameter `self`. That is the signal that the function becomes a method on
