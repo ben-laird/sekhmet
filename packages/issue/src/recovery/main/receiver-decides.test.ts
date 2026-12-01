@@ -759,6 +759,39 @@ Deno.test("when joins the receiver's input with its test's", () => {
 	);
 });
 
+Deno.test("when adds its own failure to the receiver's", async () => {
+	// Given: a recovery that fails with a NotFound, and one that can't fail
+	/** The failure of a value the test rejects. */
+	const SKIPPED = "skipped";
+
+	const found = yielding(80).mapErr(() => new NotFound());
+	const open = succeed<string, number>(80);
+	const test = (path: string): boolean => path.startsWith("dev");
+
+	// When: each is guarded, with failures of several types
+	const either = found.when({ test, otherwise: new Denied() });
+	const literal = found.when({ test, otherwise: SKIPPED });
+	const exact = found.when<typeof SKIPPED>({ test, otherwise: SKIPPED });
+	const careless = found.when({ test, otherwise: null });
+	const only = open.when({ test, otherwise: new Denied() });
+
+	// Then: either error can come out, so the result names both
+	type Guarded<E> = Recovery<string, number, NotFound | E>;
+	assertType<IsExact<typeof either, Guarded<Denied>>>(true);
+	assertType<IsExact<typeof literal, Guarded<string>>>(true);
+	assertType<IsExact<typeof exact, Guarded<"skipped">>>(true);
+	assertType<IsExact<typeof only, Recovery<string, number, Denied>>>(true);
+
+	// Then: so does a careless null
+	assertType<IsExact<typeof careless, Guarded<null>>>(true);
+
+	assertEquals(
+		(await literal.run("app.json").wait()).unwrapErr(),
+		SKIPPED,
+		"a value the test rejects should fail with otherwise",
+	);
+});
+
 Deno.test("when takes a conditional's two arms, unless their inputs are unrelated", () => {
 	// Given: a succeed or a fail, and recoveries of unrelated inputs
 	const pickPort = ({ known }: { readonly known: boolean }) => {
