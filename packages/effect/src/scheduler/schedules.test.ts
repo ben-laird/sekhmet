@@ -291,6 +291,18 @@ Deno.test("throttled() yields before its first turn, then before every turnsPerT
 	/** Turns between macrotask yields. */
 	const TURNS_PER_TICK = 2;
 
+	/** Logged by the task that enqueues the other two, in turn 0. */
+	const SEED = "seed";
+
+	/** Logged by the task that runs in turn 1. */
+	const FIRST_TASK = "task1";
+
+	/** Logged by the task that runs in turn 2. */
+	const SECOND_TASK = "task2";
+
+	/** Logged by the macrotask that is not the scheduler's. */
+	const OTHER = "other";
+
 	using time = new FakeTime();
 	const callLog: string[] = [];
 	const scheduler = new Scheduler({
@@ -300,18 +312,18 @@ Deno.test("throttled() yields before its first turn, then before every turnsPerT
 
 	// When: a seed task that enqueues 2 more tasks is enqueued
 	scheduler.run(() => {
-		callLog.push("seed");
+		callLog.push(SEED);
 		scheduler.run(() => {
-			callLog.push("task1");
+			callLog.push(FIRST_TASK);
 		});
 		scheduler.run(() => {
-			callLog.push("task2");
+			callLog.push(SECOND_TASK);
 		});
 	});
 
 	// When: another macrotask is queued behind the scheduler's
 	setTimeout(() => {
-		callLog.push("other");
+		callLog.push(OTHER);
 	}, 0);
 
 	// Then: turn 0 waits on a macrotask, so the seed has not run yet
@@ -327,7 +339,7 @@ Deno.test("throttled() yields before its first turn, then before every turnsPerT
 	// Then: turn 1 followed turn 0 at once, and turn 2 let the other macrotask in
 	assertEquals(
 		callLog,
-		["seed", "task1", "other", "task2"],
+		[SEED, FIRST_TASK, OTHER, SECOND_TASK],
 		"throttled() should run turns 0 and 1 together, then yield before turn 2",
 	);
 });
