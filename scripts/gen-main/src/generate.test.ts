@@ -3073,6 +3073,34 @@ Deno.test("generateMain rejects an adapted callback in overloads that declare di
 	}
 });
 
+Deno.test("generateMain rejects an adapted callback in overloads of which only some return void", () => {
+	// Given: a method whose overloads take the same predicate, and only one
+	// returns a value
+	const visit = fn(
+		"visit",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX), BOX_PREDICATE],
+			returnType: keyword("boolean"),
+		}),
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), BOX_PREDICATE],
+			returnType: keyword("void"),
+		}),
+	);
+
+	// When: generating
+	const error = rejection([visit]);
+
+	// Then: generation fails, since one body can't both return and not
+	assertStringIncludes(
+		error.message,
+		"all or none return `void`",
+		"the failure should say how the overloads must agree",
+	);
+});
+
 Deno.test("generateMain forwards a callback that only takes payloads as it is", async (t) => {
 	// Given: payload features, and the payload their variants hold as main
 	const cases: readonly {
@@ -3186,6 +3214,11 @@ Deno.test("generateMain adapts a payload feature's callback that takes another m
 			name: "the payload and another wrap target",
 			args: [bag, param("sack", named("Sack", [typeParam("A")]))],
 			passed: "Bag.fromMini($arg0), Sack.fromMini($arg1)",
+		},
+		{
+			name: "another wrap target and the payload",
+			args: [param("sack", named("Sack", [typeParam("A")])), bag],
+			passed: "Sack.fromMini($arg0), Bag.fromMini($arg1)",
 		},
 	];
 
