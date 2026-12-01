@@ -79,10 +79,11 @@ Proxy traps throw is wrapped all the same.
 your own: throw its result inside a boundary to say what failed, as
 `@sekhmet/lifetime` does with `Panic (CleanupFailed)`.
 
-A `Panic` here means one built by the class this package re-exports from
-`@sekhmet/primordials/panic`, or by a subclass. A `Panic` from another realm or
-a second copy of primordials, a Proxy of one and a look-alike are foreign, and
-are wrapped. So is an `AggregateError`, whatever is inside it.
+A `Panic` here means what `instanceof Panic` says it is: one built by the class
+this package re-exports from `@sekhmet/primordials/panic`, by the same class in
+a second copy of primordials, or by a subclass of either. A `Panic` from
+another realm, a Proxy of one and a look-alike are foreign, and are wrapped. So
+is an `AggregateError`, whatever is inside it.
 
 ## Two kinds of failure, kept apart: `Outcome`
 
@@ -236,16 +237,23 @@ that passes through a library's runtime and then yours is reported once by
 each, through each runtime's own hook. One runtime can never silence another.
 
 Two copies of this package in one program share their panics, so long as both
-are 0.6.0 or later and load one copy of `@sekhmet/primordials`, where the class
-is. A panic that passes boundaries of copies A, B and A again is reported once
-by each copy's runtime. Only `isPanicHookFailure` is a copy's own: it accepts a
-hook failure one of its own boundaries threw.
+are 0.6.1 or later. A panic that passes boundaries of copies A, B and A again is
+reported once by each copy's runtime. Only `isPanicHookFailure` is a copy's own:
+it accepts a hook failure one of its own boundaries threw.
 
-Two copies of `Panic` itself (two of primordials, or a panic package from
-before 0.6.0, which has its own class) don't recognize each other's: each
-wraps the other's as foreign, so every crossing makes a new panic, and that
-A, B, A crossing is reported twice by A's runtime. Keep one copy of
-primordials where you can.
+That holds for two copies of `Panic` itself too, when both come from
+`@sekhmet/primordials` 0.1.2 or later. npm and Bun load two when an app installs
+primordials directly, since they put the direct install and the one other
+packages ask for in two folders. The two classes
+[recognize each other's panics](https://ben-laird.github.io/sekhmet/primordials/concepts#one-panic-across-copies),
+so a boundary keeps either's as is. A subclass, such as the panics
+`@sekhmet/workflow` throws, is a `Panic` to both, but a check for the subclass
+itself (`isTodoPanic`, say) still knows only its own copy.
+
+An older copy doesn't take part. Primordials 0.1.1 has no mark to recognize, and
+a panic package before 0.6.1 doesn't look for one, so across such a pair each
+wraps the other's panics as foreign: every crossing makes a new panic, and that
+A, B, A crossing is reported twice by A's runtime.
 
 ### Update your `@sekhmet` packages together
 
@@ -259,7 +267,7 @@ does any main method given such a value. Copies from 0.1.1 on read each other's
 structs, so only 0.1.0 does this.
 
 Update every `@sekhmet` package in one go, and check that your lockfile holds
-one `@sekhmet/primordials`. A package left behind also panics with an older
+no `@sekhmet/primordials` older than the rest ask for. A package left behind also panics with an older
 panic package's `Panic`, which this one's boundaries wrap as a foreign throw.
 
 This is the first difference from Rust. Rust calls its one global hook where

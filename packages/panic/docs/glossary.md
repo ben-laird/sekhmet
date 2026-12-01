@@ -48,9 +48,9 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   main, `@sekhmet/panic/mini`'s is mini.
 - **Payload**: the `Panic` a boundary caught, typed `unknown`: the one that
   was thrown, or the wrapper of a foreign throw.
-- **Foreign throw**: a throw, or a rejection, of anything but a `Panic` built
-  by the class this package re-exports. The first boundary that catches one
-  wraps it.
+- **Foreign throw**: a throw, or a rejection, of anything that isn't `instanceof
+  Panic`. A panic from another copy of `@sekhmet/primordials` is one, so it
+  isn't foreign. The first boundary that catches a foreign throw wraps it.
 - **`asPanic`** (`asPanic({ thrown, name })`): the panic a thrown value is:
   itself when it is a `Panic`, otherwise a wrapper of that name.
 - **Wrapper** (`Panic (Foreign)`): the `Panic` a boundary makes of a foreign

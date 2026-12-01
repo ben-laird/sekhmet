@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - 2026-12-01
+
+### Fixed
+
+- A boundary, asPanic and the default hook recognize a Panic from another copy of @sekhmet/primordials (0.1.2 or later), as instanceof Panic does: it is kept as is and reported once, where it was wrapped as Panic (Foreign). Update your @sekhmet packages together (#270)
+
 ## [0.6.0] - 2026-12-01
 
 ### Changed

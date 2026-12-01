@@ -19,8 +19,9 @@ export interface AsPanicOptions {
 }
 
 /**
- * The panic a thrown value is: itself when it is a `Panic`, otherwise a new
- * wrapper around it, its `cause`. A boundary does this to whatever it
+ * The panic a thrown value is: itself when it is a `Panic` (as `instanceof
+ * Panic` says, so one from another copy of `@sekhmet/primordials` too),
+ * otherwise a new wrapper around it, its `cause`. A boundary does this to whatever it
  * catches, as `Panic (Foreign)`; call it inside one to give the wrapper a
  * name of your own, then throw the result.
  *

@@ -55,6 +55,32 @@ interface PanicParams<T> {
 }
 
 /**
+ * The panic mark: the key of the method every panic carries, which says whether
+ * a value is a panic of its copy. It is registered (`Symbol.for`), so every
+ * copy of this package finds it. It is not a secret: anyone can name it.
+ *
+ * The number is the version of the mark's contract, not this package's: what
+ * one copy may assume of a panic another built, which is this method and an
+ * `Error` with `id`, `timestamp`, `cause`, `name` and `check`. Bump it when a
+ * copy that relies on that would get the wrong thing. Copies with different
+ * numbers don't recognize each other's panics.
+ */
+const panicMark: unique symbol = /* @__PURE__ */ Symbol.for("@sekhmet/panic@1");
+
+/** Whether `value` is an `Error` whose mark says it is a panic of its copy. */
+function isMarked(value: object): boolean {
+	try {
+		const mark: unknown = Reflect.get(value, panicMark);
+		if (typeof mark !== "function" || !(value instanceof Error)) return false;
+
+		return Reflect.apply(mark, value, [value]) === true;
+	} catch {
+		// A Proxy trap, or a mark another program forged, threw
+		return false;
+	}
+}
+
+/**
  * Throws a Panic without a cause.
  *
  * @param source The panic source containing name and message
@@ -112,6 +138,10 @@ export function panic<T>(source: PanicSource<T>): never {
  * failures (return a `Result` for those). Recover from one only at a panic
  * runtime's boundary (`@sekhmet/panic`).
  *
+ * An app can load two copies of this package, and `instanceof Panic` recognizes
+ * the panics of both. Each copy must be 0.1.2 or later; an older one builds
+ * panics without the mark it looks for.
+ *
  * @template T The type of the underlying cause
  *
  * @example
@@ -139,6 +169,8 @@ export class Panic<T> extends Error {
 	 */
 	constructor(source: PanicSource<T>) {
 		super(source.message);
+		// Not at class scope: a side effect there stops tree-shaking
+		if (!Object.hasOwn(Panic.prototype, panicMark)) Panic.#installMark();
 
 		this.#params = {
 			name: source.name,
@@ -149,6 +181,33 @@ export class Panic<T> extends Error {
 	}
 
 	#params: PanicParams<T>;
+
+	/**
+	 * What `instanceof Panic` asks: whether a `Panic` class built `value`, this
+	 * copy's or that of another copy of the package that shares the mark. A
+	 * Proxy of a panic and an object that only has `Panic`'s prototype are not
+	 * panics, and no value makes it throw. A subclass inherits this, and keeps
+	 * the ordinary prototype check.
+	 *
+	 * It returns a plain `boolean`, so `instanceof` narrows as for any class.
+	 *
+	 * @param value Any value
+	 * @returns Whether `value` is an instance
+	 */
+	static override [Symbol.hasInstance](value: unknown): boolean {
+		// biome-ignore lint/complexity/noThisInStatic: `this` is the class on the right of `instanceof`, which may be a subclass
+		if (this !== Panic) return super[Symbol.hasInstance](value);
+		if (typeof value !== "object" || value === null) return false;
+
+		return #params in value || isMarked(value);
+	}
+
+	/** Puts the mark on the prototype; a frozen one is left as it is. */
+	static #installMark(): void {
+		Reflect.defineProperty(Panic.prototype, panicMark, {
+			value: (value: object): boolean => #params in value,
+		});
+	}
 
 	/**
 	 * Unique identifier for this panic instance.

@@ -106,7 +106,8 @@ assertEquals(
 A panic means a broken invariant. Code at this level can panic; catching a
 panic and hooking its report are [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic)'s,
 which re-exports these, so import them from there unless your package sits
-below it.
+below it. Two copies of this package recognize each other's panics
+([Concepts](./docs/concepts.md#one-panic-across-copies)).
 
 ```ts
 import { assertEquals, assertThrows } from "@std/assert";

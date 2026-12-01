@@ -23,17 +23,12 @@ export function isObjectLike(value: unknown): value is object {
 }
 
 /**
- * Whether the `Panic` re-exported here (or a subclass) built `value`. Its
- * getter reads a private field, so it runs no Proxy trap and no look-alike
- * passes.
+ * Whether a `Panic` class (or a subclass) built `value`: the one re-exported
+ * here, or another copy of primordials'. `Panic`'s own `instanceof` check never
+ * throws, and takes no Proxy of a panic or look-alike for one.
  */
 export function isPanic(value: unknown): value is Panic<unknown> {
-	try {
-		Reflect.get(Panic.prototype, "id", value);
-		return true;
-	} catch {
-		return false;
-	}
+	return value instanceof Panic;
 }
 
 /**
