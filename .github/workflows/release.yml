@@ -1,7 +1,8 @@
 # Releases what is pending on main, once a day and on demand (#288). A merge
-# releases nothing by itself: its Records wait on main for the next run. Every
-# run goes through the full quality gate (`deno task ci`), then
-# scripts/release/main.ts:
+# releases nothing by itself: its Records wait on main for the next run. A run
+# asks dv what there is to release, and with nothing pending and nothing
+# untagged it ends there. Otherwise it goes through the full quality gate
+# (`deno task ci`), then scripts/release/main.ts:
 #
 #   1. dv status       capture what is pending before Records are consumed
 #   2. dv version       bump manifests, write CHANGELOGs, commit (if Records)
@@ -10,10 +11,9 @@
 #                       push the tags
 #   5. gh release       one GitHub Release per tag that reached JSR
 #
-# With nothing pending and nothing untagged the run releases nothing. That
-# includes a version that was tagged and never reached JSR: the daily run never
-# retries it, so a failed publish needs a manual run with `force`. Any run,
-# forced or not, releases everything pending.
+# A version that was tagged and never reached JSR is not "untagged": the daily
+# run never retries it, so a failed publish needs a manual run with `force`.
+# Any run, forced or not, releases everything pending.
 #
 # To release now, run this workflow on main from the Actions tab
 # (`gh workflow run release.yml`). GitHub disables a scheduled workflow after
@@ -87,21 +87,32 @@ jobs:
           deno-version: v2.9.8
           cache: true
 
-      # Never publish a red tree. The ruleset requires a green ci.yml before a
-      # PR merges, but admins can bypass it and push straight to main, so run
-      # the same gate again before any dv step.
-      - name: Quality gate
-        run: deno task ci
-
       # dv itself is pinned by scripts/dv/deno.json and deno.lock.
       - uses: ./.github/actions/setup-dv
 
+      # Read-only (`dv status`), so it may run before the gate. The later steps
+      # test for anything but "false", so a missing output never skips a release.
+      - name: Check what there is to release
+        id: check
+        env:
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: deno run --frozen --allow-all scripts/release/main.ts --check $FORCE >> "$GITHUB_OUTPUT"
+
+      # Never publish a red tree. The ruleset requires a green ci.yml before a
+      # PR merges, but admins can bypass it and push straight to main, so run
+      # the same gate again before dv changes anything.
+      - name: Quality gate
+        if: ${{ steps.check.outputs.release != 'false' }}
+        run: deno task ci
+
       - name: Configure git identity
+        if: ${{ steps.check.outputs.release != 'false' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Release
+        if: ${{ steps.check.outputs.release != 'false' }}
         env:
           # gh only views and creates GitHub Releases for tags already pushed
           # (scripts/release/main.ts); that is not a push to main, so the

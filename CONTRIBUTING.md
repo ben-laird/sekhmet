@@ -1464,7 +1464,8 @@ activity; `gh workflow enable release.yml` turns it back on.
 
 ### What a release does
 
-The workflow first runs the full gate (`deno task ci`);
+The workflow first asks dv what there is to release, and with nothing to do it
+ends there. Otherwise it runs the full gate (`deno task ci`);
 a red tree stops the job before anything is versioned or published. It then
 runs `scripts/release/main.ts`, which only proceeds from the commit `main`
 points at:

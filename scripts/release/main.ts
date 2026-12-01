@@ -4,8 +4,9 @@
  * `dv release`, and opens one GitHub Release per newly released tag. With
  * `--force`, it also opens the ones missing for current versions already on JSR.
  *
- * Usage: `deno run -A scripts/release/main.ts [--force]`. Needs `dv` and `gh`
- * on PATH, a git identity, and `GH_TOKEN` for `gh`.
+ * Usage: `deno run -A scripts/release/main.ts [--check] [--force]`. Needs `dv`
+ * and `gh` on PATH, a git identity, and `GH_TOKEN` for `gh`. `--check` needs only
+ * `dv`: it changes nothing, and prints `release=true` or `release=false`.
  *
  * @module
  */
@@ -24,6 +25,7 @@ import {
 	gitHubReleases,
 	parseReleaseResult,
 	parseStatusPlan,
+	type ReleaseSteps,
 	releasedPackages,
 	releaseSteps,
 } from "./src/plan.ts";
@@ -116,6 +118,30 @@ async function createGitHubRelease({
 	return isErr(created) ? Err(unwrapErr(created)) : Ok(undefined);
 }
 
+async function planSteps(
+	force: boolean,
+): Promise<Result<ReleaseSteps, string>> {
+	const statusText = await succeed({
+		command: "dv",
+		args: ["status", "--json"],
+		capture: true,
+	});
+	if (isErr(statusText)) return Err(unwrapErr(statusText));
+	const status = parseStatusPlan(unwrap(statusText));
+	if (isErr(status)) {
+		return Err(`unexpected dv status output: ${unwrapErr(status)}`);
+	}
+	return Ok(releaseSteps({ status: unwrap(status), force }));
+}
+
+async function check(force: boolean): Promise<Result<void, string>> {
+	const steps = await planSteps(force);
+	if (isErr(steps)) return Err(unwrapErr(steps));
+	// The only stdout: the workflow appends it to $GITHUB_OUTPUT.
+	console.log(`release=${unwrap(steps).release}`);
+	return Ok(undefined);
+}
+
 async function release(force: boolean): Promise<Result<void, string>> {
 	const head = await succeed({
 		command: "git",
@@ -136,17 +162,9 @@ async function release(force: boolean): Promise<Result<void, string>> {
 	if (isErr(onMain)) return Err(unwrapErr(onMain));
 
 	// Capture the plan before `dv version` consumes the Records.
-	const statusText = await succeed({
-		command: "dv",
-		args: ["status", "--json"],
-		capture: true,
-	});
-	if (isErr(statusText)) return Err(unwrapErr(statusText));
-	const status = parseStatusPlan(unwrap(statusText));
-	if (isErr(status)) {
-		return Err(`unexpected dv status output: ${unwrapErr(status)}`);
-	}
-	const steps = releaseSteps({ status: unwrap(status), force });
+	const planned = await planSteps(force);
+	if (isErr(planned)) return Err(unwrapErr(planned));
+	const steps = unwrap(planned);
 	if (!steps.release) {
 		console.error("Nothing pending or untagged; no release.");
 		return Ok(undefined);
@@ -207,7 +225,10 @@ async function release(force: boolean): Promise<Result<void, string>> {
 }
 
 if (import.meta.main) {
-	const outcome = await release(Deno.args.includes("--force"));
+	const force = Deno.args.includes("--force");
+	const outcome = Deno.args.includes("--check")
+		? await check(force)
+		: await release(force);
 	if (isErr(outcome)) {
 		console.error(`release failed: ${unwrapErr(outcome)}`);
 		Deno.exit(1);
