@@ -6,10 +6,12 @@
  */
 
 import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
+import * as miniOutcome from "@sekhmet/panic/outcome/mini";
 import { resolved, type Vow } from "@sekhmet/vow";
+import * as miniVow from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import type * as mini from "../mini/mod.ts";
+import * as mini from "../mini/mod.ts";
 import { fail, Recovery, succeed } from "./mod.ts";
 
 /** Nothing was found under an id. */
@@ -490,6 +492,113 @@ Deno.test("andThen ignores an any from its step, and keeps the receiver's", () =
 	assertType<IsExact<typeof kept, Recovery<string, boolean, NotFound>>>(true);
 	// deno-lint-ignore no-explicit-any
 	assertType<IsExact<typeof open, Recovery<string, boolean, any>>>(true);
+});
+
+Deno.test("andThen takes a main vow in one arm and a mini one in the other", async () => {
+	// Given: a recovery that can't fail, and one that can
+	/** A port the steps accept. */
+	const PORT = 8080;
+
+	const open = succeed<string, number>(PORT);
+	const found = yielding(PORT).mapErr(() => new NotFound());
+
+	// When: each step returns a main vow or a mini one, by the port
+	const opened = open.andThen((port) => {
+		if (port > 1024) return resolved(Ok(port));
+
+		return miniVow.resolved(miniOutcome.Err(new NotFound()));
+	});
+	const decided = found.andThen((port) => {
+		if (port > 1024) return resolved(Ok(port));
+
+		return miniVow.resolved(miniOutcome.Err(new NotFound()));
+	});
+
+	// Then: the two arms are one step, with the error the arms supply
+	assertType<IsExact<typeof opened, Recovery<string, number, NotFound>>>(true);
+	assertType<IsExact<typeof decided, Recovery<string, number, NotFound>>>(true);
+
+	assertEquals(
+		(await opened.run("app.json").wait()).unwrap(),
+		PORT,
+		"the main arm should run",
+	);
+});
+
+Deno.test("andThen takes arms that repair unrelated inputs", () => {
+	// Given: a recovery of paths, or one of codes, with one error
+	const byPath = fail<string, boolean>(false);
+	const byCode = fail<number, boolean>(false);
+	const pick = ({ path }: { readonly path: boolean }) => {
+		return path ? byPath : byCode;
+	};
+
+	// When: a step follows either
+	const chained = pick({ path: true }).andThen(() => resolved(Ok(1)));
+
+	// Then: each arm keeps what it repairs, since the step reads no input
+	type ByPath = Recovery<string, number, boolean>;
+	type ByCode = Recovery<number, number, boolean>;
+	chained satisfies ByPath | ByCode;
+	// @ts-expect-error: it may be a recovery of codes
+	chained satisfies ByPath;
+});
+
+Deno.test("an argument that mixes a main and a mini value needs an annotation", () => {
+	// Given: recoveries of one residue, one of them open
+	const open = succeed<string, number>(80);
+	const found = yielding(80).mapErr(() => new NotFound());
+	const missing = new NotFound();
+	const isPath = (error: string): boolean => error === "path";
+
+	// When: a step's one vow holds a main Ok and a mini Err, and a fallback is
+	// main in one arm and mini in the other, with nothing naming their type
+	const misuses = [
+		(): unknown => {
+			// @ts-expect-error: the outcome in the vow is two classes
+			return open.andThen((port) => {
+				return resolved(port > 1 ? Ok(port) : miniOutcome.Err(missing));
+			});
+		},
+		(): unknown => {
+			// @ts-expect-error: as on an open receiver
+			return found.andThen((port) => {
+				return resolved(port > 1 ? Ok(port) : miniOutcome.Err(missing));
+			});
+		},
+		(): unknown => {
+			// @ts-expect-error: the arms are two classes
+			return noBackup.orElse((error) => {
+				return isPath(error) ? mini.succeed<string, number>(1) : fail("no");
+			});
+		},
+		(): unknown => {
+			// @ts-expect-error: and so are these
+			return noBackup.orElse((error) => {
+				return isPath(error) ? succeed<string, number>(1) : mini.fail("no");
+			});
+		},
+	];
+
+	// Then: naming what the argument returns is enough
+	const steps = open.andThen(
+		(port): Vow<miniOutcome.Outcome<number, NotFound, unknown>> => {
+			return resolved(port > 1024 ? Ok(port) : miniOutcome.Err(new NotFound()));
+		},
+	);
+	const fallback = noBackup.orElse(
+		(error): mini.Recovery<string, number, string> => {
+			return isPath(error) ? mini.succeed(1) : fail("no");
+		},
+	);
+	assertType<IsExact<typeof steps, Recovery<string, number, NotFound>>>(true);
+	assertType<IsExact<typeof fallback, Recovery<string, number, string>>>(true);
+
+	assertEquals(
+		misuses.map((misuse) => typeof misuse),
+		misuses.map(() => "function"),
+		"the misuses should only be written, never run",
+	);
 });
 
 Deno.test("andThen takes a receiver that is a conditional's two arms", () => {
