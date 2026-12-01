@@ -226,17 +226,20 @@ const runtime = new Runtime({
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
 });
 
+const results: unknown[] = [];
 const fiber = fork(runtime, wait);
 fiber.join((result) => {
 	log.push("finalizer");
-	assertEquals(
-		result,
-		miniResult.Err(miniFiberError.Cancelled()),
-		"a cancelled fiber's finalizer should see Cancelled",
-	);
+	results.push(result);
 });
 
 fiber.cancel();
+
+assertEquals(
+	results,
+	[miniResult.Err(miniFiberError.Cancelled())],
+	"a cancelled fiber's finalizer should see Cancelled",
+);
 
 assertEquals(
 	log,
