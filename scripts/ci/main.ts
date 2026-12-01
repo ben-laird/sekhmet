@@ -57,6 +57,8 @@ export const EXIT_CODES = {
 	TESTS_TIMED_OUT: 13,
 	/** Exit code when any step but Deno Test outlives {@linkcode STEP_TIMEOUT_MS} and is killed */
 	STEP_TIMED_OUT: 14,
+	/** Exit code when the docs site cannot be planned, as with a dead link between pages */
+	DOCS_SITE_FAILED: 15,
 } as const;
 
 /**
@@ -249,7 +251,8 @@ export function jsrDryRunCommand({ isCI }: { isCI: boolean }): StepCommand {
 /**
  * The CI workflow's steps for a run:
  * - Parallel linting (Deno lint, Biome check, per-package documentation lint,
- *   publish readiness, generated-main freshness, `dv validate`, JSR dry run)
+ *   publish readiness, generated-main freshness, docs-site plan,
+ *   `dv validate`, JSR dry run)
  * - Type checking
  * - Testing with coverage
  * - Coverage reporting
@@ -300,6 +303,13 @@ export function ciSteps({ isCI, isAI, coverageDir }: CIRun): WorkflowStep[] {
 			exitCode: EXIT_CODES.GENERATED_MAIN_STALE,
 
 			command: { program: "deno", args: ["task", "gen:main", "--check"] },
+		},
+		{
+			name: "Docs Site",
+			showOutput: (status) => isCI || status === "failed",
+			exitCode: EXIT_CODES.DOCS_SITE_FAILED,
+
+			command: { program: "deno", args: ["task", "docs:assemble", "--check"] },
 		},
 		{
 			name: "dv Validate",

@@ -1327,6 +1327,9 @@ No approval is required. Repository admins can bypass the ruleset.
   Pages of the same package link each other by relative path (`./recipes.md`,
   `../README.md`). The root glossary is the one relative link out of a
   package, since the site rewrites it (see **Glossaries** below).
+  `deno task ci` fails a link to a page the site doesn't have, in either form
+  (the Docs Site step, `deno task docs:assemble --check`), but doesn't check
+  its `#anchor`.
 - **Glossaries** keep the ubiquitous language: each term is a named concept
   in the code, and the code and its glossary entry change together. Every
   package has a `docs/glossary.md` for its own terms, a guide like any
