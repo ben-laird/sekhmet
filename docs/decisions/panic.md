@@ -206,10 +206,38 @@ _Decided by the owner on 2026-11-30, for every main enum
   fits, and stays it.
 - **Ruled out: joining** (#241, never merged): inferring from the two together
   dropped a value's optional fields and made `Map<any, any>` of a fallback.
-- **The cost:** a subclass that overrides one of these methods repeats its
-  signature, a method pulled off its receiver (`const { or } = outcome`) can't be
-  called, `ReturnType<Outcome<T, E>["or"]>` is an `Outcome` of `unknown`s, and in
-  generic code an inferred result shows `Decided<E, E>`.
-- **Known limit:** a step whose own types nothing fixes, passed by name to an
-  open receiver (`Ok(1).andThen(parse)`), infers `unknown` where it inferred
-  `never`. Called in a callback (`(n) => parse(n)`) it is `never`.
+- **Terminals wait.** `unwrapOr` and `unwrapOrElse` stay fixed to the class's
+  types. A form for them (`T | Decided<SelfT, ArgT | Nothing>`) was built and
+  reverted: it broke calls main accepts
+  ([#237](https://github.com/ben-laird/sekhmet/issues/237) lists them).
+- **The costs,** each of which compiled before:
+  - **A union of receivers whose arms disagree** on a shared type takes no step,
+    where one that fits every arm gave an `Outcome` of each:
+    `andThen(() => { throw … })` (and `orElse`, `recover`), a step declared with
+    no error (or value, or payload) of its own, `or(Ok([]))` on
+    `Outcome<number[], E> | Outcome<string[], E>`, and the same with explicit type
+    arguments. Naming the receiver's type (`andThen<string, A | B>(…)`) or
+    annotating it compiles.
+  - **A union where one arm's type fits the other's** takes the wider:
+    `or(Ok(new Timeout()))` on `Outcome<Timeout, E> | Outcome<Missing, E>` is an
+    `Outcome<Missing, …>`, where it was one of each arm.
+    So a result can be wider than one arm of its receiver.
+  - **Generic code over `T | null`, `E | NotFound` or `P | Crash`:** after a step
+    that supplies only part (`both.andThen((t): Outcome<T, E, P> => …)`,
+    `nullable.or(Ok(t))`), the rest no longer fits (`Err(new NotFound())`,
+    `Ok(null)`). An annotation on the last result doesn't help; one on each step's
+    does, or naming the receiver's type. An `instanceof` on what `unwrapErr` gives
+    doesn't narrow it to `E` in the other branch.
+  - **A generic step passed by name** fills an open parameter with `unknown`, or
+    with its own constraint, where it gave `never`, on a half-open receiver too:
+    a boundary's `Outcome<number, never>` and `andThen(parse)` is an
+    `Outcome<number, unknown>`, whose `unknown` then accepts any later error.
+    `(n) => parse(n)` is `never`.
+  - **A `Pick`, `Omit` or `Partial` of an `Outcome`** can't be called through,
+    nor a method pulled off its receiver (`const { or } = outcome`).
+    `ReturnType<Outcome<T, E>["or"]>` is an `Outcome` of `unknown`s.
+  - **A subclass that overrides one of these methods** repeats its signature.
+  - **TypeScript 5.8 and older** reject a fresh literal, tuple or tagged object
+    from all five (`mode.or(Ok("off"))`); `Ok<"on" | "off">("off")` compiles.
+  - **In generic code** an inferred result shows `Decided<E, E>`, which is
+    assignable both ways.
