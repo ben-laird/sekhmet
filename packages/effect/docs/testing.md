@@ -124,6 +124,10 @@ Joining a fiber that has already ended is the exception: the callback runs insid
 `join`, and its throw reaches the test. Don't count on it. Once the effect has to
 wait, the same test checks nothing.
 
+**Known bug:** [#257](https://github.com/ben-laird/sekhmet/issues/257): what happens to
+the throw depends on whether the fiber has ended. Which is right isn't decided, and
+may be settled with [#212](https://github.com/ben-laird/sekhmet/issues/212).
+
 A callback that never runs is worse, since nothing is logged. That happens when
 the fiber hasn't ended by the end of the test, such as one whose
 [timer nobody ticked](#the-mistake-no-fake-time-or-a-clock-nobody-moves).
@@ -1456,4 +1460,6 @@ back, so a later `new FakeTime()` in the same file fails with `Cannot construct
 FakeTime: time is already faked`. Look at the first failure in the file.
 
 [Choose a continuation](./continuations.md) explains what makes a fiber wait, and
-the [recipes](./recipes.md) have effects to try these tests on.
+the [recipes](./recipes.md) have effects to try these tests on. When a test fails
+and you don't see why, look up what you see in
+[common mistakes](./common-mistakes.md).

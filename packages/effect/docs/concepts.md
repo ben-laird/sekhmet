@@ -91,7 +91,8 @@ An effect's function returns a `Continuation`, one step of the computation:
 Only the first call to `resolve` counts; later calls are ignored.
 
 [Choose a continuation](./continuations.md) says which to return when, and how to
-write an operator of your own.
+write an operator of your own. [Common mistakes](./common-mistakes.md) says what
+went wrong when an effect doesn't do what you meant.
 
 ### How a chain runs
 
@@ -159,6 +160,10 @@ the others still run.
 or a cleanup's throw, and an exception that ends a fiber `Panicked`, should each
 be reported once through the runtime's panic boundary, with nothing on
 `console.error`. Today nothing reports the last.
+
+**Known bug:** [#257](https://github.com/ben-laird/sekhmet/issues/257): on a fiber that
+has already completed, a finalizer's throw isn't logged, and goes to `join`'s
+caller.
 
 `fiber.joinEffect()` turns a fiber into an effect that waits for it, so you can
 compose a running fiber with other effects. Its error is the fiber's whole
