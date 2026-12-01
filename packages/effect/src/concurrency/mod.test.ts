@@ -7,6 +7,7 @@
 import * as root from "@sekhmet/effect";
 import * as deep from "@sekhmet/effect/concurrency/concurrency";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
+import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { Effect, Failure, Success } from "@/src/effect/main/mod.ts";
@@ -113,6 +114,40 @@ Deno.test("joinEffect hands out a main Effect that fails with a main FiberError"
 				[Err(Failed(Failed(OFFLINE)))],
 				"the waiting fiber should fail with that error as its own",
 			);
+		});
+	}
+});
+
+Deno.test("joinEffect reads nothing of its fiber until it runs, as mini's", async (t) => {
+	const forms = {
+		mini: miniFiber.joinEffect<void, number, never>,
+		main: joinEffect<void, number, never>,
+	};
+
+	for (const [name, joined] of Object.entries(forms)) {
+		await t.step(name, () => {
+			// Given: a mini fiber that counts the reads of its params
+			const fiber = miniFiber.fork(syncRuntime(), Success(0));
+			const params = getStructParams(fiber);
+			let reads = 0;
+			Object.defineProperty(fiber, struct, {
+				get: () => {
+					reads++;
+					return params;
+				},
+			});
+
+			// When: it is joined as an effect, which then runs
+			const waiting = joined(fiber);
+			const readsBeforeRun = reads;
+			const results = run(waiting);
+
+			// Then: only running the effect read the fiber
+			assertEquals(readsBeforeRun, 0, "building it should read nothing");
+
+			assertEquals(reads > 0, true, "running it should read the fiber");
+
+			assertEquals(results, [Ok(0)], "it should succeed with its value");
 		});
 	}
 });

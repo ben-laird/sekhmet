@@ -106,9 +106,9 @@ export function zip<I, T, E, U>(
 export function joinEffect<I, T, E>(
 	self: MiniFiber<I, T, E>,
 ): JoinedEffect<T, E> {
-	const fiber = Fiber.fromMini(self);
-
 	return new Effect(() => {
-		return awaitResult<T, FiberError<E>>((finalizer) => fiber.join(finalizer));
+		return awaitResult<T, FiberError<E>>((finalizer) => {
+			Fiber.fromMini(self).join(finalizer);
+		});
 	});
 }
