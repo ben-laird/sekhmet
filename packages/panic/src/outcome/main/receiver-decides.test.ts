@@ -48,6 +48,16 @@ type Shape =
 /** `any`, as untyped code hands it over. */
 type Any = ReturnType<typeof JSON.parse>;
 
+/** Whether two types are the same one, unsettled generic types included. */
+type IsSame<A, B> =
+	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
+		? true
+		: false;
+// {}
+
+/** The value's type of an Outcome. */
+type ValueOf<O> = O extends Outcome<infer T, unknown> ? T : never;
+
 /** A lookup that can miss and crash, and has the value 1. */
 function find(): Outcome<number, NotFound, Crash> {
 	return Ok(1);
@@ -1251,6 +1261,498 @@ Deno.test("code generic over a union annotates a step that leaves it open, after
 
 	// Then: neither compiles
 	assertEquals(calls.length, 2, "each mismatch should only be written");
+});
+
+Deno.test("in generic code, a step that leaves a type open doesn't grow it", () => {
+	// Given: chains of one such step, and of three, in each method
+	const andThen = <T, E, P>(outcome: Outcome<T, E, P>): boolean => {
+		const one = outcome.andThen((value) => Ok(value));
+		const two = one.andThen((value) => Ok(value));
+		const three = two.andThen((value) => Ok(value));
+		assertType<IsSame<typeof three, typeof one>>(true);
+
+		return three.isOk();
+	};
+	const and = <T, E, P>(outcome: Outcome<T, E, P>): boolean => {
+		const one = outcome.and(Ok(1));
+		const three = one.and(Ok(1)).and(Ok(1));
+		assertType<IsSame<typeof three, typeof one>>(true);
+
+		return three.isOk();
+	};
+	const orElse = <T, E, P>(outcome: Outcome<T, E, P>): boolean => {
+		const one = outcome.orElse(() => Err("x"));
+		const two = one.orElse(() => Err("x"));
+		const three = two.orElse(() => Err("x"));
+		assertType<IsSame<typeof three, typeof one>>(true);
+
+		return three.isErr();
+	};
+	const or = <T, E, P>(outcome: Outcome<T, E, P>): boolean => {
+		const one = outcome.or(Err("x"));
+		const three = one.or(Err("x")).or(Err("x"));
+		assertType<IsSame<typeof three, typeof one>>(true);
+
+		return three.isErr();
+	};
+	const recover = <T, E, P>(outcome: Outcome<T, E, P>): boolean => {
+		const one = outcome.recover(() => resultMain.Err("x"));
+		const two = one.recover(() => resultMain.Err("x"));
+
+		// Then: the value's type is the same, though the errors nest
+		assertType<IsSame<ValueOf<typeof two>, ValueOf<typeof one>>>(true);
+
+		return two.isErr();
+	};
+
+	// When: running each
+	const ran = [
+		andThen(find()),
+		and(find()),
+		orElse(miss()),
+		or(miss()),
+		recover(crash()),
+	];
+
+	// Then: the chain of three has the type of the one, as the checks above say
+	assertEquals(
+		ran,
+		[true, true, true, true, true],
+		"each chain should run its steps",
+	);
+
+	// Then: a negative control: a step that has the types does grow it
+	const declared = <T, E, P>(outcome: Outcome<T, E, P>): boolean => {
+		const one = outcome.and(outcome);
+		const two = one.and(outcome);
+		// @ts-expect-error: Decided<Decided<E, E>, E> isn't written Decided<E, E>
+		assertType<IsSame<typeof two, typeof one>>(true);
+
+		return two.isOk();
+	};
+
+	assert(declared(find()), "the control should run its steps");
+});
+
+Deno.test("in generic code, open and declared steps give one type, so two results fit one variable", () => {
+	// Given: helpers that put the result of a declared step where an open one's was
+	type Step<T, E, P> = (value: T) => Outcome<T, E, P>;
+	const reassigned = <T, E, P>(
+		outcome: Outcome<T, E, P>,
+		step: Step<T, E, P>,
+	): Outcome<T, E, P> => {
+		let chained = outcome.andThen((value) => Ok(value));
+		chained = outcome.andThen(step);
+
+		return chained;
+	};
+	const looped = <T, E, P>(
+		outcome: Outcome<T, E, P>,
+		steps: readonly Step<T, E, P>[],
+	): Outcome<T, E, P> => {
+		let chained = outcome.andThen((value) => Ok(value));
+		for (const step of steps) chained = chained.andThen(step);
+
+		return chained;
+	};
+	const branched = <T, E, P>(
+		outcome: Outcome<T, E, P>,
+		step: Step<T, E, P>,
+		twice: boolean,
+	): Outcome<T, E, P> => {
+		const kept = outcome.andThen((value) => Ok(value));
+		const either = twice ? kept.andThen(step) : kept;
+
+		return either.andThen(step);
+	};
+	const recovered = <T, E, P>(
+		outcome: Outcome<T, E, P>,
+		fallback: (error: E) => Outcome<T, E, P>,
+	): Outcome<T, E, P> => {
+		let chained = outcome.orElse((error) => Err(error));
+		chained = chained.orElse(fallback);
+
+		return chained;
+	};
+	const rescued = <T, E, P>(
+		outcome: Outcome<T, E, P>,
+		refused: (payload: P) => E,
+		handler: (payload: P) => resultMain.Result<T, E>,
+	): Outcome<T, Either<E, E>, never> => {
+		let chained = outcome.recover((payload) => {
+			return resultMain.Err(refused(payload));
+		});
+		chained = outcome.recover(handler);
+
+		return chained;
+	};
+
+	// When: calling them
+	const increment = (n: number): Outcome<number, NotFound, Crash> => Ok(n + 1);
+	const results = [
+		reassigned(find(), increment),
+		looped(find(), [increment, increment]),
+		branched(find(), increment, true),
+		recovered(miss(), () => find()),
+	];
+
+	// Then: each ran its steps
+	assertEquals(
+		results.map((outcome) => outcome.unwrap()),
+		[2, 3, 3, 1],
+		"each result should come from the last step",
+	);
+
+	const saved = rescued(
+		crash(),
+		() => new NotFound(),
+		() => resultMain.Ok(1),
+	);
+
+	assertEquals(saved.unwrap(), 1, "the handler should rescue the panic");
+});
+
+Deno.test("in generic code over a union, an annotation on the chain can reject its last, open step", () => {
+	// Given: chains whose steps are open, or have all of the error, then one
+	// part of it, and whose last leaves it open
+	type Union<T, E> = Outcome<T, E | NotFound>;
+	const afterOpen = <T, E>(o: Union<T, E>, part: Outcome<number, E>) => {
+		return o.and(Ok(1)).and(part).and(Ok(1));
+	};
+	const afterWhole = <E>(o: Union<number, E>, part: Outcome<number, E>) => {
+		return o.and(o).and(part).and(Ok(1));
+	};
+	const constant = <T, E>(
+		o: Union<T, E>,
+		part: Outcome<number, E>,
+	): Union<number, E> => {
+		const chained = o.and(Ok(1)).and(part).and(Ok(1));
+
+		return chained;
+	};
+	const annotated = <T, E>(
+		o: Union<T, E>,
+		part: Outcome<number, E>,
+	): Union<number, E> => {
+		const last = (): Outcome<number, never, never> => Ok(1);
+
+		return o.and(Ok(1)).and(part).andThen(last);
+	};
+	const named = <T, E>(
+		o: Union<T, E>,
+		part: Outcome<number, E>,
+	): Union<number, E> => {
+		return o.and(Ok(1)).and(part).and<number, E | NotFound>(Ok(1));
+	};
+
+	// When: calling them
+	const part: Outcome<number, Denied> = Ok(2);
+	const union: Outcome<number, Denied | NotFound> = Ok(0);
+	const results = [
+		afterOpen(union, part),
+		afterWhole(union, part),
+		constant(union, part),
+		annotated(union, part),
+		named(union, part),
+	];
+
+	// Then: each compiles with no annotation on the chain, or one elsewhere
+	assertType<IsExact<typeof results, Outcome<number, Denied | NotFound>[]>>(
+		true,
+	);
+
+	assertEquals(
+		results.map((outcome) => outcome.unwrap()),
+		[1, 1, 1, 1, 1],
+		"each should hold what the last step does",
+	);
+
+	// When: the chain's own result is annotated
+	const calls = [
+		<T, E>(o: Union<T, E>, s: Outcome<number, E>): Union<number, E> => {
+			// @ts-expect-error: the annotation fixes what Ok(1) leaves open
+			return o.and(Ok(1)).and(s).and(Ok(1));
+		},
+		<E>(o: Union<number, E>, s: Outcome<number, E>): Union<number, E> => {
+			const both = o.andThen(() => o).andThen(() => s);
+			// @ts-expect-error: nor after a step that has all of the error
+			return both.andThen(() => Ok(1));
+		},
+		<T>(
+			o: Outcome<T | null, NotFound>,
+			value: T,
+		): Outcome<T | null, string> => {
+			// @ts-expect-error: nor what Err leaves open of the value
+			return o.or(Err("x")).or(Ok(value)).or(Err("x"));
+		},
+		<T>(
+			o: Outcome<T | null, NotFound>,
+			value: T,
+		): Outcome<T | null, string> => {
+			const held = o.orElse(() => Err(1)).orElse(() => Ok(value));
+			// @ts-expect-error: nor one in a callback
+			return held.orElse(() => Err("x"));
+		},
+		<T, E, P>(o: Outcome<T, E, P | Crash>): Outcome<number, E, P | Crash> => {
+			// @ts-expect-error: nor what it leaves open of the payload
+			return o.and(Ok(1)).and(Panicked(new Crash())).and(Ok(1));
+		},
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 5, "each mismatch should only be written");
+});
+
+Deno.test("in generic code over a union, a step with one open arm after one per part is rejected", () => {
+	// Given: code whose steps have one part of the error each, then one with
+	// an arm that leaves it open
+	const calls = [
+		<T, E>(
+			o: Outcome<T, E | NotFound>,
+			part: (value: T) => Outcome<T, E>,
+			rest: (value: T) => Outcome<T, NotFound>,
+		): unknown => {
+			const both = o.andThen(part).andThen(rest);
+			// @ts-expect-error: the arm Ok(value) leaves the error open
+			return both.andThen((value) => (value ? Ok(value) : part(value)));
+		},
+		<T, E>(o: Outcome<T | null, E>, part: () => Outcome<T, E>): unknown => {
+			const both = o.orElse(part).orElse(() => Ok(null));
+			// @ts-expect-error: the arm Err leaves the value open
+			return both.orElse((error) => (error ? Err(error) : part()));
+		},
+	];
+
+	// When: every arm says so
+	const closed = <T, E>(
+		o: Outcome<T, E | NotFound>,
+		part: (value: T) => Outcome<T, E>,
+		rest: (value: T) => Outcome<T, NotFound>,
+	): Outcome<T, E | NotFound> => {
+		const both = o.andThen(part).andThen(rest);
+
+		return both.andThen((value) => (value ? rest(value) : part(value)));
+	};
+	const result = closed(find(), find, find);
+
+	// Then: it compiles, and the rest don't
+	assertEquals(result.unwrap(), 1, "the steps should run");
+
+	assertEquals(calls.length, 2, "each mismatch should only be written");
+});
+
+Deno.test("a generic step passed by name doesn't give a generic receiver's types, and a callback does", () => {
+	// Given: helpers generic over all three types that call the step in a callback
+	const thens = <T, E, P>(o: Outcome<T, E, P>): Outcome<T, E, P> => {
+		return o.andThen((value) => parse(value));
+	};
+	const orElses = <T, E, P>(o: Outcome<T, E, P>): Outcome<T, E, P> => {
+		return o.orElse((error) => refuse(error));
+	};
+	const recovers = <T, E, P>(
+		o: Outcome<T, E, P>,
+	): Outcome<T, Either<E, string>, never> => {
+		return o.recover((payload) => recoverAs(String(payload)));
+	};
+	const chains = <T, E, P>(
+		o: Outcome<T, E, P>,
+		log: (error: E) => void,
+	): Outcome<T, E, P> => {
+		const parsed = o.andThen((value) => parse(value)).inspectErr(log);
+
+		return parsed.andThen((value) => Ok(value)).orElse((error) => Err(error));
+	};
+
+	// Given: one that passes it by name, and goes on with a declared step
+	const named = <T, E, P>(o: Outcome<T, E, P>, next: Outcome<T, E, P>) => {
+		return o.andThen(parse).and(next);
+	};
+
+	// When: calling them
+	const results = [
+		thens(find()),
+		orElses(find()),
+		chains(find(), () => {}),
+		named(find(), find()),
+	];
+
+	// Then: each has the receiver's types
+	assertType<IsExact<typeof results, Outcome<number, NotFound, Crash>[]>>(true);
+
+	assertEquals(
+		results.map((outcome) => outcome.unwrap()),
+		[1, 1, 1, 1],
+		"each step should keep the value",
+	);
+
+	assertEquals(recovers(find()).unwrap(), 1, "an Ok should need no recovery");
+
+	// When: the step is passed by name, and the result annotated or used
+	const calls = [
+		// @ts-expect-error: Decided<E, unknown> isn't E
+		<T, E, P>(o: Outcome<T, E, P>): Outcome<T, E, P> => o.andThen(parse),
+		// @ts-expect-error: nor is Decided<T, unknown> T
+		<T, E, P>(o: Outcome<T, E, P>): Outcome<T, E, P> => o.orElse(refuse),
+		<T, E, P extends string>(
+			o: Outcome<T, E, P>,
+		): Outcome<T, Either<E, string>, never> => {
+			// @ts-expect-error: nor as a recovery's value
+			return o.recover(recoverAs);
+		},
+		<T, E, P>(o: Outcome<T, E, P>): unknown => {
+			// @ts-expect-error: nor does a constructor fit what it left
+			return o.andThen(parse).andThen((value) => Ok(value));
+		},
+		<T, E, P>(o: Outcome<T, E, P>, value: T): unknown => {
+			// @ts-expect-error: nor a fallback's
+			return o.andThen(parse).or(Ok(value));
+		},
+		<T, E, P>(o: Outcome<T, E, P>): unknown => {
+			// @ts-expect-error: nor after a fallback by name
+			return o.orElse(refuse).and(Ok(1));
+		},
+		<T, E, P>(o: Outcome<T, E, P>, log: (error: E) => void): unknown => {
+			// @ts-expect-error: nor does a callback that takes an E
+			return o.andThen(parse).inspectErr(log);
+		},
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 7, "each mismatch should only be written");
+});
+
+Deno.test("in generic code, a step's result isn't narrowed to a type parameter", () => {
+	// Given: helpers over a union that annotate a step's result, or ask for null
+	const annotated = <E>(
+		outcome: Outcome<number, E | NotFound>,
+	): Outcome<number, E> => {
+		const kept: Outcome<number, E | NotFound> = outcome.andThen((n) => Ok(n));
+
+		return kept.orElse((e) => (e instanceof NotFound ? Ok(1) : Err(e)));
+	};
+	const nonNull = <T>(
+		outcome: Outcome<T | null, NotFound>,
+		other: Outcome<T | null, NotFound>,
+	): T | undefined => {
+		const value = outcome.or(other).unwrap();
+
+		return value === null ? undefined : value;
+	};
+
+	// When: calling them
+	const missed: Outcome<number, Denied | NotFound> = Err(new NotFound());
+	const replaced = annotated(missed);
+	const value = nonNull(Err<number | null, NotFound>(new NotFound()), Ok(2));
+
+	// Then: the union is narrowed
+	assertType<IsExact<typeof replaced, Outcome<number, Denied>>>(true);
+
+	assertEquals(
+		[replaced.unwrap(), value],
+		[1, 2],
+		"each should take the other branch",
+	);
+
+	// When: a step's result is narrowed as it is
+	const calls = [
+		<T extends object>(
+			o: Outcome<T | string, NotFound>,
+			other: Outcome<T | string, NotFound>,
+		): T | undefined => {
+			const held = o.or(other).unwrap();
+			if (typeof held === "string") return undefined;
+			// @ts-expect-error: typeof doesn't leave T
+			return held;
+		},
+		<T extends object>(
+			o: Outcome<T | T[], NotFound>,
+			other: Outcome<T | T[], NotFound>,
+		): T[] => {
+			const held = o.or(other).unwrap();
+			// @ts-expect-error: Array.isArray doesn't leave T
+			return Array.isArray(held) ? held : [held];
+		},
+		<E>(o: Outcome<number, E | NotFound>): E | undefined => {
+			const error = o.andThen((n) => Ok(n)).unwrapErr();
+			if (error instanceof NotFound) return undefined;
+			// @ts-expect-error: instanceof doesn't leave E
+			return error;
+		},
+		<E>(o: Outcome<number, E | NotFound>): Outcome<number, E> => {
+			const kept = o.andThen((n) => Ok(n));
+			// @ts-expect-error: nor does it in a callback
+			return kept.orElse((e) => (e instanceof NotFound ? Ok(1) : Err(e)));
+		},
+		<E>(o: Outcome<number, E | NotFound>): unknown => {
+			const kept = o.andThen((n) => Ok(n));
+			return kept.mapErr((error): E | undefined => {
+				if (error instanceof NotFound) return undefined;
+				// @ts-expect-error: nor in mapErr's
+				return error;
+			});
+		},
+		<E>(o: Outcome<number, E | NotFound>, is: (e: E) => boolean): boolean => {
+			const kept = o.andThen((n) => Ok(n));
+			return kept.isErrAnd((error) => {
+				if (error instanceof NotFound) return true;
+				// @ts-expect-error: nor in isErrAnd's
+				return is(error);
+			});
+		},
+		async <T>(o: Outcome<T, NotFound>, other: T): Promise<Awaited<T>> => {
+			// @ts-expect-error: nor is an awaited one an Awaited<T>
+			return await o.or(Ok(other)).unwrap();
+		},
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 7, "each mismatch should only be written");
+});
+
+Deno.test("a method needs the whole Outcome, not a part of one", () => {
+	// Given: parts of an Outcome that have a method and what it reads
+	type Found = Outcome<number, NotFound, Crash>;
+	type Read = "ok" | "err" | "panicked";
+	const part = (found: Found): Pick<Found, "and" | "andThen" | Read> => found;
+	const fallbacks = (found: Found): Pick<Found, "or" | "orElse" | Read> => {
+		return found;
+	};
+	const rescue = (found: Found): Pick<Found, "recover" | Read> => found;
+	const most = (found: Found): Omit<Found, "map"> => found;
+	const some = (found: Found): Partial<Found> => found;
+
+	// When: calling each method on one, or off its receiver
+	const calls = [
+		// @ts-expect-error: a Pick isn't an Outcome
+		(): unknown => part(find()).and(Ok("a")),
+		// @ts-expect-error: nor with a callback
+		(): unknown => part(find()).andThen((n) => Ok(n)),
+		// @ts-expect-error: nor for a fallback
+		(): unknown => fallbacks(find()).or(Ok(1)),
+		// @ts-expect-error: nor for a fallback's callback
+		(): unknown => fallbacks(find()).orElse(() => Ok(1)),
+		// @ts-expect-error: nor for a panic's recovery
+		(): unknown => rescue(find()).recover(() => resultMain.Ok(1)),
+		// @ts-expect-error: nor is an Omit one
+		(): unknown => most(find()).or(Ok(1)),
+		// @ts-expect-error: nor a Partial
+		(): unknown => some(find()).or?.(Ok(1)),
+		(): unknown => {
+			const { or } = find();
+			// @ts-expect-error: nor is there a receiver once it's pulled off
+			return or(Ok(1));
+		},
+		(): unknown => {
+			const { recover } = find();
+			// @ts-expect-error: nor for a recovery
+			return recover(() => resultMain.Ok(1));
+		},
+	];
+
+	// Then: none compiles, though the Outcome itself would do
+	assertEquals(calls.length, 9, "each mismatch should only be written");
+
+	assertEquals(find().or(Ok(2)).unwrap(), 1, "the whole one should keep 1");
 });
 
 Deno.test("explicit type arguments keep their positions", () => {
