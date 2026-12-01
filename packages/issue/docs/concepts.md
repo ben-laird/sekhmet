@@ -193,6 +193,22 @@ whose one vow holds a main `Ok` and a mini `Err`, or a fallback that is a main
 recovery in one arm and a mini one in the other. Use one form, or annotate what
 the callback returns.
 
+Generic code has two limits, in a recovery whose error is `E | NotFound` or whose
+residue is `R | NotFound`, and in any whose error or residue is a type parameter:
+
+- **An open step after one step per part.** Once one step has had only `E` and
+  another only `NotFound`, one that leaves the error open (`(r) => parse(r)`, or a
+  returned `() => resolved(Ok(1))`) is an error, as is an `orElse` whose fallback
+  leaves the residue open. Annotate what it returns
+  (`(): Vow<Outcome<number, never, unknown>> => …`), name the receiver's type
+  (`andThen<number, E | NotFound>(…)`), or annotate the recovery it is called on.
+  After one part alone, an `instanceof` doesn't narrow the type either, so
+  annotate there too.
+- **A generic step passed by name** (`recovery.andThen(parse)`,
+  `recovery.orElse(build)`) doesn't give back the recovery's own types, so a
+  result annotated with them is an error. Call it in a callback
+  (`(r) => parse(r)`).
+
 ## How an attempt ends
 
 `attempt(issue, recovery)` returns a `Vow<Attempt<R, E>>`:

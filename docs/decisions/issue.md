@@ -446,12 +446,38 @@ receiver's, out of types that should agree. Mini still joins.
   - four explicit type arguments to `orElse` in the old order (`T, R, E, F`);
   - `andThen` on a union whose arms fail with unrelated errors, and `when` on
     one whose arms repair unrelated inputs: annotate the receiver;
-  - in code generic over `E` or `R`, a `NotFound` after a step or fallback of
-    type `E` (or `R`) on a `Recovery<T, R, E | NotFound>`: annotate the result
-    between them. Until `@sekhmet/enum`'s `Decided` reduces for an open
-    argument, the parameter's own type stops fitting too, after a step that
-    leaves it open (`a.andThen((r) => resolved(Ok(r))).andThen(s)`,
-    `a.orElse((e) => fail(e)).orElse(() => b)`).
+  - in code generic over a union (an error of `E | NotFound`, or a residue of
+    `R | NotFound`): after one step that supplies only one part and one that
+    supplies only the other, in either order, a step that leaves the type open.
+    - In `andThen` that is a step generic over its error (`(r) => parse(r)`),
+      and `() => resolved(Ok(1))` where the call's own result is annotated or
+      returned:
+      `first.andThen(step).andThen(() => resolved(Err(new NotFound()))).andThen(() => resolved(Ok(1)))`,
+      where `step` fails with `E`.
+    - In `orElse` it is a fallback generic over its residue
+      (`(e) => build(e)`), and an inline `new Recovery(…)` where the result is
+      annotated. A `fail` still fits, since its residue is `never`.
+    - Any of these compiles: an annotation on what that step returns
+      (`(): Vow<Outcome<number, never, unknown>> => …`,
+      `(): Recovery<unknown, never, number> => …`), naming the receiver's type
+      (`andThen<number, E | NotFound>(…)`, `orElse<F, T, R | NotFound>(…)`), or
+      an annotation on the receiver it is called on.
+    - One part alone, or both with no open step after them, needs no annotation.
+      Nor does the parameter's own type after a step that leaves it open
+      (`first.andThen((r) => resolved(Ok(r))).andThen(step)`,
+      `first.orElse((e) => fail(e)).orElse(() => second)`).
+  - an `instanceof` in `mapErr` or `map` after a step that has one part: where it
+    is false the type isn't narrowed to `E` (or `R`). Annotate the recovery;
+  - `first.andThen(parse)`, a step generic over its error and passed by name, in
+    code that annotates the result with a generic receiver's `E`: it is a
+    `Recovery<T, R, Decided<E, unknown>>`, which isn't a `Recovery<T, R, E>`.
+    The call, and a chain that goes on from it, compile. Write
+    `(r) => parse(r)`, `parse<R, E>`, or `andThen<R>(parse)`. `orElse(build)`
+    has the same limit for the residue, and had it before (`(e) => build(e)`,
+    `build<R, E>`, or `orElse<E>(build)`);
+  - on TypeScript 5.8 and older, a fresh literal, tuple or tagged object in either
+    (`mode.orElse(() => succeed("off"))`): name its type
+    (`succeed<string, "on" | "off">("off")`).
 - **An argument that mixes main and mini needs its type named:** one vow that
   holds a main `Ok` and a mini `Err`, and a fallback with a main recovery in
   one arm and a mini one in the other. TypeScript sees two classes, one with
@@ -462,16 +488,18 @@ receiver's, out of types that should agree. Mini still joins.
   `Result.andThen` has the same limit on main.
 - **A union of receivers still joins** what TypeScript joins, before the call
   is decided: arms that fail with `string` and `null` give `string | null`, with
-  `"a"` and `"b"` give `"a" | "b"`, with `{ a; b? }` and `{ a }` lose `b`, and a
-  `Map<any, any>` or an `unknown` in one arm wins. All joined before too, except
-  that `andThen` on the first two gave a union of recoveries. Annotate the
-  receiver to say which type is meant.
+  `"a"` and `"b"` give `"a" | "b"`, with `{ a; b? }` and `{ a }` lose `b`, with a
+  class and one it fits give the one it fits, and a `Map<any, any>` or an
+  `unknown` in one arm wins. All joined before too, except that `andThen` on
+  the first two, and on the two classes, gave a union of recoveries. Annotate
+  the receiver to say which type is meant.
 - **`ReturnType` and `Parameters`** of a method see `unknown` for what it
   infers: `ReturnType<Recovery<string, number, E>["andThen"]>` is a
   `Recovery<string, unknown, unknown>`, and `when`'s input is `unknown`.
   `orElse`'s were already.
 - **A structural slice** (`Pick<Recovery<T, R, E>, "andThen">`) accepts a
-  recovery, but its method can't be called: `this` must be a `Recovery`.
+  recovery, but its method can't be called: `this` must be a `Recovery`. Nor can
+  a method pulled off its recovery (`const { andThen } = recovery`).
   `orElse`'s already couldn't. Spell the call in an interface
   (`interface Step { andThen<U>(next: …): … }`), which a `Recovery` fits.
 - **Known limit:** a generic step passed by name to a recovery that can't fail

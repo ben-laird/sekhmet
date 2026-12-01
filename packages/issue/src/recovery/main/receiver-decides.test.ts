@@ -9,7 +9,7 @@ import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
 import * as miniOutcome from "@sekhmet/panic/outcome/mini";
 import { resolved, type Vow } from "@sekhmet/vow";
 import * as miniVow from "@sekhmet/vow/mini";
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertInstanceOf } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as mini from "../mini/mod.ts";
 import { fail, Recovery, succeed } from "./mod.ts";
@@ -807,6 +807,335 @@ Deno.test("andThen chains on in generic code after a step that can't fail", asyn
 		misuses.map((misuse) => typeof misuse),
 		misuses.map(() => "function"),
 		"the misuses should only be written, never run",
+	);
+});
+
+/** A step generic over its error, which nothing fixes. */
+const parse = <T, E>(value: T): Vow<Outcome<T, E, unknown>> => {
+	return resolved(Ok<T, E>(value));
+};
+
+/** A fallback generic over its residue, which nothing fixes. */
+const build = <R, E>(error: E): Recovery<unknown, R, E> => {
+	return new Recovery((_) => resolved(Err<R, E>(error)));
+};
+
+Deno.test("andThen takes the rest of a generic error after a step that has part", async () => {
+	// Given: a helper whose recovery's error is a union, whose first step has
+	// the generic part, and whose second has the rest
+	type Step<E> = (port: number) => Vow<Outcome<number, E, unknown>>;
+	const chain = <T, E>(
+		first: Recovery<T, number, E | NotFound>,
+		step: Step<E>,
+	): Recovery<T, never, E | NotFound> => {
+		return first.andThen(step).andThen(() => resolved(Err(new NotFound())));
+	};
+
+	// When: it is called with types of its own
+	const chained = chain(
+		succeed<string, number>(80).mapErr((): string | NotFound => "no"),
+		(port) => resolved(Ok<number, string>(port)),
+	);
+
+	// Then: the error is the recovery's, and the last step fails
+	type Chained = Recovery<string, never, string | NotFound>;
+	assertType<IsExact<typeof chained, Chained>>(true);
+
+	assertInstanceOf(
+		(await chained.run("app.json").wait()).unwrapErr(),
+		NotFound,
+		"the last step's failure should be the composite's",
+	);
+
+	// When: the second step has neither part (never run)
+	const misuse = <T, E>(
+		first: Recovery<T, number, E | NotFound>,
+		step: Step<E>,
+	): unknown => {
+		// @ts-expect-error: a Denied is neither E nor a NotFound
+		return first.andThen(step).andThen(() => resolved(Err(new Denied())));
+	};
+
+	// Then: it doesn't type-check
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("orElse takes the rest of a generic residue after a fallback that has part", async () => {
+	// Given: a helper whose recovery's residue is a union, whose first fallback
+	// has the generic part, and whose second has the rest
+	const chain = <T, R, E>(
+		first: Recovery<T, R | NotFound, E>,
+		second: Recovery<T, R, E>,
+	): Recovery<T, R | NotFound, never> => {
+		return first.orElse(() => second).orElse(() => succeed(new NotFound()));
+	};
+
+	// When: it is called with types of its own
+	const chained = chain(
+		fail<string, string>("first").map((): number | NotFound => 1),
+		fail<string, string>("second").map(() => 1),
+	);
+
+	// Then: the residue is the recovery's, and the last fallback yields it
+	type Chained = Recovery<string, number | NotFound, never>;
+	assertType<IsExact<typeof chained, Chained>>(true);
+
+	assertInstanceOf(
+		(await chained.run("app.json").wait()).unwrap(),
+		NotFound,
+		"the last fallback's residue should be the composite's",
+	);
+
+	// When: the second fallback has neither part (never run)
+	const misuse = <T, R, E>(
+		first: Recovery<T, R | NotFound, E>,
+		second: Recovery<T, R, E>,
+	): unknown => {
+		const either = first.orElse(() => second);
+		// @ts-expect-error: a Denied is neither R nor a NotFound
+		return either.orElse(() => succeed(new Denied()));
+	};
+
+	// Then: it doesn't type-check
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("andThen needs an open step annotated in generic code, after one step per part", async () => {
+	// Given: a recovery whose error is a union, a step that has its generic
+	// part, and one that has the rest
+	/** The residue the open step yields. */
+	const PORT = 80;
+
+	type First<T, E> = Recovery<T, number, E | NotFound>;
+	type Step<E> = (port: number) => Vow<Outcome<number, E, unknown>>;
+	const missing = () => resolved(Err(new NotFound()));
+
+	// When: a step that leaves the error open says so, names the receiver's, is
+	// called on an annotated receiver, or supplies it
+	const annotated = <T, E>(first: First<T, E>, step: Step<E>): First<T, E> => {
+		const both = first.andThen(step).andThen(missing);
+		return both.andThen(
+			(): Vow<Outcome<number, never, unknown>> => parse(PORT),
+		);
+	};
+	const named = <T, E>(first: First<T, E>, step: Step<E>): First<T, E> => {
+		const both = first.andThen(step).andThen(missing);
+		return both.andThen<number, E | NotFound>(() => parse(PORT));
+	};
+	const received = <T, E>(first: First<T, E>, step: Step<E>): First<T, E> => {
+		const both: First<T, E> = first.andThen(step).andThen(missing);
+		return both.andThen((port) => parse(port));
+	};
+	const inline = <T, E>(first: First<T, E>, step: Step<E>): First<T, E> => {
+		const both = first.andThen(step).andThen(missing);
+		return both.andThen(() => resolved(Ok<number, never>(PORT)));
+	};
+	const apart = <T, E>(first: First<T, E>, step: Step<E>): First<T, E> => {
+		const both = first.andThen(step).andThen(missing);
+		const opened = both.andThen(() => resolved(Ok(PORT)));
+		return opened;
+	};
+
+	// Then: each fails as its second step does
+	const first = succeed<string, number>(PORT).mapErr(
+		(): string | NotFound => "no",
+	);
+	const step = (port: number) => resolved(Ok<number, string>(port));
+	const chains = [annotated, named, received, inline, apart].map((chain) => {
+		return chain(first, step);
+	});
+	const ends = await Promise.all(
+		chains.map((chain) => chain.run("app.json").wait()),
+	);
+
+	assertEquals(
+		ends.map((end) => end.isErr()),
+		chains.map(() => true),
+		"the second step's failure should be each composite's",
+	);
+
+	// When: the step doesn't say so, or the error is narrowed to one part
+	const misuses = [
+		<T, E>(first: First<T, E>, step: Step<E>): First<T, E> => {
+			const both = first.andThen(step).andThen(missing);
+			// @ts-expect-error: what Ok leaves open isn't settled
+			return both.andThen(() => resolved(Ok(PORT)));
+		},
+		<T, E>(first: First<T, E>, step: Step<E>): First<T, E> => {
+			const both = first.andThen(missing).andThen(() => step(PORT));
+			// @ts-expect-error: nor in the other order
+			return both.andThen(() => resolved(Ok(PORT)));
+		},
+		<T, E>(first: First<T, E>, step: Step<E>): unknown => {
+			const both = first.andThen(step).andThen(missing);
+			// @ts-expect-error: nor what a generic step does, annotated or not
+			return both.andThen((port) => parse(port));
+		},
+		<T, E>(first: First<T, E>, step: Step<E>): Recovery<T, number, E> => {
+			return first.andThen(step).mapErr((error): E => {
+				if (error instanceof NotFound) throw error;
+				// @ts-expect-error: Decided<E | NotFound, E> isn't narrowed to E
+				return error;
+			});
+		},
+	];
+
+	// Then: none type-checks
+	assertEquals(
+		misuses.map((misuse) => typeof misuse),
+		misuses.map(() => "function"),
+		"the misuses should only be written, never run",
+	);
+});
+
+Deno.test("orElse needs an open fallback annotated in generic code, after one fallback per part", async () => {
+	// Given: a recovery whose residue is a union, a fallback that has its
+	// generic part, and one that has the rest
+	/** The error the open fallback fails with. */
+	const CODE = 1;
+
+	type First<T, R, E> = Recovery<T, R | NotFound, E>;
+	const missing = () => succeed(new NotFound());
+
+	// When: a fallback that leaves the residue open says so, names the
+	// receiver's, is called on an annotated receiver, or is a fail
+	const annotated = <T, R, E>(
+		first: First<T, R, E>,
+		second: Recovery<T, R, E>,
+	): First<T, R, number> => {
+		const either = first.orElse(() => second).orElse(missing);
+		return either.orElse((): Recovery<unknown, never, number> => build(CODE));
+	};
+	const named = <T, R, E>(
+		first: First<T, R, E>,
+		second: Recovery<T, R, E>,
+	): First<T, R, number> => {
+		const either = first.orElse(() => second).orElse(missing);
+		return either.orElse<number, T, R | NotFound>(() => build(CODE));
+	};
+	const received = <T, R, E>(
+		first: First<T, R, E>,
+		second: Recovery<T, R, E>,
+	): First<T, R, number> => {
+		const either: First<T, R, never> = first
+			.orElse(() => second)
+			.orElse(missing);
+		// {}
+		return either.orElse(() => build(CODE));
+	};
+	const failed = <T, R, E>(
+		first: First<T, R, E>,
+		second: Recovery<T, R, E>,
+	): First<T, R, number> => {
+		const either = first.orElse(() => second).orElse(missing);
+		return either.orElse(() => fail(CODE));
+	};
+
+	// Then: each yields what its second fallback does
+	const first = fail<string, string>("first").map((): number | NotFound => 1);
+	const second = fail<string, string>("second").map(() => 1);
+	const chains = [annotated, named, received, failed].map((chain) => {
+		return chain(first, second);
+	});
+	const ends = await Promise.all(
+		chains.map((chain) => chain.run("app.json").wait()),
+	);
+
+	assertEquals(
+		ends.map((end) => end.unwrap() instanceof NotFound),
+		chains.map(() => true),
+		"the second fallback's residue should be each composite's",
+	);
+
+	// When: the fallback doesn't say so, or the residue is narrowed to one part
+	const misuses = [
+		<T, R, E>(first: First<T, R, E>, second: Recovery<T, R, E>): unknown => {
+			const either = first.orElse(() => second).orElse(missing);
+			// @ts-expect-error: the residue that build leaves open isn't settled
+			return either.orElse(() => build(CODE));
+		},
+		<T, R, E>(first: First<T, R, E>, second: Recovery<T, R, E>): unknown => {
+			const either = first.orElse(missing).orElse(() => second);
+			// @ts-expect-error: nor in the other order
+			return either.orElse(() => build(CODE));
+		},
+		<T, R, E>(
+			first: First<T, R, E>,
+			second: Recovery<T, R, E>,
+		): Recovery<T, R, E> => {
+			return first
+				.orElse(() => second)
+				.map((residue): R => {
+					if (residue instanceof NotFound) throw residue;
+					// @ts-expect-error: Decided<R | NotFound, R> isn't narrowed to R
+					return residue;
+				});
+			// {}
+		},
+	];
+
+	// Then: none type-checks
+	assertEquals(
+		misuses.map((misuse) => typeof misuse),
+		misuses.map(() => "function"),
+		"the misuses should only be written, never run",
+	);
+});
+
+Deno.test("a generic step passed by name to a generic receiver doesn't give back its types", () => {
+	// Given: a recovery generic over everything it has
+	type Any<T, R, E> = Recovery<T, R, E>;
+
+	// When: a generic step or fallback is passed by name, and the result isn't
+	// annotated, or its types are named, or it is called in a callback
+	const chained = <T, R, E>(
+		first: Any<T, R, E>,
+		next: (residue: R) => Vow<Outcome<R, E, unknown>>,
+	): unknown => first.andThen(parse).andThen(next);
+	const named = <T, R, E>(first: Any<T, R, E>): Any<T, R, E> => {
+		return first.andThen<R>(parse).orElse<E>(build);
+	};
+	const instantiated = <T, R, E>(first: Any<T, R, E>): Any<T, R, E> => {
+		return first.andThen(parse<R, E>).orElse(build<R, E>);
+	};
+	const called = <T, R, E>(first: Any<T, R, E>): Any<T, R, E> => {
+		return first
+			.andThen((residue) => parse(residue))
+			.orElse((error) => build(error));
+		// {}
+	};
+	const concrete = <T>(
+		first: Any<T, number, string>,
+	): Any<T, number, string> => {
+		return first.andThen(parse).orElse(build);
+	};
+
+	// When: it is passed by name where the receiver's types are wanted
+	const misuses = [
+		// @ts-expect-error: Decided<E, unknown> isn't E
+		<T, R, E>(first: Any<T, R, E>): Any<T, R, E> => first.andThen(parse),
+		// @ts-expect-error: Decided<R, unknown> isn't R
+		<T, R, E>(first: Any<T, R, E>): Any<T, R, E> => first.orElse(build),
+	];
+
+	// Then: the first five type-check, and the misuses don't
+	const kept = called(failing("no"));
+	assertType<IsExact<typeof kept, Recovery<string, number, string>>>(true);
+
+	assertEquals(
+		[chained, named, instantiated, concrete, ...misuses].map((each) => {
+			return typeof each;
+		}),
+		["function", "function", "function", "function", "function", "function"],
+		"each should only be written",
 	);
 });
 
