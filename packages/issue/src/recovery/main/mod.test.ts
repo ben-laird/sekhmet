@@ -32,6 +32,27 @@ interface Config {
 	readonly port: number;
 }
 
+Deno.test("Recovery is contravariant in what it repairs", () => {
+	// Given: a recovery of paths and codes, and one of paths alone
+	const repairsAny = succeed<string | number, Config>({ port: 8080 });
+	const repairsPath = succeed<string, Config>({ port: 8080 });
+
+	// When: each is used as the other
+
+	// Then: the one that repairs more fits, and not the reverse
+	const asPath: Recovery<string, Config, never> = repairsAny;
+	// @ts-expect-error: a recovery of paths can't repair a code
+	const asAny: Recovery<string | number, Config, never> = repairsPath;
+
+	assertInstanceOf(asPath, Recovery, "the wider recovery should fit");
+
+	assertInstanceOf(
+		asAny,
+		Recovery,
+		"the misuse should only fail to type-check",
+	);
+});
+
 Deno.test("or takes the wider residue in either direction", async () => {
 	// Given: a fail (residue never) and a recovery yielding a Config
 	/** The config the default recovery yields. */
