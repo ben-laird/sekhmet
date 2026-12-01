@@ -966,4 +966,5 @@ file.
 
 The [concepts](./concepts.md#continuations) page says how a fiber runs a chain,
 and the [recipes](./recipes.md) have more effects built with `Async`.
-[Testing effects](./testing.md) is for checking the ones you write.
+[Testing effects](./testing.md) is for checking the ones you write. When one does
+the wrong thing, look up what you see in [common mistakes](./common-mistakes.md).

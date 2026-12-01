@@ -115,7 +115,9 @@ first call counts, and a late call after cancellation is ignored.
 
 `CancellationFn`: the function an `Async` step may return. A
 [cancelled](#cancel) fiber that is suspended on that step calls it; a throwing
-cleanup is logged, not rethrown.
+cleanup is logged, not rethrown (**known bug**
+[#212](https://github.com/ben-laird/sekhmet/issues/212): it should be reported once,
+through the runtime's panic boundary).
 
 ## Fibers
 
@@ -174,8 +176,12 @@ values.
 `Finalizer<T, E>`: a callback that receives a fiber's result when it
 completes, or at once if it already has. Every finalizer runs exactly once, in
 registration order; one that throws is logged with `console.error` and the
-others still run. The alias names the mini classes, in main too: one fits
-main's `join`, whose callbacks receive a main [fiber result](#fiber-result).
+others still run (**known bug** [#212](https://github.com/ben-laird/sekhmet/issues/212):
+it should be reported once, through the runtime's panic boundary). On a fiber that
+has already completed, the throw goes to `join`'s caller (**known bug**
+[#257](https://github.com/ben-laird/sekhmet/issues/257)). The alias names
+the mini classes, in main too: one fits main's `join`, whose callbacks receive a
+main [fiber result](#fiber-result).
 
 ### Cancel
 
