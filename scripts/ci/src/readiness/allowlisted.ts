@@ -822,6 +822,8 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			["Outcome.prototype.isOk", "Enum"],
 			["Outcome.prototype.isOk", "Isolate"],
 			["Outcome.prototype.ok", "Option"],
+			// Its joint signatures name @sekhmet/enum/decided's type (#237)
+			["Outcome.prototype.and", "Decided"],
 			["Outcome.prototype.transpose", "Option"],
 			["Outcome.prototype.flattenResult", "Either"],
 			["Outcome.prototype.flattenResult", "Result"],
