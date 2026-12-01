@@ -357,3 +357,46 @@ difference:
   result**, as its types say. A state changes in place (decision 3), so the
   payloads a main enum converts when it is made would miss the result that
   arrives later. It can change once #209 makes the state immutable.
+
+## 10. Prototype: `mapInput`, `provide`, `inspectEffect` and `flatten` (#289)
+
+_A prototype on `proto/289-operators`, for the owner to read. Nothing here is
+decided._
+
+**`mapInput(self, adapt)` is the general operator, and `provide(self, input)` its
+simple case**, `mapInput(self, () => input)`. The name and the argument order are
+those of `@sekhmet/issue`'s `Recovery.mapInput`. `mapInput` can't be written
+without `getStructParams` or an effect that reads its input; `provide` can, as
+`Success(input).and(effect)`, which reads backwards, costs two steps, and widens a
+literal (`mode: "on"` becomes a `string`).
+
+**They cost one step.** Without the `Deferred` they cost none, but each calls into
+the next, and 9,166 nested overflowed the stack (Deno 2.9.8, default stack).
+
+**No partial `provide(effect, part): Effect<Omit<I, keyof P>, …>`.** Its types
+accept a part whose field is optional and so may be missing, a misspelled field,
+and a class whose getters a spread drops; `Omit` collapses a union input to its
+common fields; generic code can't call it; and its body needs a cast, since
+TypeScript can't see that `Omit<I, K> & P` is an `I`. `mapInput` with the rest
+annotated does the same in one line, checked:
+`effect.mapInput((rest: Omit<Deps, "db">): Deps => ({ ...rest, db }))`.
+
+**`inspectEffect(self, (value) => effect)` runs an effect and keeps the value**:
+`andThen(self, (value) => map(inspector(value), () => value))`, so four steps on a
+success and two otherwise. It is named after `joinEffect`, the effect form of
+`join`. The inspector reads the same input. Its failure is the whole's, since a
+failure dropped silently can't be found, and dropping one by hand is an `orElse`.
+Its throw is an exception, as `inspect`'s is.
+
+**`inspectErrorEffect` is the same for a typed failure**, and the inspector's own
+failure replaces the one it inspects, as a throw in `inspectError` does. There is
+none for exceptions: #249 replaces `EffectError`, and `thenAlways` is on its list.
+
+**`flatten(self)` is `andThen(self, (inner) => inner)`**, to the step. `Option`,
+`Result` and `Outcome` have one. No doc or test nests effects except by mistake.
+
+**Main's `inspectEffect` and `inspectErrorEffect` are in the plain form**, so the
+receiver fixes `I` and `E`: `Success(1).inspectEffect(() => audit)` is rejected
+when `audit` reads an input or may fail, where mini accepts it. Both parameters
+want joint inference, as `andThen`'s do (#237). `flatten` infers as mini's does,
+from its typed `this`, and `provide` and `mapInput` have nothing to join.

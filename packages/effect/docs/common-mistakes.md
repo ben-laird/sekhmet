@@ -124,8 +124,9 @@ What went wrong: `map` changes the value and runs nothing. If the callback
 returns an effect, that effect _is_ the value. An `async` callback makes the value
 a promise, and nobody hears if it rejects.
 
-Fix: `andThen` runs the effect you return. Turn a promise into an effect first,
-with [`fromPromise`](./recipes.md#wrap-a-promise).
+Fix: `andThen` runs the effect you return, and `flatten` one that is already the
+value. Turn a promise into an effect first, with
+[`fromPromise`](./recipes.md#wrap-a-promise).
 
 ```ts
 import { assert, assertEquals } from "@std/assert";
@@ -1672,19 +1673,17 @@ but a **known bug**: [#258](https://github.com/ben-laird/sekhmet/issues/258).
 
 Fix: an effect that reads nothing takes `unknown`, which fits under any input.
 Leave the annotation off `Success` and `Failure`: that is what they infer. Until
-#258 is fixed, give a `joinEffect` its input yourself.
+#258 is fixed, give a `joinEffect` its input yourself, with `provide`.
 
 ```ts
 import { assertEquals } from "@std/assert";
 import { Ready } from "@sekhmet/effect/continuation";
 import { Effect, Success } from "@sekhmet/effect/effect";
-import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import type { FiberError } from "@sekhmet/effect/fiber-error";
+import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
 
 interface Config {
 	readonly name: string;
@@ -1704,14 +1703,6 @@ const takesAnything = new Effect<unknown, number, never>(() => {
 	return Ready(miniResult.Ok(1));
 });
 
-function joinAnywhere<I, T, E>(
-	fiber: Fiber<I, T, E>,
-): Effect<unknown, T, FiberError<E>> {
-	return new Effect<unknown, T, FiberError<E>>((_input, ctx) => {
-		return getStructParams(fiber.joinEffect())(undefined, ctx);
-	});
-}
-
 const runtime = new Runtime<Config>({
 	input: { name: "Ada" },
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
@@ -1728,7 +1719,7 @@ fork(
 ).join((result) => results.push(result));
 fork(
 	runtime,
-	readName.andThen(() => joinAnywhere(other)),
+	readName.andThen(() => other.joinEffect().provide(undefined)),
 ).join((result) => results.push(result));
 
 assertEquals(

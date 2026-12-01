@@ -238,6 +238,130 @@ assertEquals(
 );
 ```
 
+### Give an effect its input, or part of it
+
+`provide` gives an effect its whole input, so that it runs anywhere. `mapInput`
+makes the input from another one, such as the part of the app's dependencies that
+the effect reads, or a record with one field filled in:
+
+```ts
+import { assertEquals } from "@std/assert";
+import { Ready } from "@sekhmet/effect/continuation";
+import { Effect } from "@sekhmet/effect/effect";
+import { fork } from "@sekhmet/effect/fiber";
+import { Runtime } from "@sekhmet/effect/runtime";
+import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Ok } from "@sekhmet/enum/result";
+import * as miniResult from "@sekhmet/enum/result/mini";
+
+interface Deps {
+	readonly now: () => number;
+	readonly name: string;
+}
+interface App {
+	readonly deps: Deps;
+}
+
+const greet = new Effect<Deps, string, never>(({ now, name }) => {
+	return Ready(miniResult.Ok(`${name} at ${now()}`));
+});
+
+const runtime = new Runtime<App>({
+	input: { deps: { now: () => 1, name: "Ada" } },
+	config: { scheduler: new Scheduler({ schedule: sync() }) },
+});
+
+const results: unknown[] = [];
+const effects: Effect<App, string, never>[] = [
+	// All of it
+	greet.provide({ now: () => 2, name: "Grace" }),
+	// The part of the app's input that it reads
+	greet.mapInput((app: App) => app.deps),
+	// One field of it: what is left comes from the next mapInput out
+	greet
+		.mapInput((rest: Omit<Deps, "name">): Deps => ({ ...rest, name: "Alan" }))
+		.mapInput((app: App) => app.deps),
+];
+for (const effect of effects) {
+	fork(runtime, effect).join((result) => results.push(result));
+}
+
+assertEquals(
+	results,
+	[Ok("Grace at 2"), Ok("Ada at 1"), Ok("Alan at 1")],
+	"each effect should read the input it was given",
+);
+```
+
+When making the input takes an effect, `and` runs it first and passes its value on:
+`loadDeps.and(greet)`.
+
+## Log with an effect
+
+`inspect` calls a function. When the side effect is an effect, `inspectEffect` runs
+it and keeps the value, and `inspectErrorEffect` does so for a typed failure. If the
+log write fails, so does the whole: recover it when the log doesn't matter.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { Ready } from "@sekhmet/effect/continuation";
+import { Effect, Failure, Success } from "@sekhmet/effect/effect";
+import { fork } from "@sekhmet/effect/fiber";
+import { Failed } from "@sekhmet/effect/fiber-error";
+import { Runtime } from "@sekhmet/effect/runtime";
+import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Err, Ok } from "@sekhmet/enum/result";
+import * as miniResult from "@sekhmet/enum/result/mini";
+
+const lines: string[] = [];
+function log(line: string): Effect<unknown, void, string> {
+	return new Effect<unknown, void, string>(() => {
+		lines.push(line);
+		return Ready(miniResult.Ok(undefined));
+	});
+}
+
+const runtime = new Runtime({
+	input: undefined,
+	config: { scheduler: new Scheduler({ schedule: sync() }) },
+});
+
+const results: unknown[] = [];
+const works: Effect<unknown, number, string>[] = [
+	Success(1),
+	Failure("offline"),
+];
+for (const work of works) {
+	const logged = work
+		.inspectEffect((id) => log(`loaded ${id}`))
+		.inspectErrorEffect((error) => log(`failed: ${error}`));
+	// {}
+	fork(runtime, logged).join((result) => results.push(result));
+}
+
+// A log that may fail, where the work shouldn't
+const careless = Success(1).inspectEffect(() => {
+	return Failure("log full").orElse(() => Success(undefined));
+});
+fork(runtime, careless).join((result) => results.push(result));
+
+assertEquals(
+	results,
+	[Ok(1), Err(Failed("offline")), Ok(1)],
+	"each should end as its work did",
+);
+
+assertEquals(
+	lines,
+	["loaded 1", "failed: offline"],
+	"each ending should be logged once",
+);
+```
+
+A fiber that panics or is cancelled skips both. See
+[thenAlways](./continuations.md#build-an-operator-step-by-step) for an effect that
+runs after a panic too.
+
 ## Recover from a typed failure
 
 `orElse` replaces a typed failure with another effect; `mapOr` with a value.

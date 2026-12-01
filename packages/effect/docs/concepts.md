@@ -19,18 +19,22 @@ type parameters are:
 Building an effect never runs it. You build them with `Success(value)`,
 `Failure(error)`, or `new Effect(fn)`, and derive new ones with combinators:
 
-| Combinator                                             | Runs when     | Does                                               |
-| ------------------------------------------------------ | ------------- | -------------------------------------------------- |
-| `map(f)`                                               | success       | transforms the value                               |
-| `mapError(f)`                                          | typed failure | transforms the error                               |
-| `mapOr(d, f)`                                          | either        | maps the value, or uses `d` on a typed failure     |
-| `mapOrElse({Ok,Err})`                                  | either        | maps both arms to one success type                 |
-| `andThen(f)`                                           | success       | runs the effect `f(value)` with the **same input** |
-| `and(next)`                                            | success       | runs `next` with the **value as its input**        |
-| `orElse(f)`                                            | typed failure | runs the effect `f(error)` with the same input     |
-| `or(fallback)`                                         | typed failure | runs `fallback` with the **error as its input**    |
-| `inspect(f)`, `inspectError(f)`, `inspectException(f)` | that arm      | calls `f` for a side effect, keeps the outcome     |
-| `zip(other)`                                           | —             | runs both concurrently, succeeds with a tuple      |
+| Combinator                                             | Runs when     | Does                                                         |
+| ------------------------------------------------------ | ------------- | ------------------------------------------------------------ |
+| `map(f)`                                               | success       | transforms the value                                         |
+| `mapError(f)`                                          | typed failure | transforms the error                                         |
+| `mapOr(d, f)`                                          | either        | maps the value, or uses `d` on a typed failure               |
+| `mapOrElse({Ok,Err})`                                  | either        | maps both arms to one success type                           |
+| `andThen(f)`                                           | success       | runs the effect `f(value)` with the **same input**           |
+| `and(next)`                                            | success       | runs `next` with the **value as its input**                  |
+| `orElse(f)`                                            | typed failure | runs the effect `f(error)` with the same input               |
+| `or(fallback)`                                         | typed failure | runs `fallback` with the **error as its input**              |
+| `inspect(f)`, `inspectError(f)`, `inspectException(f)` | that arm      | calls `f` for a side effect, keeps the outcome               |
+| `inspectEffect(f)`, `inspectErrorEffect(f)`            | that arm      | runs the effect `f` makes, keeps the outcome unless it fails |
+| `flatten()`                                            | success       | runs the effect that is the value                            |
+| `provide(x)`                                           | —             | runs the effect with the input `x`                           |
+| `mapInput(f)`                                          | —             | runs the effect with the input `f(input)`                    |
+| `zip(other)`                                           | —             | runs both concurrently, succeeds with a tuple                |
 
 In the four sequencing combinators (`andThen`, `and`, `orElse`, `or`) the
 effect you call them on decides the value or error type it shares with the next
@@ -91,7 +95,8 @@ An effect's function returns a `Continuation`, one step of the computation:
   cleanup a cancelled fiber calls.
 - `Deferred(() => next)`: one more synchronous step.
 - `Chained({ firstStep, nextStep })`: run `firstStep`, then continue with
-  `nextStep(result)`. Every combinator but `zip` builds one.
+  `nextStep(result)`. Every combinator but `zip`,
+  `provide` and `mapInput` builds one.
 
 Only the first call to `resolve` counts; later calls are ignored.
 
@@ -121,7 +126,9 @@ Once regrouped, a step of the work costs the same few calls however many
 combinators surround it.
 
 A combinator costs a fiber two steps, whether it applies to the result or passes
-it on: one runs its first step, and one its next step. (An outermost next step
+it on: one runs its first step, and one its next step. `inspectEffect` and
+`inspectErrorEffect` are two combinators, so they cost four where they run;
+`provide` and `mapInput` wait for nothing, and cost one. (An outermost next step
 that throws saves the step that would have completed the fiber.) So `map` over a
 `Success` takes four: one starts the effect, one runs the first step, one the
 `map`, and one completes the fiber.
