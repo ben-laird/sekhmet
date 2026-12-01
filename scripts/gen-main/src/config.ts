@@ -1399,7 +1399,11 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Recovery",
 		construct: "params",
 		mappers: [undefined, "map", "mapErr"],
-		joint: [{ name: "orElse", parameters: ["T", "R"] }],
+		joint: [
+			{ name: "andThen", parameters: ["E"] },
+			{ name: "orElse", parameters: ["T", "R"] },
+			{ name: "when", parameters: ["T"] },
+		],
 		wraps: [PANIC_OUTCOME, VOW],
 		example: [
 			'import { assertEquals } from "@std/assert";',

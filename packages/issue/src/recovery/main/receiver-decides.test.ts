@@ -5,8 +5,8 @@
  * repair: an argument may repair less than the receiver does.
  */
 
-import { Err, Ok } from "@sekhmet/panic/outcome";
-import { resolved } from "@sekhmet/vow";
+import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
+import { resolved, type Vow } from "@sekhmet/vow";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type * as mini from "../mini/mod.ts";
@@ -319,4 +319,402 @@ Deno.test("orElse chains in generic code", () => {
 	// Then: the parameters come out as they went in
 	assertType<IsExact<typeof chained, Recovery<string, never, number>>>(true);
 	assertType<IsExact<typeof opened, Recovery<string, number, string>>>(true);
+});
+
+/** A recovery of paths that yields a port, and fails with an `E`. */
+const failing = <E>(error: E): Recovery<string, number, E> => {
+	return new Recovery((_) => resolved(Err<number, E>(error)));
+};
+
+/** A step that fails with an `E`. */
+const failingStep = <E>(error: E) => {
+	return (_: number): Vow<Outcome<boolean, E, unknown>> => {
+		return resolved(Err<boolean, E>(error));
+	};
+};
+
+Deno.test("andThen takes the step's error where the receiver has none", async () => {
+	// Given: a recovery that can't fail, and steps that can
+	/** The error the failing step reports. */
+	const PRIVILEGED = "privileged port";
+
+	const port = succeed<string, number>(80);
+	const single = failingStep(new NotFound());
+	const union = failingStep<NotFound | Denied>(new Denied());
+	const fitting = failingStep<Missing | Timeout>(new Missing());
+
+	// When: each follows, by name, by callback and as another recovery's run
+	const one = port.andThen(single);
+	const either = port.andThen(union);
+	const members = port.andThen(fitting);
+	const called = port.andThen((n) => union(n));
+	const ran = port.andThen(() =>
+		failing<NotFound | Denied>(new Denied()).run("x"),
+	);
+	const inline = port.andThen((n) => {
+		return resolved(n > 1024 ? Ok(n) : Err(PRIVILEGED));
+	});
+
+	// Then: the error is exactly the step's, a union kept whole inside its vow
+	type Either = Recovery<string, boolean, NotFound | Denied>;
+	assertType<IsExact<typeof one, Recovery<string, boolean, NotFound>>>(true);
+	assertType<IsExact<typeof either, Either>>(true);
+	assertType<
+		IsExact<typeof members, Recovery<string, boolean, Missing | Timeout>>
+	>(true);
+	assertType<IsExact<typeof called, Either>>(true);
+	assertType<IsExact<typeof ran, Recovery<string, number, NotFound | Denied>>>(
+		true,
+	);
+	assertType<IsExact<typeof inline, Recovery<string, number, string>>>(true);
+
+	assertEquals(
+		(await inline.run("app.json").wait()).unwrapErr(),
+		PRIVILEGED,
+		"the step's failure should be the composite's",
+	);
+});
+
+Deno.test("andThen leaves an error that nothing fixes open", () => {
+	// Given: a step whose error is its own
+	const parse = <T, E>(value: T): Vow<Outcome<T, E, unknown>> => {
+		return resolved(Ok<T, E>(value));
+	};
+	const port = succeed<string, number>(80);
+	const found = failing(new NotFound());
+
+	// When: it follows a recovery that can't fail, and one that can
+	const open = port.andThen((n) => parse(n));
+	const fresh = port.andThen((n) => resolved(Ok(n)));
+	const decided = found.andThen((n) => parse(n));
+	const named = found.andThen(parse);
+	const openNamed = port.andThen(parse);
+
+	// Then: the error is never, or the receiver's
+	assertType<IsExact<typeof open, Recovery<string, number, never>>>(true);
+	assertType<IsExact<typeof fresh, Recovery<string, number, never>>>(true);
+	assertType<IsExact<typeof decided, Recovery<string, number, NotFound>>>(true);
+	assertType<IsExact<typeof named, Recovery<string, number, NotFound>>>(true);
+
+	// Then: by name on an open receiver it is unknown, a known limit of the form
+	assertType<IsExact<typeof openNamed, Recovery<string, number, unknown>>>(
+		true,
+	);
+});
+
+Deno.test("andThen keeps the receiver's error, exactly", () => {
+	// Given: recoveries that fail with precise errors
+	const ports = failing<Map<string, number>>(new Map());
+	const settings = failing<Settings>({ port: 80 });
+	const mode = failing<"dev" | "prod">("dev");
+	const source = failing<Source>({ kind: "file" });
+	const union = failing<NotFound | Denied>(new Denied());
+
+	// When: a step fails with a looser value, or with one of a union
+	const samePorts = ports.andThen((n) => {
+		return resolved(n > 1 ? Ok(n) : Err(new Map()));
+	});
+	const sameSettings = settings.andThen((n) => {
+		return resolved(n > 1 ? Ok(n) : Err({ port: 80 }));
+	});
+	const sameMode = mode.andThen((n) => {
+		return resolved(n > 1 ? Ok(n) : Err("prod"));
+	});
+	const sameSource = source.andThen((n) => {
+		return resolved(n > 1 ? Ok(n) : Err({ kind: "remote" }));
+	});
+	const sameUnion = union.andThen(failingStep(new NotFound()));
+
+	// Then: none widens or narrows
+	assertType<
+		IsExact<typeof samePorts, Recovery<string, number, Map<string, number>>>
+	>(true);
+	assertType<IsExact<typeof sameSettings, Recovery<string, number, Settings>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof sameMode, Recovery<string, number, "dev" | "prod">>
+	>(true);
+	assertType<IsExact<typeof sameSource, Recovery<string, number, Source>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof sameUnion, Recovery<string, boolean, NotFound | Denied>>
+	>(true);
+});
+
+Deno.test("andThen rejects what would widen the receiver's error", () => {
+	// Given: recoveries that fail with one error
+	const found = failing(new NotFound());
+	const timedOut = failing(new Timeout());
+	const mode = failing<"dev" | "prod">("dev");
+	const source = failing<Source>({ kind: "file" });
+
+	// When: a step that fails with another is written (never run)
+	const misuses = [
+		// @ts-expect-error: an unrelated class
+		(): unknown => found.andThen(failingStep(new Denied())),
+		// @ts-expect-error: a declared union that is wider
+		(): unknown => found.andThen(failingStep<NotFound | Denied>(new Denied())),
+		// @ts-expect-error: null
+		(): unknown => found.andThen(() => resolved(Err(null))),
+		// @ts-expect-error: a class the receiver's structurally fits
+		(): unknown => timedOut.andThen(failingStep(new Missing())),
+		// @ts-expect-error: another literal
+		(): unknown => mode.andThen(() => resolved(Err("production"))),
+		// @ts-expect-error: a misspelled variant
+		(): unknown => source.andThen(() => resolved(Err({ kind: "fil" }))),
+	];
+
+	// Then: none type-checks
+	assertEquals(
+		misuses.map((misuse) => typeof misuse),
+		misuses.map(() => "function"),
+		"the misuses should only be written, never run",
+	);
+});
+
+Deno.test("andThen ignores an any from its step, and keeps the receiver's", () => {
+	// Given: a step that fails with an any, and recoveries with and without one
+	const untyped =
+		failingStep<
+			// deno-lint-ignore no-explicit-any
+			any
+		>(1);
+
+	// When: it follows a recovery that fails, and one that can't
+	const kept = failing(new NotFound()).andThen(untyped);
+	const open = succeed<string, number>(80).andThen(untyped);
+
+	// Then: the any is taken only where the receiver is open
+	assertType<IsExact<typeof kept, Recovery<string, boolean, NotFound>>>(true);
+	// deno-lint-ignore no-explicit-any
+	assertType<IsExact<typeof open, Recovery<string, boolean, any>>>(true);
+});
+
+Deno.test("andThen takes a receiver that is a conditional's two arms", () => {
+	// Given: a recovery that is a succeed or a fail
+	const pickPort = ({ known }: { readonly known: boolean }) => {
+		return known ? succeed(8080) : fail("no port");
+	};
+
+	// When: a step that can't fail follows, and one that fails as the fail does
+	const passed = pickPort({ known: true }).andThen((n) => resolved(Ok(n + 1)));
+	const checked = pickPort({ known: true }).andThen(failingStep("low"));
+	const misuse = (): void => {
+		// @ts-expect-error: the fail's error is a string
+		pickPort({ known: true }).andThen(failingStep(new NotFound()));
+	};
+
+	// Then: the error is the fail's
+	assertType<IsExact<typeof passed, Recovery<unknown, number, string>>>(true);
+	assertType<IsExact<typeof checked, Recovery<unknown, boolean, string>>>(true);
+
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("andThen rejects arms that fail with unrelated errors", () => {
+	// Given: a recovery that fails with a NotFound, or one with a Denied
+	const pick = ({ found }: { readonly found: boolean }) => {
+		return found ? failing(new NotFound()) : failing(new Denied());
+	};
+
+	// When: chaining either is written (never run)
+	const misuse = (): void => {
+		// @ts-expect-error: the error can't be both
+		pick({ found: true }).andThen((n) => resolved(Ok(n)));
+	};
+
+	// Then: it doesn't type-check, until an annotation gives it one type
+	const either: Recovery<string, number, NotFound | Denied> = pick({
+		found: true,
+	});
+	const chained = either.andThen((n) => resolved(Ok(n)));
+	assertType<
+		IsExact<typeof chained, Recovery<string, number, NotFound | Denied>>
+	>(true);
+
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("andThen takes explicit type arguments, the residue first", () => {
+	// Given: a recovery that fails, and a step that fails with more
+	const found = failing(new NotFound());
+	const union = failingStep<NotFound | Denied>(new Denied());
+
+	// When: naming the residue, and naming the error to widen it
+	const named = found.andThen<boolean>(failingStep(new NotFound()));
+	const widened = found.andThen<boolean, NotFound | Denied>(union);
+
+	// Then: the rest default to the receiver's
+	assertType<IsExact<typeof named, Recovery<string, boolean, NotFound>>>(true);
+	assertType<
+		IsExact<typeof widened, Recovery<string, boolean, NotFound | Denied>>
+	>(true);
+});
+
+Deno.test("andThen chains in generic code", () => {
+	// Given: steps generic over everything a recovery has
+	interface Steps<T, R, E> {
+		readonly first: Recovery<T, R, E>;
+		readonly next: (residue: R) => Vow<Outcome<R, E, unknown>>;
+	}
+	const chain = <T, R, E>({
+		first,
+		next,
+	}: Steps<T, R, E>): Recovery<T, R, E> => {
+		return first.andThen(next).andThen(next);
+	};
+	const opened = <T>(first: Recovery<T, number, never>) => {
+		return first.andThen(failingStep(new NotFound()));
+	};
+
+	// When: they are called with types of their own
+	const chained = chain({
+		first: failing(new NotFound()),
+		next: (n) => resolved(Ok<number, NotFound>(n)),
+	});
+	const fails = opened(succeed<string, number>(80));
+
+	// Then: the parameters come out as they went in
+	assertType<IsExact<typeof chained, Recovery<string, number, NotFound>>>(true);
+	assertType<IsExact<typeof fails, Recovery<string, boolean, NotFound>>>(true);
+});
+
+Deno.test("when infers the input from its test", async () => {
+	// Given: a succeed, whose input nothing has fixed yet
+	/** The port it yields. */
+	const PORT = 3000;
+
+	const useDevPort = succeed(PORT);
+
+	// When: guarding it with a test of paths
+	const guarded = useDevPort.when({
+		test: (path: string) => path.startsWith("dev"),
+		otherwise: "not a dev config",
+	});
+
+	// Then: it repairs paths
+	assertType<IsExact<typeof guarded, Recovery<string, number, string>>>(true);
+
+	assertEquals(
+		(await guarded.run("dev.json").wait()).unwrap(),
+		PORT,
+		"a value that passes the test should be repaired",
+	);
+});
+
+Deno.test("when joins the receiver's input with its test's", () => {
+	// Given: a recovery of paths and codes, and one of paths
+	const readAny = fail<string | number, boolean>(false);
+	const readPath = succeed<string, number>(3000);
+
+	// When: guarding them with tests of less, the same, more and something else
+	const less = readAny.when({
+		test: (path: string) => path.startsWith("dev"),
+		otherwise: "no",
+	});
+	const same = readAny.when({ test: (value) => value !== "", otherwise: "no" });
+	const more = readPath.when({
+		test: (value: unknown) => value !== "",
+		otherwise: "no",
+	});
+	const misuse = (): void => {
+		readPath.when({
+			// @ts-expect-error: the recovery repairs a string, not a number
+			test: (code: number) => code > 400,
+			otherwise: "no",
+		});
+	};
+
+	// Then: the result repairs what both do
+	type Failure = string | boolean;
+	assertType<IsExact<typeof less, Recovery<string, never, Failure>>>(true);
+	assertType<IsExact<typeof same, Recovery<string | number, never, Failure>>>(
+		true,
+	);
+	assertType<IsExact<typeof more, Recovery<string, number, string>>>(true);
+
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("when takes a conditional's two arms, unless their inputs are unrelated", () => {
+	// Given: a succeed or a fail, and recoveries of unrelated inputs
+	const pickPort = ({ known }: { readonly known: boolean }) => {
+		return known ? succeed(8080) : fail("no port");
+	};
+	const pickInput = ({ byPath }: { readonly byPath: boolean }) => {
+		return byPath ? fail<string, number>(404) : fail<number, number>(500);
+	};
+
+	// When: guarding each
+	const guarded = pickPort({ known: true }).when({
+		test: (path: string) => path.startsWith("dev"),
+		otherwise: false,
+	});
+	const misuse = (): void => {
+		// @ts-expect-error: nothing is both a path and a code
+		pickInput({ byPath: true }).when({ test: () => true, otherwise: "no" });
+	};
+
+	// Then: the first fails either way, and the second doesn't type-check
+	guarded satisfies Recovery<string, number, string | boolean>;
+
+	assertEquals(
+		typeof misuse,
+		"function",
+		"the misuse should only be written, never run",
+	);
+});
+
+Deno.test("when takes explicit type arguments, the error first", () => {
+	// Given: a recovery of paths
+	const readPath = succeed<string, number>(3000);
+
+	// When: naming the error for a rejected value, and the input too
+	const named = readPath.when<string>({
+		test: (path) => path.startsWith("dev"),
+		otherwise: "no",
+	});
+	const narrowed = readPath.when<string, "dev.json" | "app.json">({
+		test: (path) => path === "dev.json",
+		otherwise: "no",
+	});
+
+	// Then: the input defaults to the receiver's
+	assertType<IsExact<typeof named, Recovery<string, number, string>>>(true);
+	assertType<
+		IsExact<typeof narrowed, Recovery<"dev.json" | "app.json", number, string>>
+	>(true);
+});
+
+Deno.test("andThen and when keep a subclass's types", () => {
+	// Given: a subclass, the only narrowing a recovery has
+	class DefaultPort extends Recovery<string, number, never> {}
+	const useDefault = new DefaultPort((_) => resolved(Ok(8080)));
+
+	// When: guarding it, and following it with a step that can fail
+	const guarded = useDefault.when({
+		test: (path) => path.startsWith("dev"),
+		otherwise: false,
+	});
+	const checked = useDefault.andThen(failingStep(new NotFound()));
+
+	// Then: each is a recovery of the subclass's input
+	assertType<IsExact<typeof guarded, Recovery<string, number, boolean>>>(true);
+	assertType<IsExact<typeof checked, Recovery<string, boolean, NotFound>>>(
+		true,
+	);
 });

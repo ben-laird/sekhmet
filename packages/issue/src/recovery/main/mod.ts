@@ -243,6 +243,7 @@ export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * throws: it propagates in a sync chain, and reaches the panic hook in an
 	 * async one, where the attempt never settles.
 	 *
+	 * @template SelfT - The value of the issues it repairs
 	 * @template F - The error for a value the test rejects
 	 * @param options - The test, and the error for a value it rejects
 	 * @returns A recovery that runs `self` only for values that pass the test
@@ -264,6 +265,10 @@ export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * ```
 	 * @see {@link mini.when}
 	 */
+	when<F, SelfT = T>(
+		this: Recovery<SelfT, unknown, unknown>,
+		options: mini.WhenOptions<SelfT, F>,
+	): Recovery<SelfT, R, E | F>;
 	when<F>(options: mini.WhenOptions<T, F>): Recovery<T, R, E | F> {
 		return Recovery.fromMini(mini.when(this, options));
 	}
@@ -358,7 +363,10 @@ export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * throws: it propagates in a sync chain, and reaches the panic hook in an
 	 * async one, where the attempt never settles.
 	 *
+	 * @template SelfE - The error it, or `next`, fails with
 	 * @template U - The residue `next` yields
+	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param next - The step to run on its residue, sync or async
 	 * @returns A recovery that yields `next`'s residue
 	 * @example
@@ -377,6 +385,15 @@ export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
+	andThen<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
+		this: Recovery<never, unknown, SelfE>,
+		next: (
+			residue: R,
+		) => MiniVow<
+			| MiniOutcome<U, SelfE | Nothing, unknown>
+			| MiniOutcome<U, Decided<SelfE, ArgE>, unknown>
+		>,
+	): Recovery<T, U, Decided<SelfE, ArgE>>;
 	andThen<U>(
 		next: (residue: R) => MiniVow<MiniOutcome<U, E, unknown>>,
 	): Recovery<T, U, E> {
