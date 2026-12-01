@@ -56,6 +56,11 @@ assertEquals(
 );
 ```
 
+Copies of this package that store data the same way share one key, so each reads
+the other's structs ([Concepts](./docs/concepts.md#one-key-for-every-copy) has
+the limits; version 0.1.0 doesn't share it). The data is out of the way, not
+protected: any code can reach it.
+
 ## Subtle
 
 ```ts
@@ -122,12 +127,16 @@ assertEquals(
 ## Learn more
 
 - **Explanation:** [Concepts](./docs/concepts.md) covers why `Struct` keeps its
-  data behind a symbol, why `Subtle` hides a creator, what `block` and
+  data behind a symbol that copies of the package share, why `Subtle` hides a
+  creator, what `block` and
   `define` are for, and why `Panic` is here.
 - **Reference:** the
   [API reference on JSR](https://jsr.io/@sekhmet/primordials/doc) documents
   `Struct`, `getStructParams`, `Subtle`, `useSubtle`, `block`, `define`,
   `Panic`, `panic` and `panicWithoutCause`.
+
+For the design and its history, see the
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/primordials.md).
 
 The guide is also on the
 [docs site](https://ben-laird.github.io/sekhmet/primordials/).
