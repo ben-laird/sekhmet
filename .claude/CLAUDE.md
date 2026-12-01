@@ -9,12 +9,13 @@ code in this repository.
 
 ```bash
 # Run all tests
-deno test --no-prompt --parallel
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
 
 # Run tests with coverage analysis
 deno task gaps
 
-# Run tests for specific package
+# Run tests for specific package (packages/workflow/ also needs
+# --allow-write --allow-run)
 deno test packages/enum/
 
 # Run a single test file

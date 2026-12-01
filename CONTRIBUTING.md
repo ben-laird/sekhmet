@@ -1044,13 +1044,16 @@ several modules work together lives in a `tests/` directory instead:
 
 ```bash
 # Run all tests
-deno test --no-prompt --parallel
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
 
 # Run tests with coverage
 deno task gaps
 
 # Run tests for specific package
 deno test packages/enum/
+
+# One of workflow's tests runs `deno check` on a temporary file
+deno test --allow-write --allow-run packages/workflow/
 ```
 
 ### Coverage Requirements
