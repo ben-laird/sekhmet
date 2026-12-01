@@ -575,7 +575,6 @@ To give a new feature a generated main, add an entry to `FEATURES` in
 	mappers: ["map"], // optional: the main method mapping each type argument
 	wraps: [{ type: "Result", from: "../../result/main/mod.ts", mappers: ["map", "mapErr"] }], // optional
 	uncurry: [], // optional: curried functions whose method takes the inner parameters
-	constrained: [], // optional: self-first functions forced into the `this`-parameter form
 	joint: [], // optional: methods whose receiver and argument both supply a type parameter
 	readers: [], // optional: the main method reading each type argument, for joint methods
 	omit: [], // optional: mini exports to leave out of main
@@ -608,15 +607,6 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   parameters may share the class's names, since it uses none of the
   class's. A namespace method can't constrain its receiver; generation
   rejects one.
-- **Forcing the constrained form.** A plain receiver whose type argument the
-  class would fix, but which should be inferred from the receiver and the
-  arguments together, is listed in the feature's `constrained`. Its method
-  then keeps every type parameter and takes the receiver as `this`:
-  `or<A>(this: Box<A>, other: mini.Box<A>): Box<A>`, so a receiver typed
-  `Box<never>` widens to the argument's `A`. A listed name that isn't a
-  `self`-first function of the feature, or whose receiver isn't
-  `self: Primary<…>`, fails generation. Every type parameter comes before the
-  method's own and has no default, so for a new method use `joint` (below).
 - **Joint type parameters.** Where a method's receiver and argument both supply
   an `out` type parameter, one a value is read from (`E` in `andThen`, `T` in
   `or`), **the receiver decides**: its type is kept, and the argument's is used

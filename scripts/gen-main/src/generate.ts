@@ -430,9 +430,8 @@ type RefNode = Extract<TypeNode, { kind: "ref" }>;
  *   parameter of the function, which become the class's
  * - `constrained`: `self: Primary<…>` with any other arguments
  *   (`Option<Option<T>>`, `Poll<Result<T, E>>`), like a Rust impl block
- *   for that shape only, or a plain receiver the feature lists in
- *   `constrained`: the method keeps every type parameter as its own and
- *   declares the shape as its `this` parameter
+ *   for that shape only: the method keeps every type parameter as its own
+ *   and declares the shape as its `this` parameter
  * - `narrowed`: `self: N & Primary<A, B, C>`, with distinct, bare type
  *   parameters as for `plain` and `N` any other type (an already-narrowed
  *   variant, `Enum<Isolate<…>>`): the method takes the class's type
@@ -567,28 +566,20 @@ function constrainedToPrimary({
 	);
 }
 
-/**
- * How a signature takes the receiver as `self`, or `undefined` if it
- * doesn't. With `name`, a plain receiver the feature lists in
- * `constrained` takes the constrained form.
- */
+/** How a signature takes the receiver as `self`, or `undefined` if it doesn't. */
 function receiverFormOf({
 	feature,
 	signature,
-	name,
 }: {
 	feature: Feature;
 	signature: FunctionDeclaration;
-	name?: string;
 }): ReceiverForm | undefined {
 	if (!isClassFeature(feature)) return undefined;
 	const [param] = signature.params;
 	if (param?.kind !== "identifier" || param.name !== "self") return undefined;
 	const { type } = param;
 	if (namesClass(type, feature.primary)) {
-		const forced =
-			name !== undefined && (feature.constrained?.includes(name) ?? false);
-		const plain = !forced && passesOwnParams({ signature, type });
+		const plain = passesOwnParams({ signature, type });
 
 		return { kind: plain ? "plain" : "constrained", type };
 	}
@@ -949,7 +940,7 @@ function receiverRename({
 }): Generated<Map<string, string>> {
 	const { feature } = module;
 	const label = `\`${param?.name ?? "self"}\``;
-	const form = extra ? undefined : receiverFormOf({ feature, signature, name });
+	const form = extra ? undefined : receiverFormOf({ feature, signature });
 	if (form?.kind === "any") return ok(new Map([[form.param, selfType]]));
 	if (form?.kind === "constrained") return ok(new Map());
 
@@ -1479,7 +1470,7 @@ function methodHead({
 		});
 	}
 
-	const ownForm = receiverFormOf({ feature, signature, name });
+	const ownForm = receiverFormOf({ feature, signature });
 	const form = field === undefined ? ownForm : undefined;
 	const constrained = form?.kind === "constrained" ? form.type : undefined;
 	const narrowedWhole = form?.kind === "narrowed" ? form.whole : undefined;
@@ -3876,16 +3867,6 @@ export function generateMain(input: GenerateInput): Generated<string> {
 	const ownMethods = new Map(
 		methodSymbols.map((symbol) => [symbol.name, symbol] as const),
 	);
-	const listed = isClassFeature(feature) ? (feature.constrained ?? []) : [];
-	const strayConstrained = listed.find((name) => !ownMethods.has(name));
-	if (strayConstrained !== undefined) {
-		return failure({
-			feature,
-			symbol: strayConstrained,
-			message:
-				"`constrained` names a function that isn't a `self`-first function of this feature",
-		});
-	}
 	const joint = isClassFeature(feature) ? (feature.joint ?? []) : [];
 	const strayJoint = joint.find(
 		({ name, parameters }) => !ownMethods.has(name) || parameters.length === 0,
@@ -3924,23 +3905,6 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			symbol: strayReader,
 			message:
 				"`readers` must name `self`-first functions of this feature that take no other argument",
-		});
-	}
-	const unconstrainable = listed.find((name) => {
-		const symbol = ownMethods.get(name);
-		const signatures = symbol === undefined ? [] : signaturesOf(symbol);
-
-		return signatures.some((signature) => {
-			const form = receiverFormOf({ feature, signature, name });
-			return form?.kind !== "constrained";
-		});
-	});
-	if (unconstrainable !== undefined) {
-		return failure({
-			feature,
-			symbol: unconstrainable,
-			message:
-				"`constrained` names a function whose receiver isn't `self: Primary<…>`, so it can't take the constrained form",
 		});
 	}
 
