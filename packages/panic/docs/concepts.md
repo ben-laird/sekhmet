@@ -202,6 +202,21 @@ wraps the other's as foreign, so every crossing makes a new panic, and that
 A, B, A crossing is reported twice by A's runtime. Keep one copy of
 primordials where you can.
 
+### Update your `@sekhmet` packages together
+
+A lockfile can make two primordials out of one update. It keeps 0.1.0 for the
+packages that asked for `^0.1.0`, and adds a newer copy for those that ask for
+`^0.1.1`, as this package does from 0.6.0. Structs carry every enum and vow, and
+0.1.0's can't be read by a newer copy, nor the other way. So with
+`@sekhmet/enum` and `@sekhmet/vow` left on 0.1.0, the main `catchUnwind` fails
+with `TypeError: Cannot read properties of undefined (reading 'variant')`, as
+does any main method given such a value. Copies from 0.1.1 on read each other's
+structs, so only 0.1.0 does this.
+
+Update every `@sekhmet` package in one go, and check that your lockfile holds
+one `@sekhmet/primordials`. A package left behind also panics with an older
+panic package's `Panic`, which this one's boundaries wrap as a foreign throw.
+
 This is the first difference from Rust. Rust calls its one global hook where
 `panic!` runs. Here the hook runs at the boundary, not at the throw, since
 only a boundary knows which runtime is catching.
@@ -214,8 +229,14 @@ reason, and code may catch an error and throw it on. Each boundary then
 catches the raw value. So a runtime remembers the wrapper it made of each
 thrown object or function, in a `WeakMap`, and reuses it: those boundaries
 settle with one panic, reported once. The record is the runtime's own, so
-another runtime wraps and reports the value for itself, once. It keeps neither
-the value nor the wrapper alive.
+another runtime that catches the value raw makes a wrapper of its own. It keeps
+neither the value nor the wrapper alive.
+
+That makes two runtimes the first exception. A runtime doesn't know which value
+another runtime's wrapper is of. If A catches an error raw, B catches A's
+wrapper (an unwrapped `Panicked`) and B then catches the error raw too, B
+reports two panics for the one failure. Pass one runtime down rather than mix
+two.
 
 A runtime can't tell that from two failures that throw one shared object, so
 those are one panic as well, and the second is not reported. The panic
@@ -224,8 +245,8 @@ even if the object has changed since. Throw a new error for each failure.
 
 A primitive has no identity to remember it by, so each raw throw of one is a
 new panic, with its own report. And `asPanic` called by hand remembers
-nothing: a value you wrap before the boundary sees it is wrapped anew each
-time, so what `@sekhmet/lifetime` names (one rejection behind two cleanups,
+nothing, which is the second exception: a value you wrap before the boundary
+sees it is wrapped anew each time, so what `@sekhmet/lifetime` names (one rejection behind two cleanups,
 say) is one panic per cleanup.
 
 ## When the hook throws
