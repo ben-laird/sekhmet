@@ -243,6 +243,11 @@ or `Running`. It changes in place as the scheduler runs.
 One drain of the scheduler's queue: the tasks queued when it starts, up to the
 scheduler's step budget. A task queued during a turn runs in a later one.
 
+### Burst
+
+The turns from a scheduler leaving `Idle` until it is `Idle` again. The
+`turnIndex` counts them, from 0.
+
 ### Schedule function
 
 `ScheduleFn`: `(runStep, context) => void`, called once per turn to run
@@ -255,9 +260,9 @@ host function like `queueMicrotask` requires.
 The schedule functions the package provides: `sync` (now, in the same call
 stack, stack-safe), `microtask`, `macrotask` (with an optional `delay`),
 `adaptive` (a microtask when the queue is at least `busyThreshold` deep, else a
-macrotask), `throttled` (a macrotask every `turnsPerTick` turns, else now) and
-`batched` (a microtask after a turn of at least `fullTurnThreshold` steps, else
-a macrotask).
+macrotask), `throttled` (a macrotask for the first turn of a [burst](#burst)
+and every `turnsPerTick` turns after it, else now) and `batched` (a microtask
+after a turn of at least `fullTurnThreshold` steps, else a macrotask).
 
 ## Shared terms
 

@@ -344,6 +344,89 @@ Deno.test("throttled() yields before its first turn, then before every turnsPerT
 	);
 });
 
+Deno.test("throttled() yields before a burst's first turn, whatever ran before it", async (t) => {
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 4;
+
+	for (let turnsBefore = 0; turnsBefore <= TURNS_PER_TICK; turnsBefore++) {
+		await t.step(`after ${turnsBefore} turns`, async () => {
+			// Given: fake timers, and an idle throttled scheduler that has
+			// already run some turns, each a burst of its own
+			using time = new FakeTime();
+			const scheduler = new Scheduler({
+				schedule: throttled({ turnsPerTick: TURNS_PER_TICK }),
+				stepBudget: 1,
+			});
+			for (let turn = 0; turn < turnsBefore; turn++) {
+				scheduler.run(() => {});
+				await settle(time);
+			}
+
+			// When: a task is enqueued, and microtasks flush
+			let ran = false;
+			scheduler.run(() => {
+				ran = true;
+			});
+			await time.runMicrotasks();
+
+			// Then: it waits on a macrotask
+			assertEquals(
+				ran,
+				false,
+				"the first task of a burst should not run before a macrotask",
+			);
+
+			// When: the macrotask fires
+			time.next();
+
+			// Then: it ran
+			assertEquals(ran, true, "the task should run once the macrotask fires");
+		});
+	}
+});
+
+Deno.test("throttled() gives every burst turnsPerTick turns before its next yield", async () => {
+	// Given: fake timers, a throttled scheduler that has drained a burst of
+	// one turn, and the tasks of a burst of five
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 4;
+
+	/** Tasks in the second burst: one more than a tick's worth of turns. */
+	const TASK_COUNT = TURNS_PER_TICK + 1;
+
+	using time = new FakeTime();
+	const scheduler = new Scheduler({
+		schedule: throttled({ turnsPerTick: TURNS_PER_TICK }),
+		stepBudget: 1,
+	});
+	scheduler.run(() => {});
+	await settle(time);
+
+	// When: the second burst is enqueued, with another macrotask behind its
+	// first, and every timer runs
+	let ran = 0;
+	for (let task = 0; task < TASK_COUNT; task++) {
+		scheduler.run(() => {
+			ran++;
+		});
+	}
+	let ranByOtherMacrotask = 0;
+	setTimeout(() => {
+		ranByOtherMacrotask = ran;
+	}, 0);
+	await settle(time);
+
+	// Then: a full tick's worth of turns ran before the other macrotask
+	assertEquals(
+		ranByOtherMacrotask,
+		TURNS_PER_TICK,
+		"a burst should run turnsPerTick turns per macrotask from its start",
+	);
+
+	// Then: the last turn ran after it
+	assertEquals(ran, TASK_COUNT, "a later macrotask should run the rest");
+});
+
 Deno.test("throttled() completes all tasks", async () => {
 	// Given: fake timers, and a throttled scheduler with turnsPerTick=3
 	/** Turns between macrotask yields. */

@@ -436,6 +436,60 @@ Deno.test("schedule context has correct turnIndex on each call", () => {
 	);
 });
 
+Deno.test("schedule context restarts turnIndex at 0 on every burst that starts from Idle", () => {
+	// Given: a synchronous scheduler that records each turnIndex, and has
+	// drained a burst of two turns
+	const turnIndices: number[] = [];
+	const scheduler = new Scheduler({
+		schedule: (runStep, context) => {
+			turnIndices.push(context.turnIndex);
+			runStep();
+		},
+		stepBudget: 1,
+	});
+	const burstOfTwoTurns = () => scheduler.run(() => scheduler.run(() => {}));
+	burstOfTwoTurns();
+
+	// When: another burst starts from Idle
+	burstOfTwoTurns();
+
+	// Then: it counts its turns as the first one did
+	assertEquals(
+		turnIndices,
+		[0, 1, 0, 1],
+		"a burst's first turn should have index 0, whatever ran before it",
+	);
+});
+
+Deno.test("schedule context keeps counting turns of a burst across a yield", () => {
+	// Given: a hand-cranked scheduler that records each turnIndex, with a task
+	// queued
+	const turnIndices: number[] = [];
+	const pending: (() => void)[] = [];
+	const scheduler = new Scheduler({
+		schedule: (runStep, context) => {
+			turnIndices.push(context.turnIndex);
+			pending.push(runStep);
+		},
+		stepBudget: 1,
+	});
+	scheduler.run(() => scheduler.run(() => {}));
+
+	// When: its turn runs and leaves the scheduler Scheduled, then another task
+	// is enqueued and the remaining turns run
+	pending.shift()?.();
+	scheduler.run(() => {});
+	pending.shift()?.();
+	pending.shift()?.();
+
+	// Then: every turn belongs to one burst
+	assertEquals(
+		turnIndices,
+		[0, 1, 2],
+		"a turn that starts from Scheduled should go on counting",
+	);
+});
+
 Deno.test("schedule context reports correct queueDepth", () => {
 	// Given: a synchronous scheduler that records queueDepth at dispatch time
 	/** A budget large enough to run every queued task in one turn. */

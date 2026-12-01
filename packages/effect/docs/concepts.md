@@ -203,19 +203,21 @@ A `Scheduler` runs queued tasks in FIFO order, up to `stepBudget` tasks per turn
 or `NaN` would loop forever without doing any work. Between turns it calls its **schedule function** to decide when
 the next turn runs. The built-in schedules:
 
-| Schedule      | Next turn runs                                                                     |
-| ------------- | ---------------------------------------------------------------------------------- |
-| `sync()`      | immediately, in the same call stack (stack-safe)                                   |
-| `microtask()` | in a microtask (`queueMicrotask`)                                                  |
-| `macrotask()` | in a macrotask (`setTimeout`, optional `delay`)                                    |
-| `adaptive()`  | microtask when the queue is deep (`busyThreshold`, default 16), else macrotask     |
-| `throttled()` | synchronously, except every `turnsPerTick` turns (default 4) it yields a macrotask |
-| `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask      |
+| Schedule      | Next turn runs                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------- |
+| `sync()`      | immediately, in the same call stack (stack-safe)                                                      |
+| `microtask()` | in a microtask (`queueMicrotask`)                                                                     |
+| `macrotask()` | in a macrotask (`setTimeout`, optional `delay`)                                                       |
+| `adaptive()`  | microtask when the queue is deep (`busyThreshold`, default 16), else macrotask                        |
+| `throttled()` | in a macrotask to start a burst, and every `turnsPerTick` turns (default 4) after; else synchronously |
+| `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask                         |
 
 `sync` suits tests and scripts: a fork runs to completion (or to its first
 `Async`) before `fork` returns. In an app, a yielding schedule keeps the event
 loop responsive. You can also pass your own function; it receives the step to
-run and a context with `queueDepth`, `turnIndex` and `stepsLastTurn`.
+run and a context with `queueDepth`, `turnIndex` and `stepsLastTurn`. The
+`turnIndex` counts the turns of a [burst](./glossary.md#burst), so it is 0
+whenever an idle scheduler gets work.
 [Testing effects](./testing.md#crank-a-fiber-by-hand) uses one to run turns by
 hand.
 

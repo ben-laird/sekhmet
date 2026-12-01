@@ -131,16 +131,18 @@ export function adaptive(options?: AdaptiveOptions): ScheduleFn {
  */
 export interface ThrottledOptions {
 	/**
-	 * Maximum number of consecutive synchronous turns before forcing a
-	 * macrotask yield. Must be a positive integer. Defaults to `4`.
+	 * Maximum number of turns to run per macrotask. Must be a positive integer.
+	 * Defaults to `4`.
 	 */
 	turnsPerTick?: number;
 }
 
 /**
- * Returns a {@linkcode ScheduleFn} that runs up to `turnsPerTick` consecutive
- * turns synchronously, then yields to the macrotask queue for one tick before
- * resuming. Uses `turnIndex` to determine when to yield.
+ * Returns a {@linkcode ScheduleFn} that yields to the macrotask queue before
+ * the first turn of every burst, and again before every `turnsPerTick`-th turn
+ * after it; the turns between run synchronously. Uses `turnIndex`, which counts
+ * from the start of the burst, so work enqueued on an idle scheduler always
+ * waits for a macrotask, whatever ran before it.
  *
  * This balances throughput (multiple turns per tick) with responsiveness
  * (periodic macrotask yields so I/O and rendering are not starved).
@@ -151,7 +153,7 @@ export interface ThrottledOptions {
  * ```ts
  * import { Scheduler, throttled } from "@sekhmet/effect/scheduler";
  *
- * // Run 4 turns back-to-back, then yield to the event loop
+ * // Yield to the event loop, run 4 turns back-to-back, and yield again
  * const scheduler = new Scheduler({ schedule: throttled({ turnsPerTick: 4 }) });
  * ```
  */
@@ -159,7 +161,7 @@ export function throttled(options?: ThrottledOptions): ScheduleFn {
 	const turnsPerTick = options?.turnsPerTick ?? 4;
 	return (runStep, { turnIndex }) => {
 		if (turnIndex % turnsPerTick === 0) {
-			// Every `turnsPerTick` turns, yield to the macrotask queue
+			// The first turn of a burst, and every `turnsPerTick`-th after it
 			setTimeout(runStep, 0);
 		} else {
 			// Otherwise run synchronously to keep throughput high

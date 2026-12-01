@@ -26,8 +26,10 @@ export interface ScheduleContext {
 	readonly queueDepth: number;
 
 	/**
-	 * The zero-based index of the turn about to be dispatched.
-	 * Increments with each call to the scheduling function.
+	 * The zero-based index of the turn about to be dispatched within its burst:
+	 * the turns from the scheduler leaving `Idle` until it is `Idle` again.
+	 * Increments with each call to the scheduling function, and is 0 for the
+	 * first turn of every burst.
 	 */
 	readonly turnIndex: number;
 
@@ -164,8 +166,8 @@ export class Scheduler {
 	/**
 	 * Enqueues a task for execution by this scheduler.
 	 *
-	 * If the scheduler is `Idle`, transitions to `Scheduled` and dispatches
-	 * a drain turn via the scheduling function. If `Running` or `Scheduled`,
+	 * If the scheduler is `Idle`, starts a burst: transitions to `Scheduled` and
+	 * dispatches turn 0 via the scheduling function. If `Running` or `Scheduled`,
 	 * the task is enqueued and the active drain will pick it up.
 	 *
 	 * @param task - The task to run
@@ -175,6 +177,7 @@ export class Scheduler {
 
 		match(this.#state)({
 			Idle: () => {
+				this.#turnIndex = 0;
 				getStructParams(this.#state).variant = ["Scheduled"];
 				this.#dispatch(() => this.#drain());
 			},

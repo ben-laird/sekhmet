@@ -357,3 +357,23 @@ difference:
   result**, as its types say. A state changes in place (decision 3), so the
   payloads a main enum converts when it is made would miss the result that
   arrives later. It can change once #209 makes the state immutable.
+
+## 10. A burst counts its own turns (#222)
+
+`ScheduleContext.turnIndex` counted every turn since the scheduler was made, and
+`throttled` yields when it is a multiple of `turnsPerTick`. So how a burst
+started depended on what had run before: on a scheduler that had gone idle after
+a turn or two, the next `fork` ran its effect before returning. Now a run from
+`Idle` sets `turnIndex` to 0, so a burst that starts from `Idle` behaves the same
+whatever ran before it, and `throttled` yields a macrotask before its first turn.
+A turn that starts from `Scheduled` goes on counting.
+
+- **`turnIndex` restarts, not a count inside `throttled`.** A schedule function
+  isn't told when the scheduler goes idle, and may serve several schedulers, so
+  it can't find where a burst starts.
+- **Work that arrives one task at a time yields every time.** Each task is a
+  burst of its own, so on `throttled` it waits for a macrotask, where
+  `turnsPerTick - 1` in `turnsPerTick` ran at once before.
+- **`stepsLastTurn` still carries over from the burst before,** so the first turn
+  of a `batched` burst is a microtask or a macrotask by how the last one ended.
+  Either way `fork` returns first.
