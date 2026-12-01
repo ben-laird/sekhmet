@@ -1,7 +1,8 @@
 /**
  * Release driver for `.github/workflows/release.yml`: run on every push to
  * main, it versions pending Records, pushes the bump, tags and publishes with
- * `dv release`, and opens one GitHub Release per newly released tag.
+ * `dv release`, and opens one GitHub Release per newly released tag. With
+ * `--force`, it also opens the ones missing for current versions already on JSR.
  *
  * Usage: `deno run -A scripts/release/main.ts [--force]`. Needs `dv` and `gh`
  * on PATH, a git identity, and `GH_TOKEN` for `gh`.
@@ -181,12 +182,13 @@ async function release(force: boolean): Promise<Result<void, string>> {
 		return Err(`dv release exited ${code}; output: ${unwrapErr(result)}`);
 	}
 	const changelogs = await readChangelogs(
-		releasedPackages(unwrap(result)).map(({ path }) => path),
+		releasedPackages({ result: unwrap(result), force }).map(({ path }) => path),
 	);
 	// Attempt every Release, so one gh failure cannot hide the others.
 	const failures: string[] = [];
 	for (const githubRelease of gitHubReleases({
 		result: unwrap(result),
+		force,
 		changelogs,
 	})) {
 		const created = await createGitHubRelease(githubRelease);
