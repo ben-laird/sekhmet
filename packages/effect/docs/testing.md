@@ -36,10 +36,10 @@ ended by the next line:
 import { assertEquals } from "@std/assert";
 import { type Effect, Success } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { FiberError } from "@sekhmet/effect/fiber-error";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Ok, Result } from "@sekhmet/enum/result";
+import { Ok, type Result } from "@sekhmet/enum/result";
 
 /** Forks `effect` on a runtime of its own, and collects how it ends. */
 function start<I, T, E>({
@@ -55,11 +55,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -80,9 +76,10 @@ Three things in `start` matter:
 - **It collects into an array.** The assertion is outside the callback, so it
   always runs. `[]` means the fiber hasn't ended, and can't be mistaken for an
   ending.
-- **It converts the result.** `join` hands you a mini `Result`, and
-  `assertEquals` compares classes: a mini `Ok(1)` and a main `Ok(1)` are not
-  equal.
+- **It expects main values.** `join` hands you a main `Result` of a main
+  `FiberError`, and `assertEquals` compares classes: a main `Ok(108)` and a mini
+  `Ok(108)` are not equal. Import what you compare with from
+  `@sekhmet/enum/result` and `@sekhmet/effect/fiber-error`.
 - **It makes a new runtime**, so no test shares a scheduler with another.
 
 ### The mistake: asserting inside join
@@ -141,12 +138,12 @@ import { type Fiber, fork } from "@sekhmet/effect/fiber";
 import {
 	Cancelled,
 	Failed,
-	FiberError,
+	type FiberError,
 	Panicked,
 } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 
 /** Forks `effect` on a runtime of its own, and collects how it ends. */
 function start<I, T, E>({
@@ -162,11 +159,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -259,10 +252,10 @@ import { assertEquals } from "@std/assert";
 import { Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { Failed, FiberError } from "@sekhmet/effect/fiber-error";
+import { Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 
 interface Deps {
 	readonly hour: () => number;
@@ -292,11 +285,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -357,7 +346,7 @@ import { FakeTime } from "@std/testing/time";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { FiberError } from "@sekhmet/effect/fiber-error";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import {
 	macrotask,
@@ -366,7 +355,7 @@ import {
 	Scheduler,
 	sync,
 } from "@sekhmet/effect/scheduler";
-import { Ok, Result } from "@sekhmet/enum/result";
+import { Ok, type Result } from "@sekhmet/enum/result";
 
 /** The code under test. */
 function sleep(ms: number): Effect<void, string, never> {
@@ -394,11 +383,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -521,10 +506,10 @@ import {
 } from "@sekhmet/effect/effect";
 import * as effectError from "@sekhmet/effect/effect-error";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { Failed, FiberError } from "@sekhmet/effect/fiber-error";
+import { Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 
 /** A call that stays open until the test answers it. */
 interface HeldCall<T, E> {
@@ -568,11 +553,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -658,10 +639,10 @@ import { assertEquals } from "@std/assert";
 import { Async } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { Cancelled, FiberError } from "@sekhmet/effect/fiber-error";
+import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Err, Result } from "@sekhmet/enum/result";
+import { Err, type Result } from "@sekhmet/enum/result";
 
 /** The code under test: listens until it is cancelled. */
 function listen(log: string[]): Effect<void, never, never> {
@@ -687,11 +668,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -727,7 +704,7 @@ import { assertEquals, AssertionError, assertThrows } from "@std/assert";
 import { Async } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { Cancelled, FiberError } from "@sekhmet/effect/fiber-error";
+import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import {
 	microtask,
@@ -735,7 +712,7 @@ import {
 	Scheduler,
 	sync,
 } from "@sekhmet/effect/scheduler";
-import { Err, Result } from "@sekhmet/enum/result";
+import { Err, type Result } from "@sekhmet/enum/result";
 
 /** Forks `effect` on a runtime of its own, and collects how it ends. */
 function start<I, T, E>({
@@ -753,11 +730,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -843,10 +816,10 @@ import {
 } from "@sekhmet/effect/effect";
 import * as effectError from "@sekhmet/effect/effect-error";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { Failed, FiberError } from "@sekhmet/effect/fiber-error";
+import { Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 
 /** A call that stays open until the test answers it, and logs what happens. */
 interface HeldCall<T> {
@@ -890,11 +863,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -1141,7 +1110,7 @@ import { type Fiber, fork } from "@sekhmet/effect/fiber";
 import { FiberError, Panicked } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Err, Result } from "@sekhmet/enum/result";
+import { Err, type Result } from "@sekhmet/enum/result";
 
 /** Forks `effect` on a runtime of its own, and collects how it ends. */
 function start<I, T, E>({
@@ -1157,11 +1126,7 @@ function start<I, T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -1236,7 +1201,9 @@ you came for a side effect.
 An operator decides what to do for each way its work ends, so test each way. Run
 them with a step budget of one as well, where every step is in a turn of its own.
 This tests the `thenAlways` built in
-[choose a continuation](./continuations.md#build-an-operator-step-by-step):
+[choose a continuation](./continuations.md#build-an-operator-step-by-step). A
+continuation takes a mini result or a main one: `thenAlways` builds mini ones, as
+that page does, and what `join` hands the test is main either way:
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -1246,13 +1213,13 @@ import { type Fiber, fork } from "@sekhmet/effect/fiber";
 import {
 	Cancelled,
 	Failed,
-	FiberError,
+	type FiberError,
 	Panicked,
 } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniEnum from "@sekhmet/enum/core/mini";
-import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 
@@ -1302,11 +1269,7 @@ function start<T, E>({
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
-	fiber.join((result) => {
-		results.push(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join((result) => results.push(result));
 	return { fiber, results };
 }
 
@@ -1421,7 +1384,7 @@ import { Runtime } from "@sekhmet/effect/runtime";
 import { type ScheduleFn, Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { getStructParams } from "@sekhmet/primordials/struct";
 
-/** What `fiber` is doing now. */
+/** What `fiber` is doing now: it holds a mini state, seen here as a main one. */
 function stateOf<I, T, E>(fiber: Fiber<I, T, E>): FiberState<I, T, E> {
 	return FiberState.fromMini(getStructParams(fiber).fiberState);
 }
