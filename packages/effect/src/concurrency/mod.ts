@@ -17,9 +17,8 @@ import { awaitResult } from "./await-result.ts";
 import * as mini from "./concurrency.ts";
 
 /**
- * What main's `joinEffect` returns: an effect that fails with a main
- * `FiberError`. gen-main converts the returns it can name, by adding an
- * operator; this alias keeps it from converting one that is main already.
+ * What main's `joinEffect` returns: an effect that waits for a fiber, succeeds
+ * with its value, and fails with its whole main `FiberError`.
  *
  * @template T - The fiber's success value type
  * @template E - The fiber's typed error

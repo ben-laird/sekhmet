@@ -123,7 +123,7 @@ assertEquals(
 | `@sekhmet/effect/runtime`         | `Runtime`: an effect's input and scheduler                                                         |
 | `@sekhmet/effect/scheduler`       | `Scheduler` and the `sync`, `microtask`, `macrotask`, `adaptive`, `throttled`, `batched` schedules |
 | `@sekhmet/effect/scheduler-state` | `SchedulerState`: `Idle`, `Scheduled`, `Running`                                                   |
-| `@sekhmet/effect/concurrency`     | `zip` and `joinEffect`                                                                             |
+| `@sekhmet/effect/concurrency`     | `zip` and `joinEffect`; and `JoinedEffect`, the type of what `joinEffect` returns                  |
 
 Every split entrypoint has a `/mini` twin of free functions. `concurrency` and
 `execution` have no split, so they hand out main values, as `zip`, `joinEffect`

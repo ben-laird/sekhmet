@@ -967,9 +967,10 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Fiber",
 		construct: "params",
 		wraps: [ENUM_RESULT, FIBER_ERROR],
-		// Mapping mini's return would add an operator, so two steps: the method
-		// comes from the hand-written main function, whose return type is an
-		// alias (`JoinedEffect`), so it isn't converted again.
+		// Mapping mini's return would add an operator's two steps, so the method
+		// is the hand-written main function. It returns an alias (`JoinedEffect`):
+		// spelled out, main's types would be imported under mini's local names
+		// (a second `Effect`, and `FiberError` as `MiniFiberError`).
 		omit: ["joinEffect"],
 		borrows: [
 			{
