@@ -9,6 +9,7 @@
 import { Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import type * as mini from "@sekhmet/effect/effect/mini";
+import type { Decided } from "@sekhmet/enum/decided";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -80,6 +81,35 @@ const readName = new Effect<Database, string, NotFound>((database) => {
 const lookUp = (found: boolean) => {
 	return found ? Success(1) : Failure(new NotFound());
 };
+
+/**
+ * Whether two types are one, as `IsExact` asks of types that no type parameter
+ * is in: it maps over a type's members, which it can't do to a generic one's.
+ */
+type Same<A, B> =
+	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
+		? true
+		: false;
+
+/** What the generic helpers below build their chains from. */
+interface Parts<I, T, E> {
+	/** The receiver */
+	readonly effect: Effect<I, T, E>;
+	/** A value, whose `Success` leaves the error open */
+	readonly value: T;
+	/** An error, whose `Failure` leaves the value open */
+	readonly error: E;
+	/** A step declared to have both types, which reads the value */
+	readonly other: Effect<T, T, E>;
+	/** One that takes the value */
+	readonly next: (value: T) => Effect<I, T, E>;
+	/** One that reads the error */
+	readonly refused: Effect<E, T, E>;
+	/** One that takes the error */
+	readonly rescue: (error: E) => Effect<I, T, E>;
+	/** Which arm a ternary takes */
+	readonly ready: boolean;
+}
 
 /** `any`, as untyped code hands it over. */
 type Any = ReturnType<typeof JSON.parse>;
@@ -889,6 +919,348 @@ Deno.test("a step that can't fail, or can't succeed, leaves generic code its typ
 		[4, 2],
 		"each should only be written",
 	);
+});
+
+Deno.test("a generic chain's type doesn't nest as its open steps add up", () => {
+	// Given: chains generic over the input, the value and the error, whose every step
+	// leaves the type it shares with the receiver open
+	const chains = <I, T, E>({ effect, value, error }: Parts<I, T, E>) => {
+		const ands = effect
+			.and(Success(value))
+			.and(Success(value))
+			.and(Success(value));
+		const andThens = effect
+			.andThen((held) => Success(held))
+			.andThen((held) => Success(held))
+			.andThen((held) => Success(held));
+		// {}
+		const ors = effect.or(Failure(error)).or(Failure(error)).or(Failure(error));
+		const orElses = effect
+			.orElse((held) => Failure(held))
+			.orElse((held) => Failure(held))
+			.orElse((held) => Failure(held));
+		// {}
+		const alternating = effect
+			.andThen((held) => Success(held))
+			.orElse((held) => Failure(held))
+			.andThen((held) => Success(held))
+			.orElse((held) => Failure(held));
+		// {}
+
+		// Then: each type is as one step would leave it
+		type KeepsError = Effect<I, T, Decided<E, E>>;
+		type KeepsValue = Effect<I, Decided<T, T>, E>;
+		type KeepsBoth = Effect<I, Decided<T, T>, Decided<E, E>>;
+		assertType<Same<typeof ands, KeepsError>>(true);
+		assertType<Same<typeof andThens, KeepsError>>(true);
+		assertType<Same<typeof ors, KeepsValue>>(true);
+		assertType<Same<typeof orElses, KeepsValue>>(true);
+		assertType<Same<typeof alternating, KeepsBoth>>(true);
+
+		// Then: negative controls, since Same tells a nested type apart
+		type Doubled = Effect<I, T, Decided<Decided<E, E>, Decided<E, E>>>;
+		type Nested = Effect<I, T, Decided<Decided<E, never>, never>>;
+		// @ts-expect-error: a step doesn't name the last one's type twice
+		assertType<Same<typeof andThens, Doubled>>(true);
+		// @ts-expect-error: nor wrap it once more
+		assertType<Same<typeof andThens, Nested>>(true);
+
+		return [ands, andThens, ors, orElses, alternating];
+	};
+
+	// When: building them from an effect with types
+	const results = chains<Config, string, NotFound>({
+		effect: readUrl,
+		value: "a",
+		error: new NotFound(),
+		other: Success<string, NotFound>("a"),
+		next: () => readUrl,
+		refused: Success<string, NotFound>("a"),
+		rescue: () => readUrl,
+		ready: true,
+	});
+
+	// Then: each is an Effect of them
+	assertType<IsExact<typeof results, Effect<Config, string, NotFound>[]>>(true);
+
+	assertEquals(results.length, 5, "each chain should be built");
+});
+
+Deno.test("in generic code, an open step's result goes where a declared step's does", async (t) => {
+	// Given: an effect, with the parts of each chain
+	const parts: Parts<Config, string, NotFound> = {
+		effect: readUrl,
+		value: "a",
+		error: new NotFound(),
+		other: Success<string, NotFound>("a"),
+		next: () => readUrl,
+		refused: Success<string, NotFound>("a"),
+		rescue: () => readUrl,
+		ready: true,
+	};
+
+	await t.step("a variable takes one after the other", () => {
+		// Given: helpers that reassign a variable, one per method
+		const ands = <I, T, E>({ effect, value, other }: Parts<I, T, E>) => {
+			let chained = effect.and(Success(value));
+			chained = effect.and(other);
+
+			return chained;
+		};
+		const andThens = <I, T, E>({ effect, next }: Parts<I, T, E>) => {
+			let chained = effect.andThen((held) => Success(held));
+			chained = effect.andThen(next);
+
+			return chained;
+		};
+		const ors = <I, T, E>({ effect, error, refused }: Parts<I, T, E>) => {
+			let chained = effect.or(Failure(error));
+			chained = effect.or(refused);
+
+			return chained;
+		};
+		const orElses = <I, T, E>({ effect, rescue }: Parts<I, T, E>) => {
+			let chained = effect.orElse((held) => Failure(held));
+			chained = effect.orElse(rescue);
+
+			return chained;
+		};
+
+		// When: calling them
+		const results = [ands(parts), andThens(parts), ors(parts), orElses(parts)];
+
+		// Then: each is an effect of its parts' types
+		assertType<IsExact<typeof results, Effect<Config, string, NotFound>[]>>(
+			true,
+		);
+
+		assertEquals(results.length, 4, "each method should have its helper");
+	});
+
+	await t.step("a loop's variable takes a declared step on itself", () => {
+		// Given: helpers that chain each of a list's steps, one per method
+		const ands = <I, T, E>({ effect, value, other }: Parts<I, T, E>) => {
+			let chained = effect.and(Success(value));
+			for (const step of [other, other]) {
+				chained = chained.and(step);
+			}
+
+			return chained;
+		};
+		const andThens = <I, T, E>({ effect, next }: Parts<I, T, E>) => {
+			let chained = effect.andThen((held) => Success(held));
+			for (const step of [next, next]) {
+				chained = chained.andThen(step);
+			}
+
+			return chained;
+		};
+		const ors = <I, T, E>({ effect, error, refused }: Parts<I, T, E>) => {
+			let chained = effect.or(Failure(error));
+			for (const step of [refused, refused]) {
+				chained = chained.or(step);
+			}
+
+			return chained;
+		};
+		const orElses = <I, T, E>({ effect, rescue }: Parts<I, T, E>) => {
+			let chained = effect.orElse((held) => Failure(held));
+			for (const step of [rescue, rescue]) {
+				chained = chained.orElse(step);
+			}
+
+			return chained;
+		};
+
+		// When: calling them
+		const results = [ands(parts), andThens(parts), ors(parts), orElses(parts)];
+
+		// Then: each is an effect of its parts' types
+		assertType<IsExact<typeof results, Effect<Config, string, NotFound>[]>>(
+			true,
+		);
+
+		assertEquals(results.length, 4, "each method should have its helper");
+	});
+
+	await t.step("an array takes both", () => {
+		// Given: helpers that collect both, one per method
+		const ands = <I, T, E>({ effect, value, other }: Parts<I, T, E>) => {
+			const results = [effect.and(Success(value))];
+			results.push(effect.and(other));
+
+			return results;
+		};
+		const andThens = <I, T, E>({ effect, next }: Parts<I, T, E>) => {
+			const results = [effect.andThen((held) => Success(held))];
+			results.push(effect.andThen(next));
+
+			return results;
+		};
+		const ors = <I, T, E>({ effect, error, refused }: Parts<I, T, E>) => {
+			const results = [effect.or(Failure(error))];
+			results.push(effect.or(refused));
+
+			return results;
+		};
+		const orElses = <I, T, E>({ effect, rescue }: Parts<I, T, E>) => {
+			const results = [effect.orElse((held) => Failure(held))];
+			results.push(effect.orElse(rescue));
+
+			return results;
+		};
+
+		// When: calling them
+		const results = [ands(parts), andThens(parts), ors(parts), orElses(parts)];
+
+		// Then: each holds two effects of its parts' types
+		assertType<IsExact<typeof results, Effect<Config, string, NotFound>[][]>>(
+			true,
+		);
+
+		assertEquals(
+			results.map((pair) => pair.length),
+			[2, 2, 2, 2],
+			"each should hold the open step's effect, and the declared one's",
+		);
+	});
+
+	await t.step("a ternary of the two takes another step", () => {
+		// Given: helpers that take a declared step or not, then another, one
+		// per method
+		const ands = <I, T, E>({ effect, value, other, ready }: Parts<I, T, E>) => {
+			const kept = effect.and(Success(value));
+
+			return (ready ? kept.and(other) : kept).and(other);
+		};
+		const andThens = <I, T, E>({ effect, next, ready }: Parts<I, T, E>) => {
+			const kept = effect.andThen((held) => Success(held));
+
+			return (ready ? kept.andThen(next) : kept).andThen(next);
+		};
+		const ors = <I, T, E>({
+			effect,
+			error,
+			refused,
+			ready,
+		}: Parts<I, T, E>) => {
+			const kept = effect.or(Failure(error));
+
+			return (ready ? kept.or(refused) : kept).or(refused);
+		};
+		const orElses = <I, T, E>({ effect, rescue, ready }: Parts<I, T, E>) => {
+			const kept = effect.orElse((held) => Failure(held));
+
+			return (ready ? kept.orElse(rescue) : kept).orElse(rescue);
+		};
+
+		// When: calling them
+		const results = [ands(parts), andThens(parts), ors(parts), orElses(parts)];
+
+		// Then: each is an effect of its parts' types
+		assertType<IsExact<typeof results, Effect<Config, string, NotFound>[]>>(
+			true,
+		);
+
+		assertEquals(results.length, 4, "each method should have its helper");
+	});
+
+	await t.step("a reduce started by an open step takes declared ones", () => {
+		// Given: helpers that fold a list's steps, one per method
+		const ands = <I, T, E>({ effect, value, other }: Parts<I, T, E>) => {
+			return [() => other].reduce(
+				(chained, step) => {
+					return chained.and(step());
+				},
+				effect.and(Success(value)),
+			);
+		};
+		const andThens = <I, T, E>({ effect, next }: Parts<I, T, E>) => {
+			return [next].reduce(
+				(chained, step) => {
+					return chained.andThen(step);
+				},
+				effect.andThen((held) => Success(held)),
+			);
+		};
+		const ors = <I, T, E>({ effect, error, refused }: Parts<I, T, E>) => {
+			return [() => refused].reduce(
+				(chained, step) => {
+					return chained.or(step());
+				},
+				effect.or(Failure(error)),
+			);
+		};
+		const orElses = <I, T, E>({ effect, rescue }: Parts<I, T, E>) => {
+			return [rescue].reduce(
+				(chained, step) => {
+					return chained.orElse(step);
+				},
+				effect.orElse((held) => Failure(held)),
+			);
+		};
+
+		// When: calling them
+		const results = [ands(parts), andThens(parts), ors(parts), orElses(parts)];
+
+		// Then: each is an effect of its parts' types
+		assertType<IsExact<typeof results, Effect<Config, string, NotFound>[]>>(
+			true,
+		);
+
+		assertEquals(results.length, 4, "each method should have its helper");
+	});
+
+	await t.step("none of them takes another type", () => {
+		// When: writing each with a step of another type
+		const calls = [
+			<I, T, E, F>(
+				{ effect, value }: Parts<I, T, E>,
+				other: Effect<I, T, F>,
+			) => {
+				let chained = effect.and(Success(value));
+				// @ts-expect-error: F isn't E
+				chained = other.and(Success(value));
+
+				return chained;
+			},
+			<I, T, E, F>({ effect }: Parts<I, T, E>, next: () => Effect<I, T, F>) => {
+				let chained = effect.andThen((held) => Success(held));
+				for (const step of [next]) {
+					// @ts-expect-error: F isn't E
+					chained = chained.andThen(step);
+				}
+
+				return chained;
+			},
+			<I, T, U, E>(
+				{ effect, error }: Parts<I, T, E>,
+				other: Effect<I, U, E>,
+			) => {
+				const results = [effect.or(Failure(error))];
+				// @ts-expect-error: U isn't T
+				results.push(other.or(Failure(error)));
+
+				return results;
+			},
+			<I, T, E>({ effect, rescue, ready }: Parts<I, T, E>) => {
+				const kept = effect.orElse((held) => Failure(held));
+
+				// @ts-expect-error: null isn't T
+				return (ready ? kept.orElse(rescue) : kept).orElse(() => Success(null));
+			},
+			<I, T, E, F>({ effect }: Parts<I, T, E>, next: () => Effect<I, T, F>) => {
+				return [next].reduce(
+					// @ts-expect-error: F isn't E
+					(chained, step) => chained.andThen(step),
+					effect.andThen((held) => Success(held)),
+				);
+			},
+		];
+
+		// Then: none compiles
+		assertEquals(calls.length, 5, "each mismatch should only be written");
+	});
 });
 
 Deno.test("explicit type arguments keep their positions", () => {

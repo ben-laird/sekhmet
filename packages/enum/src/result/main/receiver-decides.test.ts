@@ -7,6 +7,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
+import type { Decided } from "../../decided/mod.ts";
 import type * as mini from "../mini/mod.ts";
 import { Err, Ok, type Result } from "./mod.ts";
 
@@ -39,6 +40,33 @@ type Shape =
 
 /** A lookup's result, as a helper with no annotation returns it. */
 const lookUp = (found: boolean) => (found ? Ok(1) : Err(new NotFound()));
+
+/**
+ * Whether two types are one, as `IsExact` asks of types that no type parameter
+ * is in: it maps over a type's members, which it can't do to a generic one's.
+ */
+type Same<A, B> =
+	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
+		? true
+		: false;
+
+/** What the generic helpers below build their chains from. */
+interface Parts<T, E> {
+	/** The receiver */
+	readonly result: Result<T, E>;
+	/** A value, whose `Ok` leaves the error open */
+	readonly value: T;
+	/** An error, whose `Err` leaves the value open */
+	readonly error: E;
+	/** A step declared to have both types */
+	readonly other: Result<T, E>;
+	/** One that takes the value */
+	readonly next: (value: T) => Result<T, E>;
+	/** One that takes the error */
+	readonly rescue: (error: E) => Result<T, E>;
+	/** Which arm a ternary takes */
+	readonly ready: boolean;
+}
 
 /** `any`, as untyped code hands it over. */
 type Any = ReturnType<typeof JSON.parse>;
@@ -774,6 +802,383 @@ Deno.test("a step that can't fail, or can't succeed, leaves generic code its typ
 
 	// Then: none compiles
 	assertEquals(calls.length, 3, "each mismatch should only be written");
+});
+
+Deno.test("a generic chain's type doesn't nest as its open steps add up", () => {
+	// Given: chains generic over the value and the error, whose every step
+	// leaves the type it shares with the receiver open
+	const chains = <T, E>({ result, value, error }: Parts<T, E>) => {
+		const ands = result.and(Ok(value)).and(Ok(value)).and(Ok(value));
+		const andThens = result
+			.andThen((held) => Ok(held))
+			.andThen((held) => Ok(held))
+			.andThen((held) => Ok(held));
+		// {}
+		const ors = result.or(Err(error)).or(Err(error)).or(Err(error));
+		const orElses = result
+			.orElse((held) => Err(held))
+			.orElse((held) => Err(held))
+			.orElse((held) => Err(held));
+		// {}
+		const alternating = result
+			.andThen((held) => Ok(held))
+			.orElse((held) => Err(held))
+			.andThen((held) => Ok(held))
+			.orElse((held) => Err(held));
+		// {}
+
+		// Then: each type is as one step would leave it
+		type KeepsError = Result<T, Decided<E, E>>;
+		type KeepsValue = Result<Decided<T, T>, E>;
+		type KeepsBoth = Result<Decided<T, T>, Decided<E, E>>;
+		assertType<Same<typeof ands, KeepsError>>(true);
+		assertType<Same<typeof andThens, KeepsError>>(true);
+		assertType<Same<typeof ors, KeepsValue>>(true);
+		assertType<Same<typeof orElses, KeepsValue>>(true);
+		assertType<Same<typeof alternating, KeepsBoth>>(true);
+
+		// Then: negative controls, since Same tells a nested type apart
+		type Doubled = Result<T, Decided<Decided<E, E>, Decided<E, E>>>;
+		type Nested = Result<T, Decided<Decided<E, never>, never>>;
+		// @ts-expect-error: a step doesn't name the last one's type twice
+		assertType<Same<typeof andThens, Doubled>>(true);
+		// @ts-expect-error: nor wrap it once more
+		assertType<Same<typeof andThens, Nested>>(true);
+
+		return [ands, andThens, ors, orElses, alternating];
+	};
+
+	// When: running them on a Result with types
+	const results = chains<number, NotFound>({
+		result: Ok<number, NotFound>(1),
+		value: 1,
+		error: new NotFound(),
+		other: Ok<number, NotFound>(1),
+		next: () => Ok<number, NotFound>(1),
+		rescue: () => Ok<number, NotFound>(1),
+		ready: true,
+	});
+
+	// Then: each is a Result of them
+	assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+	assertEquals(
+		results.map((result) => result.unwrap()),
+		[1, 1, 1, 1, 1],
+		"each should keep the value",
+	);
+});
+
+Deno.test("in generic code, an open step's result goes where a declared step's does", async (t) => {
+	// Given: a Result that is Ok and one that isn't, with the parts of each
+	// chain
+	/** What each declared step holds. */
+	const LAST = 2;
+
+	const steps = {
+		value: 1,
+		error: new NotFound(),
+		other: Ok<number, NotFound>(LAST),
+		next: () => Ok<number, NotFound>(LAST),
+		rescue: () => Ok<number, NotFound>(LAST),
+		ready: true,
+	};
+	const found: Parts<number, NotFound> = {
+		...steps,
+		result: Ok<number, NotFound>(1),
+	};
+	const missing: Parts<number, NotFound> = {
+		...steps,
+		result: Err<number, NotFound>(new NotFound()),
+	};
+
+	await t.step("a variable takes one after the other", () => {
+		// Given: helpers that reassign a variable, one per method
+		const ands = <T, E>({ result, value, other }: Parts<T, E>) => {
+			let chained = result.and(Ok(value));
+			chained = result.and(other);
+
+			return chained;
+		};
+		const andThens = <T, E>({ result, next }: Parts<T, E>) => {
+			let chained = result.andThen((held) => Ok(held));
+			chained = result.andThen(next);
+
+			return chained;
+		};
+		const ors = <T, E>({ result, error, other }: Parts<T, E>) => {
+			let chained = result.or(Err(error));
+			chained = result.or(other);
+
+			return chained;
+		};
+		const orElses = <T, E>({ result, rescue }: Parts<T, E>) => {
+			let chained = result.orElse((held) => Err(held));
+			chained = result.orElse(rescue);
+
+			return chained;
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each ends with the declared step's result
+		assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+		assertEquals(
+			results.map((result) => result.unwrap()),
+			[LAST, LAST, LAST, LAST],
+			"each should run its last step",
+		);
+	});
+
+	await t.step("a loop's variable takes a declared step on itself", () => {
+		// Given: helpers that chain each of a list's steps, one per method
+		const ands = <T, E>({ result, value, other }: Parts<T, E>) => {
+			let chained = result.and(Ok(value));
+			for (const step of [other, other]) {
+				chained = chained.and(step);
+			}
+
+			return chained;
+		};
+		const andThens = <T, E>({ result, next }: Parts<T, E>) => {
+			let chained = result.andThen((held) => Ok(held));
+			for (const step of [next, next]) {
+				chained = chained.andThen(step);
+			}
+
+			return chained;
+		};
+		const ors = <T, E>({ result, error, other }: Parts<T, E>) => {
+			let chained = result.or(Err(error));
+			for (const step of [other, other]) {
+				chained = chained.or(step);
+			}
+
+			return chained;
+		};
+		const orElses = <T, E>({ result, rescue }: Parts<T, E>) => {
+			let chained = result.orElse((held) => Err(held));
+			for (const step of [rescue, rescue]) {
+				chained = chained.orElse(step);
+			}
+
+			return chained;
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+		assertEquals(
+			results.map((result) => result.unwrap()),
+			[LAST, LAST, LAST, LAST],
+			"each should run its last step",
+		);
+	});
+
+	await t.step("an array takes both", () => {
+		// Given: helpers that collect both, one per method
+		const ands = <T, E>({ result, value, other }: Parts<T, E>) => {
+			const results = [result.and(Ok(value))];
+			results.push(result.and(other));
+
+			return results;
+		};
+		const andThens = <T, E>({ result, next }: Parts<T, E>) => {
+			const results = [result.andThen((held) => Ok(held))];
+			results.push(result.andThen(next));
+
+			return results;
+		};
+		const ors = <T, E>({ result, error, other }: Parts<T, E>) => {
+			const results = [result.or(Err(error))];
+			results.push(result.or(other));
+
+			return results;
+		};
+		const orElses = <T, E>({ result, rescue }: Parts<T, E>) => {
+			const results = [result.orElse((held) => Err(held))];
+			results.push(result.orElse(rescue));
+
+			return results;
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each holds both results
+		assertType<IsExact<typeof results, Result<number, NotFound>[][]>>(true);
+
+		assertEquals(
+			results.map((pair) => pair.map((result) => result.isOk())),
+			[
+				[true, true],
+				[true, true],
+				[false, true],
+				[false, true],
+			],
+			"each should hold the open step's result, then the declared one's",
+		);
+	});
+
+	await t.step("a ternary of the two takes another step", () => {
+		// Given: helpers that take a declared step or not, then another, one
+		// per method
+		const ands = <T, E>({ result, value, other, ready }: Parts<T, E>) => {
+			const kept = result.and(Ok(value));
+
+			return (ready ? kept.and(other) : kept).and(other);
+		};
+		const andThens = <T, E>({ result, next, ready }: Parts<T, E>) => {
+			const kept = result.andThen((held) => Ok(held));
+
+			return (ready ? kept.andThen(next) : kept).andThen(next);
+		};
+		const ors = <T, E>({ result, error, other, ready }: Parts<T, E>) => {
+			const kept = result.or(Err(error));
+
+			return (ready ? kept.or(other) : kept).or(other);
+		};
+		const orElses = <T, E>({ result, rescue, ready }: Parts<T, E>) => {
+			const kept = result.orElse((held) => Err(held));
+
+			return (ready ? kept.orElse(rescue) : kept).orElse(rescue);
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+		assertEquals(
+			results.map((result) => result.unwrap()),
+			[LAST, LAST, LAST, LAST],
+			"each should run its last step",
+		);
+	});
+
+	await t.step("a reduce started by an open step takes declared ones", () => {
+		// Given: helpers that fold a list's steps, one per method
+		const ands = <T, E>({ result, value, other }: Parts<T, E>) => {
+			return [() => other].reduce(
+				(chained, step) => {
+					return chained.and(step());
+				},
+				result.and(Ok(value)),
+			);
+		};
+		const andThens = <T, E>({ result, next }: Parts<T, E>) => {
+			return [next].reduce(
+				(chained, step) => {
+					return chained.andThen(step);
+				},
+				result.andThen((held) => Ok(held)),
+			);
+		};
+		const ors = <T, E>({ result, error, other }: Parts<T, E>) => {
+			return [() => other].reduce(
+				(chained, step) => {
+					return chained.or(step());
+				},
+				result.or(Err(error)),
+			);
+		};
+		const orElses = <T, E>({ result, rescue }: Parts<T, E>) => {
+			return [rescue].reduce(
+				(chained, step) => {
+					return chained.orElse(step);
+				},
+				result.orElse((held) => Err(held)),
+			);
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+		assertEquals(
+			results.map((result) => result.unwrap()),
+			[LAST, LAST, LAST, LAST],
+			"each should run its last step",
+		);
+	});
+
+	await t.step("none of them takes another type", () => {
+		// When: writing each with a step of another type
+		const calls = [
+			<T, E, F>({ result, value }: Parts<T, E>, other: Result<T, F>) => {
+				let chained = result.and(Ok(value));
+				// @ts-expect-error: F isn't E
+				chained = other.and(other);
+
+				return chained;
+			},
+			<T, E, F>({ result }: Parts<T, E>, next: () => Result<T, F>) => {
+				let chained = result.andThen((held) => Ok(held));
+				for (const step of [next]) {
+					// @ts-expect-error: F isn't E
+					chained = chained.andThen(step);
+				}
+
+				return chained;
+			},
+			<T, U, E>({ result, error }: Parts<T, E>, other: Result<U, E>) => {
+				const results = [result.or(Err(error))];
+				// @ts-expect-error: U isn't T
+				results.push(other.or(other));
+
+				return results;
+			},
+			<T, E>({ result, rescue, ready }: Parts<T, E>) => {
+				const kept = result.orElse((held) => Err(held));
+
+				// @ts-expect-error: null isn't T
+				return (ready ? kept.orElse(rescue) : kept).orElse(() => Ok(null));
+			},
+			<T, E, F>({ result }: Parts<T, E>, next: () => Result<T, F>) => {
+				return [next].reduce(
+					// @ts-expect-error: F isn't E
+					(chained, step) => chained.andThen(step),
+					result.andThen((held) => Ok(held)),
+				);
+			},
+		];
+
+		// Then: none compiles
+		assertEquals(calls.length, 5, "each mismatch should only be written");
+	});
 });
 
 Deno.test("explicit type arguments keep their positions", () => {
