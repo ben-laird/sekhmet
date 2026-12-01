@@ -1269,6 +1269,53 @@ Deno.test("a whenOpen that throws settles the turned-away call Panicked", async 
 	});
 });
 
+Deno.test("a whenOpen's foreign throw settles the call Panicked with its wrapper, reported once", async () => {
+	/** What the policy throws: no Panic, and no identity. */
+	const THROWN = "cache offline";
+
+	// Given: a breaker opened by one failure
+	const { panics, reported } = recordingPanics();
+	const breaker = new Breaker({
+		clock: () => 0,
+		panics,
+		trips: consecutiveFailures(1),
+		probes: cooldown(500),
+	});
+	await failCalls({ breaker, times: 1 });
+
+	// Given: a guard whose open-state policy throws a string
+	const guarded = breaker.guard({
+		recovery: answering,
+		whenOpen: () => {
+			throw THROWN;
+		},
+	});
+
+	// When: a call is turned away, and its panic crosses another boundary
+	const outcome = settledAtOnce(guarded.run("ping"));
+	const outer = settledAtOnce(panics.catchUnwind(() => outcome.unwrap()));
+
+	// Then: the call settled with a Panic of the string
+	const payload = outcome.unwrapPanicked();
+
+	assertInstanceOf(payload, Panic, "a foreign throw should settle as a Panic");
+
+	assertStrictEquals(
+		payload.cause,
+		THROWN,
+		"the panic's cause should be what the policy threw",
+	);
+
+	// Then: both boundaries carried it, and it was reported once
+	assertStrictEquals(
+		outer.unwrapPanicked(),
+		payload,
+		"the outer boundary should carry the same wrapper",
+	);
+
+	assertEquals(reported, [payload], "a foreign throw should be reported once");
+});
+
 Deno.test("a whenOpen that throws for a call turned away later settles it Panicked", async () => {
 	// Given: an open breaker whose probe rule, once armed, makes one guarded
 	// call from inside the machine's queue, and a policy that always throws

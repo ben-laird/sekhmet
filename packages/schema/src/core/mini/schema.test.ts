@@ -26,6 +26,7 @@ import { isPending, value, wait } from "@sekhmet/vow/mini";
 import {
 	assertEquals,
 	assertExists,
+	assertInstanceOf,
 	assertStrictEquals,
 	assertThrows,
 } from "@std/assert";
@@ -226,6 +227,60 @@ Deno.test("parse catches a panic in user code as Panicked", async (t) => {
 			"a panic should pass through orElse and map untouched, as Panicked",
 		);
 	});
+});
+
+Deno.test("parse settles a foreign throw in user code as its wrapper, reported once", async (t) => {
+	/** What the user code fails with: no Panic, and no identity. */
+	const THROWN = "table not loaded";
+
+	const failing: [
+		kind: string,
+		parser: () => Promise<Result<number, never>>,
+	][] = [
+		[
+			"a parser that throws",
+			() => {
+				throw THROWN;
+			},
+		],
+		["a parser whose promise rejects", () => Promise.reject(THROWN)],
+	];
+
+	for (const [kind, parser] of failing) {
+		await t.step(kind, async () => {
+			// Given: a schema mapped twice, under a recording runtime
+			const { panics, reported } = recordingPanics();
+			const schema = new Schema({ parse: (_input: number) => parser() });
+			const mapped = map(
+				map(schema, (n) => n + 1),
+				(n) => n * 2,
+			);
+
+			// When: parsing
+			const settled = await wait(parse(mapped, { input: 1, panics }));
+
+			// Then: it settled with a Panic of the string, reported once
+			const payload = outcome.unwrapPanicked(settled);
+
+			assertInstanceOf(
+				payload,
+				Panic,
+				"a foreign throw should settle as a Panic",
+			);
+
+			assertEquals(
+				payload.cause,
+				THROWN,
+				"the panic's cause should be what the user code failed with",
+			);
+
+			assertEquals(
+				reported,
+				[payload],
+				"a foreign throw should be reported once, through every boundary",
+			);
+		});
+	}
 });
 
 /** Lets every pending callback of an abandoned parse run. */
