@@ -1090,10 +1090,6 @@ interface JointSignature {
 	readonly names: ReadonlyMap<string, string>;
 	/** How a step that doesn't decide one spells it (`SelfE | Nothing`), by its mini name. */
 	readonly undecided: ReadonlyMap<string, string>;
-	/** How a bare fallback spells one (`E | Decided<SelfE, ArgE | Nothing>`), by its mini name. */
-	readonly bare: ReadonlyMap<string, string>;
-	/** How what a callback is handed spells each: an `out` one as the class's, by its mini name. */
-	readonly handed: ReadonlyMap<string, string>;
 	/** How the result spells each (`Decided<SelfE, ArgE>`), by its mini name. */
 	readonly decided: ReadonlyMap<string, string>;
 	/** The type of the method's `this`, when it has any. */
@@ -1108,8 +1104,6 @@ const NO_JOINT: JointSignature = {
 	defaults: new Map(),
 	names: new Map(),
 	undecided: new Map(),
-	bare: new Map(),
-	handed: new Map(),
 	decided: new Map(),
 	receiver: undefined,
 	templates: [],
@@ -1205,142 +1199,6 @@ function jointReceiver({
 	);
 }
 
-/** Whether a type names one of the type parameters `names`, at any depth. */
-function mentionsAny({
-	type,
-	names,
-}: {
-	type: TypeNode | undefined;
-	names: ReadonlySet<string>;
-}): boolean {
-	if (type === undefined) return false;
-	const own =
-		type.kind === "ref" &&
-		type.resolution.kind === "typeParam" &&
-		names.has(type.name);
-
-	return (
-		own || childTypes(type).some((child) => mentionsAny({ type: child, names }))
-	);
-}
-
-/**
- * Whether a joint method can spell what an argument supplies of the parameters
- * `names`: nothing, one bare (`T`), or a named type taking each at most once
- * (`Option<T>`), as the argument itself or as what its callback returns.
- */
-function canSupply({
-	type,
-	names,
-	returned = false,
-}: {
-	type: TypeNode | undefined;
-	names: ReadonlySet<string>;
-	/** Whether the type is what a callback returns. */
-	returned?: boolean;
-}): boolean {
-	if (!suppliedBy(type).some((param) => names.has(param))) return true;
-
-	switch (type?.kind) {
-		case "parenthesized":
-			return canSupply({ type: type.type, names, returned });
-		case "function":
-			return (
-				!returned &&
-				!type.constructor &&
-				canSupply({ type: type.returnType, names, returned: true })
-			);
-		case "ref": {
-			if (type.resolution.kind === "typeParam") return true;
-			const taken = type.args.filter((arg) =>
-				mentionsAny({ type: arg, names }),
-			);
-			const plain = taken.flatMap((arg) => {
-				return arg.kind === "ref" && arg.args.length === 0 ? [arg.name] : [];
-			});
-
-			return (
-				plain.length === taken.length && new Set(plain).size === plain.length
-			);
-		}
-		default:
-			return false;
-	}
-}
-
-/** Whether a result type names one of `names` in what a function in it is handed, or in a predicate. */
-function handsBack({
-	type,
-	names,
-}: {
-	type: TypeNode | undefined;
-	names: ReadonlySet<string>;
-}): boolean {
-	if (type === undefined) return false;
-	if (type.kind === "function" || type.kind === "predicate") {
-		return mentionsAny({ type, names });
-	}
-
-	return childTypes(type).some((child) => handsBack({ type: child, names }));
-}
-
-/**
- * Why a joint method has no form for where a signature puts the `out` joint
- * parameters, if it has none: each needs exactly one required argument that
- * supplies it, in a shape {@linkcode canSupply} knows.
- */
-function shapeError({
-	signature,
-	rename,
-	joint,
-}: {
-	signature: FunctionDeclaration;
-	rename: ReadonlyMap<string, string>;
-	joint: readonly JointParam[];
-}): string | undefined {
-	const names = new Set(
-		joint.flatMap(({ declared, argument }) => {
-			return argument === undefined ? [] : [declared.name];
-		}),
-	);
-	const args = signature.params.slice(1);
-	const unspelled = args.find(({ type }) => !canSupply({ type, names }));
-	if (unspelled !== undefined) {
-		return `\`joint\` can't spell what ${unspelled.name} supplies: a joint parameter must be bare or a named type's own argument, as the argument or what its callback returns`;
-	}
-	const supplying = args.filter(({ type }) => {
-		return suppliedBy(type).some((param) => names.has(param));
-	});
-	const loose = supplying.find((param) => {
-		return param.kind === "rest" || param.optional;
-	});
-	if (loose !== undefined) {
-		return `\`joint\` needs ${loose.name} to be one required argument, since it supplies a joint parameter`;
-	}
-	const shared = [...names].find((param) => {
-		return (
-			supplying.filter(({ type }) => suppliedBy(type).includes(param)).length >
-			1
-		);
-	});
-	if (shared !== undefined) {
-		return `\`joint\` names ${shared}, which more than one argument supplies, so they could join`;
-	}
-	const bounded = signature.typeParams.find((tp) => {
-		return (
-			!rename.has(tp.name) &&
-			[tp.constraint, tp.default].some((type) => mentionsAny({ type, names }))
-		);
-	});
-	if (bounded !== undefined) {
-		return `\`joint\` can't spell ${bounded.name}'s bound, which names a joint parameter`;
-	}
-
-	return handsBack({ type: signature.returnType, names })
-		? "`joint` can't spell a result with a function or a predicate that names a joint parameter"
-		: undefined;
-}
-
 /** Why a feature's `joint` entry for a function can't be generated, if it can't. */
 function jointError({
 	entry,
@@ -1375,8 +1233,6 @@ function jointError({
 	if (unannotated !== undefined) {
 		return `a joint method infers ${unannotated.own} by its variance, so ${form.type.name} must annotate it \`in\` or \`out\``;
 	}
-	const shape = shapeError({ signature, rename, joint });
-	if (shape !== undefined) return shape;
 	const taken = new Set([
 		...rename.values(),
 		...signature.typeParams.flatMap((tp) => {
@@ -1406,28 +1262,20 @@ function decidedType(module: Module): string {
 }
 
 /**
- * How an argument spells its types, given how the result spells them.
- *
- * - A named type that takes a joint parameter becomes a union of two of
- *   itself: one with the receiver's type, which a step's own type parameter
- *   falls back to, and the decided one. The union is outside the named type,
- *   since TypeScript infers a declared union (`Result<T, A | B>`) member by
- *   member through one inside it.
- * - A bare one becomes `T | Decided<SelfT, ArgT | Nothing>`. The class's `T` is
- *   what a callback's literal or tuple is checked as, and `Nothing` is what a
- *   fallback's own type parameter falls back to.
- * - What a callback is handed stays the class's: a union there would be wider
- *   than what it is called with.
+ * How an argument spells its types, given how the result spells them. A named
+ * type that takes a joint parameter becomes a union of two of itself: one with
+ * the receiver's type, which a step's own type parameter falls back to, and
+ * the decided one. The union is outside the named type, since TypeScript
+ * infers a declared union (`Result<T, A | B>`) member by member through one
+ * inside it.
  */
 function stepContext({
 	context,
-	joint,
+	undecided,
 }: {
 	context: RenderContext;
-	joint: JointSignature;
+	undecided: ReadonlyMap<string, string>;
 }): RenderContext {
-	const { undecided, bare, handed } = joint;
-	if (undecided.size === 0) return context;
 	const open: RenderContext = {
 		...context,
 		rename: new Map([...context.rename, ...undecided]),
@@ -1435,17 +1283,16 @@ function stepContext({
 
 	return {
 		...context,
-		handed: { ...context, rename: new Map([...context.rename, ...handed]) },
 		override(type) {
-			if (type.kind !== "ref") return undefined;
-			if (type.resolution.kind === "typeParam") return bare.get(type.name);
-			const takesOne = type.args.some((arg) => {
-				return (
-					arg.kind === "ref" &&
-					arg.resolution.kind === "typeParam" &&
-					undecided.has(arg.name)
-				);
-			});
+			const takesOne =
+				type.kind === "ref" &&
+				type.args.some((arg) => {
+					return (
+						arg.kind === "ref" &&
+						arg.resolution.kind === "typeParam" &&
+						undecided.has(arg.name)
+					);
+				});
 			if (!takesOne) return undefined;
 
 			return `(${renderType({ type, context: open })} | ${renderType({ type, context })})`;
@@ -1509,13 +1356,11 @@ function jointSignature({
 	});
 	if (!thisType.ok) return thisType;
 
-	const settled = joint.flatMap(({ declared, own, self, argument }) => {
+	const settled = joint.flatMap(({ declared, self, argument }) => {
 		if (argument === undefined) return [];
-		const type = decidedType(module);
-		const decided = `${type}<${self}, ${argument}>`;
-		const bare = `${own} | ${type}<${self}, ${argument} | ${NOTHING}>`;
+		const decided = `${decidedType(module)}<${self}, ${argument}>`;
 
-		return [{ declared, own, self, argument, decided, bare }];
+		return [{ declared, self, argument, decided }];
 	});
 	const nothing: TypeParam = {
 		name: NOTHING,
@@ -1544,13 +1389,6 @@ function jointSignature({
 				return [declared.name, `${self} | ${NOTHING}`] as const;
 			}),
 		),
-		bare: new Map(
-			settled.map(({ declared, bare }) => [declared.name, bare] as const),
-		),
-		handed: new Map([
-			...names,
-			...settled.map(({ declared, own }) => [declared.name, own] as const),
-		]),
 		decided: new Map([
 			...names,
 			...settled.map(({ declared, decided }) => {
@@ -1761,7 +1599,7 @@ function methodHead({
 		rename,
 		...(receiver.barrel === undefined ? {} : { barrel: receiver.barrel }),
 	});
-	const argumentContext = stepContext({ context, joint });
+	const argumentContext = stepContext({ context, undecided: joint.undecided });
 	const typeParams = renderTypeParams({
 		typeParams: [...methodTypeParams, ...joint.typeParams],
 		context: { ...context, rename: names },
@@ -1959,8 +1797,7 @@ function adaptedCallback({
 		return ok(undefined);
 	}
 
-	const handed = context.handed ?? context;
-	const convert = convertContextFor({ module, context: handed });
+	const convert = convertContextFor({ module, context });
 	const declared: string[] = [];
 	const passed: string[] = [];
 	for (const [index, arg] of callback.params.entries()) {
@@ -1977,7 +1814,7 @@ function adaptedCallback({
 		if (value === undefined) return ok(undefined);
 
 		if (planned === undefined || conversion.kind === "none") {
-			declared.push(renderParam({ param: arg, context: handed }));
+			declared.push(renderParam({ param: arg, context }));
 		} else {
 			declared.push(`${arg.name}${optional}: ${planned.value.text}`);
 		}

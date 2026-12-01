@@ -683,28 +683,11 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     parameters names the method that reads each, `readers: ["ok", "err"]`,
     and the parameter is inferred from that method's return instead:
     `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
-  - **A bare fallback,** the parameter itself or what a callback returns
-    (`unwrapOr`, `unwrapOrElse`), is a union with the class's own `T`:
-
-    ```ts ignore
-    unwrapOrElse<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
-    	this: Outcome<unknown, unknown, unknown> &
-    		Pick<Outcome<SelfT, unknown, unknown>, "ok">,
-    	fallback: (error: E) => T | Decided<SelfT, ArgT | Nothing>,
-    ): Decided<SelfT, ArgT>;
-    ```
-
-    - **`T`** is fixed before the call, so a callback's literals, tuples and
-      tagged objects are checked as one (`() => "off"` on `"on" | "off"`). With
-      `Decided` alone they widen first, and are rejected. `NoInfer<T>` infers the
-      same, but is printed in error messages.
-    - **`ArgT | Nothing`** keeps a fallback whose own type nothing fixes
-      (`() => make()`) from being `unknown` on an open receiver: it is `never`.
-      The receiver's `SelfT | Nothing` can't stand beside a bare `Decided` as it
-      does in a named type, since a declared union would be split.
-  - **What a callback is handed** stays the class's
-    (`(other: JobEnd<T>) => …`), since a union there would be wider than what it
-    is called with.
+  - **Terminals aren't covered.** `joint` generates a signature for one, but a
+    callback that returns the bare type (`unwrapOrElse(() => "off")`) loses its
+    literals and tuples, so don't list one. It needs a second
+    form, `NoInfer<T> | Decided<SelfT, ArgT>` with the class's `T`, which #237
+    adds; a step that returns the primary (`andThen`, `recover`) uses this one.
   - **Schema's exact receivers** (`this & Schema<…>`) don't fit: `joint` takes
     plain receivers, so they would need a form of their own.
   - **The joint signature isn't checked against a body.** TypeScript compares
@@ -721,12 +704,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   (it writes through its receiver, so a wider parameter is unsound); for a
   parameter the receiver doesn't pass or no argument supplies; for a joint or
   an erased parameter with no variance annotation; and for a name already
-  taken, here or by a nested function. It also fails for an `out` parameter in
-  a place with no form: one that an array, a union, a tuple, an options object,
-  a nested named type (`Option<Option<T>>`), a predicate or a callback's callback
-  supplies; one that an optional or rest argument, or two arguments, supply; one
-  a named type takes twice; and one in another parameter's bound, or in a
-  function or predicate of the result.
+  taken, here or by a nested function.
 - **Narrowed receivers.** `self: N & Primary<A, B>`, in either order (an
   already-narrowed variant, such as `Enum<Isolate<…>> & IssueState<T, R>`),
   becomes a method with the class's type parameters and the whole

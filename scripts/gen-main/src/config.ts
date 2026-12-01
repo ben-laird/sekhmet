@@ -234,16 +234,12 @@ export interface ClassFeature extends FeatureBase {
  * ): Option<Decided<SelfT, ArgT>>
  * ```
  *
- * implemented by the plain method. A fallback that is the bare parameter, or a
- * callback that returns it, is `T | Decided<SelfT, ArgT | Nothing>`, with the
- * class's `T`. What a callback is handed stays the class's.
+ * implemented by the plain method.
  *
  * Name only parameters that both the receiver and an argument supply; one
  * no argument supplies fails generation, and so does one without an `in` or
  * `out` annotation, and a function of a `mutation.ts` module: writing through
- * the wider receiver would be unsound. An `out` one must be supplied by one
- * required argument, bare or as a named type's own argument, there or in what
- * a callback returns; any other shape fails.
+ * the wider receiver would be unsound.
  */
 export interface JointMethod {
 	/** The function, its mini name. */
