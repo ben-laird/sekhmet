@@ -38,6 +38,8 @@ export interface ReleaseOutcome {
 	ok: boolean;
 	/** True when this run uploaded it. */
 	published?: boolean | undefined;
+	/** True when JSR already had the version, so there was nothing to upload. */
+	skipped?: boolean | undefined;
 }
 
 /**
@@ -100,6 +102,7 @@ const releaseResultSchema: z.ZodType<ReleaseResult> = z.object({
 			tag: z.string(),
 			ok: z.boolean(),
 			published: z.boolean().optional(),
+			skipped: z.boolean().optional(),
 		}),
 	),
 });
@@ -190,7 +193,8 @@ export interface GitHubRelease {
 }
 
 /**
- * A package a `dv release` run uploaded to JSR.
+ * A package that a `dv release` run uploaded to JSR, or that a forced run
+ * found there.
  */
 export interface ReleasedPackage {
 	/** Package name. */
@@ -203,29 +207,56 @@ export interface ReleasedPackage {
 	path: string;
 }
 
+function foundOnJsr({
+	outcome,
+	version,
+}: {
+	outcome: ReleaseOutcome;
+	version: string;
+}): boolean {
+	return (
+		outcome.ok &&
+		outcome.skipped === true &&
+		outcome.tag === `${outcome.package}@${version}`
+	);
+}
+
 /**
- * Lists the packages a run uploaded: release-op outcomes with
- * `published: true`. Outcomes, not `plan.awaitingRelease`, are the source:
- * the plan comes from tags, which dv pushes even when a publish fails, so a
- * `--force` recovery run has an empty plan.
+ * Lists the packages a run released: release-op outcomes with
+ * `published: true`, plus, on a forced run, the ones JSR already had at their
+ * tag's version (`skipped: true`). A publish can reach JSR and still fail
+ * afterwards, and the forced rerun then has nothing left to upload.
  *
- * @param result The `dv release --json` result.
- * @returns The uploaded packages, in publish order.
+ * Outcomes, not `plan.awaitingRelease`, are the source: the plan comes from
+ * tags, which dv pushes even when a publish fails, so a `--force` recovery run
+ * has an empty plan. A forced run has an outcome for every tracked package.
+ *
+ * @param args.result The `dv release --json` result.
+ * @param args.force Whether the run was `dv release --force`.
+ * @returns The released packages, in publish order.
  */
-export function releasedPackages(result: ReleaseResult): ReleasedPackage[] {
+export function releasedPackages({
+	result,
+	force,
+}: {
+	result: ReleaseResult;
+	force: boolean;
+}): ReleasedPackage[] {
 	const tracked = new Map(
 		result.plan.tracked.map((entry) => [entry.package, entry]),
 	);
 	return result.releaseOpOutcomes.flatMap((outcome) => {
 		const entry = tracked.get(outcome.package);
-		if (!outcome.ok || outcome.published !== true || entry === undefined) {
-			return [];
-		}
+		if (entry === undefined) return [];
+		const version = entry.currentVersion;
+		const uploaded = outcome.ok && outcome.published === true;
+		const recovered = force && foundOnJsr({ outcome, version });
+		if (!uploaded && !recovered) return [];
 		return [
 			{
 				package: outcome.package,
 				tag: outcome.tag,
-				version: entry.currentVersion,
+				version,
 				path: entry.path,
 			},
 		];
@@ -260,38 +291,44 @@ export function changelogSection({
 }
 
 /**
- * Picks the GitHub Releases a `dv release` run earned: one per package it
- * uploaded (see {@linkcode releasedPackages}). Failed publishes get none
- * until a `--force` recovery run uploads them.
+ * Picks the GitHub Releases a `dv release` run should leave in place: one per
+ * package it released (see {@linkcode releasedPackages}). Failed publishes get
+ * none until a `--force` recovery run uploads them or finds them on JSR. Such a
+ * run also lists packages that already have their Release, which the driver
+ * leaves alone.
  *
  * Notes come from dv's `releaseNotes` when the plan carries them, else from
  * the version's section of the package CHANGELOG, else a one-line fallback.
  *
  * @param args.result The `dv release --json` result.
+ * @param args.force Whether the run was `dv release --force`.
  * @param args.changelogs CHANGELOG text by package path, for the packages
  *   that have one.
- * @returns The Releases to create, in publish order.
+ * @returns The Releases to create where missing, in publish order.
  */
 export function gitHubReleases({
 	result,
+	force,
 	changelogs,
 }: {
 	result: ReleaseResult;
+	force: boolean;
 	changelogs: ReadonlyMap<string, string>;
 }): GitHubRelease[] {
 	const planNotes = new Map(
 		result.plan.awaitingRelease.map((entry) => [entry.tag, entry.releaseNotes]),
 	);
-	return releasedPackages(result).map(({ tag, version, path }) => {
+	return releasedPackages({ result, force }).map(({ tag, version, path }) => {
 		const fromPlan = planNotes.get(tag)?.trim();
+		if (fromPlan !== undefined && fromPlan.length > 0) {
+			return { tag, notes: fromPlan };
+		}
 		const changelog = changelogs.get(path);
-		const notes =
-			fromPlan !== undefined && fromPlan.length > 0
-				? fromPlan
-				: changelog === undefined
-					? undefined
-					: changelogSection({ changelog, version });
-		return { tag, notes: notes ?? `Release ${tag}.` };
+		if (changelog === undefined) {
+			return { tag, notes: `Release ${tag}.` };
+		}
+		const section = changelogSection({ changelog, version });
+		return { tag, notes: section ?? `Release ${tag}.` };
 	});
 }
 

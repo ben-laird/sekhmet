@@ -943,6 +943,8 @@ assertEquals(log.length, 3, "last should not run when the fiber is cancelled");
 surprise: a cancel skips `last`, since a cancelled fiber runs no more steps. So
 `thenAlways` is right for a log line and wrong for closing a file. What must
 happen on a cancel belongs in an `Async`'s [cleanup](#cancellation-and-cleanup).
+[Testing effects](./testing.md#a-custom-operator) turns this step into a test
+file.
 
 ## Which operator already does this?
 
@@ -963,6 +965,6 @@ happen on a cancel belongs in an `Async`'s [cleanup](#cancellation-and-cleanup).
 | give an effect its input in advance      | nothing built in: [`provide`](#input-and-ctx) above                               |
 
 The [concepts](./concepts.md#continuations) page says how a fiber runs a chain,
-and the [recipes](./recipes.md) have more effects built with `Async`. When one
-does the wrong thing, look up what you see in
-[common mistakes](./common-mistakes.md).
+and the [recipes](./recipes.md) have more effects built with `Async`.
+[Testing effects](./testing.md) is for checking the ones you write. When one does
+the wrong thing, look up what you see in [common mistakes](./common-mistakes.md).
