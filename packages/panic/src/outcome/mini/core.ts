@@ -4,7 +4,7 @@
  * @module
  */
 
-import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
+import { Enum, type Split, type Weak } from "@sekhmet/enum/core/mini/core";
 
 /**
  * Creates a successful `Outcome` holding a value.
@@ -146,4 +146,28 @@ export type { Variants as OutcomeVariants };
  */
 export class Outcome<out T, out E, out P = unknown> extends Enum<
 	Variants<T, E, P>
-> {}
+> {
+	/**
+	 * What each variant holds, for type inference only: no instance has it.
+	 * A {@linkcode SelfOutcome} is inferred from it, since a predicate's narrowing
+	 * leaves it whole.
+	 */
+	declare readonly "~types"?:
+		| {
+				readonly Ok?: { readonly of: T };
+				readonly Err?: { readonly of: E };
+				readonly Panicked?: { readonly of: P };
+		  }
+		| undefined;
+}
+
+/**
+ * A {@linkcode Outcome} as a function's `self`: what its types are inferred from
+ * is the class's own, whichever variant a predicate narrowed it to.
+ *
+ * @template T The type of the success value
+ * @template E The type of the error
+ * @template P The type of the panic payload
+ */
+export type SelfOutcome<T, E, P> = Outcome<Weak<T>, Weak<E>, Weak<P>> &
+	Pick<Outcome<T, E, P>, "~types">;

@@ -2355,6 +2355,45 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 	);
 });
 
+Deno.test("generateMain reads a receiver through its self alias, erased or not", () => {
+	// Given: andThen on the primary's self alias, its A erased
+	const aliased = fn(
+		"andThen",
+		signature({
+			typeParams: ["A", "E", "U"],
+			params: [
+				param(
+					"self",
+					named("SelfPair", [
+						named("Erased", [typeParam("A")]),
+						typeParam("E"),
+					]),
+				),
+				param("next", NEXT_PAIR),
+			],
+			returnType: NEXT_PAIR,
+		}),
+	);
+
+	// When: generating it, joint in E and not
+	const joint = generatePair({
+		symbols: [aliased],
+		joint: [{ name: "andThen", parameters: ["E"] }],
+	});
+	const plain = generatePair({ symbols: [aliased], joint: [] });
+
+	// Then: A and E are the class's, as through `Pair<A, E>`
+	assert(joint.ok && plain.ok, "both features should generate");
+
+	for (const { value } of [joint, plain]) {
+		assertStringIncludes(
+			value,
+			"andThen<U>(next: mini.Pair<U, R>): Pair<U, R> {",
+			"an aliased receiver's parameters should be the class's",
+		);
+	}
+});
+
 Deno.test("generateMain erases a joint method's other parameters by their variance", () => {
 	// Given: a terminal, joint in E, on a Pair that consumes its first parameter
 	const joint: JointMethod[] = [{ name: "rightOr", parameters: ["E"] }];

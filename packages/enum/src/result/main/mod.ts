@@ -37,6 +37,7 @@ export type {
 	FallibleOptions,
 	NotPromise,
 	ResultVariants,
+	SelfResult,
 } from "../mini/mod.ts";
 
 /**

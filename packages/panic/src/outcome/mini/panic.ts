@@ -18,7 +18,7 @@ import {
 	Err as ResultErr,
 	Ok as ResultOk,
 } from "@sekhmet/enum/result/mini/core";
-import { Err, Ok, type Outcome, Panicked } from "./core.ts";
+import { Err, Ok, type Outcome, Panicked, type SelfOutcome } from "./core.ts";
 
 /**
  * Maps an Outcome's panic payload by applying a function to it. `Ok` and
@@ -208,7 +208,7 @@ export function unwrapPanicked<T, E, P>(self: Outcome<T, E, P>): P {
  * ```
  */
 export function recover<T, E, P, F>(
-	self: Outcome<T, E, P>,
+	self: SelfOutcome<T, E, P>,
 	handler: (payload: P) => Result<T, F>,
 ): Outcome<T, Either<E, F>, never> {
 	type Recovered = Outcome<T, Either<E, F>, never>;

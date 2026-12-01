@@ -33,7 +33,7 @@ import type { Result as MiniResult } from "@sekhmet/enum/result/mini/core";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
-export type { OutcomeVariants } from "../mini/mod.ts";
+export type { OutcomeVariants, SelfOutcome } from "../mini/mod.ts";
 
 /**
  * What came of running work inside a panic boundary: `Ok(T)`, an expected

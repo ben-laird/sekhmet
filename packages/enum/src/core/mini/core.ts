@@ -73,6 +73,25 @@ export type Split<T extends SomeSplitVariants> = {
 	[K in keyof T]: [kind: K, ...v: T[K]];
 }[keyof T];
 
+// Receivers
+
+/**
+ * `T`, as a place TypeScript infers it from only when no other place gives
+ * it a type. Wherever `T` is known, this is `T`.
+ *
+ * @template T The type to infer weakly
+ */
+export type Weak<T> = T & ([T] extends [never] ? unknown : unknown);
+
+/**
+ * Any type, in the place of a type parameter `T` the function doesn't use,
+ * which nothing is inferred from: a union of receivers may disagree on it.
+ * It is `never` where `T` is.
+ *
+ * @template T The type parameter the function doesn't use
+ */
+export type Erased<T> = [T] extends [never] ? NoInfer<T> : unknown;
+
 // Determining a variant
 
 /**

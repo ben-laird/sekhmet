@@ -904,28 +904,66 @@ Deno.test("a conditional's arms, a step by name and what a callback holds infer 
 	assertEquals(alike, [true, true, true, true], "each should infer alike");
 });
 
-Deno.test("main reads what a narrowed receiver, and a union of them, leave open", () => {
-	// Given: a receiver narrowed to an Ok, and one of two unrelated values
-	const narrowed: Result<number, NotFound> = Ok(1);
+Deno.test("a narrowed receiver, and a union of them, infer as mini's do", () => {
+	// Given: a receiver narrowed to an Ok, one narrowed to an Err, and one of
+	// two unrelated values
+	const found: Result<number, NotFound> = Ok(1);
+	const failed: Result<number, NotFound> = Err(new NotFound());
 	const either = (
 		first: boolean,
 	): Result<number, NotFound> | Result<Date, NotFound> => {
 		return first ? Ok(1) : Ok(new Date(0));
 	};
-	if (!narrowed.isOk()) throw new Error("it is an Ok");
+	if (!found.isOk() || !failed.isErr()) throw new Error("one is of each");
 
-	// When: following each
-	const denied = narrowed.and(Err(new Denied()));
-	const followed = either(true).and(Ok("a"));
+	// When: following, recovering and giving them a fallback through both forms
+	const alike = [
+		infersAlike(
+			{
+				main: found.and(Err(new Denied())),
+				mini: mini.and(found, mini.Err(new Denied())),
+			},
+			true,
+		),
+		infersAlike(
+			{
+				main: found.andThen((n) => (n > 0 ? Ok(n) : Err(new Denied()))),
+				mini: mini.andThen(found, (n) => {
+					return n > 0 ? mini.Ok(n) : mini.Err(new Denied());
+				}),
+			},
+			true,
+		),
+		infersAlike(
+			{
+				main: failed.or(Ok("a")),
+				mini: mini.or(failed, mini.Ok("a")),
+			},
+			true,
+		),
+		infersAlike(
+			{
+				main: failed.orElse((error) => Ok(error.id)),
+				mini: mini.orElse(failed, (error) => mini.Ok(error.id)),
+			},
+			true,
+		),
+		infersAlike(
+			{
+				main: either(true).and(Ok("a")),
+				mini: mini.and(either(true), mini.Ok("a")),
+			},
+			true,
+		),
+	];
 
-	// Then: main reads the error an Ok can't hold as open, and shares the error
-	const open: Result<never, Denied> = denied;
-	const kept: Result<string, NotFound> = followed;
+	// Then: the two agree, and read the error an Ok can't hold as open
+	const open: Result<never, Denied> = found.and(Err(new Denied()));
 
 	assertEquals(
-		[open.isErr(), kept.isOk()],
-		[true, true],
-		"the calls should run",
+		[alike, open.isErr()],
+		[[true, true, true, true, true], true],
+		"each should infer alike",
 	);
 });
 

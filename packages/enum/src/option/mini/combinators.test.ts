@@ -1,9 +1,10 @@
 import { assertEquals } from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
 import { match } from "@/src/core/mini/exit.ts";
 import { isolate } from "@/src/core/mini/isolate.ts";
 import { Err, Ok } from "@/src/result/mini/core.ts";
 import * as TestSubject from "./combinators.ts";
-import { None, Some } from "./core.ts";
+import { None, type Option, Some } from "./core.ts";
 
 Deno.test("iter() yields value for Some", () => {
 	// Given: an Option with a Some variant containing a value
@@ -742,4 +743,19 @@ Deno.test("transpose() maps Some(Err(e)) to Err(e)", () => {
 	});
 
 	assertEquals(error, ERROR, "transpose() of Some(Err(e)) should be Err(e)");
+});
+
+Deno.test("and() takes a union of Options, whose values it doesn't use", () => {
+	// Given: an Option of one of two values
+	const either = (first: boolean): Option<number> | Option<Date> => {
+		return first ? Some(1) : Some(new Date(0));
+	};
+
+	// When: following it
+	const followed = TestSubject.and(either(true), Some("b"));
+
+	// Then: the next one's value is the result's
+	assertType<IsExact<typeof followed, Option<string>>>(true);
+
+	assertEquals(followed, Some("b"), "a Some should be followed");
 });

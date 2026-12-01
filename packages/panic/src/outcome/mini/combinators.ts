@@ -8,6 +8,7 @@
  * @module
  */
 
+import type { Erased } from "@sekhmet/enum/core/mini/core";
 import { match } from "@sekhmet/enum/core/mini/exit";
 import type { Either } from "@sekhmet/enum/either/mini/core";
 import { Left, Right } from "@sekhmet/enum/either/mini/core";
@@ -18,7 +19,7 @@ import {
 	ok as resultOk,
 } from "@sekhmet/enum/result/mini/combinators";
 import type { Result } from "@sekhmet/enum/result/mini/core";
-import { Err, Ok, type Outcome, Panicked } from "./core.ts";
+import { Err, Ok, type Outcome, Panicked, type SelfOutcome } from "./core.ts";
 import { resume } from "./panic.ts";
 
 /**
@@ -127,7 +128,7 @@ export function* iter<T, E, P>(
  * ```
  */
 export function and<T, E, P, U>(
-	self: Outcome<T, E, P>,
+	self: SelfOutcome<Erased<T>, E, P>,
 	other: Outcome<U, E, P>,
 ): Outcome<U, E, P> {
 	return andThen(self, () => other);
@@ -163,7 +164,7 @@ export function and<T, E, P, U>(
  * ```
  */
 export function andThen<T, E, P, U>(
-	self: Outcome<T, E, P>,
+	self: SelfOutcome<T, E, P>,
 	next: (value: T) => Outcome<U, E, P>,
 ): Outcome<U, E, P> {
 	return match(self)({
@@ -202,7 +203,7 @@ export function andThen<T, E, P, U>(
  * ```
  */
 export function or<T, E, P, F>(
-	self: Outcome<T, E, P>,
+	self: SelfOutcome<T, Erased<E>, P>,
 	other: Outcome<T, F, P>,
 ): Outcome<T, F, P> {
 	return orElse(self, () => other);
@@ -236,7 +237,7 @@ export function or<T, E, P, F>(
  * ```
  */
 export function orElse<T, E, P, F>(
-	self: Outcome<T, E, P>,
+	self: SelfOutcome<T, E, P>,
 	next: (error: E) => Outcome<T, F, P>,
 ): Outcome<T, F, P> {
 	return match(self)({

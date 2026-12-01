@@ -776,6 +776,14 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	}),
 	privateTypeRef("panic/src/outcome/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("panic/src/outcome/mini/core.ts", "Outcome", "Enum"),
+	privateTypeRef("panic/src/outcome/mini/core.ts", "SelfOutcome", "Weak"),
+	...["and", "or"].map((name) => {
+		return privateTypeRef(
+			"panic/src/outcome/mini/combinators.ts",
+			name,
+			"Erased",
+		);
+	}),
 	...[
 		"isOk",
 		"isOkAnd",
