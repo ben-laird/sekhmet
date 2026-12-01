@@ -64,6 +64,9 @@ Deno.test("EXIT_CODES are defined with unique values", () => {
 	assertEquals(EXIT_CODES.TESTS_TIMED_OUT, 13);
 
 	assertEquals(EXIT_CODES.STEP_TIMED_OUT, 14);
+
+	assertEquals(EXIT_CODES.DOCS_SITE_FAILED, 15);
+
 	const uniqueValues = new Set(values);
 
 	assertEquals(values.length, uniqueValues.size, "Exit codes should be unique");
@@ -156,6 +159,29 @@ Deno.test("ciSteps validates dv Records with the pinned dv in every environment"
 			program: "deno",
 			args: ["task", "--quiet", "dv", "validate"],
 		});
+	}
+});
+
+Deno.test("ciSteps plans the docs site in every environment, without building it", () => {
+	for (const run of RUNS) {
+		// Given: the CI steps for a run
+		const steps = ciSteps(run);
+
+		// When: finding the docs-site step
+		const docsStep = steps.find((step) => step.name === "Docs Site");
+
+		// Then: it plans the site with the assembler and writes nothing
+		assertEquals(
+			docsStep?.command,
+			{ program: "deno", args: ["task", "docs:assemble", "--check"] },
+			"the docs-site step should plan the site",
+		);
+
+		assertEquals(
+			docsStep?.exitCode,
+			EXIT_CODES.DOCS_SITE_FAILED,
+			"the docs-site step should have its own failure code",
+		);
 	}
 });
 
