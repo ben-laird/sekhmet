@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-01
+
+### Changed
+
+- **BREAKING** Main Option's or and orElse, and Result's and, andThen, or and orElse, keep the receiver's type, and take the argument's only where the receiver's is never: counts.or(Some(new Map())) keeps its Map<string, number>, and a call never makes a union. Two literals of one primitive, null on a value type, a misspelled literal, an unknown, and a class the receiver's structurally fits no longer type-check as an argument; or<number | null>(…) widens. @sekhmet/enum/decided exports Decided, the type that main's signatures name
+
 ## [0.12.0] - 2026-11-30
 
 ### Changed
