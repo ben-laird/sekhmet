@@ -442,26 +442,24 @@ Deno.test("a wrapped Error keeps its own stack, so a report shows where it was t
 	/** The wrapped error's message. */
 	const MESSAGE = "bad port";
 
-	// Given: an Error made in a function that has returned by the time it is
-	// caught, so only the error's own frames name that function
-	function readBadPort(): TypeError {
-		return new TypeError(MESSAGE);
-	}
-	const thrown = readBadPort();
+	// Given: an Error made on an earlier line than the boundary that catches it,
+	// and its own frames, without the header some engines open a stack with
+	const thrown = new TypeError(MESSAGE);
+	const own = thrown.stack ?? "";
+	const header = `TypeError: ${MESSAGE}\n`;
+	const frames = own.startsWith(header) ? own.slice(header.length) : own;
 
 	// When: a boundary catches it
 	const payload = caughtPanic(thrown);
 
-	// Then: the wrapper's stack opens with the wrapper's header
-	assert(
-		payload.stack?.startsWith(`Panic (Foreign): TypeError: ${MESSAGE}\n`),
-		"the wrapper's stack should open with its own header",
-	);
+	// Then: the wrapper's stack is its own header over the error's frames. Whole
+	// frames, since Bun leaves some functions' names out of a stack
+	assert(frames.trim() !== "", "the engine should record the error's frames");
 
-	// Then: the frames are the error's, from where it was made
-	assert(
-		payload.stack?.includes(readBadPort.name),
-		"the wrapper's frames should name the function that made the error",
+	assertEquals(
+		payload.stack?.trimEnd(),
+		`Panic (Foreign): TypeError: ${MESSAGE}\n${frames}`.trimEnd(),
+		"the wrapper's stack should be its header over the error's own frames",
 	);
 });
 
