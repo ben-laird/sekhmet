@@ -7,9 +7,11 @@
 # skips pull requests and runs:
 #   - after every successful `release` run (daily, and by hand), to check what
 #     was just published. A run with nothing to release can't be told apart
-#     here, and smoking after it checks the runtimes and JSR for drift
-#   - weekly, to catch drift in runtimes, JSR's npm layer and the tools
+#     here, and smoking after it catches drift in runtimes, JSR's npm layer and
+#     the tools, which is why there is no schedule of its own
 #   - by hand (workflow_dispatch), optionally pinned with `--version`
+# The exercises are main's, and main can be ahead of JSR while Records are
+# pending: a run between releases can fail on a change that isn't out yet.
 # It lives apart from compat.yml so its triggers, concurrency and failure
 # signal ("a published version is broken") stay separate from the suite's.
 
@@ -20,9 +22,6 @@ on:
     workflows: [release]
     types: [completed]
     branches: [main]
-  schedule:
-    # Mondays 06:17 UTC
-    - cron: "17 6 * * 1"
   workflow_dispatch:
     inputs:
       version:
@@ -34,8 +33,8 @@ on:
 # replace another's smoke. Every completion starts a run here, even one whose
 # job failed, and a run joins its group before any job's `if:` is read, so
 # under one shared group a run that smokes nothing could cancel a real
-# release's smoke (#266). A weekly or manual run still supersedes an older one
-# of its own kind on the same ref.
+# release's smoke (#266). A manual run still supersedes an older one on the same
+# ref.
 concurrency:
   group: compat-smoke-${{ github.event_name }}-${{ github.event.workflow_run.id || github.ref }}
   cancel-in-progress: true
