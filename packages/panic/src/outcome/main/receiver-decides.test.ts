@@ -7,7 +7,7 @@
 
 import type { Either } from "@sekhmet/enum/either";
 import * as resultMain from "@sekhmet/enum/result";
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type * as mini from "../mini/mod.ts";
 import { Err, Ok, Outcome, Panicked } from "./mod.ts";
@@ -84,6 +84,11 @@ function refuse<T, E, P>(error: E): Outcome<T, E, P> {
 	return Err<T, E, P>(error);
 }
 
+/** A handler's Result whose value nothing fixes but its caller. */
+function recoverAs<T>(error: string): resultMain.Result<T, string> {
+	return resultMain.Err<T, string>(error);
+}
+
 Deno.test("a step supplies the type of a receiver that has none", () => {
 	// Given: an Ok with no error or payload, and an Err with no value
 	const ok = Ok(1);
@@ -93,6 +98,9 @@ Deno.test("a step supplies the type of a receiver that has none", () => {
 	const failed = ok.andThen(() => Err(new NotFound()));
 	const failedBy = ok.and(Err(new NotFound()));
 	const crashed = ok.andThen(() => Panicked(new Crash()));
+	const crashedBy = ok.and(Panicked(new Crash()));
+	const refused = err.orElse(() => Panicked(new Crash()));
+	const refusedBy = err.or(Panicked(new Crash()));
 	const recovered = err.orElse(() => Ok(1));
 	const recoveredBy = err.or(Ok(1));
 	const rescued = Panicked(new Crash()).recover(() => resultMain.Ok(1));
@@ -101,6 +109,9 @@ Deno.test("a step supplies the type of a receiver that has none", () => {
 	assertType<IsExact<typeof failed, Outcome<never, NotFound, never>>>(true);
 	assertType<IsExact<typeof failedBy, Outcome<never, NotFound, never>>>(true);
 	assertType<IsExact<typeof crashed, Outcome<never, never, Crash>>>(true);
+	assertType<IsExact<typeof crashedBy, Outcome<never, never, Crash>>>(true);
+	assertType<IsExact<typeof refused, Outcome<never, never, Crash>>>(true);
+	assertType<IsExact<typeof refusedBy, Outcome<never, never, Crash>>>(true);
 	assertType<IsExact<typeof recovered, Outcome<number, never, never>>>(true);
 	assertType<IsExact<typeof recoveredBy, Outcome<number, never, never>>>(true);
 	assertType<
@@ -322,6 +333,9 @@ Deno.test("a step whose own types nothing fixes takes the receiver's, or never",
 	});
 	const refused = err.orElse((error) => refuse(error));
 	const refusedBy = err.or(refuse("y"));
+	const rescued = Panicked(new Crash()).recover((payload) => {
+		return recoverAs(payload.message);
+	});
 
 	// Then: they can't fail, panic or hold a value, unless an arm says so
 	assertType<IsExact<typeof parsed, Outcome<number, never, never>>>(true);
@@ -329,6 +343,9 @@ Deno.test("a step whose own types nothing fixes takes the receiver's, or never",
 	assertType<IsExact<typeof branching, Outcome<number, NotFound, never>>>(true);
 	assertType<IsExact<typeof refused, Outcome<never, string, never>>>(true);
 	assertType<IsExact<typeof refusedBy, Outcome<never, string, never>>>(true);
+	assertType<
+		IsExact<typeof rescued, Outcome<never, Either<never, string>, never>>
+	>(true);
 
 	// Then: a negative control: unknown would accept any later step
 	assertType<IsExact<typeof parsed, Outcome<number, unknown, unknown>>>(false);
@@ -348,6 +365,7 @@ Deno.test("a step whose own types nothing fixes takes the receiver's, or never",
 	const keptByName = find().andThen(parse);
 	const keptArms = twoArms(true).andThen((n) => parse(n));
 	const keptRefusal = find().orElse((error) => refuse(error));
+	const keptRescue = find().recover((payload) => recoverAs(payload.message));
 
 	// Then: they are kept
 	assertType<IsExact<typeof kept, Outcome<number, NotFound, Crash>>>(true);
@@ -358,6 +376,9 @@ Deno.test("a step whose own types nothing fixes takes the receiver's, or never",
 	assertType<IsExact<typeof keptRefusal, Outcome<number, NotFound, Crash>>>(
 		true,
 	);
+	assertType<
+		IsExact<typeof keptRescue, Outcome<number, Either<NotFound, string>, never>>
+	>(true);
 });
 
 Deno.test("a receiver's type is kept, whatever the step could have inferred", () => {
@@ -484,8 +505,14 @@ Deno.test("a step of another type is rejected, never joined", () => {
 		(): unknown => timeout.and(Err(new Missing())),
 		// @ts-expect-error: nor as a payload
 		(): unknown => timeout.andThen(() => Panicked(new Missing())),
+		// @ts-expect-error: nor as a fallback's payload
+		(): unknown => timeout.or(Panicked(new Missing())),
+		// @ts-expect-error: nor as one from a fallback's callback
+		(): unknown => timeout.orElse(() => Panicked(new Missing())),
 		// @ts-expect-error: nor as a value
 		(): unknown => timeout.or(Ok(new Missing())),
+		// @ts-expect-error: nor as a value from a callback
+		(): unknown => timeout.orElse(() => Ok(new Missing())),
 		// @ts-expect-error: nor as a panic's recovery
 		(): unknown => timeout.recover(() => resultMain.Ok(new Missing())),
 		// @ts-expect-error: an unknown may not be a number
@@ -497,16 +524,30 @@ Deno.test("a step of another type is rejected, never joined", () => {
 	];
 
 	// Then: none compiles
-	assertEquals(calls.length, 30, "each mismatch should only be written");
+	assertEquals(calls.length, 33, "each mismatch should only be written");
 
 	// When: a step fits a wider receiver
 	const wide: Outcome<Missing, Missing, Missing> = Err(new Missing());
 	const wider = wide.andThen(() => Err(new Timeout()));
 	const widerValue = wide.or(Ok(new Timeout()));
 	const widerRescue = wide.recover(() => resultMain.Ok(new Timeout()));
+	const widerPayload = wide.and(Panicked(new Timeout()));
+	const widerPayloadLater = wide.andThen(() => Panicked(new Timeout()));
+	const refusal = wide.or(Panicked(new Timeout()));
+	const refusalLater = wide.orElse(() => Panicked(new Timeout()));
 
 	// Then: it is accepted, and the receiver's type kept
 	assertType<IsExact<typeof wider, Outcome<never, Missing, Missing>>>(true);
+	assertType<IsExact<typeof widerPayload, Outcome<never, Missing, Missing>>>(
+		true,
+	);
+	assertType<
+		IsExact<typeof widerPayloadLater, Outcome<never, Missing, Missing>>
+	>(true);
+	assertType<IsExact<typeof refusal, Outcome<Missing, never, Missing>>>(true);
+	assertType<IsExact<typeof refusalLater, Outcome<Missing, never, Missing>>>(
+		true,
+	);
 	assertType<IsExact<typeof widerValue, Outcome<Missing, never, Missing>>>(
 		true,
 	);
@@ -632,6 +673,96 @@ Deno.test("a union of Outcomes takes a step that shares what its arms agree on",
 
 	// Then: none compiles
 	assertEquals(calls.length, 5, "each mismatch should only be written");
+});
+
+Deno.test("a union whose arms disagree rejects a step that fits each of them", () => {
+	// Given: unions whose arms differ in the error, the value or the payload,
+	// and steps with none of their own
+	type ByError = Outcome<number, NotFound> | Outcome<number, Denied>;
+	type ByValue = Outcome<number[], string> | Outcome<string[], string>;
+	type ByPayload =
+		| Outcome<number, string, Crash>
+		| Outcome<number, string, Denied>;
+	// {}
+	const error = (): ByError => Ok<number, NotFound>(1);
+	const value = (): ByValue => Err<number[], string>("x");
+	const payload = (): ByPayload => Err<number, string>("x");
+	const stop = (): never => {
+		throw new Crash();
+	};
+	const safe = Ok<string, never, never>("a");
+
+	// When: writing such a step, whose result would be an Outcome of each arm's
+	const calls = [
+		// @ts-expect-error: the error can't be both NotFound and Denied
+		(): unknown => error().andThen(stop),
+		// @ts-expect-error: though the step has no error
+		(): unknown => error().andThen(() => safe),
+		// @ts-expect-error: nor does naming its value help
+		(): unknown => error().and<string>(safe),
+		// @ts-expect-error: the value can't be both arrays
+		(): unknown => value().orElse(stop),
+		// @ts-expect-error: though the empty array fits each
+		(): unknown => value().or(Ok([])),
+		// @ts-expect-error: nor can a panic's recovery be both
+		(): unknown => value().recover(stop),
+		// @ts-expect-error: the payload can't be both Crash and Denied
+		(): unknown => payload().andThen(stop),
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 7, "each mismatch should only be written");
+
+	// When: an annotation gives the receiver one type
+	const widened: Outcome<number, NotFound | Denied> = error();
+	const stopped = (): unknown => widened.andThen(stop);
+
+	// Then: the step fits it
+	assertThrows(stopped, Crash, undefined, "the step should throw");
+});
+
+Deno.test("a union whose one arm fits the other takes the wider one's type", () => {
+	// Given: a union of Outcomes where a Timeout fits a Missing
+	type ByError = Outcome<number, Timeout> | Outcome<number, Missing>;
+	type ByValue = Outcome<Timeout, string> | Outcome<Missing, string>;
+	const error = (): ByError => Err<number, Timeout>(new Timeout());
+	const value = (): ByValue => Ok<Timeout, string>(new Timeout());
+
+	// When: a step fits either arm, or only the wider one
+	const chained = error().andThen(() => Err(new Timeout()));
+	const wider = error().andThen(() => Err(new Missing()));
+	const kept = value().or(Ok(new Timeout()));
+
+	// Then: the result has the wider type, where each arm's was kept before
+	assertType<IsExact<typeof chained, Outcome<never, Missing>>>(true);
+	assertType<IsExact<typeof wider, Outcome<never, Missing>>>(true);
+	assertType<IsExact<typeof kept, Outcome<Missing, never>>>(true);
+
+	assertEquals(
+		kept.unwrap().message,
+		"",
+		"the Ok should keep its value, whatever its type",
+	);
+});
+
+Deno.test("a generic step passed by name decides an open type by its own parameter", () => {
+	// Given: a boundary's Outcome, open in its error, and generic steps
+	const caught: Outcome<number, never> = Ok(1);
+	const failing = <T, E extends Error>(value: T): Outcome<T, E> => {
+		return Ok<T, E>(value);
+	};
+
+	// When: passing them by name, and calling them in a callback
+	const byName = caught.andThen(parse);
+	const bounded = caught.andThen(failing);
+	const called = caught.andThen((n) => parse(n));
+
+	// Then: by name the type is unknown, or the step's constraint
+	assertType<IsExact<typeof byName, Outcome<number, unknown>>>(true);
+	assertType<IsExact<typeof bounded, Outcome<number, Error>>>(true);
+	assertType<IsExact<typeof called, Outcome<number, never>>>(true);
+
+	assertEquals(byName.unwrap(), 1, "the step should run either way");
 });
 
 Deno.test("an Outcome narrowed to Ok has no error or payload, and keeps its value", () => {
@@ -1171,12 +1302,33 @@ Deno.test("explicit type arguments keep their positions", () => {
 		>
 	>(true);
 
-	// When: naming only the next value where the receiver has no error
-	// @ts-expect-error: the unnamed error is the receiver's, never
-	const unnamed = (): unknown => Ok(1).and<number>(Err(new NotFound()));
+	// When: naming only the new type where the receiver leaves another open
+	const ok = Ok(1);
+	const err = Err("x");
+	const bug = Panicked(new Crash());
+	const calls = [
+		// @ts-expect-error: the unnamed error is the receiver's, never
+		(): unknown => ok.and<never>(Err(new NotFound())),
+		// @ts-expect-error: so is the unnamed payload
+		(): unknown => ok.and<never>(Panicked(new Crash())),
+		// @ts-expect-error: so is the error of a callback's
+		(): unknown => ok.andThen<never>(() => Err(new NotFound())),
+		// @ts-expect-error: so is its payload
+		(): unknown => ok.andThen<never>(() => Panicked(new Crash())),
+		// @ts-expect-error: the unnamed value is the receiver's, never
+		(): unknown => err.or<never>(Ok(1)),
+		// @ts-expect-error: so is a fallback's payload
+		(): unknown => err.or<never>(Panicked(new Crash())),
+		// @ts-expect-error: so is the value of a callback's
+		(): unknown => err.orElse<never>(() => Ok(1)),
+		// @ts-expect-error: so is its payload
+		(): unknown => err.orElse<never>(() => Panicked(new Crash())),
+		// @ts-expect-error: so is a recovery's value
+		(): unknown => bug.recover<never>(() => resultMain.Ok(1)),
+	];
 
-	// Then: it doesn't compile
-	assertEquals(typeof unnamed, "function", "it should only be written");
+	// Then: none compiles
+	assertEquals(calls.length, 9, "each mismatch should only be written");
 });
 
 Deno.test("main's Outcomes keep their variance, and still fit mini's", () => {
