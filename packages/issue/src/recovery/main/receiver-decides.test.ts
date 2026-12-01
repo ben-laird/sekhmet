@@ -323,6 +323,62 @@ Deno.test("orElse chains in generic code", () => {
 	assertType<IsExact<typeof opened, Recovery<string, number, string>>>(true);
 });
 
+Deno.test("orElse chains on in generic code after a fallback that only fails", async () => {
+	// Given: a recovery and a fallback generic over everything they have
+	interface Steps<T, R, E> {
+		readonly first: Recovery<T, R, E>;
+		readonly last: Recovery<T, R, number>;
+	}
+	const chain = <T, R, E>({
+		first,
+		last,
+	}: Steps<T, R, E>): Recovery<T, R, number> => {
+		return first.orElse((error) => fail(error)).orElse(() => last);
+	};
+
+	/** The residue the last fallback yields. */
+	const PORT = 8080;
+
+	// When: it is called with types of its own
+	const chained = chain({
+		first: new Recovery((_: string) => resolved(Err<number, string>("no"))),
+		last: new Recovery((_: string) => resolved(Ok<number, number>(PORT))),
+	});
+
+	// Then: the fail's open residue leaves the receiver's as it was
+	assertType<IsExact<typeof chained, Recovery<string, number, number>>>(true);
+
+	assertEquals(
+		(await chained.run("app.json").wait()).unwrap(),
+		PORT,
+		"the last fallback should yield its port",
+	);
+
+	// When: the last fallback yields another residue (never run)
+	const misuses = [
+		<T, R, E>(first: Recovery<T, R, E>): unknown => {
+			const failed = first.orElse((error) => fail(error));
+			// @ts-expect-error: a NotFound isn't R
+			return failed.orElse(() => succeed(new NotFound()));
+		},
+		<T, R, U, E>(
+			first: Recovery<T, R, E>,
+			last: Recovery<T, U, E>,
+		): unknown => {
+			const failed = first.orElse((error) => fail(error));
+			// @ts-expect-error: U isn't R
+			return failed.orElse(() => last);
+		},
+	];
+
+	// Then: neither type-checks
+	assertEquals(
+		misuses.map((misuse) => typeof misuse),
+		misuses.map(() => "function"),
+		"the misuses should only be written, never run",
+	);
+});
+
 /** A recovery of paths that yields a port, and fails with an `E`. */
 const failing = <E>(error: E): Recovery<string, number, E> => {
 	return new Recovery((_) => resolved(Err<number, E>(error)));
@@ -696,6 +752,62 @@ Deno.test("andThen chains in generic code", () => {
 	// Then: the parameters come out as they went in
 	assertType<IsExact<typeof chained, Recovery<string, number, NotFound>>>(true);
 	assertType<IsExact<typeof fails, Recovery<string, boolean, NotFound>>>(true);
+});
+
+Deno.test("andThen chains on in generic code after a step that can't fail", async () => {
+	// Given: a recovery and a step generic over everything they have
+	interface Steps<T, R, E> {
+		readonly first: Recovery<T, R, E>;
+		readonly next: (residue: R) => Vow<Outcome<R, E, unknown>>;
+	}
+	const chain = <T, R, E>({
+		first,
+		next,
+	}: Steps<T, R, E>): Recovery<T, R, E> => {
+		return first.andThen((residue) => resolved(Ok(residue))).andThen(next);
+	};
+
+	/** The residue the recovery yields. */
+	const PORT = 8080;
+
+	// When: it is called with types of its own
+	const chained = chain({
+		first: new Recovery((_: string) => resolved(Ok<number, string>(PORT))),
+		next: (port) => resolved(Ok<number, string>(port + 1)),
+	});
+
+	// Then: the Ok's open error leaves the receiver's as it was
+	assertType<IsExact<typeof chained, Recovery<string, number, string>>>(true);
+
+	assertEquals(
+		(await chained.run("app.json").wait()).unwrap(),
+		PORT + 1,
+		"the next step should run on the residue",
+	);
+
+	// When: the next step fails with another error (never run)
+	const misuses = [
+		<T, R, E>(first: Recovery<T, R, E>): unknown => {
+			const kept = first.andThen((residue) => resolved(Ok(residue)));
+			// @ts-expect-error: a NotFound isn't E
+			return kept.andThen(() => resolved(Err(new NotFound())));
+		},
+		<T, R, E, F>(
+			first: Recovery<T, R, E>,
+			next: (residue: R) => Vow<Outcome<R, F, unknown>>,
+		): unknown => {
+			const kept = first.andThen((residue) => resolved(Ok(residue)));
+			// @ts-expect-error: F isn't E
+			return kept.andThen(next);
+		},
+	];
+
+	// Then: neither type-checks
+	assertEquals(
+		misuses.map((misuse) => typeof misuse),
+		misuses.map(() => "function"),
+		"the misuses should only be written, never run",
+	);
 });
 
 Deno.test("when infers the input from its test", async () => {
