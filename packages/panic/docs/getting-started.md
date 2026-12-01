@@ -73,7 +73,7 @@ assertEquals(
 ```
 
 `panic` threw a `Panic`, and the boundary caught it: the result is
-`Panicked`, holding the thrown value. Notice that the program kept running after the
+`Panicked`, holding that `Panic`. Notice that the program kept running after the
 panic.
 
 Run it, and you will also see a report on standard error that starts with
