@@ -26,6 +26,7 @@ isn't your mistake.
 | `orElse` hides a bug or a cancel                               | [orElse swallows a panic](#orelse-swallows-a-panic)                                                                         |
 | An `Async` ends with a result you didn't expect                | [The wrong result wins](#the-wrong-result-wins)                                                                             |
 | `join` throws, or its throw is only logged                     | [A throw in a join callback](#a-throw-in-a-join-callback) (bug)                                                             |
+| A test passes whatever its `join` callback asserts             | [Asserting inside join](./testing.md#the-mistake-asserting-inside-join)                                                     |
 | A file, lock or connection stays open                          | [The cleanup does not run](#the-cleanup-does-not-run)                                                                       |
 | `cancel` has no effect                                         | [The cancel arrives too late](#the-cancel-arrives-too-late)                                                                 |
 | Work goes on after a cancel                                    | [The work goes on after a cancel](#the-work-goes-on-after-a-cancel)                                                         |
@@ -300,7 +301,8 @@ What went wrong: an `Async` has a path that never calls `resolve`. Often it is t
 error path.
 
 Fix: call `resolve` on every path. If the work may never call back, resolve from
-a timer too, and stop the timer and the work in the cleanup.
+a timer too, and stop the timer and the work in the cleanup. In a test,
+[ask the fiber what it is doing](./testing.md#when-a-test-hangs).
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -1941,7 +1943,8 @@ are never equal in `assertEquals`, since their classes differ.
 
 Fix: convert a mini value with the main class's `fromMini`, or use mini functions
 on it. Name a fiber's result `Result<T, FiberError<E>>`, with the main types. In a
-test, compare it with the main `Ok` and `Err`.
+test, compare it with the main `Ok` and `Err`, as in
+[testing effects](./testing.md#the-smallest-test).
 
 ```ts
 import { assertEquals, assertNotEquals, assertThrows } from "@std/assert";

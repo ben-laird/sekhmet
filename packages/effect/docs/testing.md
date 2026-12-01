@@ -1456,4 +1456,6 @@ back, so a later `new FakeTime()` in the same file fails with `Cannot construct
 FakeTime: time is already faked`. Look at the first failure in the file.
 
 [Choose a continuation](./continuations.md) explains what makes a fiber wait, and
-the [recipes](./recipes.md) have effects to try these tests on.
+the [recipes](./recipes.md) have effects to try these tests on. When a test fails
+and you don't see why, look up what you see in
+[common mistakes](./common-mistakes.md).
