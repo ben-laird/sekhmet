@@ -124,7 +124,9 @@ Every split entrypoint has a `/mini` twin of free functions.
 ## Learn more
 
 - Guides: [getting started](docs/getting-started.md),
-  [concepts](docs/concepts.md) and [recipes](docs/recipes.md), also on the
+  [concepts](docs/concepts.md), [recipes](docs/recipes.md) and
+  [choose a continuation](docs/continuations.md) (writing an effect or an
+  operator by hand), also on the
   [docs site](https://ben-laird.github.io/sekhmet/effect/).
 - API reference: [jsr.io/@sekhmet/effect](https://jsr.io/@sekhmet/effect).
 - Design: the

@@ -85,6 +85,9 @@ An effect's function returns a `Continuation`, one step of the computation:
 
 Only the first call to `resolve` counts; later calls are ignored.
 
+[Choose a continuation](./continuations.md) says which to return when, and how to
+write an operator of your own.
+
 ### How a chain runs
 
 When a function calls another, the call stack keeps a **return address**: where
@@ -153,7 +156,9 @@ compose a running fiber with other effects. Its error is the fiber's whole
 
 Inside an effect, `ctx.fork(effect, input)` (on the `ExecutionContext` passed as
 the second argument) starts a child fiber with the same runtime configuration.
-`zip` is built this way.
+`zip` is built this way. Cancelling a fiber doesn't cancel the children it
+forked: an effect that forks one
+[cancels it in its cleanup](./continuations.md#cancellation-and-cleanup).
 
 ## The runtime and its scheduler
 

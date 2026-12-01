@@ -169,4 +169,5 @@ assertEquals(
 ```
 
 Next: [concepts](./concepts.md) covers inputs, errors, fibers, schedulers and
-cancellation; [recipes](./recipes.md) has ready-made patterns.
+cancellation; [recipes](./recipes.md) has ready-made patterns;
+[choose a continuation](./continuations.md) is for writing your own.

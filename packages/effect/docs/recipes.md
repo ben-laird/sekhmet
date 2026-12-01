@@ -32,7 +32,9 @@ assertEquals(
 );
 ```
 
-Each recipe below repeats the imports it needs so it runs on its own.
+Each recipe below repeats the imports it needs so it runs on its own. For a
+pattern that isn't here, [choose a continuation](./continuations.md) shows how to
+write an effect or an operator by hand.
 
 ## Wrap a promise
 
@@ -87,6 +89,11 @@ assertEquals(
 	"a rejected promise should fail with its reason as the typed error",
 );
 ```
+
+Cancelling the fiber leaves the promise running. To stop work that takes an
+`AbortSignal`, return a cleanup that aborts it, as
+[`fromAbortable`](./continuations.md#async-something-outside-will-call-you-back)
+does.
 
 ## Cancel after a timeout
 
@@ -230,7 +237,9 @@ assertEquals(
 ## Recover from a typed failure
 
 `orElse` replaces a typed failure with another effect; `mapOr` with a value.
-Neither catches thrown exceptions, which reach the fiber as `Panicked`.
+Neither catches thrown exceptions, which reach the fiber as `Panicked`; to fall
+back on one, write
+[`recoverThrow`](./continuations.md#chained-you-must-see-a-result-first).
 
 ```ts
 import { assertEquals } from "@std/assert";
