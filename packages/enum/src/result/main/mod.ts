@@ -250,10 +250,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 		Nothing extends never = never,
 		ProbeE extends Option<never> | Settled = never,
 	>(
-		this: Result<unknown, unknown> &
-			Pick<Result<unknown, SelfE>, "err"> & {
-				err(): ProbeE | Nothing | object;
-			},
+		this: { err(): ProbeE | Nothing | object } & Result<unknown, unknown> &
+			Pick<Result<unknown, SelfE>, "err">,
 		res: mini.Result<U, SelfE | Nothing> | mini.Result<U, Taken<SelfE, ArgE>>,
 	): Result<U, Merge<ProbeE, SelfE, ArgE>>;
 	and<U>(res: mini.Result<U, E>): Result<U, E> {
@@ -300,10 +298,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 		Nothing extends never = never,
 		ProbeE extends Option<never> | Settled = never,
 	>(
-		this: Result<unknown, unknown> &
-			Pick<Result<unknown, SelfE>, "err"> & {
-				err(): ProbeE | Nothing | object;
-			},
+		this: { err(): ProbeE | Nothing | object } & Result<unknown, unknown> &
+			Pick<Result<unknown, SelfE>, "err">,
 		res: (
 			value: T,
 		) => mini.Result<U, SelfE | Nothing> | mini.Result<U, Taken<SelfE, ArgE>>,
@@ -348,8 +344,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 		Nothing extends never = never,
 		ProbeT extends Option<never> | Settled = never,
 	>(
-		this: Result<unknown, unknown> &
-			Pick<Result<SelfT, unknown>, "ok"> & { ok(): ProbeT | Nothing | object },
+		this: { ok(): ProbeT | Nothing | object } & Result<unknown, unknown> &
+			Pick<Result<SelfT, unknown>, "ok">,
 		res: mini.Result<SelfT | Nothing, F> | mini.Result<Taken<SelfT, ArgT>, F>,
 	): Result<Merge<ProbeT, SelfT, ArgT>, F>;
 	or<F>(res: mini.Result<T, F>): Result<T, F> {
@@ -393,8 +389,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 		Nothing extends never = never,
 		ProbeT extends Option<never> | Settled = never,
 	>(
-		this: Result<unknown, unknown> &
-			Pick<Result<SelfT, unknown>, "ok"> & { ok(): ProbeT | Nothing | object },
+		this: { ok(): ProbeT | Nothing | object } & Result<unknown, unknown> &
+			Pick<Result<SelfT, unknown>, "ok">,
 		res: (
 			err: E,
 		) => mini.Result<SelfT | Nothing, F> | mini.Result<Taken<SelfT, ArgT>, F>,

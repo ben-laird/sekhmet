@@ -1520,10 +1520,11 @@ function jointSignature({
 				return [declared.name, decided] as const;
 			}),
 		]),
+		// The probe comes first: `bind` infers `this` from its last member.
 		receiver:
 			probes.length === 0
 				? thisType.value
-				: `${thisType.value} & { ${probes.map(({ member }) => member).join("; ")} }`,
+				: `{ ${probes.map(({ member }) => member).join("; ")} } & ${thisType.value}`,
 		templates: [
 			...settled.map(({ self, argument }): JsDocTag => {
 				return {

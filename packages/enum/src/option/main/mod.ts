@@ -195,9 +195,9 @@ export class Option<out T> extends mini.Option<T> {
 		Nothing extends never = never,
 		ProbeT extends Option<never> | Settled = never,
 	>(
-		this: Option<SelfT> & {
+		this: {
 			inspectNone(inspector: never): ProbeT | Nothing | object;
-		},
+		} & Option<SelfT>,
 		optionB: mini.Option<SelfT | Nothing> | mini.Option<Taken<SelfT, ArgT>>,
 	): Option<Merge<ProbeT, SelfT, ArgT>>;
 	or(optionB: mini.Option<T>): Option<T> {
@@ -237,9 +237,9 @@ export class Option<out T> extends mini.Option<T> {
 		Nothing extends never = never,
 		ProbeT extends Option<never> | Settled = never,
 	>(
-		this: Option<SelfT> & {
+		this: {
 			inspectNone(inspector: never): ProbeT | Nothing | object;
-		},
+		} & Option<SelfT>,
 		optionB: () =>
 			| mini.Option<SelfT | Nothing>
 			| mini.Option<Taken<SelfT, ArgT>>,

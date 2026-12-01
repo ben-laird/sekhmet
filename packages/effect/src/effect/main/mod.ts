@@ -127,11 +127,11 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 		Nothing extends never = never,
 		ProbeE extends Settled = never,
 	>(
-		this: Effect<never, unknown, SelfE> & {
+		this: {
 			inspectError(
 				inspector: (value: ProbeE | Nothing | Anything) => void,
 			): unknown;
-		},
+		} & Effect<never, unknown, SelfE>,
 		nextStep:
 			| mini.Effect<T, U, SelfE | Nothing>
 			| mini.Effect<T, U, Taken<SelfE, ArgE>>,
@@ -183,11 +183,11 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 		Nothing extends never = never,
 		ProbeE extends Settled = never,
 	>(
-		this: Effect<SelfI, unknown, SelfE> & {
+		this: {
 			inspectError(
 				inspector: (value: ProbeE | Nothing | Anything) => void,
 			): unknown;
-		},
+		} & Effect<SelfI, unknown, SelfE>,
 		nextStep: (
 			value: T,
 		) =>
@@ -470,9 +470,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 		Nothing extends never = never,
 		ProbeT extends Settled = never,
 	>(
-		this: Effect<never, SelfT, unknown> & {
+		this: {
 			inspect(inspector: (value: ProbeT | Nothing | Anything) => void): unknown;
-		},
+		} & Effect<never, SelfT, unknown>,
 		fallbackStep:
 			| mini.Effect<E, SelfT | Nothing, F>
 			| mini.Effect<E, Taken<SelfT, ArgT>, F>,
@@ -525,9 +525,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 		Nothing extends never = never,
 		ProbeT extends Settled = never,
 	>(
-		this: Effect<SelfI, SelfT, unknown> & {
+		this: {
 			inspect(inspector: (value: ProbeT | Nothing | Anything) => void): unknown;
-		},
+		} & Effect<SelfI, SelfT, unknown>,
 		fallbackStep: (
 			error: E,
 		) =>

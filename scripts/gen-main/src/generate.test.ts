@@ -2533,7 +2533,7 @@ Deno.test("generateMain probes a joint method's receiver", async (t) => {
 
 			assertStringIncludes(
 				result.value,
-				`andThen<U, SelfR = R, ArgR = SelfR, Nothing extends never = never, ProbeR extends ${constraint} = never>(this: Pair<unknown, SelfR> & { ${member} }, next: (value: L) => (mini.Pair<U, SelfR | Nothing> | mini.Pair<U, Taken<SelfR, ArgR>>)): Pair<U, Merge<ProbeR, SelfR, ArgR>>;`,
+				`andThen<U, SelfR = R, ArgR = SelfR, Nothing extends never = never, ProbeR extends ${constraint} = never>(this: { ${member} } & Pair<unknown, SelfR>, next: (value: L) => (mini.Pair<U, SelfR | Nothing> | mini.Pair<U, Taken<SelfR, ArgR>>)): Pair<U, Merge<ProbeR, SelfR, ArgR>>;`,
 				"a probed joint method should declare what it infers from the probe",
 			);
 

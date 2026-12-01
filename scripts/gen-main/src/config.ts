@@ -287,8 +287,8 @@ export interface JointMethod {
  * ```ts ignore
  * andThen<U, SelfE = E, ArgE = SelfE, Nothing extends never = never,
  * 	ProbeE extends Option<never> | Settled = never>(
- * 	this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err"> &
- * 		{ err(): ProbeE | Nothing | object },
+ * 	this: { err(): ProbeE | Nothing | object } & Result<unknown, unknown> &
+ * 		Pick<Result<unknown, SelfE>, "err">,
  * 	res: (value: T) =>
  * 		| mini.Result<U, SelfE | Nothing>
  * 		| mini.Result<U, Taken<SelfE, ArgE>>,
