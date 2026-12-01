@@ -171,7 +171,7 @@ long list or a large `times` is safe, sync or async. `map`, `mapErr` and
 `andThen` change what it yields, and `mapInput` changes what it repairs.
 
 `or` and `firstOf` take the wider residue of the recoveries they join, with no
-union, and so does the free function `orElse`. A recovery is covariant in its residue, and one built with
+union of unrelated ones, and so does the free function `orElse`. A recovery is covariant in its residue, and one built with
 `fail` yields none (`never`), so `fail("…").or(succeed(config))` is a
 `Config` recovery with no annotation, and so is the reverse order. Residues
 with no wider one but a union, such as `number` and `Config`, don't
@@ -185,6 +185,13 @@ recovery is a type error. To widen either, annotate the recovery, or name the
 wider type (`orElse<F, T, Config | null>(…)`, `andThen<U, NotFound | Denied>(…)`).
 What they repair is what both do: `succeed(3000).when({ test: (path: string)
 => …, otherwise })` repairs paths, and two unrelated inputs are a type error.
+`when` keeps the recovery's error and adds its `otherwise`, so either can come
+out (`E | F`).
+
+An argument that mixes a main and a mini value needs its type named: a step
+whose one vow holds a main `Ok` and a mini `Err`, or a fallback that is a main
+recovery in one arm and a mini one in the other. Use one form, or annotate what
+the callback returns.
 
 ## How an attempt ends
 
