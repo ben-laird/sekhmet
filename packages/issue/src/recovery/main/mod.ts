@@ -24,6 +24,7 @@
  * @module
  */
 
+import type { Decided } from "@sekhmet/enum/decided";
 import type { Result } from "@sekhmet/enum/result/mini";
 import { Outcome } from "@sekhmet/panic/outcome";
 import type { Outcome as MiniOutcome } from "@sekhmet/panic/outcome/mini";
@@ -149,19 +150,22 @@ export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * A `Panicked` outcome (see `fromPromise`) is a bug, not a failure, so the
 	 * composite stops there and settles with it: `next` is never called.
 	 *
-	 * The residue widens as `or`'s does, with no union: a `fail` (residue
-	 * `never`) whose `next` builds a `Recovery<T, Config, F>` is a
-	 * `Recovery<T, Config, F>`, in either order. Unrelated residues (`number`
-	 * and `Config`) don't type-check.
+	 * The residue is never a union of the two: a `fail` (residue `never`) whose
+	 * `next` builds a `Recovery<T, Config, F>` is a `Recovery<T, Config, F>`, in
+	 * either order, and unrelated residues (`number` and `Config`) don't
+	 * type-check. The main method keeps `self`'s residue, and takes the built
+	 * recovery's only where `self` has none; the free function takes the wider of
+	 * the two, as `or` does.
 	 *
 	 * A throw from `next` or the recovery it builds is a bug, and follows {@linkcode Recovery}'s rule for
 	 * throws: it propagates in a sync chain, and reaches the panic hook in an
 	 * async one, where the attempt never settles.
 	 *
-	 * @template T - The value of the issues they repair
-	 * @template R - The residue they yield: the wider of the two
-	 * @template E - The error `self` fails with, which `next` receives
+	 * @template SelfT - The value of the issues they repair
+	 * @template SelfR - The residue they yield
 	 * @template F - The error the built recovery fails with
+	 * @template ArgR - The argument's `SelfR`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param next - Builds the recovery to try from `self`'s error
 	 * @returns A recovery that yields the first residue, or fails with the
 	 * built recovery's error
@@ -181,10 +185,15 @@ export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<T, R, E, F>(
-		this: Recovery<T, R, E>,
-		next: (error: E) => mini.Recovery<T, R, F>,
-	): Recovery<T, R, F> {
+	orElse<F, SelfT = T, SelfR = R, ArgR = SelfR, Nothing extends never = never>(
+		this: Recovery<SelfT, SelfR, unknown>,
+		next: (
+			error: E,
+		) =>
+			| mini.Recovery<SelfT, SelfR | Nothing, F>
+			| mini.Recovery<SelfT, Decided<SelfR, ArgR>, F>,
+	): Recovery<SelfT, Decided<SelfR, ArgR>, F>;
+	orElse<F>(next: (error: E) => mini.Recovery<T, R, F>): Recovery<T, R, F> {
 		return Recovery.fromMini(mini.orElse(this, next));
 	}
 
