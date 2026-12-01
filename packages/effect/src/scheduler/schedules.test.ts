@@ -485,6 +485,9 @@ Deno.test("batched() uses macrotask when last turn ran below threshold", async (
 	/** Steps in a turn that count it as full; more than this test runs. */
 	const FULL_TURN_THRESHOLD = 10;
 
+	/** The delay of batched()'s back-off macrotask, in ms. */
+	const BACK_OFF_MS = 0;
+
 	using time = new FakeTime();
 	let ran = false;
 	const scheduler = new Scheduler({
@@ -506,13 +509,13 @@ Deno.test("batched() uses macrotask when last turn ran below threshold", async (
 		"a turn after one below the threshold should not run on a microtask",
 	);
 
-	// When: that macrotask fires
-	time.next();
+	// When: the macrotask's delay passes
+	time.tick(BACK_OFF_MS);
 
 	// Then: the nested task ran
 	assertEquals(
 		ran,
 		true,
-		"a turn after one below the threshold should run on a macrotask",
+		"a turn after one below the threshold should run on a macrotask with no delay",
 	);
 });
