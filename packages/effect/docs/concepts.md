@@ -90,7 +90,8 @@ An effect's function returns a `Continuation`, one step of the computation:
 Only the first call to `resolve` counts; later calls are ignored.
 
 [Choose a continuation](./continuations.md) says which to return when, and how to
-write an operator of your own.
+write an operator of your own. [Common mistakes](./common-mistakes.md) says what
+went wrong when an effect doesn't do what you meant.
 
 ### How a chain runs
 
