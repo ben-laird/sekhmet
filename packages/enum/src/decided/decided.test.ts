@@ -25,9 +25,15 @@ Deno.test("Decided is the receiver's type, or the argument's where that is never
 	assertType<IsExact<Decided<number, string>, number | string>>(false);
 	assertType<IsExact<Decided<1 | 2, string>, 1 | 2>>(true);
 
+	// Then: an argument with no type of its own changes nothing
+	assertType<IsExact<Decided<number, never>, number>>(true);
+
 	// Then: any and unknown are types like any other
 	assertType<IsExact<Decided<Any, string>, Any>>(true);
 	assertType<IsExact<Decided<unknown, string>, unknown>>(true);
+	assertType<IsExact<Decided<never, Any>, Any>>(true);
+	assertType<IsExact<Decided<never, unknown>, unknown>>(true);
+	assertType<IsExact<Decided<number, Any>, number>>(true);
 
 	assertEquals(
 		define<Decided<never, string>>("a"),
@@ -55,6 +61,40 @@ Deno.test("a generic receiver's type accepts, and is accepted as, what it decide
 
 	// Then: it doesn't compile
 	assertEquals(typeof mixed, "function", "it should only be written");
+});
+
+Deno.test("a generic receiver's type decides, whatever the argument's is", () => {
+	// Given: code generic over the receiver's type, or a member of it, whose
+	// argument has no type, or another
+	const decide = <T>(value: T): Decided<T, never> => value;
+	const undecide = <T>(value: Decided<T, never>): T => value;
+	const decideOther = <T, U>(value: T): Decided<T, U> => value;
+	const decideMember = <T>(value: string): Decided<T | string, T> => value;
+
+	// Given: code generic over the argument's type, whose receiver has none
+	const decideOpen = <U>(value: U): Decided<never, U> => value;
+	const undecideOpen = <U>(value: Decided<never, U>): U => value;
+
+	// When: a value goes through each
+	const kept = undecide(decide("a"));
+	const opened = undecideOpen(decideOpen("a"));
+
+	// Then: it keeps its type
+	assertType<IsExact<typeof kept, "a">>(true);
+	assertType<IsExact<typeof opened, "a">>(true);
+
+	assertEquals(
+		[kept, opened, decideOther("a"), decideMember("a")],
+		["a", "a", "a", "a"],
+		"each value should be unchanged",
+	);
+
+	// When: what was decided against another type is used as the receiver's
+	// @ts-expect-error: where T is never, it is a U
+	const undecideOther = <T, U>(value: Decided<T, U>): T => value;
+
+	// Then: it doesn't compile
+	assertEquals(typeof undecideOther, "function", "it should only be written");
 });
 
 /** Returns a value checked against a type. */

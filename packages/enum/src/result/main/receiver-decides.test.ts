@@ -5,7 +5,7 @@
  * makes a union.
  */
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type * as mini from "../mini/mod.ts";
 import { Err, Ok, type Result } from "./mod.ts";
@@ -682,6 +682,98 @@ Deno.test("code generic over a Result's types chains, and returns without an ann
 
 	// Then: neither compiles
 	assertEquals(calls.length, 2, "each mismatch should only be written");
+});
+
+Deno.test("a step that can't fail, or can't succeed, leaves generic code its types", () => {
+	// Given: helpers generic over the value and the error, whose first step
+	// is declared to have no error, or no value, and whose second has both
+	/** What the second steps hold. */
+	const NEXT = 2;
+
+	const andThenTwice = <T, E>(
+		result: Result<T, E>,
+		keep: (value: T) => Result<T, never>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E> => result.andThen(keep).andThen(next);
+	const andTwice = <T, E>(
+		result: Result<T, E>,
+		kept: Result<T, never>,
+		next: Result<T, E>,
+	): Result<T, E> => result.and(kept).and(next);
+	const orElseTwice = <T, E>(
+		result: Result<T, E>,
+		refuse: (error: E) => Result<never, E>,
+		next: (error: E) => Result<T, E>,
+	): Result<T, E> => result.orElse(refuse).orElse(next);
+	const orTwice = <T, E>(
+		result: Result<T, E>,
+		refused: Result<never, E>,
+		next: Result<T, E>,
+	): Result<T, E> => result.or(refused).or(next);
+
+	// Given: one whose receiver's error is a union, and one that has none
+	const failsLater = <T, E>(
+		result: Result<T, E | NotFound>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E | NotFound> => {
+		return result.andThen(next).andThen(() => Err(new NotFound()));
+	};
+	const opened = <T, E>(
+		result: Result<T, never>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E> => result.andThen(next).andThen(next);
+
+	// When: calling them
+	const found = Ok<number, NotFound>(1);
+	const missing = Err<number, NotFound>(new NotFound());
+	const fallback = Ok<number, NotFound>(NEXT);
+	const next = (): Result<number, NotFound> => fallback;
+	const results = [
+		andThenTwice(found, (n) => Ok(n), next),
+		andTwice(found, Ok(1), fallback),
+		orElseTwice(missing, (error) => Err(error), next),
+		orTwice(missing, Err(new NotFound()), fallback),
+		opened(Ok(1), next),
+	];
+	const failed = failsLater(found, next);
+
+	// Then: each is a Result of what its code is generic over
+	assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+	assertEquals(
+		results.map((result) => result.unwrap()),
+		[NEXT, NEXT, NEXT, NEXT, NEXT],
+		"each should run both steps",
+	);
+
+	assert(failed.isErr(), "the last step should fail");
+
+	// When: the second step has another type
+	const calls = [
+		<T, E>(r: Result<T, E>, s: Result<T, never>): unknown => {
+			// @ts-expect-error: a NotFound isn't E
+			return r.and(s).andThen(() => Err(new NotFound()));
+		},
+		<T, E, F>(
+			r: Result<T, E>,
+			s: Result<T, never>,
+			next: Result<T, F>,
+		): unknown => {
+			// @ts-expect-error: F isn't E
+			return r.and(s).and(next);
+		},
+		<T, U, E>(
+			r: Result<T, E>,
+			s: Result<never, E>,
+			next: Result<U, E>,
+		): unknown => {
+			// @ts-expect-error: U isn't T
+			return r.or(s).or(next);
+		},
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 3, "each mismatch should only be written");
 });
 
 Deno.test("explicit type arguments keep their positions", () => {
