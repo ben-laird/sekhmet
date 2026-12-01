@@ -231,11 +231,10 @@ export function recover<T, E, P, F>(
  * `Err` as a `Result`, now that no panic is left in it.
  *
  * The payload is thrown as is, and how an outer boundary reports it is the
- * runtime's rule. An object payload (a `Panic`, any `Error`) was recorded by
- * the runtime whose boundary caught it, so an outer boundary of that runtime
- * does not report it again; another runtime's boundary reports it once. A
- * primitive payload (a string, `undefined`, …) can't be recorded, so every
- * boundary that catches it reports it, just as after `resumeUnwind`.
+ * runtime's rule. A boundary's payload is a `Panic`, recorded by the runtime
+ * that caught it, so an outer boundary of that runtime does not report it
+ * again; another runtime's boundary reports it once. A payload of your own
+ * that is no `Panic` is wrapped in one by the boundary that catches it.
  *
  * @template T The type of the success value
  * @template E The type of the error
