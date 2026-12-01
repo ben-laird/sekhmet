@@ -255,6 +255,41 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	}
 
 	/**
+	 * Runs the effect that an effect succeeds with, on the same input. The same as
+	 * `andThen` with the identity, `andThen(self, (inner) => inner)`.
+	 *
+	 * @template I - Input type
+	 * @template T - Inner effect success type
+	 * @template E - Error type of both effects
+	 * @returns An effect that ends as the inner one does, or fails as the outer one
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Success } from "@sekhmet/effect/effect";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * const fetchUser = (id: number) => Success(`user ${id}`);
+	 * const nested = Success(1).map(fetchUser);
+	 * const user = nested.flatten();
+	 *
+	 * const runtime = new Runtime({
+	 *   input: undefined,
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, user), (result) => results.push(result));
+	 * assertEquals(results, [Ok("user 1")]);
+	 * ```
+	 * @see {@link mini.flatten}
+	 */
+	flatten<I, T, E>(this: Effect<I, mini.Effect<I, T, E>, E>): Effect<I, T, E> {
+		return Effect.fromMini(mini.flatten(this));
+	}
+
+	/**
 	 * Runs a side-effecting inspector on the success value without altering the effect.
 	 * If the inspector throws, the exception is captured as `ExceptionOccurred`.
 	 *

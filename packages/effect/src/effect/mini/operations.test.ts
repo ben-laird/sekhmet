@@ -1438,3 +1438,52 @@ Deno.test("inspectErrorEffect() ends as the inspecting effect does when that fai
 		"a throw should replace the failure it inspects",
 	);
 });
+
+// --- flatten ---
+
+Deno.test("flatten() is andThen() with the identity", async (t) => {
+	for (const [label, effect] of SOURCES) {
+		await t.step(label, () => {
+			// Given: an effect that succeeds with that effect
+			const nested = succeed(effect);
+
+			// When: it is flattened, and sequenced by hand
+			const flattened = run(TestSubject.flatten(nested));
+			const byHand = run(TestSubject.andThen(nested, (inner) => inner));
+
+			// Then: both end as the inner effect does
+			assertEquals(flattened, run(effect), "the inner effect should decide");
+
+			assertEquals(flattened, byHand, "both should end the same");
+		});
+	}
+});
+
+Deno.test("flatten() undoes mapping to an effect", () => {
+	// Given: an effect mapped to one that reads the same input
+	/** The input both effects are run with. */
+	const INPUT = 3;
+
+	/** What the first effect succeeds with. */
+	const VALUE = 5;
+
+	const source: Effect<number, number, string> = Success(VALUE);
+	const add = (value: number) => {
+		return new Effect<number, number, string>((input) => {
+			return Ready(Ok(input + value));
+		});
+	};
+
+	// When: it is flattened
+	const result = runWith(
+		TestSubject.flatten(TestSubject.map(source, add)),
+		INPUT,
+	);
+
+	// Then: the inner effect ran on the input
+	assertEquals(
+		result,
+		Ok(INPUT + VALUE),
+		"the inner effect should run on the input the outer one had",
+	);
+});

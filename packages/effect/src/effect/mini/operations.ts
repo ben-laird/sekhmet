@@ -727,3 +727,41 @@ export function inspectErrorEffect<I, T, E>(
 		return andThen(inspector(error), () => Failure<T, E, I>(error));
 	});
 }
+
+/**
+ * Runs the effect that an effect succeeds with, on the same input. The same as
+ * `andThen` with the identity, `andThen(self, (inner) => inner)`.
+ *
+ * @template I - Input type
+ * @template T - Inner effect success type
+ * @template E - Error type of both effects
+ * @param self - The effect of an effect
+ * @returns An effect that ends as the inner one does, or fails as the outer one
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Success, flatten, map } from "@sekhmet/effect/effect/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Runtime } from "@sekhmet/effect/runtime";
+ * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ *
+ * const fetchUser = (id: number) => Success(`user ${id}`);
+ * const nested = map(Success(1), fetchUser);
+ * const user = flatten(nested);
+ *
+ * const runtime = new Runtime({
+ *   input: undefined,
+ *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * });
+ * const results: unknown[] = [];
+ * join(fork(runtime, user), (result) => results.push(result));
+ * assertEquals(results, [Ok("user 1")]);
+ * ```
+ */
+export function flatten<I, T, E>(
+	self: Effect<I, Effect<I, T, E>, E>,
+): Effect<I, T, E> {
+	return andThen(self, (inner) => inner);
+}

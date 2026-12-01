@@ -16,6 +16,7 @@ export type { ResultArms } from "./operations.ts";
 export {
 	and,
 	andThen,
+	flatten,
 	inspect,
 	inspectEffect,
 	inspectError,
