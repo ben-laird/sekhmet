@@ -1222,7 +1222,7 @@ flagged. To fix a finding, finish the work, or replace the `todo` with
 Sekhmet follows GitHub Flow. `main` is protected by a ruleset: it cannot be
 deleted or force-pushed, and every change lands through a pull request, merged
 by squash or rebase so history stays linear. Nobody pushes to `main` directly;
-only the release bot does (see [What happens on merge](#what-happens-on-merge)).
+only the release bot does (see [What a release does](#what-a-release-does)).
 A PR merges once its branch is up to date with `main`, its review threads are
 resolved, and these checks pass:
 
@@ -1426,8 +1426,10 @@ No approval is required. Repository admins can bypass the ruleset.
 
 ## Releasing
 
-Every PR merged to `main` can release. There is no release branch or release
-PR: the Records a PR carries decide what ships.
+Releases run once a day, and on demand. A PR merged to `main` releases nothing
+by itself: its Records wait on `main`, and the next release ships everything
+pending. There is no release branch or release PR: the Records decide what
+ships.
 
 ### Adding a Record
 
@@ -1449,9 +1451,20 @@ and the task runs with `--frozen`. CI puts the same launcher on `PATH` as `dv`
 (`.github/actions/setup-dv`). To bump dv, change the pin and run
 `deno install` to update the lockfile.
 
-### What happens on merge
+### When a release runs
 
-`.github/workflows/release.yml` first runs the full gate (`deno task ci`);
+`.github/workflows/release.yml` runs daily at 12:07 UTC (06:07 US Central
+standard time), though GitHub can start a scheduled run hours late. To release
+sooner, run the `release` workflow on `main` from the Actions tab, or with
+`gh workflow run release.yml`. `deno task dv status` shows what is pending.
+
+The docs site deploys on every merge, so it can describe a change that isn't on
+JSR yet. GitHub disables the schedule after 60 days without repository
+activity; `gh workflow enable release.yml` turns it back on.
+
+### What a release does
+
+The workflow first runs the full gate (`deno task ci`);
 a red tree stops the job before anything is versioned or published. It then
 runs `scripts/release/main.ts`, which only proceeds from the commit `main`
 points at:
@@ -1469,15 +1482,33 @@ The release bot is the one pusher to `main` outside a PR. It pushes the
 `chore(release): …` commit and the tags with `DV_PAT`, the owner's
 fine-grained token (this repository only, `contents: write` and
 `workflows: write`), which has the ruleset's admin bypass. That push runs
-`ci`, `compat` and the docs deploy again on the bump commit; the `release`
-run it starts skips itself, so releases never recurse.
+`ci`, `compat` and the docs deploy again on the bump commit, and never another
+release. After each successful release run, `compat-smoke` tests what is on
+JSR.
 
 An untagged version is released even without a Record, which is how the
-first run publishes every package at its current `0.1.0`. A merge with no
-Records and nothing untagged releases nothing. If a publish fails (or takes
-longer than five minutes), the job fails after the other packages publish;
-rerun the `release` workflow on `main` from the Actions tab with **force**
-checked. Versions already on JSR are not uploaded again, and every package
+first run published every package at `0.1.0`. A run with no Records and nothing
+untagged releases nothing.
+
+Only packages under `packages/` are released. Members marked
+`"publish": false` (everything in `scripts/`) never are.
+
+### When a release fails
+
+If `main` moves while a run is in its gate, the run fails without releasing,
+and a run that fails before its bump commit is pushed changes nothing. Either
+way, the next run releases what is pending: the daily one, or a new one started
+by hand. A run that fails between pushing the bump and pushing the tags leaves
+untagged versions, which the next run tags and publishes (a package with a new
+Record moves to its next version first). A package that had already reached JSR
+gets no GitHub Release until a forced run.
+
+If a publish fails (or takes longer than five minutes), the job fails after the
+other packages publish. The failed version is tagged by then, so the daily run
+doesn't retry it: start a new `release` run on `main` with **force** checked.
+Like any run, a forced one also releases the Records pending by then, and a
+package with one moves to its next version, so the failed version never reaches
+JSR. Versions already on JSR are not uploaded again, and every package
 that is on JSR at its current version and has no GitHub Release gets one, with
 its changelog section. That includes a version whose upload reached JSR before
 `deno publish` failed. Existing Releases are left alone.
@@ -1485,9 +1516,6 @@ its changelog section. That includes a version whose upload reached JSR before
 A package's first release needs the package to exist on JSR already: JSR
 never creates one on upload, and `deno publish` fails with "Following
 packages don't exist". See "First release on JSR" under Adding New Packages.
-
-Only packages under `packages/` are released. Members marked
-`"publish": false` (everything in `scripts/`) never are.
 
 ## Adding New Packages
 
@@ -1519,8 +1547,8 @@ New packages should:
 
 ### First release on JSR
 
-Before the PR that publishes a new package merges, a maintainer of the
-`@sekhmet` scope does two things on JSR:
+Before the PR that publishes a new package merges (the next release ships it),
+a maintainer of the `@sekhmet` scope does two things on JSR:
 
 1. Creates the package at
    `https://jsr.io/new?scope=sekhmet&package=<name>`.
@@ -1528,9 +1556,9 @@ Before the PR that publishes a new package merges, a maintainer of the
    `ben-laird/sekhmet`, so the release workflow can publish over GitHub
    OIDC.
 
-If the PR merged first, the release job fails on that package after tagging
-it. Do both steps, then rerun the `release` workflow on `main` with
-**force** checked (see What happens on merge). `@sekhmet/schema` 0.1.0 was
+If a release ran first, its job failed on that package after tagging it. Do
+both steps, then start a new `release` run on `main` with **force** checked
+(see [When a release fails](#when-a-release-fails)). `@sekhmet/schema` 0.1.0 was
 published this way (2026-11-18).
 
 ## Questions?

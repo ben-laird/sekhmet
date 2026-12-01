@@ -5,9 +5,9 @@
 #
 # It tests what is already published, not the pull request's code, so it
 # skips pull requests and runs:
-#   - after every successful `release` run, to check what was just published;
-#     `release` runs on every push to main, so a push trigger here would only
-#     run the smoke twice
+#   - after every successful `release` run (daily, and by hand), to check what
+#     was just published. A run with nothing to release can't be told apart
+#     here, and smoking after it checks the runtimes and JSR for drift
 #   - weekly, to catch drift in runtimes, JSR's npm layer and the tools
 #   - by hand (workflow_dispatch), optionally pinned with `--version`
 # It lives apart from compat.yml so its triggers, concurrency and failure
@@ -31,14 +31,11 @@ on:
         default: ""
 
 # Each completed `release` run gets a group of its own, so none can cancel or
-# replace another's smoke. A real release always starts a second `release` run:
-# its `chore(release):` push, which that job's `if:` skips, completing seconds
-# after the real run. Every completion starts a run here, and a run joins its
-# group before any job's `if:` is read, so under one shared group the skipped
-# run, which smokes nothing, cancelled the real release's smoke (#266). A
-# `release` run that succeeds with nothing to publish can't be told apart here,
-# so its smoke runs beside a real one instead of cancelling it. A weekly or
-# manual run still supersedes an older one of its own kind on the same ref.
+# replace another's smoke. Every completion starts a run here, even one whose
+# job failed, and a run joins its group before any job's `if:` is read, so
+# under one shared group a run that smokes nothing could cancel a real
+# release's smoke (#266). A weekly or manual run still supersedes an older one
+# of its own kind on the same ref.
 concurrency:
   group: compat-smoke-${{ github.event_name }}-${{ github.event.workflow_run.id || github.ref }}
   cancel-in-progress: true
@@ -49,7 +46,7 @@ permissions:
 jobs:
   smoke:
     name: smoke (${{ matrix.runtime }}${{ matrix.node && format(', Node {0}', matrix.node) || '' }})
-    # After a release, only a successful one has something new to check.
+    # After a failed release run, JSR may not hold what main describes.
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20

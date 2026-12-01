@@ -1,5 +1,7 @@
-# Release on merge to main. Every push runs the full quality gate
-# (`deno task ci`), then scripts/release/main.ts:
+# Releases what is pending on main, once a day and on demand (#288). A merge
+# releases nothing by itself: its Records wait on main for the next run. Every
+# run goes through the full quality gate (`deno task ci`), then
+# scripts/release/main.ts:
 #
 #   1. dv status       capture what is pending before Records are consumed
 #   2. dv version       bump manifests, write CHANGELOGs, commit (if Records)
@@ -8,7 +10,17 @@
 #                       push the tags
 #   5. gh release       one GitHub Release per tag that reached JSR
 #
-# With nothing pending and nothing untagged the run is a quick no-op.
+# With nothing pending and nothing untagged the run releases nothing. That
+# includes a version that was tagged and never reached JSR: the daily run never
+# retries it, so a failed publish needs a manual run with `force`. Any run,
+# forced or not, releases everything pending.
+#
+# To release now, run this workflow on main from the Actions tab
+# (`gh workflow run release.yml`). GitHub disables a scheduled workflow after
+# 60 days without repository activity, and with it the manual trigger:
+# `gh workflow enable release.yml` turns both back on. Forks start with
+# schedules disabled, and a fork has no DV_PAT to release with.
+#
 # JSR auth is GitHub OIDC (id-token: write); every @sekhmet package is linked
 # to this repository on jsr.io, so no token is stored.
 #
@@ -17,19 +29,21 @@
 # are pushed with DV_PAT, the owner's fine-grained token (this repository
 # only, `contents: write` and `workflows: write`), which has the ruleset's
 # admin bypass. Unlike GITHUB_TOKEN pushes, PAT pushes trigger workflows:
-#   - this one: the bump commit starts a `release` run that the job's `if:`
-#     guard skips, so a release never recurses;
+#   - not this one, which has no push trigger, so a release never recurses;
 #   - ci.yml and compat.yml run on the bump commit, as on any push to main;
-#   - docs.yml redeploys the site from the bump commit;
-#   - compat-smoke.yml fires when each `release` run completes, but smokes
-#     only after a successful one, so the skipped run adds nothing.
+#   - docs.yml redeploys the site from the bump commit.
+# compat-smoke.yml starts when a `release` run on main completes, and smokes
+# only after a successful one.
 # No workflow triggers on tags or releases.
 
 name: release
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # Daily at 12:07 UTC (06:07 US Central standard time), just past 12:00:
+    # GitHub delays, and may drop, scheduled runs under load, which is highest
+    # at the start of every hour. A run can still start hours late.
+    - cron: "7 12 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -37,6 +51,8 @@ on:
         type: boolean
         default: false
 
+# One release at a time. A run started meanwhile waits; only one can wait, so a
+# newer one replaces it.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -46,8 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     # Only main: a manual run on another branch would push that branch to main
     # and publish it (scripts/release also refuses unless HEAD is main's tip).
-    # startsWith, not contains: a squash merge can mention the prefix in its body.
-    if: ${{ github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     timeout-minutes: 30
     permissions:
       contents: write

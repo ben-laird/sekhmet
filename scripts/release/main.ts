@@ -1,6 +1,6 @@
 /**
- * Release driver for `.github/workflows/release.yml`: run on every push to
- * main, it versions pending Records, pushes the bump, tags and publishes with
+ * Release driver for `.github/workflows/release.yml`: run on main daily and on
+ * demand, it versions pending Records, pushes the bump, tags and publishes with
  * `dv release`, and opens one GitHub Release per newly released tag. With
  * `--force`, it also opens the ones missing for current versions already on JSR.
  *
