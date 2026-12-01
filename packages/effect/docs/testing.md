@@ -1451,5 +1451,9 @@ Deno.test("a fiber that hangs says why", () => {
 | `fork` returns, and no timer fires      | the same loop, on `microtask()`      | the same                                                              |
 | it ends, after the real time            | no `FakeTime` when the timer started | [create it before the fork](#timers)                                  |
 
+A test that hangs while it awaits under `FakeTime` never gives the real clock
+back, so a later `new FakeTime()` in the same file fails with `Cannot construct
+FakeTime: time is already faked`. Look at the first failure in the file.
+
 [Choose a continuation](./continuations.md) explains what makes a fiber wait, and
 the [recipes](./recipes.md) have effects to try these tests on.
