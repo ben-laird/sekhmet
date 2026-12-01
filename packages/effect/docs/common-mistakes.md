@@ -1245,8 +1245,9 @@ for (let i = 0; i < 4000; i++) {
 	all = all.zip(side);
 }
 fork(runtime, all).cancel();
-// On Deno: 4001 sides started, 2940 were cleaned up, and two RangeErrors logged.
-// At 2000 all were cleaned up. The numbers depend on the engine and its stack.
+// On Deno, in eight runs: 4001 sides started, 2321 to 3597 were cleaned up, and a
+// RangeError was logged. At 2000 all were cleaned up. The numbers depend on the
+// engine and its stack, and differ from run to run.
 ```
 
 Until it is fixed: zip in pairs, so that the depth is the logarithm of the count.
