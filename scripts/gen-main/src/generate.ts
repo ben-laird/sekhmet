@@ -1067,10 +1067,10 @@ interface JointParam {
 	readonly own: string;
 	/** The method's name for the receiver's type (`SelfE`). */
 	readonly self: string;
-	/** The method's name for the argument's type (`ArgE`). */
-	readonly argument: string;
-	/** Whether the class consumes it (`in`), produces it (`out`), or neither. */
-	readonly variance: "in" | "out" | undefined;
+	/** The method's name for the argument's type (`ArgE`); none for an `in` one, which both infer. */
+	readonly argument: string | undefined;
+	/** Whether the class annotates it `in` or `out`. */
+	readonly annotated: boolean;
 }
 
 /** What a joint method declares, and how it spells its joint parameters. */
@@ -1081,10 +1081,10 @@ interface JointSignature {
 	readonly defaults: ReadonlyMap<string, string>;
 	/** The method's name for each receiver's type, by its mini name. */
 	readonly names: ReadonlyMap<string, string>;
+	/** How an argument spells each (`Accepted<SelfE, ArgE>`), by its mini name. */
+	readonly accepted: ReadonlyMap<string, string>;
 	/** How the result spells each (`Decided<SelfE, ArgE>`), by its mini name. */
 	readonly decided: ReadonlyMap<string, string>;
-	/** How the arguments' types are rendered, given how the result's are. */
-	readonly argumentContext: (context: RenderContext) => RenderContext;
 	/** The type of the method's `this`, when it has any. */
 	readonly receiver: string | undefined;
 	/** The docs of the arguments' types. */
@@ -1096,8 +1096,8 @@ const NO_JOINT: JointSignature = {
 	typeParams: [],
 	defaults: new Map(),
 	names: new Map(),
+	accepted: new Map(),
 	decided: new Map(),
-	argumentContext: (context) => context,
 	receiver: undefined,
 	templates: [],
 };
@@ -1222,18 +1222,9 @@ function jointError({
 	if (unshared !== undefined) {
 		return `\`joint\` names ${unshared}, which no argument supplies`;
 	}
-	const unannotated = joint.find(({ variance }) => variance === undefined);
+	const unannotated = joint.find(({ annotated }) => !annotated);
 	if (unannotated !== undefined) {
-		return `a joint method's receiver decides ${unannotated.own}, so ${form.type.name} must annotate it \`in\` or \`out\``;
-	}
-	const inputs = new Set(
-		joint.flatMap(({ variance, declared }) => {
-			return variance === "in" ? [declared.name] : [];
-		}),
-	);
-	const [loose] = args.flatMap((type) => looseInputs({ type, inputs }));
-	if (loose !== undefined) {
-		return `\`joint\` names ${loose}, which ${form.type.name} consumes, so an argument may name it only as a type argument, and never beside another`;
+		return `a joint method infers ${unannotated.own} by its variance, so ${form.type.name} must annotate it \`in\` or \`out\``;
 	}
 	const taken = new Set([
 		...rename.values(),
@@ -1242,7 +1233,9 @@ function jointError({
 		}),
 	]);
 	const clash = joint
-		.flatMap(({ self, argument }) => [self, argument])
+		.flatMap(({ self, argument }) => {
+			return argument === undefined ? [self] : [self, argument];
+		})
 		.find((name) => taken.has(name));
 
 	return clash === undefined
@@ -1256,7 +1249,7 @@ function decidedType({
 	name,
 }: {
 	module: Module;
-	name: "Accepted" | "Decided" | "DecidedInput" | "WhenInputOpen";
+	name: "Accepted" | "Decided";
 }): string {
 	const [home] = /^.*\/packages\/enum\//.exec(module.outputUrl) ?? [];
 	const specifier =
@@ -1265,46 +1258,6 @@ function decidedType({
 			: specifierFor({ from: module.outputUrl, to: `${home}${DECIDED_FILE}` });
 
 	return importType({ module, specifier, name });
-}
-
-/**
- * How an argument spells a joint parameter that the class consumes. The named
- * type that takes it becomes a choice between two of itself: one of the
- * argument's own parameter, for a receiver that leaves it open, and one of
- * the receiver's, for any other.
- */
-function inputContext({
-	module,
-	input,
-	context,
-}: {
-	module: Module;
-	input: JointParam;
-	context: RenderContext;
-}): RenderContext {
-	const { declared, self, argument } = input;
-	const spelled = (spelling: string): RenderContext => ({
-		...context,
-		rename: new Map([...context.rename, [declared.name, spelling]]),
-	});
-
-	return {
-		...context,
-		override(type) {
-			if (!takes({ type, param: declared.name })) {
-				return context.override?.(type);
-			}
-			const when = decidedType({ module, name: "WhenInputOpen" });
-			const decided = decidedType({ module, name: "DecidedInput" });
-			const open = renderType({ type, context: spelled(argument) });
-			const fixed = renderType({
-				type,
-				context: spelled(`${decided}<${self}>`),
-			});
-
-			return `${when}<${self}, ${open}, ${fixed}>`;
-		},
-	};
 }
 
 /**
@@ -1338,16 +1291,18 @@ function jointSignature({
 		if (own === undefined || !entry.parameters.includes(declared.name)) {
 			return [];
 		}
-		const param = {
-			declared,
-			own,
-			self: `${JOINT_PREFIX}${own}`,
-			argument: `${ARGUMENT_PREFIX}${own}`,
-		};
 		const erased = erasure(module.variances.get(own) ?? []);
-		if (erased === undefined) return [{ ...param, variance: undefined }];
+		const input = erased === "never";
 
-		return [{ ...param, variance: erased === "never" ? "in" : "out" }];
+		return [
+			{
+				declared,
+				own,
+				self: `${JOINT_PREFIX}${own}`,
+				argument: input ? undefined : `${ARGUMENT_PREFIX}${own}`,
+				annotated: erased !== undefined,
+			},
+		];
 	});
 	const message = jointError({ entry, signature, form, rename, joint });
 	if (message !== undefined) return failure({ feature, symbol: name, message });
@@ -1361,56 +1316,40 @@ function jointSignature({
 	});
 	if (!thisType.ok) return thisType;
 
+	const spelled = (name: "Accepted" | "Decided") => {
+		return new Map(
+			joint.map(({ declared, self, argument }) => {
+				if (argument === undefined) return [declared.name, self];
+				const type = decidedType({ module, name });
+
+				return [declared.name, `${type}<${self}, ${argument}>`];
+			}),
+		);
+	};
+	const settled = joint.flatMap(({ declared, self, argument }) => {
+		return argument === undefined ? [] : [{ declared, self, argument }];
+	});
+
 	return ok({
 		typeParams: [
 			...joint.map(({ declared }) => declared),
-			...joint.map(({ declared, argument }) => {
+			...settled.map(({ declared, argument }) => {
 				return { ...declared, name: argument };
 			}),
 		],
 		defaults: new Map([
 			...joint.map(({ declared, own }) => [declared.name, own] as const),
-			...joint.map(({ argument, self }) => [argument, self] as const),
+			...settled.map(({ argument, self }) => [argument, self] as const),
 		]),
 		names: new Map(joint.map(({ declared, self }) => [declared.name, self])),
-		decided: new Map(
-			joint.map(({ declared, self, argument, variance }) => {
-				const decided = decidedType({
-					module,
-					name: variance === "in" ? "DecidedInput" : "Decided",
-				});
-
-				return [declared.name, `${decided}<${self}, ${argument}>`];
-			}),
-		),
-		argumentContext(context) {
-			const accepted = joint.flatMap(
-				({ declared, self, argument, variance }) => {
-					if (variance === "in") return [];
-					const type = decidedType({ module, name: "Accepted" });
-
-					return [[declared.name, `${type}<${self}, ${argument}>`] as const];
-				},
-			);
-			const outer: RenderContext = {
-				...context,
-				rename: new Map([...context.rename, ...accepted]),
-			};
-
-			return joint.reduce((inner, input) => {
-				if (input.variance !== "in") return inner;
-
-				return inputContext({ module, input, context: inner });
-			}, outer);
-		},
+		accepted: spelled("Accepted"),
+		decided: spelled("Decided"),
 		receiver: thisType.value,
-		templates: joint.map(({ self, argument, variance }): JsDocTag => {
-			const open = variance === "in" ? "unknown" : "never";
-
+		templates: settled.map(({ self, argument }): JsDocTag => {
 			return {
 				kind: "template",
 				name: argument,
-				doc: `The argument's \`${self}\`, used only where the receiver's is \`${open}\``,
+				doc: `The argument's \`${self}\`, used only where the receiver's is \`never\``,
 			};
 		}),
 	});
@@ -1598,7 +1537,10 @@ function methodHead({
 		rename,
 		...(receiver.barrel === undefined ? {} : { barrel: receiver.barrel }),
 	});
-	const argumentContext = joint.argumentContext(context);
+	const argumentContext: RenderContext = {
+		...context,
+		rename: new Map([...context.rename, ...joint.accepted]),
+	};
 	const typeParams = renderTypeParams({
 		typeParams: [...methodTypeParams, ...joint.typeParams],
 		context: { ...context, rename: names },
@@ -3116,58 +3058,6 @@ function suppliedBy(type: TypeNode | undefined): string[] {
 			: [];
 
 	return [...own, ...childTypes(type).flatMap(suppliedBy)];
-}
-
-/** Whether a named type takes a type parameter directly, as a type argument. */
-function takes({ type, param }: { type: TypeNode; param: string }): boolean {
-	return (
-		type.kind === "ref" &&
-		type.args.some((arg) => {
-			return (
-				arg.kind === "ref" &&
-				arg.resolution.kind === "typeParam" &&
-				arg.name === param
-			);
-		})
-	);
-}
-
-/**
- * The `inputs` an argument's type names anywhere but inside a named type that
- * takes that one alone, where a choice between two of it can't be spelled.
- */
-function looseInputs({
-	type,
-	inputs,
-}: {
-	type: TypeNode | undefined;
-	inputs: ReadonlySet<string>;
-}): string[] {
-	if (type === undefined) return [];
-	const taken = [...inputs].filter((param) => takes({ type, param }));
-	const [only] = taken;
-	if (taken.length === 1 && only !== undefined) {
-		return typeParamNames(type).filter((param) => {
-			return param !== only && inputs.has(param);
-		});
-	}
-	if (type.kind === "ref" && inputs.has(type.name) && type.args.length === 0) {
-		return [type.name];
-	}
-
-	return childTypes(type).flatMap((child) => {
-		return looseInputs({ type: child, inputs });
-	});
-}
-
-/** Every type parameter a type names. */
-function typeParamNames(type: TypeNode): string[] {
-	const own =
-		type.kind === "ref" && type.resolution.kind === "typeParam"
-			? [type.name]
-			: [];
-
-	return [...own, ...childTypes(type).flatMap(typeParamNames)];
 }
 
 /** The barrel interface a top-level type names, if it names one by name. */

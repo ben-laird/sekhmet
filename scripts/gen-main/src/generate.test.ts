@@ -2397,7 +2397,7 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 	);
 });
 
-Deno.test("generateMain chooses a step by the input its receiver reads", () => {
+Deno.test("generateMain infers a joint input from the receiver and the argument together", () => {
 	// Given: andThen, joint in both parameters, on a Pair that consumes one
 	const sameInput: DocSymbol = fn(
 		"follow",
@@ -2425,20 +2425,14 @@ Deno.test("generateMain chooses a step by the input its receiver reads", () => {
 		typeParams: "in L, out R",
 	});
 
-	// Then: the argument may decide the input only where the receiver leaves
-	// it open, and the choice wraps the step that takes it
+	// Then: the receiver and the argument share one parameter for the input,
+	// and settle the other
 	assert(result.ok, "the feature should generate");
 
 	assertStringIncludes(
 		result.value,
-		"follow<SelfL = L, SelfR = R, ArgL = SelfL, ArgR = SelfR>(this: Pair<SelfL, SelfR>, next: () => WhenInputOpen<SelfL, mini.Pair<ArgL, Accepted<SelfR, ArgR>>, mini.Pair<DecidedInput<SelfL>, Accepted<SelfR, ArgR>>>): Pair<DecidedInput<SelfL, ArgL>, Decided<SelfR, ArgR>>;",
-		"an `in` joint parameter should be chosen around the type that takes it",
-	);
-
-	assertStringIncludes(
-		result.value,
-		"@template ArgL - The argument's `SelfL`, used only where the receiver's is `unknown`",
-		"an input's argument should be documented by what leaves it open",
+		"follow<SelfL = L, SelfR = R, ArgR = SelfR>(this: Pair<SelfL, SelfR>, next: () => mini.Pair<SelfL, Accepted<SelfR, ArgR>>): Pair<SelfL, Decided<SelfR, ArgR>>;",
+		"an `in` joint parameter should be the receiver's and the argument's alike",
 	);
 });
 
@@ -2543,25 +2537,6 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			returnType: typeParam("E"),
 		}),
 	);
-	const feed = fn(
-		"feed",
-		signature({
-			typeParams: ["A", "E"],
-			params: [SELF_PAIR, param("value", typeParam("A"))],
-			returnType: typeParam("E"),
-		}),
-	);
-	const twin = fn(
-		"twin",
-		signature({
-			typeParams: ["A", "E"],
-			params: [
-				SELF_PAIR,
-				param("other", named("Pair", [typeParam("A"), typeParam("E")])),
-			],
-			returnType: typeParam("E"),
-		}),
-	);
 	const write = fn("write", {
 		...signature({
 			typeParams: ["A", "E"],
@@ -2587,8 +2562,6 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 		swap,
 		clash,
 		argued,
-		feed,
-		twin,
 		nested,
 		write,
 		overloaded,
@@ -2642,24 +2615,10 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			says: "ArgR is already",
 		},
 		{
-			why: "a consumed parameter outside a named type",
-			name: "feed",
-			parameters: ["A"],
-			says: "only as a type argument",
-			typeParams: "in L, out R",
-		},
-		{
-			why: "two consumed parameters of one named type",
-			name: "twin",
-			parameters: ["A", "E"],
-			says: "never beside another",
-			typeParams: "in L, in R",
-		},
-		{
 			why: "a joint parameter with no variance",
 			name: "andThen",
 			parameters: ["E"],
-			says: "decides R",
+			says: "infers R",
 			typeParams: "out L, in out R",
 		},
 		{

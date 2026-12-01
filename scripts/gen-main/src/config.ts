@@ -209,19 +209,20 @@ export interface ClassFeature extends FeatureBase {
 /**
  * A `self`-first function with a plain receiver (`self: Primary<A, B>`) whose
  * receiver and an argument both supply the listed type parameters. The
- * receiver decides each one, and the argument only where the receiver leaves
- * it open (`never` for an `out` parameter, `unknown` for an `in` one), so a
- * call never joins the two into a union. The types that say so live in
- * `@sekhmet/enum/decided`.
+ * receiver decides an `out` one, and the argument only where the receiver
+ * leaves it open (`never`), so a call never joins the two into a union; the
+ * types that say so live in `@sekhmet/enum/decided`. An `in` one is inferred
+ * from the two together.
  *
  * The signature is derived from mini's: the method's own parameters come
  * first, so explicit type arguments still fit, then the receiver's type for
- * each joint one (`SelfT`, defaulting to the class's), then the argument's
- * (`ArgT`, defaulting to the receiver's). The receiver is a typed `this` that
- * names the joint parameters and erases the others (`unknown` for an `out`
- * one, `never` for an `in` one, as the primary annotates them), so a union of
- * `Primary`s infers as one; an argument that only consumes an erased one
- * (`andThen`'s `T`) still names the class's. Option's `or`, joint in `T`, is
+ * each joint one (`SelfT`, defaulting to the class's), then the argument's for
+ * each `out` one (`ArgT`, defaulting to the receiver's). The receiver is a
+ * typed `this` that names the joint parameters and erases the others
+ * (`unknown` for an `out` one, `never` for an `in` one, as the primary
+ * annotates them), so a union of `Primary`s infers as one; an argument that
+ * only consumes an erased one (`andThen`'s `T`) still names the class's.
+ * Option's `or`, joint in `T`, is
  *
  * ```ts ignore
  * or<SelfT = T, ArgT = SelfT>(
@@ -230,9 +231,7 @@ export interface ClassFeature extends FeatureBase {
  * ): Option<Decided<SelfT, ArgT>>
  * ```
  *
- * implemented by the plain method. An `in` parameter is chosen around the
- * named type that takes it (`WhenInputOpen`), so an argument may name one only
- * as a type argument, and never beside another.
+ * implemented by the plain method.
  *
  * Name only parameters that both the receiver and an argument supply; one
  * no argument supplies fails generation, and so does one without an `in` or

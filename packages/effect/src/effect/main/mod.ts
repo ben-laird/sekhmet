@@ -20,12 +20,7 @@
  * @module
  */
 
-import type {
-	Accepted,
-	Decided,
-	DecidedInput,
-	WhenInputOpen,
-} from "@sekhmet/enum/decided";
+import type { Accepted, Decided } from "@sekhmet/enum/decided";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -138,7 +133,6 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @template SelfI - Input type
 	 * @template SelfE - Error type
 	 * @template U - Second effect success type
-	 * @template ArgI - The argument's `SelfI`, used only where the receiver's is `unknown`
 	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
 	 * @param nextStep - Function that creates the second effect from the first's success value
 	 * @returns A new effect combining both operations
@@ -165,16 +159,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U, SelfI = I, SelfE = E, ArgI = SelfI, ArgE = SelfE>(
+	andThen<U, SelfI = I, SelfE = E, ArgE = SelfE>(
 		this: Effect<SelfI, unknown, SelfE>,
-		nextStep: (
-			value: T,
-		) => WhenInputOpen<
-			SelfI,
-			mini.Effect<ArgI, U, Accepted<SelfE, ArgE>>,
-			mini.Effect<DecidedInput<SelfI>, U, Accepted<SelfE, ArgE>>
-		>,
-	): Effect<DecidedInput<SelfI, ArgI>, U, Decided<SelfE, ArgE>>;
+		nextStep: (value: T) => mini.Effect<SelfI, U, Accepted<SelfE, ArgE>>,
+	): Effect<SelfI, U, Decided<SelfE, ArgE>>;
 	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
 		return Effect.fromMini(mini.andThen(this, nextStep));
 	}
@@ -457,7 +445,6 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @template SelfI - Input type
 	 * @template SelfT - Success type
 	 * @template F - Fallback effect error type
-	 * @template ArgI - The argument's `SelfI`, used only where the receiver's is `unknown`
 	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
 	 * @param fallbackStep - Function that creates the fallback effect from the error
 	 * @returns A new effect that tries the primary and falls back on error
@@ -485,16 +472,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<F, SelfI = I, SelfT = T, ArgI = SelfI, ArgT = SelfT>(
+	orElse<F, SelfI = I, SelfT = T, ArgT = SelfT>(
 		this: Effect<SelfI, SelfT, unknown>,
-		fallbackStep: (
-			error: E,
-		) => WhenInputOpen<
-			SelfI,
-			mini.Effect<ArgI, Accepted<SelfT, ArgT>, F>,
-			mini.Effect<DecidedInput<SelfI>, Accepted<SelfT, ArgT>, F>
-		>,
-	): Effect<DecidedInput<SelfI, ArgI>, Decided<SelfT, ArgT>, F>;
+		fallbackStep: (error: E) => mini.Effect<SelfI, Accepted<SelfT, ArgT>, F>,
+	): Effect<SelfI, Decided<SelfT, ArgT>, F>;
 	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {
 		return Effect.fromMini(mini.orElse(this, fallbackStep));
 	}

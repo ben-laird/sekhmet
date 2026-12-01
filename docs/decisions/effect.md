@@ -110,9 +110,10 @@ changed after the check. _Decided by the owner, 2026-11-30 (#216)._
 
 ## 5. Main's `and`, `andThen`, `or` and `orElse` infer as mini's do (#15, #220)
 
-_Superseded on 2026-11-30 by [decision 8](#8-the-receiver-decides-237): the
-receiver's types are kept, so nothing joins. Which parameters are shared, and
-`Effect`'s variance, still hold._
+_Superseded on 2026-11-30, for values and errors, by
+[decision 8](#8-the-receiver-decides-values-and-errors-237): the receiver's
+types are kept, so they don't join. The input, which parameters are shared, and
+`Effect`'s variance still hold._
 
 Main's four sequencing combinators infer what the receiver and the argument
 both supply from the two together, as mini's free functions do, through a
@@ -221,32 +222,30 @@ Names ruled out: `Bind` and `Bound`, monad jargon that doesn't say what it does;
 `Stacked`, which names the mechanism; and a `then` field, because an object with
 one is treated as a promise. _Decided by the owner, 2026-11-30 (#219)._
 
-## 8. The receiver decides (#237)
+## 8. The receiver decides values and errors (#237)
 
-Main's four sequencing combinators keep the receiver's types, as in enum
-([enum, decision 5](enum.md#5-the-receiver-decides-237)). A step supplies the
-value or the error only where the receiver's is `never`, and the input, which
-`Effect` consumes, only where the receiver's is `unknown`. So
-`Success("x").andThen(() => readsConfig)` still reads the config, and
-`Failure("x").orElse(() => Success(1))` is still an `Effect<unknown, number,
-never>`. _Decided by the owner, 2026-11-30 (#237)._
+Main's four sequencing combinators keep the receiver's value and error types,
+as in enum ([enum, decision 5](enum.md#5-the-receiver-decides-237)). A step
+supplies one only where the receiver's is `never`:
+`Failure("x").orElse(() => Success(1))` is an `Effect<unknown, number, never>`.
+_Decided by the owner, 2026-11-30 (#237)._
 
-- **A step that reads more than the receiver is rejected,** where decision 5's
-  form took the narrower input. Annotate the receiver
-  (`const both: Effect<Config & Db, string, never> = readsConfig`), or name its
-  input (`andThen<string, Config & Db>(…)`).
-- **The input is chosen around the step,** not inside it: `WhenInputOpen<SelfI,
-  mini.Effect<ArgI, …>, mini.Effect<DecidedInput<SelfI>, …>>`. With
-  `DecidedInput<SelfI, ArgI>` as the step's input, a `Success(x)` in a callback
-  took `DecidedInput<I, never>` from its context, so code generic over `I`
-  stopped compiling. Making that `unknown` instead crashed the compiler.
-- **An input of `any` isn't open,** as a value or an error of `any` isn't: an
-  `Effect<any, …>` keeps it. `unknown` fits `any`, so the helpers tell the two
-  apart by their keys (`[keyof Self, unknown] extends [never, Self]`). Nesting a
-  second conditional for it (`0 extends 1 & Self`) halved how long a generic
-  chain can be.
-- **An input of exactly `never` isn't open.** A step that reads `never` no
-  longer follows one that reads a config.
+**The input is inferred from both steps,** as in decision 5, in the two methods
+that pass the same input on (`andThen` and `orElse`). A step may read more than
+the receiver: after one that reads `Config`, a step that reads `PooledConfig`
+(a `Config` that says more) makes a chain that needs `PooledConfig`. Two
+unrelated inputs are still a mismatch: annotate the receiver with what both need
+(`const both: Effect<Config & Db, string, never> = readsConfig`), or name it
+(`andThen<string, Config & Db>(…)`). _Decided by the owner, 2026-11-30 (#250)._
+
+- **Why inputs differ:** a wider value or error is a looser result, which hides
+  a mistake until it is used. A narrower input is a stricter one: the chain asks
+  for what it reads, and the runtime that can't supply it doesn't type-check.
+- **Superseded the same day: the receiver decides the input too,** open as
+  `unknown`. The first form of this decision kept the receiver's input and took
+  a step's only where the receiver's was `unknown`, so a step that read more was
+  rejected. It needed two more helper types, and every `andThen` had to choose
+  between two spellings of its step by the receiver's input.
 - **A union of effects** takes `and` and `or` in some orders of its arms and not
   in others, as before: the next step must accept what either arm hands it, and
   an argument inferred for one arm may not fit the other. `andThen` and `orElse`

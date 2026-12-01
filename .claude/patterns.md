@@ -618,13 +618,15 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `self: Primary<…>`, fails generation. Every type parameter comes before the
   method's own and has no default, so for a new method use `joint` (below).
 - **Joint type parameters.** Where a method's receiver and argument both supply
-  a type parameter (`E` in `andThen`, `T` in `or`), **the receiver decides**: its
-  type is kept, and the argument's is used only where the receiver leaves the
-  parameter open. A call never makes a union, or a type wider than the
-  receiver's, so main is stricter than mini, which joins the two (#237). A
-  method works this way when the feature's `joint` lists it:
-  `joint: [{ name: "andThen", parameters: ["E"] }]`. The signature is derived
-  from mini's, with the plain method as its implementation:
+  an `out` type parameter, one a value is read from (`E` in `andThen`, `T` in
+  `or`), **the receiver decides**: its type is kept, and the argument's is used
+  only where the receiver leaves the parameter open. A call never makes a union,
+  or a value or error type wider than the receiver's, so main is stricter than
+  mini, which joins the two (#237). An `in` one, which a value is handed to
+  (`Effect`'s input), is inferred from the two together, as in mini, so a step
+  may read more than the receiver. A method works this way when the feature's
+  `joint` lists it: `joint: [{ name: "andThen", parameters: ["E"] }]`. The
+  signature is derived from mini's, with the plain method as its implementation:
 
   ```ts ignore
   // Option
@@ -635,40 +637,25 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   or(optionB: mini.Option<T>): Option<T> {
 
   // Effect, whose `I` is contravariant
-  andThen<U, SelfI = I, SelfE = E, ArgI = SelfI, ArgE = SelfE>(
+  andThen<U, SelfI = I, SelfE = E, ArgE = SelfE>(
   	this: Effect<SelfI, unknown, SelfE>,
-  	nextStep: (
-  		value: T,
-  	) => WhenInputOpen<
-  		SelfI,
-  		mini.Effect<ArgI, U, Accepted<SelfE, ArgE>>,
-  		mini.Effect<DecidedInput<SelfI>, U, Accepted<SelfE, ArgE>>
-  	>,
-  ): Effect<DecidedInput<SelfI, ArgI>, U, Decided<SelfE, ArgE>>;
+  	nextStep: (value: T) => mini.Effect<SelfI, U, Accepted<SelfE, ArgE>>,
+  ): Effect<SelfI, U, Decided<SelfE, ArgE>>;
   ```
 
-  - **Open** means `never` for an `out` parameter (an `Ok`'s error) and
-    `unknown` for an `in` one (the input of an effect that reads none). `any`
-    isn't open for either.
+  - **Open** means `never` (an `Ok`'s error). `any` isn't open.
   - **The deciding types** come from `@sekhmet/enum/decided`, which every
-    package with an enum already depends on: `Decided<Self, Arg>` for an `out`
-    parameter's result, `Accepted<Self, Arg>` for what an argument may be,
-    `DecidedInput<Self, Arg>` for an `in` one, and
-    `WhenInputOpen<Self, Open, Fixed>`, which chooses the whole argument type
-    that takes an `in` parameter. Choosing the input alone type-checks in the
-    plain cases, but generic code stops compiling
-    (`effect.andThen((x) => Success(x))` over a type parameter `I`).
-    `DecidedInput<SelfI>` is the receiver's input, spelled so that the argument
-    doesn't change what is inferred for it. `Accepted` is
+    package with an enum already depends on: `Decided<Self, Arg>` for the
+    result, and `Accepted<Self, Arg>` for what an argument may be. `Accepted` is
     `Decided<Self, Self> | Decided<Self, Arg>`, the same type: the first member
     gives a step's own type parameter something to fall back to, so an error
     nothing fixes (`parse = <T, E>(x: T): Result<T, E>` after an `Ok`) is
-    `never`, not `unknown`. All resolve in hovers and error messages, except in
+    `never`, not `unknown`. Both resolve in hovers and error messages, except in
     code generic over the parameter.
   - **Order:** the method's own parameters come first, so explicit type
     arguments still fit, then the receiver's type for each joint one, named
-    `Self` and the class's name and defaulting to the class's, then the
-    argument's, named `Arg` and defaulting to the receiver's. An explicit
+    `Self` and the class's name and defaulting to the class's, then each `out`
+    one's argument's, named `Arg` and defaulting to the receiver's. An explicit
     receiver's type is the way to widen: `count.or<number | null>(Some(null))`.
   - **Receiver:** `this` names the joint parameters and erases the rest,
     `unknown` for an `out` one and `never` for an `in` one, so the primary
@@ -681,8 +668,6 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     parameters names the method that reads each, `readers: ["ok", "err"]`,
     and the parameter is inferred from that method's return instead:
     `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
-  - **An `in` parameter** may appear in an argument only as a type argument of
-    a named type, and never beside another joint one, or generation fails.
   - **Terminals aren't covered.** `joint` generates a signature for one, but a
     callback that returns the bare type (`unwrapOrElse(() => "off")`) loses its
     literals and tuples under `Accepted`, so don't list one. It needs a second

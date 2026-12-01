@@ -183,16 +183,6 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"Effect.prototype.and",
 		"Decided",
 	),
-	privateTypeRef(
-		"effect/src/effect/main/mod.ts",
-		"Effect.prototype.andThen",
-		"DecidedInput",
-	),
-	privateTypeRef(
-		"effect/src/effect/main/mod.ts",
-		"Effect.prototype.andThen",
-		"WhenInputOpen",
-	),
 	privateTypeRef("effect/src/fiber/mini/fiber.ts", "Fiber", "Struct"),
 	privateTypeRef("effect/src/runtime/runtime.ts", "Runtime", "Struct"),
 	privateTypeRef("effect/src/runtime/runtime.ts", "ExecutionContext", "Struct"),

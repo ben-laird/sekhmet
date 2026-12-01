@@ -6,12 +6,7 @@
 
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import type {
-	Accepted,
-	Decided,
-	DecidedInput,
-	WhenInputOpen,
-} from "./decided.ts";
+import type { Accepted, Decided } from "./decided.ts";
 
 /** `any`, as untyped code hands it over. */
 type Any = ReturnType<typeof JSON.parse>;
@@ -59,64 +54,18 @@ Deno.test("Accepted is what Decided settles on", () => {
 	);
 });
 
-Deno.test("DecidedInput is the receiver's type, or the argument's where that is unknown", () => {
-	// Given: a receiver that reads something, and one that reads nothing
-
-	// When: each is settled against an argument
-
-	// Then: the argument's counts only for the one that reads nothing
-	assertType<IsExact<DecidedInput<number, string>, number>>(true);
-	assertType<IsExact<DecidedInput<unknown, string>, string>>(true);
-	assertType<IsExact<DecidedInput<never, string>, never>>(true);
-
-	// Then: any is a type like any other
-	assertType<IsExact<DecidedInput<Any, string>, Any>>(true);
-
-	// Then: it is never an intersection of the two
-	assertType<IsExact<DecidedInput<{ a: 1 }, { b: 2 }>, { a: 1 }>>(true);
-
-	// Then: with no argument's type, it is the receiver's
-	assertType<IsExact<DecidedInput<number>, number>>(true);
-	assertType<IsExact<DecidedInput<unknown>, unknown>>(true);
-
-	assertEquals(
-		define<DecidedInput<unknown, string>>("a"),
-		"a",
-		"an open input should take the argument's value",
-	);
-});
-
-Deno.test("WhenInputOpen chooses the argument's type by the receiver's input", () => {
-	// Given: a receiver that reads something, and one that reads nothing
-
-	// When: each chooses
-
-	// Then: only the one that reads nothing takes the open type
-	assertType<IsExact<WhenInputOpen<number, "open", "fixed">, "fixed">>(true);
-	assertType<IsExact<WhenInputOpen<unknown, "open", "fixed">, "open">>(true);
-	assertType<IsExact<WhenInputOpen<Any, "open", "fixed">, "fixed">>(true);
-
-	assertEquals(
-		define<WhenInputOpen<unknown, "open", "fixed">>("open"),
-		"open",
-		"an open input should choose the open type",
-	);
-});
-
 Deno.test("a generic receiver's type accepts, and is accepted as, what it decides", () => {
 	// Given: code generic over the receiver's type
 	const decide = <T>(value: T): Decided<T, T> => value;
 	const undecide = <T>(value: Decided<T, T>): T => value;
-	const decideInput = <I>(value: I): DecidedInput<I, I> => value;
-	const undecideInput = <I>(value: DecidedInput<I, I>): I => value;
 
 	// When: a value goes there and back
-	const values = [undecide(decide("a")), undecideInput(decideInput("a"))];
+	const value = undecide(decide("a"));
 
 	// Then: it keeps its type
-	assertType<IsExact<typeof values, string[]>>(true);
+	assertType<IsExact<typeof value, "a">>(true);
 
-	assertEquals(values, ["a", "a"], "each value should be unchanged");
+	assertEquals(value, "a", "the value should be unchanged");
 
 	// When: another type parameter's value is used for it
 	// @ts-expect-error: U isn't T

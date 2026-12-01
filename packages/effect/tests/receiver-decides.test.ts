@@ -1,8 +1,8 @@
 /**
  * What main `Effect`'s `and`, `andThen`, `or` and `orElse` accept, and the
- * exact type they return: the receiver's input, value and error are kept. The
- * next step supplies a value or error only where the receiver's is `never`,
- * and an input only where the receiver's is `unknown`. Exercises
+ * exact type they return: the receiver's value and error are kept, and the
+ * next step supplies one only where the receiver's is `never`. The input is
+ * what both steps need: a step may read more than the receiver. Exercises
  * `@sekhmet/effect`'s effect module.
  */
 
@@ -110,10 +110,11 @@ Deno.test("a step supplies the types of a receiver that has none", () => {
 	assertType<IsExact<typeof keptValue, Effect<unknown, number, string>>>(true);
 });
 
-Deno.test("a step supplies the input of a receiver that reads nothing of its own", () => {
-	// Given: effects that read nothing, and one that reads the config
+Deno.test("a chain needs the input that both of its steps read", () => {
+	// Given: effects that read nothing, a config, and a config that says more
 
-	// When: the config step follows or recovers one that reads nothing
+	// When: a step that reads the config follows or recovers one that reads
+	// nothing
 	const followed = Success("x").andThen(() => readUrl);
 	const recovered = Failure("x").orElse(() => readUrl);
 	const branching = Success(true).andThen((ready) => {
@@ -125,43 +126,62 @@ Deno.test("a step supplies the input of a receiver that reads nothing of its own
 		.andThen((url) => Success(url.length));
 	// {}
 
-	// Then: the chain reads the config
+	// Then: the chain needs the config
 	assertType<IsExact<typeof followed, Effect<Config, string, NotFound>>>(true);
 	assertType<IsExact<typeof recovered, Effect<Config, string, NotFound>>>(true);
 	assertType<IsExact<typeof branching, Effect<Config, string, NotFound>>>(true);
 	assertType<IsExact<typeof chained, Effect<Config, number, NotFound>>>(true);
 
-	// When: a step that reads nothing, or less, follows one that reads more
-	const reading = readUrl.andThen(() => Success(1));
-	const readingLess = readPool.andThen(() => readUrl);
+	// When: a step reads more than the receiver, or less
+	const readsMore = readUrl.andThen(() => readPool);
+	const recoversWithMore = readUrl.orElse(() => readPool);
+	const readsLess = readPool.andThen(() => readUrl);
+	const readsNothing = readUrl.andThen(() => Success(1));
 
-	// Then: the receiver's input is kept
-	assertType<IsExact<typeof reading, Effect<Config, number, NotFound>>>(true);
+	// Then: the chain needs the one that says more
+	assertType<IsExact<typeof readsMore, Effect<PooledConfig, string, NotFound>>>(
+		true,
+	);
 	assertType<
-		IsExact<typeof readingLess, Effect<PooledConfig, string, NotFound>>
+		IsExact<typeof recoversWithMore, Effect<PooledConfig, string, NotFound>>
 	>(true);
+	assertType<IsExact<typeof readsLess, Effect<PooledConfig, string, NotFound>>>(
+		true,
+	);
+	assertType<IsExact<typeof readsNothing, Effect<Config, number, NotFound>>>(
+		true,
+	);
 
-	// When: writing a step that reads something else, or more
+	// Then: less is not enough to run it on
+	// @ts-expect-error: the chain reads the pool, which a Config doesn't have
+	const _unsupplied: Effect<Config, string, NotFound> = readsMore;
+
+	// When: writing a step that reads something unrelated
 	const calls = [
 		// @ts-expect-error: a config isn't a database
 		(): unknown => readUrl.andThen(() => readName),
 		// @ts-expect-error: nor is one a fallback reads
 		(): unknown => readUrl.orElse(() => readName),
-		// @ts-expect-error: a config has no pool
-		(): unknown => readUrl.andThen(() => readPool),
-		// @ts-expect-error: nor has one a fallback reads
-		(): unknown => readUrl.orElse(() => readPool),
 		// @ts-expect-error: an annotation on the result doesn't change the receiver
 		(): NeedsBoth => readUrl.andThen(() => readName),
 	];
 
-	// Then: none compiles, so nothing a call needs is added to silently
-	assertEquals(calls.length, 5, "each mismatch should only be written");
+	// Then: none compiles
+	assertEquals(calls.length, 3, "each mismatch should only be written");
 
 	// Then: a receiver annotated to need both takes the step
 	const both: NeedsBoth = readUrl;
 	const needsBoth = both.andThen(() => readName);
 	assertType<IsExact<typeof needsBoth, NeedsBoth>>(true);
+
+	// When: the receiver's input is any
+	const anyInput: Effect<Any, string, NotFound> = readUrl;
+	const kept = anyInput.orElse(() => Success("x"));
+	const reading = anyInput.andThen(() => readName);
+
+	// Then: a step that reads something decides it
+	assertType<IsExact<typeof kept, Effect<Any, string, never>>>(true);
+	assertType<IsExact<typeof reading, Effect<Database, string, NotFound>>>(true);
 });
 
 Deno.test("a receiver's type is kept, whatever the step could have inferred", () => {
@@ -220,24 +240,6 @@ Deno.test("a receiver's type is kept, whatever the step could have inferred", ()
 	assertType<IsExact<typeof emptied, Effect<unknown, Map<Any, Any>, never>>>(
 		false,
 	);
-
-	// When: the receiver's input says less, or more, than the step's does
-	const loose = new Effect<Map<Any, Any>, number, never>(() => {
-		return Ready(miniResult.Ok(1));
-	});
-	const strict = new Effect<Map<string, number>, number, never>(() => {
-		return Ready(miniResult.Ok(1));
-	});
-	const keptLoose = loose.andThen(() => strict);
-	const keptStrict = strict.andThen(() => loose);
-
-	// Then: it is kept too
-	assertType<IsExact<typeof keptLoose, Effect<Map<Any, Any>, number, never>>>(
-		true,
-	);
-	assertType<
-		IsExact<typeof keptStrict, Effect<Map<string, number>, number, never>>
-	>(true);
 });
 
 Deno.test("a step of another value or error is rejected, never joined", () => {
@@ -401,11 +403,9 @@ Deno.test("an any argument doesn't change the receiver's type", () => {
 
 	// When: the any is the receiver
 	const fromAny = anything.orElse(() => Success(1));
-	const reading = anything.andThen(() => readName);
 
-	// Then: its any is kept too, rather than taken for an open input
+	// Then: its any is kept
 	assertType<IsExact<typeof fromAny, Effect<Any, Any, never>>>(true);
-	assertType<IsExact<typeof reading, Effect<Any, string, Any>>>(true);
 });
 
 Deno.test("code generic over an Effect's types chains, and returns without an annotation", () => {
