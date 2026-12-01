@@ -1317,6 +1317,16 @@ No approval is required. Repository admins can bypass the ruleset.
   the JSR API link, and each of its pages opens with a "Prototype" warning
   that it isn't on JSR. Relative links to source files, such as `../mod.ts`,
   point at the file on GitHub.
+- **Links between packages' docs are absolute,** so they work on GitHub, on
+  JSR (which ships each package's files alone) and on the site. From a
+  package's README or guide, link another package's guide by its page on the
+  site, `https://ben-laird.github.io/sekhmet/panic/concepts#anchor`, and the
+  package itself by its JSR page, `https://jsr.io/@sekhmet/panic`. The site
+  has no page for an unpublished package, so link its file on GitHub,
+  `https://github.com/ben-laird/sekhmet/blob/main/packages/machine/docs/glossary.md`.
+  Pages of the same package link each other by relative path (`./recipes.md`,
+  `../README.md`). The root glossary is the one relative link out of a
+  package, since the site rewrites it (see **Glossaries** below).
 - **Glossaries** keep the ubiquitous language: each term is a named concept
   in the code, and the code and its glossary entry change together. Every
   package has a `docs/glossary.md` for its own terms, a guide like any

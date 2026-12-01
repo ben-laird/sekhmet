@@ -64,7 +64,7 @@ What sharing doesn't cover:
 - **0.1.0.** Its struct key is its own too, so it can't read a newer copy's
   structs, nor they its: the reader fails with `Cannot read properties of
   undefined`. A lockfile that holds 0.1.0 can load it beside a newer copy, so
-  [update your `@sekhmet` packages together](../../panic/docs/concepts.md#update-your-sekhmet-packages-together).
+  [update your `@sekhmet` packages together](https://ben-laird.github.io/sekhmet/panic/concepts#update-your-sekhmet-packages-together).
   Keep one copy of the package where you can.
 
 The number in the key is the layout's version, not the package's. The
@@ -122,4 +122,4 @@ are 0.6.0 or later. Before that, each had a class of its own.
 
 Nothing a user imports changes. `@sekhmet/panic` re-exports the class and the
 functions, and stays the place to import them from, with the
-[concepts](../../panic/docs/concepts.md) of what a panic is for.
+[concepts](https://ben-laird.github.io/sekhmet/panic/concepts) of what a panic is for.
