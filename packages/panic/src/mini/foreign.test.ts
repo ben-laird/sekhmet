@@ -773,6 +773,32 @@ Deno.test("one failure that reaches several boundaries raw is reported once", as
 		},
 	);
 
+	await t.step("an error whose getter throws it into the same runtime", () => {
+		// Given: an error that, read once by the boundary, is caught by another
+		const { runtime, reports } = recordingRuntime();
+		const error = new Error("offline");
+		let caughtWhileRead = false;
+		Object.defineProperty(error, "message", {
+			get: () => {
+				if (!caughtWhileRead) {
+					caughtWhileRead = true;
+					runtime.catchUnwind(throwing(error));
+				}
+				return "offline";
+			},
+		});
+
+		// When: a boundary catches the error, and reads it to wrap it
+		const outer = settledNow(runtime.catchUnwind(throwing(error)));
+
+		// Then: both boundaries hold one wrapper, reported once
+		assertEquals(
+			reports.map((report) => report.payload),
+			[unwrapPanicked(outer)],
+			"an error caught again while it is wrapped should have one wrapper",
+		);
+	});
+
 	await t.step("a thrown function", () => {
 		// Given: a function to throw
 		const { runtime, reports } = recordingRuntime();
