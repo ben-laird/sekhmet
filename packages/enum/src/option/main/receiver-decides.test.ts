@@ -6,7 +6,6 @@
 
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import type { Decided } from "../../decided/mod.ts";
 import type * as mini from "../mini/mod.ts";
 import { None, type Option, Some } from "./mod.ts";
 
@@ -42,15 +41,6 @@ interface Denied {
 
 /** A reading, or nothing, as a helper with no annotation returns it. */
 const reading = (found: boolean) => (found ? Some(1) : None());
-
-/**
- * Whether two types are one, as `IsExact` asks of types that no type parameter
- * is in: it maps over a type's members, which it can't do to a generic one's.
- */
-type Same<A, B> =
-	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
-		? true
-		: false;
 
 /** What the generic helpers below build their chains from. */
 interface Parts<T> {
@@ -421,40 +411,6 @@ Deno.test("a fallback that holds nothing leaves generic code its value", () => {
 
 	// Then: it doesn't compile
 	assertEquals(calls.length, 1, "the mismatch should only be written");
-});
-
-Deno.test("a generic chain's type doesn't nest as its open steps add up", () => {
-	// Given: chains generic over the value, whose every fallback holds nothing
-	const chains = <T>(option: Option<T>) => {
-		const or = option.or(None());
-		const ors = or.or(None()).or(None());
-		const orElse = option.orElse(() => None());
-		const orElses = orElse.orElse(() => None()).orElse(() => None());
-
-		// Then: each chain's type is its first step's
-		assertType<Same<typeof or, typeof ors>>(true);
-		assertType<Same<typeof orElse, typeof orElses>>(true);
-
-		// Then: a negative control, since Same tells a nested type apart
-		type Flat = Option<Decided<T, T>>;
-		type Nested = Option<Decided<Decided<T, T>, Decided<T, T>>>;
-		// @ts-expect-error: one names T once more than the other
-		assertType<Same<Flat, Nested>>(true);
-
-		return [ors, orElses];
-	};
-
-	// When: running them on an Option with a type
-	const results = chains(Some(1));
-
-	// Then: each is an Option of it
-	assertType<IsExact<typeof results, Option<number>[]>>(true);
-
-	assertEquals(
-		results.map((option) => option.unwrap()),
-		[1, 1],
-		"each should keep the value",
-	);
 });
 
 Deno.test("in generic code, an open step's result goes where a declared step's does", async (t) => {

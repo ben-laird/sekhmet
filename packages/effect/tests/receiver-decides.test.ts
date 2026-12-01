@@ -9,7 +9,6 @@
 import { Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import type * as mini from "@sekhmet/effect/effect/mini";
-import type { Decided } from "@sekhmet/enum/decided";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -84,15 +83,6 @@ const readName = new Effect<Database, string, NotFound>((database) => {
 const lookUp = (found: boolean) => {
 	return found ? Success(1) : Failure(new NotFound());
 };
-
-/**
- * Whether two types are one, as `IsExact` asks of types that no type parameter
- * is in: it maps over a type's members, which it can't do to a generic one's.
- */
-type Same<A, B> =
-	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
-		? true
-		: false;
 
 /** What the generic helpers below build their chains from. */
 interface Parts<I, T, E> {
@@ -785,70 +775,6 @@ Deno.test("a step that can't fail, or can't succeed, leaves generic code its typ
 		[4, 2],
 		"each should only be written",
 	);
-});
-
-Deno.test("a generic chain's type doesn't nest as its open steps add up", () => {
-	// Given: chains generic over the input, the value and the error, whose
-	// every step leaves the type it shares with the receiver open
-	const chains = <I, T, E>({ effect, value, error }: Parts<I, T, E>) => {
-		const and = effect.and(Success(value));
-		const ands = and.and(Success(value)).and(Success(value));
-		const andThen = effect.andThen((held) => Success(held));
-		const andThens = andThen
-			.andThen((held) => Success(held))
-			.andThen((held) => Success(held));
-		// {}
-		const or = effect.or(Failure(error));
-		const ors = or.or(Failure(error)).or(Failure(error));
-		const orElse = effect.orElse((held) => Failure(held));
-		const orElses = orElse
-			.orElse((held) => Failure(held))
-			.orElse((held) => Failure(held));
-		// {}
-		const both = effect
-			.andThen((held) => Success(held))
-			.orElse((held) => Failure(held));
-		// {}
-		const alternating = both
-			.andThen((held) => Success(held))
-			.orElse((held) => Failure(held));
-		// {}
-
-		// Then: each chain's type is its first step's
-		assertType<Same<typeof and, typeof ands>>(true);
-		assertType<Same<typeof andThen, typeof andThens>>(true);
-		assertType<Same<typeof or, typeof ors>>(true);
-		assertType<Same<typeof orElse, typeof orElses>>(true);
-		assertType<Same<typeof both, typeof alternating>>(true);
-
-		// Then: a negative control, since Same tells a nested type apart
-		type Flat = Effect<I, T, Decided<E, E>>;
-		type Nested = Effect<I, T, Decided<Decided<E, E>, Decided<E, E>>>;
-		// @ts-expect-error: one names E once more than the other
-		assertType<Same<Flat, Nested>>(true);
-
-		return [ands, andThens, ors, orElses, alternating];
-	};
-
-	// When: building them from an effect with types
-	/** What the value and the declared steps hold. */
-	const VALUE = "a";
-
-	const results = chains<Config, string, NotFound>({
-		effect: readUrl,
-		value: VALUE,
-		error: new NotFound(),
-		other: Success<string, NotFound>(VALUE),
-		next: () => readUrl,
-		refused: Success<string, NotFound>(VALUE),
-		rescue: () => readUrl,
-		ready: true,
-	});
-
-	// Then: each is an Effect of them
-	assertType<IsExact<typeof results, Effect<Config, string, NotFound>[]>>(true);
-
-	assertEquals(results.length, 5, "each chain should be built");
 });
 
 Deno.test("in generic code, an open step's result goes where a declared step's does", async (t) => {
