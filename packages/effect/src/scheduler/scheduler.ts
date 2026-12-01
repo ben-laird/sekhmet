@@ -96,7 +96,10 @@ export interface SchedulerOptions {
 /**
  * A cooperative task scheduler for `() => void` tasks.
  *
- * Tasks enqueued via {@linkcode Scheduler.run} are executed in FIFO order.
+ * Tasks enqueued via {@linkcode Scheduler.run} are executed in FIFO order. A
+ * task that throws doesn't stop the others: its throw leaves the scheduler once
+ * the turns that run without a yield are over, unchanged if it is the only one,
+ * else with the others in an `AggregateError`.
  * A {@linkcode SchedulerOptions.stepBudget} limits how many tasks run per turn,
  * yielding to the scheduling function between turns. For synchronous scheduling
  * functions, a trampoline prevents call stack overflow by detecting synchronous
@@ -217,10 +220,14 @@ export class Scheduler {
 	 * continuation. A `stillInDispatch` flag detects whether the scheduling
 	 * function called back synchronously (loop again) or asynchronously (start a
 	 * fresh `#runTurns` from the callback). Stack depth stays O(1).
+	 *
+	 * What tasks threw is rethrown last, once the state is `Idle` or `Scheduled`
+	 * and the next turn dispatched, so a throw can't stop the scheduler.
 	 */
 	#runTurns(): void {
+		const thrown: unknown[] = [];
 		while (true) {
-			this.#runOneTurn();
+			this.#runOneTurn(thrown);
 
 			if (this.#queue.length === 0) {
 				getStructParams(this.#state).variant = ["Idle"];
@@ -247,16 +254,22 @@ export class Scheduler {
 			}
 			// sync: loop continues without recursing
 		}
+		if (thrown.length > 1) throw new AggregateError(thrown);
+		if (thrown.length === 1) throw thrown[0];
 	}
 
 	/**
-	 * Executes one batch of tasks up to the step budget. Pure work — no control
-	 * flow decisions, just state mutation.
+	 * Executes one batch of tasks up to the step budget, adding what they throw
+	 * to `thrown`. Pure work — no control flow decisions, just state mutation.
 	 */
-	#runOneTurn(): void {
+	#runOneTurn(thrown: unknown[]): void {
 		const batch = this.#queue.splice(0, this.#stepBudget);
 		for (const task of batch) {
-			task();
+			try {
+				task();
+			} catch (error: unknown) {
+				thrown.push(error);
+			}
 		}
 		this.#stepsLastTurn = batch.length;
 	}

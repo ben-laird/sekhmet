@@ -19,7 +19,7 @@ isn't your mistake.
 | The effect ran before `fork` returned                          | [Sometimes it runs before fork returns](#sometimes-it-runs-before-fork-returns) (bug)                                       |
 | A fiber never completes                                        | [One path never resolves](#the-fiber-waits-for-ever), [a callback threw](#an-uncaught-error-and-a-fiber-that-waits)         |
 | `fork` never returns, or timers never fire                     | [The program hangs at full CPU](#the-program-hangs-at-full-cpu)                                                             |
-| Every fiber on a scheduler stops                               | [One throw, and nothing runs any more](#one-throw-and-nothing-runs-any-more) (bug)                                          |
+| `scheduler.run` throws                                         | [A raw task throws out of the scheduler](#a-raw-task-throws-out-of-the-scheduler)                                           |
 | A bug disappears without a trace                               | [Nobody hears of a panic](#nobody-hears-of-a-panic) (bug)                                                                   |
 | A `try` catches nothing                                        | [A try around fork catches nothing](#a-try-around-fork-catches-nothing)                                                     |
 | `orElse` doesn't run                                           | [orElse skips a throw](#orelse-skips-a-throw)                                                                               |
@@ -500,19 +500,16 @@ assertEquals(
 );
 ```
 
-### One throw, and nothing runs any more
+### A raw task throws out of the scheduler
 
-**Known bug:** [#215](https://github.com/ben-laird/sekhmet/issues/215).
+You see: `scheduler.run` throws, or the event loop gets an uncaught error.
 
-You see: one throw out of `scheduler.run`, then every fiber you fork on that
-scheduler hangs.
+What went wrong: a raw task you gave `scheduler.run` threw. The other tasks and
+fibers still run, then the throw leaves the scheduler: out of `run` on `sync()`,
+and into the event loop on a schedule that yields. Fibers catch what their effects
+throw.
 
-What went wrong: a raw task you gave `scheduler.run` threw. The scheduler stays in
-`Running`, so it never starts another turn. Fibers don't do this: they catch what
-their effects throw.
-
-Until it is fixed: fork an effect instead of running a raw task, or catch
-everything inside the task. A scheduler that is already stuck has to be replaced.
+Fix: fork an effect instead of running a raw task.
 
 ```ts
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -528,24 +525,19 @@ function task(): never {
 	throw boom;
 }
 
-const stuck = new Scheduler({ schedule: sync() });
-assertThrows(() => stuck.run(task), Error, "boom", "the task's throw escapes");
+const scheduler = new Scheduler({ schedule: sync() });
+assertThrows(
+	() => scheduler.run(task),
+	Error,
+	"boom",
+	"the task's throw should leave the scheduler",
+);
 
+assert(scheduler.state.isIdle(), "the scheduler should go on");
+
+// The fix: an effect
 const results: unknown[] = [];
-const onStuck = new Runtime<void>({
-	input: undefined,
-	config: { scheduler: stuck },
-});
-fork(onStuck, Success(1)).join((result) => results.push(result));
-
-assert(stuck.state.isRunning(), "the scheduler should be stuck (the bug)");
-assertEquals(results, [], "a later fiber should never run (the bug)");
-
-// Until it is fixed: an effect
-const runtime = new Runtime<void>({
-	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
-});
+const runtime = new Runtime<void>({ input: undefined, config: { scheduler } });
 const asEffect = new Effect<void, never, never>(task);
 for (const effect of [asEffect, Success(1)]) {
 	fork(runtime, effect).join((result) => results.push(result));

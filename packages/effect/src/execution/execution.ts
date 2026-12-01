@@ -290,7 +290,7 @@ function complete<I, T, E>(
 	});
 
 	// Each finalizer is isolated: a throw is logged and the rest still run.
-	// Rethrowing here would escape into the scheduler's turn and wedge it.
+	// Rethrowing here would escape the step and leave the scheduler.
 	function runFinalizers(finalizers: Finalizer<T, E>[]): void {
 		for (const finalizer of finalizers) {
 			try {
