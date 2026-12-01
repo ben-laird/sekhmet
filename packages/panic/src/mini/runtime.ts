@@ -367,9 +367,12 @@ export function definePanicRuntime(): PanicRuntime {
 		const known = wrappers.get(thrown);
 		if (known !== undefined) return known;
 		const panic = asPanic({ thrown });
-		if (panic !== thrown) wrappers.set(thrown, panic);
+		if (panic === thrown) return panic;
+		// Reading `thrown` may run a getter that threw it to this runtime
+		const wrapper = wrappers.get(thrown) ?? panic;
+		wrappers.set(thrown, wrapper);
 
-		return panic;
+		return wrapper;
 	};
 
 	const report = (payload: Panic<unknown>): void => {
