@@ -11,13 +11,15 @@ that forks an effect and resolves with its result:
 import { assertEquals } from "@std/assert";
 import type { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Success } from "@sekhmet/effect/effect";
-import * as mini from "@sekhmet/enum/result/mini";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
+import { Ok, type Result } from "@sekhmet/enum/result";
 
-function run<T, E>(effect: Effect<void, T, E>): Promise<FiberResult<T, E>> {
+function run<T, E>(
+	effect: Effect<void, T, E>,
+): Promise<Result<T, FiberError<E>>> {
 	const runtime = new Runtime({
 		input: undefined,
 		config: { scheduler: new Scheduler({ schedule: sync() }) },
@@ -27,7 +29,7 @@ function run<T, E>(effect: Effect<void, T, E>): Promise<FiberResult<T, E>> {
 
 assertEquals(
 	await run(Success(1)),
-	mini.Ok(1),
+	Ok(1),
 	"run should resolve with the fiber's result",
 );
 ```
@@ -48,11 +50,11 @@ import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import * as fiberError from "@sekhmet/effect/fiber-error";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 
 function fromPromise<T>(start: () => Promise<T>): Effect<void, T, unknown> {
 	return new Effect(() =>
@@ -72,20 +74,20 @@ const runtime = new Runtime({
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
 });
 const run = <T>(effect: Effect<void, T, unknown>) =>
-	new Promise<FiberResult<T, unknown>>((resolve) =>
+	new Promise<Result<T, fiberError.FiberError<unknown>>>((resolve) =>
 		fork(runtime, effect).join(resolve),
 	);
 
 assertEquals(
 	await run(fromPromise(() => Promise.resolve(3)).map((n) => n * 2)),
-	miniResult.Ok(6),
+	Ok(6),
 	"a resolved promise should succeed with its value",
 );
 
 // A rejection reaches the fiber as a typed failure
 assertEquals(
 	await run(fromPromise(() => Promise.reject("offline"))),
-	miniResult.Err(miniFiberError.Failed("offline")),
+	Err(fiberError.Failed("offline")),
 	"a rejected promise should fail with its reason as the typed error",
 );
 ```
@@ -104,11 +106,11 @@ import { assertEquals } from "@std/assert";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Err, type Result } from "@sekhmet/enum/result";
 
 let timersCleared = 0;
 const sleep = (ms: number) =>
@@ -130,14 +132,14 @@ const runtime = new Runtime({
 });
 
 const fiber = fork(runtime, sleep(10_000));
-const result = new Promise<FiberResult<string, never>>((resolve) =>
+const result = new Promise<Result<string, FiberError<never>>>((resolve) =>
 	fiber.join(resolve),
 );
 setTimeout(() => fiber.cancel(), 5);
 
 assertEquals(
 	await result,
-	miniResult.Err(miniFiberError.Cancelled()),
+	Err(Cancelled()),
 	"a fiber cancelled before its timer fires should end Cancelled",
 );
 
@@ -158,11 +160,11 @@ import { assertEquals } from "@std/assert";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { Failed, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 
 const after = <T>(ms: number, value: T) =>
 	new Effect<void, T, string>(() =>
@@ -179,20 +181,20 @@ const runtime = new Runtime({
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
 });
 const run = <T>(effect: Effect<void, T, string>) =>
-	new Promise<FiberResult<T, string>>((resolve) =>
+	new Promise<Result<T, FiberError<string>>>((resolve) =>
 		fork(runtime, effect).join(resolve),
 	);
 
 assertEquals(
 	await run(after(5, "user").zip(after(1, ["post"]))),
-	miniResult.Ok(["user", ["post"]]),
+	Ok(["user", ["post"]]),
 	"zip should succeed with both values, in argument order",
 );
 
 // The slow side is cancelled (its timer cleared) when the other fails
 assertEquals(
 	await run(after(10_000, "user").zip(Failure("posts unavailable"))),
-	miniResult.Err(miniFiberError.Failed("posts unavailable")),
+	Err(Failed("posts unavailable")),
 	"zip should fail with the first typed failure",
 );
 ```
@@ -210,6 +212,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as mini from "@sekhmet/enum/result/mini";
+import { Ok } from "@sekhmet/enum/result";
 
 interface Deps {
 	now: () => number;
@@ -229,7 +232,7 @@ fork(testRuntime, timestamp).join((result) => results.push(result));
 
 assertEquals(
 	results,
-	[mini.Ok("1970-01-01T00:00:00.000Z")],
+	[Ok("1970-01-01T00:00:00.000Z")],
 	"the effect should read the clock it is given as input",
 );
 ```
@@ -247,7 +250,7 @@ import { Failure, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import * as mini from "@sekhmet/enum/result/mini";
+import { Ok } from "@sekhmet/enum/result";
 
 const runtime = new Runtime({
 	input: undefined,
@@ -261,7 +264,7 @@ fork(runtime, cached).join((result) => results.push(result));
 
 assertEquals(
 	results,
-	[mini.Ok("fetched (cache miss)")],
+	[Ok("fetched (cache miss)")],
 	"orElse should replace the typed failure with the recovery's success",
 );
 ```

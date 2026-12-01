@@ -14,7 +14,7 @@ import {
 } from "@/src/effect/mini/effect.ts";
 import * as TestSubject from "@/src/effect/mini/operations.ts";
 import { ExceptionOccurred, Failed } from "@/src/effect-error/mini/core.ts";
-import { fork } from "@/src/execution/mod.ts";
+import { fork } from "@/src/execution/execution.ts";
 import { join } from "@/src/fiber/mini/fiber.ts";
 import * as fiberError from "@/src/fiber-error/mini/core.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";

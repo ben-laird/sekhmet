@@ -13,10 +13,10 @@ import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import * as mini from "@sekhmet/effect/effect/mini";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
+import * as fiberError from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -57,12 +57,12 @@ function runWith<I, T, E>({
 }: {
 	input: I;
 	effect: Effect<I, T, E>;
-}): FiberResult<T, E> {
+}): Result<T, fiberError.FiberError<E>> {
 	const runtime = new Runtime<I>({
 		input,
 		config: { scheduler: new Scheduler({ schedule: sync() }) },
 	});
-	let settled: FiberResult<T, E> | undefined;
+	let settled: Result<T, fiberError.FiberError<E>> | undefined;
 	fork(runtime, effect).join((result) => {
 		settled = result;
 	});
@@ -93,7 +93,7 @@ Deno.test("andThen hands the next step the runtime's input", () => {
 	// Then: both steps saw the config
 	assertEquals(
 		result,
-		miniResult.Ok(`${CONFIG.fallbackGreeting}, ${CONFIG.name}`),
+		Ok(`${CONFIG.fallbackGreeting}, ${CONFIG.name}`),
 		"andThen's next step should receive the runtime's input",
 	);
 });
@@ -110,7 +110,7 @@ Deno.test("orElse hands the fallback the runtime's input", () => {
 	// Then: the fallback saw the config
 	assertEquals(
 		result,
-		miniResult.Ok(CONFIG.fallbackGreeting),
+		Ok(CONFIG.fallbackGreeting),
 		"orElse's fallback should receive the runtime's input",
 	);
 });
@@ -128,7 +128,7 @@ Deno.test("and hands the next step the previous value as its input", () => {
 	// Then: the second step's input was the first step's value
 	assertEquals(
 		result,
-		miniResult.Ok(CONFIG.name.toUpperCase()),
+		Ok(CONFIG.name.toUpperCase()),
 		"and's next step should receive the previous value as input",
 	);
 });
@@ -146,7 +146,7 @@ Deno.test("or hands the fallback the previous error as its input", () => {
 	// Then: the fallback's input was the error
 	assertEquals(
 		result,
-		miniResult.Ok(`fell back: ${MISSING_GREETING}`),
+		Ok(`fell back: ${MISSING_GREETING}`),
 		"or's fallback should receive the previous error as input",
 	);
 });
@@ -165,7 +165,7 @@ Deno.test("ctx.fork gives a child its own input, not the parent's", () => {
 		const fiber = Fiber.fromMini(ctx.fork(child, CHILD_INPUT));
 		return Async((resolve) => {
 			fiber.join((result) => {
-				resolve(Ready(miniResult.Ok(miniResult.unwrap(result))));
+				resolve(Ready(miniResult.Ok(result.unwrap())));
 			});
 		});
 	});
@@ -176,7 +176,7 @@ Deno.test("ctx.fork gives a child its own input, not the parent's", () => {
 	// Then: the child computed from its own input
 	assertEquals(
 		result,
-		miniResult.Ok(CHILD_INPUT * 2),
+		Ok(CHILD_INPUT * 2),
 		"a forked child should run with the input ctx.fork gave it",
 	);
 });
@@ -288,7 +288,7 @@ Deno.test("Success and Failure fit an Effect<Config, …> chain", () => {
 			runWith({ input: CONFIG, effect: thenOk }),
 			runWith({ input: CONFIG, effect: thenFailed }),
 		],
-		[miniResult.Ok(CONFIG.name.length), miniResult.Ok(CONFIG.name)],
+		[Ok(CONFIG.name.length), Ok(CONFIG.name)],
 		"each chain should run on the config runtime",
 	);
 });
@@ -357,7 +357,7 @@ Deno.test("andThen and and take the error from the step that has it", () => {
 	// Then: it fails with the fallible step's error
 	assertEquals(
 		result,
-		miniResult.Err(miniFiberError.Failed(MISSING_GREETING)),
+		Err(fiberError.Failed(MISSING_GREETING)),
 		"the fallible step's failure should be the chain's",
 	);
 });
@@ -381,7 +381,7 @@ Deno.test("andThen and orElse take the input from the step that reads one", () =
 
 	assertEquals(
 		runWith({ input: CONFIG, effect: recovered }),
-		miniResult.Ok(CONFIG.name),
+		Ok(CONFIG.name),
 		"the recovery should read the config the chain was given",
 	);
 });
@@ -407,7 +407,7 @@ Deno.test("or and orElse take the value from the one that has it", () => {
 
 	assertEquals(
 		runWith({ input: CONFIG, effect: withOr }),
-		miniResult.Ok(MISSING_GREETING),
+		Ok(MISSING_GREETING),
 		"the fallback's value should be the chain's",
 	);
 
@@ -422,7 +422,7 @@ Deno.test("or and orElse take the value from the one that has it", () => {
 
 	assertEquals(
 		runWith({ input: undefined, effect: settled }),
-		miniResult.Ok(RECOVERED),
+		Ok(RECOVERED),
 		"the Success should replace the Failure",
 	);
 });
@@ -549,7 +549,7 @@ Deno.test("an effect from a conditional's two arms chains as it does in mini", (
 
 	assertEquals(
 		runWith({ input: undefined, effect: doubled }),
-		miniResult.Ok(COUNT * 2),
+		Ok(COUNT * 2),
 		"the Success arm should run the next step",
 	);
 

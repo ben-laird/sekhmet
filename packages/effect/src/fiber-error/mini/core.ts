@@ -12,6 +12,9 @@ import type { Result } from "@sekhmet/enum/result/mini";
  * The result type of a completed fiber.
  * Either `Ok<T>` on success or `Err<FiberError<E>>` on failure.
  *
+ * It names the mini classes, in main too: a main fiber hands out a main
+ * `Result` of a main `FiberError`, which fits wherever this is accepted.
+ *
  * @template T - Success value type
  * @template E - Error value type
  */

@@ -10,7 +10,7 @@ import {
 	Ready,
 } from "@/src/continuation/mini/core.ts";
 import { Effect, type EffectResult } from "@/src/effect/mini/effect.ts";
-import { fork } from "@/src/execution/mod.ts";
+import { fork } from "@/src/execution/execution.ts";
 import { cancel, type Fiber, join } from "@/src/fiber/mini/fiber.ts";
 import { Cancelled, type FiberResult } from "@/src/fiber-error/mini/core.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";

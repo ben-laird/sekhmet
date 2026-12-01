@@ -8,7 +8,7 @@ import {
 } from "@/src/continuation/main/mod.ts";
 import * as miniEffect from "@/src/effect/mini/mod.ts";
 import * as miniEffectError from "@/src/effect-error/mini/mod.ts";
-import { fork } from "@/src/execution/mod.ts";
+import { fork } from "@/src/execution/execution.ts";
 import * as miniFiber from "@/src/fiber/mini/mod.ts";
 import * as miniFiberError from "@/src/fiber-error/mini/mod.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";

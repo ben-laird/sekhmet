@@ -5,6 +5,6 @@
  */
 
 export { joinEffect } from "../../concurrency/concurrency.ts";
-export { fork } from "../../execution/mod.ts";
+export { fork } from "../../execution/execution.ts";
 export type { FiberParams, Finalizer } from "./fiber.ts";
 export { cancel, Fiber, join } from "./fiber.ts";

@@ -23,22 +23,24 @@ import {
 	Success,
 } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
+import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { assertEquals } from "@std/assert";
 
 /** How an effect that succeeds or fails with a number ends. */
-type Result = EffectResult<number, number>;
+type NumberResult = EffectResult<number, number>;
 
 /** One step of such an effect. */
-type Output = Continuation<Result>;
+type Output = Continuation<NumberResult>;
 
 /** Forks `effect` on a sync scheduler, collecting its result. */
-function forkAndCollect<T, E>(effect: Effect<void, T, E>): FiberResult<T, E>[] {
-	const results: FiberResult<T, E>[] = [];
+function forkAndCollect<T, E>(
+	effect: Effect<void, T, E>,
+): Result<T, FiberError<E>>[] {
+	const results: Result<T, FiberError<E>>[] = [];
 	const runtime = new Runtime<void>({
 		input: undefined,
 		config: { scheduler: new Scheduler({ schedule: sync() }) },
@@ -111,7 +113,7 @@ function missingOutput(): Output {
 Deno.test("a fiber runs a hand-composed Chained in order, one step at a time", () => {
 	// Given: three pieces of work chained by hand, the first two chained inside
 	const ran: string[] = [];
-	const first: ChainedSteps<number, number, Result> = {
+	const first: ChainedSteps<number, number, NumberResult> = {
 		firstStep: () => {
 			ran.push("first");
 			return Deferred(() => {
@@ -146,7 +148,7 @@ Deno.test("a fiber runs a hand-composed Chained in order, one step at a time", (
 
 	assertEquals(
 		results,
-		[miniResult.Ok(1)],
+		[Ok(1)],
 		"the fiber should succeed with the last step's value",
 	);
 });
@@ -156,19 +158,19 @@ Deno.test("a Chained that opens its steps twice runs its first step once", async
 		await t.step(`under ${depth} map(s)`, () => {
 			// Given: a hand-built Chained that calls its callback twice
 			let runs = 0;
-			const steps: ChainedSteps<number, number, Result> = {
+			const steps: ChainedSteps<number, number, NumberResult> = {
 				firstStep: () => {
 					runs++;
 					return Ready(miniResult.Ok(0));
 				},
 				nextStep: Ready,
 			};
-			const openTwice: ChainedContinuation<Result> = (open) => {
+			const openTwice: ChainedContinuation<NumberResult> = (open) => {
 				open(steps);
 				return open(steps);
 			};
 			const work = new Effect<void, number, number>(() => {
-				return new Continuation<Result>("Chained", openTwice);
+				return new Continuation<NumberResult>("Chained", openTwice);
 			});
 
 			// When: a fiber runs it
@@ -191,7 +193,7 @@ Deno.test("a broken output reaches every waiting step as an exception", async (t
 			return Async((resolve) => resolve(missingOutput()));
 		},
 		"steps that throw when opened": () => {
-			return new Continuation<Result>("Chained", () => {
+			return new Continuation<NumberResult>("Chained", () => {
 				throw boom;
 			});
 		},
@@ -219,7 +221,7 @@ Deno.test("a broken output reaches every waiting step as an exception", async (t
 
 			assertEquals(
 				results.map((result) => {
-					return miniResult.isErrAnd(result, miniFiberError.isPanicked);
+					return result.isErrAnd((error) => error.isPanicked());
 				}),
 				[true],
 				"the fiber should panic",
@@ -247,7 +249,7 @@ Deno.test("a late resolution with no continuation reaches the waiting step", () 
 
 	assertEquals(
 		results.map((result) => {
-			return miniResult.isErrAnd(result, miniFiberError.isPanicked);
+			return result.isErrAnd((error) => error.isPanicked());
 		}),
 		[true],
 		"the fiber should panic, rather than wait for ever",
@@ -282,7 +284,7 @@ Deno.test("a first step that cancels its own fiber never reaches the next step",
 			const scheduler = new Scheduler({
 				schedule: (runStep) => void pending.push(runStep),
 			});
-			const results: FiberResult<number, number>[] = [];
+			const results: Result<number, FiberError<number>>[] = [];
 			forked.fiber = fork(
 				new Runtime<void>({ input: undefined, config: { scheduler } }),
 				chain,
@@ -299,7 +301,7 @@ Deno.test("a first step that cancels its own fiber never reaches the next step",
 
 			assertEquals(
 				results,
-				[miniResult.Err(miniFiberError.Cancelled<number>())],
+				[Err(Cancelled<number>())],
 				"the fiber should end cancelled",
 			);
 		});

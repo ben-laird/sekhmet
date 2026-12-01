@@ -377,6 +377,17 @@ entry in `scripts/gen-main/src/config.ts`. A feature with no class of its own
 module re-declares each function returning a `wraps` target so it returns that
 target's main class, and re-exports the rest.
 
+**Main and mini behave the same, except for the values they hand out,** which is
+the documented difference: the class of each, and so a new object where one is
+converted, and an adapter in place of a callback whose arguments are. Timing,
+order, steps, call counts, laziness, throws and reporting are all the same,
+because of Hyrum's law: any observable behavior will be depended on by someone.
+Converting may take time. Where the generator's conversion would add more than
+that, write the main function by hand and borrow it, and test the two forms side
+by side (effect's `joinEffect`). See [patterns.md](.claude/patterns.md), "What a
+package hands out", for what still breaks the rule (#281). _Decided by the owner,
+2026-12-01 (#281, #277)._
+
 Mini functions that operate on a primary class instance name their first
 parameter `self`. That is the signal that the function becomes a method on
 the main class:
@@ -405,6 +416,9 @@ takes `self` first, like any method's, or names the `field` of its single
 options object that the receiver fills (`array({ item })` becomes
 `.array()`, a method with no arguments). The generated module imports the
 barrel as a namespace, and borrowed examples are rewritten to method form.
+A borrow whose functions another entrypoint than `<entrypoint>/mini` exports
+(effect's main `joinEffect`, from `@sekhmet/effect/concurrency`) names it as its
+`specifier`.
 When the function's prose talks about parameters the method doesn't take, a
 borrow can give the method its own `doc` (description, params, returns,
 example).
@@ -940,6 +954,31 @@ leading comment such as `// Then:` as part of the assertion, and
 imported from `@std/assert`, so `assertType` from `@std/testing/types` is not
 matched. In markdown code blocks, which are not linted, review checks them.
 
+#### A leaking test fails
+
+A test that ends with a timer pending or a file open fails with `Leaks
+detected`. The root `deno.json` turns on Deno's `sanitizeOps` and
+`sanitizeResources`, which are off by default, for every test: `deno task ci`,
+`deno task gaps`, `deno test` with or without a path or from inside a
+workspace, and the doc tests' code blocks. Nothing needs setting per test or
+per package. The exception is a linked `playground/` whose own `deno.json` is
+the config, which hides the root's
+([Dogfooding a worktree](#dogfooding-a-worktree)).
+
+- **Fix the cause.** Clear the timer, close the file or await the work, and
+  don't wait longer instead. A leak in package source is a bug to file.
+  `--trace-leaks` shows where the leaked work started. A second test may fail
+  only because the timer fired in it.
+- **Opt out only to leak on purpose,** on that one `Deno.test`, with a why
+  comment. A leaked timer needs both `sanitizeOps: false` and
+  `sanitizeResources: false`, since either one reports it; an open file needs
+  only `sanitizeResources: false`.
+- **What they miss:** a `FakeTime` timer, a promise that never settles, a
+  suspended fiber and an unreleased `Lifetime`, since Deno tracks only its own
+  ops and resources. They also miss an `AbortSignal.timeout`, which can fire
+  during a later test. A timer that a step leaks is missed if it fires before
+  the whole test ends. `deno task compat:test` ignores them.
+
 #### Type tests: exact, rejection and variance
 
 A public generic type (and every API whose safety rests on its types) gets
@@ -1019,13 +1058,16 @@ several modules work together lives in a `tests/` directory instead:
 
 ```bash
 # Run all tests
-deno test --no-prompt --parallel
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
 
 # Run tests with coverage
 deno task gaps
 
 # Run tests for specific package
 deno test packages/enum/
+
+# One of workflow's tests runs `deno check` on a temporary file
+deno test --allow-write --allow-run packages/workflow/
 ```
 
 ### Coverage Requirements

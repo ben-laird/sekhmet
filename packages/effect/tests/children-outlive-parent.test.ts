@@ -11,9 +11,10 @@
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
@@ -133,7 +134,7 @@ Deno.test("cancelling a parent leaves the child it forked running", () => {
 	});
 
 	// Given: a parent that forks the child, on a sync runtime
-	const childResults: FiberResult<string, never>[] = [];
+	const childResults: Result<string, FiberError<never>>[] = [];
 	const runtime = new Runtime<void>({
 		input: undefined,
 		config: { scheduler: new Scheduler({ schedule: sync() }) },
@@ -162,7 +163,7 @@ Deno.test("cancelling a parent leaves the child it forked running", () => {
 
 	assertEquals(
 		childResults,
-		[miniResult.Ok(CHILD_VALUE)],
+		[Ok(CHILD_VALUE)],
 		"the child should outlive its cancelled parent and succeed",
 	);
 });

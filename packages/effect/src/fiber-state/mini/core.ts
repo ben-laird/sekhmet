@@ -77,7 +77,10 @@ export type { Variants as FiberStateVariants };
  * or `Complete` (finished with its result).
  *
  * A fiber's state is the one value that changes in place as the fiber runs,
- * so a predicate's narrowing holds only until the fiber next steps.
+ * so a predicate's narrowing holds only until the fiber next steps. It holds
+ * its result as a mini one, in main too, so `match` hands the `Complete` arm a
+ * mini `Result` even for a main fiber state; main's `complete`,
+ * `isCompleteAnd`, `expectComplete` and `unwrapComplete` set hand out main ones.
  *
  * @example
  * ```ts
