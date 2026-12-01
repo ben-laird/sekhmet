@@ -149,13 +149,13 @@ const runtime = new Runtime<void>({
 
 const values: unknown[] = [];
 fork(runtime, Success(1).map(save)).join((result) => {
-	values.push(miniResult.unwrap(result));
+	values.push(result.unwrap());
 });
 fork(
 	runtime,
 	Success(2).map(async (n) => n),
 ).join((result) => {
-	values.push(miniResult.unwrap(result));
+	values.push(result.unwrap());
 });
 
 assert(values[0] instanceof Effect, "map should leave the effect unrun");
@@ -164,7 +164,7 @@ assertEquals(saved, [], "nothing should have been saved");
 
 // The fix
 fork(runtime, Success(1).andThen(save)).join((result) => {
-	values.push(miniResult.unwrap(result));
+	values.push(result.unwrap());
 });
 
 assertEquals(values[2], "saved", "andThen should run the effect");
@@ -187,6 +187,7 @@ import { assertEquals } from "@std/assert";
 import { Ready } from "@sekhmet/effect/continuation";
 import { Effect, Success } from "@sekhmet/effect/effect";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok } from "@sekhmet/enum/result";
@@ -211,7 +212,7 @@ const tooSoon = new Effect<void, number[], never>((_input, ctx) => {
 });
 
 // The fix
-const waited = new Effect<void, number[], unknown>((input, ctx) => {
+const waited = new Effect<void, number[], FiberError<never>>((input, ctx) => {
 	const child = Fiber.fromMini(ctx.fork(Success(1), undefined));
 	const values = child.joinEffect().map((n) => [n]);
 	return getStructParams(values)(input, ctx);
@@ -692,7 +693,6 @@ import { type Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import * as miniResult from "@sekhmet/enum/result/mini";
 
 const text: Effect<unknown, string, string> = Success("{ not json");
 
@@ -719,7 +719,7 @@ const runtime = new Runtime<void>({
 
 const oks: boolean[] = [];
 for (const effect of [throwing, failing]) {
-	fork(runtime, effect).join((result) => oks.push(miniResult.isOk(result)));
+	fork(runtime, effect).join((result) => oks.push(result.isOk()));
 }
 
 assertEquals(oks, [false, true], "only the typed failure should be recovered");
@@ -1104,7 +1104,7 @@ import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
@@ -1120,16 +1120,14 @@ const work = new Effect<void, never, never>(() => {
 	});
 });
 
-const leavesItsChild = new Effect<
-	void,
-	never,
-	miniFiberError.FiberError<never>
->((input, ctx) => {
-	const child = Fiber.fromMini(ctx.fork(work, undefined));
-	return getStructParams(child.joinEffect())(input, ctx);
-});
+const leavesItsChild = new Effect<void, never, FiberError<never>>(
+	(input, ctx) => {
+		const child = Fiber.fromMini(ctx.fork(work, undefined));
+		return getStructParams(child.joinEffect())(input, ctx);
+	},
+);
 
-const ownsItsChild = new Effect<void, never, miniFiberError.FiberError<never>>(
+const ownsItsChild = new Effect<void, never, FiberError<never>>(
 	(_input, ctx) => {
 		return Async((resolve) => {
 			const child = Fiber.fromMini(ctx.fork(work, undefined));
@@ -1549,7 +1547,7 @@ async function endingOrder(stepBudget: number): Promise<string[]> {
 	const ended = [long, Success("short")].map((effect) => {
 		return new Promise<void>((resolve) => {
 			fork(runtime, effect).join((result) => {
-				order.push(miniResult.unwrap(result));
+				order.push(result.unwrap());
 				resolve();
 			});
 		});
@@ -1674,7 +1672,7 @@ import { assertEquals } from "@std/assert";
 import { Ready } from "@sekhmet/effect/continuation";
 import { Effect, Success } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import type { FiberError } from "@sekhmet/effect/fiber-error/mini";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok } from "@sekhmet/enum/result";
