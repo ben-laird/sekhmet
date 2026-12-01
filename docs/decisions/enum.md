@@ -244,6 +244,17 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
     though it is assignable to `E` both ways.
   - A generic step passed by name to an open receiver (`Ok(1).andThen(parse)`)
     still infers `unknown`, as it did before.
+  - In code generic over a union (`Result<T, E | NotFound>`, `Option<T | null>`),
+    after one step that supplies only one part and one that supplies only the
+    other, a step that leaves the type open is rejected:
+    `result.and(step).and(Err(new NotFound())).and(Ok(1))`, where `step` fails with
+    `E`, or `option.or(Some(t)).or(Some(null)).or(None())`. It holds in either order
+    of the two, and for `Effect`, in `and`, `andThen`, `or` and `orElse` alike. An
+    annotation on the chain's result doesn't help. Any of these does: an
+    annotation on what that step is or returns (`(): Result<number, never> =>
+    Ok(1)`, `Ok<number, never>(1)`), naming the receiver's type
+    (`and<number, E | NotFound>(Ok(1))`), or an annotation on the receiver it is
+    called on.
   - TypeScript 5.8 and older don't infer a fresh literal, tuple or tagged object
     from an `or`'s receiver, so `mode.or(Some("off"))` on `"on" | "off"` is
     rejected there, where decision 3's form widened it to `string`.
