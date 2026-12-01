@@ -615,35 +615,251 @@ Deno.test("the default hook prints what was thrown", async (t) => {
 	});
 });
 
-Deno.test("the same value thrown again is a new panic, reported again", async (t) => {
-	const values: [kind: string, value: unknown][] = [
-		["a string", "offline"],
-		["an Error", new Error("offline")],
-	];
+Deno.test("one failure that reaches several boundaries raw is reported once", async (t) => {
+	await t.step("a rejected promise given to two boundaries", async () => {
+		// Given: a promise that rejects, adopted by two boundaries
+		const { runtime, reports } = recordingRuntime();
+		const error = new Error("offline");
+		const rejected = Promise.reject(error);
+		const first = runtime.catchUnwind(() => rejected);
+		const second = runtime.catchUnwind(() => rejected);
 
-	for (const [kind, value] of values) {
-		await t.step(kind, () => {
-			// Given: a runtime that has caught the value once
-			const { runtime, reports } = recordingRuntime();
-			const first = settledNow(runtime.catchUnwind(throwing(value)));
+		// When: both settle
+		const payloads = [
+			unwrapPanicked(await wait(first)),
+			unwrapPanicked(await wait(second)),
+		];
 
-			// When: later work throws the value again
-			const second = settledNow(runtime.catchUnwind(throwing(value)));
+		// Then: they hold one wrapper, reported once
+		assertStrictEquals(
+			payloads[0],
+			payloads[1],
+			"both boundaries should settle with the same wrapper",
+		);
 
-			// Then: it is another panic, with its own report
-			assertNotStrictEquals(
-				unwrapPanicked(first),
-				unwrapPanicked(second),
-				"each foreign throw should be its own panic",
-			);
+		assertEquals(
+			reports.map((report) => report.payload),
+			[payloads[0]],
+			"one rejection should be reported once",
+		);
+	});
 
-			assertEquals(
-				reports.map((report) => report.payload),
-				[unwrapPanicked(first), unwrapPanicked(second)],
-				"each foreign throw should be reported once",
+	await t.step("a cached rejection awaited by five boundaries", async () => {
+		/** How many boundaries await the one cached promise. */
+		const AWAITERS = 5;
+
+		// Given: a cached load that rejects
+		const { runtime, reports } = recordingRuntime();
+		const cached = Promise.reject(new Error("offline"));
+
+		// When: five boundaries await it, in async work of their own
+		const caught = Array.from({ length: AWAITERS }, () => {
+			return runtime.catchUnwind(async () => await cached);
+		});
+		await Promise.all(caught.map((vow) => wait(vow)));
+
+		// Then: the rejection was reported once
+		assertEquals(
+			reports.length,
+			1,
+			"a cached rejection should be reported once, however many await it",
+		);
+	});
+
+	await t.step("an aborted signal's reason thrown by four workers", () => {
+		/** How many workers watch the signal. */
+		const WORKERS = 4;
+
+		// Given: a signal aborted with an error
+		const { runtime, reports } = recordingRuntime();
+		const controller = new AbortController();
+		controller.abort(new Error("shutting down"));
+
+		// When: four workers each throw its reason, under a boundary each
+		const payloads = Array.from({ length: WORKERS }, () => {
+			return unwrapPanicked(
+				settledNow(
+					runtime.catchUnwind(() => controller.signal.throwIfAborted()),
+				),
 			);
 		});
+
+		// Then: all hold one wrapper, reported once
+		assertEquals(
+			new Set(payloads).size,
+			1,
+			"every worker's boundary should settle with one wrapper",
+		);
+
+		assertEquals(reports.length, 1, "one abort should be reported once");
+	});
+
+	await t.step("a raw error rethrown after being caught", () => {
+		// Given: an inner boundary that catches an error
+		const { runtime, reports } = recordingRuntime();
+		const error = new Error("offline");
+
+		// When: the outer work throws the raw error on, not the payload
+		const outer = settledNow(
+			runtime.catchUnwind(() => {
+				runtime.catchUnwind(throwing(error));
+				throw error;
+			}),
+		);
+
+		// Then: the outer boundary holds the wrapper reported by the inner one
+		assertEquals(
+			reports.map((report) => report.payload),
+			[unwrapPanicked(outer)],
+			"a raw rethrow should be the panic already reported",
+		);
+	});
+
+	await t.step("a raw value resumed, then thrown", () => {
+		// Given: a runtime that has resumed a raw error
+		const { runtime, reports } = recordingRuntime();
+		const error = new Error("offline");
+		const resumed = assertThrows(
+			() => runtime.resumeUnwind(error),
+			"resumeUnwind should throw",
+		);
+
+		// When: the raw error is thrown into one of its boundaries
+		const caught = settledNow(runtime.catchUnwind(throwing(error)));
+
+		// Then: it is the panic resumed, which the runtime never reports
+		assertStrictEquals(
+			unwrapPanicked(caught),
+			resumed,
+			"the boundary should settle with the wrapper resumed",
+		);
+
+		assertEquals(
+			reports,
+			[],
+			"a runtime should not report a value it has resumed",
+		);
+	});
+
+	await t.step("a thrown function", () => {
+		// Given: a function to throw
+		const { runtime, reports } = recordingRuntime();
+		const thrown = (): void => {};
+
+		// When: two boundaries catch it raw
+		runtime.catchUnwind(throwing(thrown));
+		runtime.catchUnwind(throwing(thrown));
+
+		// Then: it was reported once, as an object is
+		assertEquals(reports.length, 1, "a function should be remembered too");
+	});
+});
+
+Deno.test("A frozen object payload is reported once per runtime", () => {
+	// Given: a runtime and a frozen payload
+	const { runtime, reports } = recordingRuntime();
+	const payload = Object.freeze(new Error("frozen"));
+
+	// When: an inner boundary catches it and an outer one re-catches it
+	runtime.catchUnwind(() => {
+		runtime.catchUnwind(throwing(payload));
+		throw payload;
+	});
+
+	// Then: the hook ran once
+	assertEquals(
+		reports.length,
+		1,
+		"a frozen payload should still be reported only once",
+	);
+});
+
+Deno.test("a shared Error thrown for a second failure is the first panic, not reported again", () => {
+	// The accepted cost of remembering: the runtime can't tell two failures
+	// that throw one object from one failure seen twice.
+
+	// Given: one Error object that code throws whenever it fails
+	const { runtime, reports } = recordingRuntime();
+	const shared = new Error("offline");
+
+	// When: it is thrown for one failure, changed, then for another
+	const first = settledNow(runtime.catchUnwind(throwing(shared)));
+	shared.message = "offline again";
+	const second = settledNow(runtime.catchUnwind(throwing(shared)));
+
+	// Then: both are one panic: its id, timestamp, message and stack are the first's
+	const panic = unwrapPanicked(second);
+
+	assertStrictEquals(
+		panic,
+		unwrapPanicked(first),
+		"the second failure should be the first one's panic",
+	);
+
+	assertInstanceOf(panic, Panic, "the shared Error's panic should be a Panic");
+
+	assertEquals(
+		panic.message,
+		"Error: offline",
+		"the panic should describe the Error as it was first thrown",
+	);
+
+	// Then: the second failure was not reported
+	assertEquals(
+		reports.length,
+		1,
+		"a second failure throwing the same object should not be reported",
+	);
+});
+
+Deno.test("a primitive thrown again is a new panic, reported again", () => {
+	/** A primitive two failures throw. */
+	const THROWN = "offline";
+
+	// Given: a runtime that has caught the string once
+	const { runtime, reports } = recordingRuntime();
+	const first = settledNow(runtime.catchUnwind(throwing(THROWN)));
+
+	// When: later work throws it again
+	const second = settledNow(runtime.catchUnwind(throwing(THROWN)));
+
+	// Then: it is another panic, with its own report
+	assertNotStrictEquals(
+		unwrapPanicked(first),
+		unwrapPanicked(second),
+		"a primitive should get a fresh wrapper each time",
+	);
+
+	assertEquals(
+		reports.map((report) => report.payload),
+		[unwrapPanicked(first), unwrapPanicked(second)],
+		"each throw of a primitive should be reported once",
+	);
+});
+
+Deno.test("a raw error seen by two runtimes is reported once by each, as its own wrapper", () => {
+	// Given: two runtimes, and one error
+	const one = recordingRuntime();
+	const other = recordingRuntime();
+	const error = new Error("offline");
+
+	// When: each catches it raw, twice
+	for (const { runtime } of [one, other, one, other]) {
+		runtime.catchUnwind(throwing(error));
 	}
+
+	// Then: each reported once, its own wrapper: a runtime's memory is its own
+	assertEquals(
+		[one.reports.length, other.reports.length],
+		[1, 1],
+		"each runtime should report the error once",
+	);
+
+	assertNotStrictEquals(
+		one.reports[0]?.payload,
+		other.reports[0]?.payload,
+		"each runtime should wrap a raw error for itself",
+	);
 });
 
 Deno.test("unwrapping a Panicked rethrows the wrapper", () => {

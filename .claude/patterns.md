@@ -1182,8 +1182,9 @@ that combinators pass through untouched.
    **A foreign throw** (of anything but a `Panic`) is wrapped at the first
    boundary in a `Panic (Foreign)` whose `cause` is the thrown value; the
    wrapper is what is reported and what travels, so a primitive is reported
-   once too. The same value thrown again is a new panic
-   (`docs/decisions/panic.md`, decision 1). **A vow's dependents:** a single
+   once too. A runtime remembers a thrown object's wrapper, so one failure
+   several boundaries catch raw is reported once; a primitive thrown again is
+   a new panic (`docs/decisions/panic.md`, decisions 1 and 2). **A vow's dependents:** a single
    throw in a `resolve` comes out unchanged, through any chain of derived
    vows, so `panics.catchUnwind(() => resolve(x))` reports a single throwing
    waiter once, even one that unwraps an already-reported `Panicked`. A panic

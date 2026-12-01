@@ -52,8 +52,8 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   itself when it is a `Panic`, otherwise a wrapper of that name.
 - **Wrapper** (`Panic (Foreign)`): the `Panic` a boundary makes of a foreign
   throw, whose `cause` is the thrown value and whose stack is that value's
-  own. It is what is reported and what travels. Thrown again, the same value
-  gets a new wrapper.
+  own. It is what is reported and what travels. A runtime reuses an object's
+  wrapper wherever it catches that object raw; a primitive gets a new one.
 - **Unwind**: a throw on its way out through the call stack, until a
   boundary stops it.
 - **Boundary** (`catchUnwind(fn)`): where a runtime stops an unwind and

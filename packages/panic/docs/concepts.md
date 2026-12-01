@@ -156,7 +156,9 @@ catches an unwind; that boundary records the panic, and every other boundary
 of the same runtime skips the hook for it. Nothing is written onto what was
 thrown, so a frozen error is safe to throw. A foreign throw's panic is its
 wrapper, made at the first boundary; the wrapper travels from there, so the
-boundaries further out recognize it.
+boundaries further out recognize it, and it is
+[remembered](#one-failure-seen-raw-by-several-boundaries) should the raw value
+turn up again.
 
 `resumeUnwind` re-throws a caught payload without reporting it, and records
 it too, so no boundary of the same runtime reports it afterwards. Given a raw
@@ -192,19 +194,27 @@ This is the first difference from Rust. Rust calls its one global hook where
 `panic!` runs. Here the hook runs at the boundary, not at the throw, since
 only a boundary knows which runtime is catching.
 
-## Why a value thrown again is a new panic
+## One failure, seen raw by several boundaries
 
-Wrappers are not remembered by the value they wrap: each foreign throw that
-reaches a boundary raw makes a new panic, with its own id, timestamp and
-report, even when the same string or the same `Error` object was thrown
-before. A primitive has no identity to remember, and remembering objects
-alone would treat one kind of throw differently from another. It would also
-silence real failures, since code that throws one shared `Error` twice has
-failed twice. A duplicate report is safer than a lost one.
+A failure doesn't always travel as its wrapper. One rejected promise may be
+awaited under five boundaries, four workers may each throw an aborted signal's
+reason, and code may catch an error and throw it on. Each boundary then
+catches the raw value. So a runtime remembers the wrapper it made of each
+thrown object or function, in a `WeakMap`, and reuses it: those boundaries
+settle with one panic, reported once. The record is the runtime's own, so
+another runtime wraps and reports the value for itself, once. It keeps neither
+the value nor the wrapper alive.
 
-So a rejected promise handed to two boundaries is reported twice, once per
-boundary that caught the raw rejection. Hand the first boundary's vow on
-instead, or throw a `Panic`, whose identity every boundary knows.
+A runtime can't tell that from two failures that throw one shared object, so
+those are one panic as well, and the second is not reported. The panic
+describes the first throw: its id, timestamp, message and stack are from then,
+even if the object has changed since. Throw a new error for each failure.
+
+A primitive has no identity to remember it by, so each raw throw of one is a
+new panic, with its own report. And `asPanic` called by hand remembers
+nothing: a value you wrap before the boundary sees it is wrapped anew each
+time, so what `@sekhmet/lifetime` names (one rejection behind two cleanups,
+say) is one panic per cleanup.
 
 ## When the hook throws
 

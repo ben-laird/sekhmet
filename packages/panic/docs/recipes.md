@@ -280,8 +280,8 @@ assertEquals(
 ```
 
 The same holds for a foreign throw, whose payload is its wrapper: pass that
-on, not its `cause`. A raw value thrown again is a new panic; see
-[why](./concepts.md#why-a-value-thrown-again-is-a-new-panic).
+on, not its `cause`: a primitive thrown raw again is a new panic. See
+[one failure, seen raw by several boundaries](./concepts.md#one-failure-seen-raw-by-several-boundaries).
 
 ## How to attach a cause
 

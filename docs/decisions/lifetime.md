@@ -111,5 +111,9 @@ or a cause mapping that throws something that is no `Panic` throws a
   and message (`TypeError: socket closed`, where it was `socket closed`), and
   the stack its frames, under the panic's own header. The value itself is its
   `cause`. This covers `InitFailed` and `ListenerFailed` too.
+- A raw value's wrapper is not remembered, as a boundary's is
+  ([panic's decision 2](panic.md#2-a-runtime-remembers-each-thrown-objects-wrapper-164)):
+  one rejection behind two cleanups is two panics, each reported. The owner
+  accepted this exception (2026-11-30).
 - A cleanup's thenable keeps the name however it fails, at any depth of
   thenables it fulfils with.

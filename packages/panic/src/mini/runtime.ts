@@ -68,8 +68,12 @@ export interface PanicHookFailure {
  * A foreign throw, of anything but a {@linkcode Panic}, is wrapped at the
  * first boundary that catches it: the payload is a new `Panic (Foreign)`
  * whose `cause` is the thrown value, a primitive included. The wrapper is
- * what travels from there, so it is reported once like any panic. A value
- * thrown again later is a new throw, with a wrapper and a report of its own.
+ * what travels from there, so it is reported once like any panic. The
+ * runtime remembers a thrown object's (or function's) wrapper and reuses it
+ * wherever one of its boundaries catches that object raw, so one failure seen
+ * by several boundaries is reported once; a shared object thrown for a second
+ * failure is the first one's panic too, with its id, timestamp, message and
+ * stack. A primitive gets a fresh wrapper, and a report, each time.
  */
 export interface PanicRuntime {
 	/**
@@ -355,6 +359,18 @@ export function definePanicRuntime(): PanicRuntime {
 	let hook: PanicHook = defaultPanicHook;
 	// The panics this runtime has reported or resumed
 	const reported = new WeakSet<Panic<unknown>>();
+	// Each foreign object's wrapper; a WeakMap entry keeps neither alive
+	const wrappers = new WeakMap<object, Panic<unknown>>();
+
+	const toPanic = (thrown: unknown): Panic<unknown> => {
+		if (!isObjectLike(thrown)) return asPanic({ thrown });
+		const known = wrappers.get(thrown);
+		if (known !== undefined) return known;
+		const panic = asPanic({ thrown });
+		if (panic !== thrown) wrappers.set(thrown, panic);
+
+		return panic;
+	};
 
 	const report = (payload: Panic<unknown>): void => {
 		if (reported.has(payload)) return;
@@ -379,7 +395,7 @@ export function definePanicRuntime(): PanicRuntime {
 				if (returned.kind === "Value") return resolved(Ok(returned.value));
 				then = returned.then;
 			} catch (thrown: unknown) {
-				const payload = asPanic({ thrown });
+				const payload = toPanic(thrown);
 				report(payload);
 				return resolved(Panicked(payload));
 			}
@@ -387,20 +403,21 @@ export function definePanicRuntime(): PanicRuntime {
 			const { vow, resolve } = vowWithResolver<Outcome<T, never, unknown>>();
 			adopt({
 				then,
+				toPanic,
 				report,
 				// A dependent that throws is a panic with no caller: report it
 				settle: (outcome) => {
 					try {
 						resolve(outcome);
 					} catch (thrown: unknown) {
-						report(asPanic({ thrown }));
+						report(toPanic(thrown));
 					}
 				},
 			});
 			return vow;
 		},
 		resumeUnwind: (payload: unknown): never => {
-			const resumed = asPanic({ thrown: payload });
+			const resumed = toPanic(payload);
 			reported.add(resumed);
 			throw resumed;
 		},
@@ -483,14 +500,16 @@ class HookFailurePanic extends Panic<PanicHookFailure> {
 function adopt<T>({
 	then,
 	settle,
+	toPanic,
 	report,
 }: {
 	readonly then: Then<T>;
 	readonly settle: (outcome: Outcome<T, never, unknown>) => void;
+	readonly toPanic: (thrown: unknown) => Panic<unknown>;
 	readonly report: (payload: Panic<unknown>) => void;
 }): void {
 	const fail = (reason: unknown): void => {
-		const payload = asPanic({ thrown: reason });
+		const payload = toPanic(reason);
 		let doubleFault: { readonly thrown: unknown } | undefined;
 		try {
 			report(payload);

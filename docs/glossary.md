@@ -199,7 +199,8 @@ writes to `console.error`, and `setHook` and `takeHook` replace it.
 A runtime reports a panic to its hook once, by identity, however many of its
 boundaries it passes through, and never one it resumed. Once is per runtime.
 A [foreign throw](#foreign-throw)'s wrapper gives even a primitive an
-identity; the same value thrown again is a new panic.
+identity, and a runtime reuses an object's wrapper wherever it catches that
+object raw; a primitive thrown raw again is a new panic.
 
 ### Double fault
 
