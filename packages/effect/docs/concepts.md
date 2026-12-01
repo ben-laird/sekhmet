@@ -42,6 +42,11 @@ need: one that reads no input may be followed by one that does, and one that
 reads a `Config` by one that reads a config that says more. Two unrelated inputs
 are a type error.
 
+One wrong step can compile, a known bug
+([#285](https://github.com/ben-laird/sekhmet/issues/285)): in code generic over an
+effect's types, after a step that fits, a step of another type parameter can be
+accepted too. Annotate what the steps return.
+
 The input comes from the runtime (see below), so an effect can read
 configuration or dependencies without closures:
 

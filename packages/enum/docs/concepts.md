@@ -190,6 +190,10 @@ behaviour. The rules that follow from that:
   two together, so it joins what TypeScript can join. A method that adds a
   failure instead of sharing the receiver's isn't decided this way: `Recovery`'s
   `when`, in `@sekhmet/issue`, fails with either error.
+- **One wrong step can compile,** a known bug
+  ([#285](https://github.com/ben-laird/sekhmet/issues/285)): in code generic over a
+  `Result`'s types (or an `Option`'s that holds one), after a step that fits, a step
+  of another type parameter can be accepted too. Annotate what the steps return.
 
 ```ts
 import { assertEquals } from "@std/assert";
