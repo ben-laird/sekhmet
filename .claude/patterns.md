@@ -630,32 +630,36 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 
   ```ts ignore
   // Option
-  or<SelfT = T, ArgT = SelfT>(
+  or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
   	this: Option<SelfT>,
-  	optionB: mini.Option<Accepted<SelfT, ArgT>>,
+  	optionB: mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>,
   ): Option<Decided<SelfT, ArgT>>;
   or(optionB: mini.Option<T>): Option<T> {
 
   // Effect, whose `I` is contravariant
-  andThen<U, SelfI = I, SelfE = E, ArgE = SelfE>(
+  andThen<U, SelfI = I, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
   	this: Effect<SelfI, unknown, SelfE>,
-  	nextStep: (value: T) => mini.Effect<SelfI, U, Accepted<SelfE, ArgE>>,
+  	nextStep: (
+  		value: T,
+  	) => mini.Effect<SelfI, U, SelfE | Nothing | Decided<SelfE, ArgE>>,
   ): Effect<SelfI, U, Decided<SelfE, ArgE>>;
   ```
 
   - **Open** means `never` (an `Ok`'s error). `any` isn't open.
-  - **The deciding types** come from `@sekhmet/enum/decided`, which every
-    package with an enum already depends on: `Decided<Self, Arg>` for the
-    result, and `Accepted<Self, Arg>` for what an argument may be. `Accepted` is
-    `Decided<Self, Self> | Decided<Self, Arg>`, the same type: the first member
-    gives a step's own type parameter something to fall back to, so an error
-    nothing fixes (`parse = <T, E>(x: T): Result<T, E>` after an `Ok`) is
-    `never`, not `unknown`. Both resolve in hovers and error messages, except in
-    code generic over the parameter.
+  - **`Decided<Self, Arg>`** comes from `@sekhmet/enum/decided`, which every
+    package with an enum already depends on. It resolves in hovers and error
+    messages, except in code generic over the parameter.
+  - **The argument** is `SelfE | Nothing | Decided<SelfE, ArgE>`, the same type
+    as `Decided<SelfE, ArgE>`, since `Nothing` is always `never`. `SelfE` gives
+    a step's own type parameter something to fall back to, so an error nothing
+    fixes (`parse = <T, E>(x: T): Result<T, E>` after an `Ok`) is `never`, not
+    `unknown`. `Nothing` is why the argument can't widen `SelfE`: with one bare
+    type parameter in a union TypeScript infers it from the argument as well as
+    the receiver, and with two only as a last resort. The tests pin both.
   - **Order:** the method's own parameters come first, so explicit type
     arguments still fit, then the receiver's type for each joint one, named
     `Self` and the class's name and defaulting to the class's, then each `out`
-    one's argument's, named `Arg` and defaulting to the receiver's. An explicit
+    one's argument's, named `Arg` and defaulting to the receiver's, then `Nothing`. An explicit
     receiver's type is the way to widen: `count.or<number | null>(Some(null))`.
   - **Receiver:** `this` names the joint parameters and erases the rest,
     `unknown` for an `out` one and `never` for an `in` one, so the primary
@@ -670,7 +674,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
   - **Terminals aren't covered.** `joint` generates a signature for one, but a
     callback that returns the bare type (`unwrapOrElse(() => "off")`) loses its
-    literals and tuples under `Accepted`, so don't list one. It needs a second
+    literals and tuples in that union, so don't list one. It needs a second
     form, `NoInfer<T> | Decided<SelfT, ArgT>` with the class's `T`, which #237
     adds; a step that returns the primary (`andThen`, `recover`) uses this one.
   - **Schema's exact receivers** (`this & Schema<…>`) don't fit: `joint` takes

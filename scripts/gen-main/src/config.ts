@@ -211,13 +211,14 @@ export interface ClassFeature extends FeatureBase {
  * receiver and an argument both supply the listed type parameters. The
  * receiver decides an `out` one, and the argument only where the receiver
  * leaves it open (`never`), so a call never joins the two into a union; the
- * types that say so live in `@sekhmet/enum/decided`. An `in` one is inferred
+ * type that says so lives in `@sekhmet/enum/decided`. An `in` one is inferred
  * from the two together.
  *
  * The signature is derived from mini's: the method's own parameters come
  * first, so explicit type arguments still fit, then the receiver's type for
  * each joint one (`SelfT`, defaulting to the class's), then the argument's for
- * each `out` one (`ArgT`, defaulting to the receiver's). The receiver is a
+ * each `out` one (`ArgT`, defaulting to the receiver's), then `Nothing`, always `never`, which
+ * keeps the argument from changing the receiver's types. The receiver is a
  * typed `this` that names the joint parameters and erases the others
  * (`unknown` for an `out` one, `never` for an `in` one, as the primary
  * annotates them), so a union of `Primary`s infers as one; an argument that
@@ -225,9 +226,9 @@ export interface ClassFeature extends FeatureBase {
  * Option's `or`, joint in `T`, is
  *
  * ```ts ignore
- * or<SelfT = T, ArgT = SelfT>(
+ * or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
  * 	this: Option<SelfT>,
- * 	optionB: mini.Option<Accepted<SelfT, ArgT>>,
+ * 	optionB: mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>,
  * ): Option<Decided<SelfT, ArgT>>
  * ```
  *

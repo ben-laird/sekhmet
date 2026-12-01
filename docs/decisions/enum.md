@@ -161,27 +161,32 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   `counts.or(Some(new Map()))` made an `Option<Map<any, any>>`, a fallback's
   `{ a: 1 }` dropped an optional field, a misspelled literal became one more
   member of a union, and `null` widened a value silently.
-- **The form:** `or<SelfT = T, ArgT = SelfT>(this: Option<SelfT>, optionB:
-  mini.Option<Accepted<SelfT, ArgT>>): Option<Decided<SelfT, ArgT>>`.
-  `Decided<Self, Arg>` is `[Self] extends [never] ? Arg : Self`, and
-  `Accepted<Self, Arg>`, the same type, is
-  `Decided<Self, Self> | Decided<Self, Arg>`. TypeScript infers `SelfT` from the
-  receiver, and gives a candidate it finds inside a conditional type's branch a
-  lower priority.
-- **Why `Accepted` is a union:** with `Decided<SelfE, ArgE>` alone as the
-  argument's type, a step whose own error nothing fixes
+- **The form:** `or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(this:
+  Option<SelfT>, optionB: mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>):
+  Option<Decided<SelfT, ArgT>>`, where `Decided<Self, Arg>` is
+  `[Self] extends [never] ? Arg : Self`.
+- **Why the argument isn't just `Decided<SelfT, ArgT>`,** which is the same type:
+  with that alone, a step whose own error nothing fixes
   (`parse = <T, E>(x: T): Result<T, E>`, or `new Effect(fn)` inline) made an open
-  receiver's error `unknown`, which then accepted any error. The union's first
-  member is what TypeScript infers for it instead: `never`.
-- **Other spellings of it:** `NoInfer<SelfE> | Decided<SelfE, ArgE>` infers the
-  same, but is printed in every hover and error message of an object type
-  (`NotFound | NoInfer<NotFound>`). `NoInfer<E> | …`, with the class's `E`, the
-  form first tried by hand, still infers `unknown` there, and one un-annotated
-  arm's value wrongly. A bare `SelfE | …` lets the argument widen `SelfE`.
+  receiver's error `unknown`, which then accepted any error. `SelfE` in the union
+  is what TypeScript infers for it instead: `never`.
+- **Why `Nothing`:** a lone bare `SelfE` in the union is inferred from the
+  argument too, so the argument could widen it. TypeScript infers two bare
+  parameters there only as a last resort, and `Nothing` is a second one that is
+  always `never`. It is the cost of the form: one more type parameter in every
+  hover, last, so no explicit type argument moves.
+- **Other spellings that infer the same:** `NoInfer<SelfE> | Decided<SelfE, ArgE>`
+  is printed in every hover and error message of an object type
+  (`NotFound | NoInfer<NotFound>`). `Decided<SelfE, SelfE> | Decided<SelfE, ArgE>`
+  took exponential time on a generic chain that alternates
+  `andThen((t) => Ok(t))` and `orElse((e) => Err(e))` (22s at 48 steps), since
+  each result's type names the last one twice, and so does `NoInfer`'s. The
+  class's own `NoInfer<E> | …`, the form first tried by hand, still infers
+  `unknown` for such a step, and one un-annotated arm's value wrongly.
 - **Terminals aren't covered.** A callback that returns the bare type
   (`unwrapOrElse`) needs another form, which #237 adds.
-- **Where the types live:** `@sekhmet/enum/decided`, exported because main's
-  public signatures name them. Every package with a joint method depends on
+- **Where `Decided` lives:** `@sekhmet/enum/decided`, exported because main's
+  public signatures name it. Every package with a joint method depends on
   enum already. `@sekhmet/primordials` was ruled out: a new minor of it would
   load a second copy beside the one other packages pin, and a `Struct`'s key is
   a symbol, so values of the two wouldn't fit each other.
@@ -199,14 +204,8 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
 - **Known limits.**
   - In code generic over the parameter an inferred type shows `Decided<E, E>`,
     though it is assignable to `E` both ways.
+  - A generic step passed by name to an open receiver (`Ok(1).andThen(parse)`)
+    still infers `unknown`, as it did before.
   - A generic chain of about 100 steps or more is too deep for TypeScript (TS2321
     or TS2589), since each result's type holds the last one. Concrete chains
     aren't affected.
-  - A generic step passed by name to an open receiver (`Ok(1).andThen(parse)`)
-    still infers `unknown`, as it did before.
-  - Checking takes exponential time in a generic chain that alternates
-    un-annotated `andThen((t) => Ok(t))` and `orElse((e) => Err(e))`, since each
-    result's type names the last one twice: 0.7s at 36 steps, 1.7s at 40, 5.7s
-    at 44, 22s at 48 (constant under decision 3's form). A chain whose steps
-    are declared functions, or whose types are concrete, isn't affected. An
-    annotated `const` part way through one resets it.

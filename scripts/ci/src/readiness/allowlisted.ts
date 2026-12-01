@@ -172,12 +172,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	),
 	privateTypeRef("effect/src/effect/mini/effect.ts", "EffectResult", "Result"),
 	privateTypeRef("effect/src/effect/mini/effect.ts", "Effect", "Struct"),
-	// Main's joint signatures name @sekhmet/enum/decided's types (#237)
-	privateTypeRef(
-		"effect/src/effect/main/mod.ts",
-		"Effect.prototype.and",
-		"Accepted",
-	),
+	// Main's joint signatures name @sekhmet/enum/decided's type (#237)
 	privateTypeRef(
 		"effect/src/effect/main/mod.ts",
 		"Effect.prototype.and",

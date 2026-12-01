@@ -23,7 +23,7 @@
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Result as MiniResult } from "@/src/result/mini/core.ts";
-import type { Accepted, Decided } from "../../decided/mod.ts";
+import type { Decided } from "../../decided/mod.ts";
 import { Result } from "../../result/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -173,6 +173,7 @@ export class Option<out T> extends mini.Option<T> {
 	 * or None if both are None.
 	 *
 	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param optionB - The Option to return if self is None
 	 * @returns self if it is Some, otherwise optionB
 	 * @example
@@ -187,9 +188,9 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<SelfT = T, ArgT = SelfT>(
+	or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Option<SelfT>,
-		optionB: mini.Option<Accepted<SelfT, ArgT>>,
+		optionB: mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>,
 	): Option<Decided<SelfT, ArgT>>;
 	or(optionB: mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.or(this, optionB));
@@ -201,6 +202,7 @@ export class Option<out T> extends mini.Option<T> {
 	 * Lazily evaluates the alternative Option, computing it only if needed.
 	 *
 	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param optionB - Function that returns an Option if self is None
 	 * @returns self if it is Some, otherwise the result of calling optionB
 	 * @example
@@ -220,9 +222,9 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<SelfT = T, ArgT = SelfT>(
+	orElse<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Option<SelfT>,
-		optionB: () => mini.Option<Accepted<SelfT, ArgT>>,
+		optionB: () => mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>,
 	): Option<Decided<SelfT, ArgT>>;
 	orElse(optionB: () => mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.orElse(this, optionB));

@@ -1050,7 +1050,14 @@ const JOINT_PREFIX = "Self";
 /** The prefix of the argument's type for a joint parameter. */
 const ARGUMENT_PREFIX = "Arg";
 
-/** The module of the types that decide a joint parameter. */
+/**
+ * The type parameter that a joint method declares beside its own, always
+ * `never`. With two bare parameters in a union, TypeScript infers neither from
+ * an argument while it can infer it elsewhere, so the receiver's stays its own.
+ */
+const NOTHING = "Nothing";
+
+/** The module of the type that decides a joint parameter. */
 const DECIDED_ENTRYPOINT = "@sekhmet/enum/decided";
 
 /** The same module in that package, for its own features. */
@@ -1075,19 +1082,19 @@ interface JointParam {
 
 /** What a joint method declares, and how it spells its joint parameters. */
 interface JointSignature {
-	/** The type parameters it adds: each receiver's, then each argument's. */
+	/** The type parameters it adds: each receiver's, each argument's, then `Nothing`. */
 	readonly typeParams: readonly TypeParam[];
 	/** Their defaults, by name: the class's, and the receiver's. */
 	readonly defaults: ReadonlyMap<string, string>;
 	/** The method's name for each receiver's type, by its mini name. */
 	readonly names: ReadonlyMap<string, string>;
-	/** How an argument spells each (`Accepted<SelfE, ArgE>`), by its mini name. */
+	/** How an argument spells each (`SelfE | Nothing | Decided<…>`), by its mini name. */
 	readonly accepted: ReadonlyMap<string, string>;
 	/** How the result spells each (`Decided<SelfE, ArgE>`), by its mini name. */
 	readonly decided: ReadonlyMap<string, string>;
 	/** The type of the method's `this`, when it has any. */
 	readonly receiver: string | undefined;
-	/** The docs of the arguments' types. */
+	/** The docs of the type parameters mini doesn't declare. */
 	readonly templates: readonly JsDocTag[];
 }
 
@@ -1234,7 +1241,7 @@ function jointError({
 	]);
 	const clash = joint
 		.flatMap(({ self, argument }) => {
-			return argument === undefined ? [self] : [self, argument];
+			return argument === undefined ? [self] : [self, argument, NOTHING];
 		})
 		.find((name) => taken.has(name));
 
@@ -1243,21 +1250,15 @@ function jointError({
 		: `the joint type parameter ${clash} is already a type parameter; rename that one in mini`;
 }
 
-/** Imports one of the types that decide a joint parameter, and names it. */
-function decidedType({
-	module,
-	name,
-}: {
-	module: Module;
-	name: "Accepted" | "Decided";
-}): string {
+/** Imports the type that decides a joint parameter, and names it. */
+function decidedType(module: Module): string {
 	const [home] = /^.*\/packages\/enum\//.exec(module.outputUrl) ?? [];
 	const specifier =
 		home === undefined
 			? DECIDED_ENTRYPOINT
 			: specifierFor({ from: module.outputUrl, to: `${home}${DECIDED_FILE}` });
 
-	return importType({ module, specifier, name });
+	return importType({ module, specifier, name: "Decided" });
 }
 
 /**
@@ -1316,19 +1317,20 @@ function jointSignature({
 	});
 	if (!thisType.ok) return thisType;
 
-	const spelled = (name: "Accepted" | "Decided") => {
-		return new Map(
-			joint.map(({ declared, self, argument }) => {
-				if (argument === undefined) return [declared.name, self];
-				const type = decidedType({ module, name });
-
-				return [declared.name, `${type}<${self}, ${argument}>`];
-			}),
-		);
-	};
 	const settled = joint.flatMap(({ declared, self, argument }) => {
-		return argument === undefined ? [] : [{ declared, self, argument }];
+		if (argument === undefined) return [];
+		const decided = `${decidedType(module)}<${self}, ${argument}>`;
+
+		return [{ declared, self, argument, decided }];
 	});
+	const nothing: TypeParam = {
+		name: NOTHING,
+		constraint: { kind: "keyword", keyword: "never" },
+		default: { kind: "keyword", keyword: "never" },
+	};
+	const names = new Map(
+		joint.map(({ declared, self }) => [declared.name, self] as const),
+	);
 
 	return ok({
 		typeParams: [
@@ -1336,22 +1338,44 @@ function jointSignature({
 			...settled.map(({ declared, argument }) => {
 				return { ...declared, name: argument };
 			}),
+			...(settled.length === 0 ? [] : [nothing]),
 		],
 		defaults: new Map([
 			...joint.map(({ declared, own }) => [declared.name, own] as const),
 			...settled.map(({ argument, self }) => [argument, self] as const),
 		]),
-		names: new Map(joint.map(({ declared, self }) => [declared.name, self])),
-		accepted: spelled("Accepted"),
-		decided: spelled("Decided"),
+		names,
+		accepted: new Map([
+			...names,
+			...settled.map(({ declared, self, decided }) => {
+				return [declared.name, `(${self} | ${NOTHING} | ${decided})`] as const;
+			}),
+		]),
+		decided: new Map([
+			...names,
+			...settled.map(({ declared, decided }) => {
+				return [declared.name, decided] as const;
+			}),
+		]),
 		receiver: thisType.value,
-		templates: settled.map(({ self, argument }): JsDocTag => {
-			return {
-				kind: "template",
-				name: argument,
-				doc: `The argument's \`${self}\`, used only where the receiver's is \`never\``,
-			};
-		}),
+		templates: [
+			...settled.map(({ self, argument }): JsDocTag => {
+				return {
+					kind: "template",
+					name: argument,
+					doc: `The argument's \`${self}\`, used only where the receiver's is \`never\``,
+				};
+			}),
+			...(settled.length === 0
+				? []
+				: [
+						{
+							kind: "template" as const,
+							name: NOTHING,
+							doc: "Always `never`: it keeps the argument from changing the receiver's types",
+						},
+					]),
+		],
 	});
 }
 

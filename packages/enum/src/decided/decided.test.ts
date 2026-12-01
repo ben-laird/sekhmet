@@ -1,12 +1,12 @@
 /**
- * The types that settle a parameter which a receiver and an argument both
+ * The type that settles a parameter which a receiver and an argument both
  * have a type for: the receiver decides, and the argument only where the
  * receiver leaves the parameter open.
  */
 
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import type { Accepted, Decided } from "./decided.ts";
+import type { Decided } from "./decided.ts";
 
 /** `any`, as untyped code hands it over. */
 type Any = ReturnType<typeof JSON.parse>;
@@ -33,24 +33,6 @@ Deno.test("Decided is the receiver's type, or the argument's where that is never
 		define<Decided<never, string>>("a"),
 		"a",
 		"an open type should take the argument's value",
-	);
-});
-
-Deno.test("Accepted is what Decided settles on", () => {
-	// Given: a receiver that has a type, and one that has none
-
-	// When: each accepts an argument
-
-	// Then: it accepts the type they settle on, and no other
-	assertType<IsExact<Accepted<number, string>, number>>(true);
-	assertType<IsExact<Accepted<never, string>, string>>(true);
-	assertType<IsExact<Accepted<never, never>, never>>(true);
-	assertType<IsExact<Accepted<Any, string>, Any>>(true);
-
-	assertEquals(
-		define<Accepted<never, string>>("a"),
-		"a",
-		"an open type should accept the argument's value",
 	);
 });
 

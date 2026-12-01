@@ -2321,7 +2321,7 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 
 	assertStringIncludes(
 		listed.value,
-		"andThen<U, SelfR = R, ArgR = SelfR>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, Accepted<SelfR, ArgR>>): Pair<U, Decided<SelfR, ArgR>>;",
+		"andThen<U, SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<unknown, SelfR>, next: (value: L) => mini.Pair<U, (SelfR | Nothing | Decided<SelfR, ArgR>)>): Pair<U, Decided<SelfR, ArgR>>;",
 		"a joint method should decide its result by the receiver's parameter, then the argument's",
 	);
 
@@ -2347,10 +2347,16 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 		"an argument's parameter should be documented",
 	);
 
+	assertStringIncludes(
+		listed.value,
+		"@template Nothing - Always `never`: it keeps the argument from changing the receiver's types",
+		"the parameter that is always never should be documented",
+	);
+
 	// Then: the types that decide it are imported from where they live
 	assertStringIncludes(
 		listed.value,
-		'import type { Accepted, Decided } from "@sekhmet/enum/decided";',
+		'import type { Decided } from "@sekhmet/enum/decided";',
 		"another package's main should import Decided from the enum package",
 	);
 
@@ -2386,7 +2392,7 @@ Deno.test("generateMain erases a joint method's other parameters by their varian
 
 	assertStringIncludes(
 		result.value,
-		"rightOr<SelfR = R, ArgR = SelfR>(this: Pair<never, SelfR>, other: Accepted<SelfR, ArgR>): Decided<SelfR, ArgR>;",
+		"rightOr<SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<never, SelfR>, other: (SelfR | Nothing | Decided<SelfR, ArgR>)): Decided<SelfR, ArgR>;",
 		"a terminal should name its joint parameter only",
 	);
 
@@ -2431,7 +2437,7 @@ Deno.test("generateMain infers a joint input from the receiver and the argument 
 
 	assertStringIncludes(
 		result.value,
-		"follow<SelfL = L, SelfR = R, ArgR = SelfR>(this: Pair<SelfL, SelfR>, next: () => mini.Pair<SelfL, Accepted<SelfR, ArgR>>): Pair<SelfL, Decided<SelfR, ArgR>>;",
+		"follow<SelfL = L, SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<SelfL, SelfR>, next: () => mini.Pair<SelfL, (SelfR | Nothing | Decided<SelfR, ArgR>)>): Pair<SelfL, Decided<SelfR, ArgR>>;",
 		"an `in` joint parameter should be the receiver's and the argument's alike",
 	);
 });
@@ -2452,7 +2458,7 @@ Deno.test("generateMain imports the deciding types by path in their own package"
 
 	assertStringIncludes(
 		result.value,
-		'import type { Accepted, Decided } from "../../decided/mod.ts";',
+		'import type { Decided } from "../../decided/mod.ts";',
 		"the enum package should import Decided by path",
 	);
 });
@@ -2537,6 +2543,18 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			returnType: typeParam("E"),
 		}),
 	);
+	const empty = fn(
+		"empty",
+		signature({
+			typeParams: ["A", "E", "Nothing"],
+			params: [
+				SELF_PAIR,
+				param("other", typeParam("Nothing")),
+				param("right", typeParam("E")),
+			],
+			returnType: typeParam("E"),
+		}),
+	);
 	const write = fn("write", {
 		...signature({
 			typeParams: ["A", "E"],
@@ -2562,6 +2580,7 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 		swap,
 		clash,
 		argued,
+		empty,
 		nested,
 		write,
 		overloaded,
@@ -2613,6 +2632,12 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			name: "argued",
 			parameters: ["E"],
 			says: "ArgR is already",
+		},
+		{
+			why: "the name of the parameter that is always never",
+			name: "empty",
+			parameters: ["E"],
+			says: "Nothing is already",
 		},
 		{
 			why: "a joint parameter with no variance",
