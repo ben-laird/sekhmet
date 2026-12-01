@@ -2253,6 +2253,7 @@ function generatePair({
 	joint,
 	typeParams = "out L, out R",
 	readers = [],
+	construct = "variant",
 	outputUrl = OUTPUT_URL,
 }: {
 	readonly symbols: readonly DocSymbol[];
@@ -2260,9 +2261,10 @@ function generatePair({
 	readonly typeParams?: string;
 	readonly outputUrl?: string;
 	readonly readers?: readonly (string | undefined)[];
+	readonly construct?: "variant" | "params";
 }): ReturnType<typeof generateMain> {
 	return generateMain({
-		feature: { ...FEATURE, primary: "Pair", joint, readers },
+		feature: { ...FEATURE, primary: "Pair", construct, joint, readers },
 		symbols: [PAIR_CLASS, ...symbols],
 		sources: new Map([
 			...SOURCES,
@@ -2451,6 +2453,113 @@ Deno.test("generateMain reads a joint parameter from its reader", () => {
 		'(this: Pair<unknown, unknown> & Pick<Pair<unknown, SelfR>, "right">, next:',
 		"a joint parameter with a reader should be read from it",
 	);
+});
+
+/** `isRight<A, E>(self: Pair<A, E>): self is Pair<never, E>`, which narrows. */
+const PAIR_IS_RIGHT: DocSymbol = fn(
+	"isRight",
+	signature({
+		typeParams: ["A", "E"],
+		params: [SELF_PAIR],
+		returnType: {
+			kind: "predicate",
+			asserts: false,
+			subject: "self",
+			type: named("Pair", [keyword("never"), typeParam("E")]),
+		},
+	}),
+);
+
+/** `or<A>(self: Box<A>, other: Box<A>): Box<A>`, a plain receiver. */
+const OR = fn(
+	"or",
+	signature({
+		typeParams: ["A"],
+		params: [selfBox(), param("other", named("Box", [typeParam("A")]))],
+		returnType: named("Box", [typeParam("A")]),
+	}),
+);
+
+Deno.test("generateMain requires readers where a narrowed receiver would mislead inference", async (t) => {
+	// Given: a Pair that a predicate narrows, with a method joint in E
+	const symbols = [PAIR_AND_THEN, PAIR_RIGHT, PAIR_IS_RIGHT];
+	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
+
+	await t.step("a joint parameter without one fails", () => {
+		// When: generating with the other parameter's reader alone
+		const result = generatePair({ symbols, joint, readers: ["right"] });
+
+		// Then: generation fails, naming the method and the class's parameter
+		assert(!result.ok, "a missing reader should fail");
+
+		assertEquals(
+			result.error.symbol,
+			"andThen",
+			"the failure should name the joint method",
+		);
+
+		assertStringIncludes(
+			result.error.message,
+			"must name the method that reads R",
+			"the failure should name the parameter to read",
+		);
+	});
+
+	await t.step("a joint parameter with one generates", () => {
+		// When: generating with E's reader, and none for the erased parameter
+		const result = generatePair({
+			symbols,
+			joint,
+			readers: [undefined, "right"],
+		});
+
+		// Then: it generates
+		assertEquals(result.ok, true, "only the joint parameter needs a reader");
+	});
+
+	await t.step("an enum that doesn't narrow needs none", () => {
+		// When: generating without the predicate
+		const result = generatePair({ symbols: [PAIR_AND_THEN], joint });
+
+		// Then: it generates
+		assertEquals(result.ok, true, "there is no narrowed receiver to mislead");
+	});
+
+	await t.step("a class that isn't an enum needs none", () => {
+		// When: generating a Struct's main
+		const result = generatePair({ symbols, joint, construct: "params" });
+
+		// Then: it generates
+		assertEquals(result.ok, true, "a Struct has no variants to confuse");
+	});
+
+	await t.step("an enum of one parameter needs none", () => {
+		// When: generating a joint Box that a predicate narrows
+		const isFull = fn(
+			"isFull",
+			signature({
+				typeParams: ["A"],
+				params: [param("self", named("Box", [typeParam("A")]))],
+				returnType: {
+					kind: "predicate",
+					asserts: false,
+					subject: "self",
+					type: named("Box", [typeParam("A")]),
+				},
+			}),
+		);
+		const output = source([OR, isFull], {
+			...FEATURE,
+			joint: [{ name: "or", parameters: ["A"] }],
+		});
+
+		// Then: it generates
+		assertStringIncludes(
+			output,
+			"(this: Box<SelfT>, other:",
+			"one parameter should be read from the receiver itself",
+		);
+	});
 });
 
 Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
