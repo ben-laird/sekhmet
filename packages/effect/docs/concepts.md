@@ -155,6 +155,11 @@ result when the fiber completes, or at once if it already has. Every finalizer
 runs exactly once. A finalizer that throws is logged with `console.error` and
 the others still run.
 
+**Known bug:** [#212](https://github.com/ben-laird/sekhmet/issues/212): a finalizer's
+or a cleanup's throw, and an exception that ends a fiber `Panicked`, should each
+be reported once through the runtime's panic boundary, with nothing on
+`console.error`. Today nothing reports the last.
+
 `fiber.joinEffect()` turns a fiber into an effect that waits for it, so you can
 compose a running fiber with other effects. Its error is the fiber's whole
 `FiberError`.
@@ -209,7 +214,8 @@ hand.
 `fiber.cancel()` completes the fiber with `Err(Cancelled())` at once, then:
 
 1. if the fiber was suspended, it calls the cleanup that its pending `Async`
-   returned (a throwing cleanup is logged, not rethrown);
+   returned (a throwing cleanup is logged, not rethrown, which is
+   also [#212](https://github.com/ben-laird/sekhmet/issues/212));
 2. it runs the fiber's finalizers with the cancelled result.
 
 Cancelling a completed fiber does nothing, and a late `resolve` from the

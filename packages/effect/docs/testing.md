@@ -84,6 +84,10 @@ Three things in `start` matter:
 
 ### The mistake: asserting inside join
 
+**Known bug:** [#212](https://github.com/ben-laird/sekhmet/issues/212): the throw should
+be a panic, reported once through the runtime's panic boundary, with nothing on
+`console.error`. The assertion on `console.error` below will change with that.
+
 When a fiber ends and a `join` callback throws, the fiber logs it with
 `console.error` and goes on. A failed assertion is a throw like any other, so
 this test passes:
@@ -816,6 +820,9 @@ runs on a cancel and what doesn't.
 A cleanup that throws fails no test: the fiber logs it with `console.error`.
 [Stub that](#panics) to see it.
 
+**Known bug:** [#212](https://github.com/ben-laird/sekhmet/issues/212): it should be
+reported once through the runtime's panic boundary, and not on `console.error`.
+
 ## Concurrency
 
 A tuple doesn't show that `zip` ran two things at once: one after the other gives
@@ -1109,6 +1116,12 @@ What to assert, and what not to:
 
 ## Panics
 
+**Known bug:** [#212](https://github.com/ben-laird/sekhmet/issues/212): a fiber that ends
+`Panicked`, and a cleanup that throws, should each be reported once through the
+runtime's panic boundary, with nothing on `console.error`. Today nothing reports
+the first, and the second is only logged. The last test's assertion on
+`console.error` will change with that.
+
 A throw inside an effect doesn't come out of `fork`. It is how the fiber ends, so
 `assertThrows` around the fork fails:
 
@@ -1209,7 +1222,7 @@ Deno.test("a cleanup's throw goes to console.error", () => {
 Compare with the **same** error object. Two errors made on two lines aren't equal,
 even with one message, since `assertEquals` compares their stacks.
 
-A test that never reads the result can't see a panic. Assert the ending even when
+Today, a test that never reads the result can't see a panic. Assert the ending even when
 you came for a side effect.
 
 ## A custom operator
