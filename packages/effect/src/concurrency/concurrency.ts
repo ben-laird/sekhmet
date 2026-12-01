@@ -132,11 +132,13 @@ export function zip<I, T, E, U>(
 
 /**
  * Returns an effect that completes when the fiber completes, propagating the
- * fiber's result as the effect's result.
+ * fiber's result as the effect's result. It reads nothing of its input, so by
+ * default it fits where any input is supplied, whatever the fiber's was.
  *
- * @template I - Input type
+ * @template I - The fiber's input type
  * @template T - Success value type
  * @template E - Error type
+ * @template WaiterI - The effect's input type, which it never reads
  * @param self - The fiber to await
  * @returns An effect that resolves with the fiber's result
  *
@@ -162,9 +164,9 @@ export function zip<I, T, E, U>(
  * assertEquals(values, [40]);
  * ```
  */
-export function joinEffect<I, T, E>(
+export function joinEffect<I, T, E, WaiterI = unknown>(
 	self: Fiber<I, T, E>,
-): Effect<void, T, FiberError<E>> {
+): Effect<WaiterI, T, FiberError<E>> {
 	return new Effect(() => {
 		return awaitResult<T, FiberError<E>>((finalizer) => join(self, finalizer));
 	});
