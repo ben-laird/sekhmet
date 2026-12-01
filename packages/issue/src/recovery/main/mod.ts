@@ -24,6 +24,7 @@
  * @module
  */
 
+import type { Decided } from "@sekhmet/enum/decided";
 import type { Result } from "@sekhmet/enum/result/mini";
 import { Outcome } from "@sekhmet/panic/outcome";
 import type { Outcome as MiniOutcome } from "@sekhmet/panic/outcome/mini";
@@ -82,7 +83,7 @@ export type {
  * assertEquals(unwrap(await wait(byName.run({ path: "dev.json" }))), 3000);
  * ```
  */
-export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
+export class Recovery<in T, out R, out E> extends mini.Recovery<T, R, E> {
 	/**
 	 * Views a mini {@linkcode mini.Recovery} as a main `Recovery`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
@@ -149,19 +150,22 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * A `Panicked` outcome (see `fromPromise`) is a bug, not a failure, so the
 	 * composite stops there and settles with it: `next` is never called.
 	 *
-	 * The residue widens as `or`'s does, with no union: a `fail` (residue
-	 * `never`) whose `next` builds a `Recovery<T, Config, F>` is a
-	 * `Recovery<T, Config, F>`, in either order. Unrelated residues (`number`
-	 * and `Config`) don't type-check.
+	 * The residue is never a union of the two: a `fail` (residue `never`) whose
+	 * `next` builds a `Recovery<T, Config, F>` is a `Recovery<T, Config, F>`, in
+	 * either order, and unrelated residues (`number` and `Config`) don't
+	 * type-check. The main method keeps `self`'s residue, and takes the built
+	 * recovery's only where `self` has none; the free function takes the wider of
+	 * the two, as `or` does.
 	 *
 	 * A throw from `next` or the recovery it builds is a bug, and follows {@linkcode Recovery}'s rule for
 	 * throws: it propagates in a sync chain, and reaches the panic hook in an
 	 * async one, where the attempt never settles.
 	 *
-	 * @template T - The value of the issues they repair
-	 * @template R - The residue they yield: the wider of the two
-	 * @template E - The error `self` fails with, which `next` receives
+	 * @template SelfT - The value of the issues they repair
+	 * @template SelfR - The residue they yield
 	 * @template F - The error the built recovery fails with
+	 * @template ArgR - The argument's `SelfR`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param next - Builds the recovery to try from `self`'s error
 	 * @returns A recovery that yields the first residue, or fails with the
 	 * built recovery's error
@@ -181,10 +185,15 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<T, R, E, F>(
-		this: Recovery<T, R, E>,
-		next: (error: E) => mini.Recovery<T, R, F>,
-	): Recovery<T, R, F> {
+	orElse<F, SelfT = T, SelfR = R, ArgR = SelfR, Nothing extends never = never>(
+		this: Recovery<SelfT, SelfR, unknown>,
+		next: (
+			error: E,
+		) =>
+			| mini.Recovery<SelfT, SelfR | Nothing, F>
+			| mini.Recovery<SelfT, Decided<SelfR, ArgR>, F>,
+	): Recovery<SelfT, Decided<SelfR, ArgR>, F>;
+	orElse<F>(next: (error: E) => mini.Recovery<T, R, F>): Recovery<T, R, F> {
 		return Recovery.fromMini(mini.orElse(this, next));
 	}
 
@@ -234,6 +243,7 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * throws: it propagates in a sync chain, and reaches the panic hook in an
 	 * async one, where the attempt never settles.
 	 *
+	 * @template SelfT - The value of the issues it repairs
 	 * @template F - The error for a value the test rejects
 	 * @param options - The test, and the error for a value it rejects
 	 * @returns A recovery that runs `self` only for values that pass the test
@@ -255,6 +265,10 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * ```
 	 * @see {@link mini.when}
 	 */
+	when<F, SelfT = T>(
+		this: Recovery<SelfT, unknown, unknown>,
+		options: mini.WhenOptions<SelfT, F>,
+	): Recovery<SelfT, R, E | F>;
 	when<F>(options: mini.WhenOptions<T, F>): Recovery<T, R, E | F> {
 		return Recovery.fromMini(mini.when(this, options));
 	}
@@ -349,7 +363,10 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * throws: it propagates in a sync chain, and reaches the panic hook in an
 	 * async one, where the attempt never settles.
 	 *
+	 * @template SelfE - The error it, or `next`, fails with
 	 * @template U - The residue `next` yields
+	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param next - The step to run on its residue, sync or async
 	 * @returns A recovery that yields `next`'s residue
 	 * @example
@@ -368,6 +385,15 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
+	andThen<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
+		this: Recovery<never, unknown, SelfE>,
+		next: (
+			residue: R,
+		) => MiniVow<
+			| MiniOutcome<U, SelfE | Nothing, unknown>
+			| MiniOutcome<U, Decided<SelfE, ArgE>, unknown>
+		>,
+	): Recovery<T, U, Decided<SelfE, ArgE>>;
 	andThen<U>(
 		next: (residue: R) => MiniVow<MiniOutcome<U, E, unknown>>,
 	): Recovery<T, U, E> {

@@ -3,6 +3,7 @@
 import { Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { resolved } from "@sekhmet/vow";
 import { assertEquals, assertInstanceOf } from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
 import * as mini from "../mini/mod.ts";
 import { fail, firstOf, Recovery, succeed } from "./mod.ts";
 
@@ -30,6 +31,27 @@ Deno.test("main Recovery is a mini one, and fromMini views a mini one", () => {
 interface Config {
 	readonly port: number;
 }
+
+Deno.test("Recovery is contravariant in what it repairs", () => {
+	// Given: a recovery of paths and codes, and one of paths alone
+	const repairsAny = succeed<string | number, Config>({ port: 8080 });
+	const repairsPath = succeed<string, Config>({ port: 8080 });
+
+	// When: each is used as the other
+
+	// Then: the one that repairs more fits, and not the reverse
+	const asPath: Recovery<string, Config, never> = repairsAny;
+	// @ts-expect-error: a recovery of paths can't repair a code
+	const asAny: Recovery<string | number, Config, never> = repairsPath;
+
+	assertInstanceOf(asPath, Recovery, "the wider recovery should fit");
+
+	assertInstanceOf(
+		asAny,
+		Recovery,
+		"the misuse should only fail to type-check",
+	);
+});
 
 Deno.test("or takes the wider residue in either direction", async () => {
 	// Given: a fail (residue never) and a recovery yielding a Config
@@ -119,6 +141,77 @@ Deno.test("orElse builds the next from the error, widening either way", async ()
 		(await asConfigToo.run("app.json").wait()).unwrap(),
 		DEFAULT_CONFIG,
 		"the default-first chain should yield the default config",
+	);
+});
+
+/** Reads a backup config: from its return type, either a success or a failure. */
+const readBackup = ({ backup }: { readonly backup: Config | undefined }) => {
+	if (backup === undefined) return fail("no backup");
+
+	return succeed<string, Config>(backup);
+};
+
+Deno.test("orElse infers from the receiver and the built recovery", async () => {
+	// Given: a fallback that repairs paths
+	/** The config the fallback yields. */
+	const DEFAULT_CONFIG: Config = { port: 8080 };
+
+	const useDefault = succeed<string, Config>(DEFAULT_CONFIG);
+
+	// When: an unannotated fail falls back to it
+	const recovered = fail("no backup").orElse(() => useDefault);
+
+	// Then: the input and the residue come from the fallback
+	assertType<IsExact<typeof recovered, Recovery<string, Config, never>>>(true);
+
+	assertEquals(
+		(await recovered.run("app.json").wait()).unwrap(),
+		DEFAULT_CONFIG,
+		"the fail should fall back to the config",
+	);
+});
+
+Deno.test("orElse takes a receiver that is a conditional's two arms", async () => {
+	// Given: a fallback, and a recovery that is a succeed or a fail
+	/** The config the fallback yields. */
+	const DEFAULT_CONFIG: Config = { port: 8080 };
+
+	const useDefault = succeed<string, Config>(DEFAULT_CONFIG);
+	const backup = readBackup({ backup: undefined });
+
+	// When: it falls back, and its error is mapped to another failure
+	const recovered = backup.orElse(() => useDefault);
+	const counted = backup.orElse((error) => fail(error.length));
+
+	// Then: the arms join, and the callback is handed the fail's error
+	assertType<IsExact<typeof recovered, Recovery<string, Config, never>>>(true);
+	counted satisfies Recovery<string, Config, number>;
+
+	assertEquals(
+		(await recovered.run("app.json").wait()).unwrap(),
+		DEFAULT_CONFIG,
+		"the fail arm should fall back to the config",
+	);
+});
+
+Deno.test("orElse takes a receiver that repairs more than the fallback does", async () => {
+	// Given: a recovery of paths and codes, and a fallback of paths alone
+	/** The config the fallback yields. */
+	const DEFAULT_CONFIG: Config = { port: 8080 };
+
+	const readAny = fail<string | number, string>("no backup");
+	const useDefault = succeed<string, Config>(DEFAULT_CONFIG);
+
+	// When: chained
+	const recovered = readAny.orElse(() => useDefault);
+
+	// Then: the composite repairs what both do: paths
+	assertType<IsExact<typeof recovered, Recovery<string, Config, never>>>(true);
+
+	assertEquals(
+		(await recovered.run("app.json").wait()).unwrap(),
+		DEFAULT_CONFIG,
+		"the composite should repair a path",
 	);
 });
 

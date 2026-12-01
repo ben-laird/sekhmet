@@ -311,6 +311,10 @@ annotated. Mini `orElse` now takes `self: Recovery<T, R, unknown>`, since
 F>): Recovery<T, R, F>`. Both orders now infer, with no annotation.
 `firstOf` needed no change: its tuple already infers the widest residue,
 and rejects unrelated ones. (`orElse` here is today's `or`; see 21.)
+_Superseded for today's main `orElse` by
+[25](#25-the-receiver-decides-main-recoverys-orelse-and-andthen-owner-decided-2026-11-30):
+it keeps the receiver's residue. `or`, `firstOf` and the free functions still
+take the wider one._
 
 ### 21. `or` takes a recovery, `orElse` builds one from the error
 
@@ -331,6 +335,10 @@ So gen-main gained a per-feature `constrained` list that forces the
 `this`-parameter form, and recovery lists `orElse`:
 `orElse<T, R, E, F>(this: Recovery<T, R, E>, next: (error: E) =>
 mini.Recovery<T, R, F>): Recovery<T, R, F>`. `firstOf` stays an eager list.
+_The `constrained` list, main `orElse`'s signature and its widening were
+superseded by
+[25](#25-the-receiver-decides-main-recoverys-orelse-and-andthen-owner-decided-2026-11-30)
+on 2026-11-30._
 
 ### 22. Enum accessors are named after their variant (owner decided, 2026-11-30)
 
@@ -395,6 +403,87 @@ two names for one reading made the pair harder to learn. So `Issue` takes
   what the issue is built from rather than reading a variant, and
   `handle(issue, residue)`, an operation. `Attempt`'s `residue()` stays: it
   spans both handled variants (patterns.md, "A helper may span variants").
+
+### 25. The receiver decides main Recovery's `orElse` and `andThen` (owner decided, 2026-11-30)
+
+[#237](https://github.com/ben-laird/sekhmet/issues/237) applies to `Recovery`
+what [enum's decision 5](enum.md#5-the-receiver-decides-237) decided for
+`Option` and `Result`: a call never infers a union, or a type wider than the
+receiver's, out of types that should agree. Mini still joins.
+
+- **`orElse` keeps the receiver's residue,** and takes the built recovery's
+  only where the receiver has none (a `fail`):
+  `orElse<F, SelfT = T, SelfR = R, ArgR = SelfR, Nothing extends never =
+  never>(this: Recovery<SelfT, SelfR, unknown>, next: (error: E) =>
+  mini.Recovery<SelfT, SelfR | Nothing, F> | mini.Recovery<SelfT,
+  Decided<SelfR, ArgR>, F>): Recovery<SelfT, Decided<SelfR, ArgR>, F>`.
+  `fail("x").orElse(() => useDefault)`, a `succeed | fail` receiver and a
+  receiver that repairs more than the fallback compile as before, and so does
+  one explicit type argument, the built recovery's error.
+- **`andThen` keeps the receiver's error,** and takes the step's only where
+  the receiver can't fail, so a step that can fail follows a `succeed`. The
+  step's two spellings sit inside its vow
+  (`MiniVow<MiniOutcome<…> | MiniOutcome<…>>`), outside the outcome, and
+  infer as they do without one.
+- **The input is inferred from both,** in `orElse` and `when`, as `Effect`'s
+  is ([effect, decision 8](effect.md#8-the-receiver-decides-values-and-errors-237)):
+  the composite repairs what both do, and unrelated inputs are rejected. So
+  `succeed(3000).when({ test: (path: string) => …, otherwise })` repairs
+  paths.
+- **`when` keeps failing with `E | F`** (owner decided, 2026-11-30), a stated
+  exception that the rule doesn't reach. `orElse` replaces the error, and
+  `andThen` shares the error slot, so there the receiver decides it. `when`'s
+  `otherwise` adds a failure of its own and shares none with the receiver:
+  either error can really come out. _The cost:_ a careless `otherwise: null`
+  gives `E | null`.
+- **`Recovery` is declared `in T`,** in mini and main: the variance it already
+  had, which gen-main reads to tell an input from a residue.
+- **gen-main's `constrained` list,** which only `orElse` used, is deleted.
+- **What stops compiling:**
+  - a fallback that would widen the residue (a wider declared union, `null`,
+    another literal, a class the receiver's fits), also where an annotation on
+    the result would allow it;
+  - four explicit type arguments to `orElse` in the old order (`T, R, E, F`);
+  - `andThen` on a union whose arms fail with unrelated errors, and `when` on
+    one whose arms repair unrelated inputs: annotate the receiver;
+  - in code generic over `E` or `R`, a `NotFound` after a step or fallback of
+    type `E` (or `R`) on a `Recovery<T, R, E | NotFound>`: annotate the result
+    between them. Until `@sekhmet/enum`'s `Decided` reduces for an open
+    argument, the parameter's own type stops fitting too, after a step that
+    leaves it open (`a.andThen((r) => resolved(Ok(r))).andThen(s)`,
+    `a.orElse((e) => fail(e)).orElse(() => b)`).
+- **An argument that mixes main and mini needs its type named:** one vow that
+  holds a main `Ok` and a mini `Err`, and a fallback with a main recovery in
+  one arm and a mini one in the other. TypeScript sees two classes, one with
+  an open type, and takes the open one. Name what the argument returns
+  (`(error): mini.Recovery<string, number, string> => …`), or use one form. A
+  main vow in one arm and a mini one in the other is fine. Before, such a step
+  compiled on a recovery that can fail, and such a fallback on any.
+  `Result.andThen` has the same limit on main.
+- **A union of receivers still joins** what TypeScript joins, before the call
+  is decided: arms that fail with `string` and `null` give `string | null`, with
+  `"a"` and `"b"` give `"a" | "b"`, with `{ a; b? }` and `{ a }` lose `b`, and a
+  `Map<any, any>` or an `unknown` in one arm wins. All joined before too, except
+  that `andThen` on the first two gave a union of recoveries. Annotate the
+  receiver to say which type is meant.
+- **`ReturnType` and `Parameters`** of a method see `unknown` for what it
+  infers: `ReturnType<Recovery<string, number, E>["andThen"]>` is a
+  `Recovery<string, unknown, unknown>`, and `when`'s input is `unknown`.
+  `orElse`'s were already.
+- **A structural slice** (`Pick<Recovery<T, R, E>, "andThen">`) accepts a
+  recovery, but its method can't be called: `this` must be a `Recovery`.
+  `orElse`'s already couldn't. Spell the call in an interface
+  (`interface Step { andThen<U>(next: …): … }`), which a `Recovery` fits.
+- **Known limit:** a generic step passed by name to a recovery that can't fail
+  (`succeed(1).andThen(parse)`) infers its type parameter's constraint
+  (`Error`) or default, or `unknown` if it has neither, where the plain method
+  inferred `never`. `orElse` did so before, for the residue. Called
+  (`(n) => parse(n)`), it infers `never`.
+- **Not yet:** `or` takes the wider residue, as mini's does. Its receiver
+  (`Recovery<T, R, unknown>`) isn't plain, so `joint` refuses it
+  ([#271](https://github.com/ben-laird/sekhmet/issues/271)). `Attempt`'s
+  `unwrapOr` and `unwrapOrElse` wait for gen-main's terminal form. `Issue` and
+  `IssueState` don't change: a typed `this` would worsen their methods (#237).
 
 ## Ported to main's protocols (2026-11-29)
 

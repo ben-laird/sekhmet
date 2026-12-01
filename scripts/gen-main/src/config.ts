@@ -176,16 +176,6 @@ export interface ClassFeature extends FeatureBase {
 	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
 	readonly payloads?: Payloads;
 	/**
-	 * `self`-first functions of this feature emitted in the receiver-
-	 * constrained form even though their receiver passes distinct, bare type
-	 * parameters: the method keeps every type parameter as its own and
-	 * declares the receiver as its `this` parameter, so a type argument the
-	 * class would fix (`R` in `fail(…).or(…)`) is inferred from the
-	 * receiver and the arguments together. Each name must be a `self`-first
-	 * function of the feature's mini barrel, or generation fails.
-	 */
-	readonly constrained?: readonly string[];
-	/**
 	 * Methods whose receiver and argument both supply a type parameter, which
 	 * the argument decides only where the receiver leaves it open
 	 * (`None().or(Some(1))`); see {@linkcode JointMethod}.
@@ -198,6 +188,10 @@ export interface ClassFeature extends FeatureBase {
 	 * (`this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`)
 	 * rather than from the class, whose structure misleads the inference of a
 	 * receiver that a predicate narrowed to one variant.
+	 *
+	 * Generation fails for an Enum of two or more type parameters, with a
+	 * predicate that narrows it, that leaves out a joint parameter's reader:
+	 * the misled inference would type-check.
 	 */
 	readonly readers?: readonly (string | undefined)[];
 	/** Functions whose returned primary carries a wrap target they built themselves. */
@@ -352,8 +346,6 @@ export interface FunctionFeature extends FeatureBase {
 	readonly views?: never;
 	/** Absent: there is no primary class whose variants carry payloads. */
 	readonly payloads?: never;
-	/** Absent: there is no primary class to constrain a receiver of. */
-	readonly constrained?: never;
 	/** Absent: there is no primary class to infer a receiver's parameters of. */
 	readonly joint?: never;
 	/** Absent: there is no primary class to read a type argument of. */
@@ -1403,8 +1395,11 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Recovery",
 		construct: "params",
 		mappers: [undefined, "map", "mapErr"],
-		// The residue widens from the receiver and the built recovery together
-		constrained: ["orElse"],
+		joint: [
+			{ name: "andThen", parameters: ["E"] },
+			{ name: "orElse", parameters: ["T", "R"] },
+			{ name: "when", parameters: ["T"] },
+		],
 		wraps: [PANIC_OUTCOME, VOW],
 		example: [
 			'import { assertEquals } from "@std/assert";',

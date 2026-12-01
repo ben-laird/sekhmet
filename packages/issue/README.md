@@ -79,6 +79,8 @@ There is no root export, since names like `map` clash across features.
 Import a feature: `@sekhmet/issue/issue`, `@sekhmet/issue/state`,
 `@sekhmet/issue/recovery` or `@sekhmet/issue/attempt` for method chaining, or
 its `/mini` barrel (and `/mini/<module>`) for tree-shakable free functions.
+Main Recovery's `orElse` and `andThen` keep the receiver's residue and error
+(see [Concepts](./docs/concepts.md)).
 
 | Export                                                    | Does                                                                          |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------- |

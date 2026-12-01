@@ -148,3 +148,24 @@ Deno.test("Recovery is contravariant in its value: a wider one fits a narrower u
 		"the narrowed view should run the same recovery",
 	);
 });
+
+Deno.test("Recovery is contravariant in what it repairs", () => {
+	// Given: a recovery of paths and codes, and one of paths alone
+	const repairsAny = succeed<string | number, number>(8080);
+	const repairsPath = succeed<string, number>(8080);
+
+	// When: each is used as the other
+
+	// Then: the one that repairs more fits, and not the reverse
+	const asPath: Recovery<string, number, never> = repairsAny;
+	// @ts-expect-error: a recovery of paths can't repair a code
+	const asAny: Recovery<string | number, number, never> = repairsPath;
+
+	assertInstanceOf(asPath, Recovery, "the wider recovery should fit");
+
+	assertInstanceOf(
+		asAny,
+		Recovery,
+		"the misuse should only fail to type-check",
+	);
+});

@@ -386,6 +386,12 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	),
 	privateTypeRef("issue/src/recovery/mini/transform.ts", "andThen", "Vow"),
 	privateTypeRef("issue/src/recovery/mini/transform.ts", "andThen", "Outcome"),
+	// Main's joint signatures name @sekhmet/enum/decided's type (#237)
+	privateTypeRef(
+		"issue/src/recovery/main/mod.ts",
+		"Recovery.prototype.orElse",
+		"Decided",
+	),
 	...(
 		[
 			["Recovery.prototype.run", "Vow"],
