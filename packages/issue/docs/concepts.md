@@ -154,7 +154,8 @@ combinator runs) is a bug too, and nothing turns it into an outcome. In a
 chain that is still sync, it propagates to whoever ran the recovery. Once an
 async recovery has run before it, as when `or` runs a `sync` fallback after
 a `fromPromise` recovery fails, the callback runs inside a vow dependent: the
-throw reaches the panic hook unchanged, reported once, and that attempt
+throw reaches the panic hook, reported once (a `Panic` as it is, anything else
+as the `cause` of one), and that attempt
 never settles: a vow derived from a throwing callback has no state for the
 throw in place of a value
 ([#127](https://github.com/ben-laird/sekhmet/issues/127)).

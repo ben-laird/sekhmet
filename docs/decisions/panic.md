@@ -39,8 +39,12 @@ The rest was settled from the code while implementing it:
   another realm or a second copy of the package are foreign. `instanceof`
   would let through a Proxy or a look-alike whose `id` and `cause` throw when
   read, and can throw itself. Wrapping a second copy's panic keeps the
-  promise that a payload is this copy's `Panic`; two copies are two runtimes,
-  each reporting once, as before.
+  promise that a payload is this copy's `Panic`. The cost is report-once
+  across copies: each crossing into the other copy makes a new wrapper, which
+  no runtime has seen. A panic crossing boundaries of copies A, B, A is
+  reported twice by A and once by B, and six alternating boundaries report
+  three times each, with six wrappers nested. Before, each copy's runtime
+  reported it once. Whether to change that is open, with the owner.
 - **The same value thrown again is a new panic.** No map from value to wrapper
   is kept. A primitive can't be a key, so remembering objects alone would
   make report-once depend on what was thrown, and a shared `Error` thrown
