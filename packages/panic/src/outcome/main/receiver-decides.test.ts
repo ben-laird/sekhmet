@@ -2,7 +2,7 @@
  * What main `Outcome`'s methods accept where their receiver and their
  * argument both have a type, and the exact type they return: the receiver's
  * value, error or payload is kept, and the argument supplies it only where
- * the receiver's is `never`. So a call never makes a union.
+ * the receiver's is `never`. So an argument never widens the receiver's types.
  */
 
 import type { Either } from "@sekhmet/enum/either";

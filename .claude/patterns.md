@@ -709,9 +709,10 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     `recover`) uses this form.
   - **What it costs,** against a method fixed to the class's types. Say so in the
     package's decision record and Record:
-    - a union of receivers whose arms disagree on a joint parameter takes no
-      step, even one that throws or that every arm accepts, with explicit type
-      arguments or without; where one arm's type fits the other's, the result has
+    - a union of receivers whose arms disagree on a joint parameter (TypeScript
+      infers no one type for both, as it does for `"a"` and `"b"`) takes no step,
+      even one that throws or that every arm accepts, with explicit type arguments
+      or without, unless they name the receiver's type; where one arm's type fits the other's, the result has
       the wider;
     - generic code over `T | null` or `E | NotFound`: after one step that supplies
       only one part and one that supplies only the other, a step that leaves the

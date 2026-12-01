@@ -331,10 +331,14 @@ _Decided by the owner on 2026-11-30, for every main enum
   - **A union of receivers whose arms disagree** on a shared type takes no step,
     where one that fits every arm gave an `Outcome` of each:
     `andThen(() => { throw … })` (and `orElse`, `recover`), a step declared with
-    no error (or value, or payload) of its own, `or(Ok([]))` on
-    `Outcome<number[], E> | Outcome<string[], E>`, and the same with explicit type
-    arguments. Naming the receiver's type (`andThen<string, A | B>(…)`) or
-    annotating it compiles.
+    no error (or value, or payload) of its own, an `any` argument, `or(Ok([]))` on
+    `Outcome<number[], E> | Outcome<string[], E>`, and, with an explicit type
+    argument (`andThen<string>(…)`), a step that throws or is declared so. Naming
+    the receiver's type (`andThen<string, A | B>(…)`) or annotating it compiles.
+    Arms disagree where TypeScript infers no one type for both, as for two
+    unrelated classes, or `number` and `string`. It does for literals of one
+    primitive, `true` and `false`, a type and `null`, `any` or `unknown`, and
+    object types whose fields are all optional, whose steps compile.
   - **A union where one arm's type fits the other's** takes the wider:
     `or(Ok(new Timeout()))` on `Outcome<Timeout, E> | Outcome<Missing, E>` is an
     `Outcome<Missing, …>`, where it was one of each arm.

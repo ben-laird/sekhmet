@@ -148,10 +148,11 @@ TypeScript can join.
 
 Some calls cost more than they did when these types were the class's alone:
 
-- **A union of receivers** is read as one `Outcome`. Where its arms disagree on a
-  type the step shares (`Outcome<number, NotFound> | Outcome<number, Denied>` and
-  `andThen`), every step is an error, even one that throws, or that has no error
-  of its own. Annotate the receiver with one type, or name it. Where one arm's
+- **A union of receivers** is read as one `Outcome`. Where TypeScript infers no
+  one type for a type its arms share with the step
+  (`Outcome<number, NotFound> | Outcome<number, Denied>` and `andThen`; not
+  `"a"` and `"b"`, or a type and `null`), every step is an error, even one that
+  throws, or that has no error of its own. Annotate the receiver with one type, or name it. Where one arm's
   type fits the other's, as a subclass with more fields does, the result has the
   wider of the two.
 - **Generic code** over `T | null`, `E | NotFound` or `P | Crash`: after one step
