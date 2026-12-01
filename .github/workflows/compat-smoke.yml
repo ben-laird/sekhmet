@@ -30,8 +30,17 @@ on:
         type: string
         default: ""
 
+# Each completed `release` run gets a group of its own, so none can cancel or
+# replace another's smoke. A real release always starts a second `release` run:
+# its `chore(release):` push, which that job's `if:` skips, completing seconds
+# after the real run. Every completion starts a run here, and a run joins its
+# group before any job's `if:` is read, so under one shared group the skipped
+# run, which smokes nothing, cancelled the real release's smoke (#266). A
+# `release` run that succeeds with nothing to publish can't be told apart here,
+# so its smoke runs beside a real one instead of cancelling it. A weekly or
+# manual run still supersedes an older one of its own kind on the same ref.
 concurrency:
-  group: compat-smoke-${{ github.event_name }}-${{ github.ref }}
+  group: compat-smoke-${{ github.event_name }}-${{ github.event.workflow_run.id || github.ref }}
   cancel-in-progress: true
 
 permissions:
