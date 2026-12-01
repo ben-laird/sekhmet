@@ -249,10 +249,13 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
     other, a step that leaves the type open is rejected:
     `result.and(step).and(Err(new NotFound())).and(Ok(1))`, where `step` fails with
     `E`, or `option.or(Some(t)).or(Some(null)).or(None())`. It holds in either order
-    of the two, and for `Effect`, in `and`, `andThen`, `or` and `orElse` alike. An
-    annotation on the chain's result doesn't help. Any of these does: an
-    annotation on what that step is or returns (`(): Result<number, never> =>
-    Ok(1)`, `Ok<number, never>(1)`), naming the receiver's type
+    of the two, for a step with one open arm, and for `Effect`, in `and`, `andThen`,
+    `or` and `orElse` alike. An annotation on the chain's result doesn't help, and
+    causes it after one part, where a step before it left the type open or had all
+    of it: `return result.and(Ok(1)).and(step).and(Ok(1))`, which compiles as a
+    `const` that is then returned. Any of these helps in both: an annotation on
+    what the open step is or returns (`(): Result<number, never> => Ok(1)`,
+    `Ok<number, never>(1)`), naming the receiver's type
     (`and<number, E | NotFound>(Ok(1))`), or an annotation on the receiver it is
     called on.
   - TypeScript 5.8 and older don't infer a fresh literal, tuple or tagged object
