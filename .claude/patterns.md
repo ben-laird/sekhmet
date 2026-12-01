@@ -272,6 +272,20 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   (lifetime's `Resource.start` returns
   `Vow.fromMini(started).map(Outcome.fromMini)`). A generated main gets this
   from gen-main's `wraps`.
+- **Main and mini behave the same, except for the values they hand out.** That
+  is the documented difference, and the only one, because of Hyrum's law: any
+  observable behavior will be depended on by someone. It covers timing (what
+  settles when), order, steps, how often a callback is called, laziness, what
+  throws and where, and what is reported. The documented difference is the class
+  of what is handed out, and so a new object where a value is converted, and an
+  adapter that holds a callback whose arguments are. Converting takes time, which
+  is allowed. Where gen-main's conversion would add behavior (an operator's
+  steps), write the main function by hand and borrow it, as effect's
+  `joinEffect` is, and compare the two forms in tests. A conversion that predates
+  the rule still breaks it: a `Promise` converts through `.then`, so it settles a
+  microtask later than mini's (enum's `promiseResult` and `fallibleAsync`). Only
+  effect's mains have been compared with mini so far. _Decided by the owner,
+  2026-12-01 (#277)._
 - **An enum's own definition is built only from mini enums** (#110): its
   variants, and anything it holds inside it, so a variant holding an `Option`
   holds the mini `Option`. The mini core then never depends on a main module;

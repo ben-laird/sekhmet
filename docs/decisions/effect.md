@@ -314,7 +314,14 @@ that waits (`await-result.ts`), and tests compare their steps and their order.
 Accepting the two steps was decided and reversed the same day. _Decided by the
 owner, 2026-12-01 (#277)._
 
-What follows from converting what main hands out:
+It is the first case of a rule for every package: main and mini behave the same,
+except for the values they hand out, which is the documented difference, since
+any observable behavior will be depended on by someone (Hyrum's law). The rule
+is in `.claude/patterns.md`, "What a package hands out". _Decided by the owner,
+2026-12-01 (#277)._
+
+What follows from converting what main hands out, all of it the documented
+difference:
 
 - **A fiber holds main `join`'s callback inside an adapter**, so the finalizers
   in a `FiberState`'s record aren't the functions main's `join` was given.
