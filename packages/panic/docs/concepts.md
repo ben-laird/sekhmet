@@ -122,6 +122,29 @@ to `Result` are typed by what they rule out: `intoResult` needs an `Outcome`
 with no panic channel (`P` is `never`), `panicResult` one with no error
 channel (`E` is `never`), and `intoNested` gives the nested form for interop.
 
+## What a chain infers
+
+Main's `and`, `andThen`, `or`, `orElse` and `recover` keep the types the
+receiver has: the error and the payload in `and` and `andThen`, the value and
+the payload in `or` and `orElse`, and the value in `recover`. A step supplies
+one only where the receiver has none, which its type says with `never`. So
+`Ok(1).andThen(() => Err("bad"))` is an `Outcome<never, string, never>`, and
+each type is decided alone: a receiver with a payload type and no error takes
+the step's error and keeps its own payload.
+
+A step that doesn't fit is an error at the call, never a union that fails later,
+where the value is used, and never a wider type. A fallback of
+`Ok(new Map())` keeps a `Map<string, number>`, and a misspelled literal or a
+`null` is rejected. To widen, name the receiver's type, after the method's own
+parameter (`found.andThen<string, NotFound | Denied>(…)`), or annotate the
+receiver. A boundary's payload is `unknown`, which holds any other, so a step
+chained onto a boundary's `Outcome` may panic with anything.
+
+A predicate leaves open what the variant can't hold: where `isOk` holds there is
+no error or payload, and where `isErr` or `isPanicked` holds, no value. Mini
+infers from the receiver and the step together instead, so it joins what
+TypeScript can join.
+
 ## One runtime per program, and no global state
 
 There is no global hook and no default runtime. Rust has one process-wide
