@@ -963,4 +963,6 @@ happen on a cancel belongs in an `Async`'s [cleanup](#cancellation-and-cleanup).
 | give an effect its input in advance      | nothing built in: [`provide`](#input-and-ctx) above                               |
 
 The [concepts](./concepts.md#continuations) page says how a fiber runs a chain,
-and the [recipes](./recipes.md) have more effects built with `Async`.
+and the [recipes](./recipes.md) have more effects built with `Async`. When one
+does the wrong thing, look up what you see in
+[common mistakes](./common-mistakes.md).
