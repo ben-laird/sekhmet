@@ -48,3 +48,14 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
 - **When main gains a new CI check, rerun it against every open branch before
   calling it green.** A branch's earlier run doesn't include the check. _Why:
   #267 passed its gate, then failed on #269's link check (2026-11-30)._
+- **Prototype on a branch in its own worktree, not in `playground/` or a
+  scratch folder.** Commit early and often, each commit on a green gate. Stub
+  unfinished code with `@sekhmet/workflow`'s `todo`/`unimplemented`: list each
+  `todo` in `scripts/ci/src/readiness/allowlisted.ts` while prototyping, and
+  remove the entries before the branch becomes a PR. A candidate that can't
+  pass the gate is kept as a patch on its issue. Back out an approach with a
+  revert commit, so the history records what was rejected. `playground/` is
+  for trying out an API while an agent builds it in a worktree. _Why: the owner
+  wants prototypes version-controlled so earlier edits can be recovered
+  (2026-11-21); #279's and #285's candidates were left uncommitted, in a
+  worktree and a scratch folder (2026-12-01)._
