@@ -478,17 +478,33 @@ before the first timer has started, and the fiber still waits.
 
 ### The mistake: no fake time, or a clock nobody moves
 
-| The test                                                | What happens                                                                            |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| awaits a ten-second fiber, with no `FakeTime`           | it takes the ten seconds                                                                |
-| awaits the fiber under `FakeTime`, and never ticks      | it fails: `Promise resolution is still pending but the event loop has already resolved` |
-| asserts inside `join` under `FakeTime`, and never ticks | **it passes**: the callback never runs                                                  |
-| creates the `FakeTime` after the fork                   | `tick` does nothing, since the timer is a real one                                      |
-| forks and returns, leaving a real timer running         | **it passes**, and the timer may fire during another test                               |
+| The test                                                | What happens                                                                            | With Deno's sanitizers on                       |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| awaits a ten-second fiber, with no `FakeTime`           | it takes the ten seconds                                                                | the same                                        |
+| awaits the fiber under `FakeTime`, and never ticks      | it fails: `Promise resolution is still pending but the event loop has already resolved` | the same                                        |
+| asserts inside `join` under `FakeTime`, and never ticks | **it passes**: the callback never runs                                                  | **it still passes**                             |
+| creates the `FakeTime` after the fork, on `sync()`      | `tick` does nothing, since the timer is a real one                                      | it fails, if the timer still runs at the end    |
+| forks and returns, leaving a real timer running         | **it passes**, and the timer may fire during another test                               | it fails, and so does a test the timer fires in |
 
-`Deno.test({ sanitizeOps: true, … })` fails the last one, with `A timer was
-started in this test, but never completed`. It is off by default, and doesn't
-see fake timers.
+The sanitizers are off by default. Turn them on for every test in `deno.json`:
+
+```json
+{
+	"test": {
+		"sanitizeOps": true,
+		"sanitizeResources": true
+	}
+}
+```
+
+In a workspace, put that in the root's `deno.json`: tests run from the root
+ignore a member's. For one test, pass the options to it instead:
+`Deno.test({ sanitizeOps: true, … })`.
+
+A test that leaves a real timer running then fails, with `A timer was started in
+this test, but never completed`. Either option reports a timer. Neither sees a
+fake timer or a fiber that still waits, so the third row passes all the same:
+only an assertion outside the callback finds that one.
 
 ## Outside work
 
