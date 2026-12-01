@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import type { Borrow, Feature, JointMethod } from "./config.ts";
+import type { Borrow, Feature, JointMethod, ReceiverProbe } from "./config.ts";
 import { moduleScopeValueUses } from "./cycle.ts";
 import type {
 	DocSymbol,
@@ -2284,6 +2284,7 @@ function generatePair({
 	joint,
 	typeParams = "out L, out R",
 	readers = [],
+	probes = [],
 	outputUrl = OUTPUT_URL,
 }: {
 	readonly symbols: readonly DocSymbol[];
@@ -2291,9 +2292,10 @@ function generatePair({
 	readonly typeParams?: string;
 	readonly outputUrl?: string;
 	readonly readers?: readonly (string | undefined)[];
+	readonly probes?: readonly (ReceiverProbe | undefined)[];
 }): ReturnType<typeof generateMain> {
 	return generateMain({
-		feature: { ...FEATURE, primary: "Pair", joint, readers },
+		feature: { ...FEATURE, primary: "Pair", joint, readers, probes },
 		symbols: [PAIR_CLASS, ...symbols],
 		sources: new Map([
 			...SOURCES,
@@ -2482,6 +2484,66 @@ Deno.test("generateMain reads a joint parameter from its reader", () => {
 		'(this: Pair<unknown, unknown> & Pick<Pair<unknown, SelfR>, "right">, next:',
 		"a joint parameter with a reader should be read from it",
 	);
+});
+
+Deno.test("generateMain probes a joint method's receiver", async (t) => {
+	// Given: andThen, joint in E, and a probe of it of each kind
+	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
+	const returned: ReceiverProbe = {
+		kind: "returned",
+		method: "right",
+		type: "Pair",
+	};
+	const handed: ReceiverProbe = {
+		kind: "handed",
+		method: "inspect",
+		parameter: "inspector",
+	};
+	const cases = [
+		{
+			probe: returned,
+			constraint: "Pair<never> | Settled",
+			member: "right(): ProbeR | Nothing | object",
+		},
+		{
+			probe: { ...returned, parameter: "value" },
+			constraint: "Pair<never> | Settled",
+			member: "right(value: never): ProbeR | Nothing | object",
+		},
+		{
+			probe: handed,
+			constraint: "Settled",
+			member:
+				"inspect(inspector: (value: ProbeR | Nothing | Anything) => void): unknown",
+		},
+	];
+
+	for (const { probe, constraint, member } of cases) {
+		await t.step(member, () => {
+			// When: generating
+			const result = generatePair({
+				symbols: [PAIR_AND_THEN],
+				joint,
+				probes: [undefined, probe],
+			});
+
+			// Then: the receiver is probed by that member, the step takes what
+			// it decides, and the result is what the probe and the two settle on
+			assert(result.ok, "the feature should generate");
+
+			assertStringIncludes(
+				result.value,
+				`andThen<U, SelfR = R, ArgR = SelfR, Nothing extends never = never, ProbeR extends ${constraint} = never>(this: Pair<unknown, SelfR> & { ${member} }, next: (value: L) => (mini.Pair<U, SelfR | Nothing> | mini.Pair<U, Taken<SelfR, ArgR>>)): Pair<U, Merge<ProbeR, SelfR, ArgR>>;`,
+				"a probed joint method should declare what it infers from the probe",
+			);
+
+			assertStringIncludes(
+				result.value,
+				"@template ProbeR - Inferred from the receiver: whether it leaves `R` open",
+				"the probe's parameter should be documented",
+			);
+		});
+	}
 });
 
 Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
@@ -2707,6 +2769,27 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			);
 		});
 	}
+
+	await t.step("a probe of a type the module doesn't name", () => {
+		// When: generating with a probe that returns another feature's class
+		const result = generatePair({
+			symbols,
+			joint: [{ name: "andThen", parameters: ["E"] }],
+			probes: [
+				undefined,
+				{ kind: "returned", method: "right", type: "Triple" },
+			],
+		});
+
+		// Then: generation fails, naming the type
+		assert(!result.ok, "an unnamed type should fail");
+
+		assertStringIncludes(
+			result.error.message,
+			"Triple",
+			"the failure should say why",
+		);
+	});
 
 	await t.step("a function listed twice", () => {
 		// When: generating with two entries for one function

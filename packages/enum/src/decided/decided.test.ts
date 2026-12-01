@@ -6,7 +6,7 @@
 
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import type { Decided } from "./decided.ts";
+import type { Decided, Merge, Settled, Taken } from "./decided.ts";
 
 /** `any`, as untyped code hands it over. */
 type Any = ReturnType<typeof JSON.parse>;
@@ -95,6 +95,37 @@ Deno.test("a generic receiver's type decides, whatever the argument's is", () =>
 
 	// Then: it doesn't compile
 	assertEquals(typeof undecideOther, "function", "it should only be written");
+});
+
+Deno.test("Taken is the same type as Decided, where the receiver's type is known", () => {
+	// Given: receivers that have a type, and that have none
+
+	// When: each is settled against an argument
+	const open = define<Taken<never, string>>("a");
+
+	// Then: it is what Decided is
+	assertType<IsExact<Taken<number, string>, number>>(true);
+	assertType<IsExact<Taken<never, string>, string>>(true);
+	assertType<IsExact<Taken<1 | 2, string>, 1 | 2>>(true);
+	assertType<IsExact<Taken<Any, string>, Any>>(true);
+	assertType<IsExact<Taken<unknown, string>, unknown>>(true);
+
+	assertEquals(open, "a", "an open type should take the argument's value");
+});
+
+Deno.test("Merge is the receiver's type where its probe is settled, in generic code too", () => {
+	// Given: code generic over the receiver's type
+	const settle = <T, U>(value: Merge<Settled | string, T, U>): T => value;
+
+	// When: a value goes through it
+	const value = settle("a");
+
+	// Then: it is the receiver's, and what Decided says where the probe is open
+	assertType<IsExact<Merge<Settled, number, string>, number>>(true);
+	assertType<IsExact<Merge<never, number, string>, number>>(true);
+	assertType<IsExact<Merge<never, never, string>, string>>(true);
+
+	assertEquals(value, "a", "the value should be unchanged");
 });
 
 /** Returns a value checked against a type. */

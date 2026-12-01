@@ -172,12 +172,14 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	),
 	privateTypeRef("effect/src/effect/mini/effect.ts", "EffectResult", "Result"),
 	privateTypeRef("effect/src/effect/mini/effect.ts", "Effect", "Struct"),
-	// Main's joint signatures name @sekhmet/enum/decided's type (#237)
-	privateTypeRef(
-		"effect/src/effect/main/mod.ts",
-		"Effect.prototype.and",
-		"Decided",
-	),
+	// Main's joint signatures name @sekhmet/enum/decided's types (#237)
+	...["Anything", "Merge", "Settled", "Taken"].map((type) => {
+		return privateTypeRef(
+			"effect/src/effect/main/mod.ts",
+			"Effect.prototype.and",
+			type,
+		);
+	}),
 	privateTypeRef("effect/src/fiber/mini/fiber.ts", "Fiber", "Struct"),
 	// A fiber's result is spelled out, so gen-main converts it (#277)
 	...(

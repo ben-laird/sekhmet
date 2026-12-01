@@ -20,7 +20,7 @@
  * @module
  */
 
-import type { Decided } from "@sekhmet/enum/decided";
+import type { Anything, Merge, Settled, Taken } from "@sekhmet/enum/decided";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -93,6 +93,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @template U - Second effect success type
 	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
 	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
+	 * @template ProbeE - Inferred from the receiver: whether it leaves `E` open
 	 * @param nextStep - The second effect that receives the first's output
 	 * @returns A new effect combining both operations
 	 * @example
@@ -119,12 +120,22 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
-		this: Effect<never, unknown, SelfE>,
+	and<
+		U,
+		SelfE = E,
+		ArgE = SelfE,
+		Nothing extends never = never,
+		ProbeE extends Settled = never,
+	>(
+		this: Effect<never, unknown, SelfE> & {
+			inspectError(
+				inspector: (value: ProbeE | Nothing | Anything) => void,
+			): unknown;
+		},
 		nextStep:
 			| mini.Effect<T, U, SelfE | Nothing>
-			| mini.Effect<T, U, Decided<SelfE, ArgE>>,
-	): Effect<I, U, Decided<SelfE, ArgE>>;
+			| mini.Effect<T, U, Taken<SelfE, ArgE>>,
+	): Effect<I, U, Merge<ProbeE, SelfE, ArgE>>;
 	and<U>(nextStep: mini.Effect<T, U, E>): Effect<I, U, E> {
 		return Effect.fromMini(mini.and(this, nextStep));
 	}
@@ -138,6 +149,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @template U - Second effect success type
 	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
 	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
+	 * @template ProbeE - Inferred from the receiver: whether it leaves `E` open
 	 * @param nextStep - Function that creates the second effect from the first's success value
 	 * @returns A new effect combining both operations
 	 * @example
@@ -163,14 +175,25 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U, SelfI = I, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
-		this: Effect<SelfI, unknown, SelfE>,
+	andThen<
+		U,
+		SelfI = I,
+		SelfE = E,
+		ArgE = SelfE,
+		Nothing extends never = never,
+		ProbeE extends Settled = never,
+	>(
+		this: Effect<SelfI, unknown, SelfE> & {
+			inspectError(
+				inspector: (value: ProbeE | Nothing | Anything) => void,
+			): unknown;
+		},
 		nextStep: (
 			value: T,
 		) =>
 			| mini.Effect<SelfI, U, SelfE | Nothing>
-			| mini.Effect<SelfI, U, Decided<SelfE, ArgE>>,
-	): Effect<SelfI, U, Decided<SelfE, ArgE>>;
+			| mini.Effect<SelfI, U, Taken<SelfE, ArgE>>,
+	): Effect<SelfI, U, Merge<ProbeE, SelfE, ArgE>>;
 	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
 		return Effect.fromMini(mini.andThen(this, nextStep));
 	}
@@ -410,6 +433,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @template F - Fallback effect error type
 	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
 	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
+	 * @template ProbeT - Inferred from the receiver: whether it leaves `T` open
 	 * @param fallbackStep - The fallback effect that receives the error
 	 * @returns A new effect that tries the primary and falls back on error
 	 * @example
@@ -439,12 +463,20 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<F, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
-		this: Effect<never, SelfT, unknown>,
+	or<
+		F,
+		SelfT = T,
+		ArgT = SelfT,
+		Nothing extends never = never,
+		ProbeT extends Settled = never,
+	>(
+		this: Effect<never, SelfT, unknown> & {
+			inspect(inspector: (value: ProbeT | Nothing | Anything) => void): unknown;
+		},
 		fallbackStep:
 			| mini.Effect<E, SelfT | Nothing, F>
-			| mini.Effect<E, Decided<SelfT, ArgT>, F>,
-	): Effect<I, Decided<SelfT, ArgT>, F>;
+			| mini.Effect<E, Taken<SelfT, ArgT>, F>,
+	): Effect<I, Merge<ProbeT, SelfT, ArgT>, F>;
 	or<F>(fallbackStep: mini.Effect<E, T, F>): Effect<I, T, F> {
 		return Effect.fromMini(mini.or(this, fallbackStep));
 	}
@@ -458,6 +490,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * @template F - Fallback effect error type
 	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
 	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
+	 * @template ProbeT - Inferred from the receiver: whether it leaves `T` open
 	 * @param fallbackStep - Function that creates the fallback effect from the error
 	 * @returns A new effect that tries the primary and falls back on error
 	 * @example
@@ -484,14 +517,23 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<F, SelfI = I, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
-		this: Effect<SelfI, SelfT, unknown>,
+	orElse<
+		F,
+		SelfI = I,
+		SelfT = T,
+		ArgT = SelfT,
+		Nothing extends never = never,
+		ProbeT extends Settled = never,
+	>(
+		this: Effect<SelfI, SelfT, unknown> & {
+			inspect(inspector: (value: ProbeT | Nothing | Anything) => void): unknown;
+		},
 		fallbackStep: (
 			error: E,
 		) =>
 			| mini.Effect<SelfI, SelfT | Nothing, F>
-			| mini.Effect<SelfI, Decided<SelfT, ArgT>, F>,
-	): Effect<SelfI, Decided<SelfT, ArgT>, F>;
+			| mini.Effect<SelfI, Taken<SelfT, ArgT>, F>,
+	): Effect<SelfI, Merge<ProbeT, SelfT, ArgT>, F>;
 	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {
 		return Effect.fromMini(mini.orElse(this, fallbackStep));
 	}

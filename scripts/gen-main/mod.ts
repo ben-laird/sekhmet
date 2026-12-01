@@ -17,6 +17,7 @@ export type {
 	NamespaceProperty,
 	Payloads,
 	PayloadVariant,
+	ReceiverProbe,
 	ReturnMapper,
 	Views,
 	WrapTarget,

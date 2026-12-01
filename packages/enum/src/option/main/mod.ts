@@ -23,7 +23,7 @@
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Result as MiniResult } from "@/src/result/mini/core.ts";
-import type { Decided } from "../../decided/mod.ts";
+import type { Merge, Settled, Taken } from "../../decided/mod.ts";
 import { Result } from "../../result/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -174,6 +174,7 @@ export class Option<out T> extends mini.Option<T> {
 	 *
 	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
 	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
+	 * @template ProbeT - Inferred from the receiver: whether it leaves `T` open
 	 * @param optionB - The Option to return if self is None
 	 * @returns self if it is Some, otherwise optionB
 	 * @example
@@ -188,10 +189,17 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
-		this: Option<SelfT>,
-		optionB: mini.Option<SelfT | Nothing> | mini.Option<Decided<SelfT, ArgT>>,
-	): Option<Decided<SelfT, ArgT>>;
+	or<
+		SelfT = T,
+		ArgT = SelfT,
+		Nothing extends never = never,
+		ProbeT extends Option<never> | Settled = never,
+	>(
+		this: Option<SelfT> & {
+			inspectNone(inspector: never): ProbeT | Nothing | object;
+		},
+		optionB: mini.Option<SelfT | Nothing> | mini.Option<Taken<SelfT, ArgT>>,
+	): Option<Merge<ProbeT, SelfT, ArgT>>;
 	or(optionB: mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.or(this, optionB));
 	}
@@ -203,6 +211,7 @@ export class Option<out T> extends mini.Option<T> {
 	 *
 	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
 	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
+	 * @template ProbeT - Inferred from the receiver: whether it leaves `T` open
 	 * @param optionB - Function that returns an Option if self is None
 	 * @returns self if it is Some, otherwise the result of calling optionB
 	 * @example
@@ -222,12 +231,19 @@ export class Option<out T> extends mini.Option<T> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
-		this: Option<SelfT>,
+	orElse<
+		SelfT = T,
+		ArgT = SelfT,
+		Nothing extends never = never,
+		ProbeT extends Option<never> | Settled = never,
+	>(
+		this: Option<SelfT> & {
+			inspectNone(inspector: never): ProbeT | Nothing | object;
+		},
 		optionB: () =>
 			| mini.Option<SelfT | Nothing>
-			| mini.Option<Decided<SelfT, ArgT>>,
-	): Option<Decided<SelfT, ArgT>>;
+			| mini.Option<Taken<SelfT, ArgT>>,
+	): Option<Merge<ProbeT, SelfT, ArgT>>;
 	orElse(optionB: () => mini.Option<T>): Option<T> {
 		return Option.fromMini(mini.orElse(this, optionB));
 	}

@@ -36,6 +36,7 @@ import {
 	type NamespaceProperty,
 	type Payloads,
 	type PayloadVariant,
+	type ReceiverProbe,
 	type ReturnMapper,
 } from "./config.ts";
 import {
@@ -1064,6 +1065,9 @@ const ARGUMENT_PREFIX = "Arg";
  */
 const NOTHING = "Nothing";
 
+/** The prefix of what a joint method infers from a receiver's probe. */
+const PROBE_PREFIX = "Probe";
+
 /** The module of the type that decides a joint parameter. */
 const DECIDED_ENTRYPOINT = "@sekhmet/enum/decided";
 
@@ -1083,13 +1087,27 @@ interface JointParam {
 	readonly self: string;
 	/** The method's name for the argument's type (`ArgE`); none for an `in` one, which both infer. */
 	readonly argument: string | undefined;
+	/** How the receiver says whether it leaves it open; none for an `in` one. */
+	readonly probe: JointProbe | undefined;
 	/** Whether the class annotates it `in` or `out`. */
 	readonly annotated: boolean;
 }
 
+/** A joint parameter's probe, as the method declares it. */
+interface JointProbe {
+	/** The method's name for what it infers (`ProbeE`). */
+	readonly name: string;
+	/** The parameter's constraint (`Option<never> | Settled`). */
+	readonly constraint: string;
+	/** The member of `this` it is inferred from (`err(): ProbeE | Nothing | object`). */
+	readonly member: string;
+	/** The type the probe returns, if the module doesn't name it. */
+	readonly unnamed: string | undefined;
+}
+
 /** What a joint method declares, and how it spells its joint parameters. */
 interface JointSignature {
-	/** The type parameters it adds: each receiver's, each argument's, then `Nothing`. */
+	/** The type parameters it adds: each receiver's, each argument's, `Nothing`, then each probe's. */
 	readonly typeParams: readonly TypeParam[];
 	/** Their defaults, by name: the class's, and the receiver's. */
 	readonly defaults: ReadonlyMap<string, string>;
@@ -1097,7 +1115,9 @@ interface JointSignature {
 	readonly names: ReadonlyMap<string, string>;
 	/** How a step that doesn't decide one spells it (`SelfE | Nothing`), by its mini name. */
 	readonly undecided: ReadonlyMap<string, string>;
-	/** How the result spells each (`Decided<SelfE, ArgE>`), by its mini name. */
+	/** How a step that decides one spells it (`Taken<SelfE, ArgE>`), by its mini name. */
+	readonly taken: ReadonlyMap<string, string>;
+	/** How the result spells each (`Merge<ProbeE, SelfE, ArgE>`), by its mini name. */
 	readonly decided: ReadonlyMap<string, string>;
 	/** The type of the method's `this`, when it has any. */
 	readonly receiver: string | undefined;
@@ -1111,6 +1131,7 @@ const NO_JOINT: JointSignature = {
 	defaults: new Map(),
 	names: new Map(),
 	undecided: new Map(),
+	taken: new Map(),
 	decided: new Map(),
 	receiver: undefined,
 	templates: [],
@@ -1240,6 +1261,10 @@ function jointError({
 	if (unannotated !== undefined) {
 		return `a joint method infers ${unannotated.own} by its variance, so ${form.type.name} must annotate it \`in\` or \`out\``;
 	}
+	const unwrapped = joint.find(({ probe }) => probe?.unnamed !== undefined);
+	if (unwrapped !== undefined) {
+		return `the probe of ${unwrapped.own} names ${unwrapped.probe?.unnamed}, which is neither the primary nor one of the feature's \`wraps\``;
+	}
 	const taken = new Set([
 		...rename.values(),
 		...signature.typeParams.flatMap((tp) => {
@@ -1247,8 +1272,10 @@ function jointError({
 		}),
 	]);
 	const clash = joint
-		.flatMap(({ self, argument }) => {
-			return argument === undefined ? [self] : [self, argument, NOTHING];
+		.flatMap(({ self, argument, probe }) => {
+			const own = argument === undefined ? [self] : [self, argument, NOTHING];
+
+			return probe === undefined ? own : [...own, probe.name];
 		})
 		.find((name) => taken.has(name));
 
@@ -1257,15 +1284,70 @@ function jointError({
 		: `the joint type parameter ${clash} is already a type parameter; rename that one in mini`;
 }
 
-/** Imports the type that decides a joint parameter, and names it. */
-function decidedType(module: Module): string {
+/** Imports one of the types that decide a joint parameter, and names it. */
+function decidedType({
+	module,
+	name,
+}: {
+	module: Module;
+	name: "Anything" | "Decided" | "Merge" | "Settled" | "Taken";
+}): string {
 	const [home] = /^.*\/packages\/enum\//.exec(module.outputUrl) ?? [];
 	const specifier =
 		home === undefined
 			? DECIDED_ENTRYPOINT
 			: specifierFor({ from: module.outputUrl, to: `${home}${DECIDED_FILE}` });
 
-	return importType({ module, specifier, name: "Decided" });
+	return importType({ module, specifier, name });
+}
+
+/** The feature's probe of the class's parameter `own`, if it has one. */
+function probeOf({
+	feature,
+	classParams,
+	own,
+}: {
+	feature: ClassFeature;
+	classParams: readonly TypeParam[];
+	own: string;
+}): ReceiverProbe | undefined {
+	return feature.probes?.[classParams.findIndex(({ name }) => name === own)];
+}
+
+/** How a joint method declares the probe of the class's parameter `own`. */
+function jointProbe({
+	module,
+	probe,
+	own,
+}: {
+	module: Module;
+	probe: ReceiverProbe | undefined;
+	own: string;
+}): JointProbe | undefined {
+	if (probe === undefined) return undefined;
+	const name = `${PROBE_PREFIX}${own}`;
+	const settled = decidedType({ module, name: "Settled" });
+	const { method, parameter } = probe;
+	if (probe.kind === "handed") {
+		const anything = decidedType({ module, name: "Anything" });
+
+		return {
+			name,
+			constraint: settled,
+			member: `${method}(${parameter}: (value: ${name} | ${NOTHING} | ${anything}) => void): unknown`,
+			unnamed: undefined,
+		};
+	}
+	const params = parameter === undefined ? "" : `${parameter}: never`;
+
+	return {
+		name,
+		constraint: `${probe.type}<never> | ${settled}`,
+		member: `${method}(${params}): ${name} | ${NOTHING} | object`,
+		unnamed: [module.feature.primary, ...module.wrapNames].includes(probe.type)
+			? undefined
+			: probe.type,
+	};
 }
 
 /**
@@ -1279,17 +1361,23 @@ function decidedType(module: Module): string {
 function stepContext({
 	context,
 	undecided,
+	taken,
 }: {
 	context: RenderContext;
 	undecided: ReadonlyMap<string, string>;
+	taken: ReadonlyMap<string, string>;
 }): RenderContext {
 	const open: RenderContext = {
 		...context,
 		rename: new Map([...context.rename, ...undecided]),
 	};
+	const decided: RenderContext = {
+		...context,
+		rename: new Map([...context.rename, ...taken]),
+	};
 
 	return {
-		...context,
+		...decided,
 		override(type) {
 			const takesOne =
 				type.kind === "ref" &&
@@ -1302,7 +1390,7 @@ function stepContext({
 				});
 			if (!takesOne) return undefined;
 
-			return `(${renderType({ type, context: open })} | ${renderType({ type, context })})`;
+			return `(${renderType({ type, context: open })} | ${renderType({ type, context: decided })})`;
 		},
 	};
 }
@@ -1347,6 +1435,13 @@ function jointSignature({
 				own,
 				self: `${JOINT_PREFIX}${own}`,
 				argument: input ? undefined : `${ARGUMENT_PREFIX}${own}`,
+				probe: input
+					? undefined
+					: jointProbe({
+							module,
+							probe: probeOf({ feature, classParams, own }),
+							own,
+						}),
 				annotated: erased !== undefined,
 			},
 		];
@@ -1363,11 +1458,21 @@ function jointSignature({
 	});
 	if (!thisType.ok) return thisType;
 
-	const settled = joint.flatMap(({ declared, self, argument }) => {
+	const settled = joint.flatMap(({ declared, self, argument, probe }) => {
 		if (argument === undefined) return [];
-		const decided = `${decidedType(module)}<${self}, ${argument}>`;
+		const pair = `${self}, ${argument}`;
+		if (probe === undefined) {
+			const decided = `${decidedType({ module, name: "Decided" })}<${pair}>`;
 
-		return [{ declared, self, argument, decided }];
+			return [{ declared, self, argument, taken: decided, decided }];
+		}
+		const taken = `${decidedType({ module, name: "Taken" })}<${pair}>`;
+		const decided = `${decidedType({ module, name: "Merge" })}<${probe.name}, ${pair}>`;
+
+		return [{ declared, self, argument, taken, decided }];
+	});
+	const probes = joint.flatMap(({ own, probe }) => {
+		return probe === undefined ? [] : [{ own, ...probe }];
 	});
 	const nothing: TypeParam = {
 		name: NOTHING,
@@ -1385,6 +1490,13 @@ function jointSignature({
 				return { ...declared, name: argument };
 			}),
 			...(settled.length === 0 ? [] : [nothing]),
+			...probes.map(({ name, constraint }): TypeParam => {
+				return {
+					name,
+					constraint: { kind: "literal", text: constraint },
+					default: { kind: "keyword", keyword: "never" },
+				};
+			}),
 		],
 		defaults: new Map([
 			...joint.map(({ declared, own }) => [declared.name, own] as const),
@@ -1396,13 +1508,22 @@ function jointSignature({
 				return [declared.name, `${self} | ${NOTHING}`] as const;
 			}),
 		),
+		taken: new Map([
+			...names,
+			...settled.map(({ declared, taken }) => {
+				return [declared.name, taken] as const;
+			}),
+		]),
 		decided: new Map([
 			...names,
 			...settled.map(({ declared, decided }) => {
 				return [declared.name, decided] as const;
 			}),
 		]),
-		receiver: thisType.value,
+		receiver:
+			probes.length === 0
+				? thisType.value
+				: `${thisType.value} & { ${probes.map(({ member }) => member).join("; ")} }`,
 		templates: [
 			...settled.map(({ self, argument }): JsDocTag => {
 				return {
@@ -1420,6 +1541,13 @@ function jointSignature({
 							doc: "Always `never`: it keeps the argument from changing the receiver's types",
 						},
 					]),
+			...probes.map(({ own, name }): JsDocTag => {
+				return {
+					kind: "template",
+					name,
+					doc: `Inferred from the receiver: whether it leaves \`${own}\` open`,
+				};
+			}),
 		],
 	});
 }
@@ -1606,7 +1734,11 @@ function methodHead({
 		rename,
 		...(receiver.barrel === undefined ? {} : { barrel: receiver.barrel }),
 	});
-	const argumentContext = stepContext({ context, undecided: joint.undecided });
+	const argumentContext = stepContext({
+		context,
+		undecided: joint.undecided,
+		taken: joint.taken,
+	});
 	const typeParams = renderTypeParams({
 		typeParams: [...methodTypeParams, ...joint.typeParams],
 		context: { ...context, rename: names },

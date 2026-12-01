@@ -209,6 +209,11 @@ export interface ClassFeature extends FeatureBase {
 	 * receiver that a predicate narrowed to one variant.
 	 */
 	readonly readers?: readonly (string | undefined)[];
+	/**
+	 * How a joint method asks its receiver whether it leaves each of the
+	 * primary's type arguments open, by position; see {@linkcode ReceiverProbe}.
+	 */
+	readonly probes?: readonly (ReceiverProbe | undefined)[];
 	/** Functions whose returned primary carries a wrap target they built themselves. */
 	readonly returnMappers?: readonly ReturnMapper[];
 	/** How listed functions convert a value of the primary's error parameter. */
@@ -263,6 +268,51 @@ export interface JointMethod {
 	/** The type parameters that both supply, their mini names. */
 	readonly parameters: readonly string[];
 }
+
+/**
+ * How a joint method asks its receiver whether it leaves a parameter open, in
+ * code generic over it too, where `Decided` can't say. The method declares a
+ * type parameter (`ProbeE`) that it infers from a method of the receiver's:
+ *
+ * - `returned`: the method returns `type`, a generic of the parameter alone
+ *   (`err(): Option<E>`). `parameter` is the method's only one, if it takes any.
+ * - `handed`: the method hands the parameter's value to a callback, its only
+ *   argument (`inspectError((error) => …)`), for a primary no method returns
+ *   the parameter of.
+ *
+ * Its constraint is what an open receiver gives (`Option<never>`, or `never`),
+ * or `Settled`, which TypeScript falls back to when the receiver gives anything
+ * else: a concrete type or a type parameter. Result's `andThen` is then
+ *
+ * ```ts ignore
+ * andThen<U, SelfE = E, ArgE = SelfE, Nothing extends never = never,
+ * 	ProbeE extends Option<never> | Settled = never>(
+ * 	this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err"> &
+ * 		{ err(): ProbeE | Nothing | object },
+ * 	res: (value: T) =>
+ * 		| mini.Result<U, SelfE | Nothing>
+ * 		| mini.Result<U, Taken<SelfE, ArgE>>,
+ * ): Result<U, Merge<ProbeE, SelfE, ArgE>>
+ * ```
+ */
+export type ReceiverProbe =
+	| {
+			readonly kind: "returned";
+			/** The main method, which every receiver has. */
+			readonly method: string;
+			/** The primary, or one of the feature's `wraps` (`Option`). */
+			readonly type: string;
+			/** The method's parameter, if it takes one (`inspector`). */
+			readonly parameter?: string;
+	  }
+	| {
+			readonly kind: "handed";
+			/** The main method, which every receiver has. */
+			readonly method: string;
+			/** The method's callback parameter (`inspector`). */
+			readonly parameter: string;
+	  };
+// {}
 
 /**
  * How main converts the values of a type parameter that a wrap target can't
@@ -374,6 +424,8 @@ export interface FunctionFeature extends FeatureBase {
 	readonly joint?: never;
 	/** Absent: there is no primary class to read a type argument of. */
 	readonly readers?: never;
+	/** Absent: there is no primary class to probe a type argument of. */
+	readonly probes?: never;
 	/** Absent: there is no primary class to map. */
 	readonly returnMappers?: never;
 }
@@ -729,6 +781,14 @@ export const FEATURES: readonly Feature[] = [
 		construct: "variant",
 		mappers: ["map"],
 		wraps: [RESULT],
+		probes: [
+			{
+				kind: "returned",
+				method: "inspectNone",
+				type: "Option",
+				parameter: "inspector",
+			},
+		],
 		joint: [
 			{ name: "or", parameters: ["T"] },
 			{ name: "orElse", parameters: ["T"] },
@@ -769,6 +829,10 @@ export const FEATURES: readonly Feature[] = [
 		construct: "variant",
 		mappers: ["map", "mapErr"],
 		readers: ["ok", "err"],
+		probes: [
+			{ kind: "returned", method: "ok", type: "Option" },
+			{ kind: "returned", method: "err", type: "Option" },
+		],
 		wraps: [OPTION],
 		joint: [
 			{ name: "and", parameters: ["E"] },
@@ -952,6 +1016,11 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Effect",
 		construct: "params",
 		mappers: [undefined, "map", "mapError"],
+		probes: [
+			undefined,
+			{ kind: "handed", method: "inspect", parameter: "inspector" },
+			{ kind: "handed", method: "inspectError", parameter: "inspector" },
+		],
 		joint: [
 			{ name: "and", parameters: ["E"] },
 			{ name: "andThen", parameters: ["I", "E"] },
