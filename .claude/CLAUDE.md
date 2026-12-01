@@ -177,7 +177,9 @@ Packages (`packages/`):
   `docs/decisions/machine.md`
 - `@sekhmet/matrix`: `matrix()` builds the Cartesian product of value arrays for
   parameterized tests
-- `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()`, a Rust-style
+- `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()` (all three
+  re-exported from `@sekhmet/primordials/panic`, as Rust's `panic!` is in
+  `core`: primordials can panic, this package handles panics), a Rust-style
   panic runtime (`definePanicRuntime()`: a reporting hook plus one
   `catchUnwind` boundary returning a `Vow<Outcome>`, no global state; code
   that runs user callbacks takes the narrowed `PanicBoundary`), a metadata
@@ -193,7 +195,8 @@ Packages (`packages/`):
   holds a `Panic` (typed `unknown`) and even a primitive is reported once.
   Its decision record is `docs/decisions/panic.md`
 - `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
-  `define`)
+  `define`, and the `Panic` class with `panic()`/`panicWithoutCause()` at
+  `@sekhmet/primordials/panic`); it depends on no other package
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
   parses under a panic runtime to a `Vow<Outcome<O, E, unknown>>`, both
   main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
@@ -317,6 +320,8 @@ package-name/
   encapsulation. Used extensively for creating type-safe wrappers (mimics Rust
   structs).
 - `getStructParams<T>()`: Extracts the encapsulated value from a `Struct<T>`.
+- `Panic<T>`, `panic()`, `panicWithoutCause()`: The throw for a broken
+  invariant; import them from `@sekhmet/panic` unless the package sits below it.
 
 **`@sekhmet/enum`**: Type-safe enum framework
 

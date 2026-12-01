@@ -147,11 +147,13 @@ itself. A package converts once with it, at its public boundary (see
 Two senses, one idea. To panic, in Rust's sense, is to stop because the
 program is wrong, such as a broken invariant, never for an expected failure,
 which is a [Result](#result): in Sekhmet, `throw` means panic. The `Panic`
-class, from `@sekhmet/panic`, is the structured throw for it, an `Error` with
-a name, a typed cause and a unique id (see
-[panic's glossary](../packages/panic/docs/glossary.md#panics)). Enum's
-unwraps and assert guards still throw a plain `Error`, since enum sits below
-panic; [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
+class is the structured throw for it, an `Error` with a name, a typed cause
+and a unique id (see
+[panic's glossary](../packages/panic/docs/glossary.md#panics)). It lives in
+`@sekhmet/primordials/panic`, as `panic!` lives in Rust's `core`, and is
+imported from `@sekhmet/panic`, which re-exports it and handles panics. Enum's
+unwraps and assert guards still throw a plain `Error`;
+[#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
 Sekhmet only ever throws `Panic`s. A boundary wraps any other throw in one.
 
 ### Payload

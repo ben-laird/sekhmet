@@ -18,7 +18,9 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
 - **Panic** (`Panic<T>`): a structured throw for something that cannot happen
   unless the program is wrong, such as a broken invariant. It is an `Error`
   with a message, an optional name, a typed cause, a unique id and a
-  timestamp. Expected failures are `Result` values, never panics.
+  timestamp. Expected failures are `Result` values, never panics. The class,
+  `panic` and `panicWithoutCause` are `@sekhmet/primordials/panic`'s,
+  re-exported here.
 - **Panic source** (`PanicSource<T>`, `PanicSourceBase`): what a `Panic` is
   built from: a message, an optional name and, for `PanicSource`, a cause.
 - **`panic`** (`panic(source)`): throws a `Panic` built from a source. It
@@ -46,8 +48,9 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   main, `@sekhmet/panic/mini`'s is mini.
 - **Payload**: the `Panic` a boundary caught, typed `unknown`: the one that
   was thrown, or the wrapper of a foreign throw.
-- **Foreign throw**: a throw, or a rejection, of anything but a `Panic` this
-  copy of the package built. The first boundary that catches one wraps it.
+- **Foreign throw**: a throw, or a rejection, of anything but a `Panic` built
+  by the class this package re-exports. The first boundary that catches one
+  wraps it.
 - **`asPanic`** (`asPanic({ thrown, name })`): the panic a thrown value is:
   itself when it is a `Panic`, otherwise a wrapper of that name.
 - **Wrapper** (`Panic (Foreign)`): the `Panic` a boundary makes of a foreign

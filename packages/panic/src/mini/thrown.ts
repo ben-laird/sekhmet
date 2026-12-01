@@ -23,8 +23,9 @@ export function isObjectLike(value: unknown): value is object {
 }
 
 /**
- * Whether this copy's `Panic` (or a subclass) built `value`. Its getter reads
- * a private field, so it runs no Proxy trap and no look-alike passes.
+ * Whether the `Panic` re-exported here (or a subclass) built `value`. Its
+ * getter reads a private field, so it runs no Proxy trap and no look-alike
+ * passes.
  */
 export function isPanic(value: unknown): value is Panic<unknown> {
 	try {

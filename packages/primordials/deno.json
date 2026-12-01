@@ -6,7 +6,8 @@
 	"exports": {
 		"./subtle": "./subtle.ts",
 		"./struct": "./struct.ts",
-		"./scoping": "./scoping.ts"
+		"./scoping": "./scoping.ts",
+		"./panic": "./panic.ts"
 	},
 
 	"imports": {
