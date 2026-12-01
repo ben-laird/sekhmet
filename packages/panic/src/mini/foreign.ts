@@ -27,7 +27,8 @@ export interface AsPanicOptions {
  * The wrapper's message names the thrown value, and its stack holds that
  * value's own frames, so a report shows where the throw was. A value that
  * can't be read (a throwing getter or Proxy trap) is wrapped all the same.
- * Each call on a foreign value makes a new panic.
+ * Each call on a foreign value makes a new panic: it is a runtime that
+ * remembers the wrappers its boundaries make, and it never sees this one's.
  *
  * @param options What was thrown, and the wrapper's name
  * @returns `thrown` itself if it is a `Panic`, otherwise its wrapper
