@@ -4,11 +4,14 @@
  */
 
 import { union } from "@sekhmet/enum/core/mini";
+import { Ok } from "@sekhmet/enum/result/mini";
 import { assert, assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
 	Async,
 	type AsyncContinuation,
+	Chained,
+	type ChainedSteps,
 	type Continuation,
 	Deferred,
 	type DeferredContinuation,
@@ -17,6 +20,8 @@ import {
 import {
 	isAsync,
 	isAsyncAnd,
+	isChained,
+	isChainedAnd,
 	isDeferred,
 	isDeferredAnd,
 	isReady,
@@ -33,25 +38,38 @@ Deno.test("each predicate holds for its own kind only", () => {
 	/** Takes the next step, to a ready value. */
 	const NEXT: DeferredContinuation<number> = () => Ready(1);
 
+	/** Two steps to run in order. */
+	const STEPS: ChainedSteps<number, never, number> = {
+		firstStep: () => Ready(Ok(1)),
+		nextStep: () => Ready(2),
+	};
+
 	// Given: one continuation of each kind
 	const values: Continuation<number>[] = [
 		Ready(VALUE),
 		Async(START),
 		Deferred(NEXT),
+		Chained(STEPS),
 	];
 
 	// When: every predicate tests every value
 	const table = values.map((value) => {
-		return [isReady(value), isAsync(value), isDeferred(value)];
+		return [
+			isReady(value),
+			isAsync(value),
+			isDeferred(value),
+			isChained(value),
+		];
 	});
 
 	// Then: each predicate holds for its own kind only
 	assertEquals(
 		table,
 		[
-			[true, false, false],
-			[false, true, false],
-			[false, false, true],
+			[true, false, false, false],
+			[false, true, false, false],
+			[false, false, true, false],
+			[false, false, false, true],
 		],
 		"each predicate should hold for its own kind only",
 	);
@@ -148,6 +166,35 @@ Deno.test("isDeferredAnd tests the function that takes the next step of a Deferr
 		results,
 		[true, false, false],
 		"isDeferredAnd should hold only for a Deferred continuation whose predicate holds",
+	);
+});
+
+Deno.test("isChainedAnd tests the function that opens the steps of a Chained only", () => {
+	/** Two steps to run in order. */
+	const STEPS: ChainedSteps<number, never, number> = {
+		firstStep: () => Ready(Ok(1)),
+		nextStep: () => Ready(2),
+	};
+
+	/** The computation's value. */
+	const VALUE: number = 42;
+
+	// Given: a Chained continuation and another kind
+	const held: Continuation<number> = Chained(STEPS);
+	const other: Continuation<number> = Ready(VALUE);
+
+	// When: it is tested with predicates that hold and fail
+	const results = [
+		isChainedAnd(held, (open) => open((opened) => Object.is(opened, STEPS))),
+		isChainedAnd(held, () => false),
+		isChainedAnd(other, () => true),
+	];
+
+	// Then: it holds only for the right kind with a predicate that holds
+	assertEquals(
+		results,
+		[true, false, false],
+		"isChainedAnd should hold only for a Chained continuation whose predicate holds",
 	);
 });
 

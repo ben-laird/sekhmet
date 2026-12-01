@@ -30,14 +30,17 @@ export type {
 	AsyncContinuation,
 	Cancellation,
 	CancellationFn,
+	ChainedContinuation,
+	ChainedSteps,
 	ContinuationVariants,
 	DeferredContinuation,
 } from "../mini/mod.ts";
 
 /**
  * One step of an effect's computation: `Ready(value)` when it is done,
- * `Async(fn)` when it waits on async work, or `Deferred(fn)` when it needs
- * one more step. A fiber steps through continuations until one is `Ready`.
+ * `Async(fn)` when it waits on async work, `Deferred(fn)` when it needs one
+ * more step, or `Chained(steps)` when a next step waits for the result of a
+ * first. A fiber steps through continuations until one is `Ready`.
  *
  * This is the main, method-chaining `Continuation`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Continuation` return this class. It extends the mini {@linkcode mini.Continuation}, so instances work with the mini functions too.
  *
@@ -52,6 +55,7 @@ export type {
  * 	Ready: () => undefined,
  * 	Async: () => undefined,
  * 	Deferred: (fn) => fn(),
+ * 	Chained: () => undefined,
  * });
  *
  * assertEquals(next, Ready(42));
@@ -148,6 +152,31 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 */
 	deferred(): Option<mini.DeferredContinuation<T>> {
 		return Option.fromMini(mini.deferred(this));
+	}
+
+	/**
+	 * The function that opens the steps, if it is `Chained`: `Some` of it for `Chained`, else `None`.
+	 *
+	 * @returns `Some(fn)` for `Chained`, else `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
+	 *
+	 * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+	 *
+	 * const held: Continuation<number> = Chained(steps);
+	 * const other: Continuation<number> = Ready(42);
+	 *
+	 * assertEquals(unwrap(held.chained())((opened) => Object.is(opened, steps)), true);
+	 * assertEquals(isNone(other.chained()), true);
+	 * ```
+	 * @see {@link mini.chained}
+	 */
+	chained(): Option<mini.ChainedContinuation<T>> {
+		return Option.fromMini(mini.chained(this));
 	}
 
 	/**
@@ -372,6 +401,81 @@ export class Continuation<T> extends mini.Continuation<T> {
 		Continuation<T>;
 	isDeferredAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isDeferredAnd, undefined, [this, ...args]);
+	}
+
+	/**
+	 * Checks whether a continuation is `Chained`: the computation runs a first step, whose result a next step waits for.
+	 *
+	 * Narrows the variant, so the function that opens the steps can be read directly.
+	 *
+	 * @returns Whether it is `Chained`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
+	 *
+	 * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+	 *
+	 * const held: Continuation<number> = Chained(steps);
+	 * const other: Continuation<number> = Ready(42);
+	 *
+	 * assertEquals(held.isChained(), true);
+	 * assertEquals(other.isChained(), false);
+	 * ```
+	 * @see {@link mini.isChained}
+	 */
+	isChained(): this is Enum<Isolate<mini.ContinuationVariants<T>, "Chained">> &
+		Continuation<T> {
+		return mini.isChained(this);
+	}
+
+	/**
+	 * Checks whether a continuation is `Chained`, with the function that opens the steps satisfying a
+	 * predicate.
+	 *
+	 * On a continuation already narrowed to that variant, it returns a plain
+	 * boolean, so a failing predicate leaves it as it was instead of
+	 * collapsing it to `never` in the false branch; otherwise it narrows the
+	 * variant, as the guard below does.
+	 *
+	 * @param predicate - Tests the function that opens the steps
+	 * @returns Whether it is `Chained` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
+	 *
+	 * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+	 *
+	 * const held: Continuation<number> = Chained(steps);
+	 *
+	 * assertEquals(held.isChainedAnd((fn) => fn((opened) => Object.is(opened, steps))), true);
+	 * assertEquals(held.isChainedAnd(() => false), false);
+	 * ```
+	 * @see {@link mini.isChainedAnd}
+	 */
+	isChainedAnd(
+		this: Enum<Isolate<mini.ContinuationVariants<T>, "Chained">> &
+			Continuation<T>,
+		predicate: (fn: mini.ChainedContinuation<T>) => boolean,
+	): boolean;
+	/**
+	 * Checks whether a continuation is `Chained`, with the function that opens the steps satisfying a
+	 * predicate, narrowing the variant when it is: the form for a continuation
+	 * not yet narrowed to `Chained`.
+	 *
+	 * @param predicate - Tests the function that opens the steps
+	 * @returns Whether it is `Chained` and the predicate holds
+	 * @see {@link mini.isChainedAnd}
+	 */
+	isChainedAnd(
+		predicate: (fn: mini.ChainedContinuation<T>) => boolean,
+	): this is Enum<Isolate<mini.ContinuationVariants<T>, "Chained">> &
+		Continuation<T>;
+	isChainedAnd(...args: unknown[]): unknown {
+		return Reflect.apply(mini.isChainedAnd, undefined, [this, ...args]);
 	}
 
 	/**
@@ -693,6 +797,122 @@ export class Continuation<T> extends mini.Continuation<T> {
 			return fallback(Continuation.fromMini($arg0));
 		});
 	}
+
+	/**
+	 * Returns the function that opens the steps of `Chained`, or panics with `message` otherwise.
+	 *
+	 * @param message - The panic's message if it is not `Chained`
+	 * @returns The function that opens the steps
+	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
+	 *
+	 * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+	 *
+	 * const held: Continuation<number> = Chained(steps);
+	 * const other: Continuation<number> = Ready(42);
+	 *
+	 * const open = held.expectChained("must be Chained");
+	 *
+	 * assertEquals(open((opened) => Object.is(opened, steps)), true);
+	 * assertThrows(() => other.expectChained("must be Chained"), Error, "must be Chained");
+	 * ```
+	 * @see {@link mini.expectChained}
+	 */
+	expectChained(message: string): mini.ChainedContinuation<T> {
+		return mini.expectChained(this, message);
+	}
+
+	/**
+	 * Returns the function that opens the steps of `Chained`, or panics otherwise. Prefer
+	 * {@linkcode expectChained}, whose message says why it should be `Chained`.
+	 *
+	 * @returns The function that opens the steps
+	 * @throws {Panic} Continuation unwrapChained failed!, with the value as its cause, otherwise
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
+	 *
+	 * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+	 *
+	 * const held: Continuation<number> = Chained(steps);
+	 * const other: Continuation<number> = Ready(42);
+	 *
+	 * const open = held.unwrapChained();
+	 *
+	 * assertEquals(open((opened) => Object.is(opened, steps)), true);
+	 * assertThrows(() => other.unwrapChained(), Error, "Continuation unwrapChained failed!");
+	 * ```
+	 * @see {@link mini.unwrapChained}
+	 */
+	unwrapChained(): mini.ChainedContinuation<T> {
+		return mini.unwrapChained(this);
+	}
+
+	/**
+	 * Returns the function that opens the steps of `Chained`, or `fallback` otherwise.
+	 *
+	 * @param fallback - What to return if it is not `Chained`
+	 * @returns The function that opens the steps, or `fallback`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
+	 *
+	 * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+	 *
+	 * const held: Continuation<number> = Chained(steps);
+	 * const other: Continuation<number> = Ready(42);
+	 *
+	 * const open = held.unwrapChained();
+	 *
+	 * assertEquals(held.unwrapChainedOr(Chained(steps).unwrapChained()), open);
+	 * assertEquals(other.unwrapChainedOr(open), open);
+	 * ```
+	 * @see {@link mini.unwrapChainedOr}
+	 */
+	unwrapChainedOr(
+		fallback: mini.ChainedContinuation<T>,
+	): mini.ChainedContinuation<T> {
+		return mini.unwrapChainedOr(this, fallback);
+	}
+
+	/**
+	 * Returns the function that opens the steps of `Chained`, or computes one from the value otherwise.
+	 *
+	 * @param fallback - Computes the result from the value, if it is not `Chained`
+	 * @returns The function that opens the steps, or `fallback`'s
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
+	 *
+	 * const steps = { firstStep: () => Ready(Ok(1)), nextStep: () => Ready(2) };
+	 *
+	 * const held: Continuation<number> = Chained(steps);
+	 * const other: Continuation<number> = Ready(42);
+	 *
+	 * const open = held.unwrapChained();
+	 *
+	 * assertEquals(held.unwrapChainedOrElse(() => Chained(steps).unwrapChained()), open);
+	 * assertEquals(other.unwrapChainedOrElse(() => open), open);
+	 * ```
+	 * @see {@link mini.unwrapChainedOrElse}
+	 */
+	unwrapChainedOrElse(
+		fallback: (other: Continuation<T>) => mini.ChainedContinuation<T>,
+	): mini.ChainedContinuation<T> {
+		return mini.unwrapChainedOrElse(this, ($arg0) => {
+			return fallback(Continuation.fromMini($arg0));
+		});
+	}
 }
 
 /**
@@ -753,4 +973,29 @@ export function Async<T>(fn: mini.AsyncContinuation<T>): Continuation<T> {
  */
 export function Deferred<T>(fn: mini.DeferredContinuation<T>): Continuation<T> {
 	return Continuation.fromMini(mini.Deferred(fn));
+}
+
+/**
+ * The computation runs a first step, whose result a next step waits for.
+ *
+ * @template S - The first step's success value type
+ * @template F - The first step's error type
+ * @template T - The value the continuation eventually produces
+ * @param steps - The first step, and the next step waiting for its result
+ * @returns The `Chained` continuation
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Chained, Ready } from "@sekhmet/effect/continuation";
+ *
+ * const chained = Chained({ firstStep: () => Ready(Ok(42)), nextStep: Ready });
+ *
+ * assertEquals(chained.isChained(), true);
+ * ```
+ */
+export function Chained<S, F, T>(
+	steps: mini.ChainedSteps<S, F, T>,
+): Continuation<T> {
+	return Continuation.fromMini(mini.Chained(steps));
 }

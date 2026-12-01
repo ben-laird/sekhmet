@@ -81,10 +81,38 @@ An effect's function returns a `Continuation`, one step of the computation:
 - `Async((resolve) => cleanup)`: waiting on outside work. Call `resolve` with
   the next continuation when it finishes. The optional returned function is the
   cleanup a cancelled fiber calls.
-- `Deferred(() => next)`: one more synchronous step. Combinators use it so long
-  chains run step by step instead of growing the call stack.
+- `Deferred(() => next)`: one more synchronous step.
+- `Chained({ firstStep, nextStep })`: run `firstStep`, then continue with
+  `nextStep(result)`. Every combinator but `zip` builds one.
 
 Only the first call to `resolve` counts; later calls are ignored.
+
+### How a chain runs
+
+When a function calls another, the call stack keeps a **return address**: where
+to go on once the inner call is done. `Chained` is the same note, kept as a
+value instead of on the call stack: do `firstStep`, and when it has a result, go
+on at `nextStep`. The return addresses of a deep chain are plain objects on the
+heap, so a chain of a hundred thousand `map`s can't overflow the stack.
+
+`work.map(f).map(g)` nests to the left: the innermost step is the one to run
+first, under everything that waits for it. When the fiber finds a chain inside
+the first step of another, it regroups the two, so the work is on top and the
+steps waiting for it are behind it:
+
+```txt
+run (run (work) then f) then g
+  → run work, then (f, then g)
+```
+
+Once regrouped, a step of the work costs the same few calls however many
+combinators surround it.
+
+A combinator costs a fiber two steps, whether it applies to the result or passes
+it on: one runs its first step, and one its next step. (An outermost next step
+that throws saves the step that would have completed the fiber.) So `map` over a
+`Success` takes four: one starts the effect, one runs the first step, one the
+`map`, and one completes the fiber.
 
 ## Errors
 
