@@ -1136,7 +1136,7 @@ import { stub } from "@std/testing/mock";
 import { Async } from "@sekhmet/effect/continuation";
 import { Effect, Success } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { FiberError, Panicked } from "@sekhmet/effect/fiber-error";
+import { type FiberError, Panicked } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Err, type Result } from "@sekhmet/enum/result";
