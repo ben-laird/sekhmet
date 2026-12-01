@@ -292,22 +292,19 @@ Deno.test("adaptive() uses macrotask when queueDepth is below busyThreshold", as
 
 // ─── throttled ───────────────────────────────────────────────────────────────
 
-Deno.test("throttled() runs first turn synchronously then yields", () => {
-	// Given: a throttled scheduler with turnsPerTick=2 (yield every 2 turns)
+Deno.test("throttled() yields before its first turn, then before every turnsPerTick-th", async () => {
+	// Given: fake timers, and a throttled scheduler that yields every 2 turns
 	/** Turns between macrotask yields. */
 	const TURNS_PER_TICK = 2;
 
+	using time = new FakeTime();
 	const callLog: string[] = [];
 	const scheduler = new Scheduler({
 		schedule: throttled({ turnsPerTick: TURNS_PER_TICK }),
 		stepBudget: 1,
 	});
 
-	// When: a seed task enqueues 2 more tasks
-	// turn 0 (index 0 % 2 === 0): setTimeout — but we test sync turns
-	// Actually turnIndex=0 is the FIRST call, which yields via setTimeout.
-	// Let's verify turn 1 (second call) runs synchronously.
-
+	// When: a seed task that enqueues 2 more tasks is enqueued
 	scheduler.run(() => {
 		callLog.push("seed");
 		scheduler.run(() => {
@@ -318,12 +315,26 @@ Deno.test("throttled() runs first turn synchronously then yields", () => {
 		});
 	});
 
-	// Then: turn 0 used setTimeout (turnIndex=0 % 2 === 0 → setTimeout)
-	// so seed has not run yet
+	// When: another macrotask is queued behind the scheduler's
+	setTimeout(() => {
+		callLog.push("other");
+	}, 0);
+
+	// Then: turn 0 waits on a macrotask, so the seed has not run yet
 	assertEquals(
 		callLog,
 		[],
 		"throttled() should yield a macrotask on turn 0, so the seed has not run",
+	);
+
+	// When: every pending timer and microtask has run
+	await settle(time);
+
+	// Then: turn 1 followed turn 0 at once, and turn 2 let the other macrotask in
+	assertEquals(
+		callLog,
+		["seed", "task1", "other", "task2"],
+		"throttled() should run turns 0 and 1 together, then yield before turn 2",
 	);
 });
 
