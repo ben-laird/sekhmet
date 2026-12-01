@@ -685,9 +685,22 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
   - **Terminals aren't covered.** `joint` generates a signature for one, but a
     callback that returns the bare type (`unwrapOrElse(() => "off")`) loses its
-    literals and tuples, so don't list one. It needs a second
-    form, `NoInfer<T> | Decided<SelfT, ArgT>` with the class's `T`, which #237
-    adds; a step that returns the primary (`andThen`, `recover`) uses this one.
+    literals and tuples, so don't list one. `T | Decided<SelfT, ArgT | Nothing>`,
+    with the class's `T`, keeps them but breaks other calls main accepts, so it was
+    reverted (#237 lists them); a step that returns the primary (`andThen`,
+    `recover`) uses this form.
+  - **What it costs,** against a method fixed to the class's types. Say so in the
+    package's decision record and Record:
+    - a union of receivers whose arms disagree on a joint parameter takes no
+      step, even one that throws or that every arm accepts, with explicit type
+      arguments or without; where one arm's type fits the other's, the result has
+      the wider;
+    - generic code over `T | null` or `E | NotFound`: after a step that supplies
+      only part, the rest doesn't fit without an annotation on each step;
+    - a generic step passed by name fills an open parameter with `unknown`, or its
+      own constraint, on a receiver open in only one parameter too;
+    - a `Pick` of the primary, or a method pulled off its receiver, can't be called;
+    - TypeScript 5.8 and older reject a fresh literal, tuple or tagged object.
   - **Schema's exact receivers** (`this & Schema<…>`) don't fit: `joint` takes
     plain receivers, so they would need a form of their own.
   - **The joint signature isn't checked against a body.** TypeScript compares

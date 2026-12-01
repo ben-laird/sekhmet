@@ -184,3 +184,60 @@ and `@sekhmet/panic` re-exports them, so nobody's imports change.
   ([primordials' decision 1](./primordials.md#1-copies-of-the-package-share-structs-key-164)),
   so only a mix with 0.1.0 fails. The table above is unchanged by that (measured
   again): `Panic` is still one copy's class.
+
+## 4. The receiver decides an `Outcome`'s chain (#237)
+
+_Decided by the owner on 2026-11-30, for every main enum
+([enum, decision 5](./enum.md#5-the-receiver-decides-237))._
+
+- **Methods:** `and` and `andThen` share the error and the payload with their
+  step, `or` and `orElse` the value and the payload, and `recover` the value.
+  Main keeps the receiver's, and takes the step's only where the receiver's is
+  `never`. Before, they were fixed to the class's, so a step couldn't supply
+  one: `Ok(1).andThen(() => Err("bad"))` didn't type-check.
+- **Two shared parameters are decided apart.** A receiver with a payload and no
+  error takes the step's error, and rejects another payload. Both are in one
+  union of two of the step's type,
+  `mini.Outcome<U, SelfE | Nothing, SelfP | Nothing> | mini.Outcome<U,
+  Decided<SelfE, ArgE>, Decided<SelfP, ArgP>>`, with one `Nothing`.
+- **`readers` are `ok`, `err` and `panicked`,** so a receiver that a predicate
+  narrowed is read through them, not from its variant.
+- **`unknown` isn't open.** A boundary's payload is `unknown`, which any step's
+  fits, and stays it.
+- **Ruled out: joining** (#241, never merged): inferring from the two together
+  dropped a value's optional fields and made `Map<any, any>` of a fallback.
+- **Terminals wait.** `unwrapOr` and `unwrapOrElse` stay fixed to the class's
+  types. A form for them (`T | Decided<SelfT, ArgT | Nothing>`) was built and
+  reverted: it broke calls main accepts
+  ([#237](https://github.com/ben-laird/sekhmet/issues/237) lists them).
+- **The costs,** each of which compiled before:
+  - **A union of receivers whose arms disagree** on a shared type takes no step,
+    where one that fits every arm gave an `Outcome` of each:
+    `andThen(() => { throw … })` (and `orElse`, `recover`), a step declared with
+    no error (or value, or payload) of its own, `or(Ok([]))` on
+    `Outcome<number[], E> | Outcome<string[], E>`, and the same with explicit type
+    arguments. Naming the receiver's type (`andThen<string, A | B>(…)`) or
+    annotating it compiles.
+  - **A union where one arm's type fits the other's** takes the wider:
+    `or(Ok(new Timeout()))` on `Outcome<Timeout, E> | Outcome<Missing, E>` is an
+    `Outcome<Missing, …>`, where it was one of each arm.
+    So a result can be wider than one arm of its receiver.
+  - **Generic code over `T | null`, `E | NotFound` or `P | Crash`:** after a step
+    that supplies only part (`both.andThen((t): Outcome<T, E, P> => …)`,
+    `nullable.or(Ok(t))`), the rest no longer fits (`Err(new NotFound())`,
+    `Ok(null)`). An annotation on the last result doesn't help; one on each step's
+    does, or naming the receiver's type. An `instanceof` on what `unwrapErr` gives
+    doesn't narrow it to `E` in the other branch.
+  - **A generic step passed by name** fills an open parameter with `unknown`, or
+    with its own constraint, where it gave `never`, on a half-open receiver too:
+    a boundary's `Outcome<number, never>` and `andThen(parse)` is an
+    `Outcome<number, unknown>`, whose `unknown` then accepts any later error.
+    `(n) => parse(n)` is `never`.
+  - **A `Pick`, `Omit` or `Partial` of an `Outcome`** can't be called through,
+    nor a method pulled off its receiver (`const { or } = outcome`).
+    `ReturnType<Outcome<T, E>["or"]>` is an `Outcome` of `unknown`s.
+  - **A subclass that overrides one of these methods** repeats its signature.
+  - **TypeScript 5.8 and older** reject a fresh literal, tuple or tagged object
+    from all five (`mode.or(Ok("off"))`); `Ok<"on" | "off">("off")` compiles.
+  - **In generic code** an inferred result shows `Decided<E, E>`, which is
+    assignable both ways.

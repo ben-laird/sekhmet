@@ -121,6 +121,33 @@ assertThrows(
 );
 ```
 
+In a chain, the receiver decides. `and`, `andThen`, `or`, `orElse` and
+`recover` keep the value, error and payload types it has, and a step supplies
+one only where the receiver has none. A step that doesn't fit is an error at
+the call, never a union:
+
+```ts
+import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
+import { assertEquals } from "@std/assert";
+
+const parsePort = (text: string): Outcome<number, string> => {
+	const port = Number(text);
+	return Number.isInteger(port) ? Ok(port) : Err("not a port");
+};
+
+const port = Ok("8080").andThen(parsePort); // Outcome<number, string>
+const fallback = Err("unset").or(Ok(3000)); // Outcome<number, never, never>
+
+// @ts-expect-error null isn't a number
+const nullable = (): unknown => port.or(Ok(null));
+
+assertEquals(
+	[port.unwrap(), fallback.unwrap(), typeof nullable],
+	[8080, 3000, "function"],
+	"each step that type-checks should supply what the receiver lacks",
+);
+```
+
 ## Learn more
 
 - **Tutorial:** [Getting started](./docs/getting-started.md) runs a program in
