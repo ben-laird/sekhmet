@@ -115,6 +115,10 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   the handler returns as a `Result`, keeping the handler's error apart from
   the outcome's own in an `Either` (`Right` and `Left`). The `Outcome` left
   has no panic in it.
+- **The receiver decides**: main's `and`, `andThen`, `or`, `orElse` and
+  `recover` keep the types the receiver has, and take a step's only where it has
+  none, as [`Decided`](https://ben-laird.github.io/sekhmet/enum/glossary#operations) says. See
+  [what a chain infers](./concepts.md#what-a-chain-infers), and what it costs.
 - **Flattening** (`flatten`, `flattenResult`, `flattenEither`): joining nested
   layers. `flatten` joins layers that share their types; `flattenResult` and
   `flattenEither` keep each layer's failures apart in an `Either`.

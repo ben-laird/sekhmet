@@ -122,6 +122,51 @@ to `Result` are typed by what they rule out: `intoResult` needs an `Outcome`
 with no panic channel (`P` is `never`), `panicResult` one with no error
 channel (`E` is `never`), and `intoNested` gives the nested form for interop.
 
+## What a chain infers
+
+Main's `and`, `andThen`, `or`, `orElse` and `recover` keep the types the
+receiver has: the error and the payload in `and` and `andThen`, the value and
+the payload in `or` and `orElse`, and the value in `recover`. A step supplies
+one only where the receiver has none, which its type says with `never`. So
+`Ok(1).andThen(() => Err("bad"))` is an `Outcome<never, string, never>`, and
+each type is decided alone: a receiver with a payload type and no error takes
+the step's error and keeps its own payload.
+
+A step that doesn't fit is an error at the call, never a union of the two that
+fails later, where the value is used. A fallback of `Ok(new Map())` keeps a
+`Map<string, number>`, and a misspelled literal or a `null` is rejected. To
+widen, name the receiver's type, after the method's own parameter
+(`found.andThen<string, NotFound | Denied>(…)`), or annotate the receiver. A
+boundary's payload is `unknown`, which holds any other, so a step chained onto a
+boundary's `Outcome` may panic with anything.
+
+A predicate leaves open what the variant can't hold: where `isOk` holds there is
+no error or payload, and where `isErr` or `isPanicked` holds, no value. Mini
+infers from the receiver and the step together instead, so it joins what
+TypeScript can join.
+
+Some calls cost more than they did when these types were the class's alone:
+
+- **A union of receivers** is read as one `Outcome`. Where its arms disagree on a
+  type the step shares (`Outcome<number, NotFound> | Outcome<number, Denied>` and
+  `andThen`), every step is an error, even one that throws, or that has no error
+  of its own. Annotate the receiver with one type, or name it. Where one arm's
+  type fits the other's, as a subclass with more fields does, the result has the
+  wider of the two.
+- **Generic code** over `T | null`, `E | NotFound` or `P | Crash`: after one step
+  that has only one part of it and one that has only the other, a step that
+  leaves it open (`Ok(1)`) is an error. Annotate what that step returns
+  (`(): Outcome<number, never, never> => Ok(1)`). And after a step that has only
+  part of it, an `instanceof` doesn't narrow the result. Annotate the result
+  with the receiver's type.
+- **A generic step passed by name** (`caught.andThen(parse)`) fills an open error
+  or payload, or an open value, with `unknown`, or with the constraint of its
+  own parameter. Call it in a callback (`(n) => parse(n)`), where it is `never`.
+- **Part of an `Outcome`**: the methods need the whole receiver, so they can't be
+  called on a `Pick` of it, or once pulled off it.
+- **TypeScript 5.8 and older** reject a fresh literal, tuple or tagged object
+  (`mode.or(Ok("off"))`). Name its type (`Ok<"on" | "off">("off")`).
+
 ## One runtime per program, and no global state
 
 There is no global hook and no default runtime. Rust has one process-wide
