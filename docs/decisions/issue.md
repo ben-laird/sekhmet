@@ -439,19 +439,49 @@ receiver's, out of types that should agree. Mini still joins.
 - **`Recovery` is declared `in T`,** in mini and main: the variance it already
   had, which gen-main reads to tell an input from a residue.
 - **gen-main's `constrained` list,** which only `orElse` used, is deleted.
-- **What stops compiling:** a fallback that would widen the residue (a wider
-  declared union, `null`, another literal, a class the receiver's fits), also
-  where an annotation on the result would allow it; four explicit type
-  arguments to `orElse` in the old order (`T, R, E, F`); `andThen` on a union
-  whose arms fail with unrelated errors, and `when` on one whose arms repair
-  unrelated inputs (annotate the receiver); in code generic over `R` or `E`,
-  a fallback or step of `R | Known`'s `Known` after an earlier step, without an
-  annotation.
+- **What stops compiling:**
+  - a fallback that would widen the residue (a wider declared union, `null`,
+    another literal, a class the receiver's fits), also where an annotation on
+    the result would allow it;
+  - four explicit type arguments to `orElse` in the old order (`T, R, E, F`);
+  - `andThen` on a union whose arms fail with unrelated errors, and `when` on
+    one whose arms repair unrelated inputs: annotate the receiver;
+  - in code generic over `E` or `R`, a `NotFound` after a step or fallback of
+    type `E` (or `R`) on a `Recovery<T, R, E | NotFound>`: annotate the result
+    between them. Until `@sekhmet/enum`'s `Decided` reduces for an open
+    argument, the parameter's own type stops fitting too, after a step that
+    leaves it open (`a.andThen((r) => resolved(Ok(r))).andThen(s)`,
+    `a.orElse((e) => fail(e)).orElse(() => b)`).
+- **An argument that mixes main and mini needs its type named:** one vow that
+  holds a main `Ok` and a mini `Err`, and a fallback with a main recovery in
+  one arm and a mini one in the other. TypeScript sees two classes, one with
+  an open type, and takes the open one. Name what the argument returns
+  (`(error): mini.Recovery<string, number, string> => …`), or use one form. A
+  main vow in one arm and a mini one in the other is fine. Before, such a step
+  compiled on a recovery that can fail, and such a fallback on any.
+  `Result.andThen` has the same limit on main.
+- **A union of receivers still joins** what TypeScript joins, before the call
+  is decided: arms that fail with `string` and `null` give `string | null`, with
+  `"a"` and `"b"` give `"a" | "b"`, with `{ a; b? }` and `{ a }` lose `b`, and a
+  `Map<any, any>` or an `unknown` in one arm wins. All joined before too, except
+  that `andThen` on the first two gave a union of recoveries. Annotate the
+  receiver to say which type is meant.
+- **`ReturnType` and `Parameters`** of a method see `unknown` for what it
+  infers: `ReturnType<Recovery<string, number, E>["andThen"]>` is a
+  `Recovery<string, unknown, unknown>`, and `when`'s input is `unknown`.
+  `orElse`'s were already.
+- **A structural slice** (`Pick<Recovery<T, R, E>, "andThen">`) accepts a
+  recovery, but its method can't be called: `this` must be a `Recovery`.
+  `orElse`'s already couldn't. Spell the call in an interface
+  (`interface Step { andThen<U>(next: …): … }`), which a `Recovery` fits.
 - **Known limit:** a generic step passed by name to a recovery that can't fail
-  (`succeed(1).andThen(parse)`) infers `unknown`, where the plain method
-  inferred `never`. Called (`(n) => parse(n)`), it infers `never`.
+  (`succeed(1).andThen(parse)`) infers its type parameter's constraint
+  (`Error`) or default, or `unknown` if it has neither, where the plain method
+  inferred `never`. `orElse` did so before, for the residue. Called
+  (`(n) => parse(n)`), it infers `never`.
 - **Not yet:** `or` takes the wider residue, as mini's does. Its receiver
-  (`Recovery<T, R, unknown>`) isn't plain, so `joint` refuses it. `Attempt`'s
+  (`Recovery<T, R, unknown>`) isn't plain, so `joint` refuses it
+  ([#271](https://github.com/ben-laird/sekhmet/issues/271)). `Attempt`'s
   `unwrapOr` and `unwrapOrElse` wait for gen-main's terminal form. `Issue` and
   `IssueState` don't change: a typed `this` would worsen their methods (#237).
 
