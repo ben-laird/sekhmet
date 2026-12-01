@@ -138,8 +138,17 @@ export interface NamespaceProperty {
 export interface Borrow {
 	/** The other feature's public entrypoint (e.g. `@sekhmet/schema/composites`). */
 	readonly entrypoint: string;
-	/** The other feature's mini barrel, relative to the repository root. */
+	/**
+	 * The module the methods' functions come from, relative to the repository
+	 * root: the other feature's mini barrel, or, with `specifier`, another
+	 * module (a flat feature's, whose functions hand out main values).
+	 */
 	readonly mini: string;
+	/**
+	 * The entrypoint that exports {@linkcode Borrow.mini}, when it isn't
+	 * `<entrypoint>/mini`.
+	 */
+	readonly specifier?: string;
 	/** The name the generated module imports the barrel under. */
 	readonly namespace: string;
 	/** The barrel's functions that become methods. */
@@ -964,8 +973,9 @@ export const FEATURES: readonly Feature[] = [
 		omit: ["joinEffect"],
 		borrows: [
 			{
-				entrypoint: "@sekhmet/effect/fiber",
+				entrypoint: "@sekhmet/effect/concurrency",
 				mini: "packages/effect/src/concurrency/mod.ts",
+				specifier: "@sekhmet/effect/concurrency",
 				namespace: "concurrency",
 				methods: [{ name: "joinEffect", doc: JOIN_EFFECT_METHOD_DOC }],
 			},

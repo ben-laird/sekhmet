@@ -3,7 +3,7 @@
 /**
  * Main entrypoint for `@sekhmet/effect/fiber`: the method-chaining API.
  *
- * `Fiber` here extends the mini `Fiber` from `@sekhmet/effect/fiber/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Fiber` return this main class, so calls chain. It also takes `joinEffect` from `@sekhmet/effect/fiber/mini` as methods.
+ * `Fiber` here extends the mini `Fiber` from `@sekhmet/effect/fiber/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Fiber` return this main class, so calls chain. It also takes `joinEffect` from `@sekhmet/effect/concurrency` as methods.
  *
  * Generated from `../mini/mod.ts` by `deno task gen:main`; edit the mini source, then regenerate.
  *

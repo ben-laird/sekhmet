@@ -2525,7 +2525,7 @@ function renderNamespaceClass({
 		.join(", ");
 	const classDoc = renderJsDoc({
 		jsDoc: {
-			doc: `The \`.${name}\` namespace of a main {@linkcode ${primary}}: ${listed} from \`${borrow.entrypoint}/mini\`, as methods of the ${primary} it holds. Get one from \`${primary}.prototype.${name}\`.`,
+			doc: `The \`.${name}\` namespace of a main {@linkcode ${primary}}: ${listed} from \`${borrowedFrom(borrow)}\`, as methods of the ${primary} it holds. Get one from \`${primary}.prototype.${name}\`.`,
 			tags: [{ kind: "example", doc: `\`\`\`ts\n${doc.example}\n\`\`\`` }],
 		},
 		context: header.context,
@@ -2715,6 +2715,11 @@ function renderFromMiniView({
 	return `${doc}\tstatic fromMiniView<${params}>(self: mini.${primary}${applied} & V): ${primary}${applied} & V {\n\t\t${check}\n\n\t\treturn Object.assign(new ${primary}(getStructParams(self)), self);\n\t}\n`;
 }
 
+/** The entrypoint that exports a borrow's functions. */
+function borrowedFrom(borrow: Borrow): string {
+	return borrow.specifier ?? `${borrow.entrypoint}/mini`;
+}
+
 /** Where a borrow's methods go, as the module doc says it. */
 function placement(borrow: Borrow): string {
 	const { property } = borrow;
@@ -2730,7 +2735,7 @@ function describeFeature(feature: Feature): string {
 				.map((method) => `\`${method.name}\``)
 				.join(", ");
 
-			return ` It also takes ${listed} from \`${borrow.entrypoint}/mini\` ${placement(borrow)}.`;
+			return ` It also takes ${listed} from \`${borrowedFrom(borrow)}\` ${placement(borrow)}.`;
 		});
 
 		return `\`${feature.primary}\` here extends the mini \`${feature.primary}\` from \`${feature.entrypoint}/mini\`, so its instances work with every mini function too. Each \`self\`-first mini function is a method, and functions whose mini form returns \`${feature.primary}\` return this main class, so calls chain.${borrowed.join("")}`;
@@ -2939,7 +2944,7 @@ function borrowedFunction({
 	const symbol = symbols.find((candidate) => candidate.name === name);
 	const signatures = symbol === undefined ? [] : signaturesOf(symbol);
 	if (symbol === undefined || signatures.length === 0) {
-		return fail(`${borrow.entrypoint}/mini must export the function ${name}`);
+		return fail(`${borrowedFrom(borrow)} must export the function ${name}`);
 	}
 	if (borrow.property !== undefined && doc === undefined) {
 		return fail(

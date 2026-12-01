@@ -3406,6 +3406,47 @@ Deno.test("generateMain makes a borrowed self-first function a method", () => {
 	);
 });
 
+Deno.test("generateMain names the entrypoint a borrow gives", () => {
+	/** An entrypoint that isn't the borrowed feature's mini one. */
+	const SPECIFIER = "@pkg/shelf/flat";
+
+	// Given: a feature borrowing from a module with its own entrypoint
+	const borrows: Borrow[] = [{ ...SHELF, specifier: SPECIFIER }];
+	const generateFrom = (symbols: readonly DocSymbol[]) => {
+		return generateMain({
+			feature: { ...FEATURE, borrows },
+			symbols: [BOX_CLASS],
+			sources: SOURCES,
+			miniUrl: MINI_URL,
+			outputUrl: OUTPUT_URL,
+			borrowed: borrows.map((borrow) => {
+				return { borrow, url: SHELF_URL, symbols };
+			}),
+		});
+	};
+
+	// When: generating, with the barrel's functions and without them
+	const generated = generateFrom(SHELF_SYMBOLS);
+	const missing = generateFrom([]);
+
+	// Then: the module doc and the failure name that entrypoint
+	assert(generated.ok, "a borrow with a specifier should generate");
+
+	assertStringIncludes(
+		generated.value,
+		`It also takes \`wrap\`, \`stack\` from \`${SPECIFIER}\` as methods.`,
+		"the module doc should name the borrow's entrypoint",
+	);
+
+	assert(!missing.ok, "a borrow of a missing function should fail");
+
+	assertEquals(
+		missing.error.message,
+		`${SPECIFIER} must export the function wrap`,
+		"the failure should name the borrow's entrypoint",
+	);
+});
+
 Deno.test("generateMain fills a borrowed function's options field with this", () => {
 	// Given: a feature borrowing stack({ item }) from the shelf barrel
 	const borrowed = SHELF_SYMBOLS;
