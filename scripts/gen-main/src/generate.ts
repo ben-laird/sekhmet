@@ -829,6 +829,12 @@ interface MethodHead {
 	readonly doc: string;
 	readonly conversion: Conversion;
 	readonly isAssertion: boolean;
+	/**
+	 * The head without its `this` parameter and return type, when the body
+	 * hands mini an adapted callback ({@linkcode AdaptedCallback}): what the
+	 * implementation of an overload set declares, to adapt it too.
+	 */
+	readonly adapts: string | undefined;
 }
 
 /** The conversion context for rendering return types in `module`. */
@@ -1626,15 +1632,17 @@ function methodHead({
 			if (callback.value !== undefined) adapted.set(param, callback.value);
 		}
 	}
-	const paramList = [
-		...thisParam,
-		...methodParams.map((param) => {
-			return (
-				adapted.get(param)?.param ??
-				renderParam({ param, context: argumentContext })
-			);
-		}),
-	].join(", ");
+	const declaredParams = methodParams.map((param) => {
+		return (
+			adapted.get(param)?.param ??
+			renderParam({ param, context: argumentContext })
+		);
+	});
+	const paramList = [...thisParam, ...declaredParams].join(", ");
+	const adapts =
+		adapted.size === 0
+			? undefined
+			: `${name}${typeParams}(${declaredParams.join(", ")})`;
 	const forward = (param: Param): string => {
 		return adapted.get(param)?.argument ?? forwardParam(param);
 	};
@@ -1721,6 +1729,7 @@ function methodHead({
 			doc,
 			conversion,
 			isAssertion: false,
+			adapts,
 		});
 	}
 
@@ -1746,6 +1755,7 @@ function methodHead({
 		doc,
 		conversion: { kind: "none" },
 		isAssertion: finalReturn.asserts,
+		adapts,
 	});
 }
 
@@ -1898,6 +1908,43 @@ function checkIdentity({
 	}
 
 	return ok(identity);
+}
+
+/**
+ * The implementation of an overload set whose callback main adapts: the
+ * heads' shared parameters, and their shared body, which adapts it as a
+ * single signature's does. `undefined` when no overload adapts one, or when
+ * the feature's variants already hold main payloads (`payloads`), which mini
+ * hands the callback as they are.
+ */
+function adaptingImplementation({
+	feature,
+	name,
+	heads,
+}: {
+	feature: Feature;
+	name: string;
+	heads: readonly MethodHead[];
+}): Generated<{ signature: string; body: string } | undefined> {
+	const [first] = heads;
+	const adapts = heads.some((head) => head.adapts !== undefined);
+	if (first === undefined || !adapts || feature.payloads !== undefined) {
+		return ok(undefined);
+	}
+
+	const agree = heads.every((head) => {
+		return head.adapts === first.adapts && head.body === first.body;
+	});
+	if (!agree) {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"overloads that hand a callback main values must take the same parameters and convert their return the same way",
+		});
+	}
+
+	return ok({ signature: `${first.adapts}: unknown`, body: first.body });
 }
 
 /** The shared implementation of an overload set, forwarding every argument. */
@@ -2145,6 +2192,13 @@ function renderMethod({
 		identity: receiver.identity,
 	});
 	if (!impl.ok) return impl;
+	const adapting = adaptingImplementation({
+		feature: module.feature,
+		name: symbol.name,
+		heads,
+	});
+	if (!adapting.ok) return adapting;
+	const implementation = adapting.value ?? impl.value;
 
 	const overloads = heads
 		.map((head) => `${head.doc}\t${head.head};\n`)
@@ -2152,7 +2206,7 @@ function renderMethod({
 
 	return ok({
 		name: symbol.name,
-		source: `${overloads}\t${impl.value.signature} {\n\t\t${impl.value.body}\n\t}\n`,
+		source: `${overloads}\t${implementation.signature} {\n\t\t${implementation.body}\n\t}\n`,
 	});
 }
 

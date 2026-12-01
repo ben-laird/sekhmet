@@ -2945,6 +2945,134 @@ Deno.test("generateMain takes a narrowed receiver as this, keeping the class's p
 	);
 });
 
+/**
+ * An `isXAnd`-style guard of Box, overloaded on a narrowed receiver: what
+ * each overload takes after `self`.
+ */
+const guardTaking = ({
+	narrowed,
+	open,
+}: {
+	narrowed: Param[];
+	open: Param[];
+}): DocSymbol => {
+	return fn(
+		"isFullAnd",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX), ...narrowed],
+			returnType: keyword("boolean"),
+		}),
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), ...open],
+			returnType: {
+				kind: "predicate",
+				asserts: false,
+				subject: "self",
+				type: NARROWED_BOX,
+			},
+		}),
+	);
+};
+
+/** A `predicate` parameter whose callback takes a Box, which main converts. */
+const BOX_PREDICATE: Param = param(
+	"predicate",
+	callbackOf(
+		[param("box", named("Box", [typeParam("A")]))],
+		keyword("boolean"),
+	),
+);
+
+Deno.test("generateMain adapts a callback that every overload takes", () => {
+	// Given: a guard whose two overloads take the same predicate of a Box
+	const guard = guardTaking({
+		narrowed: [BOX_PREDICATE],
+		open: [BOX_PREDICATE],
+	});
+
+	// When: generating
+	const output = source([guard]);
+
+	// Then: both overloads take a predicate of a main Box, and their
+	// implementation hands mini an adapter, not the arguments as they are
+	assertStringIncludes(
+		output,
+		"isFullAnd(this: Enum<T> & Box<T>, predicate: (box: Box<T>) => boolean): boolean;",
+		"the narrowed overload should take a predicate of a main Box",
+	);
+
+	assertStringIncludes(
+		output,
+		"isFullAnd(predicate: (box: Box<T>) => boolean): this is Enum<T> & Box<T>;",
+		"the open overload should take a predicate of a main Box",
+	);
+
+	assertStringIncludes(
+		output,
+		[
+			"\tisFullAnd(predicate: (box: Box<T>) => boolean): unknown {",
+			"\t\treturn mini.isFullAnd(this, ($arg0) => {",
+			"\t\t\treturn predicate(Box.fromMini($arg0));",
+			"\t\t});",
+			"\t}",
+		].join("\n"),
+		"the implementation should hand mini an adapter",
+	);
+
+	assert(
+		!output.includes("Reflect.apply(mini.isFullAnd"),
+		"the arguments should not be forwarded as they are",
+	);
+});
+
+Deno.test("generateMain forwards a callback of a payload's main values as it is", () => {
+	// Given: a Box whose Full variant holds a main Bag, and a guard whose
+	// overloads take a predicate of that Bag
+	const predicate = param(
+		"predicate",
+		callbackOf(
+			[param("bag", named("Bag", [typeParam("A")]))],
+			keyword("boolean"),
+		),
+	);
+	const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+	// When: generating
+	const output = source([BARE_VARIANTS, guard], BARE_FEATURE);
+
+	// Then: mini hands the predicate the main Bag the variant holds, so
+	// nothing is converted a second time
+	assertStringIncludes(
+		output,
+		"return Reflect.apply(mini.isFullAnd, undefined, [this, ...args]);",
+		"a payload feature's overloads should forward every argument",
+	);
+});
+
+Deno.test("generateMain rejects an adapted callback in overloads that take different parameters", () => {
+	// Given: a guard with one overload that takes a label after its predicate
+	const guard = guardTaking({
+		narrowed: [BOX_PREDICATE],
+		open: [BOX_PREDICATE, param("label", keyword("string"))],
+	});
+
+	// When: generating
+	const error = rejection([guard]);
+
+	// Then: generation fails, since one implementation can't adapt both
+	assertEquals(
+		error,
+		{
+			symbol: "isFullAnd",
+			message:
+				"overloads that hand a callback main values must take the same parameters and convert their return the same way",
+		},
+		"overloads that can't share an adapter should fail generation",
+	);
+});
+
 Deno.test("generateMain takes a narrowed receiver in either order", () => {
 	// Given: single-signature functions taking Box<A> & Enum<A> and
 	// Enum<A> & Box<A>

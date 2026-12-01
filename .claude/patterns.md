@@ -789,7 +789,12 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     only when given (`onEnded && (…)`). A callback's return flows back
     into mini unconverted, since a main value is a mini one; a generic
     callback, one with a rest or destructured argument, or one whose
-    argument converts as a tuple or iterable is passed through as it is;
+    argument converts as a tuple or iterable is passed through as it is.
+    Overloads that adapt a callback share one implementation that adapts
+    it, so they must take the same parameters and convert their return
+    the same way, or generation fails. A feature with `payloads` forwards
+    its overloads' callbacks as they are: the values in its variants are
+    main already;
   - the yielded values of a returned `Generator`/`IterableIterator` whose
     return type is `void`; the method becomes a generator that re-yields each
     value, so it stays lazy (`Enum.iterAnyIsolated`);
