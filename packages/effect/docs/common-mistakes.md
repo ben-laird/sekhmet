@@ -873,8 +873,11 @@ panics at once, and a later `resolve` is ignored.
 
 ### A throw in a join callback
 
-**Known bug:** [#257](https://github.com/ben-laird/sekhmet/issues/257): what
-happens to the throw depends on whether the fiber is complete.
+**Known bugs:** [#257](https://github.com/ben-laird/sekhmet/issues/257): what
+happens to the throw depends on whether the fiber is complete. And
+[#212](https://github.com/ben-laird/sekhmet/issues/212): one that is only logged
+should be [reported once](#nobody-hears-of-a-panic), through the runtime's panic
+boundary.
 
 You see: a throw in a `join` callback that is sometimes thrown out of `join`, and
 sometimes only logged as `Fiber finalizer threw:`.
