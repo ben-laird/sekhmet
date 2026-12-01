@@ -808,42 +808,39 @@ Deno.test("a generic chain's type doesn't nest as its open steps add up", () => 
 	// Given: chains generic over the value and the error, whose every step
 	// leaves the type it shares with the receiver open
 	const chains = <T, E>({ result, value, error }: Parts<T, E>) => {
-		const ands = result.and(Ok(value)).and(Ok(value)).and(Ok(value));
-		const andThens = result
-			.andThen((held) => Ok(held))
+		const and = result.and(Ok(value));
+		const ands = and.and(Ok(value)).and(Ok(value));
+		const andThen = result.andThen((held) => Ok(held));
+		const andThens = andThen
 			.andThen((held) => Ok(held))
 			.andThen((held) => Ok(held));
 		// {}
-		const ors = result.or(Err(error)).or(Err(error)).or(Err(error));
-		const orElses = result
-			.orElse((held) => Err(held))
+		const or = result.or(Err(error));
+		const ors = or.or(Err(error)).or(Err(error));
+		const orElse = result.orElse((held) => Err(held));
+		const orElses = orElse
 			.orElse((held) => Err(held))
 			.orElse((held) => Err(held));
 		// {}
-		const alternating = result
-			.andThen((held) => Ok(held))
-			.orElse((held) => Err(held))
+		const both = result.andThen((held) => Ok(held)).orElse((held) => Err(held));
+		// {}
+		const alternating = both
 			.andThen((held) => Ok(held))
 			.orElse((held) => Err(held));
 		// {}
 
-		// Then: each type is as one step would leave it
-		type KeepsError = Result<T, Decided<E, E>>;
-		type KeepsValue = Result<Decided<T, T>, E>;
-		type KeepsBoth = Result<Decided<T, T>, Decided<E, E>>;
-		assertType<Same<typeof ands, KeepsError>>(true);
-		assertType<Same<typeof andThens, KeepsError>>(true);
-		assertType<Same<typeof ors, KeepsValue>>(true);
-		assertType<Same<typeof orElses, KeepsValue>>(true);
-		assertType<Same<typeof alternating, KeepsBoth>>(true);
+		// Then: each chain's type is its first step's
+		assertType<Same<typeof and, typeof ands>>(true);
+		assertType<Same<typeof andThen, typeof andThens>>(true);
+		assertType<Same<typeof or, typeof ors>>(true);
+		assertType<Same<typeof orElse, typeof orElses>>(true);
+		assertType<Same<typeof both, typeof alternating>>(true);
 
-		// Then: negative controls, since Same tells a nested type apart
-		type Doubled = Result<T, Decided<Decided<E, E>, Decided<E, E>>>;
-		type Nested = Result<T, Decided<Decided<E, never>, never>>;
-		// @ts-expect-error: a step doesn't name the last one's type twice
-		assertType<Same<typeof andThens, Doubled>>(true);
-		// @ts-expect-error: nor wrap it once more
-		assertType<Same<typeof andThens, Nested>>(true);
+		// Then: a negative control, since Same tells a nested type apart
+		type Flat = Result<T, Decided<E, E>>;
+		type Nested = Result<T, Decided<Decided<E, E>, Decided<E, E>>>;
+		// @ts-expect-error: one names E once more than the other
+		assertType<Same<Flat, Nested>>(true);
 
 		return [ands, andThens, ors, orElses, alternating];
 	};

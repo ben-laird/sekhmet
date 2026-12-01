@@ -922,60 +922,59 @@ Deno.test("a step that can't fail, or can't succeed, leaves generic code its typ
 });
 
 Deno.test("a generic chain's type doesn't nest as its open steps add up", () => {
-	// Given: chains generic over the input, the value and the error, whose every step
-	// leaves the type it shares with the receiver open
+	// Given: chains generic over the input, the value and the error, whose
+	// every step leaves the type it shares with the receiver open
 	const chains = <I, T, E>({ effect, value, error }: Parts<I, T, E>) => {
-		const ands = effect
-			.and(Success(value))
-			.and(Success(value))
-			.and(Success(value));
-		const andThens = effect
-			.andThen((held) => Success(held))
+		const and = effect.and(Success(value));
+		const ands = and.and(Success(value)).and(Success(value));
+		const andThen = effect.andThen((held) => Success(held));
+		const andThens = andThen
 			.andThen((held) => Success(held))
 			.andThen((held) => Success(held));
 		// {}
-		const ors = effect.or(Failure(error)).or(Failure(error)).or(Failure(error));
-		const orElses = effect
-			.orElse((held) => Failure(held))
+		const or = effect.or(Failure(error));
+		const ors = or.or(Failure(error)).or(Failure(error));
+		const orElse = effect.orElse((held) => Failure(held));
+		const orElses = orElse
 			.orElse((held) => Failure(held))
 			.orElse((held) => Failure(held));
 		// {}
-		const alternating = effect
+		const both = effect
 			.andThen((held) => Success(held))
-			.orElse((held) => Failure(held))
+			.orElse((held) => Failure(held));
+		// {}
+		const alternating = both
 			.andThen((held) => Success(held))
 			.orElse((held) => Failure(held));
 		// {}
 
-		// Then: each type is as one step would leave it
-		type KeepsError = Effect<I, T, Decided<E, E>>;
-		type KeepsValue = Effect<I, Decided<T, T>, E>;
-		type KeepsBoth = Effect<I, Decided<T, T>, Decided<E, E>>;
-		assertType<Same<typeof ands, KeepsError>>(true);
-		assertType<Same<typeof andThens, KeepsError>>(true);
-		assertType<Same<typeof ors, KeepsValue>>(true);
-		assertType<Same<typeof orElses, KeepsValue>>(true);
-		assertType<Same<typeof alternating, KeepsBoth>>(true);
+		// Then: each chain's type is its first step's
+		assertType<Same<typeof and, typeof ands>>(true);
+		assertType<Same<typeof andThen, typeof andThens>>(true);
+		assertType<Same<typeof or, typeof ors>>(true);
+		assertType<Same<typeof orElse, typeof orElses>>(true);
+		assertType<Same<typeof both, typeof alternating>>(true);
 
-		// Then: negative controls, since Same tells a nested type apart
-		type Doubled = Effect<I, T, Decided<Decided<E, E>, Decided<E, E>>>;
-		type Nested = Effect<I, T, Decided<Decided<E, never>, never>>;
-		// @ts-expect-error: a step doesn't name the last one's type twice
-		assertType<Same<typeof andThens, Doubled>>(true);
-		// @ts-expect-error: nor wrap it once more
-		assertType<Same<typeof andThens, Nested>>(true);
+		// Then: a negative control, since Same tells a nested type apart
+		type Flat = Effect<I, T, Decided<E, E>>;
+		type Nested = Effect<I, T, Decided<Decided<E, E>, Decided<E, E>>>;
+		// @ts-expect-error: one names E once more than the other
+		assertType<Same<Flat, Nested>>(true);
 
 		return [ands, andThens, ors, orElses, alternating];
 	};
 
 	// When: building them from an effect with types
+	/** What the value and the declared steps hold. */
+	const VALUE = "a";
+
 	const results = chains<Config, string, NotFound>({
 		effect: readUrl,
-		value: "a",
+		value: VALUE,
 		error: new NotFound(),
-		other: Success<string, NotFound>("a"),
+		other: Success<string, NotFound>(VALUE),
 		next: () => readUrl,
-		refused: Success<string, NotFound>("a"),
+		refused: Success<string, NotFound>(VALUE),
 		rescue: () => readUrl,
 		ready: true,
 	});
@@ -988,13 +987,16 @@ Deno.test("a generic chain's type doesn't nest as its open steps add up", () => 
 
 Deno.test("in generic code, an open step's result goes where a declared step's does", async (t) => {
 	// Given: an effect, with the parts of each chain
+	/** What the value and the declared steps hold. */
+	const VALUE = "a";
+
 	const parts: Parts<Config, string, NotFound> = {
 		effect: readUrl,
-		value: "a",
+		value: VALUE,
 		error: new NotFound(),
-		other: Success<string, NotFound>("a"),
+		other: Success<string, NotFound>(VALUE),
 		next: () => readUrl,
-		refused: Success<string, NotFound>("a"),
+		refused: Success<string, NotFound>(VALUE),
 		rescue: () => readUrl,
 		ready: true,
 	};

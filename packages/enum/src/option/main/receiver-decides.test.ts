@@ -548,24 +548,20 @@ Deno.test("a fallback that holds nothing leaves generic code its value", () => {
 Deno.test("a generic chain's type doesn't nest as its open steps add up", () => {
 	// Given: chains generic over the value, whose every fallback holds nothing
 	const chains = <T>(option: Option<T>) => {
-		const ors = option.or(None()).or(None()).or(None());
-		const orElses = option
-			.orElse(() => None())
-			.orElse(() => None())
-			.orElse(() => None());
-		// {}
+		const or = option.or(None());
+		const ors = or.or(None()).or(None());
+		const orElse = option.orElse(() => None());
+		const orElses = orElse.orElse(() => None()).orElse(() => None());
 
-		// Then: each type is as one step would leave it
-		assertType<Same<typeof ors, Option<Decided<T, T>>>>(true);
-		assertType<Same<typeof orElses, Option<Decided<T, T>>>>(true);
+		// Then: each chain's type is its first step's
+		assertType<Same<typeof or, typeof ors>>(true);
+		assertType<Same<typeof orElse, typeof orElses>>(true);
 
-		// Then: negative controls, since Same tells a nested type apart
-		type Doubled = Option<Decided<Decided<T, T>, Decided<T, T>>>;
-		type Nested = Option<Decided<Decided<T, never>, never>>;
-		// @ts-expect-error: a step doesn't name the last one's type twice
-		assertType<Same<typeof orElses, Doubled>>(true);
-		// @ts-expect-error: nor wrap it once more
-		assertType<Same<typeof orElses, Nested>>(true);
+		// Then: a negative control, since Same tells a nested type apart
+		type Flat = Option<Decided<T, T>>;
+		type Nested = Option<Decided<Decided<T, T>, Decided<T, T>>>;
+		// @ts-expect-error: one names T once more than the other
+		assertType<Same<Flat, Nested>>(true);
 
 		return [ors, orElses];
 	};
