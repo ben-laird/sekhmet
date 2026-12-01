@@ -195,8 +195,8 @@ export interface ClassFeature extends FeatureBase {
 	 */
 	readonly constrained?: readonly string[];
 	/**
-	 * Methods whose receiver and argument both supply a type parameter, which
-	 * the argument decides only where the receiver leaves it open
+	 * Methods that infer some of the receiver's type parameters from the
+	 * receiver and the arguments together, as their mini function does
 	 * (`None().or(Some(1))`); see {@linkcode JointMethod}.
 	 */
 	readonly joint?: readonly JointMethod[];
@@ -216,51 +216,28 @@ export interface ClassFeature extends FeatureBase {
 }
 
 /**
- * A `self`-first function with a plain receiver (`self: Primary<A, B>`) whose
- * receiver and an argument both supply the listed type parameters. The
- * receiver decides an `out` one, and the argument only where the receiver
- * leaves it open (`never`), so a call never joins the two into a union; the
- * type that says so lives in `@sekhmet/enum/decided`. An `in` one is inferred
- * from the two together.
- *
- * The signature is derived from mini's: the method's own parameters come
- * first, so explicit type arguments still fit, then the receiver's type for
- * each joint one (`SelfT`, defaulting to the class's), then the argument's for
- * each `out` one (`ArgT`, defaulting to the receiver's), then `Nothing`, always
- * `never`, which keeps the argument from changing the receiver's types. The
- * receiver is a typed `this` that names the joint parameters and erases the
- * others (`unknown` for an `out` one, `never` for an `in` one, as the primary
- * annotates them), so a union of `Primary`s infers as one; an argument that
- * only consumes an erased one (`andThen`'s `T`) still names the class's.
- * Option's `or`, joint in `T`, is
- *
- * ```ts ignore
- * or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
- * 	this: Option<SelfT>,
- * 	optionB:
- * 		| mini.Option<SelfT | Nothing>
- * 		| mini.Option<Decided<SelfT, ArgT>>,
- * ): Option<Decided<SelfT, ArgT>>
- * ```
- *
+ * A `self`-first function with a plain receiver (`self: Primary<A, B>`)
+ * whose method makes the listed type parameters its own, inferred from the
+ * receiver and the arguments together. The signature is derived from mini's:
+ * the method's own parameters come first, so explicit type arguments still
+ * fit, then each joint one, named `Self` and the class's name for it and
+ * defaulting to the class's. The receiver is a typed `this` that names the
+ * joint parameters and erases the others (`unknown` for an `out` one,
+ * `never` for an `in` one, as the primary annotates them), so a union of
+ * `Primary`s infers as mini's does; an argument that only consumes an
+ * erased one (`andThen`'s `T`) still names the class's. Option's `or`,
+ * joint in `T`, is
+ * `or<SelfT = T>(this: Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT>`,
  * implemented by the plain method.
  *
- * The argument's first alternative is for code generic over the parameter
- * with no annotations: a chain of steps that leave the type open (`None()`)
- * stays an `Option<Decided<T, T>>`, and its result goes where that of a step
- * declared to return an `Option<T>` does. With the second alone the type
- * doubles at each open step, or, with `ArgT = never`, the two don't fit each
- * other. The joint methods' type tests pin both.
- *
  * Name only parameters that both the receiver and an argument supply; one
- * no argument supplies fails generation, and so does one without an `in` or
- * `out` annotation, and a function of a `mutation.ts` module: writing through
- * the wider receiver would be unsound.
+ * no argument supplies fails generation, and so does a function of a
+ * `mutation.ts` module: writing through the wider receiver would be unsound.
  */
 export interface JointMethod {
 	/** The function, its mini name. */
 	readonly name: string;
-	/** The type parameters that both supply, their mini names. */
+	/** The function's type parameters inferred jointly, their mini names. */
 	readonly parameters: readonly string[];
 }
 
