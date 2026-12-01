@@ -2525,6 +2525,27 @@ Deno.test("generateMain requires readers where a narrowed receiver would mislead
 		assertEquals(result.ok, true, "there is no narrowed receiver to mislead");
 	});
 
+	await t.step("a predicate about another argument needs none", () => {
+		// When: generating with a predicate that narrows its second parameter
+		const isSame = fn(
+			"isSame",
+			signature({
+				typeParams: ["A", "E"],
+				params: [SELF_PAIR, param("other", keyword("unknown"))],
+				returnType: {
+					kind: "predicate",
+					asserts: false,
+					subject: "other",
+					type: named("Pair", [typeParam("A"), typeParam("E")]),
+				},
+			}),
+		);
+		const result = generatePair({ symbols: [PAIR_AND_THEN, isSame], joint });
+
+		// Then: it generates
+		assertEquals(result.ok, true, "the receiver itself is never narrowed");
+	});
+
 	await t.step("a class that isn't an enum needs none", () => {
 		// When: generating a Struct's main
 		const result = generatePair({ symbols, joint, construct: "params" });
