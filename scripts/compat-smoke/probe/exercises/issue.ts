@@ -57,7 +57,9 @@ import {
 	type Outcome,
 	unwrap as unwrapOutcome,
 	unwrapErr as unwrapOutcomeErr,
+	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
+import { Panic as PrimordialsPanic } from "@sekhmet/primordials/panic";
 import { vowWithResolver, wait } from "@sekhmet/vow/mini";
 import { expectEqual } from "../check.ts";
 
@@ -166,6 +168,26 @@ async function exerciseMini(): Promise<void> {
 
 	const reported: unknown[] = [];
 	panics.setHook(({ payload }) => reported.push(payload));
+	const ofPrimordials = new PrimordialsPanic({ message: "app", cause: null });
+	const primordialsBug = await wait(
+		run(
+			fromPromise({
+				repair: (_: string): Promise<Config> => Promise.reject(ofPrimordials),
+				panics,
+			}),
+			"app.json",
+		),
+	);
+	expectEqual({
+		label: "fromPromise settles primordials' Panic as Panicked, reported once",
+		actual: [
+			isOutcomePanicked(primordialsBug) &&
+				unwrapPanicked(primordialsBug) === ofPrimordials,
+			reported.splice(0).length,
+		],
+		expected: [true, 1],
+	});
+
 	const buggy = fromPromise({
 		repair: async (_: string): Promise<Config> => {
 			await Promise.resolve();

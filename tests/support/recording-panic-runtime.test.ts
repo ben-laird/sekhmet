@@ -1,3 +1,4 @@
+import { Panic } from "@sekhmet/panic";
 import { Panicked } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 import { recordingPanicRuntime } from "./recording-panic-runtime.ts";
@@ -5,8 +6,8 @@ import { recordingPanicRuntime } from "./recording-panic-runtime.ts";
 Deno.test("a recording panic runtime records each payload it reports, once, in order", () => {
 	// Given: a recording runtime, and two payloads to throw
 	const { panics, reported } = recordingPanicRuntime();
-	const first = new Error("first");
-	const second = new Error("second");
+	const first = new Panic({ message: "first", cause: null });
+	const second = new Panic({ message: "second", cause: null });
 
 	// When: each is thrown inside a boundary, the first passing through two
 	const outcome = panics
@@ -44,7 +45,7 @@ Deno.test("recording panic runtimes are independent", () => {
 	// Given: two recording runtimes
 	const one = recordingPanicRuntime();
 	const other = recordingPanicRuntime();
-	const payload = new Error("boom");
+	const payload = new Panic({ message: "boom", cause: null });
 
 	// When: only the first catches a panic
 	one.panics.catchUnwind(() => {

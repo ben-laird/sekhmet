@@ -7,8 +7,9 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini";
+import type { Result } from "@sekhmet/enum/result/mini";
 import { panic } from "@sekhmet/panic/mini/core";
-import type { FiberResult } from "../../fiber-error/mini/core.ts";
+import type { FiberError } from "../../fiber-error/mini/core.ts";
 import type {
 	FiberState,
 	QueuedFiberState,
@@ -490,7 +491,7 @@ export function unwrapSuspendedOrElse<I, T, E>(
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
  * import { Success } from "@sekhmet/effect/effect/mini";
  * import { Complete, expectComplete, type FiberState, Queued, type QueuedFiberState } from "@sekhmet/effect/fiber-state/mini";
@@ -501,14 +502,14 @@ export function unwrapSuspendedOrElse<I, T, E>(
  * const held: FiberState<void, number, string> = Complete(result);
  * const other: FiberState<void, number, string> = Queued(queuedState);
  *
- * assertEquals(expectComplete(held, "must be Complete"), result);
+ * assertEquals(unwrap(expectComplete(held, "must be Complete")), 1);
  * assertThrows(() => expectComplete(other, "must be Complete"), Error, "must be Complete");
  * ```
  */
 export function expectComplete<I, T, E>(
 	self: FiberState<I, T, E>,
 	message: string,
-): FiberResult<T, E> {
+): Result<T, FiberError<E>> {
 	return match(self)({
 		Queued: () => panic({ message, cause: self }),
 		Running: () => panic({ message, cause: self }),
@@ -531,7 +532,7 @@ export function expectComplete<I, T, E>(
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
  * import { Success } from "@sekhmet/effect/effect/mini";
  * import { Complete, type FiberState, Queued, type QueuedFiberState, unwrapComplete } from "@sekhmet/effect/fiber-state/mini";
@@ -542,13 +543,13 @@ export function expectComplete<I, T, E>(
  * const held: FiberState<void, number, string> = Complete(result);
  * const other: FiberState<void, number, string> = Queued(queuedState);
  *
- * assertEquals(unwrapComplete(held), result);
+ * assertEquals(unwrap(unwrapComplete(held)), 1);
  * assertThrows(() => unwrapComplete(other), Error, "FiberState unwrapComplete failed!");
  * ```
  */
 export function unwrapComplete<I, T, E>(
 	self: FiberState<I, T, E>,
-): FiberResult<T, E> {
+): Result<T, FiberError<E>> {
 	return expectComplete(self, "FiberState unwrapComplete failed!");
 }
 
@@ -565,7 +566,7 @@ export function unwrapComplete<I, T, E>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
  * import { Success } from "@sekhmet/effect/effect/mini";
  * import { Complete, type FiberState, Queued, type QueuedFiberState, unwrapCompleteOr } from "@sekhmet/effect/fiber-state/mini";
@@ -576,14 +577,14 @@ export function unwrapComplete<I, T, E>(
  * const held: FiberState<void, number, string> = Complete(result);
  * const other: FiberState<void, number, string> = Queued(queuedState);
  *
- * assertEquals(unwrapCompleteOr(held, Ok(2)), result);
- * assertEquals(unwrapCompleteOr(other, result), result);
+ * assertEquals(unwrap(unwrapCompleteOr(held, Ok(2))), 1);
+ * assertEquals(unwrap(unwrapCompleteOr(other, Ok(2))), 2);
  * ```
  */
 export function unwrapCompleteOr<I, T, E>(
 	self: FiberState<I, T, E>,
-	fallback: FiberResult<T, E>,
-): FiberResult<T, E> {
+	fallback: Result<T, FiberError<E>>,
+): Result<T, FiberError<E>> {
 	return match(self)({
 		Queued: () => fallback,
 		Running: () => fallback,
@@ -605,7 +606,7 @@ export function unwrapCompleteOr<I, T, E>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
  * import { Success } from "@sekhmet/effect/effect/mini";
  * import { Complete, type FiberState, Queued, type QueuedFiberState, unwrapCompleteOrElse } from "@sekhmet/effect/fiber-state/mini";
@@ -616,14 +617,14 @@ export function unwrapCompleteOr<I, T, E>(
  * const held: FiberState<void, number, string> = Complete(result);
  * const other: FiberState<void, number, string> = Queued(queuedState);
  *
- * assertEquals(unwrapCompleteOrElse(held, () => (Ok(2))), result);
- * assertEquals(unwrapCompleteOrElse(other, () => result), result);
+ * assertEquals(unwrap(unwrapCompleteOrElse(held, () => Ok(2))), 1);
+ * assertEquals(unwrap(unwrapCompleteOrElse(other, () => Ok(2))), 2);
  * ```
  */
 export function unwrapCompleteOrElse<I, T, E>(
 	self: FiberState<I, T, E>,
-	fallback: (other: FiberState<I, T, E>) => FiberResult<T, E>,
-): FiberResult<T, E> {
+	fallback: (other: FiberState<I, T, E>) => Result<T, FiberError<E>>,
+): Result<T, FiberError<E>> {
 	return match(self)({
 		Queued: () => fallback(self),
 		Running: () => fallback(self),

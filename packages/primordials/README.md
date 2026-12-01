@@ -7,6 +7,8 @@ The small building blocks the other Sekhmet packages are made of:
 - `@sekhmet/primordials/subtle`: `Subtle`, which hides a creator function behind
   `useSubtle`.
 - `@sekhmet/primordials/scoping`: `block` and `define`, two expression helpers.
+- `@sekhmet/primordials/panic`: the `Panic` class, and `panic` and
+  `panicWithoutCause`, which throw it.
 
 You rarely need this package directly unless you build your own Sekhmet-style
 types; the other packages depend on it for you.
@@ -29,7 +31,8 @@ yarn dlx jsr add @sekhmet/primordials # yarn
 bunx jsr add @sekhmet/primordials     # bun
 ```
 
-The package has no root export: import `struct`, `subtle` or `scoping`.
+The package has no root export: import `struct`, `subtle`, `scoping` or
+`panic`.
 
 ## Struct
 
@@ -52,6 +55,11 @@ assertEquals(
 	"a method should update the params its Struct holds",
 );
 ```
+
+Copies of this package that store data the same way share one key, so each reads
+the other's structs ([Concepts](./docs/concepts.md#one-key-for-every-copy) has
+the limits; version 0.1.0 doesn't share it). The data is out of the way, not
+protected: any code can reach it.
 
 ## Subtle
 
@@ -93,14 +101,43 @@ assertEquals(
 );
 ```
 
+## Panic
+
+A panic means a broken invariant. Code at this level can panic; catching a
+panic and hooking its report are [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic)'s,
+which re-exports these, so import them from there unless your package sits
+below it. Two copies of this package recognize each other's panics
+([Concepts](./docs/concepts.md#one-panic-across-copies)).
+
+```ts
+import { assertEquals, assertThrows } from "@std/assert";
+import { Panic, panic } from "@sekhmet/primordials/panic";
+
+const thrown = assertThrows(
+	() => panic({ name: "Ledger", message: "unbalanced", cause: { off: 1 } }),
+	Panic,
+);
+
+assertEquals(
+	[thrown.name, thrown.message],
+	["Panic (Ledger)", "unbalanced"],
+	"panic should throw a Panic named and worded by its source",
+);
+```
+
 ## Learn more
 
 - **Explanation:** [Concepts](./docs/concepts.md) covers why `Struct` keeps its
-  data behind a symbol, why `Subtle` hides a creator, and what `block` and
-  `define` are for.
+  data behind a symbol that copies of the package share, why `Subtle` hides a
+  creator, what `block` and
+  `define` are for, and why `Panic` is here.
 - **Reference:** the
   [API reference on JSR](https://jsr.io/@sekhmet/primordials/doc) documents
-  `Struct`, `getStructParams`, `Subtle`, `useSubtle`, `block` and `define`.
+  `Struct`, `getStructParams`, `Subtle`, `useSubtle`, `block`, `define`,
+  `Panic`, `panic` and `panicWithoutCause`.
+
+For the design and its history, see the
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/primordials.md).
 
 The guide is also on the
 [docs site](https://ben-laird.github.io/sekhmet/primordials/).

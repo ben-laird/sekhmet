@@ -4,6 +4,18 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.13.2] - 2026-12-01
+
+### Fixed
+
+- Decided<Self, Arg> accepts a generic Self whatever Arg is, so in code generic over a main Option, Result or Effect a chain type-checks after a step declared to have no error or no value (result.andThen(keep).andThen(next), where keep returns a Result<T, never>), and a Result<T, E | NotFound> still takes an Err(new NotFound()) after a step that fails with E. Every concrete type is unchanged
+
+## [0.13.1] - 2026-12-01
+
+### Fixed
+
+- Ask for @sekhmet/primordials ^0.1.1, so that @sekhmet/panic 0.6.0 and what it depends on share one copy of it even under a lockfile that holds 0.1.0. Update your @sekhmet packages together: primordials 0.1.0 and a newer copy can't read each other's structs, so a read across them fails with "Cannot read properties of undefined (reading 'variant')" (#164)
+
 ## [0.13.0] - 2026-12-01
 
 ### Changed

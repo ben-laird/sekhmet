@@ -120,7 +120,7 @@ Deno.test("two long fibers on one budgeted scheduler take turns and both complet
 	for (const name of ["a", "b"]) {
 		fork(runtime, countingEffect({ name, count: STEPS, log })).join(
 			(result) => {
-				log.push(miniResult.unwrap(result));
+				log.push(result.unwrap());
 			},
 		);
 	}

@@ -128,9 +128,12 @@ cleanup is logged, not rethrown.
 ### Fork
 
 `fork(runtime, effect)`: creates a fiber for the effect and queues its first
-step on the runtime's [scheduler](#scheduler). Inside an effect,
+step on the runtime's [scheduler](#scheduler). `@sekhmet/effect/fiber`,
+`…/execution` and the root share one `fork`, which hands out a main fiber;
+`@sekhmet/effect/fiber/mini` has the mini one. Inside an effect,
 `ctx.fork(effect, input)` starts a child fiber with the same runtime
-configuration.
+configuration. `ctx.fork` hands out a mini fiber, which `Fiber.fromMini` views
+as a main one.
 
 ### Fiber state
 
@@ -138,13 +141,20 @@ configuration.
 started), `Running` (stepping through continuations), `Suspended` (waiting on
 an `Async` step) or `Complete` (finished with its result). A fiber's state
 changes in place as it runs, so a predicate's narrowing holds only until the
-next step.
+next step. Main's `complete`, `isCompleteAnd`, `expectComplete` and the
+`unwrapComplete` set hand out the [fiber result](#fiber-result) as main values.
+A `match` on a main fiber state hands its `Complete` arm the mini result the
+state holds, and the records of the other three hold a mini effect,
+continuation and finalizers.
 
 ### Fiber result
 
 `FiberResult<T, E>`: what a fiber completes with, a
 [Result](../../../docs/glossary.md#result) of the value or a
-[fiber error](#fiber-error).
+[fiber error](#fiber-error). Main hands it out as a main `Result` of a main
+`FiberError`, and mini as mini ones; the value and the typed error inside are
+the effect's own. The alias names the mini classes, for a parameter: a main
+result fits one, and is itself a `Result<T, FiberError<E>>`.
 
 ### Fiber error
 
@@ -156,14 +166,16 @@ effect's [exception](#exception), and `Cancelled()` marks a
 ### Join
 
 `join(fiber, finalizer)` (`fiber.join` in main): registers a
-[finalizer](#finalizer) for the fiber's result.
+[finalizer](#finalizer) for the fiber's result, which main hands it as main
+values.
 
 ### Finalizer
 
 `Finalizer<T, E>`: a callback that receives a fiber's result when it
 completes, or at once if it already has. Every finalizer runs exactly once, in
 registration order; one that throws is logged with `console.error` and the
-others still run.
+others still run. The alias names the mini classes, in main too: one fits
+main's `join`, whose callbacks receive a main [fiber result](#fiber-result).
 
 ### Cancel
 
@@ -174,13 +186,15 @@ nothing.
 
 ### Join effect
 
-`joinEffect(fiber)` (`fiber.joinEffect()` in main): an effect that waits for a
+`fiber.joinEffect()` in main, or `joinEffect(fiber)` from
+`@sekhmet/effect/concurrency` or mini: an effect that waits for a
 fiber and succeeds with its value. Its typed error is the fiber's whole
-[fiber error](#fiber-error).
+[fiber error](#fiber-error), a main one in main.
 
 ### Zip
 
-`zip(left, right)`: runs both effects concurrently on child fibers with the
+`left.zip(right)` in main, or `zip(left, right)` from
+`@sekhmet/effect/concurrency` or mini: runs both effects concurrently on child fibers with the
 same input, and succeeds with `[left, right]` in argument order. If either side
 fails, it cancels the other; cancelling the zip cancels both sides.
 

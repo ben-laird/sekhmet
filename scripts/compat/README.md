@@ -64,8 +64,10 @@ and a verdict. Exit codes:
 What it does not check:
 
 - **Deno's sanitizers** (`sanitizeOps`, `sanitizeResources`, `sanitizeExit`)
-  and `permissions` are ignored; no package test sets them, and `deno task ci`
-  still enforces the sanitizers on Deno.
+  and `permissions` are ignored, and no package test sets them. A leaked timer
+  or file passes here; `deno task ci` fails it on Deno, where the root
+  `deno.json` turns the op and resource sanitizers on and `sanitizeExit` is on
+  by default.
 - **Doc tests** (`deno test --doc`) are not run; they stay Deno-only.
 - The bundle keeps modern syntax as written (e.g. `using` declarations in the
   tests), so each runtime must parse it natively.

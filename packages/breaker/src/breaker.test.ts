@@ -20,6 +20,7 @@ import { fail, Recovery, succeed } from "@sekhmet/issue/recovery";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
+	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic";
 import { Err, Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
@@ -206,7 +207,10 @@ function throwingPolicy(): {
 	const thrown: Error[] = [];
 	return {
 		whenOpen: () => {
-			const error = new Error(`cache offline ${thrown.length}`);
+			const error = new Panic({
+				message: `cache offline ${thrown.length}`,
+				cause: null,
+			});
 			thrown.push(error);
 			throw error;
 		},
@@ -1081,7 +1085,7 @@ Deno.test("a trial whose report panics settles Panicked and releases its slot", 
 	// Given: a breaker that opens on one failure, whose clock panics when
 	// the trial's failure reopens it
 	const { panics, reported } = recordingPanics();
-	const offline = new Error("clock offline");
+	const offline = new Panic({ message: "clock offline", cause: null });
 	const { clock, advance, reads } = clockFailingOnRead({
 		start: START_MS,
 		failingRead: FAILING_READ,
@@ -1159,7 +1163,7 @@ Deno.test("a closed call whose trip rule panics settles Panicked and leaves the 
 
 	// Given: a closed breaker whose trip rule panics the second time it is asked
 	const { panics, reported } = recordingPanics();
-	const broken = new Error("trip rule broken");
+	const broken = new Panic({ message: "trip rule broken", cause: null });
 	let asked = 0;
 	const breaker = new Breaker({
 		clock: () => 0,
@@ -1231,7 +1235,7 @@ Deno.test("a whenOpen that throws settles the turned-away call Panicked", async 
 	await failCalls({ breaker, times: 1 });
 
 	// Given: a guard whose open-state policy throws
-	const offline = new Error("cache offline");
+	const offline = new Panic({ message: "cache offline", cause: null });
 	const guarded = breaker.guard({
 		recovery: answering,
 		whenOpen: () => {
@@ -1263,6 +1267,53 @@ Deno.test("a whenOpen that throws settles the turned-away call Panicked", async 
 	await t.step("the breaker is left as it was", () => {
 		assert(breaker.isOpen(), "a policy's panic should leave it open");
 	});
+});
+
+Deno.test("a whenOpen's foreign throw settles the call Panicked with its wrapper, reported once", async () => {
+	/** What the policy throws: no Panic, and no identity. */
+	const THROWN = "cache offline";
+
+	// Given: a breaker opened by one failure
+	const { panics, reported } = recordingPanics();
+	const breaker = new Breaker({
+		clock: () => 0,
+		panics,
+		trips: consecutiveFailures(1),
+		probes: cooldown(500),
+	});
+	await failCalls({ breaker, times: 1 });
+
+	// Given: a guard whose open-state policy throws a string
+	const guarded = breaker.guard({
+		recovery: answering,
+		whenOpen: () => {
+			throw THROWN;
+		},
+	});
+
+	// When: a call is turned away, and its panic crosses another boundary
+	const outcome = settledAtOnce(guarded.run("ping"));
+	const outer = settledAtOnce(panics.catchUnwind(() => outcome.unwrap()));
+
+	// Then: the call settled with a Panic of the string
+	const payload = outcome.unwrapPanicked();
+
+	assertInstanceOf(payload, Panic, "a foreign throw should settle as a Panic");
+
+	assertStrictEquals(
+		payload.cause,
+		THROWN,
+		"the panic's cause should be what the policy threw",
+	);
+
+	// Then: both boundaries carried it, and it was reported once
+	assertStrictEquals(
+		outer.unwrapPanicked(),
+		payload,
+		"the outer boundary should carry the same wrapper",
+	);
+
+	assertEquals(reported, [payload], "a foreign throw should be reported once");
 });
 
 Deno.test("a whenOpen that throws for a call turned away later settles it Panicked", async () => {
@@ -1442,7 +1493,7 @@ Deno.test("an async trial that panicked keeps its own panic when its report pani
 	// Given: a breaker that opens on one failure, whose clock panics when
 	// the trial's failure reopens it
 	const { panics, reported } = recordingPanics();
-	const offline = new Error("clock offline");
+	const offline = new Panic({ message: "clock offline", cause: null });
 	const { clock, advance } = clockFailingOnRead({
 		start: START_MS,
 		failingRead: FAILING_READ,
@@ -1490,7 +1541,7 @@ Deno.test("an async trial that panicked keeps its own panic when its report pani
 	});
 
 	// When: the trial's recovery panics, and its report panics on the clock
-	const own = new Error("trial panicked");
+	const own = new Panic({ message: "trial panicked", cause: null });
 	settle(Panicked(own));
 	const outcome = await tried.wait();
 
@@ -1535,7 +1586,7 @@ Deno.test("an async trial that failed settles with its report's panic", async ()
 	// Given: a breaker that opens on one failure, whose clock panics when
 	// the trial's failure reopens it
 	const { panics, reported } = recordingPanics();
-	const offline = new Error("clock offline");
+	const offline = new Panic({ message: "clock offline", cause: null });
 	const { clock, advance } = clockFailingOnRead({
 		start: START_MS,
 		failingRead: FAILING_READ,

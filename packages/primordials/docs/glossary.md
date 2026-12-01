@@ -16,9 +16,13 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Struct params** (`getStructParams`): the one value a struct holds, read
   with `getStructParams`. Two instances can share the same params object, so a
   change through one is visible through the other.
-- **Struct key** (`struct`): the symbol a struct stores its params under. Code
-  reads params through `getStructParams` rather than this key, and assigns it
+- **Struct key** (`struct`): the symbol a struct stores its params under,
+  `Symbol.for("@sekhmet/struct@1")`. It is registered, so copies of the package
+  with the same struct layout read each other's structs. Code reads params through `getStructParams` rather than this key, and assigns it
   only to make two instances share params.
+- **Struct layout**: what a struct stores: its params, as given, in one own
+  property that can be reassigned. Its version is the number in the struct key,
+  and changes only when that does. The shape of the params isn't part of it.
 - **Subtle** (`Subtle<T, U>`): a wrapper that keeps a capability, such as a
   controller or an implementation hook, off the public surface of the object
   that carries it. Only code that calls `useSubtle` reaches it.
@@ -35,3 +39,23 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Define** (`define<T>`): return a value unchanged, checked against and
   typed as `T`, to give an inline literal an explicit type without a separate
   declaration.
+- **Panic** (`Panic<T>`): a structured throw for a broken invariant, an `Error`
+  with a message, an optional name, a typed cause, a unique id and a
+  timestamp. The class lives here and is re-exported by `@sekhmet/panic`,
+  whose boundaries catch it; see
+  [Panic](../../../docs/glossary.md#panic) in the root glossary.
+- **Panic mark**: the method every panic carries under
+  `Symbol.for("@sekhmet/panic@1")`, which tells whether a value is a panic its
+  copy of the package built. `instanceof Panic` asks it, so every copy with the
+  same mark recognizes the others' panics. Its version is the number in the
+  key, and changes only when what a copy may assume of another's panic does.
+- **Panic source** (`PanicSource<T>`, `PanicSourceBase`): what a panic is built
+  from: a message, an optional name and, for `PanicSource`, a cause.
+- **`panic`** (`panic(source)`): throw a `Panic` built from a source.
+- **`panicWithoutCause`** (`panicWithoutCause(source)`): throw a `Panic` whose
+  cause is `null`.
+- **Cause** (`cause`, `check`): the typed data behind a panic, the same object
+  its source gave; `check` narrows it with a type guard.
+- **Id** (`id`): a version 4 UUID drawn when a `Panic` is constructed, unique
+  to it.
+- **Timestamp** (`timestamp`): the time a `Panic` was constructed.

@@ -49,8 +49,9 @@ export type { OutcomeVariants } from "../mini/mod.ts";
  * a panic: `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`,
  * `panicked`, `recover` and `resume`.
  *
- * `P` is the raw thrown payload, `unknown` by default: JavaScript can throw
- * anything, not only a `Panic`. Narrow it with `isPanickedAnd`.
+ * `P` is the payload, `unknown` by default. A boundary's is always a `Panic`
+ * (a foreign throw's wrapper holds the value as its `cause`), but one you
+ * build can hold anything. Narrow it with `isPanickedAnd`.
  *
  * Prior art: Effect's `Exit` (`Fail` versus `Die`), ZIO's `Exit`, and Rust's
  * `JoinHandle::join`, which returns `thread::Result<Result<T, E>>`.
@@ -669,11 +670,10 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * `Err` as a `Result`, now that no panic is left in it.
 	 *
 	 * The payload is thrown as is, and how an outer boundary reports it is the
-	 * runtime's rule. An object payload (a `Panic`, any `Error`) was recorded by
-	 * the runtime whose boundary caught it, so an outer boundary of that runtime
-	 * does not report it again; another runtime's boundary reports it once. A
-	 * primitive payload (a string, `undefined`, …) can't be recorded, so every
-	 * boundary that catches it reports it, just as after `resumeUnwind`.
+	 * runtime's rule. A boundary's payload is a `Panic`, recorded by the runtime
+	 * that caught it, so an outer boundary of that runtime does not report it
+	 * again; another runtime's boundary reports it once. A payload of your own
+	 * that is no `Panic` is wrapped in one by the boundary that catches it.
 	 *
 	 * @returns The Ok or Err as a Result
 	 * @throws The panic payload, unchanged, if the Outcome is Panicked
@@ -1245,7 +1245,7 @@ export function Err<T = never, E = unknown, P = never>(
  * @template T - The type of the success value (defaults to never since Panicked never holds one)
  * @template E - The type of the error (defaults to never since Panicked never holds one)
  * @template P - The type of the panic payload
- * @param payload - The thrown value, unchanged
+ * @param payload - What the work panicked with; from a boundary, a `Panic`
  * @returns An Outcome in the Panicked variant holding the payload
  * @example
  * ```ts

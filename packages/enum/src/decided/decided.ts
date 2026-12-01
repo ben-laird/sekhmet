@@ -13,6 +13,9 @@
  * It is never a union of the two, and an argument that doesn't fit the
  * receiver's type is an error at the call.
  *
+ * In code generic over `Self` it stays unsettled, but it accepts a `Self`
+ * whatever `Arg` is, and is one where `Arg` is too (a `never` always is).
+ *
  * @template Self - The receiver's type
  * @template Arg - The argument's type
  *
@@ -24,4 +27,11 @@
  * const decided: Decided<number, string> = 1; // the receiver's
  * ```
  */
-export type Decided<Self, Arg> = [Self] extends [never] ? Arg : Self;
+export type Decided<Self, Arg> = [Self, 0] extends [never, 0]
+	? [Self] extends [unknown]
+		? // `Self | Arg`, so a generic `Self` fits; the index and the arm below
+			// steer inference (docs/decisions/enum.md, decision 5).
+			{ either: Self | Arg }[[Self] extends [unknown] ? "either" : never]
+		: Arg
+	: Self;
+// {}

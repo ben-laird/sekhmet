@@ -179,6 +179,23 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"Decided",
 	),
 	privateTypeRef("effect/src/fiber/mini/fiber.ts", "Fiber", "Struct"),
+	// A fiber's result is spelled out, so gen-main converts it (#277)
+	...(
+		[
+			["fiber/main/mod.ts", "Fiber.prototype.join"],
+			["fiber/mini/fiber.ts", "join"],
+			["fiber-state/main/mod.ts", "FiberState.prototype.complete"],
+			["fiber-state/main/mod.ts", "FiberState.prototype.unwrapCompleteOr"],
+			["fiber-state/mini/accessors.ts", "complete"],
+			["fiber-state/mini/predicates.ts", "isCompleteAnd"],
+			["fiber-state/mini/unwrap.ts", "expectComplete"],
+			["fiber-state/mini/unwrap.ts", "unwrapComplete"],
+			["fiber-state/mini/unwrap.ts", "unwrapCompleteOr"],
+			["fiber-state/mini/unwrap.ts", "unwrapCompleteOrElse"],
+		] as const
+	).map(([file, publicType]) => {
+		return privateTypeRef(`effect/src/${file}`, publicType, "Result");
+	}),
 	privateTypeRef("effect/src/runtime/runtime.ts", "Runtime", "Struct"),
 	privateTypeRef("effect/src/runtime/runtime.ts", "ExecutionContext", "Struct"),
 	// effect's enums (#110): each a main/mini feature, its predicates

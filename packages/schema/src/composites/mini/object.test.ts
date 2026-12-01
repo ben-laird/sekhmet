@@ -7,7 +7,7 @@
 
 import { unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, isOk, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { Panicked, resume } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { wait } from "@sekhmet/vow/mini";
@@ -707,8 +707,8 @@ Deno.test("a view can't be forged, nor survive a transform in its type", () => {
 });
 
 Deno.test("object panics when building its output reads a throwing value", async (t) => {
-	// Given: a value to throw, and a sync and an async field that accept anything
-	const bug = new Error("getter");
+	// Given: a panic to throw, and a sync and an async field that accept anything
+	const bug = new Panic({ message: "getter", cause: null });
 	const later = new Schema({
 		parse: (input: unknown) => Promise.resolve(Ok(input)),
 	});
@@ -742,7 +742,7 @@ Deno.test("object panics when building its output reads a throwing value", async
 				parse(loose, { input: trap(), panics: recording }),
 			);
 
-			// Then: the parse settles as the raw payload, reported once
+			// Then: the parse settles as the panic, reported once
 			assertEquals(
 				outcome,
 				Panicked(bug),

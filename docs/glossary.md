@@ -93,7 +93,8 @@ their state now as one, never waiting; sync work reads its result with
 
 `Struct<T>`, from `@sekhmet/primordials`: a base class that keeps one value,
 its params, under a symbol key instead of a named property, read with
-`getStructParams`. Enums, recoveries, effects and fibers are built on it (see
+`getStructParams`. Copies of the package share the key, so each reads the
+other's structs. Enums, recoveries, effects and fibers are built on it (see
 [primordials' glossary](../packages/primordials/docs/glossary.md)).
 
 ### Snapshot
@@ -130,7 +131,11 @@ functions that take the value first (`map(option, f)`); main is a class
 generated from mini that extends the mini class with every operation as a
 method (`option.map(f)`). A small feature is flat, with no split, and a
 package hands out main values from its main and wherever it has no split,
-while its parameters keep mini types, which accept both (see
+while its parameters keep mini types, which accept both. By rule, the two are
+to behave the same (timing, order, steps, calls, laziness, throws and reporting)
+except for the values they hand out: their class, and so a new object where one
+is converted, and an adapter in place of a callback whose arguments are.
+Converting may take time (owner, 2026-12-01; see
 [CONTRIBUTING.md](../CONTRIBUTING.md#main-is-generated-from-mini)).
 
 ### fromMini
@@ -147,19 +152,31 @@ itself. A package converts once with it, at its public boundary (see
 Two senses, one idea. To panic, in Rust's sense, is to stop because the
 program is wrong, such as a broken invariant, never for an expected failure,
 which is a [Result](#result): in Sekhmet, `throw` means panic. The `Panic`
-class, from `@sekhmet/panic`, is the structured throw for it, an `Error` with
-a name, a typed cause and a unique id (see
-[panic's glossary](../packages/panic/docs/glossary.md#panics)). Enum's
-unwraps and assert guards still throw a plain `Error`, since enum sits below
-panic; [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
-Sekhmet only ever throws `Panic`s.
+class is the structured throw for it, an `Error` with a name, a typed cause
+and a unique id (see
+[panic's glossary](../packages/panic/docs/glossary.md#panics)). It lives in
+`@sekhmet/primordials/panic`, as `panic!` lives in Rust's `core`, and is
+imported from `@sekhmet/panic`, which re-exports it and handles panics. Two
+copies of primordials recognize each other's panics: `instanceof Panic` reads
+the [panic mark](../packages/primordials/docs/glossary.md). Enum's
+unwraps and assert guards still throw a plain `Error`;
+[#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
+Sekhmet only ever throws `Panic`s. A boundary wraps any other throw in one.
 
 ### Payload
 
-Whatever a [panic boundary](#panic-boundary) caught, unchanged and typed
-`unknown`, since JavaScript can throw anything, not only a `Panic`. A
+The `Panic` a [panic boundary](#panic-boundary) caught, typed `unknown`: the
+one that was thrown, or the wrapper of a [foreign throw](#foreign-throw). A
 [Panicked](#panicked) holds it, and an unwrap or `resumeUnwind` throws the
 same payload on, so it isn't reported twice.
+
+### Foreign throw
+
+A throw, or a rejection, of anything but a `Panic`. The first boundary that
+catches one wraps it in a `Panic (Foreign)` whose `cause` is the thrown
+value; the wrapper is what is reported and what travels, so `throw` means
+panic for code you don't own too (see
+[panic's concepts](../packages/panic/docs/concepts.md#a-foreign-throw-is-wrapped)).
 
 ### Panic runtime
 
@@ -188,10 +205,11 @@ writes to `console.error`, and `setHook` and `takeHook` replace it.
 
 ### Report once
 
-A runtime reports an object payload to its hook once, by identity, however
-many of its boundaries it passes through, and never one it resumed. Once is
-per runtime, and a primitive payload can't be recorded, so every boundary
-that catches one reports it: panic with a `Panic` for the guarantee.
+A runtime reports a panic to its hook once, by identity, however many of its
+boundaries it passes through, and never one it resumed. Once is per runtime.
+A [foreign throw](#foreign-throw)'s wrapper gives even a primitive an
+identity, and a runtime reuses an object's wrapper wherever it catches that
+object raw; a primitive thrown raw again is a new panic.
 
 ### Double fault
 

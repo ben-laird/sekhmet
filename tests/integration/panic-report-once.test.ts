@@ -4,9 +4,10 @@
  * a breaker guards (`@sekhmet/breaker`) and a schema parses
  * (`@sekhmet/schema`), and its refinement breaks an invariant
  * (`@sekhmet/workflow`). The panic runtime (`@sekhmet/panic`) reports it
- * once per runtime, and the attempt settles `Panicked`. Two more scenarios
- * pin today's gaps: a thrown string, and a panic in a job body
- * (`@sekhmet/job`), which `runJobs` catches with no runtime to report it.
+ * once per runtime, and the attempt settles `Panicked`. A thrown string, which is no
+ * `Panic`, is wrapped in one and travels the same way. One more scenario pins
+ * a gap: a panic in a job body (`@sekhmet/job`), which `runJobs` catches with
+ * no runtime to report it.
  */
 import {
 	Breaker,
@@ -15,8 +16,6 @@ import {
 	cooldown,
 	failClosed,
 } from "@sekhmet/breaker";
-import * as guardError from "@sekhmet/breaker/guard-error";
-import { Failed } from "@sekhmet/issue/attempt";
 import { issue } from "@sekhmet/issue/issue";
 import { fromPromise } from "@sekhmet/issue/recovery";
 import {
@@ -242,10 +241,7 @@ Deno.test("a panic that crosses two runtimes is reported once by each", async ()
 	);
 });
 
-Deno.test("a string thrown in a schema refinement is reported once, then fails the repair as an expected error", async () => {
-	// Pins today's behavior: `fromPromise` takes a rejection that is no `Panic`
-	// for an expected failure. #164 wraps it at the boundary (the next test).
-
+Deno.test("a string thrown in a schema refinement is wrapped in a Panic, reported once and settles Panicked", async () => {
 	// Given: one recording runtime
 	const { panics, reported } = recordingPanicRuntime();
 
@@ -259,84 +255,39 @@ Deno.test("a string thrown in a schema refinement is reported once, then fails t
 	// When: the issue is attempted with the guarded fetch
 	const ended = await missing.attempt(guardedFetch).wait();
 
-	// Then: the schema's boundary reported the string once
+	// Then: the boundary reported one Panic wrapping the string
 	assertEquals(
-		reported,
-		[THROWN],
-		"today the string should be reported once, by the schema's boundary",
+		reported.length,
+		1,
+		"the foreign throw should be reported once, as its wrapper",
 	);
 
-	// Then: the repair failed with the string as an ordinary error, not a panic
-	assertEquals(
-		ended,
-		Failed(guardError.Failed(THROWN)),
-		"today the guard should fail the attempt with the string as the recovery's own error",
+	const [payload] = reported;
+
+	assert(
+		payload instanceof Panic,
+		"the boundary should wrap a foreign throw in a Panic",
 	);
 
-	// Then: the breaker counted one failure, and the issue is still unhandled
+	assertStrictEquals(
+		payload.cause,
+		THROWN,
+		"the wrapper's cause should be the thrown string",
+	);
+
+	// Then: the attempt settled Panicked with that same wrapper
+	assertStrictEquals(
+		ended.panicked().unwrap(),
+		payload,
+		"the attempt should settle Panicked with the reported wrapper",
+	);
+
+	// Then: the breaker counted the panic as one failure
 	assertEquals(
 		breaker.state(),
 		ONE_FAILURE,
-		"the breaker should count the failed repair as one failure",
+		"the breaker should count the panicking call as one failure",
 	);
-
-	assert(
-		missing.isUnhandled(),
-		"a failed repair should leave the issue unhandled",
-	);
-});
-
-Deno.test({
-	name: "a string thrown in a schema refinement is wrapped in a Panic, reported once and settles Panicked (ignored until #164)",
-	ignore: true,
-	fn: async () => {
-		// Given: one recording runtime
-		const { panics, reported } = recordingPanicRuntime();
-
-		// Given: a missing config, repaired by a guarded fetch whose refinement
-		// throws a string
-		const { breaker, missing, guardedFetch } = missingConfigWithRemoteFetch({
-			runtimes: { schema: panics, app: panics },
-			refine: unloadedRateLimits,
-		});
-
-		// When: the issue is attempted with the guarded fetch
-		const ended = await missing.attempt(guardedFetch).wait();
-
-		// Then: the boundary reported one Panic wrapping the string
-		assertEquals(
-			reported.length,
-			1,
-			"the foreign throw should be reported once, as its wrapper",
-		);
-
-		const [payload] = reported;
-
-		assert(
-			payload instanceof Panic,
-			"the boundary should wrap a foreign throw in a Panic",
-		);
-
-		assertStrictEquals(
-			payload.cause,
-			THROWN,
-			"the wrapper's cause should be the thrown string",
-		);
-
-		// Then: the attempt settled Panicked with that same wrapper
-		assertStrictEquals(
-			ended.panicked().unwrap(),
-			payload,
-			"the attempt should settle Panicked with the reported wrapper",
-		);
-
-		// Then: the breaker counted the panic as one failure
-		assertEquals(
-			breaker.state(),
-			ONE_FAILURE,
-			"the breaker should count the panicking call as one failure",
-		);
-	},
 });
 
 // A job body's throw ends it `Failed` (docs/decisions/job.md, "Outcomes are

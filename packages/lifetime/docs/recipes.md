@@ -290,7 +290,7 @@ assertEquals(cause, "shutdown", "the failure should carry the cause");
 
 assertEquals(
 	failures.map((failure) => failure.message),
-	["socket already closed", "disk full"],
+	["Error: socket already closed", "Error: disk full"],
 	"every failed cleanup should be a panic, in the order the cleanups ran",
 );
 ```

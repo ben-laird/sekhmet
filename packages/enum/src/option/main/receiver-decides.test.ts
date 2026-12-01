@@ -458,6 +458,71 @@ Deno.test("code generic over an Option's type chains, and returns without an ann
 	);
 });
 
+Deno.test("a fallback that holds nothing leaves generic code its value", () => {
+	// Given: helpers generic over the value, whose first fallback is declared
+	// to hold nothing
+	/** What the second fallbacks hold. */
+	const FALLBACK = 1;
+
+	const orTwice = <T>(
+		option: Option<T>,
+		nothing: Option<never>,
+		next: Option<T>,
+	): Option<T> => option.or(nothing).or(next);
+	const orElseTwice = <T>(
+		option: Option<T>,
+		nothing: () => Option<never>,
+		next: () => Option<T>,
+	): Option<T> => option.orElse(nothing).orElse(next);
+
+	// Given: one whose receiver's value is a union, and one that has none
+	const orNull = <T>(
+		option: Option<T | null>,
+		next: Option<T>,
+	): Option<T | null> => option.or(next).or(Some(null));
+	const opened = <T>(option: Option<never>, next: Option<T>): Option<T> => {
+		return option.or(next).or(next);
+	};
+
+	// When: calling them
+	const results = [
+		orTwice(None<number>(), None(), Some(FALLBACK)),
+		orElseTwice(
+			None<number>(),
+			() => None(),
+			() => Some(FALLBACK),
+		),
+		opened(None(), Some(FALLBACK)),
+	];
+	const nulled = orNull(None<number | null>(), None<number>());
+
+	// Then: each is an Option of what its code is generic over
+	assertType<IsExact<typeof results, Option<number>[]>>(true);
+
+	assertEquals(
+		results.map((option) => option.unwrap()),
+		[FALLBACK, FALLBACK, FALLBACK],
+		"each should fall back to the last",
+	);
+
+	assertEquals(nulled.unwrap(), null, "the last fallback should be null");
+
+	// When: the second fallback holds another type
+	const calls = [
+		<T>(o: Option<T>, nothing: Option<never>): unknown => {
+			// @ts-expect-error: null isn't T
+			return o.or(nothing).or(Some(null));
+		},
+		<T, U>(o: Option<T>, nothing: Option<never>, next: Option<U>): unknown => {
+			// @ts-expect-error: U isn't T
+			return o.or(nothing).or(next);
+		},
+	];
+
+	// Then: neither compiles
+	assertEquals(calls.length, 2, "each mismatch should only be written");
+});
+
 Deno.test("explicit type arguments name the receiver's type, in the position they had", () => {
 	// Given: a receiver with a type
 	const count = Some(1);

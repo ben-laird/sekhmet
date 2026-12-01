@@ -9,7 +9,7 @@
 import { union } from "@sekhmet/enum/core/mini";
 import { isReady } from "@sekhmet/enum/poll/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
-import { Panic, type PanicBoundary } from "@sekhmet/panic/mini";
+import { asPanic, Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import { Outcome } from "@sekhmet/panic/outcome";
 import {
 	isPanicked,
@@ -28,7 +28,6 @@ import {
 import type { EndReport } from "./end-report.ts";
 import { Lifetime } from "./lifetime.ts";
 import { Ended, InitPanicked, type SetupEnd } from "./setup-end/main/mod.ts";
-import { asPanic } from "./teardown.ts";
 
 /**
  * The rising edge of RAII, one adapter over any kind of setup and teardown:
@@ -278,7 +277,7 @@ export class Resource<I, T, C> {
 }
 
 function initFailed(payload: unknown): Panic<unknown> {
-	return asPanic({ payload, name: "InitFailed" });
+	return asPanic({ thrown: payload, name: "InitFailed" });
 }
 
 /**
@@ -344,10 +343,10 @@ function throwingInitFailed<T>(
  * assert(result.isPanicked());
  * const failure = result.unwrapPanicked();
  * assert(isSetupTeardownPanic(failure));
- * assertEquals(failure.cause.init.message, "handshake failed");
+ * assertEquals(failure.cause.init.message, "Error: handshake failed");
  * assertEquals(
  * 	failure.cause.teardown.map((panic) => panic.message),
- * 	["temp dir already gone"],
+ * 	["Error: temp dir already gone"],
  * );
  * ```
  */

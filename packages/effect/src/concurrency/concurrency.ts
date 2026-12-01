@@ -3,7 +3,9 @@
  *
  * This module owns the functions that require knowledge of both the Effect
  * and Fiber abstractions. Keeping them here breaks the circular dependency
- * that would otherwise exist between `effect/mini` and `fiber/mini`.
+ * that would otherwise exist between `effect/mini` and `fiber/mini`. They are
+ * the mini functions, which those two export; `@sekhmet/effect/concurrency`
+ * hands out main values.
  *
  * @module
  */
@@ -20,6 +22,7 @@ import { Effect } from "../effect/mini/effect.ts";
 import { ExceptionOccurred, Failed } from "../effect-error/mini/core.ts";
 import { cancel, type Fiber, join } from "../fiber/mini/fiber.ts";
 import type { FiberError } from "../fiber-error/mini/core.ts";
+import { awaitResult } from "./await-result.ts";
 
 /**
  * Runs two effects concurrently using fibers and combines their results into a tuple.
@@ -144,7 +147,7 @@ export function zip<I, T, E, U>(
  * import { fork, join, joinEffect } from "@sekhmet/effect/fiber/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
  *
  * const runtime = new Runtime({
  *   input: undefined,
@@ -154,26 +157,15 @@ export function zip<I, T, E, U>(
  * // An effect that waits for the fiber and continues with its value
  * const awaited = map(joinEffect(fiber), (n) => n * 10);
  *
- * const results: unknown[] = [];
- * join(fork(runtime, awaited), (result) => results.push(result));
- * assertEquals(results, [Ok(40)]);
+ * const values: number[] = [];
+ * join(fork(runtime, awaited), (result) => values.push(unwrap(result)));
+ * assertEquals(values, [40]);
  * ```
  */
 export function joinEffect<I, T, E>(
 	self: Fiber<I, T, E>,
 ): Effect<void, T, FiberError<E>> {
 	return new Effect(() => {
-		return Async((resolve) => {
-			join(self, (result) => {
-				match(result)({
-					Ok: (value) => {
-						resolve(Ready(Ok(value)));
-					},
-					Err: (fiberError) => {
-						resolve(Ready(Err(Failed(fiberError))));
-					},
-				});
-			});
-		});
+		return awaitResult<T, FiberError<E>>((finalizer) => join(self, finalizer));
 	});
 }

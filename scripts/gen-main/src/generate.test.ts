@@ -2945,6 +2945,310 @@ Deno.test("generateMain takes a narrowed receiver as this, keeping the class's p
 	);
 });
 
+/**
+ * An `isXAnd`-style guard of Box, overloaded on a narrowed receiver: what
+ * each overload takes after `self`.
+ */
+const guardTaking = ({
+	narrowed,
+	open,
+}: {
+	narrowed: Param[];
+	open: Param[];
+}): DocSymbol => {
+	return fn(
+		"isFullAnd",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX), ...narrowed],
+			returnType: keyword("boolean"),
+		}),
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), ...open],
+			returnType: {
+				kind: "predicate",
+				asserts: false,
+				subject: "self",
+				type: NARROWED_BOX,
+			},
+		}),
+	);
+};
+
+/** A `predicate` parameter whose callback takes a Box, which main converts. */
+const BOX_PREDICATE: Param = param(
+	"predicate",
+	callbackOf(
+		[param("box", named("Box", [typeParam("A")]))],
+		keyword("boolean"),
+	),
+);
+
+Deno.test("generateMain adapts a callback that every overload takes", () => {
+	// Given: a guard whose two overloads take the same predicate of a Box
+	const guard = guardTaking({
+		narrowed: [BOX_PREDICATE],
+		open: [BOX_PREDICATE],
+	});
+
+	// When: generating
+	const output = source([guard]);
+
+	// Then: both overloads take a predicate of a main Box, and their
+	// implementation hands mini an adapter, not the arguments as they are
+	assertStringIncludes(
+		output,
+		"isFullAnd(this: Enum<T> & Box<T>, predicate: (box: Box<T>) => boolean): boolean;",
+		"the narrowed overload should take a predicate of a main Box",
+	);
+
+	assertStringIncludes(
+		output,
+		"isFullAnd(predicate: (box: Box<T>) => boolean): this is Enum<T> & Box<T>;",
+		"the open overload should take a predicate of a main Box",
+	);
+
+	assertStringIncludes(
+		output,
+		[
+			"\tisFullAnd(predicate: (box: Box<T>) => boolean): unknown {",
+			"\t\treturn mini.isFullAnd(this, ($arg0) => {",
+			"\t\t\treturn predicate(Box.fromMini($arg0));",
+			"\t\t});",
+			"\t}",
+		].join("\n"),
+		"the implementation should hand mini an adapter",
+	);
+
+	assert(
+		!output.includes("Reflect.apply(mini.isFullAnd"),
+		"the arguments should not be forwarded as they are",
+	);
+});
+
+Deno.test("generateMain rejects an adapted callback in overloads that declare different parameters", async (t) => {
+	/** Why one implementation can't adapt the callback of both overloads. */
+	const REASON =
+		"overloads that hand a callback main values share one implementation, so they must declare the same parameters (type, parameter and callback argument names included), and all or none return `void`";
+
+	// Given: overloads that differ from the first by one thing
+	const box = named("Box", [typeParam("A")]);
+	const others: readonly { name: string; params: Param[] }[] = [
+		{
+			name: "another parameter",
+			params: [BOX_PREDICATE, param("label", keyword("string"))],
+		},
+		{
+			name: "another parameter name",
+			params: [
+				param("test", callbackOf([param("box", box)], keyword("boolean"))),
+			],
+		},
+		{
+			name: "another callback argument name",
+			params: [
+				param(
+					"predicate",
+					callbackOf([param("other", box)], keyword("boolean")),
+				),
+			],
+		},
+	];
+
+	for (const { name, params } of others) {
+		await t.step(name, () => {
+			// When: generating
+			const error = rejection([
+				guardTaking({ narrowed: [BOX_PREDICATE], open: params }),
+			]);
+
+			// Then: generation fails, and the message covers the difference
+			assertEquals(
+				error,
+				{ symbol: "isFullAnd", message: REASON },
+				"overloads that can't share an adapter should fail generation",
+			);
+		});
+	}
+});
+
+Deno.test("generateMain rejects an adapted callback in overloads of which only some return void", () => {
+	// Given: a method whose overloads take the same predicate, and only one
+	// returns a value
+	const visit = fn(
+		"visit",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX), BOX_PREDICATE],
+			returnType: keyword("boolean"),
+		}),
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), BOX_PREDICATE],
+			returnType: keyword("void"),
+		}),
+	);
+
+	// When: generating
+	const error = rejection([visit]);
+
+	// Then: generation fails, since one body can't both return and not
+	assertStringIncludes(
+		error.message,
+		"all or none return `void`",
+		"the failure should say how the overloads must agree",
+	);
+});
+
+Deno.test("generateMain forwards a callback that only takes payloads as it is", async (t) => {
+	// Given: payload features, and the payload their variants hold as main
+	const cases: readonly {
+		name: string;
+		feature: Feature;
+		symbols: DocSymbol[];
+		payload: string;
+	}[] = [
+		{
+			name: "a bare payload",
+			feature: BARE_FEATURE,
+			symbols: [BARE_VARIANTS],
+			payload: "Bag",
+		},
+		{
+			name: "a payload interface",
+			feature: PAYLOAD_FEATURE,
+			symbols: [SLOT_INTERFACE, BOX_VARIANTS],
+			payload: "Slot",
+		},
+	];
+
+	for (const { name, feature, symbols, payload } of cases) {
+		await t.step(name, () => {
+			// Given: a guard whose overloads take a predicate of the payload
+			const predicate = param(
+				"predicate",
+				callbackOf(
+					[param("held", named(payload, [typeParam("A")]))],
+					keyword("boolean"),
+				),
+			);
+			const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+			// When: generating
+			const output = source([...symbols, guard], feature);
+
+			// Then: mini hands the predicate the main payload the variant holds,
+			// so it isn't converted a second time
+			assertStringIncludes(
+				output,
+				`isFullAnd(predicate: (held: ${payload}<T>) => boolean): this is`,
+				"the predicate should take the main payload",
+			);
+
+			assertStringIncludes(
+				output,
+				"return Reflect.apply(mini.isFullAnd, undefined, [this, ...args]);",
+				"the arguments should be forwarded as they are",
+			);
+		});
+	}
+});
+
+Deno.test("generateMain adapts a callback that takes a payload interface over another type", () => {
+	// Given: a Box whose variants hold a Slot of its own type, and a guard
+	// whose overloads take a predicate of a Slot of strings
+	const predicate = param(
+		"predicate",
+		callbackOf(
+			[param("names", named("Slot", [keyword("string")]))],
+			keyword("boolean"),
+		),
+	);
+	const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+	// When: generating
+	const output = source([SLOT_INTERFACE, BOX_VARIANTS, guard], PAYLOAD_FEATURE);
+
+	// Then: no variant holds that Slot, so the implementation converts it
+	assertStringIncludes(
+		output,
+		"return predicate({ ...$arg0, bag: Bag.fromMini($arg0.bag) });",
+		"the implementation should hand mini an adapter",
+	);
+
+	assert(
+		!output.includes("Reflect.apply(mini.isFullAnd"),
+		"the arguments should not be forwarded as they are",
+	);
+});
+
+Deno.test("generateMain adapts a payload feature's callback that takes another main value", async (t) => {
+	// Given: a Box whose Full variant holds a main Bag, and a wrap target
+	// that no variant holds
+	const feature: Feature = {
+		...BARE_FEATURE,
+		wraps: [
+			{ type: "Bag", from: "../../bag/main/mod.ts" },
+			{ type: "Sack", from: "../../sack/main/mod.ts" },
+		],
+	};
+	const bag = param("bag", named("Bag", [typeParam("A")]));
+	const cases: readonly { name: string; args: Param[]; passed: string }[] = [
+		{
+			name: "another wrap target",
+			args: [param("sack", named("Sack", [typeParam("A")]))],
+			passed: "Sack.fromMini($arg0)",
+		},
+		{
+			name: "the payload's class over another type",
+			args: [param("names", named("Bag", [keyword("string")]))],
+			passed: "Bag.fromMini($arg0)",
+		},
+		{
+			name: "the primary",
+			args: [param("box", named("Box", [typeParam("A")]))],
+			passed: "Box.fromMini($arg0)",
+		},
+		{
+			name: "the payload and another wrap target",
+			args: [bag, param("sack", named("Sack", [typeParam("A")]))],
+			passed: "Bag.fromMini($arg0), Sack.fromMini($arg1)",
+		},
+		{
+			name: "another wrap target and the payload",
+			args: [param("sack", named("Sack", [typeParam("A")])), bag],
+			passed: "Sack.fromMini($arg0), Bag.fromMini($arg1)",
+		},
+	];
+
+	for (const { name, args, passed } of cases) {
+		await t.step(name, () => {
+			// Given: a guard whose overloads take a predicate of it
+			const predicate = param(
+				"predicate",
+				callbackOf(args, keyword("boolean")),
+			);
+			const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+			// When: generating
+			const output = source([BARE_VARIANTS, guard], feature);
+
+			// Then: the implementation converts what the variant doesn't hold
+			assertStringIncludes(
+				output,
+				`return predicate(${passed});`,
+				"the implementation should hand mini an adapter",
+			);
+
+			assert(
+				!output.includes("Reflect.apply(mini.isFullAnd"),
+				"the arguments should not be forwarded as they are",
+			);
+		});
+	}
+});
+
 Deno.test("generateMain takes a narrowed receiver in either order", () => {
 	// Given: single-signature functions taking Box<A> & Enum<A> and
 	// Enum<A> & Box<A>
@@ -3160,6 +3464,47 @@ Deno.test("generateMain makes a borrowed self-first function a method", () => {
 	assertStringIncludes(
 		output,
 		"It also takes `wrap`, `stack` from `@pkg/shelf/mini` as methods.",
+	);
+});
+
+Deno.test("generateMain names the entrypoint a borrow gives", () => {
+	/** An entrypoint that isn't the borrowed feature's mini one. */
+	const SPECIFIER = "@pkg/shelf/flat";
+
+	// Given: a feature borrowing from a module with its own entrypoint
+	const borrows: Borrow[] = [{ ...SHELF, specifier: SPECIFIER }];
+	const generateFrom = (symbols: readonly DocSymbol[]) => {
+		return generateMain({
+			feature: { ...FEATURE, borrows },
+			symbols: [BOX_CLASS],
+			sources: SOURCES,
+			miniUrl: MINI_URL,
+			outputUrl: OUTPUT_URL,
+			borrowed: borrows.map((borrow) => {
+				return { borrow, url: SHELF_URL, symbols };
+			}),
+		});
+	};
+
+	// When: generating, with the barrel's functions and without them
+	const generated = generateFrom(SHELF_SYMBOLS);
+	const missing = generateFrom([]);
+
+	// Then: the module doc and the failure name that entrypoint
+	assert(generated.ok, "a borrow with a specifier should generate");
+
+	assertStringIncludes(
+		generated.value,
+		`It also takes \`wrap\`, \`stack\` from \`${SPECIFIER}\` as methods.`,
+		"the module doc should name the borrow's entrypoint",
+	);
+
+	assert(!missing.ok, "a borrow of a missing function should fail");
+
+	assertEquals(
+		missing.error.message,
+		`${SPECIFIER} must export the function wrap`,
+		"the failure should name the borrow's entrypoint",
 	);
 });
 

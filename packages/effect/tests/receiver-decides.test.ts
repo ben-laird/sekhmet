@@ -823,6 +823,74 @@ Deno.test("code generic over an Effect's types chains, and returns without an an
 	);
 });
 
+Deno.test("a step that can't fail, or can't succeed, leaves generic code its types", () => {
+	// Given: helpers generic over the input, the value and the error, whose
+	// first step is declared to have no error, or no value
+	const andThenTwice = <I, T, E>(
+		effect: Effect<I, T, E>,
+		keep: (value: T) => Effect<I, T, never>,
+		next: (value: T) => Effect<I, T, E>,
+	): Effect<I, T, E> => effect.andThen(keep).andThen(next);
+	const andTwice = <I, T, E>(
+		effect: Effect<I, T, E>,
+		kept: Effect<T, T, never>,
+		next: Effect<T, T, E>,
+	): Effect<I, T, E> => effect.and(kept).and(next);
+	const orElseTwice = <I, T, E>(
+		effect: Effect<I, T, E>,
+		refuse: (error: E) => Effect<I, never, E>,
+		next: (error: E) => Effect<I, T, E>,
+	): Effect<I, T, E> => effect.orElse(refuse).orElse(next);
+	const orTwice = <I, T, E>(
+		effect: Effect<I, T, E>,
+		refused: Effect<E, never, E>,
+		next: Effect<E, T, E>,
+	): Effect<I, T, E> => effect.or(refused).or(next);
+
+	// When: calling them
+	const named: Effect<unknown, string, NotFound> = Success("a");
+	const results = [
+		andThenTwice(
+			readUrl,
+			(url) => Success(url),
+			() => readUrl,
+		),
+		andTwice(readUrl, Success("a"), named),
+		orElseTwice(
+			readUrl,
+			(error) => Failure(error),
+			() => readUrl,
+		),
+		orTwice(readUrl, Failure(new NotFound()), named),
+	];
+
+	// Then: each is an Effect of what its code is generic over
+	assertType<IsExact<typeof results, Effect<Config, string, NotFound>[]>>(true);
+
+	// When: the second step has another type
+	const calls = [
+		<I, T, E>(e: Effect<I, T, E>, s: Effect<I, T, never>): unknown => {
+			// @ts-expect-error: a NotFound isn't E
+			return e.andThen(() => s).andThen(() => Failure(new NotFound()));
+		},
+		<I, T, U, E>(
+			e: Effect<I, T, E>,
+			s: Effect<E, never, E>,
+			next: Effect<E, U, E>,
+		): unknown => {
+			// @ts-expect-error: U isn't T
+			return e.or(s).or(next);
+		},
+	];
+
+	// Then: neither compiles
+	assertEquals(
+		[results.length, calls.length],
+		[4, 2],
+		"each should only be written",
+	);
+});
+
 Deno.test("explicit type arguments keep their positions", () => {
 	// Given: effects that read the config, and a Success, which reads nothing
 

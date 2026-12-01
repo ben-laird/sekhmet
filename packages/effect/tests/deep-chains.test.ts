@@ -20,10 +20,14 @@ import {
 	Success,
 } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import type { FiberResult } from "@sekhmet/effect/fiber-error";
-import * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
+import {
+	Cancelled,
+	type FiberError,
+	Panicked,
+} from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { assertEquals } from "@std/assert";
 
@@ -177,13 +181,13 @@ function forkAndCollect<T, E>(
 	effect: Effect<void, T, E>,
 ): {
 	fiber: Fiber<void, T, E>;
-	results: FiberResult<T, E>[];
+	results: Result<T, FiberError<E>>[];
 } {
 	const runtime = new Runtime<void>({
 		input: undefined,
 		config: { scheduler: new Scheduler({ schedule: sync() }) },
 	});
-	const results: FiberResult<T, E>[] = [];
+	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
 	fiber.join((result) => void results.push(result));
 	return { fiber, results };
@@ -212,7 +216,7 @@ Deno.test("a chain a hundred thousand deep completes, whatever its shape", async
 			// Then: every level ran
 			assertEquals(
 				results,
-				[miniResult.Ok(DEPTH)],
+				[Ok(DEPTH)],
 				"the chain should complete, having counted every level",
 			);
 		});
@@ -254,7 +258,7 @@ Deno.test("a throw under a deep chain reaches the outermost operator", async (t)
 
 			assertEquals(
 				results,
-				[miniResult.Err(miniFiberError.Panicked<number>(boom))],
+				[Err(Panicked<number>(boom))],
 				"the fiber should panic with what was thrown",
 			);
 		});
@@ -282,7 +286,7 @@ Deno.test("async work keeps its cleanup, however many operators surround it", as
 
 			assertEquals(
 				results,
-				[miniResult.Err(miniFiberError.Cancelled<number>())],
+				[Err(Cancelled<number>())],
 				"the fiber should end cancelled",
 			);
 		});
@@ -341,7 +345,7 @@ Deno.test("async work resolved late continues the chain, once", async (t) => {
 			// Then: every map applied to the first value, and the second was ignored
 			assertEquals(
 				results,
-				[miniResult.Ok(depth)],
+				[Ok(depth)],
 				"the chain should continue with the first value alone",
 			);
 		});
@@ -371,7 +375,7 @@ Deno.test("async work that throws after resolving panics the fiber, however deep
 			// Then: the fiber panicked, and no operator saw a second outcome
 			assertEquals(
 				results,
-				[miniResult.Err(miniFiberError.Panicked<number>(boom))],
+				[Err(Panicked<number>(boom))],
 				"the fiber should panic with what was thrown",
 			);
 

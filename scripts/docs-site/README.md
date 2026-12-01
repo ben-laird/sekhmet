@@ -10,6 +10,14 @@ deno task docs:dev     # serve locally, previewing unpublished packages
 deno task docs:build   # build the deployed site into .vitepress/dist
 ```
 
+`deno task docs:assemble --check` plans the deployed site and the preview
+without writing either, and `deno task ci` runs it (the Docs Site step). It
+fails on unreadable frontmatter, an unknown `kind`, a test that can't be shown
+as an example, and a link to a page the site doesn't have (`src/dead-links.ts`,
+which resolves links as VitePress does). It builds nothing, so what only a
+VitePress build finds, such as a dead link in raw HTML, still fails in the
+`Docs` workflow.
+
 ## What becomes a page
 
 - The root `README.md` is the home page, and the root glossary

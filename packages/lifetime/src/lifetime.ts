@@ -22,7 +22,12 @@ import {
 	unwrap,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { type Panic, type PanicBoundary, panic } from "@sekhmet/panic/mini";
+import {
+	asPanic,
+	type Panic,
+	type PanicBoundary,
+	panic,
+} from "@sekhmet/panic/mini";
 import {
 	isPanicked,
 	unwrap as unwrapOutcome,
@@ -60,8 +65,8 @@ import {
 	type Registration,
 } from "./registration/main/mod.ts";
 import {
-	asPanic,
 	installDisposers,
+	namingThrows,
 	runCleanup,
 	throwIfFailed,
 } from "./teardown.ts";
@@ -403,9 +408,7 @@ export class Lifetime<T, C> {
 					);
 				} catch (thrown: unknown) {
 					onDoubleFault(thrown);
-					return resolved([
-						asPanic({ payload: thrown, name: "CleanupFailed" }),
-					]);
+					return resolved([asPanic({ thrown, name: "CleanupFailed" })]);
 				}
 			},
 		};
@@ -856,7 +859,7 @@ export class Lifetime<T, C> {
 		try {
 			this.#endingController.dispatch(cause);
 		} catch (thrown: unknown) {
-			failures.push(asPanic({ payload: thrown, name: "ListenerFailed" }));
+			failures.push(asPanic({ thrown, name: "ListenerFailed" }));
 			onDoubleFault(thrown);
 		}
 		const finish = (): void => {
@@ -1123,7 +1126,12 @@ function mapCause<C, D>({
 	readonly panics: PanicBoundary;
 }): Result<D, Panic<unknown>> {
 	// Boxed, so a thenable D stays a value instead of being adopted
-	const boundary = panics.catchUnwind(() => ({ mapped: fromParent(cause) }));
+	const boundary = panics.catchUnwind(
+		namingThrows({
+			work: () => ({ mapped: fromParent(cause) }),
+			name: "CauseMappingFailed",
+		}),
+	);
 	const caught = expectReady(poll(boundary), "the box settles at once");
 	if (isPanicked(caught)) {
 		return Err(causeMappingFailed(unwrapPanicked(caught)));
@@ -1132,7 +1140,7 @@ function mapCause<C, D>({
 }
 
 function causeMappingFailed(payload: unknown): Panic<unknown> {
-	return asPanic({ payload, name: "CauseMappingFailed" });
+	return asPanic({ thrown: payload, name: "CauseMappingFailed" });
 }
 
 function panicsOfCleanup(

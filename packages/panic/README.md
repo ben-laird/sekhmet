@@ -7,6 +7,11 @@ panic (the panic hook) from recovering from one (`catchUnwind`), the way Rust's
 
 In Sekhmet, errors are values (`Result`), and `throw` means panic.
 
+`Panic`, `panic` and `panicWithoutCause` live in `@sekhmet/primordials/panic`,
+so that packages below this one can panic too, and are re-exported here. It is
+Rust's layering: `panic!` is in `core`, and `catch_unwind` and the hook are in
+`std::panic`. Import them from `@sekhmet/panic`.
+
 ## Features
 
 1. **Reporting and recovery are separate.** The hook only reports; the
@@ -15,8 +20,10 @@ In Sekhmet, errors are values (`Result`), and `throw` means panic.
    before `catchUnwind` returns, and async work settles it later.
 2. **No global state.** There is no default runtime and no module-level hook.
    You create a runtime and run your program inside it.
-3. **Reported once per runtime.** Each runtime reports a thrown `Panic` (or
-   any other object) once, however many of its boundaries it passes through.
+3. **Reported once per runtime.** Each runtime reports a panic once, however
+   many of its boundaries it passes through. A foreign throw (an `Error`, a
+   string, anything that is no `Panic`) is wrapped in a `Panic` at the first
+   boundary, with the thrown value as its `cause`, so it is reported once too.
 4. **Bugs stay apart from expected errors.** `Outcome<T, E, P>`
    (`@sekhmet/panic/outcome`) holds `Ok(T)`, an expected `Err(E)` or
    `Panicked(P)`. Its ordinary combinators pass a panic through untouched, so
@@ -29,6 +36,12 @@ The package is published on [JSR](https://jsr.io/@sekhmet/panic).
 ```sh
 deno add jsr:@sekhmet/panic
 ```
+
+Update your `@sekhmet` packages together when you move to 0.6.0. A lockfile
+that holds `@sekhmet/primordials` 0.1.0 keeps it beside the newer copy this
+release asks for, and the two can't read each other's values: the main
+`catchUnwind` then fails with `Cannot read properties of undefined (reading
+'variant')` ([Concepts](./docs/concepts.md#update-your-sekhmet-packages-together)).
 
 For Node.js, Bun and other npm-compatible runtimes, install through JSR's npm
 compatibility layer:
@@ -118,13 +131,16 @@ assertThrows(
   attaching a cause, keeping your own metadata about panics and recognizing a
   hook that failed.
 - **Explanation:** [Concepts](./docs/concepts.md) covers panics versus error
-  values, why reporting and recovery are separate, how `Outcome` keeps bugs
-  apart from expected errors, one runtime per program
-  with no global state, why each panic is reported once per runtime, and what
-  happens when the hook throws.
+  values, why reporting and recovery are separate, why a foreign throw is
+  wrapped, how `Outcome` keeps bugs apart from expected errors, one runtime
+  per program with no global state, why each panic is reported once per
+  runtime, and what happens when the hook throws.
 - **Reference:** the [API reference on JSR](https://jsr.io/@sekhmet/panic/doc)
   documents every export and maps each Rust `std::panic` item to its
   counterpart.
+
+For the design and its history, see the
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/panic.md).
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/panic/).

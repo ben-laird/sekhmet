@@ -90,7 +90,8 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   first released, like RAII.
 - **Cleanup** (`Cleanup<C>`): a function a lifetime runs with its cause
   as it ends, sync or async. A throw or rejection becomes a
-  `Panic (CleanupFailed)` in the end report and never stops the others.
+  `Panic (CleanupFailed)` (a `Panic` stays as it is), which the panic hook
+  is given and the end report holds, and never stops the others.
 - **Defer** (`defer(cleanup)`): registers a cleanup on the teardown stack
   and returns its registration.
 - **Registration** (`Registration`): what `defer` returns, saying when the

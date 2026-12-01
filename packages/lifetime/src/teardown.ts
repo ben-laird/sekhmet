@@ -13,38 +13,90 @@ import {
 	type Result,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { Panic, type PanicBoundary } from "@sekhmet/panic/mini";
+import { asPanic, type Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { map, type Vow } from "@sekhmet/vow/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
 import type { EndReport } from "./end-report.ts";
 
 /**
- * Wraps a caught payload as a `Panic`, keeping one that already is.
+ * `work`, throwing a `Panic` of `name` in place of a value that is no
+ * `Panic`. Run inside the boundary, that panic is what gets reported, once,
+ * and what travels in `Panicked`: an outer boundary it is unwrapped into
+ * doesn't report it again.
  *
  * @internal
  */
-export function asPanic({
-	payload,
+export function namingThrows<T>({
+	work,
 	name,
 }: {
-	readonly payload: unknown;
+	readonly work: () => T;
 	readonly name: string;
-}): Panic<unknown> {
-	if (payload instanceof Panic) {
-		return payload;
-	}
-	return new Panic({
-		name,
-		message: payload instanceof Error ? payload.message : String(payload),
-		cause: payload,
-	});
+}): () => T {
+	return () => {
+		try {
+			return work();
+		} catch (thrown: unknown) {
+			throw asPanic({ thrown, name });
+		}
+	};
+}
+
+/** A thenable's `then`, as the boundary calls it. */
+type Then = (
+	onFulfilled: (value: unknown) => unknown,
+	onRejected: (reason: unknown) => unknown,
+) => unknown;
+// {}
+
+/**
+ * `value` as it is, unless it is a thenable: then one that fails with a
+ * `Panic` of `name`, at any depth of thenables it fulfils with. Its `then` is
+ * read once, and called by the boundary that adopts it.
+ */
+function namingRejections({
+	value,
+	name,
+}: {
+	readonly value: unknown;
+	readonly name: string;
+}): unknown {
+	const mayHaveThen =
+		(typeof value === "object" && value !== null) ||
+		typeof value === "function";
+	if (!mayHaveThen) return value;
+	const then: unknown = Reflect.get(value, "then");
+	if (typeof then !== "function") return value;
+
+	const named: Then = (onFulfilled, onRejected) => {
+		const reject = (thrown: unknown): unknown => {
+			return onRejected(asPanic({ thrown, name }));
+		};
+		const fulfil = (fulfilled: unknown): unknown => {
+			let next: unknown;
+			try {
+				next = namingRejections({ value: fulfilled, name });
+			} catch (thrown: unknown) {
+				return reject(thrown);
+			}
+			return onFulfilled(next);
+		};
+		return namingThrows({
+			work: () => Reflect.apply(then, value, [fulfil, reject]),
+			name,
+		})();
+	};
+
+	// biome-ignore lint/suspicious/noThenProperty: the boundary adopts it
+	return { then: named };
 }
 
 /**
  * Runs one cleanup inside the panic boundary: a throw or a rejection
  * becomes a `Panic (CleanupFailed)` (a payload that is already a `Panic`
- * stays as it is). It settles synchronously when the cleanup is sync.
+ * stays as it is), which is also what the hook is given. It settles
+ * synchronously when the cleanup is sync.
  *
  * It throws only on a synchronous double fault: when the hook throws while
  * reporting a sync cleanup's throw, `catchUnwind` throws a
@@ -59,17 +111,23 @@ export function runCleanup({
 	cleanup,
 	panics,
 }: {
-	readonly cleanup: () => void | PromiseLike<void>;
+	readonly cleanup: () => unknown;
 	readonly panics: PanicBoundary;
 }): Vow<Result<void, Panic<unknown>>> {
-	return map(panics.catchUnwind(cleanup), (outcome) => {
+	const name = "CleanupFailed";
+	const work = namingThrows({
+		work: () => namingRejections({ value: cleanup(), name }),
+		name,
+	});
+
+	return map(panics.catchUnwind(work), (outcome) => {
 		if (isPanicked(outcome)) return cleanupFailed(unwrapPanicked(outcome));
 		return Ok<void, Panic<unknown>>(undefined);
 	});
 }
 
 function cleanupFailed(payload: unknown): Result<void, Panic<unknown>> {
-	return Err(asPanic({ payload, name: "CleanupFailed" }));
+	return Err(asPanic({ thrown: payload, name: "CleanupFailed" }));
 }
 
 /**

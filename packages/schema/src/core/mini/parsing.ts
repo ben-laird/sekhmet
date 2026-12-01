@@ -63,7 +63,7 @@ export function isPromiseLike<T>(
 /**
  * Runs the work that builds a parse under `panics`: a throw, from user code
  * it calls or a user value it reads, settles the parse as `Panicked` with
- * the payload unchanged.
+ * the boundary's panic.
  */
 export function step<O, E>({
 	panics,

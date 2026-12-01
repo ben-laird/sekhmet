@@ -349,6 +349,48 @@ Deno.test("planSite rejects every page with an invalid kind, naming its file", (
 	]);
 });
 
+Deno.test("planSite rejects a link to a page the site doesn't have, naming the page", () => {
+	// Given: a guide that links another package's guide by its repository path
+	const concepts = (text: string) => [{ name: "concepts.md", text }];
+	const packages = [
+		{
+			dir: "panic",
+			readme: "# Panic",
+			docs: concepts("# Concepts"),
+			published: true,
+			tests: [],
+		},
+		{
+			dir: "primordials",
+			readme: "# Primordials",
+			docs: concepts("[panic](../../panic/docs/concepts.md)"),
+			published: true,
+			tests: [],
+		},
+	];
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
+		packages,
+		scenarios: [],
+		compositions: [],
+		includeUnpublished: false,
+	});
+
+	// Then: the plan fails, naming the page, the link and how to write it
+	assert(!planned.ok, "a dead link should fail the plan");
+
+	assertEquals(
+		planned.error.map(describePageError),
+		[
+			"primordials/concepts.md: dead link ../../panic/docs/concepts.md: the site has no such page; link another package's guide by its page under https://ben-laird.github.io/sekhmet/, or an unpublished package's file by its URL on GitHub",
+		],
+		"the error should name the page and the link",
+	);
+});
+
 Deno.test("planSite gives a docs-only package a placeholder overview", () => {
 	// Given: a package with guides but no README
 	const packages = [

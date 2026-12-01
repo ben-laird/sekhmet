@@ -10,13 +10,17 @@
  * git. A run writes only the files whose text changed and removes only the
  * stale ones (then any directory left empty), so re-running it under a live
  * `vitepress dev` hot-updates the changed pages instead of restarting the
- * server. A docs page with unreadable frontmatter or an unknown `kind` fails
- * the run, naming the file.
+ * server. A docs page with unreadable frontmatter or an unknown `kind`, or a
+ * link to a page the site doesn't have, fails the run, naming the file.
  *
  * Unpublished packages are left out unless the run is passed
  * {@linkcode INCLUDE_UNPUBLISHED}, which `deno task docs:dev` does to
  * preview them locally; `deno task docs:build`, and so the deployed site,
  * never does.
+ *
+ * {@linkcode CHECK} plans both the deployed site and the preview, writing
+ * neither: `deno task ci` runs it, so what would fail the assembly fails the
+ * gate first.
  *
  * @module
  */
@@ -166,34 +170,66 @@ async function applyChanges({
 /** The flag that previews unpublished packages, each page under a prototype banner. */
 export const INCLUDE_UNPUBLISHED = "--include-unpublished";
 
-/**
- * Assembles the site content from the repository's markdown.
- *
- * @param args - The command-line arguments: nothing, or {@linkcode INCLUDE_UNPUBLISHED}
- * @returns The process exit code
- */
-export async function main(args: readonly string[]): Promise<number> {
-	const unknown = args.filter((arg) => arg !== INCLUDE_UNPUBLISHED);
-	if (unknown.length > 0) {
-		console.error(
-			`docs:assemble: unknown argument ${unknown.join(" ")}; the only flag is ${INCLUDE_UNPUBLISHED}`,
-		);
-		return 2;
-	}
-	const includeUnpublished = args.includes(INCLUDE_UNPUBLISHED);
+/** The flag that plans the site, deployed and previewed, without writing it. */
+export const CHECK = "--check";
 
-	const planned = planSite({
+/** Everything the site is planned from, but for whether it is a preview. */
+type SiteSources = Omit<Parameters<typeof planSite>[0], "includeUnpublished">;
+
+async function readSources(): Promise<SiteSources> {
+	return {
 		rootReadme: await Deno.readTextFile(join(ROOT, "README.md")),
 		rootGlossary: await Deno.readTextFile(join(ROOT, ROOT_GLOSSARY)),
 		packages: await readPackages(),
 		scenarios: await readTests(join(ROOT_TESTS, "e2e")),
 		compositions: await readTests(join(ROOT_TESTS, "integration")),
-		includeUnpublished,
+	};
+}
+
+/** Prints page errors, one per line. */
+function reportErrors(errors: Iterable<string>): void {
+	for (const error of errors) console.error(`docs:assemble: ${error}`);
+}
+
+/** Plans the deployed site and the preview, and reports each error of either once. */
+function check(sources: SiteSources): number {
+	const errors = new Set(
+		[false, true].flatMap((includeUnpublished) => {
+			const planned = planSite({ ...sources, includeUnpublished });
+			return planned.ok ? [] : planned.error.map(describePageError);
+		}),
+	);
+	reportErrors(errors);
+	if (errors.size > 0) return 1;
+	console.log("docs:assemble: the site and its preview plan cleanly");
+	return 0;
+}
+
+/**
+ * Assembles the site content from the repository's markdown.
+ *
+ * @param args - The command-line arguments: nothing,
+ *   {@linkcode INCLUDE_UNPUBLISHED} or {@linkcode CHECK}
+ * @returns The process exit code
+ */
+export async function main(args: readonly string[]): Promise<number> {
+	const unknown = args.filter((arg) => {
+		return arg !== INCLUDE_UNPUBLISHED && arg !== CHECK;
 	});
+	if (unknown.length > 0) {
+		console.error(
+			`docs:assemble: unknown argument ${unknown.join(" ")}; the flags are ${INCLUDE_UNPUBLISHED} and ${CHECK}`,
+		);
+		return 2;
+	}
+	const includeUnpublished = args.includes(INCLUDE_UNPUBLISHED);
+
+	const sources = await readSources();
+	if (args.includes(CHECK)) return check(sources);
+
+	const planned = planSite({ ...sources, includeUnpublished });
 	if (!planned.ok) {
-		for (const error of planned.error) {
-			console.error(`docs:assemble: ${describePageError(error)}`);
-		}
+		reportErrors(planned.error.map(describePageError));
 		return 1;
 	}
 	const site = planned.value;
