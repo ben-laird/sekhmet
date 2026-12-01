@@ -16,8 +16,6 @@ export type { EffectErrorVariants } from "./src/effect-error/main/mod.ts";
 export { EffectError, ExceptionOccurred } from "./src/effect-error/main/mod.ts";
 export * from "./src/execution/mod.ts";
 export * from "./src/fiber/main/mod.ts";
-// Both execution (mini) and fiber/main export `fork`; the barrel is main.
-export { fork } from "./src/fiber/main/mod.ts";
 export type {
 	FiberErrorVariants,
 	FiberResult,

@@ -45,7 +45,7 @@
 			"command": "deno run --frozen --quiet --no-prompt --allow-all @sekhmet/dv"
 		},
 		"docs:assemble": {
-			"description": "Assemble the docs site's pages from every README, package docs/ folder and example test file",
+			"description": "Assemble the docs site's pages from every README, package docs/ folder and example test file; pass --check to only verify that they plan cleanly",
 			"command": "deno run --no-prompt --allow-env --allow-read --allow-write @sekhmet/docs-site"
 		},
 		"docs:dev": {
@@ -99,6 +99,11 @@
 
 	"fmt": {
 		"useTabs": true
+	},
+
+	"test": {
+		"sanitizeOps": true,
+		"sanitizeResources": true
 	},
 
 	"lint": {

@@ -231,8 +231,8 @@ sekhmet/
 │   ├── lifetime/     # RAII: Resource (init/deinit) and Lifetime ownership trees
 │   ├── machine/      # State machines over enums (prototype, unpublished)
 │   ├── matrix/       # Cartesian-product test case generation
-│   ├── panic/        # Panic errors and the panic runtime (hook, catchUnwind)
-│   ├── primordials/  # Core primitives (Struct, Subtle, scoping helpers)
+│   ├── panic/        # The panic runtime and Outcome (hook, catchUnwind); re-exports Panic
+│   ├── primordials/  # Core primitives (Struct, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)
@@ -377,6 +377,17 @@ entry in `scripts/gen-main/src/config.ts`. A feature with no class of its own
 module re-declares each function returning a `wraps` target so it returns that
 target's main class, and re-exports the rest.
 
+**Main and mini behave the same, except for the values they hand out,** which is
+the documented difference: the class of each, and so a new object where one is
+converted, and an adapter in place of a callback whose arguments are. Timing,
+order, steps, call counts, laziness, throws and reporting are all the same,
+because of Hyrum's law: any observable behavior will be depended on by someone.
+Converting may take time. Where the generator's conversion would add more than
+that, write the main function by hand and borrow it, and test the two forms side
+by side (effect's `joinEffect`). See [patterns.md](.claude/patterns.md), "What a
+package hands out", for what still breaks the rule (#281). _Decided by the owner,
+2026-12-01 (#281, #277)._
+
 Mini functions that operate on a primary class instance name their first
 parameter `self`. That is the signal that the function becomes a method on
 the main class:
@@ -405,6 +416,9 @@ takes `self` first, like any method's, or names the `field` of its single
 options object that the receiver fills (`array({ item })` becomes
 `.array()`, a method with no arguments). The generated module imports the
 barrel as a namespace, and borrowed examples are rewritten to method form.
+A borrow whose functions another entrypoint than `<entrypoint>/mini` exports
+(effect's main `joinEffect`, from `@sekhmet/effect/concurrency`) names it as its
+`specifier`.
 When the function's prose talks about parameters the method doesn't take, a
 borrow can give the method its own `doc` (description, params, returns,
 example).
@@ -505,8 +519,9 @@ then the API takes a `PanicBoundary`. When you write an API:
 - **Catch only through the boundary.** Call `panics.catchUnwind(work)`: it
   reports once and hands back a `Vow<Outcome<T, never, unknown>>`. "Once"
   is per runtime: a payload that crosses another runtime's boundary is
-  reported there too, and a primitive payload is reported by every boundary
-  that catches it, even after `resumeUnwind`, so panic with a `Panic`. Don't
+  reported there too. A throw of anything but a `Panic` is wrapped in one at
+  the first boundary, with the thrown value as its `cause`; pass the wrapper
+  on, not its `cause`: a primitive thrown raw again is a new panic. Don't
   write a private `try`/`catch` that turns a throw into an `Outcome`
   without reporting it, and don't wrap `catchUnwind` in a package-private
   `guard`.
@@ -518,7 +533,8 @@ then the API takes a `PanicBoundary`. When you write an API:
   (`promise.then(Ok, Err)`) and flatten what the boundary caught with
   `fromCaught` into `Outcome<T, E, unknown>`, never
   `Outcome<Result<T, E>, …>`.
-- **Settle a caught panic as `Panicked(payload: unknown)`,** in an
+- **Settle a caught panic as `Panicked(payload: unknown)`,** a `Panic`
+  whatever was thrown, in an
   `Outcome` or in a `Panicked` variant of your own enum, never as `Err` or
   `Result<_, Panic>`; combinators pass it through.
 - **Test async double faults without provoking them.** A hook that throws
@@ -938,6 +954,31 @@ leading comment such as `// Then:` as part of the assertion, and
 imported from `@std/assert`, so `assertType` from `@std/testing/types` is not
 matched. In markdown code blocks, which are not linted, review checks them.
 
+#### A leaking test fails
+
+A test that ends with a timer pending or a file open fails with `Leaks
+detected`. The root `deno.json` turns on Deno's `sanitizeOps` and
+`sanitizeResources`, which are off by default, for every test: `deno task ci`,
+`deno task gaps`, `deno test` with or without a path or from inside a
+workspace, and the doc tests' code blocks. Nothing needs setting per test or
+per package. The exception is a linked `playground/` whose own `deno.json` is
+the config, which hides the root's
+([Dogfooding a worktree](#dogfooding-a-worktree)).
+
+- **Fix the cause.** Clear the timer, close the file or await the work, and
+  don't wait longer instead. A leak in package source is a bug to file.
+  `--trace-leaks` shows where the leaked work started. A second test may fail
+  only because the timer fired in it.
+- **Opt out only to leak on purpose,** on that one `Deno.test`, with a why
+  comment. A leaked timer needs both `sanitizeOps: false` and
+  `sanitizeResources: false`, since either one reports it; an open file needs
+  only `sanitizeResources: false`.
+- **What they miss:** a `FakeTime` timer, a promise that never settles, a
+  suspended fiber and an unreleased `Lifetime`, since Deno tracks only its own
+  ops and resources. They also miss an `AbortSignal.timeout`, which can fire
+  during a later test. A timer that a step leaks is missed if it fires before
+  the whole test ends. `deno task compat:test` ignores them.
+
 #### Type tests: exact, rejection and variance
 
 A public generic type (and every API whose safety rests on its types) gets
@@ -989,8 +1030,10 @@ several modules work together lives in a `tests/` directory instead:
   `@sekhmet/<name>/…` specifiers, never `@/`.
 - **Across packages:** the root `tests/` directory holds the integration
   tests that exercise more than one package. It is an unnamed workspace
-  member (`tests/deno.json` is `{ "publish": false }`, since a name would
-  require exports), and its tests import only `@sekhmet/*` and `@std/*`.
+  member (`tests/deno.json` is unpublished, since a name would require
+  exports), and its tests import only `@sekhmet/*` and `@std/*`. Its one
+  import alias, `@sekhmet/primordials/panic?copy`, loads a second copy of that
+  module on Deno (compat's bundle merges the two).
   Scenarios of two or three packages go in `tests/integration/`, shared
   helpers in `tests/support/` (see `tests/README.md`).
 - **Both are tests, not package source.** The root `deno.json`'s
@@ -1015,13 +1058,16 @@ several modules work together lives in a `tests/` directory instead:
 
 ```bash
 # Run all tests
-deno test --no-prompt --parallel
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
 
 # Run tests with coverage
 deno task gaps
 
 # Run tests for specific package
 deno test packages/enum/
+
+# One of workflow's tests runs `deno check` on a temporary file
+deno test --allow-write --allow-run packages/workflow/
 ```
 
 ### Coverage Requirements
@@ -1315,6 +1361,19 @@ No approval is required. Repository admins can bypass the ruleset.
   the JSR API link, and each of its pages opens with a "Prototype" warning
   that it isn't on JSR. Relative links to source files, such as `../mod.ts`,
   point at the file on GitHub.
+- **Links between packages' docs are absolute,** so they work on GitHub, on
+  JSR (which ships each package's files alone) and on the site. From a
+  package's README or guide, link another package's guide by its page on the
+  site, `https://ben-laird.github.io/sekhmet/panic/concepts#anchor`, and the
+  package itself by its JSR page, `https://jsr.io/@sekhmet/panic`. The site
+  has no page for an unpublished package, so link its file on GitHub,
+  `https://github.com/ben-laird/sekhmet/blob/main/packages/machine/docs/glossary.md`.
+  Pages of the same package link each other by relative path (`./recipes.md`,
+  `../README.md`). The root glossary is the one relative link out of a
+  package, since the site rewrites it (see **Glossaries** below).
+  `deno task ci` fails a link to a page the site doesn't have, in either form
+  (the Docs Site step, `deno task docs:assemble --check`), but doesn't check
+  its `#anchor`.
 - **Glossaries** keep the ubiquitous language: each term is a named concept
   in the code, and the code and its glossary entry change together. Every
   package has a `docs/glossary.md` for its own terms, a guide like any

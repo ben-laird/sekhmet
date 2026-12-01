@@ -18,7 +18,9 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
 - **Panic** (`Panic<T>`): a structured throw for something that cannot happen
   unless the program is wrong, such as a broken invariant. It is an `Error`
   with a message, an optional name, a typed cause, a unique id and a
-  timestamp. Expected failures are `Result` values, never panics.
+  timestamp. Expected failures are `Result` values, never panics. The class,
+  `panic` and `panicWithoutCause` are `@sekhmet/primordials/panic`'s,
+  re-exported here.
 - **Panic source** (`PanicSource<T>`, `PanicSourceBase`): what a `Panic` is
   built from: a message, an optional name and, for `PanicSource`, a cause.
 - **`panic`** (`panic(source)`): throws a `Panic` built from a source. It
@@ -44,33 +46,43 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   is no default runtime and no global state; a program creates one where it
   starts, and runtimes never see each other's panics. The root's runtime is
   main, `@sekhmet/panic/mini`'s is mini.
-- **Payload**: whatever a boundary caught, unchanged and typed `unknown`,
-  since JavaScript can throw anything, not only a `Panic`.
+- **Payload**: the `Panic` a boundary caught, typed `unknown`: the one that
+  was thrown, or the wrapper of a foreign throw.
+- **Foreign throw**: a throw, or a rejection, of anything that isn't `instanceof
+  Panic`. A panic from another copy of `@sekhmet/primordials` is one, so it
+  isn't foreign. The first boundary that catches a foreign throw wraps it.
+- **`asPanic`** (`asPanic({ thrown, name })`): the panic a thrown value is:
+  itself when it is a `Panic`, otherwise a wrapper of that name.
+- **Wrapper** (`Panic (Foreign)`): the `Panic` a boundary makes of a foreign
+  throw, whose `cause` is the thrown value and whose stack is that value's
+  own. It is what is reported and what travels. A runtime reuses an object's
+  wrapper wherever it catches that object raw; a primitive gets a new one.
 - **Unwind**: a throw on its way out through the call stack, until a
   boundary stops it.
 - **Boundary** (`catchUnwind(fn)`): where a runtime stops an unwind and
   recovers. It runs `fn`, sync or async, and hands back a `Vow` of an
-  `Outcome`: `Ok` of what `fn` returned, or `Panicked` of what it threw or
-  rejected with. Sync work settles the vow before `catchUnwind` returns; a
+  `Outcome`: `Ok` of what `fn` returned, or `Panicked` of the panic it threw
+  or rejected with. Sync work settles the vow before `catchUnwind` returns; a
   returned thenable is adopted, as `await` adopts it.
 - **Panic boundary** (`PanicBoundary`): the slice of a runtime that APIs
   taking user callbacks need, its `catchUnwind` and `resumeUnwind`. An API
   types it with the mini `PanicBoundary`, which a main runtime satisfies too.
 - **Resume unwind** (`resumeUnwind(payload)`): throws a caught payload on to
-  an outer boundary, unchanged and without reporting it again.
+  an outer boundary, unchanged and without reporting it again. A value that
+  is no `Panic` is thrown wrapped.
 - **Panic hook** (`PanicHook`): the function a runtime reports a panic to.
   It only reports; what the program does next is decided on the `Outcome`.
   It runs at the innermost boundary of its runtime that catches the unwind.
 - **Hook info** (`PanicHookInfo`): what a hook is given: the payload, and its
-  stack when the payload is an `Error`.
+  stack. A wrapper's stack is the thrown value's own, where it has one.
 - **Default hook** (`defaultPanicHook`): a new runtime's hook, which writes a
   `panicked:` report to `console.error`.
 - **Set and take the hook** (`setHook`, `takeHook`): `setHook` installs a
   hook; `takeHook` returns the installed one and puts the default back, so
   hooks can be chained, the new one calling the one it took.
-- **Reported once**: each runtime reports an object payload once, however
-  many of its boundaries it passes through, and never one it resumed. A
-  primitive payload is reported by every boundary that catches it.
+- **Reported once**: each runtime reports a panic once, however many of its
+  boundaries it passes through, and never one it resumed. A foreign throw is
+  reported once, as its wrapper.
 - **Hook failure** (`PanicHookFailure`, `isPanicHookFailure`): the
   `Panic (PanicHook)` a boundary throws when its hook throws, whose cause
   holds the payload and what the hook threw. On async work it escapes after
@@ -88,7 +100,8 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   catch only throws.
 - **Ok** (`Ok(value)`): the work returned a value.
 - **Err** (`Err(error)`): the work returned an expected error.
-- **Panicked** (`Panicked(payload)`): the work threw; it holds the payload.
+- **Panicked** (`Panicked(payload)`): the work threw; it holds the payload,
+  a `Panic` when a boundary settled it.
 - **Panic channel**: the `Panicked` side of an `Outcome`, seen only by
   `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`, `panicked`,
   `unwrapPanicked`, `expectPanicked`, `recover` and `resume`. The ordinary

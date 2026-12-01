@@ -124,7 +124,7 @@ Deno.test("A main vow's dependents run inside the boundary", async (t) => {
 	await t.step("a throwing dependent is reported once", async () => {
 		// Given: async work and a dependent of the main vow that throws
 		const { runtime, reports } = recordingRuntime();
-		const bug = new TypeError("bug");
+		const bug = new Panic({ message: "bug", cause: null });
 		const caught = runtime.catchUnwind(() => Promise.resolve(1));
 		caught.map(() => {
 			throw bug;
@@ -203,7 +203,7 @@ Deno.test("A main runtime shares one report-once record and hook", async (t) => 
 	await t.step("a resolve inside the boundary reports one waiter once", () => {
 		// Given: a waiter that throws, on a vow resolved on another stack
 		const { runtime, reports } = recordingRuntime();
-		const bug = new TypeError("bug");
+		const bug = new Panic({ message: "bug", cause: null });
 		const { vow, resolve } = vowWithResolver<number>();
 		vow.map(() => {
 			throw bug;

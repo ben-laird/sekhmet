@@ -829,6 +829,13 @@ interface MethodHead {
 	readonly doc: string;
 	readonly conversion: Conversion;
 	readonly isAssertion: boolean;
+	/**
+	 * The head without its `this` parameter and return type, when the body
+	 * hands mini an adapted callback whose arguments mini doesn't carry as
+	 * main ({@linkcode AdaptedCallback}): what the implementation of an
+	 * overload set declares, to adapt it too.
+	 */
+	readonly adapts: string | undefined;
 }
 
 /** The conversion context for rendering return types in `module`. */
@@ -1617,6 +1624,7 @@ function methodHead({
 		for (const param of params) {
 			const callback = adaptedCallback({
 				module,
+				classParams,
 				context: argumentContext,
 				param,
 			});
@@ -1626,15 +1634,17 @@ function methodHead({
 			if (callback.value !== undefined) adapted.set(param, callback.value);
 		}
 	}
-	const paramList = [
-		...thisParam,
-		...methodParams.map((param) => {
-			return (
-				adapted.get(param)?.param ??
-				renderParam({ param, context: argumentContext })
-			);
-		}),
-	].join(", ");
+	const declaredParams = methodParams.map((param) => {
+		return (
+			adapted.get(param)?.param ??
+			renderParam({ param, context: argumentContext })
+		);
+	});
+	const paramList = [...thisParam, ...declaredParams].join(", ");
+	const carried = [...adapted.values()].every((callback) => callback.carried);
+	const adapts = carried
+		? undefined
+		: `${name}${typeParams}(${declaredParams.join(", ")})`;
 	const forward = (param: Param): string => {
 		return adapted.get(param)?.argument ?? forwardParam(param);
 	};
@@ -1721,6 +1731,7 @@ function methodHead({
 			doc,
 			conversion,
 			isAssertion: false,
+			adapts,
 		});
 	}
 
@@ -1746,6 +1757,7 @@ function methodHead({
 		doc,
 		conversion: { kind: "none" },
 		isAssertion: finalReturn.asserts,
+		adapts,
 	});
 }
 
@@ -1758,6 +1770,50 @@ interface AdaptedCallback {
 	readonly param: string;
 	/** The adapter passed to the mini call, converting each argument. */
 	readonly argument: string;
+	/**
+	 * Whether every argument that converts is a variant payload, which the
+	 * receiver holds as main already: mini then hands it on as main.
+	 */
+	readonly carried: boolean;
+}
+
+/** A class's type parameters as its own arguments: `<T, C>`, or nothing. */
+function typeArgs(classParams: readonly TypeParam[]): string {
+	if (classParams.length === 0) return "";
+
+	return `<${classParams.map(({ name }) => name).join(", ")}>`;
+}
+
+/**
+ * Whether a callback argument is one of the primary's variant payloads: a
+ * payload interface main re-declares, over the class's own type parameters, or
+ * a bare payload, by its main spelling.
+ */
+function isPayload({
+	module,
+	classParams,
+	type,
+	text,
+}: {
+	module: Module;
+	classParams: readonly TypeParam[];
+	type: TypeNode;
+	text: string;
+}): boolean {
+	const plan = module.payloads;
+	if (plan === undefined) return false;
+	if (recordOf({ records: plan.records, type }) !== undefined) {
+		const applied = typeArgs(classParams);
+		return [...plan.records.keys()].some((name) => {
+			return text === `${name}${applied}`;
+		});
+	}
+
+	return [...plan.bare].some(([kind, payload]) => {
+		const bare = barePayload({ module, kind, payload });
+
+		return bare.ok && bare.value.text === text;
+	});
 }
 
 /** A callback's function type, if a parameter's type is one (parenthesized or not). */
@@ -1781,10 +1837,12 @@ function callbackType(
  */
 function adaptedCallback({
 	module,
+	classParams,
 	context,
 	param,
 }: {
 	module: Module;
+	classParams: readonly TypeParam[];
 	context: RenderContext;
 	param: Param;
 }): Result<AdaptedCallback | undefined, string> {
@@ -1800,6 +1858,7 @@ function adaptedCallback({
 	const convert = convertContextFor({ module, context });
 	const declared: string[] = [];
 	const passed: string[] = [];
+	let carried = true;
 	for (const [index, arg] of callback.params.entries()) {
 		const local = `${GENERATED_PREFIX}arg${index}`;
 		const optional = arg.kind === "identifier" && arg.optional ? "?" : "";
@@ -1813,9 +1872,15 @@ function adaptedCallback({
 		const value = argumentValue({ conversion, local });
 		if (value === undefined) return ok(undefined);
 
-		if (planned === undefined || conversion.kind === "none") {
+		if (
+			arg.type === undefined ||
+			planned === undefined ||
+			conversion.kind === "none"
+		) {
 			declared.push(renderParam({ param: arg, context }));
 		} else {
+			const { text } = planned.value;
+			carried &&= isPayload({ module, classParams, type: arg.type, text });
 			declared.push(`${arg.name}${optional}: ${planned.value.text}`);
 		}
 		passed.push(value);
@@ -1836,6 +1901,7 @@ function adaptedCallback({
 	return ok({
 		param: `${param.name}${optional}: (${declared.join(", ")}) => ${returned}`,
 		argument: param.optional ? `${param.name} && (${adapter})` : adapter,
+		carried,
 	});
 }
 
@@ -1898,6 +1964,40 @@ function checkIdentity({
 	}
 
 	return ok(identity);
+}
+
+/**
+ * The implementation of an overload set whose callback main adapts: the
+ * heads' shared parameters, and their shared body, which adapts it as a
+ * single signature's does. `undefined` when no overload adapts one, or when
+ * each only takes variant payloads, which mini hands it as main already.
+ */
+function adaptingImplementation({
+	feature,
+	name,
+	heads,
+}: {
+	feature: Feature;
+	name: string;
+	heads: readonly MethodHead[];
+}): Generated<{ signature: string; body: string } | undefined> {
+	const [first] = heads;
+	const adapts = heads.some((head) => head.adapts !== undefined);
+	if (first === undefined || !adapts) return ok(undefined);
+
+	const agree = heads.every((head) => {
+		return head.adapts === first.adapts && head.body === first.body;
+	});
+	if (!agree) {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"overloads that hand a callback main values share one implementation, so they must declare the same parameters (type, parameter and callback argument names included), and all or none return `void`",
+		});
+	}
+
+	return ok({ signature: `${first.adapts}: unknown`, body: first.body });
 }
 
 /** The shared implementation of an overload set, forwarding every argument. */
@@ -2145,6 +2245,13 @@ function renderMethod({
 		identity: receiver.identity,
 	});
 	if (!impl.ok) return impl;
+	const adapting = adaptingImplementation({
+		feature: module.feature,
+		name: symbol.name,
+		heads,
+	});
+	if (!adapting.ok) return adapting;
+	const implementation = adapting.value ?? impl.value;
 
 	const overloads = heads
 		.map((head) => `${head.doc}\t${head.head};\n`)
@@ -2152,7 +2259,7 @@ function renderMethod({
 
 	return ok({
 		name: symbol.name,
-		source: `${overloads}\t${impl.value.signature} {\n\t\t${impl.value.body}\n\t}\n`,
+		source: `${overloads}\t${implementation.signature} {\n\t\t${implementation.body}\n\t}\n`,
 	});
 }
 
@@ -2436,7 +2543,7 @@ function renderNamespaceClass({
 		.join(", ");
 	const classDoc = renderJsDoc({
 		jsDoc: {
-			doc: `The \`.${name}\` namespace of a main {@linkcode ${primary}}: ${listed} from \`${borrow.entrypoint}/mini\`, as methods of the ${primary} it holds. Get one from \`${primary}.prototype.${name}\`.`,
+			doc: `The \`.${name}\` namespace of a main {@linkcode ${primary}}: ${listed} from \`${borrowedFrom(borrow)}\`, as methods of the ${primary} it holds. Get one from \`${primary}.prototype.${name}\`.`,
 			tags: [{ kind: "example", doc: `\`\`\`ts\n${doc.example}\n\`\`\`` }],
 		},
 		context: header.context,
@@ -2626,6 +2733,11 @@ function renderFromMiniView({
 	return `${doc}\tstatic fromMiniView<${params}>(self: mini.${primary}${applied} & V): ${primary}${applied} & V {\n\t\t${check}\n\n\t\treturn Object.assign(new ${primary}(getStructParams(self)), self);\n\t}\n`;
 }
 
+/** The entrypoint that exports a borrow's functions. */
+function borrowedFrom(borrow: Borrow): string {
+	return borrow.specifier ?? `${borrow.entrypoint}/mini`;
+}
+
 /** Where a borrow's methods go, as the module doc says it. */
 function placement(borrow: Borrow): string {
 	const { property } = borrow;
@@ -2641,7 +2753,7 @@ function describeFeature(feature: Feature): string {
 				.map((method) => `\`${method.name}\``)
 				.join(", ");
 
-			return ` It also takes ${listed} from \`${borrow.entrypoint}/mini\` ${placement(borrow)}.`;
+			return ` It also takes ${listed} from \`${borrowedFrom(borrow)}\` ${placement(borrow)}.`;
 		});
 
 		return `\`${feature.primary}\` here extends the mini \`${feature.primary}\` from \`${feature.entrypoint}/mini\`, so its instances work with every mini function too. Each \`self\`-first mini function is a method, and functions whose mini form returns \`${feature.primary}\` return this main class, so calls chain.${borrowed.join("")}`;
@@ -2850,7 +2962,7 @@ function borrowedFunction({
 	const symbol = symbols.find((candidate) => candidate.name === name);
 	const signatures = symbol === undefined ? [] : signaturesOf(symbol);
 	if (symbol === undefined || signatures.length === 0) {
-		return fail(`${borrow.entrypoint}/mini must export the function ${name}`);
+		return fail(`${borrowedFrom(borrow)} must export the function ${name}`);
 	}
 	if (borrow.property !== undefined && doc === undefined) {
 		return fail(

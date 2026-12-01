@@ -14,7 +14,7 @@ code names it. Terms Sekhmet's packages share, such as
 [root glossary](../../../docs/glossary.md) and aren't redefined here.
 Nor are the terms of the packages the breaker is built
 on: `@sekhmet/machine`'s rejection (see its
-[glossary](../../machine/docs/glossary.md); a breaker's snapshot, event and
+[glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/machine/docs/glossary.md); a breaker's snapshot, event and
 generation are that machine's), `@sekhmet/issue`'s
 [`Recovery`](../../../docs/glossary.md#recovery), which a guard wraps,
 and `@sekhmet/enum`'s `FailureMode`, which an open-state policy answers
@@ -34,7 +34,7 @@ says why each term is shaped the way it is.
   put while the breaker is closed; the generation doesn't.
 - **Generation** (`generation()`): how many transitions the breaker has
   made, its machine's
-  [generation](../../machine/docs/glossary.md#handling-events):
+  [generation](https://github.com/ben-laird/sekhmet/blob/main/packages/machine/docs/glossary.md#handling-events):
   0 for a new breaker, and one more for each counted result, trip, probe,
   trial and trial's result. A turned-away call or a refused result leaves
   it. Not the era: every result counted while closed moves the generation

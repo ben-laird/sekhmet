@@ -187,7 +187,9 @@ behaviour. The rules that follow from that:
   receiver's error or value type, and take the argument's only where the
   receiver has none: `None().or(Some(1))` is an `Option<number>`. An argument
   that doesn't fit is an error at the call, never a union. Mini infers from the
-  two together, so it joins what TypeScript can join.
+  two together, so it joins what TypeScript can join. A method that adds a
+  failure instead of sharing the receiver's isn't decided this way: `Recovery`'s
+  `when`, in `@sekhmet/issue`, fails with either error.
 
 ```ts
 import { assertEquals } from "@std/assert";

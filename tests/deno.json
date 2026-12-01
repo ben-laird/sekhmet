@@ -1,3 +1,7 @@
 {
-	"publish": false
+	"publish": false,
+
+	"imports": {
+		"@sekhmet/primordials/panic?copy": "../packages/primordials/panic.ts?copy"
+	}
 }

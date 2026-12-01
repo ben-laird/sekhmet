@@ -25,7 +25,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   has a bug, and its parse panics.
 - **Parse** (`parse(schema, { input, panics })`): runs a schema under a panic
   boundary and returns a `Vow` of an `Outcome`: `Ok(output)`, `Err(error)`,
-  or `Panicked` with what the schema's code threw. The vow is already
+  or `Panicked` with the panic of what the schema's code threw. The vow is already
   resolved when every step finished synchronously.
 - **Parse sync** (`parseSync`): parses at once to a `Result`, failing with a
   `ParseSyncError` instead of waiting.

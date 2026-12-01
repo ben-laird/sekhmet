@@ -44,8 +44,9 @@ A runtime starts with `defaultPanicHook`, which writes each report to
 `setHook`.
 
 1. Write a hook: a function that takes a `PanicHookInfo` and returns nothing.
-   Its `payload` is the thrown value, unchanged; its `stack` is the payload's
-   stack when the payload is an `Error`, otherwise `undefined`.
+   Its `payload` is the `Panic` that was caught. A throw of anything else is
+   wrapped in one: its `message` names the thrown value, its `cause` is that
+   value, and its `stack` is the value's own when it has one.
 2. Install it with `runtime.setHook(hook)`.
 
 ```ts
@@ -55,17 +56,18 @@ import { assertEquals } from "@std/assert";
 interface LogEntry {
 	level: "fatal";
 	message: string;
-	hasStack: boolean;
+	cause: unknown;
 }
 
 const log: LogEntry[] = []; // stands in for a real logger
 
 const runtime = definePanicRuntime();
-runtime.setHook(({ payload, stack }) => {
+runtime.setHook(({ payload }) => {
+	if (!(payload instanceof Panic)) return; // never: a boundary reports Panics
 	log.push({
 		level: "fatal",
-		message: payload instanceof Panic ? payload.message : String(payload),
-		hasStack: stack !== undefined,
+		message: payload.message,
+		cause: payload.cause,
 	});
 });
 
@@ -77,10 +79,10 @@ runtime.catchUnwind(() => {
 assertEquals(
 	log,
 	[
-		{ level: "fatal", message: "bad state", hasStack: true },
-		{ level: "fatal", message: "not an Error", hasStack: false },
+		{ level: "fatal", message: "bad state", cause: null },
+		{ level: "fatal", message: "not an Error", cause: "not an Error" },
 	],
-	"the logger should get each report, with a stack only for an Error",
+	"the logger should get each report, a foreign throw's as its Panic",
 );
 ```
 
@@ -121,13 +123,14 @@ assertEquals(
 
 ## How to turn a panic into an app error
 
-A boundary hands back `Panicked` of whatever was thrown, typed `unknown`,
-since it catches every throw, not only `Panic`s. Convert it on the returned
+A boundary hands back `Panicked` of a `Panic`, typed `unknown`: the one that
+was thrown, or the wrapper of a foreign throw. Convert it on the returned
 `Outcome`:
 
 1. Run the work in `catchUnwind`.
 2. Recover with `recover`, narrowing the payload with `instanceof Panic` and
-   returning the app error as a `Result`. The panic becomes that `Err`, as
+   returning the app error as a `Result`. To tell foreign errors apart, read
+   the wrapper's `cause` (`payload.cause instanceof SyntaxError`). The panic becomes that `Err`, as
    the `Right` of an `Either` that keeps it apart from the outcome's own
    errors (`Left`), and the `Outcome` left has no panic in it.
 3. A boundary has no errors of its own, so `intoInner` reads the app error
@@ -276,9 +279,9 @@ assertEquals(
 );
 ```
 
-This holds for object payloads, such as a `Panic`. A thrown primitive is
-reported again by every boundary that catches it; see
-[why primitives are reported every time](./concepts.md#why-primitives-are-reported-every-time).
+The same holds for a foreign throw, whose payload is its wrapper: pass that
+on, not its `cause`: a primitive thrown raw again is a new panic. See
+[one failure, seen raw by several boundaries](./concepts.md#one-failure-seen-raw-by-several-boundaries).
 
 ## How to attach a cause
 

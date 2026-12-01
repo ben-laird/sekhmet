@@ -6,8 +6,8 @@
  */
 
 import type { Fiber } from "@sekhmet/effect/fiber";
-import { FiberError } from "@sekhmet/effect/fiber-error";
-import { Result } from "@sekhmet/enum/result";
+import type { FiberError } from "@sekhmet/effect/fiber-error";
+import type { Result } from "@sekhmet/enum/result";
 import { type Vow, vowWithResolver } from "@sekhmet/vow";
 
 /**
@@ -38,10 +38,6 @@ export function fiberToVow<I, T, E>(
 	fiber: Fiber<I, T, E>,
 ): Vow<Result<T, FiberError<E>>> {
 	const { vow, resolve } = vowWithResolver<Result<T, FiberError<E>>>();
-	fiber.join((result) => {
-		resolve(
-			Result.fromMini(result).mapErr((error) => FiberError.fromMini(error)),
-		);
-	});
+	fiber.join(resolve);
 	return vow;
 }

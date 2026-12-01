@@ -11,7 +11,8 @@ import {
 	isolate,
 	isolateAnd,
 } from "@sekhmet/enum/core/mini";
-import type { FiberResult } from "../../fiber-error/mini/core.ts";
+import type { Result } from "@sekhmet/enum/result/mini";
+import type { FiberError } from "../../fiber-error/mini/core.ts";
 import type {
 	FiberState,
 	FiberStateVariants,
@@ -358,7 +359,7 @@ export function isComplete<I, T, E>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { isOkAnd, Ok } from "@sekhmet/enum/result/mini";
  * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
  * import { Complete, type FiberState, isCompleteAnd } from "@sekhmet/effect/fiber-state/mini";
  *
@@ -366,14 +367,14 @@ export function isComplete<I, T, E>(
  *
  * const held: FiberState<void, number, string> = Complete(result);
  *
- * assertEquals(isCompleteAnd(held, (candidate) => candidate === result), true);
+ * assertEquals(isCompleteAnd(held, (ended) => isOkAnd(ended, (n) => n === 1)), true);
  * assertEquals(isCompleteAnd(held, () => false), false);
  * ```
  */
 export function isCompleteAnd<I, T, E>(
 	self: Enum<Isolate<FiberStateVariants<I, T, E>, "Complete">> &
 		FiberState<I, T, E>,
-	predicate: (result: FiberResult<T, E>) => boolean,
+	predicate: (result: Result<T, FiberError<E>>) => boolean,
 ): boolean;
 /**
  * Checks whether a fiber state is `Complete`, with the fiber's result satisfying a
@@ -389,12 +390,12 @@ export function isCompleteAnd<I, T, E>(
  */
 export function isCompleteAnd<I, T, E>(
 	self: FiberState<I, T, E>,
-	predicate: (result: FiberResult<T, E>) => boolean,
+	predicate: (result: Result<T, FiberError<E>>) => boolean,
 ): self is Enum<Isolate<FiberStateVariants<I, T, E>, "Complete">> &
 	FiberState<I, T, E>;
 export function isCompleteAnd<I, T, E>(
 	self: FiberState<I, T, E>,
-	predicate: (result: FiberResult<T, E>) => boolean,
+	predicate: (result: Result<T, FiberError<E>>) => boolean,
 ): boolean {
 	return isolateAnd(self, "Complete", predicate);
 }

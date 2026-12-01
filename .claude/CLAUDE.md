@@ -9,12 +9,13 @@ code in this repository.
 
 ```bash
 # Run all tests
-deno test --no-prompt --parallel
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
 
 # Run tests with coverage analysis
 deno task gaps
 
-# Run tests for specific package
+# Run tests for specific package (packages/workflow/ also needs
+# --allow-write --allow-run)
 deno test packages/enum/
 
 # Run a single test file
@@ -43,6 +44,8 @@ CI_AI=true deno task ci
 #   state in schema source, no todo from @sekhmet/workflow in package
 #   source (known failures: scripts/ci/src/readiness/allowlisted.ts;
 #   after a migration, `deno task readiness:ratchet` drops fixed entries)
+# - Docs Site: assembles the docs site and fails on a dead link between pages
+#   (`deno task docs:assemble --check`)
 # - JSR publish dry run (fails on slow types)
 # - All tests, with coverage (CI: a per-package table on the GitHub job
 #   summary; AI mode: totals in the "Coverage Summary" step outputs)
@@ -177,7 +180,9 @@ Packages (`packages/`):
   `docs/decisions/machine.md`
 - `@sekhmet/matrix`: `matrix()` builds the Cartesian product of value arrays for
   parameterized tests
-- `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()`, a Rust-style
+- `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()` (all three
+  re-exported from `@sekhmet/primordials/panic`, as Rust's `panic!` is in
+  `core`: primordials can panic, this package handles panics), a Rust-style
   panic runtime (`definePanicRuntime()`: a reporting hook plus one
   `catchUnwind` boundary returning a `Vow<Outcome>`, no global state; code
   that runs user callbacks takes the narrowed `PanicBoundary`), a metadata
@@ -187,9 +192,14 @@ Packages (`packages/`):
   the main core (hand-written, not generated): its runtime's `catchUnwind`
   settles a main `Vow` of a main `Outcome`; `./mini` is the mini core.
   APIs take the mini `PanicBoundary`, which both runtimes satisfy.
-  Reporting is once per boundary, by identity; no error class is special
+  Reporting is once per boundary, by identity; no error class is special.
+  A throw of anything but a `Panic` is wrapped at the boundary in a
+  `Panic (Foreign)` whose `cause` is the thrown value, so `Panicked` always
+  holds a `Panic` (typed `unknown`) and even a primitive is reported once.
+  Its decision record is `docs/decisions/panic.md`
 - `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
-  `define`)
+  `define`, and the `Panic` class with `panic()`/`panicWithoutCause()` at
+  `@sekhmet/primordials/panic`); it depends on no other package
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
   parses under a panic runtime to a `Vow<Outcome<O, E, unknown>>`, both
   main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
@@ -313,6 +323,8 @@ package-name/
   encapsulation. Used extensively for creating type-safe wrappers (mimics Rust
   structs).
 - `getStructParams<T>()`: Extracts the encapsulated value from a `Struct<T>`.
+- `Panic<T>`, `panic()`, `panicWithoutCause()`: The throw for a broken
+  invariant; import them from `@sekhmet/panic` unless the package sits below it.
 
 **`@sekhmet/enum`**: Type-safe enum framework
 
@@ -523,6 +535,13 @@ type MyVariants =
   it fourth (the third is the error-text matcher). Readiness
   `assertion-messages` checks it, with the same per-file ratchet; see the
   table in CONTRIBUTING.md, "Every assertion says what should hold"
+- A test that leaks a timer or an open file fails: the root `deno.json` turns
+  on `sanitizeOps` and `sanitizeResources` for every test and doc test,
+  except in a linked `playground/` run from inside it. Fix the leak at its
+  cause; only a test that leaks on purpose opts itself out, with a why
+  comment. They miss fake timers, `AbortSignal.timeout`, suspended fibers and
+  unreleased `Lifetime`s, and compat ignores them (CONTRIBUTING.md, "A leaking
+  test fails")
 
 ### Given-When-Then Structure
 
