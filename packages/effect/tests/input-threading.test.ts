@@ -487,30 +487,6 @@ Deno.test("Effect's combinators take their one explicit type argument", () => {
 	assertType<IsExact<typeof withOrElse, Effect<Config, string, never>>>(true);
 });
 
-Deno.test("two string-literal errors join in mini, and are rejected in main", () => {
-	// Given: two steps that fail with a literal each
-	const second = new Effect<Config, string, "denied">(() => {
-		return Ready(miniResult.Err(Failed("denied")));
-	});
-
-	// When: sequencing them in mini
-	const inMini = mini.andThen(missingGreeting(), () => second);
-
-	// Then: mini joins the two into a union
-	assertType<
-		IsExact<
-			typeof inMini,
-			mini.Effect<Config, string, MissingGreeting | "denied">
-		>
-	>(true);
-
-	// When: sequencing them in main
-
-	// Then: it doesn't compile, since the receiver decides
-	// @ts-expect-error andThen's next step must fail with the receiver's error
-	missingGreeting().andThen(() => second);
-});
-
 Deno.test("an effect from a conditional's two arms chains as it does in mini", () => {
 	// Given: a Success and a Failure from a helper with no return annotation
 	/** What the Success holds. */

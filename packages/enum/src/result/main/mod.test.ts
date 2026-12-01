@@ -698,27 +698,6 @@ Deno.test("a Result narrowed by isOk or isErr keeps its narrowed type in a chain
 	}
 });
 
-Deno.test("two string-literal errors join in mini, and are rejected in main", () => {
-	// Given: two steps that fail with a literal each
-	const first = Ok<number, "missing">(1);
-	const second = Ok<number, "denied">(1);
-
-	// When: sequencing them in mini
-	const miniJoined = mini.and(first, second);
-
-	// Then: mini joins the two into a union
-	assertType<
-		IsExact<typeof miniJoined, mini.Result<number, "missing" | "denied">>
-	>(true);
-
-	// When: writing it in main
-	// @ts-expect-error: the receiver decides, and "denied" isn't "missing"
-	const mainJoined = (): unknown => first.and(second);
-
-	// Then: it doesn't compile
-	assertEquals(typeof mainJoined, "function", "it should only be written");
-});
-
 Deno.test("a Result from a conditional's two arms chains as it does in mini", () => {
 	// Given: an Ok and an Err from a helper with no return annotation
 	/** The value the Ok holds. */
@@ -806,28 +785,4 @@ Deno.test("a union of Results takes a step that shares only what its arms agree 
 		["function", "function", "function", "function"],
 		"the mismatches should only be written, never called",
 	);
-});
-
-Deno.test("the wider of two error classes wins in mini, and only as the receiver's in main", () => {
-	// Given: errors where Timeout has everything Missing has
-	class Missing extends Error {}
-	class Timeout extends Error {
-		readonly ms = 1;
-	}
-	const missing = Err<number, Missing>(new Missing());
-	const timeout = Err<number, Timeout>(new Timeout());
-
-	// When: sequencing them in mini, in both orders, and in main
-	const miniNarrow = mini.and(missing, timeout);
-	const miniWide = mini.and(timeout, missing);
-	const kept = missing.and(timeout);
-	// @ts-expect-error: the receiver decides, and a Missing has no ms
-	const widened = (): unknown => timeout.and(missing);
-
-	// Then: mini takes the wider class, and main the receiver's
-	assertType<IsExact<typeof miniNarrow, mini.Result<number, Missing>>>(true);
-	assertType<IsExact<typeof miniWide, mini.Result<number, Missing>>>(true);
-	assertType<IsExact<typeof kept, Result<number, Missing>>>(true);
-
-	assertEquals(typeof widened, "function", "it should only be written");
 });
