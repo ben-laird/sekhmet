@@ -959,7 +959,8 @@ per package.
   only `sanitizeResources: false`.
 - **What they miss:** a `FakeTime` timer, a promise that never settles, a
   suspended fiber and an unreleased `Lifetime`, since Deno tracks only its own
-  ops and resources. A timer that a step leaks is missed if it fires before
+  ops and resources. They also miss an `AbortSignal.timeout`, which can fire
+  during a later test. A timer that a step leaks is missed if it fires before
   the whole test ends. `deno task compat:test` ignores them.
 
 #### Type tests: exact, rejection and variance
