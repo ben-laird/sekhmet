@@ -144,9 +144,9 @@ continuation. So are the values the types that main shares with mini name:
 ## Learn more
 
 - Guides: [getting started](docs/getting-started.md),
-  [concepts](docs/concepts.md), [recipes](docs/recipes.md) and
+  [concepts](docs/concepts.md), [recipes](docs/recipes.md),
   [choose a continuation](docs/continuations.md) (writing an effect or an
-  operator by hand), also on the
+  operator by hand) and [testing effects](docs/testing.md), also on the
   [docs site](https://ben-laird.github.io/sekhmet/effect/).
 - API reference: [jsr.io/@sekhmet/effect](https://jsr.io/@sekhmet/effect).
 - Design: the
