@@ -105,6 +105,12 @@ than redefining them:
   receiver, through a `this` parameter: `flatten` of an `Option<Option<T>>`,
   `transpose` of an `Option<Result<T, E>>`, `intoValue` of a
   `ControlFlow<T, T>`. Calling one on any other receiver is a type error.
+- **Open**: what a receiver's type parameter is when the receiver has no value
+  of it: `never`, as the error of an `Ok(1)` is.
+- **Decided** (`Decided<Self, Arg>`): the type a main method settles on where
+  its receiver and its argument each have one: the receiver's, or the
+  argument's where the receiver's is [open](#operations). Never a union of the
+  two.
 - **`fromMini`**: the static method of each main class that gives a main view
   of a mini value (`Option.fromMini(miniOption)`). The view shares the mini
   value's state, so a main slot writes to the mini slot it views.

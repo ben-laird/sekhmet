@@ -3,7 +3,7 @@
  * the runtime's input, `and` hands it the previous value and `or` the
  * previous error, and `ctx.fork` gives a child its own input. Type tests
  * pin `Effect<I, T, E>`'s parameters: exact inference from the receiver and
- * the next step together, rejection of a mismatched input, value or error,
+ * the next step, rejection of a mismatched input, value or error,
  * variance, and `Success` and `Failure` fitting under any input.
  * Exercises `@sekhmet/effect`'s effect, continuation, fiber and runtime.
  */
@@ -320,7 +320,7 @@ Deno.test("Success and Failure take annotations, as Ok and Err do", () => {
 	const _wrongError: Effect<Config, never, number> = Failure(MISSING_GREETING);
 });
 
-Deno.test("andThen and and infer the error from both steps", () => {
+Deno.test("andThen and and take the error from the step that has it", () => {
 	// Given: a step that can't fail, and next steps that can
 	const name = readConfig((config) => config.name);
 	const explain = new Effect<string, string, MissingGreeting>((text) => {
@@ -362,7 +362,7 @@ Deno.test("andThen and and infer the error from both steps", () => {
 	);
 });
 
-Deno.test("andThen and orElse infer the input from both steps", () => {
+Deno.test("andThen and orElse take the input from the step that reads one", () => {
 	// Given: a step that needs nothing of its input, and one that reads config
 	const anyInput = new Effect<unknown, string, MissingGreeting>(() => {
 		return Ready(miniResult.Err(Failed(MISSING_GREETING)));
@@ -386,7 +386,7 @@ Deno.test("andThen and orElse infer the input from both steps", () => {
 	);
 });
 
-Deno.test("or and orElse infer the value from the receiver and the fallback together", () => {
+Deno.test("or and orElse take the value from the one that has it", () => {
 	// Given: an effect that can only fail, and a fallback that explains why
 	const failing = new Effect<Config, never, MissingGreeting>(() => {
 		return Ready(miniResult.Err(Failed(MISSING_GREETING)));
@@ -487,26 +487,28 @@ Deno.test("Effect's combinators take their one explicit type argument", () => {
 	assertType<IsExact<typeof withOrElse, Effect<Config, string, never>>>(true);
 });
 
-Deno.test("two string-literal errors join into a union, as in mini", () => {
+Deno.test("two string-literal errors join in mini, and are rejected in main", () => {
 	// Given: two steps that fail with a literal each
 	const second = new Effect<Config, string, "denied">(() => {
 		return Ready(miniResult.Err(Failed("denied")));
 	});
 
-	// When: sequencing them, in main and in mini
-	const joined = missingGreeting().andThen(() => second);
+	// When: sequencing them in mini
 	const inMini = mini.andThen(missingGreeting(), () => second);
 
-	// Then: TypeScript joins the literals, unlike two unrelated classes
-	assertType<
-		IsExact<typeof joined, Effect<Config, string, MissingGreeting | "denied">>
-	>(true);
+	// Then: mini joins the two into a union
 	assertType<
 		IsExact<
 			typeof inMini,
 			mini.Effect<Config, string, MissingGreeting | "denied">
 		>
 	>(true);
+
+	// When: sequencing them in main
+
+	// Then: it doesn't compile, since the receiver decides
+	// @ts-expect-error andThen's next step must fail with the receiver's error
+	missingGreeting().andThen(() => second);
 });
 
 Deno.test("an effect from a conditional's two arms chains as it does in mini", () => {
@@ -533,7 +535,7 @@ Deno.test("an effect from a conditional's two arms chains as it does in mini", (
 	const recovered = arms(false).orElse((error) => Success(error.id.length));
 	const fed = arms(false).or(idOf);
 
-	// Then: the chain joins what each arm supplies
+	// Then: the chain takes what each arm supplies
 	assertType<IsExact<typeof doubled, Effect<unknown, number, NotFound>>>(true);
 	assertType<IsExact<typeof shown, Effect<unknown, string, NotFound>>>(true);
 	assertType<IsExact<typeof recovered, Effect<unknown, number, never>>>(true);

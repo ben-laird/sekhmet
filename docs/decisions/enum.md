@@ -52,7 +52,10 @@ _Decided by the owner on 2026-11-30._
 
 ## 3. Main's `and`, `andThen`, `or` and `orElse` infer as mini's do (#15)
 
-_Decided by the owner on 2026-11-30._
+_Decided by the owner on 2026-11-30. Superseded the same day by
+[decision 5](#5-the-receiver-decides-237): the receiver's type is kept, so
+nothing joins. The methods, the typed `this`, `readers` and the costs listed
+last still hold._
 
 - **The rule:** a type parameter that both the receiver and the argument
   supply is inferred from the two together, in main as in mini. Main declares
@@ -143,3 +146,80 @@ _Decided by the owner on 2026-11-30._
   goes stale. `isPending` returns a `boolean`, since a narrowing to pending
   would ([vow 8](vow.md#8-ispending-returns-a-boolean-244)). Effect's `FiberState` and `SchedulerState` still change in
   place ([#209](https://github.com/ben-laird/sekhmet/issues/209)).
+
+## 5. The receiver decides (#237)
+
+_Decided by the owner on 2026-11-30. It supersedes the joining in
+[decision 3](#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15)._
+
+- **The rule:** a call never produces a union, or a wider type, that the
+  receiver didn't already have. Main's `and`, `andThen`, `or` and `orElse` keep
+  the receiver's type, and take the argument's only where the receiver leaves
+  it open (`never`): `Ok(1).andThen(() => Err("bad"))` is still a
+  `Result<never, string>`, and `None().or(Some(1))` an `Option<number>`.
+- **Why:** inferring from the two together let a fallback damage a good type.
+  `counts.or(Some(new Map()))` made an `Option<Map<any, any>>`, a fallback's
+  `{ a: 1 }` dropped an optional field, a misspelled literal became one more
+  member of a union, and `null` widened a value silently.
+- **The form:** `or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(this:
+  Option<SelfT>, optionB: mini.Option<SelfT | Nothing> |
+  mini.Option<Decided<SelfT, ArgT>>): Option<Decided<SelfT, ArgT>>`, where
+  `Decided<Self, Arg>` is `[Self] extends [never] ? Arg : Self`.
+- **Why the argument isn't just the second member:** a step whose own error
+  nothing fixes (`parse = <T, E>(x: T): Result<T, E>`, or `new Effect(fn)` inline)
+  made an open receiver's error `unknown`, which then accepted any error. The
+  first member is what TypeScript infers for it instead: `never`.
+- **Why the union is outside the enum:** it accepts the same values as
+  `mini.Option<SelfT | Nothing | Decided<SelfT, ArgT>>` but doesn't infer the
+  same. Through a union inside, TypeScript infers a declared union member by
+  member and then picks one, so an open receiver rejected a step that returns
+  `Result<U, NotFound | Denied>`, and kept only `Missing` of
+  `Missing | Timeout`.
+- **Why `Nothing`:** a lone bare `SelfE` is inferred from the argument too, so the
+  argument could widen it. TypeScript infers two bare parameters in a union only
+  as a last resort, and `Nothing` is a second one that is always `never`.
+- **The cost:** one more type parameter in every hover, last, so no explicit type
+  argument moves, and on an open receiver the argument is shown as a union
+  (`Result<string, A | B> | Result<string, never>`). On any other receiver its
+  members are the same type and show as one.
+- **Other spellings:** `Decided<SelfE, ArgE | SelfE>`, with no `Nothing`, infers the
+  same, but takes exponential time on a generic chain that alternates
+  `andThen((t) => Ok(t))` and `orElse((e) => Err(e))` (5.8s at 44 steps), since
+  each result's type names the last one twice, and prints a union alias
+  expanded. `NoInfer<SelfE> | …` is printed in every hover and error message of
+  an object type (`NotFound | NoInfer<NotFound>`). The class's own
+  `NoInfer<E> | …`, the form first tried by hand, still infers `unknown` for a step
+  nothing fixes, and one un-annotated arm's value wrongly.
+- **Terminals aren't covered.** A callback that returns the bare type
+  (`unwrapOrElse`) needs another form, which #237 adds.
+- **Where `Decided` lives:** `@sekhmet/enum/decided`, exported because main's
+  public signatures name it. Every package with a joint method depends on
+  enum already. `@sekhmet/primordials` was ruled out: a new minor of it would
+  load a second copy beside the one other packages pin, and a `Struct`'s key is
+  a symbol, so values of the two wouldn't fit each other.
+- **Stricter than mini, and than decision 3's main.** These stop compiling:
+  two literals of one primitive, `null` or `undefined` on a value type, an
+  argument of a class the receiver's structurally fits (the other order still
+  compiles, and keeps the receiver's), a misspelled literal, an argument typed
+  `unknown`, and a fallback that only an annotation on the result would widen
+  for. `or<number | null>(…)`, or an annotation on the receiver, widens.
+- **An `any` argument** no longer makes the result `any`: the receiver's type is
+  kept, and the `any` is taken only where the receiver is open.
+- **An argument's own arms are its own business:** a step whose two returns
+  are `Err("a" as const)` and `Err("b" as const)` supplies `"a" | "b"` to an
+  open receiver.
+- **Known limits.**
+  - In code generic over the parameter an inferred type shows `Decided<E, E>`,
+    though it is assignable to `E` both ways.
+  - A generic step passed by name to an open receiver (`Ok(1).andThen(parse)`)
+    still infers `unknown`, as it did before.
+  - In generic code a step leaves a `Result<T, E | NotFound>` as a
+    `Result<T, Decided<E | NotFound, E>>`, which a later `Err(new NotFound())`
+    doesn't fit. Annotate the result with its own type
+    (`const next: Result<T, E | NotFound> = …`).
+  - TypeScript 5.8 and older don't infer a fresh literal, tuple or tagged object
+    from an `or`'s receiver, so `mode.or(Some("off"))` on `"on" | "off"` is
+    rejected there, where decision 3's form widened it to `string`.
+  - A generic chain of about 100 steps or more is too deep for TypeScript (TS2321
+    or TS2589), since each result's type holds the last one. Concrete chains
+    aren't affected.

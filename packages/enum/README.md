@@ -42,6 +42,7 @@ The package has no root export: import the feature you need.
 | `@sekhmet/enum/latch-slot`   | `LatchSlot`: holds a `Latch` you can switch         |
 | `@sekhmet/enum/poll`         | `Poll`: `Ready(value)` or `Pending()`               |
 | `@sekhmet/enum/control-flow` | `ControlFlow`: `Continue(value)` or `Break(value)`  |
+| `@sekhmet/enum/decided`      | `Decided`: the types main's signatures settle on    |
 
 ## Main and mini
 

@@ -29,6 +29,7 @@
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Option as MiniOption } from "@/src/option/mini/core.ts";
+import type { Decided } from "../../decided/mod.ts";
 import { Option } from "../../option/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -221,6 +222,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 *
 	 * @template SelfE - The type of the error value (shared by both Results)
 	 * @template U - The type of the second success value
+	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param res - The Result to return if `self` is Ok
 	 * @returns `res` if `self` is Ok, otherwise the error from `self`
 	 * @example
@@ -239,10 +242,10 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<U, SelfE = E>(
+	and<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
 		this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">,
-		res: mini.Result<U, SelfE>,
-	): Result<U, SelfE>;
+		res: mini.Result<U, SelfE | Nothing> | mini.Result<U, Decided<SelfE, ArgE>>,
+	): Result<U, Decided<SelfE, ArgE>>;
 	and<U>(res: mini.Result<U, E>): Result<U, E> {
 		return Result.fromMini(mini.and(this, res));
 	}
@@ -256,6 +259,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 *
 	 * @template SelfE - The type of the error value
 	 * @template U - The type of the new success value
+	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param res - A function that takes the success value and returns a new Result
 	 * @returns The Result from the function if Ok, otherwise the original error
 	 * @example
@@ -277,10 +282,12 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U, SelfE = E>(
+	andThen<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
 		this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">,
-		res: (value: T) => mini.Result<U, SelfE>,
-	): Result<U, SelfE>;
+		res: (
+			value: T,
+		) => mini.Result<U, SelfE | Nothing> | mini.Result<U, Decided<SelfE, ArgE>>,
+	): Result<U, Decided<SelfE, ArgE>>;
 	andThen<U>(res: (value: T) => mini.Result<U, E>): Result<U, E> {
 		return Result.fromMini(mini.andThen(this, res));
 	}
@@ -293,6 +300,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 *
 	 * @template SelfT - The type of the success value (shared by both Results)
 	 * @template F - The type of the fallback error value
+	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param res - The fallback Result to return if `self` is Err
 	 * @returns `self` if Ok, otherwise `res`
 	 * @example
@@ -311,10 +320,10 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<F, SelfT = T>(
+	or<F, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Result<unknown, unknown> & Pick<Result<SelfT, unknown>, "ok">,
-		res: mini.Result<SelfT, F>,
-	): Result<SelfT, F>;
+		res: mini.Result<SelfT | Nothing, F> | mini.Result<Decided<SelfT, ArgT>, F>,
+	): Result<Decided<SelfT, ArgT>, F>;
 	or<F>(res: mini.Result<T, F>): Result<T, F> {
 		return Result.fromMini(mini.or(this, res));
 	}
@@ -328,6 +337,8 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 *
 	 * @template SelfT - The type of the success value
 	 * @template F - The type of the new error value
+	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
+	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param res - A function that takes the error value and returns a new Result
 	 * @returns `self` if Ok, otherwise the Result from the recovery function
 	 * @example
@@ -346,10 +357,12 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<F, SelfT = T>(
+	orElse<F, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
 		this: Result<unknown, unknown> & Pick<Result<SelfT, unknown>, "ok">,
-		res: (err: E) => mini.Result<SelfT, F>,
-	): Result<SelfT, F>;
+		res: (
+			err: E,
+		) => mini.Result<SelfT | Nothing, F> | mini.Result<Decided<SelfT, ArgT>, F>,
+	): Result<Decided<SelfT, ArgT>, F>;
 	orElse<F>(res: (err: E) => mini.Result<T, F>): Result<T, F> {
 		return Result.fromMini(mini.orElse(this, res));
 	}

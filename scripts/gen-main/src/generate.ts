@@ -730,6 +730,7 @@ function methodDoc({
 	name,
 	jsDoc,
 	templates,
+	added,
 	dropParam,
 	receiver,
 	module,
@@ -738,6 +739,8 @@ function methodDoc({
 	jsDoc: JsDoc | undefined;
 	/** The method's name for each renamed type parameter, or `undefined` to drop its `@template`. */
 	templates: ReadonlyMap<string, string | undefined>;
+	/** The `@template`s of type parameters that only the method declares. */
+	added: readonly JsDocTag[];
 	dropParam: string;
 	receiver: Receiver;
 	module: Module;
@@ -771,7 +774,12 @@ function methodDoc({
 		return renamed === undefined ? [] : [{ ...tag, name: renamed }];
 	});
 
-	return { doc: source.doc, tags: [...tags, see] };
+	const end = tags.findLastIndex((tag) => tag.kind === "template") + 1;
+
+	return {
+		doc: source.doc,
+		tags: [...tags.slice(0, end), ...added, ...tags.slice(end), see],
+	};
 }
 
 /**
@@ -1036,30 +1044,69 @@ function classRename({
 	return ok(rename);
 }
 
-/** The prefix of a joint type parameter's name, before the class's name for it. */
+/** The prefix of the receiver's type for a joint parameter, before the class's name for it. */
 const JOINT_PREFIX = "Self";
+
+/** The prefix of the argument's type for a joint parameter. */
+const ARGUMENT_PREFIX = "Arg";
+
+/**
+ * The type parameter that a joint method declares beside its own, always
+ * `never`. With two bare parameters in a union, TypeScript infers either from
+ * an argument only as a last resort, so the receiver's stays its own.
+ */
+const NOTHING = "Nothing";
+
+/** The module of the type that decides a joint parameter. */
+const DECIDED_ENTRYPOINT = "@sekhmet/enum/decided";
+
+/** The same module in that package, for its own features. */
+const DECIDED_FILE = "src/decided/mod.ts";
 
 /** The module of a barrel's functions that write through their receiver. */
 const MUTATION_MODULE = "/mutation.ts";
 
-/** The type parameters a method infers from its receiver and arguments together. */
-interface JointParams {
-	/** Their declarations, in mini's order. */
+/** A joint parameter: one that a method's receiver and an argument both supply. */
+interface JointParam {
+	/** Mini's declaration of it. */
+	readonly declared: TypeParam;
+	/** The class's name for it. */
+	readonly own: string;
+	/** The method's name for the receiver's type (`SelfE`). */
+	readonly self: string;
+	/** The method's name for the argument's type (`ArgE`); none for an `in` one, which both infer. */
+	readonly argument: string | undefined;
+	/** Whether the class annotates it `in` or `out`. */
+	readonly annotated: boolean;
+}
+
+/** What a joint method declares, and how it spells its joint parameters. */
+interface JointSignature {
+	/** The type parameters it adds: each receiver's, each argument's, then `Nothing`. */
 	readonly typeParams: readonly TypeParam[];
-	/** The method's name for each, by its mini name. */
-	readonly names: ReadonlyMap<string, string>;
-	/** The class's type parameter each defaults to, by its mini name. */
+	/** Their defaults, by name: the class's, and the receiver's. */
 	readonly defaults: ReadonlyMap<string, string>;
+	/** The method's name for each receiver's type, by its mini name. */
+	readonly names: ReadonlyMap<string, string>;
+	/** How a step that doesn't decide one spells it (`SelfE | Nothing`), by its mini name. */
+	readonly undecided: ReadonlyMap<string, string>;
+	/** How the result spells each (`Decided<SelfE, ArgE>`), by its mini name. */
+	readonly decided: ReadonlyMap<string, string>;
 	/** The type of the method's `this`, when it has any. */
 	readonly receiver: string | undefined;
+	/** The docs of the type parameters mini doesn't declare. */
+	readonly templates: readonly JsDocTag[];
 }
 
 /** What a method that isn't joint declares: nothing. */
-const NO_JOINT: JointParams = {
+const NO_JOINT: JointSignature = {
 	typeParams: [],
-	names: new Map(),
 	defaults: new Map(),
+	names: new Map(),
+	undecided: new Map(),
+	decided: new Map(),
 	receiver: undefined,
+	templates: [],
 };
 
 /** The feature's `joint` entry for one of its own functions, if any. */
@@ -1158,13 +1205,13 @@ function jointError({
 	signature,
 	form,
 	rename,
-	names,
+	joint,
 }: {
 	entry: JointMethod;
 	signature: FunctionDeclaration;
 	form: ReceiverForm | undefined;
 	rename: ReadonlyMap<string, string>;
-	names: ReadonlyMap<string, string>;
+	joint: readonly JointParam[];
 }): string | undefined {
 	if (form?.kind !== "plain") {
 		return "`joint` names a function whose receiver isn't `self: Primary<…>` passing distinct type parameters";
@@ -1176,12 +1223,15 @@ function jointError({
 	if (stray !== undefined) {
 		return `\`joint\` names ${stray}, which isn't a type parameter its receiver passes`;
 	}
-	const supplied = new Set(
-		signature.params.slice(1).flatMap((param) => suppliedBy(param.type)),
-	);
+	const args = signature.params.slice(1).map((param) => param.type);
+	const supplied = new Set(args.flatMap(suppliedBy));
 	const unshared = entry.parameters.find((param) => !supplied.has(param));
 	if (unshared !== undefined) {
 		return `\`joint\` names ${unshared}, which no argument supplies`;
+	}
+	const unannotated = joint.find(({ annotated }) => !annotated);
+	if (unannotated !== undefined) {
+		return `a joint method infers ${unannotated.own} by its variance, so ${form.type.name} must annotate it \`in\` or \`out\``;
 	}
 	const taken = new Set([
 		...rename.values(),
@@ -1189,19 +1239,73 @@ function jointError({
 			return rename.has(tp.name) ? [] : [tp.name];
 		}),
 	]);
-	const clash = [...names.values()].find((joint) => taken.has(joint));
+	const clash = joint
+		.flatMap(({ self, argument }) => {
+			return argument === undefined ? [self] : [self, argument, NOTHING];
+		})
+		.find((name) => taken.has(name));
 
 	return clash === undefined
 		? undefined
 		: `the joint type parameter ${clash} is already a type parameter; rename that one in mini`;
 }
 
+/** Imports the type that decides a joint parameter, and names it. */
+function decidedType(module: Module): string {
+	const [home] = /^.*\/packages\/enum\//.exec(module.outputUrl) ?? [];
+	const specifier =
+		home === undefined
+			? DECIDED_ENTRYPOINT
+			: specifierFor({ from: module.outputUrl, to: `${home}${DECIDED_FILE}` });
+
+	return importType({ module, specifier, name: "Decided" });
+}
+
 /**
- * The type parameters of a signature that the feature's `joint` entry for it
- * makes the method's own, given the `rename` of mini's parameters to the
- * class's. The receiver must be plain and pass each of them.
+ * How an argument spells its types, given how the result spells them. A named
+ * type that takes a joint parameter becomes a union of two of itself: one with
+ * the receiver's type, which a step's own type parameter falls back to, and
+ * the decided one. The union is outside the named type, since TypeScript
+ * infers a declared union (`Result<T, A | B>`) member by member through one
+ * inside it.
  */
-function jointParams({
+function stepContext({
+	context,
+	undecided,
+}: {
+	context: RenderContext;
+	undecided: ReadonlyMap<string, string>;
+}): RenderContext {
+	const open: RenderContext = {
+		...context,
+		rename: new Map([...context.rename, ...undecided]),
+	};
+
+	return {
+		...context,
+		override(type) {
+			const takesOne =
+				type.kind === "ref" &&
+				type.args.some((arg) => {
+					return (
+						arg.kind === "ref" &&
+						arg.resolution.kind === "typeParam" &&
+						undecided.has(arg.name)
+					);
+				});
+			if (!takesOne) return undefined;
+
+			return `(${renderType({ type, context: open })} | ${renderType({ type, context })})`;
+		},
+	};
+}
+
+/**
+ * How a signature spells the type parameters that the feature's `joint` entry
+ * for it lists, given the `rename` of mini's parameters to the class's. The
+ * receiver must be plain and pass each of them.
+ */
+function jointSignature({
 	module,
 	name,
 	signature,
@@ -1217,18 +1321,30 @@ function jointParams({
 	receiver: Receiver;
 	rename: ReadonlyMap<string, string>;
 	classParams: readonly TypeParam[];
-}): Generated<JointParams> {
+}): Generated<JointSignature> {
 	const { feature } = module;
 	const entry = jointEntry({ feature, name, receiver });
 	if (entry === undefined || !isClassFeature(feature)) return ok(NO_JOINT);
 
-	const defaults = new Map(
-		[...rename].filter(([param]) => entry.parameters.includes(param)),
-	);
-	const names = new Map(
-		[...defaults].map(([param, own]) => [param, `${JOINT_PREFIX}${own}`]),
-	);
-	const message = jointError({ entry, signature, form, rename, names });
+	const joint = signature.typeParams.flatMap((declared): JointParam[] => {
+		const own = rename.get(declared.name);
+		if (own === undefined || !entry.parameters.includes(declared.name)) {
+			return [];
+		}
+		const erased = erasure(module.variances.get(own) ?? []);
+		const input = erased === "never";
+
+		return [
+			{
+				declared,
+				own,
+				self: `${JOINT_PREFIX}${own}`,
+				argument: input ? undefined : `${ARGUMENT_PREFIX}${own}`,
+				annotated: erased !== undefined,
+			},
+		];
+	});
+	const message = jointError({ entry, signature, form, rename, joint });
 	if (message !== undefined) return failure({ feature, symbol: name, message });
 
 	const thisType = jointReceiver({
@@ -1236,17 +1352,68 @@ function jointParams({
 		feature,
 		name,
 		classParams,
-		joint: new Map(
-			[...defaults.values()].map((own) => [own, `${JOINT_PREFIX}${own}`]),
-		),
+		joint: new Map(joint.map(({ own, self }) => [own, self])),
 	});
 	if (!thisType.ok) return thisType;
 
+	const settled = joint.flatMap(({ declared, self, argument }) => {
+		if (argument === undefined) return [];
+		const decided = `${decidedType(module)}<${self}, ${argument}>`;
+
+		return [{ declared, self, argument, decided }];
+	});
+	const nothing: TypeParam = {
+		name: NOTHING,
+		constraint: { kind: "keyword", keyword: "never" },
+		default: { kind: "keyword", keyword: "never" },
+	};
+	const names = new Map(
+		joint.map(({ declared, self }) => [declared.name, self] as const),
+	);
+
 	return ok({
-		typeParams: signature.typeParams.filter((tp) => names.has(tp.name)),
+		typeParams: [
+			...joint.map(({ declared }) => declared),
+			...settled.map(({ declared, argument }) => {
+				return { ...declared, name: argument };
+			}),
+			...(settled.length === 0 ? [] : [nothing]),
+		],
+		defaults: new Map([
+			...joint.map(({ declared, own }) => [declared.name, own] as const),
+			...settled.map(({ argument, self }) => [argument, self] as const),
+		]),
 		names,
-		defaults,
+		undecided: new Map(
+			settled.map(({ declared, self }) => {
+				return [declared.name, `${self} | ${NOTHING}`] as const;
+			}),
+		),
+		decided: new Map([
+			...names,
+			...settled.map(({ declared, decided }) => {
+				return [declared.name, decided] as const;
+			}),
+		]),
 		receiver: thisType.value,
+		templates: [
+			...settled.map(({ self, argument }): JsDocTag => {
+				return {
+					kind: "template",
+					name: argument,
+					doc: `The argument's \`${self}\`, used only where the receiver's is \`never\``,
+				};
+			}),
+			...(settled.length === 0
+				? []
+				: [
+						{
+							kind: "template" as const,
+							name: NOTHING,
+							doc: "Always `never`: it keeps the argument from changing the receiver's types",
+						},
+					]),
+		],
 	});
 }
 
@@ -1343,7 +1510,7 @@ function methodHead({
 		selfType: exactReceiverType(receiver),
 	});
 	if (!renamed.ok) return renamed;
-	const joined = jointParams({
+	const joined = jointSignature({
 		module,
 		name,
 		signature,
@@ -1354,8 +1521,12 @@ function methodHead({
 	});
 	if (!joined.ok) return joined;
 	const joint = plain ? NO_JOINT : joined.value;
-	const rename = new Map([...renamed.value, ...joint.names]);
-	const renames = new Set(rename.values());
+	const rename = new Map([...renamed.value, ...joint.decided]);
+	const names = new Map([...renamed.value, ...joint.names]);
+	const renames = new Set([
+		...names.values(),
+		...joint.typeParams.map((tp) => tp.name),
+	]);
 	const captured = [...signature.params, { type: signature.returnType }]
 		.flatMap((param) => nestedTypeParams(param.type))
 		.find((nested) => !rename.has(nested) && renames.has(nested));
@@ -1428,9 +1599,10 @@ function methodHead({
 		rename,
 		...(receiver.barrel === undefined ? {} : { barrel: receiver.barrel }),
 	});
+	const argumentContext = stepContext({ context, undecided: joint.undecided });
 	const typeParams = renderTypeParams({
 		typeParams: [...methodTypeParams, ...joint.typeParams],
-		context,
+		context: { ...context, rename: names },
 		modifiers: modifiersOf({ module, declaration: signature }),
 		defaults: joint.defaults,
 	});
@@ -1443,7 +1615,11 @@ function methodHead({
 	const adapted = new Map<Param, AdaptedCallback>();
 	if (field === undefined && !curried) {
 		for (const param of params) {
-			const callback = adaptedCallback({ module, context, param });
+			const callback = adaptedCallback({
+				module,
+				context: argumentContext,
+				param,
+			});
 			if (!callback.ok) {
 				return failure({ feature, symbol: name, message: callback.error });
 			}
@@ -1453,7 +1629,10 @@ function methodHead({
 	const paramList = [
 		...thisParam,
 		...methodParams.map((param) => {
-			return adapted.get(param)?.param ?? renderParam({ param, context });
+			return (
+				adapted.get(param)?.param ??
+				renderParam({ param, context: argumentContext })
+			);
 		}),
 	].join(", ");
 	const forward = (param: Param): string => {
@@ -1478,6 +1657,7 @@ function methodHead({
 				...[...rename.keys()].map((param) => [param, undefined] as const),
 				...joint.names,
 			]),
+			added: joint.templates,
 			dropParam: self?.name ?? "self",
 			receiver,
 			module,

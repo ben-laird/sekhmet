@@ -514,7 +514,7 @@ Deno.test("main Option stays covariant with receiver-constrained methods", () =>
 	);
 });
 
-Deno.test("Option.or and Option.orElse infer the value from the receiver and the fallback together", () => {
+Deno.test("Option.or and Option.orElse take the value type from the one that has it", () => {
 	// Given: a None with no value type of its own, and a fallback
 	/** The value the fallback holds. */
 	const FALLBACK = 1;
@@ -646,26 +646,31 @@ Deno.test("Option.or and Option.orElse take an explicit value type", () => {
 	assertType<IsExact<typeof next, Option<string>>>(true);
 });
 
-Deno.test("two string literals, or null, join into a union in or, as in mini", () => {
+Deno.test("two string literals, or null, join in mini, and are rejected in main", () => {
 	// Given: an Option of one literal, and a fallback of another
 	const a = Some<"a">("a");
 	const b = Some<"b">("b");
 
-	// When: recovering one with the other, in main and in mini
-	const joined = a.or(b);
+	// When: recovering one with the other in mini, and with a null
 	const miniJoined = mini.or(a, b);
-
-	// Then: TypeScript joins the literals, unlike two unrelated types
-	assertType<IsExact<typeof joined, Option<"a" | "b">>>(true);
-	assertType<IsExact<typeof miniJoined, mini.Option<"a" | "b">>>(true);
-
-	// When: the fallback holds null
-	const nullable = Some(1).or(Some(null));
 	const miniNullable = mini.or(mini.Some(1), mini.Some(null));
 
-	// Then: null joins too
-	assertType<IsExact<typeof nullable, Option<number | null>>>(true);
+	// Then: mini joins the two into a union
+	assertType<IsExact<typeof miniJoined, mini.Option<"a" | "b">>>(true);
 	assertType<IsExact<typeof miniNullable, mini.Option<number | null>>>(true);
+
+	// When: writing each in main
+	// @ts-expect-error: the receiver decides, and "b" isn't "a"
+	const mainJoined = (): unknown => a.or(b);
+	// @ts-expect-error: the receiver decides, and null isn't a number
+	const mainNullable = (): unknown => Some(1).or(Some(null));
+
+	// Then: neither compiles
+	assertEquals(
+		[typeof mainJoined, typeof mainNullable],
+		["function", "function"],
+		"the mismatches should only be written, never called",
+	);
 });
 
 Deno.test("a union of Options takes andThen, but not or or orElse", () => {
