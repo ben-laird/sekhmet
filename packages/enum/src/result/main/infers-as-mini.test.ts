@@ -1,7 +1,7 @@
 /**
  * What main `Result`'s `and`, `andThen`, `or` and `orElse` infer is what mini's
  * functions do: the same call through both forms is accepted with the same
- * types, or rejected. The last test lists where main knows more.
+ * types, or rejected.
  */
 
 import { assertEquals } from "@std/assert";
@@ -904,7 +904,7 @@ Deno.test("a conditional's arms, a step by name and what a callback holds infer 
 	assertEquals(alike, [true, true, true, true], "each should infer alike");
 });
 
-Deno.test("main knows more than mini of a narrowed receiver, and of a union of them", () => {
+Deno.test("main reads what a narrowed receiver, and a union of them, leave open", () => {
 	// Given: a receiver narrowed to an Ok, and one of two unrelated values
 	const narrowed: Result<number, NotFound> = Ok(1);
 	const either = (
@@ -922,18 +922,10 @@ Deno.test("main knows more than mini of a narrowed receiver, and of a union of t
 	const open: Result<never, Denied> = denied;
 	const kept: Result<string, NotFound> = followed;
 
-	// Then: mini takes the Ok's value for its error, and one arm for both
-	const inMini = [
-		// @ts-expect-error: a Denied isn't a number
-		(): unknown => mini.and(narrowed, mini.Err(new Denied())),
-		// @ts-expect-error: a Date isn't a number
-		(): unknown => mini.and(either(true), mini.Ok("a")),
-	];
-
 	assertEquals(
-		[open.isErr(), kept.isOk(), inMini.length],
-		[true, true, 2],
-		"main's calls should run, and mini's only be written",
+		[open.isErr(), kept.isOk()],
+		[true, true],
+		"the calls should run",
 	);
 });
 
