@@ -133,8 +133,12 @@ and `fork` do at the root; the mini ones are in `@sekhmet/effect/effect/mini`
 
 Some values are mini in main too: the `Fiber` that `ctx.fork` starts, what a
 `match` on a `FiberState` hands its arms and what its `Queued`, `Running` and
-`Suspended` records hold, the results inside a continuation, and the types the
-aliases `FiberResult`, `Finalizer`, `EffectResult` and `EffectOutput` name.
+`Suspended` records hold, and the results and continuations inside a
+continuation. So are the values the types that main shares with mini name:
+`FiberResult`, `Finalizer`, `FiberParams`, `FiberStateVariants`, `EffectFn`,
+`EffectResult`, `EffectOutput` and the continuation types
+(`AsyncContinuation`, `DeferredContinuation`, `ChainedContinuation`,
+`ChainedSteps` and `ContinuationVariants`). `getStructParams` gives those too.
 
 ## Learn more
 

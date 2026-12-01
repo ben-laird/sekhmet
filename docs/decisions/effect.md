@@ -288,9 +288,27 @@ as before (to the same bytes, but for some 30 more with `joinEffect`, whose wait
 is now shared). No export path is added or removed:
 `@sekhmet/effect/concurrency/concurrency` is the mini file, as it was, and the
 mini `fork` is `@sekhmet/effect/fiber/mini`'s, which bundles alone to within a
-few bytes of what `@sekhmet/effect/execution` did. Importing
-`@sekhmet/effect/execution` or `…/concurrency` now loads the main classes.
-_Decided by the owner, 2026-12-01 (#277)._
+few bytes of what `@sekhmet/effect/execution` did. _Decided by the owner,
+2026-12-01 (#277)._
+
+**Main's bundles grow,** since main `Fiber` and `FiberState` now use the main
+`Result` and `FiberError` classes, and methods can't be shaken off a class. Of
+the 7.7 kB that `…/fiber` grew by, `Result` is 4.9 (the main `Option` it converts
+to included) and `FiberError` 2.8. In
+bytes, for `import * as m` of an entrypoint unless it says otherwise, bundled with
+`deno bundle --minify --platform browser` (Deno 2.9.8), before
+(97e75ec6) and after:
+
+| Entrypoint                 | Before |  After |
+| -------------------------- | -----: | -----: |
+| `@sekhmet/effect`          | 27,226 | 27,558 |
+| `…/fiber`                  |  7,441 | 15,193 |
+| `…/fiber`, `{ fork }`      |  7,305 | 15,057 |
+| `…/fiber-state`            | 10,601 | 12,598 |
+| `…/concurrency`            |  2,497 | 12,400 |
+| `…/execution`              |  3,592 | 15,181 |
+| `…/fiber/mini`             |  4,483 |  4,513 |
+| `…/fiber/mini`, `{ fork }` |  3,481 |  3,481 |
 
 **What main still hands out as mini:**
 
@@ -301,8 +319,12 @@ _Decided by the owner, 2026-12-01 (#277)._
 - Main `Continuation`'s functions: an `Async`'s `resolve` takes a mini
   `Continuation`, a `Deferred` or a `Chained`'s steps return one, and a
   `nextStep` is handed the mini `EffectResult` the fiber builds for a throw.
-- The aliases main re-exports: `FiberResult`, `Finalizer`, `EffectResult` and
-  `EffectOutput` name mini classes.
+- The types main re-exports from mini, which name mini classes: `FiberResult`,
+  `Finalizer`, `FiberParams` (its `fiberState`), `FiberStateVariants`, `EffectFn`
+  (the continuation it returns), `EffectResult`, `EffectOutput`,
+  `AsyncContinuation`, `DeferredContinuation`, `ChainedContinuation`,
+  `ChainedSteps` and `ContinuationVariants`; and so what `getStructParams` gives
+  for a main `Fiber`, `FiberState`, `Effect` or `Continuation`.
 
 **`joinEffect` takes the steps mini's does.** gen-main converts a returned
 `Effect` by mapping it, and an operator costs two steps (decision 7): waiting on
