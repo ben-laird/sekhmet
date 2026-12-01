@@ -83,7 +83,7 @@ Deno.test("releasedPackages lists only packages this run uploaded", () => {
 	const result = PARTIAL_FAILURE;
 
 	// When: listing what reached JSR
-	const released = releasedPackages(result);
+	const released = releasedPackages({ result, force: false });
 
 	// Then: only @fx/a, located through the tracked packages
 	assertEquals(
@@ -105,7 +105,11 @@ Deno.test("gitHubReleases uses dv's release notes on a normal run", () => {
 	const result = PARTIAL_FAILURE;
 
 	// When: choosing Releases with no CHANGELOGs read
-	const releases = gitHubReleases({ result, changelogs: new Map() });
+	const releases = gitHubReleases({
+		result,
+		force: false,
+		changelogs: new Map(),
+	});
 
 	// Then: @fx/a gets one with its notes; the failed @fx/b gets none
 	assertEquals(
@@ -115,13 +119,96 @@ Deno.test("gitHubReleases uses dv's release notes on a normal run", () => {
 	);
 });
 
+Deno.test("releasedPackages adds what a forced run found on JSR", () => {
+	// Given: the --force run: @fx/a already on JSR (skipped), @fx/b uploaded
+	const result = FORCE_RECOVERY;
+
+	// When: listing the released packages, as forced and as not
+	const forced = releasedPackages({ result, force: true });
+	const unforced = releasedPackages({ result, force: false });
+
+	// Then: the skipped package counts only when forced
+	assertEquals(
+		forced.map(({ tag }) => tag),
+		["@fx/a@0.1.0", "@fx/b@0.1.0"],
+		"a forced run should list the skipped package and the uploaded one",
+	);
+
+	assertEquals(
+		unforced.map(({ tag }) => tag),
+		["@fx/b@0.1.0"],
+		"a run that is not forced should list only the uploaded package",
+	);
+});
+
+Deno.test("releasedPackages omits a version that is not on JSR, even when forced", () => {
+	// Given: a run where @fx/b failed, and one whose plugin published nothing
+	const failed = PARTIAL_FAILURE;
+	const unpublished = {
+		...FORCE_RECOVERY,
+		releaseOpOutcomes: [
+			{ package: "@fx/a", tag: "@fx/a@0.1.0", ok: true, published: false },
+		],
+	};
+
+	// When: listing both as forced runs
+	const afterFailure = releasedPackages({ result: failed, force: true });
+	const afterNothing = releasedPackages({ result: unpublished, force: true });
+
+	// Then: neither the failed nor the unpublished package is listed
+	assertEquals(
+		afterFailure.map(({ tag }) => tag),
+		["@fx/a@0.1.0"],
+		"a failed publish should not be listed",
+	);
+
+	assertEquals(
+		afterNothing,
+		[],
+		"a package neither uploaded nor found on JSR should not be listed",
+	);
+});
+
+Deno.test("releasedPackages recovers only tracked packages at their tag's version", () => {
+	/** A tag for another version than the manifest's 0.1.0. */
+	const STALE_TAG = "@fx/a@0.0.9";
+
+	// Given: skipped outcomes for a stale tag and for a package dv doesn't track
+	const result = {
+		...FORCE_RECOVERY,
+		releaseOpOutcomes: [
+			{ package: "@fx/a", tag: STALE_TAG, ok: true, skipped: true },
+			{
+				package: "@fx/private",
+				tag: "@fx/private@0.1.0",
+				ok: true,
+				skipped: true,
+			},
+		],
+	};
+
+	// When: listing the released packages of the forced run
+	const released = releasedPackages({ result, force: true });
+
+	// Then: neither is listed
+	assertEquals(
+		released,
+		[],
+		"a stale tag or an untracked package should never be recovered",
+	);
+});
+
 Deno.test("gitHubReleases covers a forced recovery run, whose plan is empty", () => {
+	/** The notes under @fx/a's 0.1.0 heading. */
+	const NOTES_A = "### Added\n\n- a";
+
 	/** The notes under @fx/b's 0.1.0 heading. */
 	const NOTES_B = "### Fixed\n\n- b";
 
 	// Given: the --force run: no awaiting entries, @fx/a skipped, @fx/b uploaded
 	const result = FORCE_RECOVERY;
 	const changelogs = new Map([
+		["packages/a", `# Changelog\n\n## [0.1.0] - 2026-11-16\n\n${NOTES_A}\n`],
 		["packages/b", `# Changelog\n\n## [0.1.0] - 2026-11-16\n\n${NOTES_B}\n`],
 	]);
 
@@ -132,27 +219,37 @@ Deno.test("gitHubReleases covers a forced recovery run, whose plan is empty", ()
 	);
 
 	// When: choosing Releases
-	const releases = gitHubReleases({ result, changelogs });
+	const releases = gitHubReleases({ result, force: true, changelogs });
 
-	// Then: @fx/b gets its Release, notes taken from its CHANGELOG
+	// Then: both get a Release, notes taken from their CHANGELOGs
 	assertEquals(
 		releases,
-		[{ tag: "@fx/b@0.1.0", notes: NOTES_B }],
-		"the uploaded package should get its CHANGELOG section as notes",
+		[
+			{ tag: "@fx/a@0.1.0", notes: NOTES_A },
+			{ tag: "@fx/b@0.1.0", notes: NOTES_B },
+		],
+		"the skipped and the uploaded package should get their CHANGELOG sections",
 	);
 });
 
 Deno.test("gitHubReleases falls back when there is no changelog section", () => {
-	// Given: the --force run with no CHANGELOG for @fx/b
+	// Given: the --force run with no CHANGELOGs
 	const result = FORCE_RECOVERY;
 
 	// When: choosing Releases
-	const releases = gitHubReleases({ result, changelogs: new Map() });
+	const releases = gitHubReleases({
+		result,
+		force: true,
+		changelogs: new Map(),
+	});
 
-	// Then: the body is the fallback
+	// Then: the bodies are the fallback
 	assertEquals(
 		releases,
-		[{ tag: "@fx/b@0.1.0", notes: "Release @fx/b@0.1.0." }],
+		[
+			{ tag: "@fx/a@0.1.0", notes: "Release @fx/a@0.1.0." },
+			{ tag: "@fx/b@0.1.0", notes: "Release @fx/b@0.1.0." },
+		],
 		"a package without a CHANGELOG should get the one-line fallback",
 	);
 });
