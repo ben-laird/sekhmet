@@ -947,7 +947,9 @@ detected`. The root `deno.json` turns on Deno's `sanitizeOps` and
 `sanitizeResources`, which are off by default, for every test: `deno task ci`,
 `deno task gaps`, `deno test` with or without a path or from inside a
 workspace, and the doc tests' code blocks. Nothing needs setting per test or
-per package.
+per package. The exception is a linked `playground/` whose own `deno.json` is
+the config, which hides the root's
+([Dogfooding a worktree](#dogfooding-a-worktree)).
 
 - **Fix the cause.** Clear the timer, close the file or await the work, and
   don't wait longer instead. A leak in package source is a bug to file.
