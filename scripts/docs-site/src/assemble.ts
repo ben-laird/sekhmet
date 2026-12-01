@@ -16,6 +16,7 @@
  */
 
 import { join } from "@std/path/posix/join";
+import { findDeadLinks, SITE_URL } from "./dead-links.ts";
 import {
 	DOC_KIND_HEADINGS,
 	DOC_KINDS,
@@ -139,6 +140,13 @@ export type PageError =
 			readonly file: string;
 			/** Why it can't be read as an example. */
 			readonly error: ExampleError;
+	  }
+	| {
+			readonly kind: "dead-link";
+			/** The linking page's path on the site, e.g. `enum/recipes.md`. */
+			readonly page: string;
+			/** The link target, as rewritten for the site. */
+			readonly target: string;
 	  };
 // {}
 
@@ -158,6 +166,9 @@ export function describePageError(error: PageError): string {
 		}
 		case "example": {
 			return `${error.file}: ${describeExampleError(error.error)}`;
+		}
+		case "dead-link": {
+			return `${error.page}: dead link ${error.target}: the site has no such page; link another package's guide by its page under ${SITE_URL}, or an unpublished package's file by its URL on GitHub`;
 		}
 	}
 }
@@ -661,7 +672,8 @@ function examplesIndex(
  *   packages: set by `deno task docs:dev`, never by the deployed build
  * @returns The pages to write and the navigation, or every page whose
  *   frontmatter is invalid or names an unknown kind, and every test file
- *   that can't be read as an example
+ *   that can't be read as an example; with none of those, every link to a
+ *   page the site doesn't have
  */
 export function planSite({
 	rootReadme,
@@ -823,5 +835,13 @@ export function planSite({
 	});
 
 	if (errors.length > 0) return err(errors);
+	const deadLinks = findDeadLinks(pages);
+	if (deadLinks.length > 0) {
+		return err(
+			deadLinks.map((deadLink) => {
+				return { kind: "dead-link", ...deadLink };
+			}),
+		);
+	}
 	return ok({ pages, sidebar, nav, glossary, examples });
 }

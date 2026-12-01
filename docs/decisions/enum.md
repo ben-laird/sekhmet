@@ -157,6 +157,10 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   the receiver's type, and take the argument's only where the receiver leaves
   it open (`never`): `Ok(1).andThen(() => Err("bad"))` is still a
   `Result<never, string>`, and `None().or(Some(1))` an `Option<number>`.
+- **The stated exception:** `Recovery`'s `when` fails with `E | F`. The rule is
+  that a call never infers a union out of types that should agree. `when`'s
+  `otherwise` adds a failure of its own and shares none with the receiver, so
+  either can come out. _Decided by the owner, 2026-11-30._
 - **Why:** inferring from the two together let a fallback damage a good type.
   `counts.or(Some(new Map()))` made an `Option<Map<any, any>>`, a fallback's
   `{ a: 1 }` dropped an optional field, a misspelled literal became one more
@@ -164,7 +168,8 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
 - **The form:** `or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(this:
   Option<SelfT>, optionB: mini.Option<SelfT | Nothing> |
   mini.Option<Decided<SelfT, ArgT>>): Option<Decided<SelfT, ArgT>>`, where
-  `Decided<Self, Arg>` is `[Self] extends [never] ? Arg : Self`.
+  `Decided<Self, Arg>` means `[Self] extends [never] ? Arg : Self`, spelled so
+  that generic code can use it (below).
 - **Why the argument isn't just the second member:** a step whose own error
   nothing fixes (`parse = <T, E>(x: T): Result<T, E>`, or `new Effect(fn)` inline)
   made an open receiver's error `unknown`, which then accepted any error. The
@@ -190,6 +195,32 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
   an object type (`NotFound | NoInfer<NotFound>`). The class's own
   `NoInfer<E> | …`, the form first tried by hand, still infers `unknown` for a step
   nothing fixes, and one un-annotated arm's value wrongly.
+- **Why `Decided` isn't spelled as it reads:** while `Self` is generic
+  TypeScript leaves the plain conditional deferred, and assigns a type to it
+  only if it fits both arms. `Decided<E, never>` is always `E`, but nothing fit
+  its `never` arm, so in generic code a chain whose first step is declared
+  `Result<T, never>` rejected a `Result<T, E>` after it. The type is the same for
+  every `Self` and `Arg`, spelled
+  `[Self, 0] extends [never, 0] ? ([Self] extends [unknown] ? { either: Self | Arg }[[Self] extends [unknown] ? "either" : never] : Arg) : Self`:
+  - **`Self | Arg`** is `Arg` where `Self` is `never`, and takes a generic `Self`
+    whatever `Arg` is.
+  - **`[Self, 0]`, not `[Self]`:** in the arm of `[Self] extends [never]` TypeScript
+    substitutes `Self & never` for `Self`, which is then inferred from the
+    argument and widens, and refuses a member of a generic union.
+  - **The index** is resolved once `Self` is known, and until then is nowhere
+    TypeScript infers from. A plain `Self | Arg` there rebuilds a named union, so
+    hovers print its members for its name.
+  - **The `Arg` arm** is never taken. It is where the argument is inferred, as in
+    the plain form.
+  - **Ruled out:** testing `Arg` first (`[Arg] extends [never] ? Self : …`) defers
+    while `Arg` is generic, so an open receiver rejects a generic step it took
+    before (the retry test in `tests/e2e/` stops compiling). `Self | (…)` outside
+    the conditional lets the argument widen the receiver. The same form with a
+    plain `Self | Arg` and no index is shorter, but loses the names of unions with
+    `null` or `undefined` in hovers, and changes what some generic code infers.
+
+  _Implemented 2026-11-30 (#237)._
+
 - **Terminals aren't covered.** A callback that returns the bare type
   (`unwrapOrElse`) needs another form, which #237 adds.
 - **Where `Decided` lives:** `@sekhmet/enum/decided`, exported because main's
@@ -213,13 +244,10 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
     though it is assignable to `E` both ways.
   - A generic step passed by name to an open receiver (`Ok(1).andThen(parse)`)
     still infers `unknown`, as it did before.
-  - In generic code a step leaves a `Result<T, E | NotFound>` as a
-    `Result<T, Decided<E | NotFound, E>>`, which a later `Err(new NotFound())`
-    doesn't fit. Annotate the result with its own type
-    (`const next: Result<T, E | NotFound> = …`).
   - TypeScript 5.8 and older don't infer a fresh literal, tuple or tagged object
     from an `or`'s receiver, so `mode.or(Some("off"))` on `"on" | "off"` is
     rejected there, where decision 3's form widened it to `string`.
   - A generic chain of about 100 steps or more is too deep for TypeScript (TS2321
-    or TS2589), since each result's type holds the last one. Concrete chains
-    aren't affected.
+    or TS2589), since each result's type holds the last one. From about 24 steps,
+    a mismatch in such a chain is reported with a TS2321 beside it. Concrete
+    chains aren't affected.

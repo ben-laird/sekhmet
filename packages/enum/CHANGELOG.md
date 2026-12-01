@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.13.2] - 2026-12-01
+
+### Fixed
+
+- Decided<Self, Arg> accepts a generic Self whatever Arg is, so in code generic over a main Option, Result or Effect a chain type-checks after a step declared to have no error or no value (result.andThen(keep).andThen(next), where keep returns a Result<T, never>), and a Result<T, E | NotFound> still takes an Err(new NotFound()) after a step that fails with E. Every concrete type is unchanged
+
 ## [0.13.1] - 2026-12-01
 
 ### Fixed

@@ -45,3 +45,6 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   id), or pass a commit message with `-m`. _Why: two parallel agents overwrote
   each other's commit-message files, and a breaker commit landed with the
   machine fix's message (2026-11-29)._
+- **When main gains a new CI check, rerun it against every open branch before
+  calling it green.** A branch's earlier run doesn't include the check. _Why:
+  #267 passed its gate, then failed on #269's link check (2026-11-30)._
