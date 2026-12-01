@@ -231,8 +231,8 @@ sekhmet/
 │   ├── lifetime/     # RAII: Resource (init/deinit) and Lifetime ownership trees
 │   ├── machine/      # State machines over enums (prototype, unpublished)
 │   ├── matrix/       # Cartesian-product test case generation
-│   ├── panic/        # Panic errors and the panic runtime (hook, catchUnwind)
-│   ├── primordials/  # Core primitives (Struct, Subtle, scoping helpers)
+│   ├── panic/        # The panic runtime and Outcome (hook, catchUnwind); re-exports Panic
+│   ├── primordials/  # Core primitives (Struct, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)

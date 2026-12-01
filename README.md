@@ -24,7 +24,7 @@ with TypeScript's strictest settings, including `isolatedDeclarations`.
 | [`@sekhmet/matrix`](packages/matrix/README.md)           | `matrix()`, every combination of a set of values, for parameterized tests                                              |
 | [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic)        | Rust-style panics: a reporting hook, a catchUnwind boundary and `Outcome`, with no global state                        |
 | [`@sekhmet/schema`](packages/schema/README.md)           | Typed validation and transformation: `Schema<I, O, E>` parses to a `Vow` of an `Outcome`, and describes itself as data |
-| [`@sekhmet/primordials`](packages/primordials/README.md) | `Struct`, `Subtle`, `block` and `define`: the building blocks of the other packages                                    |
+| [`@sekhmet/primordials`](packages/primordials/README.md) | `Struct`, `Subtle`, `block`, `define` and `Panic`: the building blocks of the other packages                           |
 | [`@sekhmet/workflow`](packages/workflow/README.md)       | `todo`/`unimplemented`, `unreachable` and invariant checks: panics that mark the state of the code                     |
 
 Guides for each package are on the

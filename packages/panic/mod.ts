@@ -16,6 +16,10 @@
  * | `resume_unwind`     | `runtime.resumeUnwind(payload)`                    |
  * | `Box<dyn Any>`      | `unknown`                                          |
  *
+ * `Panic`, `panic` and `panicWithoutCause` are `@sekhmet/primordials/panic`'s,
+ * re-exported, as `panic!` is `core`'s in Rust: primordials can panic, and
+ * this package handles panics.
+ *
  * Two behaviors differ. With no global hook, the hook runs at a runtime's
  * boundary rather than at the throw, once per runtime. With no portable abort
  * in JavaScript, a hook that throws makes the boundary throw a

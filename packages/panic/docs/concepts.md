@@ -22,6 +22,12 @@ categorize it, a typed cause, a unique id and a timestamp. Throw one with
 `panic` (or `panicWithoutCause`); return a `Result` for anything a caller is
 expected to handle.
 
+The class and those two functions live in `@sekhmet/primordials/panic`, and
+this package re-exports them: import them from here. It is Rust's layering.
+`panic!` is in `core`, and `catch_unwind` and the hook are in `std::panic`, so
+primordials can panic, and this package handles panics. A package below this
+one, which can't import it, panics with the same class.
+
 ## Reporting and recovery are separate
 
 Rust's `std::panic` splits what happens to a panic in two. The panic hook
@@ -73,10 +79,10 @@ Proxy traps throw is wrapped all the same.
 your own: throw its result inside a boundary to say what failed, as
 `@sekhmet/lifetime` does with `Panic (CleanupFailed)`.
 
-A `Panic` here means one this copy of the package built, or a subclass. A
-`Panic` from another realm or a second copy of the package, a Proxy of one and
-a look-alike are foreign, and are wrapped. So is an `AggregateError`, whatever
-is inside it.
+A `Panic` here means one built by the class this package re-exports from
+`@sekhmet/primordials/panic`, or by a subclass. A `Panic` from another realm or
+a second copy of primordials, a Proxy of one and a look-alike are foreign, and
+are wrapped. So is an `AggregateError`, whatever is inside it.
 
 ## Two kinds of failure, kept apart: `Outcome`
 
@@ -184,11 +190,17 @@ The record belongs to the runtime, so reporting is per runtime. A payload
 that passes through a library's runtime and then yours is reported once by
 each, through each runtime's own hook. One runtime can never silence another.
 
-Two copies of this package in one program don't recognize each other's panics:
-each wraps the other's as foreign, so every crossing from one copy to the
-other makes a new panic. A panic that passes boundaries of copies A, B and A
-again is reported twice by A's runtime and once by B's. Keep one copy of the
-package where you can.
+Two copies of this package in one program share their panics, so long as both
+are 0.6.0 or later and load one copy of `@sekhmet/primordials`, where the class
+is. A panic that passes boundaries of copies A, B and A again is reported once
+by each copy's runtime. Only `isPanicHookFailure` is a copy's own: it accepts a
+hook failure one of its own boundaries threw.
+
+Two copies of `Panic` itself (two of primordials, or a panic package from
+before 0.6.0, which has its own class) don't recognize each other's: each
+wraps the other's as foreign, so every crossing makes a new panic, and that
+A, B, A crossing is reported twice by A's runtime. Keep one copy of
+primordials where you can.
 
 This is the first difference from Rust. Rust calls its one global hook where
 `panic!` runs. Here the hook runs at the boundary, not at the throw, since
