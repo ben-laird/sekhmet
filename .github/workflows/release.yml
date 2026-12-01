@@ -72,6 +72,10 @@ jobs:
       # OIDC permissions; .github/dependabot.yml proposes the bumps.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # main's tip when the job starts, not the commit that triggered the
+          # run: that one is stale in a run that waited behind another release
+          # and in a re-run, and scripts/release refuses anything but the tip.
+          ref: ${{ github.ref }}
           fetch-depth: 0
           fetch-tags: true
           # checkout persists this token for git, so `git push` and

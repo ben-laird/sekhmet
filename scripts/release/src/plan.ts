@@ -357,6 +357,6 @@ export function checkOnMainTip({
 	return commit === tip
 		? Ok(undefined)
 		: Err(
-				`HEAD ${commit} is not main's tip ${tip}; releases run only from main`,
+				`HEAD ${commit} is not main's tip ${tip}; releases run only from main's tip, so run the workflow again if main moved`,
 			);
 }
