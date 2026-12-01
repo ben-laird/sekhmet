@@ -7,6 +7,11 @@ panic (the panic hook) from recovering from one (`catchUnwind`), the way Rust's
 
 In Sekhmet, errors are values (`Result`), and `throw` means panic.
 
+`Panic`, `panic` and `panicWithoutCause` live in `@sekhmet/primordials/panic`,
+so that packages below this one can panic too, and are re-exported here. It is
+Rust's layering: `panic!` is in `core`, and `catch_unwind` and the hook are in
+`std::panic`. Import them from `@sekhmet/panic`.
+
 ## Features
 
 1. **Reporting and recovery are separate.** The hook only reports; the

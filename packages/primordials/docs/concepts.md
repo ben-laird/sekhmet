@@ -58,3 +58,21 @@ object that carries it, so only code that imports `useSubtle` reaches it.
 where an expression is required (a `const` initializer, an argument).
 `define<T>(value)` returns `value` unchanged, checked against and typed as `T`;
 it gives an inline literal an explicit type without a separate declaration.
+
+## Why `Panic` is here
+
+Rust splits panicking from handling panics. `panic!` is in `core`, so any code
+can panic; `catch_unwind` and the panic hook are in `std::panic`, above it.
+Sekhmet's layers are the same: the `Panic` class and the functions that throw
+it depend on nothing, so they are primordials, and `@sekhmet/panic`, which
+needs enum and vow for the `Vow` of an `Outcome` its boundaries settle,
+handles what they throw.
+
+That lets a package below `@sekhmet/panic`, such as `@sekhmet/enum`, panic with
+the same class the boundaries recognize. It also makes the class one class:
+every package that asks for `@sekhmet/primordials` at `^0.1.0` can share a copy
+of it, even when an app loads two versions of `@sekhmet/panic`.
+
+Nothing a user imports changes. `@sekhmet/panic` re-exports the class and the
+functions, and stays the place to import them from, with the
+[concepts](../../panic/docs/concepts.md) of what a panic is for.

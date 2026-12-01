@@ -89,6 +89,10 @@ Deno.test({
 						"@sekhmet/panic/mini/core": import.meta.resolve(
 							"@sekhmet/panic/mini/core",
 						),
+						// Which re-exports these
+						"@sekhmet/primordials/panic": import.meta.resolve(
+							"@sekhmet/primordials/panic",
+						),
 					},
 				}),
 			);

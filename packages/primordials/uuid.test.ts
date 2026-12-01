@@ -1,3 +1,6 @@
+/**
+ * The private generator of a panic's id: version 4 UUIDs, each its own.
+ */
 import { assertEquals, assertMatch } from "@std/assert";
 import { randomUuid } from "./uuid.ts";
 

@@ -35,3 +35,18 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Define** (`define<T>`): return a value unchanged, checked against and
   typed as `T`, to give an inline literal an explicit type without a separate
   declaration.
+- **Panic** (`Panic<T>`): a structured throw for a broken invariant, an `Error`
+  with a message, an optional name, a typed cause, a unique id and a
+  timestamp. The class lives here and is re-exported by `@sekhmet/panic`,
+  whose boundaries catch it; see
+  [Panic](../../../docs/glossary.md#panic) in the root glossary.
+- **Panic source** (`PanicSource<T>`, `PanicSourceBase`): what a panic is built
+  from: a message, an optional name and, for `PanicSource`, a cause.
+- **`panic`** (`panic(source)`): throw a `Panic` built from a source.
+- **`panicWithoutCause`** (`panicWithoutCause(source)`): throw a `Panic` whose
+  cause is `null`.
+- **Cause** (`cause`, `check`): the typed data behind a panic, the same object
+  its source gave; `check` narrows it with a type guard.
+- **Id** (`id`): a version 4 UUID drawn when a `Panic` is constructed, unique
+  to it.
+- **Timestamp** (`timestamp`): the time a `Panic` was constructed.
