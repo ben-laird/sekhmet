@@ -75,19 +75,19 @@ assertEquals(tries, SUCCEEDS_ON, "retry should stop at the first success");
 ## How to recover only some values
 
 Use `when` with a `test` on the value, and the error to fail with for a value
-that doesn't pass. The recovery doesn't run for those.
+that doesn't pass. The recovery doesn't run for those. The test's parameter
+says what a `succeed` repairs, so the recovery needs no annotation.
 
 ```ts
 import { issue } from "@sekhmet/issue/issue";
-import { type Recovery, succeed } from "@sekhmet/issue/recovery";
+import { succeed } from "@sekhmet/issue/recovery";
 import { assertEquals } from "@std/assert";
 
 /** The error a value that isn't a dev config fails with. */
 const NOT_DEV = "only dev configs have a default";
 
-const useDevPort: Recovery<string, number, never> = succeed(3000);
-const devOnly = useDevPort.when({
-	test: (path) => path.startsWith("dev"),
+const devOnly = succeed(3000).when({
+	test: (path: string) => path.startsWith("dev"),
 	otherwise: NOT_DEV,
 });
 
