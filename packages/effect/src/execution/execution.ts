@@ -9,6 +9,7 @@
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { Panic } from "@sekhmet/panic/mini/core";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { runFirstStep } from "../continuation/chained.ts";
 import type { Cancellation } from "../continuation/mini/core.ts";
@@ -151,6 +152,13 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 		},
 
 		Running: ({ currentOutput, finalizers }) => {
+			// Untyped code can return nothing where a continuation is due; matching
+			// on it would throw out of the step, so the fiber ends Panicked.
+			if (currentOutput === undefined || currentOutput === null) {
+				complete(self, Err(Panicked(missingContinuation(currentOutput))));
+				return;
+			}
+
 			// Process one step: advance, set up async work, or complete with Ready
 			match(currentOutput)({
 				Ready: (effectResult) => {
@@ -248,6 +256,19 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 
 		Suspended: () => {},
 		Complete: () => {},
+	});
+}
+
+/**
+ * The panic a fiber ends with when a step returns no continuation.
+ */
+function missingContinuation(
+	returned: undefined | null,
+): Panic<undefined | null> {
+	return new Panic({
+		name: "MissingContinuation",
+		message: `an effect step must return a continuation, got ${returned}`,
+		cause: returned,
 	});
 }
 
