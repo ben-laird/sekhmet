@@ -1458,8 +1458,11 @@ standard time), though GitHub can start a scheduled run hours late. To release
 sooner, run the `release` workflow on `main` from the Actions tab, or with
 `gh workflow run release.yml`. `deno task dv status` shows what is pending.
 
-The docs site deploys on every merge, so it can describe a change that isn't on
-JSR yet. GitHub disables the schedule after 60 days without repository
+The docs site deploys with each release run, not each merge, so it never
+describes a change that isn't on JSR yet. A run with nothing to release still
+deploys, which is how a docs-only merge reaches the site; a failed run doesn't.
+To redeploy sooner, run the `Docs` workflow by hand (`gh workflow run
+docs.yml`), which builds `main`'s tip. GitHub disables the schedule after 60 days without repository
 activity; `gh workflow enable release.yml` turns it back on.
 
 ### What a release does
@@ -1483,9 +1486,10 @@ The release bot is the one pusher to `main` outside a PR. It pushes the
 `chore(release): …` commit and the tags with `DV_PAT`, the owner's
 fine-grained token (this repository only, `contents: write` and
 `workflows: write`), which has the ruleset's admin bypass. That push runs
-`ci`, `compat` and the docs deploy again on the bump commit, and never another
-release. After each successful release run, `compat-smoke` tests what is on
-JSR.
+`ci` and `compat` again on the bump commit, and never another release. Each
+successful release run then deploys the docs site from the commit it released
+(the bump commit, or `main`'s tip as the run found it when there was nothing
+to version), and `compat-smoke` tests what is on JSR.
 
 An untagged version is released even without a Record, which is how the
 first run published every package at `0.1.0`. A run with no Records and nothing

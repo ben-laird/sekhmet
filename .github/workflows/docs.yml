@@ -1,11 +1,20 @@
 # Builds the VitePress docs site (scripts/docs-site) and deploys it to
 # GitHub Pages. Pages must use "GitHub Actions" as its source
 # (Settings > Pages > Build and deployment > Source).
+#
+# It deploys with each release, not each merge (#288): release.yml calls it as
+# its last job, with `ref` set to the commit that run released, so the site
+# never describes a change JSR doesn't have yet. Run it by hand
+# (`gh workflow run docs.yml`) to redeploy main's tip.
 name: Docs
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build, the one the calling release run released
+        type: string
+        required: true
   workflow_dispatch:
 
 permissions:
@@ -13,16 +22,14 @@ permissions:
   pages: write
   id-token: write
 
-# One deployment at a time; a newer push supersedes a queued one.
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Empty on a manual run, which builds the commit it was started on.
+          ref: ${{ inputs.ref }}
 
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
@@ -40,6 +47,11 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # One deployment at a time; a newer run supersedes a queued one. Set on the
+    # job, not the workflow, so it holds the same way when release.yml calls it.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

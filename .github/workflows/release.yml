@@ -11,6 +11,12 @@
 #                       push the tags
 #   5. gh release       one GitHub Release per tag that reached JSR
 #
+# A successful run, a no-op included, then deploys the docs site (docs.yml,
+# called as the `docs` job) from the commit it released: the chore(release)
+# commit it pushed, or main's tip as the job checked it out. The site so never
+# describes a change JSR doesn't have, and a docs-only merge (no Record)
+# reaches it with the next run.
+#
 # A version that was tagged and never reached JSR is not "untagged": the daily
 # run never retries it, so a failed publish needs a manual run with `force`.
 # Any run, forced or not, releases everything pending.
@@ -30,8 +36,7 @@
 # only, `contents: write` and `workflows: write`), which has the ruleset's
 # admin bypass. Unlike GITHUB_TOKEN pushes, PAT pushes trigger workflows:
 #   - not this one, which has no push trigger, so a release never recurses;
-#   - ci.yml and compat.yml run on the bump commit, as on any push to main;
-#   - docs.yml redeploys the site from the bump commit.
+#   - ci.yml and compat.yml run on the bump commit, as on any push to main.
 # compat-smoke.yml starts when a `release` run on main completes, and smokes
 # only after a successful one.
 # No workflow triggers on tags or releases.
@@ -67,6 +72,8 @@ jobs:
     permissions:
       contents: write
       id-token: write
+    outputs:
+      sha: ${{ steps.released.outputs.sha }}
     steps:
       # Third-party actions are SHA-pinned in this job, which holds write and
       # OIDC permissions; .github/dependabot.yml proposes the bumps.
@@ -121,3 +128,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force && '--force' || '' }}
         run: deno run --frozen --allow-all scripts/release/main.ts $FORCE
+
+      # The commit this run released, for the docs: HEAD after `dv version`
+      # committed (and `git push` put it on main), or the checkout when there
+      # was nothing to version. Not main's tip now: merges can land mid-run.
+      - name: Record the released commit
+        id: released
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Only after a successful release: a failed one may leave JSR behind main.
+  docs:
+    needs: release
+    uses: ./.github/workflows/docs.yml
+    with:
+      ref: ${{ needs.release.outputs.sha }}
+    # A called workflow gets no more than its caller grants; Pages needs these.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

@@ -18,6 +18,12 @@ which resolves links as VitePress does). It builds nothing, so what only a
 VitePress build finds, such as a dead link in raw HTML, still fails in the
 `Docs` workflow.
 
+The `Docs` workflow (`.github/workflows/docs.yml`) deploys the site to GitHub
+Pages with each release, not each merge: `release.yml` calls it after a
+successful run, a no-op included, with the commit that run released, so the
+site never describes a change JSR doesn't have. Run it by hand to redeploy
+`main`'s tip.
+
 ## What becomes a page
 
 - The root `README.md` is the home page, and the root glossary

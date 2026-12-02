@@ -237,7 +237,8 @@ Scripts (`scripts/`, unpublished):
   Compositions, each `packages/<pkg>/tests/` in its package's sidebar; their
   doc comment and Given/When/Then comments are published prose; see
   `scripts/docs-site/README.md`) (`deno task docs:dev`, `deno task docs:build`; deployed to GitHub Pages by
-  `.github/workflows/docs.yml`). The deployed build leaves out unpublished
+  `.github/workflows/docs.yml` with each release run, from the commit it
+  released, not on merge). The deployed build leaves out unpublished
   packages; `docs:dev` passes `--include-unpublished` to preview them locally,
   each page under a "Prototype" banner. A package's decision log is not a guide: it
   lives at `docs/decisions/<package>.md` at the repo root, off the site and
