@@ -265,6 +265,48 @@ Deno.test("a fiber resuming from awaits on a throttled scheduler yields only eve
 	);
 });
 
+Deno.test("a fiber resumed between yields on a throttled scheduler steps before its resolver returns", async () => {
+	// Given: fake timers, and a fiber on a throttled runtime suspended on an
+	// Async step, past the turn that yields to a macrotask
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 4;
+
+	using time = new FakeTime();
+	const runtime = throttledRuntime({ turnsPerTick: TURNS_PER_TICK });
+	let resolveStep:
+		| ((next: miniEffect.EffectOutput<number, never>) => void)
+		| undefined;
+	// {}
+	fork(
+		runtime,
+		new miniEffect.Effect<undefined, number, never>(() => {
+			return Async((resolve) => {
+				resolveStep = resolve;
+			});
+		}),
+	);
+	await settle(time);
+
+	// When: the Async step resolves with a step that notes it ran
+	let stepped = false;
+	resolveStep?.(
+		Deferred(() => {
+			stepped = true;
+			return Ready(miniResult.Ok(0));
+		}),
+	);
+
+	// Then: the fiber's next step ran before the resolver returned, since a
+	// resumed turn between yields runs at once
+	assertEquals(
+		stepped,
+		true,
+		"a fiber resuming between yields should step before its resolver returns",
+	);
+
+	await settle(time);
+});
+
 /**
  * An effect output that awaits a resolved promise in a loop until `done()` says
  * to stop or it has awaited `limit` times, then succeeds with the count.
