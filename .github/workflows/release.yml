@@ -97,8 +97,11 @@ jobs:
       # dv itself is pinned by scripts/dv/deno.json and deno.lock.
       - uses: ./.github/actions/setup-dv
 
-      # Read-only (`dv status`), so it may run before the gate. The later steps
-      # test for anything but "false", so a missing output never skips a release.
+      # Read-only (`dv status`), so it may run before the gate. A dv failure or
+      # unreadable answer fails the step, and so the run (scripts/release/src/
+      # check.ts); only `release=false` skips the rest. The later steps test
+      # for anything but "false", so a step that succeeded without printing
+      # still releases.
       - name: Check what there is to release
         id: check
         env:

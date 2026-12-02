@@ -19,15 +19,13 @@ import {
 	unwrap,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
+import { check, type DvStatus, planSteps } from "./src/check.ts";
 import {
 	checkOnMainTip,
 	type GitHubRelease,
 	gitHubReleases,
 	parseReleaseResult,
-	parseStatusPlan,
-	type ReleaseSteps,
 	releasedPackages,
-	releaseSteps,
 } from "./src/plan.ts";
 
 // dv's default `changelog.location`, which .dv/config.yaml keeps.
@@ -97,6 +95,10 @@ async function succeed(
 		: Err(`${args.command} ${args.args.join(" ")} exited with ${code}`);
 }
 
+const dvStatus: DvStatus = () => {
+	return succeed({ command: "dv", args: ["status", "--json"], capture: true });
+};
+
 async function createGitHubRelease({
 	tag,
 	notes,
@@ -118,27 +120,11 @@ async function createGitHubRelease({
 	return isErr(created) ? Err(unwrapErr(created)) : Ok(undefined);
 }
 
-async function planSteps(
-	force: boolean,
-): Promise<Result<ReleaseSteps, string>> {
-	const statusText = await succeed({
-		command: "dv",
-		args: ["status", "--json"],
-		capture: true,
-	});
-	if (isErr(statusText)) return Err(unwrapErr(statusText));
-	const status = parseStatusPlan(unwrap(statusText));
-	if (isErr(status)) {
-		return Err(`unexpected dv status output: ${unwrapErr(status)}`);
-	}
-	return Ok(releaseSteps({ status: unwrap(status), force }));
-}
-
-async function check(force: boolean): Promise<Result<void, string>> {
-	const steps = await planSteps(force);
-	if (isErr(steps)) return Err(unwrapErr(steps));
-	// The only stdout: the workflow appends it to $GITHUB_OUTPUT.
-	console.log(`release=${unwrap(steps).release}`);
+// The only stdout of a `--check` run: the workflow appends it to $GITHUB_OUTPUT.
+async function checkAndPrint(force: boolean): Promise<Result<void, string>> {
+	const line = await check({ force, dvStatus });
+	if (isErr(line)) return Err(unwrapErr(line));
+	console.log(unwrap(line));
 	return Ok(undefined);
 }
 
@@ -162,7 +148,7 @@ async function release(force: boolean): Promise<Result<void, string>> {
 	if (isErr(onMain)) return Err(unwrapErr(onMain));
 
 	// Capture the plan before `dv version` consumes the Records.
-	const planned = await planSteps(force);
+	const planned = await planSteps({ force, dvStatus });
 	if (isErr(planned)) return Err(unwrapErr(planned));
 	const steps = unwrap(planned);
 	if (!steps.release) {
@@ -227,7 +213,7 @@ async function release(force: boolean): Promise<Result<void, string>> {
 if (import.meta.main) {
 	const force = Deno.args.includes("--force");
 	const outcome = Deno.args.includes("--check")
-		? await check(force)
+		? await checkAndPrint(force)
 		: await release(force);
 	if (isErr(outcome)) {
 		console.error(`release failed: ${unwrapErr(outcome)}`);
