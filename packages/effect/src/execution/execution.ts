@@ -181,10 +181,11 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 
 				Async: (asyncFn) => {
 					// The resolver is one-shot. A resolution arriving before asyncFn
-					// returns is held and applied once the step has been set up.
+					// returns is held, in a box so even `undefined` counts, and applied
+					// once the step has been set up.
 					let resolved = false;
 					let settingUp = true;
-					let earlyOutput: EffectOutput<T, E> | undefined;
+					let early: { readonly output: EffectOutput<T, E> } | undefined;
 
 					try {
 						const cancellation = asyncFn((continuation) => {
@@ -192,7 +193,7 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 							resolved = true;
 
 							if (settingUp) {
-								earlyOutput = continuation;
+								early = { output: continuation };
 								return;
 							}
 
@@ -214,8 +215,8 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 
 						if (unionKinds(fiberState) !== "Running") {
 							// Cancelled during setup, before cancel could see the cleanup.
-							if (earlyOutput === undefined) releaseCancelled(cancellation);
-						} else if (earlyOutput === undefined) {
+							if (early === undefined) releaseCancelled(cancellation);
+						} else if (early === undefined) {
 							getStructParams(fiberState).variant = [
 								"Suspended",
 								{ cancellation, finalizers },
@@ -223,7 +224,7 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 						} else {
 							getStructParams(fiberState).variant = [
 								"Running",
-								{ currentOutput: earlyOutput, finalizers },
+								{ currentOutput: early.output, finalizers },
 							];
 						}
 					} catch (exception: unknown) {

@@ -269,6 +269,17 @@ Deno.test("an effect step that returns no continuation ends its fiber Panicked",
 				settle: () => {},
 			};
 		},
+		"async work resolved at once": () => {
+			return {
+				effect: new Effect(() => {
+					return Async((resolve) => {
+						// @ts-expect-error: async work resolved with no continuation
+						resolve(undefined);
+					});
+				}),
+				settle: () => {},
+			};
+		},
 		"async work resolved later": () => {
 			let resolveWithNothing = () => {};
 			return {
