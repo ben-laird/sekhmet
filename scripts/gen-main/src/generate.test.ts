@@ -2283,17 +2283,13 @@ function generatePair({
 	symbols,
 	joint,
 	typeParams = "out L, out R",
-	readers = [],
-	outputUrl = OUTPUT_URL,
 }: {
 	readonly symbols: readonly DocSymbol[];
 	readonly joint: readonly JointMethod[];
 	readonly typeParams?: string;
-	readonly outputUrl?: string;
-	readonly readers?: readonly (string | undefined)[];
 }): ReturnType<typeof generateMain> {
 	return generateMain({
-		feature: { ...FEATURE, primary: "Pair", joint, readers },
+		feature: { ...FEATURE, primary: "Pair", joint },
 		symbols: [PAIR_CLASS, ...symbols],
 		sources: new Map([
 			...SOURCES,
@@ -2301,7 +2297,7 @@ function generatePair({
 			[MUTATION, "export function f() {}"],
 		]),
 		miniUrl: MINI_URL,
-		outputUrl,
+		outputUrl: OUTPUT_URL,
 	});
 }
 
@@ -2314,24 +2310,21 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 	const listed = generatePair({ symbols: [PAIR_AND_THEN], joint });
 	const unlisted = generatePair({ symbols: [PAIR_AND_THEN], joint: [] });
 
-	// Then: listed, U stays first, so `andThen<string>(…)` still fits; E is
-	// the method's own, once for the receiver and once for the argument; and A
-	// is erased from the receiver, while the callback is handed the class's L
+	// Then: listed, it is mini's signature with self moved to this: U stays
+	// first, so `andThen<string>(…)` still fits, then the listed E, then A,
+	// each the method's own and defaulting to the class's
 	assert(listed.ok, "the joint feature should generate");
 
 	assertStringIncludes(
 		listed.value,
-		"andThen<U, SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<unknown, SelfR>, next: (value: L) => (mini.Pair<U, SelfR | Nothing> | mini.Pair<U, Decided<SelfR, ArgR>>)): Pair<U, Decided<SelfR, ArgR>>;",
-		"a joint method should decide its result by the receiver's parameter, then the argument's",
+		"andThen<U, SelfR = R, SelfL = L>(this: mini.Pair<SelfL, SelfR>, next: (value: SelfL) => mini.Pair<U, SelfR>): Pair<U, SelfR> {",
+		"a joint method should take mini's receiver as its this",
 	);
 
-	// Then: the plain method implements it
-	const plain = "andThen<U>(next: (value: L) => mini.Pair<U, R>): Pair<U, R> {";
-
-	assertStringIncludes(
-		listed.value,
-		plain,
-		"the implementation should use the class's type parameters",
+	assertEquals(
+		listed.value.includes("): Pair<U, SelfR>;"),
+		false,
+		"a joint method should be one signature, with no overload",
 	);
 
 	// Then: the docs follow the names
@@ -2343,30 +2336,13 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 
 	assertStringIncludes(
 		listed.value,
-		"@template ArgR - The argument's `SelfR`, used only where the receiver's is `never`",
-		"an argument's parameter should be documented",
+		"@template SelfL - The first value",
+		"each parameter the method takes over should keep its docs",
 	);
 
-	assertStringIncludes(
-		listed.value,
-		"@template Nothing - Always `never`: it keeps the argument from changing the receiver's types",
-		"the parameter that is always never should be documented",
-	);
+	// Then: unlisted, the method is in the class's type parameters
+	const plain = "andThen<U>(next: (value: L) => mini.Pair<U, R>): Pair<U, R> {";
 
-	// Then: the types that decide it are imported from where they live
-	assertStringIncludes(
-		listed.value,
-		'import type { Decided } from "@sekhmet/enum/decided";',
-		"another package's main should import Decided from the enum package",
-	);
-
-	assertEquals(
-		listed.value.includes("The first value"),
-		false,
-		"a parameter the class fixes should lose its docs",
-	);
-
-	// Then: unlisted, the plain method is all there is
 	assert(unlisted.ok, "the plain feature should generate");
 
 	assertStringIncludes(
@@ -2376,112 +2352,67 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 	);
 });
 
-Deno.test("generateMain erases a joint method's other parameters by their variance", () => {
-	// Given: a terminal, joint in E, on a Pair that consumes its first parameter
+Deno.test("generateMain reads a receiver with a parameter erased", () => {
+	// Given: andThen on the primary, its A erased
+	const aliased = fn(
+		"andThen",
+		signature({
+			typeParams: ["A", "E", "U"],
+			params: [
+				param(
+					"self",
+					named("Pair", [named("Erased", [typeParam("A")]), typeParam("E")]),
+				),
+				param("next", NEXT_PAIR),
+			],
+			returnType: NEXT_PAIR,
+		}),
+	);
+
+	// When: generating it, joint in E and not
+	const joint = generatePair({
+		symbols: [aliased],
+		joint: [{ name: "andThen", parameters: ["E"] }],
+	});
+	const plain = generatePair({ symbols: [aliased], joint: [] });
+
+	// Then: joint, its this erases A as mini does, and the erased A, which
+	// nothing infers, defaults to unknown
+	assert(joint.ok && plain.ok, "both features should generate");
+
+	assertStringIncludes(
+		joint.value,
+		"andThen<U, SelfR = R, SelfL = unknown>(this: mini.Pair<Erased<SelfL>, SelfR>, next: mini.Pair<U, SelfR>): Pair<U, SelfR> {",
+		"a joint method should take the receiver as mini does",
+	);
+
+	// Then: plain, A and E are the class's, as through `Pair<A, E>`
+	assertStringIncludes(
+		plain.value,
+		"andThen<U>(next: mini.Pair<U, R>): Pair<U, R> {",
+		"an erased receiver's parameters should be the class's",
+	);
+});
+
+Deno.test("generateMain takes a joint method's receiver as mini does, whatever the class's variance", () => {
+	// Given: a terminal, joint in E, on Pairs annotated and not
 	const joint: JointMethod[] = [{ name: "rightOr", parameters: ["E"] }];
 
 	// When: generating
-	const result = generatePair({
-		symbols: [PAIR_RIGHT_OR],
-		joint,
-		typeParams: "in L, out R",
+	const results = ["in L, out R", "L, R"].map((typeParams) => {
+		return generatePair({ symbols: [PAIR_RIGHT_OR], joint, typeParams });
 	});
 
-	// Then: an `in` parameter erases to never, and the terminal names E only
-	assert(result.ok, "the feature should generate");
+	// Then: each takes the class's L and R as its own, with nothing erased
+	for (const result of results) {
+		assert(result.ok, "the feature should generate");
 
-	assertStringIncludes(
-		result.value,
-		"rightOr<SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<never, SelfR>, other: Decided<SelfR, ArgR>): Decided<SelfR, ArgR>;",
-		"a terminal should name its joint parameter only",
-	);
-
-	assertStringIncludes(
-		result.value,
-		"rightOr(other: R): R {",
-		"the terminal should be implemented by the plain method",
-	);
-});
-
-Deno.test("generateMain infers a joint input from the receiver and the argument together", () => {
-	// Given: andThen, joint in both parameters, on a Pair that consumes one
-	const sameInput: DocSymbol = fn(
-		"follow",
-		signature({
-			typeParams: ["A", "E"],
-			params: [
-				SELF_PAIR,
-				param("next", {
-					kind: "function",
-					constructor: false,
-					typeParams: [],
-					params: [],
-					returnType: named("Pair", [typeParam("A"), typeParam("E")]),
-				}),
-			],
-			returnType: named("Pair", [typeParam("A"), typeParam("E")]),
-		}),
-	);
-	const joint: JointMethod[] = [{ name: "follow", parameters: ["A", "E"] }];
-
-	// When: generating
-	const result = generatePair({
-		symbols: [sameInput],
-		joint,
-		typeParams: "in L, out R",
-	});
-
-	// Then: the receiver and the argument share one parameter for the input,
-	// and settle the other
-	assert(result.ok, "the feature should generate");
-
-	assertStringIncludes(
-		result.value,
-		"follow<SelfL = L, SelfR = R, ArgR = SelfR, Nothing extends never = never>(this: Pair<SelfL, SelfR>, next: () => (mini.Pair<SelfL, SelfR | Nothing> | mini.Pair<SelfL, Decided<SelfR, ArgR>>)): Pair<SelfL, Decided<SelfR, ArgR>>;",
-		"an `in` joint parameter should be the receiver's and the argument's alike",
-	);
-});
-
-Deno.test("generateMain imports the deciding types by path in their own package", () => {
-	// Given: a feature of the enum package
-	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
-
-	// When: generating its main
-	const result = generatePair({
-		symbols: [PAIR_AND_THEN],
-		joint,
-		outputUrl: "file:///repo/packages/enum/src/pair/main/mod.ts",
-	});
-
-	// Then: it doesn't import its own package by name
-	assert(result.ok, "the feature should generate");
-
-	assertStringIncludes(
-		result.value,
-		'import type { Decided } from "../../decided/mod.ts";',
-		"the enum package should import Decided by path",
-	);
-});
-
-Deno.test("generateMain reads a joint parameter from its reader", () => {
-	// Given: andThen, joint in E, which `right` reads
-	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
-
-	// When: generating
-	const result = generatePair({
-		symbols: [PAIR_AND_THEN, PAIR_RIGHT],
-		joint,
-		readers: [undefined, "right"],
-	});
-
-	// Then: the receiver is any Pair, and E comes from its `right` alone
-	assert(result.ok, "the feature should generate");
-
-	assertStringIncludes(
-		result.value,
-		'(this: Pair<unknown, unknown> & Pick<Pair<unknown, SelfR>, "right">, next:',
-		"a joint parameter with a reader should be read from it",
-	);
+		assertStringIncludes(
+			result.value,
+			"rightOr<SelfR = R, SelfL = L>(this: mini.Pair<SelfL, SelfR>, other: SelfR): SelfR {",
+			"a terminal should infer as its mini function does",
+		);
+	}
 });
 
 Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
@@ -2531,30 +2462,6 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			returnType: typeParam("E"),
 		}),
 	);
-	const argued = fn(
-		"argued",
-		signature({
-			typeParams: ["A", "E", "ArgR"],
-			params: [
-				SELF_PAIR,
-				param("other", typeParam("ArgR")),
-				param("right", typeParam("E")),
-			],
-			returnType: typeParam("E"),
-		}),
-	);
-	const empty = fn(
-		"empty",
-		signature({
-			typeParams: ["A", "E", "Nothing"],
-			params: [
-				SELF_PAIR,
-				param("other", typeParam("Nothing")),
-				param("right", typeParam("E")),
-			],
-			returnType: typeParam("E"),
-		}),
-	);
 	const write = fn("write", {
 		...signature({
 			typeParams: ["A", "E"],
@@ -2579,8 +2486,6 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 		full,
 		swap,
 		clash,
-		argued,
-		empty,
 		nested,
 		write,
 		overloaded,
@@ -2590,8 +2495,6 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 		name: string;
 		parameters: string[];
 		says: string;
-		typeParams?: string;
-		readers?: string[];
 	}[] = [
 		{ why: "a typo", name: "andThn", parameters: ["E"], says: "self" },
 		{ why: "no receiver", name: "full", parameters: ["A"], says: "self" },
@@ -2628,25 +2531,6 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			says: "would capture",
 		},
 		{
-			why: "an argument's name that is taken",
-			name: "argued",
-			parameters: ["E"],
-			says: "ArgR is already",
-		},
-		{
-			why: "the name of the parameter that is always never",
-			name: "empty",
-			parameters: ["E"],
-			says: "Nothing is already",
-		},
-		{
-			why: "a joint parameter with no variance",
-			name: "andThen",
-			parameters: ["E"],
-			says: "infers R",
-			typeParams: "out L, in out R",
-		},
-		{
 			why: "a function that writes through its receiver",
 			name: "write",
 			parameters: ["E"],
@@ -2658,38 +2542,12 @@ Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
 			parameters: ["E"],
 			says: "overloaded",
 		},
-		{
-			why: "another parameter with no variance to erase it by",
-			name: "andThen",
-			parameters: ["E"],
-			says: "annotate",
-			typeParams: "L, out R",
-		},
-		{
-			why: "a reader that isn't a method",
-			name: "lft",
-			parameters: [],
-			says: "readers",
-			readers: ["lft"],
-		},
-		{
-			why: "a reader that takes an argument",
-			name: "andThen",
-			parameters: [],
-			says: "readers",
-			readers: ["andThen"],
-		},
 	];
 
-	for (const { why, name, parameters, says, typeParams, readers } of cases) {
+	for (const { why, name, parameters, says } of cases) {
 		await t.step(why, () => {
 			// When: generating
-			const result = generatePair({
-				symbols,
-				joint: readers === undefined ? [{ name, parameters }] : [],
-				...(typeParams === undefined ? {} : { typeParams }),
-				...(readers === undefined ? {} : { readers }),
-			});
+			const result = generatePair({ symbols, joint: [{ name, parameters }] });
 
 			// Then: generation fails, naming the function and the reason
 			assert(!result.ok, "a joint method that can't be derived should fail");
