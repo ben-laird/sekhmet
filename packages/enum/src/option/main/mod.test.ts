@@ -646,30 +646,27 @@ Deno.test("Option.or and Option.orElse take an explicit value type", () => {
 	assertType<IsExact<typeof next, Option<string>>>(true);
 });
 
-Deno.test("two string literals, or null, join in mini, and are rejected in main", () => {
+Deno.test("two string literals, or null, join in main as they do in mini", () => {
 	// Given: an Option of one literal, and a fallback of another
 	const a = Some<"a">("a");
 	const b = Some<"b">("b");
 
-	// When: recovering one with the other in mini, and with a null
+	// When: recovering one with the other, and a number with a null
 	const miniJoined = mini.or(a, b);
 	const miniNullable = mini.or(mini.Some(1), mini.Some(null));
+	const mainJoined = a.or(b);
+	const mainNullable = Some(1).or(Some(null));
 
-	// Then: mini joins the two into a union
+	// Then: both forms join the two into a union
 	assertType<IsExact<typeof miniJoined, mini.Option<"a" | "b">>>(true);
 	assertType<IsExact<typeof miniNullable, mini.Option<number | null>>>(true);
+	assertType<IsExact<typeof mainJoined, Option<"a" | "b">>>(true);
+	assertType<IsExact<typeof mainNullable, Option<number | null>>>(true);
 
-	// When: writing each in main
-	// @ts-expect-error: the receiver decides, and "b" isn't "a"
-	const mainJoined = (): unknown => a.or(b);
-	// @ts-expect-error: the receiver decides, and null isn't a number
-	const mainNullable = (): unknown => Some(1).or(Some(null));
-
-	// Then: neither compiles
 	assertEquals(
-		[typeof mainJoined, typeof mainNullable],
-		["function", "function"],
-		"the mismatches should only be written, never called",
+		[mainJoined, mainNullable],
+		[Some("a"), Some(1)],
+		"each Some should be kept",
 	);
 });
 

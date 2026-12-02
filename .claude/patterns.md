@@ -276,7 +276,9 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   is the documented difference, and the only one, because of Hyrum's law: any
   observable behavior will be depended on by someone. It covers timing (what
   settles when), order, steps, how often a callback is called, laziness, what
-  throws and where, and what is reported. The documented difference is the class
+  throws and where, what is reported, and the types a call infers (a main
+  method that shares a type with its argument takes mini's signature, "Joint
+  type parameters"). The documented difference is the class
   of what is handed out, and so a new object where a value is converted, and an
   adapter that holds a callback whose arguments are. Converting takes time, which
   is allowed. Where gen-main's conversion would add behavior (an operator's
@@ -285,8 +287,9 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   the rule still breaks it: a `Promise` converts through `.then`, so it settles a
   microtask later than mini's (enum's `promiseResult` and `fallibleAsync`). Only
   effect's mains have been compared with mini so far; #281 tracks the rest. _Decided by the owner,
-  2026-12-01: the rule and its reason (#281), and that the adapter and the time
-  converting takes are allowed (#277)._
+  2026-12-01: the rule and its reason (#281), that the adapter and the time
+  converting takes are allowed (#277), and that it covers types (#237)._
+
 - **An enum's own definition is built only from mini enums** (#110): its
   variants, and anything it holds inside it, so a variant holding an `Option`
   holds the mini `Option`. The mini core then never depends on a main module;
@@ -592,8 +595,7 @@ To give a new feature a generated main, add an entry to `FEATURES` in
 	wraps: [{ type: "Result", from: "../../result/main/mod.ts", mappers: ["map", "mapErr"] }], // optional
 	uncurry: [], // optional: curried functions whose method takes the inner parameters
 	constrained: [], // optional: self-first functions forced into the `this`-parameter form
-	joint: [], // optional: methods whose receiver and argument both supply a type parameter
-	readers: [], // optional: the main method reading each type argument, for joint methods
+	joint: [], // optional: methods that take mini's signature, with self as this
 	omit: [], // optional: mini exports to leave out of main
 }
 ```
@@ -634,98 +636,90 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `self: Primary<…>`, fails generation. Every type parameter comes before the
   method's own and has no default, so for a new method use `joint` (below).
 - **Joint type parameters.** Where a method's receiver and argument both supply
-  an `out` type parameter, one a value is read from (`E` in `andThen`, `T` in
-  `or`), **the receiver decides**: its type is kept, and the argument's is used
-  only where the receiver leaves the parameter open. A call never makes a union,
-  or a value or error type wider than the receiver's, so main is stricter than
-  mini, which joins the two (#237). The stated exception is `Recovery`'s `when`,
-  whose `otherwise` adds a failure instead of sharing the receiver's, so it fails
-  with `E | F`. An `in` one, which a value is handed to
-  (`Effect`'s input), is inferred from the two together, as in mini, so a step
-  may read more than the receiver. A method works this way when the feature's
-  `joint` lists it: `joint: [{ name: "andThen", parameters: ["E"] }]`. The
-  signature is derived from mini's, with the plain method as its implementation:
+  a type parameter (`E` in `andThen`, `T` in `or`), main infers it as mini
+  does: the method is mini's own signature with `self` moved to a typed `this`,
+  one signature, so a call infers exactly what the mini call does and joins
+  what it joins (#237, enum decision 6). `None().or(Some(1))` is an
+  `Option<number>`, two string-literal errors become a union, a `null` fallback
+  makes a `number | null`, and of two classes where one structurally fits the
+  other the wider wins. Unrelated types are an error at the call. A method
+  works this way when the feature's `joint` lists it:
+  `joint: [{ name: "andThen", parameters: ["E"] }]`.
 
   ```ts ignore
   // Option
-  or<SelfT = T, ArgT = SelfT, Nothing extends never = never>(
-  	this: Option<SelfT>,
-  	optionB: mini.Option<SelfT | Nothing> | mini.Option<Decided<SelfT, ArgT>>,
-  ): Option<Decided<SelfT, ArgT>>;
-  or(optionB: mini.Option<T>): Option<T> {
+  or<SelfT = T>(this: mini.Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT> {
 
-  // Effect, whose `I` is contravariant
-  andThen<U, SelfI = I, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
-  	this: Effect<SelfI, unknown, SelfE>,
-  	nextStep: (
-  		value: T,
-  	) =>
-  		| mini.Effect<SelfI, U, SelfE | Nothing>
-  		| mini.Effect<SelfI, U, Decided<SelfE, ArgE>>,
-  ): Effect<SelfI, U, Decided<SelfE, ArgE>>;
+  // Result, whose `and` erases `T`
+  and<U, SelfE = E, SelfT = unknown>(
+  	this: mini.Result<Erased<SelfT>, SelfE>,
+  	res: mini.Result<U, SelfE>,
+  ): Result<U, SelfE> {
+
+  // Effect
+  andThen<U, SelfI = I, SelfE = E, SelfT = T>(
+  	this: mini.Effect<SelfI, SelfT, SelfE>,
+  	nextStep: (value: SelfT) => mini.Effect<SelfI, U, SelfE>,
+  ): Effect<SelfI, U, SelfE> {
   ```
 
-  - **Open** means `never` (an `Ok`'s error). `any` isn't open.
-  - **`Decided<Self, Arg>`** comes from `@sekhmet/enum/decided`, which every
-    package with an enum already depends on. It resolves in hovers and error
-    messages, except in code generic over the parameter.
-  - **The argument** is a union of two of its named type (`mini.Result`): one
-    with the receiver's type, `SelfE | Nothing`, and one with
-    `Decided<SelfE, ArgE>`. The first is for generic code with no annotations: a
-    chain of steps that leave the type open (`Ok(t)`) stays a
-    `Result<T, Decided<E, E>>`, and such a step's result goes where one declared
-    to return a `Result<T, E>` does (a reassigned variable, a loop, an array, a
-    ternary, a `reduce`). Without it the type doubles at each step, or the two
-    don't fit each other (`docs/decisions/enum.md`, decision 5).
-  - **The union is outside the named type.** Through one inside it
-    (`mini.Result<U, SelfE | Nothing | Decided<…>>`) TypeScript infers a declared
-    union member by member, so an open receiver rejected a step that returns
-    `Result<U, NotFound | Denied>`, or kept one of the two where it fits the
-    other.
-  - **`Nothing`,** always `never`, is why the argument can't widen `SelfE`: with
-    one bare type parameter in a union TypeScript infers it from the argument as
-    well as the receiver, and with two only as a last resort. The tests pin all
-    three: the first member, where the union is, and `Nothing`.
+  - **Why mini's signature:** main and mini behave the same except for the
+    values they hand out, types included (#281, "What a package hands out"),
+    because of Hyrum's law. The forms before (#238's erased receiver with
+    `readers`, then #250's "the receiver decides" with `Decided`) each inferred
+    differently from mini somewhere, and #250's accepted #285's wrong steps.
   - **Order:** the method's own parameters come first, so explicit type
-    arguments still fit, then the receiver's type for each joint one, named
-    `Self` and the class's name and defaulting to the class's, then each `out`
-    one's argument's, named `Arg` and defaulting to the receiver's, then
-    `Nothing`. An explicit receiver's type is the way to widen:
-    `count.or<number | null>(Some(null))`.
-  - **Receiver:** `this` names the joint parameters and erases the rest,
-    `unknown` for an `out` one and `never` for an `in` one, so the primary
-    annotates its parameters. A union of `Effect`s (a conditional's two arms)
-    then infers as one. A parameter an argument only consumes (`andThen`'s `T`)
-    is still the class's there, so a mismatch is reported on the argument.
-  - **Readers:** a receiver that a predicate narrowed to one variant
-    (`Enum<[kind: "Ok", …]> & Result<number, never>`) misleads inference: its
-    `E` is taken from the `Ok` value. A feature whose variants hold different
-    parameters names the method that reads each, `readers: ["ok", "err"]`,
-    and the parameter is inferred from that method's return instead:
-    `this: Result<unknown, unknown> & Pick<Result<unknown, SelfE>, "err">`.
-  - **Terminals aren't covered.** `joint` generates a signature for one, but a
-    callback that returns the bare type (`unwrapOrElse(() => "off")`) loses its
-    literals and tuples, so don't list one. It needs a second
-    form, `NoInfer<T> | Decided<SelfT, ArgT>` with the class's `T`, which #237
-    adds; a step that returns the primary (`andThen`, `recover`) uses this one.
+    arguments still fit, then the listed joint ones, then the rest the receiver
+    passes, each named `Self` and the class's name for it and defaulting to the
+    class's, or to `unknown` where mini erases it (`Erased<A>`), since nothing
+    infers it.
+  - **Receiver:** `this` is mini's `self` type as mini spells it, erasures
+    included (`Erased<A>`), so a narrowed receiver and a union of receivers
+    infer as they do in mini (see "Writing mini so main generates cleanly").
+    A union whose callback would be handed different types
+    (`(Result<string, E> | Result<number, E>).andThen(…)`) is rejected, as in
+    mini: a covariant annotation fixes it (`const r: Result<string | number, E> = u`).
+  - **Terminals aren't covered.** `joint` generates one, but `unwrapOr` and
+    `unwrapOrElse` on main keep the class's type until #237 settles their form,
+    so don't list one.
   - **Schema's exact receivers** (`this & Schema<…>`) don't fit: `joint` takes
     plain receivers, so they would need a form of their own.
-  - **The joint signature isn't checked against a body.** TypeScript compares
-    an overload with its implementation loosely, so pin each joint method with
-    type tests, as the `receiver-decides.test.ts` files do: an open receiver with
-    a step of one type, of a declared union, and of a type nothing fixes; a kept
-    precise type; a rejected mismatch (a literal, `null`, a class the other
-    structurally fits); a union of arms; a narrowed receiver where the enum
-    narrows; and generic code, with a chain of open steps whose type is its first
-    step's, and an open step's result used with a declared one's.
-  - **A subclass that overrides the method** repeats its joint signature.
+  - **Pin each joint method** with an `infers-as-mini.test.ts` that writes its
+    calls through both forms and compiles only where they infer alike (pairs of
+    types, arms, narrowed receivers, unions of receivers, a step by name,
+    generic code, and a control), as `Option`'s, `Result`'s and `Effect`'s do.
+  - **A subclass that overrides the method** repeats its signature, and a
+    joint method pulled off its receiver (`const { or } = option`) can't be
+    called.
+  - **TypeScript's bug** (microsoft/TypeScript#65752, #285): in generic code, a
+    wrong fallback off a nullable receiver (`Result<T | null, E>`,
+    `Effect<I, T | null, E>`) compiles after a right one, in one chain or in two
+    calls, in main and mini alike, and annotating the steps or the function's
+    result doesn't catch it. The opposite order (`r.or(other); r.or(next)`)
+    crashes TypeScript 5.8 to 6.0 ("Debug Failure. No error for last overload
+    signature"); 7.0 reports the error.
+  - **A narrowed receiver is read from its variant,** in both forms (enum
+    decision 7, accepted and pinned). After `isOk` or `isOkAnd`, the `Ok`
+    value's type is taken for the error too, so a next step that names any
+    error, even the receiver's own, is rejected; after `isErr` or `isErrAnd`,
+    the error's type is taken for the value, so even `r.or(Ok(0))` on a
+    `Result<number, E>` is; and generic `isOk(first) ? and(first, next) : …`
+    never compiles, even when `next` shares `E`. Name the types, in each
+    form's order: `r.and<never, E>(Err(e))`, `r.or<never, number>(Ok(0))` and
+    `first.and<U, E>(next)` in main; `and<number, E, never>(r, Err(e))`,
+    `or<number, E, never>(r, Ok(0))` and `and<T, E, U>(first, next)` in mini.
+    Or annotate the receiver back to the whole `Result`.
+  - **Narrowed mini receivers.** Mini's `isOkAnd` and `isErrAnd` on a main
+    receiver leak the variant's kind into the other type (a
+    `Result<1, 1 | "Ok">` where a mini receiver gives `Result<1, 1>`), so the
+    same call infers differently on the two receivers (enum decision 6, known
+    gap; pinned in `Result`'s `infers-as-mini.test.ts`).
 
   Generation fails for a name that isn't a `self`-first function with a plain
   receiver, an overloaded or repeated one, or one in a `mutation.ts` module
   (it writes through its receiver, so a wider parameter is unsound); for a
-  parameter the receiver doesn't pass or no argument supplies; for a joint or
-  an erased parameter with no variance annotation; and for a name already
-  taken, here or by a nested function.
+  parameter the receiver doesn't pass or no argument supplies; and for a name
+  already taken, here or by a nested function.
 - **Narrowed receivers.** `self: N & Primary<A, B>`, in either order (an
   already-narrowed variant, such as `Enum<Isolate<…>> & IssueState<T, R>`),
   becomes a method with the class's type parameters and the whole
@@ -972,6 +966,18 @@ when the mini runtime's surface changes, and keep its tests
   class's, nor `Self` on a namespace method. For a method that exists only
   for one shape of receiver, type `self` as that shape
   (`self: Option<Option<T>>`); it becomes a `this` parameter.
+- **A type parameter the function doesn't use** is `Erased<T>` (from enum
+  core), so a union of receivers may disagree on it:
+  `and<T, E, U>(self: Result<Erased<T>, E>, res: Result<U, E>)`. gen-main
+  reads it as the plain receiver. Done for `Option`'s `and` and `Result`'s
+  `and` and `or` (#237).
+- **Where a predicate narrows the primary to one variant**, a receiver typed
+  `self: Result<T, E>` infers its types position by position from the narrowed
+  variant: after `isOk`, `and(r, Err(x))` takes the `Ok` value's type for the
+  error, and rejects another. That is accepted (enum decision 7): don't add a
+  type-only member for the compiler to read instead, since a type describes
+  what values hold at runtime. Pin the rejection with a `@ts-expect-error`.
+
 - To return a view of the receiver, capture it exactly:
   `self: S & Schema<I, O, E>` with `S extends Schema<I, O, E>` (TypeScript
   infers both), never a generic `S extends AnySchema` with `Input<S>` in the

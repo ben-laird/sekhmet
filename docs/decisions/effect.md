@@ -111,9 +111,14 @@ changed after the check. _Decided by the owner, 2026-11-30 (#216)._
 ## 5. Main's `and`, `andThen`, `or` and `orElse` infer as mini's do (#15, #220)
 
 _Superseded on 2026-11-30, for values and errors, by
-[decision 8](#8-the-receiver-decides-values-and-errors-237): the receiver's
-types are kept, so they don't join. The input, which parameters are shared, and
-`Effect`'s variance still hold._
+[decision 8](#8-the-receiver-decides-values-and-errors-237), and **in force
+again from 2026-12-01**, when decision 8 was superseded
+([enum, decision 6](enum.md#6-main-infers-as-mini-does-237)): the four methods
+are mini's signatures with `self` as `this`, so they join what mini joins. The
+signature below is the old form; today's is
+`andThen<U, SelfI = I, SelfE = E, SelfT = T>(this: mini.Effect<SelfI, SelfT, SelfE>, nextStep: (value: SelfT) => mini.Effect<SelfI, U, SelfE>): Effect<SelfI, U, SelfE>`,
+whose receiver erases nothing, so a union of effects whose callback would be
+handed different values or errors is rejected, as in mini._
 
 Main's four sequencing combinators infer what the receiver and the argument
 both supply from the two together, as mini's free functions do, through a
@@ -223,6 +228,13 @@ Names ruled out: `Bind` and `Bound`, monad jargon that doesn't say what it does;
 one is treated as a promise. _Decided by the owner, 2026-11-30 (#219)._
 
 ## 8. The receiver decides values and errors (#237)
+
+_**Superseded on 2026-12-01** by
+[enum, decision 6](enum.md#6-main-infers-as-mini-does-237): main infers as mini
+does, because of Hyrum's law and the parity rule (#281, types included), and
+because this form brought #285's wrong steps. Decision 5 is in force again. The
+input rule below holds unchanged, since mini infers the input from both steps
+too. The text records the form as it was._
 
 Main's four sequencing combinators keep the receiver's value and error types,
 as in enum ([enum, decision 5](enum.md#5-the-receiver-decides-237)). A step

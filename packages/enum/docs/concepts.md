@@ -183,17 +183,45 @@ behaviour. The rules that follow from that:
   `and(other)`), a mini or a main value works.
 - **`fromMini` converts.** `Option.fromMini(miniOption)` gives a main view of a
   mini value. The view shares the mini value's state.
-- **The receiver decides.** Main's `and`, `andThen`, `or` and `orElse` keep the
-  receiver's error or value type, and take the argument's only where the
-  receiver has none: `None().or(Some(1))` is an `Option<number>`. An argument
-  that doesn't fit is an error at the call, never a union. Mini infers from the
-  two together, so it joins what TypeScript can join. A method that adds a
-  failure instead of sharing the receiver's isn't decided this way: `Recovery`'s
-  `when`, in `@sekhmet/issue`, fails with either error.
-- **One wrong step can compile,** a known bug
-  ([#285](https://github.com/ben-laird/sekhmet/issues/285)): in code generic over a
-  `Result`'s types (or an `Option`'s that holds one), after a step that fits, a step
-  of another type parameter can be accepted too. Annotate what the steps return.
+- **The types are mini's too.** Main's `and`, `andThen`, `or` and `orElse` are
+  mini's signatures with the receiver as `this`, so they infer what mini's
+  functions do: the error or value that the receiver and the argument share
+  comes from the two together. `None().or(Some(1))` is an `Option<number>`, and a
+  `number` falling back to a `null` is an `Option<number | null>`. Two types that
+  TypeScript can't join are an error at the call. A `new Map()` or an `any` in
+  the argument spreads to the result, so annotate it, or name the type. A union
+  of `Result`s whose callback would be handed different types
+  (`Result<string, E> | Result<number, E>` with `andThen`) is an error too, as in
+  mini: annotate it with one type, `Result<string | number, E>`.
+- **A narrowed receiver is read from its variant,** in main and mini alike,
+  after `isOk`, `isErr`, `isOkAnd` or `isErrAnd`. With `r` a
+  `Result<number, E>`:
+  - After `isOk(r)`, the `Ok` value's type is taken for the error too, so a
+    next step that names any error, even `r`'s own `E`, is an error at the
+    call, though the `Ok` has none. Name the types: `r.and<never, E>(Err(e))`
+    in main, `and<number, E, never>(r, Err(e))` in mini.
+  - After `isErr(r)`, the error's type is taken for the value, so even a
+    default of `r`'s own type, `r.or(Ok(0))` or `r.orElse(() => Ok(0))`, is an
+    error. Name the types: `r.or<never, number>(Ok(0))` in main,
+    `or<number, E, never>(r, Ok(0))` in mini.
+  - In generic code, `isOk(first) ? and(first, next) : undefined` is an error
+    even when `next` shares `first`'s `E`. Name the types:
+    `first.and<U, E>(next)` in main, `and<T, E, U>(first, next)` in mini.
+
+  Or annotate the receiver back to the whole `Result`
+  (`const whole: Result<number, E> = r`), which doesn't narrow.
+- **One wrong step can compile,** a TypeScript bug
+  ([microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752),
+  sekhmet [#285](https://github.com/ben-laird/sekhmet/issues/285)), in main and
+  mini alike. In code generic over a `Result`'s types whose value is a union with
+  a type parameter in it (`r: Result<T | null, E>`), a fallback of another type
+  parameter compiles after one that fits: in one chain
+  (`r.orElse(next).orElse(other)`, `r.or(next).or(other)`) or in two calls off
+  `r`. Annotating each step, or the function's result, with `Result<T | null, E>`
+  doesn't catch it, and the result is typed as holding a `T` while it holds the
+  other. Check such fallbacks by hand. The opposite order, `r.or(other)` then
+  `r.or(next)`, crashes TypeScript 5.8 to 6.0 ("Debug Failure. No error for last
+  overload signature"), where 7.0 reports the error.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -202,15 +230,15 @@ import { None, type Option, Some } from "@sekhmet/enum/option";
 const counts: Option<Map<string, number>> = None();
 
 const found = None().or(Some(1)); // Option<number>, from the fallback
-const emptied = counts.or(Some(new Map())); // Option<Map<string, number>>
+const nullable = Some(1).or(Some(null)); // Option<number | null>
+const emptied: Option<Map<string, number>> = counts.or(Some(new Map()));
 
-// @ts-expect-error null isn't a number
-const nullable = (): unknown => Some(1).or(Some(null));
-const widened = Some(1).or<number | null>(Some(null)); // say so to widen
+// @ts-expect-error a string and a number share no type
+const mixed = (): unknown => Some(1).or(Some("a"));
 
 assertEquals(
-	[found.unwrap(), emptied.unwrap().size, widened.unwrap(), typeof nullable],
-	[1, 0, 1, "function"],
+	[found.unwrap(), nullable.unwrap(), emptied.unwrap().size, typeof mixed],
+	[1, 1, 0, "function"],
 	"each fallback that type-checks should keep or supply the value",
 );
 ```

@@ -59,3 +59,9 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   wants prototypes version-controlled so earlier edits can be recovered
   (2026-11-21); #279's and #285's candidates were left uncommitted, in a
   worktree and a scratch folder (2026-12-01)._
+- **A test that creates a git repository sets `maintenance.auto=false` in
+  it.** `git commit` and `git merge` otherwise start a detached
+  `git maintenance run --auto` that can still be writing into the repository
+  when the test removes it, and the removal fails with os error 66. _Why: the
+  commit gate's tests flaked this way at least seven times before #132's fix
+  (2026-11-28 to 2026-12-01)._
