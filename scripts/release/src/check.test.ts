@@ -38,9 +38,7 @@ function dvAnswering({
 			releaseNotes: "",
 		})),
 	};
-	return (): Promise<Result<string, string>> => {
-		return Promise.resolve(Ok(JSON.stringify(plan)));
-	};
+	return dvPrinting(JSON.stringify(plan));
 }
 
 /** A package the fakes report on. */
@@ -48,6 +46,21 @@ const PACKAGE = "@sekhmet/vow";
 
 /** The error the failing fake reports, as `succeed` words a non-zero exit. */
 const DV_FAILURE = "dv status --json exited with 1";
+
+/** How the check words an answer it can't read as dv's plan. */
+const UNREADABLE = "unexpected dv status output";
+
+/**
+ * A fake `dv status --json` that succeeds with the given stdout.
+ *
+ * @param stdout What dv prints.
+ * @returns A `DvStatus` that answers with it.
+ */
+function dvPrinting(stdout: string): DvStatus {
+	return (): Promise<Result<string, string>> => {
+		return Promise.resolve(Ok(stdout));
+	};
+}
 
 Deno.test("check releases when Records are pending", async () => {
 	// Given: dv reports a pending Record
@@ -109,4 +122,40 @@ Deno.test("check fails when dv fails", async () => {
 		DV_FAILURE,
 		"the check should report dv's failure",
 	);
+});
+
+Deno.test("check fails on an answer that isn't dv's plan", async (t) => {
+	await t.step("not JSON", async () => {
+		// Given: dv succeeds but prints something that isn't JSON
+		const dvStatus = dvPrinting("not json");
+
+		// When: checking without force
+		const line = await check({ force: false, dvStatus });
+
+		// Then: the check fails, saying dv's output was unexpected
+		assert(isErr(line), "an unreadable answer should fail the check");
+
+		assert(
+			unwrapErr(line).startsWith(UNREADABLE),
+			"the check should say dv's output was unexpected",
+		);
+	});
+
+	await t.step("another schema", async () => {
+		// Given: dv prints JSON under a contract the driver doesn't know
+		const dvStatus = dvPrinting(
+			JSON.stringify({ schema: "urn:dv:schema:v2:plan", pending: [] }),
+		);
+
+		// When: checking without force
+		const line = await check({ force: false, dvStatus });
+
+		// Then: the check fails, saying dv's output was unexpected
+		assert(isErr(line), "another schema should fail the check");
+
+		assert(
+			unwrapErr(line).startsWith(UNREADABLE),
+			"the check should say dv's output was unexpected",
+		);
+	});
 });
