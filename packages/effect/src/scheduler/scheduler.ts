@@ -171,6 +171,11 @@ export class Scheduler {
 	 * a drain turn via the scheduling function. If `Running` or `Scheduled`,
 	 * the task is enqueued and the active drain will pick it up.
 	 *
+	 * On a schedule that calls back synchronously, such as `sync()`, the turns
+	 * run before `run` returns, and it throws what their tasks threw once the
+	 * scheduler is `Idle` or `Scheduled`: one throw unchanged, several as an
+	 * `AggregateError`.
+	 *
 	 * @param task - The task to run
 	 */
 	run(task: () => void): void {

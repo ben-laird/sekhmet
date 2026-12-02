@@ -357,3 +357,39 @@ difference:
   result**, as its types say. A state changes in place (decision 3), so the
   payloads a main enum converts when it is made would miss the result that
   arrives later. It can change once #209 makes the state immutable.
+
+## 10. A throwing task doesn't stop the scheduler (#215)
+
+A raw task that threw inside a turn left the `Scheduler` `Running` (or
+`Scheduled`, after a yield) for good: the throw escaped the turn loop before it
+reset the state, the rest of the turn's batch was lost, and every later `run`
+only queued its task, so every fiber forked afterwards hung. Now each task's
+throw is caught, the rest of the batch runs, and the turn loop goes on. What the
+tasks threw is rethrown once the scheduler is `Idle` or its next turn is
+dispatched (`Scheduled`), so the throw still reaches whoever ran the turn:
+`run`'s caller on `sync()`, the event loop on a schedule that yields. One throw
+leaves unchanged; several leave as one plain `AggregateError`, as
+[vow's `resolve`](vow.md#5-a-single-throw-unchanged-several-as-an-aggregateerror-125)
+does with its dependents' throws. Reporting the throw some other way, such as
+through a `PanicBoundary`, is left to #249. _Decided by the owner, 2026-12-02
+(#215)._
+
+**The throw leaves after the burst.** On `sync()`, or any schedule that calls
+back synchronously, the turns that run without a yield run first, then the
+throw leaves `run`. Before, it left at once and stopped the scheduler.
+
+**A step that returns no continuation ends its fiber `Panicked`.** Types rule it
+out, but untyped code can return `undefined` (or `null`) from an effect's
+function or a `Deferred` step, or resolve an `Async` with it. Matching on it
+threw outside the fiber's `try`, out of the turn, and stopped the shared
+scheduler. The fiber checks each continuation before it steps on it, and ends
+`Panicked` with a `MissingContinuation` panic, whose cause is the value it got.
+_Decided by the owner, 2026-12-02 (#215)._
+
+**A turn resumed after a yield is `Running`.** A turn that a yielding schedule
+called back later ran its tasks with the state still `Scheduled`; it now goes
+through the same entry as the first turn, which sets `Running`.
+
+**Left to #249:** how a task's throw is reported, and what happens when a
+schedule function itself throws, which still leaves the scheduler `Scheduled`
+for good.

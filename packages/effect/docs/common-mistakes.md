@@ -507,8 +507,9 @@ You see: `scheduler.run` throws, or the event loop gets an uncaught error.
 
 What went wrong: a raw task you gave `scheduler.run` threw. The other tasks and
 fibers still run, then the throw leaves the scheduler: out of `run` on `sync()`,
-and into the event loop on a schedule that yields. Fibers catch what their effects
-throw.
+and into the event loop on a schedule that yields. It leaves once the turns that
+ran without a yield are over, unchanged if it is the only one; several leave
+together as one `AggregateError`. Fibers catch what their effects throw.
 
 Fix: fork an effect instead of running a raw task.
 
