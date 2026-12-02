@@ -196,10 +196,15 @@ behaviour. The rules that follow from that:
 - **One wrong step can compile,** a TypeScript bug
   ([microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752),
   sekhmet [#285](https://github.com/ben-laird/sekhmet/issues/285)), in main and
-  mini alike: in code generic over a `Result`'s types whose value is a union with
-  a type parameter in it (`Result<T | null, E>`), after a step that fits, a step
-  of another type parameter off the same receiver can be accepted too. Annotate
-  what the steps return.
+  mini alike. In code generic over a `Result`'s types whose value is a union with
+  a type parameter in it (`r: Result<T | null, E>`), a fallback of another type
+  parameter compiles after one that fits: in one chain
+  (`r.orElse(next).orElse(other)`, `r.or(next).or(other)`) or in two calls off
+  `r`. Annotating each step, or the function's result, with `Result<T | null, E>`
+  doesn't catch it, and the result is typed as holding a `T` while it holds the
+  other. Check such fallbacks by hand. The opposite order, `r.or(other)` then
+  `r.or(next)`, crashes TypeScript 5.8 to 6.0 ("Debug Failure. No error for last
+  overload signature"), where 7.0 reports the error.
 
 ```ts
 import { assertEquals } from "@std/assert";

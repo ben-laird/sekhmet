@@ -50,10 +50,14 @@ with an input both accept, `Effect<Config & Database, T, E>`.
 One wrong step can compile, a TypeScript bug
 ([microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752),
 sekhmet [#285](https://github.com/ben-laird/sekhmet/issues/285)), in main and
-mini alike: in code generic over an effect's types whose value is a union with a
-type parameter in it (`Effect<I, T | null, E>`), after a step that fits, a step
-of another type parameter off the same effect can be accepted too. Annotate what
-the steps return.
+mini alike. In code generic over an effect's types whose value is a union with a
+type parameter in it (`e: Effect<I, T | null, E>`), a fallback of another type
+parameter compiles after one that fits: in one chain (`e.or(next).or(other)`) or
+in two calls off `e`. Annotating each step, or the function's result, with
+`Effect<I, T | null, E>` doesn't catch it, and the result is typed as holding a
+`T` while it holds the other. Check such fallbacks by hand. The opposite order,
+`e.or(other)` then `e.or(next)`, crashes TypeScript 5.8 to 6.0 ("Debug Failure.
+No error for last overload signature"), where 7.0 reports the error.
 
 The input comes from the runtime (see below), so an effect can read
 configuration or dependencies without closures:

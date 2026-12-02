@@ -388,7 +388,8 @@ back in force, in a new form._
 - **Mini first.** Mini's `Result` combinators took `self: Result<T, E>`, which
   inferred a narrowed receiver's types position by position: after `isOk`,
   `and(r, Err(x))` took the `Ok` value's type for the error. They now take a
-  `SelfResult<T, E>`, inferred from a type-only `"~types"` member that a
+  `SelfResult<T, E>`, inferred from a type-only `"~types"` member (declared
+  only, so no value has it, though editors list it in completions) that a
   predicate's narrowing leaves whole, and from the variants only where that
   gives nothing (`Weak`). A type parameter the function doesn't use is
   `Erased`, so a union of receivers may disagree on it (`Option`'s `and` too).
@@ -414,11 +415,55 @@ back in force, in a new form._
 - **Ruled out: XC,** which kept a union of receivers taking such a callback, as
   main did before. It is the last exception where main does better than mini,
   and the parity rule has none.
-- **Known limits, in both forms.** A main `Result` that enum core's `isolate`
-  narrowed keeps its error whole, where mini's predicates leave it open. The
-  nullable receiver of #285 (`Result<T | null, E>`, a wrong step after a right
-  one off the same receiver) is TypeScript's own bug,
-  [microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752).
+- **Known limits, in both forms.** These hold for main and mini alike, so they
+  are not differences between them:
+  - **The nullable receiver of #285 is TypeScript's own bug,**
+    [microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752).
+    With `r: Result<T | null, E>` (or `Effect<I, T | null, E>`), a wrong
+    fallback compiles after a right one in one chain
+    (`r.orElse(next).orElse(other)`, `r.or(next).or(other)`) or in two calls off
+    `r`, and holds the other type at runtime. Main before this decision rejected
+    the one-chain shape; mini accepted it. Annotating each step, or the
+    function's result, as `Result<T | null, E>` doesn't catch it, so the remedy
+    decision 5 gave ("annotate what the steps return") no longer works for
+    these shapes. `typescript-65752.test.ts`, beside `Result`'s and `Effect`'s
+    main, pins both, annotated.
+  - **The opposite order crashes the checker.** `r.or(other)` then `r.or(next)`
+    on such a receiver crashes TypeScript 5.8.3, 5.9.3, 6.0.2 and 6.0.3 ("Debug
+    Failure. No error for last overload signature"), where the main before this
+    decision reported TS2345 and mini already crashed. 7.0.2 reports the error.
+    Checked by the coordinator on 5.4.5, 5.8.3, 5.9.3, 6.0.2, 6.0.3 and 7.0.2,
+    and with Deno 2.9.8 (TypeScript 6.0.3).
+- **Known gap: narrowed mini receivers.** The parity holds for each receiver
+  class, not across them. Enum core's `isolate` and `eliminate` narrow a mini
+  `Result` to a bare `Enum` that has lost `"~types"`, while a main `Result` keeps
+  its class; the `…And` type guards (`isOkAnd`, `isErrAnd`, `isSomeAnd`) narrow
+  to the guarded class, which a main receiver intersects with its own. So the
+  same call infers differently on the two receivers (in either form):
+  - after `eliminate(r, "Err")` on a `mini.Result<unknown, unknown>`,
+    `mini.or(r, mini.Ok("s"))` stops compiling, where on a main receiver it is a
+    `Result<unknown, never>`;
+  - after `isolate(r, "Ok")`, a mini receiver's error is open and a main
+    one's is kept, the opposite of `isOk`.
+
+  The tests at first compared the forms on main receivers only. The known-gap
+  test in `Result`'s `infers-as-mini.test.ts` now pins both receivers. In the
+  reviewer's sample (2026-12-01) the two receiver classes differ in 2,871 calls
+  (`isolate` and `eliminate` 1,856, `isOkAnd` 422, `isErrAnd` 328, `isSomeAnd`
+  256, and 9 `Effect` unions with an `any` input), and narrowing a union of
+  receivers (by `isOk`, `isErr`, `isSome`, `isNone` or an `…And` guard) gives
+  the two classes different types in 3,172 more. A fix that keeps the class
+  through `isolate` and `eliminate` (`self is S & Enum<Isolate<InferEnum<S>, K>>`)
+  was tried: it changes what core's guards narrow to (five type assertions in
+  the repository's tests move, and `isolate` would no longer leave a mini
+  receiver's error open), so it is left to the owner.
+- **Mini regressions.** `SelfResult` changes what mini infers. After
+  `eliminate(r, "Err")` on a `mini.Result<unknown, unknown>`,
+  `mini.or(r, mini.Ok("s"))` stops compiling (the reviewer's sample: 252 calls
+  stop and 325 change type). Mini now also rejects some calls on a union of
+  receivers that it accepted unsoundly before, such as a union narrowed by
+  `isOk` or `isErr` whose callback would be handed either type.
+
 - **Not yet in this form:** `Outcome` and `Recovery` (#267, #268), the
   terminals (`unwrapOr`, `unwrapOrElse`), and #237's other methods. The other
   mini functions that take a plain receiver where a predicate can narrow it

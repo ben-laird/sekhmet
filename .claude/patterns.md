@@ -692,8 +692,17 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     joint method pulled off its receiver (`const { or } = option`) can't be
     called.
   - **TypeScript's bug** (microsoft/TypeScript#65752, #285): in generic code, a
-    wrong step off a nullable receiver (`Result<T | null, E>`) can compile after
-    a right one, in main and mini alike.
+    wrong fallback off a nullable receiver (`Result<T | null, E>`,
+    `Effect<I, T | null, E>`) compiles after a right one, in one chain or in two
+    calls, in main and mini alike, and annotating the steps or the function's
+    result doesn't catch it. The opposite order (`r.or(other); r.or(next)`)
+    crashes TypeScript 5.8 to 6.0 ("Debug Failure. No error for last overload
+    signature"); 7.0 reports the error.
+  - **Narrowed mini receivers.** Enum core's `isolate` and `eliminate` narrow a
+    mini `Result` to a bare `Enum` that has lost `"~types"`, where a main one
+    keeps its class, and the `…And` type guards narrow the two differently too,
+    so the same call infers differently on the two receivers, in either form
+    (enum decision 6).
 
   Generation fails for a name that isn't a `self`-first function with a plain
   receiver, an overloaded or repeated one, or one in a `mutation.ts` module
@@ -949,8 +958,10 @@ when the mini runtime's surface changes, and keep its tests
 - **Where a predicate narrows the primary to one variant**, a receiver typed
   `self: Result<T, E>` infers its types position by position from the narrowed
   variant: after `isOk`, `and(r, Err(x))` took the `Ok` value's type for the
-  error. Give the class a type-only `"~types"` member that holds each
-  variant's types (narrowing leaves it whole) and take `self` as its self
+  error. Give the class a type-only `"~types"` member (declared, so no value
+  has it, though editors list it in completions) that holds each
+  variant's types (a predicate's narrowing leaves it whole; enum core's
+  `isolate` and `eliminate` don't) and take `self` as its self
   alias, `SelfResult<T, E> = Result<Weak<T>, Weak<E>> & Pick<Result<T, E>, "~types">`,
   so each type comes from that member and from the variants only where it
   gives nothing (`Weak`, from enum core). A type parameter the function

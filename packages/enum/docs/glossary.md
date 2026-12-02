@@ -113,11 +113,12 @@ than redefining them:
   `Option<number>`, and two string-literal errors join into a union.
 - **Self alias** (`SelfResult<T, E>`): the type a mini function takes `self`
   as where a predicate can narrow the receiver, so its types are read from the
-  class's type-only `"~types"` member, which narrowing leaves whole, rather than
-  from the narrowed variant. Built from `Weak<T>` (a place inferred from only
+  class's type-only `"~types"` member, which a predicate's narrowing leaves
+  whole (enum core's `isolate` and `eliminate` don't), rather than from the
+  narrowed variant. Built from `Weak<T>` (a place inferred from only
   when nothing else gives a type); a type parameter the function doesn't use is
-  `Erased<T>`, so a union of receivers may disagree on it.
-
+  `Erased<T>`, so a union of receivers may disagree on it. `"~types"` is
+  type-only: no value has it, though editors list it in completions.
 - **`fromMini`**: the static method of each main class that gives a main view
   of a mini value (`Option.fromMini(miniOption)`). The view shares the mini
   value's state, so a main slot writes to the mini slot it views.
