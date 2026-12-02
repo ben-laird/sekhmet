@@ -425,7 +425,9 @@ const SCHEMA_MAPPERS: readonly (string | undefined)[] = [
 const JOIN_EFFECT_METHOD_DOC: MethodDoc = {
 	description: [
 		"Returns an effect that completes when the fiber completes, propagating the",
-		"fiber's result as the effect's result. It takes the same steps as mini's.",
+		"fiber's result as the effect's result. It reads nothing of its input",
+		"(`WaiterI`), so by default it fits where any input is supplied, whatever the",
+		"fiber's was. It takes the same steps as mini's.",
 	].join("\n"),
 	returns:
 		"An effect that resolves with the fiber's result, and fails with a main `FiberError`",

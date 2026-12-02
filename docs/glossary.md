@@ -159,10 +159,13 @@ and a unique id (see
 `@sekhmet/primordials/panic`, as `panic!` lives in Rust's `core`, and is
 imported from `@sekhmet/panic`, which re-exports it and handles panics. Two
 copies of primordials recognize each other's panics: `instanceof Panic` reads
-the [panic mark](../packages/primordials/docs/glossary.md). Enum's
-unwraps and assert guards still throw a plain `Error`;
+the [panic mark](../packages/primordials/docs/glossary.md).
 [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
-Sekhmet only ever throws `Panic`s. A boundary wraps any other throw in one.
+Sekhmet only ever throws `Panic`s. A few throws still aren't, each until #164
+reaches it: enum's unwraps and assert guards (a plain `Error`), schema's main
+`Schema.fromMiniView` (a `TypeError`), a vow's `resolve` when several
+dependents throw (an `AggregateError`), and lifetime's cleanups when more than
+one fails (a `SuppressedError`). A boundary wraps any other throw in one.
 
 ### Payload
 
