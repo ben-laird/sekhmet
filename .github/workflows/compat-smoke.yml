@@ -5,11 +5,18 @@
 #
 # It tests what is already published, not the pull request's code, so it
 # skips pull requests and runs:
-#   - after every successful `release` run, to check what was just published;
-#     `release` runs on every push to main, so a push trigger here would only
-#     run the smoke twice
-#   - weekly, to catch drift in runtimes, JSR's npm layer and the tools
+#   - after every `release` run on main (daily, and by hand) whose `release`
+#     job succeeded, to check what was just published. That job, not the
+#     run: a run that published and then failed or was cancelled in its `docs`
+#     job still smokes. A run with nothing to release can't be told apart
+#     here, and smoking after it catches drift in runtimes, JSR's npm layer and
+#     the tools, which is why there is no schedule of its own. Without one,
+#     smoke stops while release runs stay red (their `release` job failing),
+#     and when GitHub disables release.yml after 60 days without repository
+#     activity (`gh workflow enable release.yml`)
 #   - by hand (workflow_dispatch), optionally pinned with `--version`
+# The exercises are main's, and main can be ahead of JSR while Records are
+# pending: a run between releases can fail on a change that isn't out yet.
 # It lives apart from compat.yml so its triggers, concurrency and failure
 # signal ("a published version is broken") stay separate from the suite's.
 
@@ -20,9 +27,6 @@ on:
     workflows: [release]
     types: [completed]
     branches: [main]
-  schedule:
-    # Mondays 06:17 UTC
-    - cron: "17 6 * * 1"
   workflow_dispatch:
     inputs:
       version:
@@ -31,14 +35,11 @@ on:
         default: ""
 
 # Each completed `release` run gets a group of its own, so none can cancel or
-# replace another's smoke. A real release always starts a second `release` run:
-# its `chore(release):` push, which that job's `if:` skips, completing seconds
-# after the real run. Every completion starts a run here, and a run joins its
-# group before any job's `if:` is read, so under one shared group the skipped
-# run, which smokes nothing, cancelled the real release's smoke (#266). A
-# `release` run that succeeds with nothing to publish can't be told apart here,
-# so its smoke runs beside a real one instead of cancelling it. A weekly or
-# manual run still supersedes an older one of its own kind on the same ref.
+# replace another's smoke. Every completion starts a run here, even one whose
+# job failed, and a run joins its group before any job's `if:` is read, so
+# under one shared group a run that smokes nothing could cancel a real
+# release's smoke (#266). A manual run still supersedes an older one on the same
+# ref.
 concurrency:
   group: compat-smoke-${{ github.event_name }}-${{ github.event.workflow_run.id || github.ref }}
   cancel-in-progress: true
@@ -47,10 +48,45 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the completed release run's `release` job succeeded. After a failed
+  # one, JSR may not hold what main describes; a failed `docs` job after it
+  # changes nothing on JSR. Re-running a failed `docs` job completes the run
+  # again, which smokes again.
+  published:
+    if: ${{ github.event_name == 'workflow_run' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      smoke: ${{ steps.release-job.outputs.smoke }}
+    steps:
+      - name: Read the release job's conclusion
+        id: release-job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          if [ "$CONCLUSION" = success ]; then
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest" \
+            --jq '.jobs[] | select(.name == "release") | .conclusion')
+          echo "The run ended $CONCLUSION; its release job ended ${job:-nowhere}."
+          if [ "$job" = success ]; then
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "smoke=false" >> "$GITHUB_OUTPUT"
+          fi
+
   smoke:
     name: smoke (${{ matrix.runtime }}${{ matrix.node && format(', Node {0}', matrix.node) || '' }})
-    # After a release, only a successful one has something new to check.
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    needs: published
+    # `published` is skipped on a manual run; !cancelled() keeps that from
+    # skipping this job too.
+    if: ${{ !cancelled() && (github.event_name != 'workflow_run' || needs.published.outputs.smoke == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

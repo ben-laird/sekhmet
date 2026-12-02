@@ -6,9 +6,10 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { assertEquals, assertThrows } from "@std/assert";
-import { parseSync, type Schema } from "@/src/core/mini/schema.ts";
+import { is } from "@/src/core/mini/guard.ts";
+import { parseSync, Schema } from "@/src/core/mini/schema.ts";
 import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
 import { ParseError } from "@/src/parse-sync-error/mini/core.ts";
 import { boolean } from "./boolean.ts";
@@ -279,5 +280,36 @@ Deno.test("native coercion lets errors other than TypeError propagate", () => {
 		RangeError,
 		BROKEN,
 		"a RangeError from the input's own conversion should propagate unchanged",
+	);
+});
+
+Deno.test("native coercion lets a guard's panic propagate", () => {
+	// Given: an object whose own conversion uses a guard from an async schema
+	const isLater = is(
+		new Schema({
+			parse: (input: unknown) => Promise.resolve(Ok<unknown, string>(input)),
+		}),
+		{ panics },
+	);
+	const broken = {
+		valueOf(): number {
+			return isLater("a") ? 1 : 0;
+		},
+	};
+
+	// When: native-coercing it
+
+	// Then: the panic propagates, rather than read as "doesn't convert"
+	const thrown = assertThrows(
+		() => parseSync(number({ coerce: "native" }), { input: broken, panics }),
+		Panic,
+		undefined,
+		"a panic from the input's own conversion should propagate",
+	);
+
+	assertEquals(
+		thrown.name,
+		"Panic (AsyncGuard)",
+		"the panic should be the guard's",
 	);
 });
