@@ -14,8 +14,10 @@
 # A successful run, a no-op included, then deploys the docs site (docs.yml,
 # called as the `docs` job) from the commit it released: the chore(release)
 # commit it pushed, or main's tip as the job checked it out. The site so never
-# describes a Record JSR doesn't have, and a change merged without a Record
-# (docs, refactors) reaches it with the next run, as intended.
+# describes a pending Record, and a change merged without a Record (docs,
+# refactors) reaches it with the next run, as intended. A version that was
+# tagged but failed to publish stays on the site, missing from JSR, until a
+# forced run publishes it: the next unforced run is a no-op that deploys.
 #
 # A version that was tagged and never reached JSR is not "untagged": the daily
 # run never retries it, so a failed publish needs a manual run with `force`.

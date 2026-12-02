@@ -4,8 +4,11 @@
 #
 # It deploys with each release, not each merge (#288): release.yml calls it as
 # its last job, with `ref` set to the commit that run released, so the site
-# never describes a Record JSR doesn't have. A change merged without a Record
-# (docs, refactors) reaches the site with the next run, as intended.
+# never describes a pending Record. A change merged without a Record (docs,
+# refactors) reaches the site with the next run, as intended. A version that
+# was tagged but failed to publish does reach it: the next unforced run is a
+# no-op that deploys main's tip, and JSR lacks the version until a forced run
+# publishes it.
 #
 # Run it by hand (`gh workflow run docs.yml`) to redeploy. With no `ref`, it
 # builds the newest commit on main with no pending Record (no `*.md` file in
@@ -36,6 +39,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A build takes about a minute.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,16 +50,17 @@ jobs:
           fetch-depth: ${{ inputs.ref && 1 || 0 }}
 
       # Main's tip can hold pending Records, which JSR doesn't have yet. dv
-      # reads a Record from each `*.md` file directly in .dv/records/
-      # (`.gitkeep` is not one), so walk main back to a commit with none.
+      # reads a Record from each regular `*.md` file directly in .dv/records/
+      # (`.gitkeep` is not one), so walk main back to a commit with none. The
+      # listing is NUL-separated (-z), so no filename comes back quoted.
       - name: Check out the newest commit with no pending Record
         if: ${{ inputs.ref == '' }}
         run: |
           sha=""
           for commit in $(git rev-list --first-parent HEAD); do
-            records=$(git ls-tree "$commit" .dv/records/ \
-              | awk -F '\t' '{ split($1, meta, " ") } meta[2] == "blob" && $2 ~ /\.md$/')
-            if [ -z "$records" ]; then
+            records=$(git ls-tree -z "$commit" -- .dv/records/ \
+              | perl -0ne 'chomp; $n++ if m{^100[0-7]{3} blob \S+\t\.dv/records/[^/]*\.md\z}s; END { print $n // 0 }')
+            if [ "$records" = 0 ]; then
               sha="$commit"
               break
             fi
@@ -69,6 +75,7 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.9.8
+          cache: true
 
       - name: Build the docs site
         run: deno task docs:build
@@ -82,6 +89,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # One deployment at a time; a newer run supersedes a queued one. Set on the
     # job, not the workflow, so it holds the same way when release.yml calls it.
     # Manual runs share it: a queued one can replace a release run's queued

@@ -1461,13 +1461,15 @@ GitHub disables the schedule after 60 days without repository activity;
 `gh workflow enable release.yml` turns it back on.
 
 The docs site deploys with each release run, not each merge, from the commit
-that run released, so it never describes a Record that isn't on JSR yet. A
-change merged without a Record (docs, refactors) reaches the site with the
-next run, which deploys even with nothing to release; a failed run doesn't
-deploy. To redeploy sooner, run the `Docs` workflow by hand
-(`gh workflow run docs.yml`). With no `ref` it builds the newest commit on
-`main` with no pending Record (no `*.md` file in its `.dv/records/`), so it
-never ships one; `gh workflow run docs.yml -f ref=<commit>` builds another
+that run released, so it never describes a pending Record. A change merged
+without a Record (docs, refactors) reaches the site with the next run, which
+deploys even with nothing to release; a failed run doesn't deploy. A version
+that was tagged but failed to publish is the exception: the next unforced run
+is a no-op that deploys `main`'s tip, so the site describes that version
+until a forced run publishes it. To redeploy sooner, run the `Docs` workflow
+by hand (`gh workflow run docs.yml`). With no `ref` it builds the newest
+commit on `main` with no pending Record (no `*.md` file in its
+`.dv/records/`); `gh workflow run docs.yml -f ref=<commit>` builds another
 commit.
 One deploy runs at a time and only one waits, so a manual run queued behind a
 deploy can replace a release run's waiting one: that run ends cancelled, and
