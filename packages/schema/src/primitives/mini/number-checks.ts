@@ -5,6 +5,7 @@
  * @module
  */
 
+import { panic } from "@sekhmet/panic/mini/core";
 import {
 	InvalidType,
 	NotMultipleOf,
@@ -62,13 +63,15 @@ function decimals(value: number): number {
  * Decimal divisors compare at the precision of their written form, so `0.3`
  * is a multiple of `0.1` despite floating point.
  *
- * Panics with a `RangeError` when `divisor` is not a positive finite number.
+ * Panics with `InvalidDivisor` when `divisor` is not a positive finite number.
  */
 export function multipleOf(divisor: number): Inspect<number> {
 	if (!(Number.isFinite(divisor) && divisor > 0)) {
-		throw new RangeError(
-			`multipleOf needs a positive finite divisor, got ${divisor}`,
-		);
+		panic({
+			name: "InvalidDivisor",
+			message: `multipleOf needs a positive finite divisor, got ${divisor}`,
+			cause: divisor,
+		});
 	}
 
 	return (value) => {

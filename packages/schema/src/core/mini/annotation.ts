@@ -8,6 +8,7 @@
 import { union as variant } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
 import { isSome, None, type Option, Some } from "@sekhmet/enum/option/mini";
+import { panic } from "@sekhmet/panic/mini/core";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { SchemaNode } from "@/src/node/mini/core.ts";
 import { type AnySchema, Schema } from "./schema.ts";
@@ -201,9 +202,8 @@ export const title: AnnotationKey<string> = annotationKey({ name: "title" });
  * not `S`. Main's `.annotate()` returns a main `Schema` the same way.
  *
  * A subclass that adds prototype members (getters, methods, overrides)
- * panics with a `TypeError`: `ViewOf<S>` would promise members the copy
- * doesn't have. A subclass that adds only own fields is fine, since its
- * fields are its view.
+ * panics: `ViewOf<S>` would promise members the copy doesn't have. A subclass
+ * that adds only own fields is fine, since its fields are its view.
  *
  * @template I The input type
  * @template O The output type
@@ -212,6 +212,8 @@ export const title: AnnotationKey<string> = annotationKey({ name: "title" });
  * @param self The schema to annotate
  * @param annotations The annotations to add, each made by calling its key
  * @returns A new schema with the annotations added, and `self`'s view
+ * @throws {Panic} `Panic (UncopyableSubclass)`, whose cause is the members'
+ *   keys, when `self` is of a subclass that adds prototype members
  *
  * @example
  * ```ts
@@ -268,9 +270,9 @@ function isMainPrototype(prototype: object): boolean {
 }
 
 /**
- * Panics with a `TypeError` when `prototype`, or one it extends before mini's
- * `Schema.prototype`, has members of its own, other than main's: a subclass
- * adding getters or methods, which `annotate`'s copy would not have.
+ * Panics with `UncopyableSubclass` when `prototype`, or one it extends before
+ * mini's `Schema.prototype`, has members of its own, other than main's: a
+ * subclass adding getters or methods, which `annotate`'s copy would not have.
  */
 function assertNoPrototypeMembers(prototype: unknown): void {
 	if (prototype === Schema.prototype) return;
@@ -279,9 +281,11 @@ function assertNoPrototypeMembers(prototype: unknown): void {
 		return key !== "constructor";
 	});
 	if (own.length > 0 && !isMainPrototype(prototype)) {
-		throw new TypeError(
-			`annotate: a subclass with prototype members (${own.map(String).join(", ")}) can't be copied; annotate a plain Schema`,
-		);
+		panic({
+			name: "UncopyableSubclass",
+			message: `annotate: a subclass with prototype members (${own.map(String).join(", ")}) can't be copied; annotate a plain Schema`,
+			cause: own,
+		});
 	}
 
 	assertNoPrototypeMembers(Object.getPrototypeOf(prototype));

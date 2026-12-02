@@ -1,6 +1,7 @@
 # The full quality gate (format, lint, types, doc lint, JSR dry run, tests,
 # coverage) on every pull request and every push to main. The gate set lives
-# in scripts/ci (`deno task ci`); this workflow only provides the runner.
+# in scripts/ci (`deno task ci`); this workflow only provides the runner, and
+# builds the docs site, which the gate only plans.
 
 name: ci
 
@@ -22,6 +23,8 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # The gate and the docs build take about 3 to 4 minutes.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -34,6 +37,13 @@ jobs:
       # CI output mode, coverage kept on disk (no cleanup step).
       - name: deno task ci
         run: deno task ci
+
+      # The VitePress build the Docs workflow deploys. It finds what
+      # `docs:assemble --check` can't, such as a dead link in raw HTML. The site
+      # deploys only after a release publishes (#288), so a break must fail
+      # here, on the pull request, not turn a release run red.
+      - name: Build the docs site
+        run: deno task docs:build
 
       # Under CI=true the gate writes coverage to ./coverage (CI_COVERAGE_DIR in
       # scripts/ci/main.ts); local runs use a per-run temp dir instead.

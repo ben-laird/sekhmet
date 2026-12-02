@@ -40,8 +40,8 @@ signal and keep the controller.
 
 To keep that split honest, a `DispatchSignal` has no public constructor, as
 `AbortSignal` has none: calling `new DispatchSignal()` from outside the
-package is a type error, and throws a `TypeError` if the types are bypassed.
-Signals come from a controller, a combinator or a static.
+package is a type error, and panics (`Panic (IllegalConstructor)`) if the
+types are bypassed. Signals come from a controller, a combinator or a static.
 
 A `DispatchSignal` is covariant in `T`: a signal of `"done" | "cancelled"` is
 a signal of `string`, since a reader of the wider type is happy with any

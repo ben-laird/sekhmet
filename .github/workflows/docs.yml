@@ -1,32 +1,81 @@
 # Builds the VitePress docs site (scripts/docs-site) and deploys it to
 # GitHub Pages. Pages must use "GitHub Actions" as its source
 # (Settings > Pages > Build and deployment > Source).
+#
+# It deploys with each release, not each merge (#288): release.yml calls it as
+# its last job, with `ref` set to the commit that run released, so the site
+# never describes a pending Record. A change merged without a Record (docs,
+# refactors) reaches the site with the next run, as intended. A version that
+# was tagged but failed to publish does reach it: the next unforced run is a
+# no-op that deploys main's tip, and JSR lacks the version until a forced run
+# publishes it.
+#
+# Run it by hand (`gh workflow run docs.yml`) to redeploy. With no `ref`, it
+# builds the newest commit on main with no pending Record (no `*.md` file in
+# that commit's .dv/records/, which is where dv reads Records), the same rule
+# a release run's deploy follows. Pass `ref` (`-f ref=<commit>`) to build
+# another commit.
 name: Docs
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build, the one the calling release run released
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit, branch or tag to build; empty for the newest commit on main with no pending Record
+        type: string
+        default: ""
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# One deployment at a time; a newer push supersedes a queued one.
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A build takes about a minute.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A bare manual run checks out main with its history, to search it;
+          # otherwise just the commit asked for.
+          ref: ${{ inputs.ref || 'main' }}
+          fetch-depth: ${{ inputs.ref && 1 || 0 }}
+
+      # Main's tip can hold pending Records, which JSR doesn't have yet. dv
+      # reads a Record from each regular `*.md` file directly in .dv/records/
+      # (`.gitkeep` is not one), so walk main back to a commit with none. The
+      # listing is NUL-separated (-z), so no filename comes back quoted.
+      - name: Check out the newest commit with no pending Record
+        if: ${{ inputs.ref == '' }}
+        run: |
+          sha=""
+          for commit in $(git rev-list --first-parent HEAD); do
+            records=$(git ls-tree -z "$commit" -- .dv/records/ \
+              | perl -0ne 'chomp; $n++ if m{^100[0-7]{3} blob \S+\t\.dv/records/[^/]*\.md\z}s; END { print $n // 0 }')
+            if [ "$records" = 0 ]; then
+              sha="$commit"
+              break
+            fi
+          done
+          if [ -z "$sha" ]; then
+            echo "::error::every commit on main has a pending Record in .dv/records/; pass ref to build one"
+            exit 1
+          fi
+          echo "Building $(git log -1 --format='%h %s' "$sha")"
+          git checkout --detach "$sha"
 
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.9.8
+          cache: true
 
       - name: Build the docs site
         run: deno task docs:build
@@ -40,6 +89,15 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One deployment at a time; a newer run supersedes a queued one. Set on the
+    # job, not the workflow, so it holds the same way when release.yml calls it.
+    # Manual runs share it: a queued one can replace a release run's queued
+    # deploy (that run ends cancelled), but in a group of their own an older
+    # build could finish deploying last and win.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
