@@ -20,7 +20,6 @@
  * @module
  */
 
-import type { Decided } from "@sekhmet/enum/decided";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -89,10 +88,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	/**
 	 * Sequences two effects, passing the success value of the first as input to the second.
 	 *
+	 * @template SelfI - Initial input type
+	 * @template SelfT - First effect success type (becomes input to second)
 	 * @template SelfE - Error type
 	 * @template U - Second effect success type
-	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
-	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param nextStep - The second effect that receives the first's output
 	 * @returns A new effect combining both operations
 	 * @example
@@ -119,13 +118,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<U, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
-		this: Effect<never, unknown, SelfE>,
-		nextStep:
-			| mini.Effect<T, U, SelfE | Nothing>
-			| mini.Effect<T, U, Decided<SelfE, ArgE>>,
-	): Effect<I, U, Decided<SelfE, ArgE>>;
-	and<U>(nextStep: mini.Effect<T, U, E>): Effect<I, U, E> {
+	and<U, SelfE = E, SelfI = I, SelfT = T>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		nextStep: mini.Effect<SelfT, U, SelfE>,
+	): Effect<SelfI, U, SelfE> {
 		return Effect.fromMini(mini.and(this, nextStep));
 	}
 
@@ -134,10 +130,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * Similar to `and`, but the second effect is computed dynamically from the first's result.
 	 *
 	 * @template SelfI - Input type
+	 * @template SelfT - First effect success type
 	 * @template SelfE - Error type
 	 * @template U - Second effect success type
-	 * @template ArgE - The argument's `SelfE`, used only where the receiver's is `never`
-	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param nextStep - Function that creates the second effect from the first's success value
 	 * @returns A new effect combining both operations
 	 * @example
@@ -163,15 +158,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U, SelfI = I, SelfE = E, ArgE = SelfE, Nothing extends never = never>(
-		this: Effect<SelfI, unknown, SelfE>,
-		nextStep: (
-			value: T,
-		) =>
-			| mini.Effect<SelfI, U, SelfE | Nothing>
-			| mini.Effect<SelfI, U, Decided<SelfE, ArgE>>,
-	): Effect<SelfI, U, Decided<SelfE, ArgE>>;
-	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
+	andThen<U, SelfI = I, SelfE = E, SelfT = T>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		nextStep: (value: SelfT) => mini.Effect<SelfI, U, SelfE>,
+	): Effect<SelfI, U, SelfE> {
 		return Effect.fromMini(mini.andThen(this, nextStep));
 	}
 
@@ -406,10 +396,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * Provides a fallback effect that runs if the first effect fails.
 	 * The error value is passed as input to the fallback effect.
 	 *
+	 * @template SelfI - Input type
 	 * @template SelfT - Success type
+	 * @template SelfE - First effect error type (becomes input to fallback)
 	 * @template F - Fallback effect error type
-	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
-	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param fallbackStep - The fallback effect that receives the error
 	 * @returns A new effect that tries the primary and falls back on error
 	 * @example
@@ -439,13 +429,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<F, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
-		this: Effect<never, SelfT, unknown>,
-		fallbackStep:
-			| mini.Effect<E, SelfT | Nothing, F>
-			| mini.Effect<E, Decided<SelfT, ArgT>, F>,
-	): Effect<I, Decided<SelfT, ArgT>, F>;
-	or<F>(fallbackStep: mini.Effect<E, T, F>): Effect<I, T, F> {
+	or<F, SelfT = T, SelfI = I, SelfE = E>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		fallbackStep: mini.Effect<SelfE, SelfT, F>,
+	): Effect<SelfI, SelfT, F> {
 		return Effect.fromMini(mini.or(this, fallbackStep));
 	}
 
@@ -455,9 +442,8 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * @template SelfI - Input type
 	 * @template SelfT - Success type
+	 * @template SelfE - First effect error type
 	 * @template F - Fallback effect error type
-	 * @template ArgT - The argument's `SelfT`, used only where the receiver's is `never`
-	 * @template Nothing - Always `never`: it keeps the argument from changing the receiver's types
 	 * @param fallbackStep - Function that creates the fallback effect from the error
 	 * @returns A new effect that tries the primary and falls back on error
 	 * @example
@@ -484,15 +470,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<F, SelfI = I, SelfT = T, ArgT = SelfT, Nothing extends never = never>(
-		this: Effect<SelfI, SelfT, unknown>,
-		fallbackStep: (
-			error: E,
-		) =>
-			| mini.Effect<SelfI, SelfT | Nothing, F>
-			| mini.Effect<SelfI, Decided<SelfT, ArgT>, F>,
-	): Effect<SelfI, Decided<SelfT, ArgT>, F>;
-	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {
+	orElse<F, SelfI = I, SelfT = T, SelfE = E>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		fallbackStep: (error: SelfE) => mini.Effect<SelfI, SelfT, F>,
+	): Effect<SelfI, SelfT, F> {
 		return Effect.fromMini(mini.orElse(this, fallbackStep));
 	}
 }

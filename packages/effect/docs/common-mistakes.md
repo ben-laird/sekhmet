@@ -2020,9 +2020,13 @@ assertEquals(typedMain[0]?.unwrap(), 1, "the main type should have unwrap");
 
 // A mini error where joinEffect's main one is asked for
 const joined = fiber.joinEffect();
+const widened = joined.andThen(() =>
+	Failure(miniFiberError.Cancelled<never>()),
+);
+const kept = joined.andThen(() => Failure(Cancelled<never>())); // the fix
 // @ts-expect-error 'FiberError<never>' is missing the following properties
-joined.andThen(() => Failure(miniFiberError.Cancelled<never>()));
-joined.andThen(() => Failure(Cancelled<never>())); // the fix
+widened satisfies Effect<void, number, FiberError<never>>;
+kept satisfies Effect<void, number, FiberError<never>>;
 ```
 
 ### The wrong Failed

@@ -698,25 +698,24 @@ Deno.test("a Result narrowed by isOk or isErr keeps its narrowed type in a chain
 	}
 });
 
-Deno.test("two string-literal errors join in mini, and are rejected in main", () => {
+Deno.test("two string-literal errors join in main as they do in mini", () => {
 	// Given: two steps that fail with a literal each
 	const first = Ok<number, "missing">(1);
-	const second = Ok<number, "denied">(1);
+	const second = Ok<number, "denied">(2);
 
-	// When: sequencing them in mini
+	// When: sequencing them in mini and in main
 	const miniJoined = mini.and(first, second);
+	const mainJoined = first.and(second);
 
-	// Then: mini joins the two into a union
+	// Then: both forms join the two into a union
 	assertType<
 		IsExact<typeof miniJoined, mini.Result<number, "missing" | "denied">>
 	>(true);
+	assertType<IsExact<typeof mainJoined, Result<number, "missing" | "denied">>>(
+		true,
+	);
 
-	// When: writing it in main
-	// @ts-expect-error: the receiver decides, and "denied" isn't "missing"
-	const mainJoined = (): unknown => first.and(second);
-
-	// Then: it doesn't compile
-	assertEquals(typeof mainJoined, "function", "it should only be written");
+	assertEquals(mainJoined, Ok(2), "the second Ok should be the result");
 });
 
 Deno.test("a Result from a conditional's two arms chains as it does in mini", () => {
@@ -763,7 +762,7 @@ Deno.test("a Result from a conditional's two arms chains as it does in mini", ()
 	);
 });
 
-Deno.test("a union of Results takes a step that shares only what its arms agree on", () => {
+Deno.test("a union of Results takes a step that uses only what its arms agree on", () => {
 	// Given: a Result with one of two values, and one with one of two errors
 	const pickValue = (): Result<string, NotFound> | Result<number, NotFound> => {
 		return Ok<number, NotFound>(1);
@@ -772,43 +771,47 @@ Deno.test("a union of Results takes a step that shares only what its arms agree 
 		return Err<number, Denied>(new Denied());
 	};
 
-	// When: chaining the values, and recovering the errors
-	const chained = pickValue().andThen((value) => Ok(value));
+	// When: following the values, and recovering the errors, with steps that
+	// don't use what the arms disagree on
+	const followed = pickValue().and(Ok(true));
 	const defaulted = pickError().or(Ok(2));
-	const recovered = pickError().orElse((error) => Err(error));
 
-	// Then: the callback is handed either
-	assertType<IsExact<typeof chained, Result<string | number, NotFound>>>(true);
+	// Then: the arms' agreement and the step make the result
+	assertType<IsExact<typeof followed, Result<boolean, NotFound>>>(true);
 	assertType<IsExact<typeof defaulted, Result<number, never>>>(true);
+
+	// When: writing a step that uses what the arms disagree on, as in mini
+	const calls = [
+		// @ts-expect-error: andThen's callback would be handed a string or a number
+		(): unknown => pickValue().andThen((value) => Ok(value)),
+		// @ts-expect-error: orElse's callback would be handed a NotFound or a Denied
+		(): unknown => pickError().orElse((error) => Err(error)),
+		// @ts-expect-error: and's error can't be both NotFound and Denied
+		(): unknown => pickError().and(Ok("a")),
+		// @ts-expect-error: or's value can't be both a string and a number
+		(): unknown => pickValue().or(Ok("a")),
+	];
+
+	// Then: none compiles, and an annotation gives the receiver one type: a
+	// covariant one is enough, since a Result is covariant in both
+	const values: Result<string | number, NotFound> = pickValue();
+	const errors: Result<number, NotFound | Denied> = pickError();
+	const chained = values.andThen((value) => Ok(value));
+	const recovered = errors.orElse((error) => Err(error));
+
+	assertType<IsExact<typeof chained, Result<string | number, NotFound>>>(true);
 	assertType<IsExact<typeof recovered, Result<number, NotFound | Denied>>>(
 		true,
 	);
 
-	// When: writing a step that shares what the arms disagree on
-	// @ts-expect-error: and's error can't be both NotFound and Denied
-	const withAnd = (): unknown => pickError().and(Ok("a"));
-	// @ts-expect-error: andThen's error can't be both NotFound and Denied
-	const withAndThen = (): unknown => pickError().andThen((n) => Ok(n));
-	// @ts-expect-error: or's value can't be both a string and a number
-	const withOr = (): unknown => pickValue().or(Ok("a"));
-	// @ts-expect-error: orElse's value can't be both a string and a number
-	const withOrElse = (): unknown => pickValue().orElse(() => Ok("a"));
-
-	// Then: none compiles, and an annotation gives the receiver one type
-	const widened: Result<number, NotFound | Denied> = pickError();
-	const annotated = widened.andThen((n) => Ok(n));
-	assertType<IsExact<typeof annotated, Result<number, NotFound | Denied>>>(
-		true,
-	);
-
 	assertEquals(
-		[withAnd, withAndThen, withOr, withOrElse].map((call) => typeof call),
-		["function", "function", "function", "function"],
-		"the mismatches should only be written, never called",
+		[followed, defaulted, chained, recovered, calls.length],
+		[Ok(true), Ok(2), Ok(1), Err(new Denied()), 4],
+		"the annotated calls should run, and the mismatches only be written",
 	);
 });
 
-Deno.test("the wider of two error classes wins in mini, and only as the receiver's in main", () => {
+Deno.test("the wider of two error classes wins in main as it does in mini", () => {
 	// Given: errors where Timeout has everything Missing has
 	class Missing extends Error {}
 	class Timeout extends Error {
@@ -817,17 +820,21 @@ Deno.test("the wider of two error classes wins in mini, and only as the receiver
 	const missing = Err<number, Missing>(new Missing());
 	const timeout = Err<number, Timeout>(new Timeout());
 
-	// When: sequencing them in mini, in both orders, and in main
+	// When: sequencing them in both orders, in mini and in main
 	const miniNarrow = mini.and(missing, timeout);
 	const miniWide = mini.and(timeout, missing);
-	const kept = missing.and(timeout);
-	// @ts-expect-error: the receiver decides, and a Missing has no ms
-	const widened = (): unknown => timeout.and(missing);
+	const mainNarrow = missing.and(timeout);
+	const mainWide = timeout.and(missing);
 
-	// Then: mini takes the wider class, and main the receiver's
+	// Then: both forms take the wider class, whichever is the receiver
 	assertType<IsExact<typeof miniNarrow, mini.Result<number, Missing>>>(true);
 	assertType<IsExact<typeof miniWide, mini.Result<number, Missing>>>(true);
-	assertType<IsExact<typeof kept, Result<number, Missing>>>(true);
+	assertType<IsExact<typeof mainNarrow, Result<number, Missing>>>(true);
+	assertType<IsExact<typeof mainWide, Result<number, Missing>>>(true);
 
-	assertEquals(typeof widened, "function", "it should only be written");
+	assertEquals(
+		mainWide.unwrapErr() instanceof Timeout,
+		true,
+		"the receiver's Err should be kept",
+	);
 });

@@ -1,13 +1,13 @@
 /**
  * What main `Result`'s `and`, `andThen`, `or` and `orElse` accept, and the
- * exact type they return: the receiver's error (or value) is kept, and the
- * next step supplies it only where the receiver's is `never`. So a call never
- * makes a union.
+ * exact type they return, which is what mini's functions infer: a step
+ * supplies the error (or value) of a receiver that has none, and generic code
+ * chains without annotations. `infers-as-mini.test.ts` compares the two forms
+ * call by call.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import type { Decided } from "../../decided/mod.ts";
 import type * as mini from "../mini/mod.ts";
 import { Err, Ok, type Result } from "./mod.ts";
 
@@ -24,12 +24,15 @@ class Denied {
 }
 
 /** A missing file. */
-class Missing extends Error {}
+interface Missing {
+	/** Where it was looked for */
+	readonly path: string;
+}
 
 /** A slow file, which has everything {@link Missing} has. */
-class Timeout extends Error {
+interface Timeout extends Missing {
 	/** How long was waited */
-	readonly ms = 1;
+	readonly ms: number;
 }
 
 /** What a drawing holds: a type a step's literal must fit. */
@@ -40,15 +43,6 @@ type Shape =
 
 /** A lookup's result, as a helper with no annotation returns it. */
 const lookUp = (found: boolean) => (found ? Ok(1) : Err(new NotFound()));
-
-/**
- * Whether two types are one, as `IsExact` asks of types that no type parameter
- * is in: it maps over a type's members, which it can't do to a generic one's.
- */
-type Same<A, B> =
-	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
-		? true
-		: false;
 
 /** What the generic helpers below build their chains from. */
 interface Parts<T, E> {
@@ -67,9 +61,6 @@ interface Parts<T, E> {
 	/** Which arm a ternary takes */
 	readonly ready: boolean;
 }
-
-/** `any`, as untyped code hands it over. */
-type Any = ReturnType<typeof JSON.parse>;
 
 Deno.test("a step supplies the type of a receiver that has none", () => {
 	// Given: steps that can and can't fail
@@ -97,7 +88,7 @@ Deno.test("a step supplies the type of a receiver that has none", () => {
 	const kept = Err<number, NotFound>(new NotFound()).andThen(() => Ok(1));
 	const keptValue = Ok(1).or(Err("x"));
 
-	// Then: the receiver decides
+	// Then: the receiver's type stands, as the step leaves it open
 	assertType<IsExact<typeof kept, Result<number, NotFound>>>(true);
 	assertType<IsExact<typeof keptValue, Result<number, string>>>(true);
 
@@ -106,111 +97,6 @@ Deno.test("a step supplies the type of a receiver that has none", () => {
 
 	// Then: they are the step's one type
 	assertType<IsExact<typeof checked, Result<string, Denied>>>(true);
-});
-
-Deno.test("a receiver's type is kept, whatever the step could have inferred", () => {
-	// Given: receivers whose types say more than a step's literal does
-	const counts: Result<Map<string, number>, NotFound> = Ok(new Map());
-	const failures: Result<number, Map<string, number>> = Ok(1);
-	const named: Result<{ id: number; name?: string }, NotFound> = Ok({ id: 1 });
-	const mode: Result<"on" | "off", NotFound> = Ok("on");
-	const shape: Result<Shape, NotFound> = Err(new NotFound());
-	const shapeless: Result<number, Shape> = Ok(1);
-	const pair: Result<[number, string], NotFound> = Err(new NotFound());
-	const record: Result<Record<string, number>, NotFound> = Ok({});
-
-	// When: each is given a step
-	const emptied = counts.or(Ok(new Map()));
-	const emptiedLater = counts.orElse(() => Ok(new Map()));
-	const failed = failures.and(Err(new Map()));
-	const failedLater = failures.andThen(() => Err(new Map()));
-	const anonymous = named.or(Ok({ id: 1 }));
-	const off = mode.orElse((error) => (error.id ? Ok("off") : Err(error)));
-	const circle = shape.or(Ok({ kind: "circle", radius: 1 }));
-	const circleLater = shape.orElse(() => Ok({ kind: "circle", radius: 1 }));
-	const square = shapeless.andThen((side) => Err({ kind: "square", side }));
-	const tuple = pair.orElse(() => Ok([1, "a"]));
-	const counted = record.or(Ok({ a: 1 }));
-
-	// Then: each result has exactly the receiver's type
-	assertType<IsExact<typeof emptied, Result<Map<string, number>, never>>>(true);
-	assertType<IsExact<typeof emptiedLater, Result<Map<string, number>, never>>>(
-		true,
-	);
-	assertType<IsExact<typeof failed, Result<never, Map<string, number>>>>(true);
-	assertType<IsExact<typeof failedLater, Result<never, Map<string, number>>>>(
-		true,
-	);
-	assertType<
-		IsExact<typeof anonymous, Result<{ id: number; name?: string }, never>>
-	>(true);
-	assertType<IsExact<typeof off, Result<"on" | "off", NotFound>>>(true);
-	assertType<IsExact<typeof circle, Result<Shape, never>>>(true);
-	assertType<IsExact<typeof circleLater, Result<Shape, never>>>(true);
-	assertType<IsExact<typeof square, Result<never, Shape>>>(true);
-	assertType<IsExact<typeof tuple, Result<[number, string], never>>>(true);
-	assertType<IsExact<typeof counted, Result<Record<string, number>, never>>>(
-		true,
-	);
-
-	// Then: a negative control, since IsExact tells any apart
-	assertType<IsExact<typeof emptied, Result<Map<Any, Any>, never>>>(false);
-});
-
-Deno.test("a step of another type is rejected, never joined", () => {
-	// Given: receivers of one error and one value each
-	const found = Ok<number, NotFound>(1);
-	const missing = Ok<number, "missing">(1);
-	const mode: Result<"on" | "off", NotFound> = Ok("on");
-	const shape: Result<Shape, NotFound> = Err(new NotFound());
-	const timeout = Err<number, Timeout>(new Timeout());
-
-	// When: writing a step that doesn't fit each
-	const calls = [
-		// @ts-expect-error: a Denied isn't a NotFound
-		(): unknown => found.and(Err(new Denied())),
-		// @ts-expect-error: nor is one from a callback
-		(): unknown => found.andThen(() => Err(new Denied())),
-		// @ts-expect-error: nor is one arm of a callback's
-		(): unknown => found.andThen((n) => (n > 0 ? Ok(n) : Err(new Denied()))),
-		// @ts-expect-error: "denied" isn't "missing"
-		(): unknown => missing.and(Ok<number, "denied">(1)),
-		// @ts-expect-error: nor is one from a callback
-		(): unknown => missing.andThen(() => Err("denied")),
-		// @ts-expect-error: a string isn't a number
-		(): unknown => found.or(Ok("a")),
-		// @ts-expect-error: null isn't a number
-		(): unknown => found.or(Ok(null)),
-		// @ts-expect-error: undefined isn't a number
-		(): unknown => found.orElse(() => Ok(undefined)),
-		// @ts-expect-error: a misspelled mode
-		(): unknown => mode.orElse(() => Ok("oof")),
-		// @ts-expect-error: a misspelled variant
-		(): unknown => shape.or(Ok({ kind: "circel", radius: 1 })),
-		// @ts-expect-error: a misspelled variant from a callback
-		(): unknown => shape.orElse(() => Ok({ kind: "circel", radius: 1 })),
-		// @ts-expect-error: a Missing has no ms, though a Timeout fits a Missing
-		(): unknown => timeout.and(Err<number, Missing>(new Missing())),
-		// @ts-expect-error: an unknown may not be a number
-		(): unknown => found.or(Ok<unknown>(1)),
-		// @ts-expect-error: an annotation on the result doesn't widen the receiver
-		(): Result<number | null, NotFound> => found.or(Ok(null)),
-		// @ts-expect-error: nor does one on its error
-		(): Result<1, NotFound | Denied> => found.andThen(() => Err(new Denied())),
-	];
-
-	// Then: none compiles
-	assertEquals(calls.length, 15, "each mismatch should only be written");
-
-	// Then: a step that fits a wider receiver is accepted, and the receiver's
-	// type kept
-	const wider = Err<number, Missing>(new Missing()).andThen(() =>
-		Err<number, Timeout>(new Timeout()),
-	);
-	assertType<IsExact<typeof wider, Result<number, Missing>>>(true);
-
-	const either = Ok<1, NotFound | Denied>(1).and(Err(new Denied()));
-	assertType<IsExact<typeof either, Result<never, NotFound | Denied>>>(true);
 });
 
 Deno.test("a step's declared union is kept whole where the receiver has no type", async (t) => {
@@ -536,10 +422,8 @@ Deno.test("a step whose own type nothing fixes takes the receiver's", () => {
 	// Then: a receiver that has an error, or arms, or is narrowed, keeps it
 	const found: Result<number, NotFound> = Ok(1);
 	const kept = found.andThen((n) => parse(n));
-	const keptByName = found.andThen(parse);
 	const keptArms = lookUp(true).andThen((n) => parse(n));
 	assertType<IsExact<typeof kept, Result<number, NotFound>>>(true);
-	assertType<IsExact<typeof keptByName, Result<number, NotFound>>>(true);
 	assertType<IsExact<typeof keptArms, Result<number, NotFound>>>(true);
 	if (found.isOk()) {
 		const narrowed = found.andThen((n) => parse(n));
@@ -637,24 +521,6 @@ Deno.test("a receiver that a predicate narrowed leaves open what it can't hold",
 		const named = missed.orElse((error) => Ok(error.id));
 		assertType<IsExact<typeof named, Result<string, never>>>(true);
 	}
-});
-
-Deno.test("an any argument doesn't change the receiver's type", () => {
-	// Given: a receiver with types, one with no value type, and a Result<any, any>
-	const found = Ok<number, NotFound>(1);
-	const anything: Result<Any, Any> = Ok("a");
-
-	// When: combining them
-	const kept = found.or(anything);
-	const keptError = found.and(anything);
-	const open = Err("x").or(Ok<Any>(1));
-	const fromAny = anything.or(Ok(1));
-
-	// Then: the any is taken only where the receiver has no type
-	assertType<IsExact<typeof kept, Result<number, Any>>>(true);
-	assertType<IsExact<typeof keptError, Result<Any, NotFound>>>(true);
-	assertType<IsExact<typeof open, Result<Any, never>>>(true);
-	assertType<IsExact<typeof fromAny, Result<Any, never>>>(true);
 });
 
 Deno.test("code generic over a Result's types chains, and returns without an annotation", () => {
@@ -802,68 +668,6 @@ Deno.test("a step that can't fail, or can't succeed, leaves generic code its typ
 
 	// Then: none compiles
 	assertEquals(calls.length, 3, "each mismatch should only be written");
-});
-
-Deno.test("a generic chain's type doesn't nest as its open steps add up", () => {
-	// Given: chains generic over the value and the error, whose every step
-	// leaves the type it shares with the receiver open
-	const chains = <T, E>({ result, value, error }: Parts<T, E>) => {
-		const and = result.and(Ok(value));
-		const ands = and.and(Ok(value)).and(Ok(value));
-		const andThen = result.andThen((held) => Ok(held));
-		const andThens = andThen
-			.andThen((held) => Ok(held))
-			.andThen((held) => Ok(held));
-		// {}
-		const or = result.or(Err(error));
-		const ors = or.or(Err(error)).or(Err(error));
-		const orElse = result.orElse((held) => Err(held));
-		const orElses = orElse
-			.orElse((held) => Err(held))
-			.orElse((held) => Err(held));
-		// {}
-		const both = result.andThen((held) => Ok(held)).orElse((held) => Err(held));
-		// {}
-		const alternating = both
-			.andThen((held) => Ok(held))
-			.orElse((held) => Err(held));
-		// {}
-
-		// Then: each chain's type is its first step's
-		assertType<Same<typeof and, typeof ands>>(true);
-		assertType<Same<typeof andThen, typeof andThens>>(true);
-		assertType<Same<typeof or, typeof ors>>(true);
-		assertType<Same<typeof orElse, typeof orElses>>(true);
-		assertType<Same<typeof both, typeof alternating>>(true);
-
-		// Then: a negative control, since Same tells a nested type apart
-		type Flat = Result<T, Decided<E, E>>;
-		type Nested = Result<T, Decided<Decided<E, E>, Decided<E, E>>>;
-		// @ts-expect-error: one names E once more than the other
-		assertType<Same<Flat, Nested>>(true);
-
-		return [ands, andThens, ors, orElses, alternating];
-	};
-
-	// When: running them on a Result with types
-	const results = chains<number, NotFound>({
-		result: Ok<number, NotFound>(1),
-		value: 1,
-		error: new NotFound(),
-		other: Ok<number, NotFound>(1),
-		next: () => Ok<number, NotFound>(1),
-		rescue: () => Ok<number, NotFound>(1),
-		ready: true,
-	});
-
-	// Then: each is a Result of them
-	assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
-
-	assertEquals(
-		results.map((result) => result.unwrap()),
-		[1, 1, 1, 1, 1],
-		"each should keep the value",
-	);
 });
 
 Deno.test("in generic code, an open step's result goes where a declared step's does", async (t) => {
@@ -1158,12 +962,6 @@ Deno.test("in generic code, an open step's result goes where a declared step's d
 
 				return results;
 			},
-			<T, E>({ result, rescue, ready }: Parts<T, E>) => {
-				const kept = result.orElse((held) => Err(held));
-
-				// @ts-expect-error: null isn't T
-				return (ready ? kept.orElse(rescue) : kept).orElse(() => Ok(null));
-			},
 			<T, E, F>({ result }: Parts<T, E>, next: () => Result<T, F>) => {
 				return [next].reduce(
 					// @ts-expect-error: F isn't E
@@ -1174,7 +972,7 @@ Deno.test("in generic code, an open step's result goes where a declared step's d
 		];
 
 		// Then: none compiles
-		assertEquals(calls.length, 5, "each mismatch should only be written");
+		assertEquals(calls.length, 4, "each mismatch should only be written");
 	});
 });
 

@@ -487,28 +487,26 @@ Deno.test("Effect's combinators take their one explicit type argument", () => {
 	assertType<IsExact<typeof withOrElse, Effect<Config, string, never>>>(true);
 });
 
-Deno.test("two string-literal errors join in mini, and are rejected in main", () => {
+Deno.test("two string-literal errors join in main as they do in mini", () => {
 	// Given: two steps that fail with a literal each
 	const second = new Effect<Config, string, "denied">(() => {
 		return Ready(miniResult.Err(Failed("denied")));
 	});
 
-	// When: sequencing them in mini
+	// When: sequencing them in mini and in main
 	const inMini = mini.andThen(missingGreeting(), () => second);
+	const inMain = missingGreeting().andThen(() => second);
 
-	// Then: mini joins the two into a union
+	// Then: both forms join the two into a union
 	assertType<
 		IsExact<
 			typeof inMini,
 			mini.Effect<Config, string, MissingGreeting | "denied">
 		>
 	>(true);
-
-	// When: sequencing them in main
-
-	// Then: it doesn't compile, since the receiver decides
-	// @ts-expect-error andThen's next step must fail with the receiver's error
-	missingGreeting().andThen(() => second);
+	assertType<
+		IsExact<typeof inMain, Effect<Config, string, MissingGreeting | "denied">>
+	>(true);
 });
 
 Deno.test("an effect from a conditional's two arms chains as it does in mini", () => {
@@ -563,7 +561,7 @@ Deno.test("an effect from a conditional's two arms chains as it does in mini", (
 	assertType<IsExact<typeof length, Effect<Config, number, NotFound>>>(true);
 });
 
-Deno.test("a union of Effects takes a step that shares only what its arms agree on", () => {
+Deno.test("a union of Effects takes a step once an annotation gives it one type", () => {
 	// Given: an effect with one of two values, and one with one of two errors
 	const pickValue = ():
 		| Effect<Config, string, NotFound>
@@ -576,9 +574,26 @@ Deno.test("a union of Effects takes a step that shares only what its arms agree 
 		return readConfig((config) => config.name);
 	};
 
-	// When: chaining the values, and recovering the errors
-	const chained = pickValue().andThen((value) => Success(value));
-	const recovered = pickError().orElse((error) => Failure(error));
+	// When: chaining the values, and recovering the errors, as they are
+	const calls = [
+		// @ts-expect-error: andThen's callback would be handed a string or a number
+		(): unknown => pickValue().andThen((value) => Success(value)),
+		// @ts-expect-error: orElse's callback would be handed a NotFound or a Denied
+		(): unknown => pickError().orElse((error) => Failure(error)),
+		// @ts-expect-error: andThen's error can't be both NotFound and Denied
+		(): unknown => pickError().andThen((value) => Success(value)),
+		// @ts-expect-error: orElse's value can't be both a string and a number
+		(): unknown => pickValue().orElse(() => Success("Ada")),
+	];
+
+	// Then: none compiles, as in mini
+
+	// When: annotating each with one type: a covariant one is enough, since an
+	// Effect is covariant in its value and error
+	const values: Effect<Config, string | number, NotFound> = pickValue();
+	const errors: Effect<Config, string, NotFound | Denied> = pickError();
+	const chained = values.andThen((value) => Success(value));
+	const recovered = errors.orElse((error) => Failure(error));
 
 	// Then: the callback is handed either
 	assertType<
@@ -588,11 +603,11 @@ Deno.test("a union of Effects takes a step that shares only what its arms agree 
 		IsExact<typeof recovered, Effect<Config, string, NotFound | Denied>>
 	>(true);
 
-	// When: the step shares what the arms disagree on
+	assertEquals(
+		runWith({ input: CONFIG, effect: chained }),
+		Ok(CONFIG.name),
+		"the annotated chain should run",
+	);
 
-	// Then: it doesn't compile
-	// @ts-expect-error andThen's error can't be both NotFound and Denied
-	pickError().andThen((value) => Success(value));
-	// @ts-expect-error orElse's value can't be both a string and a number
-	pickValue().orElse(() => Success("Ada"));
+	assertEquals(calls.length, 4, "the mismatches should only be written");
 });
