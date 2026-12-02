@@ -3,8 +3,9 @@ import * as miniResult from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
+import { FakeTime } from "@std/testing/time";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
-import { sync } from "@/src/scheduler/schedules.ts";
+import { sync, throttled } from "@/src/scheduler/schedules.ts";
 import {
 	Async,
 	type Continuation,
@@ -143,6 +144,125 @@ Deno.test("async effect suspends and resumes", async () => {
 			throw new Error("Fiber should be complete");
 		},
 	});
+});
+
+// --- fork on a throttled scheduler (#222) ---
+
+/**
+ * Fires fake timers one at a time, flushing microtasks before each, until no
+ * timer is pending, and returns how many fired.
+ */
+async function settle(time: FakeTime): Promise<number> {
+	let fired = 0;
+	while (true) {
+		await time.runMicrotasks();
+		if (!time.next()) {
+			return fired;
+		}
+		fired++;
+	}
+}
+
+/** A throttled runtime that runs one fiber step per turn. */
+function throttledRuntime({
+	turnsPerTick,
+}: {
+	/** Turns between macrotask yields */
+	readonly turnsPerTick: number;
+}): Runtime<undefined> {
+	return new Runtime({
+		input: undefined,
+		config: {
+			scheduler: new Scheduler({
+				schedule: throttled({ turnsPerTick }),
+				stepBudget: 1,
+			}),
+		},
+	});
+}
+
+/** An effect output that awaits `count` resolved promises, then succeeds. */
+function awaitResolved(count: number): miniEffect.EffectOutput<number, never> {
+	if (count === 0) {
+		return Ready(miniResult.Ok(0));
+	}
+	return Async((resolve) => {
+		Promise.resolve().then(() => resolve(awaitResolved(count - 1)));
+	});
+}
+
+Deno.test("fork on a throttled scheduler returns before its effect runs, in every burst", async () => {
+	// Given: fake timers, and a throttled runtime
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 4;
+
+	/** The bursts of forks, each after the one before has finished. */
+	const BURSTS = 3;
+
+	/** The forks in each burst. */
+	const FORKS_PER_BURST = 3;
+
+	using time = new FakeTime();
+	const runtime = throttledRuntime({ turnsPerTick: TURNS_PER_TICK });
+
+	// When: each burst forks its effects, noting how many ran before forking
+	// returned, and then settles
+	const ranWhileForking: number[] = [];
+	for (let burst = 0; burst < BURSTS; burst++) {
+		let ran = 0;
+		for (let i = 0; i < FORKS_PER_BURST; i++) {
+			fork(
+				runtime,
+				new miniEffect.Effect(() => {
+					ran++;
+					return Ready(miniResult.Ok(i));
+				}),
+			);
+		}
+		ranWhileForking.push(ran);
+		await settle(time);
+	}
+
+	// Then: no effect ran before its fork returned, whatever ran before it
+	assertEquals(
+		ranWhileForking,
+		Array.from({ length: BURSTS }, () => 0),
+		"every burst's forks should return before their effects run",
+	);
+});
+
+Deno.test("a fiber resuming from awaits on a throttled scheduler yields only every turnsPerTick turns", async () => {
+	// Given: fake timers, a throttled runtime, and a fiber that awaits
+	// resolved promises, one fiber turn each
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 4;
+
+	/** The promises the fiber awaits: with its first turn, two ticks of turns. */
+	const AWAITS = 2 * TURNS_PER_TICK - 1;
+
+	using time = new FakeTime();
+	const runtime = throttledRuntime({ turnsPerTick: TURNS_PER_TICK });
+	const results: unknown[] = [];
+
+	// When: the fiber is forked and every timer and microtask runs
+	miniFiber.join(
+		fork(runtime, new miniEffect.Effect(() => awaitResolved(AWAITS))),
+		(result) => results.push(result),
+	);
+	const macrotasks = await settle(time);
+
+	// Then: it finished after one macrotask per tick, not one per await
+	assertEquals(
+		results,
+		[miniResult.Ok(0)],
+		"the fiber should finish after its awaits",
+	);
+
+	assertEquals(
+		macrotasks,
+		(AWAITS + 1) / TURNS_PER_TICK,
+		"a resumed fiber should wait a macrotask every turnsPerTick turns, not every await",
+	);
 });
 
 // --- cancel ---
