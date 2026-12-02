@@ -22,7 +22,7 @@ isn't your mistake.
 | `scheduler.run` throws                                         | [A raw task throws out of the scheduler](#a-raw-task-throws-out-of-the-scheduler)                                           |
 | A bug disappears without a trace                               | [Nobody hears of a panic](#nobody-hears-of-a-panic) (bug)                                                                   |
 | A `try` catches nothing                                        | [A try around fork catches nothing](#a-try-around-fork-catches-nothing)                                                     |
-| A fiber ends `Panicked` with `Panic (MissingContinuation)`     | [A step returns nothing](#a-step-returns-nothing)                                                                           |
+| A fiber ends `Panicked` with `Panic (NotAContinuation)`        | [A step returns no continuation](#a-step-returns-no-continuation)                                                           |
 | `orElse` doesn't run                                           | [orElse skips a throw](#orelse-skips-a-throw)                                                                               |
 | `orElse` hides a bug or a cancel                               | [orElse swallows a panic](#orelse-swallows-a-panic)                                                                         |
 | An `Async` ends with a result you didn't expect                | [The wrong result wins](#the-wrong-result-wins)                                                                             |
@@ -668,22 +668,25 @@ fork(runtime, Success(1).map(throws)).join((result) => {
 assertEquals(heard, ["Error: boom"], "join should hear of the throw");
 ```
 
-### A step returns nothing
+### A step returns no continuation
 
-You see: a fiber ends `Panicked`, with `Panic (MissingContinuation)` and the
-message `an effect step must return a continuation, got undefined`.
+You see: a fiber ends `Panicked`, with `Panic (NotAContinuation)` and a message
+such as `an effect step must return a continuation, got a Promise; an async
+function can't be a step: use Async`.
 
 What went wrong: an effect's function, a `Deferred` step, or an `Async`'s
-`resolve` handed the fiber `undefined` (or `null`) where a continuation was due.
-Types rule it out, so it comes from JavaScript, an `any`, or a missing `return`
-that a type assertion hid. The fiber ends `Panicked`; the scheduler and the other
-fibers go on.
+`resolve` handed the fiber something other than a continuation. The likeliest is
+an `async` function, which returns a `Promise`; others are `undefined` from a
+missing `return`, or a `Result` not wrapped in `Ready`. Types rule them out, so
+they come from JavaScript, an `any`, or a type assertion. The fiber ends
+`Panicked`; the scheduler and the other fibers go on.
 
-Fix: return a continuation from every step, such as `Ready(Ok(value))`.
+Fix: return a continuation from every step. To wait for a promise, use
+[`Async`](./continuations.md); for a value, `Ready(Ok(value))`.
 
 ```ts
 import { assert, assertEquals } from "@std/assert";
-import { Ready } from "@sekhmet/effect/continuation";
+import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
@@ -697,27 +700,31 @@ const runtime = new Runtime<void>({
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
 });
 
-// @ts-expect-error: as JavaScript can, the function returns nothing
-const nothing = new Effect<void, number, never>(() => {
-	Ready(miniResult.Ok(1));
+// @ts-expect-error: an async function returns a Promise, not a continuation
+const promised = new Effect<void, number, never>(async () => {
+	return Ready(miniResult.Ok(await Promise.resolve(1)));
 });
 const payloads: unknown[] = [];
-fork(runtime, nothing).join((result) => {
+fork(runtime, promised).join((result) => {
 	payloads.push(result.unwrapErr().unwrapPanicked());
 });
 const [payload] = payloads;
 
 assert(
-	payload instanceof Panic && payload.name === "Panic (MissingContinuation)",
+	payload instanceof Panic && payload.name === "Panic (NotAContinuation)",
 	"the fiber should end Panicked",
 );
 
-// The fix: return the continuation
-const one = new Effect<void, number, never>(() => {
-	return Ready(miniResult.Ok(1));
+// The fix: wait for the promise with Async
+const work = Promise.resolve(1);
+const waited = new Effect<void, number, never>(() => {
+	return Async((resolve) => {
+		work.then((value) => resolve(Ready(miniResult.Ok(value))));
+	});
 });
 const results: unknown[] = [];
-fork(runtime, one).join((result) => results.push(result));
+fork(runtime, waited).join((result) => results.push(result));
+await work; // after the fiber's own callback on it
 
 assertEquals(results, [Ok(1)], "the fiber should succeed");
 ```
