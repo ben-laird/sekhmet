@@ -1,5 +1,5 @@
 /**
- * The operators that change the input an effect reads: `mapInput` adapts it,
+ * The operators of an effect's input: `ask` reads it, `mapInput` adapts it,
  * and `provide` gives it outright. Each effect here runs on a synchronous
  * runtime.
  */
@@ -10,7 +10,7 @@ import { assertType, type IsExact } from "@std/testing/types";
 import { Ready } from "@/src/continuation/mini/core.ts";
 import { Effect, Failure, Success } from "@/src/effect/mini/effect.ts";
 import * as TestSubject from "@/src/effect/mini/input.ts";
-import { inspectException } from "@/src/effect/mini/operations.ts";
+import { andThen, inspectException } from "@/src/effect/mini/operations.ts";
 import { fork } from "@/src/execution/execution.ts";
 import { join } from "@/src/fiber/mini/fiber.ts";
 import * as fiberError from "@/src/fiber-error/mini/core.ts";
@@ -46,16 +46,69 @@ function runWith<I, T, E>({
 	return results;
 }
 
-/** An effect that succeeds with the input it is run with. */
-function readInput<I>(): Effect<I, I, never> {
-	return new Effect((input) => Ready(Ok(input)));
-}
+Deno.test("ask() succeeds with the input of each run", () => {
+	// Given: an effect that reads its input
+	const readConfig = TestSubject.ask<Config>();
+
+	/** A config other than the first. */
+	const OTHER: Config = { name: "Grace", mode: "off" };
+
+	// When: it runs with one config, then another
+	const results = [CONFIG, OTHER].flatMap((input) => {
+		return runWith({ effect: readConfig, input });
+	});
+
+	// Then: each run succeeded with its own input
+	assertEquals(
+		results,
+		[Ok(CONFIG), Ok(OTHER)],
+		"ask should succeed with the input it is run with",
+	);
+
+	assertType<IsExact<typeof readConfig, Effect<Config, Config, never>>>(true);
+});
+
+Deno.test("ask() starts an effect that reads its dependencies", () => {
+	// Given: a greeting that reads its name from the input
+	const greet = andThen(TestSubject.ask<Config>(), ({ name, mode }) => {
+		if (mode === "off") return Failure("greetings are off");
+		return Success(`hello, ${name}`);
+	});
+
+	// When: it runs with a config
+	const results = runWith({ effect: greet, input: CONFIG });
+
+	// Then: it greeted the name the config holds
+	assertEquals(
+		results,
+		[Ok(`hello, ${CONFIG.name}`)],
+		"the effect after ask should read the input",
+	);
+});
+
+Deno.test("ask() then provide() succeeds with what was provided", () => {
+	// Given: ask, given its input
+	const provided = TestSubject.provide(TestSubject.ask<Config>(), CONFIG);
+
+	// When: it runs on a runtime that holds nothing
+	const results = runWith({ effect: provided, input: undefined });
+
+	// Then: it succeeded with the input it was given
+	assertEquals(
+		results,
+		[Ok(CONFIG)],
+		"provide then ask should give back the provided input",
+	);
+});
 
 Deno.test("mapInput() runs the effect with the adapted input", () => {
 	// Given: an effect that reads a name, adapted to one that reads a config
-	const named = TestSubject.mapInput(readInput<string>(), (config: Config) => {
-		return config.name;
-	});
+	const named = TestSubject.mapInput(
+		TestSubject.ask<string>(),
+		(config: Config) => {
+			return config.name;
+		},
+	);
 
 	// When: it runs with a config
 	const results = runWith({ effect: named, input: CONFIG });
@@ -73,7 +126,10 @@ Deno.test("mapInput() runs the effect with the adapted input", () => {
 Deno.test("mapInput() adapts the input on each run, not when built", () => {
 	// Given: an adapted effect that counts how often its input is adapted
 	let adapted = 0;
-	const counted = TestSubject.mapInput(readInput<number>(), () => ++adapted);
+	const counted = TestSubject.mapInput(
+		TestSubject.ask<number>(),
+		() => ++adapted,
+	);
 
 	const whenBuilt = adapted;
 
@@ -149,7 +205,7 @@ Deno.test("a throw in mapInput()'s adapt is an exception, and the effect doesn't
 
 Deno.test("mapInput() obeys the contravariant functor laws", () => {
 	// Given: an effect, and two functions that lead from a number to its input
-	const effect = readInput<string>();
+	const effect = TestSubject.ask<string>();
 	const double = (n: number) => n + n;
 	const show = (n: number) => `#${n}`;
 
@@ -180,7 +236,7 @@ Deno.test("mapInput() obeys the contravariant functor laws", () => {
 
 Deno.test("mapInput() rejects an adapt that doesn't make the effect's input", () => {
 	// Given: an effect that reads a config
-	const effect = readInput<Config>();
+	const effect = TestSubject.ask<Config>();
 
 	// When: adapt makes something else
 
@@ -207,7 +263,7 @@ Deno.test("mapInput() rejects an adapt that doesn't make the effect's input", ()
 
 Deno.test("mapInput() supplies part of a record, and the caller keeps the rest", () => {
 	// Given: an effect that reads a whole config
-	const effect = readInput<Config>();
+	const effect = TestSubject.ask<Config>();
 
 	// When: its mode is supplied, and the rest is left to the input
 	const switchedOn = TestSubject.mapInput(
@@ -237,7 +293,7 @@ Deno.test("mapInput() supplies part of a record, and the caller keeps the rest",
 
 Deno.test("provide() gives the effect its input, whatever the runtime holds", () => {
 	// Given: an effect that reads a config, given one
-	const supplied = TestSubject.provide(readInput<Config>(), CONFIG);
+	const supplied = TestSubject.provide(TestSubject.ask<Config>(), CONFIG);
 
 	// When: it runs on runtimes that hold something else
 	const results = [undefined, 0].flatMap((input) => {
@@ -256,7 +312,7 @@ Deno.test("provide() gives the effect its input, whatever the runtime holds", ()
 
 Deno.test("provide() is mapInput() with a constant, and the inner one wins", () => {
 	// Given: an effect given an input two ways, and one given it twice
-	const effect = readInput<Config>();
+	const effect = TestSubject.ask<Config>();
 	const other: Config = { name: "Grace", mode: "off" };
 	const provided = TestSubject.provide(effect, CONFIG);
 	const mapped = TestSubject.mapInput(effect, () => CONFIG);
@@ -277,7 +333,7 @@ Deno.test("provide() is mapInput() with a constant, and the inner one wins", () 
 
 Deno.test("provide() types the input by the effect", () => {
 	// Given: an effect that reads a config
-	const effect = readInput<Config>();
+	const effect = TestSubject.ask<Config>();
 
 	// When: the input is a literal
 	const supplied = TestSubject.provide(effect, { name: "Ada", mode: "on" });

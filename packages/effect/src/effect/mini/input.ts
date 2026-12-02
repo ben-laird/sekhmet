@@ -4,9 +4,46 @@
  * @module
  */
 
+import { Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { Deferred } from "../../continuation/mini/core.ts";
+import { Deferred, Ready } from "../../continuation/mini/core.ts";
 import { Effect } from "./effect.ts";
+
+/**
+ * An effect that succeeds with its own input. Start from it to read the
+ * dependencies an effect is run with, and go on with `andThen`; it takes as
+ * many steps as `Success`.
+ *
+ * @template I - The input it reads, and succeeds with
+ * @returns An effect that succeeds with its input
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { andThen, ask, Success } from "@sekhmet/effect/effect/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Runtime } from "@sekhmet/effect/runtime";
+ * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ *
+ * interface Deps {
+ *   readonly name: string;
+ * }
+ *
+ * const greet = andThen(ask<Deps>(), ({ name }) => Success(`hello, ${name}`));
+ *
+ * const runtime = new Runtime<Deps>({
+ *   input: { name: "Ada" },
+ *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * });
+ * const results: unknown[] = [];
+ * join(fork(runtime, greet), (result) => results.push(result));
+ * assertEquals(results, [Ok("hello, Ada")]);
+ * ```
+ */
+export function ask<I>(): Effect<I, I, never> {
+	return new Effect((input) => Ready(Ok(input)));
+}
 
 /**
  * Adapts an effect to another input: `adapt` turns the new input into the one

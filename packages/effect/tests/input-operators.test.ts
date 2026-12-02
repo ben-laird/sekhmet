@@ -1,5 +1,6 @@
 /**
- * How a fiber runs an effect whose input was changed: it takes one step more,
+ * How a fiber runs an effect that reads its input with `ask`, or whose input
+ * was changed. Reading costs what a `Success` does; a change takes one step more,
  * at the same point in main and in mini; it nests a hundred thousand deep; a
  * cancel reaches the effect inside, and one that comes first leaves the input
  * unread. Exercises `@sekhmet/effect`'s effect, continuation, fiber, runtime
@@ -12,7 +13,12 @@ import {
 	Deferred,
 	Ready,
 } from "@sekhmet/effect/continuation";
-import { Effect, type EffectResult } from "@sekhmet/effect/effect";
+import {
+	ask,
+	Effect,
+	type EffectResult,
+	Success,
+} from "@sekhmet/effect/effect";
 import * as mini from "@sekhmet/effect/effect/mini";
 import { fork } from "@sekhmet/effect/fiber";
 import { Cancelled } from "@sekhmet/effect/fiber-error";
@@ -27,9 +33,7 @@ import { assertType, type IsExact } from "@std/testing/types";
 type Input = number;
 
 /** Succeeds with the input it is run with. */
-const readInput = new Effect<Input, number, never>((input) => {
-	return Ready(miniResult.Ok(input));
-});
+const readInput: Effect<Input, number, never> = ask<Input>();
 
 /** The ways to change `readInput`'s input, by operator and form. */
 const CHANGED: Record<
@@ -112,6 +116,20 @@ function syncRuntime(): Runtime<Input> {
 		config: { scheduler: new Scheduler({ schedule: sync() }) },
 	});
 }
+
+Deno.test("reading an input costs a fiber what a Success does, in main and in mini", () => {
+	// Given: ask in main and in mini, and a Success
+
+	// When: their steps are counted
+	const steps = [ask<Input>(), mini.ask<Input>()].map(countSteps);
+
+	// Then: each takes as many as the Success
+	assertEquals(
+		steps,
+		[countSteps(Success(0)), countSteps(Success(0))],
+		"ask should cost the steps a Success does",
+	);
+});
 
 Deno.test("changing an input costs a fiber one step, in main and in mini", async (t) => {
 	const alone = countSteps(readInput);
