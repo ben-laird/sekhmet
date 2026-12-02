@@ -196,7 +196,7 @@ behaviour. The rules that follow from that:
 - **A narrowed receiver is read from its variant,** in main and mini alike.
   After `isOk(r)`, the `Ok` value's type is taken for the error too, so
   `r.and(Err(e))` with another error is an error at the call, though the `Ok`
-  has none. Name the types to get past it: `r.and<never, Denied>(Err(e))`.
+  has none. Name the types to get past it: `r.and<never, F>(Err(e))`.
 - **One wrong step can compile,** a TypeScript bug
   ([microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752),
   sekhmet [#285](https://github.com/ben-laird/sekhmet/issues/285)), in main and
