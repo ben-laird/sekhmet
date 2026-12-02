@@ -208,14 +208,14 @@ is the only one, else with the others in one `AggregateError`. On `sync()` it
 leaves through `run`; on a schedule that yields, through the event loop. Fiber
 steps never throw there: a fiber ends `Panicked` instead. The built-in schedules:
 
-| Schedule      | Next turn runs                                                                     |
-| ------------- | ---------------------------------------------------------------------------------- |
-| `sync()`      | immediately, in the same call stack (stack-safe)                                   |
-| `microtask()` | in a microtask (`queueMicrotask`)                                                  |
-| `macrotask()` | in a macrotask (`setTimeout`, optional `delay`)                                    |
-| `adaptive()`  | microtask when the queue is deep (`busyThreshold`, default 16), else macrotask     |
-| `throttled()` | synchronously, except every `turnsPerTick` turns (default 4) it yields a macrotask |
-| `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask      |
+| Schedule      | Next turn runs                                                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `sync()`      | immediately, in the same call stack (stack-safe)                                                                       |
+| `microtask()` | in a microtask (`queueMicrotask`)                                                                                      |
+| `macrotask()` | in a macrotask (`setTimeout`, optional `delay`)                                                                        |
+| `adaptive()`  | microtask when the queue is deep (`busyThreshold`, default 16), else macrotask                                         |
+| `throttled()` | synchronously, except every `turnsPerTick` turns (default 4) it yields a macrotask                                     |
+| `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask; a burst's first turn always a microtask |
 
 `sync` suits tests and scripts: a fork runs to completion (or to its first
 `Async`) before `fork` returns. In an app, a yielding schedule keeps the event

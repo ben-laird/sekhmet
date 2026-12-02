@@ -260,7 +260,8 @@ stack, stack-safe), `microtask`, `macrotask` (with an optional `delay`),
 `adaptive` (a microtask when the queue is at least `busyThreshold` deep, else a
 macrotask), `throttled` (a macrotask every `turnsPerTick` turns, else now) and
 `batched` (a microtask after a turn of at least `fullTurnThreshold` steps, else
-a macrotask).
+a macrotask; the first turn of a burst, work reaching it `Idle`, always a
+microtask, whatever the burst before it ran).
 
 ## Shared terms
 

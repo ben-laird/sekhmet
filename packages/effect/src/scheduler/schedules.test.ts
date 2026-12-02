@@ -504,12 +504,12 @@ Deno.test("throttled() yields to macrotask on every Nth turn", async () => {
 
 // ─── batched ─────────────────────────────────────────────────────────────────
 
-Deno.test("batched() uses microtask on first call (stepsLastTurn === 0)", async () => {
+Deno.test("batched() runs the first turn of a new scheduler on a microtask", async () => {
 	// Given: a batched scheduler
 	let ran = false;
 	const scheduler = new Scheduler({ schedule: batched() });
 
-	// When: a single task is enqueued (first call: stepsLastTurn=0 → microtask)
+	// When: a single task is enqueued
 	scheduler.run(() => {
 		ran = true;
 	});
@@ -517,7 +517,7 @@ Deno.test("batched() uses microtask on first call (stepsLastTurn === 0)", async 
 	// Then: not run synchronously
 	assertEquals(ran, false, "batched() should not run a task synchronously");
 
-	// And: not run after microtask flush yet? No — microtask fires immediately after sync code
+	// When: microtasks flush
 	await Promise.resolve();
 
 	// Then: task ran via microtask
@@ -621,5 +621,71 @@ Deno.test("batched() uses macrotask when last turn ran below threshold", async (
 		ran,
 		true,
 		"a turn after one below the threshold should run on a macrotask with no delay",
+	);
+});
+
+/** How a burst's first task started: inside `run`, or after microtasks only. */
+interface BurstStart {
+	readonly insideRun: boolean;
+	readonly afterMicrotasks: boolean;
+}
+
+/**
+ * Starts a one-task burst on an idle scheduler and reports how it started,
+ * then settles every pending timer and microtask.
+ */
+async function startBurst({
+	scheduler,
+	time,
+}: {
+	readonly scheduler: Scheduler;
+	readonly time: FakeTime;
+}): Promise<BurstStart> {
+	let ran = false;
+	scheduler.run(() => {
+		ran = true;
+	});
+	const insideRun = ran;
+	await time.runMicrotasks();
+	const afterMicrotasks = ran;
+	await settle(time);
+	return { insideRun, afterMicrotasks };
+}
+
+Deno.test("batched() starts a burst alike after a light and after a heavy one", async () => {
+	// Given: fake timers, and a batched scheduler whose turn of two steps is full
+	/** Steps in a turn that count it as full. */
+	const FULL_TURN_THRESHOLD = 2;
+
+	using time = new FakeTime();
+	const scheduler = new Scheduler({
+		schedule: batched({ fullTurnThreshold: FULL_TURN_THRESHOLD }),
+		stepBudget: FULL_TURN_THRESHOLD,
+	});
+
+	// Given: a light burst, whose last turn ran below the threshold
+	scheduler.run(() => {});
+	await settle(time);
+
+	// When: a burst starts
+	const afterLight = await startBurst({ scheduler, time });
+
+	// Given: a heavy burst, whose last turn ran a full turn
+	for (let task = 0; task < FULL_TURN_THRESHOLD; task++) {
+		scheduler.run(() => {});
+	}
+	await settle(time);
+
+	// When: a burst starts
+	const afterHeavy = await startBurst({ scheduler, time });
+
+	// Then: both started on a microtask, not inside run and not on a timer
+	assertEquals(
+		{ afterLight, afterHeavy },
+		{
+			afterLight: { insideRun: false, afterMicrotasks: true },
+			afterHeavy: { insideRun: false, afterMicrotasks: true },
+		},
+		"a burst from idle should start on a microtask whatever the last burst ran",
 	);
 });
