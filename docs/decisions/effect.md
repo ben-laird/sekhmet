@@ -401,8 +401,14 @@ can't see that `Omit<I, K> & P` is an `I`. `mapInput` with the rest annotated
 does the same in one line, checked:
 `effect.mapInput((rest: Omit<Deps, "db">): Deps => ({ ...rest, db }))`.
 
-**Main's `mapInput` and `provide` are in the plain form**: the receiver fixes the
-input they adapt or give, and there is nothing to join.
+**Main's `mapInput` and `provide` infer as mini's do** (decision 5, and
+[enum, decision 6](enum.md#6-main-infers-as-mini-does-237)): gen-main lists them
+as joint in `I`, since the receiver and `adapt`'s return, or the input given,
+both supply it. Each is mini's signature with `self` as `this`:
+`mapInput<U, SelfI = I, SelfT = T, SelfE = E>(this: mini.Effect<SelfI, SelfT, SelfE>, adapt: (input: U) => SelfI): Effect<U, SelfT, SelfE>`.
+In the plain form the receiver fixed `I`, so main accepted an unannotated
+literal mini rejects (`mapInput((url: string) => ({ url, mode: "on" }))`, whose
+`"on"` widens to a `string`); now both reject it.
 
 **Not added.** The prototype had three more:
 

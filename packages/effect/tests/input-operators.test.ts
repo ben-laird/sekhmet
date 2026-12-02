@@ -277,8 +277,9 @@ Deno.test("main's mapInput infers the new input from adapt", () => {
 		IsExact<typeof adapted, Effect<{ mode: "on" | "off" }, string, never>>
 	>(true);
 
-	// When: adapt ignores its input
-	const supplied = readMode.mapInput(() => "on");
+	// When: adapt ignores its input, and says what it returns
+	// (unannotated, its "on" widens to a string, as in mini: see infers-as-mini)
+	const supplied = readMode.mapInput((): "on" | "off" => "on");
 
 	// Then: the result reads nothing
 	assertType<IsExact<typeof supplied, Effect<unknown, string, never>>>(true);

@@ -95,6 +95,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * throws, the exception is captured as `ExceptionOccurred`, and the effect
 	 * doesn't run.
 	 *
+	 * @template SelfI - The input the effect reads
+	 * @template SelfT - Success value type
+	 * @template SelfE - Error type
 	 * @template U - The input the adapted effect reads
 	 * @param adapt - Turns the new input into the one the effect reads
 	 * @returns An effect that reads the new input
@@ -123,7 +126,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.mapInput}
 	 */
-	mapInput<U>(adapt: (input: U) => I): Effect<U, T, E> {
+	mapInput<U, SelfI = I, SelfT = T, SelfE = E>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		adapt: (input: U) => SelfI,
+	): Effect<U, SelfT, SelfE> {
 		return Effect.fromMini(mini.mapInput(this, adapt));
 	}
 
@@ -133,6 +139,9 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * run: use `mapInput` for one made as the effect runs, or for part of a record,
 	 * and `and` for one that takes an effect to make.
 	 *
+	 * @template SelfI - The input the effect reads
+	 * @template SelfT - Success value type
+	 * @template SelfE - Error type
 	 * @param input - The input
 	 * @returns An effect that reads nothing from the runtime
 	 * @example
@@ -160,7 +169,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.provide}
 	 */
-	provide(input: I): Effect<unknown, T, E> {
+	provide<SelfI = I, SelfT = T, SelfE = E>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		input: SelfI,
+	): Effect<unknown, SelfT, SelfE> {
 		return Effect.fromMini(mini.provide(this, input));
 	}
 
