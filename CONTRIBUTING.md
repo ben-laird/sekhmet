@@ -1469,6 +1469,9 @@ deploy. To redeploy sooner, run the `Docs` workflow by hand
 commit, the newest `chore(release):` commit on `main`, so it never ships a
 pending Record, though it leaves out Record-less merges a later run may have
 deployed; `gh workflow run docs.yml -f ref=<commit>` builds another commit.
+One deploy runs at a time and only one waits, so a manual run queued behind a
+deploy can replace a release run's waiting one: that run ends cancelled, and
+the site shows the manual run's build until the next release run.
 
 ### What a release does
 
@@ -1532,6 +1535,8 @@ gets no GitHub Release until a forced run.
 If a publish fails (or takes longer than five minutes), the job fails after the
 other packages publish. The failed version is tagged by then, so the daily run
 doesn't retry it: start a new `release` run on `main` with **force** checked.
+Only one run can wait behind a running one, and a newer one replaces it, so
+check that the forced run ran: a scheduled run can replace it, unforced.
 Like any run, a forced one also releases the Records pending by then, and a
 package with one moves to its next version, so the failed version never reaches
 JSR. Versions already on JSR are not uploaded again, and every package

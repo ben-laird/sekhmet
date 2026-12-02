@@ -10,7 +10,10 @@
 #     run: a run that published and then failed or was cancelled in its `docs`
 #     job still smokes. A run with nothing to release can't be told apart
 #     here, and smoking after it catches drift in runtimes, JSR's npm layer and
-#     the tools, which is why there is no schedule of its own
+#     the tools, which is why there is no schedule of its own. Without one,
+#     smoke stops while release runs stay red (their `release` job failing),
+#     and when GitHub disables release.yml after 60 days without repository
+#     activity (`gh workflow enable release.yml`)
 #   - by hand (workflow_dispatch), optionally pinned with `--version`
 # The exercises are main's, and main can be ahead of JSR while Records are
 # pending: a run between releases can fail on a change that isn't out yet.

@@ -14,8 +14,8 @@
 # A successful run, a no-op included, then deploys the docs site (docs.yml,
 # called as the `docs` job) from the commit it released: the chore(release)
 # commit it pushed, or main's tip as the job checked it out. The site so never
-# describes a change JSR doesn't have, and a docs-only merge (no Record)
-# reaches it with the next run.
+# describes a Record JSR doesn't have, and a change merged without a Record
+# (docs, refactors) reaches it with the next run, as intended.
 #
 # A version that was tagged and never reached JSR is not "untagged": the daily
 # run never retries it, so a failed publish needs a manual run with `force`.
@@ -57,7 +57,8 @@ on:
         default: false
 
 # One release at a time. A run started meanwhile waits; only one can wait, so a
-# newer one replaces it.
+# newer one replaces it: a queued forced run can be replaced, unforced, by the
+# scheduled one (CONTRIBUTING.md, "When a release fails").
 concurrency:
   group: release
   cancel-in-progress: false

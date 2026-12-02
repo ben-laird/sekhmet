@@ -74,6 +74,9 @@ jobs:
     runs-on: ubuntu-latest
     # One deployment at a time; a newer run supersedes a queued one. Set on the
     # job, not the workflow, so it holds the same way when release.yml calls it.
+    # Manual runs share it: a queued one can replace a release run's queued
+    # deploy (that run ends cancelled), but in a group of their own an older
+    # build could finish deploying last and win.
     concurrency:
       group: pages
       cancel-in-progress: false
