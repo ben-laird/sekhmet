@@ -204,8 +204,11 @@ or `NaN` would loop forever without doing any work. Between turns it calls its *
 the next turn runs. A raw task given to `scheduler.run` that throws doesn't stop
 the others: once the turns that ran without a yield are over, the scheduler is
 `Idle` or has its next turn scheduled, and the throw leaves it, unchanged if it
-is the only one, else with the others in one `AggregateError`. On `sync()` it
-leaves through `run`; on a schedule that yields, through the event loop. A
+is the only one, else with the others in one `AggregateError`. It leaves
+through the call that dispatched the turn when the schedule runs that turn at
+once: `run` on `sync()`, and on `throttled()` also `resume` for a `"Resumed"`
+turn between yields, called from a fiber's `Async` resolver. When the schedule
+runs the turn later, it leaves through the event loop. A
 fiber catches what its effect throws, and ends `Panicked` when a step hands it
 anything but a continuation, so neither leaves the turn. The built-in schedules:
 
@@ -227,11 +230,11 @@ You can also pass your own function; it receives the step to run and a context
 with `queueDepth`, `turnIndex`, `stepsLastTurn` and `reason`, why the turn is
 dispatched:
 
-| `reason`      | The turn is dispatched because                                                                                              |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `"Started"`   | `scheduler.run` queued a task on an `Idle` scheduler: new work, such as `fork` starts                                       |
-| `"Resumed"`   | `scheduler.resume` queued a task on an `Idle` scheduler: a fiber going on after an `Async` or after its step budget ran out |
-| `"Continued"` | tasks were left in the queue when the last turn ended                                                                       |
+| `reason`      | The turn is dispatched because                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `"Started"`   | `scheduler.run` queued a task on an `Idle` scheduler: new work, such as `fork` starts                    |
+| `"Resumed"`   | `scheduler.resume` queued a task on an `Idle` scheduler: a fiber going on once its `Async` step resolves |
+| `"Continued"` | tasks were left in the queue when the last turn ended                                                    |
 
 A schedule that runs a `"Started"` turn at once runs the new work inside the
 call that started it, so `fork` returns after its effect has run, as on

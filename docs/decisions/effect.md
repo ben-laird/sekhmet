@@ -399,9 +399,9 @@ fiber `Suspended` for good. It is now held in a box, so the fiber goes on and
 ends `Panicked` as above; and a fiber cancelled during that setup skips the
 cleanup, as for any work that resolved early.
 
-**A turn resumed after a yield is `Running`.** A turn that a yielding schedule
-called back later ran its tasks with the state still `Scheduled`; it now goes
-through the same entry as the first turn, which sets `Running`.
+**A turn continued after a yield is `Running`.** A turn that a yielding
+schedule called back later ran its tasks with the state still `Scheduled`; it
+now goes through the same entry as the first turn, which sets `Running`.
 
 **Left to #249:** how a task's throw is reported, and what happens when a
 schedule function itself throws, which still leaves the scheduler `Scheduled`
@@ -422,8 +422,13 @@ The scheduler now tells the schedule why it dispatches a turn:
 `ScheduleContext.reason` is a `TurnReason`, `"Started"` (`Scheduler.run`
 reached it `Idle`), `"Resumed"` (the new `Scheduler.resume` reached it `Idle`)
 or `"Continued"` (tasks were left when the last turn ended). A fiber resumes
-through `resume`, after an `Async` step resolves and after its step budget runs
-out; `fork` starts it through `run`. _Decided by the owner, 2026-12-02 (#222)._
+through `resume` once an `Async` step resolves, and `fork` starts it through
+`run`, so a `"Resumed"` turn is a fiber going on after an await on an idle
+scheduler. A fiber whose step budget runs out reschedules itself through
+`resume` too, since it is going on with its own work, but it does so inside its
+own turn, with the scheduler `Running`, so that only queues it and the next
+turn is `"Continued"`, as it would be with `run`. _Decided by the owner,
+2026-12-02 (#222)._
 
 **`throttled` runs a `"Started"` turn on a microtask** where its count would run
 it at once, and keeps its macrotask every `turnsPerTick` turns. So `fork` always

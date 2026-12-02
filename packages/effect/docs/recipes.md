@@ -326,8 +326,14 @@ function startOnMacrotask(schedule: ScheduleFn): ScheduleFn {
 	};
 }
 
-/** Forks an effect, and reports whether it ran on the first microtask after. */
-async function forkAndSee(runtime: Runtime<void>): Promise<boolean> {
+/** Whether a forked effect had run when `fork` returned, and a microtask later. */
+interface Seen {
+	readonly insideFork: boolean;
+	readonly afterMicrotask: boolean;
+}
+
+/** Forks an effect, and reports when it ran. */
+async function forkAndSee(runtime: Runtime<void>): Promise<Seen> {
 	let ran = false;
 	const fiber = fork(
 		runtime,
@@ -336,14 +342,15 @@ async function forkAndSee(runtime: Runtime<void>): Promise<boolean> {
 			return Ready(miniResult.Ok(undefined));
 		}),
 	);
+	const insideFork = ran;
 	await Promise.resolve();
-	const seen = ran;
+	const afterMicrotask = ran;
 	await new Promise<void>((resolve) => fiber.join(() => resolve()));
-	return seen;
+	return { insideFork, afterMicrotask };
 }
 
-/** Whether the second effect forked on a runtime runs on a microtask. */
-async function ranOnMicrotask(schedule: ScheduleFn): Promise<boolean> {
+/** When the second effect forked on a runtime runs. */
+async function secondFork(schedule: ScheduleFn): Promise<Seen> {
 	const runtime = new Runtime<void>({
 		input: undefined,
 		config: { scheduler: new Scheduler({ schedule }) },
@@ -353,14 +360,14 @@ async function ranOnMicrotask(schedule: ScheduleFn): Promise<boolean> {
 }
 
 assertEquals(
-	await ranOnMicrotask(throttled()),
-	true,
-	"throttled should run the second forked effect on a microtask",
+	await secondFork(throttled()),
+	{ insideFork: false, afterMicrotask: true },
+	"throttled should run the second forked effect on a microtask, after fork",
 );
 
 assertEquals(
-	await ranOnMicrotask(startOnMacrotask(throttled())),
-	false,
+	await secondFork(startOnMacrotask(throttled())),
+	{ insideFork: false, afterMicrotask: false },
 	"the wrapped schedule should wait for a macrotask",
 );
 ```

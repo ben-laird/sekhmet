@@ -69,7 +69,7 @@ Deno.test("scheduler state is Running when observed from within a task", () => {
 	);
 });
 
-Deno.test("scheduler state is Running in a turn resumed after a yield", () => {
+Deno.test("scheduler state is Running in a turn continued after a yield", () => {
 	// Given: a scheduler that runs one task per turn and queues each later turn
 	const pending: (() => void)[] = [];
 	const scheduler = new Scheduler({
@@ -82,7 +82,7 @@ Deno.test("scheduler state is Running in a turn resumed after a yield", () => {
 	scheduler.run(observe);
 	scheduler.run(observe);
 
-	// When: the first turn runs, yields, and the second is resumed
+	// When: the first turn runs, yields, and the second continues
 	pending.shift()?.();
 	pending.shift()?.();
 
@@ -90,7 +90,7 @@ Deno.test("scheduler state is Running in a turn resumed after a yield", () => {
 	assertEquals(
 		observed,
 		["Running", "Running"],
-		"a task in a resumed turn should see the scheduler Running",
+		"a task in a continued turn should see the scheduler Running",
 	);
 
 	assertEquals(

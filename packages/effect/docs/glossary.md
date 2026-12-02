@@ -267,9 +267,10 @@ scheduler, such as a fiber `fork` starts. `"Resumed"`:
 
 `Scheduler.resume(task)`: queues a task that goes on with work the scheduler
 ran before, as `run` does, except that the turn it dispatches from `Idle` has
-the [reason](#turn-reason) `"Resumed"`. A fiber resumes through it after an
-`Async` step resolves and after its step budget runs out, so a schedule can let
-it carry on where it makes new work wait.
+the [reason](#turn-reason) `"Resumed"`. A fiber resumes through it once its
+`Async` step resolves, so a schedule can let it carry on where it makes new
+work wait. Called during a turn, as when a fiber's step budget runs out, it
+only queues the task, and the next turn is `"Continued"`.
 
 ### Built-in schedules
 

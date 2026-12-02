@@ -267,8 +267,8 @@ export class Scheduler {
 	}
 
 	/**
-	 * Entry point for each dispatched turn, the first and every one resumed after
-	 * a yield. Sets state to `Running` and starts the turn loop.
+	 * Entry point for each dispatched turn: a burst's first, and every one that
+	 * continues after a yield. Sets state to `Running` and starts the turn loop.
 	 */
 	#drain(): void {
 		getStructParams(this.#state).variant = ["Running"];
