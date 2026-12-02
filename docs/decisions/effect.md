@@ -390,7 +390,9 @@ without `getStructParams` or an effect that reads its input; `provide` can, as
 literal (`mode: "on"` becomes a `string`).
 
 **They cost one step.** Without the `Deferred` they cost none, but each calls into
-the next, and 9,166 nested overflowed the stack (Deno 2.9.8, default stack).
+the next, and about 9,000 nested overflowed the stack (it varies from run to run;
+measured on Deno 2.9.8, default stack). The overflow doesn't crash the program:
+the fiber ends `Panicked` with the `RangeError`.
 
 **`provide` gives the whole input; there is no partial
 `provide(effect, part): Effect<Omit<I, keyof P>, …>`.** Its types accept a part
