@@ -13,6 +13,7 @@
 
 import { isolate, union } from "@sekhmet/enum/core/mini";
 import { Pending, type Poll, Ready } from "@sekhmet/enum/poll";
+import { panicWithoutCause } from "@sekhmet/panic";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { type Vow, vowWithResolver } from "@sekhmet/vow";
 import { invariant } from "@sekhmet/workflow/invariant";
@@ -133,25 +134,27 @@ export class DispatchSignal<out T> {
 	readonly #source: SignalSource<T>;
 
 	/**
-	 * Not for use: it throws a `TypeError`, like `new AbortSignal()`. Get a
-	 * signal from a {@linkcode DispatchController}, a combinator or a static.
+	 * Not for use: outside the package it panics, as `new AbortSignal()`
+	 * throws. Get a signal from a {@linkcode DispatchController}, a combinator
+	 * or a static.
 	 *
 	 * @param options The package's private `token`, and the `source` that
 	 *   says how to poll and listen to the signal
+	 * @throws {Panic} `Panic (IllegalConstructor)` without the package's token
 	 */
-	constructor({
-		token,
-		source,
-	}: {
+	constructor(options: {
 		readonly token: typeof BUILT_HERE;
 		readonly source: SignalSource<T>;
 	}) {
-		if (token !== BUILT_HERE) {
-			throw new TypeError(
-				"Illegal constructor: get a DispatchSignal from a DispatchController",
-			);
+		// Untyped code can call it with no argument at all
+		if (options?.token !== BUILT_HERE) {
+			panicWithoutCause({
+				name: "IllegalConstructor",
+				message:
+					"Illegal constructor: get a DispatchSignal from a DispatchController",
+			});
 		}
-		this.#source = source;
+		this.#source = options.source;
 	}
 
 	/**
