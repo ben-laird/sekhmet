@@ -1048,21 +1048,21 @@ The package's own panics were plain `TypeError` and `RangeError` throws. Each
 is now a `Panic` with the same message, a name, and what broke the rule as its
 cause:
 
-| Thrown by                    | Was          | Panic                | Cause                      |
-| ---------------------------- | ------------ | -------------------- | -------------------------- |
-| `annotate`                   | `TypeError`  | `UncopyableSubclass` | The members' keys          |
-| A guard made by `is`         | `TypeError`  | `AsyncGuard`         | The schema                 |
-| `viewed` (two throws)        | `TypeError`  | `InvalidViewKey`     | The key                    |
-| The default `toIssue`        | `TypeError`  | `MissingToIssue`     | The error it can't convert |
-| `bigint`'s `multipleOf`      | `RangeError` | `InvalidDivisor`     | The divisor                |
-| `number`'s `multipleOf`      | `RangeError` | `InvalidDivisor`     | The divisor                |
-| `stringbool`                 | `RangeError` | `AmbiguousWords`     | The words in both lists    |
-| Main's `Schema.fromMiniView` | `TypeError`  | None yet             |                            |
+| Thrown by                    | Was          | Panic                | Cause                               |
+| ---------------------------- | ------------ | -------------------- | ----------------------------------- |
+| `annotate`                   | `TypeError`  | `UncopyableSubclass` | The members' keys                   |
+| A guard made by `is`         | `TypeError`  | `AsyncGuard`         | The schema                          |
+| `viewed` (two throws)        | `TypeError`  | `InvalidViewKey`     | The key                             |
+| The default `toIssue`        | `TypeError`  | `MissingToIssue`     | The error it can't convert          |
+| `bigint`'s `multipleOf`      | `RangeError` | `InvalidDivisor`     | The divisor                         |
+| `number`'s `multipleOf`      | `RangeError` | `InvalidDivisor`     | The divisor                         |
+| `stringbool`                 | `RangeError` | `AmbiguousWords`     | The words in both lists, normalized |
+| Main's `Schema.fromMiniView` | `TypeError`  | None yet             |                                     |
 
 - **All of them are bugs in the calling code,** found where it runs, so none is
-  a typed error. The last row's throw is written by gen-main, and waits for
-  [#237](https://github.com/ben-laird/sekhmet/issues/237), which is changing
-  gen-main.
+  a typed error. The last row's throw is written by gen-main's template
+  (`scripts/gen-main/src/generate.ts`), which changes once #237's gen-main work
+  lands; [#164](https://github.com/ben-laird/sekhmet/issues/164) tracks it.
 - **Causes are the values themselves.** #164 makes issues the preferred cause
   later. A guard's cause is the schema, as it was given, rather than the mini
   `ParseSyncError` that found it out, which says nothing more and which a main

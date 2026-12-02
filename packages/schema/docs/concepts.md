@@ -32,7 +32,8 @@ The package's own panics, such as a `multipleOf` of zero or an async schema
 used as a guard, are `Panic`s too, each with a name of its own and what broke
 the rule as its cause; the [glossary](./glossary.md#panics) lists them. One
 throw is still a plain `TypeError`: `Schema.fromMiniView`'s, given an instance
-of a subclass.
+of a subclass, until [#164](https://github.com/ben-laird/sekhmet/issues/164)
+reaches gen-main, which writes it.
 
 Typing the input lets schemas chain. A schema need not start from `unknown`:
 one can parse JSON text into `unknown`, and `pipe` hands its output to the

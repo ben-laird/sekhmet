@@ -434,8 +434,8 @@ export function string(
  *
  * @param options - The word lists
  * @returns A schema from a string to a boolean
- * @throws {Panic} `Panic (AmbiguousWords)`, whose cause is the words, when a
- * word is in both lists
+ * @throws {Panic} `Panic (AmbiguousWords)`, whose cause is the words in both
+ * lists, trimmed and lowercased, when a word is in both lists
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";

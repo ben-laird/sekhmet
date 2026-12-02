@@ -49,8 +49,9 @@ function normalWords(words: readonly string[]): ReadonlySet<string> {
 
 /**
  * Builds the reader for two word lists (the defaults when absent). The text
- * is trimmed and matched ignoring case. Panics with `AmbiguousWords` when a
- * word is in both lists, since it could mean either boolean.
+ * is trimmed and matched ignoring case. Panics with `AmbiguousWords`, whose
+ * cause is the shared words trimmed and lowercased, when a word is in both
+ * lists, since it could mean either boolean.
  */
 export function wordReader(words: Words | undefined): ReadWord {
 	const truthy = normalWords(words?.truthy ?? STRINGBOOL_TRUTHY);

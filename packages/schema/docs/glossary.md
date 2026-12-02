@@ -211,8 +211,11 @@ the name and cause below.
   divisor that isn't positive, or for a `number` isn't finite. The cause is the
   divisor.
 - **Ambiguous words** (`Panic (AmbiguousWords)`): `stringbool` was given a word
-  in both lists. The cause is the words in both.
+  in both lists. The cause is the words in both, as they are compared:
+  trimmed and lowercased.
 
-Unwrapping the wrong variant of one of the package's enums panics too, as any
-enum's unwrap does, with the enum as its cause. Main's `Schema.fromMiniView`
-still throws a plain `TypeError` when it is given an instance of a subclass.
+Unwrapping the wrong variant of one of the package's enums throws too, as any
+enum's unwrap does: a plain `Error` with the enum as its cause, until
+[#164](https://github.com/ben-laird/sekhmet/issues/164) reaches `@sekhmet/enum`. Main's `Schema.fromMiniView` still throws a
+plain `TypeError` when it is given an instance of a subclass, until #164
+reaches gen-main.
