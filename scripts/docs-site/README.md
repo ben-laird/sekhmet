@@ -15,8 +15,20 @@ without writing either, and `deno task ci` runs it (the Docs Site step). It
 fails on unreadable frontmatter, an unknown `kind`, a test that can't be shown
 as an example, and a link to a page the site doesn't have (`src/dead-links.ts`,
 which resolves links as VitePress does). It builds nothing, so what only a
-VitePress build finds, such as a dead link in raw HTML, still fails in the
-`Docs` workflow.
+VitePress build finds, such as a dead link in raw HTML, fails `ci.yml`'s
+"Build the docs site" step instead, on the pull request: the `ci` check runs
+`deno task docs:build` after the gate.
+
+The `Docs` workflow (`.github/workflows/docs.yml`) deploys the site to GitHub
+Pages with each release, not each merge: `release.yml` calls it after a
+successful run, a no-op included, with the commit that run released, so the
+site never describes a pending Record. A change merged without a Record
+(docs, refactors) reaches the site with the next run, and so does a version
+that was tagged but failed to publish, which JSR lacks until a forced release
+run publishes it. Run it by hand to
+redeploy: with no `ref` input it builds the newest commit on `main` with no
+pending Record (no `*.md` file in its `.dv/records/`); a `ref` builds that
+commit instead.
 
 ## What becomes a page
 

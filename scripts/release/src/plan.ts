@@ -336,7 +336,7 @@ export function gitHubReleases({
  * Refuses to release unless HEAD is exactly the commit `main` points at on
  * the remote. A release pushes HEAD to main and publishes it, so running on
  * any other commit would ship unreviewed code; a main that moved since
- * checkout is left for the run its push triggered.
+ * checkout fails the run, and is left for the next one.
  *
  * @param args.head `git rev-parse HEAD` output.
  * @param args.lsRemote `git ls-remote origin refs/heads/main` output.
@@ -357,6 +357,6 @@ export function checkOnMainTip({
 	return commit === tip
 		? Ok(undefined)
 		: Err(
-				`HEAD ${commit} is not main's tip ${tip}; releases run only from main`,
+				`HEAD ${commit} is not main's tip ${tip}; releases run only from main's tip, so run the workflow again if main moved`,
 			);
 }
