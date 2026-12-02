@@ -8,10 +8,10 @@
 # (docs, refactors) reaches the site with the next run, as intended.
 #
 # Run it by hand (`gh workflow run docs.yml`) to redeploy. With no `ref`, it
-# builds the latest release commit, the newest `chore(release):` commit on
-# main, which is safe however many Records are pending. That can be older than
-# what the last run deployed, when a run with nothing to release deployed
-# Record-less merges since. Pass `ref` (`-f ref=<commit>`) to build another.
+# builds the newest commit on main with no pending Record (no `*.md` file in
+# that commit's .dv/records/, which is where dv reads Records), the same rule
+# a release run's deploy follows. Pass `ref` (`-f ref=<commit>`) to build
+# another commit.
 name: Docs
 
 on:
@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: The commit, branch or tag to build; empty for the latest release commit on main
+        description: The commit, branch or tag to build; empty for the newest commit on main with no pending Record
         type: string
         default: ""
 
@@ -39,18 +39,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A bare manual run checks out main with its history, to find the
-          # latest release commit in; otherwise just the commit asked for.
+          # A bare manual run checks out main with its history, to search it;
+          # otherwise just the commit asked for.
           ref: ${{ inputs.ref || 'main' }}
           fetch-depth: ${{ inputs.ref && 1 || 0 }}
 
-      # Main's tip can hold pending Records, which JSR doesn't have yet.
-      - name: Check out the latest release commit
+      # Main's tip can hold pending Records, which JSR doesn't have yet. dv
+      # reads a Record from each `*.md` file directly in .dv/records/
+      # (`.gitkeep` is not one), so walk main back to a commit with none.
+      - name: Check out the newest commit with no pending Record
         if: ${{ inputs.ref == '' }}
         run: |
-          sha=$(git log -1 --format=%H --grep='^chore(release): ' HEAD)
+          sha=""
+          for commit in $(git rev-list --first-parent HEAD); do
+            records=$(git ls-tree "$commit" .dv/records/ \
+              | awk -F '\t' '{ split($1, meta, " ") } meta[2] == "blob" && $2 ~ /\.md$/')
+            if [ -z "$records" ]; then
+              sha="$commit"
+              break
+            fi
+          done
           if [ -z "$sha" ]; then
-            echo "::error::main has no chore(release): commit; pass ref to build one"
+            echo "::error::every commit on main has a pending Record in .dv/records/; pass ref to build one"
             exit 1
           fi
           echo "Building $(git log -1 --format='%h %s' "$sha")"

@@ -1465,10 +1465,10 @@ that run released, so it never describes a Record that isn't on JSR yet. A
 change merged without a Record (docs, refactors) reaches the site with the
 next run, which deploys even with nothing to release; a failed run doesn't
 deploy. To redeploy sooner, run the `Docs` workflow by hand
-(`gh workflow run docs.yml`). With no `ref` it builds the latest release
-commit, the newest `chore(release):` commit on `main`, so it never ships a
-pending Record, though it leaves out Record-less merges a later run may have
-deployed; `gh workflow run docs.yml -f ref=<commit>` builds another commit.
+(`gh workflow run docs.yml`). With no `ref` it builds the newest commit on
+`main` with no pending Record (no `*.md` file in its `.dv/records/`), so it
+never ships one; `gh workflow run docs.yml -f ref=<commit>` builds another
+commit.
 One deploy runs at a time and only one waits, so a manual run queued behind a
 deploy can replace a release run's waiting one: that run ends cancelled, and
 the site shows the manual run's build until the next release run.

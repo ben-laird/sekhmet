@@ -24,9 +24,9 @@ Pages with each release, not each merge: `release.yml` calls it after a
 successful run, a no-op included, with the commit that run released, so the
 site never describes a Record JSR doesn't have. A change merged without a
 Record (docs, refactors) reaches the site with the next run. Run it by hand to
-redeploy: with no `ref` input it builds the latest release commit (the newest
-`chore(release):` commit on `main`), never a pending Record; a `ref` builds
-that commit instead.
+redeploy: with no `ref` input it builds the newest commit on `main` with no
+pending Record (no `*.md` file in its `.dv/records/`); a `ref` builds that
+commit instead.
 
 ## What becomes a page
 
