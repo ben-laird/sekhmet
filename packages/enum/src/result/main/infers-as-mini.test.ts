@@ -8,6 +8,7 @@
 
 import { assertEquals } from "@std/assert";
 import type { IsExact } from "@std/testing/types";
+import * as exclude from "@/src/core/mini/eliminate.ts";
 import * as core from "@/src/core/mini/isolate.ts";
 import * as mini from "../mini/mod.ts";
 import { Err, Ok, type Result } from "./mod.ts";
@@ -334,6 +335,38 @@ Deno.test("arms, a step by name and generic code infer as mini's do", () => {
 
 	// Then: each compiled, so the two agree
 	assertEquals(calls.length, 4, "each pair of calls should only be written");
+});
+
+Deno.test("a known gap: a mini receiver that enum core narrowed infers apart from a main one", () => {
+	// Given: the same narrowing of a mini and of a main receiver. A narrowed
+	// mini Result collapses to a bare Enum and loses "~types"; a main one keeps
+	// the class. The two forms agree on each receiver, but not across them
+	const calls = [
+		// eliminate leaves a main receiver's value to the fallback
+		(r: Result<unknown, unknown>) => {
+			return (
+				exclude.eliminate(r, "Err") &&
+				alike({ main: r.or(Ok("s")), mini: mini.or(r, Ok("s")), same: true })
+			);
+		},
+		(r: mini.Result<unknown, unknown>) => {
+			// @ts-expect-error: the bare Enum's value isn't a string
+			return exclude.eliminate(r, "Err") && mini.or(r, mini.Ok("s"));
+		},
+		// isolate leaves a mini receiver's error open, and a main one's whole
+		(r: mini.Result<number, string>) => {
+			return core.isolate(r, "Ok") && mini.andThen(r, () => mini.Err(1));
+		},
+		(r: Result<number, string>) => {
+			// @ts-expect-error: the main receiver's error is a string
+			return core.isolate(r, "Ok") && mini.andThen(r, () => mini.Err(1));
+		},
+	];
+
+	// When: they are only written
+
+	// Then: each compiled as stated, until #237's follow-up closes the gap
+	assertEquals(calls.length, 4, "each call should only be written");
 });
 
 Deno.test("a control: the comparison tells two inferences apart", () => {
