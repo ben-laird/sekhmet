@@ -392,3 +392,21 @@ Alternatives ruled out:
   (`readsConfig.andThen(() => fiber.joinEffect())`). A stored one, one with an
   operator after it (`fiber.joinEffect().map(f)`) and one that comes first in a
   chain are still `void`, so half the bug stays.
+
+## 11. `zipWith` takes an object (owner, 2026-12-02, #289)
+
+`zipWith(self, { other, combine })` in mini and in concurrency's function, and
+`effect.zipWith({ other, combine })` on main `Effect`: `zip`, combined by a
+function. Its argument is an object, `ZipWithParams`, per the named-arguments
+rule, so a call says which effect is the other side and which function combines
+them. `combine` gets the two values in argument order, `(left, right)`.
+
+It is built as `zip`, then `map` over the pair, and shares their code: it fails,
+panics and cancels as `zip` does, a throw in `combine` is an exception as in any
+operator, and it takes the steps of the two written out, two more than `zip`. It
+inherits `zip`'s known bugs too (#218, #248).
+
+Alternatives ruled out:
+
+- _Positional, `zipWith(self, other, combine)`, as in Effect-TS:_ breaks the
+  named-arguments rule; the owner chose the object.

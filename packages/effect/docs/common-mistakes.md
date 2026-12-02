@@ -1166,7 +1166,8 @@ assertEquals(running, 0, "the child should end with its parent");
 **Known bug:** [#218](https://github.com/ben-laird/sekhmet/issues/218).
 
 You see: now and then, a cancelled `zip` leaves both its sides running. A small
-fiber `stepBudget` makes it more likely.
+fiber `stepBudget` makes it more likely. `zipWith` is a `zip` with a `map`
+after it, so it leaves the same sides running.
 
 What went wrong: `zip` forks its sides in one step, and can be cancelled properly
 only from the next. If the step budget runs out between the two, and the cancel
@@ -1241,8 +1242,8 @@ You see: `Fiber cancellation cleanup threw: RangeError: Maximum call stack size
 exceeded`, and fibers that still run.
 
 What went wrong: cancelling a `zip` cancels its sides by calling into each, so a
-`zip` in a `zip` in a `zip`, thousands deep, overflows the stack. Folding a list
-with `zip` builds one:
+`zip` in a `zip` in a `zip`, thousands deep, overflows the stack, as does a
+`zipWith` nest, since each is a `zip`. Folding a list with `zip` builds one:
 
 ```ts ignore
 let all: Effect<void, unknown, never> = side;
@@ -1275,7 +1276,7 @@ function zipAll<I, T, E>(
 	const middle = Math.floor(effects.length / 2);
 	const left = zipAll(effects.slice(0, middle));
 	const right = zipAll(effects.slice(middle));
-	return left.zip(right).map(([a, b]) => [...a, ...b]);
+	return left.zipWith({ other: right, combine: (a, b) => [...a, ...b] });
 }
 
 let running = 0;

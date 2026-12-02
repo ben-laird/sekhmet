@@ -68,10 +68,10 @@ reports it as [Panicked](#fiber-error).
 
 A function that derives a new effect from others: `map`, `mapError`, `mapOr`,
 `mapOrElse`, `andThen`, `and`, `orElse`, `or`, `inspect`, `inspectError`,
-`inspectException` and `zip`. `andThen` and `orElse` run the next effect with
-the **same input**; `and` and `or` pass the value or error **as its input**.
-These four infer their types from both steps, and reject errors or values of
-two unrelated types.
+`inspectException`, `zip` and `zipWith`. `andThen` and `orElse` run the next
+effect with the **same input**; `and` and `or` pass the value or error **as its
+input**. These four infer their types from both steps, and reject errors or
+values of two unrelated types.
 
 ## Continuations
 
@@ -204,6 +204,12 @@ unless annotated), so it fits under any. Its typed error is the fiber's whole
 `@sekhmet/effect/concurrency` or mini: runs both effects concurrently on child fibers with the
 same input, and succeeds with `[left, right]` in argument order. If either side
 fails, it cancels the other; cancelling the zip cancels both sides.
+
+`left.zipWith({ other: right, combine })` in main, or
+`zipWith(left, { other: right, combine })` from `@sekhmet/effect/concurrency`
+or mini, is a zip whose pair `combine(leftValue, rightValue)` turns into one
+value: `zip`, then `map`, so it ends, cancels and takes its steps as those two
+do.
 
 ## Running
 

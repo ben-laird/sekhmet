@@ -154,7 +154,8 @@ assertEquals(
 ## Run two effects concurrently
 
 `zip` runs both on their own fibers and succeeds with both values. If one fails,
-the other is cancelled.
+the other is cancelled. `zipWith` does the same, and combines the two values
+with a function.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -197,6 +198,18 @@ assertEquals(
 	await run(after(10_000, "user").zip(Failure("posts unavailable"))),
 	Err(Failed("posts unavailable")),
 	"zip should fail with the first typed failure",
+);
+
+// zipWith combines the two values, in argument order, once both have them
+assertEquals(
+	await run(
+		after(5, "user").zipWith({
+			other: after(1, ["post"]),
+			combine: (user, posts) => `${user} has ${posts.length} post`,
+		}),
+	),
+	Ok("user has 1 post"),
+	"zipWith should succeed with the combined value",
 );
 ```
 
