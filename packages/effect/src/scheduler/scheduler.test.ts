@@ -1,7 +1,7 @@
 import * as miniEnum from "@sekhmet/enum/core/mini";
 import { Panic } from "@sekhmet/panic";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
-import { Scheduler } from "./scheduler.ts";
+import { Scheduler, type TurnReason } from "./scheduler.ts";
 
 Deno.test("scheduler state is Idle on construction", () => {
 	// Given: a newly created scheduler
@@ -464,6 +464,66 @@ Deno.test("schedule context has correct turnIndex on each call", () => {
 		turnIndices,
 		[0, 1, 2],
 		"each scheduling call should see the next turn index, from 0",
+	);
+});
+
+Deno.test("schedule context says why each turn is dispatched", () => {
+	// Given: a hand-cranked scheduler that records each turn's reason
+	const reasons: TurnReason[] = [];
+	const pending: (() => void)[] = [];
+	const scheduler = new Scheduler({
+		schedule: (runStep, { reason }) => {
+			reasons.push(reason);
+			pending.push(runStep);
+		},
+		stepBudget: 1,
+	});
+
+	// When: new work reaches it idle, and leaves a task for the next turn
+	scheduler.run(() => scheduler.run(() => {}));
+	pending.shift()?.();
+	pending.shift()?.();
+
+	// When: resumed work reaches it idle
+	scheduler.resume(() => {});
+	pending.shift()?.();
+
+	// Then: the turns were started, continued and resumed
+	assertEquals(
+		reasons,
+		["Started", "Continued", "Resumed"],
+		"a turn's reason should say whether new work, leftover tasks or resumed work dispatched it",
+	);
+});
+
+Deno.test("a task resumed on a scheduled scheduler joins the pending turn", () => {
+	// Given: a hand-cranked scheduler with a started turn pending
+	/** Logged by the task that starts new work. */
+	const STARTED = "started";
+
+	/** Logged by the task that resumes work. */
+	const RESUMED = "resumed";
+
+	const reasons: TurnReason[] = [];
+	const pending: (() => void)[] = [];
+	const ran: string[] = [];
+	const scheduler = new Scheduler({
+		schedule: (runStep, { reason }) => {
+			reasons.push(reason);
+			pending.push(runStep);
+		},
+	});
+	scheduler.run(() => ran.push(STARTED));
+
+	// When: a task is resumed before that turn runs, and the turn runs
+	scheduler.resume(() => ran.push(RESUMED));
+	pending.shift()?.();
+
+	// Then: the one pending turn ran both, in order
+	assertEquals(
+		{ reasons, ran },
+		{ reasons: ["Started"], ran: [STARTED, RESUMED] },
+		"a resumed task should wait in the queue of the turn already scheduled",
 	);
 });
 

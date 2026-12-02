@@ -344,6 +344,76 @@ Deno.test("throttled() yields before its first turn, then before every turnsPerT
 	);
 });
 
+Deno.test("throttled() never runs new work inside run(), whatever ran before it", async (t) => {
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 4;
+
+	for (let turnsBefore = 0; turnsBefore <= TURNS_PER_TICK; turnsBefore++) {
+		await t.step(`after ${turnsBefore} turns`, async () => {
+			// Given: fake timers, and an idle throttled scheduler that has
+			// already run some turns, each started from idle
+			using time = new FakeTime();
+			const scheduler = new Scheduler({
+				schedule: throttled({ turnsPerTick: TURNS_PER_TICK }),
+				stepBudget: 1,
+			});
+			for (let turn = 0; turn < turnsBefore; turn++) {
+				scheduler.run(() => {});
+				await settle(time);
+			}
+
+			// When: new work is enqueued
+			let ran = false;
+			scheduler.run(() => {
+				ran = true;
+			});
+
+			// Then: run() returned before it ran
+			assertEquals(ran, false, "new work should not run inside run()");
+
+			// When: every pending timer and microtask has run
+			await settle(time);
+
+			// Then: it ran
+			assertEquals(ran, true, "new work should run once the turn comes");
+		});
+	}
+});
+
+Deno.test("throttled() runs resumed work at once between yields", async () => {
+	// Given: fake timers, and a throttled scheduler that has run its first
+	// turn, a macrotask yield
+	/** Turns between macrotask yields. */
+	const TURNS_PER_TICK = 4;
+
+	using time = new FakeTime();
+	const scheduler = new Scheduler({
+		schedule: throttled({ turnsPerTick: TURNS_PER_TICK }),
+		stepBudget: 1,
+	});
+	scheduler.run(() => {});
+	await settle(time);
+
+	// When: work is resumed on it for each remaining turn of the tick, and
+	// once more
+	const ranInsideResume: boolean[] = [];
+	for (let turn = 1; turn <= TURNS_PER_TICK; turn++) {
+		let ran = false;
+		scheduler.resume(() => {
+			ran = true;
+		});
+		ranInsideResume.push(ran);
+		await settle(time);
+	}
+
+	// Then: it ran inside resume() until the count called for a yield
+	assertEquals(
+		ranInsideResume,
+		[true, true, true, false],
+		"resumed work should run at once except on every turnsPerTick-th turn",
+	);
+});
+
 Deno.test("throttled() completes all tasks", async () => {
 	// Given: fake timers, and a throttled scheduler with turnsPerTick=3
 	/** Turns between macrotask yields. */

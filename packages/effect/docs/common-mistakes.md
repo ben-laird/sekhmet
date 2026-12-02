@@ -16,7 +16,7 @@ isn't your mistake.
 | Every run gives the same answer                                | [The work ran once, when I built it](#the-work-ran-once-when-i-built-it)                                                    |
 | A value is an `Effect` or a `Promise`                          | [The value is an effect or a promise](#the-value-is-an-effect-or-a-promise)                                                 |
 | The result isn't there after `fork`                            | [Nothing has happened when fork returns](#nothing-has-happened-when-fork-returns)                                           |
-| The effect ran before `fork` returned                          | [Sometimes it runs before fork returns](#sometimes-it-runs-before-fork-returns) (bug)                                       |
+| The effect ran before `fork` returned                          | [It runs before fork returns](#it-runs-before-fork-returns)                                                                 |
 | A fiber never completes                                        | [One path never resolves](#the-fiber-waits-for-ever), [a callback threw](#an-uncaught-error-and-a-fiber-that-waits)         |
 | `fork` never returns, or timers never fire                     | [The program hangs at full CPU](#the-program-hangs-at-full-cpu)                                                             |
 | `scheduler.run` throws                                         | [A raw task throws out of the scheduler](#a-raw-task-throws-out-of-the-scheduler)                                           |
@@ -232,19 +232,15 @@ assertEquals(
 );
 ```
 
-### Sometimes it runs before fork returns
+### It runs before fork returns
 
-**Known bug:** [#222](https://github.com/ben-laird/sekhmet/issues/222).
+You see: the effect has started, or finished, before the line after `fork` runs.
 
-You see: on `throttled()`, `fork` sometimes returns before the effect has started
-and sometimes after it has finished.
+What went wrong: the schedule runs a turn whose `reason` is `"Started"` at once.
+`sync()` does, and so does a schedule of your own that calls `runStep` for it.
+The other built-in schedules always return from `fork` first.
 
-What went wrong: `throttled` counts turns from the scheduler's creation, so how a
-fork starts depends on how many turns ran before it. `throttled({ turnsPerTick: 1 })`
-always yields.
-
-Until it is fixed: set up what the effect needs before you fork it. Use another
-schedule if `fork` must always return first.
+Fix: use one of them, or set up what the effect needs before you fork it.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -253,9 +249,9 @@ import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import {
-	macrotask,
 	Scheduler,
 	type ScheduleFn,
+	sync,
 	throttled,
 } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
@@ -280,15 +276,15 @@ async function ranBeforeForkReturned(schedule: ScheduleFn): Promise<boolean[]> {
 }
 
 assertEquals(
-	await ranBeforeForkReturned(throttled({ turnsPerTick: 4 })),
-	[false, true, true, true],
-	"throttled should start later forks before they return (the bug)",
+	await ranBeforeForkReturned(sync()),
+	[true, true, true, true],
+	"sync should run each effect before its fork returns",
 );
 
 assertEquals(
-	await ranBeforeForkReturned(macrotask()),
+	await ranBeforeForkReturned(throttled({ turnsPerTick: 4 })),
 	[false, false, false, false],
-	"macrotask should always return from fork first",
+	"throttled should always return from fork first",
 );
 ```
 
