@@ -1,7 +1,7 @@
 /**
  * How a shared scheduler and its fibers fail: a raw task that throws doesn't
  * stop later fibers, and its throw reaches whoever ran the turn; an effect
- * step that returns no continuation ends its fiber `Panicked`; a
+ * step that returns anything but a continuation ends its fiber `Panicked`; a
  * `stepBudget` that isn't a positive integer or `Infinity` is refused
  * up front; and a long left-nested chain of `map`s completes. The failures
  * run on a hand-cranked schedule with a bounded number of turns, so a stall
@@ -11,13 +11,14 @@
  * scheduler and scheduler state.
  */
 
-import { Async, Deferred } from "@sekhmet/effect/continuation";
+import { Async, Deferred, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok, type Result } from "@sekhmet/enum/result";
+import * as miniResult from "@sekhmet/enum/result/mini";
 import { Panic } from "@sekhmet/panic";
 import {
 	assert,
@@ -39,7 +40,7 @@ const VALUE = 42;
 const TASK_FAILURE = "task failed";
 
 /** The name of the panic a fiber ends with when a step returns no continuation. */
-const MISSING_CONTINUATION = "Panic (MissingContinuation)";
+const NOT_A_CONTINUATION = "Panic (NotAContinuation)";
 
 /**
  * A scheduler whose schedule function only queues each turn, so the test
@@ -245,13 +246,15 @@ Deno.test("tasks that throw on a sync scheduler throw together once it is idle",
 	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
 });
 
-Deno.test("an effect step that returns no continuation ends its fiber Panicked", async (t) => {
-	// Untyped code can return nothing where a continuation is due; each case
-	// builds such an effect, and `settle` resolves any async work it started.
+Deno.test("an effect step that returns anything but a continuation ends its fiber Panicked", async (t) => {
+	// Untyped code can return anything where a continuation is due; each case
+	// builds such an effect, says what the panic's message names, and
+	// `settle` resolves any async work it started.
 	const cases: Record<
 		string,
 		() => {
 			effect: Effect<void, number, never>;
+			got: string;
 			settle: () => void;
 		}
 	> = {
@@ -259,6 +262,41 @@ Deno.test("an effect step that returns no continuation ends its fiber Panicked",
 			return {
 				// @ts-expect-error: a body that returns no continuation
 				effect: new Effect(() => undefined),
+				got: "got undefined",
+				settle: () => {},
+			};
+		},
+		"an async body": () => {
+			return {
+				// @ts-expect-error: an async function returns a Promise
+				effect: new Effect(async () => {
+					return Ready(miniResult.Ok(await Promise.resolve(VALUE)));
+				}),
+				got: "got a Promise; an async function can't be a step: use Async",
+				settle: () => {},
+			};
+		},
+		"a body that returns a number": () => {
+			return {
+				// @ts-expect-error: a body that returns a number
+				effect: new Effect(() => VALUE),
+				got: "got a number",
+				settle: () => {},
+			};
+		},
+		"a body that returns a plain object": () => {
+			return {
+				// @ts-expect-error: a body that returns a plain object
+				effect: new Effect(() => ({})),
+				got: "got an object",
+				settle: () => {},
+			};
+		},
+		"a body that returns a bare result": () => {
+			return {
+				// @ts-expect-error: a body that returns a result, not Ready(result)
+				effect: new Effect(() => miniResult.Ok(VALUE)),
+				got: "got a struct that isn't a continuation; wrap a Result in Ready",
 				settle: () => {},
 			};
 		},
@@ -266,6 +304,7 @@ Deno.test("an effect step that returns no continuation ends its fiber Panicked",
 			return {
 				// @ts-expect-error: a deferred step that returns no continuation
 				effect: new Effect(() => Deferred(() => undefined)),
+				got: "got undefined",
 				settle: () => {},
 			};
 		},
@@ -277,6 +316,7 @@ Deno.test("an effect step that returns no continuation ends its fiber Panicked",
 						resolve(undefined);
 					});
 				}),
+				got: "got undefined",
 				settle: () => {},
 			};
 		},
@@ -291,6 +331,7 @@ Deno.test("an effect step that returns no continuation ends its fiber Panicked",
 						};
 					});
 				}),
+				got: "got undefined",
 				settle: () => resolveWithNothing(),
 			};
 		},
@@ -301,7 +342,7 @@ Deno.test("an effect step that returns no continuation ends its fiber Panicked",
 			// Given: a shared scheduler, a fiber whose step returns no
 			// continuation, and a fiber forked after it
 			const { scheduler, runNextTurn } = handCrankedScheduler();
-			const { effect, settle } = build();
+			const { effect, got, settle } = build();
 			const broken = forkAndCollect({ scheduler, effect });
 			const later = forkAndCollect({ scheduler, effect: Success(VALUE) });
 
@@ -311,14 +352,20 @@ Deno.test("an effect step that returns no continuation ends its fiber Panicked",
 			settle();
 			runTurnsCollectingThrows({ runNextTurn, thrown });
 
-			// Then: the fiber ended Panicked with a Panic naming the missing
-			// continuation, and nothing left the turn
+			// Then: the fiber ended Panicked with a Panic naming what it got, and
+			// nothing left the turn
 			const [result] = broken;
 			const payload = result?.unwrapErr().unwrapPanicked();
 
 			assert(
-				payload instanceof Panic && payload.name === MISSING_CONTINUATION,
-				"the fiber should end Panicked with a MissingContinuation panic",
+				payload instanceof Panic && payload.name === NOT_A_CONTINUATION,
+				"the fiber should end Panicked with a NotAContinuation panic",
+			);
+
+			assertEquals(
+				payload.message,
+				`an effect step must return a continuation, ${got}`,
+				"the panic should say what the step returned",
 			);
 
 			assertEquals(thrown, [], "no throw should leave the turn");

@@ -205,8 +205,9 @@ the next turn runs. A raw task given to `scheduler.run` that throws doesn't stop
 the others: once the turns that ran without a yield are over, the scheduler is
 `Idle` or has its next turn scheduled, and the throw leaves it, unchanged if it
 is the only one, else with the others in one `AggregateError`. On `sync()` it
-leaves through `run`; on a schedule that yields, through the event loop. Fiber
-steps never throw there: a fiber ends `Panicked` instead. The built-in schedules:
+leaves through `run`; on a schedule that yields, through the event loop. A
+fiber catches what its effect throws, and ends `Panicked` when a step hands it
+anything but a continuation, so neither leaves the turn. The built-in schedules:
 
 | Schedule      | Next turn runs                                                                     |
 | ------------- | ---------------------------------------------------------------------------------- |

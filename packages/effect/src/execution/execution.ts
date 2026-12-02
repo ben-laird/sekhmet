@@ -10,7 +10,7 @@
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { Panic } from "@sekhmet/panic/mini/core";
-import { getStructParams } from "@sekhmet/primordials/struct";
+import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { runFirstStep } from "../continuation/chained.ts";
 import type { Cancellation } from "../continuation/mini/core.ts";
 import type { Effect, EffectOutput } from "../effect/mini/effect.ts";
@@ -152,10 +152,10 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 		},
 
 		Running: ({ currentOutput, finalizers }) => {
-			// Untyped code can return nothing where a continuation is due; matching
-			// on it would throw out of the step, so the fiber ends Panicked.
-			if (currentOutput === undefined || currentOutput === null) {
-				complete(self, Err(Panicked(missingContinuation(currentOutput))));
+			// Untyped code can hand back anything where a continuation is due;
+			// matching on it would throw out of the step, so the fiber ends Panicked.
+			if (!isContinuation(currentOutput)) {
+				complete(self, Err(Panicked(notAContinuation(currentOutput))));
 				return;
 			}
 
@@ -260,17 +260,58 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 	});
 }
 
+/** The kinds of a `Continuation`'s variants. */
+const CONTINUATION_KINDS: ReadonlySet<unknown> = new Set([
+	"Ready",
+	"Async",
+	"Deferred",
+	"Chained",
+]);
+
 /**
- * The panic a fiber ends with when a step returns no continuation.
+ * Whether `value` is a continuation, by its shape: a struct whose variant is
+ * one of a `Continuation`'s. Not `instanceof`, which fails across copies of
+ * the package.
  */
-function missingContinuation(
-	returned: undefined | null,
-): Panic<undefined | null> {
+function isContinuation(value: unknown): boolean {
+	if (typeof value !== "object" || value === null || !(struct in value)) {
+		return false;
+	}
+	const params: unknown = value[struct];
+	if (typeof params !== "object" || params === null || !("variant" in params)) {
+		return false;
+	}
+	const { variant } = params;
+	return Array.isArray(variant) && CONTINUATION_KINDS.has(variant[0]);
+}
+
+/**
+ * The panic a fiber ends with when a step hands it something that isn't a
+ * continuation, its cause the value it got.
+ */
+function notAContinuation(returned: unknown): Panic<unknown> {
 	return new Panic({
-		name: "MissingContinuation",
-		message: `an effect step must return a continuation, got ${returned}`,
+		name: "NotAContinuation",
+		message: `an effect step must return a continuation, got ${describeOutput(returned)}`,
 		cause: returned,
 	});
+}
+
+/** Names what a step returned, with a hint for the likeliest mistakes. */
+function describeOutput(returned: unknown): string {
+	if (returned === undefined || returned === null) return String(returned);
+	const type = typeof returned;
+	const article = type === "object" ? "an" : "a";
+	if (typeof returned !== "object" && typeof returned !== "function") {
+		return `${article} ${type}`;
+	}
+	if ("then" in returned && typeof returned.then === "function") {
+		return "a Promise; an async function can't be a step: use Async";
+	}
+	if (struct in returned) {
+		return "a struct that isn't a continuation; wrap a Result in Ready";
+	}
+	return `${article} ${type}`;
 }
 
 /**
