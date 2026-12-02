@@ -291,3 +291,82 @@ const runtime = new Runtime({
 	},
 });
 ```
+
+## Start every burst with a macrotask
+
+Every built-in schedule but `sync` returns from `fork` before the effect runs.
+Unless its count calls for a macrotask, `throttled` runs a forked effect on a
+microtask, before any timer or I/O callback already waiting. If work you fork
+must always wait for the event loop instead, wrap the schedule and send each
+`"Started"` turn to `setTimeout`. A
+fiber resuming after an `Async` (`"Resumed"`) and the turns of a long burst
+(`"Continued"`) still go to `throttled`.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { Ready } from "@sekhmet/effect/continuation";
+import { Effect } from "@sekhmet/effect/effect";
+import { fork } from "@sekhmet/effect/fiber";
+import { Runtime } from "@sekhmet/effect/runtime";
+import {
+	Scheduler,
+	type ScheduleFn,
+	throttled,
+} from "@sekhmet/effect/scheduler";
+import * as miniResult from "@sekhmet/enum/result/mini";
+
+/** Runs new work on a macrotask, and leaves every other turn to `schedule`. */
+function startOnMacrotask(schedule: ScheduleFn): ScheduleFn {
+	return (runStep, context) => {
+		if (context.reason === "Started") {
+			setTimeout(runStep, 0);
+		} else {
+			schedule(runStep, context);
+		}
+	};
+}
+
+/** Forks an effect, and reports whether it ran on the first microtask after. */
+async function forkAndSee(runtime: Runtime<void>): Promise<boolean> {
+	let ran = false;
+	const fiber = fork(
+		runtime,
+		new Effect<void, void, never>(() => {
+			ran = true;
+			return Ready(miniResult.Ok(undefined));
+		}),
+	);
+	await Promise.resolve();
+	const seen = ran;
+	await new Promise<void>((resolve) => fiber.join(() => resolve()));
+	return seen;
+}
+
+/** Whether the second effect forked on a runtime runs on a microtask. */
+async function ranOnMicrotask(schedule: ScheduleFn): Promise<boolean> {
+	const runtime = new Runtime<void>({
+		input: undefined,
+		config: { scheduler: new Scheduler({ schedule }) },
+	});
+	await forkAndSee(runtime); // throttled's first turn yields a macrotask
+	return await forkAndSee(runtime);
+}
+
+assertEquals(
+	await ranOnMicrotask(throttled()),
+	true,
+	"throttled should run the second forked effect on a microtask",
+);
+
+assertEquals(
+	await ranOnMicrotask(startOnMacrotask(throttled())),
+	false,
+	"the wrapped schedule should wait for a macrotask",
+);
+```
+
+It isn't built in: a microtask already keeps `fork` from running the effect
+inside its caller, which is what matters to code after `fork`, and a macrotask
+for every `Started` turn makes one-at-a-time forks about four times slower
+([effect decision 11](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/effect.md#11-a-schedule-knows-why-a-turn-starts-222-296)).
+A built-in option may come later; adding one won't break this recipe.
