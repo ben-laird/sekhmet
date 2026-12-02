@@ -1087,7 +1087,7 @@ that into steps.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Deferred, Ready } from "@sekhmet/effect/continuation";
+import { Async, Deferred, Ready } from "@sekhmet/effect/continuation";
 import { Effect, type EffectOutput } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
@@ -1413,14 +1413,15 @@ You see: timers, I/O or rendering wait until all the fibers are done.
 What went wrong: the schedule stays in microtasks, which run before any timer.
 `microtask()` always does. `adaptive()` does while its queue is deep (16 tasks by
 default), and `batched()` after a full turn (64 tasks by default). So the two that
-yield in a small test stop yielding under load.
+yield in a small test, or for a fiber that awaits in a loop, stop yielding under
+load.
 
 Fix: use `macrotask()` or `throttled()` when the event loop must get its turn, or
 raise `busyThreshold` or `fullTurnThreshold` beyond your load.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Deferred, Ready } from "@sekhmet/effect/continuation";
+import { Async, Deferred, Ready } from "@sekhmet/effect/continuation";
 import { Effect, type EffectOutput } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
@@ -1469,6 +1470,43 @@ async function timerFires({
 	return firedInTime;
 }
 
+/** Whether a timer set first fires while one fiber awaits in a loop. */
+async function timerFiresWhileAwaiting(schedule: ScheduleFn): Promise<boolean> {
+	const runtime = new Runtime<void>({
+		input: undefined,
+		config: { scheduler: new Scheduler({ schedule }) },
+	});
+	let fired = false;
+	const timer = setTimeout(() => {
+		fired = true;
+	}, 0);
+
+	function awaitUntilFired(awaits: number): EffectOutput<void, never> {
+		if (fired || awaits === 5000) return Ready(miniResult.Ok(undefined));
+		return Async((resolve) => {
+			Promise.resolve().then(() => resolve(awaitUntilFired(awaits + 1)));
+		});
+	}
+
+	const work = new Effect<void, void, never>(() => awaitUntilFired(0));
+	await new Promise<void>((resolve) => {
+		fork(runtime, work).join(() => resolve());
+	});
+	const firedInTime = fired;
+	clearTimeout(timer);
+	return firedInTime;
+}
+
+assertEquals(
+	[
+		await timerFiresWhileAwaiting(microtask()),
+		await timerFiresWhileAwaiting(adaptive()),
+		await timerFiresWhileAwaiting(batched()),
+	],
+	[false, true, true],
+	"adaptive and batched should let a timer fire while a fiber awaits in a loop",
+);
+
 assertEquals(
 	[
 		await timerFires({ schedule: microtask(), fibers: 1 }),
@@ -1505,7 +1543,7 @@ Fix: lower one of them. The product is what counts.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Deferred, Ready } from "@sekhmet/effect/continuation";
+import { Async, Deferred, Ready } from "@sekhmet/effect/continuation";
 import { Effect, type EffectOutput } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
@@ -1580,7 +1618,7 @@ Fix: keep a finite budget, and split a long callback into steps with `Deferred`.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Deferred, Ready } from "@sekhmet/effect/continuation";
+import { Async, Deferred, Ready } from "@sekhmet/effect/continuation";
 import { Effect, type EffectOutput, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
@@ -1679,7 +1717,7 @@ milliseconds, since a schedule function is called once for each:
 
 ```ts
 import { assert, assertEquals } from "@std/assert";
-import { Deferred, Ready } from "@sekhmet/effect/continuation";
+import { Async, Deferred, Ready } from "@sekhmet/effect/continuation";
 import { Effect, type EffectOutput } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";

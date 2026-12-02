@@ -432,11 +432,17 @@ an await carries on synchronously as the count allows. Every built-in schedule
 but `sync` now returns from `fork` first. _Decided by the owner, 2026-12-02
 (#222)._
 
-**`batched` runs the first turn of every burst on a microtask**, a turn whose
-`reason` is not `"Continued"`, as it did a new scheduler's first turn; only a
-`"Continued"` turn reads `stepsLastTurn`. A burst from `Idle` starts the same
-way after a light burst and after a heavy one. _Decided by the owner,
-2026-12-02 (#296)._
+**`batched` runs every `"Started"` turn on a microtask**, as it did a new
+scheduler's first turn; a `"Resumed"` or `"Continued"` turn reads
+`stepsLastTurn`. A burst of new work from `Idle` starts the same way after a
+light burst and after a heavy one. _Decided by the owner, 2026-12-02 (#296)._
+
+A first version sent every turn but a `"Continued"` one to a microtask, so a
+fiber awaiting in a loop chained microtasks for ever, each await a light
+`"Resumed"` turn, and a 0 ms timer never fired (in 100,000 awaits; the rule
+before #296 let it fire after 2). Review caught it before merging, so only
+`"Started"` counts as a fresh burst. _Decided by the owner, 2026-12-02
+(#296)._
 
 **Breaking:** `reason` is a required field of `ScheduleContext`, so code that
 builds one by hand, such as a test calling a `ScheduleFn` directly, has to

@@ -5,7 +5,7 @@ import { assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { FakeTime } from "@std/testing/time";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
-import { sync, throttled } from "@/src/scheduler/schedules.ts";
+import { batched, sync, throttled } from "@/src/scheduler/schedules.ts";
 import {
 	Async,
 	type Continuation,
@@ -262,6 +262,69 @@ Deno.test("a fiber resuming from awaits on a throttled scheduler yields only eve
 		macrotasks,
 		(AWAITS + 1) / TURNS_PER_TICK,
 		"a resumed fiber should wait a macrotask every turnsPerTick turns, not every await",
+	);
+});
+
+/**
+ * An effect output that awaits a resolved promise in a loop until `done()` says
+ * to stop or it has awaited `limit` times, then succeeds with the count.
+ */
+function awaitUntil({
+	done,
+	limit,
+	awaited = 0,
+}: {
+	readonly done: () => boolean;
+	readonly limit: number;
+	readonly awaited?: number;
+}): miniEffect.EffectOutput<number, never> {
+	if (done() || awaited >= limit) {
+		return Ready(miniResult.Ok(awaited));
+	}
+	return Async((resolve) => {
+		Promise.resolve().then(() => {
+			resolve(awaitUntil({ done, limit, awaited: awaited + 1 }));
+		});
+	});
+}
+
+Deno.test("a fiber awaiting in a loop on a batched scheduler lets a timer fire within a few awaits", async () => {
+	// Given: fake timers, a batched runtime, and a timer due at once
+	/** Awaits after which the loop gives up, far more than a yield needs. */
+	const LIMIT = 1000;
+
+	/** The most awaits a yielding schedule lets the fiber make first. */
+	const FEW_AWAITS = 3;
+
+	using time = new FakeTime();
+	const runtime = new Runtime({
+		input: undefined,
+		config: { scheduler: new Scheduler({ schedule: batched() }) },
+	});
+	let timerFired = false;
+	setTimeout(() => {
+		timerFired = true;
+	}, 0);
+
+	// When: a fiber awaits resolved promises until the timer has fired
+	const awaits: number[] = [];
+	miniFiber.join(
+		fork(
+			runtime,
+			new miniEffect.Effect(() => {
+				return awaitUntil({ done: () => timerFired, limit: LIMIT });
+			}),
+		),
+		(result) => awaits.push(miniResult.unwrapOr(result, LIMIT)),
+	);
+	await settle(time);
+
+	// Then: the timer fired after a few awaits, since a resumed light turn
+	// backs off to a macrotask
+	assertEquals(
+		{ timerFired, withinFewAwaits: (awaits[0] ?? LIMIT) <= FEW_AWAITS },
+		{ timerFired: true, withinFewAwaits: true },
+		"a fiber awaiting in a loop should let a timer fire within a few awaits",
 	);
 });
 

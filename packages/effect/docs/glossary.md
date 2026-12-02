@@ -280,7 +280,7 @@ macrotask), `throttled` (a macrotask every `turnsPerTick` turns, else now,
 except that a `"Started"` turn it would run now runs on a microtask, so `fork`
 always returns before its effect runs) and
 `batched` (a microtask after a turn of at least `fullTurnThreshold` steps, else
-a macrotask; the first turn of a burst, work reaching it `Idle`, always a
+a macrotask; a `"Started"` turn, new work reaching it `Idle`, always a
 microtask, whatever the burst before it ran).
 
 ## Shared terms

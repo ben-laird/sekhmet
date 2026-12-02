@@ -216,7 +216,7 @@ anything but a continuation, so neither leaves the turn. The built-in schedules:
 | `macrotask()` | in a macrotask (`setTimeout`, optional `delay`)                                                                                                       |
 | `adaptive()`  | microtask when the queue is deep (`busyThreshold`, default 16), else macrotask                                                                        |
 | `throttled()` | synchronously, except every `turnsPerTick` turns (default 4) it yields a macrotask; a `"Started"` turn it would run synchronously runs on a microtask |
-| `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask; a burst's first turn always a microtask                                |
+| `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask; a `"Started"` turn always a microtask                                  |
 
 `sync` suits tests and scripts: a fork runs to completion (or to its first
 `Async`) before `fork` returns. Every other built-in schedule returns from
@@ -236,8 +236,10 @@ dispatched:
 A schedule that runs a `"Started"` turn at once runs the new work inside the
 call that started it, so `fork` returns after its effect has run, as on
 `sync()`. `throttled` runs that turn on a microtask instead, and lets a
-`"Resumed"` one carry on at once; `batched` runs the first turn of every burst,
-`"Started"` or `"Resumed"`, on a microtask.
+`"Resumed"` one carry on at once; `batched` runs every `"Started"` turn on a
+microtask, so a burst of new work starts the same way whatever ran before, and
+backs a `"Resumed"` turn off to a macrotask after a light turn, so a fiber
+awaiting in a loop lets timers run.
 [Start every burst with a macrotask](./recipes.md#start-every-burst-with-a-macrotask)
 wraps `throttled` in a schedule of your own, and
 [Testing effects](./testing.md#crank-a-fiber-by-hand) uses one to run turns by

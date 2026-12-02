@@ -197,10 +197,11 @@ export interface BatchedOptions {
  * previous turn ran fewer steps (queue is nearly empty), `setTimeout` is used
  * to yield generously.
  *
- * A burst's first turn, one whose `reason` is `"Started"` or `"Resumed"`
- * (work reaching an idle scheduler), always runs on a microtask, as on a new
- * scheduler, so a burst starts the same way whatever ran before it. Only a
- * `"Continued"` turn reads `stepsLastTurn`.
+ * A turn whose `reason` is `"Started"`, new work reaching an idle scheduler,
+ * always runs on a microtask, as on a new scheduler, so a burst of new work
+ * starts the same way whatever ran before it. A `"Resumed"` or `"Continued"`
+ * turn reads `stepsLastTurn`, so a fiber awaiting in a loop backs off to
+ * `setTimeout` and lets timers and I/O run.
  *
  * @param options - Configuration for the batch threshold
  *
@@ -217,8 +218,9 @@ export interface BatchedOptions {
 export function batched(options?: BatchedOptions): ScheduleFn {
 	const fullTurnThreshold = options?.fullTurnThreshold ?? 64;
 	return (runStep, { stepsLastTurn, reason }) => {
-		// A burst starts promptly; stepsLastTurn belongs to the burst before it
-		if (reason !== "Continued" || stepsLastTurn >= fullTurnThreshold) {
+		// New work starts promptly; stepsLastTurn belongs to the burst before it.
+		// Resumed work backs off, or a fiber awaiting in a loop starves timers.
+		if (reason === "Started" || stepsLastTurn >= fullTurnThreshold) {
 			queueMicrotask(runStep);
 		} else {
 			setTimeout(runStep, 0);
