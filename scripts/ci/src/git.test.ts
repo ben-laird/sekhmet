@@ -24,7 +24,11 @@ async function run(cwd: string, ...args: string[]): Promise<string> {
 	return unwrap(await git({ args, cwd }));
 }
 
-/** A fresh repository with one commit of `a.ts`, and `ignored/` ignored. */
+/**
+ * A fresh repository with one commit of `a.ts`, and `ignored/` ignored.
+ * Automatic maintenance is off, so no detached `git maintenance` writes into
+ * it while the cleanup removes it (#132).
+ */
 async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 	const dir = await Deno.realPath(
 		await Deno.makeTempDir({ prefix: "ci-git-test-" }),
@@ -34,6 +38,7 @@ async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 		await run(dir, "config", "user.name", "Test");
 		await run(dir, "config", "user.email", "test@example.com");
 		await run(dir, "config", "commit.gpgsign", "false");
+		await run(dir, "config", "maintenance.auto", "false");
 		await Deno.writeTextFile(join(dir, "a.ts"), "export const a = 1;\n");
 		await Deno.writeTextFile(join(dir, ".gitignore"), "ignored/\n");
 		await run(dir, "add", ".");

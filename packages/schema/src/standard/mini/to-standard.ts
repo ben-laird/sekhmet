@@ -7,6 +7,7 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini/exit";
+import { panic } from "@sekhmet/panic/mini/core";
 import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
 import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
 import { wait } from "@sekhmet/vow/mini/impl";
@@ -81,7 +82,9 @@ export interface ToStandardOptions<O, E> {
  * unreported, for the caller's own boundary to report. A `SchemaIssue` error becomes
  * one Standard issue with `formatIssue`'s message, and an
  * `Issues<SchemaIssue>` one issue per entry, with the entry's path. Any other
- * error needs a `toIssue` option, and the types require it.
+ * error needs a `toIssue` option, and the types require it; if they are
+ * bypassed, `validate` panics with `Panic (MissingToIssue)`, whose cause is the
+ * error.
  *
  * @template O The schema's output type
  * @param options The schema to expose, and the panic runtime it parses
@@ -193,14 +196,18 @@ export function toStandard<O, E>(options: {
 
 /**
  * The default `toIssue`: the overloads only allow it for `SchemaIssue`
- * errors, so any other error means they were bypassed.
+ * errors, so any other error means they were bypassed, and panics with
+ * `MissingToIssue`.
  */
 function formatSchemaIssue(error: unknown): string {
 	if (isSchemaIssue(error)) return formatIssue(error);
 
-	throw new TypeError(
-		"toStandard: an error that is not a SchemaIssue needs a toIssue option",
-	);
+	return panic({
+		name: "MissingToIssue",
+		message:
+			"toStandard: an error that is not a SchemaIssue needs a toIssue option",
+		cause: error,
+	});
 }
 
 /** Prepends an `Issues` entry's path to a converted issue's own path. */

@@ -384,21 +384,36 @@ Deno.test("toStandard's types enforce its contract", async (t) => {
 		/** What the broken-contract panic's message says is missing. */
 		const MISSING_TO_ISSUE = "needs a toIssue option";
 
+		/** The schema's error, which no default can turn into an issue. */
+		const FAILURE = "bad";
+
 		const { panics, reported } = recordingPanics();
 		// @ts-expect-error: deliberately bypasses the overloads
 		const standard = toStandard({
 			panics,
-			schema: new Schema({ parse: (_: unknown) => Err("bad") }),
+			schema: new Schema({ parse: (_: unknown) => Err(FAILURE) }),
 		});
 
 		// When: validating
 
 		// Then: the broken contract panics, propagating to the caller unreported
-		assertThrows(
+		const thrown = assertThrows(
 			() => standard["~standard"].validate(0),
-			TypeError,
+			Panic,
 			MISSING_TO_ISSUE,
-			"validating a string error without toIssue should panic with a TypeError",
+			"validating a string error without toIssue should panic",
+		);
+
+		assertEquals(
+			thrown.name,
+			"Panic (MissingToIssue)",
+			"the panic's name should say that toIssue is missing",
+		);
+
+		assertEquals(
+			thrown.cause,
+			FAILURE,
+			"the panic's cause should be the error it can't convert",
 		);
 
 		assertEquals(

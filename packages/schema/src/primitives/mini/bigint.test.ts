@@ -4,7 +4,7 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { assertEquals, assertThrows } from "@std/assert";
 import { parseSync } from "@/src/core/mini/schema.ts";
 import {
@@ -128,12 +128,24 @@ Deno.test("bigint's multipleOf panics on a divisor that is not positive", () => 
 
 		// When: building the schema
 
-		// Then: it panics with a RangeError
-		assertThrows(
+		// Then: it panics, naming the divisor
+		const thrown = assertThrows(
 			() => bigint({ multipleOf: divisor }),
-			RangeError,
-			undefined,
-			`a multipleOf of ${divisor} should panic with a RangeError`,
+			Panic,
+			`got ${divisor}`,
+			`a multipleOf of ${divisor} should panic, naming it`,
+		);
+
+		assertEquals(
+			thrown.name,
+			"Panic (InvalidDivisor)",
+			"the panic's name should say that the divisor is invalid",
+		);
+
+		assertEquals(
+			thrown.cause,
+			divisor,
+			"the panic's cause should be the divisor",
 		);
 	}
 });

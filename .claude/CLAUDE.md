@@ -237,7 +237,9 @@ Scripts (`scripts/`, unpublished):
   Compositions, each `packages/<pkg>/tests/` in its package's sidebar; their
   doc comment and Given/When/Then comments are published prose; see
   `scripts/docs-site/README.md`) (`deno task docs:dev`, `deno task docs:build`; deployed to GitHub Pages by
-  `.github/workflows/docs.yml`). The deployed build leaves out unpublished
+  `.github/workflows/docs.yml` with each release run, from the commit it
+  released, not on merge; a manual `Docs` run redeploys the newest `main`
+  commit with no pending Record, or a `ref` given to it). The deployed build leaves out unpublished
   packages; `docs:dev` passes `--include-unpublished` to preview them locally,
   each page under a "Prototype" banner. A package's decision log is not a guide: it
   lives at `docs/decisions/<package>.md` at the repo root, off the site and
@@ -256,8 +258,8 @@ Scripts (`scripts/`, unpublished):
   `playground/` to a worktree's (or any checkout's) packages for the editor
   (see CONTRIBUTING.md, "Playground")
 - `@sekhmet/release`: the release driver `.github/workflows/release.yml` runs
-  on every push to main: versions pending Records, tags, publishes, and opens
-  GitHub Releases
+  once a day and on demand, never on a merge: versions pending Records, tags,
+  publishes, and opens GitHub Releases
 
 ### Core Design Principles
 
@@ -378,8 +380,9 @@ it, not even a fast-forward. Every change lands through a pull request,
 merged by squash or rebase (no merge commits), once these required checks
 pass: `ci`, `validate` (dv-validate) and the seven compat `suite (…)` jobs.
 The only direct pusher is the release workflow, which pushes the
-`chore(release):` commit and tags with the `DV_PAT` secret. See
-CONTRIBUTING.md, "Pull Request Process".
+`chore(release):` commit and tags with the `DV_PAT` secret. A merge releases
+nothing by itself: its Records wait on main for the daily or a manual run. See
+CONTRIBUTING.md, "Pull Request Process" and "Releasing".
 
 ## Commit Convention
 
