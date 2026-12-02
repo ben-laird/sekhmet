@@ -688,7 +688,9 @@ Decisions (2026-11-16), in `src/core/mini/guard.ts`.
   that parses asynchronously can't answer a synchronous guard, so it is a
   programmer error and the guard throws a `TypeError` (the package's panics
   are plain `TypeError`/`RangeError` throws) rather than returning `false`,
-  which would silently reject every value.
+  which would silently reject every value. _Superseded on 2026-12-01 (the
+  classes, not the panics): see
+  [Hand-written throws are `Panic`s](#hand-written-throws-are-panics-164)._
 
 ## String options (#35)
 
@@ -793,7 +795,8 @@ them, typed exactly as passed, so a caller can reach a field's schema
   its `#private` state) and copying a frozen schema threw.
   _Owner decision (2026-11-16):_ `ViewOf<S>` would still promise a
   subclass's prototype members (getters, methods, overrides), which the
-  copy lacks, so `annotate` panics with a `TypeError` on a receiver whose
+  copy lacks, so `annotate` panics with a `TypeError` (a `Panic` since
+  [#164](#hand-written-throws-are-panics-164)) on a receiver whose
   prototype chain has members beyond mini's and main's `Schema.prototype`.
   A subclass adding only own fields is annotated: its fields are its view.
 - **Algebra.** `readonly` views its `inner`. `brand` returns its schema
@@ -820,8 +823,9 @@ them, typed exactly as passed, so a caller can reach a field's schema
   members (`MainSchemaMember`, type-tested to match main exactly).
   _Revised after review (2026-11-16):_ a view widened by assignment slips
   past the types, and `Object.assign` copied a smuggled `struct` (replacing
-  the parser) or `map`. `viewed` now also panics with a `TypeError` on a
-  symbol key, a reserved name (`RESERVED_VIEW_NAMES`, a frozen record whose
+  the parser) or `map`. `viewed` now also panics with a `TypeError` (a `Panic`
+  since [#164](#hand-written-throws-are-panics-164)) on a symbol key, a
+  reserved name (`RESERVED_VIEW_NAMES`, a frozen record whose
   type names each one) or `__proto__`.
   `ViewOf<S>` reads the view off a schema by omitting them. Two hazards
   were fixed with it: `WithOptionalKeys` now requires `schema` in the
@@ -1034,3 +1038,47 @@ above.
   builder. The mini accessors live in their own barrels
   (`@sekhmet/schema/issue/mini`, `…/node/mini`), which share no barrel with
   each other, so nothing is left out of the root.
+
+## Hand-written throws are `Panic`s (#164)
+
+_Decided by the owner for all of Sekhmet on 2026-11-29 (#164, decision 6).
+Implemented 2026-12-01._
+
+The package's own panics were plain `TypeError` and `RangeError` throws. Each
+is now a `Panic` with the same message, a name, and what broke the rule as its
+cause:
+
+| Thrown by                    | Was          | Panic                | Cause                      |
+| ---------------------------- | ------------ | -------------------- | -------------------------- |
+| `annotate`                   | `TypeError`  | `UncopyableSubclass` | The members' keys          |
+| A guard made by `is`         | `TypeError`  | `AsyncGuard`         | The schema                 |
+| `viewed` (two throws)        | `TypeError`  | `InvalidViewKey`     | The key                    |
+| The default `toIssue`        | `TypeError`  | `MissingToIssue`     | The error it can't convert |
+| `bigint`'s `multipleOf`      | `RangeError` | `InvalidDivisor`     | The divisor                |
+| `number`'s `multipleOf`      | `RangeError` | `InvalidDivisor`     | The divisor                |
+| `stringbool`                 | `RangeError` | `AmbiguousWords`     | The words in both lists    |
+| Main's `Schema.fromMiniView` | `TypeError`  | None yet             |                            |
+
+- **All of them are bugs in the calling code,** found where it runs, so none is
+  a typed error. The last row's throw is written by gen-main, and waits for
+  [#237](https://github.com/ben-laird/sekhmet/issues/237), which is changing
+  gen-main.
+- **Causes are the values themselves.** #164 makes issues the preferred cause
+  later. A guard's cause is the schema, as it was given, rather than the mini
+  `ParseSyncError` that found it out, which says nothing more and which a main
+  user would not expect.
+- **The message is unchanged,** and so is when each is thrown.
+  `error.name` was the class's name and is now `Panic (…)`.
+- **In a boundary,** the throw was wrapped as a `Panic (Foreign)` whose cause
+  was the `TypeError` or `RangeError`. A `Panic` isn't wrapped: the payload is
+  the panic itself.
+- **Native coercion no longer hides one.** `coerce: "native"` reads a
+  `TypeError` from an input's own conversion code as "doesn't convert". A
+  guard's panic in that code was one, so it became an issue; it now propagates,
+  as any other panic there does.
+- **Standard Schema asks nothing of it.** Its spec (read 2026-12-01) reports
+  bad input as `issues` and says nothing about what `validate` may throw; the
+  `TypeError` in its FAQ is thrown by code that calls `validate` and finds a
+  `Promise`.
+- **`convert.ts` rethrows what an input's conversion threw,** unchanged: it
+  isn't a throw of the package's.

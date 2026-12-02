@@ -7,6 +7,7 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { panic } from "@sekhmet/panic/mini/core";
 import type { Schema } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
@@ -34,7 +35,8 @@ export interface BigintSchemaOptions {
 
 	/**
 	 * A positive bigint the value must be a multiple of, failing with
-	 * `NotMultipleOf`. The schema panics with a `RangeError` when it is not
+	 * `NotMultipleOf`. Building the schema panics with
+	 * `Panic (InvalidDivisor)`, whose cause is the divisor, when it is not
 	 * positive.
 	 */
 	readonly multipleOf?: bigint;
@@ -78,7 +80,11 @@ function maximum(bound: Bound<bigint>): Inspect<bigint> {
 
 function multipleOf(divisor: bigint): Inspect<bigint> {
 	if (divisor <= 0n) {
-		throw new RangeError(`multipleOf needs a positive divisor, got ${divisor}`);
+		panic({
+			name: "InvalidDivisor",
+			message: `multipleOf needs a positive divisor, got ${divisor}`,
+			cause: divisor,
+		});
 	}
 
 	return (value) =>

@@ -7,7 +7,7 @@
 
 import { isNone, type Option, unwrap } from "@sekhmet/enum/option/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -395,21 +395,45 @@ Deno.test("annotate panics on a subclass that adds prototype members", async (t)
 	}
 	const parse = (input: string) => Ok(input);
 	const cases = [
-		{ name: "a getter", schema: new WithGetter({ parse }) },
-		{ name: "a method", schema: new WithMethod({ parse }) },
-		{ name: "an override", schema: new WithOverride({ parse }) },
+		{
+			name: "a getter",
+			schema: new WithGetter({ parse }),
+			members: ["count"],
+		},
+		{
+			name: "a method",
+			schema: new WithMethod({ parse }),
+			members: ["describe"],
+		},
+		{
+			name: "an override",
+			schema: new WithOverride({ parse }),
+			members: ["parseSync"],
+		},
 	];
 
-	for (const { name, schema } of cases) {
+	for (const { name, schema, members } of cases) {
 		await t.step(name, () => {
 			// When: annotating it
 
 			// Then: it panics, since the copy would lack those members
-			assertThrows(
+			const thrown = assertThrows(
 				() => annotate(schema, [label("x")]),
-				TypeError,
+				Panic,
 				PROTOTYPE_MEMBERS,
 				"annotating a subclass with prototype members should panic",
+			);
+
+			assertEquals(
+				thrown.name,
+				"Panic (UncopyableSubclass)",
+				"the panic's name should say that the subclass can't be copied",
+			);
+
+			assertEquals(
+				thrown.cause,
+				members,
+				"the panic's cause should be the keys of the members",
 			);
 		});
 	}

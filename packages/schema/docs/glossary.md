@@ -190,3 +190,29 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   whose error is `Issues` of the standard issues themselves, each at its
   path. Its `validate` is foreign code, so a throw settles the parse as
   `Panicked`.
+
+## Panics
+
+The panics the package throws, each for a mistake in the code that calls it,
+never for bad input. Each is a [`Panic`](../../../docs/glossary.md#panic) with
+the name and cause below.
+
+- **Uncopyable subclass** (`Panic (UncopyableSubclass)`): `annotate` was given
+  a schema of a subclass that adds prototype members, which its copy would
+  lack. The cause is the members' keys.
+- **Async guard** (`Panic (AsyncGuard)`): a guard was used with a schema that
+  parses asynchronously. The cause is the schema.
+- **Invalid view key** (`Panic (InvalidViewKey)`): `viewed` was given a key a
+  view can't have. The cause is the key.
+- **Missing to issue** (`Panic (MissingToIssue)`): `toStandard` met an error
+  that isn't a `SchemaIssue`, with no `toIssue` to convert it. The cause is the
+  error.
+- **Invalid divisor** (`Panic (InvalidDivisor)`): `multipleOf` was given a
+  divisor that isn't positive, or for a `number` isn't finite. The cause is the
+  divisor.
+- **Ambiguous words** (`Panic (AmbiguousWords)`): `stringbool` was given a word
+  in both lists. The cause is the words in both.
+
+Unwrapping the wrong variant of one of the package's enums panics too, as any
+enum's unwrap does, with the enum as its cause. Main's `Schema.fromMiniView`
+still throws a plain `TypeError` when it is given an instance of a subclass.

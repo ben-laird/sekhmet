@@ -28,6 +28,12 @@ reports it to the runtime's hook, and settles as `Panicked`, a channel of its
 own: handling the expected `Err` (with `mapErr` or `orElse`) can never
 swallow a bug.
 
+The package's own panics, such as a `multipleOf` of zero or an async schema
+used as a guard, are `Panic`s too, each with a name of its own and what broke
+the rule as its cause; the [glossary](./glossary.md#panics) lists them. One
+throw is still a plain `TypeError`: `Schema.fromMiniView`'s, given an instance
+of a subclass.
+
 Typing the input lets schemas chain. A schema need not start from `unknown`:
 one can parse JSON text into `unknown`, and `pipe` hands its output to the
 next. The compiler checks that each step accepts what the previous one
@@ -209,7 +215,7 @@ your code while it runs unwinds to its caller. It takes a panic runtime all
 the same: an async schema's parse is abandoned, not cancelled, and what is
 left of it runs later under that runtime, which reports a panic there once.
 A type guard can't return an error, so `is` panics on an async schema
-instead.
+(`Panic (AsyncGuard)`) instead.
 
 ## Schemas describe themselves
 

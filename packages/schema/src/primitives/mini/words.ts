@@ -6,6 +6,8 @@
  * @module
  */
 
+import { panic } from "@sekhmet/panic/mini/core";
+
 /** The words `stringbool` reads as `true` by default. */
 export const STRINGBOOL_TRUTHY: readonly string[] = Object.freeze([
 	"true",
@@ -47,7 +49,7 @@ function normalWords(words: readonly string[]): ReadonlySet<string> {
 
 /**
  * Builds the reader for two word lists (the defaults when absent). The text
- * is trimmed and matched ignoring case. Panics with a `RangeError` when a
+ * is trimmed and matched ignoring case. Panics with `AmbiguousWords` when a
  * word is in both lists, since it could mean either boolean.
  */
 export function wordReader(words: Words | undefined): ReadWord {
@@ -55,9 +57,11 @@ export function wordReader(words: Words | undefined): ReadWord {
 	const falsy = normalWords(words?.falsy ?? STRINGBOOL_FALSY);
 	const shared = [...truthy].filter((word) => falsy.has(word));
 	if (shared.length > 0) {
-		throw new RangeError(
-			`stringbool words are both truthy and falsy: ${shared.join(", ")}`,
-		);
+		panic({
+			name: "AmbiguousWords",
+			message: `stringbool words are both truthy and falsy: ${shared.join(", ")}`,
+			cause: shared,
+		});
 	}
 
 	return (text) => {

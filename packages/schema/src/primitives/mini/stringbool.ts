@@ -47,11 +47,12 @@ export interface StringboolOptions {
  * `false 0 no off n disabled`).
  *
  * A non-string fails with an `InvalidType` issue, and a string in neither
- * list with an `InvalidValue` issue listing the accepted words. Panics with a
- * `RangeError` when a word is in both lists.
+ * list with an `InvalidValue` issue listing the accepted words.
  *
  * @param options The word lists
  * @returns A schema from a string to a boolean
+ * @throws {Panic} `Panic (AmbiguousWords)`, whose cause is the words, when a
+ *   word is in both lists
  *
  * @example
  * ```ts
