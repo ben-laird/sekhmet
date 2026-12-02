@@ -701,7 +701,7 @@ Deno.test("main Fiber's types name main values, and keep mini's variance", () =>
 	assertType<
 		IsExact<
 			ReturnType<typeof fiber.joinEffect>,
-			Effect<void, number, FiberError<LookupError>>
+			Effect<unknown, number, FiberError<LookupError>>
 		>
 	>(true);
 

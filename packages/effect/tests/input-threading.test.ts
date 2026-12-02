@@ -4,16 +4,20 @@
  * previous error, and `ctx.fork` gives a child its own input. Type tests
  * pin `Effect<I, T, E>`'s parameters: exact inference from the receiver and
  * the next step, rejection of a mismatched input, value or error,
- * variance, and `Success` and `Failure` fitting under any input.
- * Exercises `@sekhmet/effect`'s effect, continuation, fiber and runtime.
+ * variance, and `Success`, `Failure` and a joined fiber fitting under any
+ * input. Exercises `@sekhmet/effect`'s effect, concurrency, continuation,
+ * fiber and runtime.
  */
 
+import { type JoinedEffect, joinEffect } from "@sekhmet/effect/concurrency";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import * as mini from "@sekhmet/effect/effect/mini";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
+import * as miniFiber from "@sekhmet/effect/fiber/mini";
 import * as fiberError from "@sekhmet/effect/fiber-error";
+import type * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
@@ -318,6 +322,164 @@ Deno.test("Success and Failure take annotations, as Ok and Err do", () => {
 	const _wrongValue: Effect<Config, number, never> = Success(CONFIG.name);
 	// @ts-expect-error a Failure with a string isn't one with a number
 	const _wrongError: Effect<Config, never, number> = Failure(MISSING_GREETING);
+});
+
+Deno.test("a joined fiber fits in a chain under any input, and keeps its own", () => {
+	// Given: a fiber that ran with no input, and a step that reads the config
+	/** What the fiber succeeds with. */
+	const VALUE = 42;
+
+	const runtime = new Runtime<void>({
+		input: undefined,
+		config: { scheduler: new Scheduler({ schedule: sync() }) },
+	});
+	const fiber = fork(runtime, Success(VALUE));
+	const name = readConfig((config) => config.name);
+
+	// When: it is joined as an effect, with no annotation
+	const byMethod = fiber.joinEffect();
+	const byFunction = joinEffect(fiber);
+	const inMini = miniFiber.joinEffect(fiber);
+
+	// Then: each needs nothing of its input, in main and in mini
+	assertType<
+		IsExact<
+			typeof byMethod,
+			Effect<unknown, number, fiberError.FiberError<never>>
+		>
+	>(true);
+
+	assertType<IsExact<typeof byFunction, typeof byMethod>>(true);
+
+	assertType<IsExact<typeof byMethod, JoinedEffect<number, never>>>(true);
+
+	assertType<
+		IsExact<
+			typeof inMini,
+			mini.Effect<unknown, number, miniFiberError.FiberError<never>>
+		>
+	>(true);
+
+	// When: each follows the step that reads the config, or comes before it
+	const methodAfter = name.andThen(() => byMethod);
+	const functionAfter = name.andThen(() => byFunction);
+	const miniAfter = mini.andThen(name, () => inMini);
+	const recovering = missingGreeting().orElse(() => {
+		return fiber.joinEffect().map(String);
+	});
+	const nameAfter = byMethod.andThen(() => name);
+	const besideName = name
+		.mapError((error): fiberError.FiberError<never> => error)
+		.zip(byMethod);
+	// {}
+
+	// Then: each chain needs the config
+	assertType<
+		IsExact<
+			typeof methodAfter,
+			Effect<Config, number, fiberError.FiberError<never>>
+		>
+	>(true);
+
+	assertType<IsExact<typeof functionAfter, typeof methodAfter>>(true);
+
+	assertType<
+		IsExact<
+			typeof miniAfter,
+			mini.Effect<Config, number, miniFiberError.FiberError<never>>
+		>
+	>(true);
+
+	assertType<
+		IsExact<
+			typeof nameAfter,
+			Effect<Config, string, fiberError.FiberError<never>>
+		>
+	>(true);
+
+	// When: the chains run on a config runtime
+	const joined = [methodAfter, functionAfter, Effect.fromMini(miniAfter)].map(
+		(effect) => runWith({ input: CONFIG, effect }).unwrap(),
+	);
+	const recovered = runWith({ input: CONFIG, effect: recovering });
+	const named = runWith({ input: CONFIG, effect: nameAfter });
+	const zipped = runWith({ input: CONFIG, effect: besideName });
+
+	// Then: each sees the fiber's value, and the others still see the config
+	assertEquals(
+		joined,
+		[VALUE, VALUE, VALUE],
+		"each form should hand its chain the fiber's value",
+	);
+
+	assertEquals(
+		recovered,
+		Ok(String(VALUE)),
+		"a joined fiber should recover a chain that reads the config",
+	);
+
+	assertEquals(
+		named,
+		Ok(CONFIG.name),
+		"a step after the join should read the config",
+	);
+
+	assertEquals(
+		zipped,
+		Ok<[left: string, right: number]>([CONFIG.name, VALUE]),
+		"a joined fiber should run beside a step that reads the config",
+	);
+});
+
+Deno.test("a joined fiber's effect takes an annotation, as Success and Failure do", () => {
+	// Given: a fiber, and an effect that needs a config
+	const runtime = new Runtime<Config>({
+		input: CONFIG,
+		config: { scheduler: new Scheduler({ schedule: sync() }) },
+	});
+	const fiber = fork(
+		runtime,
+		readConfig((config) => config.name),
+	);
+	const name = readConfig((config) => config.name).mapError(
+		(error): fiberError.FiberError<never> => error,
+	);
+
+	// When: each form is given the input it is waited for with
+	const byMethod = fiber.joinEffect<Config>();
+	const byAnnotation: JoinedEffect<string, never, Config> = fiber.joinEffect();
+	const inMini = miniFiber.joinEffect<Config, string, never, Config>(fiber);
+
+	// Then: they are exactly what was spelled, whatever the fiber's input was
+	assertType<
+		IsExact<
+			typeof byMethod,
+			Effect<Config, string, fiberError.FiberError<never>>
+		>
+	>(true);
+
+	assertType<IsExact<typeof byAnnotation, typeof byMethod>>(true);
+
+	assertType<
+		IsExact<
+			typeof inMini,
+			mini.Effect<Config, string, miniFiberError.FiberError<never>>
+		>
+	>(true);
+
+	// When: zip, whose receiver decides the input, is given one that reads it
+
+	// Then: only the annotated one fits
+	const zipped = byMethod.zip(name);
+
+	// @ts-expect-error zip's right side must fit under any input, as its left does
+	fiber.joinEffect().zip(name);
+
+	assertEquals(
+		runWith({ input: CONFIG, effect: zipped }),
+		Ok<[left: string, right: string]>([CONFIG.name, CONFIG.name]),
+		"an annotated join should zip with a step that reads the config",
+	);
 });
 
 Deno.test("andThen and and take the error from the step that has it", () => {

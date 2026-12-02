@@ -146,7 +146,9 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 
 	/**
 	 * Returns an effect that completes when the fiber completes, propagating the
-	 * fiber's result as the effect's result. It takes the same steps as mini's.
+	 * fiber's result as the effect's result. It reads nothing of its input
+	 * (`WaiterI`), so by default it fits where any input is supplied, whatever the
+	 * fiber's was. It takes the same steps as mini's.
 	 *
 	 * @returns An effect that resolves with the fiber's result, and fails with a main `FiberError`
 	 * @example
@@ -175,7 +177,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 * ```
 	 * @see {@link concurrency.joinEffect}
 	 */
-	joinEffect(): concurrency.JoinedEffect<T, E> {
+	joinEffect<WaiterI = unknown>(): concurrency.JoinedEffect<T, E, WaiterI> {
 		return concurrency.joinEffect(this);
 	}
 }

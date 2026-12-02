@@ -194,7 +194,8 @@ nothing.
 
 `fiber.joinEffect()` in main, or `joinEffect(fiber)` from
 `@sekhmet/effect/concurrency` or mini: an effect that waits for a
-fiber and succeeds with its value. Its typed error is the fiber's whole
+fiber and succeeds with its value. It reads nothing of its input (`unknown`
+unless annotated), so it fits under any. Its typed error is the fiber's whole
 [fiber error](#fiber-error), a main one in main.
 
 ### Zip

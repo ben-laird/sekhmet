@@ -18,12 +18,18 @@ import * as mini from "./concurrency.ts";
 
 /**
  * What main's `joinEffect` returns: an effect that waits for a fiber, succeeds
- * with its value, and fails with its whole main `FiberError`.
+ * with its value, and fails with its whole main `FiberError`. It reads nothing
+ * of its input, so by default it fits where any input is supplied.
  *
  * @template T - The fiber's success value type
  * @template E - The fiber's typed error
+ * @template WaiterI - The effect's input type, which it never reads
  */
-export type JoinedEffect<T, E> = Effect<void, T, FiberError<E>>;
+export type JoinedEffect<T, E, WaiterI = unknown> = Effect<
+	WaiterI,
+	T,
+	FiberError<E>
+>;
 
 /**
  * Runs two effects concurrently using fibers and combines their results into a
@@ -68,11 +74,14 @@ export function zip<I, T, E, U>(
 
 /**
  * Returns an effect that completes when the fiber completes, propagating the
- * fiber's result as the effect's result. It takes the same steps as mini's.
+ * fiber's result as the effect's result. It reads nothing of its input, so by
+ * default it fits where any input is supplied, whatever the fiber's was. It
+ * takes the same steps as mini's.
  *
- * @template I - Input type
+ * @template I - The fiber's input type
  * @template T - Success value type
  * @template E - Error type
+ * @template WaiterI - The effect's input type, which it never reads
  * @param self - The fiber to await
  * @returns An effect that resolves with the fiber's result
  *
@@ -102,9 +111,9 @@ export function zip<I, T, E, U>(
  * assertEquals(results, [Ok("offline")]);
  * ```
  */
-export function joinEffect<I, T, E>(
+export function joinEffect<I, T, E, WaiterI = unknown>(
 	self: MiniFiber<I, T, E>,
-): JoinedEffect<T, E> {
+): JoinedEffect<T, E, WaiterI> {
 	return new Effect(() => {
 		return awaitResult<T, FiberError<E>>((finalizer) => {
 			Fiber.fromMini(self).join(finalizer);

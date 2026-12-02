@@ -171,8 +171,9 @@ has already completed, a finalizer's throw isn't logged, and goes to `join`'s
 caller.
 
 `fiber.joinEffect()` turns a fiber into an effect that waits for it, so you can
-compose a running fiber with other effects. Its error is the fiber's whole
-`FiberError`.
+compose a running fiber with other effects. It reads nothing of its input, so it
+fits in a chain under any, whatever input the fiber itself was given. Its error
+is the fiber's whole `FiberError`.
 
 Both hand out main values: the result is a main `Result`, and its error a main
 `FiberError`, so `result.isErrAnd((error) => error.isCancelled())` chains. Your
