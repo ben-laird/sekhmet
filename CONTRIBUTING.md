@@ -1507,9 +1507,11 @@ pending there, which `deno task dv status` shows:
    with its Record, and run the `release` workflow by hand on `main`.
 2. If a breaking change is pending and ready, ship it with the fix the same way:
    a `0.x` package carries no compatibility promise.
-3. If what is pending isn't ready, the plan is a temporary branch cut at the
-   package's tag. The tooling refuses that today: a release takes every pending
-   Record and runs only from `main`'s tip
+3. If the pending change isn't ready, revert it on `main`, merge the fix, run
+   the release by hand, then re-apply the change in a new pull request.
+4. A temporary branch cut at the package's tag would spare `main` the revert,
+   but the tooling refuses it today: a release takes every pending Record and
+   runs only from `main`'s tip
    ([#290](https://github.com/ben-laird/sekhmet/issues/290)).
 
 ### When a release fails
