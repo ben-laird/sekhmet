@@ -22,8 +22,11 @@ VitePress build finds, such as a dead link in raw HTML, fails `ci.yml`'s
 The `Docs` workflow (`.github/workflows/docs.yml`) deploys the site to GitHub
 Pages with each release, not each merge: `release.yml` calls it after a
 successful run, a no-op included, with the commit that run released, so the
-site never describes a change JSR doesn't have. Run it by hand to redeploy
-`main`'s tip.
+site never describes a Record JSR doesn't have. A change merged without a
+Record (docs, refactors) reaches the site with the next run. Run it by hand to
+redeploy: with no `ref` input it builds the latest release commit (the newest
+`chore(release):` commit on `main`), never a pending Record; a `ref` builds
+that commit instead.
 
 ## What becomes a page
 

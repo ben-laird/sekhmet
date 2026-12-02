@@ -1457,13 +1457,18 @@ and the task runs with `--frozen`. CI puts the same launcher on `PATH` as `dv`
 standard time), though GitHub can start a scheduled run hours late. To release
 sooner, run the `release` workflow on `main` from the Actions tab, or with
 `gh workflow run release.yml`. `deno task dv status` shows what is pending.
+GitHub disables the schedule after 60 days without repository activity;
+`gh workflow enable release.yml` turns it back on.
 
-The docs site deploys with each release run, not each merge, so it never
-describes a change that isn't on JSR yet. A run with nothing to release still
-deploys, which is how a docs-only merge reaches the site; a failed run doesn't.
-To redeploy sooner, run the `Docs` workflow by hand (`gh workflow run
-docs.yml`), which builds `main`'s tip. GitHub disables the schedule after 60 days without repository
-activity; `gh workflow enable release.yml` turns it back on.
+The docs site deploys with each release run, not each merge, from the commit
+that run released, so it never describes a Record that isn't on JSR yet. A
+change merged without a Record (docs, refactors) reaches the site with the
+next run, which deploys even with nothing to release; a failed run doesn't
+deploy. To redeploy sooner, run the `Docs` workflow by hand
+(`gh workflow run docs.yml`). With no `ref` it builds the latest release
+commit, the newest `chore(release):` commit on `main`, so it never ships a
+pending Record, though it leaves out Record-less merges a later run may have
+deployed; `gh workflow run docs.yml -f ref=<commit>` builds another commit.
 
 ### What a release does
 

@@ -4,8 +4,14 @@
 #
 # It deploys with each release, not each merge (#288): release.yml calls it as
 # its last job, with `ref` set to the commit that run released, so the site
-# never describes a change JSR doesn't have yet. Run it by hand
-# (`gh workflow run docs.yml`) to redeploy main's tip.
+# never describes a Record JSR doesn't have. A change merged without a Record
+# (docs, refactors) reaches the site with the next run, as intended.
+#
+# Run it by hand (`gh workflow run docs.yml`) to redeploy. With no `ref`, it
+# builds the latest release commit, the newest `chore(release):` commit on
+# main, which is safe however many Records are pending. That can be older than
+# what the last run deployed, when a run with nothing to release deployed
+# Record-less merges since. Pass `ref` (`-f ref=<commit>`) to build another.
 name: Docs
 
 on:
@@ -16,6 +22,11 @@ on:
         type: string
         required: true
   workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit, branch or tag to build; empty for the latest release commit on main
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -28,8 +39,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Empty on a manual run, which builds the commit it was started on.
-          ref: ${{ inputs.ref }}
+          # A bare manual run checks out main with its history, to find the
+          # latest release commit in; otherwise just the commit asked for.
+          ref: ${{ inputs.ref || 'main' }}
+          fetch-depth: ${{ inputs.ref && 1 || 0 }}
+
+      # Main's tip can hold pending Records, which JSR doesn't have yet.
+      - name: Check out the latest release commit
+        if: ${{ inputs.ref == '' }}
+        run: |
+          sha=$(git log -1 --format=%H --grep='^chore(release): ' HEAD)
+          if [ -z "$sha" ]; then
+            echo "::error::main has no chore(release): commit; pass ref to build one"
+            exit 1
+          fi
+          echo "Building $(git log -1 --format='%h %s' "$sha")"
+          git checkout --detach "$sha"
 
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
