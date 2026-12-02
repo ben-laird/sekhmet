@@ -380,13 +380,17 @@ target's main class, and re-exports the rest.
 **Main and mini behave the same, except for the values they hand out,** which is
 the documented difference: the class of each, and so a new object where one is
 converted, and an adapter in place of a callback whose arguments are. Timing,
-order, steps, call counts, laziness, throws and reporting are all the same,
-because of Hyrum's law: any observable behavior will be depended on by someone.
+order, steps, call counts, laziness, throws, reporting and the types a call
+infers are all the same, because of Hyrum's law: any observable behavior will be
+depended on by someone. A main method that shares a type parameter with its
+argument is mini's own signature with `self` as `this` (gen-main's `joint`;
+patterns.md, "Joint type parameters"), and an `infers-as-mini.test.ts` writes its
+calls through both forms.
 Converting may take time. Where the generator's conversion would add more than
 that, write the main function by hand and borrow it, and test the two forms side
 by side (effect's `joinEffect`). See [patterns.md](.claude/patterns.md), "What a
 package hands out", for what still breaks the rule (#281). _Decided by the owner,
-2026-12-01 (#281, #277)._
+2026-12-01 (#281, #277); types included (#237)._
 
 Mini functions that operate on a primary class instance name their first
 parameter `self`. That is the signal that the function becomes a method on

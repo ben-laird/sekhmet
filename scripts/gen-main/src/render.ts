@@ -32,8 +32,6 @@ export interface RenderContext {
 	readonly rename: ReadonlyMap<string, string>;
 	/** How a named type is spelled in the generated module. */
 	readonly reference: (ref: NamedRef) => string;
-	/** Spells a type its own way, or returns `undefined` to render it as usual. */
-	readonly override?: (type: TypeNode) => string | undefined;
 }
 
 /**
@@ -52,8 +50,6 @@ export function renderType({
 }): string {
 	const render = (inner: TypeNode): string =>
 		renderType({ type: inner, context });
-	const overridden = context.override?.(type);
-	if (overridden !== undefined) return overridden;
 
 	switch (type.kind) {
 		case "keyword":
