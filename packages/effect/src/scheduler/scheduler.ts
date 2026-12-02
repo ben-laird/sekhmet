@@ -204,7 +204,8 @@ export class Scheduler {
 	}
 
 	/**
-	 * Entry point for execution. Sets state to `Running` and starts the turn loop.
+	 * Entry point for each dispatched turn, the first and every one resumed after
+	 * a yield. Sets state to `Running` and starts the turn loop.
 	 */
 	#drain(): void {
 		getStructParams(this.#state).variant = ["Running"];
@@ -219,7 +220,7 @@ export class Scheduler {
 	 * overflow. When the budget is exhausted, `#dispatch` is called with a
 	 * continuation. A `stillInDispatch` flag detects whether the scheduling
 	 * function called back synchronously (loop again) or asynchronously (start a
-	 * fresh `#runTurns` from the callback). Stack depth stays O(1).
+	 * fresh `#drain` from the callback). Stack depth stays O(1).
 	 *
 	 * What tasks threw is rethrown last, once the state is `Idle` or `Scheduled`
 	 * and the next turn dispatched, so a throw can't stop the scheduler.
@@ -242,7 +243,7 @@ export class Scheduler {
 				if (stillInDispatch) {
 					syncReschedule = true; // sync: loop again without recursing
 				} else {
-					this.#runTurns(); // async: start a fresh turn loop from the callback
+					this.#drain(); // async: a fresh turn loop, Running again, from the callback
 				}
 			});
 

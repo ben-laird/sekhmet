@@ -69,6 +69,37 @@ Deno.test("scheduler state is Running when observed from within a task", () => {
 	);
 });
 
+Deno.test("scheduler state is Running in a turn resumed after a yield", () => {
+	// Given: a scheduler that runs one task per turn and queues each later turn
+	const pending: (() => void)[] = [];
+	const scheduler = new Scheduler({
+		schedule: (runStep) => void pending.push(runStep),
+		stepBudget: 1,
+	});
+	const observed: string[] = [];
+	const observe = () =>
+		void observed.push(miniEnum.unionKinds(scheduler.state));
+	scheduler.run(observe);
+	scheduler.run(observe);
+
+	// When: the first turn runs, yields, and the second is resumed
+	pending.shift()?.();
+	pending.shift()?.();
+
+	// Then: both tasks saw Running, and the scheduler ends Idle
+	assertEquals(
+		observed,
+		["Running", "Running"],
+		"a task in a resumed turn should see the scheduler Running",
+	);
+
+	assertEquals(
+		miniEnum.unionKinds(scheduler.state),
+		"Idle",
+		"the scheduler should end Idle once its queue drains",
+	);
+});
+
 Deno.test("scheduler runs tasks in FIFO order", () => {
 	// Given: a synchronous scheduler and an order-tracking array
 	const order: number[] = [];
