@@ -1226,7 +1226,7 @@ only the release bot does (see [What a release does](#what-a-release-does)).
 A PR merges once its branch is up to date with `main`, its review threads are
 resolved, and these checks pass:
 
-- `ci` (`ci.yml`: `deno task ci`)
+- `ci` (`ci.yml`: `deno task ci`, then `deno task docs:build`)
 - `validate` (`dv-validate.yml`: dv Records and the dv plugin)
 - the seven `compat` suite jobs (`compat.yml`): `suite (node, Node 24)`,
   `suite (node, Node 26)`, `suite (bun)`, `suite (chromium)`,
@@ -1533,6 +1533,13 @@ JSR. Versions already on JSR are not uploaded again, and every package
 that is on JSR at its current version and has no GitHub Release gets one, with
 its changelog section. That includes a version whose upload reached JSR before
 `deno publish` failed. Existing Releases are left alone.
+
+A release run can be red after it published. Its last job, `docs`, builds and
+deploys the docs site, so a failure there leaves the packages on JSR and the
+site behind them. Open the run and choose **Re-run failed jobs**: `docs` runs
+again with the `release` job's outputs, so it builds the same commit, and
+nothing is released twice. `compat-smoke` still smokes after such a run: it
+checks the `release` job, not the whole run.
 
 A package's first release needs the package to exist on JSR already: JSR
 never creates one on upload, and `deno publish` fails with "Following

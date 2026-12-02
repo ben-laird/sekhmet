@@ -5,8 +5,10 @@
 #
 # It tests what is already published, not the pull request's code, so it
 # skips pull requests and runs:
-#   - after every successful `release` run (daily, and by hand), to check what
-#     was just published. A run with nothing to release can't be told apart
+#   - after every `release` run on main (daily, and by hand) whose `release`
+#     job succeeded, to check what was just published. That job, not the
+#     run: a run that published and then failed or was cancelled in its `docs`
+#     job still smokes. A run with nothing to release can't be told apart
 #     here, and smoking after it catches drift in runtimes, JSR's npm layer and
 #     the tools, which is why there is no schedule of its own
 #   - by hand (workflow_dispatch), optionally pinned with `--version`
@@ -43,10 +45,45 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the completed release run's `release` job succeeded. After a failed
+  # one, JSR may not hold what main describes; a failed `docs` job after it
+  # changes nothing on JSR. Re-running a failed `docs` job completes the run
+  # again, which smokes again.
+  published:
+    if: ${{ github.event_name == 'workflow_run' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      smoke: ${{ steps.release-job.outputs.smoke }}
+    steps:
+      - name: Read the release job's conclusion
+        id: release-job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          if [ "$CONCLUSION" = success ]; then
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest" \
+            --jq '.jobs[] | select(.name == "release") | .conclusion')
+          echo "The run ended $CONCLUSION; its release job ended ${job:-nowhere}."
+          if [ "$job" = success ]; then
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "smoke=false" >> "$GITHUB_OUTPUT"
+          fi
+
   smoke:
     name: smoke (${{ matrix.runtime }}${{ matrix.node && format(', Node {0}', matrix.node) || '' }})
-    # After a failed release run, JSR may not hold what main describes.
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    needs: published
+    # `published` is skipped on a manual run; !cancelled() keeps that from
+    # skipping this job too.
+    if: ${{ !cancelled() && (github.event_name != 'workflow_run' || needs.published.outputs.smoke == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
