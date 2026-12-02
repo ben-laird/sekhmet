@@ -218,7 +218,7 @@ Deno.test("zip's and joinEffect's types name main values and take mini ones", ()
 	>(true);
 
 	assertType<
-		IsExact<typeof joined, Effect<void, number, FiberError<LookupError>>>
+		IsExact<typeof joined, Effect<unknown, number, FiberError<LookupError>>>
 	>(true);
 
 	assertType<IsExact<typeof joinedMini, typeof joined>>(true);

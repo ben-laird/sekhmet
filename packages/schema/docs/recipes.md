@@ -540,7 +540,8 @@ Valibot, ArkType and many form and router libraries share.
   `toStandard({ schema, panics })`, with the panic runtime it parses under:
   a panic is reported, then thrown out of `validate`. The schema's input must
   be `unknown`. If its error isn't a `SchemaIssue` or `Issues<SchemaIssue>`,
-  also pass `toIssue`, which turns your error into a message.
+  also pass `toIssue`, which turns your error into a message. The types
+  require it; without it, `validate` panics (`Panic (MissingToIssue)`).
 - To use a schema from another library inside a sekhmet schema, wrap it
   with `fromStandard(other)`. It fails with `Issues<StandardIssue>`.
 
