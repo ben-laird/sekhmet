@@ -82,7 +82,7 @@ Deno.test("zipWith hands out a main Effect from main and mini effects", async (t
 	/** What the right effect succeeds with. */
 	const RIGHT = 42;
 
-	const combine = (left: string, right: number) => `${left} ${right}`;
+	const combine = ([left, right]: [string, number]) => `${left} ${right}`;
 	const forms = {
 		"main effects": () => {
 			return zipWith(Success(LEFT), { other: Success(RIGHT), combine });
@@ -111,7 +111,7 @@ Deno.test("zipWith hands out a main Effect from main and mini effects", async (t
 
 			assertEquals(
 				run(chained),
-				[Ok(combine(LEFT, RIGHT).length)],
+				[Ok(combine([LEFT, RIGHT]).length)],
 				"the chain should see the combined value",
 			);
 		});

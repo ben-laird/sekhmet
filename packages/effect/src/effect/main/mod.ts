@@ -89,9 +89,10 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 
 	/**
 	 * Runs two effects concurrently using fibers and combines their results with a
-	 * function: `zip`, then `map` over the pair. If either effect
-	 * fails, the other is cancelled and the error is propagated; `combine` then isn't
-	 * called. What it throws is captured as `ExceptionOccurred`.
+	 * function: `zip`, then `map` with `combine`, which is given the pair `zip`
+	 * yields. If either effect fails, the other is cancelled and the error is
+	 * propagated; `combine` then isn't called. What it throws is captured as
+	 * `ExceptionOccurred`.
 	 *
 	 * @template U - Second effect success type
 	 * @template V - Combined value type
@@ -108,7 +109,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const summary = Success("Ada").zipWith({
 	 *   other: Success(["first post", "second post"]),
-	 *   combine: (name, posts) => `${name} has ${posts.length} posts`,
+	 *   combine: ([name, posts]) => `${name} has ${posts.length} posts`,
 	 * });
 	 *
 	 * const runtime = new Runtime({

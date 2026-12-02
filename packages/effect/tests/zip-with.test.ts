@@ -38,7 +38,7 @@ type Lookup<T> = Effect<void, T, LookupError>;
 interface Sides {
 	readonly user: Lookup<string>;
 	readonly posts: Lookup<number>;
-	readonly combine: (user: string, posts: number) => string;
+	readonly combine: (pair: [user: string, posts: number]) => string;
 }
 
 /** A lookup the test ends by hand, and whether it was released before that. */
@@ -72,7 +72,7 @@ const FORMS: Record<
 		return Effect.fromMini(mini.zipWith(user, { other: posts, combine }));
 	},
 	"zip, then map": ({ user, posts, combine }) => {
-		return user.zip(posts).map(([left, right]) => combine(left, right));
+		return user.zip(posts).map(combine);
 	},
 };
 
@@ -85,7 +85,7 @@ const FORM_NAMES = [
 ] satisfies (keyof typeof FORMS)[];
 
 /** Combines a user and their posts, in that order. */
-function summarize(user: string, posts: number): string {
+function summarize([user, posts]: [user: string, posts: number]): string {
 	return `${user} has ${posts} posts`;
 }
 
@@ -280,7 +280,7 @@ Deno.test("zipWith combines both values in argument order, on a yielding schedul
 
 			assertEquals(
 				results,
-				[Ok(summarize(USER, POSTS))],
+				[Ok(summarize([USER, POSTS]))],
 				"zipWith should combine the values in argument order",
 			);
 		});
@@ -520,15 +520,15 @@ Deno.test("zipWith infers the combined value, and refuses what zip refuses", () 
 	// When: they are combined, with no annotation
 	const byMethod = user.zipWith({
 		other: posts,
-		combine: (name, count) => ({ name, count }),
+		combine: ([name, count]) => ({ name, count }),
 	});
 	const byFunction = zipWith(user, {
 		other: posts,
-		combine: (name, count) => ({ name, count }),
+		combine: ([name, count]) => ({ name, count }),
 	});
 	const inMini = mini.zipWith(user, {
 		other: posts,
-		combine: (name, count) => ({ name, count }),
+		combine: ([name, count]) => ({ name, count }),
 	});
 
 	// Then: each needs the config and succeeds with the combined value
@@ -550,7 +550,8 @@ Deno.test("zipWith infers the combined value, and refuses what zip refuses", () 
 
 	// When: main's is given an error or an input zip refuses, or a wrong combine
 	const combine = () => "";
-	const takesString = (_: string, right: string) => right;
+	const takesString = ([, right]: [string, string]) => right;
+	const takesTwo = (name: string, count: number) => name + count;
 
 	// Then: it doesn't compile
 	// @ts-expect-error a string error isn't never
@@ -561,6 +562,9 @@ Deno.test("zipWith infers the combined value, and refuses what zip refuses", () 
 
 	// @ts-expect-error combine is given a number on the right
 	user.zipWith({ other: posts, combine: takesString });
+
+	// @ts-expect-error combine takes the pair, not two values
+	user.zipWith({ other: posts, combine: takesTwo });
 
 	assertEquals(
 		[byMethod, byFunction, inMini].map((effect) => effect instanceof Effect),

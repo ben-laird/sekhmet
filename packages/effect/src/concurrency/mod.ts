@@ -77,10 +77,11 @@ export function zip<I, T, E, U>(
 
 /**
  * Runs two effects concurrently using fibers and combines their results with a
- * function: `zip`, then `map` over the pair. If either effect
- * fails, the other is cancelled and the error is propagated; `combine` then isn't
- * called. What it throws is captured as `ExceptionOccurred`. The
- * same as main `Effect`'s `zipWith` method, and it takes the same steps as mini's.
+ * function: `zip`, then `map` with `combine`, which is given the pair `zip`
+ * yields. If either effect fails, the other is cancelled and the error is
+ * propagated; `combine` then isn't called. What it throws is captured as
+ * `ExceptionOccurred`. The same as main `Effect`'s `zipWith` method, and it
+ * takes the same steps as mini's.
  *
  * @template I - Input type
  * @template T - First effect success type
@@ -103,7 +104,7 @@ export function zip<I, T, E, U>(
  *
  * const summary = zipWith(Success("Ada"), {
  *   other: Success(["first post", "second post"]),
- *   combine: (name, posts) => `${name} has ${posts.length} posts`,
+ *   combine: ([name, posts]) => `${name} has ${posts.length} posts`,
  * });
  *
  * const runtime = new Runtime({

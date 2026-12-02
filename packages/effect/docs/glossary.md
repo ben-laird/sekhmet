@@ -207,9 +207,9 @@ fails, it cancels the other; cancelling the zip cancels both sides.
 
 `left.zipWith({ other: right, combine })` in main, or
 `zipWith(left, { other: right, combine })` from `@sekhmet/effect/concurrency`
-or mini, is a zip whose pair `combine(leftValue, rightValue)` turns into one
-value: `zip`, then `map`, so it ends, cancels and takes its steps as those two
-do.
+or mini, is a zip whose pair `combine([leftValue, rightValue])` turns into one
+value: `zip`, then `map` with `combine`, so it ends, cancels and takes its
+steps as those two do.
 
 ## Running
 

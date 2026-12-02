@@ -205,7 +205,7 @@ assertEquals(
 	await run(
 		after(5, "user").zipWith({
 			other: after(1, ["post"]),
-			combine: (user, posts) => `${user} has ${posts.length} post`,
+			combine: ([user, posts]) => `${user} has ${posts.length} post`,
 		}),
 	),
 	Ok("user has 1 post"),

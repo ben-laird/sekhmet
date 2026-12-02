@@ -290,7 +290,7 @@ Deno.test("zipWith() combines both values, in argument order", () => {
 	/** The right side's value. */
 	const RIGHT = 2;
 
-	const combine = (name: string, posts: number) => `${name} has ${posts}`;
+	const combine = ([name, posts]: [string, number]) => `${name} has ${posts}`;
 
 	// When: zipping them with it and running
 	const result = probe(
@@ -303,7 +303,7 @@ Deno.test("zipWith() combines both values, in argument order", () => {
 	// Then: the function saw the left value first
 	assertEquals(
 		result,
-		miniResult.Ok(combine(LEFT, RIGHT)),
+		miniResult.Ok(combine([LEFT, RIGHT])),
 		"zipWith() should combine both values, in argument order",
 	);
 });
@@ -322,7 +322,10 @@ Deno.test("zipWith() gives both sides the same input", () => {
 
 	// When: zipping them with a sum and running with an input
 	const result = probe(
-		forkSync(zipWith(left, { other: right, combine: (a, b) => a + b }), INPUT),
+		forkSync(
+			zipWith(left, { other: right, combine: ([a, b]) => a + b }),
+			INPUT,
+		),
 	)();
 
 	// Then: each side saw the input

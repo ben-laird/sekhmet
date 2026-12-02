@@ -1276,7 +1276,7 @@ function zipAll<I, T, E>(
 	const middle = Math.floor(effects.length / 2);
 	const left = zipAll(effects.slice(0, middle));
 	const right = zipAll(effects.slice(middle));
-	return left.zipWith({ other: right, combine: (a, b) => [...a, ...b] });
+	return left.zipWith({ other: right, combine: ([a, b]) => [...a, ...b] });
 }
 
 let running = 0;

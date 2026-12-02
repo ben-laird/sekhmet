@@ -147,16 +147,18 @@ export interface ZipWithParams<I, T, E, U, V> {
 	 */
 	readonly other: Effect<I, U, E>;
 	/**
-	 * Combines the two results, once both effects have succeeded.
+	 * Combines the two results, once both effects have succeeded: it is given
+	 * the pair {@linkcode zip} yields, `[left, right]` in argument order.
 	 */
-	readonly combine: (left: T, right: U) => V;
+	readonly combine: (pair: [left: T, right: U]) => V;
 }
 
 /**
  * Runs two effects concurrently using fibers and combines their results with a
- * function: `zip`, then `map` over the pair. If either effect
- * fails, the other is cancelled and the error is propagated; `combine` then isn't
- * called. What it throws is captured as `ExceptionOccurred`.
+ * function: `zip`, then `map` with `combine`, which is given the pair `zip`
+ * yields. If either effect fails, the other is cancelled and the error is
+ * propagated; `combine` then isn't called. What it throws is captured as
+ * `ExceptionOccurred`.
  *
  * @template I - Input type
  * @template T - First effect success type
@@ -178,7 +180,7 @@ export interface ZipWithParams<I, T, E, U, V> {
  *
  * const summary = zipWith(Success("Ada"), {
  *   other: Success(["first post", "second post"]),
- *   combine: (name, posts) => `${name} has ${posts.length} posts`,
+ *   combine: ([name, posts]) => `${name} has ${posts.length} posts`,
  * });
  *
  * const runtime = new Runtime({
@@ -196,7 +198,7 @@ export function zipWith<I, T, E, U, V>(
 ): Effect<I, V, E> {
 	const { other, combine } = params;
 
-	return map(zip(self, other), ([left, right]) => combine(left, right));
+	return map(zip(self, other), combine);
 }
 
 /**
