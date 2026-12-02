@@ -19,7 +19,12 @@ import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok, type Result } from "@sekhmet/enum/result";
 import { Panic } from "@sekhmet/panic";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 
 /** Turns a test cranks before it calls the scheduler stalled. */
 const MAX_TURNS = 100;
@@ -162,13 +167,49 @@ Deno.test("a task that throws in a turn after a yield doesn't stop later fibers"
 
 	// When: every turn runs
 	const thrown: unknown[] = [];
-	runTurnsCollectingThrows({ runNextTurn, thrown });
+	const drained = runTurnsCollectingThrows({ runNextTurn, thrown });
 
-	// Then: the throw left its turn, the fiber succeeded, and the scheduler is
-	// idle
-	assertEquals(thrown.length, 1, "the throw should leave its turn");
+	// Then: the scheduler drained, the throw left its turn, the fiber
+	// succeeded, and the scheduler is idle
+	assert(drained, "the scheduler should run out of turns");
+
+	assertEquals(
+		thrown.map((error) => error instanceof Error && error.message),
+		[TASK_FAILURE],
+		"the task's throw should leave its turn, once and unchanged",
+	);
 
 	assertEquals(results, [Ok(VALUE)], "the later fiber should complete");
+
+	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+});
+
+Deno.test("one task's throw leaves run() unchanged on a sync scheduler, after the burst", () => {
+	// Given: a sync scheduler that runs one task per turn, and a task that
+	// enqueues one that throws and one after it
+	const scheduler = new Scheduler({ schedule: sync(), stepBudget: 1 });
+	const failure = new Error(TASK_FAILURE);
+	const ran: string[] = [];
+	const seed = () => {
+		scheduler.run(() => {
+			throw failure;
+		});
+		scheduler.run(() => void ran.push("after"));
+	};
+
+	// When: it runs
+	const thrown = assertThrows(
+		() => scheduler.run(seed),
+		Error,
+		TASK_FAILURE,
+		"the task's throw should leave run()",
+	);
+
+	// Then: the very error the task threw left run(), once the task after it
+	// had run and the scheduler was idle
+	assertStrictEquals(thrown, failure, "the one throw should leave unchanged");
+
+	assertEquals(ran, ["after"], "the task after the throw should run first");
 
 	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
 });
@@ -193,7 +234,11 @@ Deno.test("tasks that throw on a sync scheduler throw together once it is idle",
 	);
 
 	// Then: both throws are in it, the other task ran, and the scheduler is idle
-	assertEquals(error.errors.length, 2, "both throws should be in the error");
+	assertEquals(
+		error.errors.map((each) => each instanceof Error && each.message),
+		[TASK_FAILURE, TASK_FAILURE],
+		"the error should hold both tasks' throws",
+	);
 
 	assertEquals(ran, ["between"], "a task between two throws should run");
 
