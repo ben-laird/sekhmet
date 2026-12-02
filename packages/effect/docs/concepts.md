@@ -31,6 +31,7 @@ Building an effect never runs it. You build them with `Success(value)`,
 | `or(fallback)`                                         | typed failure | runs `fallback` with the **error as its input**    |
 | `inspect(f)`, `inspectError(f)`, `inspectException(f)` | that arm      | calls `f` for a side effect, keeps the outcome     |
 | `zip(other)`                                           | —             | runs both concurrently, succeeds with a tuple      |
+| `zipWith({ other, combine })`                          | —             | `zip`, then combines the pair with `combine`       |
 
 The four sequencing combinators (`andThen`, `and`, `orElse`, `or`) infer what
 mini's functions do: the value or error the effect shares with the next step

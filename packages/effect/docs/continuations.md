@@ -957,7 +957,7 @@ file.
 | do other work after a typed failure      | `orElse`, or `or` to make the error the input                                     |
 | turn a typed failure into a value        | `mapOr`, `mapOrElse`                                                              |
 | look at how it ended, and change nothing | `inspect`, `inspectError`, `inspectException`                                     |
-| run two at once                          | `zip`                                                                             |
+| run two at once                          | `zip`, or `zipWith` to combine the two values                                     |
 | wait for a fiber from an effect          | `fiber.joinEffect()`                                                              |
 | repeat or retry                          | `andThen` or `orElse`, in a function that returns the effect                      |
 | wait for a promise, a timer or an event  | nothing built in: write an [`Async`](#async-something-outside-will-call-you-back) |

@@ -28,6 +28,7 @@ export type {
 	EffectOutput,
 	EffectResult,
 	ResultArms,
+	ZipWithParams,
 } from "../mini/mod.ts";
 
 /**
@@ -83,6 +84,45 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 */
 	zip<U>(other: mini.Effect<I, U, E>): Effect<I, [left: T, right: U], E> {
 		return Effect.fromMini(mini.zip(this, other));
+	}
+
+	/**
+	 * Runs two effects concurrently using fibers and combines their results with a
+	 * function: `zip`, then `map` with `combine`, which is given the pair `zip`
+	 * yields. If either effect fails, the other is cancelled and the error is
+	 * propagated; `combine` then isn't called. What it throws is captured as
+	 * `ExceptionOccurred`.
+	 *
+	 * @template U - Second effect success type
+	 * @template V - Combined value type
+	 * @param params - The second effect, and what combines the two results
+	 * @returns A new effect that succeeds with the combined value
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Success } from "@sekhmet/effect/effect";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * const summary = Success("Ada").zipWith({
+	 *   other: Success(["first post", "second post"]),
+	 *   combine: ([name, posts]) => `${name} has ${posts.length} posts`,
+	 * });
+	 *
+	 * const runtime = new Runtime({
+	 *   input: undefined,
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, summary), (result) => results.push(result));
+	 * assertEquals(results, [Ok("Ada has 2 posts")]);
+	 * ```
+	 * @see {@link mini.zipWith}
+	 */
+	zipWith<U, V>(params: mini.ZipWithParams<I, T, E, U, V>): Effect<I, V, E> {
+		return Effect.fromMini(mini.zipWith(this, params));
 	}
 
 	/**
