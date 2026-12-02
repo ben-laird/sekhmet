@@ -452,22 +452,28 @@ Deno.test("a receiver that a predicate narrowed is read as holding its variant's
 
 	// When: it is known to be Ok
 	if (found.isOk()) {
-		const denied = (): unknown => {
+		const rejected = [
 			// @ts-expect-error: the narrowed Ok's number is taken for the error
 			// too, so a Denied is rejected, though the Ok has no error (accepted)
-			return found.and(Err(new Denied()));
-		};
+			(): unknown => found.and(Err(new Denied())),
+			// @ts-expect-error: the same, so even its own NotFound is
+			(): unknown => found.and(Err(new NotFound())),
+			// @ts-expect-error: it holds a number, so a string is rightly rejected
+			(): unknown => found.or(Ok("a")),
+		];
 		const followed = found.andThen((n) => Ok(String(n)));
 		const kept = found.or(Ok(2));
-		const named = found.and<never, Denied>(Err(new Denied()));
+		const named = found.and<never, NotFound>(Err(new NotFound()));
+		const namedBy = found.andThen<string, NotFound>((n) => Ok(String(n)));
 
 		// Then: the error is the value's type, a fallback keeps the value, and
 		// naming the types takes another error
 		assertType<IsExact<typeof followed, Result<string, number>>>(true);
 		assertType<IsExact<typeof kept, Result<number, never>>>(true);
-		assertType<IsExact<typeof named, Result<never, Denied>>>(true);
+		assertType<IsExact<typeof named, Result<never, NotFound>>>(true);
+		assertType<IsExact<typeof namedBy, Result<string, NotFound>>>(true);
 
-		assertEquals(typeof denied, "function", "it should only be written");
+		assertEquals(rejected.length, 3, "each should only be written");
 	}
 
 	// When: it is known not to be Ok, which leaves both variants
@@ -481,18 +487,105 @@ Deno.test("a receiver that a predicate narrowed is read as holding its variant's
 		new NotFound(),
 	);
 	if (missed.isErr()) {
-		const recovered = (): unknown => {
+		const rejected = [
 			// @ts-expect-error: the narrowed Err's NotFound is taken for the
 			// value too, so a string is rejected, though the Err has no value
-			return missed.orElse((error) => Ok(error.id));
-		};
+			(): unknown => missed.orElse((error) => Ok(error.id)),
+			// @ts-expect-error: the same, so even a default of its own number is
+			(): unknown => missed.or(Ok(0)),
+			// @ts-expect-error: the same, through a callback
+			(): unknown => missed.orElse(() => Ok(0)),
+			// @ts-expect-error: it holds a NotFound, so a Denied is rightly rejected
+			(): unknown => missed.and(Err(new Denied())),
+		];
+		const kept = missed.andThen(() => Err(new NotFound()));
 		const named = missed.orElse<never, string>((error) => Ok(error.id));
+		const defaulted = missed.or<never, number>(Ok(0));
+		const defaultedBy = missed.orElse<never, number>(() => Ok(0));
 
-		// Then: naming the types takes another value
+		// Then: its own error still follows, and naming the types takes a value
+		assertType<IsExact<typeof kept, Result<never, NotFound>>>(true);
 		assertType<IsExact<typeof named, Result<string, never>>>(true);
+		assertType<IsExact<typeof defaulted, Result<number, never>>>(true);
+		assertType<IsExact<typeof defaultedBy, Result<number, never>>>(true);
+
+		assertEquals(rejected.length, 4, "each should only be written");
+	}
+});
+
+Deno.test("a receiver that isOkAnd or isErrAnd narrowed is read from its variant too", () => {
+	// Given: lookups narrowed to a found 1, and to a NotFound
+	const found: Result<1 | 2, NotFound> = Ok<1 | 2, NotFound>(1);
+	const missed: Result<number, NotFound | Denied> = Err<
+		number,
+		NotFound | Denied
+	>(new NotFound());
+
+	// When: following the 1
+	if (found.isOkAnd((n): n is 1 => n === 1)) {
+		const followed = found.andThen((value) => Ok([value]));
+		// @ts-expect-error: the 1 is taken for the error too
+		const denied = (): unknown => found.andThen(() => Err(new Denied()));
+
+		// Then: the 1 is in both places
+		assertType<IsExact<typeof followed, Result<1[], 1>>>(true);
+
+		assertEquals(typeof denied, "function", "it should only be written");
+	}
+
+	// When: recovering the NotFound
+	if (
+		missed.isErrAnd((error): error is NotFound => error instanceof NotFound)
+	) {
+		const kept = missed.orElse((error) => Err(error));
+		// @ts-expect-error: the NotFound is taken for the value too
+		const recovered = (): unknown => missed.orElse((error) => Ok(error.id));
+
+		// Then: the NotFound is in both places
+		assertType<IsExact<typeof kept, Result<NotFound, NotFound>>>(true);
 
 		assertEquals(typeof recovered, "function", "it should only be written");
 	}
+});
+
+Deno.test("generic code that narrows can't follow, even with the error it shares", () => {
+	// Given: a function generic over both types, whose next step shares E
+	const follow = <T, E, U>({
+		first,
+		next,
+	}: {
+		readonly first: Result<T, E>;
+		readonly next: Result<U, E>;
+	}): Result<U, E> | undefined => {
+		// @ts-expect-error: the narrowed Ok's T is taken for E too (accepted)
+		return first.isOk() ? first.and(next) : undefined;
+	};
+
+	// When: naming the types
+	const named = <T, E, U>({
+		first,
+		next,
+	}: {
+		readonly first: Result<T, E>;
+		readonly next: Result<U, E>;
+	}): Result<U, E> | undefined => {
+		return first.isOk() ? first.and<U, E>(next) : undefined;
+	};
+	const followed = named({
+		first: Ok<number, NotFound>(1),
+		next: Ok<string, NotFound>("b"),
+	});
+
+	// Then: it compiles and follows the Ok
+	assertType<IsExact<typeof followed, Result<string, NotFound> | undefined>>(
+		true,
+	);
+
+	assertEquals(
+		[typeof follow, followed?.unwrap()],
+		["function", "b"],
+		"the rejected function should only be written, and the named one run",
+	);
 });
 
 Deno.test("code generic over a Result's types chains, and returns without an annotation", () => {

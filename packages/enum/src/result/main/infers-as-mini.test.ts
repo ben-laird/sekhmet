@@ -240,6 +240,22 @@ Deno.test("narrowed receivers infer as mini's do, from the variant they hold", (
 				r.isErr() && alike({ main: r.or(o), mini: mini.or(r, o), same: true })
 			);
 		},
+		// the …And guards, each form's own on a main receiver
+		(r: Result<1 | 2, NotFound>, o: (n: 1) => mini.Result<[1], never>) => {
+			return (
+				r.isOkAnd((n): n is 1 => n === 1) &&
+				alike({ main: r.andThen(o), mini: mini.andThen(r, o), same: true })
+			);
+		},
+		(
+			r: Result<number, NotFound | Denied>,
+			o: (e: NotFound) => mini.Result<never, NotFound>,
+		) => {
+			return (
+				r.isErrAnd((e): e is NotFound => "id" in e) &&
+				alike({ main: r.orElse(o), mini: mini.orElse(r, o), same: true })
+			);
+		},
 	];
 
 	// Given: a next step of another error, or a fallback of another value,
@@ -267,6 +283,32 @@ Deno.test("narrowed receivers infer as mini's do, from the variant they hold", (
 			// @ts-expect-error: the narrowed Err's NotFound is taken for the value
 			return r.isErr() && mini.orElse(r, o);
 		},
+		// even the receiver's own error, or a default of its own value
+		(r: Result<number, NotFound>, o: mini.Result<string, NotFound>) => {
+			// @ts-expect-error: the narrowed Ok's number is taken for the error
+			return r.isOk() && r.and(o);
+		},
+		(r: Result<number, NotFound>, o: mini.Result<string, NotFound>) => {
+			// @ts-expect-error: the narrowed Ok's number is taken for the error
+			return r.isOk() && mini.and(r, o);
+		},
+		(r: Result<number, NotFound>, o: mini.Result<number, never>) => {
+			// @ts-expect-error: the narrowed Err's NotFound is taken for the value
+			return r.isErr() && r.or(o);
+		},
+		(r: Result<number, NotFound>, o: mini.Result<number, never>) => {
+			// @ts-expect-error: the narrowed Err's NotFound is taken for the value
+			return r.isErr() && mini.or(r, o);
+		},
+		// generic code, even with the error the next step shares
+		<T, E, U>(r: Result<T, E>, o: mini.Result<U, E>) => {
+			// @ts-expect-error: the narrowed Ok's T is taken for E
+			return r.isOk() && r.and(o);
+		},
+		<T, E, U>(r: Result<T, E>, o: mini.Result<U, E>) => {
+			// @ts-expect-error: the narrowed Ok's T is taken for E
+			return r.isOk() && mini.and(r, o);
+		},
 	];
 
 	// When: they are only written
@@ -274,7 +316,7 @@ Deno.test("narrowed receivers infer as mini's do, from the variant they hold", (
 	// Then: each compiled as stated
 	assertEquals(
 		[accepted.length, rejected.length],
-		[4, 4],
+		[6, 10],
 		"each pair of calls should only be written",
 	);
 });
@@ -411,6 +453,46 @@ Deno.test("a mini receiver that enum core narrowed infers as a main one does", (
 	// When: they are only written
 
 	// Then: each compiled, so the two agree
+	assertEquals(calls.length, 2, "each pair of calls should only be written");
+});
+
+Deno.test("a known gap: mini's …And guards narrow a main receiver apart from a mini one", () => {
+	// Given: mini's isOkAnd and isErrAnd on a mini and on a main receiver. On
+	// the main one the variant's kind leaks into the other type
+	const calls = [
+		(r: mini.Result<number, string>, m: Result<number, string>) => {
+			const is1 = (n: number): n is 1 => n === 1;
+
+			return (
+				mini.isOkAnd(r, is1) &&
+				mini.isOkAnd(m, is1) &&
+				alike({
+					main: mini.andThen(m, (n) => mini.Ok(n)),
+					mini: mini.andThen(r, (n) => mini.Ok(n)),
+					// @ts-expect-error: the main receiver's error is 1 | "Ok", not 1
+					same: true,
+				})
+			);
+		},
+		(r: mini.Result<number, string>, m: Result<number, string>) => {
+			const isX = (e: string): e is "x" => e === "x";
+
+			return (
+				mini.isErrAnd(r, isX) &&
+				mini.isErrAnd(m, isX) &&
+				alike({
+					main: mini.orElse(m, (e) => mini.Err(e)),
+					mini: mini.orElse(r, (e) => mini.Err(e)),
+					// @ts-expect-error: the main receiver's value is "Err" | "x", not "x"
+					same: true,
+				})
+			);
+		},
+	];
+
+	// When: they are only written
+
+	// Then: each compiled as stated, until #237's follow-up closes the gap
 	assertEquals(calls.length, 2, "each pair of calls should only be written");
 });
 
