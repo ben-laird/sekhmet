@@ -357,3 +357,47 @@ difference:
   result**, as its types say. A state changes in place (decision 3), so the
   payloads a main enum converts when it is made would miss the result that
   arrives later. It can change once #209 makes the state immutable.
+
+## 10. `ask`, `mapInput` and `provide`: an effect's input (#289)
+
+_Decided by the owner, 2026-12-02 (#289), from a prototype on
+`proto/289-operators`._
+
+**`ask()` is an effect that succeeds with its own input**,
+`new Effect((input) => Ready(Ok(input)))`, so it costs what a `Success` does.
+An effect that reads its dependencies starts from it and goes on with
+`andThen`: `ask<Deps>().andThen(({ db }) => …)`. It is a function, not a
+constant, so that it takes the input's type. The testing guide wrote one by hand
+before.
+
+**`mapInput(self, adapt)` is the general operator, and `provide(self, input)` its
+simple case**, `mapInput(self, () => input)`. The name and the argument order are
+those of `@sekhmet/issue`'s `Recovery.mapInput`. `mapInput` can't be written
+without `getStructParams` or an effect that reads its input; `provide` can, as
+`Success(input).and(effect)`, which reads backwards, costs two steps, and widens a
+literal (`mode: "on"` becomes a `string`).
+
+**They cost one step.** Without the `Deferred` they cost none, but each calls into
+the next, and 9,166 nested overflowed the stack (Deno 2.9.8, default stack).
+
+**`provide` gives the whole input; there is no partial
+`provide(effect, part): Effect<Omit<I, keyof P>, …>`.** Its types accept a part
+whose field is optional and so may be missing, a misspelled field, and a class
+whose getters a spread drops; `Omit` collapses a union input to its common
+fields; generic code can't call it; and its body needs a cast, since TypeScript
+can't see that `Omit<I, K> & P` is an `I`. `mapInput` with the rest annotated
+does the same in one line, checked:
+`effect.mapInput((rest: Omit<Deps, "db">): Deps => ({ ...rest, db }))`.
+
+**Main's `mapInput` and `provide` are in the plain form**: the receiver fixes the
+input they adapt or give, and there is nothing to join.
+
+**Not added.** The prototype had three more:
+
+- `inspectEffect(self, (value) => effect)`, which runs an effect and keeps the
+  value, is left for later, after #237 merges: its parameters want joint
+  inference, as `andThen`'s do.
+- `inspectErrorEffect`, the same for a typed failure, is left out: the
+  inspector's own failure would replace, and lose, the error it inspects.
+- `flatten(self)`, `andThen(self, (inner) => inner)`, is left out: nothing needs a
+  nested effect, and no doc or test nests one except by mistake.

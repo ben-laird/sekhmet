@@ -28,7 +28,8 @@ one runs nothing; it runs only once it is forked on a [runtime](#runtime).
 
 The value an effect receives when it runs. It comes from the
 [runtime](#runtime), or from `ctx.fork` for a child fiber, so an effect can
-read configuration or dependencies without closures.
+read configuration or dependencies without closures. `ask` reads it, `provide`
+gives an effect its input instead, and `mapInput` makes it from another.
 
 ### Success and Failure
 
@@ -68,7 +69,7 @@ reports it as [Panicked](#fiber-error).
 
 A function that derives a new effect from others: `map`, `mapError`, `mapOr`,
 `mapOrElse`, `andThen`, `and`, `orElse`, `or`, `inspect`, `inspectError`,
-`inspectException` and `zip`. `andThen` and `orElse` run the next effect with
+`inspectException`, `provide`, `mapInput` and `zip`. `andThen` and `orElse` run the next effect with
 the **same input**; `and` and `or` pass the value or error **as its input**.
 These four infer their types from both steps, and reject errors or values of
 two unrelated types.
