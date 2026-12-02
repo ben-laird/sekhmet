@@ -313,10 +313,13 @@ Deno.test("provide() gives the effect its input, whatever the runtime holds", ()
 Deno.test("provide() is mapInput() with a constant, and the inner one wins", () => {
 	// Given: an effect given an input two ways, and one given it twice
 	const effect = TestSubject.ask<Config>();
-	const other: Config = { name: "Grace", mode: "off" };
+
+	/** The config given second, which the effect should never read. */
+	const OTHER: Config = { name: "Grace", mode: "off" };
+
 	const provided = TestSubject.provide(effect, CONFIG);
 	const mapped = TestSubject.mapInput(effect, () => CONFIG);
-	const twice = TestSubject.provide(provided, other);
+	const twice = TestSubject.provide(provided, OTHER);
 
 	// When: they run
 	const results = [provided, mapped, twice].flatMap((each) => {
@@ -335,8 +338,14 @@ Deno.test("provide() types the input by the effect", () => {
 	// Given: an effect that reads a config
 	const effect = TestSubject.ask<Config>();
 
+	/** The name each literal input holds. */
+	const NAME = "Ada";
+
+	/** A mode a config may hold, unannotated: its type is the literal. */
+	const MODE = "on";
+
 	// When: the input is a literal
-	const supplied = TestSubject.provide(effect, { name: "Ada", mode: "on" });
+	const supplied = TestSubject.provide(effect, { name: NAME, mode: MODE });
 
 	// Then: it needs no annotation
 	assertType<IsExact<typeof supplied, Effect<unknown, Config, never>>>(true);
@@ -345,9 +354,9 @@ Deno.test("provide() types the input by the effect", () => {
 
 	// Then: it doesn't compile
 	// @ts-expect-error the mode is missing
-	TestSubject.provide(effect, { name: "Ada" });
+	TestSubject.provide(effect, { name: NAME });
 	// @ts-expect-error a mode is on or off
-	TestSubject.provide(effect, { name: "Ada", mode: "open" });
+	TestSubject.provide(effect, { name: NAME, mode: "open" });
 	// @ts-expect-error a config has no host
-	TestSubject.provide(effect, { name: "Ada", mode: "on", host: "" });
+	TestSubject.provide(effect, { name: NAME, mode: MODE, host: "" });
 });
