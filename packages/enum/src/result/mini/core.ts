@@ -4,7 +4,7 @@
  * @module
  */
 
-import { Enum, type Split } from "@/src/core/mini/core.ts";
+import { Enum, type Split, type Weak } from "@/src/core/mini/core.ts";
 
 /**
  * Creates a successful `Result` containing a value.
@@ -111,4 +111,23 @@ export type { Variants as ResultVariants };
  * assertEquals(describe(divide(1, 0)), "Error: Division by zero");
  * ```
  */
-export class Result<out T, out E> extends Enum<Variants<T, E>> {}
+export class Result<out T, out E> extends Enum<Variants<T, E>> {
+	/**
+	 * What each variant holds, for type inference only: no instance has it.
+	 * A {@linkcode SelfResult} is inferred from it, since a predicate's narrowing
+	 * leaves it whole.
+	 */
+	declare readonly "~types"?:
+		| { readonly Ok?: { readonly of: T }; readonly Err?: { readonly of: E } }
+		| undefined;
+}
+
+/**
+ * A {@linkcode Result} as a function's `self`: what its types are inferred from
+ * is the class's own, whichever variant a predicate narrowed it to.
+ *
+ * @template T The type of the success value
+ * @template E The type of the error
+ */
+export type SelfResult<T, E> = Result<Weak<T>, Weak<E>> &
+	Pick<Result<T, E>, "~types">;

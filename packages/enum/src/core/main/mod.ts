@@ -31,6 +31,7 @@ import * as mini from "../mini/mod.ts";
 
 export type {
 	Eliminate,
+	Erased,
 	InferEnum,
 	Isolate,
 	Kinds,
@@ -42,6 +43,7 @@ export type {
 	Split,
 	TupleValue,
 	Values,
+	Weak,
 } from "../mini/mod.ts";
 
 /**
