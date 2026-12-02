@@ -1,0 +1,351 @@
+/**
+ * What main `Result`'s `and`, `andThen`, `or` and `orElse` infer is what mini's
+ * functions do (#237): each call below is written through both forms, and
+ * compiles only where the two infer the same types. A pair the forms both
+ * reject is written twice, each half expected to fail. No call runs: each is a
+ * function that is only written.
+ */
+
+import { assertEquals } from "@std/assert";
+import type { IsExact } from "@std/testing/types";
+import * as core from "@/src/core/mini/isolate.ts";
+import * as mini from "../mini/mod.ts";
+import { Err, Ok, type Result } from "./mod.ts";
+
+/** A lookup's error: nothing has the id. */
+interface NotFound {
+	/** The id looked up */
+	readonly id: "a";
+}
+
+/** A lookup's error: the caller may not read it. */
+interface Denied {
+	/** Who asked */
+	readonly user: "b";
+}
+
+/** A missing file. */
+interface Missing {
+	/** Where it was looked for */
+	readonly path: string;
+}
+
+/** A slow file, which has everything {@link Missing} has. */
+interface Timeout extends Missing {
+	/** How long was waited */
+	readonly ms: number;
+}
+
+/** `any`, as untyped code hands it over. */
+type Any = ReturnType<typeof JSON.parse>;
+
+/** The types a call infers, in either form. */
+type Inferred<R> = R extends mini.Result<infer T, infer E> ? [T, E] : never;
+
+/**
+ * One call through both forms. `same` is a `true` that compiles only where the
+ * two infer the same types.
+ */
+function alike<M, N>({
+	same,
+}: {
+	readonly main: M;
+	readonly mini: N;
+	readonly same: IsExact<Inferred<M>, Inferred<N>>;
+}): boolean {
+	return same;
+}
+
+Deno.test("and and andThen infer the error as mini's do, whatever the two are", () => {
+	// Given: a receiver and a next step of each pair of errors
+	const accepted = [
+		// an open receiver, and an open step
+		(r: Result<number, never>, o: mini.Result<string, NotFound>) => {
+			return alike({ main: r.and(o), mini: mini.and(r, o), same: true });
+		},
+		(r: Result<number, NotFound>, o: mini.Result<string, never>) => {
+			return alike({ main: r.and(o), mini: mini.and(r, o), same: true });
+		},
+		// what TypeScript joins: two literals, null, and a type the other fits
+		(r: Result<number, "missing">, o: mini.Result<string, "denied">) => {
+			return alike({ main: r.and(o), mini: mini.and(r, o), same: true });
+		},
+		(r: Result<number, string>, o: mini.Result<string, null>) => {
+			return alike({ main: r.and(o), mini: mini.and(r, o), same: true });
+		},
+		(r: Result<number, Timeout>, o: mini.Result<string, Missing>) => {
+			return alike({ main: r.and(o), mini: mini.and(r, o), same: true });
+		},
+		(r: Result<number, NotFound>, o: mini.Result<string, Any>) => {
+			return alike({ main: r.and(o), mini: mini.and(r, o), same: true });
+		},
+		// andThen, handed the receiver's value
+		(
+			r: Result<number, never>,
+			o: (n: number) => mini.Result<string, Denied>,
+		) => {
+			return alike({
+				main: r.andThen(o),
+				mini: mini.andThen(r, o),
+				same: true,
+			});
+		},
+		(
+			r: Result<number, "missing">,
+			o: (n: number) => mini.Result<1, "denied">,
+		) => {
+			return alike({
+				main: r.andThen(o),
+				mini: mini.andThen(r, o),
+				same: true,
+			});
+		},
+		(r: Result<number, Missing>, o: (n: number) => mini.Result<1, Timeout>) => {
+			return alike({
+				main: r.andThen(o),
+				mini: mini.andThen(r, o),
+				same: true,
+			});
+		},
+	];
+
+	// Given: unrelated errors, which both forms reject
+	const rejected = [
+		(r: Result<number, NotFound>, o: mini.Result<1, Denied>) => {
+			// @ts-expect-error: a Denied isn't a NotFound
+			return r.and(o);
+		},
+		(r: Result<number, NotFound>, o: mini.Result<1, Denied>) => {
+			// @ts-expect-error: a Denied isn't a NotFound
+			return mini.and(r, o);
+		},
+		(r: Result<number, NotFound>, o: () => mini.Result<1, Denied>) => {
+			// @ts-expect-error: a Denied isn't a NotFound
+			return r.andThen(o);
+		},
+		(r: Result<number, NotFound>, o: () => mini.Result<1, Denied>) => {
+			// @ts-expect-error: a Denied isn't a NotFound
+			return mini.andThen(r, o);
+		},
+	];
+
+	// When: they are only written
+
+	// Then: each compiled as stated
+	assertEquals(
+		[accepted.length, rejected.length],
+		[9, 4],
+		"each pair of calls should only be written",
+	);
+});
+
+Deno.test("or and orElse infer the value as mini's do, whatever the two are", () => {
+	// Given: a receiver and a fallback of each pair of values
+	const accepted = [
+		(r: Result<never, NotFound>, o: mini.Result<number, Denied>) => {
+			return alike({ main: r.or(o), mini: mini.or(r, o), same: true });
+		},
+		(r: Result<number, NotFound>, o: mini.Result<never, Denied>) => {
+			return alike({ main: r.or(o), mini: mini.or(r, o), same: true });
+		},
+		(r: Result<"on", NotFound>, o: mini.Result<"off", Denied>) => {
+			return alike({ main: r.or(o), mini: mini.or(r, o), same: true });
+		},
+		(r: Result<number, NotFound>, o: mini.Result<null, Denied>) => {
+			return alike({ main: r.or(o), mini: mini.or(r, o), same: true });
+		},
+		(r: Result<Missing, NotFound>, o: mini.Result<Timeout, Denied>) => {
+			return alike({ main: r.or(o), mini: mini.or(r, o), same: true });
+		},
+		// orElse, handed the receiver's error
+		(
+			r: Result<never, NotFound>,
+			o: (e: NotFound) => mini.Result<1, Denied>,
+		) => {
+			return alike({ main: r.orElse(o), mini: mini.orElse(r, o), same: true });
+		},
+		(
+			r: Result<number, NotFound>,
+			o: (e: NotFound) => mini.Result<null, Denied>,
+		) => {
+			return alike({ main: r.orElse(o), mini: mini.orElse(r, o), same: true });
+		},
+		(
+			r: Result<number, NotFound>,
+			o: (e: NotFound) => mini.Result<Any, never>,
+		) => {
+			return alike({ main: r.orElse(o), mini: mini.orElse(r, o), same: true });
+		},
+	];
+
+	// Given: unrelated values, which both forms reject
+	const rejected = [
+		// @ts-expect-error: a string isn't a number
+		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => r.or(o),
+		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => {
+			// @ts-expect-error: a string isn't a number
+			return mini.or(r, o);
+		},
+		(r: Result<number, NotFound>, o: () => mini.Result<string, never>) => {
+			// @ts-expect-error: a string isn't a number
+			return r.orElse(o);
+		},
+		(r: Result<number, NotFound>, o: () => mini.Result<string, never>) => {
+			// @ts-expect-error: a string isn't a number
+			return mini.orElse(r, o);
+		},
+	];
+
+	// When: they are only written
+
+	// Then: each compiled as stated
+	assertEquals(
+		[accepted.length, rejected.length],
+		[8, 4],
+		"each pair of calls should only be written",
+	);
+});
+
+Deno.test("narrowed receivers, and unions of receivers, infer as mini's do", () => {
+	// Given: receivers narrowed by a method, by mini's predicate and by enum
+	// core, and unions that disagree on a type
+	const accepted = [
+		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => {
+			return (
+				r.isOk() && alike({ main: r.and(o), mini: mini.and(r, o), same: true })
+			);
+		},
+		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => {
+			return (
+				mini.isOk(r) &&
+				alike({ main: r.and(o), mini: mini.and(r, o), same: true })
+			);
+		},
+		// enum core's isolate leaves a main receiver's error whole, in both
+		(r: Result<number, NotFound>, o: mini.Result<string, NotFound>) => {
+			return (
+				core.isolate(r, "Ok") &&
+				alike({ main: r.and(o), mini: mini.and(r, o), same: true })
+			);
+		},
+		(
+			r: Result<number, NotFound>,
+			o: (e: NotFound) => mini.Result<string, Denied>,
+		) => {
+			return (
+				r.isErr() &&
+				alike({ main: r.orElse(o), mini: mini.orElse(r, o), same: true })
+			);
+		},
+		// a union that disagrees on what the call doesn't use
+		(
+			r: Result<number, NotFound> | Result<Date, NotFound>,
+			o: mini.Result<1, never>,
+		) => {
+			return alike({ main: r.and(o), mini: mini.and(r, o), same: true });
+		},
+		(
+			r: Result<number, NotFound> | Result<number, Denied>,
+			o: mini.Result<1, never>,
+		) => {
+			return alike({ main: r.or(o), mini: mini.or(r, o), same: true });
+		},
+		// one that disagrees on what it uses, once annotated with one type
+		(u: Result<number, NotFound> | Result<string, NotFound>) => {
+			const r: Result<number | string, NotFound> = u;
+			const o = (value: number | string) => Ok(value);
+
+			return alike({
+				main: r.andThen(o),
+				mini: mini.andThen(r, o),
+				same: true,
+			});
+		},
+	];
+
+	// Given: a union that disagrees on what the call uses, which both reject
+	const rejected = [
+		(r: Result<number, NotFound> | Result<string, NotFound>) => {
+			// @ts-expect-error: the callback would be handed a number or a string
+			return r.andThen((value) => Ok(value));
+		},
+		(r: Result<number, NotFound> | Result<string, NotFound>) => {
+			// @ts-expect-error: the callback would be handed a number or a string
+			return mini.andThen(r, (value) => Ok(value));
+		},
+	];
+
+	// When: they are only written
+
+	// Then: each compiled as stated
+	assertEquals(
+		[accepted.length, rejected.length],
+		[7, 2],
+		"each pair of calls should only be written",
+	);
+});
+
+Deno.test("arms, a step by name and generic code infer as mini's do", () => {
+	// Given: un-annotated arms, a generic step, and a function generic over
+	// both types
+	const arms = (found: boolean) => {
+		return found ? Ok(1) : Err<number, NotFound>({ id: "a" });
+	};
+	const parse = <X>(_: unknown): mini.Result<number, X> => Ok(1);
+	const generic = <T, E>(r: Result<T, E>, o: (e: E) => mini.Result<T, E>) => {
+		return { main: r.orElse(o).and(r), mini: mini.and(mini.orElse(r, o), r) };
+	};
+
+	// When: calling each through both forms
+	const calls = [
+		() => {
+			const r = arms(true);
+			const o = (n: number) => (n > 0 ? Ok(n) : Err(null));
+
+			return alike({
+				main: r.andThen(o),
+				mini: mini.andThen(r, o),
+				same: true,
+			});
+		},
+		() => {
+			const r = arms(false);
+
+			return alike({
+				main: r.orElse(() => Ok(null)),
+				mini: mini.orElse(r, () => Ok(null)),
+				same: true,
+			});
+		},
+		() => {
+			return alike({
+				main: Ok(1).andThen(parse),
+				mini: mini.andThen(mini.Ok(1), parse),
+				same: true,
+			});
+		},
+		(
+			r: Result<number, NotFound>,
+			o: (e: NotFound) => mini.Result<number, NotFound>,
+		) => {
+			return alike({ ...generic(r, o), same: true });
+		},
+	];
+
+	// Then: each compiled, so the two agree
+	assertEquals(calls.length, 4, "each pair of calls should only be written");
+});
+
+Deno.test("a control: the comparison tells two inferences apart", () => {
+	// Given: calls that infer different types
+	const main = Ok(1).and(Ok(2));
+	const fromMini = mini.and(mini.Ok<number, null>(1), mini.Ok(2));
+
+	// When: comparing them
+	// @ts-expect-error: they differ, so it isn't a true
+	const same = alike({ main, mini: fromMini, same: true });
+	const apart = alike({ main, mini: fromMini, same: false });
+
+	// Then: only a false compiles, and each flag is handed back
+	assertEquals([same, apart], [true, false], "each flag should be handed back");
+});
