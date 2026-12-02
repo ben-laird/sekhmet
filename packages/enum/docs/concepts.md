@@ -193,10 +193,23 @@ behaviour. The rules that follow from that:
   of `Result`s whose callback would be handed different types
   (`Result<string, E> | Result<number, E>` with `andThen`) is an error too, as in
   mini: annotate it with one type, `Result<string | number, E>`.
-- **A narrowed receiver is read from its variant,** in main and mini alike.
-  After `isOk(r)`, the `Ok` value's type is taken for the error too, so
-  `r.and(Err(e))` with another error is an error at the call, though the `Ok`
-  has none. Name the types to get past it: `r.and<never, F>(Err(e))`.
+- **A narrowed receiver is read from its variant,** in main and mini alike,
+  after `isOk`, `isErr`, `isOkAnd` or `isErrAnd`. With `r` a
+  `Result<number, E>`:
+  - After `isOk(r)`, the `Ok` value's type is taken for the error too, so a
+    next step that names any error, even `r`'s own `E`, is an error at the
+    call, though the `Ok` has none. Name the types: `r.and<never, E>(Err(e))`
+    in main, `and<number, E, never>(r, Err(e))` in mini.
+  - After `isErr(r)`, the error's type is taken for the value, so even a
+    default of `r`'s own type, `r.or(Ok(0))` or `r.orElse(() => Ok(0))`, is an
+    error. Name the types: `r.or<never, number>(Ok(0))` in main,
+    `or<number, E, never>(r, Ok(0))` in mini.
+  - In generic code, `isOk(first) ? and(first, next) : undefined` is an error
+    even when `next` shares `first`'s `E`. Name the types:
+    `first.and<U, E>(next)` in main, `and<T, E, U>(first, next)` in mini.
+
+  Or annotate the receiver back to the whole `Result`
+  (`const whole: Result<number, E> = r`), which doesn't narrow.
 - **One wrong step can compile,** a TypeScript bug
   ([microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752),
   sekhmet [#285](https://github.com/ben-laird/sekhmet/issues/285)), in main and

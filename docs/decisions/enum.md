@@ -432,14 +432,26 @@ back in force, in a new form._
     decision reported TS2345 and mini already crashed. 7.0.2 reports the error.
     Checked by the coordinator on 5.4.5, 5.8.3, 5.9.3, 6.0.2, 6.0.3 and 7.0.2,
     and with Deno 2.9.8 (TypeScript 6.0.3).
-- **Known gap: narrowed mini receivers.** The parity holds for each receiver
-  class, not across them. Enum core's `isolate` and `eliminate` narrowed a mini
-  `Result` to a bare `Enum` that had lost `"~types"`, while a main `Result` kept
-  its class (closed by decision 7: both now read the variant they hold); the
-  `…And` type guards (`isOkAnd`, `isErrAnd`, `isSomeAnd`) narrow
-  to the guarded class, which a main receiver intersects with its own. So the
-  same call infers differently on the two receivers (in either form). Before
-  decision 7:
+- **Known gap: narrowed mini receivers.** _Changed by
+  [decision 7](#7-a-narrowed-receiver-is-read-from-its-variant-237): enum
+  core's `isolate` and `eliminate` are no longer a gap, since a mini and a main
+  receiver both read the variant they hold, and the known-gap test in
+  `Result`'s `infers-as-mini.test.ts` is renamed ("a mini receiver that enum
+  core narrowed infers as a main one does") and pins their agreement. Only the
+  `…And` guards remain: mini's `isOkAnd` or `isErrAnd` on a main receiver
+  leaks the variant's kind into the other type (after `isOkAnd(m, is1)`,
+  `mini.andThen(m, (n) => mini.Ok(n))` is a `Result<1, 1 | "Ok">`, where on a
+  mini receiver it is a `Result<1, 1>`), pinned by "a known gap: mini's …And
+  guards narrow a main receiver apart from a mini one". Main's own
+  `isOkAnd` and `isErrAnd` methods infer as mini's guards do on a mini
+  receiver. What follows is the gap as it stood under decision 6._
+
+  The parity holds for each receiver class, not across them. Enum core's
+  `isolate` and `eliminate` narrowed a mini `Result` to a bare `Enum` that had
+  lost `"~types"`, while a main `Result` kept its class; the `…And` type guards
+  (`isOkAnd`, `isErrAnd`, `isSomeAnd`) narrow to the guarded class, which a
+  main receiver intersects with its own. So the same call inferred differently
+  on the two receivers (in either form):
   - after `eliminate(r, "Err")` on a `mini.Result<unknown, unknown>`,
     `mini.or(r, mini.Ok("s"))` stops compiling, where on a main receiver it is a
     `Result<unknown, never>`;
@@ -447,7 +459,7 @@ back in force, in a new form._
     one's is kept, the opposite of `isOk`.
 
   The tests at first compared the forms on main receivers only. The known-gap
-  test in `Result`'s `infers-as-mini.test.ts` now pins both receivers. In the
+  test in `Result`'s `infers-as-mini.test.ts` then pinned both receivers. In the
   reviewer's sample (2026-12-01) the two receiver classes differ in 2,871 calls
   (`isolate` and `eliminate` 1,856, `isOkAnd` 422, `isErrAnd` 328, `isSomeAnd`
   256, and 9 `Effect` unions with an `any` input), and narrowing a union of
@@ -490,24 +502,57 @@ _Decided by the owner on 2026-12-02. It removes part of
   `self: Result<T, E>` again (with `Erased` where decision 6 put it), and
   gen-main reads the plain receiver only.
 - **What it costs:** a receiver a predicate narrowed to one variant is read
-  position by position from that variant, in mini and main alike. After
-  `isOk`, the `Ok` value's type is taken for the error too, so
-  `and(r, Err("boom"))` on a `Result<number, E>` is rejected (TS2345:
-  `Result<never, string>` isn't a `Result<never, number>`), though the `Ok`
-  has no error, and `andThen(r, (n) => Ok(String(n)))` is a
-  `Result<string, number>`. After `isErr`, the error's type is taken for the
-  value. This is accepted: the false rejection is pinned in
-  `receivers.test.ts` (mini), `joint-methods.test.ts` (main) and
-  `infers-as-mini.test.ts` (both forms reject alike). Naming the types gets
-  past it: `and<number, Denied, string>(r, next)` in mini,
-  `r.and<never, Denied>(Err(new Denied()))` in main.
-- **What main loses:** before decision 6, main read `E` through `err()` and
-  `T` through `ok()` (gen-main's `readers`), real members, so `found.isOk()` followed by
-  `found.andThen(() => Err(new Denied()))` was a `Result<never, Denied>`. It is
-  now rejected, as in mini, since main infers what mini does.
+  position by position from that variant, in mini and main alike, and so is
+  one `isOkAnd` or `isErrAnd` narrowed. With `found` and `missed` each a
+  `Result<number, NotFound>`:
+  - **After `isOk`,** the `Ok` value's type is taken for the error too. Any
+    error a next step names is rejected, even the receiver's own
+    (`found.and(Err(new NotFound()))`: TS2345, `Result<never, NotFound>` isn't
+    a `Result<never, number>`), though the `Ok` has no error, and
+    `found.andThen((n) => Ok(String(n)))` is a `Result<string, number>`.
+  - **After `isErr`,** the error's type is taken for the value. Any value a
+    fallback names is rejected, even the usual default of the receiver's own
+    type: `missed.or(Ok(0))`, `missed.orElse(() => Ok(0))`, and in mini
+    `or(missed, Ok(0))`. A next step of its own error still follows
+    (`missed.andThen(() => Err(new NotFound()))` is a
+    `Result<never, NotFound>`).
+  - **In generic code,** `isOk(first) ? and(first, next) : undefined` never
+    compiles, even when `next: Result<U, E>` shares `first`'s `E`: the
+    narrowed `T` is taken for `E`.
+
+  This is accepted. It is pinned in `receivers.test.ts` (mini),
+  `joint-methods.test.ts` (main) and `infers-as-mini.test.ts` (both forms
+  reject alike). Two ways past it, each in both forms:
+  - **Name the types.** Mini's functions take theirs as `<T, E, U>` (`and`,
+    `andThen`) or `<T, E, F>` (`or`, `orElse`), main's methods the method's own
+    first, then the receiver's: `and<U, SelfE>`, `andThen<U, SelfE>`,
+    `or<F, SelfT>`, `orElse<F, SelfT>`. After `isOk`:
+    `and<number, NotFound, never>(found, Err(new NotFound()))` in mini,
+    `found.and<never, NotFound>(Err(new NotFound()))` in main. After `isErr`:
+    `or<number, NotFound, never>(missed, Ok(0))` in mini,
+    `missed.or<never, number>(Ok(0))` in main. In generic code:
+    `and<T, E, U>(first, next)` in mini, `first.and<U, E>(next)` in main.
+  - **Annotate the receiver back to the whole `Result`:**
+    `const whole: Result<number, NotFound> = found;`, then `and(whole, …)` or
+    `whole.and(…)`. A `Result` isn't a union, so the assignment doesn't narrow.
+- **What breaks, checked on released main** (enum 0.13.2, main at 12c5ff51, by
+  probe, 2026-12-02): only main's methods. Mini rejected every call above
+  there already. On a main receiver these compiled there and are now
+  rejected: after `isOk`, `and` and `andThen` to any error (another or its
+  own); after `isErr`, `or(Ok(0))`, `orElse(() => Ok(0))` and
+  `orElse((e) => Ok(e.id))`; after `isOkAnd`, `andThen` to any error; after
+  `isErrAnd`, `or(Ok(0))` and `orElse` to a value; and generic
+  `first.isOk() ? first.and(next) : undefined`. Main read `E` through `err()`
+  and `T` through `ok()` there (gen-main's `readers`, real members), so after
+  `found.isOk()`, `found.andThen((n) => Ok(String(n)))` was a
+  `Result<string, never>`; it is now a `Result<string, number>`. Main now
+  infers what mini does. A fallback of another value after `isOk`
+  (`found.or(Ok("a"))`) and another error after `isErr`
+  (`missed.and(Err(new Denied()))`) were rejected there too, rightly.
 - **What it closes:** enum core's `isolate` and `eliminate` now narrow a mini
   and a main receiver to types that infer alike, so that half of decision 6's
-  known gap is gone; the `…And` guards still narrow the two differently.
+  known gap is gone. Mini's `…And` guards still narrow a main receiver apart
+  from a mini one (decision 6, "Known gap").
 - **Kept:** `Erased`, so a union of receivers may disagree on a type the
   function doesn't use (`Result`'s `and` and `or`, `Option`'s `and`); without
   it those unions are rejected.

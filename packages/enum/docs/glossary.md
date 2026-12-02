@@ -113,7 +113,8 @@ than redefining them:
   `Option<number>`, and two string-literal errors join into a union.
 - **Erased** (`Erased<T>`): a type parameter a function doesn't use, in its
   receiver's place, which nothing is inferred from, so a union of receivers may
-  disagree on it: `Result`'s `and` erases the value, and its `or` the error.
+  disagree on it: `Result`'s `and` erases the value and its `or` the error,
+  and `Option`'s `and` erases the value.
 - **`fromMini`**: the static method of each main class that gives a main view
   of a mini value (`Option.fromMini(miniOption)`). The view shares the mini
   value's state, so a main slot writes to the mini slot it views.

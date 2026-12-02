@@ -698,14 +698,22 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     result doesn't catch it. The opposite order (`r.or(other); r.or(next)`)
     crashes TypeScript 5.8 to 6.0 ("Debug Failure. No error for last overload
     signature"); 7.0 reports the error.
-  - **A narrowed receiver is read from its variant,** in both forms: after
-    `isOk`, the `Ok` value's type is taken for the error too, so
-    `r.and(Err(x))` with another error is rejected, though the `Ok` has none.
-    It is accepted and pinned (enum decision 7); name the types to get past
-    it (`r.and<never, X>(Err(x))`).
-  - **Narrowed mini receivers.** The `…And` type guards narrow a mini and a
-    main receiver differently, so the same call can infer differently on the
-    two receivers, in either form (enum decision 6).
+  - **A narrowed receiver is read from its variant,** in both forms (enum
+    decision 7, accepted and pinned). After `isOk` or `isOkAnd`, the `Ok`
+    value's type is taken for the error too, so a next step that names any
+    error, even the receiver's own, is rejected; after `isErr` or `isErrAnd`,
+    the error's type is taken for the value, so even `r.or(Ok(0))` on a
+    `Result<number, E>` is; and generic `isOk(first) ? and(first, next) : …`
+    never compiles, even when `next` shares `E`. Name the types, in each
+    form's order: `r.and<never, E>(Err(e))`, `r.or<never, number>(Ok(0))` and
+    `first.and<U, E>(next)` in main; `and<number, E, never>(r, Err(e))`,
+    `or<number, E, never>(r, Ok(0))` and `and<T, E, U>(first, next)` in mini.
+    Or annotate the receiver back to the whole `Result`.
+  - **Narrowed mini receivers.** Mini's `isOkAnd` and `isErrAnd` on a main
+    receiver leak the variant's kind into the other type (a
+    `Result<1, 1 | "Ok">` where a mini receiver gives `Result<1, 1>`), so the
+    same call infers differently on the two receivers (enum decision 6, known
+    gap; pinned in `Result`'s `infers-as-mini.test.ts`).
 
   Generation fails for a name that isn't a `self`-first function with a plain
   receiver, an overloaded or repeated one, or one in a `mutation.ts` module
