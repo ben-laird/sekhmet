@@ -1,6 +1,11 @@
+/**
+ * Mini's concurrent operators: `zip` and `zipWith` run two effects on their
+ * own fibers, and `joinEffect` waits for a fiber as an effect.
+ */
+
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { assertEquals } from "@std/assert";
-import { joinEffect, zip } from "@/src/concurrency/concurrency.ts";
+import { joinEffect, zip, zipWith } from "@/src/concurrency/concurrency.ts";
 import {
 	Async,
 	type Continuation,
@@ -272,6 +277,59 @@ Deno.test("zip() ignores a later outcome once settled", () => {
 		result(),
 		miniResult.Err(miniFiberError.Panicked(BOOM)),
 		"a settled zip should keep its first outcome",
+	);
+});
+
+// --- zipWith ---
+
+Deno.test("zipWith() combines both values, in argument order", () => {
+	// Given: two successful effects, and a function that combines them
+	/** The left side's value. */
+	const LEFT = "Ada";
+
+	/** The right side's value. */
+	const RIGHT = 2;
+
+	const combine = (name: string, posts: number) => `${name} has ${posts}`;
+
+	// When: zipping them with it and running
+	const result = probe(
+		forkSync(
+			zipWith(succeed(LEFT), { other: succeed(RIGHT), combine }),
+			undefined,
+		),
+	)();
+
+	// Then: the function saw the left value first
+	assertEquals(
+		result,
+		miniResult.Ok(combine(LEFT, RIGHT)),
+		"zipWith() should combine both values, in argument order",
+	);
+});
+
+Deno.test("zipWith() gives both sides the same input", () => {
+	// Given: two effects that read their input
+	/** The input both sides receive. */
+	const INPUT = 10;
+
+	const left = new miniEffect.Effect<number, number, never>((n) => {
+		return Ready(miniResult.Ok(n + 1));
+	});
+	const right = new miniEffect.Effect<number, number, never>((n) => {
+		return Ready(miniResult.Ok(n * 2));
+	});
+
+	// When: zipping them with a sum and running with an input
+	const result = probe(
+		forkSync(zipWith(left, { other: right, combine: (a, b) => a + b }), INPUT),
+	)();
+
+	// Then: each side saw the input
+	assertEquals(
+		result,
+		miniResult.Ok(INPUT + 1 + INPUT * 2),
+		"each side of a zipWith should receive its input",
 	);
 });
 
