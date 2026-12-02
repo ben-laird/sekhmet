@@ -9,7 +9,7 @@ import type { Erased } from "@/src/core/mini/core.ts";
 import { match } from "@/src/core/mini/exit.ts";
 import { iterIsolated } from "@/src/core/mini/isolate.ts";
 import { None, type Option, Some } from "@/src/option/mini/core.ts";
-import { Err, Ok, type Result, type SelfResult } from "./core.ts";
+import { Err, Ok, type Result } from "./core.ts";
 
 /**
  * Converts a Result to an Option containing the success value.
@@ -186,7 +186,7 @@ export function flatten<T, E>(self: Result<Result<T, E>, E>): Result<T, E> {
  * ```
  */
 export function and<T, E, U>(
-	self: SelfResult<Erased<T>, E>,
+	self: Result<Erased<T>, E>,
 	res: Result<U, E>,
 ): Result<U, E> {
 	return match(self)({
@@ -228,7 +228,7 @@ export function and<T, E, U>(
  * ```
  */
 export function andThen<T, E, U>(
-	self: SelfResult<T, E>,
+	self: Result<T, E>,
 	res: (value: T) => Result<U, E>,
 ): Result<U, E> {
 	return match(self)({
@@ -266,7 +266,7 @@ export function andThen<T, E, U>(
  * ```
  */
 export function or<T, E, F>(
-	self: SelfResult<T, Erased<E>>,
+	self: Result<T, Erased<E>>,
 	res: Result<T, F>,
 ): Result<T, F> {
 	return match(self)({
@@ -305,7 +305,7 @@ export function or<T, E, F>(
  * ```
  */
 export function orElse<T, E, F>(
-	self: SelfResult<T, E>,
+	self: Result<T, E>,
 	res: (err: E) => Result<T, F>,
 ): Result<T, F> {
 	return match(self)({

@@ -207,9 +207,9 @@ export interface ClassFeature extends FeatureBase {
 }
 
 /**
- * A `self`-first function with a plain receiver (`self: Primary<A, B>`, or
- * the primary's self alias, `SelfPrimary<A, B>`) whose method is mini's own
- * signature with `self` moved to a typed `this`, so a call infers exactly
+ * A `self`-first function with a plain receiver (`self: Primary<A, B>`)
+ * whose method is mini's own signature with `self` moved to a typed `this`,
+ * so a call infers exactly
  * what the mini call does. Every type parameter the receiver passes becomes
  * the method's own, named `Self` and the class's name for it and defaulting
  * to the class's (to `unknown` where mini erases it, `Erased<A>`, since

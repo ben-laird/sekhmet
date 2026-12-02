@@ -378,22 +378,20 @@ back in force, in a new form._
 - **The form:** a joint method is mini's own signature with `self` moved to a
   typed `this`, and one signature, with no plain overload:
   `or<SelfT = T>(this: mini.Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT>`,
-  and for `Result`, whose mini `self` is a `SelfResult`,
-  `and<U, SelfE = E, SelfT = unknown>(this: mini.SelfResult<Erased<SelfT>, SelfE>, res: mini.Result<U, SelfE>): Result<U, SelfE>`.
+  and for `Result`, whose `and` erases `T`,
+  `and<U, SelfE = E, SelfT = unknown>(this: mini.Result<Erased<SelfT>, SelfE>, res: mini.Result<U, SelfE>): Result<U, SelfE>`.
   Every type parameter the receiver passes is the method's own, named `Self`
   and the class's name for it, defaulting to the class's (to `unknown` where
   mini erases it, since nothing infers it); the method's own come first, so an
   explicit type argument (`andThen<string>(…)`) means what it did, then the
   ones `joint` lists, then the rest.
-- **Mini first.** Mini's `Result` combinators took `self: Result<T, E>`, which
-  inferred a narrowed receiver's types position by position: after `isOk`,
-  `and(r, Err(x))` took the `Ok` value's type for the error. They now take a
-  `SelfResult<T, E>`, inferred from a type-only `"~types"` member (declared
-  only, so no value has it, though editors list it in completions) that a
-  predicate's narrowing leaves whole, and from the variants only where that
-  gives nothing (`Weak`). A type parameter the function doesn't use is
-  `Erased`, so a union of receivers may disagree on it (`Option`'s `and` too).
-  Enum core exports `Weak` and `Erased`; the emitted JavaScript is unchanged.
+- **Mini first.** A type parameter a mini function doesn't use is `Erased`, so
+  a union of receivers may disagree on it: `Result`'s `and` erases `T`, its
+  `or` erases `E`, and `Option`'s `and` erases `T`. Enum core exports
+  `Erased`; the emitted JavaScript is unchanged. (A type-only `"~types"`
+  member read through a `SelfResult` alias, so a narrowed receiver kept its
+  class's types, was added here too and removed by
+  [decision 7](#7-a-narrowed-receiver-is-read-from-its-variant-237).)
 - **What it removes:** `Decided` and `@sekhmet/enum/decided`, gen-main's
   `readers`, its erasure by variance and its plain overload.
 - **Measured** (2026-12-01, TypeScript 6.0.3, #237's harness, on the merged
@@ -435,11 +433,13 @@ back in force, in a new form._
     Checked by the coordinator on 5.4.5, 5.8.3, 5.9.3, 6.0.2, 6.0.3 and 7.0.2,
     and with Deno 2.9.8 (TypeScript 6.0.3).
 - **Known gap: narrowed mini receivers.** The parity holds for each receiver
-  class, not across them. Enum core's `isolate` and `eliminate` narrow a mini
-  `Result` to a bare `Enum` that has lost `"~types"`, while a main `Result` keeps
-  its class; the `…And` type guards (`isOkAnd`, `isErrAnd`, `isSomeAnd`) narrow
+  class, not across them. Enum core's `isolate` and `eliminate` narrowed a mini
+  `Result` to a bare `Enum` that had lost `"~types"`, while a main `Result` kept
+  its class (closed by decision 7: both now read the variant they hold); the
+  `…And` type guards (`isOkAnd`, `isErrAnd`, `isSomeAnd`) narrow
   to the guarded class, which a main receiver intersects with its own. So the
-  same call infers differently on the two receivers (in either form):
+  same call infers differently on the two receivers (in either form). Before
+  decision 7:
   - after `eliminate(r, "Err")` on a `mini.Result<unknown, unknown>`,
     `mini.or(r, mini.Ok("s"))` stops compiling, where on a main receiver it is a
     `Result<unknown, never>`;
@@ -457,12 +457,14 @@ back in force, in a new form._
   was tried: it changes what core's guards narrow to (five type assertions in
   the repository's tests move, and `isolate` would no longer leave a mini
   receiver's error open), so it is left to the owner.
-- **Mini regressions.** `SelfResult` changes what mini infers. After
-  `eliminate(r, "Err")` on a `mini.Result<unknown, unknown>`,
-  `mini.or(r, mini.Ok("s"))` stops compiling (the reviewer's sample: 252 calls
-  stop and 325 change type). Mini now also rejects some calls on a union of
-  receivers that it accepted unsoundly before, such as a union narrowed by
-  `isOk` or `isErr` whose callback would be handed either type.
+- **Mini regressions,** gone with `SelfResult` in decision 7. It changed what
+  mini inferred: after `eliminate(r, "Err")` on a
+  `mini.Result<unknown, unknown>`, `mini.or(r, mini.Ok("s"))` stopped compiling
+  (the reviewer's sample: 252 calls stopped and 325 changed type), and mini
+  rejected some calls on a union of receivers that it accepted unsoundly
+  before, such as a union narrowed by `isOk` or `isErr` whose callback would be
+  handed either type. `andThen` and `orElse` take the plain receiver again, and
+  `and` and `or` differ from it only by `Erased`, which accepts more.
 
 - **Not yet in this form:** `Outcome` and `Recovery` (#267, #268), the
   terminals (`unwrapOr`, `unwrapOrElse`), and #237's other methods. The other
@@ -474,3 +476,41 @@ back in force, in a new form._
   accept and return.
 
 _Implemented 2026-12-01 (#237)._
+
+## 7. A narrowed receiver is read from its variant (#237)
+
+_Decided by the owner on 2026-12-02. It removes part of
+[decision 6](#6-main-infers-as-mini-does-237)'s "Mini first"._
+
+- **The rule:** no member exists only for the compiler. A type describes the
+  values a program holds at runtime, and `Result`'s `"~types"` was declared on
+  the class with no value ever having it (editors still listed it in
+  completions). It and the `SelfResult` alias built on it, with enum core's
+  `Weak`, are deleted; `and`, `andThen`, `or` and `orElse` take
+  `self: Result<T, E>` again (with `Erased` where decision 6 put it), and
+  gen-main reads the plain receiver only.
+- **What it costs:** a receiver a predicate narrowed to one variant is read
+  position by position from that variant, in mini and main alike. After
+  `isOk`, the `Ok` value's type is taken for the error too, so
+  `and(r, Err("boom"))` on a `Result<number, E>` is rejected (TS2345:
+  `Result<never, string>` isn't a `Result<never, number>`), though the `Ok`
+  has no error, and `andThen(r, (n) => Ok(String(n)))` is a
+  `Result<string, number>`. After `isErr`, the error's type is taken for the
+  value. This is accepted: the false rejection is pinned in
+  `receivers.test.ts` (mini), `joint-methods.test.ts` (main) and
+  `infers-as-mini.test.ts` (both forms reject alike). Naming the types gets
+  past it: `and<number, Denied, string>(r, next)` in mini,
+  `r.and<never, Denied>(Err(new Denied()))` in main.
+- **What main loses:** before decision 6, main read `E` through `err()` and
+  `T` through `ok()` (gen-main's `readers`), real members, so `found.isOk()` followed by
+  `found.andThen(() => Err(new Denied()))` was a `Result<never, Denied>`. It is
+  now rejected, as in mini, since main infers what mini does.
+- **What it closes:** enum core's `isolate` and `eliminate` now narrow a mini
+  and a main receiver to types that infer alike, so that half of decision 6's
+  known gap is gone; the `…And` guards still narrow the two differently.
+- **Kept:** `Erased`, so a union of receivers may disagree on a type the
+  function doesn't use (`Result`'s `and` and `or`, `Option`'s `and`); without
+  it those unions are rejected.
+- **Under review separately:** how a predicate narrows a receiver at all.
+
+_Implemented 2026-12-02 (#237)._

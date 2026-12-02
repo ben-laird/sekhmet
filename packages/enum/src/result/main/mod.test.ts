@@ -671,33 +671,6 @@ Deno.test("Result's combinators take their one explicit type argument", () => {
 	assertType<IsExact<typeof withOrElse, Result<number, Denied>>>(true);
 });
 
-Deno.test("a Result narrowed by isOk or isErr keeps its narrowed type in a chain", () => {
-	// Given: a lookup that can miss
-	const found: Result<number, NotFound> = Ok<number, NotFound>(1);
-
-	// When: chaining it where it is known to be Ok
-	if (found.isOk()) {
-		const safe = found.andThen((n) => Ok(String(n)));
-		const denied = found.andThen(() => Err(new Denied()));
-
-		// Then: it has no error of its own, so the next step decides it
-		assertType<IsExact<typeof safe, Result<string, never>>>(true);
-		safe satisfies Result<string, NotFound>;
-		assertType<IsExact<typeof denied, Result<never, Denied>>>(true);
-	}
-
-	// When: recovering one known to be an Err
-	const missed: Result<number, NotFound> = Err<number, NotFound>(
-		new NotFound(),
-	);
-	if (missed.isErr()) {
-		const named = missed.orElse((error) => Ok(error.id));
-
-		// Then: it has no value of its own, so the fallback decides it
-		assertType<IsExact<typeof named, Result<string, never>>>(true);
-	}
-});
-
 Deno.test("two string-literal errors join in main as they do in mini", () => {
 	// Given: two steps that fail with a literal each
 	const first = Ok<number, "missing">(1);

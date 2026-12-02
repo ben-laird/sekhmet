@@ -37,7 +37,6 @@ export type {
 	FallibleOptions,
 	NotPromise,
 	ResultVariants,
-	SelfResult,
 } from "../mini/mod.ts";
 
 /**
@@ -242,7 +241,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * @see {@link mini.and}
 	 */
 	and<U, SelfE = E, SelfT = unknown>(
-		this: mini.SelfResult<Erased<SelfT>, SelfE>,
+		this: mini.Result<Erased<SelfT>, SelfE>,
 		res: mini.Result<U, SelfE>,
 	): Result<U, SelfE> {
 		return Result.fromMini(mini.and(this, res));
@@ -280,7 +279,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * @see {@link mini.andThen}
 	 */
 	andThen<U, SelfE = E, SelfT = T>(
-		this: mini.SelfResult<SelfT, SelfE>,
+		this: mini.Result<SelfT, SelfE>,
 		res: (value: SelfT) => mini.Result<U, SelfE>,
 	): Result<U, SelfE> {
 		return Result.fromMini(mini.andThen(this, res));
@@ -314,7 +313,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * @see {@link mini.or}
 	 */
 	or<F, SelfT = T, SelfE = unknown>(
-		this: mini.SelfResult<SelfT, Erased<SelfE>>,
+		this: mini.Result<SelfT, Erased<SelfE>>,
 		res: mini.Result<SelfT, F>,
 	): Result<SelfT, F> {
 		return Result.fromMini(mini.or(this, res));
@@ -349,7 +348,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	 * @see {@link mini.orElse}
 	 */
 	orElse<F, SelfT = T, SelfE = E>(
-		this: mini.SelfResult<SelfT, SelfE>,
+		this: mini.Result<SelfT, SelfE>,
 		res: (err: SelfE) => mini.Result<SelfT, F>,
 	): Result<SelfT, F> {
 		return Result.fromMini(mini.orElse(this, res));

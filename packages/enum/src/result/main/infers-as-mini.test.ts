@@ -207,38 +207,81 @@ Deno.test("or and orElse infer the value as mini's do, whatever the two are", ()
 	);
 });
 
-Deno.test("narrowed receivers, and unions of receivers, infer as mini's do", () => {
+Deno.test("narrowed receivers infer as mini's do, from the variant they hold", () => {
 	// Given: receivers narrowed by a method, by mini's predicate and by enum
-	// core, and unions that disagree on a type
+	// core, each read as holding its variant's type in both places
 	const accepted = [
-		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => {
+		(
+			r: Result<number, NotFound>,
+			o: (n: number) => mini.Result<string, never>,
+		) => {
 			return (
-				r.isOk() && alike({ main: r.and(o), mini: mini.and(r, o), same: true })
-			);
-		},
-		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => {
-			return (
-				mini.isOk(r) &&
-				alike({ main: r.and(o), mini: mini.and(r, o), same: true })
-			);
-		},
-		// enum core's isolate leaves a main receiver's error whole, in both
-		(r: Result<number, NotFound>, o: mini.Result<string, NotFound>) => {
-			return (
-				core.isolate(r, "Ok") &&
-				alike({ main: r.and(o), mini: mini.and(r, o), same: true })
+				r.isOk() &&
+				alike({ main: r.andThen(o), mini: mini.andThen(r, o), same: true })
 			);
 		},
 		(
 			r: Result<number, NotFound>,
-			o: (e: NotFound) => mini.Result<string, Denied>,
+			o: (n: number) => mini.Result<string, never>,
 		) => {
 			return (
-				r.isErr() &&
-				alike({ main: r.orElse(o), mini: mini.orElse(r, o), same: true })
+				mini.isOk(r) &&
+				alike({ main: r.andThen(o), mini: mini.andThen(r, o), same: true })
 			);
 		},
-		// a union that disagrees on what the call doesn't use
+		(r: Result<number, NotFound>, o: mini.Result<number, Denied>) => {
+			return (
+				core.isolate(r, "Ok") &&
+				alike({ main: r.or(o), mini: mini.or(r, o), same: true })
+			);
+		},
+		(r: Result<number, NotFound>, o: mini.Result<NotFound, Denied>) => {
+			return (
+				r.isErr() && alike({ main: r.or(o), mini: mini.or(r, o), same: true })
+			);
+		},
+	];
+
+	// Given: a next step of another error, or a fallback of another value,
+	// which both falsely reject (accepted, docs/decisions/enum.md)
+	const rejected = [
+		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => {
+			// @ts-expect-error: the narrowed Ok's number is taken for the error
+			return r.isOk() && r.and(o);
+		},
+		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => {
+			// @ts-expect-error: the narrowed Ok's number is taken for the error
+			return r.isOk() && mini.and(r, o);
+		},
+		(
+			r: Result<number, NotFound>,
+			o: (e: NotFound) => mini.Result<string, never>,
+		) => {
+			// @ts-expect-error: the narrowed Err's NotFound is taken for the value
+			return r.isErr() && r.orElse(o);
+		},
+		(
+			r: Result<number, NotFound>,
+			o: (e: NotFound) => mini.Result<string, never>,
+		) => {
+			// @ts-expect-error: the narrowed Err's NotFound is taken for the value
+			return r.isErr() && mini.orElse(r, o);
+		},
+	];
+
+	// When: they are only written
+
+	// Then: each compiled as stated
+	assertEquals(
+		[accepted.length, rejected.length],
+		[4, 4],
+		"each pair of calls should only be written",
+	);
+});
+
+Deno.test("unions of receivers infer as mini's do", () => {
+	// Given: unions that disagree on what the call doesn't use
+	const accepted = [
 		(
 			r: Result<number, NotFound> | Result<Date, NotFound>,
 			o: mini.Result<1, never>,
@@ -281,7 +324,7 @@ Deno.test("narrowed receivers, and unions of receivers, infer as mini's do", () 
 	// Then: each compiled as stated
 	assertEquals(
 		[accepted.length, rejected.length],
-		[7, 2],
+		[3, 2],
 		"each pair of calls should only be written",
 	);
 });
@@ -337,36 +380,38 @@ Deno.test("arms, a step by name and generic code infer as mini's do", () => {
 	assertEquals(calls.length, 4, "each pair of calls should only be written");
 });
 
-Deno.test("a known gap: a mini receiver that enum core narrowed infers apart from a main one", () => {
-	// Given: the same narrowing of a mini and of a main receiver. A narrowed
-	// mini Result collapses to a bare Enum and loses "~types"; a main one keeps
-	// the class. The two forms agree on each receiver, but not across them
+Deno.test("a mini receiver that enum core narrowed infers as a main one does", () => {
+	// Given: the same narrowing of a mini and of a main receiver, which both
+	// read from the variant they hold
 	const calls = [
-		// eliminate leaves a main receiver's value to the fallback
-		(r: Result<unknown, unknown>) => {
+		(r: mini.Result<unknown, unknown>, m: Result<unknown, unknown>) => {
 			return (
 				exclude.eliminate(r, "Err") &&
-				alike({ main: r.or(Ok("s")), mini: mini.or(r, Ok("s")), same: true })
+				exclude.eliminate(m, "Err") &&
+				alike({
+					main: m.or(Ok("s")),
+					mini: mini.or(r, mini.Ok("s")),
+					same: true,
+				})
 			);
 		},
-		(r: mini.Result<unknown, unknown>) => {
-			// @ts-expect-error: the bare Enum's value isn't a string
-			return exclude.eliminate(r, "Err") && mini.or(r, mini.Ok("s"));
-		},
-		// isolate leaves a mini receiver's error open, and a main one's whole
-		(r: mini.Result<number, string>) => {
-			return core.isolate(r, "Ok") && mini.andThen(r, () => mini.Err(1));
-		},
-		(r: Result<number, string>) => {
-			// @ts-expect-error: the main receiver's error is a string
-			return core.isolate(r, "Ok") && mini.andThen(r, () => mini.Err(1));
+		(r: mini.Result<number, string>, m: Result<number, string>) => {
+			return (
+				core.isolate(r, "Ok") &&
+				core.isolate(m, "Ok") &&
+				alike({
+					main: m.andThen(() => Err(1)),
+					mini: mini.andThen(r, () => mini.Err(1)),
+					same: true,
+				})
+			);
 		},
 	];
 
 	// When: they are only written
 
-	// Then: each compiled as stated, until #237's follow-up closes the gap
-	assertEquals(calls.length, 4, "each call should only be written");
+	// Then: each compiled, so the two agree
+	assertEquals(calls.length, 2, "each pair of calls should only be written");
 });
 
 Deno.test("a control: the comparison tells two inferences apart", () => {

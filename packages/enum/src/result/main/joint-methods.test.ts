@@ -100,9 +100,6 @@ Deno.test("a step supplies the type of a receiver that has none", () => {
 });
 
 Deno.test("a step's declared union is kept whole where the receiver has no type", async (t) => {
-	// Given: a lookup that is found
-	const known: Result<number, NotFound> = Ok(1);
-
 	await t.step("two unrelated classes", () => {
 		// Given: a step declared to fail with either, and one to hold either
 		const fails = Ok<string, NotFound | Denied>("a");
@@ -115,7 +112,6 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 			(_: number): Result<string, NotFound | Denied> => fails,
 		);
 		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
-		const narrowed = known.isOk() ? known.and(fails) : fails;
 
 		// Then: the chain fails with either
 		assertType<IsExact<typeof withAnd, Result<string, NotFound | Denied>>>(
@@ -126,9 +122,6 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 		);
 		assertType<IsExact<typeof byName, Result<string, NotFound | Denied>>>(true);
 		assertType<IsExact<typeof branching, Result<string, NotFound | Denied>>>(
-			true,
-		);
-		assertType<IsExact<typeof narrowed, Result<string, NotFound | Denied>>>(
 			true,
 		);
 
@@ -173,7 +166,6 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 			(_: number): Result<string, Missing | Timeout> => fails,
 		);
 		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
-		const narrowed = known.isOk() ? known.and(fails) : fails;
 
 		// Then: the chain fails with either
 		assertType<IsExact<typeof withAnd, Result<string, Missing | Timeout>>>(
@@ -184,9 +176,6 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 		);
 		assertType<IsExact<typeof byName, Result<string, Missing | Timeout>>>(true);
 		assertType<IsExact<typeof branching, Result<string, Missing | Timeout>>>(
-			true,
-		);
-		assertType<IsExact<typeof narrowed, Result<string, Missing | Timeout>>>(
 			true,
 		);
 
@@ -229,14 +218,12 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 		const withAndThen = Ok(1).andThen(() => fails);
 		const byName = Ok(1).andThen((_: number): Result<string, Shape> => fails);
 		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
-		const narrowed = known.isOk() ? known.and(fails) : fails;
 
 		// Then: the chain fails with either
 		assertType<IsExact<typeof withAnd, Result<string, Shape>>>(true);
 		assertType<IsExact<typeof withAndThen, Result<string, Shape>>>(true);
 		assertType<IsExact<typeof byName, Result<string, Shape>>>(true);
 		assertType<IsExact<typeof branching, Result<string, Shape>>>(true);
-		assertType<IsExact<typeof narrowed, Result<string, Shape>>>(true);
 
 		// When: the second recovers an Err
 		const withOr = Err(1).or(holds);
@@ -271,7 +258,6 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 			(_: number): Result<string, string | number | null> => fails,
 		);
 		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
-		const narrowed = known.isOk() ? known.and(fails) : fails;
 
 		// Then: the chain fails with either
 		assertType<IsExact<typeof withAnd, Result<string, string | number | null>>>(
@@ -285,9 +271,6 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 		);
 		assertType<
 			IsExact<typeof branching, Result<string, string | number | null>>
-		>(true);
-		assertType<
-			IsExact<typeof narrowed, Result<string, string | number | null>>
 		>(true);
 
 		// When: the second recovers an Err
@@ -335,7 +318,6 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 			(_: number): Result<string, [number] | [string, string]> => fails,
 		);
 		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
-		const narrowed = known.isOk() ? known.and(fails) : fails;
 
 		// Then: the chain fails with either
 		assertType<
@@ -349,9 +331,6 @@ Deno.test("a step's declared union is kept whole where the receiver has no type"
 		>(true);
 		assertType<
 			IsExact<typeof branching, Result<string, [number] | [string, string]>>
-		>(true);
-		assertType<
-			IsExact<typeof narrowed, Result<string, [number] | [string, string]>>
 		>(true);
 
 		// When: the second recovers an Err
@@ -419,16 +398,12 @@ Deno.test("a step whose own type nothing fixes takes the receiver's", () => {
 
 	assertEquals(typeof mismatched, "function", "it should only be written");
 
-	// Then: a receiver that has an error, or arms, or is narrowed, keeps it
+	// Then: a receiver that has an error, or arms, keeps it
 	const found: Result<number, NotFound> = Ok(1);
 	const kept = found.andThen((n) => parse(n));
 	const keptArms = lookUp(true).andThen((n) => parse(n));
 	assertType<IsExact<typeof kept, Result<number, NotFound>>>(true);
 	assertType<IsExact<typeof keptArms, Result<number, NotFound>>>(true);
-	if (found.isOk()) {
-		const narrowed = found.andThen((n) => parse(n));
-		assertType<IsExact<typeof narrowed, Result<number, never>>>(true);
-	}
 });
 
 Deno.test("a conditional's two arms infer exactly in all four methods", () => {
@@ -471,55 +446,52 @@ Deno.test("a conditional's two arms infer exactly in all four methods", () => {
 	assertEquals(calls.length, 4, "each mismatch should only be written");
 });
 
-Deno.test("a receiver that a predicate narrowed leaves open what it can't hold", () => {
+Deno.test("a receiver that a predicate narrowed is read as holding its variant's type in both places", () => {
 	// Given: a lookup that can miss
 	const found: Result<number, NotFound> = Ok<number, NotFound>(1);
 
 	// When: it is known to be Ok
 	if (found.isOk()) {
-		const denied = found.andThen(() => Err(new Denied()));
-		const deniedBy = found.and(Err(new Denied()));
+		const denied = (): unknown => {
+			// @ts-expect-error: the narrowed Ok's number is taken for the error
+			// too, so a Denied is rejected, though the Ok has no error (accepted)
+			return found.and(Err(new Denied()));
+		};
+		const followed = found.andThen((n) => Ok(String(n)));
 		const kept = found.or(Ok(2));
-		// @ts-expect-error: it still holds a number
-		const replaced = (): unknown => found.or(Ok("a"));
+		const named = found.and<never, Denied>(Err(new Denied()));
 
-		// Then: it has no error, and keeps its value's type
-		assertType<IsExact<typeof denied, Result<never, Denied>>>(true);
-		assertType<IsExact<typeof deniedBy, Result<never, Denied>>>(true);
+		// Then: the error is the value's type, a fallback keeps the value, and
+		// naming the types takes another error
+		assertType<IsExact<typeof followed, Result<string, number>>>(true);
 		assertType<IsExact<typeof kept, Result<number, never>>>(true);
+		assertType<IsExact<typeof named, Result<never, Denied>>>(true);
 
-		assertEquals(typeof replaced, "function", "it should only be written");
-	}
-	if (found.isOkAnd((n): n is 1 => n === 1)) {
-		const denied = found.andThen(() => Err(new Denied()));
-		assertType<IsExact<typeof denied, Result<never, Denied>>>(true);
+		assertEquals(typeof denied, "function", "it should only be written");
 	}
 
-	// When: it is known not to be Ok, or to be an Err
+	// When: it is known not to be Ok, which leaves both variants
 	if (!found.isOk()) {
 		const kept = found.andThen((n: number) => Ok(n));
 		assertType<IsExact<typeof kept, Result<number, NotFound>>>(true);
 	}
+
+	// When: it is known to be an Err
 	const missed: Result<number, NotFound> = Err<number, NotFound>(
 		new NotFound(),
 	);
 	if (missed.isErr()) {
-		const named = missed.orElse((error) => Ok(error.id));
-		const namedBy = missed.or(Ok("a"));
-		const kept = missed.andThen(() => Err(new NotFound()));
-		// @ts-expect-error: it still holds a NotFound
-		const replaced = (): unknown => missed.and(Err(new Denied()));
+		const recovered = (): unknown => {
+			// @ts-expect-error: the narrowed Err's NotFound is taken for the
+			// value too, so a string is rejected, though the Err has no value
+			return missed.orElse((error) => Ok(error.id));
+		};
+		const named = missed.orElse<never, string>((error) => Ok(error.id));
 
-		// Then: it has no value, and keeps its error's type
+		// Then: naming the types takes another value
 		assertType<IsExact<typeof named, Result<string, never>>>(true);
-		assertType<IsExact<typeof namedBy, Result<string, never>>>(true);
-		assertType<IsExact<typeof kept, Result<never, NotFound>>>(true);
 
-		assertEquals(typeof replaced, "function", "it should only be written");
-	}
-	if (missed.isErrAnd((error): error is NotFound => error.id === "a")) {
-		const named = missed.orElse((error) => Ok(error.id));
-		assertType<IsExact<typeof named, Result<string, never>>>(true);
+		assertEquals(typeof recovered, "function", "it should only be written");
 	}
 });
 

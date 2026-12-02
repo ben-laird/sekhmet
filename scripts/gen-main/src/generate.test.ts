@@ -2352,8 +2352,8 @@ Deno.test("generateMain derives a joint method from its mini signature", () => {
 	);
 });
 
-Deno.test("generateMain reads a receiver through its self alias, erased or not", () => {
-	// Given: andThen on the primary's self alias, its A erased
+Deno.test("generateMain reads a receiver with a parameter erased", () => {
+	// Given: andThen on the primary, its A erased
 	const aliased = fn(
 		"andThen",
 		signature({
@@ -2361,10 +2361,7 @@ Deno.test("generateMain reads a receiver through its self alias, erased or not",
 			params: [
 				param(
 					"self",
-					named("SelfPair", [
-						named("Erased", [typeParam("A")]),
-						typeParam("E"),
-					]),
+					named("Pair", [named("Erased", [typeParam("A")]), typeParam("E")]),
 				),
 				param("next", NEXT_PAIR),
 			],
@@ -2379,13 +2376,13 @@ Deno.test("generateMain reads a receiver through its self alias, erased or not",
 	});
 	const plain = generatePair({ symbols: [aliased], joint: [] });
 
-	// Then: joint, its this is the alias, and the erased A, which nothing
-	// infers, defaults to unknown
+	// Then: joint, its this erases A as mini does, and the erased A, which
+	// nothing infers, defaults to unknown
 	assert(joint.ok && plain.ok, "both features should generate");
 
 	assertStringIncludes(
 		joint.value,
-		"andThen<U, SelfR = R, SelfL = unknown>(this: SelfPair<Erased<SelfL>, SelfR>, next: mini.Pair<U, SelfR>): Pair<U, SelfR> {",
+		"andThen<U, SelfR = R, SelfL = unknown>(this: mini.Pair<Erased<SelfL>, SelfR>, next: mini.Pair<U, SelfR>): Pair<U, SelfR> {",
 		"a joint method should take the receiver as mini does",
 	);
 
@@ -2393,7 +2390,7 @@ Deno.test("generateMain reads a receiver through its self alias, erased or not",
 	assertStringIncludes(
 		plain.value,
 		"andThen<U>(next: mini.Pair<U, R>): Pair<U, R> {",
-		"an aliased receiver's parameters should be the class's",
+		"an erased receiver's parameters should be the class's",
 	);
 });
 

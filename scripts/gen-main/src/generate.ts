@@ -424,9 +424,9 @@ type RefNode = Extract<TypeNode, { kind: "ref" }>;
 
 /**
  * How a signature's first parameter takes the receiver:
- * - `plain`: `self: Primary<A, B, C>`, or the primary's self alias
- *   (`SelfPrimary<A, B, C>`), each argument a distinct type parameter of the
- *   function (or one erased, `Erased<A>`), which become the class's
+ * - `plain`: `self: Primary<A, B, C>`, each argument a distinct type
+ *   parameter of the function (or one erased, `Erased<A>`), which become the
+ *   class's
  * - `constrained`: `self: Primary<…>` with any other arguments
  *   (`Option<Option<T>>`, `Poll<Result<T, E>>`), like a Rust impl block
  *   for that shape only, or a plain receiver the feature lists in
@@ -464,17 +464,12 @@ function namesClass(type: TypeNode | undefined, name: string): type is RefNode {
 	);
 }
 
-/** The alias a feature spells a function's `self` with: `SelfResult`. */
-function selfAlias(primary: string): string {
-	return `Self${primary}`;
-}
-
 /** Enum core's alias for a type parameter a function doesn't use. */
 const ERASED = "Erased";
 
 /**
- * A receiver's type as `Primary<A, B, C>` or `SelfPrimary<A, B, C>`, with
- * each `Erased<A>` argument as the `A` it erases; `undefined` for any other.
+ * A receiver's type as `Primary<A, B, C>`, with each `Erased<A>` argument as
+ * the `A` it erases; `undefined` for any other.
  */
 function receiverOf({
 	primary,
@@ -483,9 +478,7 @@ function receiverOf({
 	primary: string;
 	type: TypeNode | undefined;
 }): RefNode | undefined {
-	if (!namesClass(type, primary) && !namesClass(type, selfAlias(primary))) {
-		return undefined;
-	}
+	if (!namesClass(type, primary)) return undefined;
 	const args = type.args.map((arg) => {
 		return namesClass(arg, ERASED) ? (arg.args[0] ?? arg) : arg;
 	});

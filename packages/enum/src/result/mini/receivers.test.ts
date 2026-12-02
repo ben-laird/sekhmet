@@ -1,21 +1,16 @@
 /**
  * What `and`, `andThen`, `or` and `orElse` infer from a receiver that isn't
- * one plain `Result`: one a predicate narrowed, where a variant it can't be
- * leaves its type open, and a union that disagrees on a type the function
- * doesn't use.
+ * one plain `Result`: a union that disagrees on a type the function doesn't
+ * use, and one a predicate narrowed, which is read as holding its variant's
+ * type in both places. That falsely rejects some calls; it is accepted, and
+ * pinned here (docs/decisions/enum.md).
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { isolate } from "@/src/core/mini/isolate.ts";
 import * as TestSubject from "@/src/result/mini/combinators.ts";
 import { Err, Ok, type Result } from "@/src/result/mini/core.ts";
-import {
-	isErr,
-	isErrAnd,
-	isOk,
-	isOkAnd,
-} from "@/src/result/mini/predicates.ts";
+import { isErr, isOk } from "@/src/result/mini/predicates.ts";
 
 /** A lookup's error: nothing has the id. */
 class NotFound {
@@ -39,111 +34,76 @@ function either<T, E>(result: Result<T, E>): Result<T, E> {
 	return result;
 }
 
-Deno.test("a Result narrowed to an Ok leaves its error to the next one", async (t) => {
-	await t.step("isOk, in an if", () => {
-		// Given: a lookup narrowed to what it found
-		const found = lookUp("a");
+Deno.test("a Result narrowed to an Ok is read as holding its value in both places", () => {
+	// Given: a lookup narrowed to what it found
+	const found = lookUp("a");
 
-		assert(isOk(found), "the lookup should find something");
+	assert(isOk(found), "the lookup should find something");
 
-		// When: following it, by a Result and by a function
-		const and = TestSubject.and(found, either<string, Denied>(Ok("b")));
-		const andThen = TestSubject.andThen(found, (value) => {
-			assertType<IsExact<typeof value, number>>(true);
+	// When: following it with another error, and by a function
+	const and = (): unknown => {
+		// @ts-expect-error: the narrowed Ok's number is taken for the error
+		// too, so a Denied is rejected, though the Ok has no error (accepted)
+		return TestSubject.and(found, Err(new Denied()));
+	};
+	const andThen = TestSubject.andThen(found, (value) => Ok(String(value)));
+	const or = TestSubject.or(found, Ok(2));
 
-			return value > 0 ? Ok("b") : Err(new Denied());
-		});
+	// Then: the error is the value's type, and a fallback keeps the value
+	assertType<IsExact<typeof andThen, Result<string, number>>>(true);
+	assertType<IsExact<typeof or, Result<number, never>>>(true);
 
-		// Then: the next one's error is the result's
-		assertType<IsExact<typeof and, Result<string, Denied>>>(true);
-		assertType<IsExact<typeof andThen, Result<string, Denied>>>(true);
+	assertEquals(
+		[typeof and, andThen, or],
+		["function", Ok("1"), Ok(1)],
+		"the rejected call should only be written, and the Ok followed",
+	);
 
-		assertEquals(
-			[and, andThen],
-			[Ok("b"), Ok("b")],
-			"an Ok should be followed",
-		);
-	});
+	// When: naming the types
+	const named = TestSubject.and<number, Denied, string>(
+		found,
+		either<string, Denied>(Ok("b")),
+	);
 
-	await t.step("isOkAnd, in a ternary", () => {
-		// Given: a lookup of one of two values
-		const found: Result<1 | 2, NotFound> = either<1 | 2, NotFound>(Ok(1));
+	// Then: the next one's error is the result's
+	assertType<IsExact<typeof named, Result<string, Denied>>>(true);
 
-		// When: following it where it is an Ok of 1
-		const followed = isOkAnd(found, (value): value is 1 => value === 1)
-			? TestSubject.andThen(found, (value) => Ok<[1], Denied>([value]))
-			: undefined;
-
-		// Then: the callback is handed the 1, and the error is the next one's
-		assertType<IsExact<typeof followed, Result<[1], Denied> | undefined>>(true);
-
-		assertEquals(followed, Ok([1]), "an Ok should be followed");
-	});
-
-	await t.step("a fallback keeps the value", () => {
-		// Given: a lookup narrowed to what it found
-		const found = lookUp("a");
-
-		assert(isOk(found), "the lookup should find something");
-
-		// When: giving it a fallback
-		const or = TestSubject.or(found, either<number, Denied>(Ok(2)));
-		const orElse = TestSubject.orElse(found, (error) => {
-			assertType<IsExact<typeof error, never>>(true);
-
-			return either<number, Denied>(Ok(2));
-		});
-
-		// Then: the result is the value's type and the fallback's error
-		assertType<IsExact<typeof or, Result<number, Denied>>>(true);
-		assertType<IsExact<typeof orElse, Result<number, Denied>>>(true);
-
-		assertEquals([or, orElse], [Ok(1), Ok(1)], "an Ok should be kept");
-	});
+	assertEquals(named, Ok("b"), "an Ok should be followed");
 });
 
-Deno.test("a Result narrowed to an Err leaves its value to the fallback", async (t) => {
-	await t.step("isErr, past an early return", () => {
-		// Given: a lookup that is returned early unless it failed
-		const recover = (found: Result<number, NotFound>) => {
-			if (!isErr(found)) return undefined;
+Deno.test("a Result narrowed to an Err is read as holding its error in both places", () => {
+	// Given: a lookup narrowed to its failure
+	const failed = lookUp("");
 
-			return {
-				or: TestSubject.or(found, either<string, Denied>(Ok("b"))),
-				orElse: TestSubject.orElse(found, (error) => Ok(error.id)),
-			};
-		};
+	assert(isErr(failed), "the lookup should fail");
 
-		// When: recovering one that failed
-		const recovered = recover(lookUp(""));
+	// When: recovering it with another value
+	const or = (): unknown => {
+		// @ts-expect-error: the narrowed Err's NotFound is taken for the value
+		// too, so a string is rejected, though the Err has no value (accepted)
+		return TestSubject.or(failed, Ok("b"));
+	};
+	const orElse = (): unknown => {
+		// @ts-expect-error: the same, through a callback
+		return TestSubject.orElse(failed, (error) => Ok(error.id));
+	};
 
-		assert(recovered !== undefined, "the lookup should fail");
-		const { or, orElse } = recovered;
+	// Then: neither compiles
+	assertEquals(
+		[typeof or, typeof orElse],
+		["function", "function"],
+		"the rejected calls should only be written, never called",
+	);
 
-		// Then: the fallback's value is the result's
-		assertType<IsExact<typeof or, Result<string, Denied>>>(true);
-		assertType<IsExact<typeof orElse, Result<string, never>>>(true);
-
-		assertEquals([or, orElse], [Ok("b"), Ok("a")], "an Err should recover");
+	// When: naming the types
+	const named = TestSubject.orElse<string, NotFound, never>(failed, (error) => {
+		return Ok(error.id);
 	});
 
-	await t.step("isErrAnd", () => {
-		// Given: a lookup that fails in one of two ways
-		const found = either<number, NotFound | Denied>(Err(new NotFound()));
-		const isMissing = (error: NotFound | Denied): error is NotFound => {
-			return error instanceof NotFound;
-		};
+	// Then: the fallback's value is the result's
+	assertType<IsExact<typeof named, Result<string, never>>>(true);
 
-		assert(isErrAnd(found, isMissing), "the lookup should find nothing");
-
-		// When: recovering it
-		const recovered = TestSubject.orElse(found, (error) => Ok(error.id));
-
-		// Then: the callback is handed the one error, and the value is its own
-		assertType<IsExact<typeof recovered, Result<string, never>>>(true);
-
-		assertEquals(recovered, Ok("a"), "an Err should recover");
-	});
+	assertEquals(named, Ok("a"), "an Err should recover");
 });
 
 Deno.test("a narrowed Result still shares the type its variant holds", () => {
@@ -168,45 +128,6 @@ Deno.test("a narrowed Result still shares the type its variant holds", () => {
 		["function", "function"],
 		"the mismatches should only be written, never called",
 	);
-});
-
-Deno.test("generic code narrows as concrete code does", () => {
-	// Given: a function generic over both types
-	const follow = <T, E, U, F>({
-		first,
-		next,
-	}: {
-		readonly first: Result<T, E>;
-		readonly next: Result<U, F>;
-	}) => (isOk(first) ? TestSubject.and(first, next) : undefined);
-
-	// When: following a lookup
-	const followed = follow({
-		first: lookUp("a"),
-		next: either<string, Denied>(Ok("b")),
-	});
-
-	// Then: the next one's types are the result's
-	assertType<IsExact<typeof followed, Result<string, Denied> | undefined>>(
-		true,
-	);
-
-	assertEquals(followed, Ok("b"), "an Ok should be followed");
-});
-
-Deno.test("a Result that enum core narrowed takes the next one's error", () => {
-	// Given: a lookup isolated to what it found
-	const found = lookUp("a");
-
-	assert(isolate(found, "Ok"), "the lookup should find something");
-
-	// When: following it
-	const followed = TestSubject.and(found, either<string, Denied>(Ok("b")));
-
-	// Then: the next one's error is the result's
-	assertType<IsExact<typeof followed, Result<string, Denied>>>(true);
-
-	assertEquals(followed, Ok("b"), "an Ok should be followed");
 });
 
 Deno.test("a union of Results may disagree on a type the function doesn't use", () => {

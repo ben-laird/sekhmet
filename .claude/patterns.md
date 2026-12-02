@@ -650,9 +650,9 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   // Option
   or<SelfT = T>(this: mini.Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT> {
 
-  // Result, whose mini `self` is a `SelfResult`, and whose `and` erases `T`
+  // Result, whose `and` erases `T`
   and<U, SelfE = E, SelfT = unknown>(
-  	this: mini.SelfResult<Erased<SelfT>, SelfE>,
+  	this: mini.Result<Erased<SelfT>, SelfE>,
   	res: mini.Result<U, SelfE>,
   ): Result<U, SelfE> {
 
@@ -673,10 +673,10 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     passes, each named `Self` and the class's name for it and defaulting to the
     class's, or to `unknown` where mini erases it (`Erased<A>`), since nothing
     infers it.
-  - **Receiver:** `this` is mini's `self` type as mini spells it, the primary
-    or its self alias (`mini.SelfResult`), so a narrowed receiver and a union
-    of receivers infer as they do in mini (see "Writing mini so main generates
-    cleanly"). A union whose callback would be handed different types
+  - **Receiver:** `this` is mini's `self` type as mini spells it, erasures
+    included (`Erased<A>`), so a narrowed receiver and a union of receivers
+    infer as they do in mini (see "Writing mini so main generates cleanly").
+    A union whose callback would be handed different types
     (`(Result<string, E> | Result<number, E>).andThen(…)`) is rejected, as in
     mini: a covariant annotation fixes it (`const r: Result<string | number, E> = u`).
   - **Terminals aren't covered.** `joint` generates one, but `unwrapOr` and
@@ -698,11 +698,14 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     result doesn't catch it. The opposite order (`r.or(other); r.or(next)`)
     crashes TypeScript 5.8 to 6.0 ("Debug Failure. No error for last overload
     signature"); 7.0 reports the error.
-  - **Narrowed mini receivers.** Enum core's `isolate` and `eliminate` narrow a
-    mini `Result` to a bare `Enum` that has lost `"~types"`, where a main one
-    keeps its class, and the `…And` type guards narrow the two differently too,
-    so the same call infers differently on the two receivers, in either form
-    (enum decision 6).
+  - **A narrowed receiver is read from its variant,** in both forms: after
+    `isOk`, the `Ok` value's type is taken for the error too, so
+    `r.and(Err(x))` with another error is rejected, though the `Ok` has none.
+    It is accepted and pinned (enum decision 7); name the types to get past
+    it (`r.and<never, X>(Err(x))`).
+  - **Narrowed mini receivers.** The `…And` type guards narrow a mini and a
+    main receiver differently, so the same call can infer differently on the
+    two receivers, in either form (enum decision 6).
 
   Generation fails for a name that isn't a `self`-first function with a plain
   receiver, an overloaded or repeated one, or one in a `mutation.ts` module
@@ -955,21 +958,17 @@ when the mini runtime's surface changes, and keep its tests
   class's, nor `Self` on a namespace method. For a method that exists only
   for one shape of receiver, type `self` as that shape
   (`self: Option<Option<T>>`); it becomes a `this` parameter.
+- **A type parameter the function doesn't use** is `Erased<T>` (from enum
+  core), so a union of receivers may disagree on it:
+  `and<T, E, U>(self: Result<Erased<T>, E>, res: Result<U, E>)`. gen-main
+  reads it as the plain receiver. Done for `Option`'s `and` and `Result`'s
+  `and` and `or` (#237).
 - **Where a predicate narrows the primary to one variant**, a receiver typed
   `self: Result<T, E>` infers its types position by position from the narrowed
-  variant: after `isOk`, `and(r, Err(x))` took the `Ok` value's type for the
-  error. Give the class a type-only `"~types"` member (declared, so no value
-  has it, though editors list it in completions) that holds each
-  variant's types (a predicate's narrowing leaves it whole; enum core's
-  `isolate` and `eliminate` don't) and take `self` as its self
-  alias, `SelfResult<T, E> = Result<Weak<T>, Weak<E>> & Pick<Result<T, E>, "~types">`,
-  so each type comes from that member and from the variants only where it
-  gives nothing (`Weak`, from enum core). A type parameter the function
-  doesn't use is `Erased<T>`, so a union of receivers may disagree on it:
-  `and<T, E, U>(self: SelfResult<Erased<T>, E>, res: Result<U, E>)`. gen-main
-  reads both as the plain receiver. Done for `Result`'s `and`, `andThen`, `or`
-  and `orElse` (#237); the other functions with this flaw still take the plain
-  class.
+  variant: after `isOk`, `and(r, Err(x))` takes the `Ok` value's type for the
+  error, and rejects another. That is accepted (enum decision 7): don't add a
+  type-only member for the compiler to read instead, since a type describes
+  what values hold at runtime. Pin the rejection with a `@ts-expect-error`.
 
 - To return a view of the receiver, capture it exactly:
   `self: S & Schema<I, O, E>` with `S extends Schema<I, O, E>` (TypeScript

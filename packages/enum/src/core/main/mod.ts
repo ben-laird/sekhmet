@@ -43,7 +43,6 @@ export type {
 	Split,
 	TupleValue,
 	Values,
-	Weak,
 } from "../mini/mod.ts";
 
 /**
