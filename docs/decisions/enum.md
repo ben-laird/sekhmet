@@ -53,9 +53,12 @@ _Decided by the owner on 2026-11-30._
 ## 3. Main's `and`, `andThen`, `or` and `orElse` infer as mini's do (#15)
 
 _Decided by the owner on 2026-11-30. Superseded the same day by
-[decision 5](#5-the-receiver-decides-237): the receiver's type is kept, so
-nothing joins. The methods, the typed `this`, `readers` and the costs listed
-last still hold._
+[decision 5](#5-the-receiver-decides-237), then in force again from 2026-12-01
+([decision 6](#6-main-infers-as-mini-does-237)):
+main joins what mini joins. Its form is replaced there: the erased receiver,
+`readers` and the plain overload are gone, and the receiver is mini's own. The
+methods, the joining, the ruled-out unions and the costs of a typed `this`
+still hold._
 
 - **The rule:** a type parameter that both the receiver and the argument
   supply is inferred from the two together, in main as in mini. Main declares
@@ -149,8 +152,14 @@ _Decided by the owner on 2026-11-30._
 
 ## 5. The receiver decides (#237)
 
-_Decided by the owner on 2026-11-30. It supersedes the joining in
-[decision 3](#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15)._
+_Decided by the owner on 2026-11-30. It superseded the joining in
+[decision 3](#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15).
+**Superseded on 2026-12-01** by
+[decision 6](#6-main-infers-as-mini-does-237):
+main infers as mini does, because of Hyrum's law and the parity rule (main and
+mini behave the same except for the values they hand out, #281, types
+included), and because this form brought #285's wrong steps. `Decided` is
+deleted. The text below records the form and its evidence as they were._
 
 - **The rule:** a call never produces a union, or a wider type, that the
   receiver didn't already have. Main's `and`, `andThen`, `or` and `orElse` keep
@@ -261,7 +270,12 @@ _Decided by the owner on 2026-11-30. It supersedes the joining in
 ### What the first member is for (#279)
 
 _Decided by the owner, 2026-12-01: the two-member form stays. What each form
-does was measured on TypeScript 6.0.3, 5.9.3 and 5.8.3._
+does was measured on TypeScript 6.0.3, 5.9.3 and 5.8.3. **Superseded the same
+day** with decision 5, by
+[decision 6](#6-main-infers-as-mini-does-237):
+no argument has two members now. A chain of open steps stays flat there as in
+mini, and an open step's result goes where a declared one's does, so what the
+first member was for holds without it. The measurements stay as evidence._
 
 The first member, `mini.Option<SelfT | Nothing>`, is for code generic over the
 parameter whose results aren't annotated. An **open** step there is one that
@@ -342,3 +356,76 @@ each part of the argument is for: the first member (flat chains, and the uses of
 two results, in every joint method), the union outside the enum (declared unions
 on an open receiver) and `Nothing` (a receiver's type kept). Before #279 they
 pinned only the last two: both forms above passed them.
+
+_Since decision 6 (2026-12-01): the kept and nested cases of #285 are rejected,
+so `known-bug.test.ts` is deleted. The nullable receiver is TypeScript's own bug
+(microsoft/TypeScript#65752), which mini has too; `typescript-65752.test.ts`
+beside `Result`'s main pins it. The `receiver-decides.test.ts` files are now
+`joint-methods.test.ts`, without the tests of this decision's rule._
+
+## 6. Main infers as mini does (#237)
+
+_Decided by the owner on 2026-12-01 (form X of #237's prototype). It supersedes
+[decision 5](#5-the-receiver-decides-237) and puts
+[decision 3](#3-mains-and-andthen-or-and-orelse-infer-as-minis-do-15)'s rule
+back in force, in a new form._
+
+- **The rule:** main and mini behave the same except for the values they hand
+  out (#281), and that covers types: a main call infers exactly what the mini
+  call does. **Why:** Hyrum's law (any observable behavior will be depended on
+  by someone), so a second set of inference rules is a second API; and the
+  receiver deciding brought #285's wrong steps in generic code.
+- **The form:** a joint method is mini's own signature with `self` moved to a
+  typed `this`, and one signature, with no plain overload:
+  `or<SelfT = T>(this: mini.Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT>`,
+  and for `Result`, whose mini `self` is a `SelfResult`,
+  `and<U, SelfE = E, SelfT = unknown>(this: mini.SelfResult<Erased<SelfT>, SelfE>, res: mini.Result<U, SelfE>): Result<U, SelfE>`.
+  Every type parameter the receiver passes is the method's own, named `Self`
+  and the class's name for it, defaulting to the class's (to `unknown` where
+  mini erases it, since nothing infers it); the method's own come first, so an
+  explicit type argument (`andThen<string>(…)`) means what it did, then the
+  ones `joint` lists, then the rest.
+- **Mini first.** Mini's `Result` combinators took `self: Result<T, E>`, which
+  inferred a narrowed receiver's types position by position: after `isOk`,
+  `and(r, Err(x))` took the `Ok` value's type for the error. They now take a
+  `SelfResult<T, E>`, inferred from a type-only `"~types"` member that a
+  predicate's narrowing leaves whole, and from the variants only where that
+  gives nothing (`Weak`). A type parameter the function doesn't use is
+  `Erased`, so a union of receivers may disagree on it (`Option`'s `and` too).
+  Enum core exports `Weak` and `Erased`; the emitted JavaScript is unchanged.
+- **What it removes:** `Decided` and `@sekhmet/enum/decided`, gen-main's
+  `readers`, its erasure by variance and its plain overload.
+- **Measured** (2026-12-01, TypeScript 6.0.3, #237's harness, on the merged
+  form): of 44,173 sampled calls, main and mini differ in 6, each alike when
+  checked alone, so from the order TypeScript checks in. Against the main
+  before this decision, of 21,479 calls (9,143 of which compiled there), 1,192
+  compile that didn't, 805 infer another type, and 648 stop, every one a union
+  of receivers (`TS2684`).
+- **What stops compiling:** a union of receivers whose callback would be handed
+  different types, `(Result<string, E> | Result<number, E>).andThen((v) => …)`,
+  and one that disagrees on the type a step shares; mini rejects them too. A
+  covariant annotation is enough:
+  `const r: Result<string | number, E> = u`. A union of effects that disagree on
+  their input stops in `and` and `or`; annotate it with an input both accept,
+  `Effect<A & B, T, E>`. What decision 5 rejected compiles
+  again, joined as in mini: two literals of one primitive, `null` on a value
+  type, a class the other structurally fits (the wider wins), and `any` or an
+  empty `Map` spread to the result.
+- **Ruled out: XC,** which kept a union of receivers taking such a callback, as
+  main did before. It is the last exception where main does better than mini,
+  and the parity rule has none.
+- **Known limits, in both forms.** A main `Result` that enum core's `isolate`
+  narrowed keeps its error whole, where mini's predicates leave it open. The
+  nullable receiver of #285 (`Result<T | null, E>`, a wrong step after a right
+  one off the same receiver) is TypeScript's own bug,
+  [microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752).
+- **Not yet in this form:** `Outcome` and `Recovery` (#267, #268), the
+  terminals (`unwrapOr`, `unwrapOrElse`), and #237's other methods. The other
+  mini functions that take a plain receiver where a predicate can narrow it
+  still infer it position by position.
+- **Tests:** `infers-as-mini.test.ts` beside `Option`'s and `Result`'s main, and
+  in effect's `tests/`, writes each joint method's calls through both forms and
+  compiles only where they infer alike; `joint-methods.test.ts` pins what they
+  accept and return.
+
+_Implemented 2026-12-01 (#237)._
