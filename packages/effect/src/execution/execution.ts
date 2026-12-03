@@ -110,8 +110,9 @@ function runFiber<I, T, E>(self: Fiber<I, T, E>): void {
 		}
 	}
 
-	// Budget exhausted but fiber still running - reschedule
-	scheduler.run(() => runFiber(self));
+	// Budget exhausted: go on in a later turn. This runs inside a turn, so the
+	// scheduler is Running and the next turn is Continued, as with run.
+	scheduler.resume(() => runFiber(self));
 }
 
 /**
@@ -206,7 +207,7 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 										{ currentOutput: continuation, finalizers },
 									];
 
-									scheduler.run(() => runFiber(self));
+									scheduler.resume(() => runFiber(self));
 								},
 								Complete: () => {},
 							});

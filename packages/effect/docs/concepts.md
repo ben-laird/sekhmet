@@ -223,24 +223,47 @@ or `NaN` would loop forever without doing any work. Between turns it calls its *
 the next turn runs. A raw task given to `scheduler.run` that throws doesn't stop
 the others: once the turns that ran without a yield are over, the scheduler is
 `Idle` or has its next turn scheduled, and the throw leaves it, unchanged if it
-is the only one, else with the others in one `AggregateError`. On `sync()` it
-leaves through `run`; on a schedule that yields, through the event loop. A
+is the only one, else with the others in one `AggregateError`. It leaves
+through the call that dispatched the turn when the schedule runs that turn at
+once: `run` on `sync()`, and on `throttled()` also `resume` for a `"Resumed"`
+turn between yields, called from a fiber's `Async` resolver. When the schedule
+runs the turn later, it leaves through the event loop. A
 fiber catches what its effect throws, and ends `Panicked` when a step hands it
 anything but a continuation, so neither leaves the turn. The built-in schedules:
 
-| Schedule      | Next turn runs                                                                     |
-| ------------- | ---------------------------------------------------------------------------------- |
-| `sync()`      | immediately, in the same call stack (stack-safe)                                   |
-| `microtask()` | in a microtask (`queueMicrotask`)                                                  |
-| `macrotask()` | in a macrotask (`setTimeout`, optional `delay`)                                    |
-| `adaptive()`  | microtask when the queue is deep (`busyThreshold`, default 16), else macrotask     |
-| `throttled()` | synchronously, except every `turnsPerTick` turns (default 4) it yields a macrotask |
-| `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask      |
+| Schedule      | Next turn runs                                                                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sync()`      | immediately, in the same call stack (stack-safe)                                                                                                      |
+| `microtask()` | in a microtask (`queueMicrotask`)                                                                                                                     |
+| `macrotask()` | in a macrotask (`setTimeout`, optional `delay`)                                                                                                       |
+| `adaptive()`  | microtask when the queue is deep (`busyThreshold`, default 16), else macrotask                                                                        |
+| `throttled()` | synchronously, except every `turnsPerTick` turns (default 4) it yields a macrotask; a `"Started"` turn it would run synchronously runs on a microtask |
+| `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask; a `"Started"` turn always a microtask                                  |
 
 `sync` suits tests and scripts: a fork runs to completion (or to its first
-`Async`) before `fork` returns. In an app, a yielding schedule keeps the event
-loop responsive. You can also pass your own function; it receives the step to
-run and a context with `queueDepth`, `turnIndex` and `stepsLastTurn`.
+`Async`) before `fork` returns. Every other built-in schedule returns from
+`fork` before the effect runs. In an app, a yielding schedule keeps the event
+loop responsive.
+
+You can also pass your own function; it receives the step to run and a context
+with `queueDepth`, `turnIndex`, `stepsLastTurn` and `reason`, why the turn is
+dispatched:
+
+| `reason`      | The turn is dispatched because                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `"Started"`   | `scheduler.run` queued a task on an `Idle` scheduler: new work, such as `fork` starts                    |
+| `"Resumed"`   | `scheduler.resume` queued a task on an `Idle` scheduler: a fiber going on once its `Async` step resolves |
+| `"Continued"` | tasks were left in the queue when the last turn ended                                                    |
+
+A schedule that runs a `"Started"` turn at once runs the new work inside the
+call that started it, so `fork` returns after its effect has run, as on
+`sync()`. `throttled` runs that turn on a microtask instead, and lets a
+`"Resumed"` one carry on at once; `batched` runs every `"Started"` turn on a
+microtask, so a burst of new work starts the same way whatever ran before, and
+backs a `"Resumed"` turn off to a macrotask after a light turn, so a fiber
+awaiting in a loop lets timers run.
+[Start every burst with a macrotask](./recipes.md#start-every-burst-with-a-macrotask)
+wraps `throttled` in a schedule of your own, and
 [Testing effects](./testing.md#crank-a-fiber-by-hand) uses one to run turns by
 hand.
 

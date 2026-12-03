@@ -240,7 +240,8 @@ so `new Scheduler` or `new Runtime`
 
 ### Scheduler
 
-`Scheduler`: runs queued tasks in FIFO order, in [turns](#turn). Between turns
+`Scheduler`: runs queued tasks in FIFO order, in [turns](#turn): `run(task)`
+queues new work, and [`resume(task)`](#scheduler-resume) work going on. Between turns
 it calls its [schedule function](#schedule-function) to decide when the next
 turn runs. Its `state` is a `SchedulerState`
 (`@sekhmet/effect/scheduler-state`): `Idle`, `Scheduled` (a turn is pending)
@@ -258,17 +259,38 @@ scheduler's step budget. A task queued during a turn runs in a later one.
 
 `ScheduleFn`: `(runStep, context) => void`, called once per turn to run
 `runStep` now or later. Its `ScheduleContext` gives the `queueDepth`, the
-`turnIndex` and the `stepsLastTurn`. It is called without a receiver, as a
-host function like `queueMicrotask` requires.
+`turnIndex`, the `stepsLastTurn` and the [turn reason](#turn-reason). It is
+called without a receiver, as a host function like `queueMicrotask` requires.
+
+### Turn reason
+
+`TurnReason`, the `reason` of a `ScheduleContext`: why the scheduler dispatches
+a turn. `"Started"`: [`run`](#scheduler) queued new work on an `Idle`
+scheduler, such as a fiber `fork` starts. `"Resumed"`:
+[`resume`](#scheduler-resume) queued work going on on an `Idle` scheduler.
+`"Continued"`: tasks were left when the last turn ended. A schedule that runs a
+`"Started"` turn at once runs the new work inside the call that started it.
+
+### Scheduler resume
+
+`Scheduler.resume(task)`: queues a task that goes on with work the scheduler
+ran before, as `run` does, except that the turn it dispatches from `Idle` has
+the [reason](#turn-reason) `"Resumed"`. A fiber resumes through it once its
+`Async` step resolves, so a schedule can let it carry on where it makes new
+work wait. Called during a turn, as when a fiber's step budget runs out, it
+only queues the task, and the next turn is `"Continued"`.
 
 ### Built-in schedules
 
 The schedule functions the package provides: `sync` (now, in the same call
 stack, stack-safe), `microtask`, `macrotask` (with an optional `delay`),
 `adaptive` (a microtask when the queue is at least `busyThreshold` deep, else a
-macrotask), `throttled` (a macrotask every `turnsPerTick` turns, else now) and
+macrotask), `throttled` (a macrotask every `turnsPerTick` turns, else now,
+except that a `"Started"` turn it would run now runs on a microtask, so `fork`
+always returns before its effect runs) and
 `batched` (a microtask after a turn of at least `fullTurnThreshold` steps, else
-a macrotask).
+a macrotask; a `"Started"` turn, new work reaching it `Idle`, always a
+microtask, whatever the burst before it ran).
 
 ## Shared terms
 

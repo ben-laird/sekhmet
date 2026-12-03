@@ -8,6 +8,7 @@ export type {
 	ScheduleContext,
 	ScheduleFn,
 	SchedulerOptions,
+	TurnReason,
 } from "./scheduler.ts";
 export { Scheduler } from "./scheduler.ts";
 export type {

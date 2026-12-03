@@ -336,40 +336,35 @@ Deno.test("an import under load keeps the event loop served, contains a poison r
 	);
 });
 
-Deno.test({
-	name: "a throttled scheduler that has run before still reads no row before it first yields (ignored until #222)",
-	ignore: true,
-	fn: async () => {
-		// Given: fake time, and a worker on a throttled scheduler that runs
-		// one fiber per turn
-		/** The batches the worker imports, one after another. */
-		const BATCHES = 3;
+Deno.test("a throttled scheduler that has run before still reads no row before forking returns", async () => {
+	// Given: fake time, and a worker on a throttled scheduler that runs
+	// one fiber per turn
+	/** The batches the worker imports, one after another. */
+	const BATCHES = 3;
 
-		/** The records in each batch. */
-		const BATCH_SIZE = 3;
+	/** The records in each batch. */
+	const BATCH_SIZE = 3;
 
-		using time = new FakeTime();
-		const store = emptyStore();
-		const runtime = throttledRuntime({ store, stepBudget: 1 });
+	using time = new FakeTime();
+	const store = emptyStore();
+	const runtime = throttledRuntime({ store, stepBudget: 1 });
 
-		// When: it imports each batch after the one before has finished,
-		// noting the rows read before forking returned
-		const readWhileForking: number[] = [];
-		for (let batch = 0; batch < BATCHES; batch++) {
-			const before = store.rowsRead;
-			for (const record of ledgerExport({ count: BATCH_SIZE })) {
-				fork(runtime, importRecord(record));
-			}
-			readWhileForking.push(store.rowsRead - before);
-			await settle({ time });
+	// When: it imports each batch after the one before has finished,
+	// noting the rows read before forking returned
+	const readWhileForking: number[] = [];
+	for (let batch = 0; batch < BATCHES; batch++) {
+		const before = store.rowsRead;
+		for (const record of ledgerExport({ count: BATCH_SIZE })) {
+			fork(runtime, importRecord(record));
 		}
+		readWhileForking.push(store.rowsRead - before);
+		await settle({ time });
+	}
 
-		// Then: like the first, no later batch read a row before forking
-		// returned; today they read 1, then 2, as turnIndex carries over
-		assertEquals(
-			readWhileForking,
-			Array.from({ length: BATCHES }, () => 0),
-			"every batch should start on a yield, whatever ran before it",
-		);
-	},
+	// Then: like the first, no later batch read a row before forking returned
+	assertEquals(
+		readWhileForking,
+		Array.from({ length: BATCHES }, () => 0),
+		"every batch should start after forking returns, whatever ran before it",
+	);
 });

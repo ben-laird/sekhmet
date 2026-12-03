@@ -16,6 +16,20 @@ import { requireStepBudget } from "../step-budget.ts";
 const DEFAULT_STEP_BUDGET = 128;
 
 /**
+ * Why the scheduler is dispatching a turn, as {@linkcode ScheduleContext.reason}
+ * reports it:
+ *
+ * - `"Started"`: a task from {@linkcode Scheduler.run} reached an `Idle`
+ *   scheduler. It is new work, such as a fiber `fork` starts, so a schedule
+ *   that runs this turn at once runs the task inside the caller of `run`.
+ * - `"Resumed"`: a task from {@linkcode Scheduler.resume} reached an `Idle`
+ *   scheduler. It goes on with work the scheduler ran before, such as a fiber
+ *   whose `Async` step has resolved.
+ * - `"Continued"`: tasks were left in the queue when the last turn ended.
+ */
+export type TurnReason = "Started" | "Resumed" | "Continued";
+
+/**
  * Contextual information passed to a {@linkcode ScheduleFn} each time it is
  * called. Can be used to make dynamic scheduling decisions.
  */
@@ -36,6 +50,13 @@ export interface ScheduleContext {
 	 * Zero on the first scheduling call (no prior turn has run).
 	 */
 	readonly stepsLastTurn: number;
+
+	/**
+	 * Why this turn is dispatched: new work or resumed work reaching an `Idle`
+	 * scheduler, or tasks left over from the last turn. See
+	 * {@linkcode TurnReason}.
+	 */
+	readonly reason: TurnReason;
 }
 
 /**
@@ -96,7 +117,8 @@ export interface SchedulerOptions {
 /**
  * A cooperative task scheduler for `() => void` tasks.
  *
- * Tasks enqueued via {@linkcode Scheduler.run} are executed in FIFO order. A
+ * Tasks enqueued via {@linkcode Scheduler.run} (new work) or
+ * {@linkcode Scheduler.resume} (work going on) are executed in FIFO order. A
  * task that throws doesn't stop the others: its throw leaves the scheduler once
  * the turns that run without a yield are over, unchanged if it is the only one,
  * else with the others in an `AggregateError`.
@@ -165,11 +187,12 @@ export class Scheduler {
 	}
 
 	/**
-	 * Enqueues a task for execution by this scheduler.
+	 * Enqueues a task that starts new work, such as a fiber `fork` starts.
 	 *
 	 * If the scheduler is `Idle`, transitions to `Scheduled` and dispatches
-	 * a drain turn via the scheduling function. If `Running` or `Scheduled`,
-	 * the task is enqueued and the active drain will pick it up.
+	 * a drain turn via the scheduling function, with the reason `"Started"`. If
+	 * `Running` or `Scheduled`, the task is enqueued and the active drain will
+	 * pick it up.
 	 *
 	 * On a schedule that calls back synchronously, such as `sync()`, the turns
 	 * run before `run` returns, and it throws what their tasks threw once the
@@ -179,12 +202,40 @@ export class Scheduler {
 	 * @param task - The task to run
 	 */
 	run(task: () => void): void {
+		this.#enqueue({ task, reason: "Started" });
+	}
+
+	/**
+	 * Enqueues a task that goes on with work this scheduler ran before, such as
+	 * a fiber resuming once its `Async` step resolves.
+	 *
+	 * It is {@linkcode Scheduler.run}, except that the turn it dispatches from
+	 * `Idle` has the reason `"Resumed"`, so a schedule can let resumed work
+	 * carry on where it would make new work wait.
+	 *
+	 * @param task - The task to run
+	 */
+	resume(task: () => void): void {
+		this.#enqueue({ task, reason: "Resumed" });
+	}
+
+	/**
+	 * Queues a task, and dispatches a drain turn for the given reason if the
+	 * scheduler is `Idle`.
+	 */
+	#enqueue({
+		task,
+		reason,
+	}: {
+		readonly task: () => void;
+		readonly reason: TurnReason;
+	}): void {
 		this.#queue.push(task);
 
 		match(this.#state)({
 			Idle: () => {
 				getStructParams(this.#state).variant = ["Scheduled"];
-				this.#dispatch(() => this.#drain());
+				this.#dispatch({ runStep: () => this.#drain(), reason });
 			},
 			Scheduled: () => {},
 			Running: () => {},
@@ -195,11 +246,18 @@ export class Scheduler {
 	 * Calls the scheduling function with a context snapshot and a drain callback.
 	 * Increments the turn index for each dispatch.
 	 */
-	#dispatch(runStep: () => void): void {
+	#dispatch({
+		runStep,
+		reason,
+	}: {
+		readonly runStep: () => void;
+		readonly reason: TurnReason;
+	}): void {
 		const context: ScheduleContext = {
 			queueDepth: this.#queue.length,
 			turnIndex: this.#turnIndex++,
 			stepsLastTurn: this.#stepsLastTurn,
+			reason,
 		};
 
 		// Called without a receiver: host functions such as workerd's
@@ -209,8 +267,8 @@ export class Scheduler {
 	}
 
 	/**
-	 * Entry point for each dispatched turn, the first and every one resumed after
-	 * a yield. Sets state to `Running` and starts the turn loop.
+	 * Entry point for each dispatched turn: a burst's first, and every one that
+	 * continues after a yield. Sets state to `Running` and starts the turn loop.
 	 */
 	#drain(): void {
 		getStructParams(this.#state).variant = ["Running"];
@@ -244,12 +302,15 @@ export class Scheduler {
 			let stillInDispatch = true;
 			let syncReschedule = false;
 
-			this.#dispatch(() => {
-				if (stillInDispatch) {
-					syncReschedule = true; // sync: loop again without recursing
-				} else {
-					this.#drain(); // async: a fresh turn loop, Running again, from the callback
-				}
+			this.#dispatch({
+				runStep: () => {
+					if (stillInDispatch) {
+						syncReschedule = true; // sync: loop again without recursing
+					} else {
+						this.#drain(); // async: a fresh turn loop, Running again, from the callback
+					}
+				},
+				reason: "Continued",
 			});
 
 			stillInDispatch = false;
