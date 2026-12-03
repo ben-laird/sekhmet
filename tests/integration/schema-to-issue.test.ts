@@ -8,6 +8,7 @@
 
 import { fail, succeed } from "@sekhmet/breaker/recovery";
 import { issue } from "@sekhmet/issue/issue";
+import { Ok } from "@sekhmet/panic/outcome";
 import { object } from "@sekhmet/schema/composites";
 import { entries, type Issues } from "@sekhmet/schema/core";
 import { formatIssue, type SchemaIssue } from "@sekhmet/schema/issue";
@@ -91,8 +92,8 @@ Deno.test("a schema's parse failure becomes an issue, recovered by a default aft
 
 	// Then: the backup repair failed, and the default recovered
 	assertEquals(
-		ended.unwrap(),
-		DEFAULT_CONFIG,
+		ended,
+		Ok(DEFAULT_CONFIG),
 		"the default should recover once the backup repair fails",
 	);
 

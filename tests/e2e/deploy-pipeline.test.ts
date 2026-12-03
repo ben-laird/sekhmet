@@ -39,7 +39,7 @@ import {
 import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
 import { Adopted } from "@sekhmet/lifetime/adoption";
 import { matrix } from "@sekhmet/matrix";
-import { Outcome } from "@sekhmet/panic/outcome";
+import * as outcome from "@sekhmet/panic/outcome";
 import { object } from "@sekhmet/schema/composites";
 import { fromError, type Issues, Schema } from "@sekhmet/schema/core";
 import { Custom } from "@sekhmet/schema/issue";
@@ -382,8 +382,8 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 
 	// Then: the missing registry URL was recovered from with the default
 	assertEquals(
-		recovered.unwrap(),
-		DEFAULT_REGISTRY,
+		recovered,
+		outcome.Ok(DEFAULT_REGISTRY),
 		"the missing registry URL should be recovered from with the default registry",
 	);
 
@@ -474,11 +474,15 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 	// Then: every value handed back is a main one
 	assertInstanceOf(parsing, Vow, "a parse should hand back a main vow");
 
-	assertInstanceOf(parsed, Outcome, "a parse should settle a main outcome");
+	assertInstanceOf(
+		parsed,
+		outcome.Outcome,
+		"a parse should settle a main outcome",
+	);
 
 	assertInstanceOf(
 		recovered,
-		Outcome,
+		outcome.Outcome,
 		"a recovery should settle a main outcome",
 	);
 
@@ -487,7 +491,7 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 	for (const started of startedConnections) {
 		assertInstanceOf(
 			started,
-			Outcome,
+			outcome.Outcome,
 			"starting a connection should settle a main outcome",
 		);
 	}

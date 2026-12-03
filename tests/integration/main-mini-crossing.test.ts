@@ -22,6 +22,7 @@ import * as miniResult from "@sekhmet/enum/result/mini";
 import { Issue, issue } from "@sekhmet/issue/issue";
 import * as miniIssue from "@sekhmet/issue/issue/mini";
 import { Err, Ok, Outcome } from "@sekhmet/panic/outcome";
+import * as miniOutcome from "@sekhmet/panic/outcome/mini";
 import { Schema } from "@sekhmet/schema/core";
 import { all, Vow } from "@sekhmet/vow";
 import * as miniVow from "@sekhmet/vow/mini";
@@ -70,6 +71,12 @@ const CONFIG_NOT_FOUND = "config/NotFound";
 /** The missing-config issues' message. */
 const MISSING_CONFIG_MESSAGE = "No config file at `app.json`.";
 
+/** The wording an issue for the missing config is wrapped with. */
+const WRAPPING = {
+	code: "config/LoadFailed",
+	message: "Couldn't load the config.",
+} as const;
+
 /**
  * A main schema whose parser hands back mini results: an integer port, or
  * {@linkcode NOT_A_PORT}.
@@ -84,12 +91,6 @@ function portSchema(): Schema<string, number, string> {
 		},
 	});
 }
-
-/** The wording an issue for the missing config is wrapped with. */
-const WRAPPING = {
-	code: "config/LoadFailed",
-	message: "Couldn't load the config.",
-} as const;
 
 /** An issue for the missing config file. */
 function missingConfig(): Issue<string> {
@@ -244,6 +245,44 @@ Deno.test("main vows from schema parses go into mini all, which hands back a min
 		joinedMain.poll().expectReady("all of sync parses should settle at once"),
 		[Ok(Number(GOOD_PORT)), Err(NOT_A_PORT)],
 		"main all should hold each parse's main outcome, in order",
+	);
+
+	// Then: nothing panicked
+	assertEquals(reported, [], "nothing should panic on the way");
+});
+
+Deno.test("a breaker's main guard goes into mini run, which hands back a mini vow of a mini outcome", () => {
+	// Given: a breaker guarding a mini recovery that prices the known SKU
+	const { panics, reported } = recordingPanicRuntime();
+	const { clock } = fakeClock();
+	const breaker = new Breaker({ clock, panics });
+	const price = breaker.guard({
+		recovery: miniRecovery.succeed<string, number>(PRICE),
+		whenOpen: failClosed,
+	});
+
+	// When: the main guard is run with mini run
+	const viaMini = miniRecovery.run(price, KNOWN_SKU);
+
+	// Then: mini run hands back a mini vow of a mini outcome, as a mini
+	// function does, even for a main recovery
+	assertNotInstanceOf(viaMini, Vow, "mini run should hand back a mini vow");
+
+	const settled = Vow.fromMini(viaMini)
+		.poll()
+		.expectReady("a sync guarded run should settle at once");
+	// {}
+
+	assertNotInstanceOf(
+		settled,
+		Outcome,
+		"mini run should settle a mini outcome",
+	);
+
+	assertEquals(
+		settled,
+		miniOutcome.Ok(PRICE),
+		"the guarded run should settle Ok with the price",
 	);
 
 	// Then: nothing panicked
