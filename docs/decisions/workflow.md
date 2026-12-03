@@ -54,8 +54,10 @@ whose cause is an issue:
 `isTodoPanic`, `isUnimplementedPanic`, `isUnreachablePanic` and
 `isInvariantPanic` check `value instanceof Panic` (which holds across copies
 of `@sekhmet/primordials` 0.1.2 and later), then read the cause once with
-`readIssue` and compare its code, all inside one `try`/`catch`, since the
-`cause` getter and an `instanceof` on a Proxy run code. Before this, each
+`readIssue` and compare its code inside a `try`/`catch`, since the `cause`
+getter runs code (a subclass's or a Proxy's can throw); `instanceof Panic`
+itself never throws, since `Panic[Symbol.hasInstance]` catches what it runs.
+Before this, each
 read a private brand that `WorkflowPanic`, a `Panic` subclass, set when a
 helper threw.
 
@@ -66,7 +68,9 @@ helper threw.
   passes, even one built by hand. The guides' promise that "a `Panic` built
   by hand with the same name is not one" is dropped. A guard can also run a
   Proxy trap now, but still never throws.
-- **The narrowing type:** `Panic<Issue<TodoCause>>` and so on, with the mini
+- **The narrowing type:** `Panic<Issue<TodoCause>>` and so on (renamed
+  `Panic<Issue<TodoInfo>>` in
+  [decision 4](#4-the-records-are-named-info-owner-2026-12-03-164)), with the mini
   `Issue`, as `isIssue` narrows (issue decision 27): another copy's issue is
   no instance of this copy's classes and has no methods. A caller reads it
   with main's `Issue.fromMini(payload.cause).value()`, or mini's `value`.
@@ -109,3 +113,22 @@ for `InvariantInfo`), read from the `readIssue` snapshot inside the same
 - **Not checked:** the keys' values (that `subtasks` is an array, or `check`
   an object). A hand-built info with the keys but wrong values still passes;
   nothing Sekhmet throws has one.
+
+## 6. An issue's message is the header; the panic's carries the values (owner, 2026-12-03, #164)
+
+Per #164's "Conventions found in review": an issue's message is stable,
+neutral wording with no runtime values, and the panic's message is the
+caller's or the context's text. Each workflow issue's message is its helper's
+fixed header (`a code path that is not implemented yet was executed`,
+`a code path that is deliberately not implemented was executed`,
+`an unreachable code path was executed` or `an invariant was violated`), a
+constant in the source; nothing a caller passes, not the description, the
+expected behavior, a rendered value or a URL, reaches it. Those go into the
+panic's message, after the header, and into the issue's value.
+
+- **Why:** a code and a message that never vary let a report, a log search or
+  a dashboard group every occurrence of one problem; the values that differ
+  per occurrence are in the value, as data, and in the panic's message.
+- **The repeated header:** the panic's message opens with the same line as
+  the issue's message. Panic's default hook skips that repeated line when it
+  renders the cause, so workflow changes nothing for it.
