@@ -96,7 +96,10 @@ export interface SchedulerOptions {
 /**
  * A cooperative task scheduler for `() => void` tasks.
  *
- * Tasks enqueued via {@linkcode Scheduler.run} are executed in FIFO order.
+ * Tasks enqueued via {@linkcode Scheduler.run} are executed in FIFO order. A
+ * task that throws doesn't stop the others: its throw leaves the scheduler once
+ * the turns that run without a yield are over, unchanged if it is the only one,
+ * else with the others in an `AggregateError`.
  * A {@linkcode SchedulerOptions.stepBudget} limits how many tasks run per turn,
  * yielding to the scheduling function between turns. For synchronous scheduling
  * functions, a trampoline prevents call stack overflow by detecting synchronous
@@ -168,6 +171,11 @@ export class Scheduler {
 	 * a drain turn via the scheduling function. If `Running` or `Scheduled`,
 	 * the task is enqueued and the active drain will pick it up.
 	 *
+	 * On a schedule that calls back synchronously, such as `sync()`, the turns
+	 * run before `run` returns, and it throws what their tasks threw once the
+	 * scheduler is `Idle` or `Scheduled`: one throw unchanged, several as an
+	 * `AggregateError`.
+	 *
 	 * @param task - The task to run
 	 */
 	run(task: () => void): void {
@@ -201,7 +209,8 @@ export class Scheduler {
 	}
 
 	/**
-	 * Entry point for execution. Sets state to `Running` and starts the turn loop.
+	 * Entry point for each dispatched turn, the first and every one resumed after
+	 * a yield. Sets state to `Running` and starts the turn loop.
 	 */
 	#drain(): void {
 		getStructParams(this.#state).variant = ["Running"];
@@ -216,11 +225,15 @@ export class Scheduler {
 	 * overflow. When the budget is exhausted, `#dispatch` is called with a
 	 * continuation. A `stillInDispatch` flag detects whether the scheduling
 	 * function called back synchronously (loop again) or asynchronously (start a
-	 * fresh `#runTurns` from the callback). Stack depth stays O(1).
+	 * fresh `#drain` from the callback). Stack depth stays O(1).
+	 *
+	 * What tasks threw is rethrown last, once the state is `Idle` or `Scheduled`
+	 * and the next turn dispatched, so a throw can't stop the scheduler.
 	 */
 	#runTurns(): void {
+		const thrown: unknown[] = [];
 		while (true) {
-			this.#runOneTurn();
+			this.#runOneTurn(thrown);
 
 			if (this.#queue.length === 0) {
 				getStructParams(this.#state).variant = ["Idle"];
@@ -235,7 +248,7 @@ export class Scheduler {
 				if (stillInDispatch) {
 					syncReschedule = true; // sync: loop again without recursing
 				} else {
-					this.#runTurns(); // async: start a fresh turn loop from the callback
+					this.#drain(); // async: a fresh turn loop, Running again, from the callback
 				}
 			});
 
@@ -247,16 +260,22 @@ export class Scheduler {
 			}
 			// sync: loop continues without recursing
 		}
+		if (thrown.length > 1) throw new AggregateError(thrown);
+		if (thrown.length === 1) throw thrown[0];
 	}
 
 	/**
-	 * Executes one batch of tasks up to the step budget. Pure work — no control
-	 * flow decisions, just state mutation.
+	 * Executes one batch of tasks up to the step budget, adding what they throw
+	 * to `thrown`. Pure work — no control flow decisions, just state mutation.
 	 */
-	#runOneTurn(): void {
+	#runOneTurn(thrown: unknown[]): void {
 		const batch = this.#queue.splice(0, this.#stepBudget);
 		for (const task of batch) {
-			task();
+			try {
+				task();
+			} catch (error: unknown) {
+				thrown.push(error);
+			}
 		}
 		this.#stepsLastTurn = batch.length;
 	}

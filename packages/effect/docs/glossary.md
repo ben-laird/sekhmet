@@ -244,7 +244,10 @@ so `new Scheduler` or `new Runtime`
 it calls its [schedule function](#schedule-function) to decide when the next
 turn runs. Its `state` is a `SchedulerState`
 (`@sekhmet/effect/scheduler-state`): `Idle`, `Scheduled` (a turn is pending)
-or `Running`. It changes in place as the scheduler runs.
+or `Running`. It changes in place as the scheduler runs. A task that throws
+doesn't stop it: the rest of the turn runs, and the throw leaves the scheduler
+once it is `Idle` or its next turn is scheduled, several as one
+`AggregateError`.
 
 ### Turn
 

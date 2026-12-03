@@ -220,7 +220,13 @@ A `Scheduler` runs queued tasks in FIFO order, up to `stepBudget` tasks per turn
 (default 128). Both budgets are a positive integer, or `Infinity` for no limit;
 `new Scheduler` and `new Runtime` panic on any other number, since a budget of 0
 or `NaN` would loop forever without doing any work. Between turns it calls its **schedule function** to decide when
-the next turn runs. The built-in schedules:
+the next turn runs. A raw task given to `scheduler.run` that throws doesn't stop
+the others: once the turns that ran without a yield are over, the scheduler is
+`Idle` or has its next turn scheduled, and the throw leaves it, unchanged if it
+is the only one, else with the others in one `AggregateError`. On `sync()` it
+leaves through `run`; on a schedule that yields, through the event loop. A
+fiber catches what its effect throws, and ends `Panicked` when a step hands it
+anything but a continuation, so neither leaves the turn. The built-in schedules:
 
 | Schedule      | Next turn runs                                                                     |
 | ------------- | ---------------------------------------------------------------------------------- |

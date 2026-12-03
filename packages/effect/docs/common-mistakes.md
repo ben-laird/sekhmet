@@ -19,9 +19,10 @@ isn't your mistake.
 | The effect ran before `fork` returned                          | [Sometimes it runs before fork returns](#sometimes-it-runs-before-fork-returns) (bug)                                       |
 | A fiber never completes                                        | [One path never resolves](#the-fiber-waits-for-ever), [a callback threw](#an-uncaught-error-and-a-fiber-that-waits)         |
 | `fork` never returns, or timers never fire                     | [The program hangs at full CPU](#the-program-hangs-at-full-cpu)                                                             |
-| Every fiber on a scheduler stops                               | [One throw, and nothing runs any more](#one-throw-and-nothing-runs-any-more) (bug)                                          |
+| `scheduler.run` throws                                         | [A raw task throws out of the scheduler](#a-raw-task-throws-out-of-the-scheduler)                                           |
 | A bug disappears without a trace                               | [Nobody hears of a panic](#nobody-hears-of-a-panic) (bug)                                                                   |
 | A `try` catches nothing                                        | [A try around fork catches nothing](#a-try-around-fork-catches-nothing)                                                     |
+| A fiber ends `Panicked` with `Panic (NotAContinuation)`        | [A step returns no continuation](#a-step-returns-no-continuation)                                                           |
 | `orElse` doesn't run                                           | [orElse skips a throw](#orelse-skips-a-throw)                                                                               |
 | `orElse` hides a bug or a cancel                               | [orElse swallows a panic](#orelse-swallows-a-panic)                                                                         |
 | An `Async` ends with a result you didn't expect                | [The wrong result wins](#the-wrong-result-wins)                                                                             |
@@ -500,19 +501,17 @@ assertEquals(
 );
 ```
 
-### One throw, and nothing runs any more
+### A raw task throws out of the scheduler
 
-**Known bug:** [#215](https://github.com/ben-laird/sekhmet/issues/215).
+You see: `scheduler.run` throws, or the event loop gets an uncaught error.
 
-You see: one throw out of `scheduler.run`, then every fiber you fork on that
-scheduler hangs.
+What went wrong: a raw task you gave `scheduler.run` threw. The other tasks and
+fibers still run, then the throw leaves the scheduler: out of `run` on `sync()`,
+and into the event loop on a schedule that yields. It leaves once the turns that
+ran without a yield are over, unchanged if it is the only one; several leave
+together as one `AggregateError`. Fibers catch what their effects throw.
 
-What went wrong: a raw task you gave `scheduler.run` threw. The scheduler stays in
-`Running`, so it never starts another turn. Fibers don't do this: they catch what
-their effects throw.
-
-Until it is fixed: fork an effect instead of running a raw task, or catch
-everything inside the task. A scheduler that is already stuck has to be replaced.
+Fix: fork an effect instead of running a raw task.
 
 ```ts
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -528,24 +527,19 @@ function task(): never {
 	throw boom;
 }
 
-const stuck = new Scheduler({ schedule: sync() });
-assertThrows(() => stuck.run(task), Error, "boom", "the task's throw escapes");
+const scheduler = new Scheduler({ schedule: sync() });
+assertThrows(
+	() => scheduler.run(task),
+	Error,
+	"boom",
+	"the task's throw should leave the scheduler",
+);
 
+assert(scheduler.state.isIdle(), "the scheduler should go on");
+
+// The fix: an effect
 const results: unknown[] = [];
-const onStuck = new Runtime<void>({
-	input: undefined,
-	config: { scheduler: stuck },
-});
-fork(onStuck, Success(1)).join((result) => results.push(result));
-
-assert(stuck.state.isRunning(), "the scheduler should be stuck (the bug)");
-assertEquals(results, [], "a later fiber should never run (the bug)");
-
-// Until it is fixed: an effect
-const runtime = new Runtime<void>({
-	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
-});
+const runtime = new Runtime<void>({ input: undefined, config: { scheduler } });
 const asEffect = new Effect<void, never, never>(task);
 for (const effect of [asEffect, Success(1)]) {
 	fork(runtime, effect).join((result) => results.push(result));
@@ -676,6 +670,67 @@ fork(runtime, Success(1).map(throws)).join((result) => {
 });
 
 assertEquals(heard, ["Error: boom"], "join should hear of the throw");
+```
+
+### A step returns no continuation
+
+You see: a fiber ends `Panicked`, with `Panic (NotAContinuation)` and a message
+such as `an effect step must return a continuation, got a Promise; an async
+function can't be a step: use Async`.
+
+What went wrong: an effect's function, a `Deferred` step, or an `Async`'s
+`resolve` handed the fiber something other than a continuation. The likeliest is
+an `async` function, which returns a `Promise`; others are `undefined` from a
+missing `return`, or a `Result` not wrapped in `Ready`. Types rule them out, so
+they come from JavaScript, an `any`, or a type assertion. The fiber ends
+`Panicked`; the scheduler and the other fibers go on.
+
+Fix: return a continuation from every step. To wait for a promise, use
+[`Async`](./continuations.md); for a value, `Ready(Ok(value))`.
+
+```ts
+import { assert, assertEquals } from "@std/assert";
+import { Async, Ready } from "@sekhmet/effect/continuation";
+import { Effect } from "@sekhmet/effect/effect";
+import { fork } from "@sekhmet/effect/fiber";
+import { Runtime } from "@sekhmet/effect/runtime";
+import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Ok } from "@sekhmet/enum/result";
+import * as miniResult from "@sekhmet/enum/result/mini";
+import { Panic } from "@sekhmet/panic";
+
+const runtime = new Runtime<void>({
+	input: undefined,
+	config: { scheduler: new Scheduler({ schedule: sync() }) },
+});
+
+// @ts-expect-error: an async function returns a Promise, not a continuation
+const promised = new Effect<void, number, never>(async () => {
+	return Ready(miniResult.Ok(await Promise.resolve(1)));
+});
+const payloads: unknown[] = [];
+fork(runtime, promised).join((result) => {
+	payloads.push(result.unwrapErr().unwrapPanicked());
+});
+const [payload] = payloads;
+
+assert(
+	payload instanceof Panic && payload.name === "Panic (NotAContinuation)",
+	"the fiber should end Panicked",
+);
+
+// The fix: wait for the promise with Async
+const work = Promise.resolve(1);
+const waited = new Effect<void, number, never>(() => {
+	return Async((resolve) => {
+		work.then((value) => resolve(Ready(miniResult.Ok(value))));
+	});
+});
+const results: unknown[] = [];
+fork(runtime, waited).join((result) => results.push(result));
+await work; // after the fiber's own callback on it
+
+assertEquals(results, [Ok(1)], "the fiber should succeed");
 ```
 
 ### orElse skips a throw

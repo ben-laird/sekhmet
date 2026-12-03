@@ -9,7 +9,8 @@
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
+import { Panic } from "@sekhmet/panic/mini/core";
+import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { runFirstStep } from "../continuation/chained.ts";
 import type { Cancellation } from "../continuation/mini/core.ts";
 import type { Effect, EffectOutput } from "../effect/mini/effect.ts";
@@ -151,6 +152,13 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 		},
 
 		Running: ({ currentOutput, finalizers }) => {
+			// Untyped code can hand back anything where a continuation is due;
+			// matching on it would throw out of the step, so the fiber ends Panicked.
+			if (!isContinuation(currentOutput)) {
+				complete(self, Err(Panicked(notAContinuation(currentOutput))));
+				return;
+			}
+
 			// Process one step: advance, set up async work, or complete with Ready
 			match(currentOutput)({
 				Ready: (effectResult) => {
@@ -173,10 +181,11 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 
 				Async: (asyncFn) => {
 					// The resolver is one-shot. A resolution arriving before asyncFn
-					// returns is held and applied once the step has been set up.
+					// returns is held, in a box so even `undefined` counts, and applied
+					// once the step has been set up.
 					let resolved = false;
 					let settingUp = true;
-					let earlyOutput: EffectOutput<T, E> | undefined;
+					let early: { readonly output: EffectOutput<T, E> } | undefined;
 
 					try {
 						const cancellation = asyncFn((continuation) => {
@@ -184,7 +193,7 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 							resolved = true;
 
 							if (settingUp) {
-								earlyOutput = continuation;
+								early = { output: continuation };
 								return;
 							}
 
@@ -206,8 +215,8 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 
 						if (unionKinds(fiberState) !== "Running") {
 							// Cancelled during setup, before cancel could see the cleanup.
-							if (earlyOutput === undefined) releaseCancelled(cancellation);
-						} else if (earlyOutput === undefined) {
+							if (early === undefined) releaseCancelled(cancellation);
+						} else if (early === undefined) {
 							getStructParams(fiberState).variant = [
 								"Suspended",
 								{ cancellation, finalizers },
@@ -215,7 +224,7 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 						} else {
 							getStructParams(fiberState).variant = [
 								"Running",
-								{ currentOutput: earlyOutput, finalizers },
+								{ currentOutput: early.output, finalizers },
 							];
 						}
 					} catch (exception: unknown) {
@@ -249,6 +258,60 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 		Suspended: () => {},
 		Complete: () => {},
 	});
+}
+
+/** The kinds of a `Continuation`'s variants. */
+const CONTINUATION_KINDS: ReadonlySet<unknown> = new Set([
+	"Ready",
+	"Async",
+	"Deferred",
+	"Chained",
+]);
+
+/**
+ * Whether `value` is a continuation, by its shape: a struct whose variant is
+ * one of a `Continuation`'s. Not `instanceof`, which fails across copies of
+ * the package.
+ */
+function isContinuation(value: unknown): boolean {
+	if (typeof value !== "object" || value === null || !(struct in value)) {
+		return false;
+	}
+	const params: unknown = value[struct];
+	if (typeof params !== "object" || params === null || !("variant" in params)) {
+		return false;
+	}
+	const { variant } = params;
+	return Array.isArray(variant) && CONTINUATION_KINDS.has(variant[0]);
+}
+
+/**
+ * The panic a fiber ends with when a step hands it something that isn't a
+ * continuation, its cause the value it got.
+ */
+function notAContinuation(returned: unknown): Panic<unknown> {
+	return new Panic({
+		name: "NotAContinuation",
+		message: `an effect step must return a continuation, got ${describeOutput(returned)}`,
+		cause: returned,
+	});
+}
+
+/** Names what a step returned, with a hint for the likeliest mistakes. */
+function describeOutput(returned: unknown): string {
+	if (returned === undefined || returned === null) return String(returned);
+	const type = typeof returned;
+	const article = type === "object" ? "an" : "a";
+	if (typeof returned !== "object" && typeof returned !== "function") {
+		return `${article} ${type}`;
+	}
+	if ("then" in returned && typeof returned.then === "function") {
+		return "a Promise; an async function can't be a step: use Async";
+	}
+	if (struct in returned) {
+		return "a struct that isn't a continuation; wrap a Result in Ready";
+	}
+	return `${article} ${type}`;
 }
 
 /**
@@ -290,7 +353,7 @@ function complete<I, T, E>(
 	});
 
 	// Each finalizer is isolated: a throw is logged and the rest still run.
-	// Rethrowing here would escape into the scheduler's turn and wedge it.
+	// Rethrowing here would escape the step and leave the scheduler.
 	function runFinalizers(finalizers: Finalizer<T, E>[]): void {
 		for (const finalizer of finalizers) {
 			try {

@@ -1,23 +1,31 @@
 /**
- * How a shared scheduler and its fibers fail: a raw task that throws leaves
- * the scheduler stuck in `Running`, so later fibers never run; a
+ * How a shared scheduler and its fibers fail: a raw task that throws doesn't
+ * stop later fibers, and its throw reaches whoever ran the turn; an effect
+ * step that returns anything but a continuation ends its fiber `Panicked`; a
  * `stepBudget` that isn't a positive integer or `Infinity` is refused
  * up front; and a long left-nested chain of `map`s completes. The failures
  * run on a hand-cranked schedule with a bounded number of turns, so a stall
  * shows up as a failed assertion rather than a hang.
- * Today's behavior is pinned where that's safe, and the expected behavior
- * is written down in ignored tests that link their issues. Exercises
- * `@sekhmet/effect`'s effect, fiber, runtime, scheduler and scheduler state.
+ * Exercises
+ * `@sekhmet/effect`'s continuation, effect, fiber, fiber error, runtime,
+ * scheduler and scheduler state.
  */
 
-import { type Effect, Success } from "@sekhmet/effect/effect";
+import { Async, Deferred, Ready } from "@sekhmet/effect/continuation";
+import { Effect, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import type { FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok, type Result } from "@sekhmet/enum/result";
+import * as miniResult from "@sekhmet/enum/result/mini";
 import { Panic } from "@sekhmet/panic";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 
 /** Turns a test cranks before it calls the scheduler stalled. */
 const MAX_TURNS = 100;
@@ -31,11 +39,18 @@ const VALUE = 42;
 /** The message the raw task throws with. */
 const TASK_FAILURE = "task failed";
 
+/** The name of the panic a fiber ends with when a step returns no continuation. */
+const NOT_A_CONTINUATION = "Panic (NotAContinuation)";
+
 /**
  * A scheduler whose schedule function only queues each turn, so the test
  * cranks them one at a time; `pendingTurns` counts the turns not yet run.
  */
-function handCrankedScheduler(): {
+function handCrankedScheduler({
+	stepBudget = Number.POSITIVE_INFINITY,
+}: {
+	readonly stepBudget?: number;
+} = {}): {
 	scheduler: Scheduler;
 	runNextTurn: () => boolean;
 	pendingTurns: () => number;
@@ -43,6 +58,7 @@ function handCrankedScheduler(): {
 	const pending: (() => void)[] = [];
 	const scheduler = new Scheduler({
 		schedule: (runStep) => void pending.push(runStep),
+		stepBudget,
 	});
 	return {
 		scheduler,
@@ -113,63 +129,253 @@ function throwingTask(): void {
 	throw new Error(TASK_FAILURE);
 }
 
-Deno.test("a throwing task leaves the scheduler Running, and a later fiber never runs (today)", () => {
-	// Given: a shared scheduler whose next task throws
-	const { scheduler, runNextTurn, pendingTurns } = handCrankedScheduler();
+Deno.test("a throwing task doesn't stop later fibers on the same scheduler", () => {
+	// Given: a shared scheduler whose first task throws
+	const { scheduler, runNextTurn } = handCrankedScheduler();
 	scheduler.run(throwingTask);
 
-	// When: the turn runs
-	assertThrows(
-		() => runNextTurn(),
-		Error,
-		TASK_FAILURE,
-		"the task's throw should escape the turn",
-	);
-
-	// Then: the scheduler is stuck in Running (#215)
-	assert(
-		scheduler.state.isRunning(),
-		"today the scheduler should stay Running after a task throws",
-	);
-
-	// When: a fiber is forked on it afterwards
+	// When: a fiber is forked after it, and every turn runs
 	const results = forkAndCollect({ scheduler, effect: Success(VALUE) });
+	const thrown: unknown[] = [];
+	const drained = runTurnsCollectingThrows({ runNextTurn, thrown });
 
-	// Then: no turn is ever scheduled for it (#215)
+	// Then: the scheduler drained, idle, and the fiber succeeded
+	assert(drained, "the scheduler should run out of turns");
+
+	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+
 	assertEquals(
-		pendingTurns(),
-		0,
-		"today a wedged scheduler should schedule no turn",
+		results,
+		[Ok(VALUE)],
+		"a fiber forked after a throwing task should still complete",
 	);
 
-	assertEquals(results, [], "today the later fiber should never complete");
+	// Then: the throw left the turn, once and unchanged
+	assertEquals(
+		thrown.map((error) => error instanceof Error && error.message),
+		[TASK_FAILURE],
+		"the task's throw should reach whoever ran the turn",
+	);
 });
 
-Deno.test({
-	// A throwing task wedges the scheduler: #215
-	ignore: true,
-	name: "a throwing task doesn't stop later fibers on the same scheduler",
-	fn: () => {
-		// Given: a shared scheduler whose first task throws
-		const { scheduler, runNextTurn } = handCrankedScheduler();
+Deno.test("a task that throws in a turn after a yield doesn't stop later fibers", () => {
+	// Given: a scheduler that runs one task per turn, with a task that throws
+	// in its second turn, and a fiber in its third
+	const { scheduler, runNextTurn } = handCrankedScheduler({ stepBudget: 1 });
+	scheduler.run(() => {});
+	scheduler.run(throwingTask);
+	const results = forkAndCollect({ scheduler, effect: Success(VALUE) });
+
+	// When: every turn runs
+	const thrown: unknown[] = [];
+	const drained = runTurnsCollectingThrows({ runNextTurn, thrown });
+
+	// Then: the scheduler drained, the throw left its turn, the fiber
+	// succeeded, and the scheduler is idle
+	assert(drained, "the scheduler should run out of turns");
+
+	assertEquals(
+		thrown.map((error) => error instanceof Error && error.message),
+		[TASK_FAILURE],
+		"the task's throw should leave its turn, once and unchanged",
+	);
+
+	assertEquals(results, [Ok(VALUE)], "the later fiber should complete");
+
+	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+});
+
+Deno.test("one task's throw leaves run() unchanged on a sync scheduler, after the burst", () => {
+	// Given: a sync scheduler that runs one task per turn, and a task that
+	// enqueues one that throws and one after it
+	const scheduler = new Scheduler({ schedule: sync(), stepBudget: 1 });
+	const failure = new Error(TASK_FAILURE);
+	const ran: string[] = [];
+	const seed = () => {
+		scheduler.run(() => {
+			throw failure;
+		});
+		scheduler.run(() => void ran.push("after"));
+	};
+
+	// When: it runs
+	const thrown = assertThrows(
+		() => scheduler.run(seed),
+		Error,
+		TASK_FAILURE,
+		"the task's throw should leave run()",
+	);
+
+	// Then: the very error the task threw left run(), once the task after it
+	// had run and the scheduler was idle
+	assertStrictEquals(thrown, failure, "the one throw should leave unchanged");
+
+	assertEquals(ran, ["after"], "the task after the throw should run first");
+
+	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+});
+
+Deno.test("tasks that throw on a sync scheduler throw together once it is idle", () => {
+	// Given: a sync scheduler, and a task that enqueues two that throw around
+	// one that doesn't
+	const scheduler = new Scheduler({ schedule: sync(), stepBudget: 1 });
+	const ran: string[] = [];
+	const seed = () => {
 		scheduler.run(throwingTask);
+		scheduler.run(() => void ran.push("between"));
+		scheduler.run(throwingTask);
+	};
 
-		// When: a fiber is forked after it, and every turn runs
-		const results = forkAndCollect({ scheduler, effect: Success(VALUE) });
-		const thrown: unknown[] = [];
-		const drained = runTurnsCollectingThrows({ runNextTurn, thrown });
+	// When: it runs
+	const error = assertThrows(
+		() => scheduler.run(seed),
+		AggregateError,
+		"",
+		"two throws should leave run() as one AggregateError",
+	);
 
-		// Then: the scheduler drained, idle, and the fiber succeeded
-		assert(drained, "the scheduler should run out of turns");
+	// Then: both throws are in it, the other task ran, and the scheduler is idle
+	assertEquals(
+		error.errors.map((each) => each instanceof Error && each.message),
+		[TASK_FAILURE, TASK_FAILURE],
+		"the error should hold both tasks' throws",
+	);
 
-		assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+	assertEquals(ran, ["between"], "a task between two throws should run");
 
-		assertEquals(
-			results,
-			[Ok(VALUE)],
-			"a fiber forked after a throwing task should still complete",
-		);
-	},
+	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+});
+
+Deno.test("an effect step that returns anything but a continuation ends its fiber Panicked", async (t) => {
+	// Untyped code can return anything where a continuation is due; each case
+	// builds such an effect, says what the panic's message names, and
+	// `settle` resolves any async work it started.
+	const cases: Record<
+		string,
+		() => {
+			effect: Effect<void, number, never>;
+			got: string;
+			settle: () => void;
+		}
+	> = {
+		"its body": () => {
+			return {
+				// @ts-expect-error: a body that returns no continuation
+				effect: new Effect(() => undefined),
+				got: "got undefined",
+				settle: () => {},
+			};
+		},
+		"an async body": () => {
+			return {
+				// @ts-expect-error: an async function returns a Promise
+				effect: new Effect(async () => {
+					return Ready(miniResult.Ok(await Promise.resolve(VALUE)));
+				}),
+				got: "got a Promise; an async function can't be a step: use Async",
+				settle: () => {},
+			};
+		},
+		"a body that returns a number": () => {
+			return {
+				// @ts-expect-error: a body that returns a number
+				effect: new Effect(() => VALUE),
+				got: "got a number",
+				settle: () => {},
+			};
+		},
+		"a body that returns a plain object": () => {
+			return {
+				// @ts-expect-error: a body that returns a plain object
+				effect: new Effect(() => ({})),
+				got: "got an object",
+				settle: () => {},
+			};
+		},
+		"a body that returns a bare result": () => {
+			return {
+				// @ts-expect-error: a body that returns a result, not Ready(result)
+				effect: new Effect(() => miniResult.Ok(VALUE)),
+				got: "got a struct that isn't a continuation; wrap a Result in Ready",
+				settle: () => {},
+			};
+		},
+		"a deferred step": () => {
+			return {
+				// @ts-expect-error: a deferred step that returns no continuation
+				effect: new Effect(() => Deferred(() => undefined)),
+				got: "got undefined",
+				settle: () => {},
+			};
+		},
+		"async work resolved at once": () => {
+			return {
+				effect: new Effect(() => {
+					return Async((resolve) => {
+						// @ts-expect-error: async work resolved with no continuation
+						resolve(undefined);
+					});
+				}),
+				got: "got undefined",
+				settle: () => {},
+			};
+		},
+		"async work resolved later": () => {
+			let resolveWithNothing = () => {};
+			return {
+				effect: new Effect(() => {
+					return Async((resolve) => {
+						resolveWithNothing = () => {
+							// @ts-expect-error: async work resolved with no continuation
+							resolve(undefined);
+						};
+					});
+				}),
+				got: "got undefined",
+				settle: () => resolveWithNothing(),
+			};
+		},
+	};
+
+	for (const [source, build] of Object.entries(cases)) {
+		await t.step(source, () => {
+			// Given: a shared scheduler, a fiber whose step returns no
+			// continuation, and a fiber forked after it
+			const { scheduler, runNextTurn } = handCrankedScheduler();
+			const { effect, got, settle } = build();
+			const broken = forkAndCollect({ scheduler, effect });
+			const later = forkAndCollect({ scheduler, effect: Success(VALUE) });
+
+			// When: every turn runs, before and after any async work settles
+			const thrown: unknown[] = [];
+			runTurnsCollectingThrows({ runNextTurn, thrown });
+			settle();
+			runTurnsCollectingThrows({ runNextTurn, thrown });
+
+			// Then: the fiber ended Panicked with a Panic naming what it got, and
+			// nothing left the turn
+			const [result] = broken;
+			const payload = result?.unwrapErr().unwrapPanicked();
+
+			assert(
+				payload instanceof Panic && payload.name === NOT_A_CONTINUATION,
+				"the fiber should end Panicked with a NotAContinuation panic",
+			);
+
+			assertEquals(
+				payload.message,
+				`an effect step must return a continuation, ${got}`,
+				"the panic should say what the step returned",
+			);
+
+			assertEquals(thrown, [], "no throw should leave the turn");
+
+			// Then: the later fiber succeeded and the scheduler is idle
+			assertEquals(later, [Ok(VALUE)], "the later fiber should complete");
+
+			assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+		});
+	}
 });
 
 Deno.test("an invalid stepBudget is refused before any work is scheduled", async (t) => {
