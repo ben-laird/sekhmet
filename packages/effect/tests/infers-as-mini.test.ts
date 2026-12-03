@@ -1,5 +1,6 @@
 /**
- * What main `Effect`'s `and`, `andThen`, `or` and `orElse` infer is what mini's
+ * What main `Effect`'s `and`, `andThen`, `or`, `orElse`, `mapInput` and
+ * `provide` infer is what mini's
  * functions do (#237): each call below is written through both forms, and
  * compiles only where the two infer the same input, value and error. A pair
  * the forms both reject is written twice, each half expected to fail. No call
@@ -22,6 +23,15 @@ interface Config {
 interface PooledConfig extends Config {
 	/** How many connections to hold */
 	readonly pool: number;
+}
+
+/** Whether a feature is on. */
+type Mode = "on" | "off";
+
+/** A config that says whether a feature is on. */
+interface ModeConfig extends Config {
+	/** The feature's mode */
+	readonly mode: Mode;
 }
 
 /** An open database, which has nothing in common with a config. */
@@ -317,6 +327,79 @@ Deno.test("arms, unions of receivers, a step by name and generic code infer as m
 	assertEquals(
 		[accepted.length, rejected.length],
 		[4, 2],
+		"each pair of calls should only be written",
+	);
+});
+
+Deno.test("mapInput and provide infer the input as mini's do", () => {
+	// Given: a receiver, and an adapt or an input of each kind
+	const accepted = [
+		// mapInput: the new input is adapt's; its return is the receiver's input
+		(r: Effect<Config, number, NotFound>, adapt: (url: string) => Config) => {
+			return alike({
+				main: r.mapInput(adapt),
+				mini: mini.mapInput(r, adapt),
+				same: true,
+			});
+		},
+		(r: Effect<Config, number, never>, adapt: (_: unknown) => PooledConfig) => {
+			return alike({
+				main: r.mapInput(adapt),
+				mini: mini.mapInput(r, adapt),
+				same: true,
+			});
+		},
+		(r: Effect<unknown, number, never>, adapt: (n: number) => number) => {
+			return alike({
+				main: r.mapInput(adapt),
+				mini: mini.mapInput(r, adapt),
+				same: true,
+			});
+		},
+		// provide: the input given, whether it says more or is a literal
+		(r: Effect<Config, number, NotFound>, input: PooledConfig) => {
+			return alike({
+				main: r.provide(input),
+				mini: mini.provide(r, input),
+				same: true,
+			});
+		},
+		(r: Effect<Mode, number, never>) => {
+			return alike({
+				main: r.provide("on"),
+				mini: mini.provide(r, "on"),
+				same: true,
+			});
+		},
+	];
+
+	// Given: a literal that widens to a string, and an input the receiver can't
+	// read, which both forms reject
+	const rejected = [
+		(r: Effect<ModeConfig, number, never>) => {
+			// @ts-expect-error: the unannotated "on" widens to a string
+			return r.mapInput((url: string) => ({ url, mode: "on" }));
+		},
+		(r: Effect<ModeConfig, number, never>) => {
+			// @ts-expect-error: the unannotated "on" widens to a string
+			return mini.mapInput(r, (url: string) => ({ url, mode: "on" }));
+		},
+		(r: Effect<Config, number, never>, input: Database) => {
+			// @ts-expect-error: a database isn't a config
+			return r.provide(input);
+		},
+		(r: Effect<Config, number, never>, input: Database) => {
+			// @ts-expect-error: a database isn't a config
+			return mini.provide(r, input);
+		},
+	];
+
+	// When: they are only written
+
+	// Then: each compiled as stated
+	assertEquals(
+		[accepted.length, rejected.length],
+		[5, 4],
 		"each pair of calls should only be written",
 	);
 });

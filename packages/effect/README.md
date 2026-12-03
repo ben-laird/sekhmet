@@ -113,7 +113,7 @@ assertEquals(
 | Entrypoint                        | What it holds                                                                                                 |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `@sekhmet/effect`                 | everything below (main style), except `Failed` and `Running`: import those from their subpaths                |
-| `@sekhmet/effect/effect`          | `Effect`, `Success`, `Failure`                                                                                |
+| `@sekhmet/effect/effect`          | `Effect`, `Success`, `Failure`, `ask`                                                                         |
 | `@sekhmet/effect/effect-error`    | `EffectError`: `Failed`, `ExceptionOccurred`                                                                  |
 | `@sekhmet/effect/execution`       | `fork`                                                                                                        |
 | `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                               |

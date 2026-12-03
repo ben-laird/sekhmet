@@ -476,7 +476,8 @@ What to know about `nextStep`:
 
 Calling an effect's function doesn't run the effect. It takes the first step, and
 returns a continuation, which may be a `Deferred`, an `Async` or a `Chained`
-rather than a result. Every built-in operator but `zip` returns a `Chained`, so
+rather than a result. Every built-in operator but `zip`, `provide` and
+`mapInput` returns a `Chained`, so
 this attempt catches what the effect's own function throws, and misses a throw
 from a `map`:
 
@@ -757,8 +758,8 @@ The runtime's input reaches only the effect you fork. An operator receives it,
 along with the `ctx`, and decides what the effects inside it get. Pass both on:
 `getStructParams(work)(input, ctx)`. Leaving one out is a type error.
 
-Pass another input to change what the inner effect reads. This gives an effect
-its input in advance:
+Pass another input to change what the inner effect reads. `provide` and `mapInput`
+do this. By hand, `provide` is:
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -804,7 +805,9 @@ assertEquals(
 ```
 
 It returns the inner continuation as it is: it has no use for the result, so it
-needs neither `Deferred` nor `Chained`. The other thing `ctx` does is
+doesn't need a `Chained`. The built-in one wraps it in a `Deferred`, which costs a
+step: thousands of these, each directly inside the next, then don't overflow the
+stack. The other thing `ctx` does is
 `ctx.fork(effect, input)`, which starts a [child fiber](#cancellation-and-cleanup).
 
 ## Build an operator, step by step
@@ -951,18 +954,19 @@ file.
 | You want to                              | Use                                                                               |
 | ---------------------------------------- | --------------------------------------------------------------------------------- |
 | start from a value or an error           | `Success`, `Failure`                                                              |
+| start from the input                     | `ask`                                                                             |
 | change the value, or the error           | `map`, `mapError`                                                                 |
 | do more work with the value              | `andThen`                                                                         |
 | make the value the next effect's input   | `and`                                                                             |
 | do other work after a typed failure      | `orElse`, or `or` to make the error the input                                     |
 | turn a typed failure into a value        | `mapOr`, `mapOrElse`                                                              |
 | look at how it ended, and change nothing | `inspect`, `inspectError`, `inspectException`                                     |
+| give an effect its input, or change it   | `provide`, `mapInput`                                                             |
 | run two at once                          | `zip`, or `zipWith` to combine the two values                                     |
 | wait for a fiber from an effect          | `fiber.joinEffect()`                                                              |
 | repeat or retry                          | `andThen` or `orElse`, in a function that returns the effect                      |
 | wait for a promise, a timer or an event  | nothing built in: write an [`Async`](#async-something-outside-will-call-you-back) |
 | handle an exception                      | nothing built in: write a [`Chained`](#chained-you-must-see-a-result-first)       |
-| give an effect its input in advance      | nothing built in: [`provide`](#input-and-ctx) above                               |
 
 The [concepts](./concepts.md#continuations) page says how a fiber runs a chain,
 and the [recipes](./recipes.md) have more effects built with `Async`.
