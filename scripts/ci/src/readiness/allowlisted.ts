@@ -304,82 +304,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("enum/src/core/mini/core.ts", "Enum", "Struct"),
 	privateTypeRef("enum/src/latch-slot/mini/core.ts", "LatchSlot", "Struct"),
 	privateTypeRef("enum/src/option-slot/mini/core.ts", "OptionSlot", "Struct"),
-	privateTypeRef("issue/src/attempt/mini/core.ts", "Variants", "Split"),
-	privateTypeRef("issue/src/attempt/mini/core.ts", "Attempt", "Enum"),
-	privateTypeRef("issue/src/attempt/mini/accessors.ts", "residue", "Option"),
-	privateTypeRef(
-		"issue/src/attempt/mini/accessors.ts",
-		"alreadyHandled",
-		"Option",
-	),
-	privateTypeRef("issue/src/attempt/mini/accessors.ts", "handled", "Option"),
-	privateTypeRef("issue/src/attempt/mini/accessors.ts", "failed", "Option"),
-	privateTypeRef("issue/src/attempt/mini/accessors.ts", "toResult", "Result"),
-	privateTypeRef("issue/src/attempt/mini/accessors.ts", "panicked", "Option"),
-	privateTypeRef("issue/src/attempt/mini/accessors.ts", "toOutcome", "Outcome"),
-	...[
-		"isAlreadyHandled",
-		"isAlreadyHandledAnd",
-		"isHandled",
-		"isHandledAnd",
-		"isFailed",
-		"isFailedAnd",
-		"isResolved",
-		"isResolvedAnd",
-		"isPanicked",
-		"isPanickedAnd",
-	].flatMap((predicate) => {
-		return [
-			privateTypeRef("issue/src/attempt/mini/predicates.ts", predicate, "Enum"),
-			privateTypeRef(
-				"issue/src/attempt/mini/predicates.ts",
-				predicate,
-				"Isolate",
-			),
-		];
-	}),
-	...(
-		[
-			["Attempt.prototype.residue", "Option"],
-			["Attempt.prototype.toResult", "Result"],
-			["Attempt.prototype.toOutcome", "Outcome"],
-			["Attempt.prototype.isAlreadyHandled", "Enum"],
-			["Attempt.prototype.isAlreadyHandled", "Isolate"],
-		] as const
-	).map(([publicType, privateType]) => {
-		return privateTypeRef(
-			"issue/src/attempt/main/mod.ts",
-			publicType,
-			privateType,
-		);
-	}),
 	privateTypeRef("issue/src/issue/mini/core.ts", "Issue", "Struct"),
-	privateTypeRef("issue/src/issue/mini/accessors.ts", "unhandled", "Option"),
-	privateTypeRef("issue/src/issue/mini/accessors.ts", "handled", "Option"),
-	privateTypeRef("issue/src/issue/mini/handling.ts", "attempt", "Vow"),
-	privateTypeRef(
-		"issue/src/issue/mini/handling.ts",
-		'RecoverWithOptions["result"]',
-		"Result",
-	),
-	privateTypeRef("issue/src/issue/mini/handling.ts", "recoverWith", "Outcome"),
-	privateTypeRef("issue/src/issue/mini/handling.ts", "recoverWith", "Vow"),
-	privateTypeRef("issue/src/issue/mini/transform.ts", "toResult", "Result"),
-	...(
-		[
-			["Issue.prototype.unhandled", "Option"],
-			["Issue.prototype.attempt", "Vow"],
-			["Issue.prototype.toResult", "Result"],
-			["recoverWith", "Outcome"],
-			["recoverWith", "Vow"],
-		] as const
-	).map(([publicType, privateType]) => {
-		return privateTypeRef(
-			"issue/src/issue/main/mod.ts",
-			publicType,
-			privateType,
-		);
-	}),
 	...["Struct", "Vow", "Outcome"].map((privateType) => {
 		return privateTypeRef(
 			"issue/src/recovery/mini/core.ts",
@@ -409,34 +334,6 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		return privateTypeRef(
 			"issue/src/recovery/main/mod.ts",
 			publicType,
-			privateType,
-		);
-	}),
-	privateTypeRef("issue/src/state/mini/core.ts", "Variants", "Split"),
-	privateTypeRef("issue/src/state/mini/core.ts", "IssueState", "Enum"),
-	privateTypeRef("issue/src/state/mini/accessors.ts", "unhandled", "Option"),
-	privateTypeRef("issue/src/state/mini/accessors.ts", "handled", "Option"),
-	privateTypeRef(
-		"issue/src/state/main/mod.ts",
-		"IssueState.prototype.unhandled",
-		"Option",
-	),
-	...["isUnhandled", "isUnhandledAnd", "isHandled", "isHandledAnd"].flatMap(
-		(predicate) => {
-			return [
-				privateTypeRef("issue/src/state/mini/predicates.ts", predicate, "Enum"),
-				privateTypeRef(
-					"issue/src/state/mini/predicates.ts",
-					predicate,
-					"Isolate",
-				),
-			];
-		},
-	),
-	...["Enum", "Isolate"].map((privateType) => {
-		return privateTypeRef(
-			"issue/src/state/main/mod.ts",
-			"IssueState.prototype.isUnhandled",
 			privateType,
 		);
 	}),

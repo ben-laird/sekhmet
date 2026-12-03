@@ -2,7 +2,12 @@ import { union } from "@sekhmet/enum/core/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Panic, panic } from "@sekhmet/panic/mini/core";
 import { definePanicRuntime } from "@sekhmet/panic/mini/runtime";
-import { Ok, unwrapErr, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
+import {
+	isPanicked,
+	Ok,
+	unwrapErr,
+	unwrapPanicked,
+} from "@sekhmet/panic/outcome/mini";
 import { isPending, map, poll, resolved, wait } from "@sekhmet/vow/mini";
 import {
 	assert,
@@ -10,10 +15,6 @@ import {
 	assertInstanceOf,
 	assertThrows,
 } from "@std/assert";
-import { isPanicked } from "@/src/attempt/mini/predicates.ts";
-import { issue } from "@/src/issue/mini/core.ts";
-import { attempt } from "@/src/issue/mini/handling.ts";
-import { isUnhandled } from "@/src/issue/mini/predicates.ts";
 import { or } from "./combinators.ts";
 import { Recovery, run } from "./core.ts";
 import { fromPromise } from "./promise.ts";
@@ -162,8 +163,8 @@ Deno.test("fromPromise() keeps a rejection that isn't a Panic as Err", async () 
 	assertEquals(reported, [], "the hook should report nothing for an Err");
 });
 
-Deno.test("a panic in an async repair stops or, and the attempt settles Panicked", async () => {
-	// Given: a panicking recovery with a fallback after it, and an issue
+Deno.test("a panic in an async repair stops or, which settles Panicked", async () => {
+	// Given: a panicking recovery with a fallback after it
 	const panics = definePanicRuntime();
 	const reported: unknown[] = [];
 	panics.setHook(({ payload }) => reported.push(payload));
@@ -173,28 +174,20 @@ Deno.test("a panic in an async repair stops or, and the attempt settles Panicked
 		return resolved(Ok<number, never, never>(8080));
 	});
 	const recovery = or(fromPromise({ repair: panicking, panics }), fallback);
-	const notFound = issue<string, number>({
-		value: "app.json",
-		code: "config/NotFound",
-		message: "No config file.",
-	});
 
-	// When: the issue is attempted and the attempt awaited
-	const ended = await wait(attempt(notFound, recovery));
+	// When: the recovery is run and awaited
+	const ended = await wait(run(recovery, "app.json"));
 
-	// Then: it is Panicked with the reported payload, the fallback never ran,
-	// and the issue stays unhandled
-	assert(isPanicked(ended), "the attempt should settle Panicked");
+	// Then: it is Panicked with the reported payload, and the fallback never ran
+	assert(isPanicked(ended), "the run should settle Panicked");
 
 	assertEquals(
 		reported,
 		[union(ended)],
-		"the hook should have reported the attempt's payload",
+		"the hook should have reported the run's payload",
 	);
 
 	assertEquals(fallbackRuns, 0, "or should not run the fallback after a panic");
-
-	assert(isUnhandled(notFound), "the issue should stay unhandled");
 });
 
 Deno.test("fromPromise() doesn't report a panic its runtime already reported", async () => {

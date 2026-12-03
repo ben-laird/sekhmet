@@ -3,7 +3,7 @@
  * value goes into a main API and comes out main, and a main value goes into a
  * mini function, which reads it and hands back mini, as mini functions do.
  * The scenarios cross `@sekhmet/breaker`'s guard, `@sekhmet/schema`'s parse,
- * `@sekhmet/vow`'s `all`, and `@sekhmet/issue`'s attempts and recoveries, with
+ * `@sekhmet/vow`'s `all`, and `@sekhmet/issue`'s issues and recoveries, with
  * `@sekhmet/panic`'s outcomes and `@sekhmet/enum`'s results between them; a
  * namespace import of each mini form is the one crossing the file allows.
  */
@@ -17,14 +17,11 @@ import {
 import { Blocked, Failed, GuardError } from "@sekhmet/breaker/guard-error";
 import { Open } from "@sekhmet/breaker/state";
 import * as miniResult from "@sekhmet/enum/result/mini";
-import { Attempt, Handled } from "@sekhmet/issue/attempt";
-import * as miniAttempt from "@sekhmet/issue/attempt/mini";
-import { type Issue, issue, recoverWith } from "@sekhmet/issue/issue";
+import { Issue, issue } from "@sekhmet/issue/issue";
 import * as miniIssue from "@sekhmet/issue/issue/mini";
 import { Recovery } from "@sekhmet/issue/recovery";
 import * as miniRecovery from "@sekhmet/issue/recovery/mini";
 import { Err, Ok, Outcome } from "@sekhmet/panic/outcome";
-import * as miniOutcome from "@sekhmet/panic/outcome/mini";
 import { Schema } from "@sekhmet/schema/core";
 import { all, Vow } from "@sekhmet/vow";
 import * as miniVow from "@sekhmet/vow/mini";
@@ -64,9 +61,6 @@ const BAD_PORT = "eighty";
 /** Why the port schema rejects a port. */
 const NOT_A_PORT = "config/NotAPort";
 
-/** The port the config recovery falls back to. */
-const DEFAULT_PORT = 8080;
-
 /** The config file that is missing. */
 const CONFIG_PATH = "app.json";
 
@@ -91,9 +85,15 @@ function portSchema(): Schema<string, number, string> {
 	});
 }
 
-/** A fresh, unhandled issue for the missing config file. */
-function missingConfig(): Issue<string, number> {
-	return issue<string, number>({
+/** The wording an issue for the missing config is wrapped with. */
+const WRAPPING = {
+	code: "config/LoadFailed",
+	message: "Couldn't load the config.",
+} as const;
+
+/** An issue for the missing config file. */
+function missingConfig(): Issue<string> {
+	return issue({
 		value: CONFIG_PATH,
 		code: CONFIG_NOT_FOUND,
 		message: MISSING_CONFIG_MESSAGE,
@@ -250,109 +250,43 @@ Deno.test("main vows from schema parses go into mini all, which hands back a min
 	assertEquals(reported, [], "nothing should panic on the way");
 });
 
-Deno.test("a guarded recovery's main outcomes feed issue's mini functions, and issue's main forms hand back main values", () => {
-	// Given: a breaker guarding a mini recovery that falls back to a default
-	// port
-	const { panics, reported } = recordingPanicRuntime();
-	const { clock } = fakeClock();
-	const breaker = new Breaker({ clock, panics });
-	const useDefault = breaker.guard({
-		recovery: miniRecovery.succeed<string, number>(DEFAULT_PORT),
-		whenOpen: failClosed,
+Deno.test("issue's mini functions read a main issue and hand back mini, and its main forms hand back main", () => {
+	// Given: a main issue for the missing config, and a mini one
+	const main = missingConfig();
+	const mini = miniIssue.issue({
+		value: CONFIG_PATH,
+		code: CONFIG_NOT_FOUND,
+		message: MISSING_CONFIG_MESSAGE,
 	});
 
-	// Given: three unhandled issues for the missing config, one per form
-	const forMini = missingConfig();
-	const forMain = missingConfig();
-	const forRecoverWith = missingConfig();
+	// When: mini wrap wraps the main issue, and the main method wraps the
+	// mini one viewed as main
+	const wrappedByMini = miniIssue.wrap(main, WRAPPING);
+	const wrappedByMain = Issue.fromMini(mini).wrap(WRAPPING);
 
-	// When: one issue is attempted with mini attempt
-	const miniAttempted = miniIssue.attempt(forMini, useDefault);
-
-	// When: one is attempted with the main method
-	const mainAttempted = forMain.attempt(useDefault);
-
-	// When: one is recovered from an Err with main recoverWith
-	const recovered = recoverWith({
-		result: miniResult.Err(forRecoverWith),
-		recovery: useDefault,
-	});
-
-	// Then: mini attempt hands back a mini vow of a mini attempt, as a mini
-	// function does, and still handles the main issue in place
+	// Then: mini wrap hands back a mini issue, whose cause is the main issue
 	assertNotInstanceOf(
-		miniAttempted,
-		Vow,
-		"mini attempt should hand back a mini vow",
+		wrappedByMini,
+		Issue,
+		"mini wrap should hand back a mini issue",
 	);
 
-	const miniEnded = Vow.fromMini(miniAttempted)
-		.poll()
-		.expectReady("a sync guarded attempt should settle at once");
-	// {}
-
-	assertNotInstanceOf(
-		miniEnded,
-		Attempt,
-		"mini attempt should settle a mini attempt",
+	assertStrictEquals(
+		miniIssue.value(wrappedByMini).cause,
+		main,
+		"mini wrap should hold the main issue as its cause",
 	);
 
-	assertEquals(
-		miniEnded,
-		miniAttempt.Handled(DEFAULT_PORT),
-		"mini attempt should handle the issue with the guarded default",
-	);
-
-	assertEquals(
-		forMini.handled().unwrap(),
-		DEFAULT_PORT,
-		"the main issue should be handled in place by the mini attempt",
-	);
-
-	// Then: the main method hands back a main vow of a main attempt, whose
-	// own forms are main, while mini attempt functions read it as mini
+	// Then: the main method hands back a main issue, and both render alike
 	assertInstanceOf(
-		mainAttempted,
-		Vow,
-		"an issue's attempt method should hand back a main vow",
-	);
-
-	const mainEnded = mainAttempted
-		.poll()
-		.expectReady("a sync guarded attempt should settle at once");
-	// {}
-
-	assertEquals(
-		mainEnded,
-		Handled(DEFAULT_PORT),
-		"the attempt method should settle a main Handled with the guarded default",
+		wrappedByMain,
+		Issue,
+		"an issue's wrap method should hand back a main issue",
 	);
 
 	assertEquals(
-		mainEnded.toOutcome(),
-		Ok(DEFAULT_PORT),
-		"a main attempt's toOutcome should hand back a main outcome",
+		wrappedByMain.render(),
+		miniIssue.render(wrappedByMini),
+		"a wrapper should render the same whichever form built it",
 	);
-
-	assertEquals(
-		miniAttempt.toOutcome(mainEnded),
-		miniOutcome.Ok(DEFAULT_PORT),
-		"mini toOutcome should read a main attempt and hand back a mini outcome",
-	);
-
-	// Then: main recoverWith hands back a main vow of a main outcome
-	assertInstanceOf(
-		recovered,
-		Vow,
-		"main recoverWith should hand back a main vow",
-	);
-
-	assertEquals(
-		recovered.poll().expectReady("a sync recoverWith should settle at once"),
-		Ok(DEFAULT_PORT),
-		"main recoverWith should settle a main Ok with the guarded default",
-	);
-
-	// Then: nothing panicked
-	assertEquals(reported, [], "nothing should panic on the way");
 });

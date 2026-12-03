@@ -9,76 +9,58 @@
  *
  * @example
  * ```ts
- * import { assertEquals } from "@std/assert";
+ * import { assertEquals, assertStrictEquals } from "@std/assert";
  * import { issue } from "@sekhmet/issue/issue";
- * import { succeed } from "@sekhmet/issue/recovery/mini";
  *
- * const notFound = issue<{ readonly path: string }, number>({
+ * const notFound = issue({
  * 	value: { path: "app.json" },
  * 	code: "config/NotFound",
  * 	message: "No config file at `app.json`.",
  * });
- * const ended = await notFound.attempt(succeed(8080)).wait();
+ * const loadFailed = notFound.wrap({ code: "config/LoadFailed", message: "Couldn't load the config." });
  *
- * assertEquals(ended.isHandled(), true);
- * assertEquals(notFound.handled().unwrap(), 8080);
+ * assertStrictEquals(loadFailed.value().cause, notFound);
+ * assertEquals(loadFailed.render(), [
+ * 	"config/LoadFailed: Couldn't load the config.",
+ * 	"caused by config/NotFound: No config file at `app.json`.",
+ * ].join("\n"));
  * ```
  *
  * @module
  */
 
-import { Option } from "@sekhmet/enum/option";
-import { Result } from "@sekhmet/enum/result";
-import { Outcome } from "@sekhmet/panic/outcome";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { Vow } from "@sekhmet/vow";
-import type { Recovery } from "@/src/recovery/mini/core.ts";
-import { Attempt } from "../../attempt/main/mod.ts";
-import { IssueState } from "../../state/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
 export type {
 	IssueInput,
 	IssueParams,
 	IssueWording,
-	RecoverWithOptions,
 	Wrapped,
 } from "../mini/mod.ts";
 
 /**
- * One occurrence of something going wrong. It has a permanent `code`, a
- * `message`, an optional `hint` and `docs` link, and a state: `Unhandled`
- * with its value, the typed facts about the problem, or `Handled` with its
- * residue, what handling yielded (for "config not found", the default
- * config).
+ * One occurrence of something going wrong, described: a permanent `code`, a
+ * `message`, an optional `hint` and `docs` link, and its value, the typed
+ * facts about the problem.
  *
- * Handling switches the state in place, once, and it never switches back:
- * see `attempt` and `handle`. That makes an issue invariant in `T` and `R`
- * (see #98), since a widened view could otherwise write the wrong residue.
- *
- * The main `Issue` (from `@sekhmet/issue/issue`) has a gap: TypeScript
- * checks a method's parameters bivariantly, so a structural type with a
- * wider residue, such as `{ handle(residue: unknown): unknown }`, accepts a
- * main `Issue<T, Config>`, and calling `handle` through it writes a residue
- * that isn't a `Config`. TypeScript makes that trade for every writable type,
- * so it is accepted (#98). The free functions here take the `Issue` class, so a
- * method view doesn't reach them, but a `Struct` view whose `state` is widened
- * to a plain `Enum` does. Don't view an issue through a structural type.
+ * An issue is a plain description. It never changes, so it is covariant in
+ * `T`: an `Issue<{ readonly path: string }>` is an `Issue<unknown>`. Getting
+ * past the problem is someone else's job, and its result is theirs to hold.
  *
  * A cause is not a field: an issue caused by another holds it in its value,
- * as in `Issue<{ readonly cause: Issue<Path, Config> }, Config>`. `wrap`
- * builds that shape, and `render` follows it.
+ * as in `Issue<{ readonly cause: Issue<Path> }>`. `wrap` builds that shape,
+ * and `render` follows it.
  *
  * This is the main, method-chaining `Issue`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Issue` return this class. It extends the mini {@linkcode mini.Issue}, so instances work with the mini functions too.
  *
  * @template T - The typed facts about the problem
- * @template R - The residue handling yields
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { issue } from "@sekhmet/issue/issue";
  *
- * const notFound = issue<{ readonly path: string }, { readonly port: number }>({
+ * const notFound = issue({
  * 	value: { path: "app.json" },
  * 	code: "config/NotFound",
  * 	message: "No config file at `app.json`.",
@@ -86,17 +68,17 @@ export type {
  * });
  *
  * assertEquals(notFound.code(), "config/NotFound");
- * assertEquals(notFound.isUnhandled(), true);
+ * assertEquals(notFound.value(), { path: "app.json" });
  * ```
  */
-export class Issue<in out T, in out R> extends mini.Issue<T, R> {
+export class Issue<out T> extends mini.Issue<T> {
 	/**
 	 * Views a mini {@linkcode mini.Issue} as a main `Issue`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The Issue to convert
 	 * @returns A main `Issue` built from `self`'s params
 	 */
-	static fromMini<T, R>(self: mini.Issue<T, R>): Issue<T, R> {
+	static fromMini<T>(self: mini.Issue<T>): Issue<T> {
 		if (self instanceof Issue) return self;
 
 		return new Issue(getStructParams(self));
@@ -184,282 +166,32 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	}
 
 	/**
-	 * Where the issue stands now: `Unhandled(value)` or `Handled(residue)`. The
-	 * state is a snapshot: handling the issue later switches the issue to a new
-	 * state, and this one stays as it was.
+	 * The issue's value: the typed facts about the problem.
 	 *
-	 * @returns Its current state
+	 * @returns Its value
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unionKinds } from "@sekhmet/enum/core/mini";
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * const before = notFound.state();
-	 * notFound.handle(8080);
+	 * const notFound = issue({ value: { path: "app.json" }, code: "config/NotFound", message: "No config file." });
 	 *
-	 * assertEquals(unionKinds(before), "Unhandled");
-	 * assertEquals(unionKinds(notFound.state()), "Handled");
+	 * assertEquals(notFound.value().path, "app.json");
 	 * ```
-	 * @see {@link mini.state}
+	 * @see {@link mini.value}
 	 */
-	state(): IssueState<T, R> {
-		return IssueState.fromMini(mini.state(this));
-	}
-
-	/**
-	 * The issue's value, while it is `Unhandled`. Handling drops it.
-	 *
-	 * @returns `Some(value)` while unhandled, else `None`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(unwrap(notFound.unhandled()), "app.json");
-	 *
-	 * notFound.handle(8080);
-	 * assertEquals(isNone(notFound.unhandled()), true);
-	 * ```
-	 * @see {@link mini.unhandled}
-	 */
-	unhandled(): Option<T> {
-		return Option.fromMini(mini.unhandled(this));
-	}
-
-	/**
-	 * The issue's residue, once it is `Handled`.
-	 *
-	 * @returns `Some(residue)` once handled, else `None`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(isNone(notFound.handled()), true);
-	 *
-	 * notFound.handle(8080);
-	 * assertEquals(unwrap(notFound.handled()), 8080);
-	 * ```
-	 * @see {@link mini.handled}
-	 */
-	handled(): Option<R> {
-		return Option.fromMini(mini.handled(this));
-	}
-
-	/**
-	 * Attempts to handle the issue with a recovery. An unhandled issue runs the
-	 * recovery on its value; a handled one doesn't run it, and the attempt is
-	 * `AlreadyHandled` with the residue it holds.
-	 *
-	 * When the recovery settles, the state is read again. If the issue was
-	 * handled meanwhile (by another attempt that finished first), the attempt is
-	 * `AlreadyHandled` with that residue, whatever this recovery's own result
-	 * was. Otherwise `Ok` switches the issue to `Handled` in place, and `Err`
-	 * leaves it unhandled and gives `Failed`.
-	 *
-	 * A `Panicked` outcome (a bug in the repair; see `fromPromise`) gives
-	 * `Panicked(payload)`: this attempt doesn't handle the issue, and it reports
-	 * `Panicked` even if another attempt handled the issue meanwhile, so a bug
-	 * is never hidden behind `AlreadyHandled`.
-	 *
-	 * The vow is resolved at once when the recovery is sync.
-	 *
-	 * @template E - The error the recovery fails with
-	 * @param recovery - The repair to run on its value
-	 * @returns A vow of how the attempt ended
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { unionKinds } from "@sekhmet/enum/core/mini";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 * import { succeed } from "@sekhmet/issue/recovery/mini";
-	 * import { wait } from "@sekhmet/vow/mini";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 *
-	 * assertEquals(unionKinds(await wait(notFound.attempt(succeed(8080)))), "Handled");
-	 * assertEquals(notFound.isHandled(), true);
-	 * ```
-	 * @see {@link mini.attempt}
-	 */
-	attempt<E>(recovery: Recovery<T, R, E>): Vow<Attempt<R, E>> {
-		return Vow.fromMini(mini.attempt(this, recovery)).map(($value0) => {
-			return Attempt.fromMini($value0);
-		});
-	}
-
-	/**
-	 * Handles the issue directly with `residue`, with no recovery: an unhandled
-	 * issue switches to `Handled(residue)` in place, and a handled one keeps the
-	 * residue it holds.
-	 *
-	 * @param residue - The residue to handle it with
-	 * @returns `Handled(residue)`, or `AlreadyHandled` with the residue it held
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { unionKinds } from "@sekhmet/enum/core/mini";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 *
-	 * assertEquals(unionKinds(notFound.handle(8080)), "Handled");
-	 * assertEquals(unionKinds(notFound.handle(3000)), "AlreadyHandled");
-	 * assertEquals(notFound.unwrapHandled(), 8080);
-	 * ```
-	 * @see {@link mini.handle}
-	 */
-	handle(residue: R): Attempt<R, never> {
-		return Attempt.fromMini(mini.handle(this, residue));
-	}
-
-	/**
-	 * Checks whether the issue is still unhandled.
-	 *
-	 * Returns a boolean rather than narrowing: the issue changes in place, so a
-	 * narrowing on it could go stale after an `await`. To narrow, test the
-	 * snapshot `state` returns, with `@sekhmet/issue/state`'s `isUnhandled`.
-	 *
-	 * @returns Whether it is unhandled
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(notFound.isUnhandled(), true);
-	 *
-	 * notFound.handle(8080);
-	 * assertEquals(notFound.isUnhandled(), false);
-	 * ```
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { union } from "@sekhmet/enum/core/mini";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 * import { isUnhandled as isStateUnhandled } from "@sekhmet/issue/state/mini";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * const current = notFound.state();
-	 *
-	 * if (isStateUnhandled(current)) {
-	 * 	const path: string = union(current); // stays true: the snapshot never changes
-	 * 	assertEquals(path, "app.json");
-	 * }
-	 * ```
-	 * @see {@link mini.isUnhandled}
-	 */
-	isUnhandled(): boolean {
-		return mini.isUnhandled(this);
-	}
-
-	/**
-	 * Checks whether the issue is still unhandled, with a value that satisfies
-	 * `predicate`.
-	 *
-	 * Returns a boolean rather than narrowing: the issue changes in place, so a
-	 * narrowing on it could go stale after an `await`. To narrow, test the
-	 * snapshot `state` returns, with `@sekhmet/issue/state`'s `isUnhandled`.
-	 *
-	 * @param predicate - Tests the value
-	 * @returns Whether it is unhandled and the predicate holds
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 *
-	 * assertEquals(notFound.isUnhandledAnd((path) => path.endsWith(".json")), true);
-	 * ```
-	 * @see {@link mini.isUnhandledAnd}
-	 */
-	isUnhandledAnd(predicate: (value: T) => boolean): boolean {
-		return mini.isUnhandledAnd(this, predicate);
-	}
-
-	/**
-	 * Checks whether the issue has been handled.
-	 *
-	 * Returns a boolean rather than narrowing: the issue changes in place, so a
-	 * narrowing on it could go stale after an `await`. To narrow, test the
-	 * snapshot `state` returns, with `@sekhmet/issue/state`'s `isHandled`.
-	 *
-	 * @returns Whether it is handled
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * notFound.handle(8080);
-	 *
-	 * assertEquals(notFound.isHandled(), true);
-	 * ```
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { union } from "@sekhmet/enum/core/mini";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 * import { isHandled as isStateHandled } from "@sekhmet/issue/state/mini";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * notFound.handle(8080);
-	 * const current = notFound.state();
-	 *
-	 * if (isStateHandled(current)) {
-	 * 	const port: number = union(current);
-	 * 	assertEquals(port, 8080);
-	 * }
-	 * ```
-	 * @see {@link mini.isHandled}
-	 */
-	isHandled(): boolean {
-		return mini.isHandled(this);
-	}
-
-	/**
-	 * Checks whether the issue has been handled, with a residue that satisfies
-	 * `predicate`.
-	 *
-	 * Returns a boolean rather than narrowing: the issue changes in place, so a
-	 * narrowing on it could go stale after an `await`. To narrow, test the
-	 * snapshot `state` returns, with `@sekhmet/issue/state`'s `isHandled`.
-	 *
-	 * @param predicate - Tests the residue
-	 * @returns Whether it is handled and the predicate holds
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * notFound.handle(8080);
-	 *
-	 * assertEquals(notFound.isHandledAnd((port) => port > 1024), true);
-	 * ```
-	 * @see {@link mini.isHandledAnd}
-	 */
-	isHandledAnd(predicate: (residue: R) => boolean): boolean {
-		return mini.isHandledAnd(this, predicate);
+	value(): T {
+		return mini.value(this);
 	}
 
 	/**
 	 * Renders the issue as plain text: a `code: message` heading, then its hint
-	 * and docs, each on an indented line when present. A handled issue is
-	 * marked `(handled)` after its code.
+	 * and docs, each on an indented line when present.
 	 *
-	 * While an issue is unhandled and its value has a `cause` that is an issue
-	 * (as {@linkcode wrap} builds), the cause follows on a `caused by` heading,
-	 * and so on down the chain. A handled issue no longer holds its value, so the
-	 * chain stops there. Each issue is printed once: the chain also stops at an
-	 * issue it has already printed.
+	 * When the issue's value has a `cause` that is an issue (as
+	 * {@linkcode wrap} builds), the cause follows on a `caused by` heading, and so
+	 * on down the chain. Each issue is printed once: the chain stops at an issue
+	 * it has already printed.
 	 *
 	 * @returns The issue, and its chain of causes, as lines of text
 	 * @example
@@ -467,7 +199,7 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
-	 * const notFound = issue<string, number>({
+	 * const notFound = issue({
 	 * 	value: "app.json",
 	 * 	code: "config/NotFound",
 	 * 	message: "No config file at `app.json`.",
@@ -478,14 +210,13 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	 * 	message: "Couldn't load the config.",
 	 * 	docs: "https://example.com/config",
 	 * });
-	 * notFound.handle(8080);
 	 *
 	 * assertEquals(
 	 * 	loadFailed.render(),
 	 * 	[
 	 * 		"config/LoadFailed: Couldn't load the config.",
 	 * 		"  docs: https://example.com/config",
-	 * 		"caused by config/NotFound (handled): No config file at `app.json`.",
+	 * 		"caused by config/NotFound: No config file at `app.json`.",
 	 * 		"  hint: Create one, or run with the default config.",
 	 * 	].join("\n"),
 	 * );
@@ -497,356 +228,53 @@ export class Issue<in out T, in out R> extends mini.Issue<T, R> {
 	}
 
 	/**
-	 * The issue as a `Result`: `Ok(residue)` once it is handled, or `Err` with
-	 * the issue itself while it is unhandled.
-	 *
-	 * @returns The residue as `Ok`, or the issue as `Err`
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertStrictEquals } from "@std/assert";
-	 * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertStrictEquals(unwrapErr(notFound.toResult()), notFound);
-	 *
-	 * notFound.handle(8080);
-	 * assertEquals(unwrap(notFound.toResult()), 8080);
-	 * ```
-	 * @see {@link mini.toResult}
-	 */
-	toResult(): Result<R, Issue<T, R>> {
-		return Result.fromMini(mini.toResult(this)).mapErr(($value0) => {
-			return Issue.fromMini($value0);
-		});
-	}
-
-	/**
-	 * Wraps the issue as the cause of a new, unhandled issue with the given
-	 * wording: the new issue's value is `{ cause: self }`, and it yields the same
-	 * residue type. The new issue starts unhandled whatever the state of its
-	 * cause; handling one never handles the other.
+	 * Wraps the issue as the cause of a new issue with the given wording: the
+	 * new issue's value is `{ cause: self }`.
 	 *
 	 * @param wording - The new issue's code, message, hint and docs
-	 * @returns A new, unhandled issue whose value holds `self` as its cause
+	 * @returns A new issue whose value holds `self` as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertStrictEquals } from "@std/assert";
-	 * import { unwrap } from "@sekhmet/enum/option/mini";
 	 * import { issue } from "@sekhmet/issue/issue";
 	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
+	 * const notFound = issue({ value: "app.json", code: "config/NotFound", message: "No config file." });
 	 * const loadFailed = notFound.wrap({
 	 * 	code: "config/LoadFailed",
 	 * 	message: "Couldn't load the config.",
 	 * });
 	 *
 	 * assertEquals(loadFailed.code(), "config/LoadFailed");
-	 * assertStrictEquals(unwrap(loadFailed.unhandled()).cause, notFound);
+	 * assertStrictEquals(loadFailed.value().cause, notFound);
 	 * ```
 	 * @see {@link mini.wrap}
 	 */
-	wrap(wording: mini.IssueWording): Issue<mini.Wrapped<T, R>, R> {
+	wrap(wording: mini.IssueWording): Issue<mini.Wrapped<T>> {
 		return Issue.fromMini(mini.wrap(this, wording));
-	}
-
-	/**
-	 * Calls `inspector` with the issue's value while it is unhandled, then
-	 * returns the issue.
-	 *
-	 * @param inspector - Looks at the value
-	 * @returns `self`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const seen: string[] = [];
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * notFound.inspectUnhandled((path) => seen.push(path));
-	 *
-	 * assertEquals(seen, ["app.json"]);
-	 * ```
-	 * @see {@link mini.inspectUnhandled}
-	 */
-	inspectUnhandled(inspector: (value: T) => void): Issue<T, R> {
-		return Issue.fromMini(mini.inspectUnhandled(this, inspector));
-	}
-
-	/**
-	 * Calls `inspector` with the issue's residue once it is handled, then
-	 * returns the issue.
-	 *
-	 * @param inspector - Looks at the residue
-	 * @returns `self`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const seen: number[] = [];
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * notFound.handle(8080);
-	 * notFound.inspectHandled((port) => seen.push(port));
-	 *
-	 * assertEquals(seen, [8080]);
-	 * ```
-	 * @see {@link mini.inspectHandled}
-	 */
-	inspectHandled(inspector: (residue: R) => void): Issue<T, R> {
-		return Issue.fromMini(mini.inspectHandled(this, inspector));
-	}
-
-	/**
-	 * Returns the residue of a handled issue, or panics with `message` while it
-	 * is unhandled.
-	 *
-	 * @param message - The panic's message if the issue is unhandled
-	 * @returns The residue
-	 * @throws {Panic} With `message`, and the issue as its cause, if it is unhandled
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertThrows(() => notFound.expectHandled("the config must be loaded"), Error, "the config must be loaded");
-	 *
-	 * notFound.handle(8080);
-	 * assertEquals(notFound.expectHandled("the config must be loaded"), 8080);
-	 * ```
-	 * @see {@link mini.expectHandled}
-	 */
-	expectHandled(message: string): R {
-		return mini.expectHandled(this, message);
-	}
-
-	/**
-	 * Returns the residue of a handled issue, or panics while it is unhandled.
-	 * Prefer {@linkcode expectHandled}, whose message says why it should have
-	 * been handled.
-	 *
-	 * @returns The residue
-	 * @throws {Panic} "Issue unwrap failed!", with the issue as its cause, if it is unhandled
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertThrows(() => notFound.unwrapHandled(), Error, "Issue unwrap failed!");
-	 *
-	 * notFound.handle(8080);
-	 * assertEquals(notFound.unwrapHandled(), 8080);
-	 * ```
-	 * @see {@link mini.unwrapHandled}
-	 */
-	unwrapHandled(): R {
-		return mini.unwrapHandled(this);
-	}
-
-	/**
-	 * Returns the residue of a handled issue, or `fallback` while it is
-	 * unhandled. The issue stays unhandled.
-	 *
-	 * @param fallback - The value to return while it is unhandled
-	 * @returns The residue, or `fallback`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 *
-	 * assertEquals(notFound.handledOr(8080), 8080);
-	 * ```
-	 * @see {@link mini.handledOr}
-	 */
-	handledOr(fallback: R): R {
-		return mini.handledOr(this, fallback);
-	}
-
-	/**
-	 * Returns the residue of a handled issue, or computes one from its value
-	 * while it is unhandled. The issue stays unhandled; to handle it, use
-	 * `handle` or `attempt`.
-	 *
-	 * @param fallback - Turns the value into a residue
-	 * @returns The residue, or `fallback`'s value
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
-	 *
-	 * assertEquals(notFound.handledOrElse((path) => (path === "dev.json" ? 3000 : 80)), 3000);
-	 * ```
-	 * @see {@link mini.handledOrElse}
-	 */
-	handledOrElse(fallback: (value: T) => R): R {
-		return mini.handledOrElse(this, fallback);
-	}
-
-	/**
-	 * Returns the value of an unhandled issue, or panics with `message` once it
-	 * is handled, since handling drops the value.
-	 *
-	 * @param message - The panic's message if the issue is handled
-	 * @returns The value
-	 * @throws {Panic} With `message`, and the issue as its cause, if it is handled
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(notFound.expectUnhandled("the config must still be missing"), "app.json");
-	 *
-	 * notFound.handle(8080);
-	 * assertThrows(() => notFound.expectUnhandled("the config must still be missing"), Error, "the config must still be missing");
-	 * ```
-	 * @see {@link mini.expectUnhandled}
-	 */
-	expectUnhandled(message: string): T {
-		return mini.expectUnhandled(this, message);
-	}
-
-	/**
-	 * Returns the value of an unhandled issue, or panics once it is handled.
-	 * Prefer {@linkcode expectUnhandled}, whose message says why it should still be
-	 * unhandled.
-	 *
-	 * @returns The value
-	 * @throws {Panic} "Issue unwrap failed!", with the issue as its cause, if it is handled
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "app.json", code: "config/NotFound", message: "No config file." });
-	 * assertEquals(notFound.unwrapUnhandled(), "app.json");
-	 *
-	 * notFound.handle(8080);
-	 * assertThrows(() => notFound.unwrapUnhandled(), Error, "Issue unwrap failed!");
-	 * ```
-	 * @see {@link mini.unwrapUnhandled}
-	 */
-	unwrapUnhandled(): T {
-		return mini.unwrapUnhandled(this);
-	}
-
-	/**
-	 * Returns the value of an unhandled issue, or `fallback` once it is
-	 * handled.
-	 *
-	 * @param fallback - The value to return once it is handled
-	 * @returns The value, or `fallback`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
-	 * notFound.handle(8080);
-	 *
-	 * assertEquals(notFound.unhandledOr("app.json"), "app.json");
-	 * ```
-	 * @see {@link mini.unhandledOr}
-	 */
-	unhandledOr(fallback: T): T {
-		return mini.unhandledOr(this, fallback);
-	}
-
-	/**
-	 * Returns the value of an unhandled issue, or computes one from its residue
-	 * once it is handled.
-	 *
-	 * @param fallback - Turns the residue into a value
-	 * @returns The value, or `fallback`'s value
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { issue } from "@sekhmet/issue/issue";
-	 *
-	 * const notFound = issue<string, number>({ value: "dev.json", code: "config/NotFound", message: "No config file." });
-	 * notFound.handle(8080);
-	 *
-	 * assertEquals(notFound.unhandledOrElse((port) => `port ${port}`), "port 8080");
-	 * ```
-	 * @see {@link mini.unhandledOrElse}
-	 */
-	unhandledOrElse(fallback: (residue: R) => T): T {
-		return mini.unhandledOrElse(this, fallback);
 	}
 }
 
 /**
- * Creates an unhandled issue holding `value`, with the given wording.
+ * Creates an issue holding `value`, with the given wording.
  *
  * @template T - The typed facts about the problem
- * @template R - The residue handling yields
  * @param input - The issue's value and wording
- * @returns A new, unhandled issue
+ * @returns A new issue
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap } from "@sekhmet/enum/option/mini";
  * import { issue } from "@sekhmet/issue/issue";
  *
- * const notFound = issue<{ readonly path: string }, number>({
+ * const notFound = issue({
  * 	value: { path: "app.json" },
  * 	code: "config/NotFound",
  * 	message: "No config file at `app.json`.",
  * });
  *
- * assertEquals(unwrap(notFound.unhandled()), { path: "app.json" });
+ * assertEquals(notFound.value(), { path: "app.json" });
  * assertEquals(notFound.hint(), undefined);
  * ```
  */
-export function issue<T, R>(input: mini.IssueInput<T>): Issue<T, R> {
+export function issue<T>(input: mini.IssueInput<T>): Issue<T> {
 	return Issue.fromMini(mini.issue(input));
-}
-
-/**
- * Attempts the issue in a `Result`'s `Err` with a recovery, settling as an
- * `Outcome`. An `Ok` passes through. An `Err` becomes `Ok(residue)` once its
- * issue is handled, during this attempt or before it; if the recovery
- * fails, the `Err` stays, holding the same, still unhandled issue, and the
- * recovery's error is dropped. If the recovery panics, the outcome is
- * `Panicked(payload)`: the panic resurfaces rather than being swallowed into
- * an `Err`, and this attempt didn't handle the issue. (If a racing attempt
- * handled it, the outcome is still `Panicked`, with no residue.)
- *
- * @template T - The typed facts about the problem
- * @template R - The residue handling yields
- * @template E - The error the recovery fails with
- * @param options - The result to recover, and the recovery to attempt its
- * issue with
- * @returns A vow of the residue as `Ok`, the still unhandled issue as `Err`,
- * or a panic as `Panicked`
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { Err, type Result } from "@sekhmet/enum/result/mini";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { type Issue, issue, recoverWith } from "@sekhmet/issue/issue";
- * import { succeed } from "@sekhmet/issue/recovery/mini";
- * import { wait } from "@sekhmet/vow/mini";
- *
- * const loaded: Result<number, Issue<string, number>> = Err(
- * 	issue({ value: "app.json", code: "config/NotFound", message: "No config file." }),
- * );
- *
- * assertEquals(unwrap(await wait(recoverWith({ result: loaded, recovery: succeed(8080) }))), 8080);
- * ```
- */
-export function recoverWith<T, R, E>(
-	options: mini.RecoverWithOptions<T, R, E>,
-): Vow<Outcome<R, Issue<T, R>, unknown>> {
-	return Vow.fromMini(mini.recoverWith(options)).map(($value0) => {
-		return Outcome.fromMini($value0).mapErr(($value1) => {
-			return Issue.fromMini($value1);
-		});
-	});
 }

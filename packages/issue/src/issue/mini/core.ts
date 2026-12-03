@@ -5,7 +5,6 @@
  */
 
 import { Struct } from "@sekhmet/primordials/struct";
-import { type IssueState, Unhandled } from "@/src/state/mini/core.ts";
 
 /**
  * The words that describe an issue to a person: a permanent `code`, a
@@ -33,50 +32,34 @@ export interface IssueInput<T> extends IssueWording {
 }
 
 /**
- * What an {@linkcode Issue} holds: its wording, and its state, which
- * handling replaces in place.
+ * What an {@linkcode Issue} holds: what it was given, its value and its
+ * wording, none of which ever changes.
  *
  * @template T The typed facts about the problem
- * @template R The residue handling yields
  */
-export interface IssueParams<T, R> extends IssueWording {
-	/** Where the issue stands now; replaced, once, when it is handled */
-	state: IssueState<T, R>;
-}
+export interface IssueParams<T> extends IssueInput<T> {}
 
 /**
- * One occurrence of something going wrong. It has a permanent `code`, a
- * `message`, an optional `hint` and `docs` link, and a state: `Unhandled`
- * with its value, the typed facts about the problem, or `Handled` with its
- * residue, what handling yielded (for "config not found", the default
- * config).
+ * One occurrence of something going wrong, described: a permanent `code`, a
+ * `message`, an optional `hint` and `docs` link, and its value, the typed
+ * facts about the problem.
  *
- * Handling switches the state in place, once, and it never switches back:
- * see `attempt` and `handle`. That makes an issue invariant in `T` and `R`
- * (see #98), since a widened view could otherwise write the wrong residue.
- *
- * The main `Issue` (from `@sekhmet/issue/issue`) has a gap: TypeScript
- * checks a method's parameters bivariantly, so a structural type with a
- * wider residue, such as `{ handle(residue: unknown): unknown }`, accepts a
- * main `Issue<T, Config>`, and calling `handle` through it writes a residue
- * that isn't a `Config`. TypeScript makes that trade for every writable type,
- * so it is accepted (#98). The free functions here take the `Issue` class, so a
- * method view doesn't reach them, but a `Struct` view whose `state` is widened
- * to a plain `Enum` does. Don't view an issue through a structural type.
+ * An issue is a plain description. It never changes, so it is covariant in
+ * `T`: an `Issue<{ readonly path: string }>` is an `Issue<unknown>`. Getting
+ * past the problem is someone else's job, and its result is theirs to hold.
  *
  * A cause is not a field: an issue caused by another holds it in its value,
- * as in `Issue<{ readonly cause: Issue<Path, Config> }, Config>`. `wrap`
- * builds that shape, and `render` follows it.
+ * as in `Issue<{ readonly cause: Issue<Path> }>`. `wrap` builds that shape,
+ * and `render` follows it.
  *
  * @template T The typed facts about the problem
- * @template R The residue handling yields
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { code, isUnhandled, issue } from "@sekhmet/issue/issue/mini";
+ * import { code, issue, value } from "@sekhmet/issue/issue/mini";
  *
- * const notFound = issue<{ readonly path: string }, { readonly port: number }>({
+ * const notFound = issue({
  * 	value: { path: "app.json" },
  * 	code: "config/NotFound",
  * 	message: "No config file at `app.json`.",
@@ -84,40 +67,33 @@ export interface IssueParams<T, R> extends IssueWording {
  * });
  *
  * assertEquals(code(notFound), "config/NotFound");
- * assertEquals(isUnhandled(notFound), true);
+ * assertEquals(value(notFound), { path: "app.json" });
  * ```
  */
-export class Issue<in out T, in out R> extends Struct<IssueParams<T, R>> {}
+export class Issue<out T> extends Struct<IssueParams<T>> {}
 
 /**
- * Creates an unhandled issue holding `value`, with the given wording.
+ * Creates an issue holding `value`, with the given wording.
  *
  * @template T The typed facts about the problem
- * @template R The residue handling yields
  * @param input The issue's value and wording
- * @returns A new, unhandled issue
+ * @returns A new issue
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap } from "@sekhmet/enum/option/mini";
- * import { hint, issue, unhandled } from "@sekhmet/issue/issue/mini";
+ * import { hint, issue, value } from "@sekhmet/issue/issue/mini";
  *
- * const notFound = issue<{ readonly path: string }, number>({
+ * const notFound = issue({
  * 	value: { path: "app.json" },
  * 	code: "config/NotFound",
  * 	message: "No config file at `app.json`.",
  * });
  *
- * assertEquals(unwrap(unhandled(notFound)), { path: "app.json" });
+ * assertEquals(value(notFound), { path: "app.json" });
  * assertEquals(hint(notFound), undefined);
  * ```
  */
-export function issue<T, R>(input: IssueInput<T>): Issue<T, R> {
-	const { value, ...wording } = input;
-
-	return new Issue<T, R>({
-		state: Unhandled<T, R>(value),
-		...wording,
-	});
+export function issue<T>(input: IssueInput<T>): Issue<T> {
+	return new Issue<T>({ ...input });
 }
