@@ -27,7 +27,7 @@ import { resume } from "./panic.ts";
  * @param self The Outcome to unwrap
  * @param message The message to throw if the Outcome is Err
  * @returns The success value
- * @throws Error with the provided message if the Outcome is Err, or the panic payload if Panicked
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Err; the panic payload, thrown again, if Panicked
  *
  * @example
  * ```ts
@@ -51,7 +51,7 @@ export function expect<T, E, P>(self: Outcome<T, E, P>, message: string): T {
  * @template P The type of the panic payload
  * @param self The Outcome to unwrap
  * @returns The success value
- * @throws Error if the Outcome is Err, or the panic payload if Panicked
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Err; the panic payload, thrown again, if Panicked
  *
  * @example
  * ```ts
@@ -77,7 +77,7 @@ export function unwrap<T, E, P>(self: Outcome<T, E, P>): T {
  * @param self The Outcome to unwrap
  * @param message The message to throw if the Outcome is Ok
  * @returns The error
- * @throws Error with the provided message if the Outcome is Ok, or the panic payload if Panicked
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok; the panic payload, thrown again, if Panicked
  *
  * @example
  * ```ts
@@ -101,7 +101,7 @@ export function expectErr<T, E, P>(self: Outcome<T, E, P>, message: string): E {
  * @template P The type of the panic payload
  * @param self The Outcome to unwrap
  * @returns The error
- * @throws Error if the Outcome is Ok, or the panic payload if Panicked
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok; the panic payload, thrown again, if Panicked
  *
  * @example
  * ```ts

@@ -588,7 +588,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *
 	 * @param message - The message to throw if the Outcome is not Panicked
 	 * @returns The panic payload
-	 * @throws Error with the provided message if the Outcome is Ok or Err
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -607,7 +607,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * Returns the panic payload, or throws if the Outcome is Ok or Err.
 	 *
 	 * @returns The panic payload
-	 * @throws Error if the Outcome is Ok or Err
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -1042,7 +1042,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *
 	 * @param message - The message to throw if the Outcome is Err
 	 * @returns The success value
-	 * @throws Error with the provided message if the Outcome is Err, or the panic payload if Panicked
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Err; the panic payload, thrown again, if Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -1062,7 +1062,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * payload is thrown again.
 	 *
 	 * @returns The success value
-	 * @throws Error if the Outcome is Err, or the panic payload if Panicked
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Err; the panic payload, thrown again, if Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -1084,7 +1084,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *
 	 * @param message - The message to throw if the Outcome is Ok
 	 * @returns The error
-	 * @throws Error with the provided message if the Outcome is Ok, or the panic payload if Panicked
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok; the panic payload, thrown again, if Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -1104,7 +1104,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * payload is thrown again.
 	 *
 	 * @returns The error
-	 * @throws Error if the Outcome is Ok, or the panic payload if Panicked
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok; the panic payload, thrown again, if Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
