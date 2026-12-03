@@ -161,7 +161,7 @@ export interface BreakerOptions {
  * ```ts
  * import { FailedOpen } from "@sekhmet/enum/failure-mode";
  * import { Err } from "@sekhmet/enum/result";
- * import { sync } from "./recovery/main/mod.ts";
+ * import { sync } from "@sekhmet/breaker/recovery";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Breaker, consecutiveFailures } from "@sekhmet/breaker";
  * import { assert, assertEquals } from "@std/assert";
@@ -245,7 +245,7 @@ export class Breaker {
 	 *
 	 * @example
 	 * ```ts
-	 * import { fail } from "./recovery/main/mod.ts";
+	 * import { fail } from "@sekhmet/breaker/recovery";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Breaker, failClosed } from "@sekhmet/breaker";
 	 * import { assertEquals } from "@std/assert";
