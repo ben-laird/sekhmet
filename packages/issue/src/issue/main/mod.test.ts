@@ -8,7 +8,7 @@ import {
 	assertThrows,
 } from "@std/assert";
 import * as mini from "../mini/mod.ts";
-import { Issue, isIssue, issue } from "./mod.ts";
+import { Issue, isIssue, issue, readIssue } from "./mod.ts";
 
 /** The config path a NotFound issue holds. */
 const PATH = "app.json";
@@ -105,6 +105,31 @@ Deno.test("raiseToPanic is a method, and its panic is caused by the main issue",
 		subject,
 		"the panic's cause should be the main issue itself",
 	);
+});
+
+Deno.test("readIssue hands out a main Issue, or undefined", () => {
+	// Given: a mini issue, and a value that isn't one
+	const original = mini.issue({
+		value: PATH,
+		code: "config/NotFound",
+		message: "No.",
+	});
+
+	// When: each is read
+	const snapshot = readIssue(original);
+	const nothing = readIssue(PATH);
+
+	// Then: the snapshot is a main Issue with what was read, and the other
+	// reads as undefined
+	assertInstanceOf(snapshot, Issue, "the snapshot should be a main Issue");
+
+	assertEquals(
+		snapshot.value(),
+		PATH,
+		"the snapshot's methods should read what was read",
+	);
+
+	assertEquals(nothing, undefined, "a non-issue should read as undefined");
 });
 
 Deno.test("isIssue recognizes main and mini issues alike", () => {

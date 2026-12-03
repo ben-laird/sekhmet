@@ -559,9 +559,10 @@ can pass it and then read differently. That is why `readIssue` is public.
   nothing depends on one being genuine.
 - **Main:** `isIssue` is re-exported unchanged, and narrows to the mini
   `Issue`, since a match from another copy is no instance of either class;
-  `Issue.fromMini` views it as main. `readIssue` is re-exported unchanged
-  too, so main's returns a mini `Issue` (or `undefined`): gen-main doesn't
-  convert a union return. View it with `Issue.fromMini`.
+  `Issue.fromMini` views it as main. Main's `readIssue` returns a main
+  `Issue` (or `undefined`): gen-main converts a returned union of one wrap
+  target and `undefined` (owner, 2026-12-03), so a snapshot's methods are
+  there to call.
 
 ### 28. `raiseToPanic` makes an issue a panic, named after its code (owner, 2026-12-03)
 

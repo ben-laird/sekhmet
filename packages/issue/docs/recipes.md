@@ -88,12 +88,11 @@ by its shape.
 To use the issue, such as a caught panic's cause, read it with `readIssue`.
 It reads the value once and hands back a new issue of this copy holding what
 it read, or `undefined`, so a value behind getters or a Proxy can't change
-its answer afterwards, and it never throws. It returns a mini `Issue`, so
-view it as a main one with `Issue.fromMini` to call its methods. `isIssue`
-is the yes-or-no check.
+its answer afterwards, and it never throws. From `@sekhmet/issue/issue` it is
+a main `Issue`, with methods to call. `isIssue` is the yes-or-no check.
 
 ```ts
-import { Issue, isIssue, issue, readIssue } from "@sekhmet/issue/issue";
+import { isIssue, issue, readIssue } from "@sekhmet/issue/issue";
 import { assertEquals } from "@std/assert";
 
 const caught: unknown = issue({
@@ -103,7 +102,7 @@ const caught: unknown = issue({
 });
 
 const snapshot = readIssue(caught);
-const code = snapshot && Issue.fromMini(snapshot).code();
+const code = snapshot?.code();
 
 assertEquals(code, "config/NotFound", "an issue should be recognized");
 
