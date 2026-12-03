@@ -1,6 +1,6 @@
 /**
  * {@linkcode Breaker}: a circuit breaker on `@sekhmet/machine`, and its
- * {@linkcode Breaker.guard} over an `@sekhmet/issue` `Recovery`.
+ * {@linkcode Breaker.guard} over a `Recovery`.
  *
  * @module
  */
@@ -16,11 +16,6 @@ import {
 	Err as ResultErr,
 	Ok as ResultOk,
 } from "@sekhmet/enum/result/mini";
-import { Recovery } from "@sekhmet/issue/recovery";
-import {
-	type Recovery as MiniRecovery,
-	run,
-} from "@sekhmet/issue/recovery/mini";
 import {
 	type Machine,
 	machineWithWriter,
@@ -57,6 +52,8 @@ import {
 	Trial,
 } from "./event/main/mod.ts";
 import { Blocked, Failed, type GuardError } from "./guard-error/main/mod.ts";
+import { Recovery } from "./recovery/main/mod.ts";
+import { type Recovery as MiniRecovery, run } from "./recovery/mini/mod.ts";
 import {
 	type Clock,
 	consecutiveFailures,
@@ -164,7 +161,7 @@ export interface BreakerOptions {
  * ```ts
  * import { FailedOpen } from "@sekhmet/enum/failure-mode";
  * import { Err } from "@sekhmet/enum/result";
- * import { sync } from "@sekhmet/issue/recovery";
+ * import { sync } from "./recovery/main/mod.ts";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Breaker, consecutiveFailures } from "@sekhmet/breaker";
  * import { assert, assertEquals } from "@std/assert";
@@ -248,7 +245,7 @@ export class Breaker {
 	 *
 	 * @example
 	 * ```ts
-	 * import { fail } from "@sekhmet/issue/recovery";
+	 * import { fail } from "./recovery/main/mod.ts";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Breaker, failClosed } from "@sekhmet/breaker";
 	 * import { assertEquals } from "@std/assert";

@@ -14,8 +14,8 @@ import {
 	failClosed,
 	type Turnaway,
 } from "@sekhmet/breaker";
+import { fail } from "@sekhmet/breaker/recovery";
 import type { FailureMode } from "@sekhmet/enum/failure-mode";
-import { fail } from "@sekhmet/issue/recovery";
 import { Lifetime } from "@sekhmet/lifetime";
 import {
 	definePanicRuntime,

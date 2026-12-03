@@ -24,10 +24,10 @@ import {
 	type GuardError,
 	type Turnaway,
 } from "@sekhmet/breaker";
+import { fromPromise, Recovery, succeed } from "@sekhmet/breaker/recovery";
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
 import { Err, Ok, Result } from "@sekhmet/enum/result";
 import { type Issue, issue } from "@sekhmet/issue/issue";
-import { fromPromise, Recovery, succeed } from "@sekhmet/issue/recovery";
 import {
 	always,
 	defineJobs,

@@ -17,7 +17,7 @@ import { Recovery } from "./core.ts";
  * What {@linkcode fromPromise} takes: the promise-returning repair, and the
  * panic boundary it runs under.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue the promise fulfils with
  */
 export interface FromPromiseOptions<T, R> {
@@ -46,7 +46,7 @@ export interface FromPromiseOptions<T, R> {
  * move past: it unwinds to that boundary, whose hook reports it (once: not
  * again if this runtime already reported it), and the vow settles with the
  * boundary's `Panicked(payload)`. Every combinator stops at it, and an
- * attempt it runs in settles as `Panicked`, without handling its issue.
+ * recovery it runs in settles as `Panicked`.
  * Nothing rejects, so no unhandled rejection follows, unless the hook itself
  * throws (see `PanicRuntime.catchUnwind` in `@sekhmet/panic`).
  *
@@ -57,9 +57,9 @@ export interface FromPromiseOptions<T, R> {
  * `repair` is called as the recovery runs, outside the boundary. A
  * synchronous throw from it (not a rejection) is a bug, and follows
  * `Recovery`'s rule for throws: it propagates in a sync chain, and reaches
- * the panic hook in an async one, where the attempt never settles.
+ * the panic hook in an async one, where the run never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue the promise fulfils with
  * @param options The repair, and the panic boundary that reports a panic
  *   and a dependent that throws
@@ -71,7 +71,7 @@ export interface FromPromiseOptions<T, R> {
  * import { assertEquals } from "@std/assert";
  * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { fromPromise, run } from "@sekhmet/issue/recovery/mini";
+ * import { fromPromise, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
@@ -92,7 +92,7 @@ export interface FromPromiseOptions<T, R> {
  * import { assertEquals, assertInstanceOf } from "@std/assert";
  * import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
  * import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
- * import { fromPromise, run } from "@sekhmet/issue/recovery/mini";
+ * import { fromPromise, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();

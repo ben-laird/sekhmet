@@ -77,8 +77,8 @@ tree-shakable free functions.
 | `wrap(issue, wording)`                          | a new issue whose value holds the issue as its `cause`  |
 | `render`                                        | the issue and its chain of causes, as text for a person |
 
-`@sekhmet/issue/recovery` holds `Recovery`, a typed repair, sync or async,
-with its combinators. It is moving to `@sekhmet/breaker`
+A `Recovery`, a typed repair for getting past a problem, lives in
+`@sekhmet/breaker` until `@sekhmet/effect` covers it
 ([#164](https://github.com/ben-laird/sekhmet/issues/164)).
 
 ## Learn more

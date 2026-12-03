@@ -6,8 +6,8 @@
  * carried into the issue's rendering, each on its path.
  */
 
+import { fail, succeed } from "@sekhmet/breaker/recovery";
 import { issue } from "@sekhmet/issue/issue";
-import { fail, succeed } from "@sekhmet/issue/recovery";
 import { object } from "@sekhmet/schema/composites";
 import { entries, type Issues } from "@sekhmet/schema/core";
 import { formatIssue, type SchemaIssue } from "@sekhmet/schema/issue";

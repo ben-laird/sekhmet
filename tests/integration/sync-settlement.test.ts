@@ -9,9 +9,9 @@
 
 import { Breaker, failClosed, type Turnaway } from "@sekhmet/breaker";
 import type { GuardError } from "@sekhmet/breaker/guard-error";
+import { fromPromise, type Recovery, sync } from "@sekhmet/breaker/recovery";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { issue } from "@sekhmet/issue/issue";
-import { fromPromise, type Recovery, sync } from "@sekhmet/issue/recovery";
 import { Lifetime } from "@sekhmet/lifetime";
 import { matrix } from "@sekhmet/matrix";
 import type { PanicRuntime } from "@sekhmet/panic";

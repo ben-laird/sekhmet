@@ -696,7 +696,7 @@ Before, the setup buries the scenario, and one Given carries three concepts:
 
 ```ts ignore
 import { Breaker, consecutiveFailures, failClosed } from "@sekhmet/breaker";
-import { fail } from "@sekhmet/issue/recovery";
+import { fail } from "@sekhmet/breaker/recovery";
 import { assert } from "@std/assert";
 import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";
 
@@ -727,7 +727,7 @@ test stays inline, and each concept has its own short Given:
 ```ts ignore
 /**
  * How a `Breaker` trips: consecutive failures of a guarded call open it.
- * Exercises `@sekhmet/breaker` with `@sekhmet/issue` recoveries.
+ * Exercises `@sekhmet/breaker` with its recoveries.
  */
 
 import {
@@ -736,7 +736,7 @@ import {
 	failClosed,
 	type GuardError,
 } from "@sekhmet/breaker";
-import { fail, type Recovery } from "@sekhmet/issue/recovery";
+import { fail, type Recovery } from "@sekhmet/breaker/recovery";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { assert } from "@std/assert";
 import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";

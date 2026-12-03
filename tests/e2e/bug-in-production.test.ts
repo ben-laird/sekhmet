@@ -3,7 +3,7 @@
  * run (`@sekhmet/job`): a `handle` job prices the item through a pricing
  * client that a breaker guards (`@sekhmet/breaker`), and an `always()`
  * `notify` job pages on-call with how `handle` ended. The client is a
- * recovery (`@sekhmet/issue`) that fetches the reply and validates it with a
+ * recovery (`@sekhmet/breaker`) that fetches the reply and validates it with a
  * schema (`@sekhmet/schema`), whose currency refinement assumes every
  * currency has a conversion rate, an invariant (`@sekhmet/workflow`). One
  * item is quoted in a currency the rate table lacks, so each request for it
@@ -21,9 +21,9 @@ import {
 	cooldown,
 	Open,
 } from "@sekhmet/breaker";
+import { fromPromise } from "@sekhmet/breaker/recovery";
 import * as enumCore from "@sekhmet/enum/core/mini";
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
-import { fromPromise } from "@sekhmet/issue/recovery";
 import {
 	always,
 	defineJobs,

@@ -1,8 +1,8 @@
 /**
  * A circuit breaker shared by jobs: what a run's cancellation does to a guarded
  * call in flight, and how parallel jobs share one half-open breaker's single
- * trial. The scenarios exercise `@sekhmet/breaker` guarding an
- * `@sekhmet/issue` recovery, called from `@sekhmet/job` jobs whose run is
+ * trial. The scenarios exercise `@sekhmet/breaker` guarding one of its
+ * recoveries, called from `@sekhmet/job` jobs whose run is
  * cancelled by an `@sekhmet/lifetime` app ending.
  */
 
@@ -19,8 +19,8 @@ import {
 	Open,
 	type Turnaway,
 } from "@sekhmet/breaker";
+import { fail, fromPromise, type Recovery } from "@sekhmet/breaker/recovery";
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
-import { fail, fromPromise, type Recovery } from "@sekhmet/issue/recovery";
 import {
 	Cancelled,
 	defineJobs,

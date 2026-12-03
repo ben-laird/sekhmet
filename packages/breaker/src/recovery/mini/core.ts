@@ -11,8 +11,8 @@ import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import { resolved, type Vow } from "@sekhmet/vow/mini";
 
 /**
- * A typed repair: `(value: T) => Vow<Outcome<R, E, unknown>>`. Given an
- * issue's value, it yields `Ok` with the residue that handles the issue,
+ * A typed repair: `(value: T) => Vow<Outcome<R, E, unknown>>`. Given a
+ * value, it yields `Ok` with the residue that gets past the problem,
  * `Err` with the error it failed with, or `Panicked` with the payload of a
  * bug it hit. `fromPromise` makes one for a `Panic` its promise rejects with,
  * and the panic runtime's hook reports it; a hand-built `Panicked` (from
@@ -26,16 +26,16 @@ import { resolved, type Vow } from "@sekhmet/vow/mini";
  * recovery has run before it (say a `sync` repair that `or` runs after a
  * `fromPromise` one fails), the callback runs inside a vow dependent: the
  * throw reaches the panic hook of `fromPromise`'s boundary, once (a `Panic`
- * as it is, anything else as the `cause` of one), and that attempt never
+ * as it is, anything else as the `cause` of one), and that run never
  * settles (a derived vow has no state for a throw in place of a value;
  * tracked in #127).
  *
- * Its type decides which issues it fits (their value type `T` and residue
+ * Its type decides which values it fits (its value type `T` and residue
  * type `R`), so it never needs to decline at runtime. Build one with
  * `new Recovery(fn)`, or with {@linkcode succeed}, {@linkcode fail},
  * {@linkcode sync} or `fromPromise`.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it fails with
  *
@@ -43,7 +43,7 @@ import { resolved, type Vow } from "@sekhmet/vow/mini";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Ok, unwrap } from "@sekhmet/panic/outcome/mini";
- * import { Recovery, run } from "@sekhmet/issue/recovery/mini";
+ * import { Recovery, run } from "@sekhmet/breaker/recovery/mini";
  * import { resolved, wait } from "@sekhmet/vow/mini";
  *
  * const byName = new Recovery(({ path }: { readonly path: string }) => {
@@ -60,7 +60,7 @@ export class Recovery<T, out R, out E> extends Struct<
 /**
  * Runs a recovery on a value.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it fails with
  * @param self The recovery to run
@@ -72,7 +72,7 @@ export class Recovery<T, out R, out E> extends Struct<
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * assertEquals(unwrap(await wait(run(succeed(8080), "ignored"))), 8080);
@@ -88,7 +88,7 @@ export function run<T, R, E>(
 /**
  * A recovery that always succeeds with `residue`, whatever the value.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @param residue The residue it yields
  * @returns A recovery that resolves `Ok(residue)` at once
@@ -97,7 +97,7 @@ export function run<T, R, E>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const useDefault = succeed({ port: 8080 });
@@ -114,7 +114,7 @@ export function succeed<T, R>(residue: R): Recovery<T, R, never> {
 /**
  * A recovery that always fails with `error`, whatever the value.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template E The error it fails with
  * @param error The error it fails with
  * @returns A recovery that resolves `Err(error)` at once
@@ -123,7 +123,7 @@ export function succeed<T, R>(residue: R): Recovery<T, R, never> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
- * import { fail, run } from "@sekhmet/issue/recovery/mini";
+ * import { fail, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * assertEquals(unwrapErr(await wait(run(fail("read-only"), "app.json"))), "read-only");
@@ -139,10 +139,10 @@ export function fail<T, E>(error: E): Recovery<T, never, E> {
  * A recovery from a synchronous repair: its `Result` becomes the `Ok` or
  * `Err` outcome of an already-resolved vow. A throw from `repair` is a bug,
  * and follows {@linkcode Recovery}'s rule for throws: it propagates in a
- * sync chain, and reaches the panic hook in an async one, where the attempt
+ * sync chain, and reaches the panic hook in an async one, where the run
  * never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it fails with
  * @param repair Turns the value into the residue, or the error
@@ -153,7 +153,7 @@ export function fail<T, E>(error: E): Recovery<T, never, E> {
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok } from "@sekhmet/enum/result/mini";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { run, sync } from "@sekhmet/issue/recovery/mini";
+ * import { run, sync } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const parsePort = sync((text: string) => {

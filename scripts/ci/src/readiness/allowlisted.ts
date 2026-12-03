@@ -14,9 +14,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	...[
 		["OpenPolicy", "FailureMode"],
 		["failClosed", "FailureMode"],
-		['GuardOptions["recovery"]', "Recovery"],
 		['BreakerOptions["panics"]', "PanicBoundary"],
-		["Breaker.prototype.guard", "Recovery"],
 	].map(([publicType = "", privateType = ""]) => {
 		return privateTypeRef("breaker/src/breaker.ts", publicType, privateType);
 	}),
@@ -307,21 +305,25 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("issue/src/issue/mini/core.ts", "Issue", "Struct"),
 	...["Struct", "Vow", "Outcome"].map((privateType) => {
 		return privateTypeRef(
-			"issue/src/recovery/mini/core.ts",
+			"breaker/src/recovery/mini/core.ts",
 			"Recovery",
 			privateType,
 		);
 	}),
-	privateTypeRef("issue/src/recovery/mini/core.ts", "run", "Vow"),
-	privateTypeRef("issue/src/recovery/mini/core.ts", "run", "Outcome"),
-	privateTypeRef("issue/src/recovery/mini/core.ts", "sync", "Result"),
+	privateTypeRef("breaker/src/recovery/mini/core.ts", "run", "Vow"),
+	privateTypeRef("breaker/src/recovery/mini/core.ts", "run", "Outcome"),
+	privateTypeRef("breaker/src/recovery/mini/core.ts", "sync", "Result"),
 	privateTypeRef(
-		"issue/src/recovery/mini/promise.ts",
+		"breaker/src/recovery/mini/promise.ts",
 		'FromPromiseOptions["panics"]',
 		"PanicBoundary",
 	),
-	privateTypeRef("issue/src/recovery/mini/transform.ts", "andThen", "Vow"),
-	privateTypeRef("issue/src/recovery/mini/transform.ts", "andThen", "Outcome"),
+	privateTypeRef("breaker/src/recovery/mini/transform.ts", "andThen", "Vow"),
+	privateTypeRef(
+		"breaker/src/recovery/mini/transform.ts",
+		"andThen",
+		"Outcome",
+	),
 	...(
 		[
 			["Recovery.prototype.run", "Vow"],
@@ -332,7 +334,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		] as const
 	).map(([publicType, privateType]) => {
 		return privateTypeRef(
-			"issue/src/recovery/main/mod.ts",
+			"breaker/src/recovery/main/mod.ts",
 			publicType,
 			privateType,
 		);

@@ -3,7 +3,7 @@
  * value goes into a main API and comes out main, and a main value goes into a
  * mini function, which reads it and hands back mini, as mini functions do.
  * The scenarios cross `@sekhmet/breaker`'s guard, `@sekhmet/schema`'s parse,
- * `@sekhmet/vow`'s `all`, and `@sekhmet/issue`'s issues and recoveries, with
+ * `@sekhmet/vow`'s `all`, `@sekhmet/issue`'s issues and breaker's recoveries, with
  * `@sekhmet/panic`'s outcomes and `@sekhmet/enum`'s results between them; a
  * namespace import of each mini form is the one crossing the file allows.
  */
@@ -15,12 +15,12 @@ import {
 	type Turnaway,
 } from "@sekhmet/breaker";
 import { Blocked, Failed, GuardError } from "@sekhmet/breaker/guard-error";
+import { Recovery } from "@sekhmet/breaker/recovery";
+import * as miniRecovery from "@sekhmet/breaker/recovery/mini";
 import { Open } from "@sekhmet/breaker/state";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { Issue, issue } from "@sekhmet/issue/issue";
 import * as miniIssue from "@sekhmet/issue/issue/mini";
-import { Recovery } from "@sekhmet/issue/recovery";
-import * as miniRecovery from "@sekhmet/issue/recovery/mini";
 import { Err, Ok, Outcome } from "@sekhmet/panic/outcome";
 import { Schema } from "@sekhmet/schema/core";
 import { all, Vow } from "@sekhmet/vow";

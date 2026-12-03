@@ -16,8 +16,8 @@ import {
 	cooldown,
 	failClosed,
 } from "@sekhmet/breaker";
+import { fromPromise } from "@sekhmet/breaker/recovery";
 import { issue } from "@sekhmet/issue/issue";
-import { fromPromise } from "@sekhmet/issue/recovery";
 import {
 	always,
 	Cancelled,

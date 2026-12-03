@@ -30,9 +30,9 @@ import { Recovery, run } from "./core.ts";
  *
  * A throw from `mapping` is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it fails with
  * @template U The mapped residue
@@ -44,7 +44,7 @@ import { Recovery, run } from "./core.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { map, type Recovery, run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { map, type Recovery, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const useDefault: Recovery<string, number, never> = succeed(8080);
@@ -67,9 +67,9 @@ export function map<T, R, E, U>(
  *
  * A throw from `mapping` is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it fails with
  * @template F The mapped error
@@ -81,7 +81,7 @@ export function map<T, R, E, U>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
- * import { fail, mapErr, type Recovery, run } from "@sekhmet/issue/recovery/mini";
+ * import { fail, mapErr, type Recovery, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const fetchRemote: Recovery<string, number, string> = fail("offline");
@@ -110,9 +110,9 @@ export function mapErr<T, R, E, F>(
  *
  * A throw from `next` is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it, or `next`, fails with
  * @template U The residue `next` yields
@@ -124,7 +124,7 @@ export function mapErr<T, R, E, F>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, type Outcome, unwrapErr } from "@sekhmet/panic/outcome/mini";
- * import { andThen, type Recovery, run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { andThen, type Recovery, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { resolved, wait } from "@sekhmet/vow/mini";
  *
  * const useDefault: Recovery<string, number, string> = succeed(80);
@@ -152,12 +152,12 @@ export function andThen<T, R, E, U>(
 
 /**
  * Adapts a recovery to another value type: `adapt` turns the new value into
- * the one the recovery repairs. Use it, for example, to recover a wrapped
+ * the one the recovery repairs. Use it, for example, to repair a wrapped
  * issue from the value of its cause.
  *
  * A throw from `adapt` is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
  * @template T The value the recovery repairs
  * @template R The residue it yields
@@ -172,7 +172,7 @@ export function andThen<T, R, E, U>(
  * import { assertEquals } from "@std/assert";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { mapInput, run, sync } from "@sekhmet/issue/recovery/mini";
+ * import { mapInput, run, sync } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const byPath = sync((path: string) => Ok<number, never>(path.length));
@@ -194,9 +194,9 @@ export function mapInput<T, R, E, U>(
  *
  * A throw from `inspector` is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it fails with
  * @param self The recovery to inspect
@@ -206,7 +206,7 @@ export function mapInput<T, R, E, U>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { inspect, type Recovery, run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { inspect, type Recovery, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const seen: number[] = [];
@@ -234,9 +234,9 @@ export function inspect<T, R, E>(
  *
  * A throw from `inspector` is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it fails with
  * @param self The recovery to inspect
@@ -246,7 +246,7 @@ export function inspect<T, R, E>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { fail, inspectErr, type Recovery, run } from "@sekhmet/issue/recovery/mini";
+ * import { fail, inspectErr, type Recovery, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const seen: string[] = [];

@@ -2,7 +2,7 @@
  * A deploy pipeline stopped from outside, mid-flight. Two deploys run as
  * `@sekhmet/job` jobs: each takes a registry connection, a
  * `@sekhmet/lifetime` resource adopted into the app, then pushes through a
- * `@sekhmet/breaker`-guarded `@sekhmet/issue` recovery. A
+ * `@sekhmet/breaker`-guarded recovery. A
  * `@sekhmet/dispatch` controller stands in for SIGINT and ends the app
  * while one deploy is the breaker's half-open trial and the other is still
  * connecting. The app waits for its jobs, so their cleanups still see the
@@ -24,10 +24,10 @@ import {
 	Open,
 	type Turnaway,
 } from "@sekhmet/breaker";
+import { fail, fromPromise, type Recovery } from "@sekhmet/breaker/recovery";
 import { DispatchController } from "@sekhmet/dispatch";
 import { None, type Option, Some } from "@sekhmet/enum/option";
 import { Ok } from "@sekhmet/enum/result";
-import { fail, fromPromise, type Recovery } from "@sekhmet/issue/recovery";
 import { Cancelled, defineJobs, type Job, runJobs } from "@sekhmet/job";
 import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
 import { Adopted, ParentEnded } from "@sekhmet/lifetime/adoption";

@@ -1410,9 +1410,9 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
-		entrypoint: "@sekhmet/issue/recovery",
-		mini: "packages/issue/src/recovery/mini/mod.ts",
-		output: "packages/issue/src/recovery/main/mod.ts",
+		entrypoint: "@sekhmet/breaker/recovery",
+		mini: "packages/breaker/src/recovery/mini/mod.ts",
+		output: "packages/breaker/src/recovery/main/mod.ts",
 		primary: "Recovery",
 		construct: "params",
 		mappers: [undefined, "map", "mapErr"],
@@ -1421,7 +1421,7 @@ export const FEATURES: readonly Feature[] = [
 		wraps: [PANIC_OUTCOME, VOW],
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { fail, succeed } from "@sekhmet/issue/recovery";',
+			'import { fail, succeed } from "@sekhmet/breaker/recovery";',
 			"",
 			'const recovery = fail("no backup")',
 			"\t.or(succeed(8080))",

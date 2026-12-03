@@ -1,15 +1,15 @@
 /**
  * Tree-shakable `Recovery`: a typed repair, `(value: T) =>
- * Vow<Outcome<R, E, unknown>>`, that handles an issue by yielding its
+ * Vow<Outcome<R, E, unknown>>`, that gets past a problem by yielding a
  * residue. Every operation is a
  * free function taking the recovery first; for method chaining, import
- * `@sekhmet/issue/recovery` instead.
+ * `@sekhmet/breaker/recovery` instead.
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Ok } from "@sekhmet/panic/outcome/mini";
- * import { fail, map, or, run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { fail, map, or, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const readBackup = fail<string, string>("`app.bak` can't be read.");
