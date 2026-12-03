@@ -352,12 +352,12 @@ caller is waiting").
   2026-11-29, following machine's 609b0f8). If the hook throws while
   reporting the policy's panic, the guarded call still settles `Panicked`
   with the policy's own payload (the guard settles its own vow first), and
-  the `Panic (PanicHook)` then escapes, never reported again:
+  the `Panic (panic/PanicHookFailure)` then escapes, never reported again:
   - **turned away at once:** out of the guarded call's `run`, so the caller
     gets the throw;
   - **turned away later**, from inside the machine's queue: out of
     whichever send drained the queue, once the queue has drained. The
-    machine's settle boundary passes a dependent's `Panic (PanicHook)`
+    machine's settle boundary passes a dependent's `Panic (panic/PanicHookFailure)`
     through unreported (machine decision 18), so the hook never sees its
     own failure, and nothing is left stranded or busy.
 

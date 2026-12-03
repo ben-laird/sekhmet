@@ -1567,8 +1567,8 @@ Deno.test("a double fault in a sync teardown drains the stack, then end rethrows
 		"a sync double fault should escape end",
 	);
 
-	// Then: every cleanup ran and ended dispatched; end threw the PanicHook panic, also in the report
-	assert(isPanicHookFailure(thrown), "end should rethrow the PanicHook panic");
+	// Then: every cleanup ran and ended dispatched; end threw the hook failure, also in the report
+	assert(isPanicHookFailure(thrown), "end should rethrow the hook failure");
 
 	assertEquals(
 		ran,
@@ -1604,7 +1604,7 @@ Deno.test("a double fault in an ending listener is rethrown after the teardown, 
 	);
 
 	// Then: the cleanup still ran; the report carries the double fault
-	assert(isPanicHookFailure(thrown), "end should rethrow the PanicHook panic");
+	assert(isPanicHookFailure(thrown), "end should rethrow the hook failure");
 
 	assertEquals(ran, ["cleanup"], "the cleanup should still run");
 	const report = reportOf(root);
@@ -1636,7 +1636,7 @@ Deno.test("a double fault in an async continuation is never thrown: it is in the
 	const report = await ended.wait();
 
 	// Then: end returned normally; the rejection is the cleanup's own panic,
-	// the sync throw after it is a PanicHook panic, and the hook's failure escaped
+	// the sync throw after it is a hook failure, and the hook's failure escaped
 	assert(report.isErr(), "the failed teardown should make the report Err");
 	const { panics } = report.unwrapErr();
 
@@ -1654,7 +1654,7 @@ Deno.test("a double fault in an async continuation is never thrown: it is in the
 
 	assert(
 		isPanicHookFailure(panics[1]),
-		"the sync throw after the await should be a PanicHook panic",
+		"the sync throw after the await should be a hook failure",
 	);
 
 	assert(
@@ -1682,7 +1682,7 @@ Deno.test("a child's sync double fault reaches its parent's end", () => {
 	// Then: the parent drained, rethrew, and its report carries the child's panic once
 	assert(
 		isPanicHookFailure(thrown),
-		"the parent's end should rethrow the PanicHook panic",
+		"the parent's end should rethrow the hook failure",
 	);
 
 	assertEquals(
@@ -1717,8 +1717,5 @@ Deno.test("a cleanup registered after the end rethrows its sync double fault", (
 	}, "a late cleanup's sync double fault should escape defer");
 
 	// Then: the double fault propagates, as a late dispatch listener's does
-	assert(
-		isPanicHookFailure(thrown),
-		"defer should rethrow the PanicHook panic",
-	);
+	assert(isPanicHookFailure(thrown), "defer should rethrow the hook failure");
 });

@@ -130,15 +130,15 @@ export class Resource<I, T, C> {
 	 *
 	 * A double fault in `init` (the hook throwing while it reports `init`'s
 	 * throw) follows `Lifetime.end`'s rule: in a synchronous `init`, setup
-	 * is torn down and `start` rethrows the `Panic (PanicHook)`. In an async
-	 * one, `init`'s panic is still the payload, and the `Panic (PanicHook)`
+	 * is torn down and `start` rethrows the `Panic (panic/PanicHookFailure)`. In an async
+	 * one, `init`'s panic is still the payload, and the `Panic (panic/PanicHookFailure)`
 	 * escapes as an unhandled rejection, as `catchUnwind`'s contract says.
 	 *
 	 * @param options The input; the panic runtime; and the lifetime's
 	 *   dispose cause, for `using`, optional
 	 * @returns A vow of `Ok` of the started lifetime, or `Panicked` of
 	 *   `init`'s panic
-	 * @throws The `Panic (PanicHook)` of a double fault in a synchronous
+	 * @throws The `Panic (panic/PanicHookFailure)` of a double fault in a synchronous
 	 *   `init`
 	 *
 	 * @example

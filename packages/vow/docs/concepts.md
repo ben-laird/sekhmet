@@ -188,7 +188,7 @@ minimal and treating no error specially. A dependent that throws is a bug,
 which is what a panic means.
 
 The one exception is a hook that itself throws. That is a panic while
-panicking, so the runtime throws a `Panic (PanicHook)`, which escapes the
+panicking, so the runtime throws a `Panic (panic/PanicHookFailure)`, which escapes the
 `then` callback as an unhandled rejection and, under the Deno and Node
 defaults, crashes the process, the way Rust aborts. The default hook never
 throws, so this can only happen with a hook of your own that does.

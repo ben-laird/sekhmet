@@ -663,7 +663,7 @@ Deno.test("a double fault in an async init is never thrown: init's panic is the 
 
 	assert(
 		isPanicHookFailure(await escaped),
-		"the PanicHook panic should escape the boundary's callback",
+		"the hook failure should escape the boundary's callback",
 	);
 });
 
