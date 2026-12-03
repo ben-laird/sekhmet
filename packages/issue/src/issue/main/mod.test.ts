@@ -6,7 +6,7 @@ import {
 	assertStrictEquals,
 } from "@std/assert";
 import * as mini from "../mini/mod.ts";
-import { Issue, issue } from "./mod.ts";
+import { Issue, isIssue, issue } from "./mod.ts";
 
 /** The config path a NotFound issue holds. */
 const PATH = "app.json";
@@ -76,5 +76,23 @@ Deno.test("readers are methods, and wrap returns a main Issue", () => {
 		wrapped.render(),
 		"config/LoadFailed: No.\ncaused by config/NotFound: No config file.",
 		"render() should print the wrapper, then its cause",
+	);
+});
+
+Deno.test("isIssue recognizes main and mini issues alike", () => {
+	// Given: a main issue and a mini one
+	const candidates: unknown[] = [
+		notFound(PATH),
+		mini.issue({ value: PATH, code: "config/NotFound", message: "No." }),
+	];
+
+	// When: each is checked
+	const results = candidates.map(isIssue);
+
+	// Then: both are issues
+	assertEquals(
+		results,
+		[true, true],
+		"isIssue should recognize an issue in either form",
 	);
 });

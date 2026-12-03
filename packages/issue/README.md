@@ -76,6 +76,7 @@ tree-shakable free functions.
 | `value`                                         | read the value, the typed facts about the problem       |
 | `wrap(issue, wording)`                          | a new issue whose value holds the issue as its `cause`  |
 | `render`                                        | the issue and its chain of causes, as text for a person |
+| `isIssue(value)`                                | whether a value is an issue, from any copy, by shape    |
 
 A `Recovery`, a typed repair for getting past a problem, lives in
 `@sekhmet/breaker` until `@sekhmet/effect` covers it
@@ -87,8 +88,8 @@ A `Recovery`, a typed repair for getting past a problem, lives in
   missing config file as an issue, wraps it in a load failure, renders the
   chain, and carries it in an `Err` (step 3).
 - **How-to guides:** [Recipes](./docs/recipes.md) for making an issue a
-  panic's cause, reading a wrapped issue's cause, and rendering an issue for
-  a person.
+  panic's cause, reading a wrapped issue's cause, telling whether a value is
+  an issue, and rendering an issue for a person.
 - **Explanation:** [Concepts](./docs/concepts.md) covers what an issue is,
   why it has no state, why it is covariant, why a cause lives in the value,
   and why severity is not on the issue.

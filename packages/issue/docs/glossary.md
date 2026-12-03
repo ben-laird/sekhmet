@@ -31,6 +31,12 @@ as it does.
   whose value holds it (`Wrapped<T>`), and `render` follows it.
 - **Render** (`render`): an issue as text for a person: its code and
   message, then its hint and docs, then each cause in its chain, once.
+- **Issue shape** (`isIssue`): how an issue is recognized, from this copy of
+  the package or another: a struct (its params under primordials' shared
+  struct key) whose params hold a string code and message, a value, and a
+  hint and docs that are strings when present. `render` follows a cause with
+  that shape, and `isIssue` checks for it; `instanceof` would only know this
+  copy's issues.
 
 ## Shared terms
 

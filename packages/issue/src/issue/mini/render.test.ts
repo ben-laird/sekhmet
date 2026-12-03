@@ -1,9 +1,25 @@
 /** `render` prints an issue and the chain of issues that caused it. */
 
+import { struct } from "@sekhmet/primordials/struct";
 import { assertEquals } from "@std/assert";
 import { type Issue, issue } from "./core.ts";
 import { render } from "./render.ts";
 import { wrap } from "./transform.ts";
+
+/** The code of an issue whose cause can't be followed. */
+const CODE = "io/WriteFailed";
+
+/** The message of an issue whose cause can't be followed. */
+const MESSAGE = "Couldn't write.";
+
+/** A Proxy whose every trap throws, as a hostile caller might pass. */
+function hostileProxy(): object {
+	const refuse = (): never => {
+		throw new Error("no reads here");
+	};
+
+	return new Proxy({}, { get: refuse, has: refuse, ownKeys: refuse });
+}
 
 /** A NotFound issue with all its wording. */
 function notFound(): Issue<string> {
@@ -131,5 +147,59 @@ Deno.test("render() prints each issue once, even in a cycle", () => {
 		text,
 		["a/First: First.", "caused by a/Second: Second."].join("\n"),
 		"render should print each issue of a cycle once, then stop",
+	);
+});
+
+Deno.test("render() follows a cause built by another copy of the package", () => {
+	// Given: an issue whose cause is issue-shaped but not an instance of our
+	// class, as a second copy of the package would build it
+	const foreignCause = {
+		[struct]: {
+			value: undefined,
+			code: "disk/Full",
+			message: "The disk is full.",
+			hint: "Free some space.",
+		},
+	};
+	const subject = issue({
+		value: { cause: foreignCause },
+		code: "io/WriteFailed",
+		message: "Couldn't write.",
+	});
+
+	// When: it is rendered
+	const text = render(subject);
+
+	// Then: the cause is rendered like any issue
+	assertEquals(
+		text,
+		[
+			"io/WriteFailed: Couldn't write.",
+			"caused by disk/Full: The disk is full.",
+			"  hint: Free some space.",
+		].join("\n"),
+		"render should follow an issue-shaped cause from another copy",
+	);
+});
+
+Deno.test("render() stops at a cause of another kind, or one whose reads throw", () => {
+	// Given: an enum-shaped struct and a hostile Proxy as causes, and a
+	// hostile Proxy as the value itself
+	const causes = [{ [struct]: { variant: ["Some", 1] } }, hostileProxy()];
+	const subjects = [
+		...causes.map((cause) => {
+			return issue({ value: { cause }, code: CODE, message: MESSAGE });
+		}),
+		issue({ value: hostileProxy(), code: CODE, message: MESSAGE }),
+	];
+
+	// When: each is rendered
+	const texts = subjects.map(render);
+
+	// Then: each renders as its heading alone, without throwing
+	assertEquals(
+		texts,
+		subjects.map(() => `${CODE}: ${MESSAGE}`),
+		"render should stop at a cause that isn't an issue, or can't be read",
 	);
 });

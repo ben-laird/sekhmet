@@ -8,6 +8,7 @@
 		"./issue/mini": "./src/issue/mini/mod.ts",
 		"./issue/mini/accessors": "./src/issue/mini/accessors.ts",
 		"./issue/mini/core": "./src/issue/mini/core.ts",
+		"./issue/mini/predicates": "./src/issue/mini/predicates.ts",
 		"./issue/mini/render": "./src/issue/mini/render.ts",
 		"./issue/mini/transform": "./src/issue/mini/transform.ts"
 	},

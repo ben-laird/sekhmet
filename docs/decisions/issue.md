@@ -10,7 +10,9 @@ Status: **Accepted** (2026-12-01, released as 0.5.0); revised by
 is a plain description with no state, and `Recovery` moved to
 `@sekhmet/breaker` (decisions
 [25](#25-an-issue-has-no-state-owner-2026-12-02) and
-[26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03)). The first implementation was on the
+[26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03)); step 4 of #164
+recognizes an issue by its shape
+([27](#27-an-issue-is-recognized-by-its-shape-owner-2026-12-03)). The first implementation was on the
 `feat/issue` branch ([#106](https://github.com/ben-laird/sekhmet/pull/106));
 it was brought up to date with main on `feat/issue-v2` (2026-11-29; see
 [Ported to main's protocols](#ported-to-mains-protocols-2026-11-29)), for
@@ -492,6 +494,41 @@ overlaps `@sekhmet/effect`'s `Effect`, which will cover it after
 has the reasons. Ruled out: a new `@sekhmet/recovery` package (a name we
 would likely retire), and leaving it here until #249 (issue would keep
 depending on enum and vow).
+
+## Issues inside Sekhmet's panics (owner, 2026-12-03, #164)
+
+Step 4 of [#164](https://github.com/ben-laird/sekhmet/issues/164) makes an
+issue the cause of Sekhmet's own panics, one package at a time. Issue goes
+first, with what the others need from it.
+
+### 27. An issue is recognized by its shape (owner, 2026-12-03)
+
+`render` follows a cause that has an issue's shape, not one that is
+`instanceof Issue`, and `isIssue(value)` is the public check for that shape.
+The shape: a struct (its params under primordials' shared struct key,
+`Symbol.for("@sekhmet/struct@1")`) whose params hold a string `code` and
+`message`, a `value` field, and a `hint` and `docs` that are strings when
+present. Each field is read once, through a `try`/`catch`, so a getter or
+Proxy can't answer one way to the check and another to the render, and a
+read that throws means it isn't an issue.
+
+- **Why:** `instanceof` knows only its own copy's class. Once Sekhmet's
+  packages panic with issue causes, an app that loads two copies of issue
+  (through two versions of a dependent) holds issues from both, and a report
+  or a guard in one must read the other's. The struct key is shared across
+  copies (primordials ≥0.1.1), so the params can be read.
+- **Why the shape, not just the key:** enums, vows and effects store their
+  params under the same key; an enum's are `{ variant }`.
+- **Used by:** `render` (and, in later pieces of step 4, panic's
+  `defaultPanicHook`, which renders an issue cause), and the guards that
+  recognize a panic by its cause issue's code (workflow's `is…Panic`,
+  `isPanicHookFailure`, lifetime's `isSetupTeardownPanic`).
+- **Accepted cost:** an object built by hand with that shape is an issue.
+  The key is public, so nothing stops it; issues are descriptions, so
+  nothing depends on one being genuine.
+- **Main:** `isIssue` is re-exported unchanged, and narrows to the mini
+  `Issue`, since a match from another copy is no instance of either class;
+  `Issue.fromMini` views it as main.
 
 ## Ported to main's protocols (2026-11-29)
 

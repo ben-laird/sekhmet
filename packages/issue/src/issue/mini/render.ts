@@ -5,26 +5,18 @@
  */
 
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { Issue } from "./core.ts";
-
-/** The issue in a value's `cause` field, if it holds one. */
-function causeOf(held: unknown): Issue<unknown> | undefined {
-	if (typeof held !== "object" || held === null || !("cause" in held)) {
-		return undefined;
-	}
-
-	return held.cause instanceof Issue ? held.cause : undefined;
-}
+import type { Issue, IssueWording } from "./core.ts";
+import { readCause } from "./shape.ts";
 
 /** One issue's lines: its heading, then its hint and docs, indented. */
-function renderOne<T>({
-	self,
+function renderOne({
+	wording,
 	prefix,
 }: {
-	readonly self: Issue<T>;
+	readonly wording: IssueWording;
 	readonly prefix: string;
 }): string[] {
-	const { code, message, hint, docs } = getStructParams(self);
+	const { code, message, hint, docs } = wording;
 	const lines = [`${prefix}${code}: ${message}`];
 
 	if (hint !== undefined) lines.push(`  hint: ${hint}`);
@@ -41,6 +33,11 @@ function renderOne<T>({
  * {@linkcode wrap} builds), the cause follows on a `caused by` heading, and so
  * on down the chain. Each issue is printed once: the chain stops at an issue
  * it has already printed.
+ *
+ * A cause is recognized by its shape, as `isIssue` recognizes one,
+ * not by `instanceof`, so an issue built by another copy of this package
+ * renders too. Each cause is read once, and one whose reads throw ends the
+ * chain.
  *
  * @template T The typed facts about the problem
  * @param self The issue to render
@@ -75,14 +72,15 @@ function renderOne<T>({
  * ```
  */
 export function render<T>(self: Issue<T>): string {
-	const printed = new Set<unknown>([self]);
-	const lines = renderOne({ self, prefix: "" });
-	let cause = causeOf(getStructParams(self).value);
+	const params = getStructParams(self);
+	const printed = new Set<object>([self]);
+	const lines = renderOne({ wording: params, prefix: "" });
+	let cause = readCause(params.value);
 
-	while (cause !== undefined && !printed.has(cause)) {
-		printed.add(cause);
-		lines.push(...renderOne({ self: cause, prefix: "caused by " }));
-		cause = causeOf(getStructParams(cause).value);
+	while (cause !== undefined && !printed.has(cause.issue)) {
+		printed.add(cause.issue);
+		lines.push(...renderOne({ wording: cause.params, prefix: "caused by " }));
+		cause = readCause(cause.params.value);
 	}
 
 	return lines.join("\n");

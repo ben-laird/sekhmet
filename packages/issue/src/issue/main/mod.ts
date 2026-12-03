@@ -38,6 +38,7 @@ export type {
 	IssueWording,
 	Wrapped,
 } from "../mini/mod.ts";
+export { isIssue } from "../mini/mod.ts";
 
 /**
  * One occurrence of something going wrong, described: a permanent `code`, a
@@ -192,6 +193,11 @@ export class Issue<out T> extends mini.Issue<T> {
 	 * {@linkcode wrap} builds), the cause follows on a `caused by` heading, and so
 	 * on down the chain. Each issue is printed once: the chain stops at an issue
 	 * it has already printed.
+	 *
+	 * A cause is recognized by its shape, as `isIssue` recognizes one,
+	 * not by `instanceof`, so an issue built by another copy of this package
+	 * renders too. Each cause is read once, and one whose reads throw ends the
+	 * chain.
 	 *
 	 * @returns The issue, and its chain of causes, as lines of text
 	 * @example

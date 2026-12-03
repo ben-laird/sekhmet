@@ -65,6 +65,35 @@ const cause = Issue.fromMini(loadFailed.value().cause);
 assertEquals(cause.value(), "app.json", "the cause should keep its value");
 ```
 
+## How to tell whether a value is an issue
+
+Use `isIssue`, not `instanceof Issue`. An app can load two copies of this
+package (two versions, say), and `instanceof` knows only its own copy's
+issues; `isIssue` recognizes an issue from any copy by its shape. A match
+from another copy has no methods, so view it as a main `Issue` with
+`Issue.fromMini` to call them.
+
+```ts
+import { Issue, isIssue, issue } from "@sekhmet/issue/issue";
+import { assertEquals } from "@std/assert";
+
+const caught: unknown = issue({
+	value: "app.json",
+	code: "config/NotFound",
+	message: "No config file.",
+});
+
+const code = isIssue(caught) ? Issue.fromMini(caught).code() : undefined;
+
+assertEquals(code, "config/NotFound", "an issue should be recognized");
+
+assertEquals(
+	isIssue(new Error("No config file.")),
+	false,
+	"an error should not be an issue",
+);
+```
+
 ## How to render an issue for a person
 
 Use `render`. It prints the code and message, the hint and docs when there

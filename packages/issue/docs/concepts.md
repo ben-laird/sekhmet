@@ -51,6 +51,13 @@ like any other fact, and an issue with no cause pays nothing for the
 possibility. `wrap` builds that shape, and `render` follows a `cause` that is
 an issue down the chain, printing each issue once.
 
+`render` knows a cause is an issue by its shape, as `isIssue` does, not by
+`instanceof`. An app can load two copies of this package, and an issue built
+by one is then a cause in the other's chain. Every copy of primordials with
+the same struct layout stores a struct's params under one shared key, but
+enums, vows and effects use that key too, so the params decide: a string code
+and message, a value, and a hint and docs that are strings when present.
+
 ## Issues inside panics and errors
 
 An issue is the preferred cause of a `Panic` and the preferred error of an
