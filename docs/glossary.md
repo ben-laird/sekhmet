@@ -161,10 +161,9 @@ copies of primordials recognize each other's panics: `instanceof Panic` reads
 the [panic mark](../packages/primordials/docs/glossary.md).
 [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
 Sekhmet only ever throws `Panic`s. A few throws still aren't, each until #164
-reaches it: enum's unwraps and assert guards (a plain `Error`), schema's main
-`Schema.fromMiniView` (a `TypeError`), a vow's `resolve` when several
-dependents throw (an `AggregateError`), and lifetime's cleanups when more than
-one fails (a `SuppressedError`). A boundary wraps any other throw in one.
+reaches it: schema's main `Schema.fromMiniView` (a `TypeError`), a vow's
+`resolve` when several dependents throw (an `AggregateError`), and lifetime's
+cleanups when more than one fails (a `SuppressedError`). A boundary wraps any other throw in one.
 
 ### Payload
 
@@ -257,8 +256,9 @@ panic's runtime.
 `Issue<T>`, from `@sekhmet/issue`: one occurrence of something going wrong,
 described: a permanent `code`, a `message`, an optional `hint` and `docs`,
 and its typed facts as the value. It never changes, and has no state; it is
-the preferred cause of a [panic](#panic) and error of an `Err`, though
-Sekhmet's own panics don't pass issues yet (#164). `raiseToPanic` makes one a
+the preferred cause of a [panic](#panic) and error of an `Err`. Sekhmet's
+own panics pass one as each package reaches it in #164: enum's unwraps and
+assert guards do (`enum/UnexpectedVariant`, `enum/ForbiddenVariant`). `raiseToPanic` makes one a
 panic named after its code, and `isIssue` and `readIssue` recognize one from
 any copy of the package (0.6.0 or later) by its shape. A schema's
 `SchemaIssue` and `Issues` are schema's own, not `Issue`s (see

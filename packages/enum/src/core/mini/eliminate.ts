@@ -5,9 +5,31 @@
  * @module
  */
 
+import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Eliminate, Enum, SomeVariant, Values } from "./core.ts";
 import { union, unionKinds } from "./exit.ts";
+
+/**
+ * The facts of an `enum/ForbiddenVariant` issue: the kinds an assert guard
+ * ruled out, and the enum it was given, of one of them.
+ */
+interface ForbiddenVariant<T extends SomeVariant, K extends T[0]> {
+	readonly forbidden: readonly K[];
+	readonly actual: Enum<T>;
+}
+
+/** Describes an enum of a kind an assert guard ruled out. */
+function forbiddenVariant<T extends SomeVariant, K extends T[0]>(
+	facts: ForbiddenVariant<T, K>,
+): Issue<ForbiddenVariant<T, K>> {
+	return issue({
+		value: facts,
+		code: "enum/ForbiddenVariant",
+		message: `Expected anything but ${facts.forbidden.join(" or ")}, found ${unionKinds(facts.actual)}.`,
+	});
+}
 
 /**
  * Type guard to check if an enum does NOT match a specific variant kind.
@@ -40,11 +62,14 @@ export function eliminateAll<T extends SomeVariant, const K extends T[0]>(
 }
 
 /**
- * Asserts that an enum is NOT of a specific variant kind, throwing an error if it is.
+ * Asserts that an enum is NOT of a specific variant kind, panicking if it is.
  * @param self The enum to assert
  * @param kind The variant kind that should not match
- * @param message Optional custom error message
- * @throws {Error} If the enum is of the specified kind
+ * @param message Optional custom panic message
+ * @throws {Panic} If the enum is of the specified kind: a `Panic` named
+ * `Panic (enum/ForbiddenVariant)`, with `message` (or one naming the kind)
+ * as its message, and as its cause an issue of code `enum/ForbiddenVariant`
+ * whose value is `{ forbidden: [kind], actual: self }`
  */
 export function assertEliminated<T extends SomeVariant, const K extends T[0]>(
 	self: Enum<T>,
@@ -55,15 +80,21 @@ export function assertEliminated<T extends SomeVariant, const K extends T[0]>(
 
 	const panicMessage = message ?? `Enum should not be ${kind}`;
 
-	throw new Error(panicMessage, { cause: self });
+	raiseToPanic(forbiddenVariant({ forbidden: [kind], actual: self }), {
+		message: panicMessage,
+	});
 }
 
 /**
- * Asserts that an enum doesn't match any of the specified variant kinds, throwing an error if it does.
+ * Asserts that an enum doesn't match any of the specified variant kinds, panicking if it does.
  * @param self The enum to assert
  * @param kinds Set of variant kinds that should not match
- * @param message Optional custom error message
- * @throws {Error} If the enum matches any of the specified kinds
+ * @param message Optional custom panic message
+ * @throws {Panic} If the enum matches any of the specified kinds: a `Panic`
+ * named `Panic (enum/ForbiddenVariant)`, with `message` (or one naming the
+ * kinds) as its message, and as its cause an issue of code
+ * `enum/ForbiddenVariant` whose value is
+ * `{ forbidden: [...kinds], actual: self }`
  */
 export function assertAllEliminated<
 	T extends SomeVariant,
@@ -87,7 +118,9 @@ export function assertAllEliminated<
 		return `Enum should not be any one of ${expectedKinds}, but it was ${unionKinds(self)}`;
 	})();
 
-	throw new Error(panicMessage, { cause: self });
+	raiseToPanic(forbiddenVariant({ forbidden: [...kinds], actual: self }), {
+		message: panicMessage,
+	});
 }
 
 /**

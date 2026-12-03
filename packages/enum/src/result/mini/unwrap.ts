@@ -10,7 +10,7 @@ import { assertIsolated } from "@/src/core/mini/isolate.ts";
 import type { Result } from "./core.ts";
 
 /**
- * Returns the success value, or throws with a custom message if Err.
+ * Returns the success value, or panics with a custom message if Err.
  *
  * Use this when you want to provide a meaningful error message that explains
  * why the Result should have been Ok. This is preferred over `unwrap` when
@@ -19,20 +19,21 @@ import type { Result } from "./core.ts";
  * @template T The type of the success value
  * @template E The type of the error value
  * @param self The Result to unwrap
- * @param message The error message to throw if the Result is Err
+ * @param message The panic message if the Result is Err
  * @returns The success value
- * @throws Error with the provided message if the Result is Err
+ * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Result is Err
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Err, Ok, expect } from "@sekhmet/enum/result/mini";
  *
  * const config = Ok({ port: 8080 });
  * assertEquals(expect(config, "Config must be loaded").port, 8080);
  *
  * const missing = Err("file not found");
- * assertThrows(() => expect(missing, "Config file is required"), Error, "Config file is required");
+ * assertThrows(() => expect(missing, "Config file is required"), Panic, "Config file is required");
  * ```
  */
 export function expect<T, E>(self: Result<T, E>, message: string): T {
@@ -42,9 +43,9 @@ export function expect<T, E>(self: Result<T, E>, message: string): T {
 }
 
 /**
- * Returns the success value, or throws if Err.
+ * Returns the success value, or panics if Err.
  *
- * This is a convenience method that throws a generic error message. Prefer
+ * This is a convenience method that panics with a generic message. Prefer
  * `expect` when you have context about why the Result should be Ok, as it
  * produces better error messages for debugging.
  *
@@ -52,15 +53,16 @@ export function expect<T, E>(self: Result<T, E>, message: string): T {
  * @template E The type of the error value
  * @param self The Result to unwrap
  * @returns The success value
- * @throws Error if the Result is Err
+ * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if the Result is Err
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  *
  * assertEquals(unwrap(Ok(42)), 42);
- * assertThrows(() => unwrap(Err("failed")), Error, "Result unwrap failed!");
+ * assertThrows(() => unwrap(Err("failed")), Panic, "Result unwrap failed!");
  * ```
  */
 export function unwrap<T, E>(self: Result<T, E>): T {
@@ -68,7 +70,7 @@ export function unwrap<T, E>(self: Result<T, E>): T {
 }
 
 /**
- * Returns the error value, or throws with a custom message if Ok.
+ * Returns the error value, or panics with a custom message if Ok.
  *
  * Use this when you expect a Result to be an error and want to extract
  * the error value. This is useful in tests or when error handling requires
@@ -77,20 +79,21 @@ export function unwrap<T, E>(self: Result<T, E>): T {
  * @template T The type of the success value
  * @template E The type of the error value
  * @param self The Result to unwrap
- * @param message The error message to throw if the Result is Ok
+ * @param message The panic message if the Result is Ok
  * @returns The error value
- * @throws Error with the provided message if the Result is Ok
+ * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Result is Ok
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Err, Ok, expectErr } from "@sekhmet/enum/result/mini";
  *
  * const error = Err({ code: 404, message: "Not found" });
  * assertEquals(expectErr(error, "Should have failed"), { code: 404, message: "Not found" });
  *
  * const success = Ok(42);
- * assertThrows(() => expectErr(success, "Expected an error"), Error, "Expected an error");
+ * assertThrows(() => expectErr(success, "Expected an error"), Panic, "Expected an error");
  * ```
  */
 export function expectErr<T, E>(self: Result<T, E>, message: string): E {
@@ -100,9 +103,9 @@ export function expectErr<T, E>(self: Result<T, E>, message: string): E {
 }
 
 /**
- * Returns the error value, or throws if Ok.
+ * Returns the error value, or panics if Ok.
  *
- * This is a convenience method that throws a generic error message. Prefer
+ * This is a convenience method that panics with a generic message. Prefer
  * `expectErr` when you have context about why the Result should be Err, as it
  * produces better error messages for debugging.
  *
@@ -110,15 +113,16 @@ export function expectErr<T, E>(self: Result<T, E>, message: string): E {
  * @template E The type of the error value
  * @param self The Result to unwrap
  * @returns The error value
- * @throws Error if the Result is Ok
+ * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if the Result is Ok
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Err, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
  *
  * assertEquals(unwrapErr(Err("something went wrong")), "something went wrong");
- * assertThrows(() => unwrapErr(Ok(42)), Error, "Result unwrap failed!");
+ * assertThrows(() => unwrapErr(Ok(42)), Panic, "Result unwrap failed!");
  * ```
  */
 export function unwrapErr<T, E>(self: Result<T, E>): E {
@@ -128,7 +132,7 @@ export function unwrapErr<T, E>(self: Result<T, E>): E {
 /**
  * Returns the success value, or a default value if Err.
  *
- * This is a safe way to extract a value from a Result without throwing,
+ * This is a safe way to extract a value from a Result without panicking,
  * providing a fallback when the operation failed.
  *
  * @template T The type of the success value and default value

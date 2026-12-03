@@ -520,14 +520,15 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 *
 	 * @param message - The panic message if it failed closed
 	 * @returns The details
-	 * @throws Error with `message` if it failed closed
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, if it failed closed
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";
 	 *
 	 * assertEquals(FailedOpen("cache").expectFailedOpen("should fail open"), "cache");
-	 * assertThrows(() => FailedClosed(503).expectFailedOpen("should fail open"), Error, "should fail open");
+	 * assertThrows(() => FailedClosed(503).expectFailedOpen("should fail open"), Panic, "should fail open");
 	 * ```
 	 * @see {@link mini.expectFailedOpen}
 	 */
@@ -539,13 +540,14 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * The details of failing open, or a panic.
 	 *
 	 * @returns The details
-	 * @throws Error if it failed closed
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if it failed closed
 	 * @example
 	 * ```ts
 	 * import { assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { FailedClosed } from "@sekhmet/enum/failure-mode";
 	 *
-	 * assertThrows(() => FailedClosed(503).unwrapFailedOpen(), Error, "FailureMode unwrapFailedOpen failed!");
+	 * assertThrows(() => FailedClosed(503).unwrapFailedOpen(), Panic, "FailureMode unwrapFailedOpen failed!");
 	 * ```
 	 * @see {@link mini.unwrapFailedOpen}
 	 */
@@ -558,7 +560,7 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 *
 	 * @param message - The panic message if it failed open
 	 * @returns The details
-	 * @throws Error with `message` if it failed open
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, if it failed open
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
@@ -576,13 +578,14 @@ export class FailureMode<out O, out C> extends mini.FailureMode<O, C> {
 	 * The details of failing closed, or a panic.
 	 *
 	 * @returns The details
-	 * @throws Error if it failed open
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if it failed open
 	 * @example
 	 * ```ts
 	 * import { assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { FailedOpen } from "@sekhmet/enum/failure-mode";
 	 *
-	 * assertThrows(() => FailedOpen("cache").unwrapFailedClosed(), Error, "FailureMode unwrapFailedClosed failed!");
+	 * assertThrows(() => FailedOpen("cache").unwrapFailedClosed(), Panic, "FailureMode unwrapFailedClosed failed!");
 	 * ```
 	 * @see {@link mini.unwrapFailedClosed}
 	 */

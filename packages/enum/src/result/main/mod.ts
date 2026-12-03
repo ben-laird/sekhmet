@@ -662,25 +662,26 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	}
 
 	/**
-	 * Returns the success value, or throws with a custom message if Err.
+	 * Returns the success value, or panics with a custom message if Err.
 	 *
 	 * Use this when you want to provide a meaningful error message that explains
 	 * why the Result should have been Ok. This is preferred over `unwrap` when
 	 * the expectation has context that would help debugging.
 	 *
-	 * @param message - The error message to throw if the Result is Err
+	 * @param message - The panic message if the Result is Err
 	 * @returns The success value
-	 * @throws Error with the provided message if the Result is Err
+	 * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Result is Err
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Err, Ok } from "@sekhmet/enum/result";
 	 *
 	 * const config = Ok({ port: 8080 });
 	 * assertEquals(config.expect("Config must be loaded").port, 8080);
 	 *
 	 * const missing = Err("file not found");
-	 * assertThrows(() => missing.expect("Config file is required"), Error, "Config file is required");
+	 * assertThrows(() => missing.expect("Config file is required"), Panic, "Config file is required");
 	 * ```
 	 * @see {@link mini.expect}
 	 */
@@ -689,21 +690,22 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	}
 
 	/**
-	 * Returns the success value, or throws if Err.
+	 * Returns the success value, or panics if Err.
 	 *
-	 * This is a convenience method that throws a generic error message. Prefer
+	 * This is a convenience method that panics with a generic message. Prefer
 	 * `expect` when you have context about why the Result should be Ok, as it
 	 * produces better error messages for debugging.
 	 *
 	 * @returns The success value
-	 * @throws Error if the Result is Err
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if the Result is Err
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Err, Ok } from "@sekhmet/enum/result";
 	 *
 	 * assertEquals(Ok(42).unwrap(), 42);
-	 * assertThrows(() => Err("failed").unwrap(), Error, "Result unwrap failed!");
+	 * assertThrows(() => Err("failed").unwrap(), Panic, "Result unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrap}
 	 */
@@ -712,25 +714,26 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	}
 
 	/**
-	 * Returns the error value, or throws with a custom message if Ok.
+	 * Returns the error value, or panics with a custom message if Ok.
 	 *
 	 * Use this when you expect a Result to be an error and want to extract
 	 * the error value. This is useful in tests or when error handling requires
 	 * access to the error details.
 	 *
-	 * @param message - The error message to throw if the Result is Ok
+	 * @param message - The panic message if the Result is Ok
 	 * @returns The error value
-	 * @throws Error with the provided message if the Result is Ok
+	 * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Result is Ok
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Err, Ok } from "@sekhmet/enum/result";
 	 *
 	 * const error = Err({ code: 404, message: "Not found" });
 	 * assertEquals(error.expectErr("Should have failed"), { code: 404, message: "Not found" });
 	 *
 	 * const success = Ok(42);
-	 * assertThrows(() => success.expectErr("Expected an error"), Error, "Expected an error");
+	 * assertThrows(() => success.expectErr("Expected an error"), Panic, "Expected an error");
 	 * ```
 	 * @see {@link mini.expectErr}
 	 */
@@ -739,21 +742,22 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	}
 
 	/**
-	 * Returns the error value, or throws if Ok.
+	 * Returns the error value, or panics if Ok.
 	 *
-	 * This is a convenience method that throws a generic error message. Prefer
+	 * This is a convenience method that panics with a generic message. Prefer
 	 * `expectErr` when you have context about why the Result should be Err, as it
 	 * produces better error messages for debugging.
 	 *
 	 * @returns The error value
-	 * @throws Error if the Result is Ok
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if the Result is Ok
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Err, Ok } from "@sekhmet/enum/result";
 	 *
 	 * assertEquals(Err("something went wrong").unwrapErr(), "something went wrong");
-	 * assertThrows(() => Ok(42).unwrapErr(), Error, "Result unwrap failed!");
+	 * assertThrows(() => Ok(42).unwrapErr(), Panic, "Result unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrapErr}
 	 */
@@ -764,7 +768,7 @@ export class Result<out T, out E> extends mini.Result<T, E> {
 	/**
 	 * Returns the success value, or a default value if Err.
 	 *
-	 * This is a safe way to extract a value from a Result without throwing,
+	 * This is a safe way to extract a value from a Result without panicking,
 	 * providing a fallback when the operation failed.
 	 *
 	 * @param defaultValue - The value to return if the Result is Err

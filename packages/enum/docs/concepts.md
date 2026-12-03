@@ -329,21 +329,47 @@ Two packages' enums still change in place:
 
 ## Panics
 
-`unwrap`, `expect` and the `assert*` guards throw an `Error` when the value is
-not of the kind they require. The thrown error's `cause` is the enum value.
-These calls state an invariant ("this cannot be `None` here"); a throw means the
+`unwrap`, `expect` and the `assert*` guards panic when the value is not of the
+kind they require: they throw a `Panic` whose message is the one you gave (or a
+default naming the kinds), and whose cause is an `Issue` describing the
+mismatch. Its code is `enum/UnexpectedVariant` when the value is none of the
+kinds required (an unwrap, `assertIsolated`, `assertAnyIsolated`), with the
+value `{ expected, actual }`, or `enum/ForbiddenVariant` when it is one of the
+kinds ruled out (`assertEliminated`, `assertAllEliminated`), with the value
+`{ forbidden, actual }`: the kinds as an array, and the enum itself. The panic
+is named after the code, `Panic (enum/UnexpectedVariant)`.
+
+These calls state an invariant ("this cannot be `None` here"); a panic means the
 program is wrong. For expected absence or failure, use `unwrapOr`, `mapOr`,
 `match` or a guard.
 
 ```ts
-import { assertThrows } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { None } from "@sekhmet/enum/option";
+import { readIssue } from "@sekhmet/issue/issue";
+import { Panic } from "@sekhmet/panic";
 
-assertThrows(
-	() => None().expect("config must be loaded"),
-	Error,
+const missing = None<string>();
+
+const thrown = assertThrows(
+	() => missing.expect("config must be loaded"),
+	Panic,
 	"config must be loaded",
-	"expect on a None should throw with its message",
+	"expect on a None should panic with its message",
+);
+
+const cause = readIssue(thrown.cause);
+
+assertEquals(
+	cause?.code(),
+	"enum/UnexpectedVariant",
+	"the panic's cause should be an issue saying the variant was unexpected",
+);
+
+assertEquals(
+	cause?.value(),
+	{ expected: ["Some"], actual: missing },
+	"the issue should hold the kind expected and the enum found",
 );
 ```
 

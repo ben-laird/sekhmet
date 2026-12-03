@@ -1,4 +1,7 @@
+import { code, Issue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
 import {
+	assert,
 	assertEquals,
 	assertThrows,
 	unreachable as assertUnreachable,
@@ -115,7 +118,7 @@ Deno.test("assertEliminated() eliminates or throws", async (t) => {
 
 					assertType<IsExact<typeof greeting, Filtered>>(true);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertEliminated should panic on the variant the greeting holds",
 			);
@@ -141,7 +144,7 @@ Deno.test("assertEliminated() eliminates or throws", async (t) => {
 
 					assertType<IsExact<typeof greeting, Filtered>>(true);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertEliminated should panic on the variant the greeting holds",
 			);
@@ -193,7 +196,7 @@ Deno.test("assertAllEliminated() eliminates or throws", async (t) => {
 
 					assertType<IsExact<typeof greeting, Filtered>>(true);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertAllEliminated should panic when the set has the greeting's variant",
 			);
@@ -219,7 +222,7 @@ Deno.test("assertAllEliminated() eliminates or throws", async (t) => {
 
 					assertType<IsExact<typeof greeting, Filtered>>(true);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertAllEliminated should panic when the set has the greeting's variant",
 			);
@@ -231,6 +234,77 @@ Deno.test("assertAllEliminated() eliminates or throws", async (t) => {
 				"the panic should name the eliminated variants and the actual one",
 			);
 		});
+	});
+});
+
+Deno.test("assertEliminated() and assertAllEliminated() panic with an enum/ForbiddenVariant issue as the cause", async (t) => {
+	// Given: a Formal greeting
+	const greeting = new Greeting("Formal", "Cady");
+
+	await t.step("assertEliminated()", () => {
+		// When: assertEliminated() panics, as the greeting is one of the kinds it rules out
+		const thrown = assertThrows(
+			() => TestSubject.assertEliminated(greeting, "Formal"),
+			Panic,
+			undefined,
+			"assertEliminated should panic on a greeting it rules out",
+		);
+
+		// Then: the panic is named after the issue that is its cause
+		assertEquals(
+			thrown.name,
+			"Panic (enum/ForbiddenVariant)",
+			"the panic should be named after its issue's code",
+		);
+
+		assert(
+			thrown.cause instanceof Issue,
+			"the panic's cause should be an issue",
+		);
+
+		assertEquals(
+			code(thrown.cause),
+			"enum/ForbiddenVariant",
+			"the issue's code should name the mismatch",
+		);
+
+		assertEquals(
+			value(thrown.cause),
+			{ forbidden: ["Formal"], actual: greeting },
+			"the issue should hold the kinds ruled out and the greeting itself",
+		);
+	});
+
+	await t.step("assertAllEliminated()", () => {
+		// When: assertAllEliminated() panics, as the greeting is one of the kinds it rules out
+		const thrown = assertThrows(
+			() =>
+				TestSubject.assertAllEliminated(
+					greeting,
+					new Set(["Formal", "HappyBirthday"]),
+				),
+			Panic,
+			undefined,
+			"assertAllEliminated should panic on a greeting it rules out",
+		);
+
+		// Then: its cause is an issue holding every kind, in the set's order
+		assert(
+			thrown.cause instanceof Issue,
+			"the panic's cause should be an issue",
+		);
+
+		assertEquals(
+			code(thrown.cause),
+			"enum/ForbiddenVariant",
+			"the issue's code should name the mismatch",
+		);
+
+		assertEquals(
+			value(thrown.cause),
+			{ forbidden: ["Formal", "HappyBirthday"], actual: greeting },
+			"the issue should hold the kinds ruled out and the greeting itself",
+		);
 	});
 });
 

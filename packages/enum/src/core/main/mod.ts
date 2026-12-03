@@ -93,11 +93,14 @@ export class Enum<out T extends mini.SomeVariant> extends mini.Enum<T> {
 	}
 
 	/**
-	 * Asserts that an enum is NOT of a specific variant kind, throwing an error if it is.
+	 * Asserts that an enum is NOT of a specific variant kind, panicking if it is.
 	 *
 	 * @param kind - The variant kind that should not match
-	 * @param message - Optional custom error message
-	 * @throws {Error} If the enum is of the specified kind
+	 * @param message - Optional custom panic message
+	 * @throws {Panic} If the enum is of the specified kind: a `Panic` named
+	 * `Panic (enum/ForbiddenVariant)`, with `message` (or one naming the kind)
+	 * as its message, and as its cause an issue of code `enum/ForbiddenVariant`
+	 * whose value is `{ forbidden: [kind], actual: self }`
 	 * @see {@link mini.assertEliminated}
 	 */
 	assertEliminated<const K extends T[0]>(
@@ -108,11 +111,15 @@ export class Enum<out T extends mini.SomeVariant> extends mini.Enum<T> {
 	}
 
 	/**
-	 * Asserts that an enum doesn't match any of the specified variant kinds, throwing an error if it does.
+	 * Asserts that an enum doesn't match any of the specified variant kinds, panicking if it does.
 	 *
 	 * @param kinds - Set of variant kinds that should not match
-	 * @param message - Optional custom error message
-	 * @throws {Error} If the enum matches any of the specified kinds
+	 * @param message - Optional custom panic message
+	 * @throws {Panic} If the enum matches any of the specified kinds: a `Panic`
+	 * named `Panic (enum/ForbiddenVariant)`, with `message` (or one naming the
+	 * kinds) as its message, and as its cause an issue of code
+	 * `enum/ForbiddenVariant` whose value is
+	 * `{ forbidden: [...kinds], actual: self }`
 	 * @see {@link mini.assertAllEliminated}
 	 */
 	assertAllEliminated<const K extends T[0]>(
@@ -267,11 +274,14 @@ export class Enum<out T extends mini.SomeVariant> extends mini.Enum<T> {
 	}
 
 	/**
-	 * Asserts that an enum is of a specific variant kind, throwing an error if not.
+	 * Asserts that an enum is of a specific variant kind, panicking if not.
 	 *
 	 * @param kind - The expected variant kind
-	 * @param message - Optional custom error message
-	 * @throws {Error} If the enum is not of the specified kind
+	 * @param message - Optional custom panic message
+	 * @throws {Panic} If the enum is not of the specified kind: a `Panic` named
+	 * `Panic (enum/UnexpectedVariant)`, with `message` (or one naming both
+	 * kinds) as its message, and as its cause an issue of code
+	 * `enum/UnexpectedVariant` whose value is `{ expected: [kind], actual: self }`
 	 * @see {@link mini.assertIsolated}
 	 */
 	assertIsolated<const K extends T[0]>(
@@ -282,11 +292,15 @@ export class Enum<out T extends mini.SomeVariant> extends mini.Enum<T> {
 	}
 
 	/**
-	 * Asserts that an enum matches any of the specified variant kinds, throwing an error if not.
+	 * Asserts that an enum matches any of the specified variant kinds, panicking if not.
 	 *
 	 * @param kinds - Set of acceptable variant kinds
-	 * @param message - Optional custom error message
-	 * @throws {Error} If the enum doesn't match any of the specified kinds
+	 * @param message - Optional custom panic message
+	 * @throws {Panic} If the enum doesn't match any of the specified kinds: a
+	 * `Panic` named `Panic (enum/UnexpectedVariant)`, with `message` (or one
+	 * naming the kinds) as its message, and as its cause an issue of code
+	 * `enum/UnexpectedVariant` whose value is
+	 * `{ expected: [...kinds], actual: self }`
 	 * @see {@link mini.assertAnyIsolated}
 	 */
 	assertAnyIsolated<const K extends T[0]>(

@@ -1,4 +1,6 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, Issue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Active, Inactive, type Latch } from "@/src/latch/mini/core.ts";
 import * as TestSubject from "@/src/latch/mini/unwrap.ts";
 
@@ -18,7 +20,7 @@ Deno.test("expect() returns the Active value", () => {
 	);
 });
 
-Deno.test("expect() throws the custom message on Inactive, with the latch as cause", () => {
+Deno.test("expect() panics with the custom message on Inactive, and an issue holding the latch as cause", () => {
 	// Given: an Inactive latch
 	/** The caller's message for an expect() that fails. */
 	const EXPECT_MESSAGE = "must be active";
@@ -28,16 +30,24 @@ Deno.test("expect() throws the custom message on Inactive, with the latch as cau
 	// When: expecting it
 	const thrown = assertThrows(
 		() => TestSubject.expect(latch, EXPECT_MESSAGE),
-		Error,
+		Panic,
 		EXPECT_MESSAGE,
-		"expect() on an Inactive latch should throw the caller's message",
+		"expect() on an Inactive latch should panic with the caller's message",
 	);
 
-	// Then: the latch is attached as the cause
+	// Then: its cause is an issue saying Active was expected, holding the latch
+	assert(thrown.cause instanceof Issue, "the panic's cause should be an issue");
+
 	assertEquals(
-		thrown.cause,
-		latch,
-		"the thrown error should carry the Inactive latch as its cause",
+		code(thrown.cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(thrown.cause),
+		{ expected: ["Active"], actual: latch },
+		"the issue should hold the kind expected and the Inactive latch",
 	);
 });
 
@@ -64,10 +74,10 @@ Deno.test("unwrap() returns Active and throws a fixed message on Inactive", asyn
 
 		// When: unwrapping
 
-		// Then: it throws the default message
+		// Then: it panics with the default message
 		assertThrows(
 			() => TestSubject.unwrap(latch),
-			Error,
+			Panic,
 			"Latch unwrap failed!",
 			"unwrap() on an Inactive latch should throw the default message",
 		);
@@ -103,10 +113,10 @@ Deno.test("expectInactive() returns the Inactive value and throws on Active", as
 
 		// When: expecting the inactive value
 
-		// Then: it throws the custom message
+		// Then: it panics with the custom message
 		assertThrows(
 			() => TestSubject.expectInactive(latch, EXPECT_MESSAGE),
-			Error,
+			Panic,
 			EXPECT_MESSAGE,
 			"expectInactive() on an Active latch should throw the caller's message",
 		);
@@ -136,10 +146,10 @@ Deno.test("unwrapInactive() returns Inactive and throws a fixed message on Activ
 
 		// When: unwrapping the inactive value
 
-		// Then: it throws the default message
+		// Then: it panics with the default message
 		assertThrows(
 			() => TestSubject.unwrapInactive(latch),
-			Error,
+			Panic,
 			"Latch unwrap failed!",
 			"unwrapInactive() on an Active latch should throw the default message",
 		);

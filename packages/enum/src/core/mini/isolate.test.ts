@@ -1,4 +1,7 @@
+import { code, Issue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
 import {
+	assert,
 	assertEquals,
 	assertThrows,
 	unreachable as assertUnreachable,
@@ -247,7 +250,7 @@ Deno.test("assertIsolated() isolates or throws", async (t) => {
 				() => {
 					TestSubject.assertIsolated(greeting, "Informal", MESSAGE);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertIsolated should panic on a variant the greeting does not hold",
 			);
@@ -266,7 +269,7 @@ Deno.test("assertIsolated() isolates or throws", async (t) => {
 				() => {
 					TestSubject.assertIsolated(greeting, "Informal");
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertIsolated should panic on a variant the greeting does not hold",
 			);
@@ -311,7 +314,7 @@ Deno.test("assertAnyIsolated() isolates or throws", async (t) => {
 						MESSAGE,
 					);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertAnyIsolated should panic when the set lacks the greeting's variant",
 			);
@@ -333,7 +336,7 @@ Deno.test("assertAnyIsolated() isolates or throws", async (t) => {
 						new Set(["Informal", "HappyBirthday"]),
 					);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertAnyIsolated should panic when the set lacks the greeting's variant",
 			);
@@ -345,6 +348,77 @@ Deno.test("assertAnyIsolated() isolates or throws", async (t) => {
 				"the panic should name the expected variants and the actual one",
 			);
 		});
+	});
+});
+
+Deno.test("assertIsolated() and assertAnyIsolated() panic with an enum/UnexpectedVariant issue as the cause", async (t) => {
+	// Given: a Formal greeting
+	const greeting = new Greeting("Formal", "Cady");
+
+	await t.step("assertIsolated()", () => {
+		// When: assertIsolated() panics, as the greeting is none of the kinds it expects
+		const thrown = assertThrows(
+			() => TestSubject.assertIsolated(greeting, "Informal"),
+			Panic,
+			undefined,
+			"assertIsolated should panic on a greeting it rules out",
+		);
+
+		// Then: the panic is named after the issue that is its cause
+		assertEquals(
+			thrown.name,
+			"Panic (enum/UnexpectedVariant)",
+			"the panic should be named after its issue's code",
+		);
+
+		assert(
+			thrown.cause instanceof Issue,
+			"the panic's cause should be an issue",
+		);
+
+		assertEquals(
+			code(thrown.cause),
+			"enum/UnexpectedVariant",
+			"the issue's code should name the mismatch",
+		);
+
+		assertEquals(
+			value(thrown.cause),
+			{ expected: ["Informal"], actual: greeting },
+			"the issue should hold the kinds expected and the greeting itself",
+		);
+	});
+
+	await t.step("assertAnyIsolated()", () => {
+		// When: assertAnyIsolated() panics, as the greeting is none of the kinds it expects
+		const thrown = assertThrows(
+			() =>
+				TestSubject.assertAnyIsolated(
+					greeting,
+					new Set(["Informal", "HappyBirthday"]),
+				),
+			Panic,
+			undefined,
+			"assertAnyIsolated should panic on a greeting it rules out",
+		);
+
+		// Then: its cause is an issue holding every kind, in the set's order
+		assert(
+			thrown.cause instanceof Issue,
+			"the panic's cause should be an issue",
+		);
+
+		assertEquals(
+			code(thrown.cause),
+			"enum/UnexpectedVariant",
+			"the issue's code should name the mismatch",
+		);
+
+		assertEquals(
+			value(thrown.cause),
+			{ expected: ["Informal", "HappyBirthday"], actual: greeting },
+			"the issue should hold the kinds expected and the greeting itself",
+		);
 	});
 });
 

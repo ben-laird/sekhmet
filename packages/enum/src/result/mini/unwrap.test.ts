@@ -1,4 +1,6 @@
-import { assertEquals, assertFalse, assertThrows } from "@std/assert";
+import { code, Issue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { Err, Ok, type Result } from "@/src/result/mini/core.ts";
 import * as TestSubject from "@/src/result/mini/unwrap.ts";
 
@@ -12,9 +14,9 @@ Deno.test("expect() returns the Ok value", () => {
 	assertEquals(subject, 1, "expect() should return an Ok's value");
 });
 
-Deno.test("expect() throws the custom message on Err, with the Result as cause", () => {
+Deno.test("expect() panics with the custom message on Err, and an issue holding the Result as cause", () => {
 	// Given: an Err
-	/** The caller's message expect() throws with. */
+	/** The caller's message expect() panics with. */
 	const MESSAGE = "must be ok";
 
 	const result: Result<number, string> = Err("e");
@@ -22,16 +24,24 @@ Deno.test("expect() throws the custom message on Err, with the Result as cause",
 	// When: expecting it
 	const thrown = assertThrows(
 		() => TestSubject.expect(result, MESSAGE),
-		Error,
+		Panic,
 		MESSAGE,
-		"expect() should throw the caller's message on an Err",
+		"expect() should panic with the caller's message on an Err",
 	);
 
-	// Then: the Result is attached as the cause
+	// Then: its cause is an issue saying an Ok was expected, holding the Result
+	assert(thrown.cause instanceof Issue, "the panic's cause should be an issue");
+
 	assertEquals(
-		thrown.cause,
-		result,
-		"the thrown error's cause should be the Err Result",
+		code(thrown.cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(thrown.cause),
+		{ expected: ["Ok"], actual: result },
+		"the issue should hold the kind expected and the Err Result",
 	);
 });
 
@@ -57,10 +67,10 @@ Deno.test("unwrap() returns Ok and throws a fixed message on Err", async (t) => 
 
 		// When: unwrapping
 
-		// Then: it throws the default message
+		// Then: it panics with the default message
 		assertThrows(
 			() => TestSubject.unwrap(result),
-			Error,
+			Panic,
 			DEFAULT_MESSAGE,
 			"unwrap() should throw its fixed message on an Err",
 		);
@@ -89,10 +99,10 @@ Deno.test("expectErr() returns the Err value and throws on Ok", async (t) => {
 
 		// When: expecting the error
 
-		// Then: it throws the custom message
+		// Then: it panics with the custom message
 		assertThrows(
 			() => TestSubject.expectErr(result, MESSAGE),
-			Error,
+			Panic,
 			MESSAGE,
 			"expectErr() should throw the caller's message on an Ok",
 		);
@@ -121,10 +131,10 @@ Deno.test("unwrapErr() returns Err and throws a fixed message on Ok", async (t) 
 
 		// When: unwrapping the error
 
-		// Then: it throws the default message
+		// Then: it panics with the default message
 		assertThrows(
 			() => TestSubject.unwrapErr(result),
-			Error,
+			Panic,
 			DEFAULT_MESSAGE,
 			"unwrapErr() should throw its fixed message on an Ok",
 		);

@@ -1,4 +1,6 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, Issue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { type Either, Left, Right } from "@/src/either/mini/core.ts";
 import * as TestSubject from "@/src/either/mini/unwrap.ts";
 
@@ -93,14 +95,14 @@ Deno.test("unwrapLeft() and expectLeft() panic on a Right", async (t) => {
 		// Then: it panics, with the custom message for expectLeft
 		assertThrows(
 			() => TestSubject.unwrapLeft(right),
-			Error,
+			Panic,
 			"Either unwrapLeft failed!",
 			"unwrapLeft should panic on a Right",
 		);
 
 		assertThrows(
 			() => TestSubject.expectLeft(right, MESSAGE),
-			Error,
+			Panic,
 			MESSAGE,
 			"expectLeft should panic on a Right with its custom message",
 		);
@@ -134,23 +136,34 @@ Deno.test("unwrapRight() and expectRight() panic on a Left", async (t) => {
 
 		// When: unwrapping its right side
 
-		// Then: it panics, carrying the Either as the cause
-		const error = assertThrows(
+		// Then: it panics, with an issue holding the Either as the cause
+		const thrown = assertThrows(
 			() => TestSubject.unwrapRight(left),
-			Error,
+			Panic,
 			"Either unwrapRight failed!",
 			"unwrapRight should panic on a Left",
 		);
 
+		assert(
+			thrown.cause instanceof Issue,
+			"the panic's cause should be an issue",
+		);
+
 		assertEquals(
-			error.cause,
-			left,
-			"unwrapRight's panic should carry the Left as its cause",
+			code(thrown.cause),
+			"enum/UnexpectedVariant",
+			"the issue's code should say the variant was unexpected",
+		);
+
+		assertEquals(
+			value(thrown.cause),
+			{ expected: ["Right"], actual: left },
+			"the issue should hold the kind expected and the Left",
 		);
 
 		assertThrows(
 			() => TestSubject.expectRight(left, MESSAGE),
-			Error,
+			Panic,
 			MESSAGE,
 			"expectRight should panic on a Left with its custom message",
 		);

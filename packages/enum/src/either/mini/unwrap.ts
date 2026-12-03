@@ -132,15 +132,16 @@ export function rightOrElse<L, R>(
  * @param self The Either to unwrap
  * @param message The panic message if the Either is Right
  * @returns The left value
- * @throws Error with the provided message if the Either is Right
+ * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Either is Right
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Left, Right, expectLeft } from "@sekhmet/enum/either/mini";
  *
  * assertEquals(expectLeft(Left(1), "should be left"), 1);
- * assertThrows(() => expectLeft(Right("a"), "should be left"), Error, "should be left");
+ * assertThrows(() => expectLeft(Right("a"), "should be left"), Panic, "should be left");
  * ```
  */
 export function expectLeft<L, R>(self: Either<L, R>, message: string): L {
@@ -158,15 +159,16 @@ export function expectLeft<L, R>(self: Either<L, R>, message: string): L {
  * @template R The type of the right value
  * @param self The Either to unwrap
  * @returns The left value
- * @throws Error if the Either is Right
+ * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if the Either is Right
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Left, Right, unwrapLeft } from "@sekhmet/enum/either/mini";
  *
  * assertEquals(unwrapLeft(Left(1)), 1);
- * assertThrows(() => unwrapLeft(Right("a")), Error, "Either unwrapLeft failed!");
+ * assertThrows(() => unwrapLeft(Right("a")), Panic, "Either unwrapLeft failed!");
  * ```
  */
 export function unwrapLeft<L, R>(self: Either<L, R>): L {
@@ -181,15 +183,16 @@ export function unwrapLeft<L, R>(self: Either<L, R>): L {
  * @param self The Either to unwrap
  * @param message The panic message if the Either is Left
  * @returns The right value
- * @throws Error with the provided message if the Either is Left
+ * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Either is Left
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Left, Right, expectRight } from "@sekhmet/enum/either/mini";
  *
  * assertEquals(expectRight(Right("a"), "should be right"), "a");
- * assertThrows(() => expectRight(Left(1), "should be right"), Error, "should be right");
+ * assertThrows(() => expectRight(Left(1), "should be right"), Panic, "should be right");
  * ```
  */
 export function expectRight<L, R>(self: Either<L, R>, message: string): R {
@@ -207,15 +210,16 @@ export function expectRight<L, R>(self: Either<L, R>, message: string): R {
  * @template R The type of the right value
  * @param self The Either to unwrap
  * @returns The right value
- * @throws Error if the Either is Left
+ * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if the Either is Left
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Left, Right, unwrapRight } from "@sekhmet/enum/either/mini";
  *
  * assertEquals(unwrapRight(Right("a")), "a");
- * assertThrows(() => unwrapRight(Left(1)), Error, "Either unwrapRight failed!");
+ * assertThrows(() => unwrapRight(Left(1)), Panic, "Either unwrapRight failed!");
  * ```
  */
 export function unwrapRight<L, R>(self: Either<L, R>): R {

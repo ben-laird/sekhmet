@@ -132,15 +132,16 @@ export function failedClosedOrElse<O, C>(
  * @param self The failure mode
  * @param message The panic message if it failed closed
  * @returns The details
- * @throws Error with `message` if it failed closed
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, if it failed closed
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectFailedOpen, FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode/mini";
  *
  * assertEquals(expectFailedOpen(FailedOpen("cache"), "should fail open"), "cache");
- * assertThrows(() => expectFailedOpen(FailedClosed(503), "should fail open"), Error, "should fail open");
+ * assertThrows(() => expectFailedOpen(FailedClosed(503), "should fail open"), Panic, "should fail open");
  * ```
  */
 export function expectFailedOpen<O, C>(
@@ -159,14 +160,15 @@ export function expectFailedOpen<O, C>(
  * @template C The details of failing closed
  * @param self The failure mode
  * @returns The details
- * @throws Error if it failed closed
+ * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if it failed closed
  *
  * @example
  * ```ts
  * import { assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { FailedClosed, unwrapFailedOpen } from "@sekhmet/enum/failure-mode/mini";
  *
- * assertThrows(() => unwrapFailedOpen(FailedClosed(503)), Error, "FailureMode unwrapFailedOpen failed!");
+ * assertThrows(() => unwrapFailedOpen(FailedClosed(503)), Panic, "FailureMode unwrapFailedOpen failed!");
  * ```
  */
 export function unwrapFailedOpen<O, C>(self: FailureMode<O, C>): O {
@@ -181,7 +183,7 @@ export function unwrapFailedOpen<O, C>(self: FailureMode<O, C>): O {
  * @param self The failure mode
  * @param message The panic message if it failed open
  * @returns The details
- * @throws Error with `message` if it failed open
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, if it failed open
  *
  * @example
  * ```ts
@@ -207,14 +209,15 @@ export function expectFailedClosed<O, C>(
  * @template C The details of failing closed
  * @param self The failure mode
  * @returns The details
- * @throws Error if it failed open
+ * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if it failed open
  *
  * @example
  * ```ts
  * import { assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { FailedOpen, unwrapFailedClosed } from "@sekhmet/enum/failure-mode/mini";
  *
- * assertThrows(() => unwrapFailedClosed(FailedOpen("cache")), Error, "FailureMode unwrapFailedClosed failed!");
+ * assertThrows(() => unwrapFailedClosed(FailedOpen("cache")), Panic, "FailureMode unwrapFailedClosed failed!");
  * ```
  */
 export function unwrapFailedClosed<O, C>(self: FailureMode<O, C>): C {
