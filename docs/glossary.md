@@ -259,8 +259,8 @@ described: a permanent `code`, a `message`, an optional `hint` and `docs`,
 and its typed facts as the value. It never changes, and has no state; it is
 the preferred cause of a [panic](#panic) and error of an `Err`, though
 Sekhmet's own panics don't pass issues yet (#164). `raiseToPanic` makes one a
-panic named after its code, and `isIssue` recognizes one from any copy of the
-package by its shape. A schema's
+panic named after its code, and `isIssue` and `readIssue` recognize one from
+any copy of the package (0.6.0 or later) by its shape. A schema's
 `SchemaIssue` and `Issues` are schema's own, not `Issue`s (see
 [issue's glossary](../packages/issue/docs/glossary.md#issues)).
 

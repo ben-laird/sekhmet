@@ -6,7 +6,7 @@
  */
 
 import type { Issue } from "./core.ts";
-import { readIssue } from "./shape.ts";
+import { readParams } from "./shape.ts";
 
 /**
  * Whether `value` is an issue, recognized by its shape rather than by
@@ -21,6 +21,12 @@ import { readIssue } from "./shape.ts";
  * this throw.
  *
  * It narrows to the mini `Issue`: a match from another copy has no methods.
+ * It recognizes the layout of issue 0.6.0 and later; an older issue (which
+ * held a state, not a value) is not one.
+ *
+ * The answer holds for the reads it made. A value behind getters or a Proxy
+ * can answer differently later, so to use a value you didn't build, read it
+ * once with `readIssue` instead.
  *
  * @param value Any value
  * @returns Whether `value` has an issue's shape
@@ -37,5 +43,5 @@ import { readIssue } from "./shape.ts";
  * ```
  */
 export function isIssue(value: unknown): value is Issue<unknown> {
-	return readIssue(value) !== undefined;
+	return readParams(value) !== undefined;
 }

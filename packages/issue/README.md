@@ -78,6 +78,7 @@ tree-shakable free functions.
 | `render`                                        | the issue and its chain of causes, as text for a person |
 | `raiseToPanic(issue, { message? })`             | panics, named after the code, with the issue as cause   |
 | `isIssue(value)`                                | whether a value is an issue, from any copy, by shape    |
+| `readIssue(value)`                              | a value read once as an issue (a snapshot), or nothing  |
 
 A `Recovery`, a typed repair for getting past a problem, lives in
 `@sekhmet/breaker` until `@sekhmet/effect` covers it

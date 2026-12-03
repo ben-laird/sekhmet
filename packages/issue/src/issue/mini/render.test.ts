@@ -1,16 +1,59 @@
 /** `render` prints an issue and the chain of issues that caused it. */
 
-import { struct } from "@sekhmet/primordials/struct";
+import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { assertEquals } from "@std/assert";
 import { type Issue, issue } from "./core.ts";
+import { isIssue } from "./predicates.ts";
 import { render } from "./render.ts";
+import { MAX_CAUSES, TRUNCATED, UNREADABLE_ISSUE } from "./shape.ts";
 import { wrap } from "./transform.ts";
 
-/** The code of an issue whose cause can't be followed. */
+/** The code of the issue at the head of a chain. */
 const CODE = "io/WriteFailed";
 
-/** The message of an issue whose cause can't be followed. */
+/** The message of the issue at the head of a chain. */
 const MESSAGE = "Couldn't write.";
+
+/** The heading `render` prints for the head issue. */
+const HEADING = `${CODE}: ${MESSAGE}`;
+
+/** An issue with the head's wording, whose value is `value`. */
+function headIssue(value: unknown): Issue<unknown> {
+	return issue({ value, code: CODE, message: MESSAGE });
+}
+
+/**
+ * Gives `subject`'s `code` a getter that answers `first` on its first read
+ * and a number on every read after, as another copy's struct could.
+ */
+function makeFickle({
+	subject,
+	first,
+}: {
+	readonly subject: Issue<unknown>;
+	readonly first: string;
+}): void {
+	let reads = 0;
+	Object.defineProperty(getStructParams(subject), "code", {
+		get: (): unknown => {
+			reads += 1;
+			return reads === 1 ? first : 42;
+		},
+	});
+}
+
+/** An issue whose `cause` getter builds a new issue, like it, on every read. */
+function lazyChain(depth: number): Issue<unknown> {
+	return issue({
+		value: {
+			get cause(): Issue<unknown> {
+				return lazyChain(depth + 1);
+			},
+		},
+		code: `lazy/Link${depth}`,
+		message: "Another link.",
+	});
+}
 
 /** A Proxy whose every trap throws, as a hostile caller might pass. */
 function hostileProxy(): object {
@@ -161,11 +204,7 @@ Deno.test("render() follows a cause built by another copy of the package", () =>
 			hint: "Free some space.",
 		},
 	};
-	const subject = issue({
-		value: { cause: foreignCause },
-		code: "io/WriteFailed",
-		message: "Couldn't write.",
-	});
+	const subject = headIssue({ cause: foreignCause });
 
 	// When: it is rendered
 	const text = render(subject);
@@ -174,7 +213,7 @@ Deno.test("render() follows a cause built by another copy of the package", () =>
 	assertEquals(
 		text,
 		[
-			"io/WriteFailed: Couldn't write.",
+			HEADING,
 			"caused by disk/Full: The disk is full.",
 			"  hint: Free some space.",
 		].join("\n"),
@@ -183,14 +222,20 @@ Deno.test("render() follows a cause built by another copy of the package", () =>
 });
 
 Deno.test("render() stops at a cause of another kind, or one whose reads throw", () => {
-	// Given: an enum-shaped struct and a hostile Proxy as causes, and a
-	// hostile Proxy as the value itself
-	const causes = [{ [struct]: { variant: ["Some", 1] } }, hostileProxy()];
+	// Given: an enum-shaped struct, a hostile Proxy and a revoked Proxy as
+	// causes, and a hostile Proxy as the value itself
+	const revocable = Proxy.revocable({}, {});
+	revocable.revoke();
+	const causes = [
+		{ [struct]: { variant: ["Some", 1] } },
+		hostileProxy(),
+		revocable.proxy,
+	];
 	const subjects = [
 		...causes.map((cause) => {
-			return issue({ value: { cause }, code: CODE, message: MESSAGE });
+			return headIssue({ cause });
 		}),
-		issue({ value: hostileProxy(), code: CODE, message: MESSAGE }),
+		headIssue(hostileProxy()),
 	];
 
 	// When: each is rendered
@@ -199,7 +244,92 @@ Deno.test("render() stops at a cause of another kind, or one whose reads throw",
 	// Then: each renders as its heading alone, without throwing
 	assertEquals(
 		texts,
-		subjects.map(() => `${CODE}: ${MESSAGE}`),
+		subjects.map(() => HEADING),
 		"render should stop at a cause that isn't an issue, or can't be read",
+	);
+});
+
+Deno.test("render() prints each issue of a cycle built by another copy once", () => {
+	// Given: two issue-shaped structs from another copy, each the other's cause
+	const firstValue: { cause?: object } = {};
+	const first = {
+		[struct]: { value: firstValue, code: "a/First", message: "First." },
+	};
+	const second = {
+		[struct]: { value: { cause: first }, code: "a/Second", message: "Second." },
+	};
+	firstValue.cause = second;
+
+	// When: an issue caused by the first is rendered
+	const text = render(headIssue({ cause: first }));
+
+	// Then: each is printed once, and the chain stops
+	assertEquals(
+		text,
+		[HEADING, "caused by a/First: First.", "caused by a/Second: Second."].join(
+			"\n",
+		),
+		"render should print each issue of a foreign cycle once, then stop",
+	);
+});
+
+Deno.test("render() reads the issue once, so it never throws when one lies", () => {
+	// Given: an issue whose code answers once, then lies, after a check has
+	// made its one honest read
+	const subject = headIssue(undefined);
+	makeFickle({ subject, first: CODE });
+	const checked = isIssue(subject);
+
+	// When: it is rendered
+	const text = render(subject);
+
+	// Then: it passed the check, and renders as unreadable without throwing
+	assertEquals(checked, true, "the first read should pass the check");
+
+	assertEquals(
+		text,
+		UNREADABLE_ISSUE,
+		"an issue that no longer reads as one should render as unreadable",
+	);
+});
+
+Deno.test("render() reads a cause once, and renders what it read", () => {
+	// Given: an issue whose cause's code answers once, then lies
+	const cause = issue<unknown>({
+		value: undefined,
+		code: "placeholder/Code",
+		message: "The disk is full.",
+	});
+	makeFickle({ subject: cause, first: "disk/Full" });
+
+	// When: an issue caused by it is rendered
+	const text = render(headIssue({ cause }));
+
+	// Then: the cause renders with the code it gave on its one read
+	assertEquals(
+		text,
+		[HEADING, "caused by disk/Full: The disk is full."].join("\n"),
+		"render should print a cause from its one read",
+	);
+});
+
+Deno.test("render() stops a chain that never repeats after its cap", () => {
+	// Given: an issue whose cause getter builds a new issue on every read
+	const subject = lazyChain(0);
+
+	// When: it is rendered
+	const lines = render(subject).split("\n");
+
+	// Then: the head, the capped number of causes, then a truncation line
+	assertEquals(
+		lines.length,
+		MAX_CAUSES + 2,
+		"render should print the head, then the capped number of causes",
+	);
+
+	assertEquals(
+		[lines[MAX_CAUSES], lines[MAX_CAUSES + 1]],
+		[`caused by lazy/Link${MAX_CAUSES}: Another link.`, TRUNCATED],
+		"render should end a capped chain with a truncation line",
 	);
 });

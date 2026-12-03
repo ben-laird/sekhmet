@@ -4,9 +4,14 @@
  * @module
  */
 
-import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Issue, IssueWording } from "./core.ts";
-import { readCause } from "./shape.ts";
+import {
+	MAX_CAUSES,
+	readCause,
+	readParams,
+	TRUNCATED,
+	UNREADABLE_ISSUE,
+} from "./shape.ts";
 
 /** One issue's lines: its heading, then its hint and docs, indented. */
 function renderOne({
@@ -36,8 +41,15 @@ function renderOne({
  *
  * A cause is recognized by its shape, as `isIssue` recognizes one,
  * not by `instanceof`, so an issue built by another copy of this package
- * renders too. Each cause is read once, and one whose reads throw ends the
- * chain.
+ * (0.6.0 or later) renders too. It never throws, whatever it is given:
+ *
+ * - The issue and each cause are read once, field by field, and rendered
+ *   from what was read.
+ * - A cause whose reads throw, or that has no issue's shape, ends the chain.
+ * - An issue it can't read at all renders as `<an issue that couldn't be
+ *   read>`.
+ * - After 100 causes it prints a `…` line and stops, since a `cause` getter
+ *   can hand out a new issue on every read.
  *
  * @template T The typed facts about the problem
  * @param self The issue to render
@@ -72,12 +84,19 @@ function renderOne({
  * ```
  */
 export function render<T>(self: Issue<T>): string {
-	const params = getStructParams(self);
+	const params = readParams(self);
+	if (params === undefined) return UNREADABLE_ISSUE;
+
 	const printed = new Set<object>([self]);
 	const lines = renderOne({ wording: params, prefix: "" });
 	let cause = readCause(params.value);
 
 	while (cause !== undefined && !printed.has(cause.issue)) {
+		if (printed.size > MAX_CAUSES) {
+			lines.push(TRUNCATED);
+			break;
+		}
+
 		printed.add(cause.issue);
 		lines.push(...renderOne({ wording: cause.params, prefix: "caused by " }));
 		cause = readCause(cause.params.value);

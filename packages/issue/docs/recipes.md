@@ -80,14 +80,20 @@ assertEquals(cause.value(), "app.json", "the cause should keep its value");
 
 ## How to tell whether a value is an issue
 
-Use `isIssue`, not `instanceof Issue`. An app can load two copies of this
-package (two versions, say), and `instanceof` knows only its own copy's
-issues; `isIssue` recognizes an issue from any copy by its shape. A match
-from another copy has no methods, so view it as a main `Issue` with
-`Issue.fromMini` to call them.
+Use `readIssue` or `isIssue`, not `instanceof Issue`. An app can load two
+copies of this package (two versions, say), and `instanceof` knows only its
+own copy's issues; these recognize an issue from any copy of 0.6.0 or later
+by its shape.
+
+To use the issue, such as a caught panic's cause, read it with `readIssue`.
+It reads the value once and hands back a new issue of this copy holding what
+it read, or `undefined`, so a value behind getters or a Proxy can't change
+its answer afterwards, and it never throws. It returns a mini `Issue`, so
+view it as a main one with `Issue.fromMini` to call its methods. `isIssue`
+is the yes-or-no check.
 
 ```ts
-import { Issue, isIssue, issue } from "@sekhmet/issue/issue";
+import { Issue, isIssue, issue, readIssue } from "@sekhmet/issue/issue";
 import { assertEquals } from "@std/assert";
 
 const caught: unknown = issue({
@@ -96,7 +102,8 @@ const caught: unknown = issue({
 	message: "No config file.",
 });
 
-const code = isIssue(caught) ? Issue.fromMini(caught).code() : undefined;
+const snapshot = readIssue(caught);
+const code = snapshot && Issue.fromMini(snapshot).code();
 
 assertEquals(code, "config/NotFound", "an issue should be recognized");
 

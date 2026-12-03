@@ -39,7 +39,7 @@ export type {
 	RaiseToPanicOptions,
 	Wrapped,
 } from "../mini/mod.ts";
-export { isIssue } from "../mini/mod.ts";
+export { isIssue, readIssue } from "../mini/mod.ts";
 
 /**
  * One occurrence of something going wrong, described: a permanent `code`, a
@@ -192,6 +192,11 @@ export class Issue<out T> extends mini.Issue<T> {
 	 * name is the issue's code, so it reads `Panic (<code>)`, and whose message
 	 * is the issue's, unless `options` gives one.
 	 *
+	 * It reads the issue once, as `readIssue` does, and always throws a `Panic`:
+	 * given an issue it can't read (another copy's, behind a getter or Proxy
+	 * that throws or changes its answer), the panic has no name, a message
+	 * saying so (or the caller's), and the value as its cause.
+	 *
 	 * A panic means a broken invariant. Use this when the issue describes one;
 	 * hand an issue back in an `Err` for an expected failure instead.
 	 *
@@ -232,8 +237,15 @@ export class Issue<out T> extends mini.Issue<T> {
 	 *
 	 * A cause is recognized by its shape, as `isIssue` recognizes one,
 	 * not by `instanceof`, so an issue built by another copy of this package
-	 * renders too. Each cause is read once, and one whose reads throw ends the
-	 * chain.
+	 * (0.6.0 or later) renders too. It never throws, whatever it is given:
+	 *
+	 * - The issue and each cause are read once, field by field, and rendered
+	 *   from what was read.
+	 * - A cause whose reads throw, or that has no issue's shape, ends the chain.
+	 * - An issue it can't read at all renders as `<an issue that couldn't be
+	 *   read>`.
+	 * - After 100 causes it prints a `…` line and stops, since a `cause` getter
+	 *   can hand out a new issue on every read.
 	 *
 	 * @returns The issue, and its chain of causes, as lines of text
 	 * @example

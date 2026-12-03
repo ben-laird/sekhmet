@@ -110,18 +110,43 @@ Deno.test("isIssue() rejects values that hold no struct", () => {
 	);
 });
 
-Deno.test("isIssue() rejects a hostile Proxy without throwing", () => {
-	// Given: a Proxy whose traps throw, and a real issue's params behind one
-	const hostile = hostileProxy();
-	const hostileParams = issueFromAnotherCopy(hostileProxy());
+Deno.test("isIssue() rejects a hostile or revoked Proxy without throwing", () => {
+	// Given: a Proxy whose traps throw, a struct whose params are one, and a
+	// revoked Proxy, whose every read throws
+	const revocable = Proxy.revocable({}, {});
+	revocable.revoke();
+	const candidates = [
+		hostileProxy(),
+		issueFromAnotherCopy(hostileProxy()),
+		revocable.proxy,
+	];
 
 	// When: each is checked
-	const results = [isIssue(hostile), isIssue(hostileParams)];
+	const results = candidates.map(isIssue);
 
-	// Then: neither is an issue, and the check didn't throw
+	// Then: none is an issue, and the check didn't throw
 	assertEquals(
 		results,
-		[false, false],
+		candidates.map(() => false),
 		"a value whose reads throw should not be an issue",
+	);
+});
+
+Deno.test("isIssue() rejects an issue of the layout before 0.6.0", () => {
+	// Given: an issue as issue 0.5.0 built it, with a state and no value
+	const older = issueFromAnotherCopy({
+		code: CODE,
+		message: MESSAGE,
+		state: { variant: ["Unhandled", 1] },
+	});
+
+	// When: it is checked
+	const recognized = isIssue(older);
+
+	// Then: it is not recognized
+	assertEquals(
+		recognized,
+		false,
+		"an issue of the old layout should not be recognized",
 	);
 });

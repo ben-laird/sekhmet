@@ -1,12 +1,29 @@
 /**
  * Reading an issue by its shape, so an issue built by another copy of this
- * package is read too. Internal: `isIssue` and `render` read through it.
+ * package is read too. Internal: `readIssue`, `isIssue`, `render` and
+ * `raiseToPanic` read through it.
  *
  * @module
  */
 
 import { struct } from "@sekhmet/primordials/struct";
 import type { IssueParams } from "./core.ts";
+
+/**
+ * The most causes `render` follows below the issue it renders. A `cause`
+ * getter can hand out a new issue on every read, so a chain need not repeat;
+ * past this many, `render` prints {@linkcode TRUNCATED} and stops.
+ */
+export const MAX_CAUSES = 100;
+
+/** The line `render` ends a chain with when it stops at {@linkcode MAX_CAUSES}. */
+export const TRUNCATED = "…";
+
+/**
+ * What `render` prints for an issue it can't read: one typed as an issue
+ * whose struct, read once, has no issue's shape, or whose reads throw.
+ */
+export const UNREADABLE_ISSUE = "<an issue that couldn't be read>";
 
 /** Whether `value` is a non-null object, which is all that can hold a field. */
 function isObjectLike(value: unknown): value is object {
@@ -19,19 +36,21 @@ function isOptionalString(value: unknown): value is string | undefined {
 }
 
 /**
- * A snapshot of what `held` holds as an issue, or `undefined` when it isn't
- * one. Each field is read once, so a getter or Proxy can't answer one way
- * here and another later; a read that throws means it isn't an issue.
+ * A snapshot of the params `held` holds as an issue, or `undefined` when it
+ * isn't one. Each field is read once, into a new plain object, so a getter or
+ * Proxy can't answer one way here and another to whoever uses the snapshot;
+ * a read that throws means it isn't an issue.
  *
  * The struct key is shared by every copy of primordials with the same layout,
  * and enums, vows and effects use it too, so the params' shape decides: a
  * string `code` and `message`, a `value` field, and a `hint` and `docs` that
- * are strings when present.
+ * are strings when present. That is the layout of issue 0.6.0 and later;
+ * earlier issues held a `state` and no `value`, and are not read.
  *
  * @param held Any value
  * @returns The issue's params, read once, or `undefined`
  */
-export function readIssue(held: unknown): IssueParams<unknown> | undefined {
+export function readParams(held: unknown): IssueParams<unknown> | undefined {
 	if (!isObjectLike(held)) return undefined;
 
 	try {
@@ -73,8 +92,8 @@ export interface FoundCause {
 }
 
 /**
- * The issue in `held`'s `cause` field, read as {@linkcode readIssue} reads
- * one, or `undefined` when there is none.
+ * The issue in `held`'s `cause` field, read as {@linkcode readParams} reads
+ * one, or `undefined` when there is none. The field is read once.
  *
  * @param held An issue's value
  * @returns The cause and its params, or `undefined`
@@ -84,7 +103,7 @@ export function readCause(held: unknown): FoundCause | undefined {
 
 	try {
 		const cause: unknown = Reflect.get(held, "cause");
-		const params = readIssue(cause);
+		const params = readParams(cause);
 		if (params === undefined || !isObjectLike(cause)) return undefined;
 
 		return { issue: cause, params };

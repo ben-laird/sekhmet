@@ -4,8 +4,10 @@
  */
 
 import { Panic } from "@sekhmet/primordials/panic";
+import { getStructParams } from "@sekhmet/primordials/struct";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { type Issue, issue } from "./core.ts";
+import { isIssue } from "./predicates.ts";
 import { raiseToPanic } from "./raise.ts";
 
 /** The code of the issue a panic here is caused by. */
@@ -85,5 +87,43 @@ Deno.test("raiseToPanic() takes the caller's message over the issue's", () => {
 		thrown.cause,
 		subject,
 		"the panic's cause should still be the issue",
+	);
+});
+
+Deno.test("raiseToPanic() reads the issue once, and throws a Panic even when it lies", () => {
+	// Given: an issue whose code throws on every read after a check made its
+	// one honest read
+	const subject = noRegion();
+	let reads = 0;
+	Object.defineProperty(getStructParams(subject), "code", {
+		get: (): string => {
+			reads += 1;
+			if (reads > 1) throw new TypeError("read twice");
+			return CODE;
+		},
+	});
+	const checked = isIssue(subject);
+
+	// When: it is raised to a panic
+	const thrown = assertThrows(
+		() => raiseToPanic(subject),
+		Panic,
+		undefined,
+		"raiseToPanic should throw a Panic, not the getter's error",
+	);
+
+	// Then: it passed the check, and the panic is unnamed and caused by it
+	assertEquals(checked, true, "the first read should pass the check");
+
+	assertEquals(
+		thrown.name,
+		"Panic",
+		"a panic from an unreadable issue should have no name",
+	);
+
+	assertStrictEquals(
+		thrown.cause,
+		subject,
+		"the panic's cause should still be the value it was given",
 	);
 });

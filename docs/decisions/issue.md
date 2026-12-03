@@ -510,9 +510,38 @@ first, with what the others need from it.
 The shape: a struct (its params under primordials' shared struct key,
 `Symbol.for("@sekhmet/struct@1")`) whose params hold a string `code` and
 `message`, a `value` field, and a `hint` and `docs` that are strings when
-present. Each field is read once, through a `try`/`catch`, so a getter or
-Proxy can't answer one way to the check and another to the render, and a
-read that throws means it isn't an issue.
+present. That is the layout of issue 0.6.0 and later: an issue from 0.5.0
+or earlier held `{ code, message, hint?, docs?, state }`, with no `value`,
+and is not recognized.
+
+**Each use reads once.** Every reader goes through one internal function
+that reads each field once, inside a `try`/`catch`, into a new plain object,
+and then works only from that snapshot; a read that throws means it isn't an
+issue. So `render` (the issue it is given and each cause), `raiseToPanic`
+and `readIssue` each read a value once, and a getter or Proxy can't answer
+one way and then another within one call. `isIssue` reads once too, but
+returns only a boolean, so its answer holds for that read alone: a value
+can pass it and then read differently. That is why `readIssue` is public.
+
+- **`readIssue(value: unknown): Issue<unknown> | undefined`** is the total
+  snapshot reader for code that holds a value it didn't build. It returns a
+  new issue of this copy holding what was read (the value itself is shared,
+  not copied), or `undefined`, and never throws. Its callers: the guards
+  that recognize a panic by its cause issue's code read
+  `readIssue(cause)` and its `code`, and panic's `defaultPanicHook` renders
+  the snapshot. Chosen over a `codeOf(value): string | undefined`: a guard
+  needs only the code, but the hook needs the whole issue, and one reader
+  that hands back an issue serves both with the accessors and `render`
+  already there, where `codeOf` would need a twin for every other field.
+- **`render` is total:** it never throws and always ends. An issue it can't
+  read at all (typed as one, but its struct lies or throws) renders as
+  `<an issue that couldn't be read>`. A cause it can't read ends the chain.
+  After 100 causes (`MAX_CAUSES`) it prints `…` and stops, since a `cause`
+  getter can hand out a new issue on every read, which the repeat check
+  can't catch.
+- **`raiseToPanic` always throws a `Panic`:** given an issue it can't read,
+  the panic has no name, the caller's message or one saying so, and the
+  value as its cause.
 
 - **Why:** `instanceof` knows only its own copy's class. Once Sekhmet's
   packages panic with issue causes, an app that loads two copies of issue
@@ -530,7 +559,9 @@ read that throws means it isn't an issue.
   nothing depends on one being genuine.
 - **Main:** `isIssue` is re-exported unchanged, and narrows to the mini
   `Issue`, since a match from another copy is no instance of either class;
-  `Issue.fromMini` views it as main.
+  `Issue.fromMini` views it as main. `readIssue` is re-exported unchanged
+  too, so main's returns a mini `Issue` (or `undefined`): gen-main doesn't
+  convert a union return. View it with `Issue.fromMini`.
 
 ### 28. `raiseToPanic` makes an issue a panic, named after its code (owner, 2026-12-03)
 

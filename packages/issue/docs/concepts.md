@@ -56,7 +56,17 @@ an issue down the chain, printing each issue once.
 by one is then a cause in the other's chain. Every copy of primordials with
 the same struct layout stores a struct's params under one shared key, but
 enums, vows and effects use that key too, so the params decide: a string code
-and message, a value, and a hint and docs that are strings when present.
+and message, a value, and a hint and docs that are strings when present. That
+is the layout of issue 0.6.0 and later; an issue from 0.5.0 or earlier held a
+state and no value, and isn't recognized.
+
+A value from elsewhere can also answer differently each time it's read, if
+its fields are getters or it is a Proxy. So each reader reads once: `render`
+and `raiseToPanic` read the issue, and each cause, field by field into a
+snapshot and work from that, and never throw. `isIssue` reads once too, but
+a later read of the same value may differ; `readIssue` hands back the
+snapshot itself, a new issue of this copy, for code that needs more than a
+yes or no.
 
 ## Issues inside panics and errors
 

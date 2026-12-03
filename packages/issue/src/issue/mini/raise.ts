@@ -5,8 +5,12 @@
  */
 
 import { panic } from "@sekhmet/primordials/panic";
-import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Issue } from "./core.ts";
+import { readParams } from "./shape.ts";
+
+/** The message of a panic raised from an issue that couldn't be read. */
+const UNREADABLE_ISSUE_RAISED =
+	"An issue that couldn't be read was raised to a panic.";
 
 /** What {@linkcode raiseToPanic} takes besides the issue. */
 export interface RaiseToPanicOptions {
@@ -19,6 +23,11 @@ export interface RaiseToPanicOptions {
  * `@sekhmet/primordials/panic`, which `@sekhmet/panic` re-exports) whose
  * name is the issue's code, so it reads `Panic (<code>)`, and whose message
  * is the issue's, unless `options` gives one.
+ *
+ * It reads the issue once, as `readIssue` does, and always throws a `Panic`:
+ * given an issue it can't read (another copy's, behind a getter or Proxy
+ * that throws or changes its answer), the panic has no name, a message
+ * saying so (or the caller's), and the value as its cause.
  *
  * A panic means a broken invariant. Use this when the issue describes one;
  * hand an issue back in an `Err` for an expected failure instead.
@@ -51,11 +60,17 @@ export function raiseToPanic<T>(
 	self: Issue<T>,
 	options?: RaiseToPanicOptions,
 ): never {
-	const { code, message } = getStructParams(self);
+	const params = readParams(self);
+	if (params === undefined) {
+		return panic({
+			message: options?.message ?? UNREADABLE_ISSUE_RAISED,
+			cause: self,
+		});
+	}
 
 	return panic({
-		name: code,
-		message: options?.message ?? message,
+		name: params.code,
+		message: options?.message ?? params.message,
 		cause: self,
 	});
 }
