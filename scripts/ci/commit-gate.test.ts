@@ -41,6 +41,10 @@ async function preCommitHook(): Promise<string> {
  * A repository with one commit that carries this checkout's `biome.json` and
  * its `.githooks/`, not turned on yet. The repository is `repo/` in a temp dir
  * whose other entries are free for linked worktrees.
+ *
+ * Automatic maintenance is off: `git commit` and `git merge` otherwise leave a
+ * detached `git maintenance run --auto` behind, whose repack can write into
+ * the repository while the cleanup removes it (#132).
  */
 async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 	const parent = await Deno.realPath(
@@ -53,6 +57,7 @@ async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 		await run(dir, "config", "user.name", "Test");
 		await run(dir, "config", "user.email", "test@example.com");
 		await run(dir, "config", "commit.gpgsign", "false");
+		await run(dir, "config", "maintenance.auto", "false");
 		await Deno.writeTextFile(join(dir, "a.ts"), "export const a = 1;\n");
 		await Deno.writeTextFile(join(dir, ".gitignore"), "/playground/\n");
 		await Deno.copyFile(checkoutPath("biome.json"), join(dir, "biome.json"));

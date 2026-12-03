@@ -169,12 +169,13 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * not `S`. Main's `.annotate()` returns a main `Schema` the same way.
 	 *
 	 * A subclass that adds prototype members (getters, methods, overrides)
-	 * panics with a `TypeError`: `ViewOf<S>` would promise members the copy
-	 * doesn't have. A subclass that adds only own fields is fine, since its
-	 * fields are its view.
+	 * panics: `ViewOf<S>` would promise members the copy doesn't have. A subclass
+	 * that adds only own fields is fine, since its fields are its view.
 	 *
 	 * @param annotations - The annotations to add, each made by calling its key
 	 * @returns A new schema with the annotations added, and `self`'s view
+	 * @throws {Panic} `Panic (UncopyableSubclass)`, whose cause is the members'
+	 * keys, when `self` is of a subclass that adds prototype members
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
@@ -944,9 +945,8 @@ export function annotation<T>(options: mini.AnnotationOptions<T>): Option<T> {
  * holds. Use it with `custom()` nodes to give a composite of your own typed
  * children. A reserved key ({@linkcode ReservedViewKey}) is a type error;
  * since a view widened by assignment can still carry one, `viewed` also
- * panics with a `TypeError` on a symbol key, a reserved name or
- * `__proto__`, rather than let it replace the schema's params or shadow a
- * method.
+ * panics on a symbol key, a reserved name or `__proto__`, rather than let it
+ * replace the schema's params or shadow a method.
  *
  * @template I - The input type
  * @template O - The output type
@@ -954,6 +954,8 @@ export function annotation<T>(options: mini.AnnotationOptions<T>): Option<T> {
  * @template V - The view
  * @param options - The schema's init, and its view
  * @returns The schema, with the view's properties
+ * @throws {Panic} `Panic (InvalidViewKey)`, whose cause is the key, when a key
+ * of `view` is not one a view may have
  * @example
  * ```ts
  * import { assertStrictEquals } from "@std/assert";

@@ -31,6 +31,7 @@ import * as mini from "../mini/mod.ts";
 
 export type {
 	Eliminate,
+	Erased,
 	InferEnum,
 	Isolate,
 	Kinds,

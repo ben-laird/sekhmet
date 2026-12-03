@@ -38,7 +38,7 @@ isn't your mistake.
 | A short fiber waits for a long one                             | [One fiber holds up the others](#one-fiber-holds-up-the-others)                                                             |
 | `a fiber's stepBudget must be a positive integer`              | [A step budget of 0 panics](#a-step-budget-of-0-panics)                                                                     |
 | A loop is slow                                                 | [A loop takes seconds](#a-loop-takes-seconds)                                                                               |
-| `Type 'Config' is not assignable to type 'void'`               | [A step cannot read its input](#a-step-cannot-read-its-input) (bug, with `joinEffect`)                                      |
+| `Type 'Config' is not assignable to type 'void'`               | [A step cannot read its input](#a-step-cannot-read-its-input)                                                               |
 | Two errors, or two values, don't fit together                  | [Two errors do not unify](#two-errors-do-not-unify)                                                                         |
 | The error is `unknown`                                         | [The error type is unknown](#the-error-type-is-unknown)                                                                     |
 | `'Promise<void>' is not assignable to type 'Cancellation'`     | [An async function is a type error](#an-async-function-is-a-type-error)                                                     |
@@ -1221,7 +1221,8 @@ assertEquals(running, 0, "the child should end with its parent");
 **Known bug:** [#218](https://github.com/ben-laird/sekhmet/issues/218).
 
 You see: now and then, a cancelled `zip` leaves both its sides running. A small
-fiber `stepBudget` makes it more likely.
+fiber `stepBudget` makes it more likely. `zipWith` is a `zip` with a `map`
+after it, so it leaves the same sides running.
 
 What went wrong: `zip` forks its sides in one step, and can be cancelled properly
 only from the next. If the step budget runs out between the two, and the cancel
@@ -1296,8 +1297,8 @@ You see: `Fiber cancellation cleanup threw: RangeError: Maximum call stack size
 exceeded`, and fibers that still run.
 
 What went wrong: cancelling a `zip` cancels its sides by calling into each, so a
-`zip` in a `zip` in a `zip`, thousands deep, overflows the stack. Folding a list
-with `zip` builds one:
+`zip` in a `zip` in a `zip`, thousands deep, overflows the stack, as does a
+`zipWith` nest, since each is a `zip`. Folding a list with `zip` builds one:
 
 ```ts ignore
 let all: Effect<void, unknown, never> = side;
@@ -1330,7 +1331,7 @@ function zipAll<I, T, E>(
 	const middle = Math.floor(effects.length / 2);
 	const left = zipAll(effects.slice(0, middle));
 	const right = zipAll(effects.slice(middle));
-	return left.zip(right).map(([a, b]) => [...a, ...b]);
+	return left.zipWith({ other: right, combine: ([a, b]) => [...a, ...b] });
 }
 
 let running = 0;
@@ -1722,24 +1723,21 @@ assertEquals(turnsFor(1024), 2, "the default budget should take two turns");
 You see: `Type 'Config' is not assignable to type 'void'`.
 
 What went wrong: the step was declared `Effect<void, …>`, which says it must be
-given `undefined`. `joinEffect` returns one of those too, which isn't your mistake
-but a **known bug**: [#258](https://github.com/ben-laird/sekhmet/issues/258).
+given `undefined`.
 
 Fix: an effect that reads nothing takes `unknown`, which fits under any input.
-Leave the annotation off `Success` and `Failure`: that is what they infer. Until
-#258 is fixed, give a `joinEffect` its input yourself.
+Leave the annotation off `Success`, `Failure` and `joinEffect`: that is what they
+infer.
 
 ```ts
 import { assertEquals } from "@std/assert";
 import { Ready } from "@sekhmet/effect/continuation";
 import { Effect, Success } from "@sekhmet/effect/effect";
-import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import type { FiberError } from "@sekhmet/effect/fiber-error";
+import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
 
 interface Config {
 	readonly name: string;
@@ -1759,22 +1757,11 @@ const takesAnything = new Effect<unknown, number, never>(() => {
 	return Ready(miniResult.Ok(1));
 });
 
-function joinAnywhere<I, T, E>(
-	fiber: Fiber<I, T, E>,
-): Effect<unknown, T, FiberError<E>> {
-	return new Effect<unknown, T, FiberError<E>>((_input, ctx) => {
-		return getStructParams(fiber.joinEffect())(undefined, ctx);
-	});
-}
-
 const runtime = new Runtime<Config>({
 	input: { name: "Ada" },
 	config: { scheduler: new Scheduler({ schedule: sync() }) },
 });
 const other = fork(runtime, Success(2));
-
-// @ts-expect-error Type 'Config' is not assignable to type 'void' (the bug)
-readName.andThen(() => other.joinEffect());
 
 const results: unknown[] = [];
 fork(
@@ -1783,7 +1770,7 @@ fork(
 ).join((result) => results.push(result));
 fork(
 	runtime,
-	readName.andThen(() => joinAnywhere(other)),
+	readName.andThen(() => other.joinEffect()),
 ).join((result) => results.push(result));
 
 assertEquals(
@@ -1796,7 +1783,10 @@ assertEquals(
 If the step _does_ read its input, check which input it gets: `and` and `or` pass
 it the value or the error, and `andThen` and `orElse` the runtime's input. With
 those two, a step may read more of the input than the one before, and the whole
-chain then needs it; two unrelated inputs are a type error.
+chain then needs it; two unrelated inputs are a type error. `zip` has no such
+exception: its left side decides the input, so a left side that reads nothing
+refuses a right side that reads a `Config`. Put the one that reads it on the left,
+or name the input: `fiber.joinEffect<Config>().zip(…)`.
 
 ### Two errors do not unify
 
@@ -2075,9 +2065,13 @@ assertEquals(typedMain[0]?.unwrap(), 1, "the main type should have unwrap");
 
 // A mini error where joinEffect's main one is asked for
 const joined = fiber.joinEffect();
+const widened = joined.andThen(() =>
+	Failure(miniFiberError.Cancelled<never>()),
+);
+const kept = joined.andThen(() => Failure(Cancelled<never>())); // the fix
 // @ts-expect-error 'FiberError<never>' is missing the following properties
-joined.andThen(() => Failure(miniFiberError.Cancelled<never>()));
-joined.andThen(() => Failure(Cancelled<never>())); // the fix
+widened satisfies Effect<void, number, FiberError<never>>;
+kept satisfies Effect<void, number, FiberError<never>>;
 ```
 
 ### The wrong Failed

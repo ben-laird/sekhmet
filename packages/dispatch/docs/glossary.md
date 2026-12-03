@@ -71,6 +71,9 @@ together. Terms Sekhmet's packages share, such as [`Option`](../../../docs/gloss
 - **Poison panic** (`Panic (Poisoned)`): the panic a read of a poisoned
   signal throws or reports, whose cause is the mapping's original throw.
   Each reader gets its own.
+- **Illegal constructor panic** (`Panic (IllegalConstructor)`): the panic
+  `new DispatchSignal(…)` throws outside the package, where the types
+  already refuse it, as `new AbortSignal()` throws. It has no cause.
 - **Zip** (`signal.zip(other)`): a signal of both values as a pair, once
   both have dispatched. It holds only its first source until that one
   fires, then only its second.

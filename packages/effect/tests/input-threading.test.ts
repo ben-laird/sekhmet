@@ -4,16 +4,20 @@
  * previous error, and `ctx.fork` gives a child its own input. Type tests
  * pin `Effect<I, T, E>`'s parameters: exact inference from the receiver and
  * the next step, rejection of a mismatched input, value or error,
- * variance, and `Success` and `Failure` fitting under any input.
- * Exercises `@sekhmet/effect`'s effect, continuation, fiber and runtime.
+ * variance, and `Success`, `Failure` and a joined fiber fitting under any
+ * input. Exercises `@sekhmet/effect`'s effect, concurrency, continuation,
+ * fiber and runtime.
  */
 
+import { type JoinedEffect, joinEffect } from "@sekhmet/effect/concurrency";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import * as mini from "@sekhmet/effect/effect/mini";
 import { Failed } from "@sekhmet/effect/effect-error";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
+import * as miniFiber from "@sekhmet/effect/fiber/mini";
 import * as fiberError from "@sekhmet/effect/fiber-error";
+import type * as miniFiberError from "@sekhmet/effect/fiber-error/mini";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
@@ -320,6 +324,164 @@ Deno.test("Success and Failure take annotations, as Ok and Err do", () => {
 	const _wrongError: Effect<Config, never, number> = Failure(MISSING_GREETING);
 });
 
+Deno.test("a joined fiber fits in a chain under any input, and keeps its own", () => {
+	// Given: a fiber that ran with no input, and a step that reads the config
+	/** What the fiber succeeds with. */
+	const VALUE = 42;
+
+	const runtime = new Runtime<void>({
+		input: undefined,
+		config: { scheduler: new Scheduler({ schedule: sync() }) },
+	});
+	const fiber = fork(runtime, Success(VALUE));
+	const name = readConfig((config) => config.name);
+
+	// When: it is joined as an effect, with no annotation
+	const byMethod = fiber.joinEffect();
+	const byFunction = joinEffect(fiber);
+	const inMini = miniFiber.joinEffect(fiber);
+
+	// Then: each needs nothing of its input, in main and in mini
+	assertType<
+		IsExact<
+			typeof byMethod,
+			Effect<unknown, number, fiberError.FiberError<never>>
+		>
+	>(true);
+
+	assertType<IsExact<typeof byFunction, typeof byMethod>>(true);
+
+	assertType<IsExact<typeof byMethod, JoinedEffect<number, never>>>(true);
+
+	assertType<
+		IsExact<
+			typeof inMini,
+			mini.Effect<unknown, number, miniFiberError.FiberError<never>>
+		>
+	>(true);
+
+	// When: each follows the step that reads the config, or comes before it
+	const methodAfter = name.andThen(() => byMethod);
+	const functionAfter = name.andThen(() => byFunction);
+	const miniAfter = mini.andThen(name, () => inMini);
+	const recovering = missingGreeting().orElse(() => {
+		return fiber.joinEffect().map(String);
+	});
+	const nameAfter = byMethod.andThen(() => name);
+	const besideName = name
+		.mapError((error): fiberError.FiberError<never> => error)
+		.zip(byMethod);
+	// {}
+
+	// Then: each chain needs the config
+	assertType<
+		IsExact<
+			typeof methodAfter,
+			Effect<Config, number, fiberError.FiberError<never>>
+		>
+	>(true);
+
+	assertType<IsExact<typeof functionAfter, typeof methodAfter>>(true);
+
+	assertType<
+		IsExact<
+			typeof miniAfter,
+			mini.Effect<Config, number, miniFiberError.FiberError<never>>
+		>
+	>(true);
+
+	assertType<
+		IsExact<
+			typeof nameAfter,
+			Effect<Config, string, fiberError.FiberError<never>>
+		>
+	>(true);
+
+	// When: the chains run on a config runtime
+	const joined = [methodAfter, functionAfter, Effect.fromMini(miniAfter)].map(
+		(effect) => runWith({ input: CONFIG, effect }).unwrap(),
+	);
+	const recovered = runWith({ input: CONFIG, effect: recovering });
+	const named = runWith({ input: CONFIG, effect: nameAfter });
+	const zipped = runWith({ input: CONFIG, effect: besideName });
+
+	// Then: each sees the fiber's value, and the others still see the config
+	assertEquals(
+		joined,
+		[VALUE, VALUE, VALUE],
+		"each form should hand its chain the fiber's value",
+	);
+
+	assertEquals(
+		recovered,
+		Ok(String(VALUE)),
+		"a joined fiber should recover a chain that reads the config",
+	);
+
+	assertEquals(
+		named,
+		Ok(CONFIG.name),
+		"a step after the join should read the config",
+	);
+
+	assertEquals(
+		zipped,
+		Ok<[left: string, right: number]>([CONFIG.name, VALUE]),
+		"a joined fiber should run beside a step that reads the config",
+	);
+});
+
+Deno.test("a joined fiber's effect takes an annotation, as Success and Failure do", () => {
+	// Given: a fiber, and an effect that needs a config
+	const runtime = new Runtime<Config>({
+		input: CONFIG,
+		config: { scheduler: new Scheduler({ schedule: sync() }) },
+	});
+	const fiber = fork(
+		runtime,
+		readConfig((config) => config.name),
+	);
+	const name = readConfig((config) => config.name).mapError(
+		(error): fiberError.FiberError<never> => error,
+	);
+
+	// When: each form is given the input it is waited for with
+	const byMethod = fiber.joinEffect<Config>();
+	const byAnnotation: JoinedEffect<string, never, Config> = fiber.joinEffect();
+	const inMini = miniFiber.joinEffect<Config, string, never, Config>(fiber);
+
+	// Then: they are exactly what was spelled, whatever the fiber's input was
+	assertType<
+		IsExact<
+			typeof byMethod,
+			Effect<Config, string, fiberError.FiberError<never>>
+		>
+	>(true);
+
+	assertType<IsExact<typeof byAnnotation, typeof byMethod>>(true);
+
+	assertType<
+		IsExact<
+			typeof inMini,
+			mini.Effect<Config, string, miniFiberError.FiberError<never>>
+		>
+	>(true);
+
+	// When: zip, whose receiver decides the input, is given one that reads it
+
+	// Then: only the annotated one fits
+	const zipped = byMethod.zip(name);
+
+	// @ts-expect-error zip's right side must fit under any input, as its left does
+	fiber.joinEffect().zip(name);
+
+	assertEquals(
+		runWith({ input: CONFIG, effect: zipped }),
+		Ok<[left: string, right: string]>([CONFIG.name, CONFIG.name]),
+		"an annotated join should zip with a step that reads the config",
+	);
+});
+
 Deno.test("andThen and and take the error from the step that has it", () => {
 	// Given: a step that can't fail, and next steps that can
 	const name = readConfig((config) => config.name);
@@ -487,28 +649,26 @@ Deno.test("Effect's combinators take their one explicit type argument", () => {
 	assertType<IsExact<typeof withOrElse, Effect<Config, string, never>>>(true);
 });
 
-Deno.test("two string-literal errors join in mini, and are rejected in main", () => {
+Deno.test("two string-literal errors join in main as they do in mini", () => {
 	// Given: two steps that fail with a literal each
 	const second = new Effect<Config, string, "denied">(() => {
 		return Ready(miniResult.Err(Failed("denied")));
 	});
 
-	// When: sequencing them in mini
+	// When: sequencing them in mini and in main
 	const inMini = mini.andThen(missingGreeting(), () => second);
+	const inMain = missingGreeting().andThen(() => second);
 
-	// Then: mini joins the two into a union
+	// Then: both forms join the two into a union
 	assertType<
 		IsExact<
 			typeof inMini,
 			mini.Effect<Config, string, MissingGreeting | "denied">
 		>
 	>(true);
-
-	// When: sequencing them in main
-
-	// Then: it doesn't compile, since the receiver decides
-	// @ts-expect-error andThen's next step must fail with the receiver's error
-	missingGreeting().andThen(() => second);
+	assertType<
+		IsExact<typeof inMain, Effect<Config, string, MissingGreeting | "denied">>
+	>(true);
 });
 
 Deno.test("an effect from a conditional's two arms chains as it does in mini", () => {
@@ -563,7 +723,7 @@ Deno.test("an effect from a conditional's two arms chains as it does in mini", (
 	assertType<IsExact<typeof length, Effect<Config, number, NotFound>>>(true);
 });
 
-Deno.test("a union of Effects takes a step that shares only what its arms agree on", () => {
+Deno.test("a union of Effects takes a step once an annotation gives it one type", () => {
 	// Given: an effect with one of two values, and one with one of two errors
 	const pickValue = ():
 		| Effect<Config, string, NotFound>
@@ -576,9 +736,26 @@ Deno.test("a union of Effects takes a step that shares only what its arms agree 
 		return readConfig((config) => config.name);
 	};
 
-	// When: chaining the values, and recovering the errors
-	const chained = pickValue().andThen((value) => Success(value));
-	const recovered = pickError().orElse((error) => Failure(error));
+	// When: chaining the values, and recovering the errors, as they are
+	const calls = [
+		// @ts-expect-error: andThen's callback would be handed a string or a number
+		(): unknown => pickValue().andThen((value) => Success(value)),
+		// @ts-expect-error: orElse's callback would be handed a NotFound or a Denied
+		(): unknown => pickError().orElse((error) => Failure(error)),
+		// @ts-expect-error: andThen's error can't be both NotFound and Denied
+		(): unknown => pickError().andThen((value) => Success(value)),
+		// @ts-expect-error: orElse's value can't be both a string and a number
+		(): unknown => pickValue().orElse(() => Success("Ada")),
+	];
+
+	// Then: none compiles, as in mini
+
+	// When: annotating each with one type: a covariant one is enough, since an
+	// Effect is covariant in its value and error
+	const values: Effect<Config, string | number, NotFound> = pickValue();
+	const errors: Effect<Config, string, NotFound | Denied> = pickError();
+	const chained = values.andThen((value) => Success(value));
+	const recovered = errors.orElse((error) => Failure(error));
 
 	// Then: the callback is handed either
 	assertType<
@@ -588,11 +765,11 @@ Deno.test("a union of Effects takes a step that shares only what its arms agree 
 		IsExact<typeof recovered, Effect<Config, string, NotFound | Denied>>
 	>(true);
 
-	// When: the step shares what the arms disagree on
+	assertEquals(
+		runWith({ input: CONFIG, effect: chained }),
+		Ok(CONFIG.name),
+		"the annotated chain should run",
+	);
 
-	// Then: it doesn't compile
-	// @ts-expect-error andThen's error can't be both NotFound and Denied
-	pickError().andThen((value) => Success(value));
-	// @ts-expect-error orElse's value can't be both a string and a number
-	pickValue().orElse(() => Success("Ada"));
+	assertEquals(calls.length, 4, "the mismatches should only be written");
 });

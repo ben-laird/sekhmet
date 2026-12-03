@@ -7,9 +7,18 @@
  */
 
 import { union } from "@sekhmet/enum/core/mini/exit";
+import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
-import { assertEquals, assertThrows, fail } from "@std/assert";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
+import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
+import { poll } from "@sekhmet/vow/mini";
+import {
+	assertEquals,
+	assertInstanceOf,
+	assertStrictEquals,
+	assertThrows,
+	fail,
+} from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { number } from "@/src/primitives/mini/number.ts";
 import { string } from "@/src/primitives/mini/string.ts";
@@ -18,6 +27,7 @@ import {
 	type ErrorOf,
 	filter,
 	type Output,
+	parse,
 	parseSync,
 	Schema,
 } from "./schema.ts";
@@ -189,10 +199,58 @@ Deno.test("is panics on a schema that parses asynchronously", () => {
 	// When: the guard tests a value
 
 	// Then: it panics with a message naming the cause
-	assertThrows(
+	const thrown = assertThrows(
 		() => isLater("a"),
-		TypeError,
+		Panic,
 		ASYNC_PANIC,
 		"a guard from an async schema should panic, since it can't answer synchronously",
+	);
+
+	assertEquals(
+		thrown.name,
+		"Panic (AsyncGuard)",
+		"the panic's name should say that a guard was async",
+	);
+
+	assertStrictEquals(
+		thrown.cause,
+		later,
+		"the panic's cause should be the schema the guard was made from",
+	);
+});
+
+Deno.test("a guard's panic inside a parse settles it Panicked, reported once", () => {
+	// Given: a runtime whose reports the test can read
+	const recording = definePanicRuntime();
+	const reported: unknown[] = [];
+	recording.setHook(({ payload }) => reported.push(payload));
+
+	// Given: a schema whose parser uses a guard from an async schema
+	const later = new Schema({
+		parse: (input: string) => Promise.resolve(Ok<string, string>(input)),
+	});
+	const isLater = is(later, { panics: recording });
+	const schema = new Schema({ parse: (input: string) => Ok(isLater(input)) });
+
+	// When: parsing
+	const parsing = parse(schema, { input: "a", panics: recording });
+	const outcome = expectReady(poll(parsing), "a sync parse settles at once");
+
+	// Then: the payload is the guard's panic, not a wrapper of it
+	const payload = unwrapPanicked(outcome);
+
+	assertInstanceOf(payload, Panic, "the payload should be a Panic");
+
+	assertEquals(
+		payload.name,
+		"Panic (AsyncGuard)",
+		"the payload should be the guard's panic, not a Panic (Foreign)",
+	);
+
+	// Then: it was reported once, from however many boundaries a parse has
+	assertEquals(
+		reported,
+		[payload],
+		"the guard's panic should be reported once",
 	);
 });

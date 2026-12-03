@@ -19,6 +19,7 @@ import { insert } from "@sekhmet/enum/option-slot/mini/mutation";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { Async, Deferred, Ready } from "../continuation/mini/core.ts";
 import { Effect } from "../effect/mini/effect.ts";
+import { map } from "../effect/mini/operations.ts";
 import { ExceptionOccurred, Failed } from "../effect-error/mini/core.ts";
 import { cancel, type Fiber, join } from "../fiber/mini/fiber.ts";
 import type { FiberError } from "../fiber-error/mini/core.ts";
@@ -131,12 +132,84 @@ export function zip<I, T, E, U>(
 }
 
 /**
- * Returns an effect that completes when the fiber completes, propagating the
- * fiber's result as the effect's result.
+ * What {@linkcode zipWith} runs an effect with, and how it combines the two
+ * results.
  *
  * @template I - Input type
+ * @template T - First effect success type
+ * @template E - Error type (shared by both effects)
+ * @template U - Second effect success type
+ * @template V - Combined value type
+ */
+export interface ZipWithParams<I, T, E, U, V> {
+	/**
+	 * The second effect, run in parallel with the first.
+	 */
+	readonly other: Effect<I, U, E>;
+	/**
+	 * Combines the two results, once both effects have succeeded: it is given
+	 * the pair {@linkcode zip} yields, `[left, right]` in argument order.
+	 */
+	readonly combine: (pair: [left: T, right: U]) => V;
+}
+
+/**
+ * Runs two effects concurrently using fibers and combines their results with a
+ * function: `zip`, then `map` with `combine`, which is given the pair `zip`
+ * yields. If either effect fails, the other is cancelled and the error is
+ * propagated; `combine` then isn't called. What it throws is captured as
+ * `ExceptionOccurred`.
+ *
+ * @template I - Input type
+ * @template T - First effect success type
+ * @template E - Error type (shared by both effects)
+ * @template U - Second effect success type
+ * @template V - Combined value type
+ * @param self - The first effect
+ * @param params - The second effect, and what combines the two results
+ * @returns A new effect that succeeds with the combined value
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Success, zipWith } from "@sekhmet/effect/effect/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Runtime } from "@sekhmet/effect/runtime";
+ * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ *
+ * const summary = zipWith(Success("Ada"), {
+ *   other: Success(["first post", "second post"]),
+ *   combine: ([name, posts]) => `${name} has ${posts.length} posts`,
+ * });
+ *
+ * const runtime = new Runtime({
+ *   input: undefined,
+ *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * });
+ * const results: unknown[] = [];
+ * join(fork(runtime, summary), (result) => results.push(result));
+ * assertEquals(results, [Ok("Ada has 2 posts")]);
+ * ```
+ */
+export function zipWith<I, T, E, U, V>(
+	self: Effect<I, T, E>,
+	params: ZipWithParams<I, T, E, U, V>,
+): Effect<I, V, E> {
+	const { other, combine } = params;
+
+	return map(zip(self, other), combine);
+}
+
+/**
+ * Returns an effect that completes when the fiber completes, propagating the
+ * fiber's result as the effect's result. It reads nothing of its input, so by
+ * default it fits where any input is supplied, whatever the fiber's was.
+ *
+ * @template I - The fiber's input type
  * @template T - Success value type
  * @template E - Error type
+ * @template WaiterI - The effect's input type, which it never reads
  * @param self - The fiber to await
  * @returns An effect that resolves with the fiber's result
  *
@@ -162,9 +235,9 @@ export function zip<I, T, E, U>(
  * assertEquals(values, [40]);
  * ```
  */
-export function joinEffect<I, T, E>(
+export function joinEffect<I, T, E, WaiterI = unknown>(
 	self: Fiber<I, T, E>,
-): Effect<void, T, FiberError<E>> {
+): Effect<WaiterI, T, FiberError<E>> {
 	return new Effect(() => {
 		return awaitResult<T, FiberError<E>>((finalizer) => join(self, finalizer));
 	});

@@ -110,26 +110,27 @@ assertEquals(
 
 ## Entrypoints
 
-| Entrypoint                        | What it holds                                                                                      |
-| --------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `@sekhmet/effect`                 | everything below (main style), except `Failed` and `Running`: import those from their subpaths     |
-| `@sekhmet/effect/effect`          | `Effect`, `Success`, `Failure`                                                                     |
-| `@sekhmet/effect/effect-error`    | `EffectError`: `Failed`, `ExceptionOccurred`                                                       |
-| `@sekhmet/effect/execution`       | `fork`                                                                                             |
-| `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                    |
-| `@sekhmet/effect/fiber-error`     | `FiberError`: `Failed`, `Cancelled`, `Panicked`; and `FiberResult`                                 |
-| `@sekhmet/effect/fiber-state`     | `FiberState`: `Queued`, `Running`, `Suspended`, `Complete`                                         |
-| `@sekhmet/effect/continuation`    | `Continuation`: `Ready`, `Async`, `Deferred`, `Chained`, the steps an effect returns               |
-| `@sekhmet/effect/runtime`         | `Runtime`: an effect's input and scheduler                                                         |
-| `@sekhmet/effect/scheduler`       | `Scheduler` and the `sync`, `microtask`, `macrotask`, `adaptive`, `throttled`, `batched` schedules |
-| `@sekhmet/effect/scheduler-state` | `SchedulerState`: `Idle`, `Scheduled`, `Running`                                                   |
-| `@sekhmet/effect/concurrency`     | `zip` and `joinEffect`; and `JoinedEffect`, the type of what `joinEffect` returns                  |
+| Entrypoint                        | What it holds                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `@sekhmet/effect`                 | everything below (main style), except `Failed` and `Running`: import those from their subpaths                |
+| `@sekhmet/effect/effect`          | `Effect`, `Success`, `Failure`                                                                                |
+| `@sekhmet/effect/effect-error`    | `EffectError`: `Failed`, `ExceptionOccurred`                                                                  |
+| `@sekhmet/effect/execution`       | `fork`                                                                                                        |
+| `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                               |
+| `@sekhmet/effect/fiber-error`     | `FiberError`: `Failed`, `Cancelled`, `Panicked`; and `FiberResult`                                            |
+| `@sekhmet/effect/fiber-state`     | `FiberState`: `Queued`, `Running`, `Suspended`, `Complete`                                                    |
+| `@sekhmet/effect/continuation`    | `Continuation`: `Ready`, `Async`, `Deferred`, `Chained`, the steps an effect returns                          |
+| `@sekhmet/effect/runtime`         | `Runtime`: an effect's input and scheduler                                                                    |
+| `@sekhmet/effect/scheduler`       | `Scheduler` and the `sync`, `microtask`, `macrotask`, `adaptive`, `throttled`, `batched` schedules            |
+| `@sekhmet/effect/scheduler-state` | `SchedulerState`: `Idle`, `Scheduled`, `Running`                                                              |
+| `@sekhmet/effect/concurrency`     | `zip`, `zipWith` and `joinEffect`; `ZipWithParams`; and `JoinedEffect`, the type of what `joinEffect` returns |
 
 Every split entrypoint has a `/mini` twin of free functions. `concurrency` and
-`execution` have no split, so they hand out main values, as `zip`, `joinEffect`
-and `fork` do at the root; the mini ones are in `@sekhmet/effect/effect/mini`
-(`zip`) and `@sekhmet/effect/fiber/mini` (`joinEffect`, `fork`), and
-`@sekhmet/effect/concurrency/concurrency` holds the mini `zip` and `joinEffect`.
+`execution` have no split, so they hand out main values, as `zip`, `zipWith`,
+`joinEffect` and `fork` do at the root; the mini ones are in
+`@sekhmet/effect/effect/mini` (`zip`, `zipWith`) and `@sekhmet/effect/fiber/mini`
+(`joinEffect`, `fork`), and `@sekhmet/effect/concurrency/concurrency` holds the
+mini `zip`, `zipWith` and `joinEffect`.
 `execution` has no mini path of its own.
 
 Some values are mini in main too: the `Fiber` that `ctx.fork` starts, what a

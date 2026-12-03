@@ -5,6 +5,7 @@
  * @module
  */
 
+import type { Erased } from "@/src/core/mini/core.ts";
 import { match, union } from "@/src/core/mini/exit.ts";
 import { isolate } from "@/src/core/mini/isolate.ts";
 import { Err, Ok, type Result } from "@/src/result/mini/core.ts";
@@ -58,7 +59,10 @@ export function* iter<T>(self: Option<T>): Generator<T, void, undefined> {
  * assertEquals(and(None(), None()), None());
  * ```
  */
-export function and<T, U>(self: Option<T>, optionB: Option<U>): Option<U> {
+export function and<T, U>(
+	self: Option<Erased<T>>,
+	optionB: Option<U>,
+): Option<U> {
 	return match(self)({
 		Some: () => optionB,
 		None,

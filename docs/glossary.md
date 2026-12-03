@@ -132,9 +132,10 @@ generated from mini that extends the mini class with every operation as a
 method (`option.map(f)`). A small feature is flat, with no split, and a
 package hands out main values from its main and wherever it has no split,
 while its parameters keep mini types, which accept both. By rule, the two are
-to behave the same (timing, order, steps, calls, laziness, throws and reporting)
-except for the values they hand out: their class, and so a new object where one
-is converted, and an adapter in place of a callback whose arguments are.
+to behave the same (timing, order, steps, calls, laziness, throws, reporting and
+the types a call infers) except for the values they hand out: their class, and
+so a new object where one is converted, and an adapter in place of a callback
+whose arguments are.
 Converting may take time (owner, 2026-12-01; see
 [CONTRIBUTING.md](../CONTRIBUTING.md#main-is-generated-from-mini)).
 
@@ -158,10 +159,13 @@ and a unique id (see
 `@sekhmet/primordials/panic`, as `panic!` lives in Rust's `core`, and is
 imported from `@sekhmet/panic`, which re-exports it and handles panics. Two
 copies of primordials recognize each other's panics: `instanceof Panic` reads
-the [panic mark](../packages/primordials/docs/glossary.md). Enum's
-unwraps and assert guards still throw a plain `Error`;
+the [panic mark](../packages/primordials/docs/glossary.md).
 [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
-Sekhmet only ever throws `Panic`s. A boundary wraps any other throw in one.
+Sekhmet only ever throws `Panic`s. A few throws still aren't, each until #164
+reaches it: enum's unwraps and assert guards (a plain `Error`), schema's main
+`Schema.fromMiniView` (a `TypeError`), a vow's `resolve` when several
+dependents throw (an `AggregateError`), and lifetime's cleanups when more than
+one fails (a `SuppressedError`). A boundary wraps any other throw in one.
 
 ### Payload
 
