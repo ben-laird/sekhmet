@@ -331,7 +331,15 @@ panics. In this package that means three things.
   - **It never throws:** `isIssue` and `render` are total. An issue that
     passes `isIssue` and then throws when `render` reads it prints
     `<an issue that couldn't be read>`, and the console guard for other causes
-    stays.
+    stays. _(Refined the same day, in review: the hook reads the cause once
+    with `readIssue` and renders that snapshot, so a cause that changes
+    between reads renders as it was read.)_
+  - **No repeated heading** (owner, 2026-12-03, in review): when the panic's
+    message starts with the issue's message, the hook leaves out `render`'s
+    first line (`code: message`), which would say it twice: a panic raised
+    with no message, and one whose message adds lines of facts after the
+    issue's (as workflow's do). The hint, docs and `caused by` chain still
+    print. An empty issue message never counts as repeated.
   - **Panic now depends on issue,** directly. Issue depends on primordials
     alone, so the graph stays one-way: primordials → issue → panic.
 - **Panic's own panics carry issues, coded `panic/<Name>`,** through issue's

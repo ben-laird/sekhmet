@@ -273,7 +273,9 @@ export type PanicBoundary = Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">;
  * frames. A panic's cause that is an issue (from any copy of
  * `@sekhmet/issue`, recognized by its shape) is rendered with issue's
  * `render` on the lines after the frames: its `code: message`, hint, docs and
- * chain of causes. Any other cause that is an object with no stack of its own
+ * chain of causes, read once. The `code: message` line is left out when the
+ * panic's message already starts with the issue's, as a panic raised with no
+ * message of its own does. Any other cause that is an object with no stack of its own
  * (a typed cause, or a thrown object) is handed to the console after the
  * report. The header comes from the
  * payload itself, so it reads the same on every engine: V8 and Bun open a

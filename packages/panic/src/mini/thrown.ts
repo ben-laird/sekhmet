@@ -5,7 +5,9 @@
  * @module
  */
 
-import { isIssue } from "@sekhmet/issue/issue/mini/predicates";
+import { code, message } from "@sekhmet/issue/issue/mini/accessors";
+import type { Issue } from "@sekhmet/issue/issue/mini/core";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { render } from "@sekhmet/issue/issue/mini/render";
 import { Panic } from "./core.ts";
 
@@ -47,13 +49,25 @@ export type UnshownCause =
  * What a panic's report should print after its text: its cause rendered when
  * it is an issue (from any copy of `@sekhmet/issue`), or handed over when it
  * is an object with no stack of its own. It never throws.
+ *
+ * An issue is read once, and its heading (`code: message`) is left out when
+ * the panic's message already starts with the issue's: the report's header
+ * says it. Its hint, docs and chain of causes still print.
  */
 export function unshownCauseOf(payload: unknown): UnshownCause | undefined {
 	try {
 		if (!isPanic(payload)) return undefined;
 		const { cause } = payload;
-		// Both are total: an issue whose reads throw renders as unreadable
-		if (isIssue(cause)) return { kind: "Issue", text: render(cause) };
+		// Total: a snapshot of what the cause held at this one read
+		const snapshot = readIssue(cause);
+		if (snapshot !== undefined) {
+			const said: unknown = payload.message;
+			const text = issueText({
+				snapshot,
+				said: typeof said === "string" ? said : "",
+			});
+			return text === "" ? undefined : { kind: "Issue", text };
+		}
 		if (!isObjectLike(cause)) return undefined;
 		if (describeThrown(cause).frames !== undefined) return undefined;
 
@@ -62,6 +76,27 @@ export function unshownCauseOf(payload: unknown): UnshownCause | undefined {
 		// A subclass's `cause` can be a getter that throws
 		return undefined;
 	}
+}
+
+/**
+ * An issue cause rendered for a report: without its heading when the
+ * panic's message (`said`) already starts with the issue's message.
+ */
+function issueText({
+	snapshot,
+	said,
+}: {
+	readonly snapshot: Issue<unknown>;
+	readonly said: string;
+}): string {
+	const rendered = render(snapshot);
+	const wording = message(snapshot);
+	const heading = `${code(snapshot)}: ${wording}`;
+	const repeated =
+		wording !== "" && said.startsWith(wording) && rendered.startsWith(heading);
+	if (!repeated) return rendered;
+
+	return rendered.slice(heading.length).replace(/^\n/, "");
 }
 
 /** Describes a thrown value, reading an error-like one's name and stack. */

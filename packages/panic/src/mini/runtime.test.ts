@@ -1839,14 +1839,23 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 	const STACK =
 		"Panic (config/LoadFailed): Couldn't load the config.\n    at load (app.js:1:1)";
 
-	/** The report: the panic's header and frames, then the rendered issue. */
+	/**
+	 * The report: the panic's header and frames, then the rendered issue
+	 * without its heading, which would repeat the header's message.
+	 */
 	const REPORT = [
 		"panicked: Panic (config/LoadFailed): Couldn't load the config.",
 		"    at load (app.js:1:1)",
-		"config/LoadFailed: Couldn't load the config.",
 		"caused by config/NotFound: No config file at `app.json`.",
 		"  hint: Create one, or run with the default config.",
 	].join("\n");
+
+	/** A panic message of the caller's own, which the issue's doesn't start. */
+	const CALLER_MESSAGE = "Startup stopped.";
+
+	/** A stack as V8 writes it for a panic with the caller's message. */
+	const CALLER_STACK =
+		"Panic (config/LoadFailed): Startup stopped.\n    at load (app.js:1:1)";
 
 	/** What a struct's params are stored under, as the console would show it. */
 	const STRUCT_KEY = "Symbol(@sekhmet/struct@1)";
@@ -1864,8 +1873,9 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		message: "Couldn't load the config.",
 	};
 
-	await t.step("an issue of this copy", () => {
-		// Given: a stubbed console.error and a panic raised from an issue chain
+	await t.step("raised with no message, the heading prints once", () => {
+		// Given: a stubbed console.error and a panic raised from an issue chain,
+		// whose message is the issue's
 		using error = stub(console, "error");
 		const notFound = issue({ value: "app.json", ...NOT_FOUND });
 		const payload = assertThrows(
@@ -1878,11 +1888,11 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		// When: the default hook reports it
 		defaultPanicHook({ payload, stack: STACK });
 
-		// Then: one string: the header and frames, then the issue rendered
+		// Then: one string: the header and frames, then the rest of the issue
 		assertEquals(
 			error.calls[0]?.args,
 			[REPORT],
-			"the report should end with the rendered issue chain",
+			"the report should say the issue's message once, then its causes",
 		);
 
 		assert(
@@ -1916,12 +1926,88 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		);
 	});
 
-	await t.step("an issue that can't be read twice", () => {
-		/** The report when the issue's second read throws. */
-		const UNREADABLE = [
-			"panicked: Panic (config/LoadFailed): Couldn't load the config.",
+	await t.step("raised with a message of its own, both print", () => {
+		/** The report: the caller's message, then the whole issue. */
+		const BOTH = [
+			"panicked: Panic (config/LoadFailed): Startup stopped.",
 			"    at load (app.js:1:1)",
-			"<an issue that couldn't be read>",
+			"config/LoadFailed: Couldn't load the config.",
+			"caused by config/NotFound: No config file at `app.json`.",
+			"  hint: Create one, or run with the default config.",
+		].join("\n");
+
+		// Given: a stubbed console.error and a panic raised with the caller's
+		// message
+		using error = stub(console, "error");
+		const notFound = issue({ value: "app.json", ...NOT_FOUND });
+		const payload = assertThrows(
+			() => {
+				return raiseToPanic(wrap(notFound, LOAD_FAILED), {
+					message: CALLER_MESSAGE,
+				});
+			},
+			Panic,
+			undefined,
+			"raising an issue should throw a Panic",
+		);
+
+		// When: the default hook reports it
+		defaultPanicHook({ payload, stack: CALLER_STACK });
+
+		// Then: the header says the caller's message, and the issue its own
+		assertEquals(
+			error.calls[0]?.args,
+			[BOTH],
+			"a different message should leave the issue's heading in",
+		);
+	});
+
+	await t.step("a multi-line message that starts with the issue's", () => {
+		/** Facts a caller adds after the issue's message, as workflow's do. */
+		const FACTS = "\n  expected: 1\n  actual: 2";
+
+		/** The report: the multi-line header, then the issue's causes. */
+		const ONCE = [
+			"panicked: Panic (config/LoadFailed): Couldn't load the config.",
+			"  expected: 1",
+			"  actual: 2",
+			"    at load (app.js:1:1)",
+			"caused by config/NotFound: No config file at `app.json`.",
+			"  hint: Create one, or run with the default config.",
+		].join("\n");
+
+		// Given: a stubbed console.error and a panic whose message is the
+		// issue's, followed by facts on lines of their own
+		using error = stub(console, "error");
+		const notFound = issue({ value: "app.json", ...NOT_FOUND });
+		const said = `${LOAD_FAILED.message}${FACTS}`;
+		const payload = assertThrows(
+			() => raiseToPanic(wrap(notFound, LOAD_FAILED), { message: said }),
+			Panic,
+			undefined,
+			"raising an issue should throw a Panic",
+		);
+
+		// When: the default hook reports it
+		defaultPanicHook({
+			payload,
+			stack: `Panic (config/LoadFailed): ${said}\n    at load (app.js:1:1)`,
+		});
+
+		// Then: the issue's message prints once, in the header
+		assertEquals(
+			error.calls[0]?.args,
+			[ONCE],
+			"a message that starts with the issue's should not repeat it",
+		);
+	});
+
+	await t.step("an issue is read once", () => {
+		/** The report, rendered from what the cause held at its first read. */
+		const FIRST_READ = [
+			"panicked: Panic (config/LoadFailed): Startup stopped.",
+			"    at load (app.js:1:1)",
+			"config/LoadFailed: Couldn't load the config.",
 		].join("\n");
 
 		// Given: a stubbed console.error and a panic whose cause has an issue's
@@ -1939,18 +2025,18 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		};
 		const payload = new Panic({
 			name: LOAD_FAILED.code,
-			message: LOAD_FAILED.message,
+			message: CALLER_MESSAGE,
 			cause: issueFromAnotherCopy(params),
 		});
 
 		// When: the default hook reports it
-		defaultPanicHook({ payload, stack: STACK });
+		defaultPanicHook({ payload, stack: CALLER_STACK });
 
-		// Then: it prints the report, with the issue marked unreadable
+		// Then: it renders the one read, never reading the cause again
 		assertEquals(
 			error.calls[0]?.args,
-			[UNREADABLE],
-			"an issue whose reads throw should render as unreadable, not throw",
+			[FIRST_READ],
+			"the issue should render from a single read, without throwing",
 		);
 	});
 

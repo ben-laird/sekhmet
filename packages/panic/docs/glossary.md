@@ -77,7 +77,8 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   stack. A wrapper's stack is the thrown value's own, where it has one.
 - **Default hook** (`defaultPanicHook`): a new runtime's hook, which writes a
   `panicked:` report to `console.error`: the payload's header and stack, then
-  an issue cause rendered with `@sekhmet/issue`'s `render`.
+  an issue cause rendered with `@sekhmet/issue`'s `render`, less its heading
+  when the panic's message already starts with the issue's.
 - **Set and take the hook** (`setHook`, `takeHook`): `setHook` installs a
   hook; `takeHook` returns the installed one and puts the default back, so
   hooks can be chained, the new one calling the one it took.

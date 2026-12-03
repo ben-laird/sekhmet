@@ -75,7 +75,9 @@ thrown or given to the panic, and a wrapper's `cause` is an own property, so
 `console.error(payload)` prints it. An issue cause (from any copy of
 `@sekhmet/issue`) is the exception: the hook renders it with issue's `render`
 below the frames, its code, message, hint, docs and chain of causes, rather
-than dumping its struct. A value whose getters or
+than dumping its struct. When the panic's message already starts with the
+issue's (a panic raised with no message of its own, say), the issue's
+`code: message` line is left out, so it isn't said twice. A value whose getters or
 Proxy traps throw is wrapped all the same.
 
 `asPanic({ thrown, name })` does the same wrapping by hand, under a name of
