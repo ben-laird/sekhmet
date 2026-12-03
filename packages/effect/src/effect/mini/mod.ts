@@ -12,6 +12,7 @@ export type {
 	EffectResult,
 } from "./effect.ts";
 export { Effect, Failure, Success } from "./effect.ts";
+export { ask, mapInput, provide } from "./input.ts";
 export type { ResultArms } from "./operations.ts";
 export {
 	and,

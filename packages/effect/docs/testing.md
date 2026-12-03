@@ -253,12 +253,12 @@ cancel and a bug alike.
 ## Fake dependencies
 
 An effect that reads what it needs from its **input** needs no module patching.
-The test passes another input:
+`ask` reads the input, and `andThen` goes on with it. The test passes another
+input:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Ready } from "@sekhmet/effect/continuation";
-import { Effect, Failure, Success } from "@sekhmet/effect/effect";
+import { ask, Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
 import { Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
@@ -272,8 +272,7 @@ interface Deps {
 
 /** The code under test: greets the user with this id. */
 function greet(id: number): Effect<Deps, string, string> {
-	const deps = new Effect<Deps, Deps, never>((input) => Ready(Ok(input)));
-	return deps.andThen(({ hour, findName }) => {
+	return ask<Deps>().andThen(({ hour, findName }) => {
 		const greeting = hour() < 12 ? "Good morning" : "Hello";
 		return findName(id).map((name) => `${greeting}, ${name}`);
 	});
