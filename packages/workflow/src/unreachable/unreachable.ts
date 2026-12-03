@@ -9,6 +9,12 @@
 import type { Issue } from "@sekhmet/issue/issue/mini/core";
 import type { Panic } from "@sekhmet/panic/mini/core";
 import { describeValue, UNRENDERABLE } from "../workflow-panic/describe.ts";
+import {
+	type InfoField,
+	type InfoShape,
+	OPTIONAL_URL,
+	UNKNOWN,
+} from "../workflow-panic/info-shape.ts";
 import { guardedMessage, readField, urlField } from "../workflow-panic/read.ts";
 import {
 	issueLine,
@@ -148,7 +154,8 @@ export function unreachable(
  * Whether `value` is the panic {@linkcode unreachable} throws: a `Panic`
  * whose cause is an issue with the code `workflow/Unreachable`, from any
  * copy. It never throws, and passes any `Panic` with such a cause whose value
- * has {@linkcode UnreachableInfo}'s keys, even one built by hand. Read the cause with `Issue.fromMini(payload.cause).value()`.
+ * has {@linkcode UnreachableInfo}'s fields and types, even one built by hand.
+ * Read the cause with `Issue.fromMini(payload.cause).value()`.
  *
  * @param value Any caught value
  * @returns True if `value` is an `unreachable` panic, narrowing it to
@@ -177,7 +184,7 @@ export function unreachable(
 export function isUnreachablePanic(
 	value: unknown,
 ): value is Panic<Issue<UnreachableInfo>> {
-	return isWorkflowPanic({ value, code: CODE, keys: INFO_KEYS });
+	return isWorkflowPanic({ value, code: CODE, info: INFO_SHAPE });
 }
 
 const HEADER = "an unreachable code path was executed";
@@ -185,7 +192,11 @@ const HEADER = "an unreachable code path was executed";
 /** The code of the issue an `unreachable` panic carries. */
 const CODE = "workflow/Unreachable";
 
-/** The keys of an {@linkcode UnreachableInfo} the guard checks for. */
-const INFO_KEYS = [
-	"issueUrl",
-] as const satisfies readonly (keyof UnreachableInfo)[];
+/** What an {@linkcode UnreachableInfo} is, field by field, for the guard. */
+const INFO_SHAPE: InfoShape = {
+	kind: "record",
+	fields: {
+		value: { shape: UNKNOWN, optional: true },
+		issueUrl: { shape: OPTIONAL_URL },
+	} satisfies Record<keyof UnreachableInfo, InfoField>,
+};

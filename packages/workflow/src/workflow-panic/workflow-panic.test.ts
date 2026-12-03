@@ -152,6 +152,124 @@ Deno.test("a guard rejects a panic with its code whose value isn't its info", ()
 	);
 });
 
+Deno.test("a guard rejects a panic whose info has a field of the wrong type", () => {
+	/** Where a hand-built info says to file an issue. */
+	const ISSUE_URL = new URL("https://example.com/issues");
+
+	/** A well-formed TodoInfo, which each case below breaks in one field. */
+	const TODO_INFO = {
+		description: undefined,
+		subtasks: [],
+		trackingUrl: undefined,
+	};
+
+	/** A well-formed InvariantInfo, which each case below breaks in one field. */
+	const INVARIANT_INFO = {
+		check: { kind: "condition", condition: false },
+		expectedBehavior: "it should hold",
+		issueUrl: ISSUE_URL,
+	};
+
+	// Given: a panic with each guard's code whose info has every key, but one
+	// field of the wrong type
+	const withInfo = ({
+		code,
+		value,
+	}: {
+		code: string;
+		value: unknown;
+	}): Panic<unknown> => {
+		return panicWith(issue({ code, message: "", value }));
+	};
+	const cases: [string, Panic<unknown>, (value: unknown) => boolean][] = [
+		[
+			"subtasks: null",
+			withInfo({
+				code: "workflow/Todo",
+				value: { ...TODO_INFO, subtasks: null },
+			}),
+			isTodoPanic,
+		],
+		[
+			"a subtask without a string description",
+			withInfo({
+				code: "workflow/Todo",
+				value: { ...TODO_INFO, subtasks: [{ description: 1 }] },
+			}),
+			isTodoPanic,
+		],
+		[
+			"description: 1",
+			withInfo({
+				code: "workflow/Unimplemented",
+				value: { ...TODO_INFO, description: 1 },
+			}),
+			isUnimplementedPanic,
+		],
+		[
+			"a string trackingUrl",
+			withInfo({
+				code: "workflow/Todo",
+				value: { ...TODO_INFO, trackingUrl: ISSUE_URL.href },
+			}),
+			isTodoPanic,
+		],
+		[
+			"a string issueUrl",
+			withInfo({
+				code: "workflow/Unreachable",
+				value: { issueUrl: ISSUE_URL.href },
+			}),
+			isUnreachablePanic,
+		],
+		[
+			"check: null",
+			withInfo({
+				code: "workflow/Invariant",
+				value: { ...INVARIANT_INFO, check: null },
+			}),
+			isInvariantPanic,
+		],
+		[
+			"a check of an unknown kind",
+			withInfo({
+				code: "workflow/Invariant",
+				value: { ...INVARIANT_INFO, check: { kind: "vibes" } },
+			}),
+			isInvariantPanic,
+		],
+		[
+			"a defined check with an unknown absent mode",
+			withInfo({
+				code: "workflow/Invariant",
+				value: {
+					...INVARIANT_INFO,
+					check: { kind: "defined", absent: "falsy", value: null },
+				},
+			}),
+			isInvariantPanic,
+		],
+		[
+			"expectedBehavior: undefined",
+			withInfo({
+				code: "workflow/Invariant",
+				value: { ...INVARIANT_INFO, expectedBehavior: undefined },
+			}),
+			isInvariantPanic,
+		],
+	];
+
+	// When: asking each case's guard about its panic
+	const verdicts = cases.map(([label, panic, guard]) => [label, guard(panic)]);
+
+	// Then: every guard rejects its case, so its narrowing stays honest
+	assertEquals(
+		verdicts,
+		cases.map(([label]) => [label, false]),
+		"each guard should reject an info with a field of the wrong type",
+	);
+});
+
 Deno.test("the guards reject what is no workflow panic, and never throw", () => {
 	/** The code `isTodoPanic` looks for. */
 	const TODO_CODE = "workflow/Todo";

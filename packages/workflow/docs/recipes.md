@@ -318,7 +318,8 @@ in a panic hook or after `catchUnwind`.
    cause is an issue with its helper's code (`workflow/Todo` and so on), from
    any copy of the packages, and narrows an `unknown` to that panic: a todo
    panic is not an unimplemented one. It also checks that the issue's value
-   has its info record's keys. Any `Panic` with such a cause passes, even one
+   has its info record's fields, each of its declared type. Any `Panic` with
+   such a cause passes, even one
    built by hand.
 3. Read the cause with `Issue.fromMini(payload.cause).value()`: the guards
    narrow to the mini `Issue`, since another copy's issue has no methods.

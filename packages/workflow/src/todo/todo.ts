@@ -10,6 +10,13 @@
 import type { Issue } from "@sekhmet/issue/issue/mini/core";
 import type { Panic } from "@sekhmet/panic/mini/core";
 import {
+	BOOLEAN,
+	type InfoField,
+	type InfoShape,
+	OPTIONAL_URL,
+	STRING,
+} from "../workflow-panic/info-shape.ts";
+import {
 	flagField,
 	guardedMessage,
 	listField,
@@ -161,7 +168,8 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
  * is an issue with the code `workflow/Todo`. It recognizes a panic and an
  * issue from another copy of their packages too, and never throws; a cause
  * that can't be read fails it, as does an issue whose value lacks
- * {@linkcode TodoInfo}'s keys. Any `Panic` with such a cause passes, even one
+ * {@linkcode TodoInfo}'s fields and types. Any `Panic` with such a cause
+ * passes, even one
  * built by hand.
  *
  * It narrows to the mini `Issue`, since another copy's issue has no
@@ -196,7 +204,7 @@ export function isTodoPanic(value: unknown): value is Panic<Issue<TodoInfo>> {
 	return isWorkflowPanic({
 		value,
 		code: "workflow/Todo",
-		keys: TODO_INFO_KEYS,
+		info: TODO_INFO_SHAPE,
 	});
 }
 
@@ -204,7 +212,7 @@ export function isTodoPanic(value: unknown): value is Panic<Issue<TodoInfo>> {
  * Whether `value` is the panic {@linkcode unimplemented} throws: a `Panic`
  * whose cause is an issue with the code `workflow/Unimplemented`, from any
  * copy. It never throws, and, like {@linkcode isTodoPanic}, passes any
- * `Panic` with such a cause whose value has the info's keys.
+ * `Panic` with such a cause whose value has the info's fields and types.
  *
  * @param value Any caught value
  * @returns True if `value` is an `unimplemented` panic, narrowing it to
@@ -231,7 +239,7 @@ export function isUnimplementedPanic(
 	return isWorkflowPanic({
 		value,
 		code: "workflow/Unimplemented",
-		keys: TODO_INFO_KEYS,
+		info: TODO_INFO_SHAPE,
 	});
 }
 
@@ -299,12 +307,24 @@ function workMessage({
 /** How many subtasks a message lists; the info keeps them all. */
 const MAX_SUBTASK_LINES = 50;
 
-/** The keys of a {@linkcode TodoInfo} the guards check for. */
-const TODO_INFO_KEYS = [
-	"description",
-	"subtasks",
-	"trackingUrl",
-] as const satisfies readonly (keyof TodoInfo)[];
+/** What a {@linkcode Subtask} is, field by field, for the guards. */
+const SUBTASK_SHAPE: InfoShape = {
+	kind: "record",
+	fields: {
+		description: { shape: STRING },
+		complete: { shape: BOOLEAN, optional: true },
+	} satisfies Record<keyof Subtask, InfoField>,
+};
+
+/** What a {@linkcode TodoInfo} is, field by field, for the guards. */
+const TODO_INFO_SHAPE: InfoShape = {
+	kind: "record",
+	fields: {
+		description: { shape: { kind: "orUndefined", shape: STRING } },
+		subtasks: { shape: { kind: "array", items: SUBTASK_SHAPE } },
+		trackingUrl: { shape: OPTIONAL_URL },
+	} satisfies Record<keyof TodoInfo, InfoField>,
+};
 
 /** `Todo: <description> (tracked at <url>)`, `Tracked at <url>`, or nothing. */
 function workLine({

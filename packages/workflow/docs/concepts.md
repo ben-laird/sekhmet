@@ -58,9 +58,9 @@ that renders issues shows the code and the header.
 The guards (`isTodoPanic` and the rest) do not compare names. Each checks
 that the value is a `Panic`, then reads its cause as an issue, once, and
 compares the issue's code with its helper's, then checks that the issue's
-value is an object with every key of the helper's info record (`TodoInfo` and
-the rest), so it never narrows to a record the value isn't. That has four
-consequences:
+value has every field of the helper's info record (`TodoInfo` and the
+rest), each of the type the record declares, so it never narrows to a record
+the value isn't. That has four consequences:
 
 - a guard recognizes another copy's panics: `instanceof Panic` holds across
   copies of `@sekhmet/primordials` 0.1.2 and later, and an issue is
@@ -68,7 +68,7 @@ consequences:
   `@sekhmet/workflow` (two versions in one dependency tree, say) passes;
 - a guard never throws: a Proxy trap or a `cause` getter that throws makes
   it return `false`, so a hook that calls one cannot throw from it;
-- any `Panic` whose cause is an issue with the code and an info's keys
+- any `Panic` whose cause is an issue with the code and a well-typed info
   passes, even one built by
   hand. The code is the contract, and a panic that claims it is treated as
   one;

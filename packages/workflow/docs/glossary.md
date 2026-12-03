@@ -92,7 +92,8 @@ the code names it. Terms Sekhmet's packages share, such as
   `isInvariantPanic`): a type guard that accepts a `Panic` whose cause is an
   issue with its helper's code, from any copy of the packages, narrowing it
   to a `Panic` of a mini `Issue` of its info. It reads the code, never
-  the name, checks that the issue's value has its info's keys, and never
+  the name, checks that the issue's value has its info's fields and types,
+  and never
   throws; a hand-built `Panic` with such a cause passes.
 - **Rendering**: how a value appears in a message: shallowly, the way a
   debugger shows it, within length and entry limits, without running the

@@ -8,6 +8,14 @@
 
 import type { Issue } from "@sekhmet/issue/issue/mini/core";
 import type { Panic } from "@sekhmet/panic/mini/core";
+import {
+	type InfoField,
+	type InfoFields,
+	type InfoShape,
+	OPTIONAL_URL,
+	STRING,
+	UNKNOWN,
+} from "../workflow-panic/info-shape.ts";
 import { isWorkflowPanic } from "../workflow-panic/workflow-panic.ts";
 import type { DefinedAbsent } from "./defined.ts";
 import { violated } from "./violation.ts";
@@ -136,7 +144,7 @@ export function invariant(
  * invariant check (`invariant`, `invariantEqual`, `defined` and
  * `satisfies`); narrow further on the issue value's `check.kind`. It never
  * throws, and passes any `Panic` with such a cause whose value has
- * {@linkcode InvariantInfo}'s keys, even one built by hand.
+ * {@linkcode InvariantInfo}'s fields and types, even one built by hand.
  *
  * It narrows to the mini `Issue`, since another copy's issue has no
  * methods: read it with `Issue.fromMini(payload.cause).value()`.
@@ -173,13 +181,32 @@ export function isInvariantPanic(
 	return isWorkflowPanic({
 		value,
 		code: "workflow/Invariant",
-		keys: INVARIANT_INFO_KEYS,
+		info: INVARIANT_INFO_SHAPE,
 	});
 }
 
-/** The keys of an {@linkcode InvariantInfo} the guard checks for. */
-const INVARIANT_INFO_KEYS = [
-	"check",
-	"expectedBehavior",
-	"issueUrl",
-] as const satisfies readonly (keyof InvariantInfo)[];
+/** What each {@linkcode InvariantCheck} holds besides its `kind`, by kind. */
+const CHECK_VARIANTS = {
+	condition: { condition: { shape: UNKNOWN } },
+	defined: {
+		absent: {
+			shape: { kind: "literal", values: ["nullish", "undefined", "null"] },
+		},
+		value: { shape: { kind: "literal", values: [null, undefined] } },
+	},
+	satisfies: { value: { shape: UNKNOWN } },
+	equal: {
+		actual: { shape: UNKNOWN, optional: true },
+		expected: { shape: UNKNOWN, optional: true },
+	},
+} as const satisfies Record<InvariantCheck["kind"], InfoFields>;
+
+/** What an {@linkcode InvariantInfo} is, field by field, for the guard. */
+const INVARIANT_INFO_SHAPE: InfoShape = {
+	kind: "record",
+	fields: {
+		check: { shape: { kind: "tagged", tag: "kind", variants: CHECK_VARIANTS } },
+		expectedBehavior: { shape: STRING },
+		issueUrl: { shape: OPTIONAL_URL },
+	} satisfies Record<keyof InvariantInfo, InfoField>,
+};

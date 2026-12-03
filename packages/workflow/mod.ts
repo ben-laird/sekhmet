@@ -20,7 +20,8 @@
  *
  * The panic is named after the code, as `Panic (workflow/Todo)`. A guard
  * accepts a `Panic` of any copy whose cause is an issue of any copy with its
- * code and an info record's keys, even one built by hand, and never throws; it narrows the cause to the
+ * code and whose value has its info record's fields and types, even one
+ * built by hand, and never throws; it narrows the cause to the
  * mini `Issue`, so read it with `Issue.fromMini(payload.cause).value()`.
  *
  * The name is always the helper's own, even when the options object carries
