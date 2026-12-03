@@ -115,10 +115,11 @@ its `state()` hands out a [snapshot](#snapshot) (see
 ### Variance
 
 Whether a type can be widened along a type parameter. A value that is only
-read is covariant (`Vow<out T>`, `DispatchSignal<T>`, `Machine`, a `Schema`'s
-output and error), so a `Vow<Cat>` is a `Vow<Animal>`; one that changes in
-place or is written to is invariant (`Issue<T, R>`, an `OptionSlot<T>`, a
-machine's `Writer`, a lifetime's cause type).
+read is covariant (`Vow<out T>`, `Issue<out T>`, `DispatchSignal<T>`,
+`Machine`, a `Schema`'s output and error), so a `Vow<Cat>` is a
+`Vow<Animal>`; one that changes in place or is written to is invariant (an
+`OptionSlot<T>`, a `LatchSlot<A, I>`, a machine's `Writer`, a lifetime's
+cause type).
 
 ## Forms
 
@@ -256,7 +257,8 @@ panic's runtime.
 `Issue<T>`, from `@sekhmet/issue`: one occurrence of something going wrong,
 described: a permanent `code`, a `message`, an optional `hint` and `docs`,
 and its typed facts as the value. It never changes, and has no state; it is
-the preferred cause of a [panic](#panic) and error of an `Err`. A schema's
+the preferred cause of a [panic](#panic) and error of an `Err`, though
+Sekhmet's own panics don't pass issues yet (#164). A schema's
 `SchemaIssue` and `Issues` are schema's own, not `Issue`s (see
 [issue's glossary](../packages/issue/docs/glossary.md#issues)).
 

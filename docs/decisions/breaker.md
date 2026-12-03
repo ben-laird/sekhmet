@@ -447,6 +447,16 @@ with the breaker. This replaces the [Given](#given-owner-2026-11-21)'s
   parts weighs about +8.3 KB minified (+2.4 KB gzip) over today's 43.8 KB;
   and Effect would add cancellation with cleanup, which the breaker lacks
   (`tests/integration/breaker-under-jobs.test.ts`).
+- **Its own decisions came with it:** issue's decisions
+  [6](issue.md#6-orelse-drops-the-first-error),
+  [9](issue.md#9-firstof-takes-a-non-empty-list),
+  [10](issue.md#10-frompromise-mirrors-vows-contract),
+  [11](issue.md#11-retrys-times-counts-retries),
+  [16](issue.md#16-firstof-and-retry-loop-instead-of-nesting),
+  [18](issue.md#18-a-panic-in-an-async-repair-goes-to-the-panic-hook-and-settles-as-panicked),
+  [20](issue.md#20-orelse-and-firstof-take-the-wider-residue-without-a-union)
+  and [21](issue.md#21-or-takes-a-recovery-orelse-builds-one-from-the-error)
+  govern `Recovery` here.
 - **Ruled out:** a new `@sekhmet/recovery` package (a name we would likely
   retire), and leaving `Recovery` in issue until #249 (issue would keep
   depending on enum and vow).

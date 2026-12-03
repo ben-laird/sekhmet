@@ -56,4 +56,6 @@ an issue down the chain, printing each issue once.
 An issue is the preferred cause of a `Panic` and the preferred error of an
 `Err`: it carries a stable code for code to match, words for a person, and
 typed facts for both. Neither `Panic` nor `Result` knows about `Issue`; it is
-only a value they hold.
+only a value they hold. Sekhmet's own panics don't pass issues yet; moving
+them to issue causes is the rest of
+[#164](https://github.com/ben-laird/sekhmet/issues/164).

@@ -85,10 +85,10 @@ A `Recovery`, a typed repair for getting past a problem, lives in
 
 - **Tutorial:** [Getting started](./docs/getting-started.md) describes a
   missing config file as an issue, wraps it in a load failure, renders the
-  chain, and carries it in an `Err`.
-- **How-to guides:** [Recipes](./docs/recipes.md) for carrying an issue in an
-  `Err`, making it a panic's cause, reading a wrapped issue's cause, and
-  rendering an issue for a person.
+  chain, and carries it in an `Err` (step 3).
+- **How-to guides:** [Recipes](./docs/recipes.md) for making an issue a
+  panic's cause, reading a wrapped issue's cause, and rendering an issue for
+  a person.
 - **Explanation:** [Concepts](./docs/concepts.md) covers what an issue is,
   why it has no state, why it is covariant, why a cause lives in the value,
   and why severity is not on the issue.

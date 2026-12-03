@@ -347,10 +347,9 @@ owner, 2026-11-30 (#110)._
 
 **A helper may span variants.** A predicate, accessor, fold or converter
 that reads more than one variant is named for what the group means:
-machine
-`Rejection`'s `rejectedState` and `rejectedEvent`, `JobEnd`'s `isHealthy`,
-`isFailing`, `isPassing`, `isUnhealthy` and `unmet`, and `Outcome`'s
-`panicResult`. An accessor for a single variant takes that variant's name,
+machine `Rejection`'s `rejectedState` and `rejectedEvent`, `JobEnd`'s
+`isHealthy`, `isFailing`, `isPassing`, `isUnhealthy` and `unmet`, and
+`Outcome`'s `panicResult`. An accessor for a single variant takes that variant's name,
 even when a group helper reads the same payload. _Decided by the owner,
 2026-11-30 (#110)._
 

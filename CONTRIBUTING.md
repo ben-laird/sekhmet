@@ -474,9 +474,9 @@ name too (`isX`, `isXAnd`, `expectX`, `unwrapX`, `unwrapXOr`,
 payload's (`expectResidue`, `unwrapValue`); the bare `expect`, `unwrap`,
 `map` and `inspect` of an enum with a primary variant, as `Option` and
 `Result` have, stay bare. A helper may span variants, named for what the
-group means (`JobEnd`'s `isHealthy`
-and `unmet`, machine `Rejection`'s `rejectedState`); an accessor for a single
-variant takes the variant's name. Two kinds of enum are exempt. One that mirrors
+group means (`JobEnd`'s `isHealthy` and `unmet`, machine `Rejection`'s
+`rejectedState`); an accessor for a single variant takes the variant's
+name. Two kinds of enum are exempt. One that mirrors
 Rust keeps Rust's names: `ControlFlow`'s `breakValue`/`continueValue` and
 `Ordering`'s `isLt`/`isEq`/`isGt` and their siblings. An exotic one, whose
 constructors don't take one payload per variant (a variant made some other

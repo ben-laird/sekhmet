@@ -5,7 +5,7 @@
 > [`docs/`](../../packages/issue/docs/) pages, and the API reference is on
 > [JSR](https://jsr.io/@sekhmet/issue/doc).
 
-Status: **Proposed** (2026-11-20); revised by
+Status: **Accepted** (2026-12-01, released as 0.5.0); revised by
 [#164](https://github.com/ben-laird/sekhmet/issues/164) (2026-12-03): an issue
 is a plain description with no state, and `Recovery` moved to
 `@sekhmet/breaker` (decisions
@@ -59,8 +59,9 @@ structural view of the main class can still widen `R`._
 ### 3. A cause is part of `T`, not a field
 
 An issue caused by another holds it in its value, as in
-`Issue<{ cause: Issue<Path, Config> }, Config>`. `wrap` builds that shape and
-`render` follows it.
+`Issue<{ readonly cause: Issue<Path> }>` (written with a residue type,
+`Issue<{ cause: Issue<Path, Config> }, Config>`, before
+[25](#25-an-issue-has-no-state-owner-2026-12-02)). `wrap` builds that shape and `render` follows it.
 
 ### 4. A recovery is a typed repair
 
@@ -88,6 +89,8 @@ own result was; otherwise `Ok` switches the issue and gives `Handled`, and
 _Refined by 18: a fourth variant, `Panicked(payload)`._
 
 ### 6. `orElse` drops the first error
+
+_Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
 
 `orElse(self, next)` tries `next` when `self` fails, and drops `self`'s error,
 like Rust's `Result::or_else`. `firstOf` behaves as `orElse` folded over
@@ -123,6 +126,8 @@ These weren't settled by the issue; each is open to the owner's review.
 
 ### 9. `firstOf` takes a non-empty list
 
+_Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
+
 `firstOf(recoveries)` takes `readonly [Recovery<T, R, E>, ...Recovery<T, R,
 E>[]]`, so `firstOf([])` doesn't type-check: with nothing to try there is no
 error to fail with. The alternatives were an `Option<E>` error (`None` for an
@@ -130,6 +135,8 @@ empty list) or a dedicated "nothing tried" error, both of which would burden
 every non-empty call with a case it can't hit.
 
 ### 10. `fromPromise` mirrors vow's contract
+
+_Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
 
 `fromPromise({ repair, panics })` takes a `(value: T) => Promise<R>` and
 gives `Recovery<T, R, unknown>`: fulfilment is `Ok(residue)`, and a rejection
@@ -146,6 +153,8 @@ is no longer built on it; the contract above is unchanged (see
 [Ported to main's protocols](#ported-to-mains-protocols-2026-11-29))._
 
 ### 11. `retry`'s `times` counts retries
+
+_Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
 
 `retry(self, { times })` runs `self` at most `times + 1` times: `times` is
 how many more runs follow a failure, so `times: 0` is `self`. It keeps the
@@ -171,6 +180,8 @@ printed, so a cycle prints each issue once. Handled issues are marked
 
 ### 14. Unwrapping panics through `@sekhmet/panic`
 
+_Superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02) (2026-12-02, #164): the API it names is removed._
+
 A failing `expectResidue`/`unwrapResidue` and an attempt's `expect`,
 `unwrap`, `expectFailed` and `unwrapFailed` throw a `Panic` (via `panic()`)
 with the issue or attempt as its cause, and the messages follow Option's and
@@ -180,10 +191,14 @@ Error, …)` holds for both.
 
 ### 15. Attempt's `inspect` and `inspectErr` return the attempt
 
+_Superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02) (2026-12-02, #164): the API it names is removed._
+
 As Option's `inspect` and Issue's do, rather than `void` as Result's do, so
 they chain in main.
 
 ### 16. `firstOf` and `retry` loop instead of nesting
+
+_Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
 
 Built as nested `orElse`/`andThen` vows, `retry(…, { times: 1000 })` and a
 `firstOf` list of about 10k overflowed the stack, since each sync run nested
@@ -231,6 +246,8 @@ method's `this` parameter and to keep overloaded guards. `@sekhmet/enum`'s
 `…And` forms have the same hole, tracked in #104.
 
 ### 18. A panic in an async repair goes to the panic hook, and settles as `Panicked`
+
+_Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
 
 2026-11-21, the owner's call. `fromPromise` carried every rejection as
 `Err(reason)`, so a `Panic` thrown in an async repair was an ordinary
@@ -321,6 +338,8 @@ with enum's slots ([enum
 
 ### 20. `orElse` and `firstOf` take the wider residue, without a union
 
+_Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
+
 2026-11-21, the owner's call. A recovery is covariant in its residue, so the
 composite's residue is the wider of its parts', never `R | S`: a union of
 residues couldn't be untangled again. Mini `orElse` and `firstOf` already
@@ -336,6 +355,8 @@ F>): Recovery<T, R, F>`. Both orders now infer, with no annotation.
 and rejects unrelated ones. (`orElse` here is today's `or`; see 21.)
 
 ### 21. `or` takes a recovery, `orElse` builds one from the error
+
+_Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
 
 2026-11-21, the owner's call. Recovery follows Rust's and `@sekhmet/enum`'s
 `or`/`orElse` convention: `or` takes the next value itself, and `orElse`
@@ -357,6 +378,8 @@ mini.Recovery<T, R, F>): Recovery<T, R, F>`. `firstOf` stays an eager list.
 
 ### 22. Enum accessors are named after their variant (owner decided, 2026-11-30)
 
+_Superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02) (2026-12-02, #164): the API it names is removed._
+
 An enum's accessor is the camelCase of the variant it reads, as
 `Result`'s `ok` and `err` are (patterns.md, "Every enum is structured like
 `Option` and `Result`", #110). `IssueState`'s `value` and `residue` become
@@ -370,6 +393,8 @@ the same day, and `Issue`'s own names by
 [24](#24-issue-reads-the-same-as-issuestate-owner-decided-2026-11-30)._
 
 ### 23. Enum unwraps and transforms are named after their variant (owner decided, 2026-11-30)
+
+_Superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02) (2026-12-02, #164): the API it names is removed._
 
 The variant-name rule now covers predicates, unwraps and transforms too
 (patterns.md, "A variant has one name", #110), with no aliases (pre-1.0):
@@ -427,7 +452,8 @@ two names for one reading made the pair harder to learn. So `Issue` takes
 two jobs: describing problems, and recovering from them. Its recovery half
 kept it from describing panics, because an issue was a value you recover
 from and a panic is not. These two decisions supersede most of the ones
-above; each superseded one is marked where it stands.
+above; each superseded one is marked where it stands, and each that
+moved with `Recovery` to breaker is marked as moved.
 
 ### 25. An issue has no state (owner, 2026-12-02)
 
