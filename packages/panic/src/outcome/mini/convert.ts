@@ -11,6 +11,7 @@ import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini/core";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@/src/mini/thrown.ts";
 import {
 	type Outcome,
 	Err as OutcomeErr,
@@ -35,11 +36,14 @@ interface RuledOutErr {
  * since only a cast or untyped code can hand such a conversion an `Err`.
  */
 function ruledOutErr(failure: RuledOutErr): never {
+	// describeThrown never throws, so no error makes this throw a non-Panic
+	const error = describeThrown(failure.error).message;
+
 	return raiseToPanic(
 		issue({
 			value: failure,
 			code: "panic/RuledOutErr",
-			message: `${failure.conversion} got an Err, which its type rules out: ${String(failure.error)}`,
+			message: `${failure.conversion} got an Err, which its type rules out: ${error}`,
 		}),
 	);
 }

@@ -187,6 +187,37 @@ Deno.test("panicResult() and fromCaught() panic with an issue when handed an Err
 		);
 	});
 
+	await t.step("an error that can't be made a string", () => {
+		// Given: errors that String() throws on: no prototype, and a
+		// toString that throws
+		const errors: unknown[] = [
+			Object.create(null),
+			{
+				toString: (): never => {
+					throw new Error("no text here");
+				},
+			},
+		];
+
+		// When: each is handed to panicResult inside an Err
+		const thrown = errors.map((error) => {
+			try {
+				// @ts-expect-error: the type rules out an Err; untyped code can still pass one
+				TestSubject.panicResult(Err(error));
+			} catch (caught: unknown) {
+				return caught;
+			}
+			return undefined;
+		});
+
+		// Then: each still panics with the issue, never a TypeError or the throw
+		assertEquals(
+			thrown.map((caught) => caught instanceof Panic && caught.name),
+			[`Panic (${CODE})`, `Panic (${CODE})`],
+			"a hostile error should still make a Panic with the issue",
+		);
+	});
+
 	await t.step("fromCaught", () => {
 		// Given: an Err, which fromCaught's type rules out
 		const handled = Err(ERROR);
