@@ -7,7 +7,10 @@
  * @module
  */
 
-import { code as codeOf } from "@sekhmet/issue/issue/mini/accessors";
+import {
+	code as codeOf,
+	value as issueValue,
+} from "@sekhmet/issue/issue/mini/accessors";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
@@ -51,30 +54,43 @@ export function raiseWorkflowPanic<T>({
 
 /**
  * Whether `value` is a `Panic` (of any copy) whose cause is an issue (of any
- * copy) with `code`. It reads the cause once and never throws: a Proxy trap
- * or getter that throws makes it `false`.
+ * copy) with `code`, and whose value is an object with every one of `keys`,
+ * so a guard never narrows to a record the value isn't. It reads the cause
+ * once and never throws: a `cause` getter, getter or Proxy trap that throws
+ * makes it `false`.
  *
  * @param params.value Any caught value
  * @param params.code The code its cause issue should have
+ * @param params.keys The keys of the info record the issue's value holds
  * @returns Whether `value` is a workflow panic of `code`
  */
-export function hasWorkflowCode({
+export function isWorkflowPanic({
 	value,
 	code,
+	keys,
 }: {
 	value: unknown;
 	code: WorkflowCode;
+	keys: readonly string[];
 }): boolean {
-	try {
-		if (!(value instanceof Panic)) {
-			return false;
-		}
-		const cause = readIssue(value.cause);
-		return cause !== undefined && codeOf(cause) === code;
-	} catch {
-		// A Proxy trap or the `cause` getter threw: there is no cause to read
+	if (!(value instanceof Panic)) {
 		return false;
 	}
+	try {
+		const cause = readIssue(value.cause);
+		if (cause === undefined || codeOf(cause) !== code) {
+			return false;
+		}
+		const info = issueValue(cause);
+		return isObjectLike(info) && keys.every((key) => key in info);
+	} catch {
+		// The `cause` getter, or a Proxy's `has` trap on the value, threw
+		return false;
+	}
+}
+
+function isObjectLike(value: unknown): value is object {
+	return typeof value === "object" && value !== null;
 }
 
 /** Joins a message's lines, leaving out the parts that are absent. */

@@ -99,20 +99,56 @@ Deno.test("a guard accepts a panic whose cause is another copy's issue", () => {
 	);
 });
 
-Deno.test("a guard accepts a hand-built panic with its code", () => {
-	// Given: a Panic built by hand, whose cause is an issue with invariant's code
+Deno.test("a guard accepts a hand-built panic with its code and info", () => {
+	// Given: a Panic built by hand, whose cause is an issue with invariant's
+	// code and an info record's keys
 	const handBuilt = panicWith(
-		issue({ code: "workflow/Invariant", message: "not ours", value: null }),
+		issue({
+			code: "workflow/Invariant",
+			message: "not ours",
+			value: {
+				check: { kind: "condition", condition: false },
+				expectedBehavior: "it should hold",
+				issueUrl: undefined,
+			},
+		}),
 	);
 
 	// When: asking every guard about it
 	const verdicts = verdictsOf(handBuilt);
 
-	// Then: the invariant guard accepts it, since the code is all it reads
+	// Then: the invariant guard accepts it, since code and keys are all it reads
 	assertEquals(
 		verdicts,
 		[false, false, false, true],
-		"isInvariantPanic should accept any Panic whose cause issue has its code",
+		"isInvariantPanic should accept any Panic whose cause issue has its code and an info's keys",
+	);
+});
+
+Deno.test("a guard rejects a panic with its code whose value isn't its info", () => {
+	/** The code `isTodoPanic` looks for. */
+	const TODO_CODE = "workflow/Todo";
+
+	// Given: panics whose cause is a workflow/Todo issue, but whose value is
+	// null, a string, a record missing a key, or a Proxy whose `has` throws
+	const withValue = (value: unknown): Panic<unknown> => {
+		return panicWith(issue({ code: TODO_CODE, message: "", value }));
+	};
+	const values = [
+		withValue(null),
+		withValue("retry on timeout"),
+		withValue({ description: undefined, subtasks: [] }),
+		withValue(new Proxy({}, { has: boom })),
+	];
+
+	// When: asking isTodoPanic about each
+	const verdicts = values.map(isTodoPanic);
+
+	// Then: it rejects every one, so a caller never reads a field that isn't there
+	assertEquals(
+		verdicts,
+		[false, false, false, false],
+		"isTodoPanic should reject a workflow/Todo panic whose value lacks TodoInfo's keys",
 	);
 });
 

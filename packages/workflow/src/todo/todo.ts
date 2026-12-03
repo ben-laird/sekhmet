@@ -17,7 +17,7 @@ import {
 	urlField,
 } from "../workflow-panic/read.ts";
 import {
-	hasWorkflowCode,
+	isWorkflowPanic,
 	messageLines,
 	raiseWorkflowPanic,
 } from "../workflow-panic/workflow-panic.ts";
@@ -160,7 +160,8 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
  * Whether `value` is the panic {@linkcode todo} throws: a `Panic` whose cause
  * is an issue with the code `workflow/Todo`. It recognizes a panic and an
  * issue from another copy of their packages too, and never throws; a cause
- * that can't be read fails it. Any `Panic` with such a cause passes, even one
+ * that can't be read fails it, as does an issue whose value lacks
+ * {@linkcode TodoInfo}'s keys. Any `Panic` with such a cause passes, even one
  * built by hand.
  *
  * It narrows to the mini `Issue`, since another copy's issue has no
@@ -192,14 +193,18 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
  * ```
  */
 export function isTodoPanic(value: unknown): value is Panic<Issue<TodoInfo>> {
-	return hasWorkflowCode({ value, code: "workflow/Todo" });
+	return isWorkflowPanic({
+		value,
+		code: "workflow/Todo",
+		keys: TODO_INFO_KEYS,
+	});
 }
 
 /**
  * Whether `value` is the panic {@linkcode unimplemented} throws: a `Panic`
  * whose cause is an issue with the code `workflow/Unimplemented`, from any
  * copy. It never throws, and, like {@linkcode isTodoPanic}, passes any
- * `Panic` with such a cause.
+ * `Panic` with such a cause whose value has the info's keys.
  *
  * @param value Any caught value
  * @returns True if `value` is an `unimplemented` panic, narrowing it to
@@ -223,7 +228,11 @@ export function isTodoPanic(value: unknown): value is Panic<Issue<TodoInfo>> {
 export function isUnimplementedPanic(
 	value: unknown,
 ): value is Panic<Issue<UnimplementedInfo>> {
-	return hasWorkflowCode({ value, code: "workflow/Unimplemented" });
+	return isWorkflowPanic({
+		value,
+		code: "workflow/Unimplemented",
+		keys: TODO_INFO_KEYS,
+	});
 }
 
 /** The header line of each kind of missing work. */
@@ -289,6 +298,13 @@ function workMessage({
 
 /** How many subtasks a message lists; the info keeps them all. */
 const MAX_SUBTASK_LINES = 50;
+
+/** The keys of a {@linkcode TodoInfo} the guards check for. */
+const TODO_INFO_KEYS = [
+	"description",
+	"subtasks",
+	"trackingUrl",
+] as const satisfies readonly (keyof TodoInfo)[];
 
 /** `Todo: <description> (tracked at <url>)`, `Tracked at <url>`, or nothing. */
 function workLine({

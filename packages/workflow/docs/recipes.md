@@ -317,8 +317,9 @@ in a panic hook or after `catchUnwind`.
    `isUnreachablePanic` or `isInvariantPanic`. Each accepts a `Panic` whose
    cause is an issue with its helper's code (`workflow/Todo` and so on), from
    any copy of the packages, and narrows an `unknown` to that panic: a todo
-   panic is not an unimplemented one. Any `Panic` with such a cause passes,
-   even one built by hand.
+   panic is not an unimplemented one. It also checks that the issue's value
+   has its info record's keys. Any `Panic` with such a cause passes, even one
+   built by hand.
 3. Read the cause with `Issue.fromMini(payload.cause).value()`: the guards
    narrow to the mini `Issue`, since another copy's issue has no methods.
 4. `isInvariantPanic` accepts the panic of every invariant check; switch on

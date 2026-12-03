@@ -8,7 +8,7 @@
 
 import type { Issue } from "@sekhmet/issue/issue/mini/core";
 import type { Panic } from "@sekhmet/panic/mini/core";
-import { hasWorkflowCode } from "../workflow-panic/workflow-panic.ts";
+import { isWorkflowPanic } from "../workflow-panic/workflow-panic.ts";
 import type { DefinedAbsent } from "./defined.ts";
 import { violated } from "./violation.ts";
 
@@ -135,7 +135,8 @@ export function invariant(
  * `workflow/Invariant`, from any copy. It accepts the panic of every
  * invariant check (`invariant`, `invariantEqual`, `defined` and
  * `satisfies`); narrow further on the issue value's `check.kind`. It never
- * throws, and passes any `Panic` with such a cause, even one built by hand.
+ * throws, and passes any `Panic` with such a cause whose value has
+ * {@linkcode InvariantInfo}'s keys, even one built by hand.
  *
  * It narrows to the mini `Issue`, since another copy's issue has no
  * methods: read it with `Issue.fromMini(payload.cause).value()`.
@@ -169,5 +170,16 @@ export function invariant(
 export function isInvariantPanic(
 	value: unknown,
 ): value is Panic<Issue<InvariantInfo>> {
-	return hasWorkflowCode({ value, code: "workflow/Invariant" });
+	return isWorkflowPanic({
+		value,
+		code: "workflow/Invariant",
+		keys: INVARIANT_INFO_KEYS,
+	});
 }
+
+/** The keys of an {@linkcode InvariantInfo} the guard checks for. */
+const INVARIANT_INFO_KEYS = [
+	"check",
+	"expectedBehavior",
+	"issueUrl",
+] as const satisfies readonly (keyof InvariantInfo)[];

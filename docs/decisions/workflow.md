@@ -91,3 +91,21 @@ narrow to `Panic<Issue<TodoInfo>>` and so on.
 - **Why:** since decision 1, the panic's cause is the issue, and the record is
   the issue's value. A name ending in `Cause` said the record was the cause,
   which it no longer is; `Info` says it is the facts the issue holds.
+
+## 5. The guards check the info's keys too (2026-12-03, #164 review)
+
+Each guard, after matching the code, checks that the issue's value is an
+object with every key of its helper's info record (`description`,
+`subtasks` and `trackingUrl` for `TodoInfo` and `UnimplementedInfo`;
+`issueUrl` for `UnreachableInfo`; `check`, `expectedBehavior` and `issueUrl`
+for `InvariantInfo`), read from the `readIssue` snapshot inside the same
+`try`/`catch`. Panic's `isPanicHookFailure` does the same.
+
+- **Why:** a guard narrows to `Panic<Issue<TodoInfo>>`, so a caller reads
+  `value().description` without a check. Matching the code alone let a
+  hand-built `workflow/Todo` panic with a `null` value pass, and that read
+  threw. Checking the keys keeps the narrowing honest at the depth a caller
+  reads first.
+- **Not checked:** the keys' values (that `subtasks` is an array, or `check`
+  an object). A hand-built info with the keys but wrong values still passes;
+  nothing Sekhmet throws has one.

@@ -11,8 +11,8 @@ import type { Panic } from "@sekhmet/panic/mini/core";
 import { describeValue, UNRENDERABLE } from "../workflow-panic/describe.ts";
 import { guardedMessage, readField, urlField } from "../workflow-panic/read.ts";
 import {
-	hasWorkflowCode,
 	issueLine,
+	isWorkflowPanic,
 	messageLines,
 	raiseWorkflowPanic,
 } from "../workflow-panic/workflow-panic.ts";
@@ -147,8 +147,8 @@ export function unreachable(
 /**
  * Whether `value` is the panic {@linkcode unreachable} throws: a `Panic`
  * whose cause is an issue with the code `workflow/Unreachable`, from any
- * copy. It never throws, and passes any `Panic` with such a cause, even one
- * built by hand. Read the cause with `Issue.fromMini(payload.cause).value()`.
+ * copy. It never throws, and passes any `Panic` with such a cause whose value
+ * has {@linkcode UnreachableInfo}'s keys, even one built by hand. Read the cause with `Issue.fromMini(payload.cause).value()`.
  *
  * @param value Any caught value
  * @returns True if `value` is an `unreachable` panic, narrowing it to
@@ -177,10 +177,15 @@ export function unreachable(
 export function isUnreachablePanic(
 	value: unknown,
 ): value is Panic<Issue<UnreachableInfo>> {
-	return hasWorkflowCode({ value, code: CODE });
+	return isWorkflowPanic({ value, code: CODE, keys: INFO_KEYS });
 }
 
 const HEADER = "an unreachable code path was executed";
 
 /** The code of the issue an `unreachable` panic carries. */
 const CODE = "workflow/Unreachable";
+
+/** The keys of an {@linkcode UnreachableInfo} the guard checks for. */
+const INFO_KEYS = [
+	"issueUrl",
+] as const satisfies readonly (keyof UnreachableInfo)[];
