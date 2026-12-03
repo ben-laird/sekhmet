@@ -1,7 +1,7 @@
 /**
- * The concurrency entrypoint's `zip` and `joinEffect`: they take main or mini
- * effects and fibers and hand out main values, as the root does, while the
- * deep path and mini's barrels hold the mini functions.
+ * The concurrency entrypoint's `zip`, `zipWith` and `joinEffect`: they take
+ * main or mini effects and fibers and hand out main values, as the root does,
+ * while the deep path and mini's barrels hold the mini functions.
  */
 
 import * as root from "@sekhmet/effect";
@@ -18,7 +18,7 @@ import { Failed, type FiberError } from "@/src/fiber-error/main/mod.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { Scheduler } from "@/src/scheduler/scheduler.ts";
 import { sync } from "@/src/scheduler/schedules.ts";
-import { joinEffect, zip } from "./mod.ts";
+import { joinEffect, zip, zipWith } from "./mod.ts";
 
 /** A runtime on the sync schedule, so each fiber runs as soon as it can. */
 function syncRuntime(): Runtime<void> {
@@ -70,6 +70,49 @@ Deno.test("zip hands out a main Effect from main and mini effects", async (t) =>
 				run(chained),
 				[Ok(`${LEFT} ${RIGHT}`)],
 				"the chain should see both values, in order",
+			);
+		});
+	}
+});
+
+Deno.test("zipWith hands out a main Effect from main and mini effects", async (t) => {
+	/** What the left effect succeeds with. */
+	const LEFT = "Ada";
+
+	/** What the right effect succeeds with. */
+	const RIGHT = 42;
+
+	const combine = ([left, right]: [string, number]) => `${left} ${right}`;
+	const forms = {
+		"main effects": () => {
+			return zipWith(Success(LEFT), { other: Success(RIGHT), combine });
+		},
+		"mini effects": () => {
+			return zipWith(miniEffect.Success(LEFT), {
+				other: miniEffect.Success(RIGHT),
+				combine,
+			});
+		},
+	};
+
+	for (const [name, combined] of Object.entries(forms)) {
+		await t.step(name, () => {
+			// Given: two effects of that form
+
+			// When: they are combined, and a main method chains on the result
+			const chained = combined().map((value) => value.length);
+
+			// Then: the chain is a main Effect that sees the combined value
+			assertEquals(
+				chained instanceof Effect,
+				true,
+				"zipWith should hand out a main Effect",
+			);
+
+			assertEquals(
+				run(chained),
+				[Ok(combine([LEFT, RIGHT]).length)],
+				"the chain should see the combined value",
 			);
 		});
 	}
@@ -152,11 +195,17 @@ Deno.test("joinEffect reads nothing of its fiber until it runs, as mini's", asyn
 	}
 });
 
-Deno.test("the root exports the main zip and joinEffect, and mini the mini ones", () => {
+Deno.test("the root exports the main zip, zipWith and joinEffect, and mini the mini ones", () => {
 	// Given: the root, the deep path and mini's barrels
 
 	// When / Then: the root's are the entrypoint's
 	assertStrictEquals(root.zip, zip, "the root's zip should be main");
+
+	assertStrictEquals(
+		root.zipWith,
+		zipWith,
+		"the root's zipWith should be main",
+	);
 
 	assertStrictEquals(
 		root.joinEffect,
@@ -169,6 +218,12 @@ Deno.test("the root exports the main zip and joinEffect, and mini the mini ones"
 		deep.zip,
 		miniEffect.zip,
 		"the deep path's zip should be mini's",
+	);
+
+	assertStrictEquals(
+		deep.zipWith,
+		miniEffect.zipWith,
+		"the deep path's zipWith should be mini's",
 	);
 
 	assertStrictEquals(

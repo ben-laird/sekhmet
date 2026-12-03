@@ -34,6 +34,7 @@ and derive new ones with combinators:
 | `provide(x)`                                           | —             | runs the effect with the input `x`                 |
 | `mapInput(f)`                                          | —             | runs the effect with the input `f(input)`          |
 | `zip(other)`                                           | —             | runs both concurrently, succeeds with a tuple      |
+| `zipWith({ other, combine })`                          | —             | `zip`, then combines the pair with `combine`       |
 
 The four sequencing combinators (`andThen`, `and`, `orElse`, `or`) infer what
 mini's functions do: the value or error the effect shares with the next step

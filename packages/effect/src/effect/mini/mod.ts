@@ -4,7 +4,8 @@
  * @module
  */
 
-export { zip } from "../../concurrency/concurrency.ts";
+export type { ZipWithParams } from "../../concurrency/concurrency.ts";
+export { zip, zipWith } from "../../concurrency/concurrency.ts";
 export type {
 	EffectFn,
 	EffectOutput,
