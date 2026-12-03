@@ -1,12 +1,12 @@
 /**
- * `panicWith` throws a `Panic` named after the issue's code, worded with the
+ * `raiseToPanic` throws a `Panic` named after the issue's code, worded with the
  * issue's message unless the caller gives one, and caused by the issue.
  */
 
 import { Panic } from "@sekhmet/primordials/panic";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { type Issue, issue } from "./core.ts";
-import { panicWith } from "./panic.ts";
+import { raiseToPanic } from "./raise.ts";
 
 /** The code of the issue a panic here is caused by. */
 const CODE = "limits/NoRegion";
@@ -22,16 +22,16 @@ function noRegion(): Issue<{ readonly region: string }> {
 	return issue({ value: { region: "eu-west" }, code: CODE, message: MESSAGE });
 }
 
-Deno.test("panicWith() throws a Panic named after the issue's code, caused by it", () => {
+Deno.test("raiseToPanic() throws a Panic named after the issue's code, caused by it", () => {
 	// Given: an issue
 	const subject = noRegion();
 
 	// When: it is made a panic
 	const thrown = assertThrows(
-		() => panicWith(subject),
+		() => raiseToPanic(subject),
 		Panic,
 		MESSAGE,
-		"panicWith should throw a Panic",
+		"raiseToPanic should throw a Panic",
 	);
 
 	// Then: the panic's name reads the code, its message is the issue's, and
@@ -55,16 +55,16 @@ Deno.test("panicWith() throws a Panic named after the issue's code, caused by it
 	);
 });
 
-Deno.test("panicWith() takes the caller's message over the issue's", () => {
+Deno.test("raiseToPanic() takes the caller's message over the issue's", () => {
 	// Given: an issue, and a message of the caller's own
 	const subject = noRegion();
 
 	// When: it is made a panic with that message
 	const thrown = assertThrows(
-		() => panicWith(subject, { message: CALLER_MESSAGE }),
+		() => raiseToPanic(subject, { message: CALLER_MESSAGE }),
 		Panic,
 		CALLER_MESSAGE,
-		"panicWith should throw a Panic",
+		"raiseToPanic should throw a Panic",
 	);
 
 	// Then: the message is the caller's, and the name and cause still come

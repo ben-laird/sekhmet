@@ -1,5 +1,5 @@
 /**
- * `panicWith`: an issue as the cause of a panic.
+ * `raiseToPanic`: an issue as the cause of a panic.
  *
  * @module
  */
@@ -8,8 +8,8 @@ import { panic } from "@sekhmet/primordials/panic";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Issue } from "./core.ts";
 
-/** What {@linkcode panicWith} takes besides the issue. */
-export interface PanicWithOptions {
+/** What {@linkcode raiseToPanic} takes besides the issue. */
+export interface RaiseToPanicOptions {
 	/** The panic's message, in place of the issue's */
 	readonly message?: string;
 }
@@ -32,7 +32,7 @@ export interface PanicWithOptions {
  * ```ts
  * import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
  * import { Panic } from "@sekhmet/primordials/panic";
- * import { issue, panicWith } from "@sekhmet/issue/issue/mini";
+ * import { issue, raiseToPanic } from "@sekhmet/issue/issue/mini";
  *
  * const noRegion = issue({
  * 	value: { region: "eu-west" },
@@ -40,16 +40,16 @@ export interface PanicWithOptions {
  * 	message: "No rate limit for `eu-west`.",
  * });
  *
- * const thrown = assertThrows(() => panicWith(noRegion), Panic);
+ * const thrown = assertThrows(() => raiseToPanic(noRegion), Panic);
  *
  * assertEquals(thrown.name, "Panic (limits/NoRegion)");
  * assertEquals(thrown.message, "No rate limit for `eu-west`.");
  * assertStrictEquals(thrown.cause, noRegion);
  * ```
  */
-export function panicWith<T>(
+export function raiseToPanic<T>(
 	self: Issue<T>,
-	options?: PanicWithOptions,
+	options?: RaiseToPanicOptions,
 ): never {
 	const { code, message } = getStructParams(self);
 

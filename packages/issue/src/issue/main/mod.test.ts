@@ -81,16 +81,16 @@ Deno.test("readers are methods, and wrap returns a main Issue", () => {
 	);
 });
 
-Deno.test("panicWith is a method, and its panic is caused by the main issue", () => {
+Deno.test("raiseToPanic is a method, and its panic is caused by the main issue", () => {
 	// Given: a main issue
 	const subject = notFound(PATH);
 
 	// When: it is made a panic with the method
 	const thrown = assertThrows(
-		() => subject.panicWith(),
+		() => subject.raiseToPanic(),
 		Panic,
 		"No config file.",
-		"panicWith() should throw a Panic",
+		"raiseToPanic() should throw a Panic",
 	);
 
 	// Then: the panic is named after the code and caused by the issue

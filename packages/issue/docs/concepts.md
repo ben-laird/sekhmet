@@ -63,7 +63,7 @@ and message, a value, and a hint and docs that are strings when present.
 An issue is the preferred cause of a `Panic` and the preferred error of an
 `Err`: it carries a stable code for code to match, words for a person, and
 typed facts for both. Neither `Panic` nor `Result` knows about `Issue`; it is
-only a value they hold; `panicWith` builds the panic from the issue, naming
+only a value they hold; `raiseToPanic` builds the panic from the issue, naming
 it after the code, since a panic's name is what a report leads with and the
 code is the issue's permanent name. Sekhmet's own panics don't pass issues yet; moving
 them to issue causes is the rest of

@@ -36,7 +36,7 @@ export type {
 	IssueInput,
 	IssueParams,
 	IssueWording,
-	PanicWithOptions,
+	RaiseToPanicOptions,
 	Wrapped,
 } from "../mini/mod.ts";
 export { isIssue } from "../mini/mod.ts";
@@ -209,16 +209,16 @@ export class Issue<out T> extends mini.Issue<T> {
 	 * 	message: "No rate limit for `eu-west`.",
 	 * });
 	 *
-	 * const thrown = assertThrows(() => noRegion.panicWith(), Panic);
+	 * const thrown = assertThrows(() => noRegion.raiseToPanic(), Panic);
 	 *
 	 * assertEquals(thrown.name, "Panic (limits/NoRegion)");
 	 * assertEquals(thrown.message, "No rate limit for `eu-west`.");
 	 * assertStrictEquals(thrown.cause, noRegion);
 	 * ```
-	 * @see {@link mini.panicWith}
+	 * @see {@link mini.raiseToPanic}
 	 */
-	panicWith(options?: mini.PanicWithOptions): never {
-		return mini.panicWith(this, options);
+	raiseToPanic(options?: mini.RaiseToPanicOptions): never {
+		return mini.raiseToPanic(this, options);
 	}
 
 	/**

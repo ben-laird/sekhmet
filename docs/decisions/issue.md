@@ -13,8 +13,8 @@ is a plain description with no state, and `Recovery` moved to
 [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03)); step 4 of #164
 recognizes an issue by its shape
 ([27](#27-an-issue-is-recognized-by-its-shape-owner-2026-12-03)) and makes
-one a panic with `panicWith`
-([28](#28-panicwith-makes-an-issue-a-panic-named-after-its-code-owner-2026-12-03)). The first implementation was on the
+one a panic with `raiseToPanic`
+([28](#28-raisetopanic-makes-an-issue-a-panic-named-after-its-code-owner-2026-12-03)). The first implementation was on the
 `feat/issue` branch ([#106](https://github.com/ben-laird/sekhmet/pull/106));
 it was brought up to date with main on `feat/issue-v2` (2026-11-29; see
 [Ported to main's protocols](#ported-to-mains-protocols-2026-11-29)), for
@@ -532,12 +532,12 @@ read that throws means it isn't an issue.
   `Issue`, since a match from another copy is no instance of either class;
   `Issue.fromMini` views it as main.
 
-### 28. `panicWith` makes an issue a panic, named after its code (owner, 2026-12-03)
+### 28. `raiseToPanic` makes an issue a panic, named after its code (owner, 2026-12-03)
 
-`panicWith(issue, { message? })` throws a `Panic` whose name is the issue's
+`raiseToPanic(issue, { message? })` throws a `Panic` whose name is the issue's
 code (it reads `Panic (config/NotFound)`), whose message is the issue's
 unless the caller gives one, and whose cause is the issue itself. It returns
-`never`. In main it is a method, `issue.panicWith({ message? })`.
+`never`. In main it is a method, `issue.raiseToPanic({ message? })`.
 
 - **Why in issue, not primordials:** primordials sits below issue and can't
   import `Issue`, so a `panic` overload taking an issue would have to
@@ -549,6 +549,10 @@ unless the caller gives one, and whose cause is the issue itself. It returns
 - **Why the message can be overridden:** a panic's message can say what the
   caller expected while the issue says what went wrong; enum's `expect`
   keeps its caller's message and passes the issue as the cause.
+- **The name (owner, 2026-12-03):** `raiseToPanic`, over the working name
+  `panicWith`, which read as though the issue panicked with something once
+  it became a method (`issue.panicWith()`). An issue is raised to a panic:
+  the description becomes the throw.
 - **Shape of the call:** the issue is the receiver, as in `wrap(issue,
   wording)`, so it is first, and the rest is one options object
   (patterns.md, "Parameters: one object, except the receiver").

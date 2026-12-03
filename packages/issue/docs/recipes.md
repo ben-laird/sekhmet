@@ -10,7 +10,7 @@ for why issues behave as they do, see the [concepts](./concepts.md).
 
 ## How to make an issue a panic's cause
 
-A panic means a broken invariant. Call `panicWith` on the issue that
+A panic means a broken invariant. Call `raiseToPanic` on the issue that
 describes it: the panic is named after the issue's code, carries the issue's
 message unless you give one, and holds the issue as its `cause`, so whoever
 reads the report gets the code, the wording and the typed facts.
@@ -28,13 +28,13 @@ const noRegion = issue({
 
 const thrown = assertThrows(
 	() => {
-		return noRegion.panicWith({
+		return noRegion.raiseToPanic({
 			message: "every region should have a rate limit",
 		});
 	},
 	Panic,
 	"every region",
-	"panicWith should throw a Panic",
+	"raiseToPanic should throw a Panic",
 );
 
 assertEquals(
