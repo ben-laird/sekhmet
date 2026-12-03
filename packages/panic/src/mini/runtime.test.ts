@@ -532,7 +532,7 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 
 		assertEquals(
 			thrown.message,
-			"the panic hook threw Error: hook broke while reporting Panic: boom",
+			"The panic hook threw Error: hook broke while reporting Panic: boom.",
 			"the message should name what the hook threw and what it reported",
 		);
 	});
@@ -540,7 +540,7 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 	await t.step("hostile values never stop the hook failure", () => {
 		/** The message when neither value can be read. */
 		const MESSAGE =
-			"the panic hook threw an unreadable object while reporting Panic: boom";
+			"The panic hook threw an unreadable object while reporting Panic: boom.";
 
 		// Given: a runtime whose hook throws a Proxy that refuses every read
 		const refuse = (): never => {
@@ -1981,9 +1981,12 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 	});
 
 	await t.step("a hook failure shows what the hook threw and reported", () => {
-		/** What the failure's message says, in its header and its issue alike. */
+		/** The panic's message, which names what the hook threw and reported. */
 		const MESSAGE =
-			"the panic hook threw Error: reporter offline while reporting Panic: bad state";
+			"The panic hook threw Error: reporter offline while reporting Panic: bad state.";
+
+		/** The issue's message: stable wording, with no runtime values. */
+		const ISSUE_MESSAGE = "The panic hook threw while reporting a panic.";
 
 		// Given: a stubbed console.error, and an outer runtime with the default
 		// hook around one whose hook throws
@@ -2010,8 +2013,8 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		);
 
 		assert(
-			report.endsWith(`\npanic/HookFailure: ${MESSAGE}`),
-			"the rendered issue should end the report with the same details",
+			report.endsWith(`\npanic/HookFailure: ${ISSUE_MESSAGE}`),
+			"the rendered issue should end the report in its stable wording",
 		);
 	});
 });

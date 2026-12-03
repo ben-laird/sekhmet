@@ -1,5 +1,5 @@
 import * as result from "@sekhmet/enum/result/mini/core";
-import { code, value } from "@sekhmet/issue/issue/mini/accessors";
+import { code, message, value } from "@sekhmet/issue/issue/mini/accessors";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -184,6 +184,15 @@ Deno.test("panicResult() and fromCaught() panic with an issue when handed an Err
 			cause === undefined ? undefined : [code(cause), value(cause)],
 			[CODE, { conversion: "panicResult", error: ERROR }],
 			"the cause should be the issue holding the conversion and the error",
+		);
+
+		assertEquals(
+			[thrown.message, cause === undefined ? undefined : message(cause)],
+			[
+				`panicResult got an Err, which its type rules out: ${ERROR}`,
+				"A conversion whose type rules out an Err got one.",
+			],
+			"the panic's message should name the error; the issue's stays stable",
 		);
 	});
 

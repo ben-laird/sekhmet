@@ -404,7 +404,7 @@ export function definePanicRuntime(): PanicRuntime {
 		try {
 			hook(info);
 		} catch (thrown: unknown) {
-			raiseToPanic(hookFailure({ payload, thrown }));
+			raiseHookFailure({ payload, thrown });
 		}
 	};
 
@@ -522,18 +522,21 @@ export function isPanicHookFailure(
 }
 
 /**
- * The issue that causes the panic a boundary throws when its hook throws.
- * Its message names both values, so a report shows them; `describeThrown`
- * never throws, whatever either is.
+ * Throws the panic a boundary throws when its hook throws. The issue's
+ * message is stable wording; the panic's names both values, so a report
+ * shows them, and `describeThrown` never throws, whatever either is.
  */
-function hookFailure(failure: PanicHookFailure): Issue<PanicHookFailure> {
+function raiseHookFailure(failure: PanicHookFailure): never {
 	const thrown = describeThrown(failure.thrown).message;
 	const payload = describeThrown(failure.payload).message;
-
-	return issue({
+	const hookFailure: Issue<PanicHookFailure> = issue({
 		value: failure,
 		code: HOOK_FAILURE_CODE,
-		message: `the panic hook threw ${thrown} while reporting ${payload}`,
+		message: "The panic hook threw while reporting a panic.",
+	});
+
+	return raiseToPanic(hookFailure, {
+		message: `The panic hook threw ${thrown} while reporting ${payload}.`,
 	});
 }
 

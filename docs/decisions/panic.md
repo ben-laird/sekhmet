@@ -341,16 +341,24 @@ panics. In this package that means three things.
     with the plain `{ payload, thrown }` as its cause). The issue's value is
     that `PanicHookFailure`. The code is `panic/HookFailure` (owner,
     2026-12-03, in review), not `panic/PanicHookFailure`, which repeated the
-    package's name; the type keeps its name `PanicHookFailure`. Its message
-    names both values, `the panic hook threw <thrown> while reporting
-    <payload>`, each described as a foreign throw's message is: `render`
-    prints wording, not values, so without that the report would lose what
-    the console used to print from the plain cause. Describing never throws,
-    whatever the hook threw (it was `the panic hook threw while reporting a
-    panic`).
+    package's name; the type keeps its name `PanicHookFailure`. The panic's
+    message names both values, `The panic hook threw <thrown> while
+    reporting <payload>.`, each described as a foreign throw's message is:
+    `render` prints wording, not values, so without that the report would
+    lose what the console used to print from the plain cause. Describing
+    never throws, whatever the hook threw (it was `the panic hook threw
+    while reporting a panic`). The issue's message is the stable `The panic
+    hook threw while reporting a panic.`
   - `panic/RuledOutErr`: `panicResult` and `fromCaught` handed the `Err`
     their type rules out (they panicked as `Panic (Outcome)` with no cause).
-    The value is `{ conversion, error }`; the message is unchanged.
+    The value is `{ conversion, error }`. The panic's message is the old one,
+    `<conversion> got an Err, which its type rules out: <error>`, with the
+    error described totally (`String(error)` threw for some errors); the
+    issue's is the stable `A conversion whose type rules out an Err got
+    one.`
+  - **Messages** (owner, 2026-12-03, in review): an issue's message is
+    stable, neutral wording with no runtime values; the panic's message is
+    the context text, passed to `raiseToPanic`, and defaults to the issue's.
   - The foreign wrapper, `Panic (Foreign)`, is not one of them: its cause is
     the thrown value by [decision 1](#1-foreign-throws-are-wrapped-at-the-boundary-164),
     and `asPanic({ thrown, name })` keeps that public contract.

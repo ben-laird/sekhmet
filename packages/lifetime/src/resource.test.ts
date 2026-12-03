@@ -618,7 +618,7 @@ Deno.test("a double fault in a sync init tears setup down, then start rethrows i
 	assertEquals(
 		released,
 		[
-			"init panicked: the panic hook threw Error: reporter offline while reporting Panic (InitFailed): Error: handshake failed",
+			"init panicked: The panic hook threw Error: reporter offline while reporting Panic (InitFailed): Error: handshake failed.",
 		],
 		"setup should be released with the hook failure before start rethrows",
 	);

@@ -43,8 +43,11 @@ function ruledOutErr(failure: RuledOutErr): never {
 		issue({
 			value: failure,
 			code: "panic/RuledOutErr",
-			message: `${failure.conversion} got an Err, which its type rules out: ${error}`,
+			message: "A conversion whose type rules out an Err got one.",
 		}),
+		{
+			message: `${failure.conversion} got an Err, which its type rules out: ${error}`,
+		},
 	);
 }
 
