@@ -6,7 +6,7 @@
  * @module
  */
 
-import type { Issue } from "@sekhmet/issue/issue/mini";
+import type { Issue } from "@sekhmet/issue/issue/mini/core";
 import type { Panic } from "@sekhmet/panic/mini/core";
 import { describeValue, UNRENDERABLE } from "../workflow-panic/describe.ts";
 import { guardedMessage, readField, urlField } from "../workflow-panic/read.ts";

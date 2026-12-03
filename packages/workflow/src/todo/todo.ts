@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { Issue } from "@sekhmet/issue/issue/mini";
+import type { Issue } from "@sekhmet/issue/issue/mini/core";
 import type { Panic } from "@sekhmet/panic/mini/core";
 import {
 	flagField,

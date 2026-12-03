@@ -7,7 +7,10 @@
  * @module
  */
 
-import { issue, readIssue } from "@sekhmet/issue/issue";
+import { code as codeOf } from "@sekhmet/issue/issue/mini/accessors";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { Panic } from "@sekhmet/panic/mini/core";
 
 /**
@@ -43,7 +46,7 @@ export function raiseWorkflowPanic<T>({
 	message: string;
 	value: T;
 }): never {
-	return issue({ code, message: header, value }).raiseToPanic({ message });
+	return raiseToPanic(issue({ code, message: header, value }), { message });
 }
 
 /**
@@ -66,7 +69,8 @@ export function hasWorkflowCode({
 		if (!(value instanceof Panic)) {
 			return false;
 		}
-		return readIssue(value.cause)?.code() === code;
+		const cause = readIssue(value.cause);
+		return cause !== undefined && codeOf(cause) === code;
 	} catch {
 		// A Proxy trap or the `cause` getter threw: there is no cause to read
 		return false;

@@ -6,7 +6,7 @@
  * @module
  */
 
-import type { Issue } from "@sekhmet/issue/issue/mini";
+import type { Issue } from "@sekhmet/issue/issue/mini/core";
 import type { Panic } from "@sekhmet/panic/mini/core";
 import { hasWorkflowCode } from "../workflow-panic/workflow-panic.ts";
 import type { DefinedAbsent } from "./defined.ts";
