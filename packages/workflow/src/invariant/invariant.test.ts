@@ -10,7 +10,7 @@ import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
-	type InvariantCause,
+	type InvariantInfo,
 	invariant,
 	isInvariantPanic,
 } from "@/src/invariant/invariant.ts";
@@ -46,7 +46,7 @@ Deno.test("invariant panics around the expected behavior", () => {
 		"invariant should panic on a falsy condition",
 	);
 
-	// Then: the message reads as the "should" statement; the cause keeps all
+	// Then: the message reads as the "should" statement; the info keeps all
 	assertEquals(
 		thrown.name,
 		"Panic (workflow/Invariant)",
@@ -72,7 +72,7 @@ Deno.test("invariant panics around the expected behavior", () => {
 			expectedBehavior: EXPECTED,
 			issueUrl: ISSUE_URL,
 		},
-		"the cause should keep the falsy condition, the expected behavior and the issue URL",
+		"the info should keep the falsy condition, the expected behavior and the issue URL",
 	);
 });
 
@@ -110,7 +110,7 @@ Deno.test("invariant panics with a workflow/Invariant issue as the cause", () =>
 	);
 
 	// Then: the cause is an issue with invariant's code, the header as its
-	// message and the cause record as its value; the panic is named after it
+	// message and the info as its value; the panic is named after it
 	const cause = readIssue(thrown.cause);
 
 	assertEquals(
@@ -125,7 +125,7 @@ Deno.test("invariant panics with a workflow/Invariant issue as the cause", () =>
 				issueUrl: undefined,
 			},
 		],
-		"the panic should be named after its issue's code, and the issue hold the header and the cause record",
+		"the panic should be named after its issue's code, and the issue hold the header and the info",
 	);
 });
 
@@ -136,7 +136,7 @@ Deno.test("isInvariantPanic accepts only an invariant panic", () => {
 	}, "invariant should panic on false");
 
 	// Given: a hand-built panic with the same name, whose cause is no issue
-	const unissued = new Panic<InvariantCause>({
+	const unissued = new Panic<InvariantInfo>({
 		name: "Invariant",
 		message: "",
 		cause: {
@@ -215,7 +215,7 @@ Deno.test("invariant narrows its condition", () => {
 	assertType<IsExact<typeof first, string>>(true);
 	const value: unknown = first;
 	if (isInvariantPanic(value)) {
-		assertType<IsExact<typeof value, Panic<mini.Issue<InvariantCause>>>>(true);
+		assertType<IsExact<typeof value, Panic<mini.Issue<InvariantInfo>>>>(true);
 	}
 
 	assertEquals(first, ITEM, "the narrowed value should be the cart's item");
@@ -284,7 +284,7 @@ Deno.test("an invariant panic widens to a Panic of unknown, never the reverse", 
 	// When: assigning between them both ways
 	const widened: Panic<unknown> = narrow;
 	// @ts-expect-error a Panic of unknown cause is not an invariant panic
-	const narrowed: Panic<mini.Issue<InvariantCause>> = wide;
+	const narrowed: Panic<mini.Issue<InvariantInfo>> = wide;
 
 	// Then: only widening compiles
 	assertEquals(

@@ -13,10 +13,10 @@ import {
 	isTodoPanic,
 	isUnimplementedPanic,
 	type Subtask,
-	type TodoCause,
+	type TodoInfo,
 	type TodoOptions,
 	todo,
-	type UnimplementedCause,
+	type UnimplementedInfo,
 	unimplemented,
 } from "@/src/todo/todo.ts";
 
@@ -175,7 +175,7 @@ Deno.test("todo's cause holds its options, with absent parts filled in", () => {
 			subtasks: [{ description: SUBTASK, complete: false }],
 			trackingUrl: undefined,
 		},
-		"the cause should hold the options, with an unset complete spelled out as false",
+		"the info should hold the options, with an unset complete spelled out as false",
 	);
 
 	assertEquals(
@@ -233,7 +233,7 @@ Deno.test("unimplemented is todo's layout under its own name and header", () => 
 	assertEquals(
 		Issue.fromMini(thrown.cause).value().description,
 		DESCRIPTION,
-		"the cause should keep the description",
+		"the info should keep the description",
 	);
 });
 
@@ -241,8 +241,8 @@ Deno.test("todo and unimplemented panic with a workflow issue as the cause", () 
 	/** The description both helpers are given. */
 	const DESCRIPTION = "retry on timeout";
 
-	/** The cause record both issues hold: the description, nothing else given. */
-	const RECORD: TodoCause = {
+	/** The info both issues hold: the description, nothing else given. */
+	const RECORD: TodoInfo = {
 		description: DESCRIPTION,
 		subtasks: [],
 		trackingUrl: undefined,
@@ -263,7 +263,7 @@ Deno.test("todo and unimplemented panic with a workflow issue as the cause", () 
 	];
 
 	// Then: each cause is an issue with the helper's code, its header as the
-	// message, and the cause record as its value; the panic is named after it
+	// message, and the info as its value; the panic is named after it
 	const read = thrown.map((panic) => {
 		const cause = readIssue(panic.cause);
 		return [panic.name, cause?.code(), cause?.message(), cause?.value()];
@@ -280,7 +280,7 @@ Deno.test("todo and unimplemented panic with a workflow issue as the cause", () 
 				RECORD,
 			],
 		],
-		"each panic should be named after its issue's code, and the issue hold the header and the cause record",
+		"each panic should be named after its issue's code, and the issue hold the header and the info",
 	);
 });
 
@@ -293,7 +293,7 @@ Deno.test("the guards tell todo, unimplemented and other panics apart", () => {
 	);
 
 	// Given: a hand-built Panic named Todo whose cause is no issue
-	const unissued = new Panic<TodoCause>({
+	const unissued = new Panic<TodoInfo>({
 		name: "Todo",
 		message: "",
 		cause: { description: undefined, subtasks: [], trackingUrl: undefined },
@@ -352,7 +352,7 @@ Deno.test("options cannot override the panic's name", () => {
 
 	assertFalse(
 		"name" in Object(readIssue(fromTodo.cause)?.value()),
-		"the cause should not carry the options' name",
+		"the info should not carry the options' name",
 	);
 });
 
@@ -426,10 +426,10 @@ Deno.test("todo and its guards have exact types", () => {
 	// Then: each narrows to a Panic of a mini issue of its cause (another
 	// copy's issue has no methods), and the helpers return never
 	if (isTodoPanic(value)) {
-		assertType<IsExact<typeof value, Panic<mini.Issue<TodoCause>>>>(true);
+		assertType<IsExact<typeof value, Panic<mini.Issue<TodoInfo>>>>(true);
 	}
 	if (isUnimplementedPanic(value)) {
-		assertType<IsExact<typeof value, Panic<mini.Issue<UnimplementedCause>>>>(
+		assertType<IsExact<typeof value, Panic<mini.Issue<UnimplementedInfo>>>>(
 			true,
 		);
 	}
@@ -437,7 +437,7 @@ Deno.test("todo and its guards have exact types", () => {
 	assertType<IsExact<ReturnType<typeof unimplemented>, never>>(true);
 	assertType<
 		IsExact<
-			TodoCause,
+			TodoInfo,
 			{
 				readonly description: string | undefined;
 				readonly subtasks: readonly Subtask[];
@@ -482,7 +482,7 @@ Deno.test("a todo panic widens to a Panic of unknown, never the reverse", () => 
 	// When: assigning between them both ways
 	const widened: Panic<unknown> = narrow;
 	// @ts-expect-error a Panic of unknown cause is not a todo panic
-	const narrowed: Panic<mini.Issue<TodoCause>> = wide;
+	const narrowed: Panic<mini.Issue<TodoInfo>> = wide;
 	const widenedAgain: Panic<unknown> = narrow;
 
 	// Then: only widening compiles
@@ -519,7 +519,7 @@ Deno.test("todo lists at most fifty subtasks in its message", () => {
 		"todo should panic",
 	);
 
-	// Then: the message lists fifty and counts the rest; the cause keeps all
+	// Then: the message lists fifty and counts the rest; the info keeps all
 	const lines = thrown.message.split("\n");
 
 	// The header line, the listed subtasks, and the line counting the rest
@@ -546,7 +546,7 @@ Deno.test("todo lists at most fifty subtasks in its message", () => {
 	assertEquals(
 		Issue.fromMini(thrown.cause).value().subtasks.length,
 		SUBTASKS,
-		"the cause should keep every subtask",
+		"the info should keep every subtask",
 	);
 });
 
@@ -602,7 +602,7 @@ Deno.test("todo's checklist is a frozen copy of the caller's", () => {
 	assertEquals(
 		Issue.fromMini(thrown.cause).value().subtasks,
 		[{ description: SUBTASK, complete: true }],
-		"the cause should keep the checklist as it was when todo ran",
+		"the info should keep the checklist as it was when todo ran",
 	);
 
 	assert(
@@ -614,6 +614,6 @@ Deno.test("todo's checklist is a frozen copy of the caller's", () => {
 		Issue.fromMini(thrown.cause)
 			.value()
 			.subtasks.every((subtask) => Object.isFrozen(subtask)),
-		"each subtask in the cause should be frozen",
+		"each subtask in the info should be frozen",
 	);
 });

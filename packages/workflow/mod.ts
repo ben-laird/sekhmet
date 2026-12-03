@@ -10,13 +10,13 @@
  *
  * | Helper           | Issue code               | Issue value          | Guard                  |
  * | ---------------- | ------------------------ | -------------------- | ---------------------- |
- * | `todo`           | `workflow/Todo`          | `TodoCause`          | `isTodoPanic`          |
- * | `unimplemented`  | `workflow/Unimplemented` | `UnimplementedCause` | `isUnimplementedPanic` |
- * | `unreachable`    | `workflow/Unreachable`   | `UnreachableCause`   | `isUnreachablePanic`   |
- * | `invariant`      | `workflow/Invariant`     | `InvariantCause`     | `isInvariantPanic`     |
- * | `invariantEqual` | `workflow/Invariant`     | `InvariantCause`     | `isInvariantPanic`     |
- * | `defined`        | `workflow/Invariant`     | `InvariantCause`     | `isInvariantPanic`     |
- * | `satisfies`      | `workflow/Invariant`     | `InvariantCause`     | `isInvariantPanic`     |
+ * | `todo`           | `workflow/Todo`          | `TodoInfo`          | `isTodoPanic`          |
+ * | `unimplemented`  | `workflow/Unimplemented` | `UnimplementedInfo` | `isUnimplementedPanic` |
+ * | `unreachable`    | `workflow/Unreachable`   | `UnreachableInfo`   | `isUnreachablePanic`   |
+ * | `invariant`      | `workflow/Invariant`     | `InvariantInfo`     | `isInvariantPanic`     |
+ * | `invariantEqual` | `workflow/Invariant`     | `InvariantInfo`     | `isInvariantPanic`     |
+ * | `defined`        | `workflow/Invariant`     | `InvariantInfo`     | `isInvariantPanic`     |
+ * | `satisfies`      | `workflow/Invariant`     | `InvariantInfo`     | `isInvariantPanic`     |
  *
  * The panic is named after the code, as `Panic (workflow/Todo)`. A guard
  * accepts a `Panic` of any copy whose cause is an issue of any copy with its

@@ -12,13 +12,13 @@ import {
 	messageLines,
 	raiseWorkflowPanic,
 } from "../workflow-panic/workflow-panic.ts";
-import type { InvariantCause, InvariantCheck } from "./invariant.ts";
+import type { InvariantCheck, InvariantInfo } from "./invariant.ts";
 
 /**
  * Panics as `Panic (workflow/Invariant)` for the failed `check`, reading the
  * expected behavior and issue URL off the caller's `options` without
  * throwing. The cause is an issue with the code `workflow/Invariant` holding
- * an {@linkcode InvariantCause}.
+ * an {@linkcode InvariantInfo}.
  *
  * @param params.check Which check failed, with its offending value(s)
  * @param params.options The caller's options, typed or not
@@ -34,7 +34,7 @@ export function violated({
 	const expectedBehavior =
 		textField({ from: options, key: "expectedBehavior" }) ?? NOT_GIVEN;
 	const issueUrl = urlField({ from: options, key: "issueUrl" });
-	return raiseWorkflowPanic<InvariantCause>({
+	return raiseWorkflowPanic<InvariantInfo>({
 		code: "workflow/Invariant",
 		header: HEADER,
 		message: guardedMessage({

@@ -50,7 +50,7 @@ export type UnimplementedOptions = TodoOptions;
  * as `true` or `false`, so changing the caller's array later does not change
  * it.
  */
-export interface TodoCause {
+export interface TodoInfo {
 	/** What is missing, if given */
 	readonly description: string | undefined;
 	/** The checklist, empty when none was given */
@@ -59,8 +59,8 @@ export interface TodoCause {
 	readonly trackingUrl: URL | undefined;
 }
 
-/** The value of the issue that causes the panic {@linkcode unimplemented} throws; the same shape as {@linkcode TodoCause}. */
-export type UnimplementedCause = TodoCause;
+/** The value of the issue that causes the panic {@linkcode unimplemented} throws; the same shape as {@linkcode TodoInfo}. */
+export type UnimplementedInfo = TodoInfo;
 
 /**
  * Panics as `Panic (workflow/Todo)`: this code path is not written yet, but
@@ -68,7 +68,7 @@ export type UnimplementedCause = TodoCause;
  * importing it in published package source.
  *
  * The panic's cause is an issue with the code `workflow/Todo`, whose message
- * is the header and whose value is the {@linkcode TodoCause}.
+ * is the header and whose value is the {@linkcode TodoInfo}.
  *
  * The panic's message opens with the header, then the description with its
  * tracking URL, then the checklist; absent parts leave no line behind:
@@ -168,7 +168,7 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
  *
  * @param value Any caught value
  * @returns True if `value` is a `todo` panic, narrowing it to
- *   `Panic<Issue<TodoCause>>`
+ *   `Panic<Issue<TodoInfo>>`
  *
  * @example
  * ```ts
@@ -191,7 +191,7 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
  * assertEquals(unfinished, ["retry on timeout"]);
  * ```
  */
-export function isTodoPanic(value: unknown): value is Panic<Issue<TodoCause>> {
+export function isTodoPanic(value: unknown): value is Panic<Issue<TodoInfo>> {
 	return hasWorkflowCode({ value, code: "workflow/Todo" });
 }
 
@@ -203,7 +203,7 @@ export function isTodoPanic(value: unknown): value is Panic<Issue<TodoCause>> {
  *
  * @param value Any caught value
  * @returns True if `value` is an `unimplemented` panic, narrowing it to
- *   `Panic<Issue<UnimplementedCause>>`
+ *   `Panic<Issue<UnimplementedInfo>>`
  *
  * @example
  * ```ts
@@ -222,7 +222,7 @@ export function isTodoPanic(value: unknown): value is Panic<Issue<TodoCause>> {
  */
 export function isUnimplementedPanic(
 	value: unknown,
-): value is Panic<Issue<UnimplementedCause>> {
+): value is Panic<Issue<UnimplementedInfo>> {
 	return hasWorkflowCode({ value, code: "workflow/Unimplemented" });
 }
 
@@ -243,7 +243,7 @@ function raiseWorkPanic({
 	kind: WorkKind;
 	options: TodoOptions;
 }): never {
-	const cause: TodoCause = {
+	const info: TodoInfo = {
 		description: textField({ from: options, key: "description" }),
 		subtasks: Object.freeze(
 			listField({ from: options, key: "subtasks" }).map(subtaskOf),
@@ -255,9 +255,9 @@ function raiseWorkPanic({
 		header: HEADERS[kind],
 		message: guardedMessage({
 			header: HEADERS[kind],
-			build: () => workMessage({ kind, cause }),
+			build: () => workMessage({ kind, info }),
 		}),
-		value: cause,
+		value: info,
 	});
 }
 
@@ -271,10 +271,10 @@ function subtaskOf(item: unknown): Subtask {
 
 function workMessage({
 	kind,
-	cause: { description, subtasks, trackingUrl },
+	info: { description, subtasks, trackingUrl },
 }: {
 	kind: WorkKind;
-	cause: TodoCause;
+	info: TodoInfo;
 }): string {
 	const hidden = subtasks.length - MAX_SUBTASK_LINES;
 	return messageLines([
@@ -287,7 +287,7 @@ function workMessage({
 	]);
 }
 
-/** How many subtasks a message lists; the cause keeps them all. */
+/** How many subtasks a message lists; the info keeps them all. */
 const MAX_SUBTASK_LINES = 50;
 
 /** `Todo: <description> (tracked at <url>)`, `Tracked at <url>`, or nothing. */

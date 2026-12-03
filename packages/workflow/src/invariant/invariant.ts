@@ -64,7 +64,7 @@ export type InvariantCheck =
  * other invariant checks throw. `check` says which check failed and keeps
  * the offending value(s).
  */
-export interface InvariantCause {
+export interface InvariantInfo {
 	/** Which check failed, with the value(s) that failed it */
 	readonly check: InvariantCheck;
 	/** What the program should have done */
@@ -142,7 +142,7 @@ export function invariant(
  *
  * @param value Any caught value
  * @returns True if `value` is an invariant panic, narrowing it to
- *   `Panic<Issue<InvariantCause>>`
+ *   `Panic<Issue<InvariantInfo>>`
  *
  * @example
  * ```ts
@@ -168,6 +168,6 @@ export function invariant(
  */
 export function isInvariantPanic(
 	value: unknown,
-): value is Panic<Issue<InvariantCause>> {
+): value is Panic<Issue<InvariantInfo>> {
 	return hasWorkflowCode({ value, code: "workflow/Invariant" });
 }

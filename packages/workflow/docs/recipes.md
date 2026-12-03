@@ -107,7 +107,7 @@ assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
 assertEquals(
 	Issue.fromMini(thrown.cause).value().value,
 	"archived",
-	"the cause should keep the impossible status",
+	"the info should keep the impossible status",
 );
 ```
 
@@ -188,7 +188,7 @@ assertEquals(
 		actual: { id: 1, name: "Ada" },
 		expected: { id: 2, name: "Ada" },
 	},
-	"the cause should keep both users",
+	"the info should keep both users",
 );
 ```
 
@@ -245,7 +245,7 @@ assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
 assertEquals(
 	Issue.fromMini(thrown.cause).value().check,
 	{ kind: "satisfies", value: 14 },
-	"the cause should keep the rejected value",
+	"the info should keep the rejected value",
 );
 ```
 
@@ -287,7 +287,7 @@ assert(isInvariantPanic(broken), "the panic should be an invariant panic");
 assertEquals(
 	Issue.fromMini(broken.cause).value().issueUrl,
 	issues,
-	"the cause should keep where to file an issue",
+	"the info should keep where to file an issue",
 );
 
 const unsupported = assertThrows(() => {
@@ -302,7 +302,7 @@ assert(
 assertEquals(
 	Issue.fromMini(unsupported.cause).value(),
 	{ description: "sync over FTP", subtasks: [], trackingUrl: undefined },
-	"the cause should keep the description, with no subtasks or tracking URL",
+	"the info should keep the description, with no subtasks or tracking URL",
 );
 ```
 

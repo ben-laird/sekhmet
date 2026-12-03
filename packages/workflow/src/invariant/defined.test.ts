@@ -133,7 +133,7 @@ Deno.test("defined's panic shows the absent value and the issue URL", () => {
 		"defined should panic on a missing price",
 	);
 
-	// Then: the message names the absent value; the cause keeps everything
+	// Then: the message names the absent value; the info keeps everything
 	assertEquals(
 		thrown.name,
 		"Panic (workflow/Invariant)",
@@ -160,7 +160,7 @@ Deno.test("defined's panic shows the absent value and the issue URL", () => {
 			expectedBehavior: EXPECTED,
 			issueUrl: ISSUE_URL,
 		},
-		"the cause should keep the check, the expected behavior and the issue URL",
+		"the info should keep the check, the expected behavior and the issue URL",
 	);
 });
 

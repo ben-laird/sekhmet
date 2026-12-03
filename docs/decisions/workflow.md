@@ -20,6 +20,9 @@ _superseded_ with a link to its successor.
 
 ## 1. A workflow panic's cause is an issue (owner, 2026-12-03, #164)
 
+_Refined by [decision 4](#4-the-records-are-named-info-owner-2026-12-03-164),
+which renames the records below to `…Info`._
+
 Every helper throws, through `@sekhmet/issue`'s `raiseToPanic`, a `Panic`
 whose cause is an issue:
 
@@ -37,9 +40,9 @@ whose cause is an issue:
   is the header alone, the one sentence that says what went wrong, so a report
   that renders the cause issue prints `workflow/Todo: a code path that is not
   implemented yet was executed` without repeating the panic's lines.
-- **The records stay the value.** `TodoCause`, `UnreachableCause` and
-  `InvariantCause` keep their names and shapes; they are now the issue's
-  value, not the panic's cause.
+- **The records become the value.** `TodoCause`, `UnreachableCause` and
+  `InvariantCause` keep their shapes; they are now the issue's value, not the
+  panic's cause. Their names changed in decision 4.
 - **Why:** [issue decision 27](issue.md#27-an-issue-is-recognized-by-its-shape-owner-2026-12-03)
   and #164's decision 3: Sekhmet's own panics always pass an issue, so a
   report, a log search or a guard reads every package's panics the same way.
@@ -77,3 +80,14 @@ guards reading codes and the panics built by `raiseToPanic`, nothing used
 them, so they are gone (pre-1.0, no shim). They were internal: no export path
 reached them. The workflow panic is now a plain `Panic` (of whichever copy of
 `@sekhmet/primordials` built it), and the code is its only mark.
+
+## 4. The records are named `…Info` (owner, 2026-12-03, #164)
+
+`TodoCause`, `UnimplementedCause`, `UnreachableCause` and `InvariantCause`
+are renamed `TodoInfo`, `UnimplementedInfo`, `UnreachableInfo` and
+`InvariantInfo`, with the same shapes and no aliases (pre-1.0). The guards
+narrow to `Panic<Issue<TodoInfo>>` and so on.
+
+- **Why:** since decision 1, the panic's cause is the issue, and the record is
+  the issue's value. A name ending in `Cause` said the record was the cause,
+  which it no longer is; `Info` says it is the facts the issue holds.

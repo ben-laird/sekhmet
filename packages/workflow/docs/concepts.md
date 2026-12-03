@@ -39,12 +39,12 @@ What the package adds is the cause and the guard. The cause is an issue,
 Sekhmet's description of a problem, the same kind every Sekhmet package's
 panics carry:
 
-| Helper                                                   | Issue code               | Issue value          |
-| -------------------------------------------------------- | ------------------------ | -------------------- |
-| `todo`                                                   | `workflow/Todo`          | `TodoCause`          |
-| `unimplemented`                                          | `workflow/Unimplemented` | `UnimplementedCause` |
-| `unreachable`                                            | `workflow/Unreachable`   | `UnreachableCause`   |
-| `invariant`, `invariantEqual`, `defined` and `satisfies` | `workflow/Invariant`     | `InvariantCause`     |
+| Helper                                                   | Issue code               | Issue value         |
+| -------------------------------------------------------- | ------------------------ | ------------------- |
+| `todo`                                                   | `workflow/Todo`          | `TodoInfo`          |
+| `unimplemented`                                          | `workflow/Unimplemented` | `UnimplementedInfo` |
+| `unreachable`                                            | `workflow/Unreachable`   | `UnreachableInfo`   |
+| `invariant`, `invariantEqual`, `defined` and `satisfies` | `workflow/Invariant`     | `InvariantInfo`     |
 
 The panic is named after the code (`Panic (workflow/Todo)`), its message is
 the full message the helper builds, and the issue's own message is that

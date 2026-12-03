@@ -39,7 +39,7 @@ export interface UnreachableValueOptions extends UnreachableOptions {
  * throws. `value` is present exactly when the call passed one: the
  * impossible value that arrived anyway.
  */
-export interface UnreachableCause {
+export interface UnreachableInfo {
 	/** The impossible value, when one was passed */
 	readonly value?: unknown;
 	/** Where to report the bug, if given */
@@ -51,7 +51,7 @@ export interface UnreachableCause {
  * ran anyway. Pass the narrowed value as `value` to make the call compile
  * only when every case is handled; at runtime the value that slipped through
  * (from untyped input, say) is kept in the cause, an issue with the code
- * `workflow/Unreachable` holding an {@linkcode UnreachableCause}, and
+ * `workflow/Unreachable` holding an {@linkcode UnreachableInfo}, and
  * rendered in the message without ever throwing, whatever it is:
  *
  * ```txt
@@ -114,7 +114,7 @@ export function unreachable(
 	const issueUrl = urlField({ from: options, key: "issueUrl" });
 	const read = readField({ from: options, key: "value" });
 	if (read.kind === "absent") {
-		return raiseWorkflowPanic<UnreachableCause>({
+		return raiseWorkflowPanic<UnreachableInfo>({
 			code: CODE,
 			header: HEADER,
 			message: guardedMessage({
@@ -125,7 +125,7 @@ export function unreachable(
 		});
 	}
 	const value = read.kind === "present" ? read.value : undefined;
-	return raiseWorkflowPanic<UnreachableCause>({
+	return raiseWorkflowPanic<UnreachableInfo>({
 		code: CODE,
 		header: HEADER,
 		message: guardedMessage({
@@ -152,7 +152,7 @@ export function unreachable(
  *
  * @param value Any caught value
  * @returns True if `value` is an `unreachable` panic, narrowing it to
- *   `Panic<Issue<UnreachableCause>>`
+ *   `Panic<Issue<UnreachableInfo>>`
  *
  * @example
  * ```ts
@@ -176,7 +176,7 @@ export function unreachable(
  */
 export function isUnreachablePanic(
 	value: unknown,
-): value is Panic<Issue<UnreachableCause>> {
+): value is Panic<Issue<UnreachableInfo>> {
 	return hasWorkflowCode({ value, code: CODE });
 }
 

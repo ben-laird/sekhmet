@@ -114,7 +114,7 @@ Deno.test("invariantEqual's panic shows both values and the issue URL", () => {
 		"invariantEqual should panic on totals that differ",
 	);
 
-	// Then: the message renders both; the cause keeps everything
+	// Then: the message renders both; the info keeps everything
 	assertEquals(
 		thrown.name,
 		"Panic (workflow/Invariant)",
@@ -145,7 +145,7 @@ Deno.test("invariantEqual's panic shows both values and the issue URL", () => {
 			expectedBehavior: EXPECTED,
 			issueUrl: ISSUE_URL,
 		},
-		"the cause should keep the check, the expected behavior and the issue URL",
+		"the info should keep the check, the expected behavior and the issue URL",
 	);
 });
 

@@ -212,8 +212,8 @@ Packages (`packages/`):
   `satisfies`. Each panics through `@sekhmet/issue`'s `raiseToPanic`, with
   an issue as the cause: code `workflow/Todo`, `workflow/Unimplemented`,
   `workflow/Unreachable` or `workflow/Invariant` (the panic is named after
-  it), the header as its message, and the typed record (`TodoCause`,
-  `UnreachableCause`, `InvariantCause`) as its value. Each `is…Panic` guard
+  it), the header as its message, and the typed record (`TodoInfo`,
+  `UnreachableInfo`, `InvariantInfo`) as its value. Each `is…Panic` guard
   checks `instanceof Panic`, then the cause issue's code, so it works across
   copies and never throws; it narrows to a `Panic` of a mini `Issue`. Its
   decision record is `docs/decisions/workflow.md`

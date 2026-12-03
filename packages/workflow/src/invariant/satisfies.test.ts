@@ -80,7 +80,7 @@ Deno.test("satisfies panics with the value its predicate rejects", () => {
 		"satisfies should panic on a value its predicate rejects",
 	);
 
-	// Then: the message shows the rejected value; the cause keeps everything
+	// Then: the message shows the rejected value; the info keeps everything
 	assertEquals(
 		thrown.name,
 		"Panic (workflow/Invariant)",
@@ -107,7 +107,7 @@ Deno.test("satisfies panics with the value its predicate rejects", () => {
 			expectedBehavior: EXPECTED,
 			issueUrl: ISSUE_URL,
 		},
-		"the cause should keep the rejected value, the expected behavior and the issue URL",
+		"the info should keep the rejected value, the expected behavior and the issue URL",
 	);
 });
 

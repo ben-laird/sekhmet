@@ -95,7 +95,7 @@ assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
 assertEquals(
 	Issue.fromMini(thrown.cause).value().value,
 	"lost",
-	"the cause should keep the impossible status",
+	"the info should keep the impossible status",
 );
 ```
 
@@ -197,7 +197,7 @@ assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
 assertEquals(
 	Issue.fromMini(thrown.cause).value().check,
 	{ kind: "condition", condition: false },
-	"the cause should keep the condition that failed",
+	"the info should keep the condition that failed",
 );
 ```
 

@@ -29,9 +29,9 @@ the code names it. Terms Sekhmet's packages share, such as
   the rest.
 - **Tracking URL** (`trackingUrl`): where the unfinished work is tracked,
   such as its issue.
-- **Todo cause** (`TodoCause`, `UnimplementedCause`): the value of a `todo`
-  or `unimplemented` panic's cause issue: its description, checklist and
-  tracking URL, with each absent part filled in.
+- **Todo info** (`TodoInfo`, `UnimplementedInfo`): the value of the issue
+  that is a `todo` or `unimplemented` panic's cause: its description,
+  checklist and tracking URL, with each absent part filled in.
 
 ## Impossible values
 
@@ -41,9 +41,9 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Impossible value** (`value`): the value that reached an unreachable
   path. It compiles only when its type is `never`, so a `switch` that misses
   a case fails to compile.
-- **Unreachable cause** (`UnreachableCause`): the value of an `unreachable`
-  panic's cause issue: the impossible value, when one was given, and the
-  issue URL.
+- **Unreachable info** (`UnreachableInfo`): the value of the issue that is
+  an `unreachable` panic's cause: the impossible value, when one was given,
+  and the issue URL.
 
 ## Invariants
 
@@ -69,9 +69,9 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Invariant check** (`InvariantCheck`): which check failed, with what it
   saw: a `condition`, a `defined` check's absent value and mode, an `equal`
   check's values, or a `satisfies` check's rejected value.
-- **Invariant cause** (`InvariantCause`): the value of every invariant
-  panic's cause issue: the check that failed, the expected behavior and the
-  issue URL.
+- **Invariant info** (`InvariantInfo`): the value of the issue that is every
+  invariant panic's cause: the check that failed, the expected behavior and
+  the issue URL.
 
 ## Panics
 
@@ -83,7 +83,7 @@ the code names it. Terms Sekhmet's packages share, such as
   workflow panic carries as its cause. Its code names the helper
   (`workflow/Todo`, `workflow/Unimplemented`, `workflow/Unreachable`, or
   `workflow/Invariant` for every invariant check), its message is the header,
-  and its value is the helper's cause record (`TodoCause` and the rest).
+  and its value is the helper's info (`TodoInfo` and the rest).
 - **Header**: the first line of a workflow panic's message, fixed per kind,
   such as "an invariant was violated".
 - **Issue URL** (`issueUrl`): where a user who hits an unreachable path or a
@@ -91,7 +91,7 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Guard** (`isTodoPanic`, `isUnimplementedPanic`, `isUnreachablePanic`,
   `isInvariantPanic`): a type guard that accepts a `Panic` whose cause is an
   issue with its helper's code, from any copy of the packages, narrowing it
-  to a `Panic` of a mini `Issue` of its cause record. It reads the code, never
+  to a `Panic` of a mini `Issue` of its info. It reads the code, never
   the name, and never throws; a hand-built `Panic` with such a cause passes.
 - **Rendering**: how a value appears in a message: shallowly, the way a
   debugger shows it, within length and entry limits, without running the
