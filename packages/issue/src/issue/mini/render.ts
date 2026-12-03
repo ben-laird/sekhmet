@@ -4,8 +4,9 @@
  * @module
  */
 
-import type { Issue, IssueWording } from "./core.ts";
+import type { Issue, IssueParams, IssueWording } from "./core.ts";
 import {
+	type FoundCause,
 	MAX_CAUSES,
 	readCause,
 	readParams,
@@ -31,13 +32,56 @@ function renderOne({
 }
 
 /**
+ * Whether `cause` repeats an issue already printed: the same object, or one
+ * that prints the same and holds the very same value object. The second
+ * catches a snapshot (`readIssue`), which shares its original's value: a
+ * chain that leads back to the original repeats the snapshot.
+ */
+function isRepeat({
+	cause,
+	printed,
+}: {
+	readonly cause: FoundCause;
+	readonly printed: readonly FoundCause[];
+}): boolean {
+	const { value } = cause.params;
+	const holdsObject = typeof value === "object" && value !== null;
+
+	return printed.some((earlier) => {
+		if (earlier.issue === cause.issue) return true;
+
+		return (
+			holdsObject && sameIssue({ left: earlier.params, right: cause.params })
+		);
+	});
+}
+
+/** Whether two issues' params hold the same value object and wording. */
+function sameIssue({
+	left,
+	right,
+}: {
+	readonly left: IssueParams<unknown>;
+	readonly right: IssueParams<unknown>;
+}): boolean {
+	return (
+		left.value === right.value &&
+		left.code === right.code &&
+		left.message === right.message &&
+		left.hint === right.hint &&
+		left.docs === right.docs
+	);
+}
+
+/**
  * Renders the issue as plain text: a `code: message` heading, then its hint
  * and docs, each on an indented line when present.
  *
  * When the issue's value has a `cause` that is an issue (as
  * {@linkcode wrap} builds), the cause follows on a `caused by` heading, and so
  * on down the chain. Each issue is printed once: the chain stops at an issue
- * it has already printed.
+ * it has already printed, or at one that prints the same and holds the very
+ * same value object (as a `readIssue` snapshot and its original do).
  *
  * A cause is recognized by its shape, as `isIssue` recognizes one,
  * not by `instanceof`, so an issue built by another copy of this package
@@ -87,17 +131,17 @@ export function render<T>(self: Issue<T>): string {
 	const params = readParams(self);
 	if (params === undefined) return UNREADABLE_ISSUE;
 
-	const printed = new Set<object>([self]);
+	const printed: FoundCause[] = [{ issue: self, params }];
 	const lines = renderOne({ wording: params, prefix: "" });
 	let cause = readCause(params.value);
 
-	while (cause !== undefined && !printed.has(cause.issue)) {
-		if (printed.size > MAX_CAUSES) {
+	while (cause !== undefined && !isRepeat({ cause, printed })) {
+		if (printed.length > MAX_CAUSES) {
 			lines.push(TRUNCATED);
 			break;
 		}
 
-		printed.add(cause.issue);
+		printed.push(cause);
 		lines.push(...renderOne({ wording: cause.params, prefix: "caused by " }));
 		cause = readCause(cause.params.value);
 	}

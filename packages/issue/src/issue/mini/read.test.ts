@@ -113,3 +113,53 @@ Deno.test("readIssue() keeps what it read when the value changes its answer", ()
 		"the value itself should no longer pass as an issue",
 	);
 });
+
+Deno.test("readIssue() reads params behind a Proxy that passes reads through, and a frozen issue", () => {
+	// Given: an issue from another copy whose params are a pass-through
+	// Proxy, and an issue frozen with its params
+	const proxied = {
+		[struct]: new Proxy({ value: 1, code: CODE, message: MESSAGE }, {}),
+	};
+	const frozen = issue({ value: 1, code: CODE, message: MESSAGE });
+	Object.freeze(getStructParams(frozen));
+	Object.freeze(frozen);
+
+	// When: each is read
+	const snapshots = [readIssue(proxied), readIssue(frozen)];
+
+	// Then: both read as issues with their code
+	assertEquals(
+		snapshots.map((snapshot) => snapshot && code(snapshot)),
+		[CODE, CODE],
+		"a pass-through Proxy and a frozen issue should both be read",
+	);
+});
+
+Deno.test("readIssue() shares a hostile or revoked value as is, without reading it", () => {
+	// Given: issues whose values are a Proxy that refuses every read, and a
+	// revoked Proxy
+	const refuse = (): never => {
+		throw new TypeError("no reads here");
+	};
+	const revocable = Proxy.revocable({}, {});
+	revocable.revoke();
+	const values = [
+		new Proxy({}, { get: refuse, has: refuse, ownKeys: refuse }),
+		revocable.proxy,
+	];
+
+	// When: each issue is read
+	const shared = values.map((held) => {
+		const snapshot = readIssue(
+			issue({ value: held, code: CODE, message: MESSAGE }),
+		);
+		return snapshot && value(snapshot);
+	});
+
+	// Then: each snapshot holds the very same value, untouched
+	assertEquals(
+		shared.map((held, i) => held === values[i]),
+		[true, true],
+		"the snapshot should share the value as is",
+	);
+});

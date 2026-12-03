@@ -4,11 +4,12 @@
  */
 
 import { Panic } from "@sekhmet/primordials/panic";
-import { getStructParams } from "@sekhmet/primordials/struct";
+import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { type Issue, issue } from "./core.ts";
 import { isIssue } from "./predicates.ts";
 import { raiseToPanic } from "./raise.ts";
+import { UNREADABLE_ISSUE_RAISED } from "./shape.ts";
 
 /** The code of the issue a panic here is caused by. */
 const CODE = "limits/NoRegion";
@@ -18,6 +19,21 @@ const MESSAGE = "No rate limit for `eu-west`.";
 
 /** A message of the caller's own, as enum's `expect` passes one. */
 const CALLER_MESSAGE = "every region should have a rate limit";
+
+/**
+ * An issue from another copy whose params are a Proxy that refuses every
+ * read.
+ */
+function unreadableIssue(): Issue<unknown> {
+	const params = getStructParams(
+		issue<unknown>({ value: 1, code: CODE, message: MESSAGE }),
+	);
+	const refuse = (): never => {
+		throw new TypeError("no reads here");
+	};
+
+	return { [struct]: new Proxy(params, { get: refuse, has: refuse }) };
+}
 
 /** A NoRegion issue for `eu-west`. */
 function noRegion(): Issue<{ readonly region: string }> {
@@ -126,4 +142,77 @@ Deno.test("raiseToPanic() reads the issue once, and throws a Panic even when it 
 		subject,
 		"the panic's cause should still be the value it was given",
 	);
+});
+
+Deno.test("raiseToPanic() words a panic from an unreadable issue by default or as asked", () => {
+	// Given: an issue whose struct can't be read
+	const subject = unreadableIssue();
+
+	// When: it is raised with no message, and with the caller's
+	const plain = assertThrows(
+		() => raiseToPanic(subject),
+		Panic,
+		undefined,
+		"raiseToPanic should throw a Panic",
+	);
+	const worded = assertThrows(
+		() => raiseToPanic(subject, { message: CALLER_MESSAGE }),
+		Panic,
+		undefined,
+		"raiseToPanic should throw a Panic",
+	);
+
+	// Then: the first says the issue couldn't be read, the second is the caller's
+	assertEquals(
+		plain.message,
+		UNREADABLE_ISSUE_RAISED,
+		"with no message, the panic should say the issue couldn't be read",
+	);
+
+	assertEquals(
+		worded.message,
+		CALLER_MESSAGE,
+		"the caller's message should still be used",
+	);
+});
+
+Deno.test("raiseToPanic() treats a message it can't read as absent", () => {
+	// Given: an issue, and options whose message getter throws
+	const subject = noRegion();
+	const options = {
+		get message(): string {
+			throw new TypeError("no message here");
+		},
+	};
+
+	// When: it is raised with those options
+	const thrown = assertThrows(
+		() => raiseToPanic(subject, options),
+		Panic,
+		undefined,
+		"raiseToPanic should throw a Panic, not the getter's error",
+	);
+
+	// Then: the panic falls back to the issue's own message
+	assertEquals(
+		thrown.message,
+		MESSAGE,
+		"an unreadable message should fall back to the issue's",
+	);
+});
+
+Deno.test("raiseToPanic() names a panic from an empty code just Panic", () => {
+	// Given: an issue with an empty code
+	const subject = issue({ value: 1, code: "", message: MESSAGE });
+
+	// When: it is raised to a panic
+	const thrown = assertThrows(
+		() => raiseToPanic(subject),
+		Panic,
+		MESSAGE,
+		"raiseToPanic should throw a Panic",
+	);
+
+	// Then: the name has no code in it
+	assertEquals(thrown.name, "Panic", "an empty code should add no name");
 });

@@ -25,6 +25,13 @@ export const TRUNCATED = "…";
  */
 export const UNREADABLE_ISSUE = "<an issue that couldn't be read>";
 
+/**
+ * The message of a panic `raiseToPanic` raises from an issue it can't read,
+ * when the caller gives none.
+ */
+export const UNREADABLE_ISSUE_RAISED =
+	"An issue that couldn't be read was raised to a panic.";
+
 /** Whether `value` is a non-null object, which is all that can hold a field. */
 function isObjectLike(value: unknown): value is object {
 	return typeof value === "object" && value !== null;

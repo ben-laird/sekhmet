@@ -189,13 +189,15 @@ export class Issue<out T> extends mini.Issue<T> {
 	/**
 	 * Panics with the issue as the cause: throws a `Panic` (from
 	 * `@sekhmet/primordials/panic`, which `@sekhmet/panic` re-exports) whose
-	 * name is the issue's code, so it reads `Panic (<code>)`, and whose message
-	 * is the issue's, unless `options` gives one.
+	 * name is the issue's code, so it reads `Panic (<code>)` (just `Panic` when
+	 * the code is empty), and whose message is the issue's, unless `options`
+	 * gives one.
 	 *
-	 * It reads the issue once, as `readIssue` does, and always throws a `Panic`:
-	 * given an issue it can't read (another copy's, behind a getter or Proxy
-	 * that throws or changes its answer), the panic has no name, a message
-	 * saying so (or the caller's), and the value as its cause.
+	 * It reads the issue and the options once each, and always throws a
+	 * `Panic`. Given an issue it can't read (another copy's, behind a getter or
+	 * Proxy that throws or changes its answer), the panic has no name, a message
+	 * saying so (or the caller's), and the value as its cause. A message it
+	 * can't read counts as absent.
 	 *
 	 * A panic means a broken invariant. Use this when the issue describes one;
 	 * hand an issue back in an `Err` for an expected failure instead.
@@ -233,7 +235,8 @@ export class Issue<out T> extends mini.Issue<T> {
 	 * When the issue's value has a `cause` that is an issue (as
 	 * {@linkcode wrap} builds), the cause follows on a `caused by` heading, and so
 	 * on down the chain. Each issue is printed once: the chain stops at an issue
-	 * it has already printed.
+	 * it has already printed, or at one that prints the same and holds the very
+	 * same value object (as a `readIssue` snapshot and its original do).
 	 *
 	 * A cause is recognized by its shape, as `isIssue` recognizes one,
 	 * not by `instanceof`, so an issue built by another copy of this package
@@ -343,7 +346,9 @@ export function issue<T>(input: mini.IssueInput<T>): Issue<T> {
  * `isIssue` one way and a later read another; the snapshot can't, so its
  * `code` and `render` are always what was read. It is always a new issue,
  * never `value` itself, and shares `value`'s value (the typed facts, not
- * copied).
+ * copied), so `render` treats the two as one issue: a chain that leads back
+ * to the original prints it once. To render a value you hold, `render` reads
+ * once by itself, so `isIssue` then `render` needs no snapshot.
  *
  * It reads the layout of issue 0.6.0 and later; an older issue (which held a
  * state, not a value) reads as `undefined`.

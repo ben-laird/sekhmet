@@ -526,22 +526,28 @@ can pass it and then read differently. That is why `readIssue` is public.
 - **`readIssue(value: unknown): Issue<unknown> | undefined`** is the total
   snapshot reader for code that holds a value it didn't build. It returns a
   new issue of this copy holding what was read (the value itself is shared,
-  not copied), or `undefined`, and never throws. Its callers: the guards
-  that recognize a panic by its cause issue's code read
-  `readIssue(cause)` and its `code`, and panic's `defaultPanicHook` renders
-  the snapshot. Chosen over a `codeOf(value): string | undefined`: a guard
-  needs only the code, but the hook needs the whole issue, and one reader
-  that hands back an issue serves both with the accessors and `render`
-  already there, where `codeOf` would need a twin for every other field.
+  not copied), or `undefined`, and never throws. The guards that recognize
+  a panic by its cause issue's code, in later pieces of step 4, will read
+  `code(readIssue(cause))`. Panic's `defaultPanicHook` will call
+  `render(cause)` behind `isIssue`, since `render` reads once by itself and
+  never throws, so it needs no snapshot. Chosen over a
+  `codeOf(value): string | undefined`: one reader that hands back an issue
+  serves any field through the accessors already there, where `codeOf`
+  would need a twin for every other field.
 - **`render` is total:** it never throws and always ends. An issue it can't
   read at all (typed as one, but its struct lies or throws) renders as
   `<an issue that couldn't be read>`. A cause it can't read ends the chain.
   After 100 causes (`MAX_CAUSES`) it prints `…` and stops, since a `cause`
   getter can hand out a new issue on every read, which the repeat check
-  can't catch.
+  can't catch. Its repeat check stops at an issue already printed, or at
+  one that prints the same and holds the very same value object: a
+  snapshot shares its original's value, so `render(readIssue(x))` on a
+  cycle back to `x` prints each issue once, as `render(x)` does. No new API
+  was needed.
 - **`raiseToPanic` always throws a `Panic`:** given an issue it can't read,
   the panic has no name, the caller's message or one saying so, and the
-  value as its cause.
+  value as its cause. It reads the caller's `message` once too, and one it
+  can't read counts as absent.
 
 - **Why:** `instanceof` knows only its own copy's class. Once Sekhmet's
   packages panic with issue causes, an app that loads two copies of issue
@@ -550,10 +556,10 @@ can pass it and then read differently. That is why `readIssue` is public.
   copies (primordials ≥0.1.1), so the params can be read.
 - **Why the shape, not just the key:** enums, vows and effects store their
   params under the same key; an enum's are `{ variant }`.
-- **Used by:** `render` (and, in later pieces of step 4, panic's
-  `defaultPanicHook`, which renders an issue cause), and the guards that
-  recognize a panic by its cause issue's code (workflow's `is…Panic`,
-  `isPanicHookFailure`, lifetime's `isSetupTeardownPanic`).
+- **Used by:** `render` now. In later pieces of step 4, panic's
+  `defaultPanicHook` will render an issue cause with it, and the guards
+  that recognize a panic by its cause issue's code (workflow's `is…Panic`,
+  `isPanicHookFailure`, lifetime's `isSetupTeardownPanic`) will read it.
 - **Accepted cost:** an object built by hand with that shape is an issue.
   The key is public, so nothing stops it; issues are descriptions, so
   nothing depends on one being genuine.
@@ -567,7 +573,8 @@ can pass it and then read differently. That is why `readIssue` is public.
 ### 28. `raiseToPanic` makes an issue a panic, named after its code (owner, 2026-12-03)
 
 `raiseToPanic(issue, { message? })` throws a `Panic` whose name is the issue's
-code (it reads `Panic (config/NotFound)`), whose message is the issue's
+code (it reads `Panic (config/NotFound)`, or just `Panic` for an empty
+code), whose message is the issue's
 unless the caller gives one, and whose cause is the issue itself. It returns
 `never`. In main it is a method, `issue.raiseToPanic({ message? })`.
 

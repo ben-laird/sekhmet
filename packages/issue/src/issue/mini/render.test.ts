@@ -4,6 +4,7 @@ import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { assertEquals } from "@std/assert";
 import { type Issue, issue } from "./core.ts";
 import { isIssue } from "./predicates.ts";
+import { readIssue } from "./read.ts";
 import { render } from "./render.ts";
 import { MAX_CAUSES, TRUNCATED, UNREADABLE_ISSUE } from "./shape.ts";
 import { wrap } from "./transform.ts";
@@ -331,5 +332,68 @@ Deno.test("render() stops a chain that never repeats after its cap", () => {
 		[lines[MAX_CAUSES], lines[MAX_CAUSES + 1]],
 		[`caused by lazy/Link${MAX_CAUSES}: Another link.`, TRUNCATED],
 		"render should end a capped chain with a truncation line",
+	);
+});
+
+Deno.test("render() prints a chain of exactly the cap in full", () => {
+	// Given: an issue wrapped so it has exactly the capped number of causes
+	let subject: Issue<unknown> = headIssue(undefined);
+	for (let link = 1; link <= MAX_CAUSES; link++) {
+		subject = wrap(subject, { code: `link/L${link}`, message: "A link." });
+	}
+
+	// When: it is rendered
+	const lines = render(subject).split("\n");
+
+	// Then: every issue is printed, with no truncation line
+	assertEquals(
+		lines.length,
+		MAX_CAUSES + 1,
+		"render should print the head and every cause up to the cap",
+	);
+
+	assertEquals(
+		lines.at(-1),
+		`caused by ${HEADING}`,
+		"the last line should be the deepest cause, not a truncation line",
+	);
+});
+
+Deno.test("render() prints each issue of a cycle once, rendered directly or from a snapshot", () => {
+	// Given: two issues, each the other's cause, and an issue that is its
+	// own cause
+	interface Cyclic {
+		cause: Issue<Cyclic> | undefined;
+	}
+	// An issue never changes, but a value it holds can: close the loops there
+	const firstValue: Cyclic = { cause: undefined };
+	const first = issue({ value: firstValue, code: "a/A", message: "A." });
+	firstValue.cause = issue<Cyclic>({
+		value: { cause: first },
+		code: "b/B",
+		message: "B.",
+	});
+	const selfValue: Cyclic = { cause: undefined };
+	const itself = issue({ value: selfValue, code: "s/S", message: "S." });
+	selfValue.cause = itself;
+
+	// When: each is rendered directly, and from a snapshot, which shares its
+	// value with the original
+	const snapshotOfFirst = readIssue(first);
+	const snapshotOfItself = readIssue(itself);
+	const texts = [
+		render(first),
+		snapshotOfFirst && render(snapshotOfFirst),
+		render(itself),
+		snapshotOfItself && render(snapshotOfItself),
+	];
+
+	// Then: each issue is printed once either way
+	const pair = ["a/A: A.", "caused by b/B: B."].join("\n");
+
+	assertEquals(
+		texts,
+		[pair, pair, "s/S: S.", "s/S: S."],
+		"render should print each issue of a cycle once, even from a snapshot",
 	);
 });

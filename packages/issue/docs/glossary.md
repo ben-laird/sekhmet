@@ -32,7 +32,7 @@ as it does.
 - **Render** (`render`): an issue as text for a person: its code and
   message, then its hint and docs, then each cause in its chain, once.
 - **Raise to panic** (`raiseToPanic`): make an issue a panic: throw a `Panic`
-  whose name is the issue's code (`Panic (config/NotFound)`), whose message
+  whose name is the issue's code (`Panic (config/NotFound)`; just `Panic` for an empty code), whose message
   is the issue's unless the caller gives one, and whose cause is the issue.
 - **Issue shape** (`isIssue`): how an issue is recognized, from this copy of
   the package or another: a struct (its params under primordials' shared

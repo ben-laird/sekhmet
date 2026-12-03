@@ -18,7 +18,9 @@ import { readParams } from "./shape.ts";
  * `isIssue` one way and a later read another; the snapshot can't, so its
  * `code` and `render` are always what was read. It is always a new issue,
  * never `value` itself, and shares `value`'s value (the typed facts, not
- * copied).
+ * copied), so `render` treats the two as one issue: a chain that leads back
+ * to the original prints it once. To render a value you hold, `render` reads
+ * once by itself, so `isIssue` then `render` needs no snapshot.
  *
  * It reads the layout of issue 0.6.0 and later; an older issue (which held a
  * state, not a value) reads as `undefined`.
