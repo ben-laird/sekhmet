@@ -39,7 +39,7 @@ export type {
 	RaiseToPanicOptions,
 	Wrapped,
 } from "../mini/mod.ts";
-export { isIssue, readIssue } from "../mini/mod.ts";
+export { isIssue } from "../mini/mod.ts";
 
 /**
  * One occurrence of something going wrong, described: a permanent `code`, a
@@ -331,4 +331,42 @@ export class Issue<out T> extends mini.Issue<T> {
  */
 export function issue<T>(input: mini.IssueInput<T>): Issue<T> {
 	return Issue.fromMini(mini.issue(input));
+}
+
+/**
+ * Reads `value` as an issue, once: when it has an issue's shape (as
+ * `isIssue` checks), returns a new issue of this copy holding what each
+ * field held at that one read, and `undefined` otherwise. It never throws.
+ *
+ * Use it on a value you didn't build, such as a caught panic's cause. A
+ * value from another copy, or one behind getters or a Proxy, can answer
+ * `isIssue` one way and a later read another; the snapshot can't, so its
+ * `code` and `render` are always what was read. It is always a new issue,
+ * never `value` itself, and shares `value`'s value (the typed facts, not
+ * copied).
+ *
+ * It reads the layout of issue 0.6.0 and later; an older issue (which held a
+ * state, not a value) reads as `undefined`.
+ *
+ * @param value - Any value
+ * @returns A snapshot of the issue, or `undefined` when it isn't one
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { issue, readIssue } from "@sekhmet/issue/issue";
+ *
+ * const cause: unknown = issue({ value: "app.json", code: "config/NotFound", message: "No config file." });
+ * const snapshot = readIssue(cause);
+ *
+ * assertEquals(snapshot === undefined ? undefined : snapshot.code(), "config/NotFound");
+ * assertEquals(readIssue(new Error("No config file.")), undefined);
+ * ```
+ */
+export function readIssue(value: unknown): Issue<unknown> | undefined {
+	const $converted = mini.readIssue(value);
+	if ($converted === undefined) {
+		return $converted;
+	}
+
+	return Issue.fromMini($converted);
 }

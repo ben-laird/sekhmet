@@ -30,7 +30,13 @@
  *   call converts; a returned function is bound to a name first, at every
  *   level of a curried function, so each mini call still runs once
  *
- * Everything else (parameters, unions, other generics) keeps its mini type.
+ * - a returned union of one converted member and the `undefined` and/or
+ *   `null` keywords (`Issue<unknown> | undefined`), by returning a nullish
+ *   value unchanged and converting the rest; only at the top level of a
+ *   return type
+ *
+ * Everything else (parameters, other unions, other generics) keeps its mini
+ * type.
  *
  * @module
  */
@@ -55,6 +61,19 @@ function local(name: string): string {
 /** Turns the source of a mini value into the source of its main value. */
 export type Apply = (expression: string) => string;
 
+/** A keyword an optional return admits beside its one converted member. */
+export type Nullish = "undefined" | "null";
+
+/** Whether `type` is the `undefined` or `null` keyword, narrowing it. */
+function nullishKeyword(type: TypeNode): Nullish | undefined {
+	if (type.kind !== "keyword") return undefined;
+	if (type.keyword === "undefined" || type.keyword === "null") {
+		return type.keyword;
+	}
+
+	return undefined;
+}
+
 /** The runtime conversion a return type needs. */
 export type Conversion =
 	| { readonly kind: "none" }
@@ -74,6 +93,13 @@ export type Conversion =
 			}[];
 	  }
 	| { readonly kind: "iterable"; readonly apply: Apply }
+	| {
+			readonly kind: "optional";
+			/** Converts the value once it is known not to be nullish. */
+			readonly apply: Apply;
+			/** The nullish keywords the union admits, returned unchanged. */
+			readonly nullish: readonly Nullish[];
+	  }
 	| {
 			readonly kind: "narrowed";
 			/** Converts the value, mapping its payload; the result is wider. */
@@ -711,6 +737,52 @@ function isVoidLike(type: TypeNode | undefined): boolean {
 }
 
 /**
+ * Plans a returned union of one member that converts and the `undefined`
+ * and/or `null` keywords (`Issue<unknown> | undefined`): the member is
+ * spelled as main, and a nullish value is returned unchanged before the rest
+ * converts. Any other union, or one whose member needs no conversion, is
+ * left to the caller (`undefined`), which keeps it mini.
+ */
+function planOptional({
+	type,
+	context,
+}: {
+	type: Extract<TypeNode, { kind: "union" }>;
+	context: ConvertContext;
+}): Result<Converted, string> | undefined {
+	const nullish: Nullish[] = [];
+	const members: TypeNode[] = [];
+	for (const member of type.types) {
+		const keyword = nullishKeyword(member);
+		if (keyword === undefined) {
+			members.push(member);
+		} else if (!nullish.includes(keyword)) {
+			nullish.push(keyword);
+		}
+	}
+
+	const [member, ...others] = members;
+	if (member === undefined || others.length > 0 || nullish.length === 0) {
+		return undefined;
+	}
+
+	const planned = planTopLevel({ type: member, context });
+	if (!planned.ok) return planned;
+
+	const { apply } = planned.value;
+	if (apply === undefined) return undefined;
+
+	const text = type.types
+		.map((part) => {
+			return part === member ? planned.value.text : context.render(part);
+		})
+		.join(" | ");
+	// {}
+
+	return ok({ text, conversion: { kind: "optional", apply, nullish } });
+}
+
+/**
  * Plans how a mini return type is spelled and converted in main.
  *
  * @param options.type - The mini return type
@@ -780,6 +852,11 @@ export function convertReturn({
 		}
 	}
 
+	if (type.kind === "union") {
+		const optional = planOptional({ type, context });
+		if (optional !== undefined) return optional;
+	}
+
 	const record = context.record(type);
 	if (record !== undefined) return planRecord({ record, context });
 
@@ -835,6 +912,14 @@ export function convertedBody({
 			const unreachable = `panicWithoutCause({ name: "Unreachable", message: "${conversion.name} produced a ${conversion.eliminated} variant" })`;
 
 			return `const ${mapped} = ${conversion.apply(call)};\n${indent}if (eliminate(${mapped}, "${conversion.eliminated}")) return ${mapped};\n\n${indent}return ${unreachable};`;
+		}
+		case "optional": {
+			const converted = local("converted");
+			const checks = conversion.nullish.map((keyword) => {
+				return `${converted} === ${keyword}`;
+			});
+
+			return `const ${converted} = ${call};\n${indent}if (${checks.join(" || ")}) {\n${indent}\treturn ${converted};\n${indent}}\n\n${indent}return ${conversion.apply(converted)};`;
 		}
 		case "iterable": {
 			const item = local("item");
@@ -906,6 +991,8 @@ export function conversionKey(conversion: Conversion): string {
 			return `narrowed:${conversion.eliminated}:${conversion.apply("x")}`;
 		case "iterable":
 			return `iterable:${conversion.apply("x")}`;
+		case "optional":
+			return `optional:${conversion.nullish.join("|")}:${conversion.apply("x")}`;
 		case "tuple":
 			return `tuple:${conversion.elements.map((e) => `${e.rest}:${e.apply?.("x") ?? ""}`).join(",")}`;
 		case "record":

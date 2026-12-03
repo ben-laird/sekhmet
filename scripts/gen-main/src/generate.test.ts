@@ -1502,6 +1502,47 @@ Deno.test("generateMain wraps non-self functions that return the primary", () =>
 	assertStringIncludes(output, 'export { size } from "../mini/mod.ts";');
 });
 
+Deno.test("generateMain wraps a function returning the primary or undefined", () => {
+	// Given: a free function and a self-first one, each returning
+	// Box<unknown> | undefined
+	const union: TypeNode = {
+		kind: "union",
+		types: [named("Box", [keyword("unknown")]), keyword("undefined")],
+	};
+	const read = fn(
+		"read",
+		signature({
+			params: [param("value", keyword("unknown"))],
+			returnType: union,
+		}),
+	);
+	const inner = fn(
+		"inner",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox()],
+			returnType: union,
+		}),
+	);
+
+	// When: generating
+	const output = source([read, inner]);
+
+	// Then: both return the main Box or undefined, returning undefined as is
+	// in braced statements before converting the rest
+	assertStringIncludes(
+		output,
+		"export function read(value: unknown): Box<unknown> | undefined {\n\tconst $converted = mini.read(value);\n\tif ($converted === undefined) {\n\t\treturn $converted;\n\t}\n\n\treturn Box.fromMini($converted);\n}",
+		"a free function should return a main Box or undefined",
+	);
+
+	assertStringIncludes(
+		output,
+		"inner(): Box<unknown> | undefined {\n\t\tconst $converted = mini.inner(this);\n\t\tif ($converted === undefined) {\n\t\t\treturn $converted;\n\t\t}\n\n\t\treturn Box.fromMini($converted);\n\t}",
+		"a method should return a main Box or undefined",
+	);
+});
+
 Deno.test("generateMain wraps a primary's non-self functions that return another package's wrap target", () => {
 	// Given: a Box feature with an Option wrap target from another package, and
 	// free functions returning Option<T> and Option<Result<T, E>>

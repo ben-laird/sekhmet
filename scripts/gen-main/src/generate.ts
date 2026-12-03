@@ -1680,7 +1680,8 @@ function adaptedCallback({
 
 /**
  * A callback argument converted for the caller's callback, or `undefined`
- * when its conversion has no expression form (a tuple or an iterable).
+ * when its conversion has no expression form (a tuple, an iterable, a
+ * narrowing or an optional union).
  */
 function argumentValue({
 	conversion,
@@ -1704,6 +1705,7 @@ function argumentValue({
 		case "tuple":
 		case "iterable":
 		case "narrowed":
+		case "optional":
 			return undefined;
 	}
 }

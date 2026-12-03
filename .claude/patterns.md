@@ -757,6 +757,11 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 - **Where conversion applies.** Every position of a return type that a caller
   receives a value from:
   - the return type itself (`Option<T>`);
+  - the one member of a returned union of a converted type and the
+    `undefined` and/or `null` keywords (issue's `readIssue` returns
+    `Issue<unknown> | undefined`): a nullish value is returned as is, in
+    braced statements, and the rest converts. Only at the top level of a
+    return type;
   - a wrap target nested in a wrap target's type arguments
     (`transpose` returns `Result<Option<T>, E>`), converted through the outer
     class's mapper for that argument, declared as `mappers` in the config
@@ -801,7 +806,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     only when given (`onEnded && (…)`). A callback's return flows back
     into mini unconverted, since a main value is a mini one; a generic
     callback, one with a rest or destructured argument, or one whose
-    argument converts as a tuple or iterable is passed through as it is.
+    argument converts as a tuple, an iterable or an optional union is passed
+    through as it is.
     Overloads that adapt a callback share one implementation that adapts
     it, so they must declare the same parameters, names included, or
     generation fails. An overloaded callback that only takes the
@@ -822,7 +828,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 
   Parameters keep their mini types (they accept main and mini values alike),
   except a method callback's arguments (above), as do positions the generator can't convert without changing behaviour:
-  unions, tuples with optional elements, generators with a non-`void` return
+  other unions, tuples with optional elements, generators with a non-`void` return
   value, generic function types (their wrapper couldn't stay generic),
   `PromiseLike`s other than `Promise`, and other generic containers.
 - **Import cycles.** Because of that rule, main modules that convert to each
