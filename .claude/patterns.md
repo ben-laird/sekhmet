@@ -347,7 +347,7 @@ owner, 2026-11-30 (#110)._
 
 **A helper may span variants.** A predicate, accessor, fold or converter
 that reads more than one variant is named for what the group means:
-`Attempt`'s `isResolved` and `residue` (either handled variant), machine
+machine
 `Rejection`'s `rejectedState` and `rejectedEvent`, `JobEnd`'s `isHealthy`,
 `isFailing`, `isPassing`, `isUnhealthy` and `unmet`, and `Outcome`'s
 `panicResult`. An accessor for a single variant takes that variant's name,
@@ -462,8 +462,7 @@ narrowing (`if (isSome(option))`) goes stale once a helper empties the option.
 
 **One slot class per enum that benefits** (`OptionSlot`, `LatchSlot`; no
 generic `Slot`), a feature of its own beside the enum's
-(`@sekhmet/enum/option-slot`), main/mini like any other. `Issue` and its
-`IssueState` are the same shape with a state that moves once.
+(`@sekhmet/enum/option-slot`), main/mini like any other.
 
 - **It holds the enum as `state`, and replaces it.** It never writes to the
   enum it holds, so what went in and what comes out share nothing with it.
@@ -721,7 +720,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   parameter the receiver doesn't pass or no argument supplies; and for a name
   already taken, here or by a nested function.
 - **Narrowed receivers.** `self: N & Primary<A, B>`, in either order (an
-  already-narrowed variant, such as `Enum<Isolate<…>> & IssueState<T, R>`),
+  already-narrowed variant, such as `Enum<Isolate<…>> & BreakerState`),
   becomes a method with the class's type parameters and the whole
   intersection as its `this` parameter. With it, an overload can apply to
   a narrowed receiver only: a guard can return `boolean` there, so its
