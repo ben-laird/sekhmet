@@ -1,7 +1,7 @@
 /**
  * Sync work stays sync across package boundaries. A config's port is parsed
- * by `@sekhmet/schema`, its failure attempted as an `@sekhmet/issue` issue
- * with a repair that an `@sekhmet/breaker` guards, and the app's
+ * by `@sekhmet/schema`, its failure described as an `@sekhmet/issue` issue
+ * and recovered by a repair that an `@sekhmet/breaker` guards, and the app's
  * `@sekhmet/lifetime` ended, all chained on `@sekhmet/vow`. Each scenario
  * makes every stage sync or async, and shows that the chain is pending only
  * from its first async stage, and settles the same way whatever the timing.
@@ -9,13 +9,13 @@
 
 import { Breaker, failClosed, type Turnaway } from "@sekhmet/breaker";
 import type { GuardError } from "@sekhmet/breaker/guard-error";
+import { fromPromise, type Recovery, sync } from "@sekhmet/breaker/recovery";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
-import { type Attempt, Handled, Panicked } from "@sekhmet/issue/attempt";
 import { issue } from "@sekhmet/issue/issue";
-import { fromPromise, type Recovery, sync } from "@sekhmet/issue/recovery";
 import { Lifetime } from "@sekhmet/lifetime";
 import { matrix } from "@sekhmet/matrix";
 import type { PanicRuntime } from "@sekhmet/panic";
+import { type Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { block } from "@sekhmet/primordials/scoping";
 import { Schema } from "@sekhmet/schema/core";
 import { resolved, type Vow } from "@sekhmet/vow";
@@ -34,8 +34,8 @@ type AppCause = "shutdown";
 /** The error the port schema fails with. */
 type PortError = "config/NotAPort";
 
-/** How attempting the port issue with the guarded repair ends. */
-type PortAttempt = Attempt<number, GuardError<unknown, Turnaway>>;
+/** How recovering from the port issue with the guarded repair ends. */
+type PortRecovery = Outcome<number, GuardError<unknown, Turnaway>, unknown>;
 
 /** The names of the stages that have run, in the order they ran. */
 type StageLog = string[];
@@ -49,7 +49,7 @@ const NOT_A_PORT: PortError = "config/NotAPort";
 /** The port the repair falls back to. */
 const DEFAULT_PORT = 8080;
 
-/** What the app ends with once the issue is handled. */
+/** What the app ends with once the issue is recovered from. */
 const SHUTDOWN: AppCause = "shutdown";
 
 /** The order the stages run in, whatever their timing. */
@@ -57,13 +57,13 @@ const STAGE_ORDER = [
 	"parse",
 	"repair",
 	"guard",
-	"attempt",
+	"recover",
 	`release: ${SHUTDOWN}`,
 ];
 
 /**
  * Each stage's timing: the port schema's parser, the repair the breaker
- * guards, and the app's cleanup. The guard and the attempt have no timing of
+ * guards, and the app's cleanup. The guard and the recovery have no timing of
  * their own: they are sync exactly when the stages before them are.
  */
 const CASES = matrix({ parse: TIMINGS, repair: TIMINGS, teardown: TIMINGS });
@@ -155,7 +155,7 @@ for (const { parse, repair, teardown } of CASES) {
 	/** The stages that are async; with none, the test never awaits. */
 	const asyncStages = [parse, repair, teardown].filter((t) => t === "async");
 
-	Deno.test(`a parse, guarded repair, attempt and teardown settle in order, pending only from the first async stage (parse ${parse}, repair ${repair}, teardown ${teardown})`, async () => {
+	Deno.test(`a parse, guarded repair, recovery and teardown settle in order, pending only from the first async stage (parse ${parse}, repair ${repair}, teardown ${teardown})`, async () => {
 		// Given: a log each stage writes to when it runs
 		const { panics, reported } = recordingPanicRuntime();
 		const { clock } = fakeClock();
@@ -180,22 +180,23 @@ for (const { parse, repair, teardown } of CASES) {
 		// When: the raw port is parsed
 		const parsed = ports.parse({ input: RAW_PORT, panics });
 
-		// When: its failure is attempted as an issue with the guarded repair
-		const attempted = parsed.andThen((outcome): Vow<PortAttempt> => {
+		// When: its failure is described as an issue, and the guarded repair
+		// recovers from it
+		const recovered = parsed.andThen((outcome): Vow<PortRecovery> => {
 			// A parse that didn't fail settles Panicked, never a throw (#127)
 			if (!outcome.isErr()) return resolved(Panicked(outcome));
 
-			const invalid = issue<PortError, number>({
+			const invalid = issue({
 				value: outcome.unwrapErr(),
 				code: NOT_A_PORT,
 				message: `The port \`${RAW_PORT}\` is not a number.`,
 			});
-			return invalid.attempt(guarded);
+			return guarded.run(invalid.value());
 		});
 
-		// When: the app is ended once the attempt settles
-		const ended = attempted.andThen(() => {
-			log.push("attempt");
+		// When: the app is ended once the recovery settles
+		const ended = recovered.andThen(() => {
+			log.push("recover");
 			return app.end(SHUTDOWN).toVow();
 		});
 
@@ -208,9 +209,9 @@ for (const { parse, repair, teardown } of CASES) {
 		);
 
 		assertEquals(
-			attempted.isPending(),
+			recovered.isPending(),
 			parse === "async" || repair === "async",
-			"the guarded attempt should be pending only when the parse or the repair is async",
+			"the guarded recovery should be pending only when the parse or the repair is async",
 		);
 
 		assertEquals(
@@ -222,7 +223,7 @@ for (const { parse, repair, teardown } of CASES) {
 		// When: the chain is awaited, when any of it is async
 		if (asyncStages.length > 0) await ended.wait();
 
-		// Then: the parse failed, and the default port handled the issue
+		// Then: the parse failed, and the repair recovered with the default port
 		assertEquals(
 			parsed
 				.poll()
@@ -233,9 +234,9 @@ for (const { parse, repair, teardown } of CASES) {
 		);
 
 		assertEquals(
-			attempted.poll().expectReady("the attempt should have settled"),
-			Handled(DEFAULT_PORT),
-			"the guarded repair should handle the issue with the default port",
+			recovered.poll().expectReady("the recovery should have settled").unwrap(),
+			DEFAULT_PORT,
+			"the guarded repair should recover with the default port",
 		);
 
 		// Then: the app tore down cleanly, after every other stage ran in order

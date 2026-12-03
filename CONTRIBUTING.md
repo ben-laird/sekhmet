@@ -222,11 +222,11 @@ them with the local source, and works for unpublished packages too:
 ```txt
 sekhmet/
 ├── packages/         # Framework packages
-│   ├── breaker/      # Circuit breaker on machine, guarding a Recovery (prototype, unpublished)
+│   ├── breaker/      # Circuit breaker on machine, and the Recovery it guards (prototype, unpublished)
 │   ├── dispatch/     # Typed one-shot signals (DispatchController, DispatchSignal)
 │   ├── effect/       # Effect system (effects, fibers, runtime, scheduler)
 │   ├── enum/         # Enum framework (core, option, option-slot, result, either, failure-mode, latch, latch-slot, poll, ordering, control-flow)
-│   ├── issue/        # Issues that switch in place once handled, typed recoveries, attempts
+│   ├── issue/        # Issues that describe a problem (code, message, hint, docs, value)
 │   ├── job/          # CI-runner-style job graphs (plans, runIf conditions, typed outcomes)
 │   ├── lifetime/     # RAII: Resource (init/deinit) and Lifetime ownership trees
 │   ├── machine/      # State machines over enums (prototype, unpublished)
@@ -474,9 +474,9 @@ name too (`isX`, `isXAnd`, `expectX`, `unwrapX`, `unwrapXOr`,
 payload's (`expectResidue`, `unwrapValue`); the bare `expect`, `unwrap`,
 `map` and `inspect` of an enum with a primary variant, as `Option` and
 `Result` have, stay bare. A helper may span variants, named for what the
-group means (`Attempt`'s `isResolved` and `residue`, `JobEnd`'s `isHealthy`
-and `unmet`, machine `Rejection`'s `rejectedState`); an accessor for a single
-variant takes the variant's name. Two kinds of enum are exempt. One that mirrors
+group means (`JobEnd`'s `isHealthy` and `unmet`, machine `Rejection`'s
+`rejectedState`); an accessor for a single variant takes the variant's
+name. Two kinds of enum are exempt. One that mirrors
 Rust keeps Rust's names: `ControlFlow`'s `breakValue`/`continueValue` and
 `Ordering`'s `isLt`/`isEq`/`isGt` and their siblings. An exotic one, whose
 constructors don't take one payload per variant (a variant made some other
@@ -496,7 +496,7 @@ and `Result`" (#110).
 An enum value never changes: every function on one returns a new value. That
 keeps an enum covariant and a narrowing of one true. Something that changes is
 a slot, a separate type that holds an enum and replaces it: `OptionSlot` holds
-an `Option`, `LatchSlot` a `Latch`, and `Issue` its `IssueState`. A slot is
+an `Option`, and `LatchSlot` a `Latch`. A slot is
 invariant, hands out an immutable snapshot from `state()`, and its own
 predicates return booleans that don't narrow. Never write to an enum's
 `variant`, and never add a function that changes the enum it is given. `Vow`,
@@ -696,7 +696,7 @@ Before, the setup buries the scenario, and one Given carries three concepts:
 
 ```ts ignore
 import { Breaker, consecutiveFailures, failClosed } from "@sekhmet/breaker";
-import { fail } from "@sekhmet/issue/recovery";
+import { fail } from "@sekhmet/breaker/recovery";
 import { assert } from "@std/assert";
 import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";
 
@@ -727,7 +727,7 @@ test stays inline, and each concept has its own short Given:
 ```ts ignore
 /**
  * How a `Breaker` trips: consecutive failures of a guarded call open it.
- * Exercises `@sekhmet/breaker` with `@sekhmet/issue` recoveries.
+ * Exercises `@sekhmet/breaker` with its recoveries.
  */
 
 import {
@@ -736,7 +736,7 @@ import {
 	failClosed,
 	type GuardError,
 } from "@sekhmet/breaker";
-import { fail, type Recovery } from "@sekhmet/issue/recovery";
+import { fail, type Recovery } from "@sekhmet/breaker/recovery";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { assert } from "@std/assert";
 import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";

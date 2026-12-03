@@ -1,19 +1,19 @@
 /**
- * A schema's parse failure becomes a recoverable issue. A config parsed by
+ * A schema's parse failure becomes an issue. A config parsed by
  * `@sekhmet/schema` fails on two fields; its failures become an
- * `@sekhmet/issue` issue, which a recovery chain handles with a default
+ * `@sekhmet/issue` issue, which a recovery chain recovers from with a default
  * after a backup repair fails. The scenario shows the schema's failures
  * carried into the issue's rendering, each on its path.
  */
 
-import { Handled } from "@sekhmet/issue/attempt";
+import { fail, succeed } from "@sekhmet/breaker/recovery";
 import { issue } from "@sekhmet/issue/issue";
-import { fail, succeed } from "@sekhmet/issue/recovery";
+import { Ok } from "@sekhmet/panic/outcome";
 import { object } from "@sekhmet/schema/composites";
 import { entries, type Issues } from "@sekhmet/schema/core";
 import { formatIssue, type SchemaIssue } from "@sekhmet/schema/issue";
 import { number, string } from "@sekhmet/schema/primitives";
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertStrictEquals } from "@std/assert";
 import { recordingPanicRuntime } from "../support/mod.ts";
 
 /** The app's config, as its schema parses it. */
@@ -77,24 +77,24 @@ Deno.test("a schema's parse failure becomes an issue, recovered by a default aft
 
 	// When: its failures become an issue
 	const issues = parsed.unwrapErr();
-	const invalid = issue<Issues<SchemaIssue>, Config>({
+	const invalid = issue({
 		value: issues,
 		code: CONFIG_INVALID,
 		message: `The config is invalid: ${issueLines(issues).join("; ")}`,
 	});
 
-	// When: the issue is attempted with the recovery
-	const ended = invalid
-		.attempt(useDefault)
+	// When: the recovery is run on the issue's value
+	const ended = useDefault
+		.run(invalid.value())
 		.poll()
-		.expectReady("sync recoveries should settle the attempt at once");
+		.expectReady("sync recoveries should settle the run at once");
 	// {}
 
-	// Then: the backup repair failed, and the default handled the issue
+	// Then: the backup repair failed, and the default recovered
 	assertEquals(
 		ended,
-		Handled(DEFAULT_CONFIG),
-		"the default should handle the issue once the backup repair fails",
+		Ok(DEFAULT_CONFIG),
+		"the default should recover once the backup repair fails",
 	);
 
 	assertEquals(
@@ -103,17 +103,17 @@ Deno.test("a schema's parse failure becomes an issue, recovered by a default aft
 		"the backup repair should be tried, and fail, before the default",
 	);
 
-	assertEquals(
-		invalid.unwrapHandled(),
-		DEFAULT_CONFIG,
-		"the handled issue's residue should be the default config",
+	assertStrictEquals(
+		invalid.value(),
+		issues,
+		"the issue should hold the schema's failures as its value",
 	);
 
-	// Then: its rendering marks it handled, with each schema failure on its path
+	// Then: its rendering lists each schema failure on its path
 	assertEquals(
 		invalid.render(),
-		`${CONFIG_INVALID} (handled): The config is invalid: host: Too small: expected string to have >= 1 characters; port: Expected integer, received number`,
-		"the rendering should mark the issue handled and list each schema failure on its path",
+		`${CONFIG_INVALID}: The config is invalid: host: Too small: expected string to have >= 1 characters; port: Expected integer, received number`,
+		"the rendering should list each schema failure on its path",
 	);
 
 	// Then: nothing panicked

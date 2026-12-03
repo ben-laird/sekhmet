@@ -2,15 +2,16 @@
  * `@sekhmet/breaker`: a circuit breaker on `@sekhmet/machine`. A
  * {@linkcode Breaker} stops calling a dependency that keeps failing, waits,
  * then lets one trial through to probe it. Its trip rule, probe rule and
- * clock are parameters, and {@linkcode Breaker.guard} wraps an
- * `@sekhmet/issue` `Recovery`, with an open-state policy that answers a
- * turned-away call with a `FailureMode`. Its enums, {@linkcode BreakerState},
- * {@linkcode BreakerEvent} and {@linkcode GuardError}, are the main forms;
- * each has a tree-shakable `…/mini` path too.
+ * clock are parameters, and {@linkcode Breaker.guard} wraps a
+ * {@linkcode Recovery}, a typed repair, sync or async, with an open-state
+ * policy that answers a turned-away call with a `FailureMode`. `Recovery`
+ * and the enums, {@linkcode BreakerState}, {@linkcode BreakerEvent} and
+ * {@linkcode GuardError}, are the main forms; each has a tree-shakable
+ * `…/mini` path too.
  *
  * @example
  * ```ts
- * import { fail } from "@sekhmet/issue/recovery";
+ * import { fail } from "@sekhmet/breaker/recovery";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Breaker, consecutiveFailures, failClosed } from "@sekhmet/breaker";
  * import { assertEquals } from "@std/assert";
@@ -40,6 +41,7 @@
 export * from "./src/breaker.ts";
 export * from "./src/event/main/mod.ts";
 export * from "./src/guard-error/main/mod.ts";
+export * from "./src/recovery/main/mod.ts";
 export * from "./src/rules.ts";
 export * from "./src/spec.ts";
 export * from "./src/state/main/mod.ts";

@@ -103,9 +103,9 @@ function tryInTurn<T, R, E>({
  *
  * A throw from `next`'s repair is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues they repair
+ * @template T The value they repair
  * @template R The residue they yield: the wider of the two
  * @template F The error `next` fails with
  * @param self The recovery to try first; its error is dropped
@@ -116,7 +116,7 @@ function tryInTurn<T, R, E>({
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { fail, or, run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { fail, or, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const readBackup = fail<string, string>("`app.bak` can't be read.");
@@ -157,9 +157,9 @@ export function or<T, R, F>(
  *
  * A throw from `next` or the recovery it builds is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues they repair
+ * @template T The value they repair
  * @template R The residue they yield: the wider of the two
  * @template E The error `self` fails with, which `next` receives
  * @template F The error the built recovery fails with
@@ -172,7 +172,7 @@ export function or<T, R, F>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { fail, orElse, run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { fail, orElse, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const readBackup = fail<string, number>(503);
@@ -210,9 +210,9 @@ export function orElse<T, R, E, F>(
  *
  * A throw from a recovery's repair is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues they repair
+ * @template T The value they repair
  * @template R The residue they yield: the widest of the list's
  * @template E The error they fail with
  * @param recoveries The recoveries to try, in order (at least one)
@@ -222,7 +222,7 @@ export function orElse<T, R, E, F>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { fail, firstOf, run, succeed } from "@sekhmet/issue/recovery/mini";
+ * import { fail, firstOf, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const recovery = firstOf([
@@ -279,9 +279,9 @@ export interface RetryOptions {
  *
  * A throw from `self`'s repair is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error it fails with
  * @param self The recovery to run
@@ -294,7 +294,7 @@ export interface RetryOptions {
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok } from "@sekhmet/enum/result/mini";
  * import { unwrap } from "@sekhmet/panic/outcome/mini";
- * import { retry, run, sync } from "@sekhmet/issue/recovery/mini";
+ * import { retry, run, sync } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * let calls = 0;
@@ -329,7 +329,7 @@ export function retry<T, R, E>(
  * What {@linkcode when} takes: the test a value must pass, and the error for
  * one that doesn't.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template F The error for a value the test rejects
  */
 export interface WhenOptions<T, F> {
@@ -346,9 +346,9 @@ export interface WhenOptions<T, F> {
  *
  * A throw from `test` is a bug, and follows {@linkcode Recovery}'s rule for
  * throws: it propagates in a sync chain, and reaches the panic hook in an
- * async one, where the attempt never settles.
+ * async one, where the run never settles.
  *
- * @template T The value of the issues it repairs
+ * @template T The value it repairs
  * @template R The residue it yields
  * @template E The error `self` fails with
  * @template F The error for a value the test rejects
@@ -360,7 +360,7 @@ export interface WhenOptions<T, F> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
- * import { type Recovery, run, succeed, when } from "@sekhmet/issue/recovery/mini";
+ * import { type Recovery, run, succeed, when } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const useDevPort: Recovery<string, number, never> = succeed(3000);

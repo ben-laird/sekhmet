@@ -100,10 +100,8 @@ other's structs. Enums, recoveries, effects and fibers are built on it (see
 ### Snapshot
 
 An immutable value of something's state at one moment, so a narrowing on it
-stays true: what a [slot](#slot)'s `state()` hands out, issue's `IssueState`,
-and machine's `State`, which a breaker's `BreakerState` is. The thing itself changes by taking a new snapshot, never
+stays true: what a [slot](#slot)'s `state()` hands out, and machine's `State`, which a breaker's `BreakerState` is. The thing itself changes by taking a new snapshot, never
 by changing an old one (see
-[issue's glossary](../packages/issue/docs/glossary.md#issue-state) and
 [machine's](../packages/machine/docs/glossary.md#types)).
 
 ### Slot
@@ -117,10 +115,11 @@ its `state()` hands out a [snapshot](#snapshot) (see
 ### Variance
 
 Whether a type can be widened along a type parameter. A value that is only
-read is covariant (`Vow<out T>`, `DispatchSignal<T>`, `Machine`, a `Schema`'s
-output and error), so a `Vow<Cat>` is a `Vow<Animal>`; one that changes in
-place or is written to is invariant (`Issue<T, R>`, an `OptionSlot<T>`, a
-machine's `Writer`, a lifetime's cause type).
+read is covariant (`Vow<out T>`, `Issue<out T>`, `DispatchSignal<T>`,
+`Machine`, a `Schema`'s output and error), so a `Vow<Cat>` is a
+`Vow<Animal>`; one that changes in place or is written to is invariant (an
+`OptionSlot<T>`, a `LatchSlot<A, I>`, a machine's `Writer`, a lifetime's
+cause type).
 
 ## Forms
 
@@ -247,7 +246,7 @@ untouched (see [panic's glossary](../packages/panic/docs/glossary.md#outcome)).
 
 The variant that holds a caught panic's [payload](#payload), typed `unknown`:
 `Outcome`'s, and the `Panicked` of an enum with its own terminal for it, such
-as issue's `Attempt` and effect's `FiberError`. It is never an `Err`, and
+as effect's `FiberError`. It is never an `Err`, and
 combinators pass it through; effect's marks a bug the same way without
 panic's runtime.
 
@@ -255,23 +254,22 @@ panic's runtime.
 
 ### Issue
 
-`Issue<T, R>`, from `@sekhmet/issue`: one occurrence of something going
-wrong, with a permanent `code`, a `message`, an optional `hint` and `docs`,
-its typed facts as the value, and a state that switches once, in place, from
-`Unhandled` to `Handled`. A schema's `SchemaIssue` and `Issues` are schema's
-own, not `Issue`s (see
-[issue's glossary](../packages/issue/docs/glossary.md#issues)). Under
-[#164](https://github.com/ben-laird/sekhmet/issues/164), an issue becomes
-descriptive only, with no state, and recovery moves to its own package.
+`Issue<T>`, from `@sekhmet/issue`: one occurrence of something going wrong,
+described: a permanent `code`, a `message`, an optional `hint` and `docs`,
+and its typed facts as the value. It never changes, and has no state; it is
+the preferred cause of a [panic](#panic) and error of an `Err`, though
+Sekhmet's own panics don't pass issues yet (#164). A schema's
+`SchemaIssue` and `Issues` are schema's own, not `Issue`s (see
+[issue's glossary](../packages/issue/docs/glossary.md#issues)).
 
 ### Recovery
 
-`Recovery<T, R, E>`, from `@sekhmet/issue/recovery`: a typed repair, sync or
-async, that turns a value `T` into a residue `R`, a `Struct` wrapping
+`Recovery<T, R, E>`, from `@sekhmet/breaker/recovery`: a typed repair, sync
+or async, that turns a value `T` into a residue `R`, a `Struct` wrapping
 `(value: T) => Vow<Outcome<R, E, unknown>>`; a breaker's guard is one (see
-[issue's glossary](../packages/issue/docs/glossary.md#recoveries)). Under
-[#164](https://github.com/ben-laird/sekhmet/issues/164) it moves to its own
-package, `@sekhmet/recovery`, and knows nothing about `Issue`.
+[breaker's glossary](../packages/breaker/docs/glossary.md#recoveries)). It
+knows nothing about `Issue`, and lives in breaker until effect's `Effect`
+covers it ([#164](https://github.com/ben-laird/sekhmet/issues/164)).
 
 ## Words with several meanings
 

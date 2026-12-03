@@ -1,10 +1,10 @@
 /**
  * A panic is reported once, however many boundaries it crosses. A config load
- * attempts a missing-file issue (`@sekhmet/issue`) with a remote fetch that
+ * recovers from a missing-file issue (`@sekhmet/issue`) with a remote fetch that
  * a breaker guards (`@sekhmet/breaker`) and a schema parses
  * (`@sekhmet/schema`), and its refinement breaks an invariant
  * (`@sekhmet/workflow`). The panic runtime (`@sekhmet/panic`) reports it
- * once per runtime, and the attempt settles `Panicked`. A thrown string, which is no
+ * once per runtime, and the recovery settles `Panicked`. A thrown string, which is no
  * `Panic`, is wrapped in one and travels the same way. One more scenario pins
  * a gap: a panic in a job body (`@sekhmet/job`), which `runJobs` catches with
  * no runtime to report it.
@@ -16,8 +16,8 @@ import {
 	cooldown,
 	failClosed,
 } from "@sekhmet/breaker";
+import { fromPromise } from "@sekhmet/breaker/recovery";
 import { issue } from "@sekhmet/issue/issue";
-import { fromPromise } from "@sekhmet/issue/recovery";
 import {
 	always,
 	Cancelled,
@@ -112,7 +112,7 @@ function missingConfigWithRemoteFetch({
 		},
 		panics: runtimes.app,
 	});
-	const missing = issue<string, Config>({
+	const missing = issue({
 		value: CONFIG_PATH,
 		code: "config/Missing",
 		message: `\`${CONFIG_PATH}\` does not exist.`,
@@ -147,7 +147,7 @@ function unloadedRateLimits(_region: string): never {
 	throw THROWN;
 }
 
-Deno.test("an invariant broken in a schema refinement, under a guarded issue repair, is reported once and settles Panicked", async () => {
+Deno.test("an invariant broken in a schema refinement, under a guarded repair of an issue, is reported once and settles Panicked", async () => {
 	// Given: one recording runtime for every package
 	const { panics, reported } = recordingPanicRuntime();
 
@@ -158,8 +158,8 @@ Deno.test("an invariant broken in a schema refinement, under a guarded issue rep
 		refine: brokenRateLimits,
 	});
 
-	// When: the issue is attempted with the guarded fetch
-	const ended = await missing.attempt(guardedFetch).wait();
+	// When: the guarded fetch recovers from the issue
+	const ended = await guardedFetch.run(missing.value()).wait();
 
 	// Then: the hook ran once, with the invariant's panic
 	assertEquals(
@@ -175,13 +175,13 @@ Deno.test("an invariant broken in a schema refinement, under a guarded issue rep
 		"the reported payload should be the invariant's panic",
 	);
 
-	// Then: the attempt settled Panicked with that same payload
-	assert(ended.isPanicked(), "the attempt should settle Panicked");
+	// Then: the recovery settled Panicked with that same payload
+	assert(ended.isPanicked(), "the recovery should settle Panicked");
 
 	assertStrictEquals(
 		ended.panicked().unwrap(),
 		payload,
-		"the attempt should settle Panicked with the payload the hook saw",
+		"the recovery should settle Panicked with the payload the hook saw",
 	);
 
 	// Then: the breaker counted the panic as a failure
@@ -190,9 +190,6 @@ Deno.test("an invariant broken in a schema refinement, under a guarded issue rep
 		ONE_FAILURE,
 		"the breaker should count a panicking call as one failure",
 	);
-
-	// Then: the issue is still unhandled
-	assert(missing.isUnhandled(), "a panic should leave the issue unhandled");
 });
 
 Deno.test("a panic that crosses two runtimes is reported once by each", async () => {
@@ -209,8 +206,8 @@ Deno.test("a panic that crosses two runtimes is reported once by each", async ()
 		refine: brokenRateLimits,
 	});
 
-	// When: the issue is attempted with the guarded fetch
-	const ended = await missing.attempt(guardedFetch).wait();
+	// When: the guarded fetch recovers from the issue
+	const ended = await guardedFetch.run(missing.value()).wait();
 
 	// Then: the schema's runtime reported the invariant's panic once
 	assertEquals(
@@ -233,11 +230,11 @@ Deno.test("a panic that crosses two runtimes is reported once by each", async ()
 		"the app's runtime should report the same panic once too",
 	);
 
-	// Then: the attempt settled Panicked with that payload
+	// Then: the recovery settled Panicked with that payload
 	assertStrictEquals(
 		ended.panicked().unwrap(),
 		payload,
-		"the attempt should settle Panicked with the reported payload",
+		"the recovery should settle Panicked with the reported payload",
 	);
 });
 
@@ -252,8 +249,8 @@ Deno.test("a string thrown in a schema refinement is wrapped in a Panic, reporte
 		refine: unloadedRateLimits,
 	});
 
-	// When: the issue is attempted with the guarded fetch
-	const ended = await missing.attempt(guardedFetch).wait();
+	// When: the guarded fetch recovers from the issue
+	const ended = await guardedFetch.run(missing.value()).wait();
 
 	// Then: the boundary reported one Panic wrapping the string
 	assertEquals(
@@ -275,11 +272,11 @@ Deno.test("a string thrown in a schema refinement is wrapped in a Panic, reporte
 		"the wrapper's cause should be the thrown string",
 	);
 
-	// Then: the attempt settled Panicked with that same wrapper
+	// Then: the recovery settled Panicked with that same wrapper
 	assertStrictEquals(
 		ended.panicked().unwrap(),
 		payload,
-		"the attempt should settle Panicked with the reported wrapper",
+		"the recovery should settle Panicked with the reported wrapper",
 	);
 
 	// Then: the breaker counted the panic as one failure

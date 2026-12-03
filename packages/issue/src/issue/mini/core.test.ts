@@ -1,22 +1,14 @@
-import { isolate, union } from "@sekhmet/enum/core/mini";
-import { Ok } from "@sekhmet/enum/result/mini";
+/** An issue is built from its value and wording, and never changes. */
+
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
-import { resolved } from "@sekhmet/vow/mini";
 import {
 	assert,
 	assertEquals,
 	assertFalse,
 	assertInstanceOf,
 } from "@std/assert";
-import { Recovery } from "@/src/recovery/mini/core.ts";
-import { IssueState } from "@/src/state/mini/core.ts";
-import { state } from "./accessors.ts";
 import { Issue, issue } from "./core.ts";
-import { attempt } from "./handling.ts";
 
-interface Config {
-	readonly port: number;
-}
 interface Path {
 	readonly path: string;
 }
@@ -25,8 +17,8 @@ interface Path {
 const NOT_FOUND_HINT = "Create one, or run with the default config.";
 
 /** A NotFound issue for a config path. */
-function notFound(path: string): Issue<Path, Config> {
-	return issue<Path, Config>({
+function notFound(path: string): Issue<Path> {
+	return issue({
 		value: { path },
 		code: "config/NotFound",
 		message: `No config file at \`${path}\`.`,
@@ -34,7 +26,7 @@ function notFound(path: string): Issue<Path, Config> {
 	});
 }
 
-Deno.test("a new issue is unhandled and holds its value", () => {
+Deno.test("a new issue holds its value and the wording it was given", () => {
 	// Given: a NotFound issue
 	/** The config path the issue is built with. */
 	const PATH = "app.json";
@@ -42,14 +34,11 @@ Deno.test("a new issue is unhandled and holds its value", () => {
 	const notFoundIssue = notFound(PATH);
 
 	// When: it is read
-	const { code, hint, docs } = getStructParams(notFoundIssue);
-	const current = state(notFoundIssue);
+	const { value, code, hint, docs } = getStructParams(notFoundIssue);
 
-	// Then: it is unhandled, holding the path, with only the wording given
-	assert(isolate(current, "Unhandled"), "a new issue should be unhandled");
-
+	// Then: it holds the path, with only the wording given
 	assertEquals(
-		union(current),
+		value,
 		{ path: PATH },
 		"a new issue should hold the value it was given",
 	);
@@ -73,7 +62,7 @@ Deno.test("a new issue is unhandled and holds its value", () => {
 	);
 });
 
-Deno.test("issue() builds a Struct whose state is an IssueState", () => {
+Deno.test("issue() builds a Struct holding its value and wording", () => {
 	// Given: an issue with every field of wording
 	/** The message the issue is given. */
 	const MESSAGE = "No config file.";
@@ -81,7 +70,7 @@ Deno.test("issue() builds a Struct whose state is an IssueState", () => {
 	/** The docs link the issue is given. */
 	const DOCS = "https://example.com/config";
 
-	const subject = issue<string, number>({
+	const subject = issue({
 		value: "app.json",
 		code: "config/NotFound",
 		message: MESSAGE,
@@ -92,16 +81,10 @@ Deno.test("issue() builds a Struct whose state is an IssueState", () => {
 	// When: its params are read
 	const params = getStructParams(subject);
 
-	// Then: it is an Issue and a Struct, holding the wording and an IssueState
+	// Then: it is an Issue and a Struct, holding the wording
 	assertInstanceOf(subject, Issue, "issue() should build an Issue");
 
 	assertInstanceOf(subject, Struct, "an Issue should be a Struct");
-
-	assertInstanceOf(
-		params.state,
-		IssueState,
-		"an issue's state should be an IssueState",
-	);
 
 	assertEquals(
 		params.message,
@@ -118,7 +101,7 @@ Deno.test("issue() builds a Struct whose state is an IssueState", () => {
 
 Deno.test("issue() leaves out the optional wording it wasn't given", () => {
 	// Given: an issue with no hint or docs
-	const subject = issue<string, number>({
+	const subject = issue({
 		value: "app.json",
 		code: "config/NotFound",
 		message: "No config file.",
@@ -133,71 +116,43 @@ Deno.test("issue() leaves out the optional wording it wasn't given", () => {
 	assertFalse("docs" in params, "a docs link not given should be absent");
 });
 
-Deno.test("an issue can't be widened, so nothing writes the wrong residue", () => {
-	// Given: a NotFound issue, and a recovery producing a number
-	const notFoundIssue = notFound("app.json");
-	const toNumber = new Recovery((_: Path) => resolved(Ok<number, never>(7)));
+Deno.test("issue() copies its input, so changing the input later leaves the issue as it was", () => {
+	// Given: an input object, and an issue built from it
+	/** The message the issue is built with. */
+	const MESSAGE = "No config file.";
 
-	// When: widening it, or recovering it with a number, is written (never run)
-	const misuses = (): void => {
-		// @ts-expect-error: widening R is rejected, so Issue isn't covariant in R
-		const _widened: Issue<Path, unknown> = notFoundIssue;
-		// @ts-expect-error: a plain type mismatch, not a variance check: the
-		// recovery must yield NotFound's residue type, Config
-		attempt(notFoundIssue, toNumber);
+	const input = {
+		value: "app.json",
+		code: "config/NotFound",
+		message: MESSAGE,
 	};
+	const subject = issue(input);
 
-	// Then: it doesn't type-check, and the issue is untouched
-	assert(
-		typeof misuses === "function",
-		"the misuses should only be written, never run",
-	);
+	// When: the input is changed afterwards
+	input.message = "Something else.";
 
-	assert(
-		isolate(state(notFoundIssue), "Unhandled"),
-		"the issue should stay unhandled, since nothing ran",
+	// Then: the issue keeps the message it was built with
+	assertEquals(
+		getStructParams(subject).message,
+		MESSAGE,
+		"an issue should not share its input object",
 	);
 });
 
-Deno.test("an issue can't be narrowed either: it is invariant in its value", () => {
-	// Given: an issue whose value is a string or a number
-	const wide = issue<string | number, Config>({
-		value: 1,
-		code: "config/Bad",
-		message: "Bad value.",
-	});
+Deno.test("an issue is covariant: it widens to a wider value, never narrows", () => {
+	// Given: an issue whose value is a path
+	const subject = notFound("app.json");
 
-	// When: narrowing its value type is written (never run)
+	// When: it is widened, and narrowing is written (never run)
+	const widened: Issue<unknown> = subject;
 	const misuse = (): void => {
 		// @ts-expect-error: narrowing T is rejected, so Issue isn't contravariant in T
-		const _narrowed: Issue<string, Config> = wide;
-		// @ts-expect-error: widening T is rejected, so it isn't covariant either
-		const _widened: Issue<unknown, Config> = wide;
+		const _narrowed: Issue<Path & { readonly line: number }> = subject;
 	};
 
-	// Then: it doesn't type-check
-	assert(
-		typeof misuse === "function",
-		"the misuse should only be written, never run",
-	);
-});
+	// Then: the widened view is the same issue, and the narrowing doesn't type-check
+	assert(widened === subject, "widening should only change the static type");
 
-Deno.test("an issue's residue can't be narrowed either: it is invariant in R", () => {
-	// Given: an issue whose residue is a Config or a number
-	const wide = issue<Path, Config | number>({
-		value: { path: "app.json" },
-		code: "config/NotFound",
-		message: "No config file.",
-	});
-
-	// When: narrowing its residue type is written (never run)
-	const misuse = (): void => {
-		// @ts-expect-error: narrowing R is rejected, so Issue isn't contravariant in R
-		const _narrowed: Issue<Path, Config> = wide;
-	};
-
-	// Then: it doesn't type-check; with the widening test above, an
-	// accidental `in R` or `out R` fails the suite
 	assert(
 		typeof misuse === "function",
 		"the misuse should only be written, never run",

@@ -451,7 +451,8 @@ before.
 
 **`mapInput(self, adapt)` is the general operator, and `provide(self, input)` its
 simple case**, `mapInput(self, () => input)`. The name and the argument order are
-those of `@sekhmet/issue`'s `Recovery.mapInput`. `mapInput` can't be written
+those of `Recovery.mapInput` (`@sekhmet/breaker/recovery`, from
+`@sekhmet/issue` until #164). `mapInput` can't be written
 without `getStructParams` or an effect that reads its input; `provide` can, as
 `Success(input).and(effect)`, which reads backwards, costs two steps, and widens a
 literal (`mode: "on"` becomes a `string`).

@@ -15,9 +15,7 @@ code names it. Terms Sekhmet's packages share, such as
 Nor are the terms of the packages the breaker is built
 on: `@sekhmet/machine`'s rejection (see its
 [glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/machine/docs/glossary.md); a breaker's snapshot, event and
-generation are that machine's), `@sekhmet/issue`'s
-[`Recovery`](../../../docs/glossary.md#recovery), which a guard wraps,
-and `@sekhmet/enum`'s `FailureMode`, which an open-state policy answers
+generation are that machine's), and `@sekhmet/enum`'s `FailureMode`, which an open-state policy answers
 with. The
 [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/breaker.md)
 says why each term is shaped the way it is.
@@ -45,6 +43,23 @@ says why each term is shaped the way it is.
   dependency; its result closes or reopens the breaker.
 - **Snapshot** (`BreakerState`, `@sekhmet/breaker/state`, `state()`): the
   state at one moment, to narrow; it never changes.
+
+## Recoveries
+
+- **Recovery** (`Recovery<T, R, E>`, `@sekhmet/breaker/recovery`): a typed
+  repair, sync or async: a `Struct` wrapping
+  `(value: T) => Vow<Outcome<R, E, unknown>>`, which a guard wraps. It
+  settles `Ok` with a residue, `Err` with an error, or `Panicked` with the
+  payload of a bug, and knows nothing about `@sekhmet/issue`: run it on an
+  issue's value. It lives here until `@sekhmet/effect`'s `Effect` covers it.
+- **Residue** (`R`): what a recovery yields when it succeeds.
+- **Repair**: the function a recovery wraps, or the promise-returning one
+  `fromPromise` takes.
+- **Run** (`run`): call a recovery on a value; it hands back a `Vow` of an
+  `Outcome`, settled before `run` returns when the recovery is sync.
+- **Composition**: `or`, `orElse` and `firstOf` try recoveries in order
+  until one succeeds; `retry` runs one again after each failure; `when`
+  runs one only for values that pass a test. Each stops at `Panicked`.
 
 ## Rules
 

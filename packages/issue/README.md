@@ -1,12 +1,10 @@
 # @sekhmet/issue
 
-Issues that describe a problem, and typed recoveries that handle them. An
-`Issue` is one occurrence of something going wrong: a permanent `code`, a
-`message`, an optional `hint` and `docs` link, and a state that switches in
-place, once, from `Unhandled(value)` to `Handled(residue)`. A `Recovery` is a
-typed repair, sync or async, that turns an issue's value into its residue.
-Attempting one ends in an `Attempt`: `Handled`, `AlreadyHandled`, `Failed`, or
-`Panicked` when the repair hit a bug.
+Issues that describe a problem. An `Issue` is one occurrence of something
+going wrong: a permanent `code`, a `message`, an optional `hint` and `docs`
+link, and its value, the typed facts about the problem. An issue never
+changes: it is a description, and getting past the problem is the job of the
+code that holds it.
 
 It answers "what goes inside a panic?", and inside an `Err`. It was inspired
 by Erika Florist's
@@ -34,85 +32,66 @@ bunx jsr add @sekhmet/issue     # bun
 
 ```ts
 import { issue } from "@sekhmet/issue/issue";
-import { fail, succeed } from "@sekhmet/issue/recovery";
 import { assertEquals } from "@std/assert";
 
-interface Config {
-	readonly port: number;
-}
-
-const notFound = issue<{ readonly path: string }, Config>({
+const notFound = issue({
 	value: { path: "app.json" },
 	code: "config/NotFound",
 	message: "No config file at `app.json`.",
 	hint: "Create one, or run with the default config.",
 });
 
-/** The config to use when there is no config file. */
-const DEFAULT_CONFIG: Config = { port: 8080 };
-
-const useDefault = fail("`app.bak` can't be read.").or(succeed(DEFAULT_CONFIG));
-
-const ended = await notFound.attempt(useDefault).wait();
-
-assertEquals(ended.isHandled(), true, "the default should handle the issue");
+const loadFailed = notFound.wrap({
+	code: "config/LoadFailed",
+	message: "Couldn't load the config.",
+});
 
 assertEquals(
-	notFound.unwrapHandled(),
-	DEFAULT_CONFIG,
-	"the issue should hold the default config as its residue",
+	notFound.value().path,
+	"app.json",
+	"the issue should hold its typed facts",
 );
 
 assertEquals(
-	notFound.render(),
+	loadFailed.render(),
 	[
-		"config/NotFound (handled): No config file at `app.json`.",
+		"config/LoadFailed: Couldn't load the config.",
+		"caused by config/NotFound: No config file at `app.json`.",
 		"  hint: Create one, or run with the default config.",
 	].join("\n"),
-	"the rendered issue should be marked handled",
+	"the rendered issue should print its cause after it",
 );
 ```
 
 ## API
 
-There is no root export, since names like `map` clash across features.
-Import a feature: `@sekhmet/issue/issue`, `@sekhmet/issue/state`,
-`@sekhmet/issue/recovery` or `@sekhmet/issue/attempt` for method chaining, or
-its `/mini` barrel (and `/mini/<module>`) for tree-shakable free functions.
+There is no root export. Import the feature, `@sekhmet/issue/issue`, for
+method chaining, or its `/mini` barrel (and `/mini/<module>`) for
+tree-shakable free functions.
 
-| Export                                                    | Does                                                                          |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `issue({ value, code, message, hint?, docs? })`           | a new, unhandled `Issue<T, R>`                                                |
-| `code`, `message`, `hint`, `docs`, `state`                | read the wording, and the current `IssueState`                                |
-| `unhandled`, `handled`                                    | `Some` while unhandled, or once handled                                       |
-| `isUnhandled(And)`, `isHandled(And)`                      | test the issue (a boolean) or its state snapshot (narrows the variant)        |
-| `attempt(issue, recovery)`                                | a `Vow<Attempt>`; switches the issue in place on success                      |
-| `handle(issue, residue)`                                  | handles it directly: `Handled`, or `AlreadyHandled`                           |
-| `expectHandled`, `unwrapHandled`, `handledOr(Else)`       | get the residue out; the first two panic while unhandled                      |
-| `expectUnhandled`, `unwrapUnhandled`, `unhandledOr(Else)` | get the value out; the first two panic once handled                           |
-| `toResult`, `wrap`, `render`, `recoverWith`               | as a `Result`; as a new issue's cause; as text; recover an `Err`'s issue      |
-| `new Recovery(fn)`, `succeed`, `fail`, `sync`             | build a recovery, `(value: T) => Vow<Outcome<R, E, unknown>>`                 |
-| `fromPromise({ repair, panics })`                         | a recovery from a promise; a rejection is `Err`, a `Panic` settles `Panicked` |
-| `run`, `or`, `orElse`, `firstOf`, `retry`, `when`         | run and compose recoveries; `orElse` builds the next from the error           |
-| `map`, `mapErr`, `andThen`, `mapInput`, `inspect*`        | transform a recovery's residue, error, or the value it repairs                |
-| `AlreadyHandled`, `Handled`, `Failed`, `Panicked`         | the `Attempt<R, E>` variants                                                  |
-| `isAlreadyHandled`, `isFailed`, `isPanicked`, …           | test an attempt; `isResolved` is either handled variant                       |
-| `handled`, `residue`, `failed`, `toOutcome`, …            | read and unwrap an attempt; an unwrap rethrows a panic                        |
+| Export                                          | Does                                                    |
+| ----------------------------------------------- | ------------------------------------------------------- |
+| `issue({ value, code, message, hint?, docs? })` | a new `Issue<T>`                                        |
+| `code`, `message`, `hint`, `docs`               | read the wording                                        |
+| `value`                                         | read the value, the typed facts about the problem       |
+| `wrap(issue, wording)`                          | a new issue whose value holds the issue as its `cause`  |
+| `render`                                        | the issue and its chain of causes, as text for a person |
+
+A `Recovery`, a typed repair for getting past a problem, lives in
+`@sekhmet/breaker` until `@sekhmet/effect` covers it
+([#164](https://github.com/ben-laird/sekhmet/issues/164)).
 
 ## Learn more
 
-- **Tutorial:** [Getting started](./docs/getting-started.md) builds a config
-  loader step by step: an issue for a missing file, a default, a backup to
-  try first, a remote fetch, and a load failure that wraps the cause.
-- **How-to guides:** [Recipes](./docs/recipes.md) for trying recoveries in
-  order, retrying a flaky one, recovering only some values, recovering the
-  cause of a wrapped issue, recovering an `Err`, handling an issue without a
-  recovery, narrowing an issue's state, and rendering an issue for a person.
-- **Explanation:** [Concepts](./docs/concepts.md) covers issues, residues and
-  the in-place switch, why the predicates narrow the state and not the
-  issue, why an issue is invariant, why a cause lives in the
-  value, how concurrent attempts settle, and why severity is not on the
-  issue.
+- **Tutorial:** [Getting started](./docs/getting-started.md) describes a
+  missing config file as an issue, wraps it in a load failure, renders the
+  chain, and carries it in an `Err` (step 3).
+- **How-to guides:** [Recipes](./docs/recipes.md) for making an issue a
+  panic's cause, reading a wrapped issue's cause, and rendering an issue for
+  a person.
+- **Explanation:** [Concepts](./docs/concepts.md) covers what an issue is,
+  why it has no state, why it is covariant, why a cause lives in the value,
+  and why severity is not on the issue.
 - **Reference:** the [API reference on JSR](https://jsr.io/@sekhmet/issue/doc)
   documents every export.
 

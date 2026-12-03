@@ -3,9 +3,9 @@
  * npm and Bun load two copies when an app installs primordials and another
  * Sekhmet package uses it too. Here the app panics with a copy of its own,
  * while the panic runtime (`@sekhmet/panic`) and a recovery
- * (`@sekhmet/issue`) are built on the packages' copy.
+ * (`@sekhmet/breaker`) are built on the packages' copy.
  */
-import { fromPromise } from "@sekhmet/issue/recovery";
+import { fromPromise } from "@sekhmet/breaker/recovery";
 import { asPanic, Panic } from "@sekhmet/panic";
 // Its own module instance, so its own classes (see `tests/deno.json`)
 import * as appCopy from "@sekhmet/primordials/panic?copy";

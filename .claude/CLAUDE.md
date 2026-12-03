@@ -104,12 +104,15 @@ Packages (`packages/`):
 - `@sekhmet/breaker` (prototype, `"publish": false`): a circuit breaker on
   `@sekhmet/machine`: `Closed({ failures, era })`, `Open(since)`,
   `HalfOpen(trials)`, with the trip rule, probe rule and clock as
-  parameters, and `breaker.guard({ recovery, whenOpen })` over an
-  `@sekhmet/issue` `Recovery`, whose open-state policy answers with a
-  `FailureMode`; a guard is a main `Recovery`, settling a main `Vow` of a
-  main `Outcome`. A `Breaker` class at the root, and its enums
-  `BreakerState`, `BreakerEvent` and `GuardError` as main/mini features
-  (`./state`, `./event`, `./guard-error`); its decision record is
+  parameters, and `breaker.guard({ recovery, whenOpen })` over a
+  `Recovery`, whose open-state policy answers with a `FailureMode`; a
+  guard is a main `Recovery`, settling a main `Vow` of a main `Outcome`.
+  `Recovery<T, R, E>` (`./recovery`, a main/mini feature, moved from
+  `@sekhmet/issue` until effect's `Effect` covers it): a `Struct` wrapping
+  `(value: T) => Vow<Outcome<R, E, unknown>>`; `or`, `orElse`, `firstOf`,
+  `retry`, `when`, `fromPromise`. A `Breaker` class at the root, and its
+  enums `BreakerState`, `BreakerEvent` and `GuardError` as main/mini
+  features (`./state`, `./event`, `./guard-error`); its decision record is
   `docs/decisions/breaker.md`
 - `@sekhmet/dispatch`: a typed one-shot signal, `AbortController`/
   `AbortSignal` with a typed value: `DispatchController<T>` (built with a
@@ -127,20 +130,12 @@ Packages (`packages/`):
   hold an `Option` or a `Latch` and replace it, invariant, with `state()`
   handing out a snapshot and boolean predicates. Its decision record is
   `docs/decisions/enum.md`
-- `@sekhmet/issue`: issues and typed recoveries, four main/mini features
-  with no root export: `issue` (`Issue<in out T, in out R>`, invariant: a
-  code, message, optional hint and docs, and a state that switches in
-  place, once; `attempt`, `handle`, `wrap`, `render`, `recoverWith`),
-  `state` (`IssueState`, the immutable snapshot `Unhandled(value) |
-  Handled(residue)`, structured like `Option`: constructors, narrowing
-  predicates, accessors, and unwraps, all named after the variants), `recovery`
-  (`Recovery<T, R, E>`, a `Struct` wrapping
-  `(value: T) => Vow<Outcome<R, E, unknown>>`; `or`, `orElse`, `firstOf`,
-  `retry`, `when`, `fromPromise`) and `attempt` (the `Attempt<R, E>` enum:
-  `AlreadyHandled | Handled | Failed | Panicked`; a `Panic` that an async
-  `fromPromise` repair rejects with is reported once and settles as
-  `Panicked`, while a sync repair's panic propagates). A cause lives in the
-  value, not a field. Its decision record is `docs/decisions/issue.md`
+- `@sekhmet/issue`: issues that describe a problem, one main/mini feature
+  with no root export: `issue` (`Issue<out T>`, a plain, immutable,
+  covariant description: a permanent code, a message, an optional hint and
+  docs, and its value `T`, read with `value()`; `wrap` and `render`). A
+  cause lives in the value, not a field. It depends on primordials alone.
+  Its decision record is `docs/decisions/issue.md`
 - `@sekhmet/job`: named jobs run as a
   dependency graph on promises and `AbortSignal`: `defineJobs(factory)`
   (a context factory building each job's `ctx` from the run's `meta`, with

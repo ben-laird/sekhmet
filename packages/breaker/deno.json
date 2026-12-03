@@ -22,6 +22,13 @@
 		"./guard-error/mini/transform": "./src/guard-error/mini/transform.ts",
 		"./guard-error/mini/unwrap": "./src/guard-error/mini/unwrap.ts",
 
+		"./recovery": "./src/recovery/main/mod.ts",
+		"./recovery/mini": "./src/recovery/mini/mod.ts",
+		"./recovery/mini/combinators": "./src/recovery/mini/combinators.ts",
+		"./recovery/mini/core": "./src/recovery/mini/core.ts",
+		"./recovery/mini/promise": "./src/recovery/mini/promise.ts",
+		"./recovery/mini/transform": "./src/recovery/mini/transform.ts",
+
 		"./state": "./src/state/main/mod.ts",
 		"./state/mini": "./src/state/mini/mod.ts",
 		"./state/mini/accessors": "./src/state/mini/accessors.ts",

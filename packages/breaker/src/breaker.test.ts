@@ -16,7 +16,6 @@
 
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { FailedOpen, FailureMode } from "@sekhmet/enum/failure-mode";
-import { fail, Recovery, succeed } from "@sekhmet/issue/recovery";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
@@ -44,6 +43,7 @@ import {
 	Open,
 	type Turnaway,
 } from "@/mod.ts";
+import { fail, Recovery, succeed } from "@/src/recovery/main/mod.ts";
 
 /** What a guarded call settles with, as the tests read it. */
 type Guarded<R, E, C> = Outcome<R, GuardError<E, C>, unknown>;

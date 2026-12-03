@@ -6,7 +6,12 @@
 A circuit breaker: it stops calling a dependency that keeps failing, waits,
 then lets one trial through to probe it again. It is a machine
 (`@sekhmet/machine`) with three states, its rules and clock are parameters,
-and `breaker.guard(…)` wraps an `@sekhmet/issue` `Recovery`.
+and `breaker.guard(…)` wraps a `Recovery`: a typed repair, sync or async,
+`(value: T) => Vow<Outcome<R, E, unknown>>`, with combinators (`or`,
+`orElse`, `firstOf`, `retry`, `when`, `fromPromise`). `Recovery` lives
+here, at `@sekhmet/breaker/recovery` and `…/recovery/mini`, until
+`@sekhmet/effect`'s `Effect` covers it; the
+[recoveries guide](./docs/recovery.md) shows how to build one.
 
 ## Example
 
@@ -22,7 +27,7 @@ through as the trial, and its result closes the breaker or opens it again.
 
 ```ts
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
-import { Recovery } from "@sekhmet/issue/recovery";
+import { Recovery } from "@sekhmet/breaker/recovery";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Err, Ok } from "@sekhmet/panic/outcome";
 import { resolved } from "@sekhmet/vow";
@@ -91,17 +96,18 @@ assert(breaker.isClosed(), "a successful trial should close the breaker");
 
 ## Ubiquitous language
 
-The package's terms (breaker, closed, era, open, half open, snapshot, trip
-rule, probe rule, clock, guard, admission, event, trial, release, turnaway,
-open-state policy and guard error) are defined in its
+The package's terms (breaker, closed, era, open, half open, snapshot,
+recovery, residue, repair, trip rule, probe rule, clock, guard, admission,
+event, trial, release, turnaway, open-state policy and guard error) are
+defined in its
 [glossary](./docs/glossary.md), along with why "open" means opposite things
 in two of them; the terms Sekhmet's packages share are in the
 [root glossary](../../docs/glossary.md).
 
-Its enums are structured like `Option` and `Result`: each has a
-tree-shakable `…/mini` path (the class, its constructors, and its
-predicates, accessors, unwraps and transforms as functions) and a main
-path, whose class adds them as methods. The root export hands out the
+`Recovery` and the enums, which are structured like `Option` and
+`Result`, each have a tree-shakable `…/mini` path (the class, its
+constructors, and its functions) and a main path, whose class adds them as
+methods. The root export hands out the
 main forms.
 
 ## Design record

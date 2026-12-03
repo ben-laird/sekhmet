@@ -1,8 +1,8 @@
 /**
  * A config-driven deploy pipeline, end to end. An app reads its deploy
  * config from raw JSON with `@sekhmet/schema`; the config leaves out the
- * registry URL, so that becomes an `@sekhmet/issue` issue, handled with the
- * default registry. A `@sekhmet/job` graph builds and tests the image, then
+ * registry URL, so that becomes an `@sekhmet/issue` issue, recovered from
+ * with the default registry. A `@sekhmet/job` graph builds and tests the image, then
  * rolls it out target by target, one `family` job per target of the
  * config's `@sekhmet/matrix` of stages and regions. Each deploy starts a
  * connection `Resource` that the app's `@sekhmet/lifetime` lifetime adopts,
@@ -24,11 +24,10 @@ import {
 	type GuardError,
 	type Turnaway,
 } from "@sekhmet/breaker";
+import { fromPromise, Recovery, succeed } from "@sekhmet/breaker/recovery";
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
 import { Err, Ok, Result } from "@sekhmet/enum/result";
-import { Attempt, Handled } from "@sekhmet/issue/attempt";
 import { type Issue, issue } from "@sekhmet/issue/issue";
-import { fromPromise, Recovery, succeed } from "@sekhmet/issue/recovery";
 import {
 	always,
 	defineJobs,
@@ -40,7 +39,7 @@ import {
 import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
 import { Adopted } from "@sekhmet/lifetime/adoption";
 import { matrix } from "@sekhmet/matrix";
-import { Outcome } from "@sekhmet/panic/outcome";
+import * as outcome from "@sekhmet/panic/outcome";
 import { object } from "@sekhmet/schema/composites";
 import { fromError, type Issues, Schema } from "@sekhmet/schema/core";
 import { Custom } from "@sekhmet/schema/issue";
@@ -146,9 +145,9 @@ function deployConfigSchema() {
 	);
 }
 
-/** A fresh, unhandled issue for the config's missing registry URL. */
-function missingRegistryUrl(): Issue<string, string> {
-	return issue<string, string>({
+/** An issue for the config's missing registry URL. */
+function missingRegistryUrl(): Issue<string> {
+	return issue({
 		value: CONFIG_PATH,
 		code: NO_REGISTRY_URL,
 		message: `\`${CONFIG_PATH}\` names no registry URL.`,
@@ -264,12 +263,14 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 	const config = parsed.unwrap();
 	const image = `${config.app}:${config.version}`;
 
-	// When: the missing registry URL becomes an issue, handled with the default
-	// #164 makes an issue stateless and moves attempts to @sekhmet/recovery;
-	// this attempt then pairs the issue with a recovery instead.
+	// When: the missing registry URL becomes an issue, recovered from with the
+	// default
 	const noRegistry = missingRegistryUrl();
-	const handled = await noRegistry.attempt(succeed(DEFAULT_REGISTRY)).wait();
-	const registryUrl = config.registryUrl ?? noRegistry.unwrapHandled();
+	const recovered = await succeed<string, string>(DEFAULT_REGISTRY)
+		.run(noRegistry.value())
+		.wait();
+	// {}
+	const registryUrl = config.registryUrl ?? recovered.unwrap();
 
 	// Given: the flaky registry, pushed to behind the breaker and retried, with
 	// the mirror's cached image as the stand-in while the breaker is open
@@ -379,11 +380,11 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 		"the raw JSON config should parse, leaving the registry URL out",
 	);
 
-	// Then: the missing registry URL was handled with the default
+	// Then: the missing registry URL was recovered from with the default
 	assertEquals(
-		handled,
-		Handled(DEFAULT_REGISTRY),
-		"the missing registry URL should be handled with the default registry",
+		recovered,
+		outcome.Ok(DEFAULT_REGISTRY),
+		"the missing registry URL should be recovered from with the default registry",
 	);
 
 	assertEquals(
@@ -473,16 +474,24 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 	// Then: every value handed back is a main one
 	assertInstanceOf(parsing, Vow, "a parse should hand back a main vow");
 
-	assertInstanceOf(parsed, Outcome, "a parse should settle a main outcome");
+	assertInstanceOf(
+		parsed,
+		outcome.Outcome,
+		"a parse should settle a main outcome",
+	);
 
-	assertInstanceOf(handled, Attempt, "an attempt should settle a main attempt");
+	assertInstanceOf(
+		recovered,
+		outcome.Outcome,
+		"a recovery should settle a main outcome",
+	);
 
 	assertInstanceOf(push, Recovery, "a guard should hand back a main recovery");
 
 	for (const started of startedConnections) {
 		assertInstanceOf(
 			started,
-			Outcome,
+			outcome.Outcome,
 			"starting a connection should settle a main outcome",
 		);
 	}
