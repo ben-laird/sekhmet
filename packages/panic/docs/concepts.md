@@ -270,7 +270,8 @@ recovering: it throws a new `Panic` named `Panic (panic/PanicHookFailure)`.
 Its cause is an issue (from `@sekhmet/issue`) with the code
 `panic/PanicHookFailure`, whose value is `{ payload, thrown }`: the panic it
 was reporting (a foreign throw's wrapper included) and what the hook threw,
-unchanged.
+unchanged. Its message names both, as in `the panic hook threw Error:
+reporter offline while reporting Panic: bad state`, so a report shows them.
 
 The runtime still records that panic as reported. An outer
 boundary then reports and catches the `Panic (panic/PanicHookFailure)` like any other

@@ -218,7 +218,10 @@ boundary's wrapping and report-once, `asPanic`, the default hook, and issue's
   their own class's private brand, as before, so they still know one copy
   _(superseded for `isPanicHookFailure` by
   [decision 5](#5-panics-own-panics-carry-issues-and-the-default-hook-renders-them-164-276):
-  it reads its cause issue's code, and crosses copies)_.
+  it reads its cause issue's code, and crosses copies)_. _(Note, 2026-12-03:
+  workflow's `is…Panic` guards moved the same way in #164's step 4, on
+  workflow's own branch: they recognize a panic by its cause issue's code, so
+  they cross copies too.)_
 - **The mark is the copy's own brand check, not a flag.** It is a method that
   takes a value and says whether it holds that copy's private field. A flag
   would be inherited by `Object.create(Panic.prototype)` and read through a
@@ -336,7 +339,13 @@ panics. In this package that means three things.
   - `panic/PanicHookFailure`: the panic a boundary throws when its hook
     throws, `Panic (panic/PanicHookFailure)` (it was `Panic (PanicHook)`,
     with the plain `{ payload, thrown }` as its cause). The issue's value is
-    that `PanicHookFailure`. Named after the type and its guard.
+    that `PanicHookFailure`. Named after the type and its guard. Its message
+    names both values, `the panic hook threw <thrown> while reporting
+    <payload>`, each described as a foreign throw's message is: `render`
+    prints wording, not values, so without that the report would lose what
+    the console used to print from the plain cause. Describing never throws,
+    whatever the hook threw (it was `the panic hook threw while reporting a
+    panic`).
   - `panic/RuledOutErr`: `panicResult` and `fromCaught` handed the `Err`
     their type rules out (they panicked as `Panic (Outcome)` with no cause).
     The value is `{ conversion, error }`; the message is unchanged.

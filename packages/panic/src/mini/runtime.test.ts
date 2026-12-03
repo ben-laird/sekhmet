@@ -529,6 +529,54 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 			{ payload, thrown: hookError },
 			"the issue should hold the payload and the hook's throw",
 		);
+
+		assertEquals(
+			thrown.message,
+			"the panic hook threw Error: hook broke while reporting Panic: boom",
+			"the message should name what the hook threw and what it reported",
+		);
+	});
+
+	await t.step("hostile values never stop the hook failure", () => {
+		/** The message when neither value can be read. */
+		const MESSAGE =
+			"the panic hook threw an unreadable object while reporting Panic: boom";
+
+		// Given: a runtime whose hook throws a Proxy that refuses every read
+		const refuse = (): never => {
+			throw new Error("no reads here");
+		};
+		const hostile = new Proxy(
+			{},
+			{ get: refuse, has: refuse, ownKeys: refuse, getPrototypeOf: refuse },
+		);
+		const runtime = definePanicRuntime();
+		runtime.setHook(() => {
+			throw hostile;
+		});
+
+		// When: the boundary catches an unwind
+		const thrown = assertThrows(
+			() =>
+				runtime.catchUnwind(() => {
+					throw boom();
+				}),
+			Panic,
+			undefined,
+			"a hostile throw from the hook should still make a hook failure",
+		);
+
+		// Then: the message describes the hostile value without reading it
+		assertEquals(
+			thrown.message,
+			MESSAGE,
+			"an unreadable throw should be described, never read",
+		);
+
+		assert(
+			isPanicHookFailure(thrown),
+			"the panic should still be a hook failure",
+		);
 	});
 
 	await t.step("the original payload stays reported in that runtime", () => {
@@ -1929,6 +1977,41 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 			error.calls[0]?.args[0],
 			HEADER,
 			"a hostile cause should not stop the report",
+		);
+	});
+
+	await t.step("a hook failure shows what the hook threw and reported", () => {
+		/** What the failure's message says, in its header and its issue alike. */
+		const MESSAGE =
+			"the panic hook threw Error: reporter offline while reporting Panic: bad state";
+
+		// Given: a stubbed console.error, and an outer runtime with the default
+		// hook around one whose hook throws
+		using error = stub(console, "error");
+		const outer = definePanicRuntime();
+		const inner = definePanicRuntime();
+		inner.setHook(() => {
+			throw new Error("reporter offline");
+		});
+
+		// When: the inner hook fails, and the outer default hook reports it
+		outer.catchUnwind(() => {
+			return inner.catchUnwind(() =>
+				panic({ message: "bad state", cause: null }),
+			);
+		});
+
+		// Then: the header and the rendered issue both name the two values
+		const report = String(error.calls[0]?.args[0]);
+
+		assert(
+			report.startsWith(`panicked: Panic (panic/PanicHookFailure): ${MESSAGE}`),
+			"the report's header should name what the hook threw and reported",
+		);
+
+		assert(
+			report.endsWith(`\npanic/PanicHookFailure: ${MESSAGE}`),
+			"the rendered issue should end the report with the same details",
 		);
 	});
 });

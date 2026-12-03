@@ -18,7 +18,13 @@ import { resolved, vowWithResolver } from "@sekhmet/vow/mini/impl";
 import { Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
 import { Panic } from "./core.ts";
 import { asPanic } from "./foreign.ts";
-import { framesOf, isObjectLike, stackOf, unshownCauseOf } from "./thrown.ts";
+import {
+	describeThrown,
+	framesOf,
+	isObjectLike,
+	stackOf,
+	unshownCauseOf,
+} from "./thrown.ts";
 
 /**
  * What a {@linkcode PanicHook} receives about an unwind, like Rust's
@@ -515,12 +521,19 @@ export function isPanicHookFailure(
 	}
 }
 
-/** The issue that causes the panic a boundary throws when its hook throws. */
+/**
+ * The issue that causes the panic a boundary throws when its hook throws.
+ * Its message names both values, so a report shows them; `describeThrown`
+ * never throws, whatever either is.
+ */
 function hookFailure(failure: PanicHookFailure): Issue<PanicHookFailure> {
+	const thrown = describeThrown(failure.thrown).message;
+	const payload = describeThrown(failure.payload).message;
+
 	return issue({
 		value: failure,
 		code: PANIC_HOOK_FAILURE_CODE,
-		message: "the panic hook threw while reporting a panic",
+		message: `the panic hook threw ${thrown} while reporting ${payload}`,
 	});
 }
 

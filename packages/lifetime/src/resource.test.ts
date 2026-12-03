@@ -612,16 +612,15 @@ Deno.test("a double fault in a sync init tears setup down, then start rethrows i
 		flaky.start({ input: undefined, panics: brokenPanics() });
 	}, "a sync double fault should escape start");
 
-	// Then: setup was released with the PanicHook panic, which start rethrew
-	assert(
-		isPanicHookFailure(thrown),
-		"start should rethrow the PanicHook panic",
-	);
+	// Then: setup was released with the hook failure, which start rethrew
+	assert(isPanicHookFailure(thrown), "start should rethrow the hook failure");
 
 	assertEquals(
 		released,
-		["init panicked: the panic hook threw while reporting a panic"],
-		"setup should be released with the PanicHook panic before start rethrows",
+		[
+			"init panicked: the panic hook threw Error: reporter offline while reporting Panic (InitFailed): Error: handshake failed",
+		],
+		"setup should be released with the hook failure before start rethrows",
 	);
 });
 
