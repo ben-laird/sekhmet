@@ -5,7 +5,7 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parseSync } from "@/src/core/mini/schema.ts";
 import { InvalidType, InvalidValue } from "@/src/issue/mini/core.ts";
@@ -169,11 +169,23 @@ Deno.test("stringbool panics on a word in both lists", () => {
 
 	// When: building the schema
 
-	// Then: it panics with a RangeError
-	assertThrows(
+	// Then: it panics, naming the word
+	const thrown = assertThrows(
 		() => stringbool({ truthy: ["yes", "Sure"], falsy: ["no", SHARED_WORD] }),
-		RangeError,
+		Panic,
 		SHARED_WORD,
-		"a word in both lists should panic with a RangeError naming it",
+		"a word in both lists should panic, naming it",
+	);
+
+	assertEquals(
+		thrown.name,
+		"Panic (AmbiguousWords)",
+		"the panic's name should say that words are ambiguous",
+	);
+
+	assertEquals(
+		thrown.cause,
+		[SHARED_WORD],
+		"the panic's cause should be the words in both lists",
 	);
 });

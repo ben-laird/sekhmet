@@ -154,7 +154,8 @@ assertEquals(
 ## Run two effects concurrently
 
 `zip` runs both on their own fibers and succeeds with both values. If one fails,
-the other is cancelled.
+the other is cancelled. `zipWith` does the same, and combines the two values
+with a function.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -198,30 +199,41 @@ assertEquals(
 	Err(Failed("posts unavailable")),
 	"zip should fail with the first typed failure",
 );
+
+// zipWith combines the two values, in argument order, once both have them
+assertEquals(
+	await run(
+		after(5, "user").zipWith({
+			other: after(1, ["post"]),
+			combine: ([user, posts]) => `${user} has ${posts.length} post`,
+		}),
+	),
+	Ok("user has 1 post"),
+	"zipWith should succeed with the combined value",
+);
 ```
 
 ## Pass dependencies as input
 
 Effects read their input from the runtime, so the same effect can run against
-real or test dependencies.
+real or test dependencies. `ask` is an effect that succeeds with its input, to
+start from:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Ready } from "@sekhmet/effect/continuation";
-import { Effect } from "@sekhmet/effect/effect";
+import { ask } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import * as mini from "@sekhmet/enum/result/mini";
 import { Ok } from "@sekhmet/enum/result";
 
 interface Deps {
 	now: () => number;
 }
 
-const timestamp = new Effect<Deps, string, never>((deps) =>
-	Ready(mini.Ok(new Date(deps.now()).toISOString())),
-);
+const timestamp = ask<Deps>().map((deps) => {
+	return new Date(deps.now()).toISOString();
+});
 
 const testRuntime = new Runtime<Deps>({
 	input: { now: () => 0 },
@@ -237,6 +249,60 @@ assertEquals(
 	"the effect should read the clock it is given as input",
 );
 ```
+
+### Give an effect its input, or part of it
+
+`provide` gives an effect its whole input, so that it runs anywhere. `mapInput`
+makes the input from another one, such as the part of the app's dependencies that
+the effect reads, or a record with one field filled in:
+
+```ts
+import { assertEquals } from "@std/assert";
+import { ask, type Effect } from "@sekhmet/effect/effect";
+import { fork } from "@sekhmet/effect/fiber";
+import { Runtime } from "@sekhmet/effect/runtime";
+import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+import { Ok } from "@sekhmet/enum/result";
+
+interface Deps {
+	readonly now: () => number;
+	readonly name: string;
+}
+interface App {
+	readonly deps: Deps;
+}
+
+const greet = ask<Deps>().map(({ now, name }) => `${name} at ${now()}`);
+
+const runtime = new Runtime<App>({
+	input: { deps: { now: () => 1, name: "Ada" } },
+	config: { scheduler: new Scheduler({ schedule: sync() }) },
+});
+
+const results: unknown[] = [];
+const effects: Effect<App, string, never>[] = [
+	// All of it
+	greet.provide({ now: () => 2, name: "Grace" }),
+	// The part of the app's input that it reads
+	greet.mapInput((app: App) => app.deps),
+	// One field of it: what is left comes from the next mapInput out
+	greet
+		.mapInput((rest: Omit<Deps, "name">): Deps => ({ ...rest, name: "Alan" }))
+		.mapInput((app: App) => app.deps),
+];
+for (const effect of effects) {
+	fork(runtime, effect).join((result) => results.push(result));
+}
+
+assertEquals(
+	results,
+	[Ok("Grace at 2"), Ok("Ada at 1"), Ok("Alan at 1")],
+	"each effect should read the input it was given",
+);
+```
+
+When making the input takes an effect, `and` runs it first and passes its value on:
+`loadDeps.and(greet)`.
 
 ## Recover from a typed failure
 
@@ -375,5 +441,5 @@ assertEquals(
 It isn't built in: a microtask already keeps `fork` from running the effect
 inside its caller, which is what matters to code after `fork`, and a macrotask
 for every `Started` turn makes one-at-a-time forks about four times slower
-([effect decision 11](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/effect.md#11-a-schedule-knows-why-a-turn-starts-222-296)).
+([effect decision 14](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/effect.md#14-a-schedule-knows-why-a-turn-starts-222-296)).
 A built-in option may come later; adding one won't break this recipe.

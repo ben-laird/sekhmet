@@ -6,7 +6,7 @@
  */
 
 import { Ok, unwrap } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import {
 	assertEquals,
@@ -106,7 +106,7 @@ Deno.test("viewed rejects reserved keys at the type level", () => {
 	assertThrows(
 		// @ts-expect-error `schema` marks a field entry
 		() => viewed({ init, view: { schema: text } }),
-		TypeError,
+		Panic,
 		undefined,
 		"a view keyed `schema` should panic, since it marks a field entry",
 	);
@@ -114,7 +114,7 @@ Deno.test("viewed rejects reserved keys at the type level", () => {
 	assertThrows(
 		// @ts-expect-error a view can't shadow a main Schema method
 		() => viewed({ init, view: { map: text } }),
-		TypeError,
+		Panic,
 		undefined,
 		"a view keyed by a main Schema method should panic",
 	);
@@ -122,7 +122,7 @@ Deno.test("viewed rejects reserved keys at the type level", () => {
 	assertThrows(
 		// @ts-expect-error a view can't shadow the `with` getter
 		() => viewed({ init, view: { with: text } }),
-		TypeError,
+		Panic,
 		undefined,
 		"a view keyed `with` should panic, since it would shadow the getter",
 	);
@@ -130,7 +130,7 @@ Deno.test("viewed rejects reserved keys at the type level", () => {
 	assertThrows(
 		// @ts-expect-error a view has no symbol keys: a schema keeps its params under one
 		() => viewed({ init, view: { [struct]: text } }),
-		TypeError,
+		Panic,
 		undefined,
 		"a view keyed by the struct symbol should panic",
 	);
@@ -140,31 +140,53 @@ Deno.test("viewed panics on a reserved key smuggled past the types by widening",
 	/** The prefix of the panic message `viewed` throws on a reserved key. */
 	const VIEWED_PANIC = "viewed:";
 
+	/** A symbol key that isn't the struct's. */
+	const SYMBOL = Symbol("s");
+
 	// Given: views widened by assignment, each hiding a reserved key
 	const evil = new Schema({ parse: (input: string) => Ok(input.length) });
 	const init = { parse: (input: string) => Ok(input) };
-	const cases: { name: string; view: { readonly label: string } }[] = [
+	const cases: { name: string; key: PropertyKey; value: unknown }[] = [
 		{
 			name: "the struct symbol, replacing the parser",
-			view: { label: "x", [struct]: getStructParams(evil) },
+			key: struct,
+			value: getStructParams(evil),
 		},
-		{ name: "another symbol", view: { label: "x", [Symbol("s")]: 1 } },
-		{ name: "a main method", view: { label: "x", map: 1 } },
-		{ name: "the with getter", view: { label: "x", with: 1 } },
-		{ name: "schema", view: { label: "x", schema: text } },
-		{ name: "__proto__", view: JSON.parse('{"label":"x","__proto__":{}}') },
+		{ name: "another symbol", key: SYMBOL, value: 1 },
+		{ name: "a main method", key: "map", value: 1 },
+		{ name: "the with getter", key: "with", value: 1 },
+		{ name: "schema", key: "schema", value: text },
+		{ name: "__proto__", key: "__proto__", value: {} },
 	];
 
-	for (const { name, view } of cases) {
+	for (const { name, key, value } of cases) {
+		const view: { readonly label: string } = Object.defineProperty(
+			{ label: "x" },
+			key,
+			{ value, enumerable: true },
+		);
+
 		await t.step(name, () => {
 			// When: building a schema with it
 
 			// Then: it panics, rather than replace the params or a member
-			assertThrows(
+			const thrown = assertThrows(
 				() => viewed({ init, view }),
-				TypeError,
+				Panic,
 				VIEWED_PANIC,
 				"a reserved key hidden by widening should still panic",
+			);
+
+			assertEquals(
+				thrown.name,
+				"Panic (InvalidViewKey)",
+				"the panic's name should say that a view's key is invalid",
+			);
+
+			assertStrictEquals(
+				thrown.cause,
+				key,
+				"the panic's cause should be the key",
 			);
 		});
 	}

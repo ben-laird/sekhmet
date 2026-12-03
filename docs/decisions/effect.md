@@ -111,9 +111,14 @@ changed after the check. _Decided by the owner, 2026-11-30 (#216)._
 ## 5. Main's `and`, `andThen`, `or` and `orElse` infer as mini's do (#15, #220)
 
 _Superseded on 2026-11-30, for values and errors, by
-[decision 8](#8-the-receiver-decides-values-and-errors-237): the receiver's
-types are kept, so they don't join. The input, which parameters are shared, and
-`Effect`'s variance still hold._
+[decision 8](#8-the-receiver-decides-values-and-errors-237), and **in force
+again from 2026-12-01**, when decision 8 was superseded
+([enum, decision 6](enum.md#6-main-infers-as-mini-does-237)): the four methods
+are mini's signatures with `self` as `this`, so they join what mini joins. The
+signature below is the old form; today's is
+`andThen<U, SelfI = I, SelfE = E, SelfT = T>(this: mini.Effect<SelfI, SelfT, SelfE>, nextStep: (value: SelfT) => mini.Effect<SelfI, U, SelfE>): Effect<SelfI, U, SelfE>`,
+whose receiver erases nothing, so a union of effects whose callback would be
+handed different values or errors is rejected, as in mini._
 
 Main's four sequencing combinators infer what the receiver and the argument
 both supply from the two together, as mini's free functions do, through a
@@ -224,6 +229,13 @@ one is treated as a promise. _Decided by the owner, 2026-11-30 (#219)._
 
 ## 8. The receiver decides values and errors (#237)
 
+_**Superseded on 2026-12-01** by
+[enum, decision 6](enum.md#6-main-infers-as-mini-does-237): main infers as mini
+does, because of Hyrum's law and the parity rule (#281, types included), and
+because this form brought #285's wrong steps. Decision 5 is in force again. The
+input rule below holds unchanged, since mini infers the input from both steps
+too. The text records the form as it was._
+
 Main's four sequencing combinators keep the receiver's value and error types,
 as in enum ([enum, decision 5](enum.md#5-the-receiver-decides-237)). A step
 supplies one only where the receiver's is `never`:
@@ -332,7 +344,9 @@ a complete fiber took 5 steps where mini's takes 3, which changed which of two
 fibers ends first at step budgets of 1 to 4. So main's is written by hand, in
 the `concurrency` entrypoint, and converts as the fiber completes, through main
 `join`; `Fiber`'s method is that function, borrowed. Its return type is the
-exported alias `JoinedEffect<T, E>`, which the owner kept (2026-12-01): spelled
+exported alias `JoinedEffect<T, E>` (since
+[decision 10](#10-joineffect-is-generic-in-its-input-258),
+`JoinedEffect<T, E, WaiterI>`), which the owner kept (2026-12-01): spelled
 out, gen-main would import main's types under mini's names. Both forms share the step
 that waits (`await-result.ts`), and tests compare their steps and their order.
 Accepting the two steps was decided and reversed the same day. _Decided by the
@@ -358,7 +372,124 @@ difference:
   payloads a main enum converts when it is made would miss the result that
   arrives later. It can change once #209 makes the state immutable.
 
-## 10. A throwing task doesn't stop the scheduler (#215)
+## 10. `joinEffect` is generic in its input (#258)
+
+`joinEffect<I, T, E, WaiterI = unknown>(self: Fiber<I, T, E>): Effect<WaiterI,
+T, FiberError<E>>`, in mini and in main's function; main's method is
+`joinEffect<WaiterI = unknown>(): JoinedEffect<T, E, WaiterI>`. It was
+`Effect<void, …>`, so it fitted no chain that reads an input:
+[decision 6](#6-success-and-failure-are-generic-in-everything-220) moved
+`Success` and `Failure` to a generic input, and this is the same change to the
+last effect the package builds that reads nothing. The fiber's own input `I` was
+given when it was forked, and has nothing to do with the waiter's. The new
+parameter comes last, so an explicit `joinEffect<I, T, E>(fiber)` still means
+what it did.
+
+**What stops compiling is what decision 6 stopped for `Success`:** where the
+waiting effect's inferred type decides the input, it is now `unknown` and not
+`void`. That is the left side of main's `zip` with a right side declared
+`Effect<void, …>`; main's `andThen` and `orElse` with an explicit value or error
+but no input (`andThen<number>(() => voidStep)`); a `let`, an array or a `Map`
+whose type is inferred from it and that is later given an `Effect<void, …>`; and
+a value of type `JoinedEffect<T, E>`, or an implementation of `joinEffect`, made
+from an `Effect<void, …>`. Each is fixed by naming the input:
+`joinEffect<void>()`, `JoinedEffect<T, E, void>`.
+
+Alternatives ruled out:
+
+- _`Effect<unknown, …>`, not generic:_ the same calls stop, and there is no type
+  argument to fix them with.
+- _Generic, with `void` as its default:_ stops none of those calls but
+  implementations of `joinEffect`, and fits where the input is expected of it
+  (`readsConfig.andThen(() => fiber.joinEffect())`). A stored one, one with an
+  operator after it (`fiber.joinEffect().map(f)`) and one that comes first in a
+  chain are still `void`, so half the bug stays.
+
+## 11. `zipWith` takes an object, and `combine` the pair (owner, 2026-12-02, #289)
+
+`zipWith(self, { other, combine })` in mini and in concurrency's function, and
+`effect.zipWith({ other, combine })` on main `Effect`: `zip`, combined by a
+function. Its argument is an object, `ZipWithParams`, per the named-arguments
+rule, so a call says which effect is the other side and which function combines
+them.
+
+`combine` takes one parameter, the pair `zip` yields:
+`combine: (pair: [left: T, right: U]) => V`, called as
+`combine: ([name, posts]) => …`. One parameter keeps it within the
+named-arguments rule, which exempts a single-parameter callback; the pair is the
+shape `zip` already yields, so `zipWith` is `zip`, then `map` with the same
+callback; and destructuring lets callers keep their own names for the two
+values.
+
+It is built so, `map(zip(self, other), combine)`, and shares their code: it
+fails, panics and cancels as `zip` does, a throw in `combine` is an exception as
+in any operator, and it takes the steps of the two written out, two more than
+`zip`. It inherits `zip`'s known bugs too (#218, #248).
+
+Alternatives ruled out:
+
+- _Positional, `zipWith(self, other, combine)`, as in Effect-TS:_ breaks the
+  named-arguments rule; the owner chose the object.
+- _A `combine` of two values, `(left, right) => V`:_ a two-parameter callback,
+  which the named-arguments rule doesn't exempt, and a different callback from
+  the one `zip(…).map(…)` takes.
+- _A `combine` of an object, `({ left, right }) => V`:_ names the values `left`
+  and `right` at every call, or makes callers rename them, and is a shape `zip`
+  doesn't yield.
+
+## 12. `ask`, `mapInput` and `provide`: an effect's input (#289)
+
+_Decided by the owner, 2026-12-02 (#289), from a prototype on
+`proto/289-operators`._
+
+**`ask()` is an effect that succeeds with its own input**,
+`new Effect((input) => Ready(Ok(input)))`, so it costs what a `Success` does.
+An effect that reads its dependencies starts from it and goes on with
+`andThen`: `ask<Deps>().andThen(({ db }) => …)`. It is a function, not a
+constant, so that it takes the input's type. The testing guide wrote one by hand
+before.
+
+**`mapInput(self, adapt)` is the general operator, and `provide(self, input)` its
+simple case**, `mapInput(self, () => input)`. The name and the argument order are
+those of `@sekhmet/issue`'s `Recovery.mapInput`. `mapInput` can't be written
+without `getStructParams` or an effect that reads its input; `provide` can, as
+`Success(input).and(effect)`, which reads backwards, costs two steps, and widens a
+literal (`mode: "on"` becomes a `string`).
+
+**They cost one step.** Without the `Deferred` they cost none, but each calls into
+the next, and about 9,000 nested overflowed the stack (it varies from run to run;
+measured on Deno 2.9.8, default stack). The overflow doesn't crash the program:
+the fiber ends `Panicked` with the `RangeError`.
+
+**`provide` gives the whole input; there is no partial
+`provide(effect, part): Effect<Omit<I, keyof P>, …>`.** Its types accept a part
+whose field is optional and so may be missing, a misspelled field, and a class
+whose getters a spread drops; `Omit` collapses a union input to its common
+fields; generic code can't call it; and its body needs a cast, since TypeScript
+can't see that `Omit<I, K> & P` is an `I`. `mapInput` with the rest annotated
+does the same in one line, checked:
+`effect.mapInput((rest: Omit<Deps, "db">): Deps => ({ ...rest, db }))`.
+
+**Main's `mapInput` and `provide` infer as mini's do** (decision 5, and
+[enum, decision 6](enum.md#6-main-infers-as-mini-does-237)): gen-main lists them
+as joint in `I`, since the receiver and `adapt`'s return, or the input given,
+both supply it. Each is mini's signature with `self` as `this`:
+`mapInput<U, SelfI = I, SelfT = T, SelfE = E>(this: mini.Effect<SelfI, SelfT, SelfE>, adapt: (input: U) => SelfI): Effect<U, SelfT, SelfE>`.
+In the plain form the receiver fixed `I`, so main accepted an unannotated
+literal mini rejects (`mapInput((url: string) => ({ url, mode: "on" }))`, whose
+`"on"` widens to a `string`); now both reject it.
+
+**Not added.** The prototype had three more:
+
+- `inspectEffect(self, (value) => effect)`, which runs an effect and keeps the
+  value, is left for later, after #237 merges: its parameters want joint
+  inference, as `andThen`'s do.
+- `inspectErrorEffect`, the same for a typed failure, is left out: the
+  inspector's own failure would replace, and lose, the error it inspects.
+- `flatten(self)`, `andThen(self, (inner) => inner)`, is left out: nothing needs a
+  nested effect, and no doc or test nests one except by mistake.
+
+## 13. A throwing task doesn't stop the scheduler (#215)
 
 A raw task that threw inside a turn left the `Scheduler` `Running` (or
 `Scheduled`, after a yield) for good: the throw escaped the turn loop before it
@@ -407,7 +538,7 @@ now goes through the same entry as the first turn, which sets `Running`.
 schedule function itself throws, which still leaves the scheduler `Scheduled`
 for good.
 
-## 11. A schedule knows why a turn starts (#222, #296)
+## 14. A schedule knows why a turn starts (#222, #296)
 
 `throttled` ran a turn synchronously unless `turnIndex % turnsPerTick` was 0,
 and `batched` chose a microtask or a macrotask from `stepsLastTurn`. The

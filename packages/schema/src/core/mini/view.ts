@@ -9,6 +9,7 @@
  * @module
  */
 
+import { panic } from "@sekhmet/panic/mini/core";
 import { Schema, type SchemaInit } from "./schema.ts";
 
 /**
@@ -107,19 +108,28 @@ export const RESERVED_VIEW_NAMES: ReservedViewNames =
 	});
 
 /**
- * Panics with a `TypeError` unless every own key of `view` may be a view's:
+ * Panics with `InvalidViewKey` unless every own key of `view` may be a view's:
  * not a symbol, not a reserved name ({@linkcode RESERVED_VIEW_NAMES}), and
  * not `__proto__`, which `Object.assign` would set as the prototype. The
  * types already reject these; a view widened by assignment can still carry
  * them, and copying one would replace a schema's params or shadow a method.
  */
 function assertViewKeys(view: object): void {
-	if (Object.getOwnPropertySymbols(view).length > 0) {
-		throw new TypeError("viewed: a view can't have symbol keys");
+	const [symbol] = Object.getOwnPropertySymbols(view);
+	if (symbol !== undefined) {
+		panic({
+			name: "InvalidViewKey",
+			message: "viewed: a view can't have symbol keys",
+			cause: symbol,
+		});
 	}
 	for (const key of Object.keys(view)) {
 		if (Object.hasOwn(RESERVED_VIEW_NAMES, key) || key === "__proto__") {
-			throw new TypeError(`viewed: "${key}" is reserved, not a view key`);
+			panic({
+				name: "InvalidViewKey",
+				message: `viewed: "${key}" is reserved, not a view key`,
+				cause: key,
+			});
 		}
 	}
 }
@@ -260,9 +270,8 @@ export interface ViewedOptions<I, O, E, V extends object> {
  * holds. Use it with `custom()` nodes to give a composite of your own typed
  * children. A reserved key ({@linkcode ReservedViewKey}) is a type error;
  * since a view widened by assignment can still carry one, `viewed` also
- * panics with a `TypeError` on a symbol key, a reserved name or
- * `__proto__`, rather than let it replace the schema's params or shadow a
- * method.
+ * panics on a symbol key, a reserved name or `__proto__`, rather than let it
+ * replace the schema's params or shadow a method.
  *
  * @template I The input type
  * @template O The output type
@@ -270,6 +279,8 @@ export interface ViewedOptions<I, O, E, V extends object> {
  * @template V The view
  * @param options The schema's init, and its view
  * @returns The schema, with the view's properties
+ * @throws {Panic} `Panic (InvalidViewKey)`, whose cause is the key, when a key
+ *   of `view` is not one a view may have
  *
  * @example
  * ```ts

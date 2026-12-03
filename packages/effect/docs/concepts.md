@@ -17,7 +17,8 @@ type parameters are:
 - `E`, the typed **error**.
 
 Building an effect never runs it. You build them with `Success(value)`,
-`Failure(error)`, or `new Effect(fn)`, and derive new ones with combinators:
+`Failure(error)`, `ask()` (which succeeds with its input), or `new Effect(fn)`,
+and derive new ones with combinators:
 
 | Combinator                                             | Runs when     | Does                                               |
 | ------------------------------------------------------ | ------------- | -------------------------------------------------- |
@@ -30,22 +31,37 @@ Building an effect never runs it. You build them with `Success(value)`,
 | `orElse(f)`                                            | typed failure | runs the effect `f(error)` with the same input     |
 | `or(fallback)`                                         | typed failure | runs `fallback` with the **error as its input**    |
 | `inspect(f)`, `inspectError(f)`, `inspectException(f)` | that arm      | calls `f` for a side effect, keeps the outcome     |
+| `provide(x)`                                           | —             | runs the effect with the input `x`                 |
+| `mapInput(f)`                                          | —             | runs the effect with the input `f(input)`          |
 | `zip(other)`                                           | —             | runs both concurrently, succeeds with a tuple      |
+| `zipWith({ other, combine })`                          | —             | `zip`, then combines the pair with `combine`       |
 
-In the four sequencing combinators (`andThen`, `and`, `orElse`, `or`) the
-effect you call them on decides the value or error type it shares with the next
-step. That step supplies it only where the effect has none, so a step that can't
-fail may be followed by one that can. Any other mismatch is a type error, never
-a union: map one error to the other with `mapError`, or name the wider type
+The four sequencing combinators (`andThen`, `and`, `orElse`, `or`) infer what
+mini's functions do: the value or error the effect shares with the next step
+comes from the two together. A step that can't fail may be followed by one that
+can, two string-literal errors become a union, and of two error classes where
+one fits the other, the wider wins. Two unrelated types are a type error: map
+one error to the other with `mapError`, or name the wider type
 (`andThen<User, Config, NotFound | Denied>(…)`). The input is what both steps
 need: one that reads no input may be followed by one that does, and one that
 reads a `Config` by one that reads a config that says more. Two unrelated inputs
-are a type error.
+are a type error. A union of effects whose callback would be handed different
+values (`Effect<I, string, E> | Effect<I, number, E>` with `andThen`) is one
+too, as in mini: annotate it with one type, `Effect<I, string | number, E>`. A
+union of effects that read different inputs takes `and` and `or` once annotated
+with an input both accept, `Effect<Config & Database, T, E>`.
 
-One wrong step can compile, a known bug
-([#285](https://github.com/ben-laird/sekhmet/issues/285)): in code generic over an
-effect's types, after a step that fits, a step of another type parameter can be
-accepted too. Annotate what the steps return.
+One wrong step can compile, a TypeScript bug
+([microsoft/TypeScript#65752](https://github.com/microsoft/TypeScript/issues/65752),
+sekhmet [#285](https://github.com/ben-laird/sekhmet/issues/285)), in main and
+mini alike. In code generic over an effect's types whose value is a union with a
+type parameter in it (`e: Effect<I, T | null, E>`), a fallback of another type
+parameter compiles after one that fits: in one chain (`e.or(next).or(other)`) or
+in two calls off `e`. Annotating each step, or the function's result, with
+`Effect<I, T | null, E>` doesn't catch it, and the result is typed as holding a
+`T` while it holds the other. Check such fallbacks by hand. The opposite order,
+`e.or(other)` then `e.or(next)`, crashes TypeScript 5.8 to 6.0 ("Debug Failure.
+No error for last overload signature"), where 7.0 reports the error.
 
 The input comes from the runtime (see below), so an effect can read
 configuration or dependencies without closures:
@@ -91,7 +107,8 @@ An effect's function returns a `Continuation`, one step of the computation:
   cleanup a cancelled fiber calls.
 - `Deferred(() => next)`: one more synchronous step.
 - `Chained({ firstStep, nextStep })`: run `firstStep`, then continue with
-  `nextStep(result)`. Every combinator but `zip` builds one.
+  `nextStep(result)`. Every combinator but `zip`,
+  `provide` and `mapInput` builds one.
 
 Only the first call to `resolve` counts; later calls are ignored.
 
@@ -121,7 +138,8 @@ Once regrouped, a step of the work costs the same few calls however many
 combinators surround it.
 
 A combinator costs a fiber two steps, whether it applies to the result or passes
-it on: one runs its first step, and one its next step. (An outermost next step
+it on: one runs its first step, and one its next step. `provide` and
+`mapInput` wait for nothing, and cost one. (An outermost next step
 that throws saves the step that would have completed the fiber.) So `map` over a
 `Success` takes four: one starts the effect, one runs the first step, one the
 `map`, and one completes the fiber.
@@ -171,8 +189,9 @@ has already completed, a finalizer's throw isn't logged, and goes to `join`'s
 caller.
 
 `fiber.joinEffect()` turns a fiber into an effect that waits for it, so you can
-compose a running fiber with other effects. Its error is the fiber's whole
-`FiberError`.
+compose a running fiber with other effects. It reads nothing of its input, so it
+fits in a chain under any, whatever input the fiber itself was given. Its error
+is the fiber's whole `FiberError`.
 
 Both hand out main values: the result is a main `Result`, and its error a main
 `FiberError`, so `result.isErrAnd((error) => error.isCancelled())` chains. Your

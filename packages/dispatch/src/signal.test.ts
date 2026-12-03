@@ -375,12 +375,75 @@ Deno.test("a DispatchSignal can't be built without a controller", () => {
 		});
 	};
 
-	// Then: it throws, like new AbortSignal()
+	// Then: it panics, as new AbortSignal() throws
+	const thrown = assertThrows(
+		attempt,
+		Panic,
+		"Illegal constructor: get a DispatchSignal from a DispatchController",
+		"building a DispatchSignal without the package's token should panic",
+	);
+
+	assertEquals(
+		thrown.name,
+		"Panic (IllegalConstructor)",
+		"the panic's name should say that the constructor is not for use",
+	);
+
+	assertEquals(
+		thrown.cause,
+		null,
+		"the panic should have no cause, since no value explains the mistake",
+	);
+});
+
+Deno.test("a DispatchSignal can't be built with no argument either", () => {
+	// Given: a caller with no types
+
+	// When: it builds a signal with no argument
+	const attempt = (): unknown => {
+		// @ts-expect-error: the constructor's options are required
+		return new DispatchSignal();
+	};
+
+	// Then: it panics the same way, not with the engine's own TypeError
 	assertThrows(
 		attempt,
-		TypeError,
+		Panic,
 		"Illegal constructor",
-		"building a DispatchSignal without the package's token should throw a TypeError",
+		"building a DispatchSignal with no argument should panic",
+	);
+});
+
+Deno.test("a boundary reports an illegal DispatchSignal once, as the panic it is", () => {
+	// Given: an inner and an outer boundary of one runtime
+	const { panics, reported } = recordingPanics();
+
+	// When: building a signal without a controller panics through both
+	const caught = panics.catchUnwind(() => {
+		const inner = panics.catchUnwind(() => {
+			// @ts-expect-error: the constructor's options are required
+			return new DispatchSignal();
+		});
+
+		return inner.value().unwrap().unwrap();
+	});
+
+	// Then: the outer boundary holds that panic, not a wrapper of it
+	const payload = caught.value().unwrap().unwrapPanicked();
+
+	assertInstanceOf(payload, Panic, "the payload should be a Panic");
+
+	assertEquals(
+		payload.name,
+		"Panic (IllegalConstructor)",
+		"the payload should be the panic itself, not a Panic (Foreign)",
+	);
+
+	// Then: it was reported once
+	assertEquals(
+		reported,
+		[payload],
+		"a panic that crosses two boundaries of one runtime should be reported once",
 	);
 });
 

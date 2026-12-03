@@ -28,7 +28,8 @@ one runs nothing; it runs only once it is forked on a [runtime](#runtime).
 
 The value an effect receives when it runs. It comes from the
 [runtime](#runtime), or from `ctx.fork` for a child fiber, so an effect can
-read configuration or dependencies without closures.
+read configuration or dependencies without closures. `ask` reads it, `provide`
+gives an effect its input instead, and `mapInput` makes it from another.
 
 ### Success and Failure
 
@@ -68,10 +69,10 @@ reports it as [Panicked](#fiber-error).
 
 A function that derives a new effect from others: `map`, `mapError`, `mapOr`,
 `mapOrElse`, `andThen`, `and`, `orElse`, `or`, `inspect`, `inspectError`,
-`inspectException` and `zip`. `andThen` and `orElse` run the next effect with
-the **same input**; `and` and `or` pass the value or error **as its input**.
-These four infer their types from both steps, and reject errors or values of
-two unrelated types.
+`inspectException`, `provide`, `mapInput`, `zip` and `zipWith`. `andThen` and
+`orElse` run the next effect with the **same input**; `and` and `or` pass the
+value or error **as its input**. These four infer their types from both steps,
+and reject errors or values of two unrelated types.
 
 ## Continuations
 
@@ -194,7 +195,8 @@ nothing.
 
 `fiber.joinEffect()` in main, or `joinEffect(fiber)` from
 `@sekhmet/effect/concurrency` or mini: an effect that waits for a
-fiber and succeeds with its value. Its typed error is the fiber's whole
+fiber and succeeds with its value. It reads nothing of its input (`unknown`
+unless annotated), so it fits under any. Its typed error is the fiber's whole
 [fiber error](#fiber-error), a main one in main.
 
 ### Zip
@@ -203,6 +205,12 @@ fiber and succeeds with its value. Its typed error is the fiber's whole
 `@sekhmet/effect/concurrency` or mini: runs both effects concurrently on child fibers with the
 same input, and succeeds with `[left, right]` in argument order. If either side
 fails, it cancels the other; cancelling the zip cancels both sides.
+
+`left.zipWith({ other: right, combine })` in main, or
+`zipWith(left, { other: right, combine })` from `@sekhmet/effect/concurrency`
+or mini, is a zip whose pair `combine([leftValue, rightValue])` turns into one
+value: `zip`, then `map` with `combine`, so it ends, cancels and takes its
+steps as those two do.
 
 ## Running
 

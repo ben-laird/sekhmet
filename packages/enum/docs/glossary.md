@@ -107,11 +107,14 @@ than redefining them:
   `ControlFlow<T, T>`. Calling one on any other receiver is a type error.
 - **Open**: what a receiver's type parameter is when the receiver has no value
   of it: `never`, as the error of an `Ok(1)` is.
-- **Decided** (`Decided<Self, Arg>`): the type a main method settles on where
-  its receiver and its argument each have one: the receiver's, or the
-  argument's where the receiver's is [open](#operations). Never a union of the
-  two. A method whose argument adds a type instead of sharing the receiver's
-  (`Recovery`'s `when`) doesn't use it.
+- **Joint method**: a main method whose receiver and argument share a type
+  parameter (`or`, `andThen`), declared as its mini function's signature with
+  `self` as `this`, so it infers what mini does: `None().or(Some(1))` is an
+  `Option<number>`, and two string-literal errors join into a union.
+- **Erased** (`Erased<T>`): a type parameter a function doesn't use, in its
+  receiver's place, which nothing is inferred from, so a union of receivers may
+  disagree on it: `Result`'s `and` erases the value and its `or` the error,
+  and `Option`'s `and` erases the value.
 - **`fromMini`**: the static method of each main class that gives a main view
   of a mini value (`Option.fromMini(miniOption)`). The view shares the mini
   value's state, so a main slot writes to the mini slot it views.

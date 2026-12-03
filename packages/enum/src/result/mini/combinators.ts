@@ -5,6 +5,7 @@
  * @module
  */
 
+import type { Erased } from "@/src/core/mini/core.ts";
 import { match } from "@/src/core/mini/exit.ts";
 import { iterIsolated } from "@/src/core/mini/isolate.ts";
 import { None, type Option, Some } from "@/src/option/mini/core.ts";
@@ -185,7 +186,7 @@ export function flatten<T, E>(self: Result<Result<T, E>, E>): Result<T, E> {
  * ```
  */
 export function and<T, E, U>(
-	self: Result<T, E>,
+	self: Result<Erased<T>, E>,
 	res: Result<U, E>,
 ): Result<U, E> {
 	return match(self)({
@@ -265,7 +266,7 @@ export function andThen<T, E, U>(
  * ```
  */
 export function or<T, E, F>(
-	self: Result<T, E>,
+	self: Result<T, Erased<E>>,
 	res: Result<T, F>,
 ): Result<T, F> {
 	return match(self)({

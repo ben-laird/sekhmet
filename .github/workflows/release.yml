@@ -1,4 +1,7 @@
-# Release on merge to main. Every push runs the full quality gate
+# Releases what is pending on main, once a day and on demand (#288). A merge
+# releases nothing by itself: its Records wait on main for the next run. A run
+# asks dv what there is to release, and with nothing pending and nothing
+# untagged it ends there. Otherwise it goes through the full quality gate
 # (`deno task ci`), then scripts/release/main.ts:
 #
 #   1. dv status       capture what is pending before Records are consumed
@@ -8,7 +11,24 @@
 #                       push the tags
 #   5. gh release       one GitHub Release per tag that reached JSR
 #
-# With nothing pending and nothing untagged the run is a quick no-op.
+# A successful run, a no-op included, then deploys the docs site (docs.yml,
+# called as the `docs` job) from the commit it released: the chore(release)
+# commit it pushed, or main's tip as the job checked it out. The site so never
+# describes a pending Record, and a change merged without a Record (docs,
+# refactors) reaches it with the next run, as intended. A version that was
+# tagged but failed to publish stays on the site, missing from JSR, until a
+# forced run publishes it: the next unforced run is a no-op that deploys.
+#
+# A version that was tagged and never reached JSR is not "untagged": the daily
+# run never retries it, so a failed publish needs a manual run with `force`.
+# Any run, forced or not, releases everything pending.
+#
+# To release now, run this workflow on main from the Actions tab
+# (`gh workflow run release.yml`). GitHub disables a scheduled workflow after
+# 60 days without repository activity, and with it the manual trigger:
+# `gh workflow enable release.yml` turns both back on. Forks start with
+# schedules disabled, and a fork has no DV_PAT to release with.
+#
 # JSR auth is GitHub OIDC (id-token: write); every @sekhmet package is linked
 # to this repository on jsr.io, so no token is stored.
 #
@@ -17,19 +37,20 @@
 # are pushed with DV_PAT, the owner's fine-grained token (this repository
 # only, `contents: write` and `workflows: write`), which has the ruleset's
 # admin bypass. Unlike GITHUB_TOKEN pushes, PAT pushes trigger workflows:
-#   - this one: the bump commit starts a `release` run that the job's `if:`
-#     guard skips, so a release never recurses;
-#   - ci.yml and compat.yml run on the bump commit, as on any push to main;
-#   - docs.yml redeploys the site from the bump commit;
-#   - compat-smoke.yml fires when each `release` run completes, but smokes
-#     only after a successful one, so the skipped run adds nothing.
+#   - not this one, which has no push trigger, so a release never recurses;
+#   - ci.yml and compat.yml run on the bump commit, as on any push to main.
+# compat-smoke.yml starts when a `release` run on main completes, and smokes
+# only when its `release` job succeeded, whatever became of `docs`.
 # No workflow triggers on tags or releases.
 
 name: release
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # Daily at 12:07 UTC (06:07 US Central standard time), just past 12:00:
+    # GitHub delays, and may drop, scheduled runs under load, which is highest
+    # at the start of every hour. A run can still start hours late.
+    - cron: "7 12 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -37,6 +58,9 @@ on:
         type: boolean
         default: false
 
+# One release at a time. A run started meanwhile waits; only one can wait, so a
+# newer one replaces it: a queued forced run can be replaced, unforced, by the
+# scheduled one (CONTRIBUTING.md, "When a release fails").
 concurrency:
   group: release
   cancel-in-progress: false
@@ -46,17 +70,22 @@ jobs:
     runs-on: ubuntu-latest
     # Only main: a manual run on another branch would push that branch to main
     # and publish it (scripts/release also refuses unless HEAD is main's tip).
-    # startsWith, not contains: a squash merge can mention the prefix in its body.
-    if: ${{ github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     timeout-minutes: 30
     permissions:
       contents: write
       id-token: write
+    outputs:
+      sha: ${{ steps.released.outputs.sha }}
     steps:
       # Third-party actions are SHA-pinned in this job, which holds write and
       # OIDC permissions; .github/dependabot.yml proposes the bumps.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # main's tip when the job starts, not the commit that triggered the
+          # run: that one is stale in a run that waited behind another release
+          # and in a re-run, and scripts/release refuses anything but the tip.
+          ref: ${{ github.ref }}
           fetch-depth: 0
           fetch-tags: true
           # checkout persists this token for git, so `git push` and
@@ -68,21 +97,35 @@ jobs:
           deno-version: v2.9.8
           cache: true
 
-      # Never publish a red tree. The ruleset requires a green ci.yml before a
-      # PR merges, but admins can bypass it and push straight to main, so run
-      # the same gate again before any dv step.
-      - name: Quality gate
-        run: deno task ci
-
       # dv itself is pinned by scripts/dv/deno.json and deno.lock.
       - uses: ./.github/actions/setup-dv
 
+      # Read-only (`dv status`), so it may run before the gate. A dv failure or
+      # unreadable answer fails the step, and so the run (scripts/release/src/
+      # check.ts); only `release=false` skips the rest. The later steps test
+      # for anything but "false", so a step that succeeded without printing
+      # still releases.
+      - name: Check what there is to release
+        id: check
+        env:
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: deno run --frozen --allow-all scripts/release/main.ts --check $FORCE >> "$GITHUB_OUTPUT"
+
+      # Never publish a red tree. The ruleset requires a green ci.yml before a
+      # PR merges, but admins can bypass it and push straight to main, so run
+      # the same gate again before dv changes anything.
+      - name: Quality gate
+        if: ${{ steps.check.outputs.release != 'false' }}
+        run: deno task ci
+
       - name: Configure git identity
+        if: ${{ steps.check.outputs.release != 'false' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Release
+        if: ${{ steps.check.outputs.release != 'false' }}
         env:
           # gh only views and creates GitHub Releases for tags already pushed
           # (scripts/release/main.ts); that is not a push to main, so the
@@ -91,3 +134,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force && '--force' || '' }}
         run: deno run --frozen --allow-all scripts/release/main.ts $FORCE
+
+      # The commit this run released, for the docs: HEAD after `dv version`
+      # committed (and `git push` put it on main), or the checkout when there
+      # was nothing to version. Not main's tip now: merges can land mid-run.
+      - name: Record the released commit
+        id: released
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Only after a successful release: a failed one may leave JSR behind main.
+  docs:
+    needs: release
+    uses: ./.github/workflows/docs.yml
+    with:
+      ref: ${{ needs.release.outputs.sha }}
+    # A called workflow gets no more than its caller grants; Pages needs these.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
