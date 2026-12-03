@@ -7,6 +7,7 @@
  * @module
  */
 
+import type { Issue } from "@sekhmet/issue/issue/mini";
 import type { Panic } from "@sekhmet/panic/mini/core";
 import {
 	flagField,
@@ -16,9 +17,9 @@ import {
 	urlField,
 } from "../workflow-panic/read.ts";
 import {
+	hasWorkflowCode,
 	messageLines,
-	WorkflowPanic,
-	type WorkflowPanicKind,
+	raiseWorkflowPanic,
 } from "../workflow-panic/workflow-panic.ts";
 
 /** One item of a {@linkcode todo}'s or {@linkcode unimplemented}'s checklist. */
@@ -43,10 +44,11 @@ export interface TodoOptions {
 export type UnimplementedOptions = TodoOptions;
 
 /**
- * The cause of the panic {@linkcode todo} throws: its options, with absent
- * parts as `undefined` and an absent checklist as `[]`. The checklist is a
- * frozen copy, with each subtask's `complete` spelled out as `true` or
- * `false`, so changing the caller's array later does not change it.
+ * The value of the issue that causes the panic {@linkcode todo} throws: its
+ * options, with absent parts as `undefined` and an absent checklist as `[]`.
+ * The checklist is a frozen copy, with each subtask's `complete` spelled out
+ * as `true` or `false`, so changing the caller's array later does not change
+ * it.
  */
 export interface TodoCause {
 	/** What is missing, if given */
@@ -57,15 +59,18 @@ export interface TodoCause {
 	readonly trackingUrl: URL | undefined;
 }
 
-/** The cause of the panic {@linkcode unimplemented} throws; the same shape as {@linkcode TodoCause}. */
+/** The value of the issue that causes the panic {@linkcode unimplemented} throws; the same shape as {@linkcode TodoCause}. */
 export type UnimplementedCause = TodoCause;
 
 /**
- * Panics as `Panic (Todo)`: this code path is not written yet, but will be.
- * Use it as a placeholder while building; `deno task ci` rejects importing it in
- * published package source.
+ * Panics as `Panic (workflow/Todo)`: this code path is not written yet, but
+ * will be. Use it as a placeholder while building; `deno task ci` rejects
+ * importing it in published package source.
  *
- * The message opens with a header line, then the description with its
+ * The panic's cause is an issue with the code `workflow/Todo`, whose message
+ * is the header and whose value is the {@linkcode TodoCause}.
+ *
+ * The panic's message opens with the header, then the description with its
  * tracking URL, then the checklist; absent parts leave no line behind:
  *
  * ```txt
@@ -77,13 +82,14 @@ export type UnimplementedCause = TodoCause;
  *
  * With a tracking URL but no description, the URL gets a line of its own:
  * `Tracked at https://example.com/issues/1`. The message lists at most fifty
- * subtasks, then `… N more subtasks`; the cause keeps them all.
+ * subtasks, then `… N more subtasks`; the issue's value keeps them all.
  *
  * @param options What is missing, all optional
  * @returns Never; it always panics
  *
  * @example
  * ```ts
+ * import { Issue } from "@sekhmet/issue/issue";
  * import { isTodoPanic, todo } from "@sekhmet/workflow/todo";
  * import { assert, assertEquals, assertThrows } from "@std/assert";
  *
@@ -96,20 +102,23 @@ export type UnimplementedCause = TodoCause;
  *
  * const thrown = assertThrows(() => parseConfig("port = 80"));
  * assert(isTodoPanic(thrown));
- * assertEquals(thrown.name, "Panic (Todo)");
- * assertEquals(thrown.cause.description, "parse the config file");
+ * assertEquals(thrown.name, "Panic (workflow/Todo)");
+ * const cause = Issue.fromMini(thrown.cause);
+ * assertEquals(cause.code(), "workflow/Todo");
+ * assertEquals(cause.value().description, "parse the config file");
  * ```
  */
 export function todo(options: TodoOptions = {}): never {
-	throw workPanic({ kind: "Todo", options });
+	return raiseWorkPanic({ kind: "Todo", options });
 }
 
 /**
- * Panics as `Panic (Unimplemented)`: this code path is deliberately not
- * supported, and is not planned. Unlike {@linkcode todo}, it may ship.
+ * Panics as `Panic (workflow/Unimplemented)`: this code path is deliberately
+ * not supported, and is not planned. Unlike {@linkcode todo}, it may ship.
  *
- * The message has the same layout as {@linkcode todo}'s, under its own
- * header and label:
+ * Its cause is an issue with the code `workflow/Unimplemented`, and its
+ * message has the same layout as {@linkcode todo}'s, under its own header
+ * and label:
  *
  * ```txt
  * a code path that is deliberately not implemented was executed
@@ -144,18 +153,26 @@ export function todo(options: TodoOptions = {}): never {
  * ```
  */
 export function unimplemented(options: UnimplementedOptions = {}): never {
-	throw workPanic({ kind: "Unimplemented", options });
+	return raiseWorkPanic({ kind: "Unimplemented", options });
 }
 
 /**
- * Whether `value` is the panic {@linkcode todo} throws. It runs no Proxy trap,
- * and a `Panic` built by hand with the same name is not one.
+ * Whether `value` is the panic {@linkcode todo} throws: a `Panic` whose cause
+ * is an issue with the code `workflow/Todo`. It recognizes a panic and an
+ * issue from another copy of their packages too, and never throws; a cause
+ * that can't be read fails it. Any `Panic` with such a cause passes, even one
+ * built by hand.
+ *
+ * It narrows to the mini `Issue`, since another copy's issue has no
+ * methods: read it with `Issue.fromMini(payload.cause).value()`.
  *
  * @param value Any caught value
- * @returns True if `todo` threw `value`, narrowing it to `Panic<TodoCause>`
+ * @returns True if `value` is a `todo` panic, narrowing it to
+ *   `Panic<Issue<TodoCause>>`
  *
  * @example
  * ```ts
+ * import { Issue } from "@sekhmet/issue/issue";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { isTodoPanic, todo } from "@sekhmet/workflow/todo";
  * import { assertEquals } from "@std/assert";
@@ -163,7 +180,10 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
  * const runtime = definePanicRuntime();
  * const unfinished: string[] = [];
  * runtime.setHook(({ payload }) => {
- *   if (isTodoPanic(payload)) unfinished.push(payload.cause.description ?? "");
+ *   if (isTodoPanic(payload)) {
+ *     const { description } = Issue.fromMini(payload.cause).value();
+ *     unfinished.push(description ?? "");
+ *   }
  * });
  *
  * runtime.catchUnwind(() => todo({ description: "retry on timeout" }));
@@ -171,17 +191,19 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
  * assertEquals(unfinished, ["retry on timeout"]);
  * ```
  */
-export function isTodoPanic(value: unknown): value is Panic<TodoCause> {
-	return WorkflowPanic.kindOf(value) === "Todo";
+export function isTodoPanic(value: unknown): value is Panic<Issue<TodoCause>> {
+	return hasWorkflowCode({ value, code: "workflow/Todo" });
 }
 
 /**
- * Whether `value` is the panic {@linkcode unimplemented} throws. It runs no
- * Proxy trap, and a `Panic` built by hand with the same name is not one.
+ * Whether `value` is the panic {@linkcode unimplemented} throws: a `Panic`
+ * whose cause is an issue with the code `workflow/Unimplemented`, from any
+ * copy. It never throws, and, like {@linkcode isTodoPanic}, passes any
+ * `Panic` with such a cause.
  *
  * @param value Any caught value
- * @returns True if `unimplemented` threw `value`, narrowing it to
- *   `Panic<UnimplementedCause>`
+ * @returns True if `value` is an `unimplemented` panic, narrowing it to
+ *   `Panic<Issue<UnimplementedCause>>`
  *
  * @example
  * ```ts
@@ -200,8 +222,8 @@ export function isTodoPanic(value: unknown): value is Panic<TodoCause> {
  */
 export function isUnimplementedPanic(
 	value: unknown,
-): value is Panic<UnimplementedCause> {
-	return WorkflowPanic.kindOf(value) === "Unimplemented";
+): value is Panic<Issue<UnimplementedCause>> {
+	return hasWorkflowCode({ value, code: "workflow/Unimplemented" });
 }
 
 /** The header line of each kind of missing work. */
@@ -211,15 +233,16 @@ const HEADERS = {
 		"a code path that is deliberately not implemented was executed",
 } as const satisfies Record<WorkKind, string>;
 
-type WorkKind = Extract<WorkflowPanicKind, "Todo" | "Unimplemented">;
+/** Which kind of missing work a panic marks: its code's name and its label. */
+type WorkKind = "Todo" | "Unimplemented";
 
-function workPanic({
+function raiseWorkPanic({
 	kind,
 	options,
 }: {
 	kind: WorkKind;
 	options: TodoOptions;
-}): WorkflowPanic<TodoCause> {
+}): never {
 	const cause: TodoCause = {
 		description: textField({ from: options, key: "description" }),
 		subtasks: Object.freeze(
@@ -227,13 +250,14 @@ function workPanic({
 		),
 		trackingUrl: urlField({ from: options, key: "trackingUrl" }),
 	};
-	return new WorkflowPanic({
-		kind,
+	return raiseWorkflowPanic({
+		code: `workflow/${kind}`,
+		header: HEADERS[kind],
 		message: guardedMessage({
 			header: HEADERS[kind],
 			build: () => workMessage({ kind, cause }),
 		}),
-		cause,
+		value: cause,
 	});
 }
 

@@ -1,46 +1,75 @@
 /**
- * The panic every workflow helper throws: a {@linkcode Panic} branded with the
- * helper that threw it, so the `is…Panic` guards recognize it without
- * running a Proxy trap and never mistake a hand-built `Panic` for one.
+ * The panic every workflow helper throws: a {@linkcode Panic} whose cause is
+ * an issue with the helper's code, such as `workflow/Todo`, holding what the
+ * helper was told as the issue's value. The `is…Panic` guards recognize it by
+ * that code, so they recognize another copy's panics too.
  *
  * @module
  */
 
+import { issue, readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic/mini/core";
 
 /**
- * Which workflow helper threw a panic. It is also the panic's name, so the panic
- * surfaces as `Panic (Todo)`, `Panic (Unreachable)` and so on.
+ * The code of the issue a workflow helper's panic carries. The panic is named
+ * after it, so it surfaces as `Panic (workflow/Todo)` and so on.
  */
-export type WorkflowPanicKind =
-	| "Todo"
-	| "Unimplemented"
-	| "Unreachable"
-	| "Invariant";
+export type WorkflowCode =
+	| "workflow/Todo"
+	| "workflow/Unimplemented"
+	| "workflow/Unreachable"
+	| "workflow/Invariant";
+// {}
 
-/** A {@linkcode Panic} thrown by a workflow helper; the private brand is its kind. */
-export class WorkflowPanic<C> extends Panic<C> {
-	constructor({
-		kind,
-		message,
-		cause,
-	}: {
-		kind: WorkflowPanicKind;
-		message: string;
-		cause: C;
-	}) {
-		super({ name: kind, message, cause });
-		this.#kind = kind;
-	}
+/**
+ * Panics with an issue of `code` as the cause: the issue's message is the
+ * one-line `header`, its value is `value`, and the panic's message is the
+ * full `message`, as the helper built it.
+ *
+ * @param params.code The helper's code
+ * @param params.header What went wrong, in a sentence: the message's first line
+ * @param params.message The panic's message, header included
+ * @param params.value What the helper was told, the issue's value
+ * @returns Never; it always panics
+ */
+export function raiseWorkflowPanic<T>({
+	code,
+	header,
+	message,
+	value,
+}: {
+	code: WorkflowCode;
+	header: string;
+	message: string;
+	value: T;
+}): never {
+	return issue({ code, message: header, value }).raiseToPanic({ message });
+}
 
-	#kind: WorkflowPanicKind;
-
-	/** The helper that threw `value`, if a workflow helper did. */
-	static kindOf(value: unknown): WorkflowPanicKind | undefined {
-		if (typeof value !== "object" || value === null || !(#kind in value)) {
-			return undefined;
+/**
+ * Whether `value` is a `Panic` (of any copy) whose cause is an issue (of any
+ * copy) with `code`. It reads the cause once and never throws: a Proxy trap
+ * or getter that throws makes it `false`.
+ *
+ * @param params.value Any caught value
+ * @param params.code The code its cause issue should have
+ * @returns Whether `value` is a workflow panic of `code`
+ */
+export function hasWorkflowCode({
+	value,
+	code,
+}: {
+	value: unknown;
+	code: WorkflowCode;
+}): boolean {
+	try {
+		if (!(value instanceof Panic)) {
+			return false;
 		}
-		return value.#kind;
+		return readIssue(value.cause)?.code() === code;
+	} catch {
+		// A Proxy trap or the `cause` getter threw: there is no cause to read
+		return false;
 	}
 }
 

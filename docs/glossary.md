@@ -277,8 +277,10 @@ covers it ([#164](https://github.com/ben-laird/sekhmet/issues/164)).
 
 ### Cause
 
-A panic's cause (`panic.cause`) is the typed data behind it, such as
-workflow's `TodoCause` and `InvariantCause`. An issue's cause is the issue
+A panic's cause (`panic.cause`) is the typed data behind it, preferably an
+issue, as in workflow's panics, whose cause is a `workflow/Todo` or
+`workflow/Invariant` issue holding a `TodoCause` or `InvariantCause` as its
+value. An issue's cause is the issue
 that led to it, kept in its value; a lifetime's cause `C` is why it ends, the
 value `end` takes.
 

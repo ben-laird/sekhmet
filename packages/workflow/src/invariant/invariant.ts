@@ -6,8 +6,9 @@
  * @module
  */
 
+import type { Issue } from "@sekhmet/issue/issue/mini";
 import type { Panic } from "@sekhmet/panic/mini/core";
-import { WorkflowPanic } from "../workflow-panic/workflow-panic.ts";
+import { hasWorkflowCode } from "../workflow-panic/workflow-panic.ts";
 import type { DefinedAbsent } from "./defined.ts";
 import { violated } from "./violation.ts";
 
@@ -59,8 +60,9 @@ export type InvariantCheck =
 	  };
 
 /**
- * The cause of the panic {@linkcode invariant} and the other invariant checks
- * throw. `check` says which check failed and keeps the offending value(s).
+ * The value of the issue that causes the panic {@linkcode invariant} and the
+ * other invariant checks throw. `check` says which check failed and keeps
+ * the offending value(s).
  */
 export interface InvariantCause {
 	/** Which check failed, with the value(s) that failed it */
@@ -73,7 +75,7 @@ export interface InvariantCause {
 
 /**
  * Asserts that `condition` is truthy, narrowing it like any `asserts`
- * function, and otherwise panics as `Panic (Invariant)`. Use it for a
+ * function, and otherwise panics as `Panic (workflow/Invariant)`. Use it for a
  * condition that is false only when the program has a bug, never to check
  * input (return a `Result` for that).
  *
@@ -129,17 +131,22 @@ export function invariant(
 
 /**
  * Whether `value` is the panic {@linkcode invariant} (or another invariant
- * check) throws. It accepts the panic of every invariant check
- * (`invariant`, `invariantEqual`, `defined` and `satisfies`); narrow further
- * on `cause.check.kind`. It runs no Proxy trap, and a `Panic` built by hand
- * with the same name is not one.
+ * check) throws: a `Panic` whose cause is an issue with the code
+ * `workflow/Invariant`, from any copy. It accepts the panic of every
+ * invariant check (`invariant`, `invariantEqual`, `defined` and
+ * `satisfies`); narrow further on the issue value's `check.kind`. It never
+ * throws, and passes any `Panic` with such a cause, even one built by hand.
+ *
+ * It narrows to the mini `Issue`, since another copy's issue has no
+ * methods: read it with `Issue.fromMini(payload.cause).value()`.
  *
  * @param value Any caught value
- * @returns True if an invariant check threw `value`, narrowing it to
- *   `Panic<InvariantCause>`
+ * @returns True if `value` is an invariant panic, narrowing it to
+ *   `Panic<Issue<InvariantCause>>`
  *
  * @example
  * ```ts
+ * import { Issue } from "@sekhmet/issue/issue";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
  * import { assertEquals } from "@std/assert";
@@ -147,7 +154,9 @@ export function invariant(
  * const runtime = definePanicRuntime();
  * const broken: string[] = [];
  * runtime.setHook(({ payload }) => {
- *   if (isInvariantPanic(payload)) broken.push(payload.cause.expectedBehavior);
+ *   if (isInvariantPanic(payload)) {
+ *     broken.push(Issue.fromMini(payload.cause).value().expectedBehavior);
+ *   }
  * });
  *
  * runtime.catchUnwind(() => {
@@ -159,6 +168,6 @@ export function invariant(
  */
 export function isInvariantPanic(
 	value: unknown,
-): value is Panic<InvariantCause> {
-	return WorkflowPanic.kindOf(value) === "Invariant";
+): value is Panic<Issue<InvariantCause>> {
+	return hasWorkflowCode({ value, code: "workflow/Invariant" });
 }

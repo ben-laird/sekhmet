@@ -4,6 +4,8 @@
  * guard, and the types that let it compile only where a value is `never`.
  */
 
+import { Issue, readIssue } from "@sekhmet/issue/issue";
+import type * as mini from "@sekhmet/issue/issue/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -63,7 +65,7 @@ Deno.test("unreachable records and renders the impossible value", () => {
 	// Then: the message shows the value and the issue URL; the cause keeps both
 	assertEquals(
 		thrown.name,
-		"Panic (Unreachable)",
+		"Panic (workflow/Unreachable)",
 		"the panic should be named after unreachable",
 	);
 
@@ -83,7 +85,7 @@ Deno.test("unreachable records and renders the impossible value", () => {
 	);
 
 	assertEquals(
-		thrown.cause,
+		Issue.fromMini(thrown.cause).value(),
 		{ value: triangle, issueUrl: ISSUE_URL },
 		"the cause should keep the impossible value and the issue URL",
 	);
@@ -113,12 +115,12 @@ Deno.test("unreachable without options panics with the header alone", () => {
 	);
 
 	assertFalse(
-		"value" in thrown.cause,
+		"value" in Issue.fromMini(thrown.cause).value(),
 		"a cause given no value should have no value key",
 	);
 
 	assertEquals(
-		thrown.cause,
+		Issue.fromMini(thrown.cause).value(),
 		{ issueUrl: undefined },
 		"a cause given no options should hold only an undefined issue URL",
 	);
@@ -150,7 +152,7 @@ Deno.test("unreachable tells a passed undefined from no value", () => {
 	);
 
 	assert(
-		"value" in thrown.cause,
+		"value" in Issue.fromMini(thrown.cause).value(),
 		"a cause given an undefined value should still have a value key",
 	);
 });
@@ -188,25 +190,53 @@ Deno.test("unreachable never throws while rendering a hostile value", () => {
 	);
 });
 
-Deno.test("isUnreachablePanic accepts only unreachable's panic", () => {
+Deno.test("unreachable panics with a workflow/Unreachable issue as the cause", () => {
+	// Given: untyped input that slipped past the types
+	const triangle = JSON.parse('{ "kind": "triangle" }');
+
+	// When: the exhaustive switch meets it
+	const thrown = assertThrows(
+		() => area(triangle),
+		Panic,
+		undefined,
+		"area should panic on a triangle",
+	);
+
+	// Then: the cause is an issue with unreachable's code, the header as its
+	// message and the cause record as its value; the panic is named after it
+	const cause = readIssue(thrown.cause);
+
+	assertEquals(
+		[thrown.name, cause?.code(), cause?.message(), cause?.value()],
+		[
+			"Panic (workflow/Unreachable)",
+			"workflow/Unreachable",
+			UNREACHABLE_HEADER,
+			{ value: { kind: "triangle" }, issueUrl: ISSUE_URL },
+		],
+		"the panic should be named after its issue's code, and the issue hold the header and the cause record",
+	);
+});
+
+Deno.test("isUnreachablePanic accepts only an unreachable panic", () => {
 	// Given: an unreachable panic
 	const real = assertThrows(() => unreachable(), "unreachable should panic");
 
-	// Given: a hand-built panic with the same name
-	const forged = new Panic<UnreachableCause>({
+	// Given: a hand-built panic with the same name, whose cause is no issue
+	const unissued = new Panic<UnreachableCause>({
 		name: "Unreachable",
 		message: "",
 		cause: { issueUrl: undefined },
 	});
 
 	// When: the guard checks each
-	const verdicts = [real, forged, undefined].map(isUnreachablePanic);
+	const verdicts = [real, unissued, undefined].map(isUnreachablePanic);
 
 	// Then: only the real one passes
 	assertEquals(
 		verdicts,
 		[true, false, false],
-		"the guard should accept only the panic unreachable threw",
+		"the guard should accept the panic unreachable threw, and no panic without an issue cause",
 	);
 });
 
@@ -225,7 +255,7 @@ Deno.test("options cannot override unreachable's name", () => {
 	// Then: the name is unreachable's own
 	assertEquals(
 		thrown.name,
-		"Panic (Unreachable)",
+		"Panic (workflow/Unreachable)",
 		"a name in the options should not rename the panic",
 	);
 });
@@ -267,7 +297,9 @@ Deno.test("unreachable and its guard have exact types", () => {
 
 	// Then: it is a Panic of UnreachableCause, and unreachable returns never
 	if (isUnreachablePanic(value)) {
-		assertType<IsExact<typeof value, Panic<UnreachableCause>>>(true);
+		assertType<IsExact<typeof value, Panic<mini.Issue<UnreachableCause>>>>(
+			true,
+		);
 	}
 	assertType<IsExact<ReturnType<typeof unreachable>, never>>(true);
 	assertType<
@@ -317,7 +349,7 @@ Deno.test("an unreachable panic widens to a Panic of unknown, never the reverse"
 
 	// When: assigning between them both ways
 	// @ts-expect-error a Panic of unknown cause is not an unreachable panic
-	const narrowed: Panic<UnreachableCause> = wide;
+	const narrowed: Panic<mini.Issue<UnreachableCause>> = wide;
 	const widened: Panic<unknown> = narrow;
 
 	// Then: only widening compiles

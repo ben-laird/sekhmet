@@ -4,12 +4,16 @@
  * payload, through the root and the subpaths. It is a panic to
  * `@sekhmet/primordials/panic`'s `Panic` too, whichever copy that is.
  * The 0.2.0 checks `defined`, `satisfies` and `invariantEqual` pass on good
- * values and panic with their own `cause.check.kind` on bad ones.
+ * values and panic with their own `check.kind` on bad ones. Since 0.4.0 each
+ * panic's cause is an `@sekhmet/issue` issue whose code names the helper, the
+ * panic is named after it, and the guards recognize it by that code.
  *
  * @module
  */
 
 import { expectReady } from "@sekhmet/enum/poll/mini";
+import { readIssue, value } from "@sekhmet/issue/issue/mini";
+import { code } from "@sekhmet/issue/issue/mini/accessors";
 import { definePanicRuntime } from "@sekhmet/panic";
 import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
 import { unwrapPanicked } from "@sekhmet/panic/outcome/mini/panic";
@@ -30,7 +34,15 @@ import {
 import { expectEqual } from "../check.ts";
 
 function checkKind(payload: unknown): string | undefined {
-	return isInvariantPanic(payload) ? payload.cause.check.kind : undefined;
+	return isInvariantPanic(payload)
+		? value(payload.cause).check.kind
+		: undefined;
+}
+
+function causeCode(payload: unknown): string | undefined {
+	if (!(payload instanceof Error)) return undefined;
+	const cause = readIssue(payload.cause);
+	return cause === undefined ? undefined : code(cause);
 }
 
 function exerciseChecks(): void {
@@ -162,6 +174,18 @@ export function exercise(): void {
 		expected: [true, true, true, false],
 	});
 	expectEqual({
+		label: "each panic's cause is an issue with its helper's code",
+		actual: [fromTodo, fromUnimplemented, fromUnreachable, fromInvariant].map(
+			causeCode,
+		),
+		expected: [
+			"workflow/Todo",
+			"workflow/Unimplemented",
+			"workflow/Unreachable",
+			"workflow/Invariant",
+		],
+	});
+	expectEqual({
 		label: "unreachable renders a cyclic BigInt value",
 		actual:
 			fromUnreachable instanceof Error
@@ -173,10 +197,10 @@ export function exercise(): void {
 		label: "the hook saw every panic by name",
 		actual: reported,
 		expected: [
-			"Panic (Todo)",
-			"Panic (Unimplemented)",
-			"Panic (Unreachable)",
-			"Panic (Invariant)",
+			"Panic (workflow/Todo)",
+			"Panic (workflow/Unimplemented)",
+			"Panic (workflow/Unreachable)",
+			"Panic (workflow/Invariant)",
 		],
 	});
 

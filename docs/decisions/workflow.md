@@ -1,0 +1,79 @@
+# Workflow design
+
+> The decision record for `@sekhmet/workflow`, kept as project history. The
+> user docs are the package's [README](../../packages/workflow/README.md) and
+> its [`docs/`](../../packages/workflow/docs/) pages, and the API reference is
+> on [JSR](https://jsr.io/@sekhmet/workflow/doc).
+
+`@sekhmet/workflow` holds the helpers that mark the state of the code itself:
+`todo` and `unimplemented`, `unreachable`, and the invariant checks
+`invariant`, `invariantEqual`, `defined` and `satisfies`. Each panics, with a
+typed record of what it was told and a guard that recognizes its panic.
+
+This record starts with step 4 of
+[#164](https://github.com/ben-laird/sekhmet/issues/164), which made the
+helpers' panics carry issues. The decisions before it were not written down
+here; the package's module docs and guides describe the behavior they left.
+The decisions are numbered in the order they were made. Later ones refine or
+replace earlier ones; where they do, the earlier text stays, marked
+_superseded_ with a link to its successor.
+
+## 1. A workflow panic's cause is an issue (owner, 2026-12-03, #164)
+
+Every helper throws, through `@sekhmet/issue`'s `raiseToPanic`, a `Panic`
+whose cause is an issue:
+
+| Helper                                                   | Code                     | Value                |
+| -------------------------------------------------------- | ------------------------ | -------------------- |
+| `todo`                                                   | `workflow/Todo`          | `TodoCause`          |
+| `unimplemented`                                          | `workflow/Unimplemented` | `UnimplementedCause` |
+| `unreachable`                                            | `workflow/Unreachable`   | `UnreachableCause`   |
+| `invariant`, `invariantEqual`, `defined` and `satisfies` | `workflow/Invariant`     | `InvariantCause`     |
+
+- **The panic's name comes from the code,** as `raiseToPanic` names every
+  panic: `Panic (workflow/Todo)`, where it was `Panic (Todo)`.
+- **Messages stay as they were.** The panic's message is the full message the
+  helper builds (header, then the parts it was given). The issue's own message
+  is the header alone, the one sentence that says what went wrong, so a report
+  that renders the cause issue prints `workflow/Todo: a code path that is not
+  implemented yet was executed` without repeating the panic's lines.
+- **The records stay the value.** `TodoCause`, `UnreachableCause` and
+  `InvariantCause` keep their names and shapes; they are now the issue's
+  value, not the panic's cause.
+- **Why:** [issue decision 27](issue.md#27-an-issue-is-recognized-by-its-shape-owner-2026-12-03)
+  and #164's decision 3: Sekhmet's own panics always pass an issue, so a
+  report, a log search or a guard reads every package's panics the same way.
+- **Effect:** workflow depends on `@sekhmet/issue`, which needs only
+  `@sekhmet/primordials`.
+
+## 2. The guards recognize a panic by its issue's code (owner, 2026-12-03, #276)
+
+`isTodoPanic`, `isUnimplementedPanic`, `isUnreachablePanic` and
+`isInvariantPanic` check `value instanceof Panic` (which holds across copies
+of `@sekhmet/primordials` 0.1.2 and later), then read the cause once with
+`readIssue` and compare its code, all inside one `try`/`catch`, since the
+`cause` getter and an `instanceof` on a Proxy run code. Before this, each
+read a private brand that `WorkflowPanic`, a `Panic` subclass, set when a
+helper threw.
+
+- **Why:** a brand belongs to one copy of the package, so a panic from a
+  second copy (two versions in one dependency tree) failed every guard. The
+  code is shared by every copy.
+- **Accepted cost:** any `Panic` whose cause is an issue with the code
+  passes, even one built by hand. The guides' promise that "a `Panic` built
+  by hand with the same name is not one" is dropped. A guard can also run a
+  Proxy trap now, but still never throws.
+- **The narrowing type:** `Panic<Issue<TodoCause>>` and so on, with the mini
+  `Issue`, as `isIssue` narrows (issue decision 27): another copy's issue is
+  no instance of this copy's classes and has no methods. A caller reads it
+  with main's `Issue.fromMini(payload.cause).value()`, or mini's `value`.
+  Typing it as the main `Issue` would promise methods a second copy's issue
+  lacks.
+
+## 3. `WorkflowPanic` is removed (2026-12-03, #164)
+
+`WorkflowPanic` and its `kindOf` served only the guards' brand. With the
+guards reading codes and the panics built by `raiseToPanic`, nothing used
+them, so they are gone (pre-1.0, no shim). They were internal: no export path
+reached them. The workflow panic is now a plain `Panic` (of whichever copy of
+`@sekhmet/primordials` built it), and the code is its only mark.

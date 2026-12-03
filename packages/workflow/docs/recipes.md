@@ -5,7 +5,7 @@ kind: how-to
 # Recipes
 
 How-to guides for marking the state of your code with `@sekhmet/workflow`.
-For every helper, its options, its cause and the exact message it panics
+For every helper, its options, its cause issue and the exact message it panics
 with, see the [API reference](https://jsr.io/@sekhmet/workflow/doc).
 
 ## How to choose a helper
@@ -80,6 +80,7 @@ case.
    while every member is handled.
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { isUnreachablePanic, unreachable } from "@sekhmet/workflow/unreachable";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
@@ -104,7 +105,7 @@ const thrown = assertThrows(
 assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
 
 assertEquals(
-	thrown.cause.value,
+	Issue.fromMini(thrown.cause).value().value,
 	"archived",
 	"the cause should keep the impossible status",
 );
@@ -156,6 +157,7 @@ fails, like Rust's `assert_eq!`.
    `equals({ actual, expected })`; without it, values compare by `Object.is`.
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { invariantEqual, isInvariantPanic } from "@sekhmet/workflow/invariant";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
@@ -180,7 +182,7 @@ const thrown = assertThrows(() => {
 assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
 
 assertEquals(
-	thrown.cause.check,
+	Issue.fromMini(thrown.cause).value().check,
 	{
 		kind: "equal",
 		actual: { id: 1, name: "Ada" },
@@ -203,6 +205,7 @@ with `defined` and `satisfies`. Both return the value, narrowed.
    TypeScript infers, such as `(v) => v !== undefined`.
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import {
 	defined,
 	isInvariantPanic,
@@ -240,7 +243,7 @@ const thrown = assertThrows(
 assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
 
 assertEquals(
-	thrown.cause.check,
+	Issue.fromMini(thrown.cause).value().check,
 	{ kind: "satisfies", value: 14 },
 	"the cause should keep the rejected value",
 );
@@ -261,9 +264,11 @@ tracked, and read it back.
 2. Give `unreachable` and the invariant checks an `issueUrl`: where to report
    the bug, such as your repository's issue tracker. The message adds
    `Please file an issue at <url>`.
-3. Read either back from the panic's `cause`, after narrowing with its guard.
+3. Read either back from the value of the panic's cause issue, after
+   narrowing with its guard.
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
 import { isUnimplementedPanic, unimplemented } from "@sekhmet/workflow/todo";
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -280,7 +285,7 @@ const broken = assertThrows(() => {
 assert(isInvariantPanic(broken), "the panic should be an invariant panic");
 
 assertEquals(
-	broken.cause.issueUrl,
+	Issue.fromMini(broken.cause).value().issueUrl,
 	issues,
 	"the cause should keep where to file an issue",
 );
@@ -295,7 +300,7 @@ assert(
 );
 
 assertEquals(
-	unsupported.cause,
+	Issue.fromMini(unsupported.cause).value(),
 	{ description: "sync over FTP", subtasks: [], trackingUrl: undefined },
 	"the cause should keep the description, with no subtasks or tracking URL",
 );
@@ -309,15 +314,20 @@ in a panic hook or after `catchUnwind`.
 1. Run the program inside a panic runtime from `@sekhmet/panic`
    (`definePanicRuntime()`); its hook reports these panics like any other.
 2. Test the payload with `isTodoPanic`, `isUnimplementedPanic`,
-   `isUnreachablePanic` or `isInvariantPanic`. Each narrows an `unknown` to
-   the panic with its typed cause, and accepts only its own helper's panic: a
-   todo panic is not an unimplemented one.
-3. `isInvariantPanic` accepts the panic of every invariant check; switch on
-   `cause.check.kind` to tell them apart.
+   `isUnreachablePanic` or `isInvariantPanic`. Each accepts a `Panic` whose
+   cause is an issue with its helper's code (`workflow/Todo` and so on), from
+   any copy of the packages, and narrows an `unknown` to that panic: a todo
+   panic is not an unimplemented one. Any `Panic` with such a cause passes,
+   even one built by hand.
+3. Read the cause with `Issue.fromMini(payload.cause).value()`: the guards
+   narrow to the mini `Issue`, since another copy's issue has no methods.
+4. `isInvariantPanic` accepts the panic of every invariant check; switch on
+   the value's `check.kind` to tell them apart.
 
 In a hook:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { isTodoPanic, todo } from "@sekhmet/workflow";
 import { assertEquals } from "@std/assert";
@@ -325,7 +335,9 @@ import { assertEquals } from "@std/assert";
 const runtime = definePanicRuntime();
 const unfinished: (string | undefined)[] = [];
 runtime.setHook(({ payload }) => {
-	if (isTodoPanic(payload)) unfinished.push(payload.cause.description);
+	if (isTodoPanic(payload)) {
+		unfinished.push(Issue.fromMini(payload.cause).value().description);
+	}
 });
 
 runtime.catchUnwind(() => todo({ description: "retry on timeout" }));
@@ -340,6 +352,7 @@ assertEquals(
 After `catchUnwind`:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
 import { assert, assertEquals } from "@std/assert";
@@ -366,16 +379,16 @@ assert(
 const payload = result.unwrapPanicked();
 
 assertEquals(
-	payload.cause.check.kind,
+	Issue.fromMini(payload.cause).value().check.kind,
 	"defined",
 	"the payload should be the panic of the defined check",
 );
 ```
 
-The guards recognize only panics thrown by the same copy of the package, in
-the same realm; see
-[Recognizing a panic by its brand](./concepts.md#recognizing-a-panic-by-its-brand)
-for what to do about a second copy.
+The guards recognize panics thrown by any copy of the package, in the same
+realm; see
+[Recognizing a panic by its issue's code](./concepts.md#recognizing-a-panic-by-its-issues-code)
+for how.
 
 ## How to keep `todo` out of releases
 

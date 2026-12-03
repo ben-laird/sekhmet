@@ -1,71 +1,163 @@
 /**
- * How `WorkflowPanic`, the panic every helper throws, is a `Panic` named
- * after its kind and recognized by its brand alone, and how its message is
- * assembled from lines.
+ * How a workflow panic is recognized: each `is…Panic` guard accepts a `Panic`
+ * whose cause is an issue with its helper's code, from this copy of the
+ * packages or another, and never throws, however hostile the value; and how
+ * a message is assembled from lines.
  */
 
+import { issue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
-import { assertEquals, assertInstanceOf } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
+import { invariant, isInvariantPanic } from "@/src/invariant/invariant.ts";
+import {
+	isTodoPanic,
+	isUnimplementedPanic,
+	todo,
+	unimplemented,
+} from "@/src/todo/todo.ts";
+import {
+	isUnreachablePanic,
+	unreachable,
+} from "@/src/unreachable/unreachable.ts";
 import {
 	issueLine,
 	messageLines,
-	WorkflowPanic,
 } from "@/src/workflow-panic/workflow-panic.ts";
 
-Deno.test("WorkflowPanic is a Panic named after its kind", () => {
-	/** The panic's message. */
-	const MESSAGE = "later";
+/** Every guard, in the order the verdicts list them. */
+const GUARDS: readonly ((value: unknown) => boolean)[] = [
+	isTodoPanic,
+	isUnimplementedPanic,
+	isUnreachablePanic,
+	isInvariantPanic,
+];
 
-	// Given: a workflow panic of kind Todo
-	const subject = new WorkflowPanic({
-		kind: "Todo",
-		message: MESSAGE,
-		cause: { n: 1 },
-	});
+/** The key every copy of primordials stores a struct's params under. */
+const STRUCT_KEY = Symbol.for("@sekhmet/struct@1");
 
-	// When: reading it as a Panic
-	const { name, message, cause } = subject;
+/** A getter or trap that throws, as caller code might. */
+const boom = (): never => {
+	throw new Error("caller code ran");
+};
 
-	// Then: it is a Panic that surfaces as `Panic (Todo)`
-	assertInstanceOf(subject, Panic, "a workflow panic should be a Panic");
+/** What each guard says about `value`, in {@linkcode GUARDS}' order. */
+function verdictsOf(value: unknown): readonly boolean[] {
+	return GUARDS.map((guard) => guard(value));
+}
 
+/** A `Panic` whose cause is `cause`. */
+function panicWith(cause: unknown): Panic<unknown> {
+	return new Panic({ message: "", cause });
+}
+
+Deno.test("each guard accepts its own helper's panic and no other kind's", () => {
+	// Given: one panic from each helper
+	const panics = [
+		assertThrows(() => todo(), "todo should panic"),
+		assertThrows(() => unimplemented(), "unimplemented should panic"),
+		assertThrows(() => unreachable(), "unreachable should panic"),
+		assertThrows(() => {
+			invariant(false, { expectedBehavior: "it should hold" });
+		}, "invariant should panic"),
+	];
+
+	// When: asking every guard about every panic
+	const verdicts = panics.map(verdictsOf);
+
+	// Then: only the diagonal holds
 	assertEquals(
-		[name, message, cause],
-		["Panic (Todo)", MESSAGE, { n: 1 }],
-		"it should be named after its kind, keeping its message and cause",
+		verdicts,
+		[
+			[true, false, false, false],
+			[false, true, false, false],
+			[false, false, true, false],
+			[false, false, false, true],
+		],
+		"each guard should accept its own helper's panic and reject the others'",
 	);
 });
 
-Deno.test("WorkflowPanic.kindOf reads the brand, never a name", () => {
-	// Given: a workflow panic, a hand-built Panic with the same name, and
-	// values that are not objects or are hostile Proxies
-	const branded = new WorkflowPanic({
-		kind: "Invariant",
-		message: "",
-		cause: null,
-	});
-	const forged = new Panic({ name: "Invariant", message: "", cause: null });
-	const trap = (): never => {
-		throw new Error("trap ran");
-	};
-	const hostile = new Proxy(branded, {
-		getPrototypeOf: trap,
-		get: trap,
-		has: trap,
+Deno.test("a guard accepts a panic whose cause is another copy's issue", () => {
+	// Given: a Panic whose cause has an issue's shape under the shared struct
+	// key, as an issue built by a second copy of @sekhmet/issue does
+	const otherCopys = panicWith({
+		[STRUCT_KEY]: {
+			code: "workflow/Todo",
+			message: "a code path that is not implemented yet was executed",
+			value: { description: undefined, subtasks: [], trackingUrl: undefined },
+		},
 	});
 
-	// When: asking each for its kind
-	const kinds = [branded, forged, hostile, "Invariant", null, undefined].map(
-		(value) => {
-			return WorkflowPanic.kindOf(value);
-		},
+	// When: asking every guard about it
+	const verdicts = verdictsOf(otherCopys);
+
+	// Then: the todo guard accepts it
+	assertEquals(
+		verdicts,
+		[true, false, false, false],
+		"isTodoPanic should accept a panic whose cause is another copy's workflow/Todo issue",
+	);
+});
+
+Deno.test("a guard accepts a hand-built panic with its code", () => {
+	// Given: a Panic built by hand, whose cause is an issue with invariant's code
+	const handBuilt = panicWith(
+		issue({ code: "workflow/Invariant", message: "not ours", value: null }),
 	);
 
-	// Then: only the branded panic has one, and no Proxy trap ran
+	// When: asking every guard about it
+	const verdicts = verdictsOf(handBuilt);
+
+	// Then: the invariant guard accepts it, since the code is all it reads
 	assertEquals(
-		kinds,
-		["Invariant", undefined, undefined, undefined, undefined, undefined],
-		"only the branded panic should have a kind",
+		verdicts,
+		[false, false, false, true],
+		"isInvariantPanic should accept any Panic whose cause issue has its code",
+	);
+});
+
+Deno.test("the guards reject what is no workflow panic, and never throw", () => {
+	/** The code `isTodoPanic` looks for. */
+	const TODO_CODE = "workflow/Todo";
+
+	// Given: values that are no workflow panic, some of them hostile: an issue
+	// that isn't in a panic, a panic of another code, causes whose reads throw,
+	// a panic whose cause getter throws, and a Proxy around a todo panic whose
+	// every trap throws
+	const trap = { has: boom, get: boom, getPrototypeOf: boom, ownKeys: boom };
+	class ThrowingCause extends Panic<unknown> {
+		override get cause(): never {
+			return boom();
+		}
+	}
+	const values: unknown[] = [
+		undefined,
+		TODO_CODE,
+		issue({ code: TODO_CODE, message: "", value: null }),
+		panicWith(issue({ code: "config/NotFound", message: "", value: null })),
+		panicWith({ code: TODO_CODE, message: "", value: null }),
+		new ThrowingCause({ message: "", cause: null }),
+		panicWith(new Proxy({}, trap)),
+		panicWith({
+			get [STRUCT_KEY](): never {
+				return boom();
+			},
+		}),
+		panicWith({ [STRUCT_KEY]: new Proxy({}, trap) }),
+		new Proxy(
+			assertThrows(() => todo(), Panic, undefined, "todo should panic"),
+			trap,
+		),
+	];
+
+	// When: asking every guard about every value
+	const verdicts = values.map(verdictsOf);
+
+	// Then: every guard rejects every one, and none threw
+	assertEquals(
+		verdicts,
+		values.map(() => [false, false, false, false]),
+		"every guard should reject each value without throwing",
 	);
 });
 

@@ -25,7 +25,7 @@ export interface SatisfiesGuardOptions<T, S extends T>
 /**
  * Returns `value` when `predicate` accepts it, narrowed to `S` when the
  * predicate is a type guard `(value: T) => value is S`, and otherwise panics
- * as `Panic (Invariant)`. Use it where a rejected value means the program has
+ * as `Panic (workflow/Invariant)`. Use it where a rejected value means the program has
  * a bug, never to check input. `T` is inferred from the value, so a guard
  * over a wider type (say, `unknown`) still narrows. The predicate is called
  * as a method of the options; to reuse a check, wrap the call in a function.
@@ -58,6 +58,7 @@ export interface SatisfiesGuardOptions<T, S extends T>
  * ```ts
  * import { isInvariantPanic, satisfies } from "@sekhmet/workflow/invariant";
  * import { assert, assertEquals, assertThrows } from "@std/assert";
+ * import { Issue } from "@sekhmet/issue/issue";
  *
  * type Shape = { kind: "circle"; r: number } | { kind: "square"; side: number };
  * const isCircle = (shape: Shape): shape is Extract<Shape, { kind: "circle" }> => {
@@ -75,7 +76,7 @@ export interface SatisfiesGuardOptions<T, S extends T>
  *
  * const thrown = assertThrows(() => radius({ kind: "square", side: 2 }));
  * assert(isInvariantPanic(thrown));
- * assertEquals(thrown.cause.check, {
+ * assertEquals(Issue.fromMini(thrown.cause).value().check, {
  *   kind: "satisfies",
  *   value: { kind: "square", side: 2 },
  * });
@@ -87,7 +88,7 @@ export function satisfies<T, S extends T>(
 ): S;
 /**
  * Returns `value` when `predicate` accepts it, and otherwise panics as
- * `Panic (Invariant)`, showing the rejected value.
+ * `Panic (workflow/Invariant)`, showing the rejected value.
  *
  * @param value The value to check
  * @param options The predicate, the expected behavior, and an optional issue
