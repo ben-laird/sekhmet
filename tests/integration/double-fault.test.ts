@@ -16,6 +16,7 @@ import {
 } from "@sekhmet/breaker";
 import { fail } from "@sekhmet/breaker/recovery";
 import type { FailureMode } from "@sekhmet/enum/failure-mode";
+import { Issue } from "@sekhmet/issue/issue";
 import { Lifetime } from "@sekhmet/lifetime";
 import {
 	definePanicRuntime,
@@ -132,25 +133,25 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 	// Then: end threw the lifetime boundary's double fault
 	assert(
 		isPanicHookFailure(thrown),
-		"end should throw the lifetime boundary's Panic (PanicHook)",
+		"end should throw the lifetime boundary's Panic (panic/PanicHookFailure)",
 	);
 
 	// Then: what faulted it is the guard's double fault, escaping the cleanup
-	const escaped = thrown.cause.payload;
+	const escaped = Issue.fromMini(thrown.cause).value().payload;
 
 	assert(
 		isPanicHookFailure(escaped),
-		"the cleanup should have thrown the guard's Panic (PanicHook)",
+		"the cleanup should have thrown the guard's Panic (panic/PanicHookFailure)",
 	);
 
 	assertStrictEquals(
-		escaped.cause.payload,
+		Issue.fromMini(escaped.cause).value().payload,
 		policyBug,
 		"the guard's double fault should carry the policy's own panic",
 	);
 
 	assertStrictEquals(
-		escaped.cause.thrown,
+		Issue.fromMini(escaped.cause).value().thrown,
 		HOOK_FAILURE,
 		"the guard's double fault should carry what the hook threw",
 	);
@@ -214,26 +215,26 @@ Deno.test("a whenOpen double fault in a cleanup after an async one is in the rep
 		"the teardown should drain past the cleanup that double faulted",
 	);
 
-	// Then: the report holds the lifetime boundary's Panic (PanicHook)
+	// Then: the report holds the lifetime boundary's Panic (panic/PanicHookFailure)
 	const [fault, ...rest] = ended.unwrapErr().panics;
 
 	assertEquals(rest, [], "the report should hold one panic");
 
 	assert(
 		isPanicHookFailure(fault),
-		"the report should hold the lifetime boundary's Panic (PanicHook)",
+		"the report should hold the lifetime boundary's Panic (panic/PanicHookFailure)",
 	);
 
 	// Then: what faulted it is the guard's double fault, over the policy's panic
-	const escaped = fault.cause.payload;
+	const escaped = Issue.fromMini(fault.cause).value().payload;
 
 	assert(
 		isPanicHookFailure(escaped),
-		"the cleanup should have thrown the guard's Panic (PanicHook)",
+		"the cleanup should have thrown the guard's Panic (panic/PanicHookFailure)",
 	);
 
 	assertStrictEquals(
-		escaped.cause.payload,
+		Issue.fromMini(escaped.cause).value().payload,
 		policyBug,
 		"the guard's double fault should carry the policy's own panic",
 	);

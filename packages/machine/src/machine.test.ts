@@ -1,6 +1,7 @@
 import { Enum, type Split } from "@sekhmet/enum/core";
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { Err, Ok } from "@sekhmet/enum/result";
+import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, isPanicHookFailure, Panic } from "@sekhmet/panic";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { Vow, vowWithResolver } from "@sekhmet/vow";
@@ -703,7 +704,7 @@ Deno.test("a sync double fault escapes the send, and the machine keeps draining"
 		);
 
 		assertStrictEquals(
-			thrown.cause.payload,
+			Issue.fromMini(thrown.cause).value().payload,
 			failures[0],
 			"the hook failure should carry the handler's panic",
 		);
@@ -809,7 +810,7 @@ Deno.test("a double fault a send's dependent met escapes once, not reported agai
 		);
 
 		assertStrictEquals(
-			thrown.cause.payload,
+			Issue.fromMini(thrown.cause).value().payload,
 			failure,
 			"the hook failure should carry the dependent's panic",
 		);

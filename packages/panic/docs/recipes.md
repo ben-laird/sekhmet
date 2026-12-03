@@ -237,8 +237,8 @@ assertEquals(
 ```
 
 If the hook throws while reporting a rejection, there is no caller to throw
-the `Panic (PanicHook)` to, and a vow cannot reject: the vow still settles as
-`Panicked`, and the `Panic (PanicHook)` escapes as an unhandled rejection; see
+the `Panic (panic/PanicHookFailure)` to, and a vow cannot reject: the vow still settles as
+`Panicked`, and the `Panic (panic/PanicHookFailure)` escapes as an unhandled rejection; see
 [when the hook throws](./concepts.md#when-the-hook-throws).
 
 ## How to pass a panic on to an outer boundary
@@ -390,13 +390,14 @@ assertEquals(
 ## How to recognize a hook that failed
 
 When a hook throws while a boundary reports sync work, the boundary stops
-recovering and throws a `Panic (PanicHook)` instead, which an outer boundary
-catches. Recognize it
-with `isPanicHookFailure`, which narrows the payload so its cause's `payload`
-(what the hook was reporting) and `thrown` (what the hook threw) need no
-cast:
+recovering and throws a `Panic (panic/PanicHookFailure)` instead, which an
+outer boundary catches. Its cause is an issue (from `@sekhmet/issue`) with
+the code `panic/PanicHookFailure`, whose value holds `payload` (what the hook
+was reporting) and `thrown` (what the hook threw). Recognize it with
+`isPanicHookFailure`, which narrows the payload so neither needs a cast:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, isPanicHookFailure, panic } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
 
@@ -420,11 +421,13 @@ assert(
 );
 
 assertEquals(
-	String(payload.cause.thrown),
+	String(Issue.fromMini(payload.cause).value().thrown),
 	"Error: reporter offline",
 	"the failure's cause should hold what the hook threw",
 );
 ```
 
-`isPanicHookFailure` accepts only a panic a boundary threw, never a `Panic`
-built by hand with the same name.
+`isPanicHookFailure` recognizes the panic by its cause: any `Panic` whose
+cause is an issue with that code and a value holding `payload` and `thrown`.
+So it accepts a hook failure from another copy of this package, and also a
+`Panic` built by hand that way.

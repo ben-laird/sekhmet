@@ -215,7 +215,10 @@ boundary's wrapping and report-once, `asPanic`, the default hook, and issue's
 - **A subclass keeps the ordinary prototype check.** It inherits the static
   `hasInstance`, which asks the mark only when `this` is `Panic` itself.
   `isTodoPanic` and the other `is…Panic` guards, and `isPanicHookFailure`, read
-  their own class's private brand, as before, so they still know one copy.
+  their own class's private brand, as before, so they still know one copy
+  _(superseded for `isPanicHookFailure` by
+  [decision 5](#5-panics-own-panics-carry-issues-and-the-default-hook-renders-them-164-276):
+  it reads its cause issue's code, and crosses copies)_.
 - **The mark is the copy's own brand check, not a flag.** It is a method that
   takes a value and says whether it holds that copy's private field. A flag
   would be inherited by `Object.create(Panic.prototype)` and read through a
@@ -253,7 +256,8 @@ boundary's wrapping and report-once, `asPanic`, the default hook, and issue's
   another's panic, and TypeScript's `Panic` types, whose private field is each
   copy's own. The owner left the guards for #276 (2026-12-01), which blocks
   publishing machine and breaker, the only other packages that call
-  `isPanicHookFailure`.
+  `isPanicHookFailure` _(done for `isPanicHookFailure` by
+  [decision 5](#5-panics-own-panics-carry-issues-and-the-default-hook-renders-them-164-276))_.
 - **The published 0.1.1 has no mark.** Beside it, both copies behave as before:
   each recognizes only its own, and nothing crashes. Panic 0.6.0 doesn't read
   the mark, so its boundaries wrap the other copy's panics even when
@@ -301,3 +305,60 @@ within the noise: the largest, a subclass on Deno, is 4.6%, with main's own
 second run at 2.3%; Bun's reported panic is 7%, inside its spread. Minified, a
 bundle that uses `Panic` grows from 588 to 992 bytes (esbuild), and one that
 doesn't stays at zero.
+
+## 5. Panic's own panics carry issues, and the default hook renders them (#164, #276)
+
+_Decided by the owner on 2026-12-03 (#164, step 4; #276). Implemented the same
+day._
+
+Step 4 of #164 makes an issue (`@sekhmet/issue`) the cause of Sekhmet's own
+panics. In this package that means three things.
+
+- **The default hook renders an issue cause with issue's `render`.** For a
+  `Panic` whose cause `isIssue`, `defaultPanicHook` writes one string: the
+  usual `panicked: <name>: <message>` header and frames, then `render`'s text
+  (`code: message`, hint, docs and the `caused by` chain) on the lines below.
+  Before, an issue was an object cause with no stack, handed to the console,
+  which dumped its struct as `{ [Symbol(@sekhmet/struct@1)]: … }`. Every other
+  cause prints as before.
+  - **Why `render`:** it is the issue's own text, so a report reads the same
+    as anything else that prints the issue. `isIssue` recognizes an issue by
+    its shape ([issue's decision 27](./issue.md#27-an-issue-is-recognized-by-its-shape-owner-2026-12-03)),
+    so another copy's renders too.
+  - **It never throws:** `isIssue` and `render` are total. An issue that
+    passes `isIssue` and then throws when `render` reads it prints
+    `<an issue that couldn't be read>`, and the console guard for other causes
+    stays.
+  - **Panic now depends on issue,** directly. Issue depends on primordials
+    alone, so the graph stays one-way: primordials → issue → panic.
+- **Panic's own panics carry issues, coded `panic/<Name>`,** through issue's
+  `raiseToPanic`, so each panic is named after its code:
+  - `panic/PanicHookFailure`: the panic a boundary throws when its hook
+    throws, `Panic (panic/PanicHookFailure)` (it was `Panic (PanicHook)`,
+    with the plain `{ payload, thrown }` as its cause). The issue's value is
+    that `PanicHookFailure`. Named after the type and its guard.
+  - `panic/RuledOutErr`: `panicResult` and `fromCaught` handed the `Err`
+    their type rules out (they panicked as `Panic (Outcome)` with no cause).
+    The value is `{ conversion, error }`; the message is unchanged.
+  - The foreign wrapper, `Panic (Foreign)`, is not one of them: its cause is
+    the thrown value by [decision 1](#1-foreign-throws-are-wrapped-at-the-boundary-164),
+    and `asPanic({ thrown, name })` keeps that public contract.
+- **`isPanicHookFailure` recognizes a hook failure by its cause issue's
+  code** (#276). It checks `instanceof Panic` (which crosses copies since
+  [decision 4](#4-a-panic-is-recognized-across-copies-270)), then reads the
+  cause once with `readIssue` inside a `try`/`catch`, since the `cause` getter
+  runs code, and accepts the code `panic/PanicHookFailure` with a value that
+  holds `payload` and `thrown`. It narrows to
+  `Panic<Issue<PanicHookFailure>>` (the mini `Issue`: another copy's issue is
+  an instance of neither class), so a caller reads `value(payload.cause)`, or
+  `Issue.fromMini(payload.cause).value()` in main.
+  - **Why the value check:** the narrowed type promises `payload` and
+    `thrown`, and a check of the code alone would hand a caller a value it
+    can't read them from.
+  - **Accepted cost:** a `Panic` built by hand with that cause passes, so the
+    old "a `Panic` built by hand … is not one" promise is dropped. The private
+    brand it replaces knew one copy only.
+  - **Callers:** machine's engine and breaker (both unpublished) read the
+    payload through `value`, a compile fix.
+- **Breaking:** the hook failure's name and cause, and the guard's narrowed
+  type, change, so the release is breaking (`feat!`).

@@ -5,6 +5,8 @@
  * @module
  */
 
+import { isIssue } from "@sekhmet/issue/issue/mini/predicates";
+import { render } from "@sekhmet/issue/issue/mini/render";
 import { Panic } from "./core.ts";
 
 /** What a thrown value says about itself, as text. */
@@ -32,17 +34,30 @@ export function isPanic(value: unknown): value is Panic<unknown> {
 }
 
 /**
- * What a panic's report should print after its text, since the text can't
- * show it: a cause that is an object with no stack of its own.
+ * What a panic's report prints after its text, since the text can't show
+ * it: an issue cause, rendered, or another cause that is an object with no
+ * stack of its own, for the console to format.
  */
-export function unshownCauseOf(
-	payload: unknown,
-): { readonly cause: object } | undefined {
+export type UnshownCause =
+	| { readonly kind: "Issue"; readonly text: string }
+	| { readonly kind: "Object"; readonly cause: object };
+// {}
+
+/**
+ * What a panic's report should print after its text: its cause rendered when
+ * it is an issue (from any copy of `@sekhmet/issue`), or handed over when it
+ * is an object with no stack of its own. It never throws.
+ */
+export function unshownCauseOf(payload: unknown): UnshownCause | undefined {
 	try {
 		if (!isPanic(payload)) return undefined;
 		const { cause } = payload;
+		// Both are total: an issue whose reads throw renders as unreadable
+		if (isIssue(cause)) return { kind: "Issue", text: render(cause) };
 		if (!isObjectLike(cause)) return undefined;
-		return describeThrown(cause).frames === undefined ? { cause } : undefined;
+		if (describeThrown(cause).frames !== undefined) return undefined;
+
+		return { kind: "Object", cause };
 	} catch {
 		// A subclass's `cause` can be a getter that throws
 		return undefined;

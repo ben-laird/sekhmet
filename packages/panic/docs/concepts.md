@@ -72,7 +72,10 @@ error's own frames, so a report points at the throw, not at the boundary. A
 value with no stack of its own gets the boundary's. The default hook also
 hands a panic's object cause that has no stack to the console, whether it was
 thrown or given to the panic, and a wrapper's `cause` is an own property, so
-`console.error(payload)` prints it. A value whose getters or
+`console.error(payload)` prints it. An issue cause (from any copy of
+`@sekhmet/issue`) is the exception: the hook renders it with issue's `render`
+below the frames, its code, message, hint, docs and chain of causes, rather
+than dumping its struct. A value whose getters or
 Proxy traps throw is wrapped all the same.
 
 `asPanic({ thrown, name })` does the same wrapping by hand, under a name of
@@ -193,8 +196,9 @@ each, through each runtime's own hook. One runtime can never silence another.
 
 Two copies of this package in one program share their panics, so long as both
 are 0.6.1 or later. A panic that passes boundaries of copies A, B and A again is
-reported once by each copy's runtime. Only `isPanicHookFailure` is a copy's own:
-it accepts a hook failure one of its own boundaries threw.
+reported once by each copy's runtime. `isPanicHookFailure` crosses copies too:
+it recognizes a hook failure by its cause issue's code, which every copy
+shares.
 
 That holds for two copies of `Panic` itself too, when both come from
 `@sekhmet/primordials` 0.1.2 or later. npm and Bun load two when an app installs
@@ -262,26 +266,29 @@ say) is one panic per cleanup.
 A hook that throws is a panic while panicking. Rust aborts the process when
 that happens. JavaScript has no portable abort, and killing the host would be
 wrong in a browser or a server anyway, so the boundary instead stops
-recovering: it throws a new `Panic` named `Panic (PanicHook)`, whose cause is
-`{ payload, thrown }`, the panic it was reporting (a foreign throw's wrapper
-included) and what the hook threw, unchanged.
+recovering: it throws a new `Panic` named `Panic (panic/PanicHookFailure)`.
+Its cause is an issue (from `@sekhmet/issue`) with the code
+`panic/PanicHookFailure`, whose value is `{ payload, thrown }`: the panic it
+was reporting (a foreign throw's wrapper included) and what the hook threw,
+unchanged.
 
 The runtime still records that panic as reported. An outer
-boundary then reports and catches the `Panic (PanicHook)` like any other
+boundary then reports and catches the `Panic (panic/PanicHookFailure)` like any other
 unwind; with no outer boundary, the host reports it as an uncaught error.
 
 Async work has no caller to throw to: the rejection was adopted in a promise
 callback, and a `Vow` cannot reject. So the vow settles as `Panicked` with
 the payload first, and its dependents see it; only then does the
-`Panic (PanicHook)` escape that callback, as an unhandled rejection, which the Deno and Node defaults treat as fatal: the
+`Panic (panic/PanicHookFailure)` escape that callback, as an unhandled rejection, which the Deno and Node defaults treat as fatal: the
 closest JavaScript comes to Rust's abort. A hook that throws while reporting
 a throwing dependent of the vow escapes the same way. Only the first
-`Panic (PanicHook)` of an async double fault escapes: when the hook throws for
+`Panic (panic/PanicHookFailure)` of an async double fault escapes: when the hook throws for
 a rejection and again for a dependent, the later failure is dropped, though
 its payload was still passed to the hook. Before the boundary was one
 `catchUnwind`, its async form rejected its promise instead.
 
 This is the second difference from Rust: a throwing hook doesn't abort, it
 escalates to the next boundary out, or, on async work, settles the vow first
-and then escapes. `isPanicHookFailure` recognizes the
-escalated panic, and accepts only one a boundary threw.
+and then escapes. `isPanicHookFailure` recognizes the escalated panic by its
+cause issue's code, so it accepts one from any copy of this package, and also
+a `Panic` built by hand with that cause.

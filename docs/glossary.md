@@ -204,7 +204,8 @@ one that runs it inside its caller's call lets the panic propagate.
 `PanicHook`: the function a runtime reports a panic to, run at the innermost
 of its boundaries that catches it. It only reports; what happens next is
 decided on the `Outcome`. A new runtime's hook is `defaultPanicHook`, which
-writes to `console.error`, and `setHook` and `takeHook` replace it.
+writes to `console.error`, rendering an issue cause with issue's `render`,
+and `setHook` and `takeHook` replace it.
 
 ### Report once
 
@@ -217,7 +218,8 @@ object raw; a primitive thrown raw again is a new panic.
 ### Double fault
 
 A panic hook that throws while it reports. On sync work the boundary throws a
-`Panic (PanicHook)` (`isPanicHookFailure`) to the next boundary out; on async
+`Panic (panic/PanicHookFailure)`, caused by an issue with that code
+(`isPanicHookFailure`), to the next boundary out; on async
 work the vow settles `Panicked` first, then the hook failure escapes as an
 unhandled rejection. Dispatch and lifetime finish their work before they let
 it out (see
