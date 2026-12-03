@@ -10,13 +10,15 @@ for why issues behave as they do, see the [concepts](./concepts.md).
 
 ## How to make an issue a panic's cause
 
-A panic means a broken invariant. Pass an issue as its `cause`, so whoever
+A panic means a broken invariant. Call `panicWith` on the issue that
+describes it: the panic is named after the issue's code, carries the issue's
+message unless you give one, and holds the issue as its `cause`, so whoever
 reads the report gets the code, the wording and the typed facts.
 
 ```ts
 import { issue } from "@sekhmet/issue/issue";
-import { Panic, panic } from "@sekhmet/panic";
-import { assert, assertThrows } from "@std/assert";
+import { Panic } from "@sekhmet/panic";
+import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 
 const noRegion = issue({
 	value: { region: "eu-west" },
@@ -25,21 +27,32 @@ const noRegion = issue({
 });
 
 const thrown = assertThrows(
-	() =>
-		panic({
+	() => {
+		return noRegion.panicWith({
 			message: "every region should have a rate limit",
-			cause: noRegion,
-		}),
+		});
+	},
 	Panic,
 	"every region",
-	"panic should throw a Panic",
+	"panicWith should throw a Panic",
 );
 
-assert(
-	thrown.cause === noRegion,
+assertEquals(
+	thrown.name,
+	"Panic (limits/NoRegion)",
+	"the panic should be named after the issue's code",
+);
+
+assertStrictEquals(
+	thrown.cause,
+	noRegion,
 	"the panic should carry the issue as its cause",
 );
 ```
+
+Leave out `message` to use the issue's own. `panic({ name, message, cause })`
+from `@sekhmet/panic` still takes an issue as a cause when the panic's name
+should be something other than the code.
 
 ## How to read a wrapped issue's cause
 

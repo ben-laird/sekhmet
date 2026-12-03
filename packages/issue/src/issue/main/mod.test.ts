@@ -1,9 +1,11 @@
 /** The main Issue, in method form. */
 
+import { Panic } from "@sekhmet/primordials/panic";
 import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
+	assertThrows,
 } from "@std/assert";
 import * as mini from "../mini/mod.ts";
 import { Issue, isIssue, issue } from "./mod.ts";
@@ -76,6 +78,32 @@ Deno.test("readers are methods, and wrap returns a main Issue", () => {
 		wrapped.render(),
 		"config/LoadFailed: No.\ncaused by config/NotFound: No config file.",
 		"render() should print the wrapper, then its cause",
+	);
+});
+
+Deno.test("panicWith is a method, and its panic is caused by the main issue", () => {
+	// Given: a main issue
+	const subject = notFound(PATH);
+
+	// When: it is made a panic with the method
+	const thrown = assertThrows(
+		() => subject.panicWith(),
+		Panic,
+		"No config file.",
+		"panicWith() should throw a Panic",
+	);
+
+	// Then: the panic is named after the code and caused by the issue
+	assertEquals(
+		thrown.name,
+		"Panic (config/NotFound)",
+		"the panic's name should be the issue's code",
+	);
+
+	assertStrictEquals(
+		thrown.cause,
+		subject,
+		"the panic's cause should be the main issue itself",
 	);
 });
 

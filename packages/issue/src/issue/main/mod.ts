@@ -36,6 +36,7 @@ export type {
 	IssueInput,
 	IssueParams,
 	IssueWording,
+	PanicWithOptions,
 	Wrapped,
 } from "../mini/mod.ts";
 export { isIssue } from "../mini/mod.ts";
@@ -183,6 +184,41 @@ export class Issue<out T> extends mini.Issue<T> {
 	 */
 	value(): T {
 		return mini.value(this);
+	}
+
+	/**
+	 * Panics with the issue as the cause: throws a `Panic` (from
+	 * `@sekhmet/primordials/panic`, which `@sekhmet/panic` re-exports) whose
+	 * name is the issue's code, so it reads `Panic (<code>)`, and whose message
+	 * is the issue's, unless `options` gives one.
+	 *
+	 * A panic means a broken invariant. Use this when the issue describes one;
+	 * hand an issue back in an `Err` for an expected failure instead.
+	 *
+	 * @param options - The panic's message, when it should differ from the issue's
+	 * @returns Never: it always throws
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
+	 * import { issue } from "@sekhmet/issue/issue";
+	 *
+	 * const noRegion = issue({
+	 * 	value: { region: "eu-west" },
+	 * 	code: "limits/NoRegion",
+	 * 	message: "No rate limit for `eu-west`.",
+	 * });
+	 *
+	 * const thrown = assertThrows(() => noRegion.panicWith(), Panic);
+	 *
+	 * assertEquals(thrown.name, "Panic (limits/NoRegion)");
+	 * assertEquals(thrown.message, "No rate limit for `eu-west`.");
+	 * assertStrictEquals(thrown.cause, noRegion);
+	 * ```
+	 * @see {@link mini.panicWith}
+	 */
+	panicWith(options?: mini.PanicWithOptions): never {
+		return mini.panicWith(this, options);
 	}
 
 	/**
