@@ -100,7 +100,8 @@ export class Enum<out T extends mini.SomeVariant> extends mini.Enum<T> {
 	 * @throws {Panic} If the enum is of the specified kind: a `Panic` named
 	 * `Panic (enum/ForbiddenVariant)`, with `message` (or one naming the kind)
 	 * as its message, and as its cause an issue of code `enum/ForbiddenVariant`
-	 * whose value is `{ forbidden: [kind], actual: self }`
+	 * whose value is `{ forbidden: [kind], actual: self }`, with
+	 * `cause`, the payload of the variant found, when it holds one
 	 * @see {@link mini.assertEliminated}
 	 */
 	assertEliminated<const K extends T[0]>(
@@ -119,7 +120,8 @@ export class Enum<out T extends mini.SomeVariant> extends mini.Enum<T> {
 	 * named `Panic (enum/ForbiddenVariant)`, with `message` (or one naming the
 	 * kinds) as its message, and as its cause an issue of code
 	 * `enum/ForbiddenVariant` whose value is
-	 * `{ forbidden: [...kinds], actual: self }`
+	 * `{ forbidden: [...kinds], actual: self }`, with
+	 * `cause`, the payload of the variant found, when it holds one
 	 * @see {@link mini.assertAllEliminated}
 	 */
 	assertAllEliminated<const K extends T[0]>(
@@ -281,7 +283,9 @@ export class Enum<out T extends mini.SomeVariant> extends mini.Enum<T> {
 	 * @throws {Panic} If the enum is not of the specified kind: a `Panic` named
 	 * `Panic (enum/UnexpectedVariant)`, with `message` (or one naming both
 	 * kinds) as its message, and as its cause an issue of code
-	 * `enum/UnexpectedVariant` whose value is `{ expected: [kind], actual: self }`
+	 * `enum/UnexpectedVariant` whose value is
+	 * `{ expected: [kind], actual: self }`, with `cause`, the payload of the
+	 * variant found, when it holds one
 	 * @see {@link mini.assertIsolated}
 	 */
 	assertIsolated<const K extends T[0]>(
@@ -300,7 +304,8 @@ export class Enum<out T extends mini.SomeVariant> extends mini.Enum<T> {
 	 * `Panic` named `Panic (enum/UnexpectedVariant)`, with `message` (or one
 	 * naming the kinds) as its message, and as its cause an issue of code
 	 * `enum/UnexpectedVariant` whose value is
-	 * `{ expected: [...kinds], actual: self }`
+	 * `{ expected: [...kinds], actual: self }`, with
+	 * `cause`, the payload of the variant found, when it holds one
 	 * @see {@link mini.assertAnyIsolated}
 	 */
 	assertAnyIsolated<const K extends T[0]>(

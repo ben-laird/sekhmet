@@ -1,10 +1,13 @@
-import { code, Issue, value } from "@sekhmet/issue/issue/mini";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
 import { Panic } from "@sekhmet/primordials/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { type Either, Left, Right } from "@/src/either/mini/core.ts";
 import * as TestSubject from "@/src/either/mini/unwrap.ts";
 
-const left: Either<number, string> = Left(2);
+/** The value the Left holds. */
+const LEFT_VALUE = 2;
+
+const left: Either<number, string> = Left(LEFT_VALUE);
 const right: Either<number, string> = Right("abc");
 
 Deno.test("leftOr() and rightOr() fall back on the other side", () => {
@@ -144,21 +147,20 @@ Deno.test("unwrapRight() and expectRight() panic on a Left", async (t) => {
 			"unwrapRight should panic on a Left",
 		);
 
-		assert(
-			thrown.cause instanceof Issue,
-			"the panic's cause should be an issue",
-		);
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
 
 		assertEquals(
-			code(thrown.cause),
+			code(cause),
 			"enum/UnexpectedVariant",
 			"the issue's code should say the variant was unexpected",
 		);
 
 		assertEquals(
-			value(thrown.cause),
-			{ expected: ["Right"], actual: left },
-			"the issue should hold the kind expected and the Left",
+			value(cause),
+			{ expected: ["Right"], actual: left, cause: LEFT_VALUE },
+			"the issue should hold the kind expected, the Left, and its value as the cause",
 		);
 
 		assertThrows(

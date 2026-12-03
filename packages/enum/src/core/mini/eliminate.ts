@@ -7,27 +7,42 @@
 
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { block } from "@sekhmet/primordials/scoping";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Eliminate, Enum, SomeVariant, Values } from "./core.ts";
 import { union, unionKinds } from "./exit.ts";
 
 /**
  * The facts of an `enum/ForbiddenVariant` issue: the kinds an assert guard
- * ruled out, and the enum it was given, of one of them.
+ * ruled out, the enum it was given, of one of them, and, when the variant
+ * found holds a payload, that payload as the `cause`.
  */
 interface ForbiddenVariant<T extends SomeVariant, K extends T[0]> {
 	readonly forbidden: readonly K[];
 	readonly actual: Enum<T>;
+	readonly cause?: Values<T>;
 }
 
 /** Describes an enum of a kind an assert guard ruled out. */
-function forbiddenVariant<T extends SomeVariant, K extends T[0]>(
-	facts: ForbiddenVariant<T, K>,
-): Issue<ForbiddenVariant<T, K>> {
+function forbiddenVariant<T extends SomeVariant, K extends T[0]>({
+	forbidden,
+	actual,
+}: {
+	readonly forbidden: readonly K[];
+	readonly actual: Enum<T>;
+}): Issue<ForbiddenVariant<T, K>> {
+	const facts = block((): ForbiddenVariant<T, K> => {
+		if (getStructParams(actual).variant.length > 1) {
+			return { forbidden, actual, cause: union(actual) };
+		}
+
+		return { forbidden, actual };
+	});
+
 	return issue({
 		value: facts,
 		code: "enum/ForbiddenVariant",
-		message: `Expected anything but ${facts.forbidden.join(" or ")}, found ${unionKinds(facts.actual)}.`,
+		message: `Expected anything but ${forbidden.join(" or ")}, found ${unionKinds(actual)}.`,
 	});
 }
 
@@ -69,7 +84,8 @@ export function eliminateAll<T extends SomeVariant, const K extends T[0]>(
  * @throws {Panic} If the enum is of the specified kind: a `Panic` named
  * `Panic (enum/ForbiddenVariant)`, with `message` (or one naming the kind)
  * as its message, and as its cause an issue of code `enum/ForbiddenVariant`
- * whose value is `{ forbidden: [kind], actual: self }`
+ * whose value is `{ forbidden: [kind], actual: self }`, with
+ * `cause`, the payload of the variant found, when it holds one
  */
 export function assertEliminated<T extends SomeVariant, const K extends T[0]>(
 	self: Enum<T>,
@@ -94,7 +110,8 @@ export function assertEliminated<T extends SomeVariant, const K extends T[0]>(
  * named `Panic (enum/ForbiddenVariant)`, with `message` (or one naming the
  * kinds) as its message, and as its cause an issue of code
  * `enum/ForbiddenVariant` whose value is
- * `{ forbidden: [...kinds], actual: self }`
+ * `{ forbidden: [...kinds], actual: self }`, with
+ * `cause`, the payload of the variant found, when it holds one
  */
 export function assertAllEliminated<
 	T extends SomeVariant,

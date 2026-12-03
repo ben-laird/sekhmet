@@ -1,4 +1,4 @@
-import { code, Issue, value } from "@sekhmet/issue/issue/mini";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
 import { Panic } from "@sekhmet/primordials/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Active, Inactive, type Latch } from "@/src/latch/mini/core.ts";
@@ -25,7 +25,10 @@ Deno.test("expect() panics with the custom message on Inactive, and an issue hol
 	/** The caller's message for an expect() that fails. */
 	const EXPECT_MESSAGE = "must be active";
 
-	const latch: Latch<number, string> = Inactive("off");
+	/** The value the latch holds while Inactive. */
+	const INACTIVE_VALUE = "off";
+
+	const latch: Latch<number, string> = Inactive(INACTIVE_VALUE);
 
 	// When: expecting it
 	const thrown = assertThrows(
@@ -36,18 +39,20 @@ Deno.test("expect() panics with the custom message on Inactive, and an issue hol
 	);
 
 	// Then: its cause is an issue saying Active was expected, holding the latch
-	assert(thrown.cause instanceof Issue, "the panic's cause should be an issue");
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
 
 	assertEquals(
-		code(thrown.cause),
+		code(cause),
 		"enum/UnexpectedVariant",
 		"the issue's code should say the variant was unexpected",
 	);
 
 	assertEquals(
-		value(thrown.cause),
-		{ expected: ["Active"], actual: latch },
-		"the issue should hold the kind expected and the Inactive latch",
+		value(cause),
+		{ expected: ["Active"], actual: latch, cause: INACTIVE_VALUE },
+		"the issue should hold the kind expected, the latch, and its value as the cause",
 	);
 });
 

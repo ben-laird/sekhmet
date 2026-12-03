@@ -334,10 +334,15 @@ kind they require: they throw a `Panic` whose message is the one you gave (or a
 default naming the kinds), and whose cause is an `Issue` describing the
 mismatch. Its code is `enum/UnexpectedVariant` when the value is none of the
 kinds required (an unwrap, `assertIsolated`, `assertAnyIsolated`), with the
-value `{ expected, actual }`, or `enum/ForbiddenVariant` when it is one of the
-kinds ruled out (`assertEliminated`, `assertAllEliminated`), with the value
-`{ forbidden, actual }`: the kinds as an array, and the enum itself. The panic
-is named after the code, `Panic (enum/UnexpectedVariant)`.
+value `{ expected, actual, cause }`, or `enum/ForbiddenVariant` when it is one
+of the kinds ruled out (`assertEliminated`, `assertAllEliminated`), with the
+value `{ forbidden, actual, cause }`: the kinds as an array, the enum itself,
+and the payload of the variant found as the `cause` (an `Err`'s error, a
+`Left`'s value), left out when that variant holds none, as `None` doesn't. The
+panic is named after the code, `Panic (enum/UnexpectedVariant)`.
+
+Since the payload is the issue's `cause`, `render` follows it: unwrapping an
+`Err` whose error is itself an issue reports that issue on a `caused by` line.
 
 These calls state an invariant ("this cannot be `None` here"); a panic means the
 program is wrong. For expected absence or failure, use `unwrapOr`, `mapOr`,

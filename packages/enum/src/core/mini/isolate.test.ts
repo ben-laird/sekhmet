@@ -1,4 +1,4 @@
-import { code, Issue, value } from "@sekhmet/issue/issue/mini";
+import { code, message, readIssue, value } from "@sekhmet/issue/issue/mini";
 import { Panic } from "@sekhmet/primordials/panic";
 import {
 	assert,
@@ -24,6 +24,9 @@ type GreetingKinds = Split<{
 }>;
 
 class Greeting extends Enum<GreetingKinds> {}
+
+/** A two-state enum whose `Off` variant holds no payload. */
+class Switch extends Enum<Split<{ On: [level: number]; Off: [] }>> {}
 
 Deno.test("isolate() isolates a specific variant", async (t) => {
 	// Given: a Formal greeting
@@ -352,8 +355,11 @@ Deno.test("assertAnyIsolated() isolates or throws", async (t) => {
 });
 
 Deno.test("assertIsolated() and assertAnyIsolated() panic with an enum/UnexpectedVariant issue as the cause", async (t) => {
-	// Given: a Formal greeting
-	const greeting = new Greeting("Formal", "Cady");
+	// Given: a Formal greeting, whose payload is a name
+	/** The name the greeting holds. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
 
 	await t.step("assertIsolated()", () => {
 		// When: assertIsolated() panics, as the greeting is none of the kinds it expects
@@ -371,21 +377,28 @@ Deno.test("assertIsolated() and assertAnyIsolated() panic with an enum/Unexpecte
 			"the panic should be named after its issue's code",
 		);
 
-		assert(
-			thrown.cause instanceof Issue,
-			"the panic's cause should be an issue",
-		);
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
 
 		assertEquals(
-			code(thrown.cause),
+			code(cause),
 			"enum/UnexpectedVariant",
 			"the issue's code should name the mismatch",
 		);
 
+		// Then: its message names the kinds only, not the greeting's payload
 		assertEquals(
-			value(thrown.cause),
-			{ expected: ["Informal"], actual: greeting },
-			"the issue should hold the kinds expected and the greeting itself",
+			message(cause),
+			"Expected Informal, found Formal.",
+			"the issue's message should name the kinds, in stable words",
+		);
+
+		// Then: its facts hold the greeting, and the name it holds as the cause
+		assertEquals(
+			value(cause),
+			{ expected: ["Informal"], actual: greeting, cause: NAME },
+			"the issue should hold the kinds expected, the greeting, and its payload as the cause",
 		);
 	});
 
@@ -403,21 +416,63 @@ Deno.test("assertIsolated() and assertAnyIsolated() panic with an enum/Unexpecte
 		);
 
 		// Then: its cause is an issue holding every kind, in the set's order
-		assert(
-			thrown.cause instanceof Issue,
-			"the panic's cause should be an issue",
-		);
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
 
 		assertEquals(
-			code(thrown.cause),
+			code(cause),
 			"enum/UnexpectedVariant",
 			"the issue's code should name the mismatch",
 		);
 
 		assertEquals(
-			value(thrown.cause),
-			{ expected: ["Informal", "HappyBirthday"], actual: greeting },
-			"the issue should hold the kinds expected and the greeting itself",
+			message(cause),
+			"Expected Informal or HappyBirthday, found Formal.",
+			'the issue\'s message should join the kinds with " or "',
+		);
+
+		assertEquals(
+			value(cause),
+			{
+				expected: ["Informal", "HappyBirthday"],
+				actual: greeting,
+				cause: NAME,
+			},
+			"the issue should hold the kinds expected, the greeting, and its payload as the cause",
+		);
+	});
+
+	await t.step("a variant with no payload", () => {
+		// Given: a switch that is Off, a variant with no payload
+		const off = new Switch("Off");
+
+		// When: assertIsolated() panics on it
+		const thrown = assertThrows(
+			() => TestSubject.assertIsolated(off, "On"),
+			Panic,
+			undefined,
+			"assertIsolated should panic on a switch it rules out",
+		);
+
+		// Then: the issue's facts have no cause at all
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			message(cause),
+			"Expected On, found Off.",
+			"the issue's message should name the kinds",
+		);
+
+		const facts = value(cause);
+
+		assert(
+			typeof facts === "object" &&
+				facts !== null &&
+				!Object.hasOwn(facts, "cause"),
+			"a payload-less variant should leave the facts with no cause key",
 		);
 	});
 });

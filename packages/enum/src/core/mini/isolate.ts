@@ -7,27 +7,42 @@
 
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { block } from "@sekhmet/primordials/scoping";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate, Refine, SomeVariant, Values } from "./core.ts";
 import { union, unionKinds } from "./exit.ts";
 
 /**
  * The facts of an `enum/UnexpectedVariant` issue: the kinds an assert guard
- * expected, and the enum it was given, of none of them.
+ * expected, the enum it was given, of none of them, and, when the variant
+ * found holds a payload, that payload as the `cause`.
  */
 interface UnexpectedVariant<T extends SomeVariant, K extends T[0]> {
 	readonly expected: readonly K[];
 	readonly actual: Enum<T>;
+	readonly cause?: Values<T>;
 }
 
 /** Describes an enum that is none of the kinds an assert guard expected. */
-function unexpectedVariant<T extends SomeVariant, K extends T[0]>(
-	facts: UnexpectedVariant<T, K>,
-): Issue<UnexpectedVariant<T, K>> {
+function unexpectedVariant<T extends SomeVariant, K extends T[0]>({
+	expected,
+	actual,
+}: {
+	readonly expected: readonly K[];
+	readonly actual: Enum<T>;
+}): Issue<UnexpectedVariant<T, K>> {
+	const facts = block((): UnexpectedVariant<T, K> => {
+		if (getStructParams(actual).variant.length > 1) {
+			return { expected, actual, cause: union(actual) };
+		}
+
+		return { expected, actual };
+	});
+
 	return issue({
 		value: facts,
 		code: "enum/UnexpectedVariant",
-		message: `Expected ${facts.expected.join(" or ")}, found ${unionKinds(facts.actual)}.`,
+		message: `Expected ${expected.join(" or ")}, found ${unionKinds(actual)}.`,
 	});
 }
 
@@ -108,7 +123,9 @@ export function isolateAny<T extends SomeVariant, const K extends T[0]>(
  * @throws {Panic} If the enum is not of the specified kind: a `Panic` named
  * `Panic (enum/UnexpectedVariant)`, with `message` (or one naming both
  * kinds) as its message, and as its cause an issue of code
- * `enum/UnexpectedVariant` whose value is `{ expected: [kind], actual: self }`
+ * `enum/UnexpectedVariant` whose value is
+ * `{ expected: [kind], actual: self }`, with `cause`, the payload of the
+ * variant found, when it holds one
  */
 export function assertIsolated<T extends SomeVariant, const K extends T[0]>(
 	self: Enum<T>,
@@ -137,7 +154,8 @@ export function assertIsolated<T extends SomeVariant, const K extends T[0]>(
  * `Panic` named `Panic (enum/UnexpectedVariant)`, with `message` (or one
  * naming the kinds) as its message, and as its cause an issue of code
  * `enum/UnexpectedVariant` whose value is
- * `{ expected: [...kinds], actual: self }`
+ * `{ expected: [...kinds], actual: self }`, with
+ * `cause`, the payload of the variant found, when it holds one
  */
 export function assertAnyIsolated<T extends SomeVariant, const K extends T[0]>(
 	self: Enum<T>,
