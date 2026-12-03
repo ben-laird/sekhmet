@@ -266,24 +266,24 @@ say) is one panic per cleanup.
 A hook that throws is a panic while panicking. Rust aborts the process when
 that happens. JavaScript has no portable abort, and killing the host would be
 wrong in a browser or a server anyway, so the boundary instead stops
-recovering: it throws a new `Panic` named `Panic (panic/PanicHookFailure)`.
+recovering: it throws a new `Panic` named `Panic (panic/HookFailure)`.
 Its cause is an issue (from `@sekhmet/issue`) with the code
-`panic/PanicHookFailure`, whose value is `{ payload, thrown }`: the panic it
+`panic/HookFailure`, whose value is `{ payload, thrown }`: the panic it
 was reporting (a foreign throw's wrapper included) and what the hook threw,
 unchanged. Its message names both, as in `the panic hook threw Error:
 reporter offline while reporting Panic: bad state`, so a report shows them.
 
 The runtime still records that panic as reported. An outer
-boundary then reports and catches the `Panic (panic/PanicHookFailure)` like any other
+boundary then reports and catches the `Panic (panic/HookFailure)` like any other
 unwind; with no outer boundary, the host reports it as an uncaught error.
 
 Async work has no caller to throw to: the rejection was adopted in a promise
 callback, and a `Vow` cannot reject. So the vow settles as `Panicked` with
 the payload first, and its dependents see it; only then does the
-`Panic (panic/PanicHookFailure)` escape that callback, as an unhandled rejection, which the Deno and Node defaults treat as fatal: the
+`Panic (panic/HookFailure)` escape that callback, as an unhandled rejection, which the Deno and Node defaults treat as fatal: the
 closest JavaScript comes to Rust's abort. A hook that throws while reporting
 a throwing dependent of the vow escapes the same way. Only the first
-`Panic (panic/PanicHookFailure)` of an async double fault escapes: when the hook throws for
+`Panic (panic/HookFailure)` of an async double fault escapes: when the hook throws for
 a rejection and again for a dependent, the later failure is dropped, though
 its payload was still passed to the hook. Before the boundary was one
 `catchUnwind`, its async form rejected its promise instead.

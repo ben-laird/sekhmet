@@ -336,10 +336,12 @@ panics. In this package that means three things.
     alone, so the graph stays one-way: primordials → issue → panic.
 - **Panic's own panics carry issues, coded `panic/<Name>`,** through issue's
   `raiseToPanic`, so each panic is named after its code:
-  - `panic/PanicHookFailure`: the panic a boundary throws when its hook
-    throws, `Panic (panic/PanicHookFailure)` (it was `Panic (PanicHook)`,
+  - `panic/HookFailure`: the panic a boundary throws when its hook
+    throws, `Panic (panic/HookFailure)` (it was `Panic (PanicHook)`,
     with the plain `{ payload, thrown }` as its cause). The issue's value is
-    that `PanicHookFailure`. Named after the type and its guard. Its message
+    that `PanicHookFailure`. The code is `panic/HookFailure` (owner,
+    2026-12-03, in review), not `panic/PanicHookFailure`, which repeated the
+    package's name; the type keeps its name `PanicHookFailure`. Its message
     names both values, `the panic hook threw <thrown> while reporting
     <payload>`, each described as a foreign throw's message is: `render`
     prints wording, not values, so without that the report would lose what
@@ -356,7 +358,7 @@ panics. In this package that means three things.
   code** (#276). It checks `instanceof Panic` (which crosses copies since
   [decision 4](#4-a-panic-is-recognized-across-copies-270)), then reads the
   cause once with `readIssue` inside a `try`/`catch`, since the `cause` getter
-  runs code, and accepts the code `panic/PanicHookFailure` with a value that
+  runs code, and accepts the code `panic/HookFailure` with a value that
   holds `payload` and `thrown`. It narrows to
   `Panic<Issue<PanicHookFailure>>` (the mini `Issue`: another copy's issue is
   an instance of neither class), so a caller reads `value(payload.cause)`, or

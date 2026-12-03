@@ -218,7 +218,7 @@ object raw; a primitive thrown raw again is a new panic.
 ### Double fault
 
 A panic hook that throws while it reports. On sync work the boundary throws a
-`Panic (panic/PanicHookFailure)`, caused by an issue with that code
+`Panic (panic/HookFailure)`, caused by an issue with that code
 (`isPanicHookFailure`), to the next boundary out; on async
 work the vow settles `Panicked` first, then the hook failure escapes as an
 unhandled rejection. Dispatch and lifetime finish their work before they let

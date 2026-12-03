@@ -93,7 +93,7 @@ export interface Turnaway {
  * `Panicked` with it, whether the call was turned away at once or later,
  * from inside the machine's queue (a call made from inside a rule). If the
  * boundary's hook throws too (a double fault), the call still settles
- * `Panicked` with the policy's own panic, and the `Panic (panic/PanicHookFailure)`
+ * `Panicked` with the policy's own panic, and the `Panic (panic/HookFailure)`
  * escapes, never reported again: out of the guarded call's `run` when it
  * was turned away at once (so the caller gets the throw), or else out of
  * whichever send drained the machine's queue, once the queue has drained.

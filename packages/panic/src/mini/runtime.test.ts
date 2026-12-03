@@ -486,10 +486,10 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 	await t.step("the boundary throws a hook-failure panic", () => {
 		// Given: a runtime whose hook throws
 		/** The name of the panic a boundary throws when its hook throws. */
-		const HOOK_FAILURE = "Panic (panic/PanicHookFailure)";
+		const HOOK_FAILURE = "Panic (panic/HookFailure)";
 
 		/** The code of the issue that causes it. */
-		const HOOK_FAILURE_CODE = "panic/PanicHookFailure";
+		const HOOK_FAILURE_CODE = "panic/HookFailure";
 
 		const runtime = definePanicRuntime();
 		const hookError = new Error("hook broke");
@@ -623,7 +623,7 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 	await t.step("an outer boundary reports and catches it", () => {
 		// Given: an outer runtime with a recording hook around a throwing one
 		/** The name of the panic a boundary throws when its hook throws. */
-		const HOOK_FAILURE = "Panic (panic/PanicHookFailure)";
+		const HOOK_FAILURE = "Panic (panic/HookFailure)";
 
 		const outer = recordingRuntime();
 		const inner = definePanicRuntime();
@@ -666,7 +666,7 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 
 Deno.test("isPanicHookFailure() recognizes a hook failure by its cause issue's code", async (t) => {
 	/** The code of the issue that causes a hook failure. */
-	const HOOK_FAILURE_CODE = "panic/PanicHookFailure";
+	const HOOK_FAILURE_CODE = "panic/HookFailure";
 
 	await t.step("the panic a boundary throws when its hook throws", () => {
 		// Given: a runtime whose hook throws, and a payload
@@ -1121,7 +1121,7 @@ Deno.test("A hook that throws on async work escapes after the vow settles", asyn
 	fail(payload);
 	const reason = await escaped;
 
-	// Then: the vow settled as Panicked, and the Panic (panic/PanicHookFailure) escaped
+	// Then: the vow settled as Panicked, and the Panic (panic/HookFailure) escaped
 	assertEquals(
 		source.derived.length,
 		1,
@@ -1174,7 +1174,7 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 			runtime.catchUnwind(() => rejectsAtOnce(payload));
 		}, "a hook failing on a synchronous rejection should escape catchUnwind");
 
-		// Then: the Panic (panic/PanicHookFailure) escapes synchronously, as when then throws
+		// Then: the Panic (panic/HookFailure) escapes synchronously, as when then throws
 		assert(
 			isPanicHookFailure(thrown),
 			"what escapes should be the hook-failure panic",
@@ -1204,7 +1204,7 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 			"a hook failing on a throwing then should escape catchUnwind",
 		);
 
-		// Then: the Panic (panic/PanicHookFailure) escapes synchronously
+		// Then: the Panic (panic/HookFailure) escapes synchronously
 		assert(
 			isPanicHookFailure(thrown),
 			"what escapes should be the hook-failure panic",
@@ -1233,7 +1233,7 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 			runtime.catchUnwind<unknown>(() => outer);
 		}, "a hook failing on a nested synchronous rejection should escape catchUnwind");
 
-		// Then: the Panic (panic/PanicHookFailure) escapes through both levels
+		// Then: the Panic (panic/HookFailure) escapes through both levels
 		assert(
 			isPanicHookFailure(thrown),
 			"what escapes should be the hook-failure panic",
@@ -1280,7 +1280,7 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 	fulfil(VALUE);
 	const reason = await escaped;
 
-	// Then: the vow still resolved, and the Panic (panic/PanicHookFailure) escaped
+	// Then: the vow still resolved, and the Panic (panic/HookFailure) escaped
 	assertEquals(
 		settledNow(caught),
 		Ok(VALUE),
@@ -2005,12 +2005,12 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		const report = String(error.calls[0]?.args[0]);
 
 		assert(
-			report.startsWith(`panicked: Panic (panic/PanicHookFailure): ${MESSAGE}`),
+			report.startsWith(`panicked: Panic (panic/HookFailure): ${MESSAGE}`),
 			"the report's header should name what the hook threw and reported",
 		);
 
 		assert(
-			report.endsWith(`\npanic/PanicHookFailure: ${MESSAGE}`),
+			report.endsWith(`\npanic/HookFailure: ${MESSAGE}`),
 			"the rendered issue should end the report with the same details",
 		);
 	});

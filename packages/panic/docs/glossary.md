@@ -85,12 +85,12 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   boundaries it passes through, and never one it resumed. A foreign throw is
   reported once, as its wrapper.
 - **Hook failure** (`PanicHookFailure`, `isPanicHookFailure`): the
-  `Panic (panic/PanicHookFailure)` a boundary throws when its hook throws,
-  whose cause is an issue coded `panic/PanicHookFailure` holding the payload
+  `Panic (panic/HookFailure)` a boundary throws when its hook throws,
+  whose cause is an issue coded `panic/HookFailure` holding the payload
   and what the hook threw. On async work it escapes after the vow settles.
   `isPanicHookFailure` recognizes one by that code, from any copy.
 - **Issue cause**: Sekhmet's own panics carry an issue (`@sekhmet/issue`) as
-  their cause, coded `panic/<Name>` for this package's: `panic/PanicHookFailure`,
+  their cause, coded `panic/<Name>` for this package's: `panic/HookFailure`,
   and `panic/RuledOutErr` when `panicResult` or `fromCaught` is handed the
   `Err` its type rules out.
 - **Metadata registry** (`PanicMetadataRegistry<M>`): a store of your own

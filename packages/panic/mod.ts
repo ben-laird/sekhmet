@@ -23,7 +23,7 @@
  * Two behaviors differ. With no global hook, the hook runs at a runtime's
  * boundary rather than at the throw, once per runtime. With no portable abort
  * in JavaScript, a hook that throws makes the boundary throw a
- * `Panic (panic/PanicHookFailure)` instead of aborting the process.
+ * `Panic (panic/HookFailure)` instead of aborting the process.
  *
  * This is the main API: its runtime's `catchUnwind` settles a main,
  * method-chaining `Vow` (from `@sekhmet/vow`) of a main `Outcome` (from

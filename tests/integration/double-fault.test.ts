@@ -133,7 +133,7 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 	// Then: end threw the lifetime boundary's double fault
 	assert(
 		isPanicHookFailure(thrown),
-		"end should throw the lifetime boundary's Panic (panic/PanicHookFailure)",
+		"end should throw the lifetime boundary's Panic (panic/HookFailure)",
 	);
 
 	// Then: what faulted it is the guard's double fault, escaping the cleanup
@@ -141,7 +141,7 @@ Deno.test("a whenOpen double fault in a sync cleanup escapes the guard, the tear
 
 	assert(
 		isPanicHookFailure(escaped),
-		"the cleanup should have thrown the guard's Panic (panic/PanicHookFailure)",
+		"the cleanup should have thrown the guard's Panic (panic/HookFailure)",
 	);
 
 	assertStrictEquals(
@@ -215,14 +215,14 @@ Deno.test("a whenOpen double fault in a cleanup after an async one is in the rep
 		"the teardown should drain past the cleanup that double faulted",
 	);
 
-	// Then: the report holds the lifetime boundary's Panic (panic/PanicHookFailure)
+	// Then: the report holds the lifetime boundary's Panic (panic/HookFailure)
 	const [fault, ...rest] = ended.unwrapErr().panics;
 
 	assertEquals(rest, [], "the report should hold one panic");
 
 	assert(
 		isPanicHookFailure(fault),
-		"the report should hold the lifetime boundary's Panic (panic/PanicHookFailure)",
+		"the report should hold the lifetime boundary's Panic (panic/HookFailure)",
 	);
 
 	// Then: what faulted it is the guard's double fault, over the policy's panic
@@ -230,7 +230,7 @@ Deno.test("a whenOpen double fault in a cleanup after an async one is in the rep
 
 	assert(
 		isPanicHookFailure(escaped),
-		"the cleanup should have thrown the guard's Panic (panic/PanicHookFailure)",
+		"the cleanup should have thrown the guard's Panic (panic/HookFailure)",
 	);
 
 	assertStrictEquals(

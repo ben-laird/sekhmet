@@ -31,12 +31,12 @@ import type { Transition } from "./transition.ts";
  *
  * A double fault, a hook that throws while it reports a handler's panic,
  * follows `catchUnwind`'s contract. On a synchronous handler the
- * `Panic (panic/PanicHookFailure)` escapes the call that drained the queue (the send
+ * `Panic (panic/HookFailure)` escapes the call that drained the queue (the send
  * itself, unless something was queued ahead of it), and the machine still
  * takes every queued event: the send settles `Panicked` with the handler's
  * payload, and later sends settle as usual. On an asynchronous handler the
  * send settles `Panicked` with the handler's payload, and the
- * `Panic (panic/PanicHookFailure)` escapes as an unhandled rejection.
+ * `Panic (panic/HookFailure)` escapes as an unhandled rejection.
  */
 export type Sending<M extends SomeSpec> = Vow<
 	Outcome<Transition<M>, Rejection<M>, unknown>

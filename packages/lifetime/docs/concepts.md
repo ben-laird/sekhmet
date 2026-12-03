@@ -127,7 +127,7 @@ defines those symbols; the package never makes up symbols of its own.
 ## Double faults
 
 A panic hook that throws while reporting is a double fault: the boundary
-can't report its own failure, so `catchUnwind` throws a `Panic (panic/PanicHookFailure)`
+can't report its own failure, so `catchUnwind` throws a `Panic (panic/HookFailure)`
 instead of returning. `@sekhmet/dispatch`'s rule for that is to finish the
 work, then rethrow. A lifetime follows it where it can:
 
@@ -142,7 +142,7 @@ work, then rethrow. A lifetime follows it where it can:
   is a panic in the report. One from an `ended` listener there has nowhere
   to go and is lost.
 - **When the hook throws while reporting a rejection**, the cleanup still
-  fails with its own panic in the report, and the `Panic (panic/PanicHookFailure)`
+  fails with its own panic in the report, and the `Panic (panic/HookFailure)`
   escapes the promise callback as an unhandled rejection, which the Deno
   and Node defaults treat as fatal. That is `catchUnwind`'s contract for
   async work, the closest JavaScript comes to Rust's abort.
@@ -150,7 +150,7 @@ work, then rethrow. A lifetime follows it where it can:
 A `Resource` follows the same rule for `init`: a double fault in a
 synchronous `init` tears `setup` down, then `start` rethrows it; when `init`
 rejects and the hook throws, `init`'s panic is still the payload, and the
-`Panic (panic/PanicHookFailure)` escapes as an unhandled rejection.
+`Panic (panic/HookFailure)` escapes as an unhandled rejection.
 
 ## SetupEnd: what init acquired
 

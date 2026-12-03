@@ -373,7 +373,7 @@ export class Lifetime<T, C> {
 	 * @param cleanup Runs once, with the cause; sync or async
 	 * @returns `Registered(unregister)` while Alive, `DuringEnd` while
 	 *   ending, or `AfterEnd(ran)` once ended
-	 * @throws The `Panic (panic/PanicHookFailure)` of a double fault, when the lifetime
+	 * @throws The `Panic (panic/HookFailure)` of a double fault, when the lifetime
 	 *   has ended and the cleanup it runs at once throws while the panic hook
 	 *   throws too
 	 *
@@ -804,7 +804,7 @@ export class Lifetime<T, C> {
 	 * A cleanup's throw or rejection never reaches the caller: it becomes a
 	 * `Panic` in the report. The one exception is a double fault, the panic
 	 * hook throwing while it reports a throw, so that the boundary throws a
-	 * `Panic (panic/PanicHookFailure)`:
+	 * `Panic (panic/HookFailure)`:
 	 *
 	 * - During the synchronous part of `end`, the teardown still drains as
 	 *   far as it can synchronously, then `end` rethrows the first double
@@ -817,7 +817,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @param cause Why the lifetime ends; given to every cleanup and child
 	 * @returns The `ended` signal, which dispatches the report
-	 * @throws The first `Panic (panic/PanicHookFailure)` of a double fault during the
+	 * @throws The first `Panic (panic/HookFailure)` of a double fault during the
 	 *   synchronous part of the teardown
 	 *
 	 * @example

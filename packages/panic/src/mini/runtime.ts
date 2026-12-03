@@ -57,8 +57,8 @@ export type PanicHook = (info: PanicHookInfo) => void;
 /**
  * What the issue holds that causes the {@linkcode Panic} a boundary throws
  * when its hook throws while reporting an unwind. The issue's code is
- * `panic/PanicHookFailure`, so that Panic is named
- * `Panic (panic/PanicHookFailure)`.
+ * `panic/HookFailure`, so that Panic is named
+ * `Panic (panic/HookFailure)`.
  */
 export interface PanicHookFailure {
 	/** The `Panic` the hook was reporting, a foreign throw's wrapper included. */
@@ -135,7 +135,7 @@ export interface PanicRuntime {
 	 * channel is `never`, since a boundary catches only throws.
 	 *
 	 * If the hook throws while reporting a payload of sync work, the
-	 * boundary does not recover: it throws a `Panic (panic/PanicHookFailure)`
+	 * boundary does not recover: it throws a `Panic (panic/HookFailure)`
 	 * whose cause is an issue holding a {@linkcode PanicHookFailure}
 	 * ({@linkcode isPanicHookFailure} recognizes it). That mirrors Rust aborting on a
 	 * panic while panicking, without killing the host; an outer boundary
@@ -144,17 +144,17 @@ export interface PanicRuntime {
 	 * Async work has no caller to throw to, and a `Vow` cannot reject. So
 	 * when the hook throws while reporting a rejection, the vow settles as
 	 * `Panicked` with the payload first, and only then does the
-	 * `Panic (panic/PanicHookFailure)` escape the settle callback, as an unhandled
+	 * `Panic (panic/HookFailure)` escape the settle callback, as an unhandled
 	 * rejection, which crashes the process under the Deno and Node defaults.
 	 * Its dependents see the `Panicked` either way. The same goes for a hook
 	 * that throws while reporting a throwing dependent. Only the first
-	 * `Panic (panic/PanicHookFailure)` of an async double fault escapes: later hook
+	 * `Panic (panic/HookFailure)` of an async double fault escapes: later hook
 	 * failures are dropped, though their payloads were still passed to the
 	 * hook. This order is the contract, and a change from the old
 	 * `catchUnwindAsync`, which rejected its promise. The default hook never
 	 * throws. A thenable that
 	 * rejects inside its own `then` call, or a `then` that throws, has a
-	 * caller: then the `Panic (panic/PanicHookFailure)` escapes `catchUnwind` itself.
+	 * caller: then the `Panic (panic/HookFailure)` escapes `catchUnwind` itself.
 	 *
 	 * @template T The value `fn` returns, or its thenable fulfils with
 	 * @param fn The work to run, sync or async
@@ -457,16 +457,16 @@ export function definePanicRuntime(): PanicRuntime {
 }
 
 /** The code of the issue that causes a hook failure's panic. */
-const PANIC_HOOK_FAILURE_CODE = "panic/PanicHookFailure";
+const HOOK_FAILURE_CODE = "panic/HookFailure";
 
 /**
- * Whether `payload` is the `Panic (panic/PanicHookFailure)` a boundary throws
+ * Whether `payload` is the `Panic (panic/HookFailure)` a boundary throws
  * when its hook throws. Use it to read the cause, an issue holding a
  * {@linkcode PanicHookFailure}, without a cast.
  *
  * It recognizes the panic by its cause: a `Panic` (from any copy of the
  * class) whose cause is an issue (from any copy of `@sekhmet/issue`) with the
- * code `panic/PanicHookFailure` and a value holding `payload` and `thrown`.
+ * code `panic/HookFailure` and a value holding `payload` and `thrown`.
  * So a hook failure thrown by another copy of this package is one, and so is
  * a `Panic` built by hand that way. It reads the cause once, and never
  * throws: a cause whose reads throw makes it `false`.
@@ -497,7 +497,7 @@ const PANIC_HOOK_FAILURE_CODE = "panic/PanicHookFailure";
  * const payload = unwrapPanicked(expectReady(poll(caught), "sync work"));
  *
  * assert(isPanicHookFailure(payload));
- * assertEquals(payload.name, "Panic (panic/PanicHookFailure)");
+ * assertEquals(payload.name, "Panic (panic/HookFailure)");
  * assertEquals(String(value(payload.cause).thrown), "Error: reporter offline");
  * ```
  */
@@ -509,7 +509,7 @@ export function isPanicHookFailure(
 
 	try {
 		const cause = readIssue(payload.cause);
-		if (cause === undefined || code(cause) !== PANIC_HOOK_FAILURE_CODE) {
+		if (cause === undefined || code(cause) !== HOOK_FAILURE_CODE) {
 			return false;
 		}
 		const failure = value(cause);
@@ -532,7 +532,7 @@ function hookFailure(failure: PanicHookFailure): Issue<PanicHookFailure> {
 
 	return issue({
 		value: failure,
-		code: PANIC_HOOK_FAILURE_CODE,
+		code: HOOK_FAILURE_CODE,
 		message: `the panic hook threw ${thrown} while reporting ${payload}`,
 	});
 }
@@ -541,7 +541,7 @@ function hookFailure(failure: PanicHookFailure): Issue<PanicHookFailure> {
  * Adopts `thenable` as `await` does: it calls `then` once, follows a
  * thenable it fulfils with, and heeds only the first callback of each. A
  * rejection, or a `then` that throws, is wrapped if it is foreign, reported,
- * and settled as `Panicked`. If the hook throws, the vow still settles, then the `Panic (panic/PanicHookFailure)`
+ * and settled as `Panicked`. If the hook throws, the vow still settles, then the `Panic (panic/HookFailure)`
  * escapes the callback, as an unhandled rejection in a promise's. When the
  * callback ran inside `then` itself (a thenable that rejects at once, or a
  * `then` that throws), it escapes `catchUnwind`, as sync work's does.

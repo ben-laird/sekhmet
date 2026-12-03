@@ -386,18 +386,18 @@ set for every package:
   is made, with `Vow.fromMini`. Internals still build mini vows.
 - **Double faults** (a hook that throws while it reports a handler's
   panic) follow main's `catchUnwind` contract. Sync: the
-  `Panic (panic/PanicHookFailure)` escapes the call that drained the queue, usually the
+  `Panic (panic/HookFailure)` escapes the call that drained the queue, usually the
   send, and the machine keeps draining: the send settles
   `Panicked(<handler's payload>)`, `isBusy()` clears and later sends
   settle, as `@sekhmet/dispatch` drains its listeners. Async: the send
-  settles `Panicked(<handler's payload>)` and the `Panic (panic/PanicHookFailure)`
+  settles `Panicked(<handler's payload>)` and the `Panic (panic/HookFailure)`
   escapes as an unhandled rejection. The old `boundary.ts` instead settled
   an async double fault as `Panicked(Panic (PanicHook))`. Pinned in
   `src/machine.test.ts` ("a sync double fault escapes the send, and the
   machine keeps draining"), on the sync path only.
   _A send's dependent that meets a double fault of its own (2026-11-29, a
   breaker policy under its own boundary) is held the same way: its
-  `Panic (panic/PanicHookFailure)` passes through the boundary a send settles under,
+  `Panic (panic/HookFailure)` passes through the boundary a send settles under,
   never reported again, and escapes once the queue has drained. Pinned in
   "a double fault a send's dependent met escapes once, not reported
   again"._

@@ -237,8 +237,8 @@ assertEquals(
 ```
 
 If the hook throws while reporting a rejection, there is no caller to throw
-the `Panic (panic/PanicHookFailure)` to, and a vow cannot reject: the vow still settles as
-`Panicked`, and the `Panic (panic/PanicHookFailure)` escapes as an unhandled rejection; see
+the `Panic (panic/HookFailure)` to, and a vow cannot reject: the vow still settles as
+`Panicked`, and the `Panic (panic/HookFailure)` escapes as an unhandled rejection; see
 [when the hook throws](./concepts.md#when-the-hook-throws).
 
 ## How to pass a panic on to an outer boundary
@@ -390,9 +390,9 @@ assertEquals(
 ## How to recognize a hook that failed
 
 When a hook throws while a boundary reports sync work, the boundary stops
-recovering and throws a `Panic (panic/PanicHookFailure)` instead, which an
+recovering and throws a `Panic (panic/HookFailure)` instead, which an
 outer boundary catches. Its cause is an issue (from `@sekhmet/issue`) with
-the code `panic/PanicHookFailure`, whose value holds `payload` (what the hook
+the code `panic/HookFailure`, whose value holds `payload` (what the hook
 was reporting) and `thrown` (what the hook threw). Recognize it with
 `isPanicHookFailure`, which narrows the payload so neither needs a cast:
 
