@@ -162,10 +162,12 @@ export class Scheduler {
 	/**
 	 * Creates a new `Scheduler` with the given options.
 	 *
-	 * Panics with `InvalidStepBudget` unless `stepBudget` is a positive integer
-	 * or `Infinity`.
+	 * Panics unless `stepBudget` is a positive integer or `Infinity`.
 	 *
 	 * @param options - Configuration for scheduling behaviour and step budget
+	 * @throws {Panic} `Panic (effect/InvalidStepBudget)` for any other budget,
+	 *   whose cause is an `effect/InvalidStepBudget` issue with the value
+	 *   `{ owner: "scheduler", stepBudget }`
 	 */
 	constructor(options: SchedulerOptions) {
 		const stepBudget = options.stepBudget ?? DEFAULT_STEP_BUDGET;

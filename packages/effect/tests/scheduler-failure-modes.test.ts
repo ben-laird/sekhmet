@@ -19,6 +19,7 @@ import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import {
 	assert,
@@ -40,7 +41,19 @@ const VALUE = 42;
 const TASK_FAILURE = "task failed";
 
 /** The name of the panic a fiber ends with when a step returns no continuation. */
-const NOT_A_CONTINUATION = "Panic (NotAContinuation)";
+const NOT_A_CONTINUATION = "Panic (effect/NotAContinuation)";
+
+/** An object whose every trap throws, as hostile untyped code might return. */
+function hostileProxy(): object {
+	const refuse = (): never => {
+		throw new Error("trap");
+	};
+
+	return new Proxy(
+		{},
+		{ get: refuse, has: refuse, getPrototypeOf: refuse, ownKeys: refuse },
+	);
+}
 
 /**
  * A scheduler whose schedule function only queues each turn, so the test
@@ -292,6 +305,14 @@ Deno.test("an effect step that returns anything but a continuation ends its fibe
 				settle: () => {},
 			};
 		},
+		"a body that returns a hostile Proxy": () => {
+			return {
+				// @ts-expect-error: a body that returns a Proxy that throws when read
+				effect: new Effect(() => hostileProxy()),
+				got: "got an object",
+				settle: () => {},
+			};
+		},
 		"a body that returns a bare result": () => {
 			return {
 				// @ts-expect-error: a body that returns a result, not Ready(result)
@@ -376,6 +397,52 @@ Deno.test("an effect step that returns anything but a continuation ends its fibe
 			assert(scheduler.state.isIdle(), "the scheduler should end Idle");
 		});
 	}
+});
+
+Deno.test("a NotAContinuation panic carries an effect/NotAContinuation issue holding what the step returned", () => {
+	// Given: a fiber whose body returns a plain object
+	/** What the body returns instead of a continuation. */
+	const RETURNED = { not: "a continuation" };
+
+	const { scheduler, runNextTurn } = handCrankedScheduler();
+	// @ts-expect-error: a body that returns a plain object
+	const effect: Effect<void, number, never> = new Effect(() => RETURNED);
+	const broken = forkAndCollect({ scheduler, effect });
+
+	// When: its turns run
+	const thrown: unknown[] = [];
+	runTurnsCollectingThrows({ runNextTurn, thrown });
+
+	// Then: the panic's cause is the issue, with a neutral message and the value
+	const [result] = broken;
+	const payload = result?.unwrapErr().unwrapPanicked();
+
+	assert(
+		payload instanceof Panic,
+		"the fiber should end Panicked with a Panic",
+	);
+
+	const cause = readIssue(payload.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		cause.code(),
+		"effect/NotAContinuation",
+		"the issue's code should say the step returned no continuation",
+	);
+
+	assertEquals(
+		cause.message(),
+		"An effect step must return a continuation.",
+		"the issue's message should state the rule, with no values",
+	);
+
+	assertEquals(
+		cause.value(),
+		{ returned: RETURNED },
+		"the issue should hold what the step returned",
+	);
 });
 
 Deno.test("an invalid stepBudget is refused before any work is scheduled", async (t) => {

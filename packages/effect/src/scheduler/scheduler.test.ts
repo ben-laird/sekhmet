@@ -1,6 +1,7 @@
 import * as miniEnum from "@sekhmet/enum/core/mini";
+import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { Scheduler, type TurnReason } from "./scheduler.ts";
 
 Deno.test("scheduler state is Idle on construction", () => {
@@ -624,14 +625,14 @@ Deno.test("Scheduler panics on an invalid stepBudget", async (t) => {
 			// Then: the panic names the mistake
 			assertEquals(
 				panic.name,
-				"Panic (InvalidStepBudget)",
-				"the panic should be named after the bad budget",
+				"Panic (effect/InvalidStepBudget)",
+				"the panic should be named after its issue's code",
 			);
 
-			assertStrictEquals(
-				panic.cause,
-				stepBudget,
-				"the panic's cause should be the budget",
+			assertEquals(
+				readIssue(panic.cause)?.value(),
+				{ owner: "scheduler", stepBudget },
+				"the panic's issue should hold whose budget it is and the budget",
 			);
 		});
 	}
