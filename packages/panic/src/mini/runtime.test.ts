@@ -1840,14 +1840,14 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		"Panic (config/LoadFailed): Couldn't load the config.\n    at load (app.js:1:1)";
 
 	/**
-	 * The report: the panic's header and frames, then the rendered issue
-	 * without its heading, which would repeat the header's message.
+	 * The report: the panic's header, the rendered issue without its heading
+	 * (which would repeat the header's message), then the frames.
 	 */
 	const REPORT = [
 		"panicked: Panic (config/LoadFailed): Couldn't load the config.",
-		"    at load (app.js:1:1)",
 		"caused by config/NotFound: No config file at `app.json`.",
 		"  hint: Create one, or run with the default config.",
+		"    at load (app.js:1:1)",
 	].join("\n");
 
 	/** A panic message of the caller's own, which the issue's doesn't start. */
@@ -1888,7 +1888,7 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		// When: the default hook reports it
 		defaultPanicHook({ payload, stack: STACK });
 
-		// Then: one string: the header and frames, then the rest of the issue
+		// Then: one string: the header, the rest of the issue, then the frames
 		assertEquals(
 			error.calls[0]?.args,
 			[REPORT],
@@ -1927,13 +1927,13 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 	});
 
 	await t.step("raised with a message of its own, both print", () => {
-		/** The report: the caller's message, then the whole issue. */
+		/** The report: the caller's message, the whole issue, then the frames. */
 		const BOTH = [
 			"panicked: Panic (config/LoadFailed): Startup stopped.",
-			"    at load (app.js:1:1)",
 			"config/LoadFailed: Couldn't load the config.",
 			"caused by config/NotFound: No config file at `app.json`.",
 			"  hint: Create one, or run with the default config.",
+			"    at load (app.js:1:1)",
 		].join("\n");
 
 		// Given: a stubbed console.error and a panic raised with the caller's
@@ -1966,14 +1966,14 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		/** Facts a caller adds after the issue's message, as workflow's do. */
 		const FACTS = "\n  expected: 1\n  actual: 2";
 
-		/** The report: the multi-line header, then the issue's causes. */
+		/** The report: the multi-line header, the issue's causes, the frames. */
 		const ONCE = [
 			"panicked: Panic (config/LoadFailed): Couldn't load the config.",
 			"  expected: 1",
 			"  actual: 2",
-			"    at load (app.js:1:1)",
 			"caused by config/NotFound: No config file at `app.json`.",
 			"  hint: Create one, or run with the default config.",
+			"    at load (app.js:1:1)",
 		].join("\n");
 
 		// Given: a stubbed console.error and a panic whose message is the
@@ -2006,8 +2006,8 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 		/** The report, rendered from what the cause held at its first read. */
 		const FIRST_READ = [
 			"panicked: Panic (config/LoadFailed): Startup stopped.",
-			"    at load (app.js:1:1)",
 			"config/LoadFailed: Couldn't load the config.",
+			"    at load (app.js:1:1)",
 		].join("\n");
 
 		// Given: a stubbed console.error and a panic whose cause has an issue's
@@ -2090,17 +2090,17 @@ Deno.test("defaultPanicHook renders an issue cause with issue's render", async (
 			);
 		});
 
-		// Then: the header and the rendered issue both name the two values
-		const report = String(error.calls[0]?.args[0]);
+		// Then: the header names the two values, and the issue follows it in its
+		// stable wording, before the engine's frames
+		const lines = String(error.calls[0]?.args[0]).split("\n");
 
-		assert(
-			report.startsWith(`panicked: Panic (panic/HookFailure): ${MESSAGE}`),
-			"the report's header should name what the hook threw and reported",
-		);
-
-		assert(
-			report.endsWith(`\npanic/HookFailure: ${ISSUE_MESSAGE}`),
-			"the rendered issue should end the report in its stable wording",
+		assertEquals(
+			lines.slice(0, 2),
+			[
+				`panicked: Panic (panic/HookFailure): ${MESSAGE}`,
+				`panic/HookFailure: ${ISSUE_MESSAGE}`,
+			],
+			"the header should name both values, with the issue right under it",
 		);
 	});
 });

@@ -13,6 +13,7 @@ import { code, value } from "@sekhmet/issue/issue/mini/accessors";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
+import { block } from "@sekhmet/primordials/scoping";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import { resolved, vowWithResolver } from "@sekhmet/vow/mini/impl";
 import { Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
@@ -272,8 +273,9 @@ export type PanicBoundary = Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">;
  * reads `panicked: Panic (Foreign): TypeError: …` over the thrown error's own
  * frames. A panic's cause that is an issue (from any copy of
  * `@sekhmet/issue`, recognized by its shape) is rendered with issue's
- * `render` on the lines after the frames: its `code: message`, hint, docs and
- * chain of causes, read once. The `code: message` line is left out when the
+ * `render` right under the header, before the frames, so the report says
+ * what went wrong before where: its `code: message`, hint, docs and chain of
+ * causes, read once. The `code: message` line is left out when the
  * panic's message already starts with the issue's, as a panic raised with no
  * message of its own does. Any other cause that is an object with no stack of its own
  * (a typed cause, or a thrown object) is handed to the console after the
@@ -287,14 +289,11 @@ export type PanicBoundary = Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">;
  */
 export const defaultPanicHook: PanicHook = ({ payload, stack }) => {
 	if (stack !== undefined) {
-		const report = `panicked: ${errorReport({ payload, stack })}`;
 		const unshown = unshownCauseOf(payload);
-		if (unshown === undefined) {
+		const issue = unshown?.kind === "Issue" ? unshown.text : undefined;
+		const report = `panicked: ${errorReport({ payload, stack, issue })}`;
+		if (unshown === undefined || unshown.kind === "Issue") {
 			console.error(report);
-			return;
-		}
-		if (unshown.kind === "Issue") {
-			console.error(`${report}\n${unshown.text}`);
 			return;
 		}
 		try {
@@ -323,18 +322,28 @@ function headerOf(
 	}
 }
 
-/** The `Error` report: the payload's own header, then the stack frames. */
+/**
+ * The `Error` report: the payload's own header, then its issue cause
+ * rendered (the what before the where), then the stack frames. A payload
+ * whose header can't be read keeps its stack whole, the issue after it.
+ */
 function errorReport({
 	payload,
 	stack,
+	issue,
 }: {
-	payload: unknown;
-	stack: string;
+	readonly payload: unknown;
+	readonly stack: string;
+	readonly issue: string | undefined;
 }): string {
 	const header = headerOf(payload);
-	if (header === undefined) return stack;
-	const frames = framesOf({ stack, message: header.message }).trimEnd();
-	return frames === "" ? header.header : `${header.header}\n${frames}`;
+	const parts = block(() => {
+		if (header === undefined) return [stack, issue];
+		const frames = framesOf({ stack, message: header.message }).trimEnd();
+		return [header.header, issue, frames];
+	});
+
+	return parts.filter((part) => part !== undefined && part !== "").join("\n");
 }
 
 /**

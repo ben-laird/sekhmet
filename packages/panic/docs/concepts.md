@@ -74,7 +74,8 @@ hands a panic's object cause that has no stack to the console, whether it was
 thrown or given to the panic, and a wrapper's `cause` is an own property, so
 `console.error(payload)` prints it. An issue cause (from any copy of
 `@sekhmet/issue`) is the exception: the hook renders it with issue's `render`
-below the frames, its code, message, hint, docs and chain of causes, rather
+right under the `panicked:` header and before the frames (what went wrong
+before where), its code, message, hint, docs and chain of causes, rather
 than dumping its struct. When the panic's message already starts with the
 issue's (a panic raised with no message of its own, say), the issue's
 `code: message` line is left out, so it isn't said twice. A value whose getters or

@@ -320,10 +320,21 @@ panics. In this package that means three things.
 - **The default hook renders an issue cause with issue's `render`.** For a
   `Panic` whose cause `isIssue`, `defaultPanicHook` writes one string: the
   usual `panicked: <name>: <message>` header and frames, then `render`'s text
-  (`code: message`, hint, docs and the `caused by` chain) on the lines below.
+  (`code: message`, hint, docs and the `caused by` chain) on the lines below
+  _(superseded 2026-12-04 by the layout bullet below: the issue goes between
+  the header and the frames)_.
   Before, an issue was an object cause with no stack, handed to the console,
   which dumped its struct as `{ [Symbol(@sekhmet/struct@1)]: … }`. Every other
   cause prints as before.
+  - **Layout (owner, 2026-12-04):** the issue's rendered block goes right
+    under the `panicked:` header, before the stack frames: header, then the
+    issue (less its heading when the panic's message already says it), then
+    the frames. **Why:** the what before the where. A reader sees what went
+    wrong, and how to fix it, next to the header, instead of below a stack
+    that can run to dozens of lines; and an issue's indented `hint:` or
+    `docs:` line no longer follows the frames, where it read as one of them.
+    It stays one `console.error` string. A payload whose header can't be read
+    keeps its stack whole, with the issue after it.
   - **Why `render`:** it is the issue's own text, so a report reads the same
     as anything else that prints the issue. `isIssue` recognizes an issue by
     its shape ([issue's decision 27](./issue.md#27-an-issue-is-recognized-by-its-shape-owner-2026-12-03)),
