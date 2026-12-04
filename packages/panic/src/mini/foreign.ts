@@ -8,7 +8,7 @@
  */
 
 import { Panic } from "./core.ts";
-import { describeThrown, isPanic } from "./thrown.ts";
+import { isPanic, readThrown } from "./thrown.ts";
 
 /** Options for {@linkcode asPanic}. */
 export interface AsPanicOptions {
@@ -56,7 +56,7 @@ export function asPanic({
 }: AsPanicOptions): Panic<unknown> {
 	if (isPanic(thrown)) return thrown;
 
-	const { message, frames } = describeThrown(thrown);
+	const { message, frames } = readThrown(thrown);
 	const wrapper = new Panic<unknown>({ name, message, cause: thrown });
 	define({ on: wrapper, key: "cause", value: thrown });
 	if (frames !== undefined) {
