@@ -4,8 +4,9 @@
  * (`unwrap…Or`, `unwrap…OrElse`).
  */
 
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
 import { Panic } from "@sekhmet/panic/mini";
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Ended, InitPanicked, type SetupEnd } from "./core.ts";
 import {
 	expectEnded,
@@ -61,14 +62,14 @@ Deno.test("the Ended unwraps return the cause the resource's lifetime ended with
 
 		assertThrows(
 			() => expectEnded(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectEnded on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapEnded(other),
-			Error,
+			Panic,
 			"SetupEnd unwrapEnded failed!",
 			"unwrapEnded on another kind should panic",
 		);
@@ -140,14 +141,14 @@ Deno.test("the InitPanicked unwraps return the panic `init` panicked with, or pa
 
 		assertThrows(
 			() => expectInitPanicked(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectInitPanicked on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapInitPanicked(other),
-			Error,
+			Panic,
 			"SetupEnd unwrapInitPanicked failed!",
 			"unwrapInitPanicked on another kind should panic",
 		);
@@ -185,4 +186,35 @@ Deno.test("the InitPanicked unwraps return the panic `init` panicked with, or pa
 			"unwrapInitPanickedOrElse should fall back on another kind",
 		);
 	});
+});
+
+Deno.test("a failed SetupEnd unwrap panics with an enum/UnexpectedVariant issue holding the setup end and init's panic", () => {
+	// Given: a setup end whose init panicked
+	const failure = handshakeFailure();
+	const setupEnd: SetupEnd<string> = InitPanicked(failure);
+
+	// When: it is unwrapped as Ended
+	const thrown = assertThrows(
+		() => unwrapEnded(setupEnd),
+		Panic,
+		"SetupEnd unwrapEnded failed!",
+		"unwrapEnded on InitPanicked should panic",
+	);
+
+	// Then: the cause is enum's issue, holding the kind expected, the setup end, and init's panic
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Ended"], actual: setupEnd, cause: failure },
+		"the issue should hold the kind expected, the setup end, and init's panic as the cause",
+	);
 });

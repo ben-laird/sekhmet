@@ -5,7 +5,9 @@
  */
 
 import { Ok } from "@sekhmet/enum/result/mini";
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Alive, Ended, Ending, type Phase } from "./core.ts";
 import {
 	expectAlive,
@@ -54,14 +56,14 @@ Deno.test("the Alive unwraps return the value it holds, or panic or fall back ot
 
 		assertThrows(
 			() => expectAlive(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectAlive on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapAlive(other),
-			Error,
+			Panic,
 			"Phase unwrapAlive failed!",
 			"unwrapAlive on another kind should panic",
 		);
@@ -133,14 +135,14 @@ Deno.test("the Ending unwraps return the cause it is ending with, or panic or fa
 
 		assertThrows(
 			() => expectEnding(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectEnding on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapEnding(other),
-			Error,
+			Panic,
 			"Phase unwrapEnding failed!",
 			"unwrapEnding on another kind should panic",
 		);
@@ -212,14 +214,14 @@ Deno.test("the Ended unwraps return the report its teardown ended with, or panic
 
 		assertThrows(
 			() => expectEnded(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectEnded on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapEnded(other),
-			Error,
+			Panic,
 			"Phase unwrapEnded failed!",
 			"unwrapEnded on another kind should panic",
 		);
@@ -257,4 +259,37 @@ Deno.test("the Ended unwraps return the report its teardown ended with, or panic
 			"unwrapEndedOrElse should fall back on another kind",
 		);
 	});
+});
+
+Deno.test("a failed Phase unwrap panics with an enum/UnexpectedVariant issue holding the phase and its payload", () => {
+	/** The cause the lifetime is ending with. */
+	const SHUTDOWN = "shutdown";
+
+	// Given: an Ending phase
+	const phase: Phase<number, string> = Ending(SHUTDOWN);
+
+	// When: it is unwrapped as Alive
+	const thrown = assertThrows(
+		() => unwrapAlive(phase),
+		Panic,
+		"Phase unwrapAlive failed!",
+		"unwrapAlive on an Ending phase should panic",
+	);
+
+	// Then: the cause is enum's issue, holding the kind expected, the phase, and its payload
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Alive"], actual: phase, cause: SHUTDOWN },
+		"the issue should hold the kind expected, the phase, and the cause it is ending with",
+	);
 });

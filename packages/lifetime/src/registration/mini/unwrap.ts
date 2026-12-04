@@ -7,10 +7,9 @@
  */
 
 import type { Unsubscribe } from "@sekhmet/dispatch";
-import { match } from "@sekhmet/enum/core/mini";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { Result } from "@sekhmet/enum/result/mini";
 import type { Panic } from "@sekhmet/panic/mini";
-import { panic } from "@sekhmet/panic/mini/core";
 import type { Vow } from "@sekhmet/vow/mini";
 import type { Registration } from "./core.ts";
 
@@ -20,27 +19,26 @@ import type { Registration } from "./core.ts";
  * @param self The registration to unwrap
  * @param message The panic's message if it is not `Registered`
  * @returns The function that unregisters it
- * @throws {Panic} With `message`, and the registration as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Registered"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic/mini";
  * import { DuringEnd, expectRegistered, Registered } from "@sekhmet/lifetime/registration/mini";
  *
  * const UNREGISTER = () => true;
  * assertEquals(expectRegistered(Registered(UNREGISTER), "must be Registered")(), true);
- * assertThrows(() => expectRegistered(DuringEnd(), "must be Registered"), Error, "must be Registered");
+ * assertThrows(() => expectRegistered(DuringEnd(), "must be Registered"), Panic, "must be Registered");
  * ```
  */
 export function expectRegistered(
 	self: Registration,
 	message: string,
 ): Unsubscribe {
-	return match(self)({
-		Registered: (value) => value,
-		DuringEnd: () => panic({ message, cause: self }),
-		AfterEnd: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Registered", message);
+
+	return union(self);
 }
 
 /**
@@ -49,16 +47,17 @@ export function expectRegistered(
  *
  * @param self The registration to unwrap
  * @returns The function that unregisters it
- * @throws {Panic} Registration unwrapRegistered failed!, with the registration as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Registration unwrapRegistered failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Registered"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic/mini";
  * import { DuringEnd, Registered, unwrapRegistered } from "@sekhmet/lifetime/registration/mini";
  *
  * const UNREGISTER = () => true;
  * assertEquals(unwrapRegistered(Registered(UNREGISTER))(), true);
- * assertThrows(() => unwrapRegistered(DuringEnd()), Error, "Registration unwrapRegistered failed!");
+ * assertThrows(() => unwrapRegistered(DuringEnd()), Panic, "Registration unwrapRegistered failed!");
  * ```
  */
 export function unwrapRegistered(self: Registration): Unsubscribe {
@@ -128,7 +127,7 @@ export function unwrapRegisteredOrElse(
  * @param self The registration to unwrap
  * @param message The panic's message if it is not `AfterEnd`
  * @returns How the cleanup's run went
- * @throws {Panic} With `message`, and the registration as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["AfterEnd"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
@@ -141,18 +140,16 @@ export function unwrapRegisteredOrElse(
  * const UNREGISTER = () => true;
  * const RAN = resolved(Ok<void, Panic<unknown>>(undefined));
  * assertEquals(isResolvedAnd(expectAfterEnd(AfterEnd(RAN), "must be AfterEnd"), isOk), true);
- * assertThrows(() => expectAfterEnd(Registered(UNREGISTER), "must be AfterEnd"), Error, "must be AfterEnd");
+ * assertThrows(() => expectAfterEnd(Registered(UNREGISTER), "must be AfterEnd"), Panic, "must be AfterEnd");
  * ```
  */
 export function expectAfterEnd(
 	self: Registration,
 	message: string,
 ): Vow<Result<void, Panic<unknown>>> {
-	return match(self)({
-		Registered: () => panic({ message, cause: self }),
-		DuringEnd: () => panic({ message, cause: self }),
-		AfterEnd: (value) => value,
-	});
+	assertIsolated(self, "AfterEnd", message);
+
+	return union(self);
 }
 
 /**
@@ -161,7 +158,7 @@ export function expectAfterEnd(
  *
  * @param self The registration to unwrap
  * @returns How the cleanup's run went
- * @throws {Panic} Registration unwrapAfterEnd failed!, with the registration as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Registration unwrapAfterEnd failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["AfterEnd"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
@@ -174,7 +171,7 @@ export function expectAfterEnd(
  * const UNREGISTER = () => true;
  * const RAN = resolved(Ok<void, Panic<unknown>>(undefined));
  * assertEquals(isResolvedAnd(unwrapAfterEnd(AfterEnd(RAN)), isOk), true);
- * assertThrows(() => unwrapAfterEnd(Registered(UNREGISTER)), Error, "Registration unwrapAfterEnd failed!");
+ * assertThrows(() => unwrapAfterEnd(Registered(UNREGISTER)), Panic, "Registration unwrapAfterEnd failed!");
  * ```
  */
 export function unwrapAfterEnd(

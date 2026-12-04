@@ -325,15 +325,16 @@ export class Registration extends mini.Registration {
 	 *
 	 * @param message - The panic's message if it is not `Registered`
 	 * @returns The function that unregisters it
-	 * @throws {Panic} With `message`, and the registration as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Registered"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic/mini";
 	 * import { DuringEnd, Registered } from "@sekhmet/lifetime/registration";
 	 *
 	 * const UNREGISTER = () => true;
 	 * assertEquals(Registered(UNREGISTER).expectRegistered("must be Registered")(), true);
-	 * assertThrows(() => DuringEnd().expectRegistered("must be Registered"), Error, "must be Registered");
+	 * assertThrows(() => DuringEnd().expectRegistered("must be Registered"), Panic, "must be Registered");
 	 * ```
 	 * @see {@link mini.expectRegistered}
 	 */
@@ -346,15 +347,16 @@ export class Registration extends mini.Registration {
 	 * {@linkcode expectRegistered}, whose message says why it should be `Registered`.
 	 *
 	 * @returns The function that unregisters it
-	 * @throws {Panic} Registration unwrapRegistered failed!, with the registration as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Registration unwrapRegistered failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Registered"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic/mini";
 	 * import { DuringEnd, Registered } from "@sekhmet/lifetime/registration";
 	 *
 	 * const UNREGISTER = () => true;
 	 * assertEquals(Registered(UNREGISTER).unwrapRegistered()(), true);
-	 * assertThrows(() => DuringEnd().unwrapRegistered(), Error, "Registration unwrapRegistered failed!");
+	 * assertThrows(() => DuringEnd().unwrapRegistered(), Panic, "Registration unwrapRegistered failed!");
 	 * ```
 	 * @see {@link mini.unwrapRegistered}
 	 */
@@ -412,7 +414,7 @@ export class Registration extends mini.Registration {
 	 *
 	 * @param message - The panic's message if it is not `AfterEnd`
 	 * @returns How the cleanup's run went
-	 * @throws {Panic} With `message`, and the registration as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["AfterEnd"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -424,7 +426,7 @@ export class Registration extends mini.Registration {
 	 * const UNREGISTER = () => true;
 	 * const RAN = resolved(Ok<void, Panic<unknown>>(undefined));
 	 * assertEquals(isResolvedAnd(AfterEnd(RAN).expectAfterEnd("must be AfterEnd"), isOk), true);
-	 * assertThrows(() => Registered(UNREGISTER).expectAfterEnd("must be AfterEnd"), Error, "must be AfterEnd");
+	 * assertThrows(() => Registered(UNREGISTER).expectAfterEnd("must be AfterEnd"), Panic, "must be AfterEnd");
 	 * ```
 	 * @see {@link mini.expectAfterEnd}
 	 */
@@ -439,7 +441,7 @@ export class Registration extends mini.Registration {
 	 * {@linkcode expectAfterEnd}, whose message says why it should be `AfterEnd`.
 	 *
 	 * @returns How the cleanup's run went
-	 * @throws {Panic} Registration unwrapAfterEnd failed!, with the registration as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Registration unwrapAfterEnd failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["AfterEnd"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -451,7 +453,7 @@ export class Registration extends mini.Registration {
 	 * const UNREGISTER = () => true;
 	 * const RAN = resolved(Ok<void, Panic<unknown>>(undefined));
 	 * assertEquals(isResolvedAnd(AfterEnd(RAN).unwrapAfterEnd(), isOk), true);
-	 * assertThrows(() => Registered(UNREGISTER).unwrapAfterEnd(), Error, "Registration unwrapAfterEnd failed!");
+	 * assertThrows(() => Registered(UNREGISTER).unwrapAfterEnd(), Panic, "Registration unwrapAfterEnd failed!");
 	 * ```
 	 * @see {@link mini.unwrapAfterEnd}
 	 */
