@@ -506,12 +506,15 @@ which makes every sekhmet panic carry an `@sekhmet/issue` issue as its cause.
   after the code (`Panic (job/NonPlainPlan)`, was `Panic (NonPlainPlan)`).
   The value records keep their `…Cause` names for now (see Open).
 - Job has no guard recognizing its own panics, so none changes.
-- **Open:** `catchFailure`'s "Unreachable" panic (mini, and the main that
-  gen-main writes from one template line) still has no issue; whether it
-  becomes enum's `assertEliminated` (`enum/ForbiddenVariant`) or a
-  `job/…` code is for the owner. Whether the value records are renamed
-  `…Info`, as workflow's were, is open too; `UndeclaredGuardReadCause` is
-  also `GraphError`'s payload.
+- **`catchFailure` re-narrows with enum's `assertEliminated`** (owner,
+  2026-12-04), in mini and in the main gen-main writes for its return
+  mapper, so a `Failed` left after the mapping, which can't happen, raises
+  `enum/ForbiddenVariant` rather than a bare `Unreachable` panic. Ruled out:
+  a `job/…` code (gen-main's template is generic) and workflow's
+  `unreachable` (a compile-time check, and job doesn't depend on workflow).
+  Job's source no longer imports `@sekhmet/panic`.
+- **Open:** whether the value records are renamed `…Info`, as workflow's
+  were; `UndeclaredGuardReadCause` is also `GraphError`'s payload.
 
 ## What sets job apart from effect
 
