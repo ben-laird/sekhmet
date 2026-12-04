@@ -57,7 +57,7 @@ export interface Graph {
  * The value of the `job/NonPlainPlan` issue a plan that isn't a plain
  * object panics with, which only untyped (JavaScript) callers can return.
  */
-export interface NonPlainPlanCause {
+export interface NonPlainPlanInfo {
 	/** The job whose plan returned it */
 	readonly job: string;
 	/** What it returned */
@@ -180,7 +180,7 @@ function planOf(job: BoundJob<unknown>): PlanRecord {
 	if (isPlainRecord(plan)) return plan;
 
 	return raiseToPanic(
-		issue<NonPlainPlanCause>({
+		issue<NonPlainPlanInfo>({
 			code: "job/NonPlainPlan",
 			message: "A job's plan must return a plain object.",
 			value: { job: job.name, plan },

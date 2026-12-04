@@ -493,18 +493,24 @@ which makes every sekhmet panic carry an `@sekhmet/issue` issue as its cause.
   no per-package unwrap codes. The messages are unchanged.
 - **Misuse panics** are raised with `raiseToPanic`:
 
-  | Code                      | Issue message                                                                        | Value                                               |
-  | ------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------- |
-  | `job/NonPlainPlan`        | A job's plan must return a plain object.                                             | `NonPlainPlanCause` (`{ job, plan }`)               |
-  | `job/UndeclaredGuardRead` | A guard read a need it didn't declare in its reads.                                  | `UndeclaredGuardReadCause` (`{ job, guard, read }`) |
-  | `job/StepAfterFinish`     | A step was called after its job finished.                                            | `JobMisuseCause` (`{ job }`)                        |
-  | `job/CleanupAfterDispose` | A cleanup was registered after the job's cleanup started.                            | `CleanupMisuseCause` (`{ method }`)                 |
-  | `job/NotDisposable`       | cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose. | `CleanupMisuseCause` (`{ method: "use" }`)          |
+  | Code                      | Issue message                                                                        | Value                                              |
+  | ------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
+  | `job/NonPlainPlan`        | A job's plan must return a plain object.                                             | `NonPlainPlanInfo` (`{ job, plan }`)               |
+  | `job/UndeclaredGuardRead` | A guard read a need it didn't declare in its reads.                                  | `UndeclaredGuardReadInfo` (`{ job, guard, read }`) |
+  | `job/StepAfterFinish`     | A step was called after its job finished.                                            | `JobMisuseInfo` (`{ job }`)                        |
+  | `job/CleanupAfterDispose` | A cleanup was registered after the job's cleanup started.                            | `CleanupMisuseInfo` (`{ method }`)                 |
+  | `job/NotDisposable`       | cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose. | `CleanupMisuseInfo` (`{ method: "use" }`)          |
 
   The issue's message holds no runtime values; the panic keeps today's
   message, which names the job, step, guard or method. The panic is named
   after the code (`Panic (job/NonPlainPlan)`, was `Panic (NonPlainPlan)`).
-  The value records keep their `…Cause` names for now (see Open).
+  The value records are named `…Info`, as workflow's are (owner,
+  2026-12-04): `NonPlainPlanCause`, `UndeclaredGuardReadCause`,
+  `JobMisuseCause` and `CleanupMisuseCause` became `NonPlainPlanInfo`,
+  `UndeclaredGuardReadInfo`, `JobMisuseInfo` and `CleanupMisuseInfo`, with
+  no aliases. `UndeclaredGuardReadInfo` is also `GraphError`'s
+  `UndeclaredGuardRead` payload, so the rename reaches that API, and the
+  earlier decisions' `…Cause` names for these four are history.
 - Job has no guard recognizing its own panics, so none changes.
 - **`catchFailure` re-narrows with enum's `assertEliminated`** (owner,
   2026-12-04), in mini and in the main gen-main writes for its return
@@ -513,8 +519,6 @@ which makes every sekhmet panic carry an `@sekhmet/issue` issue as its cause.
   a `job/…` code (gen-main's template is generic) and workflow's
   `unreachable` (a compile-time check, and job doesn't depend on workflow).
   Job's source no longer imports `@sekhmet/panic`.
-- **Open:** whether the value records are renamed `…Info`, as workflow's
-  were; `UndeclaredGuardReadCause` is also `GraphError`'s payload.
 
 ## What sets job apart from effect
 

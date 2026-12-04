@@ -29,7 +29,7 @@ export type {
 	DuplicateKeyCause,
 	DuplicateNameCause,
 	GraphErrorVariants,
-	UndeclaredGuardReadCause,
+	UndeclaredGuardReadInfo,
 } from "../mini/mod.ts";
 
 /**
@@ -138,7 +138,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.undeclaredGuardRead}
 	 */
-	undeclaredGuardRead(): Option<mini.UndeclaredGuardReadCause> {
+	undeclaredGuardRead(): Option<mini.UndeclaredGuardReadInfo> {
 		return Option.fromMini(mini.undeclaredGuardRead(this));
 	}
 
@@ -338,7 +338,7 @@ export class GraphError extends mini.GraphError {
 	isUndeclaredGuardReadAnd(
 		this: Enum<Isolate<mini.GraphErrorVariants, "UndeclaredGuardRead">> &
 			GraphError,
-		predicate: (undeclaredGuardRead: mini.UndeclaredGuardReadCause) => boolean,
+		predicate: (undeclaredGuardRead: mini.UndeclaredGuardReadInfo) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a graph error is `UndeclaredGuardRead`, and what it names
@@ -350,7 +350,7 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.isUndeclaredGuardReadAnd}
 	 */
 	isUndeclaredGuardReadAnd(
-		predicate: (undeclaredGuardRead: mini.UndeclaredGuardReadCause) => boolean,
+		predicate: (undeclaredGuardRead: mini.UndeclaredGuardReadInfo) => boolean,
 	): this is Enum<Isolate<mini.GraphErrorVariants, "UndeclaredGuardRead">> &
 		GraphError;
 	isUndeclaredGuardReadAnd(...args: unknown[]): unknown {
@@ -616,7 +616,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.expectUndeclaredGuardRead}
 	 */
-	expectUndeclaredGuardRead(message: string): mini.UndeclaredGuardReadCause {
+	expectUndeclaredGuardRead(message: string): mini.UndeclaredGuardReadInfo {
 		return mini.expectUndeclaredGuardRead(this, message);
 	}
 
@@ -638,7 +638,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.unwrapUndeclaredGuardRead}
 	 */
-	unwrapUndeclaredGuardRead(): mini.UndeclaredGuardReadCause {
+	unwrapUndeclaredGuardRead(): mini.UndeclaredGuardReadInfo {
 		return mini.unwrapUndeclaredGuardRead(this);
 	}
 
@@ -658,8 +658,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapUndeclaredGuardReadOr}
 	 */
 	unwrapUndeclaredGuardReadOr(
-		fallback: mini.UndeclaredGuardReadCause,
-	): mini.UndeclaredGuardReadCause {
+		fallback: mini.UndeclaredGuardReadInfo,
+	): mini.UndeclaredGuardReadInfo {
 		return mini.unwrapUndeclaredGuardReadOr(this, fallback);
 	}
 
@@ -679,8 +679,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapUndeclaredGuardReadOrElse}
 	 */
 	unwrapUndeclaredGuardReadOrElse(
-		fallback: (other: GraphError) => mini.UndeclaredGuardReadCause,
-	): mini.UndeclaredGuardReadCause {
+		fallback: (other: GraphError) => mini.UndeclaredGuardReadInfo,
+	): mini.UndeclaredGuardReadInfo {
 		return mini.unwrapUndeclaredGuardReadOrElse(this, ($arg0) => {
 			return fallback(GraphError.fromMini($arg0));
 		});
@@ -822,7 +822,7 @@ export function DuplicateKey(duplicate: mini.DuplicateKeyCause): GraphError {
  * ```
  */
 export function UndeclaredGuardRead(
-	read: mini.UndeclaredGuardReadCause,
+	read: mini.UndeclaredGuardReadInfo,
 ): GraphError {
 	return GraphError.fromMini(mini.UndeclaredGuardRead(read));
 }

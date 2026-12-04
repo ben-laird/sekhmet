@@ -59,7 +59,7 @@ export interface Cleanup {
  * `job/CleanupAfterDispose` (a registration once disposal started) or
  * `job/NotDisposable` (`use` with a value that has neither dispose method).
  */
-export interface CleanupMisuseCause {
+export interface CleanupMisuseInfo {
 	/** The method that was misused */
 	readonly method: "defer" | "use" | "adopt";
 }
@@ -102,12 +102,12 @@ export function cleanupStack(): CleanupStack {
 		method,
 		disposer,
 	}: {
-		readonly method: CleanupMisuseCause["method"];
+		readonly method: CleanupMisuseInfo["method"];
 		readonly disposer: () => unknown;
 	}): void => {
 		if (disposing) {
 			raiseToPanic(
-				issue<CleanupMisuseCause>({
+				issue<CleanupMisuseInfo>({
 					code: "job/CleanupAfterDispose",
 					message: "A cleanup was registered after the job's cleanup started.",
 					value: { method },
@@ -132,7 +132,7 @@ export function cleanupStack(): CleanupStack {
 			const disposer = disposerOf(resource);
 			if (disposer === undefined) {
 				return raiseToPanic(
-					issue<CleanupMisuseCause>({
+					issue<CleanupMisuseInfo>({
 						code: "job/NotDisposable",
 						message:
 							"cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose.",

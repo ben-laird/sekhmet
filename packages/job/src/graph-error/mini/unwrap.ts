@@ -12,7 +12,7 @@ import type {
 	DuplicateKeyCause,
 	DuplicateNameCause,
 	GraphError,
-	UndeclaredGuardReadCause,
+	UndeclaredGuardReadInfo,
 } from "./core.ts";
 
 /**
@@ -251,7 +251,7 @@ export function unwrapDuplicateKeyOrElse(
 export function expectUndeclaredGuardRead(
 	self: GraphError,
 	message: string,
-): UndeclaredGuardReadCause {
+): UndeclaredGuardReadInfo {
 	assertIsolated(self, "UndeclaredGuardRead", message);
 
 	return union(self);
@@ -278,7 +278,7 @@ export function expectUndeclaredGuardRead(
  */
 export function unwrapUndeclaredGuardRead(
 	self: GraphError,
-): UndeclaredGuardReadCause {
+): UndeclaredGuardReadInfo {
 	return expectUndeclaredGuardRead(
 		self,
 		"GraphError unwrapUndeclaredGuardRead failed!",
@@ -303,8 +303,8 @@ export function unwrapUndeclaredGuardRead(
  */
 export function unwrapUndeclaredGuardReadOr(
 	self: GraphError,
-	fallback: UndeclaredGuardReadCause,
-): UndeclaredGuardReadCause {
+	fallback: UndeclaredGuardReadInfo,
+): UndeclaredGuardReadInfo {
 	return match(self)({
 		DuplicateName: () => fallback,
 		DuplicateKey: () => fallback,
@@ -331,8 +331,8 @@ export function unwrapUndeclaredGuardReadOr(
  */
 export function unwrapUndeclaredGuardReadOrElse(
 	self: GraphError,
-	fallback: (other: GraphError) => UndeclaredGuardReadCause,
-): UndeclaredGuardReadCause {
+	fallback: (other: GraphError) => UndeclaredGuardReadInfo,
+): UndeclaredGuardReadInfo {
 	return match(self)({
 		DuplicateName: () => fallback(self),
 		DuplicateKey: () => fallback(self),

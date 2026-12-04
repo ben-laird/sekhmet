@@ -18,7 +18,7 @@ import {
 	DuplicateName,
 	type DuplicateNameCause,
 	UndeclaredGuardRead,
-	type UndeclaredGuardReadCause,
+	type UndeclaredGuardReadInfo,
 } from "./core.ts";
 import {
 	expectCycle,
@@ -49,7 +49,7 @@ const DUPLICATE_KEY: DuplicateKeyCause = {
 };
 
 /** What the shared `UndeclaredGuardRead` graph error names. */
-const UNDECLARED_GUARD_READ: UndeclaredGuardReadCause = {
+const UNDECLARED_GUARD_READ: UndeclaredGuardReadInfo = {
 	job: "publish",
 	guard: "version succeeded",
 	read: "version",
@@ -258,7 +258,7 @@ Deno.test("the UndeclaredGuardRead unwraps give what it names, or panic or fall 
 		"unwrapUndeclaredGuardReadOr and unwrapUndeclaredGuardReadOrElse",
 		() => {
 			/** What to fall back on. */
-			const FALLBACK: UndeclaredGuardReadCause = {
+			const FALLBACK: UndeclaredGuardReadInfo = {
 				job: "none",
 				guard: "none",
 				read: "none",

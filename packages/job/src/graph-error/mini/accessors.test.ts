@@ -19,7 +19,7 @@ import {
 	type DuplicateNameCause,
 	type GraphError,
 	UndeclaredGuardRead,
-	type UndeclaredGuardReadCause,
+	type UndeclaredGuardReadInfo,
 } from "./core.ts";
 
 /** What the shared `DuplicateName` graph error names. */
@@ -32,7 +32,7 @@ const DUPLICATE_KEY: DuplicateKeyCause = {
 };
 
 /** What the shared `UndeclaredGuardRead` graph error names. */
-const UNDECLARED_GUARD_READ: UndeclaredGuardReadCause = {
+const UNDECLARED_GUARD_READ: UndeclaredGuardReadInfo = {
 	job: "publish",
 	guard: "version succeeded",
 	read: "version",

@@ -17,7 +17,7 @@ import type {
 	DuplicateNameCause,
 	GraphError,
 	GraphErrorVariants,
-	UndeclaredGuardReadCause,
+	UndeclaredGuardReadInfo,
 } from "./core.ts";
 
 /**
@@ -206,7 +206,7 @@ export function isUndeclaredGuardRead(
  */
 export function isUndeclaredGuardReadAnd(
 	self: Enum<Isolate<GraphErrorVariants, "UndeclaredGuardRead">> & GraphError,
-	predicate: (undeclaredGuardRead: UndeclaredGuardReadCause) => boolean,
+	predicate: (undeclaredGuardRead: UndeclaredGuardReadInfo) => boolean,
 ): boolean;
 /**
  * Checks whether a graph error is `UndeclaredGuardRead`, and what it names
@@ -219,12 +219,12 @@ export function isUndeclaredGuardReadAnd(
  */
 export function isUndeclaredGuardReadAnd(
 	self: GraphError,
-	predicate: (undeclaredGuardRead: UndeclaredGuardReadCause) => boolean,
+	predicate: (undeclaredGuardRead: UndeclaredGuardReadInfo) => boolean,
 ): self is Enum<Isolate<GraphErrorVariants, "UndeclaredGuardRead">> &
 	GraphError;
 export function isUndeclaredGuardReadAnd(
 	self: GraphError,
-	predicate: (undeclaredGuardRead: UndeclaredGuardReadCause) => boolean,
+	predicate: (undeclaredGuardRead: UndeclaredGuardReadInfo) => boolean,
 ): boolean {
 	return isolateAnd(self, "UndeclaredGuardRead", predicate);
 }

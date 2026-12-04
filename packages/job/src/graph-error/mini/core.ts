@@ -17,7 +17,7 @@ type Variants = Split<{
 	/** A `family` built two different jobs for one key. */
 	DuplicateKey: [duplicateKey: DuplicateKeyCause];
 	/** A guard reads a need that isn't an unconditional need of its plan. */
-	UndeclaredGuardRead: [undeclaredGuardRead: UndeclaredGuardReadCause];
+	UndeclaredGuardRead: [undeclaredGuardRead: UndeclaredGuardReadInfo];
 	/** These jobs need each other. */
 	Cycle: [cycle: CycleCause];
 }>;
@@ -118,7 +118,7 @@ export function DuplicateKey(duplicate: DuplicateKeyCause): GraphError {
  * What an `UndeclaredGuardRead` error (or the `job/UndeclaredGuardRead` issue a
  * guard that reads outside its declared `reads` at run time panics with) names.
  */
-export interface UndeclaredGuardReadCause {
+export interface UndeclaredGuardReadInfo {
 	/** The job whose plan holds the guard */
 	readonly job: string;
 	/** The guard, as it describes itself (`version succeeded`) */
@@ -142,9 +142,7 @@ export interface UndeclaredGuardReadCause {
  * assertEquals(isUndeclaredGuardRead(UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" })), true);
  * ```
  */
-export function UndeclaredGuardRead(
-	read: UndeclaredGuardReadCause,
-): GraphError {
+export function UndeclaredGuardRead(read: UndeclaredGuardReadInfo): GraphError {
 	return new GraphError("UndeclaredGuardRead", read);
 }
 

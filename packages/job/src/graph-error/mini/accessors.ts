@@ -13,7 +13,7 @@ import type {
 	DuplicateKeyCause,
 	DuplicateNameCause,
 	GraphError,
-	UndeclaredGuardReadCause,
+	UndeclaredGuardReadInfo,
 } from "./core.ts";
 
 /**
@@ -84,12 +84,12 @@ export function duplicateKey(self: GraphError): Option<DuplicateKeyCause> {
  */
 export function undeclaredGuardRead(
 	self: GraphError,
-): Option<UndeclaredGuardReadCause> {
+): Option<UndeclaredGuardReadInfo> {
 	return match(self)({
-		DuplicateName: () => None<UndeclaredGuardReadCause>(),
-		DuplicateKey: () => None<UndeclaredGuardReadCause>(),
+		DuplicateName: () => None<UndeclaredGuardReadInfo>(),
+		DuplicateKey: () => None<UndeclaredGuardReadInfo>(),
 		UndeclaredGuardRead: (value) => Some(value),
-		Cycle: () => None<UndeclaredGuardReadCause>(),
+		Cycle: () => None<UndeclaredGuardReadInfo>(),
 	});
 }
 

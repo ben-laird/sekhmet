@@ -30,7 +30,7 @@ import {
 } from "@/src/graph.ts";
 import type {
 	GraphError,
-	UndeclaredGuardReadCause,
+	UndeclaredGuardReadInfo,
 } from "@/src/graph-error/main/mod.ts";
 import type { BoundJob, Job, Roots, StepDefinition } from "@/src/job.ts";
 import type { AnyNeed, EndView, Guard } from "@/src/need.ts";
@@ -117,7 +117,7 @@ export interface RunReport<J> {
  * The value of the `job/StepAfterFinish` issue a `r.step` called after its
  * job finished panics with.
  */
-export interface JobMisuseCause {
+export interface JobMisuseInfo {
 	/** The job whose body misused the step */
 	readonly job: string;
 }
@@ -354,7 +354,7 @@ export async function runJobs<M, J extends Roots<M>>({
 							: settled.get(settledRead.need);
 					if (!declared || outcome === undefined) {
 						return raiseToPanic(
-							issue<UndeclaredGuardReadCause>({
+							issue<UndeclaredGuardReadInfo>({
 								code: "job/UndeclaredGuardRead",
 								message: "A guard read a need it didn't declare in its reads.",
 								value: { job: job.name, guard: guard.describe, read: name },
@@ -433,7 +433,7 @@ export async function runJobs<M, J extends Roots<M>>({
 		}: StepDefinition<U>): Promise<U> => {
 			if (!running) {
 				raiseToPanic(
-					issue<JobMisuseCause>({
+					issue<JobMisuseInfo>({
 						code: "job/StepAfterFinish",
 						message: "A step was called after its job finished.",
 						value: { job: name },
