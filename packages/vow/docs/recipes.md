@@ -273,7 +273,9 @@ throw.
 
 1. Call `resolve` inside a `try`, or wherever your program reports faults.
 2. Catch what it throws: the one dependent's throw itself, or, when several
-   threw, a plain `AggregateError` whose `errors` hold each one.
+   threw, a `Panic (vow/DependentsThrew)` whose cause is an issue with the
+   value `{ thrown }`, each throw in order. Read it by shape with
+   `readIssue` from `@sekhmet/issue/issue`, then its `code()` and `value()`.
 
 ```ts
 import { assertEquals } from "@std/assert";

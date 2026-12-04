@@ -161,7 +161,10 @@ Why routing was dropped:
 
 ## 5. A single throw unchanged, several as an AggregateError (#125)
 
-_Decided by the owner on 2026-11-28._
+_Decided by the owner on 2026-11-28. The `AggregateError` is superseded by
+[decision 9](#9-several-throws-are-one-panic-with-an-issue-cause-164) on
+2026-12-03: several throws are now one `Panic (vow/DependentsThrew)`. The
+single-throw rule and the trade-off below still hold._
 
 - **`resolve` runs every dependent, then:** if none threw, it returns; if
   exactly one threw, it rethrows that value unchanged; if two or more threw,
@@ -248,3 +251,36 @@ _Decided by the owner on 2026-11-30._
   reason.
 - **`Poll.isPending` stays a guard.** A `Poll` is an immutable snapshot, so
   `poll(vow)` is how to hold a pending state that can't change.
+
+## 9. Several throws are one Panic with an issue cause (#164)
+
+_Decided by the owner on 2026-12-03, superseding
+[decision 5](#5-a-single-throw-unchanged-several-as-an-aggregateerror-125)'s
+`AggregateError`; its single-throw rule stands._
+
+- **`resolve` still rethrows a single throw unchanged,** keeping its identity,
+  so a boundary still recognizes a payload it already reported.
+- **Two or more throws are one `Panic (vow/DependentsThrew)`.** Its cause is an
+  issue with the code `vow/DependentsThrew`, the stable message "Several
+  dependents threw while a vow resolved.", and the value `{ thrown }`: every
+  throw, unchanged, in the order the dependents ran. The panic's message
+  counts them ("2 dependents threw while a vow resolved."), so building it
+  never reads a thrown value.
+- **Derived vows nest as before:** several throws at one level become that
+  level's panic, which passes up as a single throw, so a panic can hold
+  another in its `thrown`.
+- **Report-once is unchanged, and still gives way here.** A boundary reports
+  vow's panic itself, once, instead of wrapping an `AggregateError` as a
+  foreign throw. It never looks inside the issue's value for payloads it
+  already reported: that would be the special-casing
+  [decision 3](#3-dependents-throws-are-a-branded-dependentsthrew-superseded)
+  rejected, and a panic that several parts of the code hit at once may still
+  be reported again inside it.
+- **There is no guard and no exported type for it.** Code that cares reads the
+  panic's cause by shape (`readIssue`, its `code()` and `value()`), as for any
+  issue; one built by hand with the same code and shape reads the same.
+
+Why: #164 decides that sekhmet only ever throws `Panic`s, and that a panic's
+cause is an issue with a stable code and its facts. An `AggregateError` was
+the one standard error class vow threw; it also made the report a
+`Panic (Foreign)` wrapper that said nothing about where it came from.

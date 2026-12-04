@@ -1502,7 +1502,25 @@ Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", as
 	});
 });
 
-Deno.test("Several throwing dependents are one AggregateError report", async (t) => {
+/**
+ * The throws a vow's `vow/DependentsThrew` panic holds, read by shape from
+ * its issue cause; `undefined` if `payload` is not such a panic.
+ */
+function dependentsThrewOf(payload: unknown): readonly unknown[] | undefined {
+	if (!(payload instanceof Panic)) return undefined;
+	const cause = readIssue(payload.cause);
+	if (cause === undefined || code(cause) !== "vow/DependentsThrew") {
+		return undefined;
+	}
+	const facts = value(cause);
+	if (typeof facts !== "object" || facts === null || !("thrown" in facts)) {
+		return undefined;
+	}
+	const { thrown } = facts;
+	return Array.isArray(thrown) ? thrown : undefined;
+}
+
+Deno.test("Several throwing dependents are one vow panic's report", async (t) => {
 	await t.step("fresh throws", async () => {
 		// Given: async work with two dependents that throw different payloads
 		const { runtime, reports } = recordingRuntime();
@@ -1519,7 +1537,7 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		// When: the work settles
 		await wait(caught);
 
-		// Then: one report, wrapping a plain AggregateError holding both, in order
+		// Then: one report, of vow's own panic holding both, in order
 		assertEquals(
 			reports.length,
 			1,
@@ -1529,22 +1547,22 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 
 		assertInstanceOf(report?.payload, Panic, "the report should be a Panic");
 
-		assertInstanceOf(
-			report.payload.cause,
-			AggregateError,
-			"the one report should wrap an AggregateError",
+		assertEquals(
+			report.payload.name,
+			"Panic (vow/DependentsThrew)",
+			"the report should be vow's own panic, not a foreign wrapper",
 		);
 
 		assertEquals(
-			report.payload.cause.errors,
+			dependentsThrewOf(report.payload),
 			[first, second],
-			"the AggregateError should hold every throw, in order",
+			"the panic's issue should hold every throw, in order",
 		);
 	});
 
 	await t.step("an entry reported before is accepted again", () => {
 		// Given: a payload already reported, and two waiters, one unwrapping it
-		/** The payload's report, then the AggregateError's. */
+		/** The payload's report, then the vow panic's. */
 		const REPORTS = 2;
 
 		const { runtime, reports } = recordingRuntime();
@@ -1564,11 +1582,11 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		// When: waking both inside a boundary
 		runtime.catchUnwind(() => resolve(1));
 
-		// Then: the payload, then the AggregateError holding it again
+		// Then: the payload, then the vow panic holding it again
 		assertEquals(
 			reports.length,
 			REPORTS,
-			"the payload and then the AggregateError should each be reported",
+			"the payload and then the vow panic should each be reported",
 		);
 
 		assertStrictEquals(
@@ -1578,18 +1596,11 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		);
 		const second = reports[1]?.payload;
 
-		assertInstanceOf(second, Panic, "the second report should be a Panic");
-
-		assertInstanceOf(
-			second.cause,
-			AggregateError,
-			"the second report should wrap an AggregateError",
-		);
-
+		// Report-once is by identity: it never looks inside the issue's value
 		assertEquals(
-			second.cause.errors,
+			dependentsThrewOf(second),
 			[payload, other],
-			"the AggregateError should hold the already-reported payload again",
+			"the vow panic's issue should hold the already-reported payload again",
 		);
 	});
 });

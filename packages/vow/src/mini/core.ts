@@ -5,6 +5,8 @@
  */
 
 import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { getStructParams } from "@sekhmet/primordials/struct";
 
 /**
@@ -96,12 +98,16 @@ export class Vow<out T> extends Enum<Variants<T>> {
 	 * dependents throw, the rest still run and the vow is still resolved; then
 	 * `resolve` throws to its caller. One throw is rethrown unchanged, so its
 	 * identity survives (a panic boundary recognizes a payload it already
-	 * reported). Two or more are thrown as one plain `AggregateError` of them,
-	 * in order. A vow derived with `map` and the like follows the same rule, so
-	 * a single throw anywhere in a chain surfaces unchanged at the top. Only
-	 * the first call to `resolve` has any effect.
+	 * reported). Two or more are thrown as one `Panic (vow/DependentsThrew)`
+	 * whose cause is an issue (code `vow/DependentsThrew`) with the value
+	 * `{ thrown }`, every throw in the order the dependents ran. A vow derived
+	 * with `map` and the like follows the same rule, so a single throw
+	 * anywhere in a chain surfaces unchanged at the top. Only the first call
+	 * to `resolve` has any effect.
 	 *
 	 * @param executor Function that receives the resolve callback
+	 * @throws When the executor resolves at once and dependents throw: a
+	 *   single throw unchanged, or a `Panic (vow/DependentsThrew)` for several
 	 */
 	constructor(executor: (resolve: Resolver<T>) => void) {
 		const dependents: ((value: T) => void)[] = [];
@@ -141,7 +147,23 @@ export class Vow<out T> extends Enum<Variants<T>> {
 			// One throw keeps its identity, so a boundary still recognizes it
 			const [single, ...rest] = thrown;
 			if (thrown.length === 1) throw single;
-			if (rest.length > 0) throw new AggregateError(thrown);
+			if (rest.length > 0) raiseDependentsThrew(thrown);
 		});
 	}
+}
+
+/**
+ * Panics with every throw of one `resolve`, in the order the dependents ran,
+ * as the value of a `vow/DependentsThrew` issue. Only the count goes in the
+ * panic's message, so building it never reads a thrown value.
+ */
+function raiseDependentsThrew(thrown: readonly unknown[]): never {
+	return raiseToPanic(
+		issue({
+			code: "vow/DependentsThrew",
+			message: "Several dependents threw while a vow resolved.",
+			value: { thrown },
+		}),
+		{ message: `${thrown.length} dependents threw while a vow resolved.` },
+	);
 }
