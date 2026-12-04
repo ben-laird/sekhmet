@@ -1,7 +1,0 @@
----
-type: feat
-packages:
-  - "@sekhmet/issue"
----
-
-isIssue(value) says whether a value is an issue, recognized by its shape rather than instanceof, so an issue built by another copy of the package counts too: a struct under primordials' shared struct key whose params hold a string code and message, a value, and a hint and docs that are strings when present (the layout of issue 0.6.0 and later; older issues are not recognized). An enum's, vow's or effect's struct is not one, and a value whose reads throw (a hostile Proxy) is not one either; it never throws. It is exported from @sekhmet/issue/issue/mini, its new path @sekhmet/issue/issue/mini/predicates, and @sekhmet/issue/issue, where it narrows to the mini Issue. readIssue(value) reads a value once as an issue and returns a snapshot, a new Issue of this copy holding what each field held at that read (sharing the value), or undefined; it never throws, so a value behind getters or a Proxy cannot change its answer afterwards. It is exported from the same barrels and its new path @sekhmet/issue/issue/mini/read; main's returns a main Issue. render now reads the issue and each cause once and follows a cause with that shape, so a cause from another copy renders too, and prints each issue of a cycle once, even rendering a readIssue snapshot. It never throws and always ends: an issue it cannot read renders as <an issue that couldn't be read>, a cause whose reads throw ends the chain, and after 100 causes it prints a … line and stops (#164)

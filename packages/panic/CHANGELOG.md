@@ -4,6 +4,16 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-04
+
+### Added
+
+- Add `describeThrown(thrown)`, exported from `@sekhmet/panic`, `@sekhmet/panic/mini` and `@sekhmet/panic/mini/describe`: it describes any value as text for a panic's message, and never throws. An error-like object reads as `name: message`, any other object as its tag (`[object Object]`) without calling its `toString`, and a primitive as its string (a Symbol as `Symbol(description)`, the empty string as `an empty string`). A Proxy whose traps throw, a revoked Proxy, a throwing getter, `toString` or `Symbol.toStringTag`, and a null-prototype object all still give text (`an unreadable object` when nothing can be read). It is what the panic package already used to build its foreign wrapper's, hook failure's and `panic/RuledOutErr`'s messages, now public so every package builds messages from runtime values the same way. (#164)
+
+### Changed
+
+- **BREAKING** Panic's own panics carry an issue (`@sekhmet/issue`, now a dependency) as their cause, and the default hook renders one. defaultPanicHook prints a panic whose cause is an issue (from any copy of @sekhmet/issue) as its header, then render's text (code: message, hint, docs and the caused-by chain, less the code: message line when the panic's message already starts with the issue's), then its stack frames, instead of handing the issue's struct to the console. Breaking: the panic a boundary throws when its hook throws is now named `Panic (panic/HookFailure)` (it was `Panic (PanicHook)`), and its cause is an issue coded `panic/HookFailure` whose value is the HookFailureInfo `{ payload, thrown }`, not that object itself. The panic's message names both, as `The panic hook threw <thrown> while reporting <payload>.` (it was `the panic hook threw while reporting a panic`), so the report still shows them; the issue's message is the stable `The panic hook threw while reporting a panic.` isPanicHookFailure narrows to `Panic<Issue<HookFailureInfo>>`, so read `value(payload.cause).payload` (or `Issue.fromMini(payload.cause).value()` in main) where you read `payload.cause.payload`. It recognizes a hook failure by its cause issue's code, so it accepts one thrown by another copy of the package, and a Panic built by hand with that cause too. panicResult and fromCaught, handed the Err their type rules out, panic as `Panic (panic/RuledOutErr)` with an issue holding `{ conversion, error }` (they panicked as `Panic (Outcome)` with no cause). `PanicHookFailure` is renamed `HookFailureInfo`, no alias. (#164, #276)
+
 ## [0.6.1] - 2026-12-01
 
 ### Fixed

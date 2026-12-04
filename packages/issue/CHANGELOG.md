@@ -4,6 +4,14 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-04
+
+### Added
+
+- Add `toPanic(issue, { message? })` (mini, from `@sekhmet/issue/issue/mini` and `@sekhmet/issue/issue/mini/raise`) and `issue.toPanic({ message? })` (main): the `Panic` that `raiseToPanic` throws, returned instead of thrown, for a panic that is handed on (rejected, settled as a payload, or collected). It is named after the issue's code, worded with the caller's message or the issue's, and caused by the issue, from one read of each, and never throws; `raiseToPanic` now throws what it returns. (#164)
+- isIssue(value) says whether a value is an issue, recognized by its shape rather than instanceof, so an issue built by another copy of the package counts too: a struct under primordials' shared struct key whose params hold a string code and message, a value, and a hint and docs that are strings when present (the layout of issue 0.6.0 and later; older issues are not recognized). An enum's, vow's or effect's struct is not one, and a value whose reads throw (a hostile Proxy) is not one either; it never throws. It is exported from @sekhmet/issue/issue/mini, its new path @sekhmet/issue/issue/mini/predicates, and @sekhmet/issue/issue, where it narrows to the mini Issue. readIssue(value) reads a value once as an issue and returns a snapshot, a new Issue of this copy holding what each field held at that read (sharing the value), or undefined; it never throws, so a value behind getters or a Proxy cannot change its answer afterwards. It is exported from the same barrels and its new path @sekhmet/issue/issue/mini/read; main's returns a main Issue. render now reads the issue and each cause once and follows a cause with that shape, so a cause from another copy renders too, and prints each issue of a cycle once, even rendering a readIssue snapshot. It never throws and always ends: an issue it cannot read renders as <an issue that couldn't be read>, a cause whose reads throw ends the chain, and after 100 causes it prints a … line and stops (#164)
+- raiseToPanic(issue, { message? }) makes an issue a panic: it throws a Panic whose name is the issue's code (it reads Panic (<code>), or just Panic for an empty code), whose message is the issue's unless options.message gives one, and whose cause is the issue itself. It reads the issue once and always throws a Panic: an issue it cannot read gives an unnamed Panic, with the caller's message or one saying so, caused by the value, and a caller's message it cannot read counts as absent. It is exported from @sekhmet/issue/issue/mini and its new path @sekhmet/issue/issue/mini/raise, with its RaiseToPanicOptions type, and is the method issue.raiseToPanic({ message? }) on main Issue (#164)
+
 ## [0.6.0] - 2026-12-04
 
 ### Changed
