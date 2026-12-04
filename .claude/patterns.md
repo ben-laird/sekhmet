@@ -1247,6 +1247,78 @@ that combinators pass through untouched.
    so it isn't reported twice.
 8. **No ambient or global runtime.**
 
+### Raising a panic: an issue as the cause
+
+Sekhmet's own code throws only `Panic`s, and each is caused by an issue
+(`@sekhmet/issue`, #164). New code follows these conventions:
+
+- **Raise through issue's helpers.** Build the issue and throw it with
+  `raiseToPanic(issue, { message? })`; where the panic is handed on rather
+  than thrown (rejected, settled as a payload, collected), make it with
+  `toPanic(issue, { message? })`, which returns exactly the panic
+  `raiseToPanic` throws. The panic is named after the code
+  (`Panic (lifetime/CleanupsFailed)`). Never `panic({ message, cause })` with
+  a bare record or the value itself as the cause.
+- **Codes are `<package>/<PascalCase>`**, permanent once released
+  (`schema/InvalidDivisor`, `job/StepAfterFinish`). Every code is listed in
+  the root glossary's Issue entry.
+- **The issue's message is stable wording** with no runtime values: one
+  sentence saying what went wrong. Variant kinds from an enum's type count as
+  stable (`Expected Some, found None.`). Runtime values go only in the
+  panic's own message, the `message` option, each described with
+  `@sekhmet/panic`'s `describeThrown`, which never throws, whatever a caller
+  passed (a Symbol, a Proxy, a throwing getter). Workflow's richer describer
+  is the recorded exception (`docs/decisions/panic.md`, decision 6).
+- **The facts are the issue's value,** a record named `<Code>Info`
+  (`HookFailureInfo` for `panic/HookFailure`, `UnexpectedVariantInfo`),
+  exported only when callers read it: a guard narrows to it, or the docs
+  show reading it. A payload the failure found goes under `cause`, so
+  `render` follows it.
+- **Unwraps go through enum's assert guards.** A package's own enum unwrap
+  calls `assertIsolated` (or `assertEliminated`) with its message, so every
+  failed unwrap raises `enum/UnexpectedVariant` (or `enum/ForbiddenVariant`)
+  with the same facts; there are no per-package unwrap codes.
+- **A guard recognizes a panic by its issue,** not a private brand: check
+  `instanceof Panic` (which crosses copies), then, inside a `try`/`catch`
+  (a `cause` getter or Proxy trap can throw), read the cause once with
+  `readIssue`, compare its code, and check the value has the fields the
+  narrowed `<Code>Info` promises. It returns `false`, never throws, and
+  narrows to `Panic<Issue<…Info>>` with the mini `Issue`
+  (`isPanicHookFailure`, `isTodoPanic`, `isSetupTeardownPanic`).
+- **Several throws become one panic** whose issue holds them in order, coded
+  `<Things><Verb>ed` (`vow/DependentsThrew`, `effect/TasksThrew`,
+  `lifetime/CleanupsFailed`), never a plain `AggregateError` or
+  `SuppressedError`. The engine's own `SuppressedError`, when a `using` body
+  and its disposal both throw, is the language's and stays.
+- **The default hook prints the issue** under the `panicked:` header, before
+  the stack frames, rendered with `render` (less its heading when the
+  panic's message already starts with the issue's message), so a report
+  reads what went wrong before where.
+
+```ts ignore
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
+
+/** The facts of a `ledger/NegativeAmount` issue: the amount given. */
+interface NegativeAmountInfo {
+	readonly amount: unknown;
+}
+
+function deposit(amount: number): void {
+	if (!(amount >= 0)) {
+		raiseToPanic(
+			issue<NegativeAmountInfo>({
+				value: { amount },
+				code: "ledger/NegativeAmount",
+				message: "A deposit's amount must not be negative.",
+			}),
+			{ message: `deposit got ${describeThrown(amount)}` },
+		);
+	}
+}
+```
+
 ### Taking and using a boundary
 
 ```ts

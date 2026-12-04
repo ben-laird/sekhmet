@@ -513,6 +513,13 @@ for a slot's shape and its type tests.
 panic propagates unless your code runs on a stack nobody's waiting on, and
 then the API takes a `PanicBoundary`. When you write an API:
 
+- **Raise with an issue as the cause.** Your panics go through
+  `@sekhmet/issue`'s `raiseToPanic` (or `toPanic`), coded
+  `<package>/<PascalCase>`, with stable issue wording, runtime values in the
+  panic's message via `describeThrown`, and the facts in a `<Code>Info`
+  record; guards read the cause issue's code. See
+  [`.claude/patterns.md`, "Raising a panic: an issue as the cause"](.claude/patterns.md#raising-a-panic-an-issue-as-the-cause).
+
 - **Take a boundary only where no caller waits.** Running a callback inside
   your caller's call (a combinator, a resolved vow's `map`) takes no runtime
   and lets the panic propagate. Running it later (a listener another party
