@@ -11,7 +11,7 @@ import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini/core";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
-import { describeThrown } from "@/src/mini/thrown.ts";
+import { describeThrown } from "@/src/mini/describe.ts";
 import {
 	type Outcome,
 	Err as OutcomeErr,
@@ -37,7 +37,7 @@ interface RuledOutErr {
  */
 function ruledOutErr(failure: RuledOutErr): never {
 	// describeThrown never throws, so no error makes this throw a non-Panic
-	const error = describeThrown(failure.error).message;
+	const error = describeThrown(failure.error);
 
 	return raiseToPanic(
 		issue({

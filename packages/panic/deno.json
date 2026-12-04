@@ -8,6 +8,7 @@
 		"./prelude": "./prelude.ts",
 		"./mini": "./src/mini/mod.ts",
 		"./mini/core": "./src/mini/core.ts",
+		"./mini/describe": "./src/mini/describe.ts",
 		"./mini/foreign": "./src/mini/foreign.ts",
 		"./mini/registry": "./src/mini/registry.ts",
 		"./mini/runtime": "./src/mini/runtime.ts",

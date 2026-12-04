@@ -40,6 +40,7 @@ export type {
 export {
 	asPanic,
 	defaultPanicHook,
+	describeThrown,
 	isPanicHookFailure,
 	Panic,
 	PanicMetadataRegistry,
