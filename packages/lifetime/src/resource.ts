@@ -12,7 +12,12 @@ import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
 import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
-import { asPanic, Panic, type PanicBoundary } from "@sekhmet/panic/mini";
+import {
+	asPanic,
+	describeThrown,
+	Panic,
+	type PanicBoundary,
+} from "@sekhmet/panic/mini";
 import { Outcome } from "@sekhmet/panic/outcome";
 import {
 	isPanicked,
@@ -21,7 +26,6 @@ import {
 	unwrap as unwrapOutcome,
 	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
-import { block } from "@sekhmet/primordials/scoping";
 import { Vow } from "@sekhmet/vow";
 import {
 	andThen,
@@ -463,33 +467,16 @@ function withSetupFailures<C>({
 		init,
 		teardown: unwrapErr(report).panics,
 	};
-	const initMessage = messageOf(init);
 	// Built, not raised: start resumes it into the boundary, which reports it as already reported
 	return new Panic({
 		name: SETUP_TEARDOWN_FAILED,
-		message: block(() => {
-			if (initMessage === undefined) {
-				return SETUP_TEARDOWN_FAILED_MESSAGE;
-			}
-			return `init panicked (${initMessage}), and tearing its setup down failed too`;
-		}),
+		message: `init panicked (${describeThrown(init)}), and tearing its setup down failed too`,
 		cause: issue({
 			code: SETUP_TEARDOWN_FAILED,
 			message: SETUP_TEARDOWN_FAILED_MESSAGE,
 			value: facts,
 		}),
 	});
-}
-
-/** A panic's message, or `undefined` when reading it throws or gives no string. */
-function messageOf(panic: Panic<unknown>): string | undefined {
-	try {
-		const message: unknown = Reflect.get(panic, "message");
-		return typeof message === "string" ? message : undefined;
-	} catch {
-		// A subclass's getter threw
-		return undefined;
-	}
 }
 
 /**

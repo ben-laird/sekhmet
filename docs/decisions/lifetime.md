@@ -139,8 +139,8 @@ Every panic lifetime raises has an `@sekhmet/issue` issue as its cause, per
     value `{ lifetime }`, so a handler can still wait for its `ended`.
   - `lifetime/SetupTeardownFailed`: `init` panicked and setup's teardown
     failed too; value `SetupTeardownFailure` (`{ init, teardown }`, what the
-    cause was). The panic's message still names `init`'s, read without
-    throwing, and falls back to the issue's. It is built, not raised: `start`
+    cause was). The panic's message describes `init`'s panic with panic's
+    `describeThrown`, which never throws. It is built, not raised: `start`
     resumes it into the boundary, which records it as already reported.
   - `lifetime/CleanupsFailed`: see below.
 - **`isSetupTeardownPanic` reads the code** (#276): `instanceof Panic`, then,

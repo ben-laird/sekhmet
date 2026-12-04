@@ -498,7 +498,7 @@ Deno.test("an init panic whose message can't be read still settles a setup teard
 	// When: it's started
 	const result = await flaky.start({ input: undefined, panics }).wait();
 
-	// Then: the payload is the carrier, with the issue's message as its own
+	// Then: the payload is the carrier, naming init's panic by its tag alone
 	assert(result.isPanicked(), "a panicked init should settle Panicked");
 	const failure = result.unwrapPanicked();
 
@@ -506,8 +506,8 @@ Deno.test("an init panic whose message can't be read still settles a setup teard
 
 	assertEquals(
 		failure.message,
-		"A resource's init panicked, and tearing its setup down failed too.",
-		"the carrier's message should fall back to its issue's",
+		"init panicked ([object Error]), and tearing its setup down failed too",
+		"the carrier's message should describe init's panic without reading its message",
 	);
 });
 
