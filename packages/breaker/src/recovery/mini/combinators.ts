@@ -9,7 +9,9 @@
  */
 
 import { match, union } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import {
 	Err,
 	isErr,
@@ -26,6 +28,58 @@ import {
 	vowWithResolver,
 } from "@sekhmet/vow/mini";
 import { Recovery, run } from "./core.ts";
+
+/**
+ * The facts of a `breaker/MissingRecovery` issue: the index `firstOf` was
+ * asked for, and how many recoveries it holds.
+ */
+interface MissingRecoveryInfo {
+	/** The index it has no recovery at */
+	readonly index: number;
+	/** How many recoveries it holds */
+	readonly count: number;
+}
+
+/**
+ * Panics with a `breaker/MissingRecovery` issue as the cause: a broken
+ * invariant, since `firstOf` only asks for an index below its count.
+ */
+function missingRecovery(info: MissingRecoveryInfo): never {
+	return raiseToPanic(
+		issue({
+			value: info,
+			code: "breaker/MissingRecovery",
+			message: "firstOf has no recovery at an index it tries.",
+		}),
+		{
+			message: `firstOf has no recovery at ${info.index} of ${info.count}`,
+		},
+	);
+}
+
+/** The facts of a `breaker/InvalidRetryTimes` issue: the count `retry` got. */
+interface InvalidRetryTimesInfo {
+	/** The count, which is not a non-negative integer */
+	readonly times: number;
+}
+
+/**
+ * Panics with a `breaker/InvalidRetryTimes` issue as the cause. The message
+ * names the count with `describeThrown`, which never throws: one from untyped
+ * code may be anything.
+ */
+function invalidRetryTimes(info: InvalidRetryTimesInfo): never {
+	const got = describeThrown(info.times);
+
+	return raiseToPanic(
+		issue({
+			value: info,
+			code: "breaker/InvalidRetryTimes",
+			message: "retry's times must be a non-negative integer.",
+		}),
+		{ message: `retry's times must be a non-negative integer, got ${got}` },
+	);
+}
 
 /** What {@linkcode tryInTurn} takes. */
 interface TryInTurnOptions<T, R, E> {
@@ -245,14 +299,7 @@ export function firstOf<T, R, E>(
 			value,
 			count: all.length,
 			recoveryAt: (index) => {
-				return (
-					all[index] ??
-					panic({
-						name: "Unreachable",
-						message: `firstOf has no recovery at ${index}`,
-						cause: index,
-					})
-				);
+				return all[index] ?? missingRecovery({ index, count: all.length });
 			},
 		});
 	});
@@ -287,7 +334,10 @@ export interface RetryOptions {
  * @param self The recovery to run
  * @param options How many more times to run it after a failure
  * @returns A recovery that yields the first residue, or fails with the last error
- * @throws {Panic} If `times` is not a non-negative integer
+ * @throws {Panic} If `times` is not a non-negative integer: a `Panic` named
+ * `Panic (breaker/InvalidRetryTimes)`, whose message names the count, and
+ * whose cause is an issue of code `breaker/InvalidRetryTimes` with the value
+ * `{ times }`
  *
  * @example
  * ```ts
@@ -313,11 +363,7 @@ export function retry<T, R, E>(
 	const { times } = options;
 
 	if (!Number.isInteger(times) || times < 0) {
-		return panic({
-			name: "InvalidRetryTimes",
-			message: `retry's times must be a non-negative integer, got ${times}`,
-			cause: times,
-		});
+		return invalidRetryTimes({ times });
 	}
 
 	return new Recovery<T, R, E>((value) => {

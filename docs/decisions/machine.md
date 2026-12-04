@@ -416,6 +416,18 @@ It is removed from mini and main with no alias (pre-1.0). `rejectedState`
 and `rejectedEvent` stay: they span every variant, and a helper that spans
 variants is named for what the group means.
 
+### 20. `Rejection`'s unwraps raise enum's issue (owner decided, 2026-12-03)
+
+Part of [#164](https://github.com/ben-laird/sekhmet/issues/164)'s step 4:
+`Rejection`'s `expect…` and `unwrap…` call enum's `assertIsolated` with
+their message, so a failed one throws `Panic (enum/UnexpectedVariant)`
+with the caller's (or the default) message, and as its cause an issue whose
+facts are `{ expected: [kind], actual: self, cause: payload }`. Before, the
+cause was the rejection itself. There is no machine code for an unwrap, and
+the machine raises no other panic of its own: a handler's throw is the
+handler's, caught by the boundary (decision 8). Pinned in
+`src/rejection/mini/unwrap.test.ts`.
+
 ## Example clients (prototype, 2026-11-21)
 
 `packages/machine/src/examples/` holds three clients, as tests:
