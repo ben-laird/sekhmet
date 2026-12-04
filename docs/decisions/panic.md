@@ -432,6 +432,14 @@ runtime values with it.
   function returns just the text, the one thing a message needs, so the
   frames' layout stays free to change. The reader is renamed `readThrown`
   and stays internal.
+- **Workflow's own describer is a deliberate exception.**
+  `packages/workflow/src/workflow-panic/describe.ts` (`describeValue`,
+  `displayText`) renders a value's contents, bounded in depth, entries and
+  length, where `describeThrown` gives an object's tag. `unreachable` and
+  the invariant checks print the value that broke the invariant (the
+  `actual` and `expected` of `invariantEqual`), and `[object Object]` would
+  lose exactly what the reader needs; it never throws either. Other
+  packages name a value in a message with `describeThrown`.
 
 ## 7. A fact record is named `<Code>Info` (#164)
 
@@ -451,4 +459,4 @@ docs show reading it.
 - **Why:** one rule for every package's facts, so a reader finds the record
   for `enum/UnexpectedVariant` or `workflow/Todo` by the code alone
   (`UnexpectedVariantInfo`, `TodoInfo`), as workflow's
-  [decision 4](./workflow.md#4-the-records-are-named-info-owner-2026-12-03-164) already named its records.
+  [decision 4](./workflow.md#4-the-records-are-named-info-owner-2026-12-04-164) already named its records.

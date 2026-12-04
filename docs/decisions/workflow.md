@@ -20,7 +20,7 @@ _superseded_ with a link to its successor.
 
 ## 1. A workflow panic's cause is an issue (owner, 2026-12-03, #164)
 
-_Refined by [decision 4](#4-the-records-are-named-info-owner-2026-12-03-164),
+_Refined by [decision 4](#4-the-records-are-named-info-owner-2026-12-04-164),
 which renames the records below to `…Info`._
 
 Every helper throws, through `@sekhmet/issue`'s `raiseToPanic`, a `Panic`
@@ -70,7 +70,7 @@ helper threw.
   Proxy trap now, but still never throws.
 - **The narrowing type:** `Panic<Issue<TodoCause>>` and so on (renamed
   `Panic<Issue<TodoInfo>>` in
-  [decision 4](#4-the-records-are-named-info-owner-2026-12-03-164)), with the mini
+  [decision 4](#4-the-records-are-named-info-owner-2026-12-04-164)), with the mini
   `Issue`, as `isIssue` narrows (issue decision 27): another copy's issue is
   no instance of this copy's classes and has no methods. A caller reads it
   with main's `Issue.fromMini(payload.cause).value()`, or mini's `value`.
@@ -85,7 +85,7 @@ them, so they are gone (pre-1.0, no shim). They were internal: no export path
 reached them. The workflow panic is now a plain `Panic` (of whichever copy of
 `@sekhmet/primordials` built it), and the code is its only mark.
 
-## 4. The records are named `…Info` (owner, 2026-12-03, #164)
+## 4. The records are named `…Info` (owner, 2026-12-04, #164)
 
 `TodoCause`, `UnimplementedCause`, `UnreachableCause` and `InvariantCause`
 are renamed `TodoInfo`, `UnimplementedInfo`, `UnreachableInfo` and

@@ -312,8 +312,8 @@ first, so the recovery builds its vow itself, with the same boundaries.
 
 _Ported 2026-11-29: the boundary is now one `panics.catchUnwind` around the
 promise, so the hook-throws case follows `catchUnwind`'s async double-fault
-contract (the vow settles `Panicked`, then `Panic (PanicHook)` escapes as an
-unhandled rejection). See
+contract (the vow settles `Panicked`, then `Panic (PanicHook)`, named
+`Panic (panic/HookFailure)` since #164, escapes as an unhandled rejection). See
 [Ported to main's protocols](#ported-to-mains-protocols-2026-11-29)._
 
 ### 19. The main classes leave a method-bivariance gap
