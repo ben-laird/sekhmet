@@ -11,23 +11,23 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import { Idle, type SchedulerState } from "../scheduler-state/main/mod.ts";
 import { requireStepBudget } from "../step-budget.ts";
 
-/** The facts of an `effect/SeveralTasksThrew` issue. */
-interface SeveralTasksThrewInfo {
+/** The facts of an `effect/TasksThrew` issue. */
+interface TasksThrewInfo {
 	/** Every throw, in the order the tasks ran */
 	readonly thrown: readonly unknown[];
 }
 
 /**
  * Panics with every throw of one burst of turns, in the order the tasks ran,
- * as the value of an `effect/SeveralTasksThrew` issue. Only the count goes in
+ * as the value of an `effect/TasksThrew` issue. Only the count goes in
  * the panic's message, so building it never reads a thrown value.
  */
-function raiseSeveralTasksThrew(thrown: readonly unknown[]): never {
-	const info: SeveralTasksThrewInfo = { thrown };
+function raiseTasksThrew(thrown: readonly unknown[]): never {
+	const info: TasksThrewInfo = { thrown };
 
 	return raiseToPanic(
 		issue({
-			code: "effect/SeveralTasksThrew",
+			code: "effect/TasksThrew",
 			message: "Several scheduled tasks threw.",
 			value: info,
 		}),
@@ -147,8 +147,8 @@ export interface SchedulerOptions {
  * {@linkcode Scheduler.resume} (work going on) are executed in FIFO order. A
  * task that throws doesn't stop the others: its throw leaves the scheduler once
  * the turns that run without a yield are over, unchanged if it is the only one,
- * else with the others in one `Panic (effect/SeveralTasksThrew)`, whose cause
- * is an `effect/SeveralTasksThrew` issue with the value `{ thrown }`, every
+ * else with the others in one `Panic (effect/TasksThrew)`, whose cause
+ * is an `effect/TasksThrew` issue with the value `{ thrown }`, every
  * throw in the order the tasks ran.
  * A {@linkcode SchedulerOptions.stepBudget} limits how many tasks run per turn,
  * yielding to the scheduling function between turns. For synchronous scheduling
@@ -227,12 +227,12 @@ export class Scheduler {
 	 * On a schedule that calls back synchronously, such as `sync()`, the turns
 	 * run before `run` returns, and it throws what their tasks threw once the
 	 * scheduler is `Idle` or `Scheduled`: one throw unchanged, several as one
-	 * `Panic (effect/SeveralTasksThrew)`.
+	 * `Panic (effect/TasksThrew)`.
 	 *
 	 * @param task - The task to run
 	 * @throws What its tasks threw, on a schedule that calls back
 	 *   synchronously: a single throw unchanged, or a
-	 *   `Panic (effect/SeveralTasksThrew)` for several
+	 *   `Panic (effect/TasksThrew)` for several
 	 */
 	run(task: () => void): void {
 		this.#enqueue({ task, reason: "Started" });
@@ -355,7 +355,7 @@ export class Scheduler {
 			// sync: loop continues without recursing
 		}
 		// One throw keeps its identity, so a boundary still recognizes it
-		if (thrown.length > 1) raiseSeveralTasksThrew(thrown);
+		if (thrown.length > 1) raiseTasksThrew(thrown);
 		if (thrown.length === 1) throw thrown[0];
 	}
 

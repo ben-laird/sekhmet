@@ -251,7 +251,7 @@ Deno.test("tasks that throw on a sync scheduler throw together once it is idle",
 	// scheduler is idle
 	assertEquals(
 		panic.name,
-		"Panic (effect/SeveralTasksThrew)",
+		"Panic (effect/TasksThrew)",
 		"the panic should be named after its issue's code",
 	);
 
@@ -261,7 +261,7 @@ Deno.test("tasks that throw on a sync scheduler throw together once it is idle",
 
 	assertEquals(
 		cause.code(),
-		"effect/SeveralTasksThrew",
+		"effect/TasksThrew",
 		"the issue's code should say several tasks threw",
 	);
 

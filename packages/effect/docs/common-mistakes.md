@@ -505,7 +505,7 @@ What went wrong: a raw task you gave `scheduler.run` threw. The other tasks and
 fibers still run, then the throw leaves the scheduler: out of `run` on `sync()`,
 and into the event loop on a schedule that yields. It leaves once the turns that
 ran without a yield are over, unchanged if it is the only one; several leave
-together as one `Panic (effect/SeveralTasksThrew)`, whose issue holds them in
+together as one `Panic (effect/TasksThrew)`, whose issue holds them in
 the order the tasks ran. Fibers catch what their effects throw.
 
 Fix: fork an effect instead of running a raw task.

@@ -249,7 +249,7 @@ turn runs. Its `state` is a `SchedulerState`
 or `Running`. It changes in place as the scheduler runs. A task that throws
 doesn't stop it: the rest of the turn runs, and the throw leaves the scheduler
 once it is `Idle` or its next turn is scheduled, several as one
-`Panic (effect/SeveralTasksThrew)`, whose [issue](#issue-code) holds them in
+`Panic (effect/TasksThrew)`, whose [issue](#issue-code) holds them in
 the order the tasks ran.
 
 ### Turn
@@ -307,7 +307,7 @@ sentence with no runtime values; its value holds the facts:
 - `effect/NotAContinuation`: a step handed its fiber anything but a
   [continuation](#continuation); the fiber ends `Panicked` with it, and the
   value is `{ returned }`.
-- `effect/SeveralTasksThrew`: two or more tasks threw out of a
+- `effect/TasksThrew`: two or more tasks threw out of a
   [scheduler](#scheduler)'s turns; the value is `{ thrown }`, in the order the
   tasks ran. A single throw leaves unchanged.
 

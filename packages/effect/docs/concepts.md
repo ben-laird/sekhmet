@@ -225,7 +225,7 @@ the next turn runs. A raw task given to `scheduler.run` that throws doesn't stop
 the others: once the turns that ran without a yield are over, the scheduler is
 `Idle` or has its next turn scheduled, and the throw leaves it, unchanged if it
 is the only one, else with the others in one
-`Panic (effect/SeveralTasksThrew)`, whose issue holds every throw in the order
+`Panic (effect/TasksThrew)`, whose issue holds every throw in the order
 the tasks ran. It leaves
 through the call that dispatched the turn when the schedule runs that turn at
 once: `run` on `sync()`, and on `throttled()` also `resume` for a `"Resumed"`
@@ -283,7 +283,7 @@ its `code()`.
 | -------------------------- | ----------------------------------------------------------------- | ----------------------- |
 | `effect/InvalidStepBudget` | `new Scheduler` or `new Runtime` is given a refused step budget   | `{ owner, stepBudget }` |
 | `effect/NotAContinuation`  | a step hands a fiber anything but a continuation (its `Panicked`) | `{ returned }`          |
-| `effect/SeveralTasksThrew` | two or more raw tasks threw in the turns that ran without a yield | `{ thrown }`, in order  |
+| `effect/TasksThrew`        | two or more raw tasks threw in the turns that ran without a yield | `{ thrown }`, in order  |
 | `enum/UnexpectedVariant`   | an `expect…` or `unwrap…` of an effect enum finds another variant | enum's facts            |
 
 ## Cancellation and cleanup

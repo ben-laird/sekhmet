@@ -504,7 +504,7 @@ dispatched (`Scheduled`), so the throw still reaches whoever ran the turn:
 `run`'s caller on `sync()`, the event loop on a schedule that yields. One throw
 leaves unchanged; several leave as one plain `AggregateError` (_superseded_
 by [decision 15](#15-effects-panics-carry-an-issue-owner-2026-12-03-164): one
-`Panic (effect/SeveralTasksThrew)`), as
+`Panic (effect/TasksThrew)`), as
 [vow's `resolve`](vow.md#5-a-single-throw-unchanged-several-as-an-aggregateerror-125)
 does with its dependents' throws. Reporting the throw some other way, such as
 through a `PanicBoundary`, is left to #249. _Decided by the owner, 2026-12-02
@@ -625,7 +625,7 @@ package (step 4):
 | ---------------------------------- | --------------------------------------------- | ----------------------- |
 | `Panic (effect/InvalidStepBudget)` | `new Scheduler`, `new Runtime`, `ctx.fork`    | `{ owner, stepBudget }` |
 | `Panic (effect/NotAContinuation)`  | a fiber, as its `Panicked` payload            | `{ returned }`          |
-| `Panic (effect/SeveralTasksThrew)` | the scheduler, for two or more throwing tasks | `{ thrown }`            |
+| `Panic (effect/TasksThrew)`        | the scheduler, for two or more throwing tasks | `{ thrown }`            |
 | `Panic (enum/UnexpectedVariant)`   | every failed `expect…` and `unwrap…`          | enum's facts            |
 
 - **The issue's message is fixed; the panic's names what was found.** The
@@ -651,12 +651,18 @@ package (step 4):
 - **Several throws become one panic, one stays as it was.** This replaces
   decision 13's `AggregateError`, as vow's `resolve` replaces its own with
   `vow/DependentsThrew`: owner, 2026-12-03, "aggregates become Panics with an
-  issue cause". A single throw still leaves unchanged, so a boundary still
+  issue cause". Its code follows the aggregate pattern
+  `<Things><Verb>ed` (owner, 2026-12-04), as `vow/DependentsThrew` and
+  `lifetime/CleanupsFailed` do; it was briefly `effect/SeveralTasksThrew`
+  before release. A single throw still leaves unchanged, so a boundary still
   recognizes a payload it has already reported.
 - **Unwraps raise enum's issue.** The enums' `expect…` and `unwrap…` call
   enum's `assertIsolated` with their message, so a failed unwrap is
   `Panic (enum/UnexpectedVariant)`, whose issue holds the expected kind, the
   value and its payload, as every enum's in sekhmet. There are no per-package
   unwrap codes.
-- **No guards.** Effect exports no guard for these panics; read the cause with
-  `readIssue` and check its code.
+- **No guards, and the fact records stay internal.** Effect exports no guard
+  for these panics; read the cause with `readIssue` and check its code. The
+  values' records are named `<Code>Info` (`InvalidStepBudgetInfo`,
+  `NotAContinuationInfo`, `TasksThrewInfo`) but not exported, since no guard
+  narrows to them and no doc reads them (owner, 2026-12-04).
