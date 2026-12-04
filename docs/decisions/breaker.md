@@ -476,8 +476,8 @@ every panic the breaker raises is a `Panic` whose cause is an
 - **`breaker/InvalidRetryTimes`:** `retry` given a `times` that isn't a
   non-negative integer. Issue message "retry's times must be a
   non-negative integer.", value `{ times }`. The panic's message names the
-  count, or only its type when it isn't a number, since one from untyped
-  code may be a Proxy or have a throwing `toString`.
+  count with `@sekhmet/panic`'s `describeThrown`, which never throws, since
+  one from untyped code may be a Proxy or have a throwing `toString`.
 - **`breaker/MissingRecovery`:** `firstOf` reached an index it holds no
   recovery at, which only a list with a hole (past the types) can cause.
   Issue message "firstOf has no recovery at an index it tries.", value

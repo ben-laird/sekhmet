@@ -498,7 +498,7 @@ Deno.test("retry(): times must be a non-negative integer", () => {
 	}
 });
 
-Deno.test("retry(): a hostile times from untyped code still panics, without describing it", () => {
+Deno.test("retry(): a hostile times from untyped code still panics, described safely", () => {
 	// Given: a recovery, and counts whose coercion throws, smuggled past the types
 	const recovery = succeed<string, number>(1);
 	const throwingToString = {
@@ -515,7 +515,12 @@ Deno.test("retry(): a hostile times from untyped code still panics, without desc
 		},
 	);
 
-	for (const hostile of [throwingToString, throwingProxy]) {
+	const cases = [
+		{ hostile: throwingToString, described: "[object Object]" },
+		{ hostile: throwingProxy, described: "an unreadable object" },
+	];
+
+	for (const { hostile, described } of cases) {
 		// Read through `object`, Reflect.get hands back an untyped value, as untyped code would
 		const box: object = { hostile };
 		const times: number = Reflect.get(box, "hostile");
@@ -524,8 +529,8 @@ Deno.test("retry(): a hostile times from untyped code still panics, without desc
 		const thrown = assertThrows(
 			() => retry(recovery, { times }),
 			Panic,
-			"retry's times must be a non-negative integer, got a value of type object",
-			"retry should panic with a Panic, naming only the count's type",
+			`retry's times must be a non-negative integer, got ${described}`,
+			"retry should panic with a Panic, describing the count without reading it unsafely",
 		);
 
 		// Then: the issue holds the count as given

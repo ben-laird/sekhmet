@@ -11,6 +11,7 @@
 import { match, union } from "@sekhmet/enum/core/mini";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import {
 	Err,
 	isErr,
@@ -64,13 +65,11 @@ interface InvalidRetryTimesInfo {
 
 /**
  * Panics with a `breaker/InvalidRetryTimes` issue as the cause. The message
- * names the count only when it is a number: one from untyped code may be
- * anything, and describing it must never throw.
+ * names the count with `describeThrown`, which never throws: one from untyped
+ * code may be anything.
  */
 function invalidRetryTimes(info: InvalidRetryTimesInfo): never {
-	const { times }: { readonly times: unknown } = info;
-	const got =
-		typeof times === "number" ? `${times}` : `a value of type ${typeof times}`;
+	const got = describeThrown(info.times);
 
 	return raiseToPanic(
 		issue({
