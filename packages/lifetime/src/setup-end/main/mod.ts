@@ -253,7 +253,7 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 *
 	 * @param message - The panic's message if it is not `Ended`
 	 * @returns The cause the resource's lifetime ended with
-	 * @throws {Panic} With `message`, and the setup end as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ended"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -262,7 +262,7 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 *
 	 * const FAILURE = new Panic({ message: "handshake failed", cause: null });
 	 * assertEquals(Ended("done").expectEnded("must be Ended"), "done");
-	 * assertThrows(() => InitPanicked(FAILURE).expectEnded("must be Ended"), Error, "must be Ended");
+	 * assertThrows(() => InitPanicked(FAILURE).expectEnded("must be Ended"), Panic, "must be Ended");
 	 * ```
 	 * @see {@link mini.expectEnded}
 	 */
@@ -275,7 +275,7 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 * {@linkcode expectEnded}, whose message says why it should be `Ended`.
 	 *
 	 * @returns The cause the resource's lifetime ended with
-	 * @throws {Panic} SetupEnd unwrapEnded failed!, with the setup end as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message SetupEnd unwrapEnded failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ended"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -284,7 +284,7 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 *
 	 * const FAILURE = new Panic({ message: "handshake failed", cause: null });
 	 * assertEquals(Ended("done").unwrapEnded(), "done");
-	 * assertThrows(() => InitPanicked(FAILURE).unwrapEnded(), Error, "SetupEnd unwrapEnded failed!");
+	 * assertThrows(() => InitPanicked(FAILURE).unwrapEnded(), Panic, "SetupEnd unwrapEnded failed!");
 	 * ```
 	 * @see {@link mini.unwrapEnded}
 	 */
@@ -343,7 +343,7 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 *
 	 * @param message - The panic's message if it is not `InitPanicked`
 	 * @returns The panic `init` panicked with
-	 * @throws {Panic} With `message`, and the setup end as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["InitPanicked"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -352,7 +352,7 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 *
 	 * const FAILURE = new Panic({ message: "handshake failed", cause: null });
 	 * assertEquals(InitPanicked(FAILURE).expectInitPanicked("must be InitPanicked").message, "handshake failed");
-	 * assertThrows(() => Ended("done").expectInitPanicked("must be InitPanicked"), Error, "must be InitPanicked");
+	 * assertThrows(() => Ended("done").expectInitPanicked("must be InitPanicked"), Panic, "must be InitPanicked");
 	 * ```
 	 * @see {@link mini.expectInitPanicked}
 	 */
@@ -365,7 +365,7 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 * {@linkcode expectInitPanicked}, whose message says why it should be `InitPanicked`.
 	 *
 	 * @returns The panic `init` panicked with
-	 * @throws {Panic} SetupEnd unwrapInitPanicked failed!, with the setup end as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message SetupEnd unwrapInitPanicked failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["InitPanicked"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -374,7 +374,7 @@ export class SetupEnd<out C> extends mini.SetupEnd<C> {
 	 *
 	 * const FAILURE = new Panic({ message: "handshake failed", cause: null });
 	 * assertEquals(InitPanicked(FAILURE).unwrapInitPanicked().message, "handshake failed");
-	 * assertThrows(() => Ended("done").unwrapInitPanicked(), Error, "SetupEnd unwrapInitPanicked failed!");
+	 * assertThrows(() => Ended("done").unwrapInitPanicked(), Panic, "SetupEnd unwrapInitPanicked failed!");
 	 * ```
 	 * @see {@link mini.unwrapInitPanicked}
 	 */

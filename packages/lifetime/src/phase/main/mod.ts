@@ -354,14 +354,15 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 *
 	 * @param message - The panic's message if it is not `Alive`
 	 * @returns The value it holds
-	 * @throws {Panic} With `message`, and the phase as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Alive"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic/mini";
 	 * import { Alive, Ending } from "@sekhmet/lifetime/phase";
 	 *
 	 * assertEquals(Alive(5432).expectAlive("must be Alive"), 5432);
-	 * assertThrows(() => Ending("shutdown").expectAlive("must be Alive"), Error, "must be Alive");
+	 * assertThrows(() => Ending("shutdown").expectAlive("must be Alive"), Panic, "must be Alive");
 	 * ```
 	 * @see {@link mini.expectAlive}
 	 */
@@ -374,14 +375,15 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 * {@linkcode expectAlive}, whose message says why it should be `Alive`.
 	 *
 	 * @returns The value it holds
-	 * @throws {Panic} Phase unwrapAlive failed!, with the phase as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Phase unwrapAlive failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Alive"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic/mini";
 	 * import { Alive, Ending } from "@sekhmet/lifetime/phase";
 	 *
 	 * assertEquals(Alive(5432).unwrapAlive(), 5432);
-	 * assertThrows(() => Ending("shutdown").unwrapAlive(), Error, "Phase unwrapAlive failed!");
+	 * assertThrows(() => Ending("shutdown").unwrapAlive(), Panic, "Phase unwrapAlive failed!");
 	 * ```
 	 * @see {@link mini.unwrapAlive}
 	 */
@@ -436,15 +438,16 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 *
 	 * @param message - The panic's message if it is not `Ending`
 	 * @returns The cause it is ending with
-	 * @throws {Panic} With `message`, and the phase as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ending"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic/mini";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Ended, Ending } from "@sekhmet/lifetime/phase";
 	 *
 	 * assertEquals(Ending("shutdown").expectEnding("must be Ending"), "shutdown");
-	 * assertThrows(() => Ended(Ok("done")).expectEnding("must be Ending"), Error, "must be Ending");
+	 * assertThrows(() => Ended(Ok("done")).expectEnding("must be Ending"), Panic, "must be Ending");
 	 * ```
 	 * @see {@link mini.expectEnding}
 	 */
@@ -457,15 +460,16 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 * {@linkcode expectEnding}, whose message says why it should be `Ending`.
 	 *
 	 * @returns The cause it is ending with
-	 * @throws {Panic} Phase unwrapEnding failed!, with the phase as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Phase unwrapEnding failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ending"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic/mini";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Ended, Ending } from "@sekhmet/lifetime/phase";
 	 *
 	 * assertEquals(Ending("shutdown").unwrapEnding(), "shutdown");
-	 * assertThrows(() => Ended(Ok("done")).unwrapEnding(), Error, "Phase unwrapEnding failed!");
+	 * assertThrows(() => Ended(Ok("done")).unwrapEnding(), Panic, "Phase unwrapEnding failed!");
 	 * ```
 	 * @see {@link mini.unwrapEnding}
 	 */
@@ -522,16 +526,17 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 *
 	 * @param message - The panic's message if it is not `Ended`
 	 * @returns The report its teardown ended with
-	 * @throws {Panic} With `message`, and the phase as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ended"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic/mini";
 	 * import { union } from "@sekhmet/enum/core/mini";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Alive, Ended } from "@sekhmet/lifetime/phase";
 	 *
 	 * assertEquals(union(Ended(Ok("done")).expectEnded("must be Ended")), "done");
-	 * assertThrows(() => Alive(5432).expectEnded("must be Ended"), Error, "must be Ended");
+	 * assertThrows(() => Alive(5432).expectEnded("must be Ended"), Panic, "must be Ended");
 	 * ```
 	 * @see {@link mini.expectEnded}
 	 */
@@ -544,16 +549,17 @@ export class Phase<out T, out C> extends mini.Phase<T, C> {
 	 * {@linkcode expectEnded}, whose message says why it should be `Ended`.
 	 *
 	 * @returns The report its teardown ended with
-	 * @throws {Panic} Phase unwrapEnded failed!, with the phase as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Phase unwrapEnded failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ended"], actual: self }` (and `cause`, the payload found, when it holds one)
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic/mini";
 	 * import { union } from "@sekhmet/enum/core/mini";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Alive, Ended } from "@sekhmet/lifetime/phase";
 	 *
 	 * assertEquals(union(Ended(Ok("done")).unwrapEnded()), "done");
-	 * assertThrows(() => Alive(5432).unwrapEnded(), Error, "Phase unwrapEnded failed!");
+	 * assertThrows(() => Alive(5432).unwrapEnded(), Panic, "Phase unwrapEnded failed!");
 	 * ```
 	 * @see {@link mini.unwrapEnded}
 	 */

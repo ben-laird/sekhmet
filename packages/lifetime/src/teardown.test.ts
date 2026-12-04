@@ -1,9 +1,18 @@
+import { Err, Ok } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
-import { definePanicRuntime, type Panic } from "@sekhmet/panic";
+import { readIssue } from "@sekhmet/issue/issue";
+import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import * as miniVow from "@sekhmet/vow/mini";
-import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
+import type { EndReport } from "./end-report.ts";
 import { Lifetime } from "./lifetime.ts";
-import { installDisposers, runCleanup, suppressedError } from "./teardown.ts";
+import type { EndFailure } from "./phase/main/mod.ts";
+import { installDisposers, runCleanup, throwIfFailed } from "./teardown.ts";
 
 /**
  * Runs `cleanup` under a fresh recording runtime: the panic it failed with,
@@ -24,94 +33,93 @@ async function failureOf(cleanup: () => unknown): Promise<{
 	return { failure: miniResult.unwrapErr(await miniVow.wait(ran)), reported };
 }
 
-Deno.test("suppressedError uses the platform's SuppressedError where there is one", () => {
-	// Given: a runtime with SuppressedError, or without it
-	/** The error raised last, which the chain puts outermost. */
-	const NEWER = "newer";
+/** A failed end report, of a lifetime ended with "done", holding `panics`. */
+function failedReport(panics: readonly Panic<unknown>[]): EndReport<string> {
+	const failure: EndFailure<string> = { cause: "done", panics };
+	return Err(failure);
+}
 
-	/** The error raised first, which the chain suppresses. */
-	const OLDER = "older";
+Deno.test("throwIfFailed throws nothing for a clean report, and a single failure as it is", () => {
+	// Given: a clean report, and one with a single cleanup's panic
+	const only = new Panic({ message: "socket already closed", cause: null });
+	const clean: EndReport<string> = Ok("done");
 
-	const native: unknown = Reflect.get(globalThis, "SuppressedError");
+	// When: each is checked
+	throwIfFailed(clean);
+	const thrown = assertThrows(
+		() => throwIfFailed(failedReport([only])),
+		"a failed report should throw",
+	);
 
-	// When: two errors are chained
-	const chained = suppressedError({ error: NEWER, suppressed: OLDER });
+	// Then: the clean one threw nothing; the single panic was thrown unchanged
+	assertStrictEquals(thrown, only, "a single failure should be thrown as is");
+});
 
-	// Then: the native class when there is one; the same shape either way
-	if (typeof native === "function") {
-		assert(
-			chained instanceof globalThis.SuppressedError,
-			"a runtime with SuppressedError should chain with its own class",
-		);
-	}
+Deno.test("throwIfFailed throws several failures as one lifetime/CleanupsFailed panic, in the order they ran", () => {
+	/** The code of the issue several failures are thrown under. */
+	const CODE = "lifetime/CleanupsFailed";
+
+	// Given: a report of two cleanups' panics, in the order they ran
+	const ranFirst = new Panic({ message: "lock already released", cause: null });
+	const ranLast = new Panic({ message: "temp dir already gone", cause: null });
+
+	// When: it's checked
+	const thrown = assertThrows(
+		() => throwIfFailed(failedReport([ranFirst, ranLast])),
+		Panic,
+		"2 cleanups failed while the lifetime ended.",
+		"several failures should throw one Panic counting them",
+	);
+
+	// Then: it is named after its issue, which holds both panics in run order
+	assertEquals(
+		thrown.name,
+		`Panic (${CODE})`,
+		"the panic should be named after its issue's code",
+	);
+	const cause = readIssue(thrown.cause);
 
 	assertEquals(
-		chained.name,
-		"SuppressedError",
-		"the chain should be named SuppressedError",
+		cause?.code(),
+		CODE,
+		"the cause should be the issue of the code",
 	);
 
 	assertEquals(
-		Reflect.get(chained, "error"),
-		NEWER,
-		"the chain's error should be the newer error",
+		cause?.message(),
+		"Several cleanups failed while the lifetime ended.",
+		"the issue's message should say several cleanups failed",
 	);
 
 	assertEquals(
-		Reflect.get(chained, "suppressed"),
-		OLDER,
-		"the chain should suppress the older error",
+		cause?.value(),
+		{ panics: [ranFirst, ranLast] },
+		"the issue should hold the panics in the order the cleanups ran",
 	);
 });
 
-Deno.test("suppressedError falls back to an Error of the same shape, without installing a global", () => {
-	// Given: a runtime without SuppressedError
-	/** The error raised last, which the chain puts outermost. */
-	const NEWER = "newer";
-
-	/** The error raised first, which the chain suppresses. */
-	const OLDER = "older";
-
-	const native = Object.getOwnPropertyDescriptor(globalThis, "SuppressedError");
-	Reflect.deleteProperty(globalThis, "SuppressedError");
-	try {
-		// When: two errors are chained
-		const chained = suppressedError({ error: NEWER, suppressed: OLDER });
-
-		// Then: an Error named SuppressedError, holding both; no global appeared
-		assert(
-			chained instanceof Error,
-			"without a native class the chain should still be an Error",
-		);
-
-		assertEquals(
-			chained.name,
-			"SuppressedError",
-			"the fallback should be named SuppressedError",
-		);
-
-		assertEquals(
-			Reflect.get(chained, "error"),
-			NEWER,
-			"the fallback's error should be the newer error",
-		);
-
-		assertEquals(
-			Reflect.get(chained, "suppressed"),
-			OLDER,
-			"the fallback should suppress the older error",
-		);
-
-		assertEquals(
-			Reflect.get(globalThis, "SuppressedError"),
-			undefined,
-			"the fallback should not install a global SuppressedError",
-		);
-	} finally {
-		if (native !== undefined) {
-			Object.defineProperty(globalThis, "SuppressedError", native);
+Deno.test("throwIfFailed still throws a Panic when the panics it holds are hostile", () => {
+	// Given: two panics whose message and name getters throw
+	const hostile = (): Panic<unknown> => {
+		const panic = new Panic({ message: "", cause: null });
+		for (const key of ["message", "name"]) {
+			Object.defineProperty(panic, key, {
+				get() {
+					throw new Error(`${key} unreadable`);
+				},
+			});
 		}
-	}
+		return panic;
+	};
+
+	// When: a report of both is checked
+	const thrown = assertThrows(
+		() => throwIfFailed(failedReport([hostile(), hostile()])),
+		"a failed report should throw",
+	);
+
+	// Then: what it threw is a Panic of its own
+	assert(thrown instanceof Panic, "it should throw a Panic all the same");
 });
 
 Deno.test("a cleanup's panic names what was thrown, and is the one the hook saw", async (t) => {

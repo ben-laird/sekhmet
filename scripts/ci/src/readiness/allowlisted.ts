@@ -569,8 +569,8 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		},
 		"resource.ts": {
 			"Resource.prototype.start": ["Outcome", "PanicBoundary", "Vow"],
-			'SetupTeardownFailure["init"]': ["Panic"],
-			isSetupTeardownPanic: ["Panic"],
+			'SetupTeardownFailedInfo["init"]': ["Panic"],
+			isSetupTeardownPanic: ["Issue", "Panic"],
 		},
 		"setup-end/main/mod.ts": {
 			InitPanicked: ["Panic"],
@@ -598,6 +598,9 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			unwrapInitPanicked: ["Panic"],
 			unwrapInitPanickedOr: ["Panic"],
 			unwrapInitPanickedOrElse: ["Panic"],
+		},
+		"teardown.ts": {
+			'CleanupsFailedInfo["panics"]': ["Panic"],
 		},
 	}).flatMap(([file, refs]) => {
 		return Object.entries(refs).flatMap(([publicType, privateTypes]) => {

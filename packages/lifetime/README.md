@@ -57,20 +57,20 @@ assertEquals(
 
 ## API
 
-| Export                                                 | Does                                                                         |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `new Resource<I, T, C>({ init, deinit })`              | the rising edge: `init(input, setup)` acquires, `deinit(value, cause)` frees |
-| `resource.start({ input, panics, disposeCause? })`     | a `Vow` of `Ok(lifetime)`, or `Panicked(panic)` if `init` panicked           |
-| `new Lifetime<T, C>({ value, panics, disposeCause? })` | a root lifetime holding `value`, until a parent adopts it                    |
-| `lifetime.phase()`                                     | `Alive(value)`, `Ending(cause)` or `Ended(report)`                           |
-| `lifetime.value()`, `lifetime.with(fn)`                | the value, or `fn` run on it, only while Alive                               |
-| `lifetime.defer(cleanup)`                              | a cleanup on the teardown stack; returns a `Registration`                    |
-| `lifetime.adopt({ child, fromParent? })`               | puts a root on the stack; returns an `Adoption`                              |
-| `lifetime.child({ value, fromParent? })`               | `new Lifetime` plus `adopt`                                                  |
-| `lifetime.endWhen(signal)`                             | ends the lifetime when an outside `DispatchSignal` dispatches                |
-| `lifetime.end(cause)`                                  | ends it once, drains the stack LIFO; returns `ended`                         |
-| `lifetime.ending`, `lifetime.ended`                    | signals of the cause, and of the `EndReport` (a main `Result`)               |
-| `using`, `await using`                                 | end it with its dispose cause, and throw its cleanups' panics                |
+| Export                                                 | Does                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `new Resource<I, T, C>({ init, deinit })`              | the rising edge: `init(input, setup)` acquires, `deinit(value, cause)` frees      |
+| `resource.start({ input, panics, disposeCause? })`     | a `Vow` of `Ok(lifetime)`, or `Panicked(panic)` if `init` panicked                |
+| `new Lifetime<T, C>({ value, panics, disposeCause? })` | a root lifetime holding `value`, until a parent adopts it                         |
+| `lifetime.phase()`                                     | `Alive(value)`, `Ending(cause)` or `Ended(report)`                                |
+| `lifetime.value()`, `lifetime.with(fn)`                | the value, or `fn` run on it, only while Alive                                    |
+| `lifetime.defer(cleanup)`                              | a cleanup on the teardown stack; returns a `Registration`                         |
+| `lifetime.adopt({ child, fromParent? })`               | puts a root on the stack; returns an `Adoption`                                   |
+| `lifetime.child({ value, fromParent? })`               | `new Lifetime` plus `adopt`                                                       |
+| `lifetime.endWhen(signal)`                             | ends the lifetime when an outside `DispatchSignal` dispatches                     |
+| `lifetime.end(cause)`                                  | ends it once, drains the stack LIFO; returns `ended`                              |
+| `lifetime.ending`, `lifetime.ended`                    | signals of the cause, and of the `EndReport` (a main `Result`)                    |
+| `using`, `await using`                                 | end it with its dispose cause; throw a failed cleanup's panic, or one for several |
 
 Lifetime hands out main values. Its enums, `Phase`, `Registration`,
 `Adoption` and `SetupEnd`, are structured like `Option`: each has a
