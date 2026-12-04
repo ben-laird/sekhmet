@@ -13,7 +13,8 @@
 
 import { isolate, union } from "@sekhmet/enum/core/mini";
 import { Pending, type Poll, Ready } from "@sekhmet/enum/poll";
-import { panicWithoutCause } from "@sekhmet/panic";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { type Vow, vowWithResolver } from "@sekhmet/vow";
 import { invariant } from "@sekhmet/workflow/invariant";
@@ -84,6 +85,40 @@ export type Listener<T> = (value: T) => undefined;
 export const BUILT_HERE: unique symbol = Symbol("DispatchSignal");
 
 /**
+ * The code of the issue that causes the panic `new DispatchSignal(…)` throws
+ * outside the package.
+ *
+ * @internal
+ */
+export const ILLEGAL_CONSTRUCTOR_CODE = "dispatch/IllegalConstructor";
+
+/**
+ * The message of the issue that causes the illegal constructor panic, and
+ * of the panic.
+ *
+ * @internal
+ */
+export const ILLEGAL_CONSTRUCTOR_MESSAGE =
+	"Illegal constructor: get a DispatchSignal from a DispatchController";
+
+/**
+ * Whether the constructor's options carry the package's token. Untyped code
+ * can pass anything, so a read that throws (a getter or Proxy trap) counts
+ * as no token.
+ */
+function carriesToken(options: unknown): boolean {
+	try {
+		return (
+			typeof options === "object" &&
+			options !== null &&
+			Reflect.get(options, "token") === BUILT_HERE
+		);
+	} catch {
+		return false;
+	}
+}
+
+/**
  * What a signal is: how to read it now, and how to hear it later. It uses
  * `T` only covariantly. `listen` runs a listener at once (inside a boundary)
  * when the signal has already dispatched.
@@ -140,19 +175,23 @@ export class DispatchSignal<out T> {
 	 *
 	 * @param options The package's private `token`, and the `source` that
 	 *   says how to poll and listen to the signal
-	 * @throws {Panic} `Panic (IllegalConstructor)` without the package's token
+	 * @throws {Panic} `Panic (dispatch/IllegalConstructor)` without the
+	 *   package's token, whose cause is an issue of that code with no facts
+	 *   (its value is `undefined`)
 	 */
 	constructor(options: {
 		readonly token: typeof BUILT_HERE;
 		readonly source: SignalSource<T>;
 	}) {
-		// Untyped code can call it with no argument at all
-		if (options?.token !== BUILT_HERE) {
-			panicWithoutCause({
-				name: "IllegalConstructor",
-				message:
-					"Illegal constructor: get a DispatchSignal from a DispatchController",
-			});
+		// Untyped code can call it with no argument, or a hostile one
+		if (!carriesToken(options)) {
+			raiseToPanic(
+				issue({
+					value: undefined,
+					code: ILLEGAL_CONSTRUCTOR_CODE,
+					message: ILLEGAL_CONSTRUCTOR_MESSAGE,
+				}),
+			);
 		}
 		this.#source = options.source;
 	}
@@ -300,8 +339,9 @@ export class DispatchSignal<out T> {
 	 *
 	 * A mapping that throws poisons the signal, like Rust's `LazyLock`. Its
 	 * throw goes to whoever ran it first: a listener's boundary reports it,
-	 * or `poll()` throws it. Every later read panics as `Panic (Poisoned)`,
-	 * whose cause is the original payload: each listener's
+	 * or `poll()` throws it. Every later read panics as
+	 * `Panic (dispatch/Poisoned)`, whose cause is an issue of that code
+	 * holding the original payload as its value's `cause`: each listener's
 	 * boundary reports one, and `poll()` throws one to its caller.
 	 *
 	 * @template U The type of the mapped value
