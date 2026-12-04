@@ -217,8 +217,8 @@ given; the issue's message names no runtime value.
 - **Missing to issue** (`schema/MissingToIssue`, "An error that isn't a
   SchemaIssue needs a toIssue option."): `toStandard` met an error that isn't
   a `SchemaIssue`, with no `toIssue` to convert it. The value is `{ error }`.
-- **Invalid divisor** (`schema/InvalidDivisor`, "multipleOf needs a positive,
-  finite divisor."): `multipleOf` was given a divisor that isn't positive, or
+- **Invalid divisor** (`schema/InvalidDivisor`, "multipleOf needs a positive
+  divisor; a number divisor must also be finite."): `multipleOf` was given a divisor that isn't positive, or
   for a `number` isn't finite, or isn't a number or bigint at all. The value
   is `{ divisor }`.
 - **Ambiguous words** (`schema/AmbiguousWords`, "A stringbool word is both

@@ -25,7 +25,8 @@ export function raiseInvalidDivisor({
 	const invalidDivisor = panicCause({
 		value: { divisor },
 		code: "schema/InvalidDivisor",
-		message: "multipleOf needs a positive, finite divisor.",
+		message:
+			"multipleOf needs a positive divisor; a number divisor must also be finite.",
 	});
 
 	return raiseToPanic(invalidDivisor, {

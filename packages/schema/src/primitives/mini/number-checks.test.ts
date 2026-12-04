@@ -184,7 +184,7 @@ Deno.test("multipleOf panics on a divisor that is not positive and finite", () =
 
 	/** That issue's message, which names no runtime value. */
 	const INVALID_DIVISOR_MESSAGE =
-		"multipleOf needs a positive, finite divisor.";
+		"multipleOf needs a positive divisor; a number divisor must also be finite.";
 
 	for (const divisor of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
 		// Given: an invalid divisor
