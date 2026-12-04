@@ -24,7 +24,7 @@ import { resume } from "./panic.ts";
  * What the issue holds when a conversion whose type rules out an `Err` is
  * given one anyway: the conversion's name and the error it got.
  */
-interface RuledOutErr {
+interface RuledOutErrInfo {
 	/** The conversion that got the `Err` */
 	readonly conversion: "panicResult" | "fromCaught";
 	/** The `Err`'s error */
@@ -35,7 +35,7 @@ interface RuledOutErr {
  * Panics with a `panic/RuledOutErr` issue as the cause: a broken invariant,
  * since only a cast or untyped code can hand such a conversion an `Err`.
  */
-function ruledOutErr(failure: RuledOutErr): never {
+function ruledOutErr(failure: RuledOutErrInfo): never {
 	// describeThrown never throws, so no error makes this throw a non-Panic
 	const error = describeThrown(failure.error);
 
