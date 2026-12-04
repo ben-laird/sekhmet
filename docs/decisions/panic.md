@@ -362,7 +362,8 @@ panics. In this package that means three things.
     with the plain `{ payload, thrown }` as its cause). The issue's value is
     that `PanicHookFailure`. The code is `panic/HookFailure` (owner,
     2026-12-03, in review), not `panic/PanicHookFailure`, which repeated the
-    package's name; the type keeps its name `PanicHookFailure`. The panic's
+    package's name; the type keeps its name `PanicHookFailure` _(renamed
+    `HookFailureInfo` by [decision 7](#7-a-fact-record-is-named-codeinfo-164))_. The panic's
     message names both values, `The panic hook threw <thrown> while
     reporting <payload>.`, each described as a foreign throw's message is:
     `render` prints wording, not values, so without that the report would
@@ -389,7 +390,7 @@ panics. In this package that means three things.
   cause once with `readIssue` inside a `try`/`catch`, since the `cause` getter
   runs code, and accepts the code `panic/HookFailure` with a value that
   holds `payload` and `thrown`. It narrows to
-  `Panic<Issue<PanicHookFailure>>` (the mini `Issue`: another copy's issue is
+  `Panic<Issue<HookFailureInfo>>` (the mini `Issue`: another copy's issue is
   an instance of neither class), so a caller reads `value(payload.cause)`, or
   `Issue.fromMini(payload.cause).value()` in main.
   - **Why the value check:** the narrowed type promises `payload` and
@@ -431,3 +432,23 @@ runtime values with it.
   function returns just the text, the one thing a message needs, so the
   frames' layout stays free to change. The reader is renamed `readThrown`
   and stays internal.
+
+## 7. A fact record is named `<Code>Info` (#164)
+
+_Decided by the owner on 2026-12-04 (#164's wave-2 review). Implemented the
+same day._
+
+The record an issue holds as its value is named after the issue's code, plus
+`Info`, and exported only when callers read it: a guard narrows to it, or the
+docs show reading it.
+
+- **`PanicHookFailure` is renamed `HookFailureInfo`,** after its code
+  `panic/HookFailure`, with no alias. It stays exported, since
+  `isPanicHookFailure` narrows to `Panic<Issue<HookFailureInfo>>`. The guard
+  keeps its name: it recognizes the panic, not the record.
+- **`panic/RuledOutErr`'s value is `RuledOutErrInfo`,** and stays private:
+  nothing narrows to it.
+- **Why:** one rule for every package's facts, so a reader finds the record
+  for `enum/UnexpectedVariant` or `workflow/Todo` by the code alone
+  (`UnexpectedVariantInfo`, `TodoInfo`), as workflow's
+  [decision 4](./workflow.md#4-the-records-are-named-info-owner-2026-12-03-164) already named its records.

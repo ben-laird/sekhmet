@@ -32,6 +32,7 @@ import * as mini from "../mini/mod.ts";
 export type {
 	Eliminate,
 	Erased,
+	ForbiddenVariantInfo,
 	InferEnum,
 	Isolate,
 	Kinds,
@@ -42,6 +43,7 @@ export type {
 	SomeVariant,
 	Split,
 	TupleValue,
+	UnexpectedVariantInfo,
 	Values,
 } from "../mini/mod.ts";
 
