@@ -922,7 +922,7 @@ export class Lifetime<T, C> {
 	 *   (its teardown still runs to the end), which needs `await using`,
 	 *   with the value `{ lifetime }`; the cleanup's panic, when one failed;
 	 *   and `Panic (lifetime/CleanupsFailed)`, whose issue's value is a
-	 *   `CleanupsFailure`, when several did
+	 *   `CleanupsFailedInfo`, when several did
 	 *
 	 * @example
 	 * ```ts
@@ -962,7 +962,7 @@ export class Lifetime<T, C> {
 	 *   the panic of a `fromParent` that panicked while mapping one; the
 	 *   cleanup's panic, when one failed; and
 	 *   `Panic (lifetime/CleanupsFailed)`, whose issue's value is a
-	 *   `CleanupsFailure`, when several did
+	 *   `CleanupsFailedInfo`, when several did
 	 *
 	 * @example
 	 * ```ts
@@ -1012,7 +1012,7 @@ export class Lifetime<T, C> {
 					message:
 						"A cleanup is async, so this lifetime needs `await using`, not `using`.",
 					hint: "Its teardown still runs to the end: wait for the lifetime's `ended` to read its report.",
-					value: { lifetime: this },
+					value: { lifetime: this } satisfies AsyncCleanupUnderUsingInfo<T, C>,
 				}),
 			);
 		}
@@ -1040,12 +1040,30 @@ export class Lifetime<T, C> {
 					message:
 						"This lifetime has no dispose cause, so `using` can't end it.",
 					hint: "Pass it a disposeCause, or adopt it into a parent that has one.",
-					value: { lifetime: this },
+					value: { lifetime: this } satisfies NoDisposeCauseInfo<T, C>,
 				}),
 			);
 		}
 		return union(option);
 	}
+}
+
+/**
+ * The value of the `lifetime/NoDisposeCause` issue: the lifetime `using` met
+ * with no dispose cause.
+ */
+interface NoDisposeCauseInfo<T, C> {
+	/** The lifetime that has no dispose cause */
+	readonly lifetime: Lifetime<T, C>;
+}
+
+/**
+ * The value of the `lifetime/AsyncCleanupUnderUsing` issue: the lifetime
+ * whose async cleanup sync `using` met; its teardown still runs.
+ */
+interface AsyncCleanupUnderUsingInfo<T, C> {
+	/** The lifetime whose teardown is still running */
+	readonly lifetime: Lifetime<T, C>;
 }
 
 /**

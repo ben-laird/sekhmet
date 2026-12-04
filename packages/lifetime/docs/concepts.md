@@ -112,7 +112,7 @@ are part of its parent's report.
 Only the `using` boundary turns a report into a throw: one panic as it is,
 several as one `Panic (lifetime/CleanupsFailed)`, whose cause is an issue
 of that code holding every panic in the order the cleanups ran (a
-`CleanupsFailure`). Only `Panic`s are thrown. When the `using` block's body
+`CleanupsFailedInfo`). Only `Panic`s are thrown. When the `using` block's body
 threw too, the language itself throws a `SuppressedError` over the two, as
 the explicit resource management spec does; a panic boundary wraps that
 like any foreign throw.

@@ -44,7 +44,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   panicked before the resource existed. Its constructors are at
   `@sekhmet/lifetime/setup-end`; `ended` and `initPanicked` read it as an
   `Option`.
-- **Setup teardown failure** (`SetupTeardownFailure`,
+- **Setup teardown failed info** (`SetupTeardownFailedInfo`,
   `isSetupTeardownPanic`): the `Panic (lifetime/SetupTeardownFailed)` a
   start settles with when `init` panicked and setup's teardown failed too.
   Its cause is an issue of that code whose value holds `init`'s panic and
@@ -156,7 +156,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   teardown it started itself. Sync `using` refuses an async cleanup with a
   `Panic (lifetime/AsyncCleanupUnderUsing)`, whose issue holds the lifetime
   as `{ lifetime }`; its teardown still runs to the end.
-- **Cleanups failure** (`CleanupsFailure`): the value of the
+- **Cleanups failed info** (`CleanupsFailedInfo`): the value of the
   `lifetime/CleanupsFailed` issue the `using` boundary throws under when
   several cleanups failed: `{ panics }`, every panic in the order the
   cleanups ran (release order, so the first to fail comes first). When the

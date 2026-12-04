@@ -171,7 +171,7 @@ function cleanupFailed(payload: unknown): Result<void, Panic<unknown>> {
  * assertEquals(failure.code(), "lifetime/CleanupsFailed");
  * ```
  */
-export interface CleanupsFailure {
+export interface CleanupsFailedInfo {
 	/** Every cleanup's panic, in the order the cleanups ran */
 	readonly panics: readonly Panic<unknown>[];
 }
@@ -180,7 +180,7 @@ export interface CleanupsFailure {
  * At the `using` boundary only: a failed report becomes a throw. One panic
  * is thrown as it is; several become one `Panic (lifetime/CleanupsFailed)`,
  * whose cause is an issue of that code holding them all in the order the
- * cleanups ran, a {@linkcode CleanupsFailure}.
+ * cleanups ran, a {@linkcode CleanupsFailedInfo}.
  *
  * @internal
  */
@@ -196,7 +196,7 @@ export function throwIfFailed<C>(report: EndReport<C>): void {
 	if (rest.length === 0) {
 		throw first;
 	}
-	const facts: CleanupsFailure = { panics };
+	const facts: CleanupsFailedInfo = { panics };
 	raiseToPanic(
 		issue({
 			code: "lifetime/CleanupsFailed",

@@ -69,10 +69,10 @@ export {
 export {
 	isSetupTeardownPanic,
 	Resource,
-	type SetupTeardownFailure,
+	type SetupTeardownFailedInfo,
 } from "./src/resource.ts";
 export {
 	SetupEnd,
 	type SetupEndVariants,
 } from "./src/setup-end/main/mod.ts";
-export type { CleanupsFailure } from "./src/teardown.ts";
+export type { CleanupsFailedInfo } from "./src/teardown.ts";

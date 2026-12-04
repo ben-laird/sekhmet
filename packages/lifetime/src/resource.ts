@@ -133,7 +133,7 @@ export class Resource<I, T, C> {
 	 * into an outer boundary of the same runtime doesn't report it again. If tearing `setup` down fails
 	 * too, the payload carries both: a `Panic (lifetime/SetupTeardownFailed)`
 	 * whose cause is an issue of that code, whose value, a
-	 * {@linkcode SetupTeardownFailure}, holds `init`'s panic and
+	 * {@linkcode SetupTeardownFailedInfo}, holds `init`'s panic and
 	 * each of setup's cleanup panics. Read it with
 	 * {@linkcode isSetupTeardownPanic}.
 	 *
@@ -361,14 +361,14 @@ function throwingInitFailed<T>(
  * );
  * ```
  */
-export interface SetupTeardownFailure {
+export interface SetupTeardownFailedInfo {
 	/** The panic `init` threw or rejected with */
 	readonly init: Panic<unknown>;
 	/** Each of setup's cleanup panics, in the order they ran */
 	readonly teardown: readonly Panic<unknown>[];
 }
 
-/** The code of the issue a {@linkcode SetupTeardownFailure}'s panic carries. */
+/** The code of the issue a {@linkcode SetupTeardownFailedInfo}'s panic carries. */
 const SETUP_TEARDOWN_FAILED = "lifetime/SetupTeardownFailed";
 
 /** The issue's message: stable wording, with no runtime values. */
@@ -379,7 +379,7 @@ const SETUP_TEARDOWN_FAILED_MESSAGE =
  * Whether `value` is the panic `start` settles as `Panicked` when `init`
  * panicked and tearing its `setup` down failed too: a `Panic`, from any
  * copy, whose cause is an issue of code `lifetime/SetupTeardownFailed`
- * whose value is a {@linkcode SetupTeardownFailure} (`init` a `Panic`, and
+ * whose value is a {@linkcode SetupTeardownFailedInfo} (`init` a `Panic`, and
  * `teardown` an array of them). A `Panic` built by hand with such a cause
  * passes too. It reads the cause once and never throws: a getter or Proxy
  * trap that throws makes it `false`.
@@ -390,7 +390,7 @@ const SETUP_TEARDOWN_FAILED_MESSAGE =
  *
  * @param value Any value, usually the payload of `start`'s `Panicked`
  * @returns True if `value` is such a panic, narrowing it to
- *   `Panic<Issue<SetupTeardownFailure>>`
+ *   `Panic<Issue<SetupTeardownFailedInfo>>`
  *
  * @example
  * ```ts
@@ -422,7 +422,7 @@ const SETUP_TEARDOWN_FAILED_MESSAGE =
  */
 export function isSetupTeardownPanic(
 	value: unknown,
-): value is Panic<Issue<SetupTeardownFailure>> {
+): value is Panic<Issue<SetupTeardownFailedInfo>> {
 	if (!(value instanceof Panic)) {
 		return false;
 	}
@@ -431,15 +431,15 @@ export function isSetupTeardownPanic(
 		if (cause === undefined || code(cause) !== SETUP_TEARDOWN_FAILED) {
 			return false;
 		}
-		return isSetupTeardownFailure(issueValue(cause));
+		return isSetupTeardownFailedInfo(issueValue(cause));
 	} catch {
 		// The `cause` getter, or a getter or Proxy trap of the value, threw
 		return false;
 	}
 }
 
-/** Whether `facts` has a {@linkcode SetupTeardownFailure}'s fields and types. */
-function isSetupTeardownFailure(facts: unknown): boolean {
+/** Whether `facts` has a {@linkcode SetupTeardownFailedInfo}'s fields and types. */
+function isSetupTeardownFailedInfo(facts: unknown): boolean {
 	if (typeof facts !== "object" || facts === null) {
 		return false;
 	}
@@ -463,7 +463,7 @@ function withSetupFailures<C>({
 	if (!isErr(report)) {
 		return init;
 	}
-	const facts: SetupTeardownFailure = {
+	const facts: SetupTeardownFailedInfo = {
 		init,
 		teardown: unwrapErr(report).panics,
 	};
