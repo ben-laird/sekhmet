@@ -1485,10 +1485,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `LeafNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { LeafNode, OpaqueNode } from "@sekhmet/schema/node";
 	 *
 	 * const held = LeafNode({ type: "string", options: { minLength: 1 } });
@@ -1497,7 +1499,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectLeafNode("must be LeafNode"), held.unwrapLeafNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectLeafNode("must be LeafNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be LeafNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -1514,10 +1516,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `LeafNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapLeafNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapLeafNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { LeafNode, OpaqueNode } from "@sekhmet/schema/node";
 	 *
 	 * const held = LeafNode({ type: "string", options: { minLength: 1 } });
@@ -1525,7 +1529,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapLeafNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapLeafNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -1589,10 +1593,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `OptionalNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, OptionalNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -1605,7 +1611,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectOptionalNode("must be OptionalNode"), held.unwrapOptionalNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectOptionalNode("must be OptionalNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be OptionalNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -1622,10 +1628,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `OptionalNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapOptionalNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapOptionalNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, OptionalNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -1637,7 +1645,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapOptionalNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapOptionalNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -1709,10 +1717,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `NullableNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { NullableNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -1725,7 +1735,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectNullableNode("must be NullableNode"), held.unwrapNullableNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectNullableNode("must be NullableNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be NullableNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -1742,10 +1752,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `NullableNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapNullableNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapNullableNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { NullableNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -1757,7 +1769,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapNullableNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapNullableNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -1829,10 +1841,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `ObjectNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { ObjectNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -1845,7 +1859,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectObjectNode("must be ObjectNode"), held.unwrapObjectNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectObjectNode("must be ObjectNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be ObjectNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -1862,10 +1876,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `ObjectNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapObjectNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapObjectNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { ObjectNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -1877,7 +1893,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapObjectNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapObjectNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -1949,10 +1965,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `ArrayNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { ArrayNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -1965,7 +1983,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectArrayNode("must be ArrayNode"), held.unwrapArrayNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectArrayNode("must be ArrayNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be ArrayNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -1982,10 +2000,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `ArrayNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapArrayNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapArrayNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { ArrayNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -1997,7 +2017,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapArrayNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapArrayNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -2069,10 +2089,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `TupleNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, TupleNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2085,7 +2107,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectTupleNode("must be TupleNode"), held.unwrapTupleNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectTupleNode("must be TupleNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be TupleNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -2102,10 +2124,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `TupleNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapTupleNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapTupleNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, TupleNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2117,7 +2141,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapTupleNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapTupleNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -2189,10 +2213,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `RecordNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, RecordNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2205,7 +2231,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectRecordNode("must be RecordNode"), held.unwrapRecordNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectRecordNode("must be RecordNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be RecordNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -2222,10 +2248,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `RecordNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapRecordNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapRecordNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, RecordNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2237,7 +2265,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapRecordNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapRecordNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -2309,10 +2337,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `UnionNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, UnionNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2325,7 +2355,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectUnionNode("must be UnionNode"), held.unwrapUnionNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectUnionNode("must be UnionNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be UnionNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -2342,10 +2372,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `UnionNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapUnionNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapUnionNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, UnionNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2357,7 +2389,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapUnionNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapUnionNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -2429,10 +2461,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `DiscriminatedUnionNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DiscriminatedUnionNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2445,7 +2479,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectDiscriminatedUnionNode("must be DiscriminatedUnionNode"), held.unwrapDiscriminatedUnionNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectDiscriminatedUnionNode("must be DiscriminatedUnionNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be DiscriminatedUnionNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -2464,10 +2498,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `DiscriminatedUnionNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapDiscriminatedUnionNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapDiscriminatedUnionNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DiscriminatedUnionNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2479,7 +2515,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapDiscriminatedUnionNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapDiscriminatedUnionNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -2553,10 +2589,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `LazyNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { LazyNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2569,7 +2607,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectLazyNode("must be LazyNode"), held.unwrapLazyNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectLazyNode("must be LazyNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be LazyNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -2586,10 +2624,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `LazyNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapLazyNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapLazyNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { LazyNode, OpaqueNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2601,7 +2641,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapLazyNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapLazyNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -2673,10 +2713,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `TransformNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, TransformNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2689,7 +2731,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectTransformNode("must be TransformNode"), held.unwrapTransformNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectTransformNode("must be TransformNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be TransformNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -2706,10 +2748,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `TransformNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapTransformNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapTransformNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, TransformNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2721,7 +2765,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapTransformNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapTransformNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -2795,10 +2839,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `PipeNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, PipeNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2811,7 +2857,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectPipeNode("must be PipeNode"), held.unwrapPipeNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectPipeNode("must be PipeNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be PipeNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -2828,10 +2874,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `PipeNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapPipeNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapPipeNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, PipeNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2843,7 +2891,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapPipeNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapPipeNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -2915,10 +2963,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `ReadonlyNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, ReadonlyNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2931,7 +2981,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectReadonlyNode("must be ReadonlyNode"), held.unwrapReadonlyNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectReadonlyNode("must be ReadonlyNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be ReadonlyNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -2948,10 +2998,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `ReadonlyNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapReadonlyNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapReadonlyNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { OpaqueNode, ReadonlyNode } from "@sekhmet/schema/node";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core/mini";
@@ -2963,7 +3015,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapReadonlyNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapReadonlyNode failed!",
 	 * 	"another kind should panic",
 	 * );
@@ -3035,10 +3087,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * @param message - The panic's message if it is not `CustomNode`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { CustomNode, CustomNodeDetails, nodeKind, OpaqueNode } from "@sekhmet/schema/node";
 	 *
 	 * const held = CustomNode(CustomNodeDetails.of({ kind: nodeKind<string>({ name: "money" }), data: "EUR", children: [] }));
@@ -3047,7 +3101,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 * assertEquals(held.expectCustomNode("must be CustomNode"), held.unwrapCustomNode(), "both should give the details");
 	 * assertThrows(
 	 * 	() => other.expectCustomNode("must be CustomNode"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be CustomNode",
 	 * 	"another kind should panic with the message",
 	 * );
@@ -3064,10 +3118,12 @@ export class SchemaNode extends mini.SchemaNode {
 	 * `CustomNode`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} SchemaNode unwrapCustomNode failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `SchemaNode unwrapCustomNode failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { CustomNode, CustomNodeDetails, nodeKind, OpaqueNode } from "@sekhmet/schema/node";
 	 *
 	 * const held = CustomNode(CustomNodeDetails.of({ kind: nodeKind<string>({ name: "money" }), data: "EUR", children: [] }));
@@ -3075,7 +3131,7 @@ export class SchemaNode extends mini.SchemaNode {
 	 *
 	 * assertThrows(
 	 * 	() => other.unwrapCustomNode(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"SchemaNode unwrapCustomNode failed!",
 	 * 	"another kind should panic",
 	 * );

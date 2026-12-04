@@ -9,13 +9,14 @@
 import { union } from "@sekhmet/enum/core/mini/exit";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+import * as panicIssue from "@sekhmet/issue/issue/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
 import {
+	assert,
 	assertEquals,
 	assertInstanceOf,
-	assertStrictEquals,
 	assertThrows,
 	fail,
 } from "@std/assert";
@@ -190,6 +191,12 @@ Deno.test("is panics on a schema that parses asynchronously", () => {
 	/** What the guard's panic message says went wrong. */
 	const ASYNC_PANIC = "the schema parsed asynchronously";
 
+	/** The code of the issue the guard's panic carries. */
+	const ASYNC_GUARD = "schema/AsyncGuard";
+
+	/** That issue's message, which names no runtime value. */
+	const ASYNC_GUARD_MESSAGE = "A type guard's schema parsed asynchronously.";
+
 	// Given: a guard from an async schema
 	const later = new Schema({
 		parse: (input: string) => Promise.resolve(Ok<string, string>(input)),
@@ -208,14 +215,27 @@ Deno.test("is panics on a schema that parses asynchronously", () => {
 
 	assertEquals(
 		thrown.name,
-		"Panic (AsyncGuard)",
-		"the panic's name should say that a guard was async",
+		`Panic (${ASYNC_GUARD})`,
+		"the panic's name should be the issue's code",
 	);
 
-	assertStrictEquals(
-		thrown.cause,
-		later,
-		"the panic's cause should be the schema the guard was made from",
+	// Then: its cause is an issue holding the schema the guard was made from
+	const cause = panicIssue.readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		{
+			code: panicIssue.code(cause),
+			message: panicIssue.message(cause),
+			value: panicIssue.value(cause),
+		},
+		{
+			code: ASYNC_GUARD,
+			message: ASYNC_GUARD_MESSAGE,
+			value: { schema: later },
+		},
+		"the issue should say the guard's schema parsed asynchronously, holding it",
 	);
 });
 
@@ -243,7 +263,7 @@ Deno.test("a guard's panic inside a parse settles it Panicked, reported once", (
 
 	assertEquals(
 		payload.name,
-		"Panic (AsyncGuard)",
+		"Panic (schema/AsyncGuard)",
 		"the payload should be the guard's panic, not a Panic (Foreign)",
 	);
 

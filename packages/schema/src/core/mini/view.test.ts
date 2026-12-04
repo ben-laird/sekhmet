@@ -6,9 +6,11 @@
  */
 
 import { Ok, unwrap } from "@sekhmet/enum/result/mini";
+import * as panicIssue from "@sekhmet/issue/issue/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import {
+	assert,
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
@@ -143,6 +145,13 @@ Deno.test("viewed panics on a reserved key smuggled past the types by widening",
 	/** A symbol key that isn't the struct's. */
 	const SYMBOL = Symbol("s");
 
+	/** The code of the issue `viewed`'s panic carries. */
+	const INVALID_VIEW_KEY = "schema/InvalidViewKey";
+
+	/** That issue's message, which names no runtime value. */
+	const INVALID_VIEW_KEY_MESSAGE =
+		"A view's key is a symbol or a reserved name.";
+
 	// Given: views widened by assignment, each hiding a reserved key
 	const evil = new Schema({ parse: (input: string) => Ok(input.length) });
 	const init = { parse: (input: string) => Ok(input) };
@@ -179,14 +188,27 @@ Deno.test("viewed panics on a reserved key smuggled past the types by widening",
 
 			assertEquals(
 				thrown.name,
-				"Panic (InvalidViewKey)",
-				"the panic's name should say that a view's key is invalid",
+				`Panic (${INVALID_VIEW_KEY})`,
+				"the panic's name should be the issue's code",
 			);
 
-			assertStrictEquals(
-				thrown.cause,
-				key,
-				"the panic's cause should be the key",
+			// Then: its cause is an issue holding the key
+			const cause = panicIssue.readIssue(thrown.cause);
+
+			assert(cause !== undefined, "the panic's cause should be an issue");
+
+			assertEquals(
+				{
+					code: panicIssue.code(cause),
+					message: panicIssue.message(cause),
+					value: panicIssue.value(cause),
+				},
+				{
+					code: INVALID_VIEW_KEY,
+					message: INVALID_VIEW_KEY_MESSAGE,
+					value: { key },
+				},
+				"the issue should say the view's key is invalid, holding the key",
 			);
 		});
 	}

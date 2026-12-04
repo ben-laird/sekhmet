@@ -6,8 +6,7 @@
  * @module
  */
 
-import { isolate, union } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, isolate, union } from "@sekhmet/enum/core/mini";
 import type {
 	CustomDetails,
 	InvalidFormatDetails,
@@ -27,11 +26,13 @@ import type {
  * @param self The value to unwrap
  * @param message The panic's message if it is not `InvalidType`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectInvalidType, InvalidType, unwrapInvalidType } from "@sekhmet/schema/issue/mini";
  *
  * const held = InvalidType({ input: 42, expected: "string" });
@@ -40,7 +41,7 @@ import type {
  * assertEquals(expectInvalidType(held, "must be InvalidType"), unwrapInvalidType(held), "both should give the details");
  * assertThrows(
  * 	() => expectInvalidType(other, "must be InvalidType"),
- * 	Error,
+ * 	Panic,
  * 	"must be InvalidType",
  * 	"another kind should panic with the message",
  * );
@@ -50,9 +51,9 @@ export function expectInvalidType(
 	self: SchemaIssue,
 	message: string,
 ): InvalidTypeDetails {
-	if (isolate(self, "InvalidType")) return union(self);
+	assertIsolated(self, "InvalidType", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -62,11 +63,13 @@ export function expectInvalidType(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapInvalidType failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapInvalidType failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectInvalidType, InvalidType, unwrapInvalidType } from "@sekhmet/schema/issue/mini";
  *
  * const held = InvalidType({ input: 42, expected: "string" });
@@ -74,7 +77,7 @@ export function expectInvalidType(
  *
  * assertThrows(
  * 	() => unwrapInvalidType(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapInvalidType failed!",
  * 	"another kind should panic",
  * );
@@ -146,11 +149,13 @@ export function unwrapInvalidTypeOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `InvalidValue`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectInvalidValue, InvalidValue, unwrapInvalidValue } from "@sekhmet/schema/issue/mini";
  *
  * const held = InvalidValue({ input: "maybe", expected: ["yes", "no"] });
@@ -159,7 +164,7 @@ export function unwrapInvalidTypeOrElse(
  * assertEquals(expectInvalidValue(held, "must be InvalidValue"), unwrapInvalidValue(held), "both should give the details");
  * assertThrows(
  * 	() => expectInvalidValue(other, "must be InvalidValue"),
- * 	Error,
+ * 	Panic,
  * 	"must be InvalidValue",
  * 	"another kind should panic with the message",
  * );
@@ -169,9 +174,9 @@ export function expectInvalidValue(
 	self: SchemaIssue,
 	message: string,
 ): InvalidValueDetails {
-	if (isolate(self, "InvalidValue")) return union(self);
+	assertIsolated(self, "InvalidValue", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -181,11 +186,13 @@ export function expectInvalidValue(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapInvalidValue failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapInvalidValue failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectInvalidValue, InvalidValue, unwrapInvalidValue } from "@sekhmet/schema/issue/mini";
  *
  * const held = InvalidValue({ input: "maybe", expected: ["yes", "no"] });
@@ -193,7 +200,7 @@ export function expectInvalidValue(
  *
  * assertThrows(
  * 	() => unwrapInvalidValue(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapInvalidValue failed!",
  * 	"another kind should panic",
  * );
@@ -265,11 +272,13 @@ export function unwrapInvalidValueOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `InvalidFormat`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectInvalidFormat, InvalidFormat, unwrapInvalidFormat } from "@sekhmet/schema/issue/mini";
  *
  * const held = InvalidFormat({ input: "abc", format: "email" });
@@ -278,7 +287,7 @@ export function unwrapInvalidValueOrElse(
  * assertEquals(expectInvalidFormat(held, "must be InvalidFormat"), unwrapInvalidFormat(held), "both should give the details");
  * assertThrows(
  * 	() => expectInvalidFormat(other, "must be InvalidFormat"),
- * 	Error,
+ * 	Panic,
  * 	"must be InvalidFormat",
  * 	"another kind should panic with the message",
  * );
@@ -288,9 +297,9 @@ export function expectInvalidFormat(
 	self: SchemaIssue,
 	message: string,
 ): InvalidFormatDetails {
-	if (isolate(self, "InvalidFormat")) return union(self);
+	assertIsolated(self, "InvalidFormat", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -300,11 +309,13 @@ export function expectInvalidFormat(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapInvalidFormat failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapInvalidFormat failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectInvalidFormat, InvalidFormat, unwrapInvalidFormat } from "@sekhmet/schema/issue/mini";
  *
  * const held = InvalidFormat({ input: "abc", format: "email" });
@@ -312,7 +323,7 @@ export function expectInvalidFormat(
  *
  * assertThrows(
  * 	() => unwrapInvalidFormat(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapInvalidFormat failed!",
  * 	"another kind should panic",
  * );
@@ -384,11 +395,13 @@ export function unwrapInvalidFormatOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `TooSmall`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectTooSmall, TooSmall, unwrapTooSmall } from "@sekhmet/schema/issue/mini";
  *
  * const held = TooSmall({ input: "ab", origin: "string", minimum: 3, inclusive: true });
@@ -397,7 +410,7 @@ export function unwrapInvalidFormatOrElse(
  * assertEquals(expectTooSmall(held, "must be TooSmall"), unwrapTooSmall(held), "both should give the details");
  * assertThrows(
  * 	() => expectTooSmall(other, "must be TooSmall"),
- * 	Error,
+ * 	Panic,
  * 	"must be TooSmall",
  * 	"another kind should panic with the message",
  * );
@@ -407,9 +420,9 @@ export function expectTooSmall(
 	self: SchemaIssue,
 	message: string,
 ): TooSmallDetails {
-	if (isolate(self, "TooSmall")) return union(self);
+	assertIsolated(self, "TooSmall", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -419,11 +432,13 @@ export function expectTooSmall(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapTooSmall failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapTooSmall failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectTooSmall, TooSmall, unwrapTooSmall } from "@sekhmet/schema/issue/mini";
  *
  * const held = TooSmall({ input: "ab", origin: "string", minimum: 3, inclusive: true });
@@ -431,7 +446,7 @@ export function expectTooSmall(
  *
  * assertThrows(
  * 	() => unwrapTooSmall(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapTooSmall failed!",
  * 	"another kind should panic",
  * );
@@ -503,11 +518,13 @@ export function unwrapTooSmallOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `TooBig`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectTooBig, TooBig, unwrapTooBig } from "@sekhmet/schema/issue/mini";
  *
  * const held = TooBig({ input: 11, origin: "number", maximum: 10, inclusive: true });
@@ -516,7 +533,7 @@ export function unwrapTooSmallOrElse(
  * assertEquals(expectTooBig(held, "must be TooBig"), unwrapTooBig(held), "both should give the details");
  * assertThrows(
  * 	() => expectTooBig(other, "must be TooBig"),
- * 	Error,
+ * 	Panic,
  * 	"must be TooBig",
  * 	"another kind should panic with the message",
  * );
@@ -526,9 +543,9 @@ export function expectTooBig(
 	self: SchemaIssue,
 	message: string,
 ): TooBigDetails {
-	if (isolate(self, "TooBig")) return union(self);
+	assertIsolated(self, "TooBig", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -538,11 +555,13 @@ export function expectTooBig(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapTooBig failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapTooBig failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectTooBig, TooBig, unwrapTooBig } from "@sekhmet/schema/issue/mini";
  *
  * const held = TooBig({ input: 11, origin: "number", maximum: 10, inclusive: true });
@@ -550,7 +569,7 @@ export function expectTooBig(
  *
  * assertThrows(
  * 	() => unwrapTooBig(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapTooBig failed!",
  * 	"another kind should panic",
  * );
@@ -622,11 +641,13 @@ export function unwrapTooBigOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `NotMultipleOf`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectNotMultipleOf, NotMultipleOf, unwrapNotMultipleOf } from "@sekhmet/schema/issue/mini";
  *
  * const held = NotMultipleOf({ input: 7, origin: "number", divisor: 2 });
@@ -635,7 +656,7 @@ export function unwrapTooBigOrElse(
  * assertEquals(expectNotMultipleOf(held, "must be NotMultipleOf"), unwrapNotMultipleOf(held), "both should give the details");
  * assertThrows(
  * 	() => expectNotMultipleOf(other, "must be NotMultipleOf"),
- * 	Error,
+ * 	Panic,
  * 	"must be NotMultipleOf",
  * 	"another kind should panic with the message",
  * );
@@ -645,9 +666,9 @@ export function expectNotMultipleOf(
 	self: SchemaIssue,
 	message: string,
 ): NotMultipleOfDetails {
-	if (isolate(self, "NotMultipleOf")) return union(self);
+	assertIsolated(self, "NotMultipleOf", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -657,11 +678,13 @@ export function expectNotMultipleOf(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapNotMultipleOf failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapNotMultipleOf failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectNotMultipleOf, NotMultipleOf, unwrapNotMultipleOf } from "@sekhmet/schema/issue/mini";
  *
  * const held = NotMultipleOf({ input: 7, origin: "number", divisor: 2 });
@@ -669,7 +692,7 @@ export function expectNotMultipleOf(
  *
  * assertThrows(
  * 	() => unwrapNotMultipleOf(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapNotMultipleOf failed!",
  * 	"another kind should panic",
  * );
@@ -741,11 +764,13 @@ export function unwrapNotMultipleOfOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `UnknownKey`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectUnknownKey, UnknownKey, unwrapUnknownKey } from "@sekhmet/schema/issue/mini";
  *
  * const held = UnknownKey({ input: true, key: "admin" });
@@ -754,7 +779,7 @@ export function unwrapNotMultipleOfOrElse(
  * assertEquals(expectUnknownKey(held, "must be UnknownKey"), unwrapUnknownKey(held), "both should give the details");
  * assertThrows(
  * 	() => expectUnknownKey(other, "must be UnknownKey"),
- * 	Error,
+ * 	Panic,
  * 	"must be UnknownKey",
  * 	"another kind should panic with the message",
  * );
@@ -764,9 +789,9 @@ export function expectUnknownKey(
 	self: SchemaIssue,
 	message: string,
 ): UnknownKeyDetails {
-	if (isolate(self, "UnknownKey")) return union(self);
+	assertIsolated(self, "UnknownKey", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -776,11 +801,13 @@ export function expectUnknownKey(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapUnknownKey failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapUnknownKey failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectUnknownKey, UnknownKey, unwrapUnknownKey } from "@sekhmet/schema/issue/mini";
  *
  * const held = UnknownKey({ input: true, key: "admin" });
@@ -788,7 +815,7 @@ export function expectUnknownKey(
  *
  * assertThrows(
  * 	() => unwrapUnknownKey(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapUnknownKey failed!",
  * 	"another kind should panic",
  * );
@@ -860,11 +887,13 @@ export function unwrapUnknownKeyOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `InvalidUnion`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectInvalidUnion, InvalidUnion, unwrapInvalidUnion } from "@sekhmet/schema/issue/mini";
  *
  * const held = InvalidUnion({ input: null, branches: [] });
@@ -873,7 +902,7 @@ export function unwrapUnknownKeyOrElse(
  * assertEquals(expectInvalidUnion(held, "must be InvalidUnion"), unwrapInvalidUnion(held), "both should give the details");
  * assertThrows(
  * 	() => expectInvalidUnion(other, "must be InvalidUnion"),
- * 	Error,
+ * 	Panic,
  * 	"must be InvalidUnion",
  * 	"another kind should panic with the message",
  * );
@@ -883,9 +912,9 @@ export function expectInvalidUnion(
 	self: SchemaIssue,
 	message: string,
 ): InvalidUnionDetails {
-	if (isolate(self, "InvalidUnion")) return union(self);
+	assertIsolated(self, "InvalidUnion", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -895,11 +924,13 @@ export function expectInvalidUnion(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapInvalidUnion failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapInvalidUnion failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectInvalidUnion, InvalidUnion, unwrapInvalidUnion } from "@sekhmet/schema/issue/mini";
  *
  * const held = InvalidUnion({ input: null, branches: [] });
@@ -907,7 +938,7 @@ export function expectInvalidUnion(
  *
  * assertThrows(
  * 	() => unwrapInvalidUnion(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapInvalidUnion failed!",
  * 	"another kind should panic",
  * );
@@ -979,11 +1010,13 @@ export function unwrapInvalidUnionOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Custom`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectCustom, InvalidType, unwrapCustom } from "@sekhmet/schema/issue/mini";
  *
  * const held = Custom({ input: "bob", message: "Username is taken" });
@@ -992,7 +1025,7 @@ export function unwrapInvalidUnionOrElse(
  * assertEquals(expectCustom(held, "must be Custom"), unwrapCustom(held), "both should give the details");
  * assertThrows(
  * 	() => expectCustom(other, "must be Custom"),
- * 	Error,
+ * 	Panic,
  * 	"must be Custom",
  * 	"another kind should panic with the message",
  * );
@@ -1002,9 +1035,9 @@ export function expectCustom(
 	self: SchemaIssue,
 	message: string,
 ): CustomDetails {
-	if (isolate(self, "Custom")) return union(self);
+	assertIsolated(self, "Custom", message);
 
-	return panic({ message, cause: self });
+	return union(self);
 }
 
 /**
@@ -1014,11 +1047,13 @@ export function expectCustom(
  *
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} SchemaIssue unwrapCustom failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `SchemaIssue unwrapCustom failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Custom, expectCustom, InvalidType, unwrapCustom } from "@sekhmet/schema/issue/mini";
  *
  * const held = Custom({ input: "bob", message: "Username is taken" });
@@ -1026,7 +1061,7 @@ export function expectCustom(
  *
  * assertThrows(
  * 	() => unwrapCustom(other),
- * 	Error,
+ * 	Panic,
  * 	"SchemaIssue unwrapCustom failed!",
  * 	"another kind should panic",
  * );

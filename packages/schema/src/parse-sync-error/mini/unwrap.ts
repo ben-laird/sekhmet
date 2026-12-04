@@ -7,8 +7,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { ParseSyncError } from "./core.ts";
 
 /**
@@ -18,11 +17,13 @@ import type { ParseSyncError } from "./core.ts";
  * @param self The value to unwrap
  * @param message The panic's message if it is not `ParseError`
  * @returns The error
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+ *   and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import {
  * 	expectParseError,
  * 	ParseError,
@@ -36,7 +37,7 @@ import type { ParseSyncError } from "./core.ts";
  * assertEquals(expectParseError(rejected, "must be rejected"), "odd", "a rejection should give its error");
  * assertThrows(
  * 	() => expectParseError(async, "must be rejected"),
- * 	Error,
+ * 	Panic,
  * 	"must be rejected",
  * 	"an async parse should panic with the message",
  * );
@@ -46,10 +47,9 @@ export function expectParseError<E>(
 	self: ParseSyncError<E>,
 	message: string,
 ): E {
-	return match(self)({
-		UnexpectedAsyncParse: () => panic({ message, cause: self }),
-		ParseError: (value) => value,
-	});
+	assertIsolated(self, "ParseError", message);
+
+	return union(self);
 }
 
 /**
@@ -60,11 +60,13 @@ export function expectParseError<E>(
  * @template E The schema's error
  * @param self The value to unwrap
  * @returns The error
- * @throws {Panic} ParseSyncError unwrapParseError failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+ *   `ParseSyncError unwrapParseError failed!` and an `enum/UnexpectedVariant` issue as its cause
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import {
  * 	ParseError,
  * 	type ParseSyncError,
@@ -78,7 +80,7 @@ export function expectParseError<E>(
  * assertEquals(unwrapParseError(rejected), "odd", "a rejection should give its error");
  * assertThrows(
  * 	() => unwrapParseError(async),
- * 	Error,
+ * 	Panic,
  * 	"ParseSyncError unwrapParseError failed!",
  * 	"an async parse should panic",
  * );

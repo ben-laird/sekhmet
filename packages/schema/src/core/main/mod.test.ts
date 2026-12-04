@@ -7,10 +7,16 @@
 
 import { None, Option, Some } from "@sekhmet/enum/option";
 import { Err, Ok, Result } from "@sekhmet/enum/result";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { readIssue } from "@sekhmet/issue/issue";
+import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import * as outcome from "@sekhmet/panic/outcome";
 import { Vow } from "@sekhmet/vow";
-import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertThrows,
+} from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { type Branded, brand } from "@/src/algebra/main/mod.ts";
 import { object, union } from "@/src/composites/main/mod.ts";
@@ -395,18 +401,46 @@ Deno.test("Schema.fromMiniView copies a view onto a main Schema, from mini or ma
 });
 
 Deno.test("Schema.fromMiniView panics on a subclass, which the copy would lose", () => {
+	/** The code of the issue fromMiniView's panic carries. */
+	const SUBCLASS_VIEW = "schema/SubclassView";
+
+	/** That issue's message, which names no runtime value. */
+	const SUBCLASS_VIEW_MESSAGE =
+		"Schema.fromMiniView needs a mini or main Schema, not an instance of a subclass.";
+
 	// Given: an instance of a subclass of the mini Schema
 	class Tagged extends mini.Schema<string, string, never> {}
 	const tagged = new Tagged({ parse: (input: string) => Ok(input) });
 
 	// When: viewing it as main
 
-	// Then: it panics with a TypeError
-	assertThrows(
+	// Then: it panics, naming the subclass as the problem
+	const thrown = assertThrows(
 		() => Schema.fromMiniView(tagged),
-		TypeError,
+		Panic,
 		"subclass",
 		"a subclass instance should panic, since its copy would lose its prototype",
+	);
+
+	assertEquals(
+		thrown.name,
+		`Panic (${SUBCLASS_VIEW})`,
+		"the panic's name should be the issue's code",
+	);
+
+	// Then: its cause is an issue holding the instance
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		{ code: cause.code(), message: cause.message(), value: cause.value() },
+		{
+			code: SUBCLASS_VIEW,
+			message: SUBCLASS_VIEW_MESSAGE,
+			value: { schema: tagged },
+		},
+		"the issue should say a subclass can't be viewed, holding the instance",
 	);
 });
 

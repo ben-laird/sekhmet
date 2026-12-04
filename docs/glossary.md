@@ -160,8 +160,11 @@ imported from `@sekhmet/panic`, which re-exports it and handles panics. Two
 copies of primordials recognize each other's panics: `instanceof Panic` reads
 the [panic mark](../packages/primordials/docs/glossary.md).
 [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
-Sekhmet only ever throws `Panic`s. A few throws still aren't, each until #164
-reaches it: schema's main `Schema.fromMiniView` (a `TypeError`). A boundary wraps any other throw in one.
+Sekhmet only ever throws `Panic`s, and Sekhmet's own code throws nothing
+else, each preferably caused by an [issue](#issue). One gap remains until
+#164's step 5 (guarding options): a hostile options object, one whose getter
+or Proxy trap throws, can still let that foreign throw out of a call that
+reads it. A boundary wraps any throw that isn't a `Panic` in one.
 
 ### Payload
 

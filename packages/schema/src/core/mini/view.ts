@@ -9,7 +9,9 @@
  * @module
  */
 
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { Schema, type SchemaInit } from "./schema.ts";
 
 /**
@@ -108,7 +110,7 @@ export const RESERVED_VIEW_NAMES: ReservedViewNames =
 	});
 
 /**
- * Panics with `InvalidViewKey` unless every own key of `view` may be a view's:
+ * Panics with a `schema/InvalidViewKey` issue unless every own key of `view` may be a view's:
  * not a symbol, not a reserved name ({@linkcode RESERVED_VIEW_NAMES}), and
  * not `__proto__`, which `Object.assign` would set as the prototype. The
  * types already reject these; a view widened by assignment can still carry
@@ -117,21 +119,44 @@ export const RESERVED_VIEW_NAMES: ReservedViewNames =
 function assertViewKeys(view: object): void {
 	const [symbol] = Object.getOwnPropertySymbols(view);
 	if (symbol !== undefined) {
-		panic({
-			name: "InvalidViewKey",
+		raiseInvalidViewKey({
+			key: symbol,
 			message: "viewed: a view can't have symbol keys",
-			cause: symbol,
 		});
 	}
 	for (const key of Object.keys(view)) {
 		if (Object.hasOwn(RESERVED_VIEW_NAMES, key) || key === "__proto__") {
-			panic({
-				name: "InvalidViewKey",
-				message: `viewed: "${key}" is reserved, not a view key`,
-				cause: key,
+			raiseInvalidViewKey({
+				key,
+				message: `viewed: "${describeThrown(key)}" is reserved, not a view key`,
 			});
 		}
 	}
+}
+
+/** The facts of a `schema/InvalidViewKey` issue: the key a view can't have. */
+interface InvalidViewKeyInfo {
+	readonly key: string | symbol;
+}
+
+/**
+ * Panics with a `schema/InvalidViewKey` issue whose value is `{ key }`, and
+ * `message`, which says why the key can't be a view's.
+ */
+function raiseInvalidViewKey({
+	key,
+	message,
+}: {
+	readonly key: string | symbol;
+	readonly message: string;
+}): never {
+	const invalidViewKey = panicCause<InvalidViewKeyInfo>({
+		value: { key },
+		code: "schema/InvalidViewKey",
+		message: "A view's key is a symbol or a reserved name.",
+	});
+
+	return raiseToPanic(invalidViewKey, { message });
 }
 
 /**
@@ -279,7 +304,7 @@ export interface ViewedOptions<I, O, E, V extends object> {
  * @template V The view
  * @param options The schema's init, and its view
  * @returns The schema, with the view's properties
- * @throws {Panic} `Panic (InvalidViewKey)`, whose cause is the key, when a key
+ * @throws {Panic} `Panic (schema/InvalidViewKey)`, whose cause is an issue holding the key, when a key
  *   of `view` is not one a view may have
  *
  * @example

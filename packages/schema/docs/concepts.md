@@ -29,11 +29,12 @@ own: handling the expected `Err` (with `mapErr` or `orElse`) can never
 swallow a bug.
 
 The package's own panics, such as a `multipleOf` of zero or an async schema
-used as a guard, are `Panic`s too, each with a name of its own and what broke
-the rule as its cause; the [glossary](./glossary.md#panics) lists them. One
-throw is still a plain `TypeError`: `Schema.fromMiniView`'s, given an instance
-of a subclass, until [#164](https://github.com/ben-laird/sekhmet/issues/164)
-reaches gen-main, which writes it.
+used as a guard, are `Panic`s too. Each carries an issue from `@sekhmet/issue`
+as its cause, with a stable code (`schema/InvalidDivisor`), a message, and the
+facts as its value, and is named after the code
+(`Panic (schema/InvalidDivisor)`); the [glossary](./glossary.md#panics) lists
+them. That issue describes a bug in the calling code; it is not a schema
+issue, which describes bad input.
 
 Typing the input lets schemas chain. A schema need not start from `unknown`:
 one can parse JSON text into `unknown`, and `pipe` hands its output to the
@@ -216,7 +217,7 @@ your code while it runs unwinds to its caller. It takes a panic runtime all
 the same: an async schema's parse is abandoned, not cancelled, and what is
 left of it runs later under that runtime, which reports a panic there once.
 A type guard can't return an error, so `is` panics on an async schema
-(`Panic (AsyncGuard)`) instead.
+(`Panic (schema/AsyncGuard)`) instead.
 
 ## Schemas describe themselves
 
