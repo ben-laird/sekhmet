@@ -11,6 +11,7 @@ import { isReady } from "@sekhmet/enum/poll/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
 import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
+import { toPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import {
 	asPanic,
@@ -468,15 +469,16 @@ function withSetupFailures<C>({
 		teardown: unwrapErr(report).panics,
 	};
 	// Built, not raised: start resumes it into the boundary, which reports it as already reported
-	return new Panic({
-		name: SETUP_TEARDOWN_FAILED,
-		message: `init panicked (${describeThrown(init)}), and tearing its setup down failed too`,
-		cause: issue({
+	return toPanic(
+		issue({
 			code: SETUP_TEARDOWN_FAILED,
 			message: SETUP_TEARDOWN_FAILED_MESSAGE,
 			value: facts,
 		}),
-	});
+		{
+			message: `init panicked (${describeThrown(init)}), and tearing its setup down failed too`,
+		},
+	);
 }
 
 /**

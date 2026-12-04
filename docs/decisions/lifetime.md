@@ -140,7 +140,7 @@ Every panic lifetime raises has an `@sekhmet/issue` issue as its cause, per
   - `lifetime/SetupTeardownFailed`: `init` panicked and setup's teardown
     failed too; value `SetupTeardownFailedInfo` (`{ init, teardown }`, what the
     cause was). The panic's message describes `init`'s panic with panic's
-    `describeThrown`, which never throws. It is built, not raised: `start`
+    `describeThrown`, which never throws. It is made with `toPanic`, not raised: `start`
     resumes it into the boundary, which records it as already reported.
   - `lifetime/CleanupsFailed`: see below.
 - **Each value is a `<Code>Info` record** (owner, 2026-12-04, #164's
