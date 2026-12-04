@@ -6,7 +6,8 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini/exit";
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
 import { parseSync, type Schema } from "./schema.ts";
 
@@ -42,7 +43,7 @@ import { parseSync, type Schema } from "./schema.ts";
  * @param options `panics`, the panic runtime an abandoned async parse runs
  *   under
  * @returns A type guard narrowing its input to `O & I`
- * @throws {Panic} The guard throws `Panic (AsyncGuard)`, whose cause is
+ * @throws {Panic} The guard throws `Panic (schema/AsyncGuard)`, whose cause is an issue holding
  *   `schema`, when `schema` parses asynchronously
  *
  * @example
@@ -71,11 +72,15 @@ export function is<I, O, E>(
 				return match(error)<boolean>({
 					ParseError: () => false,
 					UnexpectedAsyncParse: () => {
-						return panic({
-							name: "AsyncGuard",
+						const asyncGuard = panicCause({
+							value: { schema },
+							code: "schema/AsyncGuard",
+							message: "A type guard's schema parsed asynchronously.",
+						});
+
+						return raiseToPanic(asyncGuard, {
 							message:
 								"is: the schema parsed asynchronously, but a type guard must be synchronous; parse with `parse` for an async schema",
-							cause: schema,
 						});
 					},
 				});

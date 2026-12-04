@@ -5,6 +5,7 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
+import * as panicIssue from "@sekhmet/issue/issue/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parseSync } from "@/src/core/mini/schema.ts";
@@ -165,6 +166,12 @@ Deno.test("stringbool panics on a word in both lists", () => {
 	/** The word both lists share, up to case, as the error names it. */
 	const SHARED_WORD = "sure";
 
+	/** The code of the issue stringbool's panic carries. */
+	const AMBIGUOUS_WORDS = "schema/AmbiguousWords";
+
+	/** That issue's message, which names no runtime value. */
+	const AMBIGUOUS_WORDS_MESSAGE = "A stringbool word is both truthy and falsy.";
+
 	// Given: word lists sharing a word, up to case
 
 	// When: building the schema
@@ -179,13 +186,26 @@ Deno.test("stringbool panics on a word in both lists", () => {
 
 	assertEquals(
 		thrown.name,
-		"Panic (AmbiguousWords)",
-		"the panic's name should say that words are ambiguous",
+		`Panic (${AMBIGUOUS_WORDS})`,
+		"the panic's name should be the issue's code",
 	);
 
+	// Then: its cause is an issue holding the words in both lists
+	const cause = panicIssue.readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
 	assertEquals(
-		thrown.cause,
-		[SHARED_WORD],
-		"the panic's cause should be the words in both lists",
+		{
+			code: panicIssue.code(cause),
+			message: panicIssue.message(cause),
+			value: panicIssue.value(cause),
+		},
+		{
+			code: AMBIGUOUS_WORDS,
+			message: AMBIGUOUS_WORDS_MESSAGE,
+			value: { words: [SHARED_WORD] },
+		},
+		"the issue should say the words are ambiguous, holding them",
 	);
 });

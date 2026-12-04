@@ -161,8 +161,7 @@ copies of primordials recognize each other's panics: `instanceof Panic` reads
 the [panic mark](../packages/primordials/docs/glossary.md).
 [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
 Sekhmet only ever throws `Panic`s. A few throws still aren't, each until #164
-reaches it: schema's main `Schema.fromMiniView` (a `TypeError`), a vow's
-`resolve` when several dependents throw (an `AggregateError`), and lifetime's
+reaches it: a vow's `resolve` when several dependents throw (an `AggregateError`), and lifetime's
 cleanups when more than one fails (a `SuppressedError`). A boundary wraps any other throw in one.
 
 ### Payload

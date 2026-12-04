@@ -91,7 +91,7 @@ export interface NumberSchemaOptions {
 	 * A positive number the value must be a multiple of, failing with
 	 * `NotMultipleOf`. Decimal divisors compare at the precision of their
 	 * written form, so `0.3` is a multiple of `0.1` despite floating point.
-	 * Building the schema panics with `Panic (InvalidDivisor)`, whose cause is
+	 * Building the schema panics with `Panic (schema/InvalidDivisor)`, whose cause is an issue holding
 	 * the divisor, when it is not a positive finite number.
 	 */
 	readonly multipleOf?: number;

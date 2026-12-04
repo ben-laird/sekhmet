@@ -6,12 +6,14 @@
  * require), and reports a panic once before resuming it out of `validate`.
  */
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+import * as panicIssue from "@sekhmet/issue/issue/mini";
 import {
 	definePanicRuntime,
 	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic/mini";
 import {
+	assert,
 	assertEquals,
 	assertInstanceOf,
 	assertRejects,
@@ -387,6 +389,13 @@ Deno.test("toStandard's types enforce its contract", async (t) => {
 		/** The schema's error, which no default can turn into an issue. */
 		const FAILURE = "bad";
 
+		/** The code of the issue the broken-contract panic carries. */
+		const MISSING_TO_ISSUE_CODE = "schema/MissingToIssue";
+
+		/** That issue's message, which names no runtime value. */
+		const MISSING_TO_ISSUE_MESSAGE =
+			"An error that isn't a SchemaIssue needs a toIssue option.";
+
 		const { panics, reported } = recordingPanics();
 		// @ts-expect-error: deliberately bypasses the overloads
 		const standard = toStandard({
@@ -406,14 +415,27 @@ Deno.test("toStandard's types enforce its contract", async (t) => {
 
 		assertEquals(
 			thrown.name,
-			"Panic (MissingToIssue)",
-			"the panic's name should say that toIssue is missing",
+			`Panic (${MISSING_TO_ISSUE_CODE})`,
+			"the panic's name should be the issue's code",
 		);
 
+		// Then: its cause is an issue holding the error it can't convert
+		const cause = panicIssue.readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
 		assertEquals(
-			thrown.cause,
-			FAILURE,
-			"the panic's cause should be the error it can't convert",
+			{
+				code: panicIssue.code(cause),
+				message: panicIssue.message(cause),
+				value: panicIssue.value(cause),
+			},
+			{
+				code: MISSING_TO_ISSUE_CODE,
+				message: MISSING_TO_ISSUE_MESSAGE,
+				value: { error: FAILURE },
+			},
+			"the issue should say toIssue is missing, holding the error",
 		);
 
 		assertEquals(

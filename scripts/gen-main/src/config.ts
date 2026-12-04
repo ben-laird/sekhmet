@@ -38,6 +38,11 @@ export interface WrapTarget {
 export interface Views {
 	/** The mini alias every value of the primary is assignable to (`AnySchema`). */
 	readonly any: string;
+	/**
+	 * The code of the issue `fromMiniView` panics with when it is given an
+	 * instance of a subclass (`schema/SubclassView`)
+	 */
+	readonly subclassCode: string;
 }
 
 /** What every generated feature declares, with or without a primary class. */
@@ -1070,7 +1075,7 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Schema",
 		construct: "params",
 		mappers: SCHEMA_MAPPERS,
-		views: { any: "AnySchema" },
+		views: { any: "AnySchema", subclassCode: "schema/SubclassView" },
 		wraps: [
 			ENUM_OPTION,
 			ENUM_RESULT,

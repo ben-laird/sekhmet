@@ -51,7 +51,7 @@ export interface StringboolOptions {
  *
  * @param options The word lists
  * @returns A schema from a string to a boolean
- * @throws {Panic} `Panic (AmbiguousWords)`, whose cause is the words in both
+ * @throws {Panic} `Panic (schema/AmbiguousWords)`, whose cause is an issue holding the words in both
  *   lists, trimmed and lowercased, when a word is in both lists
  *
  * @example

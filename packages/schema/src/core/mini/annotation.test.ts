@@ -7,9 +7,15 @@
 
 import { isNone, type Option, unwrap } from "@sekhmet/enum/option/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
+import * as panicIssue from "@sekhmet/issue/issue/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { readonly } from "@/src/algebra/mini/readonly.ts";
 import { nullable, optional } from "@/src/composites/mini/modifiers.ts";
@@ -374,6 +380,13 @@ Deno.test("annotate panics on a subclass that adds prototype members", async (t)
 	/** The text annotate's panic names the problem by. */
 	const PROTOTYPE_MEMBERS = "prototype members";
 
+	/** The code of the issue annotate's panic carries. */
+	const UNCOPYABLE_SUBCLASS = "schema/UncopyableSubclass";
+
+	/** That issue's message, which names no runtime value. */
+	const UNCOPYABLE_SUBCLASS_MESSAGE =
+		"annotate can't copy a subclass with prototype members.";
+
 	// Given: subclasses adding a getter, a method, or an override
 	class WithGetter extends main.Schema<string, string, never> {
 		#count = 1;
@@ -426,14 +439,27 @@ Deno.test("annotate panics on a subclass that adds prototype members", async (t)
 
 			assertEquals(
 				thrown.name,
-				"Panic (UncopyableSubclass)",
-				"the panic's name should say that the subclass can't be copied",
+				`Panic (${UNCOPYABLE_SUBCLASS})`,
+				"the panic's name should be the issue's code",
 			);
 
+			// Then: its cause is an issue holding the keys of the members
+			const cause = panicIssue.readIssue(thrown.cause);
+
+			assert(cause !== undefined, "the panic's cause should be an issue");
+
 			assertEquals(
-				thrown.cause,
-				members,
-				"the panic's cause should be the keys of the members",
+				{
+					code: panicIssue.code(cause),
+					message: panicIssue.message(cause),
+					value: panicIssue.value(cause),
+				},
+				{
+					code: UNCOPYABLE_SUBCLASS,
+					message: UNCOPYABLE_SUBCLASS_MESSAGE,
+					value: { members },
+				},
+				"the issue should say the subclass can't be copied, holding its members' keys",
 			);
 		});
 	}

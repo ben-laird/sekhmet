@@ -194,28 +194,40 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 ## Panics
 
 The panics the package throws, each for a mistake in the code that calls it,
-never for bad input. Each is a [`Panic`](../../../docs/glossary.md#panic) with
-the name and cause below.
+never for bad input. Each is a [`Panic`](../../../docs/glossary.md#panic)
+named after its cause: an issue from `@sekhmet/issue` (not a
+[schema issue](#issues)) with the code, message and value below. The
+panic's own message says what went wrong in context, such as the divisor
+given; the issue's message names no runtime value.
 
-- **Uncopyable subclass** (`Panic (UncopyableSubclass)`): `annotate` was given
-  a schema of a subclass that adds prototype members, which its copy would
-  lack. The cause is the members' keys.
-- **Async guard** (`Panic (AsyncGuard)`): a guard was used with a schema that
-  parses asynchronously. The cause is the schema.
-- **Invalid view key** (`Panic (InvalidViewKey)`): `viewed` was given a key a
-  view can't have. The cause is the key.
-- **Missing to issue** (`Panic (MissingToIssue)`): `toStandard` met an error
-  that isn't a `SchemaIssue`, with no `toIssue` to convert it. The cause is the
-  error.
-- **Invalid divisor** (`Panic (InvalidDivisor)`): `multipleOf` was given a
-  divisor that isn't positive, or for a `number` isn't finite. The cause is the
-  divisor.
-- **Ambiguous words** (`Panic (AmbiguousWords)`): `stringbool` was given a word
-  in both lists. The cause is the words in both, as they are compared:
-  trimmed and lowercased.
+- **Uncopyable subclass** (`schema/UncopyableSubclass`, "annotate can't copy
+  a subclass with prototype members."): `annotate` was given a schema of a
+  subclass that adds prototype members, which its copy would lack. The value
+  is `{ members }`, the members' keys.
+- **Subclass view** (`schema/SubclassView`, "Schema.fromMiniView needs a mini
+  or main Schema, not an instance of a subclass."): main's
+  `Schema.fromMiniView` was given an instance of a subclass, whose behaviour
+  the copy would lose. The value is `{ schema }`, the instance.
+- **Async guard** (`schema/AsyncGuard`, "A type guard's schema parsed
+  asynchronously."): a guard was used with a schema that parses
+  asynchronously. The value is `{ schema }`, the guard's schema.
+- **Invalid view key** (`schema/InvalidViewKey`, "A view's key is a symbol or
+  a reserved name."): `viewed` was given a key a view can't have. The value
+  is `{ key }`.
+- **Missing to issue** (`schema/MissingToIssue`, "An error that isn't a
+  SchemaIssue needs a toIssue option."): `toStandard` met an error that isn't
+  a `SchemaIssue`, with no `toIssue` to convert it. The value is `{ error }`.
+- **Invalid divisor** (`schema/InvalidDivisor`, "multipleOf needs a positive,
+  finite divisor."): `multipleOf` was given a divisor that isn't positive, or
+  for a `number` isn't finite, or isn't a number or bigint at all. The value
+  is `{ divisor }`.
+- **Ambiguous words** (`schema/AmbiguousWords`, "A stringbool word is both
+  truthy and falsy."): `stringbool` was given a word in both lists. The value
+  is `{ words }`, the words in both, as they are compared: trimmed and
+  lowercased.
 
-Unwrapping the wrong variant of one of the package's enums throws too, as any
-enum's unwrap does: a plain `Error` with the enum as its cause, until
-[#164](https://github.com/ben-laird/sekhmet/issues/164) reaches `@sekhmet/enum`. Main's `Schema.fromMiniView` still throws a
-plain `TypeError` when it is given an instance of a subclass, until #164
-reaches gen-main.
+Unwrapping the wrong variant of one of the package's enums (`expect…` and
+`unwrap…` on a `SchemaIssue`, a `SchemaNode` or a `ParseSyncError`) panics as
+any enum's unwrap does: `Panic (enum/UnexpectedVariant)`, with the caller's
+message, and an issue whose value is `{ expected, actual, cause? }`: the kind
+expected, the enum, and the payload it held.

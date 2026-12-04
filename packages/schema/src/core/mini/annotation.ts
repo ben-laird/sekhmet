@@ -8,7 +8,8 @@
 import { union as variant } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
 import { isSome, None, type Option, Some } from "@sekhmet/enum/option/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { SchemaNode } from "@/src/node/mini/core.ts";
 import { type AnySchema, Schema } from "./schema.ts";
@@ -212,7 +213,7 @@ export const title: AnnotationKey<string> = annotationKey({ name: "title" });
  * @param self The schema to annotate
  * @param annotations The annotations to add, each made by calling its key
  * @returns A new schema with the annotations added, and `self`'s view
- * @throws {Panic} `Panic (UncopyableSubclass)`, whose cause is the members'
+ * @throws {Panic} `Panic (schema/UncopyableSubclass)`, whose cause is an issue holding the members'
  *   keys, when `self` is of a subclass that adds prototype members
  *
  * @example
@@ -270,7 +271,7 @@ function isMainPrototype(prototype: object): boolean {
 }
 
 /**
- * Panics with `UncopyableSubclass` when `prototype`, or one it extends before
+ * Panics with a `schema/UncopyableSubclass` issue when `prototype`, or one it extends before
  * mini's `Schema.prototype`, has members of its own, other than main's: a
  * subclass adding getters or methods, which `annotate`'s copy would not have.
  */
@@ -281,10 +282,14 @@ function assertNoPrototypeMembers(prototype: unknown): void {
 		return key !== "constructor";
 	});
 	if (own.length > 0 && !isMainPrototype(prototype)) {
-		panic({
-			name: "UncopyableSubclass",
+		const uncopyableSubclass = panicCause({
+			value: { members: own },
+			code: "schema/UncopyableSubclass",
+			message: "annotate can't copy a subclass with prototype members.",
+		});
+
+		raiseToPanic(uncopyableSubclass, {
 			message: `annotate: a subclass with prototype members (${own.map(String).join(", ")}) can't be copied; annotate a plain Schema`,
-			cause: own,
 		});
 	}
 

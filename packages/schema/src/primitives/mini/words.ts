@@ -6,7 +6,8 @@
  * @module
  */
 
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 
 /** The words `stringbool` reads as `true` by default. */
 export const STRINGBOOL_TRUTHY: readonly string[] = Object.freeze([
@@ -49,19 +50,23 @@ function normalWords(words: readonly string[]): ReadonlySet<string> {
 
 /**
  * Builds the reader for two word lists (the defaults when absent). The text
- * is trimmed and matched ignoring case. Panics with `AmbiguousWords`, whose
- * cause is the shared words trimmed and lowercased, when a word is in both
- * lists, since it could mean either boolean.
+ * is trimmed and matched ignoring case. Panics with a `schema/AmbiguousWords`
+ * issue holding the shared words, trimmed and lowercased, when a word is in
+ * both lists, since it could mean either boolean.
  */
 export function wordReader(words: Words | undefined): ReadWord {
 	const truthy = normalWords(words?.truthy ?? STRINGBOOL_TRUTHY);
 	const falsy = normalWords(words?.falsy ?? STRINGBOOL_FALSY);
 	const shared = [...truthy].filter((word) => falsy.has(word));
 	if (shared.length > 0) {
-		panic({
-			name: "AmbiguousWords",
+		const ambiguousWords = panicCause({
+			value: { words: shared },
+			code: "schema/AmbiguousWords",
+			message: "A stringbool word is both truthy and falsy.",
+		});
+
+		raiseToPanic(ambiguousWords, {
 			message: `stringbool words are both truthy and falsy: ${shared.join(", ")}`,
-			cause: shared,
 		});
 	}
 

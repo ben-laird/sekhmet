@@ -37,6 +37,7 @@ import {
 	type Payloads,
 	type PayloadVariant,
 	type ReturnMapper,
+	type Views,
 } from "./config.ts";
 import {
 	type Apply,
@@ -2395,7 +2396,14 @@ function renderClass({
 		fromMini,
 		...(feature.views === undefined
 			? []
-			: [renderFromMiniView({ feature, context, applied })]),
+			: [
+					renderFromMiniView({
+						feature,
+						views: feature.views,
+						context,
+						applied,
+					}),
+				]),
 		...methods.map((method) => method.source),
 		...getters.map((getter) => getter.source),
 	].join("\n");
@@ -2451,27 +2459,38 @@ function rebuiltFromMini({
  * built from a mini one's params, with its own properties (the view)
  * copied on. It always copies, so a main receiver's view comes along too,
  * and it panics on any other prototype than mini's or main's: a subclass
- * would lose its own behaviour in the copy.
+ * would lose its own behaviour in the copy. The panic carries an issue of
+ * the views' `subclassCode`, whose value holds the instance under the
+ * primary's camelCase name (`{ schema }`).
  */
 function renderFromMiniView({
 	feature,
+	views,
 	context,
 	applied,
 }: {
 	feature: ClassFeature;
+	views: Views;
 	context: RenderContext;
 	applied: string;
 }): string {
 	const { primary } = feature;
+	const { subclassCode } = views;
+	const factName = `${primary.charAt(0).toLowerCase()}${primary.slice(1)}`;
 	const doc = renderJsDoc({
 		jsDoc: {
-			doc: `Views a mini {@linkcode mini.${primary}} with a view (own properties holding the children it was built from) as a main \`${primary}\` with the same view: a new main instance over the same struct params, with \`self\`'s own properties copied on. Panics with a \`TypeError\` when \`self\` is an instance of any other class than mini's or main's \`${primary}\` (a subclass would lose its behaviour in the copy).`,
+			doc: `Views a mini {@linkcode mini.${primary}} with a view (own properties holding the children it was built from) as a main \`${primary}\` with the same view: a new main instance over the same struct params, with \`self\`'s own properties copied on. Panics when \`self\` is an instance of any other class than mini's or main's \`${primary}\` (a subclass would lose its behaviour in the copy).`,
 			tags: [
 				{ kind: "template", name: "V", doc: "The view" },
 				{ kind: "param", name: "self", doc: `The ${primary} to convert` },
 				{
 					kind: "return",
 					doc: `A main \`${primary}\` over \`self\`'s params, with its view`,
+				},
+				{
+					kind: "throws",
+					type: undefined,
+					doc: `\`Panic (${subclassCode})\`, whose cause is an issue holding \`{ ${factName}: self }\`, when \`self\` is an instance of a subclass`,
 				},
 			],
 		},
@@ -2484,7 +2503,7 @@ function renderFromMiniView({
 	const check = [
 		"const prototype: unknown = Object.getPrototypeOf(self);",
 		`if (prototype !== ${primary}.prototype && prototype !== mini.${primary}.prototype) {`,
-		`\tthrow new TypeError("${primary}.fromMiniView: expected a mini or main ${primary}, not an instance of a subclass");`,
+		`\traiseToPanic(panicCause({ value: { ${factName}: self }, code: "${subclassCode}", message: "${primary}.fromMiniView needs a mini or main ${primary}, not an instance of a subclass." }));`,
 		"}",
 	].join("\n\t\t");
 
@@ -2553,6 +2572,16 @@ function errorImports(feature: Feature): string[] {
 	return [`import { type ${type}, ${convert} } from "${from}";`];
 }
 
+/** The imports a primary carrying views needs for `fromMiniView`'s panic. */
+function viewImports(feature: Feature): string[] {
+	if (!isClassFeature(feature) || feature.views === undefined) return [];
+
+	return [
+		'import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";',
+		'import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";',
+	];
+}
+
 function renderImports({
 	module,
 	miniSpecifier,
@@ -2562,6 +2591,7 @@ function renderImports({
 }): string {
 	const { construct } = module.feature;
 	const lines = [
+		...viewImports(module.feature),
 		...(construct === undefined
 			? []
 			: [

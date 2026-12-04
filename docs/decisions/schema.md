@@ -1062,9 +1062,12 @@ cause:
 - **All of them are bugs in the calling code,** found where it runs, so none is
   a typed error. The last row's throw is written by gen-main's template
   (`scripts/gen-main/src/generate.ts`), which changes once #237's gen-main work
-  lands; [#164](https://github.com/ben-laird/sekhmet/issues/164) tracks it.
+  lands; [#164](https://github.com/ben-laird/sekhmet/issues/164) tracks it. _Done on
+  2026-12-04: it raises `schema/SubclassView` (see
+  [Panics carry issues](#panics-carry-issues-164))._
 - **Causes are the values themselves.** #164 makes issues the preferred cause
-  later. A guard's cause is the schema, as it was given, rather than the mini
+  later. _Superseded on 2026-12-04: see
+  [Panics carry issues](#panics-carry-issues-164)._ A guard's cause is the schema, as it was given, rather than the mini
   `ParseSyncError` that found it out, which says nothing more and which a main
   user would not expect.
 - **The message is unchanged,** and so is when each is thrown.
@@ -1082,3 +1085,55 @@ cause:
   `Promise`.
 - **`convert.ts` rethrows what an input's conversion threw,** unchanged: it
   isn't a throw of the package's.
+
+## Panics carry issues (#164)
+
+_Decided by the owner for all of Sekhmet on 2026-12-03 (#164, step 4).
+Implemented 2026-12-04._
+
+Every panic the package throws now carries an issue from `@sekhmet/issue` as
+its cause, raised with `raiseToPanic`, so its name is the issue's code:
+
+| Thrown by                              | Code                        | Value                          |
+| -------------------------------------- | --------------------------- | ------------------------------ |
+| `annotate`                             | `schema/UncopyableSubclass` | `{ members }`                  |
+| Main's `Schema.fromMiniView`           | `schema/SubclassView`       | `{ schema }`                   |
+| A guard made by `is`                   | `schema/AsyncGuard`         | `{ schema }`                   |
+| `viewed` (two throws)                  | `schema/InvalidViewKey`     | `{ key }`                      |
+| The default `toIssue`                  | `schema/MissingToIssue`     | `{ error }`                    |
+| `bigint`'s and `number`'s `multipleOf` | `schema/InvalidDivisor`     | `{ divisor }`                  |
+| `stringbool`                           | `schema/AmbiguousWords`     | `{ words }`                    |
+| `expect…`/`unwrap…` on the wrong kind  | `enum/UnexpectedVariant`    | `{ expected, actual, cause? }` |
+
+- **The issue's message is stable wording with no runtime values;** the
+  panic's message stays the one the package wrote before, with the details in
+  context (the divisor given, the reserved key, the members' keys).
+  `fromMiniView`'s panic, which had no details to give, takes the issue's.
+- **The facts hold what the cause held,** now under a name (`{ divisor }`
+  where the cause was the divisor). The value types are not exported: no
+  guard narrows to them.
+- **One code for both divisors.** `bigint`'s and `number`'s `multipleOf`
+  break the same rule, so they share `schema/InvalidDivisor`; the panic's
+  message says which kind of divisor was needed.
+- **Building a message never throws.** A divisor passed past the types (not a
+  number or bigint) is described by its type, not converted, and `bigint`'s
+  `multipleOf` checks the type before comparing, so a hostile `valueOf` or
+  `toString` never runs and the throw is still a `Panic`.
+- **`fromMiniView` gets its code from gen-main's config.** Gen-main writes
+  the static from one template, so the code is a field of the `views` config
+  (`subclassCode`), and the issue's value holds the instance under the
+  primary's camelCase name. Schema is the only feature with views, so only
+  its main changed. `schema/SubclassView` is its own code, not
+  `schema/UncopyableSubclass`: `annotate` refuses a subclass that adds
+  prototype members, while `fromMiniView` refuses any subclass.
+- **Unwraps call enum's assert guards.** The 24 `expect…`/`unwrap…`
+  functions of `SchemaIssue`, `SchemaNode` and `ParseSyncError` call
+  `assertIsolated` with their message, so a failed unwrap raises
+  `enum/UnexpectedVariant` with the same facts as every enum's; there are no
+  schema unwrap codes.
+- **No guard recognizes these panics.** None is meant to be caught; a caller
+  that needs to can read the cause with `@sekhmet/issue`'s `readIssue` and
+  check its code.
+- **These issues are not schema issues.** A `SchemaIssue` describes bad
+  input, returned in an `Err`; these describe a bug in the calling code and
+  are only ever a panic's cause.

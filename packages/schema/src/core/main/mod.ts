@@ -31,6 +31,8 @@
 
 import { Option } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { Vow } from "@sekhmet/vow";
@@ -133,19 +135,25 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	}
 
 	/**
-	 * Views a mini {@linkcode mini.Schema} with a view (own properties holding the children it was built from) as a main `Schema` with the same view: a new main instance over the same struct params, with `self`'s own properties copied on. Panics with a `TypeError` when `self` is an instance of any other class than mini's or main's `Schema` (a subclass would lose its behaviour in the copy).
+	 * Views a mini {@linkcode mini.Schema} with a view (own properties holding the children it was built from) as a main `Schema` with the same view: a new main instance over the same struct params, with `self`'s own properties copied on. Panics when `self` is an instance of any other class than mini's or main's `Schema` (a subclass would lose its behaviour in the copy).
 	 *
 	 * @template V - The view
 	 * @param self - The Schema to convert
 	 * @returns A main `Schema` over `self`'s params, with its view
+	 * @throws `Panic (schema/SubclassView)`, whose cause is an issue holding `{ schema: self }`, when `self` is an instance of a subclass
 	 */
 	static fromMiniView<I, O, E, V extends object>(
 		self: mini.Schema<I, O, E> & V,
 	): Schema<I, O, E> & V {
 		const prototype: unknown = Object.getPrototypeOf(self);
 		if (prototype !== Schema.prototype && prototype !== mini.Schema.prototype) {
-			throw new TypeError(
-				"Schema.fromMiniView: expected a mini or main Schema, not an instance of a subclass",
+			raiseToPanic(
+				panicCause({
+					value: { schema: self },
+					code: "schema/SubclassView",
+					message:
+						"Schema.fromMiniView needs a mini or main Schema, not an instance of a subclass.",
+				}),
 			);
 		}
 
@@ -174,7 +182,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 *
 	 * @param annotations - The annotations to add, each made by calling its key
 	 * @returns A new schema with the annotations added, and `self`'s view
-	 * @throws {Panic} `Panic (UncopyableSubclass)`, whose cause is the members'
+	 * @throws {Panic} `Panic (schema/UncopyableSubclass)`, whose cause is an issue holding the members'
 	 * keys, when `self` is of a subclass that adds prototype members
 	 * @example
 	 * ```ts
@@ -954,7 +962,7 @@ export function annotation<T>(options: mini.AnnotationOptions<T>): Option<T> {
  * @template V - The view
  * @param options - The schema's init, and its view
  * @returns The schema, with the view's properties
- * @throws {Panic} `Panic (InvalidViewKey)`, whose cause is the key, when a key
+ * @throws {Panic} `Panic (schema/InvalidViewKey)`, whose cause is an issue holding the key, when a key
  * of `view` is not one a view may have
  * @example
  * ```ts
