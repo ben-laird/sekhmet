@@ -18,14 +18,9 @@ import type { Vow } from "@sekhmet/vow/mini/core";
 import { resolved, vowWithResolver } from "@sekhmet/vow/mini/impl";
 import { Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
 import { Panic } from "./core.ts";
+import { describeThrown } from "./describe.ts";
 import { asPanic } from "./foreign.ts";
-import {
-	describeThrown,
-	framesOf,
-	isObjectLike,
-	stackOf,
-	unshownCauseOf,
-} from "./thrown.ts";
+import { framesOf, isObjectLike, stackOf, unshownCauseOf } from "./thrown.ts";
 
 /**
  * What a {@linkcode PanicHook} receives about an unwind, like Rust's
@@ -538,8 +533,8 @@ export function isPanicHookFailure(
  * shows them, and `describeThrown` never throws, whatever either is.
  */
 function raiseHookFailure(failure: PanicHookFailure): never {
-	const thrown = describeThrown(failure.thrown).message;
-	const payload = describeThrown(failure.payload).message;
+	const thrown = describeThrown(failure.thrown);
+	const payload = describeThrown(failure.payload);
 	const hookFailure: Issue<PanicHookFailure> = issue({
 		value: failure,
 		code: HOOK_FAILURE_CODE,
