@@ -1,5 +1,6 @@
 import * as miniEnum from "@sekhmet/enum/core/mini";
 import { Result } from "@sekhmet/enum/result";
+import { readIssue } from "@sekhmet/issue/issue";
 import {
 	always,
 	Blocked,
@@ -627,13 +628,19 @@ Deno.test("a guard may read only its own plan's unconditional needs", async (t) 
 
 	await t.step("a guard asking outside its declared reads panics", async () => {
 		// Given: a hand-written guard that declares version but reads sign
+		/** The job whose guard reads outside its reads. */
+		const SNEAKY = "sneaky";
+
+		/** What the guard says it tests. */
+		const DESCRIBE = "sign looks fine";
+
 		const sneaky = job({
-			name: "sneaky",
+			name: SNEAKY,
 			plan: (p) => {
 				const v = p.needs(versionJob);
 				const s = p.needs(signJob);
 				const when = {
-					describe: "sign looks fine",
+					describe: DESCRIBE,
 					reads: [v],
 					test: (view: EndView) => view.outcome(s).isSucceeded(),
 				};
@@ -657,8 +664,28 @@ Deno.test("a guard may read only its own plan's unconditional needs", async (t) 
 
 		assertEquals(
 			thrown.name,
-			"Panic (UndeclaredGuardRead)",
-			"the panic should name the misuse UndeclaredGuardRead",
+			"Panic (job/UndeclaredGuardRead)",
+			"the panic should be named after its issue's code",
+		);
+
+		assertEquals(
+			thrown.message,
+			`a guard of job "${SNEAKY}" (${DESCRIBE}) read "sign", which it didn't declare in its reads`,
+			"the panic's message should name the job, the guard and the read",
+		);
+
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			{ code: cause.code(), message: cause.message(), value: cause.value() },
+			{
+				code: "job/UndeclaredGuardRead",
+				message: "A guard read a need it didn't declare in its reads.",
+				value: { job: SNEAKY, guard: DESCRIBE, read: "sign" },
+			},
+			"the issue should be job/UndeclaredGuardRead, naming the job, the guard and the read",
 		);
 	});
 });
@@ -1319,8 +1346,11 @@ Deno.test("a plan that throws is a bug, rethrown before anything runs", async ()
 
 Deno.test("an untyped caller's non-plain plan panics", async () => {
 	// Given: a plan typed as a record that is an array at run time
+	/** The job whose plan isn't plain. */
+	const ARRAY = "array";
+
 	const arrayPlan: PlanRecord = JSON.parse("[1]");
-	const array = job({ name: "array", plan: () => arrayPlan, run: () => {} });
+	const array = job({ name: ARRAY, plan: () => arrayPlan, run: () => {} });
 
 	// When: it runs
 	const thrown = await run({ jobs: { array } }).then(
@@ -1328,13 +1358,70 @@ Deno.test("an untyped caller's non-plain plan panics", async () => {
 		(error: unknown) => error,
 	);
 
-	// Then: a NonPlainPlan panic
+	// Then: a job/NonPlainPlan panic, holding the job and what its plan returned
 	assertInstanceOf(thrown, Panic, "a non-plain plan should panic");
 
 	assertEquals(
 		thrown.name,
-		"Panic (NonPlainPlan)",
-		"the panic should name the misuse NonPlainPlan",
+		"Panic (job/NonPlainPlan)",
+		"the panic should be named after its issue's code",
+	);
+
+	assertEquals(
+		thrown.message,
+		`the plan of job "${ARRAY}" must return a plain object`,
+		"the panic's message should name the job",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		{ code: cause.code(), message: cause.message(), value: cause.value() },
+		{
+			code: "job/NonPlainPlan",
+			message: "A job's plan must return a plain object.",
+			value: { job: ARRAY, plan: arrayPlan },
+		},
+		"the issue should be job/NonPlainPlan, holding the job and its plan",
+	);
+});
+
+Deno.test("a hostile non-plain plan still panics with job/NonPlainPlan", async () => {
+	// Given: a plan that is a Proxy whose every read and toString throws
+	const hostile: PlanRecord = new Proxy(JSON.parse("[]"), {
+		get: () => {
+			throw new Error("read");
+		},
+	});
+	const array = job({ name: "hostile", plan: () => hostile, run: () => {} });
+
+	// When: it runs
+	const thrown = await run({ jobs: { array } }).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+
+	// Then: building the panic read nothing from the plan, and the issue holds it
+	assertInstanceOf(thrown, Panic, "a hostile non-plain plan should panic");
+
+	const cause = readIssue(thrown.cause);
+
+	assertEquals(
+		cause?.code(),
+		"job/NonPlainPlan",
+		"the panic's cause should be a job/NonPlainPlan issue",
+	);
+
+	const facts = cause?.value();
+
+	assert(
+		typeof facts === "object" &&
+			facts !== null &&
+			"plan" in facts &&
+			facts.plan === hostile,
+		"the issue should hold the hostile plan itself",
 	);
 });
 
@@ -1461,11 +1548,17 @@ Deno.test("a body cancelled mid-step reports the step, then Cancelled", async ()
 
 Deno.test("r.step after the body finished panics", async () => {
 	// Given: a body that leaks r.step past its end
+	/** The job that leaks its step. */
+	const LEAKY = "leaky";
+
+	/** The step called too late. */
+	const LATE = "late";
+
 	let late: (() => Promise<unknown>) | undefined;
 	const leaky = job({
-		name: "leaky",
+		name: LEAKY,
 		run: (t) => {
-			late = () => t.step({ name: "late", run: () => {} });
+			late = () => t.step({ name: LATE, run: () => {} });
 		},
 	});
 	(await run({ jobs: { leaky } })).unwrap();
@@ -1476,7 +1569,7 @@ Deno.test("r.step after the body finished panics", async () => {
 		(error: unknown) => error,
 	);
 
-	// Then: a StepAfterFinish panic
+	// Then: a job/StepAfterFinish panic, naming the job
 	assertInstanceOf(
 		thrown,
 		Panic,
@@ -1485,8 +1578,28 @@ Deno.test("r.step after the body finished panics", async () => {
 
 	assertEquals(
 		thrown.name,
-		"Panic (StepAfterFinish)",
-		"the panic should name the misuse StepAfterFinish",
+		"Panic (job/StepAfterFinish)",
+		"the panic should be named after its issue's code",
+	);
+
+	assertEquals(
+		thrown.message,
+		`r.step({ name: "${LATE}" }) was called after job "${LEAKY}" finished`,
+		"the panic's message should name the step and the job",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		{ code: cause.code(), message: cause.message(), value: cause.value() },
+		{
+			code: "job/StepAfterFinish",
+			message: "A step was called after its job finished.",
+			value: { job: LEAKY },
+		},
+		"the issue should be job/StepAfterFinish, naming the job",
 	);
 });
 

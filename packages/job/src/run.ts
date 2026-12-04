@@ -7,7 +7,8 @@
 import { union } from "@sekhmet/enum/core/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { isErr, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { cleanupStack } from "@/src/cleanup.ts";
 import type { NeedEnds } from "@/src/condition.ts";
@@ -113,7 +114,8 @@ export interface RunReport<J> {
 }
 
 /**
- * The cause of the panic for a `r.step` called after its job finished.
+ * The value of the `job/StepAfterFinish` issue a `r.step` called after its
+ * job finished panics with.
  */
 export interface JobMisuseCause {
 	/** The job whose body misused the step */
@@ -351,11 +353,16 @@ export async function runJobs<M, J extends Roots<M>>({
 							? undefined
 							: settled.get(settledRead.need);
 					if (!declared || outcome === undefined) {
-						return panic<UndeclaredGuardReadCause>({
-							name: "UndeclaredGuardRead",
-							message: `a guard of job "${job.name}" (${guard.describe}) read "${name}", which it didn't declare in its reads`,
-							cause: { job: job.name, guard: guard.describe, read: name },
-						});
+						return raiseToPanic(
+							issue<UndeclaredGuardReadCause>({
+								code: "job/UndeclaredGuardRead",
+								message: "A guard read a need it didn't declare in its reads.",
+								value: { job: job.name, guard: guard.describe, read: name },
+							}),
+							{
+								message: `a guard of job "${job.name}" (${guard.describe}) read "${name}", which it didn't declare in its reads`,
+							},
+						);
 					}
 					return unerased(outcome);
 				},
@@ -425,11 +432,16 @@ export async function runJobs<M, J extends Roots<M>>({
 			run: work,
 		}: StepDefinition<U>): Promise<U> => {
 			if (!running) {
-				panic<JobMisuseCause>({
-					name: "StepAfterFinish",
-					message: `r.step({ name: "${step}" }) was called after job "${name}" finished`,
-					cause: { job: name },
-				});
+				raiseToPanic(
+					issue<JobMisuseCause>({
+						code: "job/StepAfterFinish",
+						message: "A step was called after its job finished.",
+						value: { job: name },
+					}),
+					{
+						message: `r.step({ name: "${step}" }) was called after job "${name}" finished`,
+					},
+				);
 			}
 			onEvent(events.StepStarted({ job: name, step }));
 			try {

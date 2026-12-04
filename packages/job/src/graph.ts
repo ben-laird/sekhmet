@@ -7,7 +7,8 @@
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import {
 	Cycle,
@@ -53,8 +54,8 @@ export interface Graph {
 }
 
 /**
- * The cause of the panic for a plan that isn't a plain object, which only
- * untyped (JavaScript) callers can return.
+ * The value of the `job/NonPlainPlan` issue a plan that isn't a plain
+ * object panics with, which only untyped (JavaScript) callers can return.
  */
 export interface NonPlainPlanCause {
 	/** The job whose plan returned it */
@@ -178,9 +179,12 @@ function planOf(job: BoundJob<unknown>): PlanRecord {
 	const plan: unknown = job.plan();
 	if (isPlainRecord(plan)) return plan;
 
-	return panic<NonPlainPlanCause>({
-		name: "NonPlainPlan",
-		message: `the plan of job "${job.name}" must return a plain object`,
-		cause: { job: job.name, plan },
-	});
+	return raiseToPanic(
+		issue<NonPlainPlanCause>({
+			code: "job/NonPlainPlan",
+			message: "A job's plan must return a plain object.",
+			value: { job: job.name, plan },
+		}),
+		{ message: `the plan of job "${job.name}" must return a plain object` },
+	);
 }

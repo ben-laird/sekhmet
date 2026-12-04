@@ -115,8 +115,8 @@ export function DuplicateKey(duplicate: DuplicateKeyCause): GraphError {
 }
 
 /**
- * What an `UndeclaredGuardRead` error (or the panic of the same name, for a
- * guard that reads outside its declared `reads` at run time) names.
+ * What an `UndeclaredGuardRead` error (or the `job/UndeclaredGuardRead` issue a
+ * guard that reads outside its declared `reads` at run time panics with) names.
  */
 export interface UndeclaredGuardReadCause {
 	/** The job whose plan holds the guard */
