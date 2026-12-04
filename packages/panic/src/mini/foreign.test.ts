@@ -5,6 +5,7 @@
  * unwrapped.
  */
 import { expectReady } from "@sekhmet/enum/poll/mini";
+import { value } from "@sekhmet/issue/issue/mini/accessors";
 import { poll } from "@sekhmet/vow/mini/accessors";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import { map, wait } from "@sekhmet/vow/mini/impl";
@@ -1050,27 +1051,28 @@ Deno.test("a double fault's cause holds the wrapper the hook was reporting", () 
 		"the boundary should throw its hook's failure",
 	);
 
-	// Then: the Panic (PanicHook) is thrown as itself, holding the wrapper
+	// Then: the hook failure is thrown as itself, holding the wrapper
 	assert(
 		isPanicHookFailure(thrown),
-		"the double fault should be a Panic (PanicHook)",
+		"the double fault should be a hook failure",
 	);
+	const failure = value(thrown.cause);
 
 	assertInstanceOf(
-		thrown.cause.payload,
+		failure.payload,
 		Panic,
 		"the payload the hook was reporting should be the wrapper",
 	);
 
 	assertStrictEquals(
-		thrown.cause.payload.cause,
+		failure.payload.cause,
 		THROWN,
 		"the wrapper should hold the thrown value",
 	);
 
 	// Then: what the hook threw is kept as it is
 	assertStrictEquals(
-		thrown.cause.thrown,
+		failure.thrown,
 		hookFailure,
 		"what the hook threw should be kept raw",
 	);

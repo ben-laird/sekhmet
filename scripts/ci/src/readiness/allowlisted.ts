@@ -607,6 +607,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			"Vow",
 		);
 	}),
+	privateTypeRef("panic/src/mini/runtime.ts", "isPanicHookFailure", "Issue"),
 	privateTypeRef(
 		"machine/src/machine.ts",
 		'MachineOptions["panics"]',

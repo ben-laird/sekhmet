@@ -100,9 +100,9 @@ function namingRejections({
  *
  * It throws only on a synchronous double fault: when the hook throws while
  * reporting a sync cleanup's throw, `catchUnwind` throws a
- * `Panic (PanicHook)`, and this lets it through for the caller to place. On
+ * `Panic (panic/HookFailure)`, and this lets it through for the caller to place. On
  * an asynchronous double fault the cleanup still fails with its own panic,
- * and the `Panic (PanicHook)` escapes as an unhandled rejection, as
+ * and the `Panic (panic/HookFailure)` escapes as an unhandled rejection, as
  * `catchUnwind`'s contract says.
  *
  * @internal

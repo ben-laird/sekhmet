@@ -126,7 +126,7 @@ export function panicked<T, E, P>(self: Outcome<T, E, P>): Option<P> {
  * @param self The Outcome to unwrap
  * @param message The message to throw if the Outcome is not Panicked
  * @returns The panic payload
- * @throws Error with the provided message if the Outcome is Ok or Err
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
  *
  * @example
  * ```ts
@@ -154,7 +154,7 @@ export function expectPanicked<T, E, P>(
  * @template P The type of the panic payload
  * @param self The Outcome to unwrap
  * @returns The panic payload
- * @throws Error if the Outcome is Ok or Err
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
  *
  * @example
  * ```ts

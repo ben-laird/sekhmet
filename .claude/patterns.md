@@ -1287,7 +1287,7 @@ assertEquals(
   as `await` does, so a thenable returned as _data_ is flattened: box it
   (`() => ({ thenable })`) to keep it.
 - **A hook that throws on async work** can't reject a `Vow`: the vow settles
-  as `Panicked`, and the `Panic (PanicHook)` escapes as an unhandled
+  as `Panicked`, and the `Panic (panic/HookFailure)` escapes as an unhandled
   rejection, like Rust aborting on a panic while panicking.
 
 ## Error Handling Pattern

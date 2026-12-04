@@ -12,7 +12,7 @@
  * throw when it reads a user value (a getter, a Proxy trap).
  *
  * One throw escapes by design: a panic hook that throws while reporting (a
- * `Panic (PanicHook)`) escapes every boundary, as the panic runtime's
+ * `Panic (panic/HookFailure)`) escapes every boundary, as the panic runtime's
  * contract says. In a synchronous parse it unwinds to the caller; in an
  * async one the parse still settles as `Panicked`, and the hook's failure
  * surfaces as an unhandled rejection.

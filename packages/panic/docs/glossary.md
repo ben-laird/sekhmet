@@ -76,7 +76,9 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
 - **Hook info** (`PanicHookInfo`): what a hook is given: the payload, and its
   stack. A wrapper's stack is the thrown value's own, where it has one.
 - **Default hook** (`defaultPanicHook`): a new runtime's hook, which writes a
-  `panicked:` report to `console.error`.
+  `panicked:` report to `console.error`: the payload's header, then an issue
+  cause rendered with `@sekhmet/issue`'s `render` (less its heading when the
+  panic's message already starts with the issue's), then the stack frames.
 - **Set and take the hook** (`setHook`, `takeHook`): `setHook` installs a
   hook; `takeHook` returns the installed one and puts the default back, so
   hooks can be chained, the new one calling the one it took.
@@ -84,9 +86,14 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   boundaries it passes through, and never one it resumed. A foreign throw is
   reported once, as its wrapper.
 - **Hook failure** (`PanicHookFailure`, `isPanicHookFailure`): the
-  `Panic (PanicHook)` a boundary throws when its hook throws, whose cause
-  holds the payload and what the hook threw. On async work it escapes after
-  the vow settles. `isPanicHookFailure` accepts only one a boundary threw.
+  `Panic (panic/HookFailure)` a boundary throws when its hook throws,
+  whose cause is an issue coded `panic/HookFailure` holding the payload
+  and what the hook threw. On async work it escapes after the vow settles.
+  `isPanicHookFailure` recognizes one by that code, from any copy.
+- **Issue cause**: Sekhmet's own panics carry an issue (`@sekhmet/issue`) as
+  their cause, coded `panic/<Name>` for this package's: `panic/HookFailure`,
+  and `panic/RuledOutErr` when `panicResult` or `fromCaught` is handed the
+  `Err` its type rules out.
 - **Metadata registry** (`PanicMetadataRegistry<M>`): a store of your own
   metadata about panics, keyed by each panic's id and built by a factory you
   give it.

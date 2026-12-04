@@ -9,7 +9,9 @@
 
 import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini/core";
-import { panicWithoutCause } from "@/src/mini/core.ts";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@/src/mini/thrown.ts";
 import {
 	type Outcome,
 	Err as OutcomeErr,
@@ -17,6 +19,37 @@ import {
 	Panicked as OutcomePanicked,
 } from "./core.ts";
 import { resume } from "./panic.ts";
+
+/**
+ * What the issue holds when a conversion whose type rules out an `Err` is
+ * given one anyway: the conversion's name and the error it got.
+ */
+interface RuledOutErr {
+	/** The conversion that got the `Err` */
+	readonly conversion: "panicResult" | "fromCaught";
+	/** The `Err`'s error */
+	readonly error: unknown;
+}
+
+/**
+ * Panics with a `panic/RuledOutErr` issue as the cause: a broken invariant,
+ * since only a cast or untyped code can hand such a conversion an `Err`.
+ */
+function ruledOutErr(failure: RuledOutErr): never {
+	// describeThrown never throws, so no error makes this throw a non-Panic
+	const error = describeThrown(failure.error).message;
+
+	return raiseToPanic(
+		issue({
+			value: failure,
+			code: "panic/RuledOutErr",
+			message: "A conversion whose type rules out an Err got one.",
+		}),
+		{
+			message: `${failure.conversion} got an Err, which its type rules out: ${error}`,
+		},
+	);
+}
 
 /**
  * Converts a Result to an Outcome with no panic in it: `Ok` stays `Ok` and
@@ -94,12 +127,7 @@ export function intoResult<T, E>(self: Outcome<T, E, never>): Result<T, E> {
 export function panicResult<T, P>(self: Outcome<T, never, P>): Result<T, P> {
 	return match(self)({
 		Ok: (value) => Ok<T, P>(value),
-		Err: (error) => {
-			return panicWithoutCause({
-				name: "Outcome",
-				message: `panicResult got an Err, which its type rules out: ${String(error)}`,
-			});
-		},
+		Err: (error) => ruledOutErr({ conversion: "panicResult", error }),
 		Panicked: (payload) => Err<T, P>(payload),
 	});
 }
@@ -175,12 +203,7 @@ export function fromCaught<T, E, P>(
 				Err: (error) => OutcomeErr<T, E, P>(error),
 			});
 		},
-		Err: (error) => {
-			return panicWithoutCause({
-				name: "Outcome",
-				message: `fromCaught got an Err, which its type rules out: ${String(error)}`,
-			});
-		},
+		Err: (error) => ruledOutErr({ conversion: "fromCaught", error }),
 		Panicked: (payload) => OutcomePanicked<T, E, P>(payload),
 	});
 }
