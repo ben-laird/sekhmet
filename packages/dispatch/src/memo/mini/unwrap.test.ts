@@ -4,6 +4,7 @@
  * and `unwrap…OrElse` fall back instead.
  */
 
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
 import { Panic } from "@sekhmet/panic/mini";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { type Memo, Poisoned, Unset, Value } from "./core.ts";
@@ -17,6 +18,9 @@ import {
 	unwrapValueOr,
 	unwrapValueOrElse,
 } from "./unwrap.ts";
+
+/** The code of the issue every failed unwrap panics with, from enum's assert guards. */
+const UNEXPECTED_VARIANT = "enum/UnexpectedVariant";
 
 Deno.test("the Value unwraps return its value, or panic or fall back otherwise", async (t) => {
 	// Given: a memo holding a value and an unset one
@@ -55,9 +59,20 @@ Deno.test("the Value unwraps return its value, or panic or fall back otherwise",
 			"expectValue on another kind should panic with the expectation",
 		);
 
-		assert(
-			panic.cause === other,
-			"the panic's cause should be the memo it was called on",
+		const cause = readIssue(panic.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			code(cause),
+			UNEXPECTED_VARIANT,
+			"the issue's code should say the variant was unexpected",
+		);
+
+		assertEquals(
+			value(cause),
+			{ expected: ["Value"], actual: other },
+			"the issue should hold the kind expected and the memo it was called on",
 		);
 
 		assertThrows(
@@ -102,8 +117,11 @@ Deno.test("the Poisoned unwraps return its payload, or panic or fall back otherw
 	/** The payload to fall back on. */
 	const FALLBACK = "no payload";
 
+	/** What the other memo holds, which a failed unwrap's issue carries as its cause. */
+	const OTHER_VALUE = 1;
+
 	const poisoned: Memo<number> = Poisoned(PAYLOAD);
-	const other: Memo<number> = Value(1);
+	const other: Memo<number> = Value(OTHER_VALUE);
 
 	// When: each is unwrapped
 
@@ -124,11 +142,27 @@ Deno.test("the Poisoned unwraps return its payload, or panic or fall back otherw
 			"unwrapPoisoned should give a Poisoned memo's payload",
 		);
 
-		assertThrows(
+		const panic = assertThrows(
 			() => expectPoisoned(other, EXPECTATION),
 			Panic,
 			EXPECTATION,
 			"expectPoisoned on another kind should panic with the expectation",
+		);
+
+		const cause = readIssue(panic.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			code(cause),
+			UNEXPECTED_VARIANT,
+			"the issue's code should say the variant was unexpected",
+		);
+
+		assertEquals(
+			value(cause),
+			{ expected: ["Poisoned"], actual: other, cause: OTHER_VALUE },
+			"the issue should hold the kind expected, the memo, and its value as the cause",
 		);
 
 		assertThrows(
