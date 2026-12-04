@@ -1112,6 +1112,12 @@ Deno.test("`using` needs a dispose cause: its own, or one mapped from its owner'
 	);
 
 	assertEquals(
+		cause?.hint(),
+		"Pass it a disposeCause, or adopt it into a parent that has one.",
+		"the issue's hint should say how to give it a dispose cause",
+	);
+
+	assertEquals(
 		cause?.value(),
 		{ lifetime: bare },
 		"the issue should hold the lifetime that has no dispose cause",
@@ -1202,6 +1208,12 @@ Deno.test("`using` works for sync cleanups; an async one asks for `await using`"
 		cause?.message(),
 		"A cleanup is async, so this lifetime needs `await using`, not `using`.",
 		"the issue should point at `await using`",
+	);
+
+	assertEquals(
+		cause?.hint(),
+		"Its teardown still runs to the end: wait for the lifetime's `ended` to read its report.",
+		"the issue's hint should say the teardown still runs, and where to read it",
 	);
 
 	assertEquals(
@@ -1304,6 +1316,113 @@ Deno.test("only the `using` boundary throws: one panic as it is, several as one 
 		[`Error: ${ACQUIRED_LAST}`, `Error: ${ACQUIRED_FIRST}`],
 		"the panics should be in the order the cleanups ran: the last acquired first",
 	);
+});
+
+/**
+ * Whether the runtime defines the symbols `using` and `await using` call;
+ * a lifetime installs its disposers only where it does.
+ */
+const NO_DISPOSAL_SYMBOLS =
+	typeof Symbol.dispose !== "symbol" || typeof Symbol.asyncDispose !== "symbol";
+
+/**
+ * What the language threw: its own `SuppressedError` over a body's throw,
+ * read by name and fields, since a downleveled `using` builds its own.
+ */
+function suppressedParts(thrown: unknown): {
+	readonly error: unknown;
+	readonly suppressed: unknown;
+} {
+	assert(
+		thrown instanceof Error && thrown.name === "SuppressedError",
+		"a body's throw and a disposal's should be combined in a SuppressedError",
+	);
+	return {
+		error: Reflect.get(thrown, "error"),
+		suppressed: Reflect.get(thrown, "suppressed"),
+	};
+}
+
+Deno.test({
+	name: "when a `using` body throws too, the language's SuppressedError holds the boundary's panic over the body's throw",
+	ignore: NO_DISPOSAL_SYMBOLS,
+	fn: async (t) => {
+		// Given: why the body and each cleanup throw
+		/** Why the body throws. */
+		const BODY = "request handler failed";
+
+		/** Why the first-acquired cleanup throws. */
+		const ACQUIRED_FIRST = "socket already closed";
+
+		/** Why the last-acquired cleanup throws. */
+		const ACQUIRED_LAST = "disk full";
+
+		const bodyError = new Error(BODY);
+
+		await t.step("sync `using`, one failing cleanup", () => {
+			// Given: a scope whose cleanup throws, and whose body throws
+			let thrown: unknown;
+
+			// When: the scope exits
+			try {
+				using scope = app();
+				scope.defer(() => {
+					throw new Error(ACQUIRED_FIRST);
+				});
+				throw bodyError;
+			} catch (caught: unknown) {
+				thrown = caught;
+			}
+
+			// Then: the error is the cleanup's panic; the body's throw is suppressed
+			const { error, suppressed } = suppressedParts(thrown);
+
+			assert(
+				error instanceof Panic && error.message === `Error: ${ACQUIRED_FIRST}`,
+				"the SuppressedError's error should be the cleanup's own panic",
+			);
+
+			assertEquals(
+				suppressed,
+				bodyError,
+				"the SuppressedError should suppress the body's throw",
+			);
+		});
+
+		await t.step("`await using`, two failing cleanups", async () => {
+			// Given: a scope with two cleanups that throw, and a body that throws
+			let thrown: unknown;
+
+			// When: the scope exits
+			try {
+				await using scope = app();
+				scope.defer(() => {
+					throw new Error(ACQUIRED_FIRST);
+				});
+				scope.defer(() => {
+					throw new Error(ACQUIRED_LAST);
+				});
+				throw bodyError;
+			} catch (caught: unknown) {
+				thrown = caught;
+			}
+
+			// Then: the error is the one lifetime/CleanupsFailed panic; the body's throw is suppressed
+			const { error, suppressed } = suppressedParts(thrown);
+
+			assert(
+				error instanceof Panic &&
+					error.name === "Panic (lifetime/CleanupsFailed)",
+				"the SuppressedError's error should be the lifetime/CleanupsFailed panic",
+			);
+
+			assertEquals(
+				suppressed,
+				bodyError,
+				"the SuppressedError should suppress the body's throw",
+			);
+		});
+	},
 });
 
 Deno.test("Lifetime is invariant in its cause, since end takes a C", () => {
