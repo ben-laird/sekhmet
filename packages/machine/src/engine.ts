@@ -15,6 +15,7 @@ import {
 	unwrap,
 } from "@sekhmet/enum/option/mini";
 import type { Result } from "@sekhmet/enum/result/mini";
+import { value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import {
 	isPanicHookFailure,
 	type PanicBoundary,
@@ -272,7 +273,7 @@ function allOf(works: readonly (() => void)[]): void {
  * was reporting, as an async double fault's send settles with it.
  */
 function payloadOf(thrown: unknown): unknown {
-	return isPanicHookFailure(thrown) ? thrown.cause.payload : thrown;
+	return isPanicHookFailure(thrown) ? issueValue(thrown.cause).payload : thrown;
 }
 
 /**

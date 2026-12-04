@@ -38,6 +38,11 @@ export interface WrapTarget {
 export interface Views {
 	/** The mini alias every value of the primary is assignable to (`AnySchema`). */
 	readonly any: string;
+	/**
+	 * The code of the issue `fromMiniView` panics with when it is given an
+	 * instance of a subclass (`schema/SubclassView`)
+	 */
+	readonly subclassCode: string;
 }
 
 /** What every generated feature declares, with or without a primary class. */
@@ -259,9 +264,9 @@ export interface ErrorConversion {
  * wrap target it built itself (job's `catchFailure`: `Succeeded(Ok(value))`).
  * Main maps the returned primary through the target's `fromMini` with the
  * primary's `map` method (which only touches the variants holding `A`), then
- * re-applies the narrowing with `eliminate`, as mini does; a value the
- * mapping moved out of it panics as unreachable. The user's values inside
- * `A` are left as they are.
+ * re-applies the narrowing with enum's `assertEliminated`, as mini does; a
+ * value the mapping moved out of it panics (`enum/ForbiddenVariant`). The
+ * user's values inside `A` are left as they are.
  */
 export interface ReturnMapper {
 	/** The function, its mini name. */
@@ -1070,7 +1075,7 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Schema",
 		construct: "params",
 		mappers: SCHEMA_MAPPERS,
-		views: { any: "AnySchema" },
+		views: { any: "AnySchema", subclassCode: "schema/SubclassView" },
 		wraps: [
 			ENUM_OPTION,
 			ENUM_RESULT,

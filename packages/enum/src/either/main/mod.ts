@@ -949,14 +949,15 @@ export class Either<out L, out R> extends mini.Either<L, R> {
 	 *
 	 * @param message - The panic message if the Either is Right
 	 * @returns The left value
-	 * @throws Error with the provided message if the Either is Right
+	 * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Either is Right
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Left, Right } from "@sekhmet/enum/either";
 	 *
 	 * assertEquals(Left(1).expectLeft("should be left"), 1);
-	 * assertThrows(() => Right("a").expectLeft("should be left"), Error, "should be left");
+	 * assertThrows(() => Right("a").expectLeft("should be left"), Panic, "should be left");
 	 * ```
 	 * @see {@link mini.expectLeft}
 	 */
@@ -970,14 +971,15 @@ export class Either<out L, out R> extends mini.Either<L, R> {
 	 * Prefer `expectLeft` when you know why the Either should be Left.
 	 *
 	 * @returns The left value
-	 * @throws Error if the Either is Right
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if the Either is Right
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Left, Right } from "@sekhmet/enum/either";
 	 *
 	 * assertEquals(Left(1).unwrapLeft(), 1);
-	 * assertThrows(() => Right("a").unwrapLeft(), Error, "Either unwrapLeft failed!");
+	 * assertThrows(() => Right("a").unwrapLeft(), Panic, "Either unwrapLeft failed!");
 	 * ```
 	 * @see {@link mini.unwrapLeft}
 	 */
@@ -990,14 +992,15 @@ export class Either<out L, out R> extends mini.Either<L, R> {
 	 *
 	 * @param message - The panic message if the Either is Left
 	 * @returns The right value
-	 * @throws Error with the provided message if the Either is Left
+	 * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Either is Left
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Left, Right } from "@sekhmet/enum/either";
 	 *
 	 * assertEquals(Right("a").expectRight("should be right"), "a");
-	 * assertThrows(() => Left(1).expectRight("should be right"), Error, "should be right");
+	 * assertThrows(() => Left(1).expectRight("should be right"), Panic, "should be right");
 	 * ```
 	 * @see {@link mini.expectRight}
 	 */
@@ -1011,14 +1014,15 @@ export class Either<out L, out R> extends mini.Either<L, R> {
 	 * Prefer `expectRight` when you know why the Either should be Right.
 	 *
 	 * @returns The right value
-	 * @throws Error if the Either is Left
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause if the Either is Left
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Left, Right } from "@sekhmet/enum/either";
 	 *
 	 * assertEquals(Right("a").unwrapRight(), "a");
-	 * assertThrows(() => Left(1).unwrapRight(), Error, "Either unwrapRight failed!");
+	 * assertThrows(() => Left(1).unwrapRight(), Panic, "Either unwrapRight failed!");
 	 * ```
 	 * @see {@link mini.unwrapRight}
 	 */

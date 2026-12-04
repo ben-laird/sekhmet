@@ -53,6 +53,12 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   isn't foreign. The first boundary that catches a foreign throw wraps it.
 - **`asPanic`** (`asPanic({ thrown, name })`): the panic a thrown value is:
   itself when it is a `Panic`, otherwise a wrapper of that name.
+- **Describe a thrown value** (`describeThrown(thrown)`): any value as one
+  piece of text, for a panic's message, never throwing: an error-like object
+  as `name: message`, any other object as its tag, a primitive as its
+  string. A Proxy, a revoked Proxy, a throwing getter or `toString`, or a
+  Symbol where a string was typed still gives text. A wrapper's message, the
+  hook failure's and `panic/RuledOutErr`'s are built with it.
 - **Wrapper** (`Panic (Foreign)`): the `Panic` a boundary makes of a foreign
   throw, whose `cause` is the thrown value and whose stack is that value's
   own. It is what is reported and what travels. A runtime reuses an object's
@@ -76,17 +82,24 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
 - **Hook info** (`PanicHookInfo`): what a hook is given: the payload, and its
   stack. A wrapper's stack is the thrown value's own, where it has one.
 - **Default hook** (`defaultPanicHook`): a new runtime's hook, which writes a
-  `panicked:` report to `console.error`.
+  `panicked:` report to `console.error`: the payload's header, then an issue
+  cause rendered with `@sekhmet/issue`'s `render` (less its heading when the
+  panic's message already starts with the issue's), then the stack frames.
 - **Set and take the hook** (`setHook`, `takeHook`): `setHook` installs a
   hook; `takeHook` returns the installed one and puts the default back, so
   hooks can be chained, the new one calling the one it took.
 - **Reported once**: each runtime reports a panic once, however many of its
   boundaries it passes through, and never one it resumed. A foreign throw is
   reported once, as its wrapper.
-- **Hook failure** (`PanicHookFailure`, `isPanicHookFailure`): the
-  `Panic (PanicHook)` a boundary throws when its hook throws, whose cause
-  holds the payload and what the hook threw. On async work it escapes after
-  the vow settles. `isPanicHookFailure` accepts only one a boundary threw.
+- **Hook failure** (`HookFailureInfo`, `isPanicHookFailure`): the
+  `Panic (panic/HookFailure)` a boundary throws when its hook throws,
+  whose cause is an issue coded `panic/HookFailure` holding the payload
+  and what the hook threw. On async work it escapes after the vow settles.
+  `isPanicHookFailure` recognizes one by that code, from any copy.
+- **Issue cause**: Sekhmet's own panics carry an issue (`@sekhmet/issue`) as
+  their cause, coded `panic/<Name>` for this package's: `panic/HookFailure`,
+  and `panic/RuledOutErr` when `panicResult` or `fromCaught` is handed the
+  `Err` its type rules out.
 - **Metadata registry** (`PanicMetadataRegistry<M>`): a store of your own
   metadata about panics, keyed by each panic's id and built by a factory you
   give it.

@@ -11,6 +11,7 @@ import {
 	unwrapFailedClosed,
 	unwrapFailedOpen,
 } from "@sekhmet/enum/failure-mode/mini";
+import { Panic } from "@sekhmet/primordials/panic";
 import { assertEquals, assertThrows } from "@std/assert";
 
 const open: FailureMode<string, number> = FailedOpen("cache");
@@ -104,28 +105,28 @@ Deno.test("expect and unwrap return their side and panic on the other", () => {
 	// Then: reading the other side panics
 	assertThrows(
 		() => expectFailedOpen(closed, EXPECT_OPEN),
-		Error,
+		Panic,
 		EXPECT_OPEN,
 		"expectFailedOpen on a FailedClosed should panic with the given message",
 	);
 
 	assertThrows(
 		() => unwrapFailedOpen(closed),
-		Error,
+		Panic,
 		"FailureMode unwrapFailedOpen failed!",
 		"unwrapFailedOpen on a FailedClosed should panic",
 	);
 
 	assertThrows(
 		() => expectFailedClosed(open, EXPECT_CLOSED),
-		Error,
+		Panic,
 		EXPECT_CLOSED,
 		"expectFailedClosed on a FailedOpen should panic with the given message",
 	);
 
 	assertThrows(
 		() => unwrapFailedClosed(open),
-		Error,
+		Panic,
 		"FailureMode unwrapFailedClosed failed!",
 		"unwrapFailedClosed on a FailedOpen should panic",
 	);

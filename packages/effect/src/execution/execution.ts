@@ -9,7 +9,10 @@
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { Panic } from "@sekhmet/panic/mini/core";
+import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
+import { toPanic } from "@sekhmet/issue/issue/mini/raise";
+import type { Panic } from "@sekhmet/panic/mini/core";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { runFirstStep } from "../continuation/chained.ts";
 import type { Cancellation } from "../continuation/mini/core.ts";
@@ -272,47 +275,82 @@ const CONTINUATION_KINDS: ReadonlySet<unknown> = new Set([
 /**
  * Whether `value` is a continuation, by its shape: a struct whose variant is
  * one of a `Continuation`'s. Not `instanceof`, which fails across copies of
- * the package.
+ * the package. Total: a value that throws when read is not one.
  */
 function isContinuation(value: unknown): boolean {
-	if (typeof value !== "object" || value === null || !(struct in value)) {
+	try {
+		if (typeof value !== "object" || value === null || !(struct in value)) {
+			return false;
+		}
+		const params: unknown = value[struct];
+		if (
+			typeof params !== "object" ||
+			params === null ||
+			!("variant" in params)
+		) {
+			return false;
+		}
+		const { variant } = params;
+		return Array.isArray(variant) && CONTINUATION_KINDS.has(variant[0]);
+	} catch {
+		// A Proxy trap or getter threw: whatever it is, it can't be stepped
 		return false;
 	}
-	const params: unknown = value[struct];
-	if (typeof params !== "object" || params === null || !("variant" in params)) {
-		return false;
-	}
-	const { variant } = params;
-	return Array.isArray(variant) && CONTINUATION_KINDS.has(variant[0]);
+}
+
+/** The facts of an `effect/NotAContinuation` issue. */
+interface NotAContinuationInfo {
+	/** What the step handed the fiber instead of a continuation */
+	readonly returned: unknown;
 }
 
 /**
  * The panic a fiber ends with when a step hands it something that isn't a
- * continuation, its cause the value it got.
+ * continuation: `Panic (effect/NotAContinuation)`, whose message names what
+ * it got, and whose cause is an `effect/NotAContinuation` issue holding it.
+ * Built with `toPanic`, not thrown, since it is the payload of the fiber's
+ * `Panicked`.
  */
-function notAContinuation(returned: unknown): Panic<unknown> {
-	return new Panic({
-		name: "NotAContinuation",
-		message: `an effect step must return a continuation, got ${describeOutput(returned)}`,
-		cause: returned,
-	});
+function notAContinuation(
+	returned: unknown,
+): Panic<Issue<NotAContinuationInfo>> {
+	const info: NotAContinuationInfo = { returned };
+
+	return toPanic(
+		issue({
+			code: "effect/NotAContinuation",
+			message: "An effect step must return a continuation.",
+			value: info,
+		}),
+		{
+			message: `an effect step must return a continuation, got ${describeOutput(returned)}`,
+		},
+	);
 }
 
-/** Names what a step returned, with a hint for the likeliest mistakes. */
+/**
+ * Names what a step returned, with a hint for the likeliest mistakes: a
+ * `Promise` (use `Async`) and a struct that isn't a continuation (wrap a
+ * `Result` in `Ready`). Anything else is described by `describeThrown`. Total:
+ * the hints' reads are guarded, and `describeThrown` never throws.
+ */
 function describeOutput(returned: unknown): string {
-	if (returned === undefined || returned === null) return String(returned);
-	const type = typeof returned;
-	const article = type === "object" ? "an" : "a";
-	if (typeof returned !== "object" && typeof returned !== "function") {
-		return `${article} ${type}`;
+	if (
+		(typeof returned === "object" && returned !== null) ||
+		typeof returned === "function"
+	) {
+		try {
+			if ("then" in returned && typeof returned.then === "function") {
+				return "a Promise; an async function can't be a step: use Async";
+			}
+			if (struct in returned) {
+				return "a struct that isn't a continuation; wrap a Result in Ready";
+			}
+		} catch {
+			// A Proxy trap or getter threw: describe it without the hints
+		}
 	}
-	if ("then" in returned && typeof returned.then === "function") {
-		return "a Promise; an async function can't be a step: use Async";
-	}
-	if (struct in returned) {
-		return "a struct that isn't a continuation; wrap a Result in Ready";
-	}
-	return `${article} ${type}`;
+	return describeThrown(returned);
 }
 
 /**

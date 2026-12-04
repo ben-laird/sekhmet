@@ -4,7 +4,9 @@
  * back (`unwrap…Or`, `unwrap…OrElse`).
  */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Blocked, Failed } from "./core.ts";
 import {
 	expectBlocked,
@@ -46,14 +48,14 @@ Deno.test("the Failed unwraps return its error, or panic or fall back otherwise"
 
 		assertThrows(
 			() => expectFailed(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectFailed on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapFailed(other),
-			Error,
+			Panic,
 			"GuardError unwrapFailed failed!",
 			"unwrapFailed on another kind should panic",
 		);
@@ -123,14 +125,14 @@ Deno.test("the Blocked unwraps return its details, or panic or fall back otherwi
 
 		assertThrows(
 			() => expectBlocked(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectBlocked on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapBlocked(other),
-			Error,
+			Panic,
 			"GuardError unwrapBlocked failed!",
 			"unwrapBlocked on another kind should panic",
 		);
@@ -169,4 +171,40 @@ Deno.test("the Blocked unwraps return its details, or panic or fall back otherwi
 			"unwrapBlockedOrElse should fall back on another kind",
 		);
 	});
+});
+
+Deno.test("a failed unwrap's cause is an enum/UnexpectedVariant issue holding the error and its payload", () => {
+	/** The open-state policy's answer a blocked call holds. */
+	const ANSWER = "open";
+
+	/** The caller's expectation, which the panic should carry. */
+	const EXPECTATION = "must be Failed";
+
+	// Given: a Blocked guard error
+	const blocked = Blocked<string, string>(ANSWER);
+
+	// When: it is expected to be Failed
+	const thrown = assertThrows(
+		() => expectFailed(blocked, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expectFailed on a Blocked error should panic with the expectation",
+	);
+
+	// Then: the cause is enum's issue, naming the kind expected and holding the error
+	const issue = readIssue(thrown.cause);
+
+	assert(issue !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(issue),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(issue),
+		{ expected: ["Failed"], actual: blocked, cause: ANSWER },
+		"the issue should hold the kind expected, the error, and its payload as the cause",
+	);
 });

@@ -386,18 +386,18 @@ set for every package:
   is made, with `Vow.fromMini`. Internals still build mini vows.
 - **Double faults** (a hook that throws while it reports a handler's
   panic) follow main's `catchUnwind` contract. Sync: the
-  `Panic (PanicHook)` escapes the call that drained the queue, usually the
+  `Panic (panic/HookFailure)` escapes the call that drained the queue, usually the
   send, and the machine keeps draining: the send settles
   `Panicked(<handler's payload>)`, `isBusy()` clears and later sends
   settle, as `@sekhmet/dispatch` drains its listeners. Async: the send
-  settles `Panicked(<handler's payload>)` and the `Panic (PanicHook)`
+  settles `Panicked(<handler's payload>)` and the `Panic (panic/HookFailure)`
   escapes as an unhandled rejection. The old `boundary.ts` instead settled
   an async double fault as `Panicked(Panic (PanicHook))`. Pinned in
   `src/machine.test.ts` ("a sync double fault escapes the send, and the
   machine keeps draining"), on the sync path only.
   _A send's dependent that meets a double fault of its own (2026-11-29, a
   breaker policy under its own boundary) is held the same way: its
-  `Panic (PanicHook)` passes through the boundary a send settles under,
+  `Panic (panic/HookFailure)` passes through the boundary a send settles under,
   never reported again, and escapes once the queue has drained. Pinned in
   "a double fault a send's dependent met escapes once, not reported
   again"._
@@ -415,6 +415,18 @@ variant-name rule (#110; patterns.md, "Every enum is structured like
 It is removed from mini and main with no alias (pre-1.0). `rejectedState`
 and `rejectedEvent` stay: they span every variant, and a helper that spans
 variants is named for what the group means.
+
+### 20. `Rejection`'s unwraps raise enum's issue (owner decided, 2026-12-03)
+
+Part of [#164](https://github.com/ben-laird/sekhmet/issues/164)'s step 4:
+`Rejection`'s `expect…` and `unwrap…` call enum's `assertIsolated` with
+their message, so a failed one throws `Panic (enum/UnexpectedVariant)`
+with the caller's (or the default) message, and as its cause an issue whose
+facts are `{ expected: [kind], actual: self, cause: payload }`. Before, the
+cause was the rejection itself. There is no machine code for an unwrap, and
+the machine raises no other panic of its own: a handler's throw is the
+handler's, caught by the boundary (decision 8). Pinned in
+`src/rejection/mini/unwrap.test.ts`.
 
 ## Example clients (prototype, 2026-11-21)
 

@@ -5,6 +5,8 @@
  */
 
 import { Ok } from "@sekhmet/enum/result/mini";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini/core";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
 	Async,
@@ -78,14 +80,14 @@ Deno.test("the Ready unwraps return the value, or panic or fall back otherwise",
 
 		assertThrows(
 			() => expectReady(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectReady on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapReady(other),
-			Error,
+			Panic,
 			"Continuation unwrapReady failed!",
 			"unwrapReady on another kind should panic",
 		);
@@ -152,14 +154,14 @@ Deno.test("the Async unwraps return the function that starts the async work, or 
 
 		assertThrows(
 			() => expectAsync(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectAsync on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapAsync(other),
-			Error,
+			Panic,
 			"Continuation unwrapAsync failed!",
 			"unwrapAsync on another kind should panic",
 		);
@@ -226,14 +228,14 @@ Deno.test("the Deferred unwraps return the function that takes the next step, or
 
 		assertThrows(
 			() => expectDeferred(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectDeferred on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapDeferred(other),
-			Error,
+			Panic,
 			"Continuation unwrapDeferred failed!",
 			"unwrapDeferred on another kind should panic",
 		);
@@ -303,14 +305,14 @@ Deno.test("the Chained unwraps return the function that opens the steps, or pani
 
 		assertThrows(
 			() => expectChained(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectChained on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapChained(other),
-			Error,
+			Panic,
 			"Continuation unwrapChained failed!",
 			"unwrapChained on another kind should panic",
 		);
@@ -342,4 +344,40 @@ Deno.test("the Chained unwraps return the function that opens the steps, or pani
 			"unwrapChainedOrElse should compute the fallback from the value",
 		);
 	});
+});
+
+Deno.test("a failed unwrap panics with enum's UnexpectedVariant issue, holding the continuation and its payload", () => {
+	// Given: an Async continuation, which is not Ready
+	/** Starts async work that never resolves, with no cleanup. */
+	const START: AsyncContinuation<number> = () => undefined;
+
+	/** The caller's expectation, which the panic should carry. */
+	const EXPECTATION = "must be Ready";
+
+	const other: Continuation<number> = Async(START);
+
+	// When: it is expected to be Ready
+	const thrown = assertThrows(
+		() => expectReady(other, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expectReady on another kind should panic with the expectation",
+	);
+
+	// Then: the cause is an issue saying Ready was expected, holding the value and its payload
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Ready"], actual: other, cause: START },
+		"the issue should hold the kind expected, the continuation, and its payload as the cause",
+	);
 });

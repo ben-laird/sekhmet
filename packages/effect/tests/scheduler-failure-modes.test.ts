@@ -19,6 +19,7 @@ import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Ok, type Result } from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
+import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import {
 	assert,
@@ -40,7 +41,19 @@ const VALUE = 42;
 const TASK_FAILURE = "task failed";
 
 /** The name of the panic a fiber ends with when a step returns no continuation. */
-const NOT_A_CONTINUATION = "Panic (NotAContinuation)";
+const NOT_A_CONTINUATION = "Panic (effect/NotAContinuation)";
+
+/** An object whose every trap throws, as hostile untyped code might return. */
+function hostileProxy(): object {
+	const refuse = (): never => {
+		throw new Error("trap");
+	};
+
+	return new Proxy(
+		{},
+		{ get: refuse, has: refuse, getPrototypeOf: refuse, ownKeys: refuse },
+	);
+}
 
 /**
  * A scheduler whose schedule function only queues each turn, so the test
@@ -227,23 +240,103 @@ Deno.test("tasks that throw on a sync scheduler throw together once it is idle",
 	};
 
 	// When: it runs
-	const error = assertThrows(
+	const panic = assertThrows(
 		() => scheduler.run(seed),
-		AggregateError,
-		"",
-		"two throws should leave run() as one AggregateError",
+		Panic,
+		"2 scheduled tasks threw.",
+		"two throws should leave run() as one Panic",
 	);
 
-	// Then: both throws are in it, the other task ran, and the scheduler is idle
+	// Then: its issue holds both throws in order, the other task ran, and the
+	// scheduler is idle
 	assertEquals(
-		error.errors.map((each) => each instanceof Error && each.message),
+		panic.name,
+		"Panic (effect/TasksThrew)",
+		"the panic should be named after its issue's code",
+	);
+
+	const cause = readIssue(panic.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		cause.code(),
+		"effect/TasksThrew",
+		"the issue's code should say several tasks threw",
+	);
+
+	assertEquals(
+		cause.message(),
+		"Several scheduled tasks threw.",
+		"the issue's message should hold no runtime values",
+	);
+
+	const info = cause.value();
+
+	assert(
+		typeof info === "object" &&
+			info !== null &&
+			"thrown" in info &&
+			Array.isArray(info.thrown),
+		"the issue's value should hold the throws",
+	);
+
+	assertEquals(
+		info.thrown.map((each) => each instanceof Error && each.message),
 		[TASK_FAILURE, TASK_FAILURE],
-		"the error should hold both tasks' throws",
+		"the issue should hold both tasks' throws, in order",
 	);
 
 	assertEquals(ran, ["between"], "a task between two throws should run");
 
 	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+});
+
+Deno.test("hostile throws from several tasks still leave as one Panic holding them", () => {
+	// Given: a sync scheduler whose two tasks throw objects that throw when read
+	const scheduler = new Scheduler({ schedule: sync() });
+	const first = hostileProxy();
+	const second = hostileProxy();
+
+	// When: it runs them
+	const panic = assertThrows(
+		() => {
+			scheduler.run(() => {
+				scheduler.run(() => {
+					throw first;
+				});
+				scheduler.run(() => {
+					throw second;
+				});
+			});
+		},
+		Panic,
+		"2 scheduled tasks threw.",
+		"two hostile throws should still leave run() as one Panic",
+	);
+
+	// Then: its issue holds the very values thrown, in order
+	const info = readIssue(panic.cause)?.value();
+
+	assert(
+		typeof info === "object" &&
+			info !== null &&
+			"thrown" in info &&
+			Array.isArray(info.thrown),
+		"the issue's value should hold the throws",
+	);
+
+	assertStrictEquals(
+		info.thrown[0],
+		first,
+		"the first throw should come first",
+	);
+
+	assertStrictEquals(
+		info.thrown[1],
+		second,
+		"the second throw should come second",
+	);
 });
 
 Deno.test("an effect step that returns anything but a continuation ends its fiber Panicked", async (t) => {
@@ -280,7 +373,7 @@ Deno.test("an effect step that returns anything but a continuation ends its fibe
 			return {
 				// @ts-expect-error: a body that returns a number
 				effect: new Effect(() => VALUE),
-				got: "got a number",
+				got: `got ${VALUE}`,
 				settle: () => {},
 			};
 		},
@@ -288,7 +381,15 @@ Deno.test("an effect step that returns anything but a continuation ends its fibe
 			return {
 				// @ts-expect-error: a body that returns a plain object
 				effect: new Effect(() => ({})),
-				got: "got an object",
+				got: "got [object Object]",
+				settle: () => {},
+			};
+		},
+		"a body that returns a hostile Proxy": () => {
+			return {
+				// @ts-expect-error: a body that returns a Proxy that throws when read
+				effect: new Effect(() => hostileProxy()),
+				got: "got an unreadable object",
 				settle: () => {},
 			};
 		},
@@ -376,6 +477,52 @@ Deno.test("an effect step that returns anything but a continuation ends its fibe
 			assert(scheduler.state.isIdle(), "the scheduler should end Idle");
 		});
 	}
+});
+
+Deno.test("a NotAContinuation panic carries an effect/NotAContinuation issue holding what the step returned", () => {
+	// Given: a fiber whose body returns a plain object
+	/** What the body returns instead of a continuation. */
+	const RETURNED = { not: "a continuation" };
+
+	const { scheduler, runNextTurn } = handCrankedScheduler();
+	// @ts-expect-error: a body that returns a plain object
+	const effect: Effect<void, number, never> = new Effect(() => RETURNED);
+	const broken = forkAndCollect({ scheduler, effect });
+
+	// When: its turns run
+	const thrown: unknown[] = [];
+	runTurnsCollectingThrows({ runNextTurn, thrown });
+
+	// Then: the panic's cause is the issue, with a neutral message and the value
+	const [result] = broken;
+	const payload = result?.unwrapErr().unwrapPanicked();
+
+	assert(
+		payload instanceof Panic,
+		"the fiber should end Panicked with a Panic",
+	);
+
+	const cause = readIssue(payload.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		cause.code(),
+		"effect/NotAContinuation",
+		"the issue's code should say the step returned no continuation",
+	);
+
+	assertEquals(
+		cause.message(),
+		"An effect step must return a continuation.",
+		"the issue's message should state the rule, with no values",
+	);
+
+	assertEquals(
+		cause.value(),
+		{ returned: RETURNED },
+		"the issue should hold what the step returned",
+	);
 });
 
 Deno.test("an invalid stepBudget is refused before any work is scheduled", async (t) => {

@@ -1,3 +1,4 @@
+import { Panic } from "@sekhmet/primordials/panic";
 import { assertEquals, assertThrows } from "@std/assert";
 import { None, Some } from "./core.ts";
 import * as TestSubject from "./unwrap.ts";
@@ -25,10 +26,10 @@ Deno.test("expect() throws with custom message for None", () => {
 
 	// When: calling expect() on None
 
-	// Then: an error is thrown with the custom message
+	// Then: it panics with the custom message
 	assertThrows(
 		() => TestSubject.expect(option, MESSAGE),
-		Error,
+		Panic,
 		MESSAGE,
 		"expect() of a None should throw with the given message",
 	);
@@ -85,10 +86,10 @@ Deno.test("unwrap() throws with default message for None", () => {
 
 	// When: calling unwrap() on None
 
-	// Then: an error is thrown with default message
+	// Then: it panics with default message
 	assertThrows(
 		() => TestSubject.unwrap(option),
-		Error,
+		Panic,
 		"Option unwrap failed!",
 		"unwrap() of a None should throw with the default message",
 	);

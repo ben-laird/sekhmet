@@ -6,8 +6,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { GuardError } from "./core.ts";
 
 /**
@@ -18,25 +17,25 @@ import type { GuardError } from "./core.ts";
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Failed`
  * @returns The error
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Blocked, expectFailed, Failed, type GuardError } from "@sekhmet/breaker/guard-error/mini";
  *
  * const failed: GuardError<string, string> = Failed("timeout");
  * const blocked: GuardError<string, string> = Blocked("open");
  *
  * assertEquals(expectFailed(failed, "must be Failed"), "timeout");
- * assertThrows(() => expectFailed(blocked, "must be Failed"), Error, "must be Failed");
+ * assertThrows(() => expectFailed(blocked, "must be Failed"), Panic, "must be Failed");
  * ```
  */
 export function expectFailed<E, C>(self: GuardError<E, C>, message: string): E {
-	return match(self)({
-		Failed: (value) => value,
-		Blocked: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Failed", message);
+
+	return union(self);
 }
 
 /**
@@ -47,18 +46,19 @@ export function expectFailed<E, C>(self: GuardError<E, C>, message: string): E {
  * @template C The details of blocking
  * @param self The value to unwrap
  * @returns The error
- * @throws {Panic} GuardError unwrapFailed failed!, with the value as its cause, otherwise
+ * @throws {Panic} with message "GuardError unwrapFailed failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Blocked, Failed, type GuardError, unwrapFailed } from "@sekhmet/breaker/guard-error/mini";
  *
  * const failed: GuardError<string, string> = Failed("timeout");
  * const blocked: GuardError<string, string> = Blocked("open");
  *
  * assertEquals(unwrapFailed(failed), "timeout");
- * assertThrows(() => unwrapFailed(blocked), Error, "GuardError unwrapFailed failed!");
+ * assertThrows(() => unwrapFailed(blocked), Panic, "GuardError unwrapFailed failed!");
  * ```
  */
 export function unwrapFailed<E, C>(self: GuardError<E, C>): E {
@@ -132,28 +132,28 @@ export function unwrapFailedOrElse<E, C>(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Blocked`
  * @returns The details
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Blocked, expectBlocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error/mini";
  *
  * const failed: GuardError<string, string> = Failed("timeout");
  * const blocked: GuardError<string, string> = Blocked("open");
  *
  * assertEquals(expectBlocked(blocked, "must be Blocked"), "open");
- * assertThrows(() => expectBlocked(failed, "must be Blocked"), Error, "must be Blocked");
+ * assertThrows(() => expectBlocked(failed, "must be Blocked"), Panic, "must be Blocked");
  * ```
  */
 export function expectBlocked<E, C>(
 	self: GuardError<E, C>,
 	message: string,
 ): C {
-	return match(self)({
-		Failed: () => panic({ message, cause: self }),
-		Blocked: (value) => value,
-	});
+	assertIsolated(self, "Blocked", message);
+
+	return union(self);
 }
 
 /**
@@ -164,18 +164,19 @@ export function expectBlocked<E, C>(
  * @template C The details of blocking
  * @param self The value to unwrap
  * @returns The details
- * @throws {Panic} GuardError unwrapBlocked failed!, with the value as its cause, otherwise
+ * @throws {Panic} with message "GuardError unwrapBlocked failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Blocked, Failed, type GuardError, unwrapBlocked } from "@sekhmet/breaker/guard-error/mini";
  *
  * const failed: GuardError<string, string> = Failed("timeout");
  * const blocked: GuardError<string, string> = Blocked("open");
  *
  * assertEquals(unwrapBlocked(blocked), "open");
- * assertThrows(() => unwrapBlocked(failed), Error, "GuardError unwrapBlocked failed!");
+ * assertThrows(() => unwrapBlocked(failed), Panic, "GuardError unwrapBlocked failed!");
  * ```
  */
 export function unwrapBlocked<E, C>(self: GuardError<E, C>): C {

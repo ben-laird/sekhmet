@@ -7,7 +7,9 @@
 import { union } from "@sekhmet/enum/core/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { isErr, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { cleanupStack } from "@/src/cleanup.ts";
 import type { NeedEnds } from "@/src/condition.ts";
@@ -29,7 +31,7 @@ import {
 } from "@/src/graph.ts";
 import type {
 	GraphError,
-	UndeclaredGuardReadCause,
+	UndeclaredGuardReadInfo,
 } from "@/src/graph-error/main/mod.ts";
 import type { BoundJob, Job, Roots, StepDefinition } from "@/src/job.ts";
 import type { AnyNeed, EndView, Guard } from "@/src/need.ts";
@@ -113,9 +115,10 @@ export interface RunReport<J> {
 }
 
 /**
- * The cause of the panic for a `r.step` called after its job finished.
+ * The value of the `job/StepAfterFinish` issue a `r.step` called after its
+ * job finished panics with.
  */
-export interface JobMisuseCause {
+interface StepAfterFinishInfo {
 	/** The job whose body misused the step */
 	readonly job: string;
 }
@@ -351,11 +354,16 @@ export async function runJobs<M, J extends Roots<M>>({
 							? undefined
 							: settled.get(settledRead.need);
 					if (!declared || outcome === undefined) {
-						return panic<UndeclaredGuardReadCause>({
-							name: "UndeclaredGuardRead",
-							message: `a guard of job "${job.name}" (${guard.describe}) read "${name}", which it didn't declare in its reads`,
-							cause: { job: job.name, guard: guard.describe, read: name },
-						});
+						return raiseToPanic(
+							issue<UndeclaredGuardReadInfo>({
+								code: "job/UndeclaredGuardRead",
+								message: "A guard read a need it didn't declare in its reads.",
+								value: { job: job.name, guard: guard.describe, read: name },
+							}),
+							{
+								message: `a guard of job "${describeThrown(job.name)}" (${describeThrown(guard.describe)}) read "${describeThrown(name)}", which it didn't declare in its reads`,
+							},
+						);
 					}
 					return unerased(outcome);
 				},
@@ -425,11 +433,16 @@ export async function runJobs<M, J extends Roots<M>>({
 			run: work,
 		}: StepDefinition<U>): Promise<U> => {
 			if (!running) {
-				panic<JobMisuseCause>({
-					name: "StepAfterFinish",
-					message: `r.step({ name: "${step}" }) was called after job "${name}" finished`,
-					cause: { job: name },
-				});
+				raiseToPanic(
+					issue<StepAfterFinishInfo>({
+						code: "job/StepAfterFinish",
+						message: "A step was called after its job finished.",
+						value: { job: name },
+					}),
+					{
+						message: `r.step({ name: "${describeThrown(step)}" }) was called after job "${describeThrown(name)}" finished`,
+					},
+				);
 			}
 			onEvent(events.StepStarted({ job: name, step }));
 			try {
@@ -473,7 +486,7 @@ export async function runJobs<M, J extends Roots<M>>({
 		counted.push({ outcome, continueOnError });
 		onEvent(terminalEvent({ job: name, outcome }));
 		if (failFast && outcome.isFailed() && !continueOnError) {
-			cancel.abort(new Error(`failFast: job "${name}" failed`));
+			cancel.abort(new Error(`failFast: job "${describeThrown(name)}" failed`));
 		}
 		return outcome;
 	}

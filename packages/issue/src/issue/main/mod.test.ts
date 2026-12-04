@@ -1,12 +1,14 @@
 /** The main Issue, in method form. */
 
+import { Panic } from "@sekhmet/primordials/panic";
 import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
+	assertThrows,
 } from "@std/assert";
 import * as mini from "../mini/mod.ts";
-import { Issue, issue } from "./mod.ts";
+import { Issue, isIssue, issue, readIssue } from "./mod.ts";
 
 /** The config path a NotFound issue holds. */
 const PATH = "app.json";
@@ -76,5 +78,95 @@ Deno.test("readers are methods, and wrap returns a main Issue", () => {
 		wrapped.render(),
 		"config/LoadFailed: No.\ncaused by config/NotFound: No config file.",
 		"render() should print the wrapper, then its cause",
+	);
+});
+
+Deno.test("raiseToPanic is a method, and its panic is caused by the main issue", () => {
+	// Given: a main issue
+	const subject = notFound(PATH);
+
+	// When: it is made a panic with the method
+	const thrown = assertThrows(
+		() => subject.raiseToPanic(),
+		Panic,
+		"No config file.",
+		"raiseToPanic() should throw a Panic",
+	);
+
+	// Then: the panic is named after the code and caused by the issue
+	assertEquals(
+		thrown.name,
+		"Panic (config/NotFound)",
+		"the panic's name should be the issue's code",
+	);
+
+	assertStrictEquals(
+		thrown.cause,
+		subject,
+		"the panic's cause should be the main issue itself",
+	);
+});
+
+Deno.test("toPanic is a method, and its panic is caused by the main issue", () => {
+	// Given: a main issue
+	const subject = notFound(PATH);
+
+	// When: it is made a panic with the method, without throwing
+	const made = subject.toPanic();
+
+	// Then: the panic is named after the code and caused by the issue
+	assertEquals(
+		made.name,
+		"Panic (config/NotFound)",
+		"the panic's name should be the issue's code",
+	);
+
+	assertStrictEquals(
+		made.cause,
+		subject,
+		"the panic's cause should be the main issue itself",
+	);
+});
+
+Deno.test("readIssue hands out a main Issue, or undefined", () => {
+	// Given: a mini issue, and a value that isn't one
+	const original = mini.issue({
+		value: PATH,
+		code: "config/NotFound",
+		message: "No.",
+	});
+
+	// When: each is read
+	const snapshot = readIssue(original);
+	const nothing = readIssue(PATH);
+
+	// Then: the snapshot is a main Issue with what was read, and the other
+	// reads as undefined
+	assertInstanceOf(snapshot, Issue, "the snapshot should be a main Issue");
+
+	assertEquals(
+		snapshot.value(),
+		PATH,
+		"the snapshot's methods should read what was read",
+	);
+
+	assertEquals(nothing, undefined, "a non-issue should read as undefined");
+});
+
+Deno.test("isIssue recognizes main and mini issues alike", () => {
+	// Given: a main issue and a mini one
+	const candidates: unknown[] = [
+		notFound(PATH),
+		mini.issue({ value: PATH, code: "config/NotFound", message: "No." }),
+	];
+
+	// When: each is checked
+	const results = candidates.map(isIssue);
+
+	// Then: both are issues
+	assertEquals(
+		results,
+		[true, true],
+		"isIssue should recognize an issue in either form",
 	);
 });

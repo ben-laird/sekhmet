@@ -1,6 +1,12 @@
 import { intoInner } from "@sekhmet/enum/either/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err } from "@sekhmet/enum/result/mini/core";
+import { code, value } from "@sekhmet/issue/issue/mini/accessors";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
+import { wrap } from "@sekhmet/issue/issue/mini/transform";
+import { struct } from "@sekhmet/primordials/struct";
 import { poll } from "@sekhmet/vow/mini/accessors";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import {
@@ -34,6 +40,14 @@ import { Ok, type Outcome } from "@/src/outcome/mini/core.ts";
 import { recover, unwrapPanicked } from "@/src/outcome/mini/panic.ts";
 import { isPanicked } from "@/src/outcome/mini/predicates.ts";
 import { unwrap, unwrapErr } from "@/src/outcome/mini/unwrap.ts";
+
+/**
+ * An object shaped like an issue built by another copy of `@sekhmet/issue`:
+ * its params under the shared struct key, with no class of ours behind it.
+ */
+function issueFromAnotherCopy(params: object): object {
+	return { [struct]: params };
+}
 
 /** A runtime whose hook records every report instead of printing it. */
 function recordingRuntime(): {
@@ -469,10 +483,13 @@ Deno.test("Chained hooks both run, the new one first", () => {
 });
 
 Deno.test("A throwing hook panics out of the boundary", async (t) => {
-	await t.step("the boundary throws a PanicHook panic", () => {
+	await t.step("the boundary throws a hook-failure panic", () => {
 		// Given: a runtime whose hook throws
 		/** The name of the panic a boundary throws when its hook throws. */
-		const HOOK_FAILURE = "Panic (PanicHook)";
+		const HOOK_FAILURE = "Panic (panic/HookFailure)";
+
+		/** The code of the issue that causes it. */
+		const HOOK_FAILURE_CODE = "panic/HookFailure";
 
 		const runtime = definePanicRuntime();
 		const hookError = new Error("hook broke");
@@ -499,10 +516,66 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 			"the escaping Panic should be named for the hook failure",
 		);
 
+		const cause = readIssue(thrown.cause);
+
 		assertEquals(
-			thrown.cause,
+			cause === undefined ? undefined : code(cause),
+			HOOK_FAILURE_CODE,
+			"the escaping Panic's cause should be the hook-failure issue",
+		);
+
+		assertEquals(
+			cause === undefined ? undefined : value(cause),
 			{ payload, thrown: hookError },
-			"the escaping Panic should carry the payload and the hook's throw",
+			"the issue should hold the payload and the hook's throw",
+		);
+
+		assertEquals(
+			thrown.message,
+			"The panic hook threw Error: hook broke while reporting Panic: boom.",
+			"the message should name what the hook threw and what it reported",
+		);
+	});
+
+	await t.step("hostile values never stop the hook failure", () => {
+		/** The message when neither value can be read. */
+		const MESSAGE =
+			"The panic hook threw an unreadable object while reporting Panic: boom.";
+
+		// Given: a runtime whose hook throws a Proxy that refuses every read
+		const refuse = (): never => {
+			throw new Error("no reads here");
+		};
+		const hostile = new Proxy(
+			{},
+			{ get: refuse, has: refuse, ownKeys: refuse, getPrototypeOf: refuse },
+		);
+		const runtime = definePanicRuntime();
+		runtime.setHook(() => {
+			throw hostile;
+		});
+
+		// When: the boundary catches an unwind
+		const thrown = assertThrows(
+			() =>
+				runtime.catchUnwind(() => {
+					throw boom();
+				}),
+			Panic,
+			undefined,
+			"a hostile throw from the hook should still make a hook failure",
+		);
+
+		// Then: the message describes the hostile value without reading it
+		assertEquals(
+			thrown.message,
+			MESSAGE,
+			"an unreadable throw should be described, never read",
+		);
+
+		assert(
+			isPanicHookFailure(thrown),
+			"the panic should still be a hook failure",
 		);
 	});
 
@@ -550,7 +623,7 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 	await t.step("an outer boundary reports and catches it", () => {
 		// Given: an outer runtime with a recording hook around a throwing one
 		/** The name of the panic a boundary throws when its hook throws. */
-		const HOOK_FAILURE = "Panic (PanicHook)";
+		const HOOK_FAILURE = "Panic (panic/HookFailure)";
 
 		const outer = recordingRuntime();
 		const inner = definePanicRuntime();
@@ -566,7 +639,7 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 			});
 		});
 
-		// Then: the outer boundary reports the PanicHook panic, not the payload
+		// Then: the outer boundary reports the hook-failure panic, not the payload
 		const caught = unwrapPanicked(settledNow(result));
 
 		assertInstanceOf(caught, Panic, "the outer boundary should catch a Panic");
@@ -591,7 +664,10 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 	});
 });
 
-Deno.test("isPanicHookFailure() recognizes only a boundary's hook-failure panic", async (t) => {
+Deno.test("isPanicHookFailure() recognizes a hook failure by its cause issue's code", async (t) => {
+	/** The code of the issue that causes a hook failure. */
+	const HOOK_FAILURE_CODE = "panic/HookFailure";
+
 	await t.step("the panic a boundary throws when its hook throws", () => {
 		// Given: a runtime whose hook throws, and a payload
 		const runtime = definePanicRuntime();
@@ -617,30 +693,92 @@ Deno.test("isPanicHookFailure() recognizes only a boundary's hook-failure panic"
 		);
 
 		assertStrictEquals(
-			thrown.cause.payload,
+			value(thrown.cause).payload,
 			payload,
 			"the narrowed cause should hold the payload",
 		);
 
 		assertStrictEquals(
-			thrown.cause.thrown,
+			value(thrown.cause).thrown,
 			hookError,
 			"the narrowed cause should hold the hook's throw",
 		);
 	});
 
-	await t.step("look-alikes and other payloads", () => {
-		// Given: a hand-made Panic with the same name and cause shape, and others
+	await t.step("one whose cause is an issue from another copy", () => {
+		// Given: a Panic whose cause has an issue's shape, built by no class of ours
+		const failure = { payload: boom(), thrown: new Error("hook broke") };
+		const theirs = new Panic({
+			name: HOOK_FAILURE_CODE,
+			message: "the panic hook threw while reporting a panic",
+			cause: issueFromAnotherCopy({
+				value: failure,
+				code: HOOK_FAILURE_CODE,
+				message: "the panic hook threw while reporting a panic",
+			}),
+		});
+
+		// When: the guard checks it
+		const recognized = isPanicHookFailure(theirs);
+
+		// Then: it is recognized by the issue's shape and code
+		assert(recognized, "another copy's hook failure should be recognized");
+
+		assertStrictEquals(
+			value(theirs.cause).payload,
+			failure.payload,
+			"its value should be readable through this copy's accessors",
+		);
+	});
+
+	await t.step("a Panic built by hand with that cause", () => {
+		// Given: a Panic built by hand around an issue with the hook failure's code
+		const forged = new Panic({
+			message: "forged",
+			cause: issue({
+				value: { payload: 1, thrown: 2 },
+				code: HOOK_FAILURE_CODE,
+				message: "forged",
+			}),
+		});
+
+		// When: the guard checks it
+		const recognized = isPanicHookFailure(forged);
+
+		// Then: it passes, the accepted cost of recognizing by code
+		assert(recognized, "a Panic caused by that issue should be recognized");
+	});
+
+	await t.step("other causes and other payloads", () => {
+		// Given: panics with the old name, another code, a value of another
+		// shape, or a cause that throws, and values that aren't panics
 		const revoked = Proxy.revocable({}, {});
 		revoked.revoke();
 		const others: unknown[] = [
 			new Panic({
 				name: "PanicHook",
-				message: "forged",
+				message: "old name",
 				cause: { payload: 1, thrown: 2 },
 			}),
+			new Panic({
+				message: "another code",
+				cause: issue({
+					value: { payload: 1, thrown: 2 },
+					code: "panic/Other",
+					message: "another code",
+				}),
+			}),
+			new Panic({
+				message: "another value",
+				cause: issue({ value: null, code: HOOK_FAILURE_CODE, message: "m" }),
+			}),
+			new (class extends Panic<null> {
+				override get cause(): never {
+					throw new Error("no cause here");
+				}
+			})({ message: "cause getter throws", cause: null }),
 			new Error("plain"),
-			"Panic (PanicHook)",
+			HOOK_FAILURE_CODE,
 			undefined,
 			revoked.proxy,
 		];
@@ -648,11 +786,11 @@ Deno.test("isPanicHookFailure() recognizes only a boundary's hook-failure panic"
 		// When: the guard checks each
 		const accepted = others.filter(isPanicHookFailure);
 
-		// Then: it rejects them all, without throwing on the revoked Proxy
+		// Then: it rejects them all, without throwing
 		assertEquals(
 			accepted,
 			[],
-			"the guard should reject look-alikes and every other payload",
+			"the guard should reject every other cause and payload",
 		);
 	});
 });
@@ -983,7 +1121,7 @@ Deno.test("A hook that throws on async work escapes after the vow settles", asyn
 	fail(payload);
 	const reason = await escaped;
 
-	// Then: the vow settled as Panicked, and the Panic (PanicHook) escaped
+	// Then: the vow settled as Panicked, and the Panic (panic/HookFailure) escaped
 	assertEquals(
 		source.derived.length,
 		1,
@@ -1002,7 +1140,7 @@ Deno.test("A hook that throws on async work escapes after the vow settles", asyn
 	);
 
 	assertStrictEquals(
-		reason.cause.payload,
+		value(reason.cause).payload,
 		payload,
 		"the escaping panic should carry the rejection",
 	);
@@ -1036,14 +1174,14 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 			runtime.catchUnwind(() => rejectsAtOnce(payload));
 		}, "a hook failing on a synchronous rejection should escape catchUnwind");
 
-		// Then: the Panic (PanicHook) escapes synchronously, as when then throws
+		// Then: the Panic (panic/HookFailure) escapes synchronously, as when then throws
 		assert(
 			isPanicHookFailure(thrown),
 			"what escapes should be the hook-failure panic",
 		);
 
 		assertStrictEquals(
-			thrown.cause.payload,
+			value(thrown.cause).payload,
 			payload,
 			"the escaping panic should carry the rejection",
 		);
@@ -1066,14 +1204,14 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 			"a hook failing on a throwing then should escape catchUnwind",
 		);
 
-		// Then: the Panic (PanicHook) escapes synchronously
+		// Then: the Panic (panic/HookFailure) escapes synchronously
 		assert(
 			isPanicHookFailure(thrown),
 			"what escapes should be the hook-failure panic",
 		);
 
 		assertStrictEquals(
-			thrown.cause.payload,
+			value(thrown.cause).payload,
 			payload,
 			"the escaping panic should carry then's throw",
 		);
@@ -1095,14 +1233,14 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 			runtime.catchUnwind<unknown>(() => outer);
 		}, "a hook failing on a nested synchronous rejection should escape catchUnwind");
 
-		// Then: the Panic (PanicHook) escapes through both levels
+		// Then: the Panic (panic/HookFailure) escapes through both levels
 		assert(
 			isPanicHookFailure(thrown),
 			"what escapes should be the hook-failure panic",
 		);
 
 		assertStrictEquals(
-			thrown.cause.payload,
+			value(thrown.cause).payload,
 			payload,
 			"the escaping panic should carry the inner rejection",
 		);
@@ -1142,7 +1280,7 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 	fulfil(VALUE);
 	const reason = await escaped;
 
-	// Then: the vow still resolved, and the Panic (PanicHook) escaped
+	// Then: the vow still resolved, and the Panic (panic/HookFailure) escaped
 	assertEquals(
 		settledNow(caught),
 		Ok(VALUE),
@@ -1155,7 +1293,7 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 	);
 
 	assertStrictEquals(
-		reason.cause.payload,
+		value(reason.cause).payload,
 		bug,
 		"the escaping panic should carry the dependent's throw",
 	);
@@ -1213,7 +1351,7 @@ Deno.test("A hook that throws on a rejection and a dependent lets the first esca
 	);
 
 	assertStrictEquals(
-		reason.cause.payload,
+		value(reason.cause).payload,
 		rejection,
 		"the first failure, the rejection's, should be the one that escapes",
 	);
@@ -1364,7 +1502,25 @@ Deno.test("catchUnwind() of a resolve reports a single throwing waiter once", as
 	});
 });
 
-Deno.test("Several throwing dependents are one AggregateError report", async (t) => {
+/**
+ * The throws a vow's `vow/DependentsThrew` panic holds, read by shape from
+ * its issue cause; `undefined` if `payload` is not such a panic.
+ */
+function dependentsThrewOf(payload: unknown): readonly unknown[] | undefined {
+	if (!(payload instanceof Panic)) return undefined;
+	const cause = readIssue(payload.cause);
+	if (cause === undefined || code(cause) !== "vow/DependentsThrew") {
+		return undefined;
+	}
+	const facts = value(cause);
+	if (typeof facts !== "object" || facts === null || !("thrown" in facts)) {
+		return undefined;
+	}
+	const { thrown } = facts;
+	return Array.isArray(thrown) ? thrown : undefined;
+}
+
+Deno.test("Several throwing dependents are one vow panic's report", async (t) => {
 	await t.step("fresh throws", async () => {
 		// Given: async work with two dependents that throw different payloads
 		const { runtime, reports } = recordingRuntime();
@@ -1381,7 +1537,7 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		// When: the work settles
 		await wait(caught);
 
-		// Then: one report, wrapping a plain AggregateError holding both, in order
+		// Then: one report, of vow's own panic holding both, in order
 		assertEquals(
 			reports.length,
 			1,
@@ -1391,22 +1547,22 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 
 		assertInstanceOf(report?.payload, Panic, "the report should be a Panic");
 
-		assertInstanceOf(
-			report.payload.cause,
-			AggregateError,
-			"the one report should wrap an AggregateError",
+		assertEquals(
+			report.payload.name,
+			"Panic (vow/DependentsThrew)",
+			"the report should be vow's own panic, not a foreign wrapper",
 		);
 
 		assertEquals(
-			report.payload.cause.errors,
+			dependentsThrewOf(report.payload),
 			[first, second],
-			"the AggregateError should hold every throw, in order",
+			"the panic's issue should hold every throw, in order",
 		);
 	});
 
 	await t.step("an entry reported before is accepted again", () => {
 		// Given: a payload already reported, and two waiters, one unwrapping it
-		/** The payload's report, then the AggregateError's. */
+		/** The payload's report, then the vow panic's. */
 		const REPORTS = 2;
 
 		const { runtime, reports } = recordingRuntime();
@@ -1426,11 +1582,11 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		// When: waking both inside a boundary
 		runtime.catchUnwind(() => resolve(1));
 
-		// Then: the payload, then the AggregateError holding it again
+		// Then: the payload, then the vow panic holding it again
 		assertEquals(
 			reports.length,
 			REPORTS,
-			"the payload and then the AggregateError should each be reported",
+			"the payload and then the vow panic should each be reported",
 		);
 
 		assertStrictEquals(
@@ -1440,18 +1596,11 @@ Deno.test("Several throwing dependents are one AggregateError report", async (t)
 		);
 		const second = reports[1]?.payload;
 
-		assertInstanceOf(second, Panic, "the second report should be a Panic");
-
-		assertInstanceOf(
-			second.cause,
-			AggregateError,
-			"the second report should wrap an AggregateError",
-		);
-
+		// Report-once is by identity: it never looks inside the issue's value
 		assertEquals(
-			second.cause.errors,
+			dependentsThrewOf(second),
 			[payload, other],
-			"the AggregateError should hold the already-reported payload again",
+			"the vow panic's issue should hold the already-reported payload again",
 		);
 	});
 });
@@ -1692,6 +1841,277 @@ Deno.test("defaultPanicHook writes a 'panicked:' report to console.error", async
 			error.calls.length,
 			1,
 			"a fresh runtime should report through the default hook",
+		);
+	});
+});
+
+Deno.test("defaultPanicHook renders an issue cause with issue's render", async (t) => {
+	/** A stack as V8 writes it for the panic below: its header, then frames. */
+	const STACK =
+		"Panic (config/LoadFailed): Couldn't load the config.\n    at load (app.js:1:1)";
+
+	/**
+	 * The report: the panic's header, the rendered issue without its heading
+	 * (which would repeat the header's message), then the frames.
+	 */
+	const REPORT = [
+		"panicked: Panic (config/LoadFailed): Couldn't load the config.",
+		"caused by config/NotFound: No config file at `app.json`.",
+		"  hint: Create one, or run with the default config.",
+		"    at load (app.js:1:1)",
+	].join("\n");
+
+	/** A panic message of the caller's own, which the issue's doesn't start. */
+	const CALLER_MESSAGE = "Startup stopped.";
+
+	/** A stack as V8 writes it for a panic with the caller's message. */
+	const CALLER_STACK =
+		"Panic (config/LoadFailed): Startup stopped.\n    at load (app.js:1:1)";
+
+	/** What a struct's params are stored under, as the console would show it. */
+	const STRUCT_KEY = "Symbol(@sekhmet/struct@1)";
+
+	/** The wording of the issue at the bottom of the chain. */
+	const NOT_FOUND = {
+		code: "config/NotFound",
+		message: "No config file at `app.json`.",
+		hint: "Create one, or run with the default config.",
+	};
+
+	/** The wording of the issue that wraps it, and names the panic. */
+	const LOAD_FAILED = {
+		code: "config/LoadFailed",
+		message: "Couldn't load the config.",
+	};
+
+	await t.step("raised with no message, the heading prints once", () => {
+		// Given: a stubbed console.error and a panic raised from an issue chain,
+		// whose message is the issue's
+		using error = stub(console, "error");
+		const notFound = issue({ value: "app.json", ...NOT_FOUND });
+		const payload = assertThrows(
+			() => raiseToPanic(wrap(notFound, LOAD_FAILED)),
+			Panic,
+			undefined,
+			"raising an issue should throw a Panic",
+		);
+
+		// When: the default hook reports it
+		defaultPanicHook({ payload, stack: STACK });
+
+		// Then: one string: the header, the rest of the issue, then the frames
+		assertEquals(
+			error.calls[0]?.args,
+			[REPORT],
+			"the report should say the issue's message once, then its causes",
+		);
+
+		assert(
+			!String(error.calls[0]?.args[0]).includes(STRUCT_KEY),
+			"the report should not show the issue's struct",
+		);
+	});
+
+	await t.step("an issue from another copy", () => {
+		// Given: a stubbed console.error and a panic whose cause is another
+		// copy's issue, wrapping another copy's issue
+		using error = stub(console, "error");
+		const notFound = issueFromAnotherCopy({ value: "app.json", ...NOT_FOUND });
+		const payload = new Panic({
+			name: LOAD_FAILED.code,
+			message: LOAD_FAILED.message,
+			cause: issueFromAnotherCopy({
+				value: { cause: notFound },
+				...LOAD_FAILED,
+			}),
+		});
+
+		// When: the default hook reports it
+		defaultPanicHook({ payload, stack: STACK });
+
+		// Then: it renders as this copy's issue would, recognized by its shape
+		assertEquals(
+			error.calls[0]?.args,
+			[REPORT],
+			"another copy's issue should render as this copy's does",
+		);
+	});
+
+	await t.step("raised with a message of its own, both print", () => {
+		/** The report: the caller's message, the whole issue, then the frames. */
+		const BOTH = [
+			"panicked: Panic (config/LoadFailed): Startup stopped.",
+			"config/LoadFailed: Couldn't load the config.",
+			"caused by config/NotFound: No config file at `app.json`.",
+			"  hint: Create one, or run with the default config.",
+			"    at load (app.js:1:1)",
+		].join("\n");
+
+		// Given: a stubbed console.error and a panic raised with the caller's
+		// message
+		using error = stub(console, "error");
+		const notFound = issue({ value: "app.json", ...NOT_FOUND });
+		const payload = assertThrows(
+			() => {
+				return raiseToPanic(wrap(notFound, LOAD_FAILED), {
+					message: CALLER_MESSAGE,
+				});
+			},
+			Panic,
+			undefined,
+			"raising an issue should throw a Panic",
+		);
+
+		// When: the default hook reports it
+		defaultPanicHook({ payload, stack: CALLER_STACK });
+
+		// Then: the header says the caller's message, and the issue its own
+		assertEquals(
+			error.calls[0]?.args,
+			[BOTH],
+			"a different message should leave the issue's heading in",
+		);
+	});
+
+	await t.step("a multi-line message that starts with the issue's", () => {
+		/** Facts a caller adds after the issue's message, as workflow's do. */
+		const FACTS = "\n  expected: 1\n  actual: 2";
+
+		/** The report: the multi-line header, the issue's causes, the frames. */
+		const ONCE = [
+			"panicked: Panic (config/LoadFailed): Couldn't load the config.",
+			"  expected: 1",
+			"  actual: 2",
+			"caused by config/NotFound: No config file at `app.json`.",
+			"  hint: Create one, or run with the default config.",
+			"    at load (app.js:1:1)",
+		].join("\n");
+
+		// Given: a stubbed console.error and a panic whose message is the
+		// issue's, followed by facts on lines of their own
+		using error = stub(console, "error");
+		const notFound = issue({ value: "app.json", ...NOT_FOUND });
+		const said = `${LOAD_FAILED.message}${FACTS}`;
+		const payload = assertThrows(
+			() => raiseToPanic(wrap(notFound, LOAD_FAILED), { message: said }),
+			Panic,
+			undefined,
+			"raising an issue should throw a Panic",
+		);
+
+		// When: the default hook reports it
+		defaultPanicHook({
+			payload,
+			stack: `Panic (config/LoadFailed): ${said}\n    at load (app.js:1:1)`,
+		});
+
+		// Then: the issue's message prints once, in the header
+		assertEquals(
+			error.calls[0]?.args,
+			[ONCE],
+			"a message that starts with the issue's should not repeat it",
+		);
+	});
+
+	await t.step("an issue is read once", () => {
+		/** The report, rendered from what the cause held at its first read. */
+		const FIRST_READ = [
+			"panicked: Panic (config/LoadFailed): Startup stopped.",
+			"config/LoadFailed: Couldn't load the config.",
+			"    at load (app.js:1:1)",
+		].join("\n");
+
+		// Given: a stubbed console.error and a panic whose cause has an issue's
+		// shape at the first read, then throws on every read after
+		using error = stub(console, "error");
+		let reads = 0;
+		const params = {
+			value: null,
+			get code(): string {
+				reads++;
+				if (reads > 1) throw new Error("read once only");
+				return LOAD_FAILED.code;
+			},
+			message: LOAD_FAILED.message,
+		};
+		const payload = new Panic({
+			name: LOAD_FAILED.code,
+			message: CALLER_MESSAGE,
+			cause: issueFromAnotherCopy(params),
+		});
+
+		// When: the default hook reports it
+		defaultPanicHook({ payload, stack: CALLER_STACK });
+
+		// Then: it renders the one read, never reading the cause again
+		assertEquals(
+			error.calls[0]?.args,
+			[FIRST_READ],
+			"the issue should render from a single read, without throwing",
+		);
+	});
+
+	await t.step("a hostile cause", () => {
+		/** The report's header for the panic below. */
+		const HEADER = "panicked: Panic: bad state";
+
+		// Given: a stubbed console.error and a panic whose cause refuses every read
+		using error = stub(console, "error");
+		const refuse = (): never => {
+			throw new Error("no reads here");
+		};
+		const hostile = new Proxy(
+			{},
+			{ get: refuse, has: refuse, ownKeys: refuse, getPrototypeOf: refuse },
+		);
+		const payload = new Panic({ message: "bad state", cause: hostile });
+
+		// When: the default hook reports it
+		defaultPanicHook({ payload, stack: "Panic: bad state" });
+
+		// Then: it reports without throwing, the cause left to the console
+		assertEquals(
+			error.calls[0]?.args[0],
+			HEADER,
+			"a hostile cause should not stop the report",
+		);
+	});
+
+	await t.step("a hook failure shows what the hook threw and reported", () => {
+		/** The panic's message, which names what the hook threw and reported. */
+		const MESSAGE =
+			"The panic hook threw Error: reporter offline while reporting Panic: bad state.";
+
+		/** The issue's message: stable wording, with no runtime values. */
+		const ISSUE_MESSAGE = "The panic hook threw while reporting a panic.";
+
+		// Given: a stubbed console.error, and an outer runtime with the default
+		// hook around one whose hook throws
+		using error = stub(console, "error");
+		const outer = definePanicRuntime();
+		const inner = definePanicRuntime();
+		inner.setHook(() => {
+			throw new Error("reporter offline");
+		});
+
+		// When: the inner hook fails, and the outer default hook reports it
+		outer.catchUnwind(() => {
+			return inner.catchUnwind(() =>
+				panic({ message: "bad state", cause: null }),
+			);
+		});
+
+		// Then: the header names the two values, and the issue follows it in its
+		// stable wording, before the engine's frames
+		const lines = String(error.calls[0]?.args[0]).split("\n");
+
+		assertEquals(
+			lines.slice(0, 2),
+			[
+				`panicked: Panic (panic/HookFailure): ${MESSAGE}`,
+				`panic/HookFailure: ${ISSUE_MESSAGE}`,
+			],
+			"the header should name both values, with the issue right under it",
 		);
 	});
 });

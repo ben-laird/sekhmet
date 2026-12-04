@@ -5,7 +5,9 @@
  */
 
 import { union } from "@sekhmet/enum/core/mini";
-import { assertEquals, assertThrows } from "@std/assert";
+import * as panicIssue from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 
 import {
 	Custom,
@@ -217,7 +219,7 @@ Deno.test("expect… and unwrap… give their own kind's details", () => {
 });
 
 Deno.test("expect… and unwrap… panic on every other kind", () => {
-	// Given: each kind, and a issue of another kind
+	// Given: each kind, and an issue of another kind
 	const pairs = KINDS.map((own, i) => {
 		const other = KINDS[(i + 1) % KINDS.length] ?? own;
 
@@ -228,24 +230,41 @@ Deno.test("expect… and unwrap… panic on every other kind", () => {
 
 	// Then: each panics, expect… with the expectation and unwrap… with its name
 	for (const { own, other } of pairs) {
-		assertThrows(
+		const thrown = assertThrows(
 			() => own.expect(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			`expect${own.kind} should panic with the expectation on another kind`,
 		);
 
 		assertThrows(
 			() => own.unwrap(other),
-			Error,
+			Panic,
 			`SchemaIssue unwrap${own.kind} failed!`,
 			`unwrap${own.kind} should panic on another kind`,
+		);
+
+		// Then: its cause is enum's issue, naming the kind expected and the one found
+		const cause = panicIssue.readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			panicIssue.code(cause),
+			"enum/UnexpectedVariant",
+			"the issue's code should say the variant was unexpected",
+		);
+
+		assertEquals(
+			panicIssue.value(cause),
+			{ expected: [own.kind], actual: other, cause: union(other) },
+			"the issue should hold the kind expected, the value, and its details as the cause",
 		);
 	}
 });
 
 Deno.test("unwrap…Or and unwrap…OrElse give their own kind's details, or fall back", () => {
-	// Given: each kind, and a issue of another kind
+	// Given: each kind, and an issue of another kind
 	const pairs = KINDS.map((own, i) => {
 		const other = KINDS[(i + 1) % KINDS.length] ?? own;
 

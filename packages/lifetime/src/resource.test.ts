@@ -1,5 +1,6 @@
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { Some } from "@sekhmet/enum/option";
+import { Issue, issue } from "@sekhmet/issue/issue";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
@@ -357,13 +358,18 @@ Deno.test("an init panic whose setup teardown fails too settles both in one payl
 
 		assertEquals(
 			failure.name,
-			"Panic (SetupTeardownFailed)",
-			"the carrier should be named SetupTeardownFailed",
+			"Panic (lifetime/SetupTeardownFailed)",
+			"the carrier should be named after its issue's code",
 		);
-		return [
-			failure.cause.init.message,
-			...failure.cause.teardown.map((panic) => panic.message),
-		];
+		const cause = Issue.fromMini(failure.cause);
+
+		assertEquals(
+			cause.message(),
+			"A resource's init panicked, and tearing its setup down failed too.",
+			"the issue should say init and its setup's teardown both failed",
+		);
+		const { init, teardown } = cause.value();
+		return [init.message, ...teardown.map((panic) => panic.message)];
 	});
 
 	assertEquals(
@@ -392,6 +398,116 @@ Deno.test("an init panic whose setup teardown fails too settles both in one payl
 	assert(
 		!reported.some((payload) => isSetupTeardownPanic(payload)),
 		"the hook should never see the carrier",
+	);
+});
+
+Deno.test("isSetupTeardownPanic recognizes a panic by its issue's code and the facts' shape", () => {
+	/** The code a setup teardown failure's issue carries. */
+	const CODE = "lifetime/SetupTeardownFailed";
+
+	// Given: init's panic, and panics whose causes have the code with the right facts, the wrong facts, or another code
+	const init = new Panic({ message: "handshake failed", cause: null });
+	const carrier = (value: unknown, code: string = CODE): Panic<unknown> => {
+		return new Panic({
+			message: "",
+			cause: issue({ code, message: "", value }),
+		});
+	};
+
+	// When: each is checked
+	const recognized = isSetupTeardownPanic(carrier({ init, teardown: [init] }));
+	const wrongInit = isSetupTeardownPanic(
+		carrier({ init: "handshake failed", teardown: [] }),
+	);
+	const wrongTeardown = isSetupTeardownPanic(
+		carrier({ init, teardown: ["lock"] }),
+	);
+	const otherCode = isSetupTeardownPanic(
+		carrier({ init, teardown: [] }, "lifetime/NoDisposeCause"),
+	);
+	const notAPanic = isSetupTeardownPanic(
+		issue({ code: CODE, message: "", value: { init, teardown: [] } }),
+	);
+
+	// Then: only the panic with the code and the facts' fields and types passes
+	assert(recognized, "a panic with the code and the facts' shape should pass");
+
+	assert(!wrongInit, "an init that is no Panic should not pass");
+
+	assert(!wrongTeardown, "a teardown holding a non-Panic should not pass");
+
+	assert(!otherCode, "another code should not pass");
+
+	assert(!notAPanic, "an issue that is no Panic should not pass");
+});
+
+Deno.test("isSetupTeardownPanic never throws: a hostile cause or facts make it false", () => {
+	// Given: a panic whose cause getter throws, and one whose facts are a Proxy that throws on every read
+	const throwingCause = new Panic({ message: "", cause: null });
+	Object.defineProperty(throwingCause, "cause", {
+		get() {
+			throw new Error("cause unreadable");
+		},
+	});
+	const hostileFacts = new Proxy(
+		{},
+		{
+			get() {
+				throw new Error("facts unreadable");
+			},
+		},
+	);
+	const hostile = new Panic({
+		message: "",
+		cause: issue({
+			code: "lifetime/SetupTeardownFailed",
+			message: "",
+			value: hostileFacts,
+		}),
+	});
+
+	// When: each is checked
+	const fromThrowingCause = isSetupTeardownPanic(throwingCause);
+	const fromHostileFacts = isSetupTeardownPanic(hostile);
+
+	// Then: both are false, and neither check threw
+	assert(!fromThrowingCause, "a throwing cause getter should make it false");
+
+	assert(!fromHostileFacts, "facts that throw on a read should make it false");
+});
+
+Deno.test("an init panic whose message can't be read still settles a setup teardown Panic", async () => {
+	// Given: an init that throws a panic whose message getter throws, and a setup cleanup that fails
+	const { panics } = recordingPanics();
+	const unreadable = new Panic({ message: "handshake failed", cause: null });
+	Object.defineProperty(unreadable, "message", {
+		get() {
+			throw new Error("message unreadable");
+		},
+	});
+	const flaky = new Resource<undefined, never, Cause>({
+		init: (_input, setup) => {
+			setup.defer(() => {
+				throw new Error("lock already released");
+			});
+			throw unreadable;
+		},
+		deinit: () => {},
+	});
+
+	// When: it's started
+	const result = await flaky.start({ input: undefined, panics }).wait();
+
+	// Then: the payload is the carrier, naming init's panic by its tag alone
+	assert(result.isPanicked(), "a panicked init should settle Panicked");
+	const failure = result.unwrapPanicked();
+
+	assert(isSetupTeardownPanic(failure), "the payload should be the carrier");
+
+	assertEquals(
+		failure.message,
+		"init panicked ([object Error]), and tearing its setup down failed too",
+		"the carrier's message should describe init's panic without reading its message",
 	);
 });
 
@@ -612,16 +728,15 @@ Deno.test("a double fault in a sync init tears setup down, then start rethrows i
 		flaky.start({ input: undefined, panics: brokenPanics() });
 	}, "a sync double fault should escape start");
 
-	// Then: setup was released with the PanicHook panic, which start rethrew
-	assert(
-		isPanicHookFailure(thrown),
-		"start should rethrow the PanicHook panic",
-	);
+	// Then: setup was released with the hook failure, which start rethrew
+	assert(isPanicHookFailure(thrown), "start should rethrow the hook failure");
 
 	assertEquals(
 		released,
-		["init panicked: the panic hook threw while reporting a panic"],
-		"setup should be released with the PanicHook panic before start rethrows",
+		[
+			"init panicked: The panic hook threw Error: reporter offline while reporting Panic (InitFailed): Error: handshake failed.",
+		],
+		"setup should be released with the hook failure before start rethrows",
 	);
 });
 
@@ -664,7 +779,7 @@ Deno.test("a double fault in an async init is never thrown: init's panic is the 
 
 	assert(
 		isPanicHookFailure(await escaped),
-		"the PanicHook panic should escape the boundary's callback",
+		"the hook failure should escape the boundary's callback",
 	);
 });
 

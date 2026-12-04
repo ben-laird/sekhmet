@@ -9,6 +9,7 @@
  */
 
 import { Pending, Poll, Ready } from "@sekhmet/enum/poll";
+import { type Issue, readIssue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, Panic, type PanicRuntime } from "@sekhmet/panic";
 import { Vow } from "@sekhmet/vow";
 import {
@@ -30,6 +31,32 @@ function recordingPanics(): {
 		reported.push(payload);
 	});
 	return { panics, reported };
+}
+
+/**
+ * A panic's cause read as an issue, by shape, or `undefined` when it isn't
+ * a `Panic` with one.
+ *
+ * @param thrown What was thrown or reported
+ * @returns The cause issue, or `undefined`
+ */
+function causeIssue(thrown: unknown): Issue<unknown> | undefined {
+	if (!(thrown instanceof Panic)) return undefined;
+
+	return readIssue(thrown.cause);
+}
+
+/**
+ * The first throw a poison issue holds, its value's `cause`.
+ *
+ * @param poison The poison issue
+ * @returns Its value's `cause`, or `undefined` if the value has none
+ */
+function firstThrow(poison: Issue<unknown>): unknown {
+	const info = poison.value();
+	if (typeof info !== "object" || info === null) return undefined;
+
+	return Reflect.get(info, "cause");
 }
 
 /** A platform AbortSignal that counts its live abort listeners, and aborts it. */
@@ -163,8 +190,11 @@ Deno.test("map runs its mapping once, however many readers it has", () => {
 
 Deno.test("a throwing mapping poisons map: it runs once, and every later read is a poison panic", () => {
 	// Given: a mapped signal whose mapping throws
+	/** The code of the issue that causes every later read's panic. */
+	const POISONED_CODE = "dispatch/Poisoned";
+
 	/** The name of the panic every later read of a poisoned signal throws. */
-	const POISONED_NAME = "Panic (Poisoned)";
+	const POISONED_NAME = `Panic (${POISONED_CODE})`;
 
 	const { panics, reported } = recordingPanics();
 	const controller = new DispatchController<number>({ panics });
@@ -214,15 +244,30 @@ Deno.test("a throwing mapping poisons map: it runs once, and every later read is
 		"the second listener's boundary should report a poison panic",
 	);
 
+	const reportedIssue = causeIssue(poison);
+
 	assert(
-		poison.cause === payload,
-		"the reported poison panic's cause should be the mapping's throw",
+		reportedIssue !== undefined,
+		"the reported poison panic's cause should be an issue",
+	);
+
+	assertEquals(
+		reportedIssue.code(),
+		POISONED_CODE,
+		"the reported poison panic's issue should be a dispatch/Poisoned one",
+	);
+
+	assert(
+		firstThrow(reportedIssue) === payload,
+		"the reported poison panic's issue should hold the mapping's throw",
 	);
 
 	// Then: poll threw a poison panic of its own to its caller
+	const polledIssue = causeIssue(polled);
+
 	assert(
-		polled instanceof Panic && polled.cause === payload,
-		"poll should throw a poison panic caused by the mapping's throw",
+		polledIssue !== undefined && firstThrow(polledIssue) === payload,
+		"poll should throw a poison panic whose issue holds the mapping's throw",
 	);
 
 	assert(
@@ -361,6 +406,17 @@ Deno.test("toAbortSignal on a signal that has already dispatched aborts at once"
 
 Deno.test("a DispatchSignal can't be built without a controller", () => {
 	// Given: no token (only the package holds it)
+	/** The code of the issue that causes the illegal constructor panic. */
+	const ILLEGAL_CONSTRUCTOR_CODE = "dispatch/IllegalConstructor";
+
+	/** The panic's message, as `new AbortSignal()`'s says what went wrong. */
+	const ILLEGAL_CONSTRUCTOR_MESSAGE =
+		"Illegal constructor: get a DispatchSignal from a DispatchController";
+
+	/** The issue's message: the stable sentence behind the panic. */
+	const ILLEGAL_CONSTRUCTOR_ISSUE_MESSAGE =
+		"A DispatchSignal is built only by its package.";
+
 	const forged = Symbol("DispatchSignal");
 
 	// When: someone builds one anyway, bypassing the types
@@ -379,20 +435,72 @@ Deno.test("a DispatchSignal can't be built without a controller", () => {
 	const thrown = assertThrows(
 		attempt,
 		Panic,
-		"Illegal constructor: get a DispatchSignal from a DispatchController",
+		ILLEGAL_CONSTRUCTOR_MESSAGE,
 		"building a DispatchSignal without the package's token should panic",
 	);
 
 	assertEquals(
 		thrown.name,
-		"Panic (IllegalConstructor)",
+		`Panic (${ILLEGAL_CONSTRUCTOR_CODE})`,
 		"the panic's name should say that the constructor is not for use",
 	);
 
+	// Then: its cause is an issue of that code, with no facts to hold
+	const cause = causeIssue(thrown);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
 	assertEquals(
-		thrown.cause,
-		null,
-		"the panic should have no cause, since no value explains the mistake",
+		cause.code(),
+		ILLEGAL_CONSTRUCTOR_CODE,
+		"the issue's code should say that the constructor is not for use",
+	);
+
+	assertEquals(
+		cause.message(),
+		ILLEGAL_CONSTRUCTOR_ISSUE_MESSAGE,
+		"the issue's message should say where a signal comes from",
+	);
+
+	assertEquals(
+		cause.value(),
+		undefined,
+		"the issue should hold no value, since no fact explains the mistake",
+	);
+});
+
+Deno.test("a DispatchSignal built with hostile options still panics as an illegal constructor", () => {
+	// Given: options whose every read throws, as a Proxy can
+	/** The name of the panic the constructor throws without the token. */
+	const ILLEGAL_CONSTRUCTOR_NAME = "Panic (dispatch/IllegalConstructor)";
+
+	const hostile = new Proxy(
+		{},
+		{
+			get: () => {
+				throw new Error("hostile get");
+			},
+		},
+	);
+
+	// When: someone builds a signal with them
+	const attempt = (): unknown => {
+		// @ts-expect-error: no outside value fits the options' token
+		return new DispatchSignal(hostile);
+	};
+
+	// Then: it panics as an illegal constructor, not with the Proxy's Error
+	const thrown = assertThrows(
+		attempt,
+		Panic,
+		undefined,
+		"building a DispatchSignal with hostile options should panic",
+	);
+
+	assertEquals(
+		thrown.name,
+		ILLEGAL_CONSTRUCTOR_NAME,
+		"the panic should be the illegal constructor panic",
 	);
 });
 
@@ -435,7 +543,7 @@ Deno.test("a boundary reports an illegal DispatchSignal once, as the panic it is
 
 	assertEquals(
 		payload.name,
-		"Panic (IllegalConstructor)",
+		"Panic (dispatch/IllegalConstructor)",
 		"the payload should be the panic itself, not a Panic (Foreign)",
 	);
 

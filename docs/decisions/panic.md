@@ -86,7 +86,9 @@ The rest was settled from the code while implementing it:
   wrappers are made before the boundary sees the raw value, so a per-runtime
   memory of wrappers would not cover them unless it were shared.
 - **An `AggregateError` is foreign**, including the one a vow's `resolve`
-  throws for several dependents. No error class is special.
+  throws for several dependents. No error class is special. _(Since
+  2026-12-03, vow throws a `Panic (vow/DependentsThrew)` there instead,
+  reported as itself: [vow 9](vow.md#9-several-throws-are-one-panic-with-an-issue-cause-164).)_
 - **Main and mini runtimes behave the same**: main wraps a mini runtime.
 
 ## 2. A runtime remembers each thrown object's wrapper (#164)
@@ -215,7 +217,13 @@ boundary's wrapping and report-once, `asPanic`, the default hook, and issue's
 - **A subclass keeps the ordinary prototype check.** It inherits the static
   `hasInstance`, which asks the mark only when `this` is `Panic` itself.
   `isTodoPanic` and the other `is…Panic` guards, and `isPanicHookFailure`, read
-  their own class's private brand, as before, so they still know one copy.
+  their own class's private brand, as before, so they still know one copy
+  _(superseded for `isPanicHookFailure` by
+  [decision 5](#5-panics-own-panics-carry-issues-and-the-default-hook-renders-them-164-276):
+  it reads its cause issue's code, and crosses copies)_. _(Note, 2026-12-03:
+  workflow's `is…Panic` guards moved the same way in #164's step 4, on
+  workflow's own branch: they recognize a panic by its cause issue's code, so
+  they cross copies too.)_
 - **The mark is the copy's own brand check, not a flag.** It is a method that
   takes a value and says whether it holds that copy's private field. A flag
   would be inherited by `Object.create(Panic.prototype)` and read through a
@@ -253,7 +261,8 @@ boundary's wrapping and report-once, `asPanic`, the default hook, and issue's
   another's panic, and TypeScript's `Panic` types, whose private field is each
   copy's own. The owner left the guards for #276 (2026-12-01), which blocks
   publishing machine and breaker, the only other packages that call
-  `isPanicHookFailure`.
+  `isPanicHookFailure` _(done for `isPanicHookFailure` by
+  [decision 5](#5-panics-own-panics-carry-issues-and-the-default-hook-renders-them-164-276))_.
 - **The published 0.1.1 has no mark.** Beside it, both copies behave as before:
   each recognizes only its own, and nothing crashes. Panic 0.6.0 doesn't read
   the mark, so its boundaries wrap the other copy's panics even when
@@ -301,3 +310,153 @@ within the noise: the largest, a subclass on Deno, is 4.6%, with main's own
 second run at 2.3%; Bun's reported panic is 7%, inside its spread. Minified, a
 bundle that uses `Panic` grows from 588 to 992 bytes (esbuild), and one that
 doesn't stays at zero.
+
+## 5. Panic's own panics carry issues, and the default hook renders them (#164, #276)
+
+_Decided by the owner on 2026-12-03 (#164, step 4; #276). Implemented the same
+day._
+
+Step 4 of #164 makes an issue (`@sekhmet/issue`) the cause of Sekhmet's own
+panics. In this package that means three things.
+
+- **The default hook renders an issue cause with issue's `render`.** For a
+  `Panic` whose cause `isIssue`, `defaultPanicHook` writes one string: the
+  usual `panicked: <name>: <message>` header and frames, then `render`'s text
+  (`code: message`, hint, docs and the `caused by` chain) on the lines below
+  _(superseded 2026-12-04 by the layout bullet below: the issue goes between
+  the header and the frames)_.
+  Before, an issue was an object cause with no stack, handed to the console,
+  which dumped its struct as `{ [Symbol(@sekhmet/struct@1)]: … }`. Every other
+  cause prints as before.
+  - **Layout (owner, 2026-12-04):** the issue's rendered block goes right
+    under the `panicked:` header, before the stack frames: header, then the
+    issue (less its heading when the panic's message already says it), then
+    the frames. **Why:** the what before the where. A reader sees what went
+    wrong, and how to fix it, next to the header, instead of below a stack
+    that can run to dozens of lines; and an issue's indented `hint:` or
+    `docs:` line no longer follows the frames, where it read as one of them.
+    It stays one `console.error` string. A payload whose header can't be read
+    keeps its stack whole, with the issue after it.
+  - **Why `render`:** it is the issue's own text, so a report reads the same
+    as anything else that prints the issue. `isIssue` recognizes an issue by
+    its shape ([issue's decision 27](./issue.md#27-an-issue-is-recognized-by-its-shape-owner-2026-12-03)),
+    so another copy's renders too.
+  - **It never throws:** `isIssue` and `render` are total. An issue that
+    passes `isIssue` and then throws when `render` reads it prints
+    `<an issue that couldn't be read>`, and the console guard for other causes
+    stays. _(Refined the same day, in review: the hook reads the cause once
+    with `readIssue` and renders that snapshot, so a cause that changes
+    between reads renders as it was read.)_
+  - **No repeated heading** (owner, 2026-12-03, in review): when the panic's
+    message starts with the issue's message, the hook leaves out `render`'s
+    first line (`code: message`), which would say it twice: a panic raised
+    with no message, and one whose message adds lines of facts after the
+    issue's (as workflow's do). The hint, docs and `caused by` chain still
+    print. An empty issue message never counts as repeated.
+  - **Panic now depends on issue,** directly. Issue depends on primordials
+    alone, so the graph stays one-way: primordials → issue → panic.
+- **Panic's own panics carry issues, coded `panic/<Name>`,** through issue's
+  `raiseToPanic`, so each panic is named after its code:
+  - `panic/HookFailure`: the panic a boundary throws when its hook
+    throws, `Panic (panic/HookFailure)` (it was `Panic (PanicHook)`,
+    with the plain `{ payload, thrown }` as its cause). The issue's value is
+    that `PanicHookFailure`. The code is `panic/HookFailure` (owner,
+    2026-12-03, in review), not `panic/PanicHookFailure`, which repeated the
+    package's name; the type keeps its name `PanicHookFailure` _(renamed
+    `HookFailureInfo` by [decision 7](#7-a-fact-record-is-named-codeinfo-164))_. The panic's
+    message names both values, `The panic hook threw <thrown> while
+    reporting <payload>.`, each described as a foreign throw's message is:
+    `render` prints wording, not values, so without that the report would
+    lose what the console used to print from the plain cause. Describing
+    never throws, whatever the hook threw (it was `the panic hook threw
+    while reporting a panic`). The issue's message is the stable `The panic
+    hook threw while reporting a panic.`
+  - `panic/RuledOutErr`: `panicResult` and `fromCaught` handed the `Err`
+    their type rules out (they panicked as `Panic (Outcome)` with no cause).
+    The value is `{ conversion, error }`. The panic's message is the old one,
+    `<conversion> got an Err, which its type rules out: <error>`, with the
+    error described totally (`String(error)` threw for some errors); the
+    issue's is the stable `A conversion whose type rules out an Err got
+    one.`
+  - **Messages** (owner, 2026-12-03, in review): an issue's message is
+    stable, neutral wording with no runtime values; the panic's message is
+    the context text, passed to `raiseToPanic`, and defaults to the issue's.
+  - The foreign wrapper, `Panic (Foreign)`, is not one of them: its cause is
+    the thrown value by [decision 1](#1-foreign-throws-are-wrapped-at-the-boundary-164),
+    and `asPanic({ thrown, name })` keeps that public contract.
+- **`isPanicHookFailure` recognizes a hook failure by its cause issue's
+  code** (#276). It checks `instanceof Panic` (which crosses copies since
+  [decision 4](#4-a-panic-is-recognized-across-copies-270)), then reads the
+  cause once with `readIssue` inside a `try`/`catch`, since the `cause` getter
+  runs code, and accepts the code `panic/HookFailure` with a value that
+  holds `payload` and `thrown`. It narrows to
+  `Panic<Issue<HookFailureInfo>>` (the mini `Issue`: another copy's issue is
+  an instance of neither class), so a caller reads `value(payload.cause)`, or
+  `Issue.fromMini(payload.cause).value()` in main.
+  - **Why the value check:** the narrowed type promises `payload` and
+    `thrown`, and a check of the code alone would hand a caller a value it
+    can't read them from.
+  - **Accepted cost:** a `Panic` built by hand with that cause passes, so the
+    old "a `Panic` built by hand … is not one" promise is dropped. The private
+    brand it replaces knew one copy only.
+  - **Callers:** machine's engine and breaker (both unpublished) read the
+    payload through `value`, a compile fix.
+- **Breaking:** the hook failure's name and cause, and the guard's narrowed
+  type, change, so the release is breaking (`feat!`).
+
+## 6. `describeThrown` is public (#164)
+
+_Decided by the owner on 2026-12-04 (#164, step 4). Implemented the same day._
+
+`describeThrown(thrown: unknown): string`, exported from `@sekhmet/panic`,
+`@sekhmet/panic/mini` and `@sekhmet/panic/mini/describe`, describes any value
+as text and never throws. Other packages build their panic messages from
+runtime values with it.
+
+- **Why:** one tested implementation for every package. A panic message that
+  names a runtime value can't trust its type: a JavaScript caller can pass a
+  Symbol or a hostile object where a string is typed, and a template literal
+  or `String(value)` then throws a `TypeError` instead of the panic. Panic
+  already had a total describer for its wrapper, its hook failure and
+  `panic/RuledOutErr`; each package writing its own would repeat that work,
+  each with its own gaps.
+- **The contract:** an error-like object (a string `message`) reads as
+  `name: message`, any other object as its tag (`[object Object]`), without
+  calling `toString` or `valueOf`, and a primitive as `String(value)`, with
+  the empty string as `an empty string`. Every read survives a throw: a Proxy
+  whose traps throw, a revoked Proxy, a throwing getter or
+  `Symbol.toStringTag`, and a null-prototype object; one that can't be read
+  at all is `an unreadable object`. Pinned in `src/mini/describe.test.ts`.
+- **Text only:** the internal reader also returns the value's own stack
+  frames, which the hook and `asPanic` use to place a report. The public
+  function returns just the text, the one thing a message needs, so the
+  frames' layout stays free to change. The reader is renamed `readThrown`
+  and stays internal.
+- **Workflow's own describer is a deliberate exception.**
+  `packages/workflow/src/workflow-panic/describe.ts` (`describeValue`,
+  `displayText`) renders a value's contents, bounded in depth, entries and
+  length, where `describeThrown` gives an object's tag. `unreachable` and
+  the invariant checks print the value that broke the invariant (the
+  `actual` and `expected` of `invariantEqual`), and `[object Object]` would
+  lose exactly what the reader needs; it never throws either. Other
+  packages name a value in a message with `describeThrown`.
+
+## 7. A fact record is named `<Code>Info` (#164)
+
+_Decided by the owner on 2026-12-04 (#164's wave-2 review). Implemented the
+same day._
+
+The record an issue holds as its value is named after the issue's code, plus
+`Info`, and exported only when callers read it: a guard narrows to it, or the
+docs show reading it.
+
+- **`PanicHookFailure` is renamed `HookFailureInfo`,** after its code
+  `panic/HookFailure`, with no alias. It stays exported, since
+  `isPanicHookFailure` narrows to `Panic<Issue<HookFailureInfo>>`. The guard
+  keeps its name: it recognizes the panic, not the record.
+- **`panic/RuledOutErr`'s value is `RuledOutErrInfo`,** and stays private:
+  nothing narrows to it.
+- **Why:** one rule for every package's facts, so a reader finds the record
+  for `enum/UnexpectedVariant` or `workflow/Todo` by the code alone
+  (`UnexpectedVariantInfo`, `TodoInfo`), as workflow's
+  [decision 4](./workflow.md#4-the-records-are-named-info-owner-2026-12-04-164) already named its records.

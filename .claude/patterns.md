@@ -112,6 +112,7 @@ function renderStatus(status: Status): string {
 
 ```ts ignore
 import { assertIsolated, union, unionKinds } from "@sekhmet/enum/core/mini";
+import { unreachable } from "@sekhmet/workflow/unreachable";
 
 function manualMatch(status: Status): string {
 	const kind = unionKinds(status);
@@ -131,9 +132,9 @@ function manualMatch(status: Status): string {
 			return `Failed: ${error.message}`;
 		}
 		default:
-			// Exhaustiveness check
-			const _exhaustive: never = kind;
-			throw new Error(`Unhandled case: ${_exhaustive}`);
+			// A new variant makes this a compile error; at runtime it panics
+			// as `Panic (workflow/Unreachable)`
+			return unreachable({ value: kind });
 	}
 }
 ```
@@ -757,6 +758,11 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 - **Where conversion applies.** Every position of a return type that a caller
   receives a value from:
   - the return type itself (`Option<T>`);
+  - the one member of a returned union of a converted type and the
+    `undefined` and/or `null` keywords (issue's `readIssue` returns
+    `Issue<unknown> | undefined`): a nullish value is returned as is, in
+    braced statements, and the rest converts. Only at the top level of a
+    return type;
   - a wrap target nested in a wrap target's type arguments
     (`transpose` returns `Result<Option<T>, E>`), converted through the outer
     class's mapper for that argument, declared as `mappers` in the config
@@ -801,7 +807,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     only when given (`onEnded && (…)`). A callback's return flows back
     into mini unconverted, since a main value is a mini one; a generic
     callback, one with a rest or destructured argument, or one whose
-    argument converts as a tuple or iterable is passed through as it is.
+    argument converts as a tuple, an iterable or an optional union is passed
+    through as it is.
     Overloads that adapt a callback share one implementation that adapts
     it, so they must declare the same parameters, names included, or
     generation fails. An overloaded callback that only takes the
@@ -822,7 +829,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 
   Parameters keep their mini types (they accept main and mini values alike),
   except a method callback's arguments (above), as do positions the generator can't convert without changing behaviour:
-  unions, tuples with optional elements, generators with a non-`void` return
+  other unions, tuples with optional elements, generators with a non-`void` return
   value, generic function types (their wrapper couldn't stay generic),
   `PromiseLike`s other than `Promise`, and other generic containers.
 - **Import cycles.** Because of that rule, main modules that convert to each
@@ -838,14 +845,19 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 - **Views (`views` in the config).** A Struct-based primary can carry
   _views_: own properties holding the children a value was built from
   (schema's `object(…).shape`; see the schema design's "Typed sub-schemas
-  (#37)"). Its config entry sets `views: { any: "AnySchema" }`, naming the
-  mini alias every value is assignable to, and each wrap target of it sets
+  (#37)"). Its config entry sets
+  `views: { any: "AnySchema", subclassCode: "schema/SubclassView" }`,
+  naming the mini alias every value is assignable to and the code of the
+  issue `fromMiniView` panics with, and each wrap target of it sets
   `views: true`. Then:
   - main gets a static `fromMiniView`, which builds a main instance over the
     same params and copies the value's own properties (the view) onto it.
-    It always copies (a main receiver's view comes along too) and panics
-    with a `TypeError` on any other prototype than mini's or main's class,
-    since a subclass would lose its behaviour in the copy;
+    It always copies (a main receiver's view comes along too) and, on any
+    other prototype than mini's or main's class, panics as
+    `Panic (schema/SubclassView)`, caused by an issue of that code whose
+    value holds the instance (`{ schema: self }`, a module-private
+    `SubclassViewInfo`), since a subclass would lose its behaviour in the
+    copy;
   - a returned intersection naming exactly one wrap target
     (`Schema<I, O, E> & ObjectView<S>`) spells the target as main and
     converts through `fromMiniView`; a second wrap target, or one whose type
@@ -879,7 +891,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `Target.fromMini(value).map(($value0) => { return Result.fromMini($value0); })`
   (the primary's mapper for that argument, which leaves the user's value
   inside alone), and re-applies the narrowing the mapping widened with
-  `eliminate`, panicking as unreachable otherwise, as mini does. Only a
+  `assertEliminated`, which panics with an `enum/ForbiddenVariant` issue
+  otherwise, as mini does. Only a
   narrowing of one string-literal kind (`Enum<Eliminate<V, "K">> & P<…>`)
   whose variants take the same argument can be mapped.
 - **Error conversions.** A type parameter no wrap target can name, whose
@@ -1220,9 +1233,11 @@ that combinators pass through untouched.
    vows, so `panics.catchUnwind(() => resolve(x))` reports a single throwing
    waiter once, even one that unwraps an already-reported `Panicked`. A panic
    that is one of several thrown in the same `resolve` may be reported
-   again, inside an `AggregateError`: no error class is treated specially,
-   so the aggregate is one payload. _Report-once was given up there on
-   purpose (owner, 2026-11-28; `docs/decisions/vow.md`, decision 5)._
+   again, inside vow's `Panic (vow/DependentsThrew)`, whose issue holds them
+   all: report-once goes by identity and never looks inside an issue's
+   value, so that panic is one payload. _Report-once was given up there on
+   purpose (owner, 2026-11-28 and 2026-12-03; `docs/decisions/vow.md`,
+   decisions 5 and 9)._
 5. **After that, a panic is a value.** In a result it is `Outcome`'s
    `Panicked(payload)`, always a `Panic`, typed `unknown`. An enum with its own terminal for it uses a variant
    named `Panicked` with an `unknown` payload and the same meaning.
@@ -1231,6 +1246,78 @@ that combinators pass through untouched.
 7. **Unwrapping a `Panicked` rethrows the same payload** (`resumeUnwind`),
    so it isn't reported twice.
 8. **No ambient or global runtime.**
+
+### Raising a panic: an issue as the cause
+
+Sekhmet's own code throws only `Panic`s, and each is caused by an issue
+(`@sekhmet/issue`, #164). New code follows these conventions:
+
+- **Raise through issue's helpers.** Build the issue and throw it with
+  `raiseToPanic(issue, { message? })`; where the panic is handed on rather
+  than thrown (rejected, settled as a payload, collected), make it with
+  `toPanic(issue, { message? })`, which returns exactly the panic
+  `raiseToPanic` throws. The panic is named after the code
+  (`Panic (lifetime/CleanupsFailed)`). Never `panic({ message, cause })` with
+  a bare record or the value itself as the cause.
+- **Codes are `<package>/<PascalCase>`**, permanent once released
+  (`schema/InvalidDivisor`, `job/StepAfterFinish`). Every code is listed in
+  the root glossary's Issue entry.
+- **The issue's message is stable wording** with no runtime values: one
+  sentence saying what went wrong. Variant kinds from an enum's type count as
+  stable (`Expected Some, found None.`). Runtime values go only in the
+  panic's own message, the `message` option, each described with
+  `@sekhmet/panic`'s `describeThrown`, which never throws, whatever a caller
+  passed (a Symbol, a Proxy, a throwing getter). Workflow's richer describer
+  is the recorded exception (`docs/decisions/panic.md`, decision 6).
+- **The facts are the issue's value,** a record named `<Code>Info`
+  (`HookFailureInfo` for `panic/HookFailure`, `UnexpectedVariantInfo`),
+  exported only when callers read it: a guard narrows to it, or the docs
+  show reading it. A payload the failure found goes under `cause`, so
+  `render` follows it.
+- **Unwraps go through enum's assert guards.** A package's own enum unwrap
+  calls `assertIsolated` (or `assertEliminated`) with its message, so every
+  failed unwrap raises `enum/UnexpectedVariant` (or `enum/ForbiddenVariant`)
+  with the same facts; there are no per-package unwrap codes.
+- **A guard recognizes a panic by its issue,** not a private brand: check
+  `instanceof Panic` (which crosses copies), then, inside a `try`/`catch`
+  (a `cause` getter or Proxy trap can throw), read the cause once with
+  `readIssue`, compare its code, and check the value has the fields the
+  narrowed `<Code>Info` promises. It returns `false`, never throws, and
+  narrows to `Panic<Issue<…Info>>` with the mini `Issue`
+  (`isPanicHookFailure`, `isTodoPanic`, `isSetupTeardownPanic`).
+- **Several throws become one panic** whose issue holds them in order, coded
+  `<Things><Verb>ed` (`vow/DependentsThrew`, `effect/TasksThrew`,
+  `lifetime/CleanupsFailed`), never a plain `AggregateError` or
+  `SuppressedError`. The engine's own `SuppressedError`, when a `using` body
+  and its disposal both throw, is the language's and stays.
+- **The default hook prints the issue** under the `panicked:` header, before
+  the stack frames, rendered with `render` (less its heading when the
+  panic's message already starts with the issue's message), so a report
+  reads what went wrong before where.
+
+```ts ignore
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
+
+/** The facts of a `ledger/NegativeAmount` issue: the amount given. */
+interface NegativeAmountInfo {
+	readonly amount: unknown;
+}
+
+function deposit(amount: number): void {
+	if (!(amount >= 0)) {
+		raiseToPanic(
+			issue<NegativeAmountInfo>({
+				value: { amount },
+				code: "ledger/NegativeAmount",
+				message: "A deposit's amount must not be negative.",
+			}),
+			{ message: `deposit got ${describeThrown(amount)}` },
+		);
+	}
+}
+```
 
 ### Taking and using a boundary
 
@@ -1281,7 +1368,7 @@ assertEquals(
   as `await` does, so a thenable returned as _data_ is flattened: box it
   (`() => ({ thenable })`) to keep it.
 - **A hook that throws on async work** can't reject a `Vow`: the vow settles
-  as `Panicked`, and the `Panic (PanicHook)` escapes as an unhandled
+  as `Panicked`, and the `Panic (panic/HookFailure)` escapes as an unhandled
   rejection, like Rust aborting on a panic while panicking.
 
 ## Error Handling Pattern

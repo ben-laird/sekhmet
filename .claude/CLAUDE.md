@@ -120,21 +120,35 @@ Packages (`packages/`):
   there as an `Option`) and its `DispatchSignal<T>` (`poll`,
   `whenDispatched`, `map`, `zip`, `any`, and bridges to promises, `Vow`
   and `AbortSignal`); classes only, no main/mini split, so it hands out
-  main values (`Option`, `Poll`, `Vow`)
+  main values (`Option`, `Poll`, `Vow`). Its panics are
+  `dispatch/Poisoned` and `dispatch/IllegalConstructor`, each caused by
+  an issue of that code. Its decision record is
+  `docs/decisions/dispatch.md`
 - `@sekhmet/effect`: effect system (effects, fibers, continuations, runtime,
-  scheduler)
+  scheduler). Its panics carry issues: `effect/InvalidStepBudget`,
+  `effect/NotAContinuation` (a fiber ends `Panicked` with it), and
+  `effect/TasksThrew`, the one panic several throwing scheduler tasks leave
+  as (a single throw leaves unchanged)
 - `@sekhmet/enum`: enum framework plus `option`, `result`, `either`,
   `failure-mode` (`FailedOpen`/`FailedClosed`), `latch`, `poll`, `ordering`
   and `control-flow` built on it, all immutable. `option-slot`
   (`OptionSlot<in out T>`) and `latch-slot` (`LatchSlot<in out A, in out I>`)
   hold an `Option` or a `Latch` and replace it, invariant, with `state()`
-  handing out a snapshot and boolean predicates. Its decision record is
-  `docs/decisions/enum.md`
+  handing out a snapshot and boolean predicates. Its unwraps and assert
+  guards panic with an issue as the cause, `enum/UnexpectedVariant` or
+  `enum/ForbiddenVariant` (values `UnexpectedVariantInfo` and
+  `ForbiddenVariantInfo`), so it depends on `@sekhmet/issue`; every other
+  package's enum unwraps go through its `assertIsolated`. Its decision
+  record is `docs/decisions/enum.md`
 - `@sekhmet/issue`: issues that describe a problem, one main/mini feature
   with no root export: `issue` (`Issue<out T>`, a plain, immutable,
   covariant description: a permanent code, a message, an optional hint and
   docs, and its value `T`, read with `value()`; `wrap` and `render`). A
-  cause lives in the value, not a field. It depends on primordials alone.
+  cause lives in the value, not a field. `raiseToPanic` throws an issue as
+  the cause of a `Panic` named after its code, and `toPanic` returns that
+  panic without throwing it; `isIssue` and `readIssue` (a one-read
+  snapshot) recognize an issue from any copy by its shape. It depends on
+  primordials alone.
   Its decision record is `docs/decisions/issue.md`
 - `@sekhmet/job`: named jobs run as a
   dependency graph on promises and `AbortSignal`: `defineJobs(factory)`
@@ -144,6 +158,9 @@ Packages (`packages/`):
   `family` (jobs made on the fly, one per key, deduped by identity),
   `runJobs` over a record of roots, the dry run `planJobs`, and
   `JobEnd` with methods (`@sekhmet/job/end`, a main/mini feature).
+  Its misuse panics carry issues: `job/NonPlainPlan`,
+  `job/UndeclaredGuardRead`, `job/StepAfterFinish`,
+  `job/CleanupAfterDispose` and `job/NotDisposable`.
   Its decision record is `docs/decisions/job.md`
 - `@sekhmet/lifetime`: RAII on `@sekhmet/dispatch` and `@sekhmet/vow`: a
   `Resource` (the rising edge: `init(input, setup)` and `deinit(value,
@@ -159,7 +176,11 @@ Packages (`packages/`):
   exports the main classes, not the constructors, since `Phase` and
   `SetupEnd` both have an `Ended`). `Phase`'s and `Registration`'s
   generated mains convert their variant payloads; the rest is classes
-  only. Its decision record is `docs/decisions/lifetime.md`. It hands out main values: `start`, `value` and `with` (`Vow`,
+  only. Its panics carry issues: `lifetime/NoDisposeCause`,
+  `lifetime/AsyncCleanupUnderUsing`, `lifetime/SetupTeardownFailed`
+  (`isSetupTeardownPanic` recognizes it by its code) and
+  `lifetime/CleanupsFailed`, the one panic several failed cleanups under
+  `using` leave as. Its decision record is `docs/decisions/lifetime.md`. It hands out main values: `start`, `value` and `with` (`Vow`,
   `Outcome`, `Option`), and every `EndReport` (a main `Result`) from
   `ended`, `end`, `phase()` and `defer`'s `AfterEnd`
 - `@sekhmet/machine` (prototype, `"publish": false`): state machines over
@@ -191,6 +212,11 @@ Packages (`packages/`):
   A throw of anything but a `Panic` is wrapped at the boundary in a
   `Panic (Foreign)` whose `cause` is the thrown value, so `Panicked` always
   holds a `Panic` (typed `unknown`) and even a primitive is reported once.
+  The default hook prints an issue cause, rendered, under the report's
+  header. Its own panics carry issues: `panic/HookFailure` (a hook that
+  throws; `isPanicHookFailure` narrows to its `HookFailureInfo`) and
+  `panic/RuledOutErr`. `describeThrown` describes any value as text
+  without throwing, for panic messages built from runtime values.
   Its decision record is `docs/decisions/panic.md`
 - `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
   `define`, and the `Panic` class with `panic()`/`panicWithoutCause()` at
@@ -200,16 +226,27 @@ Packages (`packages/`):
   main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
   (`or`, `brand`, `readonly`, shape reshapers), a Standard Schema bridge, and
   its structure and annotations carried as data (main's `annotation` and
-  `customData` read main `Option`s)
+  `customData` read main `Option`s). Its panics carry issues coded
+  `schema/…` (`schema/SubclassView` from main's `Schema.fromMiniView`,
+  `schema/InvalidDivisor`, `schema/AsyncGuard` and others; the root
+  glossary lists them all)
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a
-  single throw unchanged, and several as one plain `AggregateError`. Its
+  single throw unchanged, and several as one `Panic (vow/DependentsThrew)`
+  whose issue's value holds them in order. Its
   decision record is `docs/decisions/vow.md`
 - `@sekhmet/workflow`: workflow helpers that panic through `@sekhmet/panic`:
   `todo`/`unimplemented`, `unreachable` (compile-time exhaustiveness) and
   the invariant checks `invariant`, `invariantEqual`, `defined` and
-  `satisfies`, each with a typed cause and an `is…Panic` guard
+  `satisfies`. Each panics through `@sekhmet/issue`'s `raiseToPanic`, with
+  an issue as the cause: code `workflow/Todo`, `workflow/Unimplemented`,
+  `workflow/Unreachable` or `workflow/Invariant` (the panic is named after
+  it), the header as its message, and the typed record (`TodoInfo`,
+  `UnreachableInfo`, `InvariantInfo`) as its value. Each `is…Panic` guard
+  checks `instanceof Panic`, then the cause issue's code, so it works across
+  copies and never throws; it narrows to a `Panic` of a mini `Issue`. Its
+  decision record is `docs/decisions/workflow.md`
 
 Scripts (`scripts/`, unpublished):
 
@@ -253,7 +290,8 @@ Scripts (`scripts/`, unpublished):
   `playground/` to a worktree's (or any checkout's) packages for the editor
   (see CONTRIBUTING.md, "Playground")
 - `@sekhmet/release`: the release driver `.github/workflows/release.yml` runs
-  once a day and on demand, never on a merge: versions pending Records, tags,
+  once a day (cron `7 12 * * *`) and on demand (`workflow_dispatch`), never
+  on a merge or push: versions pending Records, tags,
   publishes, and opens GitHub Releases
 
 ### Core Design Principles

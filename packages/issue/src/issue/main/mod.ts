@@ -29,6 +29,7 @@
  * @module
  */
 
+import type { Panic } from "@sekhmet/primordials/panic";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -36,8 +37,10 @@ export type {
 	IssueInput,
 	IssueParams,
 	IssueWording,
+	RaiseToPanicOptions,
 	Wrapped,
 } from "../mini/mod.ts";
+export { isIssue } from "../mini/mod.ts";
 
 /**
  * One occurrence of something going wrong, described: a permanent `code`, a
@@ -185,13 +188,108 @@ export class Issue<out T> extends mini.Issue<T> {
 	}
 
 	/**
+	 * The `Panic` an issue is the cause of, without throwing it: exactly the one
+	 * {@linkcode raiseToPanic} throws. Its name is the issue's code, so it reads
+	 * `Panic (<code>)` (just `Panic` when the code is empty), and its message is
+	 * the issue's, unless `options` gives one.
+	 *
+	 * It reads the issue and the options once each, and never throws. Given an
+	 * issue it can't read (another copy's, behind a getter or Proxy that throws
+	 * or changes its answer), the panic has no name, a message saying so (or the
+	 * caller's), and the value as its cause. A message it can't read counts as
+	 * absent.
+	 *
+	 * Use it where the panic is handed on rather than thrown: rejected, settled
+	 * as a payload, or collected.
+	 *
+	 * @param options - The panic's message, when it should differ from the issue's
+	 * @returns The panic, caused by the issue
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertStrictEquals } from "@std/assert";
+	 * import { issue } from "@sekhmet/issue/issue";
+	 *
+	 * const noRegion = issue({
+	 * 	value: { region: "eu-west" },
+	 * 	code: "limits/NoRegion",
+	 * 	message: "No rate limit for `eu-west`.",
+	 * });
+	 *
+	 * const panic = noRegion.toPanic({ message: "Can't rate-limit eu-west." });
+	 *
+	 * assertEquals(panic.name, "Panic (limits/NoRegion)");
+	 * assertEquals(panic.message, "Can't rate-limit eu-west.");
+	 * assertStrictEquals(panic.cause, noRegion);
+	 * ```
+	 * @see {@link mini.toPanic}
+	 */
+	toPanic(options?: mini.RaiseToPanicOptions): Panic<mini.Issue<T>> {
+		return mini.toPanic(this, options);
+	}
+
+	/**
+	 * Panics with the issue as the cause: throws the `Panic` (from
+	 * `@sekhmet/primordials/panic`, which `@sekhmet/panic` re-exports) that
+	 * {@linkcode toPanic} makes, whose name is the issue's code, so it reads
+	 * `Panic (<code>)` (just `Panic` when the code is empty), and whose message is
+	 * the issue's, unless `options` gives one.
+	 *
+	 * It reads the issue and the options once each, and always throws a
+	 * `Panic`. Given an issue it can't read (another copy's, behind a getter or
+	 * Proxy that throws or changes its answer), the panic has no name, a message
+	 * saying so (or the caller's), and the value as its cause. A message it
+	 * can't read counts as absent.
+	 *
+	 * A panic means a broken invariant. Use this when the issue describes one;
+	 * hand an issue back in an `Err` for an expected failure instead.
+	 *
+	 * @param options - The panic's message, when it should differ from the issue's
+	 * @returns Never: it always throws
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
+	 * import { issue } from "@sekhmet/issue/issue";
+	 *
+	 * const noRegion = issue({
+	 * 	value: { region: "eu-west" },
+	 * 	code: "limits/NoRegion",
+	 * 	message: "No rate limit for `eu-west`.",
+	 * });
+	 *
+	 * const thrown = assertThrows(() => noRegion.raiseToPanic(), Panic);
+	 *
+	 * assertEquals(thrown.name, "Panic (limits/NoRegion)");
+	 * assertEquals(thrown.message, "No rate limit for `eu-west`.");
+	 * assertStrictEquals(thrown.cause, noRegion);
+	 * ```
+	 * @see {@link mini.raiseToPanic}
+	 */
+	raiseToPanic(options?: mini.RaiseToPanicOptions): never {
+		return mini.raiseToPanic(this, options);
+	}
+
+	/**
 	 * Renders the issue as plain text: a `code: message` heading, then its hint
 	 * and docs, each on an indented line when present.
 	 *
 	 * When the issue's value has a `cause` that is an issue (as
 	 * {@linkcode wrap} builds), the cause follows on a `caused by` heading, and so
 	 * on down the chain. Each issue is printed once: the chain stops at an issue
-	 * it has already printed.
+	 * it has already printed, or at one that prints the same and holds the very
+	 * same value object (as a `readIssue` snapshot and its original do).
+	 *
+	 * A cause is recognized by its shape, as `isIssue` recognizes one,
+	 * not by `instanceof`, so an issue built by another copy of this package
+	 * (0.6.0 or later) renders too. It never throws, whatever it is given:
+	 *
+	 * - The issue and each cause are read once, field by field, and rendered
+	 *   from what was read.
+	 * - A cause whose reads throw, or that has no issue's shape, ends the chain.
+	 * - An issue it can't read at all renders as `<an issue that couldn't be
+	 *   read>`.
+	 * - After 100 causes it prints a `…` line and stops, since a `cause` getter
+	 *   can hand out a new issue on every read.
 	 *
 	 * @returns The issue, and its chain of causes, as lines of text
 	 * @example
@@ -277,4 +375,44 @@ export class Issue<out T> extends mini.Issue<T> {
  */
 export function issue<T>(input: mini.IssueInput<T>): Issue<T> {
 	return Issue.fromMini(mini.issue(input));
+}
+
+/**
+ * Reads `value` as an issue, once: when it has an issue's shape (as
+ * `isIssue` checks), returns a new issue of this copy holding what each
+ * field held at that one read, and `undefined` otherwise. It never throws.
+ *
+ * Use it on a value you didn't build, such as a caught panic's cause. A
+ * value from another copy, or one behind getters or a Proxy, can answer
+ * `isIssue` one way and a later read another; the snapshot can't, so its
+ * `code` and `render` are always what was read. It is always a new issue,
+ * never `value` itself, and shares `value`'s value (the typed facts, not
+ * copied), so `render` treats the two as one issue: a chain that leads back
+ * to the original prints it once. To render a value you hold, `render` reads
+ * once by itself, so `isIssue` then `render` needs no snapshot.
+ *
+ * It reads the layout of issue 0.6.0 and later; an older issue (which held a
+ * state, not a value) reads as `undefined`.
+ *
+ * @param value - Any value
+ * @returns A snapshot of the issue, or `undefined` when it isn't one
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { issue, readIssue } from "@sekhmet/issue/issue";
+ *
+ * const cause: unknown = issue({ value: "app.json", code: "config/NotFound", message: "No config file." });
+ * const snapshot = readIssue(cause);
+ *
+ * assertEquals(snapshot === undefined ? undefined : snapshot.code(), "config/NotFound");
+ * assertEquals(readIssue(new Error("No config file.")), undefined);
+ * ```
+ */
+export function readIssue(value: unknown): Issue<unknown> | undefined {
+	const $converted = mini.readIssue(value);
+	if ($converted === undefined) {
+		return $converted;
+	}
+
+	return Issue.fromMini($converted);
 }

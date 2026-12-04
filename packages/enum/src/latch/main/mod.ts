@@ -592,20 +592,21 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	}
 
 	/**
-	 * Returns the active value if the Latch is Active, otherwise throws with the given message.
+	 * Returns the active value if the Latch is Active, otherwise panics with the given message.
 	 *
-	 * @param message - The error message to throw if the Latch is Inactive
+	 * @param message - The panic message if the Latch is Inactive
 	 * @returns The active value
-	 * @throws {Error} If the Latch is Inactive
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause, if the Latch is Inactive
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
 	 *
 	 * const latch: Latch<number, string> = Active(42);
 	 * assertEquals(latch.expect("Expected active connection"), 42);
 	 *
-	 * assertThrows(() => Inactive("paused").expect("Expected active connection"), Error, "Expected active connection");
+	 * assertThrows(() => Inactive("paused").expect("Expected active connection"), Panic, "Expected active connection");
 	 * ```
 	 * @see {@link mini.expect}
 	 */
@@ -614,19 +615,20 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	}
 
 	/**
-	 * Returns the active value if the Latch is Active, otherwise throws a generic error.
+	 * Returns the active value if the Latch is Active, otherwise panics with a generic message.
 	 *
 	 * @returns The active value
-	 * @throws {Error} If the Latch is Inactive
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause, if the Latch is Inactive
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
 	 *
 	 * const latch: Latch<number, string> = Active(42);
 	 * assertEquals(latch.unwrap(), 42);
 	 *
-	 * assertThrows(() => Inactive("paused").unwrap(), Error, "Latch unwrap failed!");
+	 * assertThrows(() => Inactive("paused").unwrap(), Panic, "Latch unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrap}
 	 */
@@ -635,20 +637,21 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	}
 
 	/**
-	 * Returns the inactive value if the Latch is Inactive, otherwise throws with the given message.
+	 * Returns the inactive value if the Latch is Inactive, otherwise panics with the given message.
 	 *
-	 * @param message - The error message to throw if the Latch is Active
+	 * @param message - The panic message if the Latch is Active
 	 * @returns The inactive value
-	 * @throws {Error} If the Latch is Active
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause, if the Latch is Active
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
 	 *
 	 * const latch: Latch<number, string> = Inactive("paused");
 	 * assertEquals(latch.expectInactive("Expected inactive state"), "paused");
 	 *
-	 * assertThrows(() => Active(42).expectInactive("Expected inactive state"), Error, "Expected inactive state");
+	 * assertThrows(() => Active(42).expectInactive("Expected inactive state"), Panic, "Expected inactive state");
 	 * ```
 	 * @see {@link mini.expectInactive}
 	 */
@@ -657,19 +660,20 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	}
 
 	/**
-	 * Returns the inactive value if the Latch is Inactive, otherwise throws a generic error.
+	 * Returns the inactive value if the Latch is Inactive, otherwise panics with a generic message.
 	 *
 	 * @returns The inactive value
-	 * @throws {Error} If the Latch is Active
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause, if the Latch is Active
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
 	 *
 	 * const latch: Latch<number, string> = Inactive("paused");
 	 * assertEquals(latch.unwrapInactive(), "paused");
 	 *
-	 * assertThrows(() => Active(42).unwrapInactive(), Error, "Latch unwrap failed!");
+	 * assertThrows(() => Active(42).unwrapInactive(), Panic, "Latch unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrapInactive}
 	 */

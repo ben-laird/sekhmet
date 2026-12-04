@@ -1,5 +1,6 @@
 import { Some } from "@sekhmet/enum/option/mini";
 import * as result from "@sekhmet/enum/result/mini";
+import * as issues from "@sekhmet/issue/issue/mini";
 import { Panic } from "@sekhmet/panic/mini/core";
 import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome/mini";
 import {
@@ -478,16 +479,134 @@ Deno.test("retry(): times must be a non-negative integer", () => {
 
 	// When: retry is given a bad count
 
-	// Then: it panics at once
+	// Then: it panics at once, naming the count, with a breaker/InvalidRetryTimes issue
 	for (const times of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-		assertThrows(
+		const thrown = assertThrows(
 			() => retry(recovery, { times }),
 			Panic,
-			"non-negative integer",
+			`retry's times must be a non-negative integer, got ${times}`,
 			`retry should panic at once for times ${times}`,
 		);
+
+		assertEquals(
+			thrown.name,
+			"Panic (breaker/InvalidRetryTimes)",
+			"the panic should be named after its issue's code",
+		);
+
+		assertInvalidRetryTimes({ thrown, times });
 	}
 });
+
+Deno.test("retry(): a hostile times from untyped code still panics, described safely", () => {
+	// Given: a recovery, and counts whose coercion throws, smuggled past the types
+	const recovery = succeed<string, number>(1);
+	const throwingToString = {
+		toString: (): string => {
+			throw new Error("toString should not be called");
+		},
+	};
+	const throwingProxy = new Proxy(
+		{},
+		{
+			get: () => {
+				throw new Error("the proxy should not be read");
+			},
+		},
+	);
+
+	const cases = [
+		{ hostile: throwingToString, described: "[object Object]" },
+		{ hostile: throwingProxy, described: "an unreadable object" },
+	];
+
+	for (const { hostile, described } of cases) {
+		// Read through `object`, Reflect.get hands back an untyped value, as untyped code would
+		const box: object = { hostile };
+		const times: number = Reflect.get(box, "hostile");
+
+		// When: retry is given it
+		const thrown = assertThrows(
+			() => retry(recovery, { times }),
+			Panic,
+			`retry's times must be a non-negative integer, got ${described}`,
+			"retry should panic with a Panic, describing the count without reading it unsafely",
+		);
+
+		// Then: the issue holds the count as given
+		assertInvalidRetryTimes({ thrown, times });
+	}
+});
+
+Deno.test("firstOf(): a list with a hole panics with breaker/MissingRecovery when it reaches it", () => {
+	// Given: a list whose second slot is a hole, past the types
+	/** The error the first recovery fails with, so the list moves on. */
+	const NO_BACKUP = "no backup";
+
+	/** The length of the holey list. */
+	const COUNT = 2;
+
+	const holey: [
+		Recovery<string, number, string>,
+		...Recovery<string, number, string>[],
+	] = [fail<string, string>(NO_BACKUP)];
+	holey.length = COUNT;
+
+	// When: the first fails and firstOf reaches the hole
+	const thrown = assertThrows(
+		() => run(firstOf(holey), "app.json"),
+		Panic,
+		`firstOf has no recovery at 1 of ${COUNT}`,
+		"firstOf should panic on reaching a hole",
+	);
+
+	// Then: the cause is a breaker/MissingRecovery issue holding the index and count
+	const cause = issues.readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		[issues.code(cause), issues.message(cause), issues.value(cause)],
+		[
+			"breaker/MissingRecovery",
+			"firstOf has no recovery at an index it tries.",
+			{ index: 1, count: COUNT },
+		],
+		"the issue should hold its code, a neutral message, and the index and count",
+	);
+});
+
+/** Asserts `thrown`'s cause is the `breaker/InvalidRetryTimes` issue for `times`. */
+function assertInvalidRetryTimes({
+	thrown,
+	times,
+}: {
+	readonly thrown: Panic<unknown>;
+	readonly times: unknown;
+}): void {
+	const cause = issues.readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		[issues.code(cause), issues.message(cause)],
+		[
+			"breaker/InvalidRetryTimes",
+			"retry's times must be a non-negative integer.",
+		],
+		"the issue should hold its code and a neutral message",
+	);
+
+	const held = issues.value(cause);
+
+	assert(
+		typeof held === "object" &&
+			held !== null &&
+			"times" in held &&
+			Object.is(held.times, times),
+		"the issue's value should hold the count as given",
+	);
+}
 
 Deno.test("when(): runs the recovery only for values that pass the test", () => {
 	// Given: a guarded, counting recovery

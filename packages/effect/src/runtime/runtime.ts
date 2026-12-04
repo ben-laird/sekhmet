@@ -67,10 +67,13 @@ export class Runtime<I> extends Struct<RuntimeParams<I>> {
 	/**
 	 * Creates a runtime from an input and a configuration.
 	 *
-	 * Panics with `InvalidStepBudget` unless `config.fiberConfig.stepBudget`,
-	 * when given, is a positive integer or `Infinity`.
+	 * Panics unless `config.fiberConfig.stepBudget`, when given, is a
+	 * positive integer or `Infinity`.
 	 *
 	 * @param params - The input and configuration
+	 * @throws {Panic} `Panic (effect/InvalidStepBudget)` for any other budget,
+	 *   whose cause is an `effect/InvalidStepBudget` issue with the value
+	 *   `{ owner: "fiber", stepBudget }`
 	 */
 	constructor(params: RuntimeParams<I>) {
 		super(params);

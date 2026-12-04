@@ -5,6 +5,10 @@
  * @module
  */
 
+import { code, message } from "@sekhmet/issue/issue/mini/accessors";
+import type { Issue } from "@sekhmet/issue/issue/mini/core";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
+import { render } from "@sekhmet/issue/issue/mini/render";
 import { Panic } from "./core.ts";
 
 /** What a thrown value says about itself, as text. */
@@ -32,25 +36,75 @@ export function isPanic(value: unknown): value is Panic<unknown> {
 }
 
 /**
- * What a panic's report should print after its text, since the text can't
- * show it: a cause that is an object with no stack of its own.
+ * What a panic's report prints after its text, since the text can't show
+ * it: an issue cause, rendered, or another cause that is an object with no
+ * stack of its own, for the console to format.
  */
-export function unshownCauseOf(
-	payload: unknown,
-): { readonly cause: object } | undefined {
+export type UnshownCause =
+	| { readonly kind: "Issue"; readonly text: string }
+	| { readonly kind: "Object"; readonly cause: object };
+// {}
+
+/**
+ * What a panic's report should print after its text: its cause rendered when
+ * it is an issue (from any copy of `@sekhmet/issue`), or handed over when it
+ * is an object with no stack of its own. It never throws.
+ *
+ * An issue is read once, and its heading (`code: message`) is left out when
+ * the panic's message already starts with the issue's: the report's header
+ * says it. Its hint, docs and chain of causes still print.
+ */
+export function unshownCauseOf(payload: unknown): UnshownCause | undefined {
 	try {
 		if (!isPanic(payload)) return undefined;
 		const { cause } = payload;
+		// Total: a snapshot of what the cause held at this one read
+		const snapshot = readIssue(cause);
+		if (snapshot !== undefined) {
+			const said: unknown = payload.message;
+			const text = issueText({
+				snapshot,
+				said: typeof said === "string" ? said : "",
+			});
+			return text === "" ? undefined : { kind: "Issue", text };
+		}
 		if (!isObjectLike(cause)) return undefined;
-		return describeThrown(cause).frames === undefined ? { cause } : undefined;
+		if (readThrown(cause).frames !== undefined) return undefined;
+
+		return { kind: "Object", cause };
 	} catch {
 		// A subclass's `cause` can be a getter that throws
 		return undefined;
 	}
 }
 
-/** Describes a thrown value, reading an error-like one's name and stack. */
-export function describeThrown(thrown: unknown): ThrownDescription {
+/**
+ * An issue cause rendered for a report: without its heading when the
+ * panic's message (`said`) already starts with the issue's message.
+ */
+function issueText({
+	snapshot,
+	said,
+}: {
+	readonly snapshot: Issue<unknown>;
+	readonly said: string;
+}): string {
+	const rendered = render(snapshot);
+	const wording = message(snapshot);
+	const heading = `${code(snapshot)}: ${wording}`;
+	const repeated =
+		wording !== "" && said.startsWith(wording) && rendered.startsWith(heading);
+	if (!repeated) return rendered;
+
+	return rendered.slice(heading.length).replace(/^\n/, "");
+}
+
+/**
+ * Reads a thrown value's text and its own stack frames, reading an error-like
+ * one's name and stack. It never throws; `describeThrown` is the public,
+ * text-only form.
+ */
+export function readThrown(thrown: unknown): ThrownDescription {
 	if (!isObjectLike(thrown)) {
 		return {
 			message: thrown === "" ? "an empty string" : String(thrown),

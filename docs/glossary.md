@@ -160,11 +160,13 @@ imported from `@sekhmet/panic`, which re-exports it and handles panics. Two
 copies of primordials recognize each other's panics: `instanceof Panic` reads
 the [panic mark](../packages/primordials/docs/glossary.md).
 [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
-Sekhmet only ever throws `Panic`s. A few throws still aren't, each until #164
-reaches it: enum's unwraps and assert guards (a plain `Error`), schema's main
-`Schema.fromMiniView` (a `TypeError`), a vow's `resolve` when several
-dependents throw (an `AggregateError`), and lifetime's cleanups when more than
-one fails (a `SuppressedError`). A boundary wraps any other throw in one.
+Sekhmet's own code throws only `Panic`s, each caused by an [issue](#issue)
+(its codes are listed there). A callback's own throw passes through
+unchanged until a [boundary](#panic-boundary) wraps it as a
+[foreign throw](#foreign-throw), and the language's `SuppressedError` (a
+`using` body and its disposal both throwing) is the engine's. One gap
+remains until step 5 of #164: a call that reads a hostile options object,
+one whose getter or Proxy trap throws, lets that throw out as it is.
 
 ### Payload
 
@@ -204,7 +206,8 @@ one that runs it inside its caller's call lets the panic propagate.
 `PanicHook`: the function a runtime reports a panic to, run at the innermost
 of its boundaries that catches it. It only reports; what happens next is
 decided on the `Outcome`. A new runtime's hook is `defaultPanicHook`, which
-writes to `console.error`, and `setHook` and `takeHook` replace it.
+writes to `console.error`, rendering an issue cause with issue's `render`,
+and `setHook` and `takeHook` replace it.
 
 ### Report once
 
@@ -217,7 +220,8 @@ object raw; a primitive thrown raw again is a new panic.
 ### Double fault
 
 A panic hook that throws while it reports. On sync work the boundary throws a
-`Panic (PanicHook)` (`isPanicHookFailure`) to the next boundary out; on async
+`Panic (panic/HookFailure)`, caused by an issue with that code
+(`isPanicHookFailure`), to the next boundary out; on async
 work the vow settles `Panicked` first, then the hook failure escapes as an
 unhandled rejection. Dispatch and lifetime finish their work before they let
 it out (see
@@ -257,10 +261,28 @@ panic's runtime.
 `Issue<T>`, from `@sekhmet/issue`: one occurrence of something going wrong,
 described: a permanent `code`, a `message`, an optional `hint` and `docs`,
 and its typed facts as the value. It never changes, and has no state; it is
-the preferred cause of a [panic](#panic) and error of an `Err`, though
-Sekhmet's own panics don't pass issues yet (#164). A schema's
+the preferred cause of a [panic](#panic) and error of an `Err`.
+`raiseToPanic` makes one a panic named after its code (`toPanic` returns
+that panic without throwing it), and `isIssue` and `readIssue` recognize one from
+any copy of the package (0.6.0 or later) by its shape. A schema's
 `SchemaIssue` and `Issues` are schema's own, not `Issue`s (see
 [issue's glossary](../packages/issue/docs/glossary.md#issues)).
+
+Sekhmet's own panics pass one ([#164](https://github.com/ben-laird/sekhmet/issues/164)),
+each coded `<package>/<Name>`:
+
+| Package    | Codes                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enum`     | `enum/UnexpectedVariant`, `enum/ForbiddenVariant` (its unwraps and assert guards)                                                                                                                 |
+| `panic`    | `panic/HookFailure`, `panic/RuledOutErr`                                                                                                                                                          |
+| `workflow` | `workflow/Todo`, `workflow/Unimplemented`, `workflow/Unreachable`, `workflow/Invariant`                                                                                                           |
+| `vow`      | `vow/DependentsThrew`                                                                                                                                                                             |
+| `lifetime` | `lifetime/NoDisposeCause`, `lifetime/AsyncCleanupUnderUsing`, `lifetime/SetupTeardownFailed`, `lifetime/CleanupsFailed`                                                                           |
+| `effect`   | `effect/InvalidStepBudget`, `effect/NotAContinuation`, `effect/TasksThrew`                                                                                                                        |
+| `dispatch` | `dispatch/Poisoned`, `dispatch/IllegalConstructor`                                                                                                                                                |
+| `schema`   | `schema/UncopyableSubclass`, `schema/SubclassView`, `schema/AsyncGuard`, `schema/InvalidViewKey`, `schema/MissingToIssue`, `schema/InvalidDivisor`, `schema/AmbiguousWords`, `schema/InvalidWord` |
+| `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                              |
+| `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
 
 ### Recovery
 
@@ -275,8 +297,10 @@ covers it ([#164](https://github.com/ben-laird/sekhmet/issues/164)).
 
 ### Cause
 
-A panic's cause (`panic.cause`) is the typed data behind it, such as
-workflow's `TodoCause` and `InvariantCause`. An issue's cause is the issue
+A panic's cause (`panic.cause`) is the typed data behind it, preferably an
+issue, as in workflow's panics, whose cause is a `workflow/Todo` or
+`workflow/Invariant` issue holding a `TodoInfo` or `InvariantInfo` as its
+value. An issue's cause is the issue
 that led to it, kept in its value; a lifetime's cause `C` is why it ends, the
 value `end` takes.
 

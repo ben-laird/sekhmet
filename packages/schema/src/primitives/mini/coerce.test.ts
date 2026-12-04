@@ -309,7 +309,7 @@ Deno.test("native coercion lets a guard's panic propagate", () => {
 
 	assertEquals(
 		thrown.name,
-		"Panic (AsyncGuard)",
+		"Panic (schema/AsyncGuard)",
 		"the panic should be the guard's",
 	);
 });

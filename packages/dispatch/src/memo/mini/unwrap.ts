@@ -6,8 +6,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { Memo } from "./core.ts";
 
 /**
@@ -16,14 +15,13 @@ import type { Memo } from "./core.ts";
  * @param self The memo to unwrap
  * @param message The panic's message if it is not `Value`
  * @returns The value
- * @throws {Panic} With `message`, and the memo as its cause, otherwise
+ * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as
+ *   its cause, otherwise
  */
 export function expectValue<T>(self: Memo<T>, message: string): T {
-	return match(self)({
-		Unset: () => panic({ message, cause: self }),
-		Value: (value) => value,
-		Poisoned: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Value", message);
+
+	return union(self);
 }
 
 /**
@@ -32,8 +30,8 @@ export function expectValue<T>(self: Memo<T>, message: string): T {
  *
  * @param self The memo to unwrap
  * @returns The value
- * @throws {Panic} Memo unwrapValue failed!, with the memo as its cause,
- *   otherwise
+ * @throws {Panic} Memo unwrapValue failed!, with an
+ *   `enum/UnexpectedVariant` issue as its cause, otherwise
  */
 export function unwrapValue<T>(self: Memo<T>): T {
 	return expectValue(self, "Memo unwrapValue failed!");
@@ -79,14 +77,13 @@ export function unwrapValueOrElse<T>(
  * @param self The memo to unwrap
  * @param message The panic's message if it is not `Poisoned`
  * @returns The thrown payload
- * @throws {Panic} With `message`, and the memo as its cause, otherwise
+ * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as
+ *   its cause, otherwise
  */
 export function expectPoisoned<T>(self: Memo<T>, message: string): unknown {
-	return match(self)({
-		Unset: () => panic({ message, cause: self }),
-		Value: () => panic({ message, cause: self }),
-		Poisoned: (payload) => payload,
-	});
+	assertIsolated(self, "Poisoned", message);
+
+	return union(self);
 }
 
 /**
@@ -96,8 +93,8 @@ export function expectPoisoned<T>(self: Memo<T>, message: string): unknown {
  *
  * @param self The memo to unwrap
  * @returns The thrown payload
- * @throws {Panic} Memo unwrapPoisoned failed!, with the memo as its cause,
- *   otherwise
+ * @throws {Panic} Memo unwrapPoisoned failed!, with an
+ *   `enum/UnexpectedVariant` issue as its cause, otherwise
  */
 export function unwrapPoisoned<T>(self: Memo<T>): unknown {
 	return expectPoisoned(self, "Memo unwrapPoisoned failed!");

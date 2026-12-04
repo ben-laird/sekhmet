@@ -6,9 +6,8 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { Panic } from "@sekhmet/panic/mini";
-import { panic } from "@sekhmet/panic/mini/core";
 import type { SetupEnd } from "./core.ts";
 
 /**
@@ -17,7 +16,7 @@ import type { SetupEnd } from "./core.ts";
  * @param self The setup end to unwrap
  * @param message The panic's message if it is not `Ended`
  * @returns The cause the resource's lifetime ended with
- * @throws {Panic} With `message`, and the setup end as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ended"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
@@ -27,14 +26,13 @@ import type { SetupEnd } from "./core.ts";
  *
  * const FAILURE = new Panic({ message: "handshake failed", cause: null });
  * assertEquals(expectEnded(Ended("done"), "must be Ended"), "done");
- * assertThrows(() => expectEnded(InitPanicked(FAILURE), "must be Ended"), Error, "must be Ended");
+ * assertThrows(() => expectEnded(InitPanicked(FAILURE), "must be Ended"), Panic, "must be Ended");
  * ```
  */
 export function expectEnded<C>(self: SetupEnd<C>, message: string): C {
-	return match(self)({
-		Ended: (value) => value,
-		InitPanicked: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Ended", message);
+
+	return union(self);
 }
 
 /**
@@ -43,7 +41,7 @@ export function expectEnded<C>(self: SetupEnd<C>, message: string): C {
  *
  * @param self The setup end to unwrap
  * @returns The cause the resource's lifetime ended with
- * @throws {Panic} SetupEnd unwrapEnded failed!, with the setup end as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message SetupEnd unwrapEnded failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ended"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
@@ -53,7 +51,7 @@ export function expectEnded<C>(self: SetupEnd<C>, message: string): C {
  *
  * const FAILURE = new Panic({ message: "handshake failed", cause: null });
  * assertEquals(unwrapEnded(Ended("done")), "done");
- * assertThrows(() => unwrapEnded(InitPanicked(FAILURE)), Error, "SetupEnd unwrapEnded failed!");
+ * assertThrows(() => unwrapEnded(InitPanicked(FAILURE)), Panic, "SetupEnd unwrapEnded failed!");
  * ```
  */
 export function unwrapEnded<C>(self: SetupEnd<C>): C {
@@ -121,7 +119,7 @@ export function unwrapEndedOrElse<C>(
  * @param self The setup end to unwrap
  * @param message The panic's message if it is not `InitPanicked`
  * @returns The panic `init` panicked with
- * @throws {Panic} With `message`, and the setup end as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["InitPanicked"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
@@ -131,17 +129,16 @@ export function unwrapEndedOrElse<C>(
  *
  * const FAILURE = new Panic({ message: "handshake failed", cause: null });
  * assertEquals(expectInitPanicked(InitPanicked(FAILURE), "must be InitPanicked").message, "handshake failed");
- * assertThrows(() => expectInitPanicked(Ended("done"), "must be InitPanicked"), Error, "must be InitPanicked");
+ * assertThrows(() => expectInitPanicked(Ended("done"), "must be InitPanicked"), Panic, "must be InitPanicked");
  * ```
  */
 export function expectInitPanicked<C>(
 	self: SetupEnd<C>,
 	message: string,
 ): Panic<unknown> {
-	return match(self)({
-		Ended: () => panic({ message, cause: self }),
-		InitPanicked: (value) => value,
-	});
+	assertIsolated(self, "InitPanicked", message);
+
+	return union(self);
 }
 
 /**
@@ -150,7 +147,7 @@ export function expectInitPanicked<C>(
  *
  * @param self The setup end to unwrap
  * @returns The panic `init` panicked with
- * @throws {Panic} SetupEnd unwrapInitPanicked failed!, with the setup end as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message SetupEnd unwrapInitPanicked failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["InitPanicked"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
@@ -160,7 +157,7 @@ export function expectInitPanicked<C>(
  *
  * const FAILURE = new Panic({ message: "handshake failed", cause: null });
  * assertEquals(unwrapInitPanicked(InitPanicked(FAILURE)).message, "handshake failed");
- * assertThrows(() => unwrapInitPanicked(Ended("done")), Error, "SetupEnd unwrapInitPanicked failed!");
+ * assertThrows(() => unwrapInitPanicked(Ended("done")), Panic, "SetupEnd unwrapInitPanicked failed!");
  * ```
  */
 export function unwrapInitPanicked<C>(self: SetupEnd<C>): Panic<unknown> {

@@ -1,8 +1,13 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { type Either, Left, Right } from "@/src/either/mini/core.ts";
 import * as TestSubject from "@/src/either/mini/unwrap.ts";
 
-const left: Either<number, string> = Left(2);
+/** The value the Left holds. */
+const LEFT_VALUE = 2;
+
+const left: Either<number, string> = Left(LEFT_VALUE);
 const right: Either<number, string> = Right("abc");
 
 Deno.test("leftOr() and rightOr() fall back on the other side", () => {
@@ -93,14 +98,14 @@ Deno.test("unwrapLeft() and expectLeft() panic on a Right", async (t) => {
 		// Then: it panics, with the custom message for expectLeft
 		assertThrows(
 			() => TestSubject.unwrapLeft(right),
-			Error,
+			Panic,
 			"Either unwrapLeft failed!",
 			"unwrapLeft should panic on a Right",
 		);
 
 		assertThrows(
 			() => TestSubject.expectLeft(right, MESSAGE),
-			Error,
+			Panic,
 			MESSAGE,
 			"expectLeft should panic on a Right with its custom message",
 		);
@@ -134,23 +139,33 @@ Deno.test("unwrapRight() and expectRight() panic on a Left", async (t) => {
 
 		// When: unwrapping its right side
 
-		// Then: it panics, carrying the Either as the cause
-		const error = assertThrows(
+		// Then: it panics, with an issue holding the Either as the cause
+		const thrown = assertThrows(
 			() => TestSubject.unwrapRight(left),
-			Error,
+			Panic,
 			"Either unwrapRight failed!",
 			"unwrapRight should panic on a Left",
 		);
 
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
 		assertEquals(
-			error.cause,
-			left,
-			"unwrapRight's panic should carry the Left as its cause",
+			code(cause),
+			"enum/UnexpectedVariant",
+			"the issue's code should say the variant was unexpected",
+		);
+
+		assertEquals(
+			value(cause),
+			{ expected: ["Right"], actual: left, cause: LEFT_VALUE },
+			"the issue should hold the kind expected, the Left, and its value as the cause",
 		);
 
 		assertThrows(
 			() => TestSubject.expectRight(left, MESSAGE),
-			Error,
+			Panic,
 			MESSAGE,
 			"expectRight should panic on a Left with its custom message",
 		);

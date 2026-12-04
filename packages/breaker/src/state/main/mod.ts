@@ -321,14 +321,15 @@ export class BreakerState extends mini.BreakerState {
 	 *
 	 * @param message - The panic's message if it is not `Closed`
 	 * @returns The count
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Closed, Open } from "@sekhmet/breaker/state";
 	 *
 	 * assertEquals(Closed({ failures: 2, era: 0 }).expectClosed("must be Closed"), { failures: 2, era: 0 });
-	 * assertThrows(() => Open(1_000).expectClosed("must be Closed"), Error, "must be Closed");
+	 * assertThrows(() => Open(1_000).expectClosed("must be Closed"), Panic, "must be Closed");
 	 * ```
 	 * @see {@link mini.expectClosed}
 	 */
@@ -341,14 +342,15 @@ export class BreakerState extends mini.BreakerState {
 	 * {@linkcode expectClosed}, whose message says why it should be `Closed`.
 	 *
 	 * @returns The count
-	 * @throws {Panic} BreakerState unwrapClosed failed!, with the value as its cause, otherwise
+	 * @throws {Panic} with message "BreakerState unwrapClosed failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Closed, Open } from "@sekhmet/breaker/state";
 	 *
 	 * assertEquals(Closed({ failures: 2, era: 0 }).unwrapClosed(), { failures: 2, era: 0 });
-	 * assertThrows(() => Open(1_000).unwrapClosed(), Error, "BreakerState unwrapClosed failed!");
+	 * assertThrows(() => Open(1_000).unwrapClosed(), Panic, "BreakerState unwrapClosed failed!");
 	 * ```
 	 * @see {@link mini.unwrapClosed}
 	 */
@@ -403,14 +405,15 @@ export class BreakerState extends mini.BreakerState {
 	 *
 	 * @param message - The panic's message if it is not `Open`
 	 * @returns The time it opened
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { HalfOpen, Open } from "@sekhmet/breaker/state";
 	 *
 	 * assertEquals(Open(1_000).expectOpen("must be Open"), 1_000);
-	 * assertThrows(() => HalfOpen(1).expectOpen("must be Open"), Error, "must be Open");
+	 * assertThrows(() => HalfOpen(1).expectOpen("must be Open"), Panic, "must be Open");
 	 * ```
 	 * @see {@link mini.expectOpen}
 	 */
@@ -423,14 +426,15 @@ export class BreakerState extends mini.BreakerState {
 	 * {@linkcode expectOpen}, whose message says why it should be `Open`.
 	 *
 	 * @returns The time it opened
-	 * @throws {Panic} BreakerState unwrapOpen failed!, with the value as its cause, otherwise
+	 * @throws {Panic} with message "BreakerState unwrapOpen failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { HalfOpen, Open } from "@sekhmet/breaker/state";
 	 *
 	 * assertEquals(Open(1_000).unwrapOpen(), 1_000);
-	 * assertThrows(() => HalfOpen(1).unwrapOpen(), Error, "BreakerState unwrapOpen failed!");
+	 * assertThrows(() => HalfOpen(1).unwrapOpen(), Panic, "BreakerState unwrapOpen failed!");
 	 * ```
 	 * @see {@link mini.unwrapOpen}
 	 */
@@ -483,14 +487,15 @@ export class BreakerState extends mini.BreakerState {
 	 *
 	 * @param message - The panic's message if it is not `HalfOpen`
 	 * @returns The trials in flight
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { HalfOpen, Open } from "@sekhmet/breaker/state";
 	 *
 	 * assertEquals(HalfOpen(1).expectHalfOpen("must be HalfOpen"), 1);
-	 * assertThrows(() => Open(1_000).expectHalfOpen("must be HalfOpen"), Error, "must be HalfOpen");
+	 * assertThrows(() => Open(1_000).expectHalfOpen("must be HalfOpen"), Panic, "must be HalfOpen");
 	 * ```
 	 * @see {@link mini.expectHalfOpen}
 	 */
@@ -503,14 +508,15 @@ export class BreakerState extends mini.BreakerState {
 	 * {@linkcode expectHalfOpen}, whose message says why it should be `HalfOpen`.
 	 *
 	 * @returns The trials in flight
-	 * @throws {Panic} BreakerState unwrapHalfOpen failed!, with the value as its cause, otherwise
+	 * @throws {Panic} with message "BreakerState unwrapHalfOpen failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { HalfOpen, Open } from "@sekhmet/breaker/state";
 	 *
 	 * assertEquals(HalfOpen(1).unwrapHalfOpen(), 1);
-	 * assertThrows(() => Open(1_000).unwrapHalfOpen(), Error, "BreakerState unwrapHalfOpen failed!");
+	 * assertThrows(() => Open(1_000).unwrapHalfOpen(), Panic, "BreakerState unwrapHalfOpen failed!");
 	 * ```
 	 * @see {@link mini.unwrapHalfOpen}
 	 */

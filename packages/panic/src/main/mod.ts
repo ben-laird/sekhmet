@@ -31,8 +31,8 @@ import * as mini from "../mini/mod.ts";
 
 export type {
 	AsPanicOptions,
+	HookFailureInfo,
 	PanicHook,
-	PanicHookFailure,
 	PanicHookInfo,
 	PanicSource,
 	PanicSourceBase,
@@ -40,6 +40,7 @@ export type {
 export {
 	asPanic,
 	defaultPanicHook,
+	describeThrown,
 	isPanicHookFailure,
 	Panic,
 	PanicMetadataRegistry,
@@ -70,7 +71,8 @@ export interface PanicRuntime extends Omit<mini.PanicRuntime, "catchUnwind"> {
 	 *
 	 * The vow's dependents run inside this boundary, as mini's do: a single
 	 * panic is reported once through the hook, with its identity kept, and
-	 * several thrown together are reported as one wrapped `AggregateError`.
+	 * several thrown together are reported as vow's one
+	 * `Panic (vow/DependentsThrew)` holding them.
 	 *
 	 * @template T The value `fn` returns, or its thenable fulfils with
 	 * @param fn The work to run, sync or async

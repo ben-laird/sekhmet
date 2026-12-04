@@ -5,9 +5,10 @@
  */
 
 import { Ok } from "@sekhmet/enum/result/mini";
-import type { Panic } from "@sekhmet/panic/mini";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini";
 import { resolved } from "@sekhmet/vow/mini";
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { AfterEnd, DuringEnd, Registered, type Registration } from "./core.ts";
 import {
 	expectAfterEnd,
@@ -55,14 +56,14 @@ Deno.test("the Registered unwraps return the function that unregisters it, or pa
 
 		assertThrows(
 			() => expectRegistered(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectRegistered on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapRegistered(other),
-			Error,
+			Panic,
 			"Registration unwrapRegistered failed!",
 			"unwrapRegistered on another kind should panic",
 		);
@@ -131,14 +132,14 @@ Deno.test("the AfterEnd unwraps return how the cleanup's run went, or panic or f
 
 		assertThrows(
 			() => expectAfterEnd(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectAfterEnd on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapAfterEnd(other),
-			Error,
+			Panic,
 			"Registration unwrapAfterEnd failed!",
 			"unwrapAfterEnd on another kind should panic",
 		);
@@ -176,4 +177,34 @@ Deno.test("the AfterEnd unwraps return how the cleanup's run went, or panic or f
 			"unwrapAfterEndOrElse should fall back on another kind",
 		);
 	});
+});
+
+Deno.test("a failed Registration unwrap panics with an enum/UnexpectedVariant issue holding the registration", () => {
+	// Given: a registration made while its lifetime was ending, which holds nothing
+	const registration: Registration = DuringEnd();
+
+	// When: it is unwrapped as Registered
+	const thrown = assertThrows(
+		() => unwrapRegistered(registration),
+		Panic,
+		"Registration unwrapRegistered failed!",
+		"unwrapRegistered on DuringEnd should panic",
+	);
+
+	// Then: the cause is enum's issue, holding the kind expected and the registration, with no payload as cause
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Registered"], actual: registration },
+		"the issue should hold the kind expected and the registration",
+	);
 });

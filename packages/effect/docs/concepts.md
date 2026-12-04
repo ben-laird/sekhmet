@@ -218,18 +218,23 @@ forked: an effect that forks one
 
 A `Scheduler` runs queued tasks in FIFO order, up to `stepBudget` tasks per turn
 (default 128). Both budgets are a positive integer, or `Infinity` for no limit;
-`new Scheduler` and `new Runtime` panic on any other number, since a budget of 0
+`new Scheduler` and `new Runtime` panic on any other number
+(`Panic (effect/InvalidStepBudget)`), since a budget of 0
 or `NaN` would loop forever without doing any work. Between turns it calls its **schedule function** to decide when
 the next turn runs. A raw task given to `scheduler.run` that throws doesn't stop
 the others: once the turns that ran without a yield are over, the scheduler is
 `Idle` or has its next turn scheduled, and the throw leaves it, unchanged if it
-is the only one, else with the others in one `AggregateError`. It leaves
+is the only one, else with the others in one
+`Panic (effect/TasksThrew)`, whose issue holds every throw in the order
+the tasks ran. It leaves
 through the call that dispatched the turn when the schedule runs that turn at
 once: `run` on `sync()`, and on `throttled()` also `resume` for a `"Resumed"`
 turn between yields, called from a fiber's `Async` resolver. When the schedule
 runs the turn later, it leaves through the event loop. A
 fiber catches what its effect throws, and ends `Panicked` when a step hands it
-anything but a continuation, so neither leaves the turn. The built-in schedules:
+anything but a continuation (with `Panic (effect/NotAContinuation)`), so
+neither leaves the turn. Each of these panics carries an
+[issue](#issue-codes) as its cause. The built-in schedules:
 
 | Schedule      | Next turn runs                                                                                                                                        |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -266,6 +271,20 @@ awaiting in a loop lets timers run.
 wraps `throttled` in a schedule of your own, and
 [Testing effects](./testing.md#crank-a-fiber-by-hand) uses one to run turns by
 hand.
+
+### Issue codes
+
+Every panic effect raises carries an `@sekhmet/issue` issue as its cause, and
+is named after the issue's code. The issue's message is a fixed sentence; the
+panic's message adds what was found. Read the cause with `readIssue` and check
+its `code()`.
+
+| Code                       | Raised when                                                       | Value                   |
+| -------------------------- | ----------------------------------------------------------------- | ----------------------- |
+| `effect/InvalidStepBudget` | `new Scheduler` or `new Runtime` is given a refused step budget   | `{ owner, stepBudget }` |
+| `effect/NotAContinuation`  | a step hands a fiber anything but a continuation (its `Panicked`) | `{ returned }`          |
+| `effect/TasksThrew`        | two or more raw tasks threw in the turns that ran without a yield | `{ thrown }`, in order  |
+| `enum/UnexpectedVariant`   | an `expect…` or `unwrap…` of an effect enum finds another variant | enum's facts            |
 
 ## Cancellation and cleanup
 

@@ -5,7 +5,9 @@
  * `unwrap…OrElse`).
  */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
 	type Admission,
 	type BreakerEvent,
@@ -107,14 +109,14 @@ Deno.test("each variant's unwraps return its admission, or panic or fall back ot
 
 			assertThrows(
 				() => expect(other, expectation),
-				Error,
+				Panic,
 				expectation,
 				`expect${kind} on a probe should panic with the expectation`,
 			);
 
 			assertThrows(
 				() => unwrap(other),
-				Error,
+				Panic,
 				`BreakerEvent unwrap${kind} failed!`,
 				`unwrap${kind} on a probe should panic`,
 			);
@@ -154,8 +156,41 @@ Deno.test("one variant's unwrap panics on another variant that holds an admissio
 	// Then: it panics, though a release holds an admission too
 	assertThrows(
 		unwrapping,
-		Error,
+		Panic,
 		"BreakerEvent unwrapSuccess failed!",
 		"unwrapSuccess should panic on a Release",
+	);
+});
+
+Deno.test("a failed unwrap's cause is an enum/UnexpectedVariant issue holding the event", () => {
+	/** The caller's expectation, which the panic should carry. */
+	const EXPECTATION = "must be Success";
+
+	// Given: a probe, which holds nothing
+	const probe = Probe();
+
+	// When: it is expected to be a Success
+	const thrown = assertThrows(
+		() => expectSuccess(probe, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expectSuccess on a probe should panic with the expectation",
+	);
+
+	// Then: the cause is enum's issue, naming the kind expected and holding the event
+	const issue = readIssue(thrown.cause);
+
+	assert(issue !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(issue),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(issue),
+		{ expected: ["Success"], actual: probe },
+		"the issue should hold the kind expected and the event, with no payload cause",
 	);
 });

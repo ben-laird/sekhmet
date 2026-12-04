@@ -5,8 +5,9 @@
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+import * as panicIssue from "@sekhmet/issue/issue/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parseSync, type Schema } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
@@ -178,6 +179,13 @@ Deno.test("multipleOf compares decimals at their written precision", () => {
 });
 
 Deno.test("multipleOf panics on a divisor that is not positive and finite", () => {
+	/** The code of the issue multipleOf's panic carries. */
+	const INVALID_DIVISOR = "schema/InvalidDivisor";
+
+	/** That issue's message, which names no runtime value. */
+	const INVALID_DIVISOR_MESSAGE =
+		"multipleOf needs a positive divisor; a number divisor must also be finite.";
+
 	for (const divisor of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
 		// Given: an invalid divisor
 
@@ -193,16 +201,65 @@ Deno.test("multipleOf panics on a divisor that is not positive and finite", () =
 
 		assertEquals(
 			thrown.name,
-			"Panic (InvalidDivisor)",
-			"the panic's name should say that the divisor is invalid",
+			`Panic (${INVALID_DIVISOR})`,
+			"the panic's name should be the issue's code",
 		);
 
+		// Then: its cause is an issue holding the divisor
+		const cause = panicIssue.readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
 		assertEquals(
-			thrown.cause,
-			divisor,
-			"the panic's cause should be the divisor",
+			{
+				code: panicIssue.code(cause),
+				message: panicIssue.message(cause),
+				value: panicIssue.value(cause),
+			},
+			{
+				code: INVALID_DIVISOR,
+				message: INVALID_DIVISOR_MESSAGE,
+				value: { divisor },
+			},
+			"the issue should say the divisor is invalid, holding it",
 		);
 	}
+});
+
+Deno.test("multipleOf panics on a hostile divisor without running its code", () => {
+	/** How the panic's message describes a divisor that isn't a number. */
+	const DESCRIBED = "got [object Object]";
+
+	// Given: a divisor passed past the types, whose conversions throw
+	const hostile = {
+		valueOf(): never {
+			throw new Error("valueOf ran");
+		},
+		toString(): never {
+			throw new Error("toString ran");
+		},
+	};
+
+	// When: building the schema
+
+	// Then: it panics, describing the divisor by its type
+	const thrown = assertThrows(
+		// @ts-expect-error: a divisor of the wrong type, as untyped code could pass
+		() => number({ multipleOf: hostile }),
+		Panic,
+		DESCRIBED,
+		"a hostile divisor should still give a Panic",
+	);
+
+	const cause = panicIssue.readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		panicIssue.value(cause),
+		{ divisor: hostile },
+		"the issue should hold the hostile divisor",
+	);
 });
 
 Deno.test("a bare min or max is inclusive", () => {

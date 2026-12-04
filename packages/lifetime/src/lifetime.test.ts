@@ -3,6 +3,7 @@ import * as enumMini from "@sekhmet/enum/core/mini";
 import { None, Option, Some } from "@sekhmet/enum/option";
 import { Ready } from "@sekhmet/enum/poll";
 import { Ok, Result } from "@sekhmet/enum/result";
+import { readIssue } from "@sekhmet/issue/issue";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
@@ -885,7 +886,7 @@ Deno.test("a fromParent that throws releases the child: Alive, a root again, ado
 
 	assert(
 		disposeThrown instanceof Panic &&
-			disposeThrown.name === "Panic (NoDisposeCause)",
+			disposeThrown.name === "Panic (lifetime/NoDisposeCause)",
 		"a released child should have no dispose cause left",
 	);
 
@@ -1091,8 +1092,35 @@ Deno.test("`using` needs a dispose cause: its own, or one mapped from its owner'
 
 	// Then: the bare root can't be; the child used the mapped "shutdown"
 	assert(
-		thrown instanceof Panic && thrown.name === "Panic (NoDisposeCause)",
-		"a root with no dispose cause should panic with NoDisposeCause",
+		thrown instanceof Panic &&
+			thrown.name === "Panic (lifetime/NoDisposeCause)",
+		"a root with no dispose cause should panic with lifetime/NoDisposeCause",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assertEquals(
+		cause?.code(),
+		"lifetime/NoDisposeCause",
+		"the panic's cause should be an issue of code lifetime/NoDisposeCause",
+	);
+
+	assertEquals(
+		cause?.message(),
+		"This lifetime has no dispose cause, so `using` can't end it.",
+		"the issue should say why `using` can't end it",
+	);
+
+	assertEquals(
+		cause?.hint(),
+		"Pass it a disposeCause, or adopt it into a parent that has one.",
+		"the issue's hint should say how to give it a dispose cause",
+	);
+
+	assertEquals(
+		cause?.value(),
+		{ lifetime: bare },
+		"the issue should hold the lifetime that has no dispose cause",
 	);
 
 	assertEquals(
@@ -1163,8 +1191,35 @@ Deno.test("`using` works for sync cleanups; an async one asks for `await using`"
 	assert(syncReleased, "`using` should release a sync cleanup");
 
 	assert(
-		thrown instanceof Panic && thrown.name === "Panic (AsyncCleanupUnderUsing)",
+		thrown instanceof Panic &&
+			thrown.name === "Panic (lifetime/AsyncCleanupUnderUsing)",
 		"a sync dispose of an async cleanup should point at `await using`",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assertEquals(
+		cause?.code(),
+		"lifetime/AsyncCleanupUnderUsing",
+		"the panic's cause should be an issue of code lifetime/AsyncCleanupUnderUsing",
+	);
+
+	assertEquals(
+		cause?.message(),
+		"A cleanup is async, so this lifetime needs `await using`, not `using`.",
+		"the issue should point at `await using`",
+	);
+
+	assertEquals(
+		cause?.hint(),
+		"Its teardown still runs to the end: wait for the lifetime's `ended` to read its report.",
+		"the issue's hint should say the teardown still runs, and where to read it",
+	);
+
+	assertEquals(
+		cause?.value(),
+		{ lifetime: asyncRoot },
+		"the issue should hold the lifetime whose teardown is still running",
 	);
 	await asyncRoot.ended.wait();
 	let asyncReleased = false;
@@ -1179,7 +1234,7 @@ Deno.test("`using` works for sync cleanups; an async one asks for `await using`"
 	assert(asyncReleased, "`await using` should release an async cleanup");
 });
 
-Deno.test("only the `using` boundary throws: one panic as it is, several as a SuppressedError chain", async () => {
+Deno.test("only the `using` boundary throws: one panic as it is, several as one lifetime/CleanupsFailed panic", async () => {
 	// Given: one lifetime with one failing cleanup, one with two
 	/** Why the only cleanup of the first lifetime throws. */
 	const ONLY = "only";
@@ -1207,40 +1262,167 @@ Deno.test("only the `using` boundary throws: one panic as it is, several as a Su
 		() => one[Symbol.dispose](),
 		"disposing a lifetime whose cleanup failed should throw",
 	);
-	let chained: unknown;
+	let several: unknown;
 	try {
 		await two[Symbol.asyncDispose]();
 	} catch (thrown: unknown) {
-		chained = thrown;
+		several = thrown;
 	}
 
-	// Then: the single panic is thrown as is; the latest is outermost in the chain
+	// Then: the single panic is thrown as is; several are one panic whose issue holds them in the order they ran
 	assert(
 		single instanceof Panic && single.message === `Error: ${ONLY}`,
 		"a single failure should be thrown as its own panic",
 	);
 
 	assert(
-		chained instanceof Error && chained.name === "SuppressedError",
-		"several failures should be thrown as a SuppressedError chain",
+		several instanceof Panic &&
+			several.name === "Panic (lifetime/CleanupsFailed)",
+		"several failures should be thrown as one lifetime/CleanupsFailed panic",
 	);
 
-	assert(
-		"error" in chained && "suppressed" in chained,
-		"the chain should hold an error and what it suppressed",
+	assertEquals(
+		several.message,
+		"2 cleanups failed while the lifetime ended.",
+		"the panic's message should count the failures",
 	);
-	const { error, suppressed } = chained;
+	const cause = readIssue(several.cause);
+
+	assertEquals(
+		cause?.code(),
+		"lifetime/CleanupsFailed",
+		"the panic's cause should be an issue of code lifetime/CleanupsFailed",
+	);
+
+	assertEquals(
+		cause?.message(),
+		"Several cleanups failed while the lifetime ended.",
+		"the issue's message should say several cleanups failed",
+	);
+	const facts = cause?.value();
 
 	assert(
-		error instanceof Panic && error.message === `Error: ${ACQUIRED_FIRST}`,
-		"the panic that ran last should be outermost in the chain",
+		typeof facts === "object" &&
+			facts !== null &&
+			"panics" in facts &&
+			Array.isArray(facts.panics),
+		"the issue's value should hold the panics",
 	);
 
-	assert(
-		suppressed instanceof Panic &&
-			suppressed.message === `Error: ${ACQUIRED_LAST}`,
-		"the panic that ran first should be suppressed by it",
+	assertEquals(
+		facts.panics.map((panic: unknown) => {
+			return panic instanceof Panic ? panic.message : panic;
+		}),
+		[`Error: ${ACQUIRED_LAST}`, `Error: ${ACQUIRED_FIRST}`],
+		"the panics should be in the order the cleanups ran: the last acquired first",
 	);
+});
+
+/**
+ * Whether the runtime defines the symbols `using` and `await using` call;
+ * a lifetime installs its disposers only where it does.
+ */
+const NO_DISPOSAL_SYMBOLS =
+	typeof Symbol.dispose !== "symbol" || typeof Symbol.asyncDispose !== "symbol";
+
+/**
+ * What the language threw: its own `SuppressedError` over a body's throw,
+ * read by name and fields, since a downleveled `using` builds its own.
+ */
+function suppressedParts(thrown: unknown): {
+	readonly error: unknown;
+	readonly suppressed: unknown;
+} {
+	assert(
+		thrown instanceof Error && thrown.name === "SuppressedError",
+		"a body's throw and a disposal's should be combined in a SuppressedError",
+	);
+	return {
+		error: Reflect.get(thrown, "error"),
+		suppressed: Reflect.get(thrown, "suppressed"),
+	};
+}
+
+Deno.test({
+	name: "when a `using` body throws too, the language's SuppressedError holds the boundary's panic over the body's throw",
+	ignore: NO_DISPOSAL_SYMBOLS,
+	fn: async (t) => {
+		// Given: why the body and each cleanup throw
+		/** Why the body throws. */
+		const BODY = "request handler failed";
+
+		/** Why the first-acquired cleanup throws. */
+		const ACQUIRED_FIRST = "socket already closed";
+
+		/** Why the last-acquired cleanup throws. */
+		const ACQUIRED_LAST = "disk full";
+
+		const bodyError = new Error(BODY);
+
+		await t.step("sync `using`, one failing cleanup", () => {
+			// Given: a scope whose cleanup throws, and whose body throws
+			let thrown: unknown;
+
+			// When: the scope exits
+			try {
+				using scope = app();
+				scope.defer(() => {
+					throw new Error(ACQUIRED_FIRST);
+				});
+				throw bodyError;
+			} catch (caught: unknown) {
+				thrown = caught;
+			}
+
+			// Then: the error is the cleanup's panic; the body's throw is suppressed
+			const { error, suppressed } = suppressedParts(thrown);
+
+			assert(
+				error instanceof Panic && error.message === `Error: ${ACQUIRED_FIRST}`,
+				"the SuppressedError's error should be the cleanup's own panic",
+			);
+
+			assertEquals(
+				suppressed,
+				bodyError,
+				"the SuppressedError should suppress the body's throw",
+			);
+		});
+
+		await t.step("`await using`, two failing cleanups", async () => {
+			// Given: a scope with two cleanups that throw, and a body that throws
+			let thrown: unknown;
+
+			// When: the scope exits
+			try {
+				await using scope = app();
+				scope.defer(() => {
+					throw new Error(ACQUIRED_FIRST);
+				});
+				scope.defer(() => {
+					throw new Error(ACQUIRED_LAST);
+				});
+				throw bodyError;
+			} catch (caught: unknown) {
+				thrown = caught;
+			}
+
+			// Then: the error is the one lifetime/CleanupsFailed panic; the body's throw is suppressed
+			const { error, suppressed } = suppressedParts(thrown);
+
+			assert(
+				error instanceof Panic &&
+					error.name === "Panic (lifetime/CleanupsFailed)",
+				"the SuppressedError's error should be the lifetime/CleanupsFailed panic",
+			);
+
+			assertEquals(
+				suppressed,
+				bodyError,
+				"the SuppressedError should suppress the body's throw",
+			);
+		});
+	},
 });
 
 Deno.test("Lifetime is invariant in its cause, since end takes a C", () => {
@@ -1567,8 +1749,8 @@ Deno.test("a double fault in a sync teardown drains the stack, then end rethrows
 		"a sync double fault should escape end",
 	);
 
-	// Then: every cleanup ran and ended dispatched; end threw the PanicHook panic, also in the report
-	assert(isPanicHookFailure(thrown), "end should rethrow the PanicHook panic");
+	// Then: every cleanup ran and ended dispatched; end threw the hook failure, also in the report
+	assert(isPanicHookFailure(thrown), "end should rethrow the hook failure");
 
 	assertEquals(
 		ran,
@@ -1604,7 +1786,7 @@ Deno.test("a double fault in an ending listener is rethrown after the teardown, 
 	);
 
 	// Then: the cleanup still ran; the report carries the double fault
-	assert(isPanicHookFailure(thrown), "end should rethrow the PanicHook panic");
+	assert(isPanicHookFailure(thrown), "end should rethrow the hook failure");
 
 	assertEquals(ran, ["cleanup"], "the cleanup should still run");
 	const report = reportOf(root);
@@ -1636,7 +1818,7 @@ Deno.test("a double fault in an async continuation is never thrown: it is in the
 	const report = await ended.wait();
 
 	// Then: end returned normally; the rejection is the cleanup's own panic,
-	// the sync throw after it is a PanicHook panic, and the hook's failure escaped
+	// the sync throw after it is a hook failure, and the hook's failure escaped
 	assert(report.isErr(), "the failed teardown should make the report Err");
 	const { panics } = report.unwrapErr();
 
@@ -1654,7 +1836,7 @@ Deno.test("a double fault in an async continuation is never thrown: it is in the
 
 	assert(
 		isPanicHookFailure(panics[1]),
-		"the sync throw after the await should be a PanicHook panic",
+		"the sync throw after the await should be a hook failure",
 	);
 
 	assert(
@@ -1682,7 +1864,7 @@ Deno.test("a child's sync double fault reaches its parent's end", () => {
 	// Then: the parent drained, rethrew, and its report carries the child's panic once
 	assert(
 		isPanicHookFailure(thrown),
-		"the parent's end should rethrow the PanicHook panic",
+		"the parent's end should rethrow the hook failure",
 	);
 
 	assertEquals(
@@ -1717,8 +1899,5 @@ Deno.test("a cleanup registered after the end rethrows its sync double fault", (
 	}, "a late cleanup's sync double fault should escape defer");
 
 	// Then: the double fault propagates, as a late dispatch listener's does
-	assert(
-		isPanicHookFailure(thrown),
-		"defer should rethrow the PanicHook panic",
-	);
+	assert(isPanicHookFailure(thrown), "defer should rethrow the hook failure");
 });

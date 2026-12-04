@@ -1,6 +1,9 @@
 import * as result from "@sekhmet/enum/result/mini/core";
-import { assertEquals } from "@std/assert";
+import { code, message, value } from "@sekhmet/issue/issue/mini/accessors";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
+import { assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
+import { Panic } from "@/src/mini/core.ts";
 import * as TestSubject from "@/src/outcome/mini/convert.ts";
 import { Err, Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
 
@@ -146,4 +149,104 @@ Deno.test("fromCaught() flattens a caught Result into the Outcome", () => {
 	assertType<
 		IsExact<(typeof subject)[number], Outcome<number, string, boolean>>
 	>(true);
+});
+
+Deno.test("panicResult() and fromCaught() panic with an issue when handed an Err", async (t) => {
+	/** The code of the issue the panic carries. */
+	const CODE = "panic/RuledOutErr";
+
+	/** The error the Err holds. */
+	const ERROR = "not found";
+
+	await t.step("panicResult", () => {
+		// Given: an Err, which panicResult's type rules out
+		const handled = Err(ERROR);
+
+		// When: untyped code hands it over anyway
+		const thrown = assertThrows(
+			// @ts-expect-error: the type rules out an Err; untyped code can still pass one
+			() => TestSubject.panicResult(handled),
+			Panic,
+			undefined,
+			"panicResult should panic on an Err",
+		);
+
+		// Then: the panic is named after the issue that causes it
+		assertEquals(
+			thrown.name,
+			`Panic (${CODE})`,
+			"the panic should be named after its issue's code",
+		);
+
+		const cause = readIssue(thrown.cause);
+
+		assertEquals(
+			cause === undefined ? undefined : [code(cause), value(cause)],
+			[CODE, { conversion: "panicResult", error: ERROR }],
+			"the cause should be the issue holding the conversion and the error",
+		);
+
+		assertEquals(
+			[thrown.message, cause === undefined ? undefined : message(cause)],
+			[
+				`panicResult got an Err, which its type rules out: ${ERROR}`,
+				"A conversion whose type rules out an Err got one.",
+			],
+			"the panic's message should name the error; the issue's stays stable",
+		);
+	});
+
+	await t.step("an error that can't be made a string", () => {
+		// Given: errors that String() throws on: no prototype, and a
+		// toString that throws
+		const errors: unknown[] = [
+			Object.create(null),
+			{
+				toString: (): never => {
+					throw new Error("no text here");
+				},
+			},
+		];
+
+		// When: each is handed to panicResult inside an Err
+		const thrown = errors.map((error) => {
+			try {
+				// @ts-expect-error: the type rules out an Err; untyped code can still pass one
+				TestSubject.panicResult(Err(error));
+			} catch (caught: unknown) {
+				return caught;
+			}
+			return undefined;
+		});
+
+		// Then: each still panics with the issue, never a TypeError or the throw
+		assertEquals(
+			thrown.map((caught) => caught instanceof Panic && caught.name),
+			[`Panic (${CODE})`, `Panic (${CODE})`],
+			"a hostile error should still make a Panic with the issue",
+		);
+	});
+
+	await t.step("fromCaught", () => {
+		// Given: an Err, which fromCaught's type rules out
+		const handled = Err(ERROR);
+
+		// When: untyped code hands it over anyway
+		const thrown = assertThrows(
+			// @ts-expect-error: the type rules out an Err; untyped code can still pass one
+			() => TestSubject.fromCaught(handled),
+			Panic,
+			undefined,
+			"fromCaught should panic on an Err",
+		);
+
+		// Then: the cause is the same issue, naming fromCaught
+		const cause = readIssue(thrown.cause);
+
+		assertEquals(
+			cause === undefined ? undefined : [code(cause), value(cause)],
+			[CODE, { conversion: "fromCaught", error: ERROR }],
+			"the cause should be the issue holding the conversion and the error",
+		);
+	});
 });

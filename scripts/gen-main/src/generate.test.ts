@@ -1502,6 +1502,47 @@ Deno.test("generateMain wraps non-self functions that return the primary", () =>
 	assertStringIncludes(output, 'export { size } from "../mini/mod.ts";');
 });
 
+Deno.test("generateMain wraps a function returning the primary or undefined", () => {
+	// Given: a free function and a self-first one, each returning
+	// Box<unknown> | undefined
+	const union: TypeNode = {
+		kind: "union",
+		types: [named("Box", [keyword("unknown")]), keyword("undefined")],
+	};
+	const read = fn(
+		"read",
+		signature({
+			params: [param("value", keyword("unknown"))],
+			returnType: union,
+		}),
+	);
+	const inner = fn(
+		"inner",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox()],
+			returnType: union,
+		}),
+	);
+
+	// When: generating
+	const output = source([read, inner]);
+
+	// Then: both return the main Box or undefined, returning undefined as is
+	// in braced statements before converting the rest
+	assertStringIncludes(
+		output,
+		"export function read(value: unknown): Box<unknown> | undefined {\n\tconst $converted = mini.read(value);\n\tif ($converted === undefined) {\n\t\treturn $converted;\n\t}\n\n\treturn Box.fromMini($converted);\n}",
+		"a free function should return a main Box or undefined",
+	);
+
+	assertStringIncludes(
+		output,
+		"inner(): Box<unknown> | undefined {\n\t\tconst $converted = mini.inner(this);\n\t\tif ($converted === undefined) {\n\t\t\treturn $converted;\n\t\t}\n\n\t\treturn Box.fromMini($converted);\n\t}",
+		"a method should return a main Box or undefined",
+	);
+});
+
 Deno.test("generateMain wraps a primary's non-self functions that return another package's wrap target", () => {
 	// Given: a Box feature with an Option wrap target from another package, and
 	// free functions returning Option<T> and Option<Result<T, E>>
@@ -3972,7 +4013,7 @@ Deno.test("generateMain rejects namespaces and arguments it can't generate", asy
 const VIEWING: Feature = {
 	...FEATURE,
 	construct: "params",
-	views: { any: "AnyBox" },
+	views: { any: "AnyBox", subclassCode: "box/SubclassView" },
 };
 
 /** A `View<S>` type of the barrel. */
@@ -4040,7 +4081,23 @@ Deno.test("generateMain gives a primary carrying views a fromMiniView that copie
 		"if (prototype !== Box.prototype && prototype !== mini.Box.prototype) {",
 	);
 
-	assertStringIncludes(output, "throw new TypeError(");
+	assertStringIncludes(
+		output,
+		'raiseToPanic(panicCause<SubclassViewInfo>({ value: { box: self }, code: "box/SubclassView", message: "Box.fromMiniView needs a mini or main Box, not an instance of a subclass." }));',
+		"fromMiniView should panic with an issue of the views' code, holding the instance",
+	);
+
+	assertStringIncludes(
+		output,
+		'import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";',
+		"a primary carrying views should import raiseToPanic for fromMiniView",
+	);
+
+	assertStringIncludes(
+		output,
+		"interface SubclassViewInfo {\n\treadonly box: mini.AnyBox;\n}",
+		"the issue's value should be a record named after its code, typed by the views' any alias",
+	);
 
 	assertStringIncludes(
 		output,
@@ -4368,13 +4425,10 @@ Deno.test("generateMain maps a return mapper's target and re-narrows the returne
 	// and re-applies the narrowing, importing what that calls
 	assertStringIncludes(
 		output,
-		'import { eliminate } from "@sekhmet/enum/core/mini";',
+		'import { assertEliminated } from "@sekhmet/enum/core/mini";',
 	);
 
-	assertStringIncludes(
-		output,
-		'import { panicWithoutCause } from "@sekhmet/panic/mini/core";',
-	);
+	assertEquals(output.includes("@sekhmet/panic"), false);
 
 	assertStringIncludes(
 		output,
@@ -4388,7 +4442,7 @@ Deno.test("generateMain maps a return mapper's target and re-narrows the returne
 
 	assertStringIncludes(
 		output,
-		'if (eliminate($mapped, "Lost")) return $mapped;\n\n\t\treturn panicWithoutCause({ name: "Unreachable", message: "caught produced a Lost variant" });',
+		'assertEliminated($mapped, "Lost", "caught produced a Lost variant");\n\n\t\treturn $mapped;',
 	);
 
 	// Then: the mini Result, which main no longer spells, isn't imported
@@ -4403,9 +4457,7 @@ Deno.test("generateMain imports nothing for narrowings without a return mapper",
 	const output = source([caughtSymbol()], feature);
 
 	// Then: the narrowing keeps its mini Result, and nothing is re-narrowed
-	assertEquals(output.includes("eliminate"), false);
-
-	assertEquals(output.includes("panicWithoutCause"), false);
+	assertEquals(output.includes("assertEliminated"), false);
 
 	assertStringIncludes(
 		output,
@@ -4445,7 +4497,7 @@ Deno.test("generateMain rejects return mappers it can't apply", async (t) => {
 			feature: CAUGHT_FEATURE,
 			extra: [
 				fn(
-					"eliminate",
+					"assertEliminated",
 					signature({ params: [], returnType: keyword("number") }),
 				),
 			],

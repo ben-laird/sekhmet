@@ -31,6 +31,24 @@ as it does.
   whose value holds it (`Wrapped<T>`), and `render` follows it.
 - **Render** (`render`): an issue as text for a person: its code and
   message, then its hint and docs, then each cause in its chain, once.
+- **Raise to panic** (`raiseToPanic`): make an issue a panic: throw a `Panic`
+  whose name is the issue's code (`Panic (config/NotFound)`; just `Panic` for an empty code), whose message
+  is the issue's unless the caller gives one, and whose cause is the issue.
+- **To panic** (`toPanic`): that same `Panic`, returned instead of thrown,
+  for a panic that is handed on (rejected, settled or collected);
+  `raiseToPanic` throws what `toPanic` returns. It never throws.
+- **Issue shape** (`isIssue`): how an issue is recognized, from this copy of
+  the package or another: a struct (its params under primordials' shared
+  struct key) whose params hold a string code and message, a value, and a
+  hint and docs that are strings when present. `render` follows a cause with
+  that shape, and `isIssue` checks for it; `instanceof` would only know this
+  copy's issues. It is the layout of issue 0.6.0 and later.
+- **Snapshot** (`readIssue`): a value read once as an issue: a new issue of
+  this copy holding what each field held at that one read, or `undefined`
+  when the value has no issue's shape. Code that holds a value it didn't
+  build reads it this way, since a getter or Proxy could answer differently
+  on a second read. `render`, `toPanic` and `raiseToPanic` read their issue the same
+  way.
 
 ## Shared terms
 

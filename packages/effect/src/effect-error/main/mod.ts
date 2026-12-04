@@ -275,10 +275,11 @@ export class EffectError<T> extends mini.EffectError<T> {
 	 *
 	 * @param message - The panic's message if it is not `Failed`
 	 * @returns The typed error
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { type EffectError, ExceptionOccurred, Failed } from "@sekhmet/effect/effect-error";
 	 *
 	 * const error: string = "not found";
@@ -288,7 +289,7 @@ export class EffectError<T> extends mini.EffectError<T> {
 	 * const other: EffectError<string> = ExceptionOccurred(exception);
 	 *
 	 * assertEquals(held.expectFailed("must be Failed"), error);
-	 * assertThrows(() => other.expectFailed("must be Failed"), Error, "must be Failed");
+	 * assertThrows(() => other.expectFailed("must be Failed"), Panic, "must be Failed");
 	 * ```
 	 * @see {@link mini.expectFailed}
 	 */
@@ -301,10 +302,11 @@ export class EffectError<T> extends mini.EffectError<T> {
 	 * {@linkcode expectFailed}, whose message says why it should be `Failed`.
 	 *
 	 * @returns The typed error
-	 * @throws {Panic} EffectError unwrapFailed failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `EffectError unwrapFailed failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { type EffectError, ExceptionOccurred, Failed } from "@sekhmet/effect/effect-error";
 	 *
 	 * const error: string = "not found";
@@ -314,7 +316,7 @@ export class EffectError<T> extends mini.EffectError<T> {
 	 * const other: EffectError<string> = ExceptionOccurred(exception);
 	 *
 	 * assertEquals(held.unwrapFailed(), error);
-	 * assertThrows(() => other.unwrapFailed(), Error, "EffectError unwrapFailed failed!");
+	 * assertThrows(() => other.unwrapFailed(), Panic, "EffectError unwrapFailed failed!");
 	 * ```
 	 * @see {@link mini.unwrapFailed}
 	 */
@@ -379,10 +381,11 @@ export class EffectError<T> extends mini.EffectError<T> {
 	 *
 	 * @param message - The panic's message if it is not `ExceptionOccurred`
 	 * @returns The thrown exception
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { type EffectError, ExceptionOccurred, Failed } from "@sekhmet/effect/effect-error";
 	 *
 	 * const exception: unknown = new Error("boom");
@@ -392,7 +395,7 @@ export class EffectError<T> extends mini.EffectError<T> {
 	 * const other: EffectError<string> = Failed(error);
 	 *
 	 * assertEquals(held.expectExceptionOccurred("must be ExceptionOccurred"), exception);
-	 * assertThrows(() => other.expectExceptionOccurred("must be ExceptionOccurred"), Error, "must be ExceptionOccurred");
+	 * assertThrows(() => other.expectExceptionOccurred("must be ExceptionOccurred"), Panic, "must be ExceptionOccurred");
 	 * ```
 	 * @see {@link mini.expectExceptionOccurred}
 	 */
@@ -405,10 +408,11 @@ export class EffectError<T> extends mini.EffectError<T> {
 	 * {@linkcode expectExceptionOccurred}, whose message says why it should be `ExceptionOccurred`.
 	 *
 	 * @returns The thrown exception
-	 * @throws {Panic} EffectError unwrapExceptionOccurred failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `EffectError unwrapExceptionOccurred failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { type EffectError, ExceptionOccurred, Failed } from "@sekhmet/effect/effect-error";
 	 *
 	 * const exception: unknown = new Error("boom");
@@ -418,7 +422,7 @@ export class EffectError<T> extends mini.EffectError<T> {
 	 * const other: EffectError<string> = Failed(error);
 	 *
 	 * assertEquals(held.unwrapExceptionOccurred(), exception);
-	 * assertThrows(() => other.unwrapExceptionOccurred(), Error, "EffectError unwrapExceptionOccurred failed!");
+	 * assertThrows(() => other.unwrapExceptionOccurred(), Panic, "EffectError unwrapExceptionOccurred failed!");
 	 * ```
 	 * @see {@link mini.unwrapExceptionOccurred}
 	 */

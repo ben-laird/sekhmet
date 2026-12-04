@@ -32,7 +32,7 @@ export interface InvariantEqualOptions<T> extends InvariantOptions {
 
 /**
  * Asserts that `actual` equals `expected`, and otherwise panics as
- * `Panic (Invariant)`, showing both. Values are equal by `Object.is` unless
+ * `Panic (workflow/Invariant)`, showing both. Values are equal by `Object.is` unless
  * `equals({ actual, expected })` says otherwise, so `NaN` equals `NaN`, `0` does not equal `-0`,
  * and objects are equal only to themselves; pass `equals` to compare them by
  * content. TypeScript infers one type `T` from both values: unrelated types,
@@ -62,6 +62,7 @@ export interface InvariantEqualOptions<T> extends InvariantOptions {
  *   isInvariantPanic,
  * } from "@sekhmet/workflow/invariant";
  * import { assert, assertEquals, assertThrows } from "@std/assert";
+ * import { Issue } from "@sekhmet/issue/issue";
  *
  * const zip = (keys: string[], values: number[]): [string, number][] => {
  *   invariantEqual({
@@ -76,7 +77,11 @@ export interface InvariantEqualOptions<T> extends InvariantOptions {
  *
  * const thrown = assertThrows(() => zip(["a", "b"], [1]));
  * assert(isInvariantPanic(thrown));
- * assertEquals(thrown.cause.check, { kind: "equal", actual: 1, expected: 2 });
+ * assertEquals(Issue.fromMini(thrown.cause).value().check, {
+ *   kind: "equal",
+ *   actual: 1,
+ *   expected: 2,
+ * });
  * ```
  */
 export function invariantEqual<T>(options: InvariantEqualOptions<T>): void {

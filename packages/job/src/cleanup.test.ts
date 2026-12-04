@@ -1,3 +1,4 @@
+import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import {
 	assert,
@@ -171,18 +172,33 @@ Deno.test("use disposes resources as AsyncDisposableStack does", async (t) => {
 		// When: an untyped caller uses a plain object
 		const misuse = (): unknown => Reflect.apply(cleanup.use, cleanup, [{}]);
 
-		// Then: it panics
+		// Then: it panics with a job/NotDisposable issue naming the method
 		const error = assertThrows(
 			misuse,
 			Panic,
-			undefined,
+			"cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose",
 			"using a value with no dispose method should panic",
 		);
 
 		assertEquals(
 			error.name,
-			"Panic (NotDisposable)",
-			"the panic should name the misuse NotDisposable",
+			"Panic (job/NotDisposable)",
+			"the panic should be named after its issue's code",
+		);
+
+		const cause = readIssue(error.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			{ code: cause.code(), message: cause.message(), value: cause.value() },
+			{
+				code: "job/NotDisposable",
+				message:
+					"cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose.",
+				value: { method: "use" },
+			},
+			"the issue should be job/NotDisposable, naming the method misused",
 		);
 	});
 });
@@ -195,23 +211,37 @@ Deno.test("registering once disposal started panics", async (t) => {
 
 		// When: each method is called
 
-		// Then: each panics
-		for (const register of [
-			() => cleanup.defer(() => {}),
-			() => cleanup.use(null),
-			() => cleanup.adopt(1, () => {}),
-		]) {
+		// Then: each panics with a job/CleanupAfterDispose issue naming it
+		for (const [method, register] of [
+			["defer", () => cleanup.defer(() => {})],
+			["use", () => cleanup.use(null)],
+			["adopt", () => cleanup.adopt(1, () => {})],
+		] as const) {
 			const error = assertThrows(
 				register,
 				Panic,
-				undefined,
+				`cleanup.${method}() was called after the job's cleanup started`,
 				"registering on a disposed stack should panic",
 			);
 
 			assertEquals(
 				error.name,
-				"Panic (CleanupAfterDispose)",
-				"the panic should name the misuse CleanupAfterDispose",
+				"Panic (job/CleanupAfterDispose)",
+				"the panic should be named after its issue's code",
+			);
+
+			const cause = readIssue(error.cause);
+
+			assert(cause !== undefined, "the panic's cause should be an issue");
+
+			assertEquals(
+				{ code: cause.code(), message: cause.message(), value: cause.value() },
+				{
+					code: "job/CleanupAfterDispose",
+					message: "A cleanup was registered after the job's cleanup started.",
+					value: { method },
+				},
+				"the issue should be job/CleanupAfterDispose, naming the method misused",
 			);
 		}
 	});
@@ -235,8 +265,8 @@ Deno.test("registering once disposal started panics", async (t) => {
 
 		assertEquals(
 			thrown.error.name,
-			"Panic (CleanupAfterDispose)",
-			"disposal should keep the CleanupAfterDispose panic",
+			"Panic (job/CleanupAfterDispose)",
+			"disposal should keep the job/CleanupAfterDispose panic",
 		);
 	});
 });

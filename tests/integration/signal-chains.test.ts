@@ -10,6 +10,7 @@
 
 import { Pending, Ready } from "@sekhmet/enum/poll";
 import { Ok } from "@sekhmet/enum/result";
+import { readIssue } from "@sekhmet/issue/issue";
 import { Lifetime } from "@sekhmet/lifetime";
 import { Alive } from "@sekhmet/lifetime/phase";
 import { Panic } from "@sekhmet/panic";
@@ -31,6 +32,9 @@ const CONNECTION = "conn";
 /** The message of every read of a poisoned mapped signal. */
 const POISONED_MESSAGE =
 	"map's mapping panicked earlier; this signal is poisoned";
+
+/** The code of the issue that causes every read's poison panic. */
+const POISONED_CODE = "dispatch/Poisoned";
 
 /** The reports: the mapping's throw, then a poison panic each for the wait and the vow. */
 const REPORT_COUNT = 3;
@@ -123,7 +127,7 @@ Deno.test("reading a poisoned map of a lifetime's ending panics on poll, and a w
 	const vow = mapped.toVow();
 	const first = await settledSoFar(waiting);
 
-	// Then: a poll throws the poison panic, whose cause is the first throw
+	// Then: a poll throws the poison panic, whose issue holds the first throw
 	assertThrows(
 		polling,
 		Panic,
@@ -166,10 +170,18 @@ Deno.test("reading a poisoned map of a lifetime's ending panics on poll, and a w
 			"each later listener's report should be a poison panic",
 		);
 
+		const cause = readIssue(poison.cause);
+
 		assertEquals(
-			poison.cause,
-			boom,
-			"each poison panic should carry the mapping's throw as its cause",
+			cause?.code(),
+			POISONED_CODE,
+			"each poison panic's cause should be a dispatch/Poisoned issue",
+		);
+
+		assertEquals(
+			cause?.value(),
+			{ cause: boom },
+			"each poison issue should hold the mapping's throw as its cause",
 		);
 	}
 });

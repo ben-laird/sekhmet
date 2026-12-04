@@ -34,5 +34,8 @@
 
 export * from "./accessors.ts";
 export * from "./core.ts";
+export * from "./predicates.ts";
+export * from "./raise.ts";
+export * from "./read.ts";
 export * from "./render.ts";
 export * from "./transform.ts";

@@ -72,7 +72,13 @@ error's own frames, so a report points at the throw, not at the boundary. A
 value with no stack of its own gets the boundary's. The default hook also
 hands a panic's object cause that has no stack to the console, whether it was
 thrown or given to the panic, and a wrapper's `cause` is an own property, so
-`console.error(payload)` prints it. A value whose getters or
+`console.error(payload)` prints it. An issue cause (from any copy of
+`@sekhmet/issue`) is the exception: the hook renders it with issue's `render`
+right under the `panicked:` header and before the frames (what went wrong
+before where), its code, message, hint, docs and chain of causes, rather
+than dumping its struct. When the panic's message already starts with the
+issue's (a panic raised with no message of its own, say), the issue's
+`code: message` line is left out, so it isn't said twice. A value whose getters or
 Proxy traps throw is wrapped all the same.
 
 `asPanic({ thrown, name })` does the same wrapping by hand, under a name of
@@ -83,7 +89,7 @@ A `Panic` here means what `instanceof Panic` says it is: one built by the class
 this package re-exports from `@sekhmet/primordials/panic`, by the same class in
 a second copy of primordials, or by a subclass of either. A `Panic` from
 another realm, a Proxy of one and a look-alike are foreign, and are wrapped. So
-is an `AggregateError`, whatever is inside it.
+is an `AggregateError` of yours, whatever is inside it.
 
 ## Two kinds of failure, kept apart: `Outcome`
 
@@ -178,10 +184,11 @@ reported (a dependent that unwraps a `Panicked`). Wrap a resolve that may wake
 a waiter in the boundary, `panics.catchUnwind(() => resolve(x))`, and a single
 throwing waiter is reported once.
 
-When several dependents throw in one `resolve`, the vow throws a plain
-`AggregateError` of them, and the boundary wraps and reports it as one foreign
-throw, like any `AggregateError`: no error class is treated specially. A panic inside it that
-was already reported is then reported a second time, inside the aggregate.
+When several dependents throw in one `resolve`, the vow throws one
+`Panic (vow/DependentsThrew)` whose issue holds them all, in order, and the
+boundary reports that panic once, as itself. Report-once goes by identity and
+never looks inside an issue's value, so a panic it holds that was already
+reported is reported a second time, inside vow's panic.
 That is the one place report-once gives way. Keeping it would mean either
 treating one error class specially or giving vows a routing option, and a
 panic that several parts of the code hit at once may reasonably show up more
@@ -193,17 +200,19 @@ each, through each runtime's own hook. One runtime can never silence another.
 
 Two copies of this package in one program share their panics, so long as both
 are 0.6.1 or later. A panic that passes boundaries of copies A, B and A again is
-reported once by each copy's runtime. Only `isPanicHookFailure` is a copy's own:
-it accepts a hook failure one of its own boundaries threw.
+reported once by each copy's runtime. `isPanicHookFailure` crosses copies too:
+it recognizes a hook failure by its cause issue's code, which every copy
+shares.
 
 That holds for two copies of `Panic` itself too, when both come from
 `@sekhmet/primordials` 0.1.2 or later. npm and Bun load two when an app installs
 primordials directly, since they put the direct install and the one other
 packages ask for in two folders. The two classes
 [recognize each other's panics](https://ben-laird.github.io/sekhmet/primordials/concepts#one-panic-across-copies),
-so a boundary keeps either's as is. A subclass, such as the panics
-`@sekhmet/workflow` throws, is a `Panic` to both, but a check for the subclass
-itself (`isTodoPanic`, say) still knows only its own copy.
+so a boundary keeps either's as is. A subclass is a `Panic` to both, but a
+check for the subclass itself still knows only its own copy; a guard that
+reads the cause issue's code, as `@sekhmet/workflow`'s `isTodoPanic` does,
+knows them all.
 
 An older copy doesn't take part. Primordials 0.1.1 has no mark to recognize, and
 a panic package before 0.6.1 doesn't look for one, so across such a pair each
@@ -262,26 +271,32 @@ say) is one panic per cleanup.
 A hook that throws is a panic while panicking. Rust aborts the process when
 that happens. JavaScript has no portable abort, and killing the host would be
 wrong in a browser or a server anyway, so the boundary instead stops
-recovering: it throws a new `Panic` named `Panic (PanicHook)`, whose cause is
-`{ payload, thrown }`, the panic it was reporting (a foreign throw's wrapper
-included) and what the hook threw, unchanged.
+recovering: it throws a new `Panic` named `Panic (panic/HookFailure)`.
+Its cause is an issue (from `@sekhmet/issue`) with the code
+`panic/HookFailure`, whose value is `{ payload, thrown }`: the panic it
+was reporting (a foreign throw's wrapper included) and what the hook threw,
+unchanged. The panic's message names both, as in `The panic hook threw
+Error: reporter offline while reporting Panic: bad state.`, so a report
+shows them; the issue's message is the stable `The panic hook threw while
+reporting a panic.`
 
 The runtime still records that panic as reported. An outer
-boundary then reports and catches the `Panic (PanicHook)` like any other
+boundary then reports and catches the `Panic (panic/HookFailure)` like any other
 unwind; with no outer boundary, the host reports it as an uncaught error.
 
 Async work has no caller to throw to: the rejection was adopted in a promise
 callback, and a `Vow` cannot reject. So the vow settles as `Panicked` with
 the payload first, and its dependents see it; only then does the
-`Panic (PanicHook)` escape that callback, as an unhandled rejection, which the Deno and Node defaults treat as fatal: the
+`Panic (panic/HookFailure)` escape that callback, as an unhandled rejection, which the Deno and Node defaults treat as fatal: the
 closest JavaScript comes to Rust's abort. A hook that throws while reporting
 a throwing dependent of the vow escapes the same way. Only the first
-`Panic (PanicHook)` of an async double fault escapes: when the hook throws for
+`Panic (panic/HookFailure)` of an async double fault escapes: when the hook throws for
 a rejection and again for a dependent, the later failure is dropped, though
 its payload was still passed to the hook. Before the boundary was one
 `catchUnwind`, its async form rejected its promise instead.
 
 This is the second difference from Rust: a throwing hook doesn't abort, it
 escalates to the next boundary out, or, on async work, settles the vow first
-and then escapes. `isPanicHookFailure` recognizes the
-escalated panic, and accepts only one a boundary threw.
+and then escapes. `isPanicHookFailure` recognizes the escalated panic by its
+cause issue's code, so it accepts one from any copy of this package, and also
+a `Panic` built by hand with that cause.

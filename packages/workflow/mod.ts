@@ -2,18 +2,27 @@
  * Workflow helpers: functions that mark the state of the code itself. `todo`
  * and `unimplemented` mark missing code, `unreachable` makes a `switch`
  * exhaustive, and `invariant`, `invariantEqual`, `defined` and `satisfies`
- * check what only a bug can break. Each panics through `@sekhmet/panic`,
- * with a typed cause and a type guard to recognize it:
+ * check what only a bug can break. Each panics through `@sekhmet/panic` with
+ * an `@sekhmet/issue` issue as the cause: its code names the helper, its
+ * message is the panic message's header line, and its value is the typed
+ * record of what the helper was told. A type guard recognizes the panic by
+ * that code:
  *
- * | Helper           | Panics as               | Cause                | Guard                  |
- * | ---------------- | ----------------------- | -------------------- | ---------------------- |
- * | `todo`           | `Panic (Todo)`          | `TodoCause`          | `isTodoPanic`          |
- * | `unimplemented`  | `Panic (Unimplemented)` | `UnimplementedCause` | `isUnimplementedPanic` |
- * | `unreachable`    | `Panic (Unreachable)`   | `UnreachableCause`   | `isUnreachablePanic`   |
- * | `invariant`      | `Panic (Invariant)`     | `InvariantCause`     | `isInvariantPanic`     |
- * | `invariantEqual` | `Panic (Invariant)`     | `InvariantCause`     | `isInvariantPanic`     |
- * | `defined`        | `Panic (Invariant)`     | `InvariantCause`     | `isInvariantPanic`     |
- * | `satisfies`      | `Panic (Invariant)`     | `InvariantCause`     | `isInvariantPanic`     |
+ * | Helper           | Issue code               | Issue value          | Guard                  |
+ * | ---------------- | ------------------------ | -------------------- | ---------------------- |
+ * | `todo`           | `workflow/Todo`          | `TodoInfo`          | `isTodoPanic`          |
+ * | `unimplemented`  | `workflow/Unimplemented` | `UnimplementedInfo` | `isUnimplementedPanic` |
+ * | `unreachable`    | `workflow/Unreachable`   | `UnreachableInfo`   | `isUnreachablePanic`   |
+ * | `invariant`      | `workflow/Invariant`     | `InvariantInfo`     | `isInvariantPanic`     |
+ * | `invariantEqual` | `workflow/Invariant`     | `InvariantInfo`     | `isInvariantPanic`     |
+ * | `defined`        | `workflow/Invariant`     | `InvariantInfo`     | `isInvariantPanic`     |
+ * | `satisfies`      | `workflow/Invariant`     | `InvariantInfo`     | `isInvariantPanic`     |
+ *
+ * The panic is named after the code, as `Panic (workflow/Todo)`. A guard
+ * accepts a `Panic` of any copy whose cause is an issue of any copy with its
+ * code and whose value has its info record's fields and types, even one
+ * built by hand, and never throws; it narrows the cause to the
+ * mini `Issue`, so read it with `Issue.fromMini(payload.cause).value()`.
  *
  * The name is always the helper's own, even when the options object carries
  * extra fields at runtime. Every message opens with a header line; the lines
@@ -79,7 +88,7 @@
  *
  * runtime.catchUnwind(() => todo({ description: "export to CSV" }));
  *
- * assertEquals(unfinished, ["Panic (Todo)"]);
+ * assertEquals(unfinished, ["Panic (workflow/Todo)"]);
  * ```
  *
  * @module

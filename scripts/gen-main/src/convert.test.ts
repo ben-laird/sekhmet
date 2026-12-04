@@ -696,9 +696,9 @@ Deno.test("convertReturn maps a return mapper's target and re-applies the narrow
 		body,
 		[
 			"const $mapped = Box.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
-			'if (eliminate($mapped, "Failed")) return $mapped;',
+			'assertEliminated($mapped, "Failed", "catchFailure produced a Failed variant");',
 			"",
-			'return panicWithoutCause({ name: "Unreachable", message: "catchFailure produced a Failed variant" });',
+			"return $mapped;",
 		].join("\n"),
 	);
 });
@@ -772,4 +772,125 @@ Deno.test("convertReturn rejects a return mapper it can't apply", async (t) => {
 			assertEquals(planned.error, message);
 		});
 	}
+});
+
+/** A keyword type, as `deno doc` reports `undefined`, `null` or `string`. */
+const keyword = (name: string): TypeNode => ({
+	kind: "keyword",
+	keyword: name,
+});
+
+/** {@linkcode CONTEXT}, rendering keywords by name too. */
+const KEYWORD_CONTEXT: ConvertContext = {
+	...CONTEXT,
+	render: (type) => {
+		if (type.kind === "keyword") return type.keyword;
+
+		return CONTEXT.render(type);
+	},
+};
+
+Deno.test("convertReturn converts a wrap target or undefined, returning undefined as is", () => {
+	// Given: a function returning Option<A> | undefined
+	const type: TypeNode = {
+		kind: "union",
+		types: [ref("Option", [ref("A")]), keyword("undefined")],
+	};
+
+	// When: planning it and rendering the body of its wrapper
+	const planned = convertReturn({ type, context: KEYWORD_CONTEXT });
+
+	assert(planned.ok, "an optional wrap target should be planned");
+
+	const body = convertedBody({
+		call: "mini.find(a)",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "\t",
+	});
+
+	// Then: main spells the member as its class, returns undefined before
+	// converting, in braced statements, and keys the conversion by its keywords
+	assertEquals(
+		planned.value.text,
+		"Option<mini.A> | undefined",
+		"the member should be spelled as main and the keyword kept",
+	);
+
+	assertEquals(
+		body,
+		"const $converted = mini.find(a);\n\tif ($converted === undefined) {\n\t\treturn $converted;\n\t}\n\n\treturn Option.fromMini($converted);",
+		"undefined should be returned as is, and anything else converted",
+	);
+
+	assertEquals(
+		conversionKey(planned.value.conversion),
+		"optional:undefined:Option.fromMini(x)",
+		"the key should name the keywords and the conversion",
+	);
+});
+
+Deno.test("convertReturn checks each nullish keyword an optional return admits", () => {
+	// Given: a function returning null | Result<A, E> | undefined
+	const type: TypeNode = {
+		kind: "union",
+		types: [
+			keyword("null"),
+			ref("Result", [ref("A"), ref("E")]),
+			keyword("undefined"),
+		],
+	};
+
+	// When: planning it and rendering the body of its wrapper
+	const planned = convertReturn({ type, context: KEYWORD_CONTEXT });
+
+	assert(planned.ok, "an optional wrap target should be planned");
+
+	const body = convertedBody({
+		call: "mini.find(a)",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "",
+	});
+
+	// Then: the spelling keeps the union's order, and both keywords are checked
+	assertEquals(
+		planned.value.text,
+		"null | Result<mini.A, mini.E> | undefined",
+		"the union should keep its order with the member spelled as main",
+	);
+
+	assertEquals(
+		body.split("\n")[1],
+		"if ($converted === null || $converted === undefined) {",
+		"each admitted keyword should be checked",
+	);
+});
+
+Deno.test("convertReturn leaves other unions mini", () => {
+	// Given: unions of two wrap targets, of a wrap target and a keyword that
+	// isn't nullish, of a plain type and undefined, and of a wrap target and
+	// a literal
+	const types: TypeNode[] = [
+		{ kind: "union", types: [ref("Option", [ref("A")]), ref("Result")] },
+		{ kind: "union", types: [ref("Option", [ref("A")]), keyword("string")] },
+		{ kind: "union", types: [ref("Label"), keyword("undefined")] },
+		{
+			kind: "union",
+			types: [ref("Option", [ref("A")]), { kind: "literal", text: "0" }],
+		},
+	];
+
+	// When: planning each
+	const kinds = types.map((type) => {
+		const planned = convertReturn({ type, context: KEYWORD_CONTEXT });
+		return planned.ok ? planned.value.conversion.kind : "failed";
+	});
+
+	// Then: none converts
+	assertEquals(
+		kinds,
+		types.map(() => "none"),
+		"only one converting member beside nullish keywords should convert",
+	);
 });

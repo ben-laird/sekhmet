@@ -1,5 +1,7 @@
 import { Enum, type Split, union } from "@sekhmet/enum/core/mini";
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import type { Spec } from "@/src/spec.ts";
 import { Refused, Stale, Unhandled } from "./core.ts";
 import {
@@ -52,14 +54,14 @@ Deno.test("the Unhandled unwraps return its unhandled event, or panic or fall ba
 
 		assertThrows(
 			() => expectUnhandled(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectUnhandled on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapUnhandled(other),
-			Error,
+			Panic,
 			"Rejection unwrapUnhandled failed!",
 			"unwrapUnhandled on another kind should panic",
 		);
@@ -133,14 +135,14 @@ Deno.test("the Refused unwraps return its refused event, or panic or fall back o
 
 		assertThrows(
 			() => expectRefused(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectRefused on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapRefused(other),
-			Error,
+			Panic,
 			"Rejection unwrapRefused failed!",
 			"unwrapRefused on another kind should panic",
 		);
@@ -211,14 +213,14 @@ Deno.test("the Stale unwraps return its stale event, or panic or fall back other
 
 		assertThrows(
 			() => expectStale(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectStale on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapStale(other),
-			Error,
+			Panic,
 			"Rejection unwrapStale failed!",
 			"unwrapStale on another kind should panic",
 		);
@@ -257,4 +259,37 @@ Deno.test("the Stale unwraps return its stale event, or panic or fall back other
 			"unwrapStaleOrElse should fall back on another kind",
 		);
 	});
+});
+
+Deno.test("a failed unwrap's cause is an enum/UnexpectedVariant issue holding the rejection and its payload", () => {
+	/** The caller's expectation, which the panic should carry. */
+	const EXPECTATION = "must be Refused";
+
+	// Given: an Unhandled rejection
+	const unhandled = Unhandled<Lamp>({ state, event });
+
+	// When: it is expected to be Refused
+	const thrown = assertThrows(
+		() => expectRefused(unhandled, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expectRefused on an Unhandled rejection should panic with the expectation",
+	);
+
+	// Then: the cause is enum's issue, naming the kind expected and holding the rejection
+	const issue = readIssue(thrown.cause);
+
+	assert(issue !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(issue),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(issue),
+		{ expected: ["Refused"], actual: unhandled, cause: { state, event } },
+		"the issue should hold the kind expected, the rejection, and its payload as the cause",
+	);
 });

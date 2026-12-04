@@ -16,6 +16,7 @@
 
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { FailedOpen, FailureMode } from "@sekhmet/enum/failure-mode";
+import { Issue } from "@sekhmet/issue/issue";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
@@ -1388,7 +1389,7 @@ Deno.test("a whenOpen double fault settles the call with the policy's panic and 
 		);
 
 		assertStrictEquals(
-			escaped.cause.payload,
+			Issue.fromMini(escaped.cause).value().payload,
 			thrown[0],
 			"the hook's failure should carry the policy's panic",
 		);
@@ -1440,7 +1441,7 @@ Deno.test("a queued whenOpen double fault settles that call, escapes once, and s
 		);
 
 		assertStrictEquals(
-			escaped.cause.payload,
+			Issue.fromMini(escaped.cause).value().payload,
 			thrown[0],
 			"the hook's failure should carry the queued call's policy panic",
 		);

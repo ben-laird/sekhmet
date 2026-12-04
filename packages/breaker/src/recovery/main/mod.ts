@@ -202,7 +202,10 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 *
 	 * @param options - How many more times to run it after a failure
 	 * @returns A recovery that yields the first residue, or fails with the last error
-	 * @throws {Panic} If `times` is not a non-negative integer
+	 * @throws {Panic} If `times` is not a non-negative integer: a `Panic` named
+	 * `Panic (breaker/InvalidRetryTimes)`, whose message names the count, and
+	 * whose cause is an issue of code `breaker/InvalidRetryTimes` with the value
+	 * `{ times }`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";

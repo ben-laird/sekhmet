@@ -4,7 +4,9 @@
  * back (`unwrap…Or`, `unwrap…OrElse`).
  */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini/core";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Cancelled, Failed, type FiberError, Panicked } from "./core.ts";
 import {
 	expectFailed,
@@ -49,14 +51,14 @@ Deno.test("the Failed unwraps return the typed error, or panic or fall back othe
 
 		assertThrows(
 			() => expectFailed(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectFailed on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapFailed(other),
-			Error,
+			Panic,
 			"FiberError unwrapFailed failed!",
 			"unwrapFailed on another kind should panic",
 		);
@@ -125,14 +127,14 @@ Deno.test("the Panicked unwraps return the thrown exception, or panic or fall ba
 
 		assertThrows(
 			() => expectPanicked(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectPanicked on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapPanicked(other),
-			Error,
+			Panic,
 			"FiberError unwrapPanicked failed!",
 			"unwrapPanicked on another kind should panic",
 		);
@@ -164,4 +166,40 @@ Deno.test("the Panicked unwraps return the thrown exception, or panic or fall ba
 			"unwrapPanickedOrElse should compute the fallback from the value",
 		);
 	});
+});
+
+Deno.test("a failed unwrap panics with enum's UnexpectedVariant issue, holding the fiber error and its payload", () => {
+	// Given: a Panicked fiber error, which is not Failed
+	/** What the effect threw. */
+	const EXCEPTION: unknown = new Error("boom");
+
+	/** The caller's expectation, which the panic should carry. */
+	const EXPECTATION = "must be Failed";
+
+	const other: FiberError<string> = Panicked(EXCEPTION);
+
+	// When: it is expected to be Failed
+	const thrown = assertThrows(
+		() => expectFailed(other, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expectFailed on another kind should panic with the expectation",
+	);
+
+	// Then: the cause is an issue saying Failed was expected, holding the value and its payload
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Failed"], actual: other, cause: EXCEPTION },
+		"the issue should hold the kind expected, the fiber error, and its payload as the cause",
+	);
 });

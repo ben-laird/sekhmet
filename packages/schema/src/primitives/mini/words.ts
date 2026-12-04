@@ -6,7 +6,9 @@
  * @module
  */
 
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 
 /** The words `stringbool` reads as `true` by default. */
 export const STRINGBOOL_TRUTHY: readonly string[] = Object.freeze([
@@ -42,26 +44,66 @@ export interface Words {
  */
 export type ReadWord = (text: string) => boolean | undefined;
 
-/** A word list's normal forms, trimmed and lower-cased. */
+/**
+ * A word list's normal forms, trimmed and lower-cased. Panics with a
+ * `schema/InvalidWord` issue holding `{ word }` on a word that isn't a
+ * string, which only code past the types can pass.
+ */
 function normalWords(words: readonly string[]): ReadonlySet<string> {
-	return new Set(words.map((word) => word.trim().toLowerCase()));
+	return new Set(
+		words.map((word: unknown) => {
+			if (typeof word !== "string") return raiseInvalidWord(word);
+
+			return word.trim().toLowerCase();
+		}),
+	);
+}
+
+/** The facts of a `schema/InvalidWord` issue: the word that isn't a string. */
+interface InvalidWordInfo {
+	readonly word: unknown;
+}
+
+/**
+ * The facts of a `schema/AmbiguousWords` issue: the words in both lists,
+ * trimmed and lowercased.
+ */
+interface AmbiguousWordsInfo {
+	readonly words: readonly string[];
+}
+
+/** Panics with a `schema/InvalidWord` issue whose value is `{ word }`. */
+function raiseInvalidWord(word: unknown): never {
+	const invalidWord = panicCause<InvalidWordInfo>({
+		value: { word },
+		code: "schema/InvalidWord",
+		message: "A stringbool word must be a string.",
+	});
+
+	return raiseToPanic(invalidWord, {
+		message: `stringbool words must be strings, got ${describeThrown(word)}`,
+	});
 }
 
 /**
  * Builds the reader for two word lists (the defaults when absent). The text
- * is trimmed and matched ignoring case. Panics with `AmbiguousWords`, whose
- * cause is the shared words trimmed and lowercased, when a word is in both
- * lists, since it could mean either boolean.
+ * is trimmed and matched ignoring case. Panics with a `schema/AmbiguousWords`
+ * issue holding the shared words, trimmed and lowercased, when a word is in
+ * both lists, since it could mean either boolean.
  */
 export function wordReader(words: Words | undefined): ReadWord {
 	const truthy = normalWords(words?.truthy ?? STRINGBOOL_TRUTHY);
 	const falsy = normalWords(words?.falsy ?? STRINGBOOL_FALSY);
 	const shared = [...truthy].filter((word) => falsy.has(word));
 	if (shared.length > 0) {
-		panic({
-			name: "AmbiguousWords",
-			message: `stringbool words are both truthy and falsy: ${shared.join(", ")}`,
-			cause: shared,
+		const ambiguousWords = panicCause<AmbiguousWordsInfo>({
+			value: { words: shared },
+			code: "schema/AmbiguousWords",
+			message: "A stringbool word is both truthy and falsy.",
+		});
+
+		raiseToPanic(ambiguousWords, {
+			message: `stringbool words are both truthy and falsy: ${shared.map(describeThrown).join(", ")}`,
 		});
 	}
 

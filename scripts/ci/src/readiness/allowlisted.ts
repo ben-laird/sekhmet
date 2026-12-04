@@ -303,6 +303,12 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("enum/src/latch-slot/mini/core.ts", "LatchSlot", "Struct"),
 	privateTypeRef("enum/src/option-slot/mini/core.ts", "OptionSlot", "Struct"),
 	privateTypeRef("issue/src/issue/mini/core.ts", "Issue", "Struct"),
+	privateTypeRef("issue/src/issue/mini/raise.ts", "toPanic", "Panic"),
+	privateTypeRef(
+		"issue/src/issue/main/mod.ts",
+		"Issue.prototype.toPanic",
+		"Panic",
+	),
 	...["Struct", "Vow", "Outcome"].map((privateType) => {
 		return privateTypeRef(
 			"breaker/src/recovery/mini/core.ts",
@@ -563,8 +569,8 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		},
 		"resource.ts": {
 			"Resource.prototype.start": ["Outcome", "PanicBoundary", "Vow"],
-			'SetupTeardownFailure["init"]': ["Panic"],
-			isSetupTeardownPanic: ["Panic"],
+			'SetupTeardownFailedInfo["init"]': ["Panic"],
+			isSetupTeardownPanic: ["Issue", "Panic"],
 		},
 		"setup-end/main/mod.ts": {
 			InitPanicked: ["Panic"],
@@ -593,6 +599,9 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			unwrapInitPanickedOr: ["Panic"],
 			unwrapInitPanickedOrElse: ["Panic"],
 		},
+		"teardown.ts": {
+			'CleanupsFailedInfo["panics"]': ["Panic"],
+		},
 	}).flatMap(([file, refs]) => {
 		return Object.entries(refs).flatMap(([publicType, privateTypes]) => {
 			return privateTypes.map((privateType) => {
@@ -607,6 +616,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			"Vow",
 		);
 	}),
+	privateTypeRef("panic/src/mini/runtime.ts", "isPanicHookFailure", "Issue"),
 	privateTypeRef(
 		"machine/src/machine.ts",
 		'MachineOptions["panics"]',
@@ -1025,19 +1035,21 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.poll", "Poll"),
 	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.isResolved", "Enum"),
 	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.isResolved", "Isolate"),
-	// The workflow guards narrow to @sekhmet/panic's Panic<Cause> (#38)
-	privateTypeRef(
-		"workflow/src/invariant/invariant.ts",
-		"isInvariantPanic",
-		"Panic",
-	),
-	privateTypeRef("workflow/src/todo/todo.ts", "isTodoPanic", "Panic"),
-	privateTypeRef("workflow/src/todo/todo.ts", "isUnimplementedPanic", "Panic"),
-	privateTypeRef(
-		"workflow/src/unreachable/unreachable.ts",
-		"isUnreachablePanic",
-		"Panic",
-	),
+	// The workflow guards narrow to @sekhmet/panic's Panic of
+	// @sekhmet/issue's mini Issue<Cause> (#38, #164)
+	...(
+		[
+			["invariant/invariant.ts", "isInvariantPanic"],
+			["todo/todo.ts", "isTodoPanic"],
+			["todo/todo.ts", "isUnimplementedPanic"],
+			["unreachable/unreachable.ts", "isUnreachablePanic"],
+		] as const
+	).flatMap(([file, guard]) => {
+		return [
+			privateTypeRef(`workflow/src/${file}`, guard, "Panic"),
+			privateTypeRef(`workflow/src/${file}`, guard, "Issue"),
+		];
+	}),
 ];
 
 function privateTypeRef(

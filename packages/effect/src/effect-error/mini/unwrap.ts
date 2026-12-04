@@ -6,8 +6,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { EffectError } from "./core.ts";
 
 /**
@@ -17,11 +16,12 @@ import type { EffectError } from "./core.ts";
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Failed`
  * @returns The typed error
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { type EffectError, ExceptionOccurred, expectFailed, Failed } from "@sekhmet/effect/effect-error/mini";
  *
  * const error: string = "not found";
@@ -31,14 +31,13 @@ import type { EffectError } from "./core.ts";
  * const other: EffectError<string> = ExceptionOccurred(exception);
  *
  * assertEquals(expectFailed(held, "must be Failed"), error);
- * assertThrows(() => expectFailed(other, "must be Failed"), Error, "must be Failed");
+ * assertThrows(() => expectFailed(other, "must be Failed"), Panic, "must be Failed");
  * ```
  */
 export function expectFailed<T>(self: EffectError<T>, message: string): T {
-	return match(self)({
-		Failed: (value) => value,
-		ExceptionOccurred: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Failed", message);
+
+	return union(self);
 }
 
 /**
@@ -48,11 +47,12 @@ export function expectFailed<T>(self: EffectError<T>, message: string): T {
  * @template T The typed error
  * @param self The value to unwrap
  * @returns The typed error
- * @throws {Panic} EffectError unwrapFailed failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `EffectError unwrapFailed failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { type EffectError, ExceptionOccurred, Failed, unwrapFailed } from "@sekhmet/effect/effect-error/mini";
  *
  * const error: string = "not found";
@@ -62,7 +62,7 @@ export function expectFailed<T>(self: EffectError<T>, message: string): T {
  * const other: EffectError<string> = ExceptionOccurred(exception);
  *
  * assertEquals(unwrapFailed(held), error);
- * assertThrows(() => unwrapFailed(other), Error, "EffectError unwrapFailed failed!");
+ * assertThrows(() => unwrapFailed(other), Panic, "EffectError unwrapFailed failed!");
  * ```
  */
 export function unwrapFailed<T>(self: EffectError<T>): T {
@@ -139,11 +139,12 @@ export function unwrapFailedOrElse<T>(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `ExceptionOccurred`
  * @returns The thrown exception
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { type EffectError, ExceptionOccurred, expectExceptionOccurred, Failed } from "@sekhmet/effect/effect-error/mini";
  *
  * const exception: unknown = new Error("boom");
@@ -153,17 +154,16 @@ export function unwrapFailedOrElse<T>(
  * const other: EffectError<string> = Failed(error);
  *
  * assertEquals(expectExceptionOccurred(held, "must be ExceptionOccurred"), exception);
- * assertThrows(() => expectExceptionOccurred(other, "must be ExceptionOccurred"), Error, "must be ExceptionOccurred");
+ * assertThrows(() => expectExceptionOccurred(other, "must be ExceptionOccurred"), Panic, "must be ExceptionOccurred");
  * ```
  */
 export function expectExceptionOccurred<T>(
 	self: EffectError<T>,
 	message: string,
 ): unknown {
-	return match(self)({
-		Failed: () => panic({ message, cause: self }),
-		ExceptionOccurred: (value) => value,
-	});
+	assertIsolated(self, "ExceptionOccurred", message);
+
+	return union(self);
 }
 
 /**
@@ -173,11 +173,12 @@ export function expectExceptionOccurred<T>(
  * @template T The typed error
  * @param self The value to unwrap
  * @returns The thrown exception
- * @throws {Panic} EffectError unwrapExceptionOccurred failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `EffectError unwrapExceptionOccurred failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { type EffectError, ExceptionOccurred, Failed, unwrapExceptionOccurred } from "@sekhmet/effect/effect-error/mini";
  *
  * const exception: unknown = new Error("boom");
@@ -187,7 +188,7 @@ export function expectExceptionOccurred<T>(
  * const other: EffectError<string> = Failed(error);
  *
  * assertEquals(unwrapExceptionOccurred(held), exception);
- * assertThrows(() => unwrapExceptionOccurred(other), Error, "EffectError unwrapExceptionOccurred failed!");
+ * assertThrows(() => unwrapExceptionOccurred(other), Panic, "EffectError unwrapExceptionOccurred failed!");
  * ```
  */
 export function unwrapExceptionOccurred<T>(self: EffectError<T>): unknown {

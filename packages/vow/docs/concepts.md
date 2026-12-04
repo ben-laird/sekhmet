@@ -134,8 +134,10 @@ its caller:
 - **One throw is rethrown unchanged.** It is the very value the callback
   threw, so its identity survives: a panic boundary recognizes a payload it
   has already reported.
-- **Two or more are thrown as one plain `AggregateError`** of them, in the
-  order the callbacks ran.
+- **Two or more are thrown as one `Panic (vow/DependentsThrew)`.** Its cause
+  is an issue with the code `vow/DependentsThrew` and the value `DependentsThrewInfo` (`{ thrown }`):
+  every throw, unchanged, in the order the callbacks ran. Its message counts
+  them.
 
 ```ts
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
@@ -161,6 +163,50 @@ assertEquals(seen, [1], "the other dependent should still run");
 assertEquals(await vow.wait(), 1, "the vow should resolve either way");
 ```
 
+When several throw, read them from the panic's issue, by shape:
+
+```ts
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertThrows,
+} from "@std/assert";
+import { readIssue } from "@sekhmet/issue/issue";
+import { Panic } from "@sekhmet/primordials/panic";
+import { type DependentsThrewInfo, vowWithResolver } from "@sekhmet/vow";
+
+const { vow, resolve } = vowWithResolver<number>();
+const [first, second] = [new Error("first"), new Error("second")];
+vow.map(() => {
+	throw first;
+});
+vow.map(() => {
+	throw second;
+});
+
+const thrown = assertThrows(() => resolve(1), "resolve should throw");
+
+assertInstanceOf(thrown, Panic, "several throws should come out as a Panic");
+
+const cause = readIssue(thrown.cause);
+assert(cause !== undefined, "the panic's cause should be an issue");
+
+assertEquals(
+	cause.code(),
+	"vow/DependentsThrew",
+	"the issue should say who threw",
+);
+
+const expected: DependentsThrewInfo = { thrown: [first, second] };
+
+assertEquals(
+	cause.value(),
+	expected,
+	"the issue should hold each throw, in order",
+);
+```
+
 Running every dependent keeps one faulty callback from starving the rest of
 the graph, and throwing at the end keeps the fault from passing silently. The
 error surfaces in whoever called `resolve`, since that is the call stack the
@@ -170,8 +216,8 @@ dependents ran in.
 `andThen`, `zip`, `zipWith` or `all` is resolved inside a dependent of the vow
 it comes from. So a single throw anywhere down a chain passes each level
 unchanged and comes out of the source's `resolve` as itself. Several throws at
-one level become that level's `AggregateError`, which then passes up as one
-throw.
+one level become that level's `Panic (vow/DependentsThrew)`, which then passes
+up as one throw.
 
 For a vow made from a promise, whoever resolves it is the promise's `then`
 callback, not your code, so no caller could catch the error, and it would
@@ -182,13 +228,14 @@ single throw keeps its identity, so a throw the runtime has already reported
 (a dependent that unwraps a `Panicked`) isn't reported again. The same holds
 when you resolve a vow yourself on someone else's stack:
 `panics.catchUnwind(() => resolve(x))` reports a single throwing waiter once.
-Several throws in one `resolve` are reported as one `AggregateError`, and a
-panic inside it may have been reported before: the price of keeping vow
-minimal and treating no error specially. A dependent that throws is a bug,
+Several throws in one `resolve` are reported as vow's one panic, and a panic
+its issue holds may have been reported before: report-once goes by identity
+and never looks inside an issue's value, the price of keeping vow minimal and
+treating no error specially. A dependent that throws is a bug,
 which is what a panic means.
 
 The one exception is a hook that itself throws. That is a panic while
-panicking, so the runtime throws a `Panic (PanicHook)`, which escapes the
+panicking, so the runtime throws a `Panic (panic/HookFailure)`, which escapes the
 `then` callback as an unhandled rejection and, under the Deno and Node
 defaults, crashes the process, the way Rust aborts. The default hook never
 throws, so this can only happen with a hook of your own that does.

@@ -16,6 +16,7 @@ import {
 	Err as ResultErr,
 	Ok as ResultOk,
 } from "@sekhmet/enum/result/mini";
+import { value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import {
 	type Machine,
 	machineWithWriter,
@@ -92,7 +93,7 @@ export interface Turnaway {
  * `Panicked` with it, whether the call was turned away at once or later,
  * from inside the machine's queue (a call made from inside a rule). If the
  * boundary's hook throws too (a double fault), the call still settles
- * `Panicked` with the policy's own panic, and the `Panic (PanicHook)`
+ * `Panicked` with the policy's own panic, and the `Panic (panic/HookFailure)`
  * escapes, never reported again: out of the guarded call's `run` when it
  * was turned away at once (so the caller gets the throw), or else out of
  * whichever send drained the machine's queue, once the queue has drained.
@@ -381,7 +382,8 @@ export class Breaker {
 			});
 			return map(answered, fromCaught);
 		} catch (thrown: unknown) {
-			if (isPanicHookFailure(thrown)) settle(Panicked(thrown.cause.payload));
+			if (isPanicHookFailure(thrown))
+				settle(Panicked(issueValue(thrown.cause).payload));
 			throw thrown;
 		}
 	}

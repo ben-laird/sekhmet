@@ -1,4 +1,12 @@
-import { assertEquals, assertFalse, assertThrows } from "@std/assert";
+import {
+	code,
+	issue,
+	readIssue,
+	render,
+	value,
+} from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { Err, Ok, type Result } from "@/src/result/mini/core.ts";
 import * as TestSubject from "@/src/result/mini/unwrap.ts";
 
@@ -12,26 +20,72 @@ Deno.test("expect() returns the Ok value", () => {
 	assertEquals(subject, 1, "expect() should return an Ok's value");
 });
 
-Deno.test("expect() throws the custom message on Err, with the Result as cause", () => {
+Deno.test("expect() panics with the custom message on Err, and an issue holding the Result as cause", () => {
 	// Given: an Err
-	/** The caller's message expect() throws with. */
+	/** The caller's message expect() panics with. */
 	const MESSAGE = "must be ok";
 
-	const result: Result<number, string> = Err("e");
+	/** The error the Err holds. */
+	const ERROR = "e";
+
+	const result: Result<number, string> = Err(ERROR);
 
 	// When: expecting it
 	const thrown = assertThrows(
 		() => TestSubject.expect(result, MESSAGE),
-		Error,
+		Panic,
 		MESSAGE,
-		"expect() should throw the caller's message on an Err",
+		"expect() should panic with the caller's message on an Err",
 	);
 
-	// Then: the Result is attached as the cause
+	// Then: its cause is an issue saying an Ok was expected, holding the Result
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
 	assertEquals(
-		thrown.cause,
-		result,
-		"the thrown error's cause should be the Err Result",
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Ok"], actual: result, cause: ERROR },
+		"the issue should hold the kind expected, the Err Result, and its error as the cause",
+	);
+});
+
+Deno.test("unwrap() on an Err of an issue reports that issue in the panic's cause chain", () => {
+	// Given: an Err whose error is itself an issue
+	const notFound = issue({
+		value: { path: "app.json" },
+		code: "config/NotFound",
+		message: "No config file.",
+	});
+
+	const result: Result<number, typeof notFound> = Err(notFound);
+
+	// When: unwrapping it
+	const thrown = assertThrows(
+		() => TestSubject.unwrap(result),
+		Panic,
+		undefined,
+		"unwrap() should panic on an Err",
+	);
+
+	// Then: rendering the cause, as a report does, reaches the Err's issue
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		render(cause),
+		[
+			"enum/UnexpectedVariant: Expected Ok, found Err.",
+			"caused by config/NotFound: No config file.",
+		].join("\n"),
+		"the rendered chain should go on from the mismatch to the Err's issue",
 	);
 });
 
@@ -57,10 +111,10 @@ Deno.test("unwrap() returns Ok and throws a fixed message on Err", async (t) => 
 
 		// When: unwrapping
 
-		// Then: it throws the default message
+		// Then: it panics with the default message
 		assertThrows(
 			() => TestSubject.unwrap(result),
-			Error,
+			Panic,
 			DEFAULT_MESSAGE,
 			"unwrap() should throw its fixed message on an Err",
 		);
@@ -89,10 +143,10 @@ Deno.test("expectErr() returns the Err value and throws on Ok", async (t) => {
 
 		// When: expecting the error
 
-		// Then: it throws the custom message
+		// Then: it panics with the custom message
 		assertThrows(
 			() => TestSubject.expectErr(result, MESSAGE),
-			Error,
+			Panic,
 			MESSAGE,
 			"expectErr() should throw the caller's message on an Ok",
 		);
@@ -121,10 +175,10 @@ Deno.test("unwrapErr() returns Err and throws a fixed message on Ok", async (t) 
 
 		// When: unwrapping the error
 
-		// Then: it throws the default message
+		// Then: it panics with the default message
 		assertThrows(
 			() => TestSubject.unwrapErr(result),
-			Error,
+			Panic,
 			DEFAULT_MESSAGE,
 			"unwrapErr() should throw its fixed message on an Ok",
 		);

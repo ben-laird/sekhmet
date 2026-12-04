@@ -6,9 +6,8 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { Result } from "@sekhmet/enum/result/mini";
-import { panic } from "@sekhmet/panic/mini/core";
 import type { EndFailure, Phase } from "./core.ts";
 
 /**
@@ -17,23 +16,22 @@ import type { EndFailure, Phase } from "./core.ts";
  * @param self The phase to unwrap
  * @param message The panic's message if it is not `Alive`
  * @returns The value it holds
- * @throws {Panic} With `message`, and the phase as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Alive"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic/mini";
  * import { Alive, Ending, expectAlive } from "@sekhmet/lifetime/phase/mini";
  *
  * assertEquals(expectAlive(Alive(5432), "must be Alive"), 5432);
- * assertThrows(() => expectAlive(Ending("shutdown"), "must be Alive"), Error, "must be Alive");
+ * assertThrows(() => expectAlive(Ending("shutdown"), "must be Alive"), Panic, "must be Alive");
  * ```
  */
 export function expectAlive<T, C>(self: Phase<T, C>, message: string): T {
-	return match(self)({
-		Alive: (value) => value,
-		Ending: () => panic({ message, cause: self }),
-		Ended: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Alive", message);
+
+	return union(self);
 }
 
 /**
@@ -42,15 +40,16 @@ export function expectAlive<T, C>(self: Phase<T, C>, message: string): T {
  *
  * @param self The phase to unwrap
  * @returns The value it holds
- * @throws {Panic} Phase unwrapAlive failed!, with the phase as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Phase unwrapAlive failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Alive"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic/mini";
  * import { Alive, Ending, unwrapAlive } from "@sekhmet/lifetime/phase/mini";
  *
  * assertEquals(unwrapAlive(Alive(5432)), 5432);
- * assertThrows(() => unwrapAlive(Ending("shutdown")), Error, "Phase unwrapAlive failed!");
+ * assertThrows(() => unwrapAlive(Ending("shutdown")), Panic, "Phase unwrapAlive failed!");
  * ```
  */
 export function unwrapAlive<T, C>(self: Phase<T, C>): T {
@@ -116,24 +115,23 @@ export function unwrapAliveOrElse<T, C>(
  * @param self The phase to unwrap
  * @param message The panic's message if it is not `Ending`
  * @returns The cause it is ending with
- * @throws {Panic} With `message`, and the phase as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ending"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Ended, Ending, expectEnding } from "@sekhmet/lifetime/phase/mini";
  *
  * assertEquals(expectEnding(Ending("shutdown"), "must be Ending"), "shutdown");
- * assertThrows(() => expectEnding(Ended(Ok("done")), "must be Ending"), Error, "must be Ending");
+ * assertThrows(() => expectEnding(Ended(Ok("done")), "must be Ending"), Panic, "must be Ending");
  * ```
  */
 export function expectEnding<T, C>(self: Phase<T, C>, message: string): C {
-	return match(self)({
-		Alive: () => panic({ message, cause: self }),
-		Ending: (value) => value,
-		Ended: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Ending", message);
+
+	return union(self);
 }
 
 /**
@@ -142,16 +140,17 @@ export function expectEnding<T, C>(self: Phase<T, C>, message: string): C {
  *
  * @param self The phase to unwrap
  * @returns The cause it is ending with
- * @throws {Panic} Phase unwrapEnding failed!, with the phase as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Phase unwrapEnding failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ending"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Ended, Ending, unwrapEnding } from "@sekhmet/lifetime/phase/mini";
  *
  * assertEquals(unwrapEnding(Ending("shutdown")), "shutdown");
- * assertThrows(() => unwrapEnding(Ended(Ok("done"))), Error, "Phase unwrapEnding failed!");
+ * assertThrows(() => unwrapEnding(Ended(Ok("done"))), Panic, "Phase unwrapEnding failed!");
  * ```
  */
 export function unwrapEnding<T, C>(self: Phase<T, C>): C {
@@ -219,28 +218,27 @@ export function unwrapEndingOrElse<T, C>(
  * @param self The phase to unwrap
  * @param message The panic's message if it is not `Ended`
  * @returns The report its teardown ended with
- * @throws {Panic} With `message`, and the phase as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ended"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic/mini";
  * import { union } from "@sekhmet/enum/core/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Alive, Ended, expectEnded } from "@sekhmet/lifetime/phase/mini";
  *
  * assertEquals(union(expectEnded(Ended(Ok("done")), "must be Ended")), "done");
- * assertThrows(() => expectEnded(Alive(5432), "must be Ended"), Error, "must be Ended");
+ * assertThrows(() => expectEnded(Alive(5432), "must be Ended"), Panic, "must be Ended");
  * ```
  */
 export function expectEnded<T, C>(
 	self: Phase<T, C>,
 	message: string,
 ): Result<C, EndFailure<C>> {
-	return match(self)({
-		Alive: () => panic({ message, cause: self }),
-		Ending: () => panic({ message, cause: self }),
-		Ended: (value) => value,
-	});
+	assertIsolated(self, "Ended", message);
+
+	return union(self);
 }
 
 /**
@@ -249,17 +247,18 @@ export function expectEnded<T, C>(
  *
  * @param self The phase to unwrap
  * @returns The report its teardown ended with
- * @throws {Panic} Phase unwrapEnded failed!, with the phase as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with message Phase unwrapEnded failed!, and as its cause an `enum/UnexpectedVariant` issue whose value is `{ expected: ["Ended"], actual: self }` (and `cause`, the payload found, when it holds one)
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic/mini";
  * import { union } from "@sekhmet/enum/core/mini";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { Alive, Ended, unwrapEnded } from "@sekhmet/lifetime/phase/mini";
  *
  * assertEquals(union(unwrapEnded(Ended(Ok("done")))), "done");
- * assertThrows(() => unwrapEnded(Alive(5432)), Error, "Phase unwrapEnded failed!");
+ * assertThrows(() => unwrapEnded(Alive(5432)), Panic, "Phase unwrapEnded failed!");
  * ```
  */
 export function unwrapEnded<T, C>(self: Phase<T, C>): Result<C, EndFailure<C>> {

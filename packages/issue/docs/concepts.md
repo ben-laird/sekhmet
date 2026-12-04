@@ -51,11 +51,30 @@ like any other fact, and an issue with no cause pays nothing for the
 possibility. `wrap` builds that shape, and `render` follows a `cause` that is
 an issue down the chain, printing each issue once.
 
+`render` knows a cause is an issue by its shape, as `isIssue` does, not by
+`instanceof`. An app can load two copies of this package, and an issue built
+by one is then a cause in the other's chain. Every copy of primordials with
+the same struct layout stores a struct's params under one shared key, but
+enums, vows and effects use that key too, so the params decide: a string code
+and message, a value, and a hint and docs that are strings when present. That
+is the layout of issue 0.6.0 and later; an issue from 0.5.0 or earlier held a
+state and no value, and isn't recognized.
+
+A value from elsewhere can also answer differently each time it's read, if
+its fields are getters or it is a Proxy. So each reader reads once: `render`
+and `raiseToPanic` read the issue, and each cause, field by field into a
+snapshot and work from that, and never throw. `isIssue` reads once too, but
+a later read of the same value may differ; `readIssue` hands back the
+snapshot itself, a new issue of this copy, for code that needs more than a
+yes or no.
+
 ## Issues inside panics and errors
 
 An issue is the preferred cause of a `Panic` and the preferred error of an
 `Err`: it carries a stable code for code to match, words for a person, and
 typed facts for both. Neither `Panic` nor `Result` knows about `Issue`; it is
-only a value they hold. Sekhmet's own panics don't pass issues yet; moving
+only a value they hold; `raiseToPanic` builds the panic from the issue, naming
+it after the code, since a panic's name is what a report leads with and the
+code is the issue's permanent name. Sekhmet's own panics don't pass issues yet; moving
 them to issue causes is the rest of
 [#164](https://github.com/ben-laird/sekhmet/issues/164).

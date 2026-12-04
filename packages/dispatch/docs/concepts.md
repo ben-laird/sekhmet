@@ -40,8 +40,9 @@ signal and keep the controller.
 
 To keep that split honest, a `DispatchSignal` has no public constructor, as
 `AbortSignal` has none: calling `new DispatchSignal()` from outside the
-package is a type error, and panics (`Panic (IllegalConstructor)`) if the
-types are bypassed. Signals come from a controller, a combinator or a static.
+package is a type error, and panics (`Panic (dispatch/IllegalConstructor)`,
+caused by an issue of that code) if the types are bypassed. Signals come
+from a controller, a combinator or a static.
 
 A `DispatchSignal` is covariant in `T`: a signal of `"done" | "cancelled"` is
 a signal of `string`, since a reader of the wider type is happy with any
@@ -123,7 +124,8 @@ Two consequences follow:
   listeners and polls read it. A mapping that throws poisons the signal,
   like Rust's `LazyLock`: its throw goes to whoever ran it first (a
   listener's boundary reports it, or `poll()` throws it), and every later
-  read panics as `Panic (Poisoned)` with the original payload as its cause.
+  read panics as `Panic (dispatch/Poisoned)`, caused by an issue of that
+  code whose value holds the original payload as its `cause`.
   Each listener's boundary reports its own poison panic, and `poll()` throws
   one to its caller. A throw can't be replayed honestly, and running the
   mapping again would break the run-once promise.

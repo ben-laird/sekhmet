@@ -10,7 +10,11 @@ Status: **Accepted** (2026-12-01, released as 0.5.0); revised by
 is a plain description with no state, and `Recovery` moved to
 `@sekhmet/breaker` (decisions
 [25](#25-an-issue-has-no-state-owner-2026-12-02) and
-[26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03)). The first implementation was on the
+[26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03)); step 4 of #164
+recognizes an issue by its shape
+([27](#27-an-issue-is-recognized-by-its-shape-owner-2026-12-03)) and makes
+one a panic with `raiseToPanic`
+([28](#28-raisetopanic-makes-an-issue-a-panic-named-after-its-code-owner-2026-12-03)). The first implementation was on the
 `feat/issue` branch ([#106](https://github.com/ben-laird/sekhmet/pull/106));
 it was brought up to date with main on `feat/issue-v2` (2026-11-29; see
 [Ported to main's protocols](#ported-to-mains-protocols-2026-11-29)), for
@@ -159,7 +163,8 @@ _Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-0
 `retry(self, { times })` runs `self` at most `times + 1` times: `times` is
 how many more runs follow a failure, so `times: 0` is `self`. It keeps the
 last error. A `times` that isn't a non-negative integer panics
-(`InvalidRetryTimes`) when the recovery is built.
+(`InvalidRetryTimes`; `breaker/InvalidRetryTimes` since breaker's decision
+21) when the recovery is built.
 
 ### 12. `wrap` always starts unhandled
 
@@ -301,14 +306,14 @@ because `@sekhmet/machine` settles a send whose handler panics as
 The panic is reported exactly once, as before. Nothing rejects, so no
 unhandled rejection follows, unless the hook itself throws (see
 `@sekhmet/vow`'s `fromPromise`): the boundary then throws
-`Panic (PanicHook)` out of the `then` callback, by design. A `fromPromise`
+`Panic (panic/HookFailure)` (`Panic (PanicHook)` before #164) out of the `then` callback, by design. A `fromPromise`
 built directly on vow's would have turned the rejection into an `Err`
 first, so the recovery builds its vow itself, with the same boundaries.
 
 _Ported 2026-11-29: the boundary is now one `panics.catchUnwind` around the
 promise, so the hook-throws case follows `catchUnwind`'s async double-fault
-contract (the vow settles `Panicked`, then `Panic (PanicHook)` escapes as an
-unhandled rejection). See
+contract (the vow settles `Panicked`, then `Panic (PanicHook)`, named
+`Panic (panic/HookFailure)` since #164, escapes as an unhandled rejection). See
 [Ported to main's protocols](#ported-to-mains-protocols-2026-11-29)._
 
 ### 19. The main classes leave a method-bivariance gap
@@ -492,6 +497,117 @@ overlaps `@sekhmet/effect`'s `Effect`, which will cover it after
 has the reasons. Ruled out: a new `@sekhmet/recovery` package (a name we
 would likely retire), and leaving it here until #249 (issue would keep
 depending on enum and vow).
+
+## Issues inside Sekhmet's panics (owner, 2026-12-03, #164)
+
+Step 4 of [#164](https://github.com/ben-laird/sekhmet/issues/164) makes an
+issue the cause of Sekhmet's own panics, one package at a time. Issue goes
+first, with what the others need from it.
+
+### 27. An issue is recognized by its shape (owner, 2026-12-03)
+
+`render` follows a cause that has an issue's shape, not one that is
+`instanceof Issue`, and `isIssue(value)` is the public check for that shape.
+The shape: a struct (its params under primordials' shared struct key,
+`Symbol.for("@sekhmet/struct@1")`) whose params hold a string `code` and
+`message`, a `value` field, and a `hint` and `docs` that are strings when
+present. That is the layout of issue 0.6.0 and later: an issue from 0.5.0
+or earlier held `{ code, message, hint?, docs?, state }`, with no `value`,
+and is not recognized.
+
+**Each use reads once.** Every reader goes through one internal function
+that reads each field once, inside a `try`/`catch`, into a new plain object,
+and then works only from that snapshot; a read that throws means it isn't an
+issue. So `render` (the issue it is given and each cause), `raiseToPanic`
+and `readIssue` each read a value once, and a getter or Proxy can't answer
+one way and then another within one call. `isIssue` reads once too, but
+returns only a boolean, so its answer holds for that read alone: a value
+can pass it and then read differently. That is why `readIssue` is public.
+
+- **`readIssue(value: unknown): Issue<unknown> | undefined`** is the total
+  snapshot reader for code that holds a value it didn't build. It returns a
+  new issue of this copy holding what was read (the value itself is shared,
+  not copied), or `undefined`, and never throws. The guards that recognize
+  a panic by its cause issue's code, in later pieces of step 4, will read
+  `code(readIssue(cause))`. Panic's `defaultPanicHook` will call
+  `render(cause)` behind `isIssue`, since `render` reads once by itself and
+  never throws, so it needs no snapshot. Chosen over a
+  `codeOf(value): string | undefined`: one reader that hands back an issue
+  serves any field through the accessors already there, where `codeOf`
+  would need a twin for every other field.
+- **`render` is total:** it never throws and always ends. An issue it can't
+  read at all (typed as one, but its struct lies or throws) renders as
+  `<an issue that couldn't be read>`. A cause it can't read ends the chain.
+  After 100 causes (`MAX_CAUSES`) it prints `…` and stops, since a `cause`
+  getter can hand out a new issue on every read, which the repeat check
+  can't catch. Its repeat check stops at an issue already printed, or at
+  one that prints the same and holds the very same value object: a
+  snapshot shares its original's value, so `render(readIssue(x))` on a
+  cycle back to `x` prints each issue once, as `render(x)` does. No new API
+  was needed.
+- **`raiseToPanic` always throws a `Panic`:** given an issue it can't read,
+  the panic has no name, the caller's message or one saying so, and the
+  value as its cause. It reads the caller's `message` once too, and one it
+  can't read counts as absent.
+
+- **Why:** `instanceof` knows only its own copy's class. Once Sekhmet's
+  packages panic with issue causes, an app that loads two copies of issue
+  (through two versions of a dependent) holds issues from both, and a report
+  or a guard in one must read the other's. The struct key is shared across
+  copies (primordials ≥0.1.1), so the params can be read.
+- **Why the shape, not just the key:** enums, vows and effects store their
+  params under the same key; an enum's are `{ variant }`.
+- **Used by:** `render` now. In later pieces of step 4, panic's
+  `defaultPanicHook` will render an issue cause with it, and the guards
+  that recognize a panic by its cause issue's code (workflow's `is…Panic`,
+  `isPanicHookFailure`, lifetime's `isSetupTeardownPanic`) will read it.
+- **Accepted cost:** an object built by hand with that shape is an issue.
+  The key is public, so nothing stops it; issues are descriptions, so
+  nothing depends on one being genuine.
+- **Main:** `isIssue` is re-exported unchanged, and narrows to the mini
+  `Issue`, since a match from another copy is no instance of either class;
+  `Issue.fromMini` views it as main. Main's `readIssue` returns a main
+  `Issue` (or `undefined`): gen-main converts a returned union of one wrap
+  target and `undefined` (owner, 2026-12-03), so a snapshot's methods are
+  there to call.
+
+### 28. `raiseToPanic` makes an issue a panic, named after its code (owner, 2026-12-03)
+
+`raiseToPanic(issue, { message? })` throws a `Panic` whose name is the issue's
+code (it reads `Panic (config/NotFound)`, or just `Panic` for an empty
+code), whose message is the issue's
+unless the caller gives one, and whose cause is the issue itself. It returns
+`never`. In main it is a method, `issue.raiseToPanic({ message? })`.
+
+- **Why in issue, not primordials:** primordials sits below issue and can't
+  import `Issue`, so a `panic` overload taking an issue would have to
+  recognize one by shape and couldn't type it. Issue already depends on
+  primordials, which holds `Panic`, so the helper adds no dependency.
+- **Why the name from the code:** a report leads with the panic's name, and
+  the code is the issue's permanent name, so a reader (or a log search)
+  sees the same name in both.
+- **Why the message can be overridden:** a panic's message can say what the
+  caller expected while the issue says what went wrong; enum's `expect`
+  keeps its caller's message and passes the issue as the cause.
+- **The name (owner, 2026-12-03):** `raiseToPanic`, over the working name
+  `panicWith`, which read as though the issue panicked with something once
+  it became a method (`issue.panicWith()`). An issue is raised to a panic:
+  the description becomes the throw.
+- **Shape of the call:** the issue is the receiver, as in `wrap(issue,
+  wording)`, so it is first, and the rest is one options object
+  (patterns.md, "Parameters: one object, except the receiver").
+- **`toPanic` (owner, 2026-12-04, #164's wave-2 review):** `toPanic(issue,
+  { message? })` returns the `Panic` without throwing it, exactly the one
+  `raiseToPanic` throws (the same name, message and cause, from the same
+  single read of the issue and the options), and `raiseToPanic` is
+  `throw toPanic(…)`. In main it is a method, `issue.toPanic({ message? })`.
+  It takes the same `RaiseToPanicOptions`.
+  - **Why:** some panics are handed on rather than thrown: a rejection, a
+    payload settled as `Panicked`, or the errors an aggregate collects. Those
+    callers built the `Panic` by hand, repeating the naming rule; now one
+    function holds it.
+  - **Total:** it never throws, as `raiseToPanic` throws nothing but its
+    panic: an issue or message it can't read words the panic as before.
 
 ## Ported to main's protocols (2026-11-29)
 
