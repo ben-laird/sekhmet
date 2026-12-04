@@ -219,10 +219,12 @@ export class ParseSyncError<out E> extends mini.ParseSyncError<E> {
 	 *
 	 * @param message - The panic's message if it is not `ParseError`
 	 * @returns The error
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with `message`
+	 * and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { ParseError, type ParseSyncError, UnexpectedAsyncParse } from "@sekhmet/schema/parse-sync-error";
 	 *
 	 * const rejected: ParseSyncError<string> = ParseError("odd");
@@ -231,7 +233,7 @@ export class ParseSyncError<out E> extends mini.ParseSyncError<E> {
 	 * assertEquals(rejected.expectParseError("must be rejected"), "odd", "a rejection should give its error");
 	 * assertThrows(
 	 * 	() => async.expectParseError("must be rejected"),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"must be rejected",
 	 * 	"an async parse should panic with the message",
 	 * );
@@ -248,10 +250,12 @@ export class ParseSyncError<out E> extends mini.ParseSyncError<E> {
 	 * `ParseError`.
 	 *
 	 * @returns The error
-	 * @throws {Panic} ParseSyncError unwrapParseError failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)` otherwise, with the message
+	 * `ParseSyncError unwrapParseError failed!` and an `enum/UnexpectedVariant` issue as its cause
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { ParseError, type ParseSyncError, UnexpectedAsyncParse } from "@sekhmet/schema/parse-sync-error";
 	 *
 	 * const rejected: ParseSyncError<string> = ParseError("odd");
@@ -260,7 +264,7 @@ export class ParseSyncError<out E> extends mini.ParseSyncError<E> {
 	 * assertEquals(rejected.unwrapParseError(), "odd", "a rejection should give its error");
 	 * assertThrows(
 	 * 	() => async.unwrapParseError(),
-	 * 	Error,
+	 * 	Panic,
 	 * 	"ParseSyncError unwrapParseError failed!",
 	 * 	"an async parse should panic",
 	 * );

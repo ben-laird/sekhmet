@@ -6,7 +6,9 @@
 
 import { union } from "@sekhmet/enum/core/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
-import { assertEquals, assertThrows } from "@std/assert";
+import * as panicIssue from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Schema } from "@/src/core/mini/schema.ts";
 import {
 	ArrayNode,
@@ -315,18 +317,35 @@ Deno.test("expect… and unwrap… panic on every other kind", () => {
 
 	// Then: each panics, expect… with the expectation and unwrap… with its name
 	for (const { own, other } of pairs) {
-		assertThrows(
+		const thrown = assertThrows(
 			() => own.expect(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			`expect${own.kind} should panic with the expectation on another kind`,
 		);
 
 		assertThrows(
 			() => own.unwrap(other),
-			Error,
+			Panic,
 			`SchemaNode unwrap${own.kind} failed!`,
 			`unwrap${own.kind} should panic on another kind`,
+		);
+
+		// Then: its cause is enum's issue, naming the kind expected and the one found
+		const cause = panicIssue.readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			panicIssue.code(cause),
+			"enum/UnexpectedVariant",
+			"the issue's code should say the variant was unexpected",
+		);
+
+		assertEquals(
+			panicIssue.value(cause),
+			{ expected: [own.kind], actual: other, cause: union(other) },
+			"the issue should hold the kind expected, the value, and its details as the cause",
 		);
 	}
 });
