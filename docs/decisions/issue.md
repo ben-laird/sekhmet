@@ -163,7 +163,8 @@ _Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-0
 `retry(self, { times })` runs `self` at most `times + 1` times: `times` is
 how many more runs follow a failure, so `times: 0` is `self`. It keeps the
 last error. A `times` that isn't a non-negative integer panics
-(`InvalidRetryTimes`) when the recovery is built.
+(`InvalidRetryTimes`; `breaker/InvalidRetryTimes` since breaker's decision
+21) when the recovery is built.
 
 ### 12. `wrap` always starts unhandled
 

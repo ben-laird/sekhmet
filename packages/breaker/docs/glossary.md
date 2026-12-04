@@ -61,6 +61,18 @@ says why each term is shaped the way it is.
   until one succeeds; `retry` runs one again after each failure; `when`
   runs one only for values that pass a test. Each stops at `Panicked`.
 
+## Panics
+
+Each is a `Panic` named after its issue's code, with an `@sekhmet/issue`
+issue as its cause.
+
+- **`breaker/InvalidRetryTimes`**: `retry` was given a `times` that isn't
+  a non-negative integer. Its value is `{ times }`.
+- **`breaker/MissingRecovery`**: `firstOf` reached an index it holds no
+  recovery at (a list with a hole). Its value is `{ index, count }`.
+- **A failed unwrap** (`expectClosed`, `unwrapFailed`, …) raises
+  `@sekhmet/enum`'s `enum/UnexpectedVariant`, as every enum's does.
+
 ## Rules
 
 - **Trip rule** (`TripRule`, `consecutiveFailures(n)`): should `Closed`

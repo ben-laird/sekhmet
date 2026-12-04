@@ -62,6 +62,9 @@ says why each term is shaped the way it is.
     machine no longer holds, naming the snapshot it was sent from
     (`expected`).
 
+  Its `expect…` and `unwrap…` panic on another variant with
+  `@sekhmet/enum`'s `enum/UnexpectedVariant` issue as the cause.
+
 ## The machine and its writer
 
 - **Machine** (`Machine<M>`): the readable side, covariant: the current
