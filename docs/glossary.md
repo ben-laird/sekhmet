@@ -259,17 +259,28 @@ panic's runtime.
 `Issue<T>`, from `@sekhmet/issue`: one occurrence of something going wrong,
 described: a permanent `code`, a `message`, an optional `hint` and `docs`,
 and its typed facts as the value. It never changes, and has no state; it is
-the preferred cause of a [panic](#panic) and error of an `Err`. Sekhmet's
-own panics pass one as each package reaches it in #164: enum's unwraps and
-assert guards (`enum/UnexpectedVariant`, `enum/ForbiddenVariant`), panic's
-hook failure and ruled-out conversions (`panic/HookFailure`,
-`panic/RuledOutErr`), and workflow's helpers (`workflow/Todo`,
-`workflow/Unimplemented`, `workflow/Unreachable`, `workflow/Invariant`).
+the preferred cause of a [panic](#panic) and error of an `Err`.
 `raiseToPanic` makes one a panic named after its code (`toPanic` returns
 that panic without throwing it), and `isIssue` and `readIssue` recognize one from
 any copy of the package (0.6.0 or later) by its shape. A schema's
 `SchemaIssue` and `Issues` are schema's own, not `Issue`s (see
 [issue's glossary](../packages/issue/docs/glossary.md#issues)).
+
+Sekhmet's own panics pass one ([#164](https://github.com/ben-laird/sekhmet/issues/164)),
+each coded `<package>/<Name>`:
+
+| Package    | Codes                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enum`     | `enum/UnexpectedVariant`, `enum/ForbiddenVariant` (its unwraps and assert guards)                                                                                                                 |
+| `panic`    | `panic/HookFailure`, `panic/RuledOutErr`                                                                                                                                                          |
+| `workflow` | `workflow/Todo`, `workflow/Unimplemented`, `workflow/Unreachable`, `workflow/Invariant`                                                                                                           |
+| `vow`      | `vow/DependentsThrew`                                                                                                                                                                             |
+| `lifetime` | `lifetime/NoDisposeCause`, `lifetime/AsyncCleanupUnderUsing`, `lifetime/SetupTeardownFailed`, `lifetime/CleanupsFailed`                                                                           |
+| `effect`   | `effect/InvalidStepBudget`, `effect/NotAContinuation`, `effect/TasksThrew`                                                                                                                        |
+| `dispatch` | `dispatch/Poisoned`, `dispatch/IllegalConstructor`                                                                                                                                                |
+| `schema`   | `schema/UncopyableSubclass`, `schema/SubclassView`, `schema/AsyncGuard`, `schema/InvalidViewKey`, `schema/MissingToIssue`, `schema/InvalidDivisor`, `schema/AmbiguousWords`, `schema/InvalidWord` |
+| `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                              |
+| `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
 
 ### Recovery
 
