@@ -3,7 +3,14 @@ import { isolate } from "@sekhmet/enum/core/mini/isolate";
 import { code, value } from "@sekhmet/issue/issue/mini/accessors";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { Panic } from "@sekhmet/primordials/panic";
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertStrictEquals,
+	assertThrows,
+	fail,
+} from "@std/assert";
 import type { Vow } from "@/src/mini/core.ts";
 import {
 	all,
@@ -30,17 +37,24 @@ function peek<T>(vow: Vow<T>): ["Resolved", T] | ["Pending"] {
  * issue cause; fails the test if `thrown` is not such a panic.
  */
 function dependentsThrewOf(thrown: unknown): readonly unknown[] {
-	if (!(thrown instanceof Panic)) throw new Error("expected a Panic");
+	assertInstanceOf(thrown, Panic, "the throw should be a Panic");
+
 	const cause = readIssue(thrown.cause);
-	if (cause === undefined || code(cause) !== "vow/DependentsThrew") {
-		throw new Error("expected a vow/DependentsThrew issue cause");
-	}
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"vow/DependentsThrew",
+		"the issue's code should be vow/DependentsThrew",
+	);
 	const facts = value(cause);
 	if (typeof facts === "object" && facts !== null && "thrown" in facts) {
 		const { thrown: list } = facts;
 		if (Array.isArray(list)) return list;
 	}
-	throw new Error("expected the issue's value to hold a thrown list");
+
+	return fail("the issue's value should hold a thrown list");
 }
 
 Deno.test("resolved() is already Resolved", () => {

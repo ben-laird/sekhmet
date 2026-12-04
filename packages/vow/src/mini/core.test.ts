@@ -8,6 +8,7 @@ import {
 	assertEquals,
 	assertStrictEquals,
 	assertThrows,
+	fail,
 } from "@std/assert";
 import { type Resolver, type Subscribe, Vow } from "@/src/mini/core.ts";
 
@@ -27,7 +28,8 @@ function readThrown(facts: unknown): readonly unknown[] {
 		const { thrown } = facts;
 		if (Array.isArray(thrown)) return thrown;
 	}
-	throw new Error("expected the issue's value to hold a thrown list");
+
+	return fail("the issue's value should hold a thrown list");
 }
 
 Deno.test("Vow resolved synchronously in its executor is Resolved", () => {
