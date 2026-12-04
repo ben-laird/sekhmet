@@ -68,12 +68,17 @@ together. Terms Sekhmet's packages share, such as [`Option`](../../../docs/gloss
 - **Poisoning**: what a throwing mapping does to its mapped signal, like
   Rust's `LazyLock`. The throw goes to whoever ran the mapping first, and
   every later read panics with a poison panic.
-- **Poison panic** (`Panic (Poisoned)`): the panic a read of a poisoned
-  signal throws or reports, whose cause is the mapping's original throw.
-  Each reader gets its own.
-- **Illegal constructor panic** (`Panic (IllegalConstructor)`): the panic
-  `new DispatchSignal(…)` throws outside the package, where the types
-  already refuse it, as `new AbortSignal()` throws. It has no cause.
+- **Poison panic** (`Panic (dispatch/Poisoned)`): the panic a read of a
+  poisoned signal throws or reports. Its cause is an
+  [issue](../../../docs/glossary.md#issue) of code `dispatch/Poisoned`
+  whose value, `{ cause }`, holds the mapping's original throw. Each reader
+  gets its own.
+- **Illegal constructor panic** (`Panic (dispatch/IllegalConstructor)`):
+  the panic `new DispatchSignal(…)` throws outside the package, where the
+  types already refuse it, as `new AbortSignal()` throws. Its cause is an
+  issue of code `dispatch/IllegalConstructor` with no facts (its value is
+  `undefined`). Options that throw when read count as no token, so it
+  panics the same way.
 - **Zip** (`signal.zip(other)`): a signal of both values as a pair, once
   both have dispatched. It holds only its first source until that one
   fires, then only its second.
