@@ -6,8 +6,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { SomeSpec } from "../../spec.ts";
 import type {
 	RefusedEvent,
@@ -23,11 +22,12 @@ import type {
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Unhandled`
  * @returns The unhandled event
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectUnhandled, Stale, Unhandled } from "@sekhmet/machine/rejection/mini";
  * import { Enum, type Split } from "@sekhmet/enum/core/mini";
  * import type { Spec } from "@sekhmet/machine";
@@ -40,18 +40,16 @@ import type {
  * >;
  *
  * assertEquals(expectUnhandled(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") }), "must be Unhandled"), { state: new Enum("Off"), event: new Enum("toggle") });
- * assertThrows(() => expectUnhandled(Stale<Lamp>({ expected: new Enum("On"), state: new Enum("Off"), event: new Enum("toggle") }), "must be Unhandled"), Error, "must be Unhandled");
+ * assertThrows(() => expectUnhandled(Stale<Lamp>({ expected: new Enum("On"), state: new Enum("Off"), event: new Enum("toggle") }), "must be Unhandled"), Panic, "must be Unhandled");
  * ```
  */
 export function expectUnhandled<M extends SomeSpec>(
 	self: Rejection<M>,
 	message: string,
 ): UnhandledEvent<M> {
-	return match(self)({
-		Unhandled: (value) => value,
-		Refused: () => panic({ message, cause: self }),
-		Stale: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Unhandled", message);
+
+	return union(self);
 }
 
 /**
@@ -61,11 +59,12 @@ export function expectUnhandled<M extends SomeSpec>(
  * @template M The machine's spec
  * @param self The value to unwrap
  * @returns The unhandled event
- * @throws {Panic} Rejection unwrapUnhandled failed!, with the value as its cause, otherwise
+ * @throws {Panic} with message "Rejection unwrapUnhandled failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Stale, Unhandled, unwrapUnhandled } from "@sekhmet/machine/rejection/mini";
  * import { Enum, type Split } from "@sekhmet/enum/core/mini";
  * import type { Spec } from "@sekhmet/machine";
@@ -78,7 +77,7 @@ export function expectUnhandled<M extends SomeSpec>(
  * >;
  *
  * assertEquals(unwrapUnhandled(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") })), { state: new Enum("Off"), event: new Enum("toggle") });
- * assertThrows(() => unwrapUnhandled(Stale<Lamp>({ expected: new Enum("On"), state: new Enum("Off"), event: new Enum("toggle") })), Error, "Rejection unwrapUnhandled failed!");
+ * assertThrows(() => unwrapUnhandled(Stale<Lamp>({ expected: new Enum("On"), state: new Enum("Off"), event: new Enum("toggle") })), Panic, "Rejection unwrapUnhandled failed!");
  * ```
  */
 export function unwrapUnhandled<M extends SomeSpec>(
@@ -168,11 +167,12 @@ export function unwrapUnhandledOrElse<M extends SomeSpec>(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Refused`
  * @returns The refused event
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectRefused, Refused, Unhandled } from "@sekhmet/machine/rejection/mini";
  * import { Enum, type Split } from "@sekhmet/enum/core/mini";
  * import type { Spec } from "@sekhmet/machine";
@@ -185,18 +185,16 @@ export function unwrapUnhandledOrElse<M extends SomeSpec>(
  * >;
  *
  * assertEquals(expectRefused(Refused<Lamp>({ state: new Enum("Off"), event: new Enum("toggle"), refusal: "burnt out" }), "must be Refused"), { state: new Enum("Off"), event: new Enum("toggle"), refusal: "burnt out" });
- * assertThrows(() => expectRefused(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") }), "must be Refused"), Error, "must be Refused");
+ * assertThrows(() => expectRefused(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") }), "must be Refused"), Panic, "must be Refused");
  * ```
  */
 export function expectRefused<M extends SomeSpec>(
 	self: Rejection<M>,
 	message: string,
 ): RefusedEvent<M> {
-	return match(self)({
-		Unhandled: () => panic({ message, cause: self }),
-		Refused: (value) => value,
-		Stale: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Refused", message);
+
+	return union(self);
 }
 
 /**
@@ -206,11 +204,12 @@ export function expectRefused<M extends SomeSpec>(
  * @template M The machine's spec
  * @param self The value to unwrap
  * @returns The refused event
- * @throws {Panic} Rejection unwrapRefused failed!, with the value as its cause, otherwise
+ * @throws {Panic} with message "Rejection unwrapRefused failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Refused, Unhandled, unwrapRefused } from "@sekhmet/machine/rejection/mini";
  * import { Enum, type Split } from "@sekhmet/enum/core/mini";
  * import type { Spec } from "@sekhmet/machine";
@@ -223,7 +222,7 @@ export function expectRefused<M extends SomeSpec>(
  * >;
  *
  * assertEquals(unwrapRefused(Refused<Lamp>({ state: new Enum("Off"), event: new Enum("toggle"), refusal: "burnt out" })), { state: new Enum("Off"), event: new Enum("toggle"), refusal: "burnt out" });
- * assertThrows(() => unwrapRefused(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") })), Error, "Rejection unwrapRefused failed!");
+ * assertThrows(() => unwrapRefused(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") })), Panic, "Rejection unwrapRefused failed!");
  * ```
  */
 export function unwrapRefused<M extends SomeSpec>(
@@ -313,11 +312,12 @@ export function unwrapRefusedOrElse<M extends SomeSpec>(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Stale`
  * @returns The stale event
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectStale, Stale, Unhandled } from "@sekhmet/machine/rejection/mini";
  * import { Enum, type Split } from "@sekhmet/enum/core/mini";
  * import type { Spec } from "@sekhmet/machine";
@@ -330,18 +330,16 @@ export function unwrapRefusedOrElse<M extends SomeSpec>(
  * >;
  *
  * assertEquals(expectStale(Stale<Lamp>({ expected: new Enum("On"), state: new Enum("Off"), event: new Enum("toggle") }), "must be Stale"), { expected: new Enum("On"), state: new Enum("Off"), event: new Enum("toggle") });
- * assertThrows(() => expectStale(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") }), "must be Stale"), Error, "must be Stale");
+ * assertThrows(() => expectStale(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") }), "must be Stale"), Panic, "must be Stale");
  * ```
  */
 export function expectStale<M extends SomeSpec>(
 	self: Rejection<M>,
 	message: string,
 ): StaleEvent<M> {
-	return match(self)({
-		Unhandled: () => panic({ message, cause: self }),
-		Refused: () => panic({ message, cause: self }),
-		Stale: (value) => value,
-	});
+	assertIsolated(self, "Stale", message);
+
+	return union(self);
 }
 
 /**
@@ -351,11 +349,12 @@ export function expectStale<M extends SomeSpec>(
  * @template M The machine's spec
  * @param self The value to unwrap
  * @returns The stale event
- * @throws {Panic} Rejection unwrapStale failed!, with the value as its cause, otherwise
+ * @throws {Panic} with message "Rejection unwrapStale failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Stale, Unhandled, unwrapStale } from "@sekhmet/machine/rejection/mini";
  * import { Enum, type Split } from "@sekhmet/enum/core/mini";
  * import type { Spec } from "@sekhmet/machine";
@@ -368,7 +367,7 @@ export function expectStale<M extends SomeSpec>(
  * >;
  *
  * assertEquals(unwrapStale(Stale<Lamp>({ expected: new Enum("On"), state: new Enum("Off"), event: new Enum("toggle") })), { expected: new Enum("On"), state: new Enum("Off"), event: new Enum("toggle") });
- * assertThrows(() => unwrapStale(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") })), Error, "Rejection unwrapStale failed!");
+ * assertThrows(() => unwrapStale(Unhandled<Lamp>({ state: new Enum("Off"), event: new Enum("toggle") })), Panic, "Rejection unwrapStale failed!");
  * ```
  */
 export function unwrapStale<M extends SomeSpec>(
