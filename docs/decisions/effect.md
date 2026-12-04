@@ -88,7 +88,9 @@ A fiber `stepBudget` of `0`, a negative number or `NaN` took no step and
 rescheduled the fiber every turn; a scheduler's ran no task and dispatched
 another empty turn. Either way the loop never ended, and on `sync()` `fork`
 never returned. A bad budget is a programming error, so it panics
-(`InvalidStepBudget`, the budget as its cause) where it is given:
+(`InvalidStepBudget`, the budget as its cause; _superseded_ by
+[decision 15](#15-effects-panics-carry-an-issue-owner-2026-12-03-164): now
+`effect/InvalidStepBudget`, with an issue as its cause) where it is given:
 `new Scheduler` for the scheduler's, and `new Runtime` for the fiber's, which
 covers `ctx.fork` too, since it builds a child `Runtime`. Clamping to 1 was
 ruled out: it never hangs, but it hides the mistake. _Decided by the owner,
@@ -500,7 +502,9 @@ throw is caught, the rest of the batch runs, and the turn loop goes on. What the
 tasks threw is rethrown once the scheduler is `Idle` or its next turn is
 dispatched (`Scheduled`), so the throw still reaches whoever ran the turn:
 `run`'s caller on `sync()`, the event loop on a schedule that yields. One throw
-leaves unchanged; several leave as one plain `AggregateError`, as
+leaves unchanged; several leave as one plain `AggregateError` (_superseded_
+by [decision 15](#15-effects-panics-carry-an-issue-owner-2026-12-03-164): one
+`Panic (effect/SeveralTasksThrew)`), as
 [vow's `resolve`](vow.md#5-a-single-throw-unchanged-several-as-an-aggregateerror-125)
 does with its dependents' throws. Reporting the throw some other way, such as
 through a `PanicBoundary`, is left to #249. _Decided by the owner, 2026-12-02
@@ -520,7 +524,9 @@ Matching on it threw outside the fiber's `try`: out of the turn, which for
 continuation by its shape (a struct whose variant is `Ready`, `Async`,
 `Deferred` or `Chained`; not `instanceof`, which fails across copies of the
 package), and otherwise ends `Panicked` with a `NotAContinuation` panic, whose
-cause is the value it got and whose message names it, with a hint for a
+cause is the value it got (_superseded_ by
+[decision 15](#15-effects-panics-carry-an-issue-owner-2026-12-03-164): an
+`effect/NotAContinuation` issue holding it) and whose message names it, with a hint for a
 `Promise` (use `Async`) and a bare `Result` (wrap it in `Ready`). _Decided by
 the owner, 2026-12-02 (#215)._
 
@@ -608,3 +614,42 @@ Alternatives ruled out:
   recipe, a schedule that wraps `throttled` (recipes, "Start every burst with a
   macrotask"), not a built-in option. An option may be added later; adding one
   is not breaking.
+
+## 15. Effect's panics carry an issue (owner, 2026-12-03, #164)
+
+Every panic `@sekhmet/effect` raises now has an `@sekhmet/issue` issue as its
+cause, and is named after the issue's code, as #164 decided for every sekhmet
+package (step 4):
+
+| Panic                              | Raised by                                     | Issue value             |
+| ---------------------------------- | --------------------------------------------- | ----------------------- |
+| `Panic (effect/InvalidStepBudget)` | `new Scheduler`, `new Runtime`, `ctx.fork`    | `{ owner, stepBudget }` |
+| `Panic (effect/NotAContinuation)`  | a fiber, as its `Panicked` payload            | `{ returned }`          |
+| `Panic (effect/SeveralTasksThrew)` | the scheduler, for two or more throwing tasks | `{ thrown }`            |
+| `Panic (enum/UnexpectedVariant)`   | every failed `expect…` and `unwrap…`          | enum's facts            |
+
+- **The issue's message is fixed; the panic's names what was found.** The
+  issue says the rule ("A step budget must be a positive integer or
+  Infinity."), and the panic's message keeps the text it had, with the owner
+  and budget, or what the step returned and the hint for it. The several-tasks
+  panic gives only the count, so building it never reads a thrown value.
+- **Building a message never throws.** A budget that isn't a number (from
+  untyped code) is named by its type, and what a step returned is read inside
+  a guard, so a Proxy whose traps throw still gives the panic. The continuation
+  check had the same hole: a step that returned such a Proxy threw out of the
+  turn and left its fiber `Running`; it now ends `Panicked`.
+- **`NotAContinuation` is built, not thrown.** It is the payload of the fiber's
+  `Panicked`, so it is constructed as `raiseToPanic` would throw it: the code
+  as its name, the issue as its cause.
+- **Several throws become one panic, one stays as it was.** This replaces
+  decision 13's `AggregateError`, as vow's `resolve` replaces its own with
+  `vow/DependentsThrew`: owner, 2026-12-03, "aggregates become Panics with an
+  issue cause". A single throw still leaves unchanged, so a boundary still
+  recognizes a payload it has already reported.
+- **Unwraps raise enum's issue.** The enums' `expect…` and `unwrap…` call
+  enum's `assertIsolated` with their message, so a failed unwrap is
+  `Panic (enum/UnexpectedVariant)`, whose issue holds the expected kind, the
+  value and its payload, as every enum's in sekhmet. There are no per-package
+  unwrap codes.
+- **No guards.** Effect exports no guard for these panics; read the cause with
+  `readIssue` and check its code.

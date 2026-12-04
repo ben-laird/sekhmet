@@ -234,7 +234,8 @@ itself, so one long effect cannot starve the others; a scheduler runs at most
 its `stepBudget` tasks per turn (default 128). Either
 is a positive integer, or `Infinity` for no limit. Any other number is a bug,
 so `new Scheduler` or `new Runtime`
-[panics](../../../docs/glossary.md#panic) on it.
+[panics](../../../docs/glossary.md#panic) on it, with
+`Panic (effect/InvalidStepBudget)`.
 
 ## Scheduling
 
@@ -248,7 +249,8 @@ turn runs. Its `state` is a `SchedulerState`
 or `Running`. It changes in place as the scheduler runs. A task that throws
 doesn't stop it: the rest of the turn runs, and the throw leaves the scheduler
 once it is `Idle` or its next turn is scheduled, several as one
-`AggregateError`.
+`Panic (effect/SeveralTasksThrew)`, whose [issue](#issue-code) holds them in
+the order the tasks ran.
 
 ### Turn
 
@@ -292,6 +294,26 @@ always returns before its effect runs) and
 a macrotask; a `"Started"` turn, new work reaching it `Idle`, always a
 microtask, whatever the burst before it ran).
 
+## Panics
+
+### Issue code
+
+The code of the `@sekhmet/issue` issue an effect panic carries as its cause,
+which also names the panic (`Panic (effect/…)`). The issue's message is a fixed
+sentence with no runtime values; its value holds the facts:
+
+- `effect/InvalidStepBudget`: a refused [step budget](#step-budget); the value
+  is `{ owner, stepBudget }`, `owner` being `"scheduler"` or `"fiber"`.
+- `effect/NotAContinuation`: a step handed its fiber anything but a
+  [continuation](#continuation); the fiber ends `Panicked` with it, and the
+  value is `{ returned }`.
+- `effect/SeveralTasksThrew`: two or more tasks threw out of a
+  [scheduler](#scheduler)'s turns; the value is `{ thrown }`, in the order the
+  tasks ran. A single throw leaves unchanged.
+
+A failed `expect…` or `unwrap…` of an effect enum raises enum's
+`enum/UnexpectedVariant`, as every enum's unwrap does.
+
 ## Shared terms
 
 These come from other packages and are defined in the
@@ -308,4 +330,5 @@ These come from other packages and are defined in the
   `ExecutionContext` wrap their parameters in one.
 - [Panic](../../../docs/glossary.md#panic): a fiber's `Panicked` marks a bug
   the same way, though this package does not use `@sekhmet/panic`'s runtime. A
-  refused [step budget](#step-budget) throws one.
+  refused [step budget](#step-budget) throws one, as do several throwing tasks,
+  each with an [issue code](#issue-code).
