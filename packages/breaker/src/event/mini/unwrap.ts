@@ -6,8 +6,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { Admission, BreakerEvent } from "./core.ts";
 
 /**
@@ -17,25 +16,22 @@ import type { Admission, BreakerEvent } from "./core.ts";
  * @param self The event to unwrap
  * @param message The panic's message if it is not `Success`
  * @returns The admission
- * @throws {Panic} With `message`, and the event as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectSuccess, Success, Probe } from "@sekhmet/breaker/event/mini";
  *
  * assertEquals(expectSuccess(Success({ through: "closed", generation: 0 }), "must be Success"), { through: "closed", generation: 0 });
- * assertThrows(() => expectSuccess(Probe(), "must be Success"), Error, "must be Success");
+ * assertThrows(() => expectSuccess(Probe(), "must be Success"), Panic, "must be Success");
  * ```
  */
 export function expectSuccess(self: BreakerEvent, message: string): Admission {
-	return match(self)({
-		Success: (admitted) => admitted,
-		Failure: () => panic({ message, cause: self }),
-		Probe: () => panic({ message, cause: self }),
-		Trial: () => panic({ message, cause: self }),
-		Release: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Success", message);
+
+	return union(self);
 }
 
 /**
@@ -44,16 +40,16 @@ export function expectSuccess(self: BreakerEvent, message: string): Admission {
  *
  * @param self The event to unwrap
  * @returns The admission
- * @throws {Panic} BreakerEvent unwrapSuccess failed!, with the event as its
- * cause, otherwise
+ * @throws {Panic} with message "BreakerEvent unwrapSuccess failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Success, Probe, unwrapSuccess } from "@sekhmet/breaker/event/mini";
  *
  * assertEquals(unwrapSuccess(Success({ through: "closed", generation: 0 })), { through: "closed", generation: 0 });
- * assertThrows(() => unwrapSuccess(Probe()), Error, "BreakerEvent unwrapSuccess failed!");
+ * assertThrows(() => unwrapSuccess(Probe()), Panic, "BreakerEvent unwrapSuccess failed!");
  * ```
  */
 export function unwrapSuccess(self: BreakerEvent): Admission {
@@ -125,25 +121,22 @@ export function unwrapSuccessOrElse(
  * @param self The event to unwrap
  * @param message The panic's message if it is not `Failure`
  * @returns The admission
- * @throws {Panic} With `message`, and the event as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectFailure, Failure, Probe } from "@sekhmet/breaker/event/mini";
  *
  * assertEquals(expectFailure(Failure({ through: "trial", generation: 3 }), "must be Failure"), { through: "trial", generation: 3 });
- * assertThrows(() => expectFailure(Probe(), "must be Failure"), Error, "must be Failure");
+ * assertThrows(() => expectFailure(Probe(), "must be Failure"), Panic, "must be Failure");
  * ```
  */
 export function expectFailure(self: BreakerEvent, message: string): Admission {
-	return match(self)({
-		Success: () => panic({ message, cause: self }),
-		Failure: (admitted) => admitted,
-		Probe: () => panic({ message, cause: self }),
-		Trial: () => panic({ message, cause: self }),
-		Release: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Failure", message);
+
+	return union(self);
 }
 
 /**
@@ -152,16 +145,16 @@ export function expectFailure(self: BreakerEvent, message: string): Admission {
  *
  * @param self The event to unwrap
  * @returns The admission
- * @throws {Panic} BreakerEvent unwrapFailure failed!, with the event as its
- * cause, otherwise
+ * @throws {Panic} with message "BreakerEvent unwrapFailure failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Failure, Probe, unwrapFailure } from "@sekhmet/breaker/event/mini";
  *
  * assertEquals(unwrapFailure(Failure({ through: "trial", generation: 3 })), { through: "trial", generation: 3 });
- * assertThrows(() => unwrapFailure(Probe()), Error, "BreakerEvent unwrapFailure failed!");
+ * assertThrows(() => unwrapFailure(Probe()), Panic, "BreakerEvent unwrapFailure failed!");
  * ```
  */
 export function unwrapFailure(self: BreakerEvent): Admission {
@@ -233,25 +226,22 @@ export function unwrapFailureOrElse(
  * @param self The event to unwrap
  * @param message The panic's message if it is not `Release`
  * @returns The admission
- * @throws {Panic} With `message`, and the event as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectRelease, Release, Probe } from "@sekhmet/breaker/event/mini";
  *
  * assertEquals(expectRelease(Release({ through: "trial", generation: 5 }), "must be Release"), { through: "trial", generation: 5 });
- * assertThrows(() => expectRelease(Probe(), "must be Release"), Error, "must be Release");
+ * assertThrows(() => expectRelease(Probe(), "must be Release"), Panic, "must be Release");
  * ```
  */
 export function expectRelease(self: BreakerEvent, message: string): Admission {
-	return match(self)({
-		Success: () => panic({ message, cause: self }),
-		Failure: () => panic({ message, cause: self }),
-		Probe: () => panic({ message, cause: self }),
-		Trial: () => panic({ message, cause: self }),
-		Release: (admitted) => admitted,
-	});
+	assertIsolated(self, "Release", message);
+
+	return union(self);
 }
 
 /**
@@ -260,16 +250,16 @@ export function expectRelease(self: BreakerEvent, message: string): Admission {
  *
  * @param self The event to unwrap
  * @returns The admission
- * @throws {Panic} BreakerEvent unwrapRelease failed!, with the event as its
- * cause, otherwise
+ * @throws {Panic} with message "BreakerEvent unwrapRelease failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Release, Probe, unwrapRelease } from "@sekhmet/breaker/event/mini";
  *
  * assertEquals(unwrapRelease(Release({ through: "trial", generation: 5 })), { through: "trial", generation: 5 });
- * assertThrows(() => unwrapRelease(Probe()), Error, "BreakerEvent unwrapRelease failed!");
+ * assertThrows(() => unwrapRelease(Probe()), Panic, "BreakerEvent unwrapRelease failed!");
  * ```
  */
 export function unwrapRelease(self: BreakerEvent): Admission {

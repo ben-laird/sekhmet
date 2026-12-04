@@ -364,14 +364,15 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 *
 	 * @param message - The panic's message if it is not `Success`
 	 * @returns The admission
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Success, Probe } from "@sekhmet/breaker/event";
 	 *
 	 * assertEquals(Success({ through: "closed", generation: 0 }).expectSuccess("must be Success"), { through: "closed", generation: 0 });
-	 * assertThrows(() => Probe().expectSuccess("must be Success"), Error, "must be Success");
+	 * assertThrows(() => Probe().expectSuccess("must be Success"), Panic, "must be Success");
 	 * ```
 	 * @see {@link mini.expectSuccess}
 	 */
@@ -384,15 +385,15 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 * {@linkcode expectSuccess}, whose message says why it should be `Success`.
 	 *
 	 * @returns The admission
-	 * @throws {Panic} BreakerEvent unwrapSuccess failed!, with the event as its
-	 * cause, otherwise
+	 * @throws {Panic} with message "BreakerEvent unwrapSuccess failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Success, Probe } from "@sekhmet/breaker/event";
 	 *
 	 * assertEquals(Success({ through: "closed", generation: 0 }).unwrapSuccess(), { through: "closed", generation: 0 });
-	 * assertThrows(() => Probe().unwrapSuccess(), Error, "BreakerEvent unwrapSuccess failed!");
+	 * assertThrows(() => Probe().unwrapSuccess(), Panic, "BreakerEvent unwrapSuccess failed!");
 	 * ```
 	 * @see {@link mini.unwrapSuccess}
 	 */
@@ -448,14 +449,15 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 *
 	 * @param message - The panic's message if it is not `Failure`
 	 * @returns The admission
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Failure, Probe } from "@sekhmet/breaker/event";
 	 *
 	 * assertEquals(Failure({ through: "trial", generation: 3 }).expectFailure("must be Failure"), { through: "trial", generation: 3 });
-	 * assertThrows(() => Probe().expectFailure("must be Failure"), Error, "must be Failure");
+	 * assertThrows(() => Probe().expectFailure("must be Failure"), Panic, "must be Failure");
 	 * ```
 	 * @see {@link mini.expectFailure}
 	 */
@@ -468,15 +470,15 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 * {@linkcode expectFailure}, whose message says why it should be `Failure`.
 	 *
 	 * @returns The admission
-	 * @throws {Panic} BreakerEvent unwrapFailure failed!, with the event as its
-	 * cause, otherwise
+	 * @throws {Panic} with message "BreakerEvent unwrapFailure failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Failure, Probe } from "@sekhmet/breaker/event";
 	 *
 	 * assertEquals(Failure({ through: "trial", generation: 3 }).unwrapFailure(), { through: "trial", generation: 3 });
-	 * assertThrows(() => Probe().unwrapFailure(), Error, "BreakerEvent unwrapFailure failed!");
+	 * assertThrows(() => Probe().unwrapFailure(), Panic, "BreakerEvent unwrapFailure failed!");
 	 * ```
 	 * @see {@link mini.unwrapFailure}
 	 */
@@ -532,14 +534,15 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 *
 	 * @param message - The panic's message if it is not `Release`
 	 * @returns The admission
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Release, Probe } from "@sekhmet/breaker/event";
 	 *
 	 * assertEquals(Release({ through: "trial", generation: 5 }).expectRelease("must be Release"), { through: "trial", generation: 5 });
-	 * assertThrows(() => Probe().expectRelease("must be Release"), Error, "must be Release");
+	 * assertThrows(() => Probe().expectRelease("must be Release"), Panic, "must be Release");
 	 * ```
 	 * @see {@link mini.expectRelease}
 	 */
@@ -552,15 +555,15 @@ export class BreakerEvent extends mini.BreakerEvent {
 	 * {@linkcode expectRelease}, whose message says why it should be `Release`.
 	 *
 	 * @returns The admission
-	 * @throws {Panic} BreakerEvent unwrapRelease failed!, with the event as its
-	 * cause, otherwise
+	 * @throws {Panic} with message "BreakerEvent unwrapRelease failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Release, Probe } from "@sekhmet/breaker/event";
 	 *
 	 * assertEquals(Release({ through: "trial", generation: 5 }).unwrapRelease(), { through: "trial", generation: 5 });
-	 * assertThrows(() => Probe().unwrapRelease(), Error, "BreakerEvent unwrapRelease failed!");
+	 * assertThrows(() => Probe().unwrapRelease(), Panic, "BreakerEvent unwrapRelease failed!");
 	 * ```
 	 * @see {@link mini.unwrapRelease}
 	 */

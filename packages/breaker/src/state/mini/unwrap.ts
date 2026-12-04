@@ -6,8 +6,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { BreakerState, ClosedCount } from "./core.ts";
 
 /**
@@ -16,23 +15,22 @@ import type { BreakerState, ClosedCount } from "./core.ts";
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Closed`
  * @returns The count
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Closed, expectClosed, Open } from "@sekhmet/breaker/state/mini";
  *
  * assertEquals(expectClosed(Closed({ failures: 2, era: 0 }), "must be Closed"), { failures: 2, era: 0 });
- * assertThrows(() => expectClosed(Open(1_000), "must be Closed"), Error, "must be Closed");
+ * assertThrows(() => expectClosed(Open(1_000), "must be Closed"), Panic, "must be Closed");
  * ```
  */
 export function expectClosed(self: BreakerState, message: string): ClosedCount {
-	return match(self)({
-		Closed: (value) => value,
-		Open: () => panic({ message, cause: self }),
-		HalfOpen: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Closed", message);
+
+	return union(self);
 }
 
 /**
@@ -41,15 +39,16 @@ export function expectClosed(self: BreakerState, message: string): ClosedCount {
  *
  * @param self The value to unwrap
  * @returns The count
- * @throws {Panic} BreakerState unwrapClosed failed!, with the value as its cause, otherwise
+ * @throws {Panic} with message "BreakerState unwrapClosed failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Closed, Open, unwrapClosed } from "@sekhmet/breaker/state/mini";
  *
  * assertEquals(unwrapClosed(Closed({ failures: 2, era: 0 })), { failures: 2, era: 0 });
- * assertThrows(() => unwrapClosed(Open(1_000)), Error, "BreakerState unwrapClosed failed!");
+ * assertThrows(() => unwrapClosed(Open(1_000)), Panic, "BreakerState unwrapClosed failed!");
  * ```
  */
 export function unwrapClosed(self: BreakerState): ClosedCount {
@@ -116,23 +115,22 @@ export function unwrapClosedOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Open`
  * @returns The time it opened
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectOpen, HalfOpen, Open } from "@sekhmet/breaker/state/mini";
  *
  * assertEquals(expectOpen(Open(1_000), "must be Open"), 1_000);
- * assertThrows(() => expectOpen(HalfOpen(1), "must be Open"), Error, "must be Open");
+ * assertThrows(() => expectOpen(HalfOpen(1), "must be Open"), Panic, "must be Open");
  * ```
  */
 export function expectOpen(self: BreakerState, message: string): number {
-	return match(self)({
-		Closed: () => panic({ message, cause: self }),
-		Open: (value) => value,
-		HalfOpen: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Open", message);
+
+	return union(self);
 }
 
 /**
@@ -141,15 +139,16 @@ export function expectOpen(self: BreakerState, message: string): number {
  *
  * @param self The value to unwrap
  * @returns The time it opened
- * @throws {Panic} BreakerState unwrapOpen failed!, with the value as its cause, otherwise
+ * @throws {Panic} with message "BreakerState unwrapOpen failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { HalfOpen, Open, unwrapOpen } from "@sekhmet/breaker/state/mini";
  *
  * assertEquals(unwrapOpen(Open(1_000)), 1_000);
- * assertThrows(() => unwrapOpen(HalfOpen(1)), Error, "BreakerState unwrapOpen failed!");
+ * assertThrows(() => unwrapOpen(HalfOpen(1)), Panic, "BreakerState unwrapOpen failed!");
  * ```
  */
 export function unwrapOpen(self: BreakerState): number {
@@ -213,23 +212,22 @@ export function unwrapOpenOrElse(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `HalfOpen`
  * @returns The trials in flight
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectHalfOpen, HalfOpen, Open } from "@sekhmet/breaker/state/mini";
  *
  * assertEquals(expectHalfOpen(HalfOpen(1), "must be HalfOpen"), 1);
- * assertThrows(() => expectHalfOpen(Open(1_000), "must be HalfOpen"), Error, "must be HalfOpen");
+ * assertThrows(() => expectHalfOpen(Open(1_000), "must be HalfOpen"), Panic, "must be HalfOpen");
  * ```
  */
 export function expectHalfOpen(self: BreakerState, message: string): number {
-	return match(self)({
-		Closed: () => panic({ message, cause: self }),
-		Open: () => panic({ message, cause: self }),
-		HalfOpen: (value) => value,
-	});
+	assertIsolated(self, "HalfOpen", message);
+
+	return union(self);
 }
 
 /**
@@ -238,15 +236,16 @@ export function expectHalfOpen(self: BreakerState, message: string): number {
  *
  * @param self The value to unwrap
  * @returns The trials in flight
- * @throws {Panic} BreakerState unwrapHalfOpen failed!, with the value as its cause, otherwise
+ * @throws {Panic} with message "BreakerState unwrapHalfOpen failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { HalfOpen, Open, unwrapHalfOpen } from "@sekhmet/breaker/state/mini";
  *
  * assertEquals(unwrapHalfOpen(HalfOpen(1)), 1);
- * assertThrows(() => unwrapHalfOpen(Open(1_000)), Error, "BreakerState unwrapHalfOpen failed!");
+ * assertThrows(() => unwrapHalfOpen(Open(1_000)), Panic, "BreakerState unwrapHalfOpen failed!");
  * ```
  */
 export function unwrapHalfOpen(self: BreakerState): number {

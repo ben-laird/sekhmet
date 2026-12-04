@@ -4,7 +4,9 @@
  * back (`unwrap…Or`, `unwrap…OrElse`).
  */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Closed, HalfOpen, Open } from "./core.ts";
 import {
 	expectClosed,
@@ -50,14 +52,14 @@ Deno.test("the Closed unwraps return its count, or panic or fall back otherwise"
 
 		assertThrows(
 			() => expectClosed(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectClosed on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapClosed(other),
-			Error,
+			Panic,
 			"BreakerState unwrapClosed failed!",
 			"unwrapClosed on another kind should panic",
 		);
@@ -127,14 +129,14 @@ Deno.test("the Open unwraps return its time it opened, or panic or fall back oth
 
 		assertThrows(
 			() => expectOpen(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectOpen on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapOpen(other),
-			Error,
+			Panic,
 			"BreakerState unwrapOpen failed!",
 			"unwrapOpen on another kind should panic",
 		);
@@ -201,14 +203,14 @@ Deno.test("the HalfOpen unwraps return its trials in flight, or panic or fall ba
 
 		assertThrows(
 			() => expectHalfOpen(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectHalfOpen on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapHalfOpen(other),
-			Error,
+			Panic,
 			"BreakerState unwrapHalfOpen failed!",
 			"unwrapHalfOpen on another kind should panic",
 		);
@@ -247,4 +249,40 @@ Deno.test("the HalfOpen unwraps return its trials in flight, or panic or fall ba
 			"unwrapHalfOpenOrElse should fall back on another kind",
 		);
 	});
+});
+
+Deno.test("a failed unwrap's cause is an enum/UnexpectedVariant issue holding the state and its payload", () => {
+	/** When the breaker opened, by its clock. */
+	const SINCE = 1_000;
+
+	/** The caller's expectation, which the panic should carry. */
+	const EXPECTATION = "must be Closed";
+
+	// Given: an Open state
+	const open = Open(SINCE);
+
+	// When: it is expected to be Closed
+	const thrown = assertThrows(
+		() => expectClosed(open, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expectClosed on an Open state should panic with the expectation",
+	);
+
+	// Then: the cause is enum's issue, naming the kind expected and holding the state
+	const issue = readIssue(thrown.cause);
+
+	assert(issue !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(issue),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(issue),
+		{ expected: ["Closed"], actual: open, cause: SINCE },
+		"the issue should hold the kind expected, the state, and its payload as the cause",
+	);
 });

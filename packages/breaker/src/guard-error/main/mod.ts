@@ -297,17 +297,18 @@ export class GuardError<out E, out C> extends mini.GuardError<E, C> {
 	 *
 	 * @param message - The panic's message if it is not `Failed`
 	 * @returns The error
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error";
 	 *
 	 * const failed: GuardError<string, string> = Failed("timeout");
 	 * const blocked: GuardError<string, string> = Blocked("open");
 	 *
 	 * assertEquals(failed.expectFailed("must be Failed"), "timeout");
-	 * assertThrows(() => blocked.expectFailed("must be Failed"), Error, "must be Failed");
+	 * assertThrows(() => blocked.expectFailed("must be Failed"), Panic, "must be Failed");
 	 * ```
 	 * @see {@link mini.expectFailed}
 	 */
@@ -320,17 +321,18 @@ export class GuardError<out E, out C> extends mini.GuardError<E, C> {
 	 * {@linkcode expectFailed}, whose message says why it should be `Failed`.
 	 *
 	 * @returns The error
-	 * @throws {Panic} GuardError unwrapFailed failed!, with the value as its cause, otherwise
+	 * @throws {Panic} with message "GuardError unwrapFailed failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error";
 	 *
 	 * const failed: GuardError<string, string> = Failed("timeout");
 	 * const blocked: GuardError<string, string> = Blocked("open");
 	 *
 	 * assertEquals(failed.unwrapFailed(), "timeout");
-	 * assertThrows(() => blocked.unwrapFailed(), Error, "GuardError unwrapFailed failed!");
+	 * assertThrows(() => blocked.unwrapFailed(), Panic, "GuardError unwrapFailed failed!");
 	 * ```
 	 * @see {@link mini.unwrapFailed}
 	 */
@@ -389,17 +391,18 @@ export class GuardError<out E, out C> extends mini.GuardError<E, C> {
 	 *
 	 * @param message - The panic's message if it is not `Blocked`
 	 * @returns The details
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error";
 	 *
 	 * const failed: GuardError<string, string> = Failed("timeout");
 	 * const blocked: GuardError<string, string> = Blocked("open");
 	 *
 	 * assertEquals(blocked.expectBlocked("must be Blocked"), "open");
-	 * assertThrows(() => failed.expectBlocked("must be Blocked"), Error, "must be Blocked");
+	 * assertThrows(() => failed.expectBlocked("must be Blocked"), Panic, "must be Blocked");
 	 * ```
 	 * @see {@link mini.expectBlocked}
 	 */
@@ -412,17 +415,18 @@ export class GuardError<out E, out C> extends mini.GuardError<E, C> {
 	 * {@linkcode expectBlocked}, whose message says why it should be `Blocked`.
 	 *
 	 * @returns The details
-	 * @throws {Panic} GuardError unwrapBlocked failed!, with the value as its cause, otherwise
+	 * @throws {Panic} with message "GuardError unwrapBlocked failed!", and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error";
 	 *
 	 * const failed: GuardError<string, string> = Failed("timeout");
 	 * const blocked: GuardError<string, string> = Blocked("open");
 	 *
 	 * assertEquals(blocked.unwrapBlocked(), "open");
-	 * assertThrows(() => failed.unwrapBlocked(), Error, "GuardError unwrapBlocked failed!");
+	 * assertThrows(() => failed.unwrapBlocked(), Panic, "GuardError unwrapBlocked failed!");
 	 * ```
 	 * @see {@link mini.unwrapBlocked}
 	 */
