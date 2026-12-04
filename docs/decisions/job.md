@@ -497,9 +497,9 @@ which makes every sekhmet panic carry an `@sekhmet/issue` issue as its cause.
   | ------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
   | `job/NonPlainPlan`        | A job's plan must return a plain object.                                             | `NonPlainPlanInfo` (`{ job, plan }`)               |
   | `job/UndeclaredGuardRead` | A guard read a need it didn't declare in its reads.                                  | `UndeclaredGuardReadInfo` (`{ job, guard, read }`) |
-  | `job/StepAfterFinish`     | A step was called after its job finished.                                            | `JobMisuseInfo` (`{ job }`)                        |
-  | `job/CleanupAfterDispose` | A cleanup was registered after the job's cleanup started.                            | `CleanupMisuseInfo` (`{ method }`)                 |
-  | `job/NotDisposable`       | cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose. | `CleanupMisuseInfo` (`{ method: "use" }`)          |
+  | `job/StepAfterFinish`     | A step was called after its job finished.                                            | `StepAfterFinishInfo` (`{ job }`)                  |
+  | `job/CleanupAfterDispose` | A cleanup was registered after the job's cleanup started.                            | `CleanupAfterDisposeInfo` (`{ method }`)           |
+  | `job/NotDisposable`       | cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose. | `NotDisposableInfo` (`{ method: "use" }`)          |
 
   The issue's message holds no runtime values; the panic keeps today's
   message, which names the job, step, guard or method. The panic is named
@@ -511,6 +511,18 @@ which makes every sekhmet panic carry an `@sekhmet/issue` issue as its cause.
   no aliases. `UndeclaredGuardReadInfo` is also `GraphError`'s
   `UndeclaredGuardRead` payload, so the rename reaches that API, and the
   earlier decisions' `…Cause` names for these four are history.
+- **Each code has its own `<Code>Info`** (owner, 2026-12-04, #164's
+  "Conventions from the wave-2 review"): `JobMisuseInfo` became
+  `StepAfterFinishInfo`, and `CleanupMisuseInfo` split into
+  `CleanupAfterDisposeInfo` and `NotDisposableInfo`. A record is exported
+  only when callers read it: no guard narrows to the misuse records and no
+  doc shows reading them, so `NonPlainPlanInfo`, `StepAfterFinishInfo`,
+  `CleanupAfterDisposeInfo` and `NotDisposableInfo` are internal, while
+  `UndeclaredGuardReadInfo` stays exported as `GraphError`'s payload. So
+  that one enum reads one way, `GraphError`'s other payloads take `…Info`
+  too: `DuplicateNameCause`, `DuplicateKeyCause` and `CycleCause` became
+  `DuplicateNameInfo`, `DuplicateKeyInfo` and `CycleInfo` (decision 17's
+  names are history).
 - **Building a panic's message never throws** (owner, 2026-12-04): a job,
   step, guard or read name an untyped caller passed as a Symbol or a hostile
   object is described with panic's `describeThrown` in the

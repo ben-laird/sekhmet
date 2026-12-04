@@ -8,9 +8,9 @@
 
 import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type {
-	CycleCause,
-	DuplicateKeyCause,
-	DuplicateNameCause,
+	CycleInfo,
+	DuplicateKeyInfo,
+	DuplicateNameInfo,
 	GraphError,
 	UndeclaredGuardReadInfo,
 } from "./core.ts";
@@ -37,7 +37,7 @@ import type {
 export function expectDuplicateName(
 	self: GraphError,
 	message: string,
-): DuplicateNameCause {
+): DuplicateNameInfo {
 	assertIsolated(self, "DuplicateName", message);
 
 	return union(self);
@@ -62,7 +62,7 @@ export function expectDuplicateName(
  * assertThrows(() => unwrapDuplicateName(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] })), Panic, "GraphError unwrapDuplicateName failed!");
  * ```
  */
-export function unwrapDuplicateName(self: GraphError): DuplicateNameCause {
+export function unwrapDuplicateName(self: GraphError): DuplicateNameInfo {
 	return expectDuplicateName(self, "GraphError unwrapDuplicateName failed!");
 }
 
@@ -84,8 +84,8 @@ export function unwrapDuplicateName(self: GraphError): DuplicateNameCause {
  */
 export function unwrapDuplicateNameOr(
 	self: GraphError,
-	fallback: DuplicateNameCause,
-): DuplicateNameCause {
+	fallback: DuplicateNameInfo,
+): DuplicateNameInfo {
 	return match(self)({
 		DuplicateName: (value) => value,
 		DuplicateKey: () => fallback,
@@ -112,8 +112,8 @@ export function unwrapDuplicateNameOr(
  */
 export function unwrapDuplicateNameOrElse(
 	self: GraphError,
-	fallback: (other: GraphError) => DuplicateNameCause,
-): DuplicateNameCause {
+	fallback: (other: GraphError) => DuplicateNameInfo,
+): DuplicateNameInfo {
 	return match(self)({
 		DuplicateName: (value) => value,
 		DuplicateKey: () => fallback(self),
@@ -144,7 +144,7 @@ export function unwrapDuplicateNameOrElse(
 export function expectDuplicateKey(
 	self: GraphError,
 	message: string,
-): DuplicateKeyCause {
+): DuplicateKeyInfo {
 	assertIsolated(self, "DuplicateKey", message);
 
 	return union(self);
@@ -169,7 +169,7 @@ export function expectDuplicateKey(
  * assertThrows(() => unwrapDuplicateKey(UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" })), Panic, "GraphError unwrapDuplicateKey failed!");
  * ```
  */
-export function unwrapDuplicateKey(self: GraphError): DuplicateKeyCause {
+export function unwrapDuplicateKey(self: GraphError): DuplicateKeyInfo {
 	return expectDuplicateKey(self, "GraphError unwrapDuplicateKey failed!");
 }
 
@@ -191,8 +191,8 @@ export function unwrapDuplicateKey(self: GraphError): DuplicateKeyCause {
  */
 export function unwrapDuplicateKeyOr(
 	self: GraphError,
-	fallback: DuplicateKeyCause,
-): DuplicateKeyCause {
+	fallback: DuplicateKeyInfo,
+): DuplicateKeyInfo {
 	return match(self)({
 		DuplicateName: () => fallback,
 		DuplicateKey: (value) => value,
@@ -219,8 +219,8 @@ export function unwrapDuplicateKeyOr(
  */
 export function unwrapDuplicateKeyOrElse(
 	self: GraphError,
-	fallback: (other: GraphError) => DuplicateKeyCause,
-): DuplicateKeyCause {
+	fallback: (other: GraphError) => DuplicateKeyInfo,
+): DuplicateKeyInfo {
 	return match(self)({
 		DuplicateName: () => fallback(self),
 		DuplicateKey: (value) => value,
@@ -360,7 +360,7 @@ export function unwrapUndeclaredGuardReadOrElse(
  * assertThrows(() => expectCycle(DuplicateName("build"), "must be Cycle"), Panic, "must be Cycle");
  * ```
  */
-export function expectCycle(self: GraphError, message: string): CycleCause {
+export function expectCycle(self: GraphError, message: string): CycleInfo {
 	assertIsolated(self, "Cycle", message);
 
 	return union(self);
@@ -385,7 +385,7 @@ export function expectCycle(self: GraphError, message: string): CycleCause {
  * assertThrows(() => unwrapCycle(DuplicateName("build")), Panic, "GraphError unwrapCycle failed!");
  * ```
  */
-export function unwrapCycle(self: GraphError): CycleCause {
+export function unwrapCycle(self: GraphError): CycleInfo {
 	return expectCycle(self, "GraphError unwrapCycle failed!");
 }
 
@@ -407,8 +407,8 @@ export function unwrapCycle(self: GraphError): CycleCause {
  */
 export function unwrapCycleOr(
 	self: GraphError,
-	fallback: CycleCause,
-): CycleCause {
+	fallback: CycleInfo,
+): CycleInfo {
 	return match(self)({
 		DuplicateName: () => fallback,
 		DuplicateKey: () => fallback,
@@ -435,8 +435,8 @@ export function unwrapCycleOr(
  */
 export function unwrapCycleOrElse(
 	self: GraphError,
-	fallback: (other: GraphError) => CycleCause,
-): CycleCause {
+	fallback: (other: GraphError) => CycleInfo,
+): CycleInfo {
 	return match(self)({
 		DuplicateName: () => fallback(self),
 		DuplicateKey: () => fallback(self),

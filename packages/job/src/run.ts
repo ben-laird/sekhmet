@@ -118,7 +118,7 @@ export interface RunReport<J> {
  * The value of the `job/StepAfterFinish` issue a `r.step` called after its
  * job finished panics with.
  */
-export interface JobMisuseInfo {
+interface StepAfterFinishInfo {
 	/** The job whose body misused the step */
 	readonly job: string;
 }
@@ -434,7 +434,7 @@ export async function runJobs<M, J extends Roots<M>>({
 		}: StepDefinition<U>): Promise<U> => {
 			if (!running) {
 				raiseToPanic(
-					issue<JobMisuseInfo>({
+					issue<StepAfterFinishInfo>({
 						code: "job/StepAfterFinish",
 						message: "A step was called after its job finished.",
 						value: { job: name },

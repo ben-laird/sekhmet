@@ -13,13 +13,13 @@ import { Enum, type Split } from "@sekhmet/enum/core/mini";
  */
 type Variants = Split<{
 	/** Two different jobs share a name. */
-	DuplicateName: [duplicateName: DuplicateNameCause];
+	DuplicateName: [duplicateName: DuplicateNameInfo];
 	/** A `family` built two different jobs for one key. */
-	DuplicateKey: [duplicateKey: DuplicateKeyCause];
+	DuplicateKey: [duplicateKey: DuplicateKeyInfo];
 	/** A guard reads a need that isn't an unconditional need of its plan. */
 	UndeclaredGuardRead: [undeclaredGuardRead: UndeclaredGuardReadInfo];
 	/** These jobs need each other. */
-	Cycle: [cycle: CycleCause];
+	Cycle: [cycle: CycleInfo];
 }>;
 
 export type { Variants as GraphErrorVariants };
@@ -63,7 +63,7 @@ export class GraphError extends Enum<Variants> {}
 /**
  * What a `DuplicateName` error names.
  */
-export interface DuplicateNameCause {
+export interface DuplicateNameInfo {
 	/** The name two different jobs share */
 	readonly name: string;
 }
@@ -89,7 +89,7 @@ export function DuplicateName(name: string): GraphError {
 /**
  * What a `DuplicateKey` error names.
  */
-export interface DuplicateKeyCause {
+export interface DuplicateKeyInfo {
 	/** The family key both jobs were built for */
 	readonly key: string;
 	/** The two jobs' names: the one planned first, then the other */
@@ -110,7 +110,7 @@ export interface DuplicateKeyCause {
  * assertEquals(isDuplicateKey(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] })), true);
  * ```
  */
-export function DuplicateKey(duplicate: DuplicateKeyCause): GraphError {
+export function DuplicateKey(duplicate: DuplicateKeyInfo): GraphError {
 	return new GraphError("DuplicateKey", duplicate);
 }
 
@@ -149,7 +149,7 @@ export function UndeclaredGuardRead(read: UndeclaredGuardReadInfo): GraphError {
 /**
  * What a `Cycle` error names.
  */
-export interface CycleCause {
+export interface CycleInfo {
 	/** The cycle, starting and ending with the same job */
 	readonly path: readonly string[];
 }

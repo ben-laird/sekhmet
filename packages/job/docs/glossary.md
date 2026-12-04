@@ -166,5 +166,7 @@ together. Terms Sekhmet's packages share, such as
   (`job/CleanupAfterDispose`) or given a value it can't dispose
   (`job/NotDisposable`). The issue's message is fixed wording; the panic's
   message names the job, step, guard or method, and the issue's value holds
-  them as a record (`NonPlainPlanInfo`, `UndeclaredGuardReadInfo`,
-  `JobMisuseInfo`, `CleanupMisuseInfo`).
+  them as a record named after the code (`NonPlainPlanInfo`,
+  `UndeclaredGuardReadInfo`, `StepAfterFinishInfo`,
+  `CleanupAfterDisposeInfo`, `NotDisposableInfo`). Only
+  `UndeclaredGuardReadInfo` is exported, as `GraphError`'s payload too.

@@ -12,9 +12,9 @@ import {
 	isolateAnd,
 } from "@sekhmet/enum/core/mini";
 import type {
-	CycleCause,
-	DuplicateKeyCause,
-	DuplicateNameCause,
+	CycleInfo,
+	DuplicateKeyInfo,
+	DuplicateNameInfo,
 	GraphError,
 	GraphErrorVariants,
 	UndeclaredGuardReadInfo,
@@ -67,7 +67,7 @@ export function isDuplicateName(
  */
 export function isDuplicateNameAnd(
 	self: Enum<Isolate<GraphErrorVariants, "DuplicateName">> & GraphError,
-	predicate: (duplicateName: DuplicateNameCause) => boolean,
+	predicate: (duplicateName: DuplicateNameInfo) => boolean,
 ): boolean;
 /**
  * Checks whether a graph error is `DuplicateName`, and what it names
@@ -80,11 +80,11 @@ export function isDuplicateNameAnd(
  */
 export function isDuplicateNameAnd(
 	self: GraphError,
-	predicate: (duplicateName: DuplicateNameCause) => boolean,
+	predicate: (duplicateName: DuplicateNameInfo) => boolean,
 ): self is Enum<Isolate<GraphErrorVariants, "DuplicateName">> & GraphError;
 export function isDuplicateNameAnd(
 	self: GraphError,
-	predicate: (duplicateName: DuplicateNameCause) => boolean,
+	predicate: (duplicateName: DuplicateNameInfo) => boolean,
 ): boolean {
 	return isolateAnd(self, "DuplicateName", predicate);
 }
@@ -136,7 +136,7 @@ export function isDuplicateKey(
  */
 export function isDuplicateKeyAnd(
 	self: Enum<Isolate<GraphErrorVariants, "DuplicateKey">> & GraphError,
-	predicate: (duplicateKey: DuplicateKeyCause) => boolean,
+	predicate: (duplicateKey: DuplicateKeyInfo) => boolean,
 ): boolean;
 /**
  * Checks whether a graph error is `DuplicateKey`, and what it names
@@ -149,11 +149,11 @@ export function isDuplicateKeyAnd(
  */
 export function isDuplicateKeyAnd(
 	self: GraphError,
-	predicate: (duplicateKey: DuplicateKeyCause) => boolean,
+	predicate: (duplicateKey: DuplicateKeyInfo) => boolean,
 ): self is Enum<Isolate<GraphErrorVariants, "DuplicateKey">> & GraphError;
 export function isDuplicateKeyAnd(
 	self: GraphError,
-	predicate: (duplicateKey: DuplicateKeyCause) => boolean,
+	predicate: (duplicateKey: DuplicateKeyInfo) => boolean,
 ): boolean {
 	return isolateAnd(self, "DuplicateKey", predicate);
 }
@@ -276,7 +276,7 @@ export function isCycle(
  */
 export function isCycleAnd(
 	self: Enum<Isolate<GraphErrorVariants, "Cycle">> & GraphError,
-	predicate: (cycle: CycleCause) => boolean,
+	predicate: (cycle: CycleInfo) => boolean,
 ): boolean;
 /**
  * Checks whether a graph error is `Cycle`, and what it names
@@ -289,11 +289,11 @@ export function isCycleAnd(
  */
 export function isCycleAnd(
 	self: GraphError,
-	predicate: (cycle: CycleCause) => boolean,
+	predicate: (cycle: CycleInfo) => boolean,
 ): self is Enum<Isolate<GraphErrorVariants, "Cycle">> & GraphError;
 export function isCycleAnd(
 	self: GraphError,
-	predicate: (cycle: CycleCause) => boolean,
+	predicate: (cycle: CycleInfo) => boolean,
 ): boolean {
 	return isolateAnd(self, "Cycle", predicate);
 }

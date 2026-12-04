@@ -12,11 +12,11 @@ import {
 } from "@std/assert";
 import {
 	Cycle,
-	type CycleCause,
+	type CycleInfo,
 	DuplicateKey,
-	type DuplicateKeyCause,
+	type DuplicateKeyInfo,
 	DuplicateName,
-	type DuplicateNameCause,
+	type DuplicateNameInfo,
 	UndeclaredGuardRead,
 	type UndeclaredGuardReadInfo,
 } from "./core.ts";
@@ -40,10 +40,10 @@ import {
 } from "./unwrap.ts";
 
 /** What the shared `DuplicateName` graph error names. */
-const DUPLICATE_NAME: DuplicateNameCause = { name: "build" };
+const DUPLICATE_NAME: DuplicateNameInfo = { name: "build" };
 
 /** What the shared `DuplicateKey` graph error names. */
-const DUPLICATE_KEY: DuplicateKeyCause = {
+const DUPLICATE_KEY: DuplicateKeyInfo = {
 	key: "linux",
 	names: ["test linux", "test-linux"],
 };
@@ -56,7 +56,7 @@ const UNDECLARED_GUARD_READ: UndeclaredGuardReadInfo = {
 };
 
 /** What the shared `Cycle` graph error names. */
-const CYCLE: CycleCause = { path: ["a", "b", "a"] };
+const CYCLE: CycleInfo = { path: ["a", "b", "a"] };
 
 Deno.test("the DuplicateName unwraps give what it names, or panic or fall back otherwise", async (t) => {
 	// Given: a DuplicateName graph error and one of another kind
@@ -99,7 +99,7 @@ Deno.test("the DuplicateName unwraps give what it names, or panic or fall back o
 
 	await t.step("unwrapDuplicateNameOr and unwrapDuplicateNameOrElse", () => {
 		/** What to fall back on. */
-		const FALLBACK: DuplicateNameCause = { name: "none" };
+		const FALLBACK: DuplicateNameInfo = { name: "none" };
 
 		assertEquals(
 			unwrapDuplicateNameOr(held, FALLBACK),
@@ -176,7 +176,7 @@ Deno.test("the DuplicateKey unwraps give what it names, or panic or fall back ot
 
 	await t.step("unwrapDuplicateKeyOr and unwrapDuplicateKeyOrElse", () => {
 		/** What to fall back on. */
-		const FALLBACK: DuplicateKeyCause = { key: "none", names: ["a", "b"] };
+		const FALLBACK: DuplicateKeyInfo = { key: "none", names: ["a", "b"] };
 
 		assertEquals(
 			unwrapDuplicateKeyOr(held, FALLBACK),
@@ -340,7 +340,7 @@ Deno.test("the Cycle unwraps give what it names, or panic or fall back otherwise
 
 	await t.step("unwrapCycleOr and unwrapCycleOrElse", () => {
 		/** What to fall back on. */
-		const FALLBACK: CycleCause = { path: [] };
+		const FALLBACK: CycleInfo = { path: [] };
 
 		assertEquals(
 			unwrapCycleOr(held, FALLBACK),

@@ -58,7 +58,7 @@ export interface Graph {
  * The value of the `job/NonPlainPlan` issue a plan that isn't a plain
  * object panics with, which only untyped (JavaScript) callers can return.
  */
-export interface NonPlainPlanInfo {
+interface NonPlainPlanInfo {
 	/** The job whose plan returned it */
 	readonly job: string;
 	/** What it returned */

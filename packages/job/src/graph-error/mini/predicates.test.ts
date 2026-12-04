@@ -6,11 +6,11 @@ import { union } from "@sekhmet/enum/core/mini";
 import { assert, assertEquals } from "@std/assert";
 import {
 	Cycle,
-	type CycleCause,
+	type CycleInfo,
 	DuplicateKey,
-	type DuplicateKeyCause,
+	type DuplicateKeyInfo,
 	DuplicateName,
-	type DuplicateNameCause,
+	type DuplicateNameInfo,
 	type GraphError,
 	UndeclaredGuardRead,
 	type UndeclaredGuardReadInfo,
@@ -27,10 +27,10 @@ import {
 } from "./predicates.ts";
 
 /** What the shared `DuplicateName` graph error names. */
-const DUPLICATE_NAME: DuplicateNameCause = { name: "build" };
+const DUPLICATE_NAME: DuplicateNameInfo = { name: "build" };
 
 /** What the shared `DuplicateKey` graph error names. */
-const DUPLICATE_KEY: DuplicateKeyCause = {
+const DUPLICATE_KEY: DuplicateKeyInfo = {
 	key: "linux",
 	names: ["test linux", "test-linux"],
 };
@@ -43,7 +43,7 @@ const UNDECLARED_GUARD_READ: UndeclaredGuardReadInfo = {
 };
 
 /** What the shared `Cycle` graph error names. */
-const CYCLE: CycleCause = { path: ["a", "b", "a"] };
+const CYCLE: CycleInfo = { path: ["a", "b", "a"] };
 
 /** One graph error of each kind, in the order the variants are declared. */
 const ALL: readonly GraphError[] = [

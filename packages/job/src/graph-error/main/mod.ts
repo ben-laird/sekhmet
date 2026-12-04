@@ -25,9 +25,9 @@ import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
 export type {
-	CycleCause,
-	DuplicateKeyCause,
-	DuplicateNameCause,
+	CycleInfo,
+	DuplicateKeyInfo,
+	DuplicateNameInfo,
 	GraphErrorVariants,
 	UndeclaredGuardReadInfo,
 } from "../mini/mod.ts";
@@ -100,7 +100,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.duplicateName}
 	 */
-	duplicateName(): Option<mini.DuplicateNameCause> {
+	duplicateName(): Option<mini.DuplicateNameInfo> {
 		return Option.fromMini(mini.duplicateName(this));
 	}
 
@@ -119,7 +119,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.duplicateKey}
 	 */
-	duplicateKey(): Option<mini.DuplicateKeyCause> {
+	duplicateKey(): Option<mini.DuplicateKeyInfo> {
 		return Option.fromMini(mini.duplicateKey(this));
 	}
 
@@ -157,7 +157,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.cycle}
 	 */
-	cycle(): Option<mini.CycleCause> {
+	cycle(): Option<mini.CycleInfo> {
 		return Option.fromMini(mini.cycle(this));
 	}
 
@@ -207,7 +207,7 @@ export class GraphError extends mini.GraphError {
 	 */
 	isDuplicateNameAnd(
 		this: Enum<Isolate<mini.GraphErrorVariants, "DuplicateName">> & GraphError,
-		predicate: (duplicateName: mini.DuplicateNameCause) => boolean,
+		predicate: (duplicateName: mini.DuplicateNameInfo) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a graph error is `DuplicateName`, and what it names
@@ -219,7 +219,7 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.isDuplicateNameAnd}
 	 */
 	isDuplicateNameAnd(
-		predicate: (duplicateName: mini.DuplicateNameCause) => boolean,
+		predicate: (duplicateName: mini.DuplicateNameInfo) => boolean,
 	): this is Enum<Isolate<mini.GraphErrorVariants, "DuplicateName">> &
 		GraphError;
 	isDuplicateNameAnd(...args: unknown[]): unknown {
@@ -272,7 +272,7 @@ export class GraphError extends mini.GraphError {
 	 */
 	isDuplicateKeyAnd(
 		this: Enum<Isolate<mini.GraphErrorVariants, "DuplicateKey">> & GraphError,
-		predicate: (duplicateKey: mini.DuplicateKeyCause) => boolean,
+		predicate: (duplicateKey: mini.DuplicateKeyInfo) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a graph error is `DuplicateKey`, and what it names
@@ -284,7 +284,7 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.isDuplicateKeyAnd}
 	 */
 	isDuplicateKeyAnd(
-		predicate: (duplicateKey: mini.DuplicateKeyCause) => boolean,
+		predicate: (duplicateKey: mini.DuplicateKeyInfo) => boolean,
 	): this is Enum<Isolate<mini.GraphErrorVariants, "DuplicateKey">> &
 		GraphError;
 	isDuplicateKeyAnd(...args: unknown[]): unknown {
@@ -404,7 +404,7 @@ export class GraphError extends mini.GraphError {
 	 */
 	isCycleAnd(
 		this: Enum<Isolate<mini.GraphErrorVariants, "Cycle">> & GraphError,
-		predicate: (cycle: mini.CycleCause) => boolean,
+		predicate: (cycle: mini.CycleInfo) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a graph error is `Cycle`, and what it names
@@ -416,7 +416,7 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.isCycleAnd}
 	 */
 	isCycleAnd(
-		predicate: (cycle: mini.CycleCause) => boolean,
+		predicate: (cycle: mini.CycleInfo) => boolean,
 	): this is Enum<Isolate<mini.GraphErrorVariants, "Cycle">> & GraphError;
 	isCycleAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isCycleAnd, undefined, [this, ...args]);
@@ -440,7 +440,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.expectDuplicateName}
 	 */
-	expectDuplicateName(message: string): mini.DuplicateNameCause {
+	expectDuplicateName(message: string): mini.DuplicateNameInfo {
 		return mini.expectDuplicateName(this, message);
 	}
 
@@ -462,7 +462,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.unwrapDuplicateName}
 	 */
-	unwrapDuplicateName(): mini.DuplicateNameCause {
+	unwrapDuplicateName(): mini.DuplicateNameInfo {
 		return mini.unwrapDuplicateName(this);
 	}
 
@@ -482,8 +482,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapDuplicateNameOr}
 	 */
 	unwrapDuplicateNameOr(
-		fallback: mini.DuplicateNameCause,
-	): mini.DuplicateNameCause {
+		fallback: mini.DuplicateNameInfo,
+	): mini.DuplicateNameInfo {
 		return mini.unwrapDuplicateNameOr(this, fallback);
 	}
 
@@ -503,8 +503,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapDuplicateNameOrElse}
 	 */
 	unwrapDuplicateNameOrElse(
-		fallback: (other: GraphError) => mini.DuplicateNameCause,
-	): mini.DuplicateNameCause {
+		fallback: (other: GraphError) => mini.DuplicateNameInfo,
+	): mini.DuplicateNameInfo {
 		return mini.unwrapDuplicateNameOrElse(this, ($arg0) => {
 			return fallback(GraphError.fromMini($arg0));
 		});
@@ -528,7 +528,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.expectDuplicateKey}
 	 */
-	expectDuplicateKey(message: string): mini.DuplicateKeyCause {
+	expectDuplicateKey(message: string): mini.DuplicateKeyInfo {
 		return mini.expectDuplicateKey(this, message);
 	}
 
@@ -550,7 +550,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.unwrapDuplicateKey}
 	 */
-	unwrapDuplicateKey(): mini.DuplicateKeyCause {
+	unwrapDuplicateKey(): mini.DuplicateKeyInfo {
 		return mini.unwrapDuplicateKey(this);
 	}
 
@@ -569,9 +569,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.unwrapDuplicateKeyOr}
 	 */
-	unwrapDuplicateKeyOr(
-		fallback: mini.DuplicateKeyCause,
-	): mini.DuplicateKeyCause {
+	unwrapDuplicateKeyOr(fallback: mini.DuplicateKeyInfo): mini.DuplicateKeyInfo {
 		return mini.unwrapDuplicateKeyOr(this, fallback);
 	}
 
@@ -591,8 +589,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapDuplicateKeyOrElse}
 	 */
 	unwrapDuplicateKeyOrElse(
-		fallback: (other: GraphError) => mini.DuplicateKeyCause,
-	): mini.DuplicateKeyCause {
+		fallback: (other: GraphError) => mini.DuplicateKeyInfo,
+	): mini.DuplicateKeyInfo {
 		return mini.unwrapDuplicateKeyOrElse(this, ($arg0) => {
 			return fallback(GraphError.fromMini($arg0));
 		});
@@ -704,7 +702,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.expectCycle}
 	 */
-	expectCycle(message: string): mini.CycleCause {
+	expectCycle(message: string): mini.CycleInfo {
 		return mini.expectCycle(this, message);
 	}
 
@@ -726,7 +724,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.unwrapCycle}
 	 */
-	unwrapCycle(): mini.CycleCause {
+	unwrapCycle(): mini.CycleInfo {
 		return mini.unwrapCycle(this);
 	}
 
@@ -745,7 +743,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.unwrapCycleOr}
 	 */
-	unwrapCycleOr(fallback: mini.CycleCause): mini.CycleCause {
+	unwrapCycleOr(fallback: mini.CycleInfo): mini.CycleInfo {
 		return mini.unwrapCycleOr(this, fallback);
 	}
 
@@ -765,8 +763,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapCycleOrElse}
 	 */
 	unwrapCycleOrElse(
-		fallback: (other: GraphError) => mini.CycleCause,
-	): mini.CycleCause {
+		fallback: (other: GraphError) => mini.CycleInfo,
+	): mini.CycleInfo {
 		return mini.unwrapCycleOrElse(this, ($arg0) => {
 			return fallback(GraphError.fromMini($arg0));
 		});
@@ -803,7 +801,7 @@ export function DuplicateName(name: string): GraphError {
  * assertEquals(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).isDuplicateKey(), true);
  * ```
  */
-export function DuplicateKey(duplicate: mini.DuplicateKeyCause): GraphError {
+export function DuplicateKey(duplicate: mini.DuplicateKeyInfo): GraphError {
 	return GraphError.fromMini(mini.DuplicateKey(duplicate));
 }
 
