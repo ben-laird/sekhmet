@@ -209,7 +209,14 @@ Packages (`packages/`):
 - `@sekhmet/workflow`: workflow helpers that panic through `@sekhmet/panic`:
   `todo`/`unimplemented`, `unreachable` (compile-time exhaustiveness) and
   the invariant checks `invariant`, `invariantEqual`, `defined` and
-  `satisfies`, each with a typed cause and an `is…Panic` guard
+  `satisfies`. Each panics through `@sekhmet/issue`'s `raiseToPanic`, with
+  an issue as the cause: code `workflow/Todo`, `workflow/Unimplemented`,
+  `workflow/Unreachable` or `workflow/Invariant` (the panic is named after
+  it), the header as its message, and the typed record (`TodoInfo`,
+  `UnreachableInfo`, `InvariantInfo`) as its value. Each `is…Panic` guard
+  checks `instanceof Panic`, then the cause issue's code, so it works across
+  copies and never throws; it narrows to a `Panic` of a mini `Issue`. Its
+  decision record is `docs/decisions/workflow.md`
 
 Scripts (`scripts/`, unpublished):
 

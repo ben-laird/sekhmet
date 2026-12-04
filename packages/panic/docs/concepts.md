@@ -208,9 +208,10 @@ That holds for two copies of `Panic` itself too, when both come from
 primordials directly, since they put the direct install and the one other
 packages ask for in two folders. The two classes
 [recognize each other's panics](https://ben-laird.github.io/sekhmet/primordials/concepts#one-panic-across-copies),
-so a boundary keeps either's as is. A subclass, such as the panics
-`@sekhmet/workflow` throws, is a `Panic` to both, but a check for the subclass
-itself (`isTodoPanic`, say) still knows only its own copy.
+so a boundary keeps either's as is. A subclass is a `Panic` to both, but a
+check for the subclass itself still knows only its own copy; a guard that
+reads the cause issue's code, as `@sekhmet/workflow`'s `isTodoPanic` does,
+knows them all.
 
 An older copy doesn't take part. Primordials 0.1.1 has no mark to recognize, and
 a panic package before 0.6.1 doesn't look for one, so across such a pair each

@@ -6,8 +6,17 @@
  * @module
  */
 
+import type { Issue } from "@sekhmet/issue/issue/mini/core";
 import type { Panic } from "@sekhmet/panic/mini/core";
-import { WorkflowPanic } from "../workflow-panic/workflow-panic.ts";
+import {
+	type InfoField,
+	type InfoFields,
+	type InfoShape,
+	OPTIONAL_URL,
+	STRING,
+	UNKNOWN,
+} from "../workflow-panic/info-shape.ts";
+import { isWorkflowPanic } from "../workflow-panic/workflow-panic.ts";
 import type { DefinedAbsent } from "./defined.ts";
 import { violated } from "./violation.ts";
 
@@ -59,10 +68,11 @@ export type InvariantCheck =
 	  };
 
 /**
- * The cause of the panic {@linkcode invariant} and the other invariant checks
- * throw. `check` says which check failed and keeps the offending value(s).
+ * The value of the issue that causes the panic {@linkcode invariant} and the
+ * other invariant checks throw. `check` says which check failed and keeps
+ * the offending value(s).
  */
-export interface InvariantCause {
+export interface InvariantInfo {
 	/** Which check failed, with the value(s) that failed it */
 	readonly check: InvariantCheck;
 	/** What the program should have done */
@@ -73,7 +83,7 @@ export interface InvariantCause {
 
 /**
  * Asserts that `condition` is truthy, narrowing it like any `asserts`
- * function, and otherwise panics as `Panic (Invariant)`. Use it for a
+ * function, and otherwise panics as `Panic (workflow/Invariant)`. Use it for a
  * condition that is false only when the program has a bug, never to check
  * input (return a `Result` for that).
  *
@@ -129,17 +139,23 @@ export function invariant(
 
 /**
  * Whether `value` is the panic {@linkcode invariant} (or another invariant
- * check) throws. It accepts the panic of every invariant check
- * (`invariant`, `invariantEqual`, `defined` and `satisfies`); narrow further
- * on `cause.check.kind`. It runs no Proxy trap, and a `Panic` built by hand
- * with the same name is not one.
+ * check) throws: a `Panic` whose cause is an issue with the code
+ * `workflow/Invariant`, from any copy. It accepts the panic of every
+ * invariant check (`invariant`, `invariantEqual`, `defined` and
+ * `satisfies`); narrow further on the issue value's `check.kind`. It never
+ * throws, and passes any `Panic` with such a cause whose value has
+ * {@linkcode InvariantInfo}'s fields and types, even one built by hand.
+ *
+ * It narrows to the mini `Issue`, since another copy's issue has no
+ * methods: read it with `Issue.fromMini(payload.cause).value()`.
  *
  * @param value Any caught value
- * @returns True if an invariant check threw `value`, narrowing it to
- *   `Panic<InvariantCause>`
+ * @returns True if `value` is an invariant panic, narrowing it to
+ *   `Panic<Issue<InvariantInfo>>`
  *
  * @example
  * ```ts
+ * import { Issue } from "@sekhmet/issue/issue";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
  * import { assertEquals } from "@std/assert";
@@ -147,7 +163,9 @@ export function invariant(
  * const runtime = definePanicRuntime();
  * const broken: string[] = [];
  * runtime.setHook(({ payload }) => {
- *   if (isInvariantPanic(payload)) broken.push(payload.cause.expectedBehavior);
+ *   if (isInvariantPanic(payload)) {
+ *     broken.push(Issue.fromMini(payload.cause).value().expectedBehavior);
+ *   }
  * });
  *
  * runtime.catchUnwind(() => {
@@ -159,6 +177,36 @@ export function invariant(
  */
 export function isInvariantPanic(
 	value: unknown,
-): value is Panic<InvariantCause> {
-	return WorkflowPanic.kindOf(value) === "Invariant";
+): value is Panic<Issue<InvariantInfo>> {
+	return isWorkflowPanic({
+		value,
+		code: "workflow/Invariant",
+		info: INVARIANT_INFO_SHAPE,
+	});
 }
+
+/** What each {@linkcode InvariantCheck} holds besides its `kind`, by kind. */
+const CHECK_VARIANTS = {
+	condition: { condition: { shape: UNKNOWN } },
+	defined: {
+		absent: {
+			shape: { kind: "literal", values: ["nullish", "undefined", "null"] },
+		},
+		value: { shape: { kind: "literal", values: [null, undefined] } },
+	},
+	satisfies: { value: { shape: UNKNOWN } },
+	equal: {
+		actual: { shape: UNKNOWN, optional: true },
+		expected: { shape: UNKNOWN, optional: true },
+	},
+} as const satisfies Record<InvariantCheck["kind"], InfoFields>;
+
+/** What an {@linkcode InvariantInfo} is, field by field, for the guard. */
+const INVARIANT_INFO_SHAPE: InfoShape = {
+	kind: "record",
+	fields: {
+		check: { shape: { kind: "tagged", tag: "kind", variants: CHECK_VARIANTS } },
+		expectedBehavior: { shape: STRING },
+		issueUrl: { shape: OPTIONAL_URL },
+	} satisfies Record<keyof InvariantInfo, InfoField>,
+};

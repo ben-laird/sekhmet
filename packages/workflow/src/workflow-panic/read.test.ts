@@ -217,10 +217,10 @@ Deno.test("every helper panics, never throws something else, on hostile options"
 	assertEquals(
 		names.map(([, name]) => name),
 		[
-			...Array(7).fill("Panic (Todo)"),
-			"Panic (Unimplemented)",
-			...Array(3).fill("Panic (Unreachable)"),
-			...Array(3).fill("Panic (Invariant)"),
+			...Array(7).fill("Panic (workflow/Todo)"),
+			"Panic (workflow/Unimplemented)",
+			...Array(3).fill("Panic (workflow/Unreachable)"),
+			...Array(3).fill("Panic (workflow/Invariant)"),
 		],
 		"each helper should throw its own Panic, never what an option threw",
 	);

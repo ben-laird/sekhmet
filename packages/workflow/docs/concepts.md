@@ -25,9 +25,9 @@ message.
 ## Built on `@sekhmet/panic`
 
 The helpers do not report or recover from anything themselves. Each throws a
-`Panic` from [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic), with its own
-name (`Panic (Todo)`, `Panic (Invariant)` and so on) and a typed cause, and
-leaves the rest to a panic runtime: a program runs inside
+`Panic` from [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic) whose cause is
+an issue from [`@sekhmet/issue`](https://jsr.io/@sekhmet/issue), and leaves
+the rest to a panic runtime: a program runs inside
 `definePanicRuntime()`, whose `catchUnwind` boundaries stop the panics that
 reach them and report each one to the runtime's hook. The hook runs at the
 boundary, not at the throw, so a panic caught by a plain `try`/`catch` before
@@ -35,29 +35,50 @@ it reaches a boundary is never reported. These panics are reported the same
 way as any other, by one hook the program chooses, and the package adds no
 global state of its own.
 
-What the package adds is the cause and the guard. The cause keeps what the
-call was given, as data, so a hook can file the tracking URL, count the
-broken invariants, or show the impossible value without parsing a message.
-The guard tells a hook which helper threw.
+What the package adds is the cause and the guard. The cause is an issue,
+Sekhmet's description of a problem, the same kind every Sekhmet package's
+panics carry:
 
-## Recognizing a panic by its brand
+| Helper                                                   | Issue code               | Issue value         |
+| -------------------------------------------------------- | ------------------------ | ------------------- |
+| `todo`                                                   | `workflow/Todo`          | `TodoInfo`          |
+| `unimplemented`                                          | `workflow/Unimplemented` | `UnimplementedInfo` |
+| `unreachable`                                            | `workflow/Unreachable`   | `UnreachableInfo`   |
+| `invariant`, `invariantEqual`, `defined` and `satisfies` | `workflow/Invariant`     | `InvariantInfo`     |
 
-The guards (`isTodoPanic` and the rest) do not compare names. The panic
-class keeps a private brand, set when a helper throws, and the guard reads
-it. That has three consequences:
+The panic is named after the code (`Panic (workflow/Todo)`), its message is
+the full message the helper builds, and the issue's own message is that
+message's first line, the header. The issue's value keeps what the call was
+given, as data, so a hook can file the tracking URL, count the broken
+invariants, or show the impossible value without parsing a message. A report
+that renders issues shows the code and the header.
 
-- a guard runs no Proxy trap, so a hook that calls one cannot throw from it;
-- a `Panic` built by hand with the same name and cause is not accepted, so
-  nothing else can pass for a helper's panic;
-- each guard accepts only its own helper's panic.
+## Recognizing a panic by its issue's code
 
-The brand belongs to the class in one copy of `@sekhmet/workflow`, so a guard
-recognizes only panics thrown by that same copy, in the same realm. A panic
-from a second copy of the package (two versions in one dependency tree, say)
-or from another realm (an iframe, a worker, a `vm` context) fails every
-guard. A panic from a second copy is still `instanceof Panic`, named
-`Panic (Todo)` and so on; to handle it, deduplicate the package, or fall back to
-its `name`.
+The guards (`isTodoPanic` and the rest) do not compare names. Each checks
+that the value is a `Panic`, then reads its cause as an issue, once, and
+compares the issue's code with its helper's, then checks that the issue's
+value has every field of the helper's info record (`TodoInfo` and the
+rest), each of the type the record declares, so it never narrows to a record
+the value isn't. That has four consequences:
+
+- a guard recognizes another copy's panics: `instanceof Panic` holds across
+  copies of `@sekhmet/primordials` 0.1.2 and later, and an issue is
+  recognized by its shape, so a panic from a second copy of
+  `@sekhmet/workflow` (two versions in one dependency tree, say) passes;
+- a guard never throws: a Proxy trap or a `cause` getter that throws makes
+  it return `false`, so a hook that calls one cannot throw from it;
+- any `Panic` whose cause is an issue with the code and a well-typed info
+  passes, even one built by
+  hand. The code is the contract, and a panic that claims it is treated as
+  one;
+- each guard accepts only its own helper's code.
+
+A guard narrows the cause to the mini `Issue`, since another copy's issue is
+no instance of this copy's classes and has no methods. Read it with
+`Issue.fromMini(payload.cause).value()`, or the mini `value` function. A
+panic from another realm (an iframe, a `vm` context) is not `instanceof
+Panic` there, so it fails every guard.
 
 ## Equality in `invariantEqual`
 

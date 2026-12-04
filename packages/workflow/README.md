@@ -4,8 +4,10 @@ Helpers that mark the state of the code itself. `@sekhmet/workflow` gives you
 `todo` and `unimplemented` for code that does not exist, `unreachable` for code
 the types rule out, and `invariant`, `invariantEqual`, `defined` and
 `satisfies` for what only a bug can break. Each one panics through
-[`@sekhmet/panic`](https://jsr.io/@sekhmet/panic) with its own name, a typed
-cause, and a type guard that recognizes it.
+[`@sekhmet/panic`](https://jsr.io/@sekhmet/panic) with an
+[`@sekhmet/issue`](https://jsr.io/@sekhmet/issue) issue as its cause, whose
+code names the helper (`workflow/Invariant`) and whose value holds what the
+helper was told, and a type guard recognizes it by that code.
 
 ## Installation
 
@@ -24,6 +26,7 @@ npx jsr add @sekhmet/workflow
 ## Example
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
 import { unreachable } from "@sekhmet/workflow/unreachable";
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -54,9 +57,15 @@ const thrown = assertThrows(
 assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
 
 assertEquals(
-	thrown.cause.expectedBehavior,
+	thrown.name,
+	"Panic (workflow/Invariant)",
+	"the panic should be named after its cause issue's code",
+);
+
+assertEquals(
+	Issue.fromMini(thrown.cause).value().expectedBehavior,
 	"every zone should have a rate",
-	"the cause should say what should have held",
+	"the cause issue should say what should have held",
 );
 ```
 
@@ -70,7 +79,8 @@ assertEquals(
   narrowing with `defined` and `satisfies`, tracking and issue URLs,
   recognizing the panics, and keeping `todo` out of releases.
 - **Explanation:** [Concepts](./docs/concepts.md) covers why the helpers
-  panic, how they build on `@sekhmet/panic`, how the guards recognize a panic,
+  panic, how they build on `@sekhmet/panic` and `@sekhmet/issue`, how the
+  guards recognize a panic by its issue's code,
   equality in `invariantEqual`, how values are rendered, and why a helper
   never throws anything but its own panic.
 - **Reference:** the
@@ -79,6 +89,13 @@ assertEquals(
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/workflow/).
+
+## Design record
+
+The
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/workflow.md)
+keeps the history of the package's design decisions and the alternatives they
+replaced.
 
 ## License
 

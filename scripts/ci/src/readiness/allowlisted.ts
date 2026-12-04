@@ -1026,19 +1026,21 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.poll", "Poll"),
 	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.isResolved", "Enum"),
 	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.isResolved", "Isolate"),
-	// The workflow guards narrow to @sekhmet/panic's Panic<Cause> (#38)
-	privateTypeRef(
-		"workflow/src/invariant/invariant.ts",
-		"isInvariantPanic",
-		"Panic",
-	),
-	privateTypeRef("workflow/src/todo/todo.ts", "isTodoPanic", "Panic"),
-	privateTypeRef("workflow/src/todo/todo.ts", "isUnimplementedPanic", "Panic"),
-	privateTypeRef(
-		"workflow/src/unreachable/unreachable.ts",
-		"isUnreachablePanic",
-		"Panic",
-	),
+	// The workflow guards narrow to @sekhmet/panic's Panic of
+	// @sekhmet/issue's mini Issue<Cause> (#38, #164)
+	...(
+		[
+			["invariant/invariant.ts", "isInvariantPanic"],
+			["todo/todo.ts", "isTodoPanic"],
+			["todo/todo.ts", "isUnimplementedPanic"],
+			["unreachable/unreachable.ts", "isUnreachablePanic"],
+		] as const
+	).flatMap(([file, guard]) => {
+		return [
+			privateTypeRef(`workflow/src/${file}`, guard, "Panic"),
+			privateTypeRef(`workflow/src/${file}`, guard, "Issue"),
+		];
+	}),
 ];
 
 function privateTypeRef(

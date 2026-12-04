@@ -4,6 +4,7 @@
  * method of its options, and narrows to a type guard's type.
  */
 
+import { Issue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import {
 	assert,
@@ -79,10 +80,10 @@ Deno.test("satisfies panics with the value its predicate rejects", () => {
 		"satisfies should panic on a value its predicate rejects",
 	);
 
-	// Then: the message shows the rejected value; the cause keeps everything
+	// Then: the message shows the rejected value; the info keeps everything
 	assertEquals(
 		thrown.name,
-		"Panic (Invariant)",
+		"Panic (workflow/Invariant)",
 		"satisfies' panic should be named Invariant",
 	);
 
@@ -100,13 +101,13 @@ Deno.test("satisfies panics with the value its predicate rejects", () => {
 	assert(isInvariantPanic(thrown), "satisfies should panic as an invariant");
 
 	assertEquals(
-		thrown.cause,
+		Issue.fromMini(thrown.cause).value(),
 		{
 			check: { kind: "satisfies", value: NEGATIVE },
 			expectedBehavior: EXPECTED,
 			issueUrl: ISSUE_URL,
 		},
-		"the cause should keep the rejected value, the expected behavior and the issue URL",
+		"the info should keep the rejected value, the expected behavior and the issue URL",
 	);
 });
 
@@ -159,7 +160,9 @@ Deno.test("satisfies treats a missing or non-function predicate as rejecting", (
 			undefined,
 			"satisfies should panic without a usable predicate",
 		);
-		return isInvariantPanic(thrown) ? thrown.cause.check : undefined;
+		return isInvariantPanic(thrown)
+			? Issue.fromMini(thrown.cause).value().check
+			: undefined;
 	});
 
 	// Then: each panics as an invariant with the value
