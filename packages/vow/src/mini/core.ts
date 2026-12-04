@@ -153,16 +153,49 @@ export class Vow<out T> extends Enum<Variants<T>> {
 }
 
 /**
+ * The facts of a `vow/DependentsThrew` issue, the cause of the panic a vow's
+ * `resolve` throws when two or more of its dependents threw.
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
+ * import { readIssue } from "@sekhmet/issue/issue";
+ * import { Panic } from "@sekhmet/primordials/panic";
+ * import { type DependentsThrewInfo, map, vowWithResolver } from "@sekhmet/vow/mini";
+ *
+ * const { vow, resolve } = vowWithResolver<number>();
+ * const [first, second] = [new Error("first"), new Error("second")];
+ * map(vow, () => {
+ * 	throw first;
+ * });
+ * map(vow, () => {
+ * 	throw second;
+ * });
+ *
+ * const thrown = assertThrows(() => resolve(1));
+ * assertInstanceOf(thrown, Panic);
+ *
+ * const info: DependentsThrewInfo = { thrown: [first, second] };
+ * assertEquals(readIssue(thrown.cause)?.value(), info);
+ * ```
+ */
+export interface DependentsThrewInfo {
+	/** Every throw, unchanged, in the order the dependents ran */
+	readonly thrown: readonly unknown[];
+}
+
+/**
  * Panics with every throw of one `resolve`, in the order the dependents ran,
  * as the value of a `vow/DependentsThrew` issue. Only the count goes in the
  * panic's message, so building it never reads a thrown value.
  */
 function raiseDependentsThrew(thrown: readonly unknown[]): never {
+	const info: DependentsThrewInfo = { thrown };
 	return raiseToPanic(
 		issue({
 			code: "vow/DependentsThrew",
 			message: "Several dependents threw while a vow resolved.",
-			value: { thrown },
+			value: info,
 		}),
 		{ message: `${thrown.length} dependents threw while a vow resolved.` },
 	);

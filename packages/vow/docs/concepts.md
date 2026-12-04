@@ -135,7 +135,7 @@ its caller:
   threw, so its identity survives: a panic boundary recognizes a payload it
   has already reported.
 - **Two or more are thrown as one `Panic (vow/DependentsThrew)`.** Its cause
-  is an issue with the code `vow/DependentsThrew` and the value `{ thrown }`:
+  is an issue with the code `vow/DependentsThrew` and the value `DependentsThrewInfo` (`{ thrown }`):
   every throw, unchanged, in the order the callbacks ran. Its message counts
   them.
 
@@ -174,7 +174,7 @@ import {
 } from "@std/assert";
 import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/primordials/panic";
-import { vowWithResolver } from "@sekhmet/vow";
+import { type DependentsThrewInfo, vowWithResolver } from "@sekhmet/vow";
 
 const { vow, resolve } = vowWithResolver<number>();
 const [first, second] = [new Error("first"), new Error("second")];
@@ -198,9 +198,11 @@ assertEquals(
 	"the issue should say who threw",
 );
 
+const expected: DependentsThrewInfo = { thrown: [first, second] };
+
 assertEquals(
 	cause.value(),
-	{ thrown: [first, second] },
+	expected,
 	"the issue should hold each throw, in order",
 );
 ```

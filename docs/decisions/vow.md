@@ -262,7 +262,7 @@ _Decided by the owner on 2026-12-03, superseding
   so a boundary still recognizes a payload it already reported.
 - **Two or more throws are one `Panic (vow/DependentsThrew)`.** Its cause is an
   issue with the code `vow/DependentsThrew`, the stable message "Several
-  dependents threw while a vow resolved.", and the value `{ thrown }`: every
+  dependents threw while a vow resolved.", and the value `DependentsThrewInfo` (`{ thrown }`): every
   throw, unchanged, in the order the dependents ran. The panic's message
   counts them ("2 dependents threw while a vow resolved."), so building it
   never reads a thrown value.
@@ -276,9 +276,12 @@ _Decided by the owner on 2026-12-03, superseding
   [decision 3](#3-dependents-throws-are-a-branded-dependentsthrew-superseded)
   rejected, and a panic that several parts of the code hit at once may still
   be reported again inside it.
-- **There is no guard and no exported type for it.** Code that cares reads the
-  panic's cause by shape (`readIssue`, its `code()` and `value()`), as for any
-  issue; one built by hand with the same code and shape reads the same.
+- **There is no guard for it.** Code that cares reads the panic's cause by
+  shape (`readIssue`, its `code()` and `value()`), as for any issue; one built
+  by hand with the same code and shape reads the same.
+- **The facts record is `DependentsThrewInfo`, exported** (owner, 2026-12-04:
+  a fact record is named `<Code>Info`, and exported when the docs show
+  reading it, as the concepts guide does).
 
 Why: #164 decides that sekhmet only ever throws `Panic`s, and that a panic's
 cause is an issue with a stable code and its facts. An `AggregateError` was

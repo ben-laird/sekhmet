@@ -10,7 +10,12 @@ import {
 	assertThrows,
 	fail,
 } from "@std/assert";
-import { type Resolver, type Subscribe, Vow } from "@/src/mini/core.ts";
+import {
+	type DependentsThrewInfo,
+	type Resolver,
+	type Subscribe,
+	Vow,
+} from "@/src/mini/core.ts";
 
 /** The pending vow's subscribe function; fails the test if the vow is resolved. */
 function subscribeOf<T>(vow: Vow<T>): Subscribe<T> {
@@ -23,7 +28,7 @@ function subscribeOf<T>(vow: Vow<T>): Subscribe<T> {
 }
 
 /** The `thrown` list a `vow/DependentsThrew` issue's value holds; fails the test if it has none. */
-function readThrown(facts: unknown): readonly unknown[] {
+function readThrown(facts: unknown): DependentsThrewInfo["thrown"] {
 	if (typeof facts === "object" && facts !== null && "thrown" in facts) {
 		const { thrown } = facts;
 		if (Array.isArray(thrown)) return thrown;
@@ -185,9 +190,11 @@ Deno.test("Vow panics with every throw when several dependents throw", () => {
 		"the issue's message should be the stable wording",
 	);
 
+	const expected: DependentsThrewInfo = { thrown: [first, second] };
+
 	assertEquals(
 		value(cause),
-		{ thrown: [first, second] },
+		expected,
 		"the issue should hold each throw, in the order the dependents ran",
 	);
 

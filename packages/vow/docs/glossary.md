@@ -54,7 +54,7 @@ and [variant](../../../docs/glossary.md#variant), [`Option`](../../../docs/gloss
   threw stays `Pending`.
 - **`vow/DependentsThrew`**: the code of the issue that causes the panic
   `resolve` throws when two or more dependents threw. Its message is "Several
-  dependents threw while a vow resolved.", and its value is `{ thrown }`, each
+  dependents threw while a vow resolved.", and its value is a `DependentsThrewInfo` (`{ thrown }`), each
   throw unchanged, in the order the dependents ran.
 
 ## Making vows
