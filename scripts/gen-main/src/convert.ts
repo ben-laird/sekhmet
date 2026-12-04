@@ -22,7 +22,8 @@
  *   assigned on; its type arguments keep their mini spelling, unless the
  *   function has a {@linkcode ReturnMapper}: then the one it names converts
  *   through the primary's mapper, and the narrowing is re-applied with
- *   `eliminate` (an unreachable panic otherwise), as mini built it
+ *   `assertEliminated` (an `enum/ForbiddenVariant` panic otherwise), as
+ *   mini built it
  * - the fulfilled value of a `Promise<X>` in any converted position, through
  *   `.then` (`Promise<Result<T, E>>`)
  * - the return value of a non-generic function type in any converted position
@@ -909,9 +910,9 @@ export function convertedBody({
 		}
 		case "narrowed": {
 			const mapped = local("mapped");
-			const unreachable = `panicWithoutCause({ name: "Unreachable", message: "${conversion.name} produced a ${conversion.eliminated} variant" })`;
+			const message = `${conversion.name} produced a ${conversion.eliminated} variant`;
 
-			return `const ${mapped} = ${conversion.apply(call)};\n${indent}if (eliminate(${mapped}, "${conversion.eliminated}")) return ${mapped};\n\n${indent}return ${unreachable};`;
+			return `const ${mapped} = ${conversion.apply(call)};\n${indent}assertEliminated(${mapped}, "${conversion.eliminated}", "${message}");\n\n${indent}return ${mapped};`;
 		}
 		case "optional": {
 			const converted = local("converted");

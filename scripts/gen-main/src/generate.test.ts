@@ -4409,13 +4409,10 @@ Deno.test("generateMain maps a return mapper's target and re-narrows the returne
 	// and re-applies the narrowing, importing what that calls
 	assertStringIncludes(
 		output,
-		'import { eliminate } from "@sekhmet/enum/core/mini";',
+		'import { assertEliminated } from "@sekhmet/enum/core/mini";',
 	);
 
-	assertStringIncludes(
-		output,
-		'import { panicWithoutCause } from "@sekhmet/panic/mini/core";',
-	);
+	assertEquals(output.includes("@sekhmet/panic"), false);
 
 	assertStringIncludes(
 		output,
@@ -4429,7 +4426,7 @@ Deno.test("generateMain maps a return mapper's target and re-narrows the returne
 
 	assertStringIncludes(
 		output,
-		'if (eliminate($mapped, "Lost")) return $mapped;\n\n\t\treturn panicWithoutCause({ name: "Unreachable", message: "caught produced a Lost variant" });',
+		'assertEliminated($mapped, "Lost", "caught produced a Lost variant");\n\n\t\treturn $mapped;',
 	);
 
 	// Then: the mini Result, which main no longer spells, isn't imported
@@ -4444,9 +4441,7 @@ Deno.test("generateMain imports nothing for narrowings without a return mapper",
 	const output = source([caughtSymbol()], feature);
 
 	// Then: the narrowing keeps its mini Result, and nothing is re-narrowed
-	assertEquals(output.includes("eliminate"), false);
-
-	assertEquals(output.includes("panicWithoutCause"), false);
+	assertEquals(output.includes("assertEliminated"), false);
 
 	assertStringIncludes(
 		output,
@@ -4486,7 +4481,7 @@ Deno.test("generateMain rejects return mappers it can't apply", async (t) => {
 			feature: CAUGHT_FEATURE,
 			extra: [
 				fn(
-					"eliminate",
+					"assertEliminated",
 					signature({ params: [], returnType: keyword("number") }),
 				),
 			],

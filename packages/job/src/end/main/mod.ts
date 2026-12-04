@@ -20,10 +20,9 @@
  */
 
 import type { Eliminate, Enum, Isolate } from "@sekhmet/enum/core/mini";
-import { eliminate } from "@sekhmet/enum/core/mini";
+import { assertEliminated } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
-import { panicWithoutCause } from "@sekhmet/panic/mini/core";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -426,12 +425,13 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 		const $mapped = JobEnd.fromMini(mini.catchFailure(this)).map(($value0) => {
 			return Result.fromMini($value0);
 		});
-		if (eliminate($mapped, "Failed")) return $mapped;
+		assertEliminated(
+			$mapped,
+			"Failed",
+			"catchFailure produced a Failed variant",
+		);
 
-		return panicWithoutCause({
-			name: "Unreachable",
-			message: "catchFailure produced a Failed variant",
-		});
+		return $mapped;
 	}
 
 	/**

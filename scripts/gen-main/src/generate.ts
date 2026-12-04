@@ -1866,8 +1866,7 @@ function narrowingImports(feature: Feature): string[] {
  * imported when the feature configures a return mapper.
  */
 const NARROWING_IMPORTS: readonly { name: string; from: string }[] = [
-	{ name: "eliminate", from: "@sekhmet/enum/core/mini" },
-	{ name: "panicWithoutCause", from: "@sekhmet/panic/mini/core" },
+	{ name: "assertEliminated", from: "@sekhmet/enum/core/mini" },
 ];
 
 /** Why a feature's return mappers can't be generated, if they can't. */

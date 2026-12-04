@@ -259,9 +259,9 @@ export interface ErrorConversion {
  * wrap target it built itself (job's `catchFailure`: `Succeeded(Ok(value))`).
  * Main maps the returned primary through the target's `fromMini` with the
  * primary's `map` method (which only touches the variants holding `A`), then
- * re-applies the narrowing with `eliminate`, as mini does; a value the
- * mapping moved out of it panics as unreachable. The user's values inside
- * `A` are left as they are.
+ * re-applies the narrowing with enum's `assertEliminated`, as mini does; a
+ * value the mapping moved out of it panics (`enum/ForbiddenVariant`). The
+ * user's values inside `A` are left as they are.
  */
 export interface ReturnMapper {
 	/** The function, its mini name. */
