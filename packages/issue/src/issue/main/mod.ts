@@ -29,6 +29,7 @@
  * @module
  */
 
+import type { Panic } from "@sekhmet/primordials/panic";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
@@ -187,11 +188,51 @@ export class Issue<out T> extends mini.Issue<T> {
 	}
 
 	/**
-	 * Panics with the issue as the cause: throws a `Panic` (from
-	 * `@sekhmet/primordials/panic`, which `@sekhmet/panic` re-exports) whose
-	 * name is the issue's code, so it reads `Panic (<code>)` (just `Panic` when
-	 * the code is empty), and whose message is the issue's, unless `options`
-	 * gives one.
+	 * The `Panic` an issue is the cause of, without throwing it: exactly the one
+	 * {@linkcode raiseToPanic} throws. Its name is the issue's code, so it reads
+	 * `Panic (<code>)` (just `Panic` when the code is empty), and its message is
+	 * the issue's, unless `options` gives one.
+	 *
+	 * It reads the issue and the options once each, and never throws. Given an
+	 * issue it can't read (another copy's, behind a getter or Proxy that throws
+	 * or changes its answer), the panic has no name, a message saying so (or the
+	 * caller's), and the value as its cause. A message it can't read counts as
+	 * absent.
+	 *
+	 * Use it where the panic is handed on rather than thrown: rejected, settled
+	 * as a payload, or collected.
+	 *
+	 * @param options - The panic's message, when it should differ from the issue's
+	 * @returns The panic, caused by the issue
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertStrictEquals } from "@std/assert";
+	 * import { issue } from "@sekhmet/issue/issue";
+	 *
+	 * const noRegion = issue({
+	 * 	value: { region: "eu-west" },
+	 * 	code: "limits/NoRegion",
+	 * 	message: "No rate limit for `eu-west`.",
+	 * });
+	 *
+	 * const panic = noRegion.toPanic({ message: "Can't rate-limit eu-west." });
+	 *
+	 * assertEquals(panic.name, "Panic (limits/NoRegion)");
+	 * assertEquals(panic.message, "Can't rate-limit eu-west.");
+	 * assertStrictEquals(panic.cause, noRegion);
+	 * ```
+	 * @see {@link mini.toPanic}
+	 */
+	toPanic(options?: mini.RaiseToPanicOptions): Panic<mini.Issue<T>> {
+		return mini.toPanic(this, options);
+	}
+
+	/**
+	 * Panics with the issue as the cause: throws the `Panic` (from
+	 * `@sekhmet/primordials/panic`, which `@sekhmet/panic` re-exports) that
+	 * {@linkcode toPanic} makes, whose name is the issue's code, so it reads
+	 * `Panic (<code>)` (just `Panic` when the code is empty), and whose message is
+	 * the issue's, unless `options` gives one.
 	 *
 	 * It reads the issue and the options once each, and always throws a
 	 * `Panic`. Given an issue it can't read (another copy's, behind a getter or
