@@ -646,8 +646,8 @@ package (step 4):
   Proxy threw out of the turn and left its fiber `Running`; it now ends
   `Panicked`.
 - **`NotAContinuation` is built, not thrown.** It is the payload of the fiber's
-  `Panicked`, so it is constructed as `raiseToPanic` would throw it: the code
-  as its name, the issue as its cause.
+  `Panicked`, so it is made with issue's `toPanic`, which returns the panic
+  `raiseToPanic` would throw: the code as its name, the issue as its cause.
 - **Several throws become one panic, one stays as it was.** This replaces
   decision 13's `AggregateError`, as vow's `resolve` replaces its own with
   `vow/DependentsThrew`: owner, 2026-12-03, "aggregates become Panics with an

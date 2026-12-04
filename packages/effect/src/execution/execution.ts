@@ -10,7 +10,8 @@
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
-import { Panic } from "@sekhmet/panic/mini/core";
+import { toPanic } from "@sekhmet/issue/issue/mini/raise";
+import type { Panic } from "@sekhmet/panic/mini/core";
 import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { runFirstStep } from "../continuation/chained.ts";
@@ -297,9 +298,6 @@ function isContinuation(value: unknown): boolean {
 	}
 }
 
-/** The code of the issue a fiber's `NotAContinuation` panic carries. */
-const NOT_A_CONTINUATION = "effect/NotAContinuation";
-
 /** The facts of an `effect/NotAContinuation` issue. */
 interface NotAContinuationInfo {
 	/** What the step handed the fiber instead of a continuation */
@@ -310,23 +308,24 @@ interface NotAContinuationInfo {
  * The panic a fiber ends with when a step hands it something that isn't a
  * continuation: `Panic (effect/NotAContinuation)`, whose message names what
  * it got, and whose cause is an `effect/NotAContinuation` issue holding it.
- * Built, not thrown, since it is the payload of the fiber's `Panicked`.
+ * Built with `toPanic`, not thrown, since it is the payload of the fiber's
+ * `Panicked`.
  */
 function notAContinuation(
 	returned: unknown,
 ): Panic<Issue<NotAContinuationInfo>> {
 	const info: NotAContinuationInfo = { returned };
-	const cause = issue({
-		code: NOT_A_CONTINUATION,
-		message: "An effect step must return a continuation.",
-		value: info,
-	});
 
-	return new Panic({
-		name: NOT_A_CONTINUATION,
-		message: `an effect step must return a continuation, got ${describeOutput(returned)}`,
-		cause,
-	});
+	return toPanic(
+		issue({
+			code: "effect/NotAContinuation",
+			message: "An effect step must return a continuation.",
+			value: info,
+		}),
+		{
+			message: `an effect step must return a continuation, got ${describeOutput(returned)}`,
+		},
+	);
 }
 
 /**
