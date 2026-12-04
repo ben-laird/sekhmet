@@ -596,6 +596,18 @@ unless the caller gives one, and whose cause is the issue itself. It returns
 - **Shape of the call:** the issue is the receiver, as in `wrap(issue,
   wording)`, so it is first, and the rest is one options object
   (patterns.md, "Parameters: one object, except the receiver").
+- **`toPanic` (owner, 2026-12-04, #164's wave-2 review):** `toPanic(issue,
+  { message? })` returns the `Panic` without throwing it, exactly the one
+  `raiseToPanic` throws (the same name, message and cause, from the same
+  single read of the issue and the options), and `raiseToPanic` is
+  `throw toPanic(…)`. In main it is a method, `issue.toPanic({ message? })`.
+  It takes the same `RaiseToPanicOptions`.
+  - **Why:** some panics are handed on rather than thrown: a rejection, a
+    payload settled as `Panicked`, or the errors an aggregate collects. Those
+    callers built the `Panic` by hand, repeating the naming rule; now one
+    function holds it.
+  - **Total:** it never throws, as `raiseToPanic` throws nothing but its
+    panic: an issue or message it can't read words the panic as before.
 
 ## Ported to main's protocols (2026-11-29)
 
