@@ -120,7 +120,10 @@ Packages (`packages/`):
   there as an `Option`) and its `DispatchSignal<T>` (`poll`,
   `whenDispatched`, `map`, `zip`, `any`, and bridges to promises, `Vow`
   and `AbortSignal`); classes only, no main/mini split, so it hands out
-  main values (`Option`, `Poll`, `Vow`)
+  main values (`Option`, `Poll`, `Vow`). Its panics are
+  `dispatch/Poisoned` and `dispatch/IllegalConstructor`, each caused by
+  an issue of that code. Its decision record is
+  `docs/decisions/dispatch.md`
 - `@sekhmet/effect`: effect system (effects, fibers, continuations, runtime,
   scheduler)
 - `@sekhmet/enum`: enum framework plus `option`, `result`, `either`,
