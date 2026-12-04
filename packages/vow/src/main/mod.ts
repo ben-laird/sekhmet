@@ -33,7 +33,12 @@ import { Poll } from "@sekhmet/enum/poll";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
-export type { Resolver, Subscribe, VowVariants } from "../mini/mod.ts";
+export type {
+	DependentsThrewInfo,
+	Resolver,
+	Subscribe,
+	VowVariants,
+} from "../mini/mod.ts";
 
 /**
  * A synchronous promise-like abstraction built on the Enum framework.

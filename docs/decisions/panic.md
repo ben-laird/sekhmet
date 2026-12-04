@@ -86,7 +86,9 @@ The rest was settled from the code while implementing it:
   wrappers are made before the boundary sees the raw value, so a per-runtime
   memory of wrappers would not cover them unless it were shared.
 - **An `AggregateError` is foreign**, including the one a vow's `resolve`
-  throws for several dependents. No error class is special.
+  throws for several dependents. No error class is special. _(Since
+  2026-12-03, vow throws a `Panic (vow/DependentsThrew)` there instead,
+  reported as itself: [vow 9](vow.md#9-several-throws-are-one-panic-with-an-issue-cause-164).)_
 - **Main and mini runtimes behave the same**: main wraps a mini runtime.
 
 ## 2. A runtime remembers each thrown object's wrapper (#164)

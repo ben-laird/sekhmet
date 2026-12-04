@@ -50,8 +50,12 @@ and [variant](../../../docs/glossary.md#variant), [`Option`](../../../docs/gloss
 - **Throwing dependent**: a dependent that throws while its vow resolves. The
   other dependents still run and the vow still resolves; then the resolver
   rethrows a single throw unchanged, keeping its identity, or throws two or
-  more as one plain `AggregateError`, in order. A derived vow whose mapping
+  more as one `Panic (vow/DependentsThrew)`. A derived vow whose mapping
   threw stays `Pending`.
+- **`vow/DependentsThrew`**: the code of the issue that causes the panic
+  `resolve` throws when two or more dependents threw. Its message is "Several
+  dependents threw while a vow resolved.", and its value is a `DependentsThrewInfo` (`{ thrown }`), each
+  throw unchanged, in the order the dependents ran.
 
 ## Making vows
 

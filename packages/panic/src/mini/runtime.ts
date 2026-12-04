@@ -102,10 +102,10 @@ export interface PanicRuntime {
 	 * that rethrows a payload already reported (unwrapping a `Panicked`) is
 	 * not reported again, through any chain of derived vows, and
 	 * `panics.catchUnwind(() => resolve(x))` reports a single throwing waiter
-	 * once. Two or more throws in one `resolve` come out as a plain
-	 * `AggregateError`, which is one foreign throw like any other: its wrapper
-	 * is reported once, and a panic inside it may have been reported before.
-	 * An `AggregateError` of yours is one throw too.
+	 * once. Two or more throws in one `resolve` come out as one
+	 * `Panic (vow/DependentsThrew)` whose issue holds them all: it is reported
+	 * once, as itself, and a panic it holds may have been reported before.
+	 * An `AggregateError` of yours is one foreign throw like any other.
 	 *
 	 * Here the vow and the `Outcome` in it are the mini forms, from
 	 * `@sekhmet/vow/mini` and `@sekhmet/panic/outcome/mini`. The root's
@@ -238,7 +238,7 @@ export interface PanicRuntime {
  *    back a `Vow<Outcome<T, never, unknown>>`. Once is per boundary, by
  *    identity: a vow's single throw keeps its identity, but a panic that is
  *    one of several thrown in the same `resolve` may be reported again,
- *    inside an `AggregateError`.
+ *    inside vow's `Panic (vow/DependentsThrew)`.
  * 5. After that, a panic is a value: `Outcome`'s `Panicked(payload)`, or a
  *    variant named `Panicked` with an `unknown` payload in an enum with its
  *    own terminal for it.

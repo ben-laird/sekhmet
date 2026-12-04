@@ -89,7 +89,7 @@ A `Panic` here means what `instanceof Panic` says it is: one built by the class
 this package re-exports from `@sekhmet/primordials/panic`, by the same class in
 a second copy of primordials, or by a subclass of either. A `Panic` from
 another realm, a Proxy of one and a look-alike are foreign, and are wrapped. So
-is an `AggregateError`, whatever is inside it.
+is an `AggregateError` of yours, whatever is inside it.
 
 ## Two kinds of failure, kept apart: `Outcome`
 
@@ -184,10 +184,11 @@ reported (a dependent that unwraps a `Panicked`). Wrap a resolve that may wake
 a waiter in the boundary, `panics.catchUnwind(() => resolve(x))`, and a single
 throwing waiter is reported once.
 
-When several dependents throw in one `resolve`, the vow throws a plain
-`AggregateError` of them, and the boundary wraps and reports it as one foreign
-throw, like any `AggregateError`: no error class is treated specially. A panic inside it that
-was already reported is then reported a second time, inside the aggregate.
+When several dependents throw in one `resolve`, the vow throws one
+`Panic (vow/DependentsThrew)` whose issue holds them all, in order, and the
+boundary reports that panic once, as itself. Report-once goes by identity and
+never looks inside an issue's value, so a panic it holds that was already
+reported is reported a second time, inside vow's panic.
 That is the one place report-once gives way. Keeping it would mean either
 treating one error class specially or giving vows a routing option, and a
 panic that several parts of the code hit at once may reasonably show up more

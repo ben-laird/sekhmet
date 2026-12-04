@@ -204,7 +204,8 @@ Packages (`packages/`):
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a
-  single throw unchanged, and several as one plain `AggregateError`. Its
+  single throw unchanged, and several as one `Panic (vow/DependentsThrew)`
+  whose issue's value holds them in order. Its
   decision record is `docs/decisions/vow.md`
 - `@sekhmet/workflow`: workflow helpers that panic through `@sekhmet/panic`:
   `todo`/`unimplemented`, `unreachable` (compile-time exhaustiveness) and

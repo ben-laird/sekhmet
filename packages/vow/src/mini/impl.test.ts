@@ -1,6 +1,16 @@
 import { union } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import { code, value } from "@sekhmet/issue/issue/mini/accessors";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
+import { Panic } from "@sekhmet/primordials/panic";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertStrictEquals,
+	assertThrows,
+	fail,
+} from "@std/assert";
 import type { Vow } from "@/src/mini/core.ts";
 import {
 	all,
@@ -20,6 +30,31 @@ function peek<T>(vow: Vow<T>): ["Resolved", T] | ["Pending"] {
 		return ["Resolved", value];
 	}
 	return ["Pending"];
+}
+
+/**
+ * The throws a `vow/DependentsThrew` panic holds, read by shape from its
+ * issue cause; fails the test if `thrown` is not such a panic.
+ */
+function dependentsThrewOf(thrown: unknown): readonly unknown[] {
+	assertInstanceOf(thrown, Panic, "the throw should be a Panic");
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"vow/DependentsThrew",
+		"the issue's code should be vow/DependentsThrew",
+	);
+	const facts = value(cause);
+	if (typeof facts === "object" && facts !== null && "thrown" in facts) {
+		const { thrown: list } = facts;
+		if (Array.isArray(list)) return list;
+	}
+
+	return fail("the issue's value should hold a thrown list");
 }
 
 Deno.test("resolved() is already Resolved", () => {
@@ -412,7 +447,7 @@ Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async
 		});
 	}
 
-	await t.step("several throws at one level are one AggregateError", () => {
+	await t.step("several throws at one level are one panic", () => {
 		// Given: two throwing dependents of a mapped vow
 		const { vow, resolve } = vowWithResolver<number>();
 		const derived = map(vow, (n) => n);
@@ -427,22 +462,16 @@ Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async
 		// When: resolving the source
 		const thrown = assertThrows(
 			() => resolve(1),
-			AggregateError,
+			Panic,
 			undefined,
-			"two throws at one level should come out as an AggregateError",
+			"two throws at one level should come out as a panic",
 		);
 
-		// Then: the derived vow's plain AggregateError comes out unchanged, as the one throw
-		assertStrictEquals(
-			Object.getPrototypeOf(thrown),
-			AggregateError.prototype,
-			"the AggregateError should be a plain one, not a subclass",
-		);
-
+		// Then: the derived vow's panic comes out unchanged, as the one throw
 		assertEquals(
-			thrown.errors,
+			dependentsThrewOf(thrown),
 			[first, second],
-			"the AggregateError should hold both throws, in order",
+			"the panic's issue should hold both throws, in order",
 		);
 	});
 
@@ -464,29 +493,18 @@ Deno.test("A single throw anywhere in a derived chain surfaces unchanged", async
 		// When: resolving the source
 		const thrown = assertThrows(
 			() => resolve(1),
-			AggregateError,
+			Panic,
 			undefined,
-			"throws at two levels should come out as an AggregateError",
+			"throws at two levels should come out as a panic",
 		);
 
-		// Then: AggregateError([AggregateError([a, b]), c]), both plain
-		assertStrictEquals(
-			Object.getPrototypeOf(thrown),
-			AggregateError.prototype,
-			"the outer AggregateError should be a plain one",
-		);
-		const [inner, last] = thrown.errors;
-
-		assertStrictEquals(
-			Object.getPrototypeOf(inner),
-			AggregateError.prototype,
-			"the derived vow's throws should nest as a plain AggregateError",
-		);
+		// Then: a panic of [a panic of [a, b], c]
+		const [inner, last] = dependentsThrewOf(thrown);
 
 		assertEquals(
-			inner.errors,
+			dependentsThrewOf(inner),
 			[a, b],
-			"the inner AggregateError should hold the derived vow's two throws",
+			"the derived vow's two throws should nest as a panic of their own",
 		);
 
 		assertStrictEquals(

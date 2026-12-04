@@ -1226,9 +1226,11 @@ that combinators pass through untouched.
    vows, so `panics.catchUnwind(() => resolve(x))` reports a single throwing
    waiter once, even one that unwraps an already-reported `Panicked`. A panic
    that is one of several thrown in the same `resolve` may be reported
-   again, inside an `AggregateError`: no error class is treated specially,
-   so the aggregate is one payload. _Report-once was given up there on
-   purpose (owner, 2026-11-28; `docs/decisions/vow.md`, decision 5)._
+   again, inside vow's `Panic (vow/DependentsThrew)`, whose issue holds them
+   all: report-once goes by identity and never looks inside an issue's
+   value, so that panic is one payload. _Report-once was given up there on
+   purpose (owner, 2026-11-28 and 2026-12-03; `docs/decisions/vow.md`,
+   decisions 5 and 9)._
 5. **After that, a panic is a value.** In a result it is `Outcome`'s
    `Panicked(payload)`, always a `Panic`, typed `unknown`. An enum with its own terminal for it uses a variant
    named `Panicked` with an `unknown` payload and the same meaning.

@@ -1,13 +1,21 @@
 import { match, union } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
+import { code, message, value } from "@sekhmet/issue/issue/mini/accessors";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
+import { Panic } from "@sekhmet/primordials/panic";
 import {
 	assert,
 	assertEquals,
-	assertInstanceOf,
 	assertStrictEquals,
 	assertThrows,
+	fail,
 } from "@std/assert";
-import { type Resolver, type Subscribe, Vow } from "@/src/mini/core.ts";
+import {
+	type DependentsThrewInfo,
+	type Resolver,
+	type Subscribe,
+	Vow,
+} from "@/src/mini/core.ts";
 
 /** The pending vow's subscribe function; fails the test if the vow is resolved. */
 function subscribeOf<T>(vow: Vow<T>): Subscribe<T> {
@@ -17,6 +25,16 @@ function subscribeOf<T>(vow: Vow<T>): Subscribe<T> {
 			throw new Error("expected a pending vow");
 		},
 	});
+}
+
+/** The `thrown` list a `vow/DependentsThrew` issue's value holds; fails the test if it has none. */
+function readThrown(facts: unknown): DependentsThrewInfo["thrown"] {
+	if (typeof facts === "object" && facts !== null && "thrown" in facts) {
+		const { thrown } = facts;
+		if (Array.isArray(thrown)) return thrown;
+	}
+
+	return fail("the issue's value should hold a thrown list");
 }
 
 Deno.test("Vow resolved synchronously in its executor is Resolved", () => {
@@ -108,7 +126,14 @@ Deno.test("Vow resolves at most once", () => {
 	assertEquals(calls, 1, "a second resolve should not re-notify dependents");
 });
 
-Deno.test("Vow aggregates errors thrown by dependents", () => {
+/** The code of the issue several throws in one `resolve` come out under. */
+const DEPENDENTS_THREW = "vow/DependentsThrew";
+
+/** That issue's stable message, with no runtime values. */
+const DEPENDENTS_THREW_MESSAGE =
+	"Several dependents threw while a vow resolved.";
+
+Deno.test("Vow panics with every throw when several dependents throw", () => {
 	// Given: a pending vow with two throwing dependents and one healthy one
 	let resolve!: Resolver<number>;
 	const vow = new Vow<number>((r) => {
@@ -131,20 +156,46 @@ Deno.test("Vow aggregates errors thrown by dependents", () => {
 	// When: resolving it
 	const thrown = assertThrows(
 		() => resolve(1),
-		"resolve should throw when its dependents throw",
+		Panic,
+		undefined,
+		"resolve should panic when several dependents throw",
 	);
 
-	// Then: every dependent ran, the vow resolved, and both errors surface
-	assertInstanceOf(
-		thrown,
-		AggregateError,
-		"two throws should come out as one AggregateError",
+	// Then: one panic named for its issue, which holds both throws in order
+	assertEquals(
+		thrown.name,
+		`Panic (${DEPENDENTS_THREW})`,
+		"the panic should be named after its issue's code",
 	);
 
 	assertEquals(
-		thrown.errors,
-		[first, second],
-		"the AggregateError should hold each throw, in the order the dependents ran",
+		thrown.message,
+		"2 dependents threw while a vow resolved.",
+		"the panic's message should count the throws",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		DEPENDENTS_THREW,
+		"the issue's code should say that dependents threw",
+	);
+
+	assertEquals(
+		message(cause),
+		DEPENDENTS_THREW_MESSAGE,
+		"the issue's message should be the stable wording",
+	);
+
+	const expected: DependentsThrewInfo = { thrown: [first, second] };
+
+	assertEquals(
+		value(cause),
+		expected,
+		"the issue should hold each throw, in the order the dependents ran",
 	);
 
 	assert(healthyRan, "a dependent after a throwing one should still run");
@@ -152,6 +203,64 @@ Deno.test("Vow aggregates errors thrown by dependents", () => {
 	assert(
 		isolate(vow, "Resolved"),
 		"the vow should resolve even though its dependents threw",
+	);
+});
+
+Deno.test("Vow panics even when its dependents throw hostile values", () => {
+	// Given: dependents that throw a Proxy whose traps throw, and an object
+	// whose toString throws
+	let resolve!: Resolver<number>;
+	const vow = new Vow<number>((r) => {
+		resolve = r;
+	});
+	const hostileProxy = new Proxy(
+		{},
+		{
+			get: () => {
+				throw new Error("get trap");
+			},
+			getPrototypeOf: () => {
+				throw new Error("getPrototypeOf trap");
+			},
+		},
+	);
+	const hostileToString = {
+		toString: () => {
+			throw new Error("toString");
+		},
+	};
+	subscribeOf(vow)(() => {
+		throw hostileProxy;
+	});
+	subscribeOf(vow)(() => {
+		throw hostileToString;
+	});
+
+	// When: resolving it
+	const thrown = assertThrows(
+		() => resolve(1),
+		Panic,
+		undefined,
+		"resolve should panic even when the throws are hostile",
+	);
+
+	// Then: the issue holds both hostile values, untouched
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	const [heldProxy, heldToString] = readThrown(value(cause));
+
+	assertStrictEquals(
+		heldProxy,
+		hostileProxy,
+		"the issue should hold the very Proxy that was thrown",
+	);
+
+	assertStrictEquals(
+		heldToString,
+		hostileToString,
+		"the issue should hold the very object whose toString throws",
 	);
 });
 
