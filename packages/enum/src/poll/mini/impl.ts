@@ -177,7 +177,7 @@ export function isPending<T>(
 }
 
 /**
- * Unwraps a Poll, yielding the Ready value or throwing an error with a custom
+ * Unwraps a Poll, yielding the Ready value or panicking with a custom
  * message if it is still Pending.
  *
  * Use this when the value must already be there, such as reading work that
@@ -185,17 +185,18 @@ export function isPending<T>(
  *
  * @template T - The type of the value in the Poll
  * @param self - The Poll to unwrap
- * @param message - Custom error message to use if the Poll is Pending
+ * @param message - Custom panic message to use if the Poll is Pending
  * @returns The Ready value
- * @throws Error with the provided message if the Poll is Pending
+ * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Poll is Pending
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Pending, Ready, expectReady } from "@sekhmet/enum/poll/mini";
  *
  * assertEquals(expectReady(Ready(42), "value should be ready"), 42);
- * assertThrows(() => expectReady(Pending(), "not yet"), Error, "not yet");
+ * assertThrows(() => expectReady(Pending(), "not yet"), Panic, "not yet");
  * ```
  */
 export function expectReady<T>(self: Poll<T>, message: string): T {

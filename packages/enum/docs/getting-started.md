@@ -44,9 +44,10 @@ assertEquals(greeting, "Hello, Ada", "a known user should be greeted by name");
 assertEquals(findName(2).isNone(), true, "an unknown id should find no name");
 ```
 
-`unwrap()` returns the value or throws when there is none. Treat a throw as a
-bug (a panic), not as error handling: prefer `unwrapOr`, `unwrapOrElse` (on
-`Result`), `mapOr`, or a `match`.
+`unwrap()` returns the value or panics when there is none: it throws a `Panic`
+whose cause is an `enum/UnexpectedVariant` issue (see
+[Concepts](concepts.md#panics)). Treat a panic as a bug, not as error handling:
+prefer `unwrapOr`, `unwrapOrElse` (on `Result`), `mapOr`, or a `match`.
 
 ## An operation that can fail: `Result`
 

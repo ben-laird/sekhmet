@@ -50,7 +50,19 @@ than redefining them:
   `Option<never>`.
 - **Assert guard**: a guard that panics instead of returning `false`
   (`assertIsolated`, `assertAnyIsolated`, `assertEliminated`,
-  `assertAllEliminated`).
+  `assertAllEliminated`). Its panic's cause is an
+  [issue](../../../docs/glossary.md#issue): an unexpected variant or a
+  forbidden variant.
+- **Unexpected variant** (`enum/UnexpectedVariant`): the issue an isolating
+  assert guard or an [unwrap](#operations) panics with when the enum is none
+  of the kinds it requires. Its value is `{ expected, actual, cause }`: the
+  kinds required, as an array, the enum, and the payload of the variant found
+  (no `cause` key when that variant holds none).
+- **Forbidden variant** (`enum/ForbiddenVariant`): the issue an eliminating
+  assert guard panics with when the enum is one of the kinds it rules out.
+  Its value is `{ forbidden, actual, cause }`: the kinds ruled out, as an
+  array, the enum, and the payload of the variant found (no `cause` key when
+  that variant holds none).
 - **Match**: to handle every variant. `match(value)(arms)` calls the arm for
   the value's kind with its value and returns what the arm returns.
 - **Arms**: the object of one handler per kind that a match takes
@@ -97,7 +109,8 @@ than redefining them:
 ## Operations
 
 - **Unwrap**: to take the value out of the variant that holds it, panicking on
-  any other (`unwrap`, `expect` with a message, `unwrapErr`, `expectReady`).
+  any other (`unwrap`, `expect` with a message, `unwrapErr`, `expectReady`),
+  with an [unexpected variant](#narrowing-and-matching) issue as the cause.
   `unwrapOr` takes a default instead, and `unwrapOrElse` computes one lazily.
 - **Mutation**: an operation that makes a [slot](#slots) hold another value. Only
   slots mutate: an enum's operations leave it alone and return a new value.

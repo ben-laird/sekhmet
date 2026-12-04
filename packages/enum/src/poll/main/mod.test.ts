@@ -1,3 +1,4 @@
+import { Panic } from "@sekhmet/primordials/panic";
 import {
 	assertEquals,
 	assertInstanceOf,
@@ -58,7 +59,7 @@ Deno.test("Poll.expectReady unwraps a chained Ready and throws on Pending", () =
 
 	assertThrows(
 		() => pending.expectReady(MESSAGE),
-		Error,
+		Panic,
 		MESSAGE,
 		"expectReady should panic on a Pending with its message",
 	);

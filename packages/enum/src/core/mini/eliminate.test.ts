@@ -1,4 +1,7 @@
+import { code, message, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/primordials/panic";
 import {
+	assert,
 	assertEquals,
 	assertThrows,
 	unreachable as assertUnreachable,
@@ -20,6 +23,9 @@ type GreetingKinds = Split<{
 }>;
 
 class Greeting extends Enum<GreetingKinds> {}
+
+/** A two-state enum whose `Off` variant holds no payload. */
+class Switch extends Enum<Split<{ On: [level: number]; Off: [] }>> {}
 
 Deno.test("eliminate() eliminates a possible variant", async (t) => {
 	// Given: a Formal greeting
@@ -115,7 +121,7 @@ Deno.test("assertEliminated() eliminates or throws", async (t) => {
 
 					assertType<IsExact<typeof greeting, Filtered>>(true);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertEliminated should panic on the variant the greeting holds",
 			);
@@ -141,7 +147,7 @@ Deno.test("assertEliminated() eliminates or throws", async (t) => {
 
 					assertType<IsExact<typeof greeting, Filtered>>(true);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertEliminated should panic on the variant the greeting holds",
 			);
@@ -193,7 +199,7 @@ Deno.test("assertAllEliminated() eliminates or throws", async (t) => {
 
 					assertType<IsExact<typeof greeting, Filtered>>(true);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertAllEliminated should panic when the set has the greeting's variant",
 			);
@@ -219,7 +225,7 @@ Deno.test("assertAllEliminated() eliminates or throws", async (t) => {
 
 					assertType<IsExact<typeof greeting, Filtered>>(true);
 				},
-				Error,
+				Panic,
 				undefined,
 				"assertAllEliminated should panic when the set has the greeting's variant",
 			);
@@ -231,6 +237,125 @@ Deno.test("assertAllEliminated() eliminates or throws", async (t) => {
 				"the panic should name the eliminated variants and the actual one",
 			);
 		});
+	});
+});
+
+Deno.test("assertEliminated() and assertAllEliminated() panic with an enum/ForbiddenVariant issue as the cause", async (t) => {
+	// Given: a Formal greeting, whose payload is a name
+	/** The name the greeting holds. */
+	const NAME = "Cady";
+
+	const greeting = new Greeting("Formal", NAME);
+
+	await t.step("assertEliminated()", () => {
+		// When: assertEliminated() panics, as the greeting is one of the kinds it rules out
+		const thrown = assertThrows(
+			() => TestSubject.assertEliminated(greeting, "Formal"),
+			Panic,
+			undefined,
+			"assertEliminated should panic on a greeting it rules out",
+		);
+
+		// Then: the panic is named after the issue that is its cause
+		assertEquals(
+			thrown.name,
+			"Panic (enum/ForbiddenVariant)",
+			"the panic should be named after its issue's code",
+		);
+
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			code(cause),
+			"enum/ForbiddenVariant",
+			"the issue's code should name the mismatch",
+		);
+
+		// Then: its message names the kinds only, not the greeting's payload
+		assertEquals(
+			message(cause),
+			"Expected anything but Formal, found Formal.",
+			"the issue's message should name the kinds, in stable words",
+		);
+
+		// Then: its facts hold the greeting, and the name it holds as the cause
+		assertEquals(
+			value(cause),
+			{ forbidden: ["Formal"], actual: greeting, cause: NAME },
+			"the issue should hold the kinds ruled out, the greeting, and its payload as the cause",
+		);
+	});
+
+	await t.step("assertAllEliminated()", () => {
+		// When: assertAllEliminated() panics, as the greeting is one of the kinds it rules out
+		const thrown = assertThrows(
+			() =>
+				TestSubject.assertAllEliminated(
+					greeting,
+					new Set(["Formal", "HappyBirthday"]),
+				),
+			Panic,
+			undefined,
+			"assertAllEliminated should panic on a greeting it rules out",
+		);
+
+		// Then: its cause is an issue holding every kind, in the set's order
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			code(cause),
+			"enum/ForbiddenVariant",
+			"the issue's code should name the mismatch",
+		);
+
+		assertEquals(
+			message(cause),
+			"Expected anything but Formal or HappyBirthday, found Formal.",
+			'the issue\'s message should join the kinds with " or "',
+		);
+
+		assertEquals(
+			value(cause),
+			{ forbidden: ["Formal", "HappyBirthday"], actual: greeting, cause: NAME },
+			"the issue should hold the kinds ruled out, the greeting, and its payload as the cause",
+		);
+	});
+
+	await t.step("a variant with no payload", () => {
+		// Given: a switch that is Off, a variant with no payload
+		const off = new Switch("Off");
+
+		// When: assertEliminated() panics on it
+		const thrown = assertThrows(
+			() => TestSubject.assertEliminated(off, "Off"),
+			Panic,
+			undefined,
+			"assertEliminated should panic on a switch it rules out",
+		);
+
+		// Then: the issue's facts have no cause at all
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			message(cause),
+			"Expected anything but Off, found Off.",
+			"the issue's message should name the kinds",
+		);
+
+		const facts = value(cause);
+
+		assert(
+			typeof facts === "object" &&
+				facts !== null &&
+				!Object.hasOwn(facts, "cause"),
+			"a payload-less variant should leave the facts with no cause key",
+		);
 	});
 });
 

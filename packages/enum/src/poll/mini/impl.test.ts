@@ -1,3 +1,4 @@
+import { Panic } from "@sekhmet/primordials/panic";
 import {
 	assertEquals,
 	assertFalse,
@@ -428,10 +429,10 @@ Deno.test("expectReady() throws with the custom message for Pending", () => {
 
 	// When: calling expectReady() on Pending
 
-	// Then: an error is thrown with the custom message
+	// Then: it panics with the custom message
 	assertThrows(
 		() => TestSubject.expectReady(poll, MESSAGE),
-		Error,
+		Panic,
 		MESSAGE,
 		"expectReady should panic on a Pending with its custom message",
 	);
