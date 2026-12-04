@@ -486,7 +486,7 @@ export async function runJobs<M, J extends Roots<M>>({
 		counted.push({ outcome, continueOnError });
 		onEvent(terminalEvent({ job: name, outcome }));
 		if (failFast && outcome.isFailed() && !continueOnError) {
-			cancel.abort(new Error(`failFast: job "${name}" failed`));
+			cancel.abort(new Error(`failFast: job "${describeThrown(name)}" failed`));
 		}
 		return outcome;
 	}

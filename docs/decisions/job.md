@@ -513,9 +513,15 @@ which makes every sekhmet panic carry an `@sekhmet/issue` issue as its cause.
   earlier decisions' `…Cause` names for these four are history.
 - **Building a panic's message never throws** (owner, 2026-12-04): a job,
   step, guard or read name an untyped caller passed as a Symbol or a hostile
-  object is described with panic's `describeThrown`, so the misuse still
-  raises its `Panic`. A job's identity symbol takes the same description,
-  so `job()` accepts such a name too.
+  object is described with panic's `describeThrown` in the
+  `job/NonPlainPlan`, `job/UndeclaredGuardRead` and `job/StepAfterFinish`
+  messages, so the misuse still raises its `Panic`. The same description
+  names a job's identity symbol (so `job()` accepts such a name), the
+  built-in guards' `describe` text (`succeeded`, `failed`, `succeededWith`,
+  including `succeededWith`'s own `describe`), and `failFast`'s abort
+  reason. Nothing else is claimed: other uses of a name (events, reports)
+  and whether an abort reason should be a `Panic` are
+  [#307](https://github.com/ben-laird/sekhmet/issues/307).
 - Job has no guard recognizing its own panics, so none changes.
 - **`catchFailure` re-narrows with enum's `assertEliminated`** (owner,
   2026-12-04), in mini and in the main gen-main writes for its return

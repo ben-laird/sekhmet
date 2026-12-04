@@ -17,6 +17,7 @@ import {
 	type JobEnd,
 	type JobEvent,
 	type PlanRecord,
+	planJobs,
 	type Roots,
 	type RunReport,
 	runJobs,
@@ -1894,6 +1895,128 @@ Deno.test("a misuse panic describes a Symbol or hostile name instead of throwing
 			codeOf(thrown),
 			"job/NonPlainPlan",
 			"the cause should be a job/NonPlainPlan issue",
+		);
+	});
+});
+
+Deno.test("failFast and the built-in guards describe a Symbol or hostile name instead of throwing", async (t) => {
+	/** The names an untyped caller can pass in place of a string. */
+	const NAMES = [
+		{ kind: "Symbol", name: () => untypedString(Symbol("build")) },
+		{ kind: "hostile object", name: () => untypedString(hostileObject()) },
+	];
+
+	for (const { kind, name } of NAMES) {
+		await t.step(`failFast after a job with a ${kind} name fails`, async () => {
+			// Given: a failing job with that name
+			const broken = job({
+				name: name(),
+				run: (): string => {
+					throw new Error("broke");
+				},
+			});
+
+			// When: running with failFast
+			const report = await run({ jobs: { broken }, failFast: true });
+
+			// Then: the run settles with the job Failed, rather than rejecting
+			assert(
+				report.unwrap().outcomes.broken.isFailed(),
+				"the job should end Failed, and the run should settle",
+			);
+		});
+
+		await t.step(`the built-in guards over a job with a ${kind} name`, () => {
+			// Given: a job needing that one, under each built-in guard
+			const build = job({ name: name(), run: () => "dist" });
+			const deploy = job({ name: "deploy", run: () => {} });
+			const release = job({
+				name: "release",
+				plan: (p) => {
+					const built = p.needs(build);
+					return {
+						built,
+						onSuccess: p.needsIf({ job: deploy, when: succeeded(built) }),
+						onFailure: p.needsIf({ job: deploy, when: failed(built) }),
+						onStable: p.needsIf({
+							job: deploy,
+							when: succeededWith({
+								need: built,
+								where: () => true,
+								describe: untypedString(Symbol("stable")),
+							}),
+						}),
+					};
+				},
+				run: () => {},
+			});
+
+			// When: planning it
+			const graph = planJobs({ jobs: { release }, meta: null });
+
+			// Then: planning succeeds, and each guard describes the name as text
+			const whens = graph
+				.unwrap()
+				.jobs.get("release")
+				?.needs.map((need) => need.when)
+				.filter((when) => when !== undefined);
+			// {}
+
+			assertEquals(
+				whens?.length,
+				3,
+				"each built-in guard should have a description",
+			);
+
+			assert(
+				whens?.every((when) => typeof when === "string"),
+				"each guard's description should be text",
+			);
+		});
+	}
+
+	await t.step("the guard texts spell a Symbol name out", () => {
+		// Given: a Symbol-named job, needed under each built-in guard
+		const build = job({ name: untypedString(Symbol("build")), run: () => 1 });
+		const deploy = job({ name: "deploy", run: () => {} });
+		const release = job({
+			name: "release",
+			plan: (p) => {
+				const built = p.needs(build);
+				return {
+					built,
+					onSuccess: p.needsIf({ job: deploy, when: succeeded(built) }),
+					onFailure: p.needsIf({ job: deploy, when: failed(built) }),
+					onStable: p.needsIf({
+						job: deploy,
+						when: succeededWith({
+							need: built,
+							where: () => true,
+							describe: untypedString(Symbol("stable")),
+						}),
+					}),
+				};
+			},
+			run: () => {},
+		});
+
+		// When: planning it
+		const whens = planJobs({ jobs: { release }, meta: null })
+			.unwrap()
+			.jobs.get("release")
+			?.needs.map((need) => need.when);
+		// {}
+
+		// Then: each description names the Symbol by its description
+		assertEquals(
+			whens,
+			[
+				undefined,
+				"Symbol(build) succeeded",
+				"Symbol(build) failed",
+				"Symbol(build) succeeded with Symbol(stable)",
+			],
+			"each guard should describe the Symbol name as text",
 		);
 	});
 });
