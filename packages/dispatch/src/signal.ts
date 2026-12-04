@@ -93,8 +93,16 @@ export const BUILT_HERE: unique symbol = Symbol("DispatchSignal");
 export const ILLEGAL_CONSTRUCTOR_CODE = "dispatch/IllegalConstructor";
 
 /**
- * The message of the issue that causes the illegal constructor panic, and
- * of the panic.
+ * The message of the issue that causes the illegal constructor panic: a
+ * stable sentence.
+ *
+ * @internal
+ */
+export const ILLEGAL_CONSTRUCTOR_ISSUE_MESSAGE =
+	"A DispatchSignal is built only by its package.";
+
+/**
+ * The message of the illegal constructor panic itself.
  *
  * @internal
  */
@@ -189,8 +197,9 @@ export class DispatchSignal<out T> {
 				issue({
 					value: undefined,
 					code: ILLEGAL_CONSTRUCTOR_CODE,
-					message: ILLEGAL_CONSTRUCTOR_MESSAGE,
+					message: ILLEGAL_CONSTRUCTOR_ISSUE_MESSAGE,
 				}),
+				{ message: ILLEGAL_CONSTRUCTOR_MESSAGE },
 			);
 		}
 		this.#source = options.source;

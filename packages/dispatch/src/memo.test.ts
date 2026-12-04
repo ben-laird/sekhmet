@@ -9,7 +9,12 @@
 import { type Issue, readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { once, POISONED_CODE, POISONED_MESSAGE } from "@/src/memo.ts";
+import {
+	once,
+	POISONED_CODE,
+	POISONED_ISSUE_MESSAGE,
+	POISONED_MESSAGE,
+} from "@/src/memo.ts";
 
 /**
  * A panic's cause read as an issue, by shape, or `undefined` when it isn't
@@ -121,7 +126,7 @@ Deno.test("once is poisoned by a throw: the first caller gets it, later ones a p
 
 	assertEquals(
 		poison.message(),
-		POISONED_MESSAGE,
+		POISONED_ISSUE_MESSAGE,
 		"the issue's message should be the stable poison wording",
 	);
 

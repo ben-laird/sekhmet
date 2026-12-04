@@ -409,9 +409,13 @@ Deno.test("a DispatchSignal can't be built without a controller", () => {
 	/** The code of the issue that causes the illegal constructor panic. */
 	const ILLEGAL_CONSTRUCTOR_CODE = "dispatch/IllegalConstructor";
 
-	/** The issue's message, which the panic carries too. */
+	/** The panic's message, as `new AbortSignal()`'s says what went wrong. */
 	const ILLEGAL_CONSTRUCTOR_MESSAGE =
 		"Illegal constructor: get a DispatchSignal from a DispatchController";
+
+	/** The issue's message: the stable sentence behind the panic. */
+	const ILLEGAL_CONSTRUCTOR_ISSUE_MESSAGE =
+		"A DispatchSignal is built only by its package.";
 
 	const forged = Symbol("DispatchSignal");
 
@@ -454,7 +458,7 @@ Deno.test("a DispatchSignal can't be built without a controller", () => {
 
 	assertEquals(
 		cause.message(),
-		ILLEGAL_CONSTRUCTOR_MESSAGE,
+		ILLEGAL_CONSTRUCTOR_ISSUE_MESSAGE,
 		"the issue's message should say where a signal comes from",
 	);
 

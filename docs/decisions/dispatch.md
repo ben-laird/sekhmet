@@ -20,13 +20,19 @@ Implemented 2026-12-04._
 Each panic the package throws is raised from an `@sekhmet/issue` issue with
 `raiseToPanic`, so its name is the issue's code and its cause is the issue.
 
-| Panic                                 | Issue message                                                         | Issue value                               |
-| ------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------- |
-| `Panic (dispatch/Poisoned)`           | `map's mapping panicked earlier; this signal is poisoned`             | `{ cause }`: the mapping's original throw |
-| `Panic (dispatch/IllegalConstructor)` | `Illegal constructor: get a DispatchSignal from a DispatchController` | `undefined`: no fact explains it          |
+| Panic                                 | Issue message                                                         | Issue value                                               |
+| ------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
+| `Panic (dispatch/Poisoned)`           | `A mapped signal's mapping threw earlier, so the signal is poisoned.` | `PoisonedInfo`, `{ cause }`: the mapping's original throw |
+| `Panic (dispatch/IllegalConstructor)` | `A DispatchSignal is built only by its package.`                      | `undefined`: no fact explains it                          |
 
-- **The messages are unchanged,** and hold no runtime values, so each is
-  also the issue's stable wording; the panic's message defaults to it.
+- **The panic messages are unchanged** (`map's mapping panicked earlier;
+  this signal is poisoned` and `Illegal constructor: get a DispatchSignal
+  from a DispatchController`), passed to `raiseToPanic` as its `message`.
+  The issue messages are new sentences, ending in a period like every
+  other package's, with no runtime values (owner, 2026-12-04).
+- **The fact record is named after its code** (`PoisonedInfo` for
+  `dispatch/Poisoned`), as every package's is (owner, 2026-12-04). It is
+  internal: no guard narrows to it and no example reads it.
 - **A poison panic's cause moved into the issue.** The mapping's throw was
   the panic's cause; it is now the issue value's `cause`, the field enum's
   unwrap facts use too, so a report renders an issue throw as `caused by …`.
