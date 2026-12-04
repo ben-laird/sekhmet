@@ -1,5 +1,6 @@
 import * as miniEnum from "@sekhmet/enum/core/mini";
 import { Result } from "@sekhmet/enum/result";
+import { readIssue } from "@sekhmet/issue/issue";
 import {
 	always,
 	Blocked,
@@ -16,6 +17,7 @@ import {
 	type JobEnd,
 	type JobEvent,
 	type PlanRecord,
+	planJobs,
 	type Roots,
 	type RunReport,
 	runJobs,
@@ -627,13 +629,19 @@ Deno.test("a guard may read only its own plan's unconditional needs", async (t) 
 
 	await t.step("a guard asking outside its declared reads panics", async () => {
 		// Given: a hand-written guard that declares version but reads sign
+		/** The job whose guard reads outside its reads. */
+		const SNEAKY = "sneaky";
+
+		/** What the guard says it tests. */
+		const DESCRIBE = "sign looks fine";
+
 		const sneaky = job({
-			name: "sneaky",
+			name: SNEAKY,
 			plan: (p) => {
 				const v = p.needs(versionJob);
 				const s = p.needs(signJob);
 				const when = {
-					describe: "sign looks fine",
+					describe: DESCRIBE,
 					reads: [v],
 					test: (view: EndView) => view.outcome(s).isSucceeded(),
 				};
@@ -657,8 +665,28 @@ Deno.test("a guard may read only its own plan's unconditional needs", async (t) 
 
 		assertEquals(
 			thrown.name,
-			"Panic (UndeclaredGuardRead)",
-			"the panic should name the misuse UndeclaredGuardRead",
+			"Panic (job/UndeclaredGuardRead)",
+			"the panic should be named after its issue's code",
+		);
+
+		assertEquals(
+			thrown.message,
+			`a guard of job "${SNEAKY}" (${DESCRIBE}) read "sign", which it didn't declare in its reads`,
+			"the panic's message should name the job, the guard and the read",
+		);
+
+		const cause = readIssue(thrown.cause);
+
+		assert(cause !== undefined, "the panic's cause should be an issue");
+
+		assertEquals(
+			{ code: cause.code(), message: cause.message(), value: cause.value() },
+			{
+				code: "job/UndeclaredGuardRead",
+				message: "A guard read a need it didn't declare in its reads.",
+				value: { job: SNEAKY, guard: DESCRIBE, read: "sign" },
+			},
+			"the issue should be job/UndeclaredGuardRead, naming the job, the guard and the read",
 		);
 	});
 });
@@ -1319,8 +1347,11 @@ Deno.test("a plan that throws is a bug, rethrown before anything runs", async ()
 
 Deno.test("an untyped caller's non-plain plan panics", async () => {
 	// Given: a plan typed as a record that is an array at run time
+	/** The job whose plan isn't plain. */
+	const ARRAY = "array";
+
 	const arrayPlan: PlanRecord = JSON.parse("[1]");
-	const array = job({ name: "array", plan: () => arrayPlan, run: () => {} });
+	const array = job({ name: ARRAY, plan: () => arrayPlan, run: () => {} });
 
 	// When: it runs
 	const thrown = await run({ jobs: { array } }).then(
@@ -1328,13 +1359,70 @@ Deno.test("an untyped caller's non-plain plan panics", async () => {
 		(error: unknown) => error,
 	);
 
-	// Then: a NonPlainPlan panic
+	// Then: a job/NonPlainPlan panic, holding the job and what its plan returned
 	assertInstanceOf(thrown, Panic, "a non-plain plan should panic");
 
 	assertEquals(
 		thrown.name,
-		"Panic (NonPlainPlan)",
-		"the panic should name the misuse NonPlainPlan",
+		"Panic (job/NonPlainPlan)",
+		"the panic should be named after its issue's code",
+	);
+
+	assertEquals(
+		thrown.message,
+		`the plan of job "${ARRAY}" must return a plain object`,
+		"the panic's message should name the job",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		{ code: cause.code(), message: cause.message(), value: cause.value() },
+		{
+			code: "job/NonPlainPlan",
+			message: "A job's plan must return a plain object.",
+			value: { job: ARRAY, plan: arrayPlan },
+		},
+		"the issue should be job/NonPlainPlan, holding the job and its plan",
+	);
+});
+
+Deno.test("a hostile non-plain plan still panics with job/NonPlainPlan", async () => {
+	// Given: a plan that is a Proxy whose every read and toString throws
+	const hostile: PlanRecord = new Proxy(JSON.parse("[]"), {
+		get: () => {
+			throw new Error("read");
+		},
+	});
+	const array = job({ name: "hostile", plan: () => hostile, run: () => {} });
+
+	// When: it runs
+	const thrown = await run({ jobs: { array } }).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+
+	// Then: building the panic read nothing from the plan, and the issue holds it
+	assertInstanceOf(thrown, Panic, "a hostile non-plain plan should panic");
+
+	const cause = readIssue(thrown.cause);
+
+	assertEquals(
+		cause?.code(),
+		"job/NonPlainPlan",
+		"the panic's cause should be a job/NonPlainPlan issue",
+	);
+
+	const facts = cause?.value();
+
+	assert(
+		typeof facts === "object" &&
+			facts !== null &&
+			"plan" in facts &&
+			facts.plan === hostile,
+		"the issue should hold the hostile plan itself",
 	);
 });
 
@@ -1461,11 +1549,17 @@ Deno.test("a body cancelled mid-step reports the step, then Cancelled", async ()
 
 Deno.test("r.step after the body finished panics", async () => {
 	// Given: a body that leaks r.step past its end
+	/** The job that leaks its step. */
+	const LEAKY = "leaky";
+
+	/** The step called too late. */
+	const LATE = "late";
+
 	let late: (() => Promise<unknown>) | undefined;
 	const leaky = job({
-		name: "leaky",
+		name: LEAKY,
 		run: (t) => {
-			late = () => t.step({ name: "late", run: () => {} });
+			late = () => t.step({ name: LATE, run: () => {} });
 		},
 	});
 	(await run({ jobs: { leaky } })).unwrap();
@@ -1476,7 +1570,7 @@ Deno.test("r.step after the body finished panics", async () => {
 		(error: unknown) => error,
 	);
 
-	// Then: a StepAfterFinish panic
+	// Then: a job/StepAfterFinish panic, naming the job
 	assertInstanceOf(
 		thrown,
 		Panic,
@@ -1485,8 +1579,28 @@ Deno.test("r.step after the body finished panics", async () => {
 
 	assertEquals(
 		thrown.name,
-		"Panic (StepAfterFinish)",
-		"the panic should name the misuse StepAfterFinish",
+		"Panic (job/StepAfterFinish)",
+		"the panic should be named after its issue's code",
+	);
+
+	assertEquals(
+		thrown.message,
+		`r.step({ name: "${LATE}" }) was called after job "${LEAKY}" finished`,
+		"the panic's message should name the step and the job",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		{ code: cause.code(), message: cause.message(), value: cause.value() },
+		{
+			code: "job/StepAfterFinish",
+			message: "A step was called after its job finished.",
+			value: { job: LEAKY },
+		},
+		"the issue should be job/StepAfterFinish, naming the job",
 	);
 });
 
@@ -1612,4 +1726,297 @@ Deno.test("a throwing runIf or guard is a bug: the run winds down, then rethrows
 			);
 		});
 	}
+});
+
+/**
+ * `value`, typed as the string an untyped (JavaScript) caller can pass in its
+ * place.
+ */
+function untypedString(value: unknown): string {
+	const box: object = { value };
+	return Reflect.get(box, "value");
+}
+
+/** An object every read of which throws, `toString` included. */
+function hostileObject(): object {
+	return new Proxy(
+		{},
+		{
+			get: () => {
+				throw new Error("get");
+			},
+			getPrototypeOf: () => {
+				throw new Error("getPrototypeOf");
+			},
+			has: () => {
+				throw new Error("has");
+			},
+			ownKeys: () => {
+				throw new Error("ownKeys");
+			},
+		},
+	);
+}
+
+/** The panic's code, read from its issue cause. */
+function codeOf(thrown: unknown): string | undefined {
+	if (!(thrown instanceof Panic)) return undefined;
+
+	return readIssue(thrown.cause)?.code();
+}
+
+Deno.test("a misuse panic describes a Symbol or hostile name instead of throwing", async (t) => {
+	await t.step(
+		"r.step with a Symbol name after the body finished",
+		async () => {
+			// Given: a body that leaks r.step, called later with a Symbol name
+			let late: (() => Promise<unknown>) | undefined;
+			const leaky = job({
+				name: "leaky",
+				run: (r) => {
+					late = () => {
+						return r.step({
+							name: untypedString(Symbol("late")),
+							run: () => {},
+						});
+					};
+				},
+			});
+			(await run({ jobs: { leaky } })).unwrap();
+
+			// When: the leaked step is called
+			const thrown = await late?.().then(
+				() => undefined,
+				(error: unknown) => error,
+			);
+
+			// Then: a job/StepAfterFinish panic, whose message describes the Symbol
+			assertInstanceOf(thrown, Panic, "the late step should panic");
+
+			assertEquals(
+				thrown.message,
+				'r.step({ name: "Symbol(late)" }) was called after job "leaky" finished',
+				"the message should describe the Symbol name",
+			);
+
+			assertEquals(
+				codeOf(thrown),
+				"job/StepAfterFinish",
+				"the cause should be a job/StepAfterFinish issue",
+			);
+		},
+	);
+
+	await t.step(
+		"r.step with a hostile name after the body finished",
+		async () => {
+			// Given: a body that leaks r.step, called later with a hostile name
+			let late: (() => Promise<unknown>) | undefined;
+			const leaky = job({
+				name: "leaky",
+				run: (r) => {
+					late = () => {
+						return r.step({
+							name: untypedString(hostileObject()),
+							run: () => {},
+						});
+					};
+				},
+			});
+			(await run({ jobs: { leaky } })).unwrap();
+
+			// When: the leaked step is called
+			const thrown = await late?.().then(
+				() => undefined,
+				(error: unknown) => error,
+			);
+
+			// Then: still a job/StepAfterFinish panic
+			assertInstanceOf(thrown, Panic, "the late step should panic");
+
+			assertEquals(
+				codeOf(thrown),
+				"job/StepAfterFinish",
+				"the cause should be a job/StepAfterFinish issue",
+			);
+		},
+	);
+
+	await t.step("a non-plain plan of a job with a Symbol name", async () => {
+		// Given: a job named by a Symbol whose plan is an array
+		const arrayPlan: PlanRecord = JSON.parse("[1]");
+		const array = job({
+			name: untypedString(Symbol("array")),
+			plan: () => arrayPlan,
+			run: () => {},
+		});
+
+		// When: it runs
+		const thrown = await run({ jobs: { array } }).then(
+			() => undefined,
+			(error: unknown) => error,
+		);
+
+		// Then: a job/NonPlainPlan panic, whose message describes the Symbol
+		assertInstanceOf(thrown, Panic, "a non-plain plan should panic");
+
+		assertEquals(
+			thrown.message,
+			'the plan of job "Symbol(array)" must return a plain object',
+			"the message should describe the Symbol name",
+		);
+
+		assertEquals(
+			codeOf(thrown),
+			"job/NonPlainPlan",
+			"the cause should be a job/NonPlainPlan issue",
+		);
+	});
+
+	await t.step("a non-plain plan of a job with a hostile name", async () => {
+		// Given: a job named by a hostile object whose plan is an array
+		const arrayPlan: PlanRecord = JSON.parse("[1]");
+		const array = job({
+			name: untypedString(hostileObject()),
+			plan: () => arrayPlan,
+			run: () => {},
+		});
+
+		// When: it runs
+		const thrown = await run({ jobs: { array } }).then(
+			() => undefined,
+			(error: unknown) => error,
+		);
+
+		// Then: still a job/NonPlainPlan panic
+		assertInstanceOf(thrown, Panic, "a non-plain plan should panic");
+
+		assertEquals(
+			codeOf(thrown),
+			"job/NonPlainPlan",
+			"the cause should be a job/NonPlainPlan issue",
+		);
+	});
+});
+
+Deno.test("failFast and the built-in guards describe a Symbol or hostile name instead of throwing", async (t) => {
+	/** The names an untyped caller can pass in place of a string. */
+	const NAMES = [
+		{ kind: "Symbol", name: () => untypedString(Symbol("build")) },
+		{ kind: "hostile object", name: () => untypedString(hostileObject()) },
+	];
+
+	for (const { kind, name } of NAMES) {
+		await t.step(`failFast after a job with a ${kind} name fails`, async () => {
+			// Given: a failing job with that name
+			const broken = job({
+				name: name(),
+				run: (): string => {
+					throw new Error("broke");
+				},
+			});
+
+			// When: running with failFast
+			const report = await run({ jobs: { broken }, failFast: true });
+
+			// Then: the run settles with the job Failed, rather than rejecting
+			assert(
+				report.unwrap().outcomes.broken.isFailed(),
+				"the job should end Failed, and the run should settle",
+			);
+		});
+
+		await t.step(`the built-in guards over a job with a ${kind} name`, () => {
+			// Given: a job needing that one, under each built-in guard
+			const build = job({ name: name(), run: () => "dist" });
+			const deploy = job({ name: "deploy", run: () => {} });
+			const release = job({
+				name: "release",
+				plan: (p) => {
+					const built = p.needs(build);
+					return {
+						built,
+						onSuccess: p.needsIf({ job: deploy, when: succeeded(built) }),
+						onFailure: p.needsIf({ job: deploy, when: failed(built) }),
+						onStable: p.needsIf({
+							job: deploy,
+							when: succeededWith({
+								need: built,
+								where: () => true,
+								describe: untypedString(Symbol("stable")),
+							}),
+						}),
+					};
+				},
+				run: () => {},
+			});
+
+			// When: planning it
+			const graph = planJobs({ jobs: { release }, meta: null });
+
+			// Then: planning succeeds, and each guard describes the name as text
+			const whens = graph
+				.unwrap()
+				.jobs.get("release")
+				?.needs.map((need) => need.when)
+				.filter((when) => when !== undefined);
+			// {}
+
+			assertEquals(
+				whens?.length,
+				3,
+				"each built-in guard should have a description",
+			);
+
+			assert(
+				whens?.every((when) => typeof when === "string"),
+				"each guard's description should be text",
+			);
+		});
+	}
+
+	await t.step("the guard texts spell a Symbol name out", () => {
+		// Given: a Symbol-named job, needed under each built-in guard
+		const build = job({ name: untypedString(Symbol("build")), run: () => 1 });
+		const deploy = job({ name: "deploy", run: () => {} });
+		const release = job({
+			name: "release",
+			plan: (p) => {
+				const built = p.needs(build);
+				return {
+					built,
+					onSuccess: p.needsIf({ job: deploy, when: succeeded(built) }),
+					onFailure: p.needsIf({ job: deploy, when: failed(built) }),
+					onStable: p.needsIf({
+						job: deploy,
+						when: succeededWith({
+							need: built,
+							where: () => true,
+							describe: untypedString(Symbol("stable")),
+						}),
+					}),
+				};
+			},
+			run: () => {},
+		});
+
+		// When: planning it
+		const whens = planJobs({ jobs: { release }, meta: null })
+			.unwrap()
+			.jobs.get("release")
+			?.needs.map((need) => need.when);
+		// {}
+
+		// Then: each description names the Symbol by its description
+		assertEquals(
+			whens,
+			[
+				undefined,
+				"Symbol(build) succeeded",
+				"Symbol(build) failed",
+				"Symbol(build) succeeded with Symbol(stable)",
+			],
+			"each guard should describe the Symbol name as text",
+		);
+	});
 });

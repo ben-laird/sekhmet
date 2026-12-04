@@ -12,34 +12,34 @@ import {
 } from "./accessors.ts";
 import {
 	Cycle,
-	type CycleCause,
+	type CycleInfo,
 	DuplicateKey,
-	type DuplicateKeyCause,
+	type DuplicateKeyInfo,
 	DuplicateName,
-	type DuplicateNameCause,
+	type DuplicateNameInfo,
 	type GraphError,
 	UndeclaredGuardRead,
-	type UndeclaredGuardReadCause,
+	type UndeclaredGuardReadInfo,
 } from "./core.ts";
 
 /** What the shared `DuplicateName` graph error names. */
-const DUPLICATE_NAME: DuplicateNameCause = { name: "build" };
+const DUPLICATE_NAME: DuplicateNameInfo = { name: "build" };
 
 /** What the shared `DuplicateKey` graph error names. */
-const DUPLICATE_KEY: DuplicateKeyCause = {
+const DUPLICATE_KEY: DuplicateKeyInfo = {
 	key: "linux",
 	names: ["test linux", "test-linux"],
 };
 
 /** What the shared `UndeclaredGuardRead` graph error names. */
-const UNDECLARED_GUARD_READ: UndeclaredGuardReadCause = {
+const UNDECLARED_GUARD_READ: UndeclaredGuardReadInfo = {
 	job: "publish",
 	guard: "version succeeded",
 	read: "version",
 };
 
 /** What the shared `Cycle` graph error names. */
-const CYCLE: CycleCause = { path: ["a", "b", "a"] };
+const CYCLE: CycleInfo = { path: ["a", "b", "a"] };
 
 /** One graph error of each kind, in the order the variants are declared. */
 const ALL: readonly GraphError[] = [

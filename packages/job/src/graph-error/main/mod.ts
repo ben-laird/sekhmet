@@ -25,11 +25,11 @@ import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
 export type {
-	CycleCause,
-	DuplicateKeyCause,
-	DuplicateNameCause,
+	CycleInfo,
+	DuplicateKeyInfo,
+	DuplicateNameInfo,
 	GraphErrorVariants,
-	UndeclaredGuardReadCause,
+	UndeclaredGuardReadInfo,
 } from "../mini/mod.ts";
 
 /**
@@ -100,7 +100,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.duplicateName}
 	 */
-	duplicateName(): Option<mini.DuplicateNameCause> {
+	duplicateName(): Option<mini.DuplicateNameInfo> {
 		return Option.fromMini(mini.duplicateName(this));
 	}
 
@@ -119,7 +119,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.duplicateKey}
 	 */
-	duplicateKey(): Option<mini.DuplicateKeyCause> {
+	duplicateKey(): Option<mini.DuplicateKeyInfo> {
 		return Option.fromMini(mini.duplicateKey(this));
 	}
 
@@ -138,7 +138,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.undeclaredGuardRead}
 	 */
-	undeclaredGuardRead(): Option<mini.UndeclaredGuardReadCause> {
+	undeclaredGuardRead(): Option<mini.UndeclaredGuardReadInfo> {
 		return Option.fromMini(mini.undeclaredGuardRead(this));
 	}
 
@@ -157,7 +157,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.cycle}
 	 */
-	cycle(): Option<mini.CycleCause> {
+	cycle(): Option<mini.CycleInfo> {
 		return Option.fromMini(mini.cycle(this));
 	}
 
@@ -207,7 +207,7 @@ export class GraphError extends mini.GraphError {
 	 */
 	isDuplicateNameAnd(
 		this: Enum<Isolate<mini.GraphErrorVariants, "DuplicateName">> & GraphError,
-		predicate: (duplicateName: mini.DuplicateNameCause) => boolean,
+		predicate: (duplicateName: mini.DuplicateNameInfo) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a graph error is `DuplicateName`, and what it names
@@ -219,7 +219,7 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.isDuplicateNameAnd}
 	 */
 	isDuplicateNameAnd(
-		predicate: (duplicateName: mini.DuplicateNameCause) => boolean,
+		predicate: (duplicateName: mini.DuplicateNameInfo) => boolean,
 	): this is Enum<Isolate<mini.GraphErrorVariants, "DuplicateName">> &
 		GraphError;
 	isDuplicateNameAnd(...args: unknown[]): unknown {
@@ -272,7 +272,7 @@ export class GraphError extends mini.GraphError {
 	 */
 	isDuplicateKeyAnd(
 		this: Enum<Isolate<mini.GraphErrorVariants, "DuplicateKey">> & GraphError,
-		predicate: (duplicateKey: mini.DuplicateKeyCause) => boolean,
+		predicate: (duplicateKey: mini.DuplicateKeyInfo) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a graph error is `DuplicateKey`, and what it names
@@ -284,7 +284,7 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.isDuplicateKeyAnd}
 	 */
 	isDuplicateKeyAnd(
-		predicate: (duplicateKey: mini.DuplicateKeyCause) => boolean,
+		predicate: (duplicateKey: mini.DuplicateKeyInfo) => boolean,
 	): this is Enum<Isolate<mini.GraphErrorVariants, "DuplicateKey">> &
 		GraphError;
 	isDuplicateKeyAnd(...args: unknown[]): unknown {
@@ -338,7 +338,7 @@ export class GraphError extends mini.GraphError {
 	isUndeclaredGuardReadAnd(
 		this: Enum<Isolate<mini.GraphErrorVariants, "UndeclaredGuardRead">> &
 			GraphError,
-		predicate: (undeclaredGuardRead: mini.UndeclaredGuardReadCause) => boolean,
+		predicate: (undeclaredGuardRead: mini.UndeclaredGuardReadInfo) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a graph error is `UndeclaredGuardRead`, and what it names
@@ -350,7 +350,7 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.isUndeclaredGuardReadAnd}
 	 */
 	isUndeclaredGuardReadAnd(
-		predicate: (undeclaredGuardRead: mini.UndeclaredGuardReadCause) => boolean,
+		predicate: (undeclaredGuardRead: mini.UndeclaredGuardReadInfo) => boolean,
 	): this is Enum<Isolate<mini.GraphErrorVariants, "UndeclaredGuardRead">> &
 		GraphError;
 	isUndeclaredGuardReadAnd(...args: unknown[]): unknown {
@@ -404,7 +404,7 @@ export class GraphError extends mini.GraphError {
 	 */
 	isCycleAnd(
 		this: Enum<Isolate<mini.GraphErrorVariants, "Cycle">> & GraphError,
-		predicate: (cycle: mini.CycleCause) => boolean,
+		predicate: (cycle: mini.CycleInfo) => boolean,
 	): boolean;
 	/**
 	 * Checks whether a graph error is `Cycle`, and what it names
@@ -416,7 +416,7 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.isCycleAnd}
 	 */
 	isCycleAnd(
-		predicate: (cycle: mini.CycleCause) => boolean,
+		predicate: (cycle: mini.CycleInfo) => boolean,
 	): this is Enum<Isolate<mini.GraphErrorVariants, "Cycle">> & GraphError;
 	isCycleAnd(...args: unknown[]): unknown {
 		return Reflect.apply(mini.isCycleAnd, undefined, [this, ...args]);
@@ -428,18 +428,19 @@ export class GraphError extends mini.GraphError {
 	 *
 	 * @param message - The panic's message if it is not `DuplicateName`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the graph error as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DuplicateKey, DuplicateName } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(DuplicateName("build").expectDuplicateName("must be DuplicateName"), { name: "build" });
-	 * assertThrows(() => DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).expectDuplicateName("must be DuplicateName"), Error, "must be DuplicateName");
+	 * assertThrows(() => DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).expectDuplicateName("must be DuplicateName"), Panic, "must be DuplicateName");
 	 * ```
 	 * @see {@link mini.expectDuplicateName}
 	 */
-	expectDuplicateName(message: string): mini.DuplicateNameCause {
+	expectDuplicateName(message: string): mini.DuplicateNameInfo {
 		return mini.expectDuplicateName(this, message);
 	}
 
@@ -449,18 +450,19 @@ export class GraphError extends mini.GraphError {
 	 * `DuplicateName`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} GraphError unwrapDuplicateName failed!, with the graph error as its cause, otherwise
+	 * @throws {Panic} GraphError unwrapDuplicateName failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DuplicateKey, DuplicateName } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(DuplicateName("build").unwrapDuplicateName(), { name: "build" });
-	 * assertThrows(() => DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).unwrapDuplicateName(), Error, "GraphError unwrapDuplicateName failed!");
+	 * assertThrows(() => DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).unwrapDuplicateName(), Panic, "GraphError unwrapDuplicateName failed!");
 	 * ```
 	 * @see {@link mini.unwrapDuplicateName}
 	 */
-	unwrapDuplicateName(): mini.DuplicateNameCause {
+	unwrapDuplicateName(): mini.DuplicateNameInfo {
 		return mini.unwrapDuplicateName(this);
 	}
 
@@ -480,8 +482,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapDuplicateNameOr}
 	 */
 	unwrapDuplicateNameOr(
-		fallback: mini.DuplicateNameCause,
-	): mini.DuplicateNameCause {
+		fallback: mini.DuplicateNameInfo,
+	): mini.DuplicateNameInfo {
 		return mini.unwrapDuplicateNameOr(this, fallback);
 	}
 
@@ -501,8 +503,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapDuplicateNameOrElse}
 	 */
 	unwrapDuplicateNameOrElse(
-		fallback: (other: GraphError) => mini.DuplicateNameCause,
-	): mini.DuplicateNameCause {
+		fallback: (other: GraphError) => mini.DuplicateNameInfo,
+	): mini.DuplicateNameInfo {
 		return mini.unwrapDuplicateNameOrElse(this, ($arg0) => {
 			return fallback(GraphError.fromMini($arg0));
 		});
@@ -514,18 +516,19 @@ export class GraphError extends mini.GraphError {
 	 *
 	 * @param message - The panic's message if it is not `DuplicateKey`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the graph error as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DuplicateKey, UndeclaredGuardRead } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).expectDuplicateKey("must be DuplicateKey"), { key: "linux", names: ["test linux", "test-linux"] });
-	 * assertThrows(() => UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).expectDuplicateKey("must be DuplicateKey"), Error, "must be DuplicateKey");
+	 * assertThrows(() => UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).expectDuplicateKey("must be DuplicateKey"), Panic, "must be DuplicateKey");
 	 * ```
 	 * @see {@link mini.expectDuplicateKey}
 	 */
-	expectDuplicateKey(message: string): mini.DuplicateKeyCause {
+	expectDuplicateKey(message: string): mini.DuplicateKeyInfo {
 		return mini.expectDuplicateKey(this, message);
 	}
 
@@ -535,18 +538,19 @@ export class GraphError extends mini.GraphError {
 	 * `DuplicateKey`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} GraphError unwrapDuplicateKey failed!, with the graph error as its cause, otherwise
+	 * @throws {Panic} GraphError unwrapDuplicateKey failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DuplicateKey, UndeclaredGuardRead } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).unwrapDuplicateKey(), { key: "linux", names: ["test linux", "test-linux"] });
-	 * assertThrows(() => UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).unwrapDuplicateKey(), Error, "GraphError unwrapDuplicateKey failed!");
+	 * assertThrows(() => UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).unwrapDuplicateKey(), Panic, "GraphError unwrapDuplicateKey failed!");
 	 * ```
 	 * @see {@link mini.unwrapDuplicateKey}
 	 */
-	unwrapDuplicateKey(): mini.DuplicateKeyCause {
+	unwrapDuplicateKey(): mini.DuplicateKeyInfo {
 		return mini.unwrapDuplicateKey(this);
 	}
 
@@ -565,9 +569,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.unwrapDuplicateKeyOr}
 	 */
-	unwrapDuplicateKeyOr(
-		fallback: mini.DuplicateKeyCause,
-	): mini.DuplicateKeyCause {
+	unwrapDuplicateKeyOr(fallback: mini.DuplicateKeyInfo): mini.DuplicateKeyInfo {
 		return mini.unwrapDuplicateKeyOr(this, fallback);
 	}
 
@@ -587,8 +589,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapDuplicateKeyOrElse}
 	 */
 	unwrapDuplicateKeyOrElse(
-		fallback: (other: GraphError) => mini.DuplicateKeyCause,
-	): mini.DuplicateKeyCause {
+		fallback: (other: GraphError) => mini.DuplicateKeyInfo,
+	): mini.DuplicateKeyInfo {
 		return mini.unwrapDuplicateKeyOrElse(this, ($arg0) => {
 			return fallback(GraphError.fromMini($arg0));
 		});
@@ -600,18 +602,19 @@ export class GraphError extends mini.GraphError {
 	 *
 	 * @param message - The panic's message if it is not `UndeclaredGuardRead`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the graph error as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cycle, UndeclaredGuardRead } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).expectUndeclaredGuardRead("must be UndeclaredGuardRead"), { job: "publish", guard: "version succeeded", read: "version" });
-	 * assertThrows(() => Cycle(["a", "b", "a"]).expectUndeclaredGuardRead("must be UndeclaredGuardRead"), Error, "must be UndeclaredGuardRead");
+	 * assertThrows(() => Cycle(["a", "b", "a"]).expectUndeclaredGuardRead("must be UndeclaredGuardRead"), Panic, "must be UndeclaredGuardRead");
 	 * ```
 	 * @see {@link mini.expectUndeclaredGuardRead}
 	 */
-	expectUndeclaredGuardRead(message: string): mini.UndeclaredGuardReadCause {
+	expectUndeclaredGuardRead(message: string): mini.UndeclaredGuardReadInfo {
 		return mini.expectUndeclaredGuardRead(this, message);
 	}
 
@@ -621,18 +624,19 @@ export class GraphError extends mini.GraphError {
 	 * `UndeclaredGuardRead`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} GraphError unwrapUndeclaredGuardRead failed!, with the graph error as its cause, otherwise
+	 * @throws {Panic} GraphError unwrapUndeclaredGuardRead failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cycle, UndeclaredGuardRead } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).unwrapUndeclaredGuardRead(), { job: "publish", guard: "version succeeded", read: "version" });
-	 * assertThrows(() => Cycle(["a", "b", "a"]).unwrapUndeclaredGuardRead(), Error, "GraphError unwrapUndeclaredGuardRead failed!");
+	 * assertThrows(() => Cycle(["a", "b", "a"]).unwrapUndeclaredGuardRead(), Panic, "GraphError unwrapUndeclaredGuardRead failed!");
 	 * ```
 	 * @see {@link mini.unwrapUndeclaredGuardRead}
 	 */
-	unwrapUndeclaredGuardRead(): mini.UndeclaredGuardReadCause {
+	unwrapUndeclaredGuardRead(): mini.UndeclaredGuardReadInfo {
 		return mini.unwrapUndeclaredGuardRead(this);
 	}
 
@@ -652,8 +656,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapUndeclaredGuardReadOr}
 	 */
 	unwrapUndeclaredGuardReadOr(
-		fallback: mini.UndeclaredGuardReadCause,
-	): mini.UndeclaredGuardReadCause {
+		fallback: mini.UndeclaredGuardReadInfo,
+	): mini.UndeclaredGuardReadInfo {
 		return mini.unwrapUndeclaredGuardReadOr(this, fallback);
 	}
 
@@ -673,8 +677,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapUndeclaredGuardReadOrElse}
 	 */
 	unwrapUndeclaredGuardReadOrElse(
-		fallback: (other: GraphError) => mini.UndeclaredGuardReadCause,
-	): mini.UndeclaredGuardReadCause {
+		fallback: (other: GraphError) => mini.UndeclaredGuardReadInfo,
+	): mini.UndeclaredGuardReadInfo {
 		return mini.unwrapUndeclaredGuardReadOrElse(this, ($arg0) => {
 			return fallback(GraphError.fromMini($arg0));
 		});
@@ -686,18 +690,19 @@ export class GraphError extends mini.GraphError {
 	 *
 	 * @param message - The panic's message if it is not `Cycle`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the graph error as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cycle, DuplicateName } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(Cycle(["a", "b", "a"]).expectCycle("must be Cycle"), { path: ["a", "b", "a"] });
-	 * assertThrows(() => DuplicateName("build").expectCycle("must be Cycle"), Error, "must be Cycle");
+	 * assertThrows(() => DuplicateName("build").expectCycle("must be Cycle"), Panic, "must be Cycle");
 	 * ```
 	 * @see {@link mini.expectCycle}
 	 */
-	expectCycle(message: string): mini.CycleCause {
+	expectCycle(message: string): mini.CycleInfo {
 		return mini.expectCycle(this, message);
 	}
 
@@ -707,18 +712,19 @@ export class GraphError extends mini.GraphError {
 	 * `Cycle`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} GraphError unwrapCycle failed!, with the graph error as its cause, otherwise
+	 * @throws {Panic} GraphError unwrapCycle failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cycle, DuplicateName } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(Cycle(["a", "b", "a"]).unwrapCycle(), { path: ["a", "b", "a"] });
-	 * assertThrows(() => DuplicateName("build").unwrapCycle(), Error, "GraphError unwrapCycle failed!");
+	 * assertThrows(() => DuplicateName("build").unwrapCycle(), Panic, "GraphError unwrapCycle failed!");
 	 * ```
 	 * @see {@link mini.unwrapCycle}
 	 */
-	unwrapCycle(): mini.CycleCause {
+	unwrapCycle(): mini.CycleInfo {
 		return mini.unwrapCycle(this);
 	}
 
@@ -737,7 +743,7 @@ export class GraphError extends mini.GraphError {
 	 * ```
 	 * @see {@link mini.unwrapCycleOr}
 	 */
-	unwrapCycleOr(fallback: mini.CycleCause): mini.CycleCause {
+	unwrapCycleOr(fallback: mini.CycleInfo): mini.CycleInfo {
 		return mini.unwrapCycleOr(this, fallback);
 	}
 
@@ -757,8 +763,8 @@ export class GraphError extends mini.GraphError {
 	 * @see {@link mini.unwrapCycleOrElse}
 	 */
 	unwrapCycleOrElse(
-		fallback: (other: GraphError) => mini.CycleCause,
-	): mini.CycleCause {
+		fallback: (other: GraphError) => mini.CycleInfo,
+	): mini.CycleInfo {
 		return mini.unwrapCycleOrElse(this, ($arg0) => {
 			return fallback(GraphError.fromMini($arg0));
 		});
@@ -795,7 +801,7 @@ export function DuplicateName(name: string): GraphError {
  * assertEquals(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).isDuplicateKey(), true);
  * ```
  */
-export function DuplicateKey(duplicate: mini.DuplicateKeyCause): GraphError {
+export function DuplicateKey(duplicate: mini.DuplicateKeyInfo): GraphError {
 	return GraphError.fromMini(mini.DuplicateKey(duplicate));
 }
 
@@ -814,7 +820,7 @@ export function DuplicateKey(duplicate: mini.DuplicateKeyCause): GraphError {
  * ```
  */
 export function UndeclaredGuardRead(
-	read: mini.UndeclaredGuardReadCause,
+	read: mini.UndeclaredGuardReadInfo,
 ): GraphError {
 	return GraphError.fromMini(mini.UndeclaredGuardRead(read));
 }

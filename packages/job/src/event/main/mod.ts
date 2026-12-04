@@ -788,14 +788,15 @@ export class JobEvent extends mini.JobEvent {
 	 *
 	 * @param message - The panic's message if it is not `Started`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Started, StepStarted } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Started({ job: "build" }).expectStarted("must be Started"), { job: "build" });
-	 * assertThrows(() => StepStarted({ job: "build", step: "compile" }).expectStarted("must be Started"), Error, "must be Started");
+	 * assertThrows(() => StepStarted({ job: "build", step: "compile" }).expectStarted("must be Started"), Panic, "must be Started");
 	 * ```
 	 * @see {@link mini.expectStarted}
 	 */
@@ -809,14 +810,15 @@ export class JobEvent extends mini.JobEvent {
 	 * `Started`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapStarted failed!, with the event as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapStarted failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Started, StepStarted } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Started({ job: "build" }).unwrapStarted(), { job: "build" });
-	 * assertThrows(() => StepStarted({ job: "build", step: "compile" }).unwrapStarted(), Error, "JobEvent unwrapStarted failed!");
+	 * assertThrows(() => StepStarted({ job: "build", step: "compile" }).unwrapStarted(), Panic, "JobEvent unwrapStarted failed!");
 	 * ```
 	 * @see {@link mini.unwrapStarted}
 	 */
@@ -872,14 +874,15 @@ export class JobEvent extends mini.JobEvent {
 	 *
 	 * @param message - The panic's message if it is not `StepStarted`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { StepStarted, StepSucceeded } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(StepStarted({ job: "build", step: "compile" }).expectStepStarted("must be StepStarted"), { job: "build", step: "compile" });
-	 * assertThrows(() => StepSucceeded({ job: "build", step: "compile" }).expectStepStarted("must be StepStarted"), Error, "must be StepStarted");
+	 * assertThrows(() => StepSucceeded({ job: "build", step: "compile" }).expectStepStarted("must be StepStarted"), Panic, "must be StepStarted");
 	 * ```
 	 * @see {@link mini.expectStepStarted}
 	 */
@@ -893,14 +896,15 @@ export class JobEvent extends mini.JobEvent {
 	 * `StepStarted`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapStepStarted failed!, with the event as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapStepStarted failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { StepStarted, StepSucceeded } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(StepStarted({ job: "build", step: "compile" }).unwrapStepStarted(), { job: "build", step: "compile" });
-	 * assertThrows(() => StepSucceeded({ job: "build", step: "compile" }).unwrapStepStarted(), Error, "JobEvent unwrapStepStarted failed!");
+	 * assertThrows(() => StepSucceeded({ job: "build", step: "compile" }).unwrapStepStarted(), Panic, "JobEvent unwrapStepStarted failed!");
 	 * ```
 	 * @see {@link mini.unwrapStepStarted}
 	 */
@@ -956,14 +960,15 @@ export class JobEvent extends mini.JobEvent {
 	 *
 	 * @param message - The panic's message if it is not `StepSucceeded`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { StepFailed, StepSucceeded } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(StepSucceeded({ job: "build", step: "compile" }).expectStepSucceeded("must be StepSucceeded"), { job: "build", step: "compile" });
-	 * assertThrows(() => StepFailed({ job: "build", step: "compile", error: "exit 1" }).expectStepSucceeded("must be StepSucceeded"), Error, "must be StepSucceeded");
+	 * assertThrows(() => StepFailed({ job: "build", step: "compile", error: "exit 1" }).expectStepSucceeded("must be StepSucceeded"), Panic, "must be StepSucceeded");
 	 * ```
 	 * @see {@link mini.expectStepSucceeded}
 	 */
@@ -977,14 +982,15 @@ export class JobEvent extends mini.JobEvent {
 	 * `StepSucceeded`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapStepSucceeded failed!, with the event as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapStepSucceeded failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { StepFailed, StepSucceeded } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(StepSucceeded({ job: "build", step: "compile" }).unwrapStepSucceeded(), { job: "build", step: "compile" });
-	 * assertThrows(() => StepFailed({ job: "build", step: "compile", error: "exit 1" }).unwrapStepSucceeded(), Error, "JobEvent unwrapStepSucceeded failed!");
+	 * assertThrows(() => StepFailed({ job: "build", step: "compile", error: "exit 1" }).unwrapStepSucceeded(), Panic, "JobEvent unwrapStepSucceeded failed!");
 	 * ```
 	 * @see {@link mini.unwrapStepSucceeded}
 	 */
@@ -1040,15 +1046,16 @@ export class JobEvent extends mini.JobEvent {
 	 *
 	 * @param message - The panic's message if it is not `StepFailed`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Succeeded } from "@sekhmet/job/end/mini";
 	 * import { Finished, StepFailed } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(StepFailed({ job: "build", step: "compile", error: "exit 1" }).expectStepFailed("must be StepFailed"), { job: "build", step: "compile", error: "exit 1" });
-	 * assertThrows(() => Finished({ job: "build", outcome: Succeeded(0) }).expectStepFailed("must be StepFailed"), Error, "must be StepFailed");
+	 * assertThrows(() => Finished({ job: "build", outcome: Succeeded(0) }).expectStepFailed("must be StepFailed"), Panic, "must be StepFailed");
 	 * ```
 	 * @see {@link mini.expectStepFailed}
 	 */
@@ -1062,15 +1069,16 @@ export class JobEvent extends mini.JobEvent {
 	 * `StepFailed`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapStepFailed failed!, with the event as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapStepFailed failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Succeeded } from "@sekhmet/job/end/mini";
 	 * import { Finished, StepFailed } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(StepFailed({ job: "build", step: "compile", error: "exit 1" }).unwrapStepFailed(), { job: "build", step: "compile", error: "exit 1" });
-	 * assertThrows(() => Finished({ job: "build", outcome: Succeeded(0) }).unwrapStepFailed(), Error, "JobEvent unwrapStepFailed failed!");
+	 * assertThrows(() => Finished({ job: "build", outcome: Succeeded(0) }).unwrapStepFailed(), Panic, "JobEvent unwrapStepFailed failed!");
 	 * ```
 	 * @see {@link mini.unwrapStepFailed}
 	 */
@@ -1128,15 +1136,16 @@ export class JobEvent extends mini.JobEvent {
 	 *
 	 * @param message - The panic's message if it is not `Finished`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Succeeded } from "@sekhmet/job/end/mini";
 	 * import { Finished, Skipped } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Finished({ job: "build", outcome: Succeeded(0) }).expectFinished("must be Finished").job, "build");
-	 * assertThrows(() => Skipped({ job: "deploy" }).expectFinished("must be Finished"), Error, "must be Finished");
+	 * assertThrows(() => Skipped({ job: "deploy" }).expectFinished("must be Finished"), Panic, "must be Finished");
 	 * ```
 	 * @see {@link mini.expectFinished}
 	 */
@@ -1151,15 +1160,16 @@ export class JobEvent extends mini.JobEvent {
 	 * `Finished`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapFinished failed!, with the event as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapFinished failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Succeeded } from "@sekhmet/job/end/mini";
 	 * import { Finished, Skipped } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Finished({ job: "build", outcome: Succeeded(0) }).unwrapFinished().job, "build");
-	 * assertThrows(() => Skipped({ job: "deploy" }).unwrapFinished(), Error, "JobEvent unwrapFinished failed!");
+	 * assertThrows(() => Skipped({ job: "deploy" }).unwrapFinished(), Panic, "JobEvent unwrapFinished failed!");
 	 * ```
 	 * @see {@link mini.unwrapFinished}
 	 */
@@ -1220,14 +1230,15 @@ export class JobEvent extends mini.JobEvent {
 	 *
 	 * @param message - The panic's message if it is not `Skipped`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Skipped } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Skipped({ job: "deploy" }).expectSkipped("must be Skipped"), { job: "deploy" });
-	 * assertThrows(() => Blocked({ job: "deploy", blockedBy: ["build"] }).expectSkipped("must be Skipped"), Error, "must be Skipped");
+	 * assertThrows(() => Blocked({ job: "deploy", blockedBy: ["build"] }).expectSkipped("must be Skipped"), Panic, "must be Skipped");
 	 * ```
 	 * @see {@link mini.expectSkipped}
 	 */
@@ -1241,14 +1252,15 @@ export class JobEvent extends mini.JobEvent {
 	 * `Skipped`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapSkipped failed!, with the event as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapSkipped failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Skipped } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Skipped({ job: "deploy" }).unwrapSkipped(), { job: "deploy" });
-	 * assertThrows(() => Blocked({ job: "deploy", blockedBy: ["build"] }).unwrapSkipped(), Error, "JobEvent unwrapSkipped failed!");
+	 * assertThrows(() => Blocked({ job: "deploy", blockedBy: ["build"] }).unwrapSkipped(), Panic, "JobEvent unwrapSkipped failed!");
 	 * ```
 	 * @see {@link mini.unwrapSkipped}
 	 */
@@ -1304,14 +1316,15 @@ export class JobEvent extends mini.JobEvent {
 	 *
 	 * @param message - The panic's message if it is not `Blocked`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Cancelled } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Blocked({ job: "deploy", blockedBy: ["build"] }).expectBlocked("must be Blocked"), { job: "deploy", blockedBy: ["build"] });
-	 * assertThrows(() => Cancelled({ job: "deploy" }).expectBlocked("must be Blocked"), Error, "must be Blocked");
+	 * assertThrows(() => Cancelled({ job: "deploy" }).expectBlocked("must be Blocked"), Panic, "must be Blocked");
 	 * ```
 	 * @see {@link mini.expectBlocked}
 	 */
@@ -1325,14 +1338,15 @@ export class JobEvent extends mini.JobEvent {
 	 * `Blocked`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapBlocked failed!, with the event as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapBlocked failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Cancelled } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Blocked({ job: "deploy", blockedBy: ["build"] }).unwrapBlocked(), { job: "deploy", blockedBy: ["build"] });
-	 * assertThrows(() => Cancelled({ job: "deploy" }).unwrapBlocked(), Error, "JobEvent unwrapBlocked failed!");
+	 * assertThrows(() => Cancelled({ job: "deploy" }).unwrapBlocked(), Panic, "JobEvent unwrapBlocked failed!");
 	 * ```
 	 * @see {@link mini.unwrapBlocked}
 	 */
@@ -1388,14 +1402,15 @@ export class JobEvent extends mini.JobEvent {
 	 *
 	 * @param message - The panic's message if it is not `Cancelled`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the event as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cancelled, Started } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Cancelled({ job: "deploy" }).expectCancelled("must be Cancelled"), { job: "deploy" });
-	 * assertThrows(() => Started({ job: "build" }).expectCancelled("must be Cancelled"), Error, "must be Cancelled");
+	 * assertThrows(() => Started({ job: "build" }).expectCancelled("must be Cancelled"), Panic, "must be Cancelled");
 	 * ```
 	 * @see {@link mini.expectCancelled}
 	 */
@@ -1409,14 +1424,15 @@ export class JobEvent extends mini.JobEvent {
 	 * `Cancelled`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapCancelled failed!, with the event as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapCancelled failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cancelled, Started } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Cancelled({ job: "deploy" }).unwrapCancelled(), { job: "deploy" });
-	 * assertThrows(() => Started({ job: "build" }).unwrapCancelled(), Error, "JobEvent unwrapCancelled failed!");
+	 * assertThrows(() => Started({ job: "build" }).unwrapCancelled(), Panic, "JobEvent unwrapCancelled failed!");
 	 * ```
 	 * @see {@link mini.unwrapCancelled}
 	 */

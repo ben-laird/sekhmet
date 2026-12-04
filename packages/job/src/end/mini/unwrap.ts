@@ -9,8 +9,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { JobEnd } from "./core.ts";
 
 /**
@@ -21,25 +20,22 @@ import type { JobEnd } from "./core.ts";
  * @param self The outcome to unwrap
  * @param message The panic's message if it is not `Succeeded`
  * @returns The value
- * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+ * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expect, Failed, Succeeded } from "@sekhmet/job/end/mini";
  *
  * assertEquals(expect(Succeeded("dist"), "must be Succeeded"), "dist");
- * assertThrows(() => expect(Failed<string>("boom"), "must be Succeeded"), Error, "must be Succeeded");
+ * assertThrows(() => expect(Failed<string>("boom"), "must be Succeeded"), Panic, "must be Succeeded");
  * ```
  */
 export function expect<T>(self: JobEnd<T>, message: string): T {
-	return match(self)({
-		Succeeded: (held) => held,
-		Failed: () => panic({ message, cause: self }),
-		Skipped: () => panic({ message, cause: self }),
-		Blocked: () => panic({ message, cause: self }),
-		Cancelled: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Succeeded", message);
+
+	return union(self);
 }
 
 /**
@@ -50,15 +46,16 @@ export function expect<T>(self: JobEnd<T>, message: string): T {
  * @template T What a succeeded job returned
  * @param self The outcome to unwrap
  * @returns The value
- * @throws {Panic} JobEnd unwrap failed!, with the outcome as its cause, otherwise
+ * @throws {Panic} JobEnd unwrap failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Failed, Succeeded, unwrap } from "@sekhmet/job/end/mini";
  *
  * assertEquals(unwrap(Succeeded("dist")), "dist");
- * assertThrows(() => unwrap(Failed<string>("boom")), Error, "JobEnd unwrap failed!");
+ * assertThrows(() => unwrap(Failed<string>("boom")), Panic, "JobEnd unwrap failed!");
  * ```
  */
 export function unwrap<T>(self: JobEnd<T>): T {
@@ -129,25 +126,22 @@ export function unwrapOrElse<T>(
  * @param self The outcome to unwrap
  * @param message The panic's message if it is not `Failed`
  * @returns What the body threw
- * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+ * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { expectFailed, Failed, Succeeded } from "@sekhmet/job/end/mini";
  *
  * assertEquals(expectFailed(Failed("boom"), "must be Failed"), "boom");
- * assertThrows(() => expectFailed(Succeeded("dist"), "must be Failed"), Error, "must be Failed");
+ * assertThrows(() => expectFailed(Succeeded("dist"), "must be Failed"), Panic, "must be Failed");
  * ```
  */
 export function expectFailed<T>(self: JobEnd<T>, message: string): unknown {
-	return match(self)({
-		Succeeded: () => panic({ message, cause: self }),
-		Failed: (held) => held,
-		Skipped: () => panic({ message, cause: self }),
-		Blocked: () => panic({ message, cause: self }),
-		Cancelled: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Failed", message);
+
+	return union(self);
 }
 
 /**
@@ -158,15 +152,16 @@ export function expectFailed<T>(self: JobEnd<T>, message: string): unknown {
  * @template T What a succeeded job returned
  * @param self The outcome to unwrap
  * @returns What the body threw
- * @throws {Panic} JobEnd unwrapFailed failed!, with the outcome as its cause, otherwise
+ * @throws {Panic} JobEnd unwrapFailed failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Failed, Succeeded, unwrapFailed } from "@sekhmet/job/end/mini";
  *
  * assertEquals(unwrapFailed(Failed("boom")), "boom");
- * assertThrows(() => unwrapFailed(Succeeded("dist")), Error, "JobEnd unwrapFailed failed!");
+ * assertThrows(() => unwrapFailed(Succeeded("dist")), Panic, "JobEnd unwrapFailed failed!");
  * ```
  */
 export function unwrapFailed<T>(self: JobEnd<T>): unknown {
@@ -237,28 +232,25 @@ export function unwrapFailedOrElse<T>(
  * @param self The outcome to unwrap
  * @param message The panic's message if it is not `Blocked`
  * @returns The needs that blocked it
- * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+ * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Blocked, expectBlocked, Succeeded } from "@sekhmet/job/end/mini";
  *
  * assertEquals(expectBlocked(Blocked(["lint"]), "must be Blocked"), ["lint"]);
- * assertThrows(() => expectBlocked(Succeeded("dist"), "must be Blocked"), Error, "must be Blocked");
+ * assertThrows(() => expectBlocked(Succeeded("dist"), "must be Blocked"), Panic, "must be Blocked");
  * ```
  */
 export function expectBlocked<T>(
 	self: JobEnd<T>,
 	message: string,
 ): readonly string[] {
-	return match(self)({
-		Succeeded: () => panic({ message, cause: self }),
-		Failed: () => panic({ message, cause: self }),
-		Skipped: () => panic({ message, cause: self }),
-		Blocked: (held) => held,
-		Cancelled: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Blocked", message);
+
+	return union(self);
 }
 
 /**
@@ -269,15 +261,16 @@ export function expectBlocked<T>(
  * @template T What a succeeded job returned
  * @param self The outcome to unwrap
  * @returns The needs that blocked it
- * @throws {Panic} JobEnd unwrapBlocked failed!, with the outcome as its cause, otherwise
+ * @throws {Panic} JobEnd unwrapBlocked failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/primordials/panic";
  * import { Blocked, Succeeded, unwrapBlocked } from "@sekhmet/job/end/mini";
  *
  * assertEquals(unwrapBlocked(Blocked(["lint"])), ["lint"]);
- * assertThrows(() => unwrapBlocked(Succeeded("dist")), Error, "JobEnd unwrapBlocked failed!");
+ * assertThrows(() => unwrapBlocked(Succeeded("dist")), Panic, "JobEnd unwrapBlocked failed!");
  * ```
  */
 export function unwrapBlocked<T>(self: JobEnd<T>): readonly string[] {

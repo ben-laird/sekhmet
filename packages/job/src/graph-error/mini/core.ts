@@ -13,13 +13,13 @@ import { Enum, type Split } from "@sekhmet/enum/core/mini";
  */
 type Variants = Split<{
 	/** Two different jobs share a name. */
-	DuplicateName: [duplicateName: DuplicateNameCause];
+	DuplicateName: [duplicateName: DuplicateNameInfo];
 	/** A `family` built two different jobs for one key. */
-	DuplicateKey: [duplicateKey: DuplicateKeyCause];
+	DuplicateKey: [duplicateKey: DuplicateKeyInfo];
 	/** A guard reads a need that isn't an unconditional need of its plan. */
-	UndeclaredGuardRead: [undeclaredGuardRead: UndeclaredGuardReadCause];
+	UndeclaredGuardRead: [undeclaredGuardRead: UndeclaredGuardReadInfo];
 	/** These jobs need each other. */
-	Cycle: [cycle: CycleCause];
+	Cycle: [cycle: CycleInfo];
 }>;
 
 export type { Variants as GraphErrorVariants };
@@ -63,7 +63,7 @@ export class GraphError extends Enum<Variants> {}
 /**
  * What a `DuplicateName` error names.
  */
-export interface DuplicateNameCause {
+export interface DuplicateNameInfo {
 	/** The name two different jobs share */
 	readonly name: string;
 }
@@ -89,7 +89,7 @@ export function DuplicateName(name: string): GraphError {
 /**
  * What a `DuplicateKey` error names.
  */
-export interface DuplicateKeyCause {
+export interface DuplicateKeyInfo {
 	/** The family key both jobs were built for */
 	readonly key: string;
 	/** The two jobs' names: the one planned first, then the other */
@@ -110,15 +110,15 @@ export interface DuplicateKeyCause {
  * assertEquals(isDuplicateKey(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] })), true);
  * ```
  */
-export function DuplicateKey(duplicate: DuplicateKeyCause): GraphError {
+export function DuplicateKey(duplicate: DuplicateKeyInfo): GraphError {
 	return new GraphError("DuplicateKey", duplicate);
 }
 
 /**
- * What an `UndeclaredGuardRead` error (or the panic of the same name, for a
- * guard that reads outside its declared `reads` at run time) names.
+ * What an `UndeclaredGuardRead` error (or the `job/UndeclaredGuardRead` issue a
+ * guard that reads outside its declared `reads` at run time panics with) names.
  */
-export interface UndeclaredGuardReadCause {
+export interface UndeclaredGuardReadInfo {
 	/** The job whose plan holds the guard */
 	readonly job: string;
 	/** The guard, as it describes itself (`version succeeded`) */
@@ -142,16 +142,14 @@ export interface UndeclaredGuardReadCause {
  * assertEquals(isUndeclaredGuardRead(UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" })), true);
  * ```
  */
-export function UndeclaredGuardRead(
-	read: UndeclaredGuardReadCause,
-): GraphError {
+export function UndeclaredGuardRead(read: UndeclaredGuardReadInfo): GraphError {
 	return new GraphError("UndeclaredGuardRead", read);
 }
 
 /**
  * What a `Cycle` error names.
  */
-export interface CycleCause {
+export interface CycleInfo {
 	/** The cycle, starting and ending with the same job */
 	readonly path: readonly string[];
 }

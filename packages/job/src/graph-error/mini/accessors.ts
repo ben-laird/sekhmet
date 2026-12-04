@@ -9,11 +9,11 @@
 import { match } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
 import type {
-	CycleCause,
-	DuplicateKeyCause,
-	DuplicateNameCause,
+	CycleInfo,
+	DuplicateKeyInfo,
+	DuplicateNameInfo,
 	GraphError,
-	UndeclaredGuardReadCause,
+	UndeclaredGuardReadInfo,
 } from "./core.ts";
 
 /**
@@ -32,12 +32,12 @@ import type {
  * assertEquals(isNone(duplicateName(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }))), true);
  * ```
  */
-export function duplicateName(self: GraphError): Option<DuplicateNameCause> {
+export function duplicateName(self: GraphError): Option<DuplicateNameInfo> {
 	return match(self)({
 		DuplicateName: (value) => Some(value),
-		DuplicateKey: () => None<DuplicateNameCause>(),
-		UndeclaredGuardRead: () => None<DuplicateNameCause>(),
-		Cycle: () => None<DuplicateNameCause>(),
+		DuplicateKey: () => None<DuplicateNameInfo>(),
+		UndeclaredGuardRead: () => None<DuplicateNameInfo>(),
+		Cycle: () => None<DuplicateNameInfo>(),
 	});
 }
 
@@ -57,12 +57,12 @@ export function duplicateName(self: GraphError): Option<DuplicateNameCause> {
  * assertEquals(isNone(duplicateKey(UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }))), true);
  * ```
  */
-export function duplicateKey(self: GraphError): Option<DuplicateKeyCause> {
+export function duplicateKey(self: GraphError): Option<DuplicateKeyInfo> {
 	return match(self)({
-		DuplicateName: () => None<DuplicateKeyCause>(),
+		DuplicateName: () => None<DuplicateKeyInfo>(),
 		DuplicateKey: (value) => Some(value),
-		UndeclaredGuardRead: () => None<DuplicateKeyCause>(),
-		Cycle: () => None<DuplicateKeyCause>(),
+		UndeclaredGuardRead: () => None<DuplicateKeyInfo>(),
+		Cycle: () => None<DuplicateKeyInfo>(),
 	});
 }
 
@@ -84,12 +84,12 @@ export function duplicateKey(self: GraphError): Option<DuplicateKeyCause> {
  */
 export function undeclaredGuardRead(
 	self: GraphError,
-): Option<UndeclaredGuardReadCause> {
+): Option<UndeclaredGuardReadInfo> {
 	return match(self)({
-		DuplicateName: () => None<UndeclaredGuardReadCause>(),
-		DuplicateKey: () => None<UndeclaredGuardReadCause>(),
+		DuplicateName: () => None<UndeclaredGuardReadInfo>(),
+		DuplicateKey: () => None<UndeclaredGuardReadInfo>(),
 		UndeclaredGuardRead: (value) => Some(value),
-		Cycle: () => None<UndeclaredGuardReadCause>(),
+		Cycle: () => None<UndeclaredGuardReadInfo>(),
 	});
 }
 
@@ -109,11 +109,11 @@ export function undeclaredGuardRead(
  * assertEquals(isNone(cycle(DuplicateName("build"))), true);
  * ```
  */
-export function cycle(self: GraphError): Option<CycleCause> {
+export function cycle(self: GraphError): Option<CycleInfo> {
 	return match(self)({
-		DuplicateName: () => None<CycleCause>(),
-		DuplicateKey: () => None<CycleCause>(),
-		UndeclaredGuardRead: () => None<CycleCause>(),
+		DuplicateName: () => None<CycleInfo>(),
+		DuplicateKey: () => None<CycleInfo>(),
+		UndeclaredGuardRead: () => None<CycleInfo>(),
 		Cycle: (value) => Some(value),
 	});
 }

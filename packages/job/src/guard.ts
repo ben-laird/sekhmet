@@ -6,6 +6,7 @@
  * @module
  */
 
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Guard, Need } from "@/src/need.ts";
 
@@ -140,12 +141,13 @@ export function succeededWith<T>({
 	describe,
 }: SucceededWithOptions<T>): Guard {
 	return {
-		describe: `${nameOf(need)} succeeded with ${describe}`,
+		describe: `${nameOf(need)} succeeded with ${describeThrown(describe)}`,
 		reads: [need],
 		test: (view) => view.outcome(need).isSucceededAnd(where),
 	};
 }
 
+/** The needed job's name, described so a Symbol or hostile name can't throw. */
 function nameOf(need: Need<unknown, boolean>): string {
-	return getStructParams(need).job.name;
+	return describeThrown(getStructParams(need).job.name);
 }

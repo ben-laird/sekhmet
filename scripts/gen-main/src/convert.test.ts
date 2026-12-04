@@ -696,9 +696,9 @@ Deno.test("convertReturn maps a return mapper's target and re-applies the narrow
 		body,
 		[
 			"const $mapped = Box.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
-			'if (eliminate($mapped, "Failed")) return $mapped;',
+			'assertEliminated($mapped, "Failed", "catchFailure produced a Failed variant");',
 			"",
-			'return panicWithoutCause({ name: "Unreachable", message: "catchFailure produced a Failed variant" });',
+			"return $mapped;",
 		].join("\n"),
 	);
 });

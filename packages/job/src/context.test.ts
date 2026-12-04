@@ -6,6 +6,7 @@
  */
 
 import * as miniEnum from "@sekhmet/enum/core/mini";
+import { readIssue } from "@sekhmet/issue/issue";
 import {
 	always,
 	Blocked,
@@ -847,7 +848,7 @@ Deno.test("registering a cleanup after the job's disposal panics", async () => {
 	// When: the leaked cleanup is used
 	const register = (): void => late?.();
 
-	// Then: a CleanupAfterDispose panic
+	// Then: a job/CleanupAfterDispose panic, naming the method
 	const thrown = assertThrows(
 		register,
 		Panic,
@@ -857,8 +858,14 @@ Deno.test("registering a cleanup after the job's disposal panics", async () => {
 
 	assertEquals(
 		thrown.name,
-		"Panic (CleanupAfterDispose)",
-		"the panic should name the misuse CleanupAfterDispose",
+		"Panic (job/CleanupAfterDispose)",
+		"the panic should be named after its issue's code",
+	);
+
+	assertEquals(
+		readIssue(thrown.cause)?.value(),
+		{ method: "defer" },
+		"the issue should name the method misused",
 	);
 });
 

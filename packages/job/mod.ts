@@ -53,7 +53,7 @@
  * @module
  */
 
-export type { Cleanup, CleanupMisuseCause } from "./src/cleanup.ts";
+export type { Cleanup } from "./src/cleanup.ts";
 export {
 	always,
 	type Condition,
@@ -87,7 +87,6 @@ export {
 	type StepEvent,
 	type StepFailedEvent,
 } from "./src/event/main/mod.ts";
-export type { NonPlainPlanCause } from "./src/graph.ts";
 export * from "./src/graph-error/main/mod.ts";
 export {
 	failed,
@@ -140,7 +139,6 @@ export {
 } from "./src/plan.ts";
 export {
 	type JobEnds,
-	type JobMisuseCause,
 	type OptionalMetaRunOptions,
 	type RunOptions,
 	type RunReport,
