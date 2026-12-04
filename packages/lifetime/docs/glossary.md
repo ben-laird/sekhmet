@@ -45,10 +45,12 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   `@sekhmet/lifetime/setup-end`; `ended` and `initPanicked` read it as an
   `Option`.
 - **Setup teardown failure** (`SetupTeardownFailure`,
-  `isSetupTeardownPanic`): the `Panic (SetupTeardownFailed)` a start
-  settles with when `init` panicked and setup's teardown failed too. Its
-  cause holds `init`'s panic and each of setup's cleanup panics; it carries
-  them and is never reported itself.
+  `isSetupTeardownPanic`): the `Panic (lifetime/SetupTeardownFailed)` a
+  start settles with when `init` panicked and setup's teardown failed too.
+  Its cause is an issue of that code whose value holds `init`'s panic and
+  each of setup's cleanup panics; it carries them and is never reported
+  itself. The guard recognizes it by the code and the value's shape, so a
+  `Panic` built by hand with such a cause passes too.
 - **Lifetime** (`Lifetime<T, C>`): the falling edge. It owns an acquired
   value of type `T` and guarantees its release, ending with a cause of
   type `C`. It is invariant in `C`.
@@ -146,13 +148,17 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 - **Dispose cause** (`disposeCause`): the cause `using` and `await using`
   end a lifetime with. A child without one maps its owner's through
   `fromParent`, looked up when it is disposed; disposing a live lifetime
-  with none is a `Panic (NoDisposeCause)`.
+  with none is a `Panic (lifetime/NoDisposeCause)`, whose issue holds the
+  lifetime as `{ lifetime }`.
 - **The `using` boundary** (`[Symbol.dispose]`, `[Symbol.asyncDispose]`):
   the one place a failed end report becomes a throw: one panic as it is,
-  several as a `SuppressedError` chain, the latest outermost. It throws only
-  for a teardown it started itself. Sync `using` refuses an async cleanup
-  with a `Panic (AsyncCleanupUnderUsing)`.
-- **Suppressed error chain** (`SuppressedError`): how the `using` boundary
-  throws several panics, as the explicit resource management spec chains
-  disposal errors. Where the platform lacks the class, an `Error` of the
-  same shape stands in, and no global is installed.
+  several as one `Panic (lifetime/CleanupsFailed)`. It throws only for a
+  teardown it started itself. Sync `using` refuses an async cleanup with a
+  `Panic (lifetime/AsyncCleanupUnderUsing)`, whose issue holds the lifetime
+  as `{ lifetime }`; its teardown still runs to the end.
+- **Cleanups failure** (`CleanupsFailure`): the value of the
+  `lifetime/CleanupsFailed` issue the `using` boundary throws under when
+  several cleanups failed: `{ panics }`, every panic in the order the
+  cleanups ran (release order, so the first to fail comes first). When the
+  `using` body threw too, the language throws its own `SuppressedError`
+  over both, which a panic boundary wraps as a foreign throw.

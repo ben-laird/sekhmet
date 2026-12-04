@@ -1,7 +1,7 @@
 /**
  * The machinery of teardown, private to the package: running one cleanup
- * inside the panic boundary, and turning a failed report into a
- * `SuppressedError` chain at the `using` boundary.
+ * inside the panic boundary, and turning a failed report into a throw at
+ * the `using` boundary.
  *
  * @module
  */
@@ -13,6 +13,8 @@ import {
 	type Result,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { asPanic, type Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { map, type Vow } from "@sekhmet/vow/mini";
@@ -131,9 +133,52 @@ function cleanupFailed(payload: unknown): Result<void, Panic<unknown>> {
 }
 
 /**
+ * The value of the issue a `Panic (lifetime/CleanupsFailed)` carries: every
+ * cleanup's panic, in the order the cleanups ran (release order, the
+ * reverse of acquisition), so the first to fail comes first.
+ *
+ * @example
+ * ```ts
+ * import { Issue } from "@sekhmet/issue/issue";
+ * import { definePanicRuntime, Panic } from "@sekhmet/panic";
+ * import { Lifetime } from "@sekhmet/lifetime";
+ * import { assert, assertEquals } from "@std/assert";
+ *
+ * const panics = definePanicRuntime();
+ * panics.setHook(() => {}); // keep the example quiet
+ * const lifetime = new Lifetime<undefined, string>({
+ * 	value: undefined,
+ * 	panics,
+ * 	disposeCause: "scope exited",
+ * });
+ * lifetime.defer(() => {
+ * 	throw new Error("acquired first, released last");
+ * });
+ * lifetime.defer(() => {
+ * 	throw new Error("acquired last, released first");
+ * });
+ *
+ * let thrown: unknown;
+ * try {
+ * 	lifetime[Symbol.dispose]();
+ * } catch (caught: unknown) {
+ * 	thrown = caught;
+ * }
+ * assert(thrown instanceof Panic);
+ * const failure = Issue.fromMini(thrown.cause);
+ * assertEquals(failure.code(), "lifetime/CleanupsFailed");
+ * ```
+ */
+export interface CleanupsFailure {
+	/** Every cleanup's panic, in the order the cleanups ran */
+	readonly panics: readonly Panic<unknown>[];
+}
+
+/**
  * At the `using` boundary only: a failed report becomes a throw. One panic
- * is thrown as it is; several are chained as `SuppressedError`s, the latest
- * outermost, as the spec chains disposal errors.
+ * is thrown as it is; several become one `Panic (lifetime/CleanupsFailed)`,
+ * whose cause is an issue of that code holding them all in the order the
+ * cleanups ran, a {@linkcode CleanupsFailure}.
  *
  * @internal
  */
@@ -141,56 +186,23 @@ export function throwIfFailed<C>(report: EndReport<C>): void {
 	if (!isErr(report)) {
 		return;
 	}
-	const [first, ...rest] = unwrapErr(report).panics;
+	const { panics } = unwrapErr(report);
+	const [first, ...rest] = panics;
 	invariant(first !== undefined, {
 		expectedBehavior: "a failed end report should hold at least one panic",
 	});
-	throw rest.reduce<unknown>((suppressed, error) => {
-		return suppressedError({ error, suppressed });
-	}, first);
-}
-
-/**
- * A `SuppressedError`: the platform's where it has one, and an `Error` of
- * the same shape where it doesn't (Safari before 27.3). It never installs a
- * global.
- *
- * @internal
- */
-export function suppressedError({
-	error,
-	suppressed,
-}: {
-	readonly error: unknown;
-	readonly suppressed: unknown;
-}): Error {
-	const message = "a cleanup failed after an earlier one had";
-	const Native: unknown = Reflect.get(globalThis, "SuppressedError");
-	if (typeof Native === "function") {
-		return new globalThis.SuppressedError(error, suppressed, message);
+	if (rest.length === 0) {
+		throw first;
 	}
-	return new SuppressedErrorPonyfill({ error, suppressed, message });
-}
-
-/** `SuppressedError`'s shape, for runtimes that lack it. */
-class SuppressedErrorPonyfill extends Error {
-	readonly error: unknown;
-	readonly suppressed: unknown;
-
-	constructor({
-		error,
-		suppressed,
-		message,
-	}: {
-		readonly error: unknown;
-		readonly suppressed: unknown;
-		readonly message: string;
-	}) {
-		super(message);
-		this.name = "SuppressedError";
-		this.error = error;
-		this.suppressed = suppressed;
-	}
+	const facts: CleanupsFailure = { panics };
+	raiseToPanic(
+		issue({
+			code: "lifetime/CleanupsFailed",
+			message: "Several cleanups failed while the lifetime ended.",
+			value: facts,
+		}),
+		{ message: `${panics.length} cleanups failed while the lifetime ended.` },
+	);
 }
 
 /**

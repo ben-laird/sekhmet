@@ -22,12 +22,9 @@ import {
 	unwrap,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import {
-	asPanic,
-	type Panic,
-	type PanicBoundary,
-	panic,
-} from "@sekhmet/panic/mini";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { asPanic, type Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	isPanicked,
 	unwrap as unwrapOutcome,
@@ -905,20 +902,27 @@ export class Lifetime<T, C> {
 
 	/**
 	 * For `using`: ends the lifetime with its dispose cause, and throws its
-	 * cleanups' panics, chained as `SuppressedError`s when there are several.
+	 * cleanup's panic when one failed, or one
+	 * `Panic (lifetime/CleanupsFailed)` holding them all when several did.
 	 * The dispose cause is the lifetime's own, or its owner's mapped through
-	 * `fromParent`.
+	 * `fromParent`. If the `using` block's body threw too, the language
+	 * throws its own `SuppressedError` over both, which a panic boundary
+	 * wraps as a foreign throw.
 	 *
 	 * It throws only the failures of a teardown it started itself: if `end`
 	 * was already called, it does nothing, and whoever called `end` reads
 	 * the report. It is installed only where the runtime defines
 	 * `Symbol.dispose`; `end(cause)` is the explicit path everywhere.
 	 *
-	 * @throws `Panic (NoDisposeCause)` when it has no dispose cause; the
-	 *   panic of a `fromParent` that panicked while mapping one (the child
-	 *   is then released as a root); `Panic (AsyncCleanupUnderUsing)` when a
-	 *   cleanup is async (its teardown still runs to the end), which needs
-	 *   `await using`; and the cleanups' panics, when any failed
+	 * @throws `Panic (lifetime/NoDisposeCause)` when it has no dispose cause,
+	 *   whose cause is an issue of that code with the value `{ lifetime }`;
+	 *   the panic of a `fromParent` that panicked while mapping one (the
+	 *   child is then released as a root);
+	 *   `Panic (lifetime/AsyncCleanupUnderUsing)` when a cleanup is async
+	 *   (its teardown still runs to the end), which needs `await using`,
+	 *   with the value `{ lifetime }`; the cleanup's panic, when one failed;
+	 *   and `Panic (lifetime/CleanupsFailed)`, whose issue's value is a
+	 *   `CleanupsFailure`, when several did
 	 *
 	 * @example
 	 * ```ts
@@ -944,17 +948,21 @@ export class Lifetime<T, C> {
 
 	/**
 	 * For `await using`: ends the lifetime with its dispose cause, awaits its
-	 * teardown, and rejects with its cleanups' panics, chained as
-	 * `SuppressedError`s when there are several.
+	 * teardown, and rejects with its cleanup's panic when one failed, or one
+	 * `Panic (lifetime/CleanupsFailed)` holding them all when several did.
+	 * If the `await using` block's body threw too, the language rejects
+	 * with its own `SuppressedError` over both.
 	 *
 	 * If `end` was already called, it only awaits the teardown, and never
 	 * rejects with its failures: whoever called `end` reads the report. It
 	 * is installed only where the runtime defines `Symbol.asyncDispose`.
 	 *
 	 * @returns A promise that settles once the teardown has finished
-	 * @throws `Panic (NoDisposeCause)` when it has no dispose cause; the
-	 *   panic of a `fromParent` that panicked while mapping one; and the
-	 *   cleanups' panics, when any failed
+	 * @throws `Panic (lifetime/NoDisposeCause)` when it has no dispose cause;
+	 *   the panic of a `fromParent` that panicked while mapping one; the
+	 *   cleanup's panic, when one failed; and
+	 *   `Panic (lifetime/CleanupsFailed)`, whose issue's value is a
+	 *   `CleanupsFailure`, when several did
 	 *
 	 * @example
 	 * ```ts
@@ -998,12 +1006,15 @@ export class Lifetime<T, C> {
 		}
 		const polled = this.end(this.#requireDisposeCause()).poll();
 		if (!isolate(polled, "Ready")) {
-			panic({
-				name: "AsyncCleanupUnderUsing",
-				message:
-					"a cleanup is async, so this lifetime needs `await using`, not `using`",
-				cause: undefined,
-			});
+			raiseToPanic(
+				issue({
+					code: "lifetime/AsyncCleanupUnderUsing",
+					message:
+						"A cleanup is async, so this lifetime needs `await using`, not `using`.",
+					hint: "Its teardown still runs to the end: wait for the lifetime's `ended` to read its report.",
+					value: { lifetime: this },
+				}),
+			);
 		}
 		throwIfFailed(union(polled));
 	}
@@ -1023,12 +1034,15 @@ export class Lifetime<T, C> {
 		}
 		const option = unwrap(disposeCause);
 		if (!isolate(option, "Some")) {
-			return panic({
-				name: "NoDisposeCause",
-				message:
-					"this lifetime has no disposeCause, so `using` can't end it: pass one, or adopt it into a parent that has one",
-				cause: undefined,
-			});
+			return raiseToPanic(
+				issue({
+					code: "lifetime/NoDisposeCause",
+					message:
+						"This lifetime has no dispose cause, so `using` can't end it.",
+					hint: "Pass it a disposeCause, or adopt it into a parent that has one.",
+					value: { lifetime: this },
+				}),
+			);
 		}
 		return union(option);
 	}

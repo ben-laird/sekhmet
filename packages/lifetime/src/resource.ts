@@ -9,6 +9,9 @@
 import { union } from "@sekhmet/enum/core/mini";
 import { isReady } from "@sekhmet/enum/poll/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
+import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
+import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { asPanic, Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import { Outcome } from "@sekhmet/panic/outcome";
 import {
@@ -18,6 +21,7 @@ import {
 	unwrap as unwrapOutcome,
 	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
+import { block } from "@sekhmet/primordials/scoping";
 import { Vow } from "@sekhmet/vow";
 import {
 	andThen,
@@ -123,8 +127,9 @@ export class Resource<I, T, C> {
 	 * threw unless that already was a `Panic`. That wrapper is what the hook
 	 * reports, once, with the original payload as its cause, so unwrapping it
 	 * into an outer boundary of the same runtime doesn't report it again. If tearing `setup` down fails
-	 * too, the payload carries both: a `Panic (SetupTeardownFailed)` whose
-	 * cause, a {@linkcode SetupTeardownFailure}, holds `init`'s panic and
+	 * too, the payload carries both: a `Panic (lifetime/SetupTeardownFailed)`
+	 * whose cause is an issue of that code, whose value, a
+	 * {@linkcode SetupTeardownFailure}, holds `init`'s panic and
 	 * each of setup's cleanup panics. Read it with
 	 * {@linkcode isSetupTeardownPanic}.
 	 *
@@ -319,6 +324,7 @@ function throwingInitFailed<T>(
  *
  * @example
  * ```ts
+ * import { value } from "@sekhmet/issue/issue/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { isSetupTeardownPanic, Resource } from "@sekhmet/lifetime";
  * import { assert, assertEquals } from "@std/assert";
@@ -343,9 +349,10 @@ function throwingInitFailed<T>(
  * assert(result.isPanicked());
  * const failure = result.unwrapPanicked();
  * assert(isSetupTeardownPanic(failure));
- * assertEquals(failure.cause.init.message, "Error: handshake failed");
+ * const { init, teardown } = value(failure.cause);
+ * assertEquals(init.message, "Error: handshake failed");
  * assertEquals(
- * 	failure.cause.teardown.map((panic) => panic.message),
+ * 	teardown.map((panic) => panic.message),
  * 	["Error: temp dir already gone"],
  * );
  * ```
@@ -357,50 +364,88 @@ export interface SetupTeardownFailure {
 	readonly teardown: readonly Panic<unknown>[];
 }
 
-/** The `Panic (SetupTeardownFailed)`; the private brand runs no Proxy trap. */
-class SetupTeardownPanic extends Panic<SetupTeardownFailure> {
-	constructor(cause: SetupTeardownFailure) {
-		super({
-			name: "SetupTeardownFailed",
-			message: `init panicked (${cause.init.message}), and tearing its setup down failed too`,
-			cause,
-		});
-	}
+/** The code of the issue a {@linkcode SetupTeardownFailure}'s panic carries. */
+const SETUP_TEARDOWN_FAILED = "lifetime/SetupTeardownFailed";
 
-	#brand = true;
-
-	static is(value: unknown): value is SetupTeardownPanic {
-		return typeof value === "object" && value !== null && #brand in value;
-	}
-}
+/** The issue's message: stable wording, with no runtime values. */
+const SETUP_TEARDOWN_FAILED_MESSAGE =
+	"A resource's init panicked, and tearing its setup down failed too.";
 
 /**
- * Whether `value` is the panic `start` returns when `init` panicked and
- * tearing its `setup` down failed too. It narrows the panic, so its cause,
- * a {@linkcode SetupTeardownFailure}, can be read without a cast.
+ * Whether `value` is the panic `start` settles as `Panicked` when `init`
+ * panicked and tearing its `setup` down failed too: a `Panic`, from any
+ * copy, whose cause is an issue of code `lifetime/SetupTeardownFailed`
+ * whose value is a {@linkcode SetupTeardownFailure} (`init` a `Panic`, and
+ * `teardown` an array of them). A `Panic` built by hand with such a cause
+ * passes too. It reads the cause once and never throws: a getter or Proxy
+ * trap that throws makes it `false`.
  *
- * @param value Any value, usually the panic in `start`'s `Err`
- * @returns True if `start` built `value` for an init and setup failure
+ * It narrows to the mini `Issue`, since another copy's issue has no
+ * methods: read it with `value(payload.cause)` from
+ * `@sekhmet/issue/issue/mini`, or `Issue.fromMini(payload.cause).value()`.
+ *
+ * @param value Any value, usually the payload of `start`'s `Panicked`
+ * @returns True if `value` is such a panic, narrowing it to
+ *   `Panic<Issue<SetupTeardownFailure>>`
  *
  * @example
  * ```ts
+ * import { issue } from "@sekhmet/issue/issue/mini";
  * import { Panic } from "@sekhmet/panic";
  * import { isSetupTeardownPanic } from "@sekhmet/lifetime";
- * import { assert } from "@std/assert";
+ * import { assert, assertFalse } from "@std/assert";
  *
- * // A hand-built panic with the same name is not one.
+ * // A panic named after the code, without the issue, is not one.
  * const lookalike = new Panic({
- * 	name: "SetupTeardownFailed",
+ * 	name: "lifetime/SetupTeardownFailed",
  * 	message: "",
  * 	cause: null,
  * });
- * assert(!isSetupTeardownPanic(lookalike));
+ * assertFalse(isSetupTeardownPanic(lookalike));
+ *
+ * // One whose cause has the code and the facts' shape is.
+ * const init = new Panic({ message: "handshake failed", cause: null });
+ * const carrier = new Panic({
+ * 	message: "",
+ * 	cause: issue({
+ * 		code: "lifetime/SetupTeardownFailed",
+ * 		message: "",
+ * 		value: { init, teardown: [] },
+ * 	}),
+ * });
+ * assert(isSetupTeardownPanic(carrier));
  * ```
  */
 export function isSetupTeardownPanic(
 	value: unknown,
-): value is Panic<SetupTeardownFailure> {
-	return SetupTeardownPanic.is(value);
+): value is Panic<Issue<SetupTeardownFailure>> {
+	if (!(value instanceof Panic)) {
+		return false;
+	}
+	try {
+		const cause = readIssue(value.cause);
+		if (cause === undefined || code(cause) !== SETUP_TEARDOWN_FAILED) {
+			return false;
+		}
+		return isSetupTeardownFailure(issueValue(cause));
+	} catch {
+		// The `cause` getter, or a getter or Proxy trap of the value, threw
+		return false;
+	}
+}
+
+/** Whether `facts` has a {@linkcode SetupTeardownFailure}'s fields and types. */
+function isSetupTeardownFailure(facts: unknown): boolean {
+	if (typeof facts !== "object" || facts === null) {
+		return false;
+	}
+	const init: unknown = Reflect.get(facts, "init");
+	const teardown: unknown = Reflect.get(facts, "teardown");
+	return (
+		init instanceof Panic &&
+		Array.isArray(teardown) &&
+		teardown.every((panic) => panic instanceof Panic)
+	);
 }
 
 /** `init`'s panic, or one carrying setup's teardown failures with it. */
@@ -414,7 +459,37 @@ function withSetupFailures<C>({
 	if (!isErr(report)) {
 		return init;
 	}
-	return new SetupTeardownPanic({ init, teardown: unwrapErr(report).panics });
+	const facts: SetupTeardownFailure = {
+		init,
+		teardown: unwrapErr(report).panics,
+	};
+	const initMessage = messageOf(init);
+	// Built, not raised: start resumes it into the boundary, which reports it as already reported
+	return new Panic({
+		name: SETUP_TEARDOWN_FAILED,
+		message: block(() => {
+			if (initMessage === undefined) {
+				return SETUP_TEARDOWN_FAILED_MESSAGE;
+			}
+			return `init panicked (${initMessage}), and tearing its setup down failed too`;
+		}),
+		cause: issue({
+			code: SETUP_TEARDOWN_FAILED,
+			message: SETUP_TEARDOWN_FAILED_MESSAGE,
+			value: facts,
+		}),
+	});
+}
+
+/** A panic's message, or `undefined` when reading it throws or gives no string. */
+function messageOf(panic: Panic<unknown>): string | undefined {
+	try {
+		const message: unknown = Reflect.get(panic, "message");
+		return typeof message === "string" ? message : undefined;
+	} catch {
+		// A subclass's getter threw
+		return undefined;
+	}
 }
 
 /**

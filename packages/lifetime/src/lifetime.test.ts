@@ -3,6 +3,7 @@ import * as enumMini from "@sekhmet/enum/core/mini";
 import { None, Option, Some } from "@sekhmet/enum/option";
 import { Ready } from "@sekhmet/enum/poll";
 import { Ok, Result } from "@sekhmet/enum/result";
+import { readIssue } from "@sekhmet/issue/issue";
 import {
 	definePanicRuntime,
 	isPanicHookFailure,
@@ -885,7 +886,7 @@ Deno.test("a fromParent that throws releases the child: Alive, a root again, ado
 
 	assert(
 		disposeThrown instanceof Panic &&
-			disposeThrown.name === "Panic (NoDisposeCause)",
+			disposeThrown.name === "Panic (lifetime/NoDisposeCause)",
 		"a released child should have no dispose cause left",
 	);
 
@@ -1091,8 +1092,29 @@ Deno.test("`using` needs a dispose cause: its own, or one mapped from its owner'
 
 	// Then: the bare root can't be; the child used the mapped "shutdown"
 	assert(
-		thrown instanceof Panic && thrown.name === "Panic (NoDisposeCause)",
-		"a root with no dispose cause should panic with NoDisposeCause",
+		thrown instanceof Panic &&
+			thrown.name === "Panic (lifetime/NoDisposeCause)",
+		"a root with no dispose cause should panic with lifetime/NoDisposeCause",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assertEquals(
+		cause?.code(),
+		"lifetime/NoDisposeCause",
+		"the panic's cause should be an issue of code lifetime/NoDisposeCause",
+	);
+
+	assertEquals(
+		cause?.message(),
+		"This lifetime has no dispose cause, so `using` can't end it.",
+		"the issue should say why `using` can't end it",
+	);
+
+	assertEquals(
+		cause?.value(),
+		{ lifetime: bare },
+		"the issue should hold the lifetime that has no dispose cause",
 	);
 
 	assertEquals(
@@ -1163,8 +1185,29 @@ Deno.test("`using` works for sync cleanups; an async one asks for `await using`"
 	assert(syncReleased, "`using` should release a sync cleanup");
 
 	assert(
-		thrown instanceof Panic && thrown.name === "Panic (AsyncCleanupUnderUsing)",
+		thrown instanceof Panic &&
+			thrown.name === "Panic (lifetime/AsyncCleanupUnderUsing)",
 		"a sync dispose of an async cleanup should point at `await using`",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assertEquals(
+		cause?.code(),
+		"lifetime/AsyncCleanupUnderUsing",
+		"the panic's cause should be an issue of code lifetime/AsyncCleanupUnderUsing",
+	);
+
+	assertEquals(
+		cause?.message(),
+		"A cleanup is async, so this lifetime needs `await using`, not `using`.",
+		"the issue should point at `await using`",
+	);
+
+	assertEquals(
+		cause?.value(),
+		{ lifetime: asyncRoot },
+		"the issue should hold the lifetime whose teardown is still running",
 	);
 	await asyncRoot.ended.wait();
 	let asyncReleased = false;
@@ -1179,7 +1222,7 @@ Deno.test("`using` works for sync cleanups; an async one asks for `await using`"
 	assert(asyncReleased, "`await using` should release an async cleanup");
 });
 
-Deno.test("only the `using` boundary throws: one panic as it is, several as a SuppressedError chain", async () => {
+Deno.test("only the `using` boundary throws: one panic as it is, several as one lifetime/CleanupsFailed panic", async () => {
 	// Given: one lifetime with one failing cleanup, one with two
 	/** Why the only cleanup of the first lifetime throws. */
 	const ONLY = "only";
@@ -1207,39 +1250,59 @@ Deno.test("only the `using` boundary throws: one panic as it is, several as a Su
 		() => one[Symbol.dispose](),
 		"disposing a lifetime whose cleanup failed should throw",
 	);
-	let chained: unknown;
+	let several: unknown;
 	try {
 		await two[Symbol.asyncDispose]();
 	} catch (thrown: unknown) {
-		chained = thrown;
+		several = thrown;
 	}
 
-	// Then: the single panic is thrown as is; the latest is outermost in the chain
+	// Then: the single panic is thrown as is; several are one panic whose issue holds them in the order they ran
 	assert(
 		single instanceof Panic && single.message === `Error: ${ONLY}`,
 		"a single failure should be thrown as its own panic",
 	);
 
 	assert(
-		chained instanceof Error && chained.name === "SuppressedError",
-		"several failures should be thrown as a SuppressedError chain",
+		several instanceof Panic &&
+			several.name === "Panic (lifetime/CleanupsFailed)",
+		"several failures should be thrown as one lifetime/CleanupsFailed panic",
 	);
 
-	assert(
-		"error" in chained && "suppressed" in chained,
-		"the chain should hold an error and what it suppressed",
+	assertEquals(
+		several.message,
+		"2 cleanups failed while the lifetime ended.",
+		"the panic's message should count the failures",
 	);
-	const { error, suppressed } = chained;
+	const cause = readIssue(several.cause);
+
+	assertEquals(
+		cause?.code(),
+		"lifetime/CleanupsFailed",
+		"the panic's cause should be an issue of code lifetime/CleanupsFailed",
+	);
+
+	assertEquals(
+		cause?.message(),
+		"Several cleanups failed while the lifetime ended.",
+		"the issue's message should say several cleanups failed",
+	);
+	const facts = cause?.value();
 
 	assert(
-		error instanceof Panic && error.message === `Error: ${ACQUIRED_FIRST}`,
-		"the panic that ran last should be outermost in the chain",
+		typeof facts === "object" &&
+			facts !== null &&
+			"panics" in facts &&
+			Array.isArray(facts.panics),
+		"the issue's value should hold the panics",
 	);
 
-	assert(
-		suppressed instanceof Panic &&
-			suppressed.message === `Error: ${ACQUIRED_LAST}`,
-		"the panic that ran first should be suppressed by it",
+	assertEquals(
+		facts.panics.map((panic: unknown) => {
+			return panic instanceof Panic ? panic.message : panic;
+		}),
+		[`Error: ${ACQUIRED_LAST}`, `Error: ${ACQUIRED_FIRST}`],
+		"the panics should be in the order the cleanups ran: the last acquired first",
 	);
 });
 

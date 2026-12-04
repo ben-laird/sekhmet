@@ -296,7 +296,8 @@ assertEquals(
 ```
 
 Under `using` or `await using`, the same failures are thrown instead: one
-panic as it is, several chained as `SuppressedError`s, the latest outermost.
+panic as it is, several as one `Panic (lifetime/CleanupsFailed)`, whose
+cause is an issue holding them all in the order the cleanups ran.
 
 ## How to take a cleanup back
 

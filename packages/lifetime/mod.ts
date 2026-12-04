@@ -75,3 +75,4 @@ export {
 	SetupEnd,
 	type SetupEndVariants,
 } from "./src/setup-end/main/mod.ts";
+export type { CleanupsFailure } from "./src/teardown.ts";
