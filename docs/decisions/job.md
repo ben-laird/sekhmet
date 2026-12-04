@@ -479,6 +479,40 @@ in `@sekhmet/job/end/mini/unwrap`, and as methods on the main `JobEnd`. The
 group helpers `isPassing`, `isFailing`, `isHealthy`, `isUnhealthy` and
 `unmet` stay: they span variants.
 
+## Decisions (owner, 2026-12-03)
+
+### 20. Misuse panics carry a `job/…` issue, and unwraps go through enum's guards
+
+Part of [#164](https://github.com/ben-laird/sekhmet/issues/164)'s step 4,
+which makes every sekhmet panic carry an `@sekhmet/issue` issue as its cause.
+
+- **Unwraps.** `JobEnd`'s, `JobEvent`'s and `GraphError`'s `expect…` and
+  `unwrap…` call enum's `assertIsolated` with their message, so a failed
+  unwrap raises `enum/UnexpectedVariant` (value `{ expected, actual, cause }`,
+  the payload found as `cause`) like every other unwrap in sekhmet. There are
+  no per-package unwrap codes. The messages are unchanged.
+- **Misuse panics** are raised with `raiseToPanic`:
+
+  | Code                      | Issue message                                                                        | Value                                               |
+  | ------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------- |
+  | `job/NonPlainPlan`        | A job's plan must return a plain object.                                             | `NonPlainPlanCause` (`{ job, plan }`)               |
+  | `job/UndeclaredGuardRead` | A guard read a need it didn't declare in its reads.                                  | `UndeclaredGuardReadCause` (`{ job, guard, read }`) |
+  | `job/StepAfterFinish`     | A step was called after its job finished.                                            | `JobMisuseCause` (`{ job }`)                        |
+  | `job/CleanupAfterDispose` | A cleanup was registered after the job's cleanup started.                            | `CleanupMisuseCause` (`{ method }`)                 |
+  | `job/NotDisposable`       | cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose. | `CleanupMisuseCause` (`{ method: "use" }`)          |
+
+  The issue's message holds no runtime values; the panic keeps today's
+  message, which names the job, step, guard or method. The panic is named
+  after the code (`Panic (job/NonPlainPlan)`, was `Panic (NonPlainPlan)`).
+  The value records keep their `…Cause` names for now (see Open).
+- Job has no guard recognizing its own panics, so none changes.
+- **Open:** `catchFailure`'s "Unreachable" panic (mini, and the main that
+  gen-main writes from one template line) still has no issue; whether it
+  becomes enum's `assertEliminated` (`enum/ForbiddenVariant`) or a
+  `job/…` code is for the owner. Whether the value records are renamed
+  `…Info`, as workflow's were, is open too; `UndeclaredGuardReadCause` is
+  also `GraphError`'s payload.
+
 ## What sets job apart from effect
 
 |             | effect                                 | job                                                                             |

@@ -102,7 +102,8 @@ together. Terms Sekhmet's packages share, such as
   `Succeeded`, the primary variant; `expectFailed`, `unwrapFailed`,
   `unwrapFailedOr`, `unwrapFailedOrElse` and the same for `Blocked`): take a
   variant's payload out of an outcome; `expect…` and `unwrap…` panic on any
-  other variant, and `…Or` and `…OrElse` fall back.
+  other variant, with enum's `enum/UnexpectedVariant` issue as the cause, and
+  `…Or` and `…OrElse` fall back.
 - **Passing / failing** (`isPassing`, `isFailing`): whether the job did what
   the run needed. `Succeeded` and `Skipped` pass; the rest fail.
 - **Healthy / unhealthy** (`isHealthy`, `isUnhealthy`): whether something
@@ -156,8 +157,14 @@ together. Terms Sekhmet's packages share, such as
   constructors are imported from `@sekhmet/job/event`, since `Skipped`,
   `Blocked` and `Cancelled` would collide with the root's `JobEnd` ones.
 - **Misuse panic**: a bug in calling code, which panics rather than
-  returning an error: a plan that isn't plain data (`NonPlainPlan`), a
-  guard reading outside its `reads` (`UndeclaredGuardRead`), `r.step` after
-  the body finished (`StepAfterFinish`), and a cleanup registered after
-  disposal (`CleanupAfterDispose`) or given a value it can't dispose
-  (`NotDisposable`).
+  returning an error. Its cause is an [issue](../../../docs/glossary.md#issue)
+  whose code names the misuse, and the panic is named after it
+  (`Panic (job/NonPlainPlan)`): a plan that isn't plain data
+  (`job/NonPlainPlan`), a guard reading outside its `reads`
+  (`job/UndeclaredGuardRead`), `r.step` after the body finished
+  (`job/StepAfterFinish`), and a cleanup registered after disposal
+  (`job/CleanupAfterDispose`) or given a value it can't dispose
+  (`job/NotDisposable`). The issue's message is fixed wording; the panic's
+  message names the job, step, guard or method, and the issue's value holds
+  them as a record (`NonPlainPlanCause`, `UndeclaredGuardReadCause`,
+  `JobMisuseCause`, `CleanupMisuseCause`).

@@ -261,6 +261,11 @@ panics:
   every job has settled;
 - calling `r.step` after the body finished panics.
 
+Each of these misuse panics carries an issue as its cause, whose code names
+the misuse (`job/UndeclaredGuardRead`, `job/StepAfterFinish`, …; see the
+[glossary](glossary.md)), so a report says what went wrong and a test can
+check the code.
+
 Planning up front is also what makes `planJobs`, the dry run, possible: it
 is the same pass, without the bodies. An earlier design let a plan await
 another job's result before declaring its needs. It was dropped, because
