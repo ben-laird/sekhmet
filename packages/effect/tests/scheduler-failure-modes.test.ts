@@ -240,23 +240,103 @@ Deno.test("tasks that throw on a sync scheduler throw together once it is idle",
 	};
 
 	// When: it runs
-	const error = assertThrows(
+	const panic = assertThrows(
 		() => scheduler.run(seed),
-		AggregateError,
-		"",
-		"two throws should leave run() as one AggregateError",
+		Panic,
+		"2 scheduled tasks threw.",
+		"two throws should leave run() as one Panic",
 	);
 
-	// Then: both throws are in it, the other task ran, and the scheduler is idle
+	// Then: its issue holds both throws in order, the other task ran, and the
+	// scheduler is idle
 	assertEquals(
-		error.errors.map((each) => each instanceof Error && each.message),
+		panic.name,
+		"Panic (effect/SeveralTasksThrew)",
+		"the panic should be named after its issue's code",
+	);
+
+	const cause = readIssue(panic.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		cause.code(),
+		"effect/SeveralTasksThrew",
+		"the issue's code should say several tasks threw",
+	);
+
+	assertEquals(
+		cause.message(),
+		"Several scheduled tasks threw.",
+		"the issue's message should hold no runtime values",
+	);
+
+	const info = cause.value();
+
+	assert(
+		typeof info === "object" &&
+			info !== null &&
+			"thrown" in info &&
+			Array.isArray(info.thrown),
+		"the issue's value should hold the throws",
+	);
+
+	assertEquals(
+		info.thrown.map((each) => each instanceof Error && each.message),
 		[TASK_FAILURE, TASK_FAILURE],
-		"the error should hold both tasks' throws",
+		"the issue should hold both tasks' throws, in order",
 	);
 
 	assertEquals(ran, ["between"], "a task between two throws should run");
 
 	assert(scheduler.state.isIdle(), "the scheduler should end Idle");
+});
+
+Deno.test("hostile throws from several tasks still leave as one Panic holding them", () => {
+	// Given: a sync scheduler whose two tasks throw objects that throw when read
+	const scheduler = new Scheduler({ schedule: sync() });
+	const first = hostileProxy();
+	const second = hostileProxy();
+
+	// When: it runs them
+	const panic = assertThrows(
+		() => {
+			scheduler.run(() => {
+				scheduler.run(() => {
+					throw first;
+				});
+				scheduler.run(() => {
+					throw second;
+				});
+			});
+		},
+		Panic,
+		"2 scheduled tasks threw.",
+		"two hostile throws should still leave run() as one Panic",
+	);
+
+	// Then: its issue holds the very values thrown, in order
+	const info = readIssue(panic.cause)?.value();
+
+	assert(
+		typeof info === "object" &&
+			info !== null &&
+			"thrown" in info &&
+			Array.isArray(info.thrown),
+		"the issue's value should hold the throws",
+	);
+
+	assertStrictEquals(
+		info.thrown[0],
+		first,
+		"the first throw should come first",
+	);
+
+	assertStrictEquals(
+		info.thrown[1],
+		second,
+		"the second throw should come second",
+	);
 });
 
 Deno.test("an effect step that returns anything but a continuation ends its fiber Panicked", async (t) => {
