@@ -11,6 +11,7 @@
 
 import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { Schema, type SchemaInit } from "./schema.ts";
 
 /**
@@ -127,7 +128,7 @@ function assertViewKeys(view: object): void {
 		if (Object.hasOwn(RESERVED_VIEW_NAMES, key) || key === "__proto__") {
 			raiseInvalidViewKey({
 				key,
-				message: `viewed: "${key}" is reserved, not a view key`,
+				message: `viewed: "${describeThrown(key)}" is reserved, not a view key`,
 			});
 		}
 	}

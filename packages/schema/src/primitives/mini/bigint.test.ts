@@ -173,7 +173,7 @@ Deno.test("bigint's multipleOf panics on a divisor that is not positive", () => 
 
 Deno.test("bigint's multipleOf panics on a hostile divisor without running its code", () => {
 	/** How the panic's message describes a divisor that isn't a bigint. */
-	const DESCRIBED = "got a value of type object";
+	const DESCRIBED = "got [object Object]";
 
 	// Given: a divisor passed past the types, whose conversions throw
 	const hostile = {

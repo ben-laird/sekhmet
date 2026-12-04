@@ -1115,10 +1115,12 @@ its cause, raised with `raiseToPanic`, so its name is the issue's code:
 - **One code for both divisors.** `bigint`'s and `number`'s `multipleOf`
   break the same rule, so they share `schema/InvalidDivisor`; the panic's
   message says which kind of divisor was needed.
-- **Building a message never throws.** A divisor passed past the types (not a
-  number or bigint) is described by its type, not converted, and `bigint`'s
-  `multipleOf` checks the type before comparing, so a hostile `valueOf` or
-  `toString` never runs and the throw is still a `Panic`.
+- **Building a message never throws.** Every runtime value a panic's message
+  names (a divisor, a view key, a member's key, a shared word) goes through
+  `@sekhmet/panic`'s `describeThrown`, never `String()` or a template literal,
+  and `bigint`'s `multipleOf` checks the divisor's type before comparing, so
+  a hostile `valueOf` or `toString` never runs and the throw is still a
+  `Panic`.
 - **`fromMiniView` gets its code from gen-main's config.** Gen-main writes
   the static from one template, so the code is a field of the `views` config
   (`subclassCode`), and the issue's value holds the instance under the

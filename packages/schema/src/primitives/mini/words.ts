@@ -8,6 +8,7 @@
 
 import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 
 /** The words `stringbool` reads as `true` by default. */
 export const STRINGBOOL_TRUTHY: readonly string[] = Object.freeze([
@@ -66,7 +67,7 @@ export function wordReader(words: Words | undefined): ReadWord {
 		});
 
 		raiseToPanic(ambiguousWords, {
-			message: `stringbool words are both truthy and falsy: ${shared.join(", ")}`,
+			message: `stringbool words are both truthy and falsy: ${shared.map(describeThrown).join(", ")}`,
 		});
 	}
 

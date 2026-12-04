@@ -10,6 +10,7 @@ import { isolate } from "@sekhmet/enum/core/mini/isolate";
 import { isSome, None, type Option, Some } from "@sekhmet/enum/option/mini";
 import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { SchemaNode } from "@/src/node/mini/core.ts";
 import { type AnySchema, Schema } from "./schema.ts";
@@ -289,7 +290,7 @@ function assertNoPrototypeMembers(prototype: unknown): void {
 		});
 
 		raiseToPanic(uncopyableSubclass, {
-			message: `annotate: a subclass with prototype members (${own.map(String).join(", ")}) can't be copied; annotate a plain Schema`,
+			message: `annotate: a subclass with prototype members (${own.map(describeThrown).join(", ")}) can't be copied; annotate a plain Schema`,
 		});
 	}
 

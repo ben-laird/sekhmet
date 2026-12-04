@@ -7,24 +7,13 @@
 
 import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
-
-/**
- * Describes a divisor for a panic's message without running its code: a
- * number or bigint as written, and anything else (passed past the types) by
- * its type, so building the message never throws.
- */
-function describeDivisor(divisor: number | bigint): string {
-	if (typeof divisor === "number" || typeof divisor === "bigint") {
-		return String(divisor);
-	}
-
-	return `a value of type ${typeof divisor}`;
-}
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 
 /**
  * Panics with a `schema/InvalidDivisor` issue whose value is `{ divisor }`,
  * and a message saying what kind of divisor `multipleOf` `needs` and which
- * one it got.
+ * one it got, described with `describeThrown`, so a divisor passed past the
+ * types never runs its own conversions.
  */
 export function raiseInvalidDivisor({
 	divisor,
@@ -40,6 +29,6 @@ export function raiseInvalidDivisor({
 	});
 
 	return raiseToPanic(invalidDivisor, {
-		message: `multipleOf needs a ${needs} divisor, got ${describeDivisor(divisor)}`,
+		message: `multipleOf needs a ${needs} divisor, got ${describeThrown(divisor)}`,
 	});
 }
