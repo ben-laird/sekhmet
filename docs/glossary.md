@@ -160,11 +160,13 @@ imported from `@sekhmet/panic`, which re-exports it and handles panics. Two
 copies of primordials recognize each other's panics: `instanceof Panic` reads
 the [panic mark](../packages/primordials/docs/glossary.md).
 [#164](https://github.com/ben-laird/sekhmet/issues/164) decides that
-Sekhmet only ever throws `Panic`s, and Sekhmet's own code throws nothing
-else, each preferably caused by an [issue](#issue). One gap remains until
-#164's step 5 (guarding options): a hostile options object, one whose getter
-or Proxy trap throws, can still let that foreign throw out of a call that
-reads it. A boundary wraps any throw that isn't a `Panic` in one.
+Sekhmet's own code throws only `Panic`s, each caused by an [issue](#issue)
+(its codes are listed there). A callback's own throw passes through
+unchanged until a [boundary](#panic-boundary) wraps it as a
+[foreign throw](#foreign-throw), and the language's `SuppressedError` (a
+`using` body and its disposal both throwing) is the engine's. One gap
+remains until step 5 of #164: a call that reads a hostile options object,
+one whose getter or Proxy trap throws, lets that throw out as it is.
 
 ### Payload
 
