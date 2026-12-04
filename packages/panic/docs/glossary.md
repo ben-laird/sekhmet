@@ -53,6 +53,12 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   isn't foreign. The first boundary that catches a foreign throw wraps it.
 - **`asPanic`** (`asPanic({ thrown, name })`): the panic a thrown value is:
   itself when it is a `Panic`, otherwise a wrapper of that name.
+- **Describe a thrown value** (`describeThrown(thrown)`): any value as one
+  piece of text, for a panic's message, never throwing: an error-like object
+  as `name: message`, any other object as its tag, a primitive as its
+  string. A Proxy, a revoked Proxy, a throwing getter or `toString`, or a
+  Symbol where a string was typed still gives text. A wrapper's message, the
+  hook failure's and `panic/RuledOutErr`'s are built with it.
 - **Wrapper** (`Panic (Foreign)`): the `Panic` a boundary makes of a foreign
   throw, whose `cause` is the thrown value and whose stack is that value's
   own. It is what is reported and what travels. A runtime reuses an object's
