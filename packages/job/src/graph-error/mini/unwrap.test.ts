@@ -2,7 +2,14 @@
  * The GraphError unwraps: each gives what its variant names, and panics or
  * falls back on another kind.
  */
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import { code, message, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 import {
 	Cycle,
 	type CycleCause,
@@ -77,14 +84,14 @@ Deno.test("the DuplicateName unwraps give what it names, or panic or fall back o
 
 		assertThrows(
 			() => expectDuplicateName(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectDuplicateName on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapDuplicateName(other),
-			Error,
+			Panic,
 			"GraphError unwrapDuplicateName failed!",
 			"unwrapDuplicateName on another kind should panic",
 		);
@@ -154,14 +161,14 @@ Deno.test("the DuplicateKey unwraps give what it names, or panic or fall back ot
 
 		assertThrows(
 			() => expectDuplicateKey(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectDuplicateKey on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapDuplicateKey(other),
-			Error,
+			Panic,
 			"GraphError unwrapDuplicateKey failed!",
 			"unwrapDuplicateKey on another kind should panic",
 		);
@@ -233,14 +240,14 @@ Deno.test("the UndeclaredGuardRead unwraps give what it names, or panic or fall 
 
 			assertThrows(
 				() => expectUndeclaredGuardRead(other, EXPECTATION),
-				Error,
+				Panic,
 				EXPECTATION,
 				"expectUndeclaredGuardRead on another kind should panic with the expectation",
 			);
 
 			assertThrows(
 				() => unwrapUndeclaredGuardRead(other),
-				Error,
+				Panic,
 				"GraphError unwrapUndeclaredGuardRead failed!",
 				"unwrapUndeclaredGuardRead on another kind should panic",
 			);
@@ -318,14 +325,14 @@ Deno.test("the Cycle unwraps give what it names, or panic or fall back otherwise
 
 		assertThrows(
 			() => expectCycle(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectCycle on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapCycle(other),
-			Error,
+			Panic,
 			"GraphError unwrapCycle failed!",
 			"unwrapCycle on another kind should panic",
 		);
@@ -367,4 +374,46 @@ Deno.test("the Cycle unwraps give what it names, or panic or fall back otherwise
 			"unwrapCycleOrElse should fall back on another kind",
 		);
 	});
+});
+
+Deno.test("a failed unwrap panics with enum's UnexpectedVariant issue, holding the graph error and what it names", () => {
+	// Given: a Cycle graph error
+	const error = Cycle(CYCLE.path);
+
+	// When: it is unwrapped as a DuplicateName
+	const thrown = assertThrows(
+		() => unwrapDuplicateName(error),
+		Panic,
+		"GraphError unwrapDuplicateName failed!",
+		"unwrapDuplicateName on a Cycle should panic",
+	);
+
+	// Then: the panic is named after enum's code, and its cause is that issue
+	assertEquals(
+		thrown.name,
+		"Panic (enum/UnexpectedVariant)",
+		"the panic should be named after the issue's code",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		message(cause),
+		"Expected DuplicateName, found Cycle.",
+		"the issue's message should name the kind expected and the kind found",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["DuplicateName"], actual: error, cause: CYCLE },
+		"the issue should hold the kind expected, the graph error, and what it names as the cause",
+	);
 });

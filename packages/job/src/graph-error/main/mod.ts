@@ -428,14 +428,15 @@ export class GraphError extends mini.GraphError {
 	 *
 	 * @param message - The panic's message if it is not `DuplicateName`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the graph error as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DuplicateKey, DuplicateName } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(DuplicateName("build").expectDuplicateName("must be DuplicateName"), { name: "build" });
-	 * assertThrows(() => DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).expectDuplicateName("must be DuplicateName"), Error, "must be DuplicateName");
+	 * assertThrows(() => DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).expectDuplicateName("must be DuplicateName"), Panic, "must be DuplicateName");
 	 * ```
 	 * @see {@link mini.expectDuplicateName}
 	 */
@@ -449,14 +450,15 @@ export class GraphError extends mini.GraphError {
 	 * `DuplicateName`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} GraphError unwrapDuplicateName failed!, with the graph error as its cause, otherwise
+	 * @throws {Panic} GraphError unwrapDuplicateName failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DuplicateKey, DuplicateName } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(DuplicateName("build").unwrapDuplicateName(), { name: "build" });
-	 * assertThrows(() => DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).unwrapDuplicateName(), Error, "GraphError unwrapDuplicateName failed!");
+	 * assertThrows(() => DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).unwrapDuplicateName(), Panic, "GraphError unwrapDuplicateName failed!");
 	 * ```
 	 * @see {@link mini.unwrapDuplicateName}
 	 */
@@ -514,14 +516,15 @@ export class GraphError extends mini.GraphError {
 	 *
 	 * @param message - The panic's message if it is not `DuplicateKey`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the graph error as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DuplicateKey, UndeclaredGuardRead } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).expectDuplicateKey("must be DuplicateKey"), { key: "linux", names: ["test linux", "test-linux"] });
-	 * assertThrows(() => UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).expectDuplicateKey("must be DuplicateKey"), Error, "must be DuplicateKey");
+	 * assertThrows(() => UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).expectDuplicateKey("must be DuplicateKey"), Panic, "must be DuplicateKey");
 	 * ```
 	 * @see {@link mini.expectDuplicateKey}
 	 */
@@ -535,14 +538,15 @@ export class GraphError extends mini.GraphError {
 	 * `DuplicateKey`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} GraphError unwrapDuplicateKey failed!, with the graph error as its cause, otherwise
+	 * @throws {Panic} GraphError unwrapDuplicateKey failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { DuplicateKey, UndeclaredGuardRead } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(DuplicateKey({ key: "linux", names: ["test linux", "test-linux"] }).unwrapDuplicateKey(), { key: "linux", names: ["test linux", "test-linux"] });
-	 * assertThrows(() => UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).unwrapDuplicateKey(), Error, "GraphError unwrapDuplicateKey failed!");
+	 * assertThrows(() => UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).unwrapDuplicateKey(), Panic, "GraphError unwrapDuplicateKey failed!");
 	 * ```
 	 * @see {@link mini.unwrapDuplicateKey}
 	 */
@@ -600,14 +604,15 @@ export class GraphError extends mini.GraphError {
 	 *
 	 * @param message - The panic's message if it is not `UndeclaredGuardRead`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the graph error as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cycle, UndeclaredGuardRead } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).expectUndeclaredGuardRead("must be UndeclaredGuardRead"), { job: "publish", guard: "version succeeded", read: "version" });
-	 * assertThrows(() => Cycle(["a", "b", "a"]).expectUndeclaredGuardRead("must be UndeclaredGuardRead"), Error, "must be UndeclaredGuardRead");
+	 * assertThrows(() => Cycle(["a", "b", "a"]).expectUndeclaredGuardRead("must be UndeclaredGuardRead"), Panic, "must be UndeclaredGuardRead");
 	 * ```
 	 * @see {@link mini.expectUndeclaredGuardRead}
 	 */
@@ -621,14 +626,15 @@ export class GraphError extends mini.GraphError {
 	 * `UndeclaredGuardRead`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} GraphError unwrapUndeclaredGuardRead failed!, with the graph error as its cause, otherwise
+	 * @throws {Panic} GraphError unwrapUndeclaredGuardRead failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cycle, UndeclaredGuardRead } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(UndeclaredGuardRead({ job: "publish", guard: "version succeeded", read: "version" }).unwrapUndeclaredGuardRead(), { job: "publish", guard: "version succeeded", read: "version" });
-	 * assertThrows(() => Cycle(["a", "b", "a"]).unwrapUndeclaredGuardRead(), Error, "GraphError unwrapUndeclaredGuardRead failed!");
+	 * assertThrows(() => Cycle(["a", "b", "a"]).unwrapUndeclaredGuardRead(), Panic, "GraphError unwrapUndeclaredGuardRead failed!");
 	 * ```
 	 * @see {@link mini.unwrapUndeclaredGuardRead}
 	 */
@@ -686,14 +692,15 @@ export class GraphError extends mini.GraphError {
 	 *
 	 * @param message - The panic's message if it is not `Cycle`
 	 * @returns What it names
-	 * @throws {Panic} With `message`, and the graph error as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cycle, DuplicateName } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(Cycle(["a", "b", "a"]).expectCycle("must be Cycle"), { path: ["a", "b", "a"] });
-	 * assertThrows(() => DuplicateName("build").expectCycle("must be Cycle"), Error, "must be Cycle");
+	 * assertThrows(() => DuplicateName("build").expectCycle("must be Cycle"), Panic, "must be Cycle");
 	 * ```
 	 * @see {@link mini.expectCycle}
 	 */
@@ -707,14 +714,15 @@ export class GraphError extends mini.GraphError {
 	 * `Cycle`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} GraphError unwrapCycle failed!, with the graph error as its cause, otherwise
+	 * @throws {Panic} GraphError unwrapCycle failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Cycle, DuplicateName } from "@sekhmet/job/graph-error";
 	 *
 	 * assertEquals(Cycle(["a", "b", "a"]).unwrapCycle(), { path: ["a", "b", "a"] });
-	 * assertThrows(() => DuplicateName("build").unwrapCycle(), Error, "GraphError unwrapCycle failed!");
+	 * assertThrows(() => DuplicateName("build").unwrapCycle(), Panic, "GraphError unwrapCycle failed!");
 	 * ```
 	 * @see {@link mini.unwrapCycle}
 	 */

@@ -2,7 +2,14 @@
  * The JobEnd unwraps: for each variant that holds a payload (`Succeeded`,
  * `Failed`, `Blocked`), they give it, and panic or fall back on another kind.
  */
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import { code, message, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 import { Blocked, Cancelled, Failed, type JobEnd, Succeeded } from "./core.ts";
 import {
 	expect,
@@ -47,14 +54,14 @@ Deno.test("Succeeded's unwraps", async (t) => {
 
 		assertThrows(
 			() => expect(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expect on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrap(other),
-			Error,
+			Panic,
 			"JobEnd unwrap failed!",
 			"unwrap on another kind should panic",
 		);
@@ -120,14 +127,14 @@ Deno.test("Failed's unwraps", async (t) => {
 
 		assertThrows(
 			() => expectFailed(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectFailed on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapFailed(other),
-			Error,
+			Panic,
 			"JobEnd unwrapFailed failed!",
 			"unwrapFailed on another kind should panic",
 		);
@@ -183,14 +190,14 @@ Deno.test("Blocked's unwraps", async (t) => {
 
 		assertThrows(
 			() => expectBlocked(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectBlocked on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapBlocked(other),
-			Error,
+			Panic,
 			"JobEnd unwrapBlocked failed!",
 			"unwrapBlocked on another kind should panic",
 		);
@@ -218,4 +225,49 @@ Deno.test("Blocked's unwraps", async (t) => {
 			"unwrapBlockedOrElse should compute the fallback on another kind",
 		);
 	});
+});
+
+Deno.test("a failed unwrap panics with enum's UnexpectedVariant issue, holding the outcome and what its body threw", () => {
+	// Given: a failed outcome
+	/** What the failed job's body threw. */
+	const FAILURE = "boom";
+
+	const outcome: JobEnd<string> = Failed(FAILURE);
+
+	// When: it is unwrapped as a success
+	const thrown = assertThrows(
+		() => expect(outcome, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expect on a Failed outcome should panic",
+	);
+
+	// Then: the panic is named after enum's code, and its cause is that issue
+	assertEquals(
+		thrown.name,
+		"Panic (enum/UnexpectedVariant)",
+		"the panic should be named after the issue's code",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		message(cause),
+		"Expected Succeeded, found Failed.",
+		"the issue's message should name the kind expected and the kind found",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Succeeded"], actual: outcome, cause: FAILURE },
+		"the issue should hold the kind expected, the outcome, and what its body threw as the cause",
+	);
 });

@@ -440,14 +440,15 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 *
 	 * @param message - The panic's message if it is not `Succeeded`
 	 * @returns The value
-	 * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Failed, Succeeded } from "@sekhmet/job/end";
 	 *
 	 * assertEquals(Succeeded("dist").expect("must be Succeeded"), "dist");
-	 * assertThrows(() => Failed<string>("boom").expect("must be Succeeded"), Error, "must be Succeeded");
+	 * assertThrows(() => Failed<string>("boom").expect("must be Succeeded"), Panic, "must be Succeeded");
 	 * ```
 	 * @see {@link mini.expect}
 	 */
@@ -461,14 +462,15 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * `Succeeded`.
 	 *
 	 * @returns The value
-	 * @throws {Panic} JobEnd unwrap failed!, with the outcome as its cause, otherwise
+	 * @throws {Panic} JobEnd unwrap failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Failed, Succeeded } from "@sekhmet/job/end";
 	 *
 	 * assertEquals(Succeeded("dist").unwrap(), "dist");
-	 * assertThrows(() => Failed<string>("boom").unwrap(), Error, "JobEnd unwrap failed!");
+	 * assertThrows(() => Failed<string>("boom").unwrap(), Panic, "JobEnd unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrap}
 	 */
@@ -521,14 +523,15 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 *
 	 * @param message - The panic's message if it is not `Failed`
 	 * @returns What the body threw
-	 * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Failed, Succeeded } from "@sekhmet/job/end";
 	 *
 	 * assertEquals(Failed("boom").expectFailed("must be Failed"), "boom");
-	 * assertThrows(() => Succeeded("dist").expectFailed("must be Failed"), Error, "must be Failed");
+	 * assertThrows(() => Succeeded("dist").expectFailed("must be Failed"), Panic, "must be Failed");
 	 * ```
 	 * @see {@link mini.expectFailed}
 	 */
@@ -542,14 +545,15 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * `Failed`.
 	 *
 	 * @returns What the body threw
-	 * @throws {Panic} JobEnd unwrapFailed failed!, with the outcome as its cause, otherwise
+	 * @throws {Panic} JobEnd unwrapFailed failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Failed, Succeeded } from "@sekhmet/job/end";
 	 *
 	 * assertEquals(Failed("boom").unwrapFailed(), "boom");
-	 * assertThrows(() => Succeeded("dist").unwrapFailed(), Error, "JobEnd unwrapFailed failed!");
+	 * assertThrows(() => Succeeded("dist").unwrapFailed(), Panic, "JobEnd unwrapFailed failed!");
 	 * ```
 	 * @see {@link mini.unwrapFailed}
 	 */
@@ -602,14 +606,15 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 *
 	 * @param message - The panic's message if it is not `Blocked`
 	 * @returns The needs that blocked it
-	 * @throws {Panic} With `message`, and the outcome as its cause, otherwise
+	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Succeeded } from "@sekhmet/job/end";
 	 *
 	 * assertEquals(Blocked(["lint"]).expectBlocked("must be Blocked"), ["lint"]);
-	 * assertThrows(() => Succeeded("dist").expectBlocked("must be Blocked"), Error, "must be Blocked");
+	 * assertThrows(() => Succeeded("dist").expectBlocked("must be Blocked"), Panic, "must be Blocked");
 	 * ```
 	 * @see {@link mini.expectBlocked}
 	 */
@@ -623,14 +628,15 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * `Blocked`.
 	 *
 	 * @returns The needs that blocked it
-	 * @throws {Panic} JobEnd unwrapBlocked failed!, with the outcome as its cause, otherwise
+	 * @throws {Panic} JobEnd unwrapBlocked failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Blocked, Succeeded } from "@sekhmet/job/end";
 	 *
 	 * assertEquals(Blocked(["lint"]).unwrapBlocked(), ["lint"]);
-	 * assertThrows(() => Succeeded("dist").unwrapBlocked(), Error, "JobEnd unwrapBlocked failed!");
+	 * assertThrows(() => Succeeded("dist").unwrapBlocked(), Panic, "JobEnd unwrapBlocked failed!");
 	 * ```
 	 * @see {@link mini.unwrapBlocked}
 	 */

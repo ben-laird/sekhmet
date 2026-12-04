@@ -2,7 +2,14 @@
  * The JobEvent unwraps: each gives what its variant names, and panics or
  * falls back on another kind.
  */
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import { code, message, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 import { Succeeded } from "@/src/end/mini/core.ts";
 import {
 	Blocked,
@@ -110,14 +117,14 @@ Deno.test("the Started unwraps give what it names, or panic or fall back otherwi
 
 		assertThrows(
 			() => expectStarted(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectStarted on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapStarted(other),
-			Error,
+			Panic,
 			"JobEvent unwrapStarted failed!",
 			"unwrapStarted on another kind should panic",
 		);
@@ -187,14 +194,14 @@ Deno.test("the StepStarted unwraps give what it names, or panic or fall back oth
 
 		assertThrows(
 			() => expectStepStarted(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectStepStarted on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapStepStarted(other),
-			Error,
+			Panic,
 			"JobEvent unwrapStepStarted failed!",
 			"unwrapStepStarted on another kind should panic",
 		);
@@ -264,14 +271,14 @@ Deno.test("the StepSucceeded unwraps give what it names, or panic or fall back o
 
 		assertThrows(
 			() => expectStepSucceeded(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectStepSucceeded on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapStepSucceeded(other),
-			Error,
+			Panic,
 			"JobEvent unwrapStepSucceeded failed!",
 			"unwrapStepSucceeded on another kind should panic",
 		);
@@ -341,14 +348,14 @@ Deno.test("the StepFailed unwraps give what it names, or panic or fall back othe
 
 		assertThrows(
 			() => expectStepFailed(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectStepFailed on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapStepFailed(other),
-			Error,
+			Panic,
 			"JobEvent unwrapStepFailed failed!",
 			"unwrapStepFailed on another kind should panic",
 		);
@@ -422,14 +429,14 @@ Deno.test("the Finished unwraps give what it names, or panic or fall back otherw
 
 		assertThrows(
 			() => expectFinished(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectFinished on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapFinished(other),
-			Error,
+			Panic,
 			"JobEvent unwrapFinished failed!",
 			"unwrapFinished on another kind should panic",
 		);
@@ -499,14 +506,14 @@ Deno.test("the Skipped unwraps give what it names, or panic or fall back otherwi
 
 		assertThrows(
 			() => expectSkipped(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectSkipped on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapSkipped(other),
-			Error,
+			Panic,
 			"JobEvent unwrapSkipped failed!",
 			"unwrapSkipped on another kind should panic",
 		);
@@ -576,14 +583,14 @@ Deno.test("the Blocked unwraps give what it names, or panic or fall back otherwi
 
 		assertThrows(
 			() => expectBlocked(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectBlocked on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapBlocked(other),
-			Error,
+			Panic,
 			"JobEvent unwrapBlocked failed!",
 			"unwrapBlocked on another kind should panic",
 		);
@@ -653,14 +660,14 @@ Deno.test("the Cancelled unwraps give what it names, or panic or fall back other
 
 		assertThrows(
 			() => expectCancelled(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectCancelled on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapCancelled(other),
-			Error,
+			Panic,
 			"JobEvent unwrapCancelled failed!",
 			"unwrapCancelled on another kind should panic",
 		);
@@ -702,4 +709,46 @@ Deno.test("the Cancelled unwraps give what it names, or panic or fall back other
 			"unwrapCancelledOrElse should fall back on another kind",
 		);
 	});
+});
+
+Deno.test("a failed unwrap panics with enum's UnexpectedVariant issue, holding the event and what it names", () => {
+	// Given: a StepStarted event
+	const event = StepStarted(STEP_STARTED);
+
+	// When: it is unwrapped as a Started event
+	const thrown = assertThrows(
+		() => unwrapStarted(event),
+		Panic,
+		"JobEvent unwrapStarted failed!",
+		"unwrapStarted on a StepStarted event should panic",
+	);
+
+	// Then: the panic is named after enum's code, and its cause is that issue
+	assertEquals(
+		thrown.name,
+		"Panic (enum/UnexpectedVariant)",
+		"the panic should be named after the issue's code",
+	);
+
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		message(cause),
+		"Expected Started, found StepStarted.",
+		"the issue's message should name the kind expected and the kind found",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Started"], actual: event, cause: STEP_STARTED },
+		"the issue should hold the kind expected, the event, and what it names as the cause",
+	);
 });
