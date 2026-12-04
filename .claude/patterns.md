@@ -112,6 +112,7 @@ function renderStatus(status: Status): string {
 
 ```ts ignore
 import { assertIsolated, union, unionKinds } from "@sekhmet/enum/core/mini";
+import { unreachable } from "@sekhmet/workflow/unreachable";
 
 function manualMatch(status: Status): string {
 	const kind = unionKinds(status);
@@ -131,9 +132,9 @@ function manualMatch(status: Status): string {
 			return `Failed: ${error.message}`;
 		}
 		default:
-			// Exhaustiveness check
-			const _exhaustive: never = kind;
-			throw new Error(`Unhandled case: ${_exhaustive}`);
+			// A new variant makes this a compile error; at runtime it panics
+			// as `Panic (workflow/Unreachable)`
+			return unreachable({ value: kind });
 	}
 }
 ```
@@ -844,14 +845,19 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 - **Views (`views` in the config).** A Struct-based primary can carry
   _views_: own properties holding the children a value was built from
   (schema's `object(…).shape`; see the schema design's "Typed sub-schemas
-  (#37)"). Its config entry sets `views: { any: "AnySchema" }`, naming the
-  mini alias every value is assignable to, and each wrap target of it sets
+  (#37)"). Its config entry sets
+  `views: { any: "AnySchema", subclassCode: "schema/SubclassView" }`,
+  naming the mini alias every value is assignable to and the code of the
+  issue `fromMiniView` panics with, and each wrap target of it sets
   `views: true`. Then:
   - main gets a static `fromMiniView`, which builds a main instance over the
     same params and copies the value's own properties (the view) onto it.
-    It always copies (a main receiver's view comes along too) and panics
-    with a `TypeError` on any other prototype than mini's or main's class,
-    since a subclass would lose its behaviour in the copy;
+    It always copies (a main receiver's view comes along too) and, on any
+    other prototype than mini's or main's class, panics as
+    `Panic (schema/SubclassView)`, caused by an issue of that code whose
+    value holds the instance (`{ schema: self }`, a module-private
+    `SubclassViewInfo`), since a subclass would lose its behaviour in the
+    copy;
   - a returned intersection naming exactly one wrap target
     (`Schema<I, O, E> & ObjectView<S>`) spells the target as main and
     converts through `fromMiniView`; a second wrap target, or one whose type
@@ -885,7 +891,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `Target.fromMini(value).map(($value0) => { return Result.fromMini($value0); })`
   (the primary's mapper for that argument, which leaves the user's value
   inside alone), and re-applies the narrowing the mapping widened with
-  `eliminate`, panicking as unreachable otherwise, as mini does. Only a
+  `assertEliminated`, which panics with an `enum/ForbiddenVariant` issue
+  otherwise, as mini does. Only a
   narrowing of one string-literal kind (`Enum<Eliminate<V, "K">> & P<…>`)
   whose variants take the same argument can be mapped.
 - **Error conversions.** A type parameter no wrap target can name, whose
