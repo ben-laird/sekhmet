@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-04
+
+### Fixed
+
+- Building a DispatchSignal outside the package, which the types already refuse, throws a Panic (IllegalConstructor) with the same message, where it was a TypeError; new DispatchSignal() with no argument panics the same way. Code that checks instanceof TypeError for it checks instanceof Panic instead (#164)
+
 ## [0.5.0] - 2026-12-01
 
 ### Changed

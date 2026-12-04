@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-04
+
+### Changed
+
+- **BREAKING** An Issue is now a plain, immutable description with no state: Issue<T> takes one type parameter (the residue R is gone) and is covariant in T. issue({ value, code, message, hint?, docs? }) builds one, and code, message, hint, docs, wrap and render are what is left, with one new reader: value() returns the issue's T directly (0.5.0 read it through unhandled(), as an Option). wrap's value is Wrapped<T>, and render follows causes with no "(handled)" mark. Removed outright, with no replacement in this package: the @sekhmet/issue/state feature (IssueState and its Unhandled and Handled), the @sekhmet/issue/attempt feature (Attempt, AlreadyHandled, Handled, Failed, Panicked and their functions), and the issue functions that read or switched the state: state, unhandled, handled, isUnhandled(And), isHandled(And), attempt, handle, recoverWith (and RecoverWithOptions), toResult, inspectUnhandled, inspectHandled, expectHandled, unwrapHandled, handledOr(Else), expectUnhandled, unwrapUnhandled and unhandledOr(Else), with the paths @sekhmet/issue/issue/mini/handling, …/predicates and …/unwrap. Recovery and its combinators leave the package too: @sekhmet/issue/recovery and its mini paths are gone. There is no published Recovery until @sekhmet/effect's Effect covers it (#249); it lives on, unchanged, only in the unpublished @sekhmet/breaker. If you use @sekhmet/issue/recovery, stay on @sekhmet/issue 0.5.0, or replace a recovery with a plain function of the issue's value, running async work under your panic runtime's catchUnwind for an Outcome. Keep the result where you kept the residue, and drop the second type argument from Issue and issue (#164)
+
 ## [0.5.0] - 2026-12-01
 
 ### Changed

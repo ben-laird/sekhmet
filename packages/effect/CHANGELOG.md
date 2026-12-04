@@ -4,6 +4,23 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-04
+
+### Added
+
+- Add ask, mapInput and provide to @sekhmet/effect's effect feature, as mini functions and in main: ask() is an effect that succeeds with its own input, to start an effect that reads its dependencies; effect.mapInput(adapt) runs an effect with the input adapt makes from the one it is given; and effect.provide(input) gives an effect its whole input, so that it reads nothing from the runtime. ask costs what a Success does, and mapInput and provide one step each (#289).
+- zipWith runs two effects concurrently, as zip does, and combines their values with a function: zipWith(self, { other, combine }) from mini and from @sekhmet/effect/concurrency (and the root), and effect.zipWith({ other, combine }) on main Effect. combine is given the pair zip yields, combine: ([left, right]) => …, so zipWith is zip, then map with the same callback: it fails, panics, cancels and takes the steps of the two written out, and a throw in combine is an exception, as in any operator. ZipWithParams names its argument (#289)
+
+### Changed
+
+- **BREAKING** A schedule now learns why each turn starts: ScheduleContext.reason is a TurnReason, "Started" (Scheduler.run reached an idle scheduler), "Resumed" (the new Scheduler.resume did) or "Continued" (tasks left after a turn), and a fiber goes on through resume once an Async step resolves. throttled runs a Started turn on a microtask where its count would have run it at once, so fork always returns before its effect runs, however much ran on the scheduler before (#222). batched starts every burst of new work (a Started turn) on a microtask, whatever the last burst ran, while a fiber resuming after a light turn still backs off to a macrotask (#296). Breaking: a hand-built ScheduleContext now needs a reason.
+- **BREAKING** Main Effect's and, andThen, or and orElse infer what their mini functions do (#237): each is mini's signature with self as a typed this, so values and errors join as in mini (two string-literal errors make a union, the wider of two error classes wins), and the input is still what both steps need. A union of effects whose callback would be handed different values or errors, such as (Effect<I, string, E> | Effect<I, number, E>).andThen(...), no longer compiles, as in mini: annotate it with one type (Effect<I, string | number, E>). Calls that were rejected for widening now compile and widen: annotate the result where the narrower type matters. Explicit type arguments keep their positions; signatures no longer name Decided.
+- **BREAKING** joinEffect (the Fiber method, concurrency's function and mini's) reads nothing of its input and is now typed so: generic in its input, unknown by default, where it was void, so a joined fiber fits in a chain that reads a Config. JoinedEffect takes the input as a third type argument. An effect inferred from it no longer takes an Effect<void, …> where its own type decides the input: on the right of its zip, in andThen<U>(…) or orElse<F>(…) with the input left out, or assigned later to a let, array or Map inferred from it; nor is an Effect<void, …> a JoinedEffect<T, E>. Name the input: joinEffect<void>() or JoinedEffect<T, E, void> (#258)
+
+### Fixed
+
+- A raw task that throws no longer stops its Scheduler: the rest of its turn runs, the scheduler ends Idle or Scheduled, and later fibers run. The throw still leaves the scheduler, once the turns that ran without a yield are over: on sync() later tasks run before it reaches run's caller, and several throws leave together as one AggregateError. An effect step that returns anything but a continuation (from untyped code: undefined, a Promise from an async function, a number, a plain object, a bare Result) ends its fiber Panicked with a NotAContinuation panic that names what it got, instead of throwing out of the turn and stopping the scheduler or leaving the fiber Running. An Async resolved with undefined during its setup no longer leaves its fiber Suspended for good (#301). A turn that continues after a yield reads Running. Nothing that worked before changes (#215).
+
 ## [0.7.0] - 2026-12-01
 
 ### Changed
