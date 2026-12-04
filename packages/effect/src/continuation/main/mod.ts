@@ -483,10 +483,11 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 *
 	 * @param message - The panic's message if it is not `Ready`
 	 * @returns The value
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Async, type AsyncContinuation, type Continuation, Ready } from "@sekhmet/effect/continuation";
 	 *
 	 * const value: number = 42;
@@ -496,7 +497,7 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * const other: Continuation<number> = Async(start);
 	 *
 	 * assertEquals(held.expectReady("must be Ready"), value);
-	 * assertThrows(() => other.expectReady("must be Ready"), Error, "must be Ready");
+	 * assertThrows(() => other.expectReady("must be Ready"), Panic, "must be Ready");
 	 * ```
 	 * @see {@link mini.expectReady}
 	 */
@@ -509,10 +510,11 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * {@linkcode expectReady}, whose message says why it should be `Ready`.
 	 *
 	 * @returns The value
-	 * @throws {Panic} Continuation unwrapReady failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `Continuation unwrapReady failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Async, type AsyncContinuation, type Continuation, Ready } from "@sekhmet/effect/continuation";
 	 *
 	 * const value: number = 42;
@@ -522,7 +524,7 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * const other: Continuation<number> = Async(start);
 	 *
 	 * assertEquals(held.unwrapReady(), value);
-	 * assertThrows(() => other.unwrapReady(), Error, "Continuation unwrapReady failed!");
+	 * assertThrows(() => other.unwrapReady(), Panic, "Continuation unwrapReady failed!");
 	 * ```
 	 * @see {@link mini.unwrapReady}
 	 */
@@ -587,10 +589,11 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 *
 	 * @param message - The panic's message if it is not `Async`
 	 * @returns The function that starts the async work
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Async, type AsyncContinuation, type Continuation, Deferred, type DeferredContinuation, Ready } from "@sekhmet/effect/continuation";
 	 *
 	 * const start: AsyncContinuation<number> = () => undefined;
@@ -600,7 +603,7 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * const other: Continuation<number> = Deferred(next);
 	 *
 	 * assertEquals(held.expectAsync("must be Async"), start);
-	 * assertThrows(() => other.expectAsync("must be Async"), Error, "must be Async");
+	 * assertThrows(() => other.expectAsync("must be Async"), Panic, "must be Async");
 	 * ```
 	 * @see {@link mini.expectAsync}
 	 */
@@ -613,10 +616,11 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * {@linkcode expectAsync}, whose message says why it should be `Async`.
 	 *
 	 * @returns The function that starts the async work
-	 * @throws {Panic} Continuation unwrapAsync failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `Continuation unwrapAsync failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Async, type AsyncContinuation, type Continuation, Deferred, type DeferredContinuation, Ready } from "@sekhmet/effect/continuation";
 	 *
 	 * const start: AsyncContinuation<number> = () => undefined;
@@ -626,7 +630,7 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * const other: Continuation<number> = Deferred(next);
 	 *
 	 * assertEquals(held.unwrapAsync(), start);
-	 * assertThrows(() => other.unwrapAsync(), Error, "Continuation unwrapAsync failed!");
+	 * assertThrows(() => other.unwrapAsync(), Panic, "Continuation unwrapAsync failed!");
 	 * ```
 	 * @see {@link mini.unwrapAsync}
 	 */
@@ -695,10 +699,11 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 *
 	 * @param message - The panic's message if it is not `Deferred`
 	 * @returns The function that takes the next step
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { type Continuation, Deferred, type DeferredContinuation, Ready } from "@sekhmet/effect/continuation";
 	 *
 	 * const next: DeferredContinuation<number> = () => Ready(1);
@@ -708,7 +713,7 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * const other: Continuation<number> = Ready(value);
 	 *
 	 * assertEquals(held.expectDeferred("must be Deferred"), next);
-	 * assertThrows(() => other.expectDeferred("must be Deferred"), Error, "must be Deferred");
+	 * assertThrows(() => other.expectDeferred("must be Deferred"), Panic, "must be Deferred");
 	 * ```
 	 * @see {@link mini.expectDeferred}
 	 */
@@ -721,10 +726,11 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * {@linkcode expectDeferred}, whose message says why it should be `Deferred`.
 	 *
 	 * @returns The function that takes the next step
-	 * @throws {Panic} Continuation unwrapDeferred failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `Continuation unwrapDeferred failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { type Continuation, Deferred, type DeferredContinuation, Ready } from "@sekhmet/effect/continuation";
 	 *
 	 * const next: DeferredContinuation<number> = () => Ready(1);
@@ -734,7 +740,7 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * const other: Continuation<number> = Ready(value);
 	 *
 	 * assertEquals(held.unwrapDeferred(), next);
-	 * assertThrows(() => other.unwrapDeferred(), Error, "Continuation unwrapDeferred failed!");
+	 * assertThrows(() => other.unwrapDeferred(), Panic, "Continuation unwrapDeferred failed!");
 	 * ```
 	 * @see {@link mini.unwrapDeferred}
 	 */
@@ -803,10 +809,11 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 *
 	 * @param message - The panic's message if it is not `Chained`
 	 * @returns The function that opens the steps
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
 	 *
@@ -818,7 +825,7 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * const open = held.expectChained("must be Chained");
 	 *
 	 * assertEquals(open((opened) => Object.is(opened, steps)), true);
-	 * assertThrows(() => other.expectChained("must be Chained"), Error, "must be Chained");
+	 * assertThrows(() => other.expectChained("must be Chained"), Panic, "must be Chained");
 	 * ```
 	 * @see {@link mini.expectChained}
 	 */
@@ -831,10 +838,11 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * {@linkcode expectChained}, whose message says why it should be `Chained`.
 	 *
 	 * @returns The function that opens the steps
-	 * @throws {Panic} Continuation unwrapChained failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `Continuation unwrapChained failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Chained, type Continuation, Ready } from "@sekhmet/effect/continuation";
 	 *
@@ -846,7 +854,7 @@ export class Continuation<T> extends mini.Continuation<T> {
 	 * const open = held.unwrapChained();
 	 *
 	 * assertEquals(open((opened) => Object.is(opened, steps)), true);
-	 * assertThrows(() => other.unwrapChained(), Error, "Continuation unwrapChained failed!");
+	 * assertThrows(() => other.unwrapChained(), Panic, "Continuation unwrapChained failed!");
 	 * ```
 	 * @see {@link mini.unwrapChained}
 	 */

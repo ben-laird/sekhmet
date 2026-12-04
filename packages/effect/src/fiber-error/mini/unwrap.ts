@@ -6,8 +6,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { FiberError } from "./core.ts";
 
 /**
@@ -17,11 +16,12 @@ import type { FiberError } from "./core.ts";
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Failed`
  * @returns The typed error
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Cancelled, expectFailed, Failed, type FiberError } from "@sekhmet/effect/fiber-error/mini";
  *
  * const error: string = "not found";
@@ -30,15 +30,13 @@ import type { FiberError } from "./core.ts";
  * const other: FiberError<string> = Cancelled();
  *
  * assertEquals(expectFailed(held, "must be Failed"), error);
- * assertThrows(() => expectFailed(other, "must be Failed"), Error, "must be Failed");
+ * assertThrows(() => expectFailed(other, "must be Failed"), Panic, "must be Failed");
  * ```
  */
 export function expectFailed<T>(self: FiberError<T>, message: string): T {
-	return match(self)({
-		Failed: (value) => value,
-		Cancelled: () => panic({ message, cause: self }),
-		Panicked: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Failed", message);
+
+	return union(self);
 }
 
 /**
@@ -48,11 +46,12 @@ export function expectFailed<T>(self: FiberError<T>, message: string): T {
  * @template T The typed error
  * @param self The value to unwrap
  * @returns The typed error
- * @throws {Panic} FiberError unwrapFailed failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `FiberError unwrapFailed failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Cancelled, Failed, type FiberError, unwrapFailed } from "@sekhmet/effect/fiber-error/mini";
  *
  * const error: string = "not found";
@@ -61,7 +60,7 @@ export function expectFailed<T>(self: FiberError<T>, message: string): T {
  * const other: FiberError<string> = Cancelled();
  *
  * assertEquals(unwrapFailed(held), error);
- * assertThrows(() => unwrapFailed(other), Error, "FiberError unwrapFailed failed!");
+ * assertThrows(() => unwrapFailed(other), Panic, "FiberError unwrapFailed failed!");
  * ```
  */
 export function unwrapFailed<T>(self: FiberError<T>): T {
@@ -138,11 +137,12 @@ export function unwrapFailedOrElse<T>(
  * @param self The value to unwrap
  * @param message The panic's message if it is not `Panicked`
  * @returns The thrown exception
- * @throws {Panic} With `message`, and the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { expectPanicked, Failed, type FiberError, Panicked } from "@sekhmet/effect/fiber-error/mini";
  *
  * const exception: unknown = new Error("boom");
@@ -152,18 +152,16 @@ export function unwrapFailedOrElse<T>(
  * const other: FiberError<string> = Failed(error);
  *
  * assertEquals(expectPanicked(held, "must be Panicked"), exception);
- * assertThrows(() => expectPanicked(other, "must be Panicked"), Error, "must be Panicked");
+ * assertThrows(() => expectPanicked(other, "must be Panicked"), Panic, "must be Panicked");
  * ```
  */
 export function expectPanicked<T>(
 	self: FiberError<T>,
 	message: string,
 ): unknown {
-	return match(self)({
-		Failed: () => panic({ message, cause: self }),
-		Cancelled: () => panic({ message, cause: self }),
-		Panicked: (value) => value,
-	});
+	assertIsolated(self, "Panicked", message);
+
+	return union(self);
 }
 
 /**
@@ -173,11 +171,12 @@ export function expectPanicked<T>(
  * @template T The typed error
  * @param self The value to unwrap
  * @returns The thrown exception
- * @throws {Panic} FiberError unwrapPanicked failed!, with the value as its cause, otherwise
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `FiberError unwrapPanicked failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Failed, type FiberError, Panicked, unwrapPanicked } from "@sekhmet/effect/fiber-error/mini";
  *
  * const exception: unknown = new Error("boom");
@@ -187,7 +186,7 @@ export function expectPanicked<T>(
  * const other: FiberError<string> = Failed(error);
  *
  * assertEquals(unwrapPanicked(held), exception);
- * assertThrows(() => unwrapPanicked(other), Error, "FiberError unwrapPanicked failed!");
+ * assertThrows(() => unwrapPanicked(other), Panic, "FiberError unwrapPanicked failed!");
  * ```
  */
 export function unwrapPanicked<T>(self: FiberError<T>): unknown {

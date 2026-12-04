@@ -4,7 +4,9 @@
  * back (`unwrap…Or`, `unwrap…OrElse`).
  */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini/core";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { type EffectError, ExceptionOccurred, Failed } from "./core.ts";
 import {
 	expectExceptionOccurred,
@@ -52,14 +54,14 @@ Deno.test("the Failed unwraps return the typed error, or panic or fall back othe
 
 		assertThrows(
 			() => expectFailed(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectFailed on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapFailed(other),
-			Error,
+			Panic,
 			"EffectError unwrapFailed failed!",
 			"unwrapFailed on another kind should panic",
 		);
@@ -128,14 +130,14 @@ Deno.test("the ExceptionOccurred unwraps return the thrown exception, or panic o
 
 		assertThrows(
 			() => expectExceptionOccurred(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectExceptionOccurred on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapExceptionOccurred(other),
-			Error,
+			Panic,
 			"EffectError unwrapExceptionOccurred failed!",
 			"unwrapExceptionOccurred on another kind should panic",
 		);
@@ -169,5 +171,41 @@ Deno.test("the ExceptionOccurred unwraps return the thrown exception, or panic o
 				"unwrapExceptionOccurredOrElse should compute the fallback from the value",
 			);
 		},
+	);
+});
+
+Deno.test("a failed unwrap panics with enum's UnexpectedVariant issue, holding the effect error and its payload", () => {
+	// Given: a Failed effect error, which is not ExceptionOccurred
+	/** The effect's typed error. */
+	const ERROR: string = "not found";
+
+	/** The caller's expectation, which the panic should carry. */
+	const EXPECTATION = "must be ExceptionOccurred";
+
+	const other: EffectError<string> = Failed(ERROR);
+
+	// When: it is expected to be ExceptionOccurred
+	const thrown = assertThrows(
+		() => expectExceptionOccurred(other, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expectExceptionOccurred on another kind should panic with the expectation",
+	);
+
+	// Then: the cause is an issue saying ExceptionOccurred was expected, holding the value and its payload
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["ExceptionOccurred"], actual: other, cause: ERROR },
+		"the issue should hold the kind expected, the effect error, and its payload as the cause",
 	);
 });
