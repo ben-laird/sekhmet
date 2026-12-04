@@ -11,7 +11,7 @@ import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini/core";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
-import { describeThrown } from "@/src/mini/thrown.ts";
+import { describeThrown } from "@/src/mini/describe.ts";
 import {
 	type Outcome,
 	Err as OutcomeErr,
@@ -24,7 +24,7 @@ import { resume } from "./panic.ts";
  * What the issue holds when a conversion whose type rules out an `Err` is
  * given one anyway: the conversion's name and the error it got.
  */
-interface RuledOutErr {
+interface RuledOutErrInfo {
 	/** The conversion that got the `Err` */
 	readonly conversion: "panicResult" | "fromCaught";
 	/** The `Err`'s error */
@@ -35,9 +35,9 @@ interface RuledOutErr {
  * Panics with a `panic/RuledOutErr` issue as the cause: a broken invariant,
  * since only a cast or untyped code can hand such a conversion an `Err`.
  */
-function ruledOutErr(failure: RuledOutErr): never {
+function ruledOutErr(failure: RuledOutErrInfo): never {
 	// describeThrown never throws, so no error makes this throw a non-Panic
-	const error = describeThrown(failure.error).message;
+	const error = describeThrown(failure.error);
 
 	return raiseToPanic(
 		issue({

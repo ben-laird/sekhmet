@@ -360,7 +360,8 @@ panics. In this package that means three things.
     with the plain `{ payload, thrown }` as its cause). The issue's value is
     that `PanicHookFailure`. The code is `panic/HookFailure` (owner,
     2026-12-03, in review), not `panic/PanicHookFailure`, which repeated the
-    package's name; the type keeps its name `PanicHookFailure`. The panic's
+    package's name; the type keeps its name `PanicHookFailure` _(renamed
+    `HookFailureInfo` by [decision 7](#7-a-fact-record-is-named-codeinfo-164))_. The panic's
     message names both values, `The panic hook threw <thrown> while
     reporting <payload>.`, each described as a foreign throw's message is:
     `render` prints wording, not values, so without that the report would
@@ -387,7 +388,7 @@ panics. In this package that means three things.
   cause once with `readIssue` inside a `try`/`catch`, since the `cause` getter
   runs code, and accepts the code `panic/HookFailure` with a value that
   holds `payload` and `thrown`. It narrows to
-  `Panic<Issue<PanicHookFailure>>` (the mini `Issue`: another copy's issue is
+  `Panic<Issue<HookFailureInfo>>` (the mini `Issue`: another copy's issue is
   an instance of neither class), so a caller reads `value(payload.cause)`, or
   `Issue.fromMini(payload.cause).value()` in main.
   - **Why the value check:** the narrowed type promises `payload` and
@@ -400,3 +401,52 @@ panics. In this package that means three things.
     payload through `value`, a compile fix.
 - **Breaking:** the hook failure's name and cause, and the guard's narrowed
   type, change, so the release is breaking (`feat!`).
+
+## 6. `describeThrown` is public (#164)
+
+_Decided by the owner on 2026-12-04 (#164, step 4). Implemented the same day._
+
+`describeThrown(thrown: unknown): string`, exported from `@sekhmet/panic`,
+`@sekhmet/panic/mini` and `@sekhmet/panic/mini/describe`, describes any value
+as text and never throws. Other packages build their panic messages from
+runtime values with it.
+
+- **Why:** one tested implementation for every package. A panic message that
+  names a runtime value can't trust its type: a JavaScript caller can pass a
+  Symbol or a hostile object where a string is typed, and a template literal
+  or `String(value)` then throws a `TypeError` instead of the panic. Panic
+  already had a total describer for its wrapper, its hook failure and
+  `panic/RuledOutErr`; each package writing its own would repeat that work,
+  each with its own gaps.
+- **The contract:** an error-like object (a string `message`) reads as
+  `name: message`, any other object as its tag (`[object Object]`), without
+  calling `toString` or `valueOf`, and a primitive as `String(value)`, with
+  the empty string as `an empty string`. Every read survives a throw: a Proxy
+  whose traps throw, a revoked Proxy, a throwing getter or
+  `Symbol.toStringTag`, and a null-prototype object; one that can't be read
+  at all is `an unreadable object`. Pinned in `src/mini/describe.test.ts`.
+- **Text only:** the internal reader also returns the value's own stack
+  frames, which the hook and `asPanic` use to place a report. The public
+  function returns just the text, the one thing a message needs, so the
+  frames' layout stays free to change. The reader is renamed `readThrown`
+  and stays internal.
+
+## 7. A fact record is named `<Code>Info` (#164)
+
+_Decided by the owner on 2026-12-04 (#164's wave-2 review). Implemented the
+same day._
+
+The record an issue holds as its value is named after the issue's code, plus
+`Info`, and exported only when callers read it: a guard narrows to it, or the
+docs show reading it.
+
+- **`PanicHookFailure` is renamed `HookFailureInfo`,** after its code
+  `panic/HookFailure`, with no alias. It stays exported, since
+  `isPanicHookFailure` narrows to `Panic<Issue<HookFailureInfo>>`. The guard
+  keeps its name: it recognizes the panic, not the record.
+- **`panic/RuledOutErr`'s value is `RuledOutErrInfo`,** and stays private:
+  nothing narrows to it.
+- **Why:** one rule for every package's facts, so a reader finds the record
+  for `enum/UnexpectedVariant` or `workflow/Todo` by the code alone
+  (`UnexpectedVariantInfo`, `TodoInfo`), as workflow's
+  [decision 4](./workflow.md#4-the-records-are-named-info-owner-2026-12-03-164) already named its records.

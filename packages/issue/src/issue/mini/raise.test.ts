@@ -1,14 +1,20 @@
 /**
  * `raiseToPanic` throws a `Panic` named after the issue's code, worded with the
- * issue's message unless the caller gives one, and caused by the issue.
+ * issue's message unless the caller gives one, and caused by the issue;
+ * `toPanic` returns that same panic without throwing it.
  */
 
 import { Panic } from "@sekhmet/primordials/panic";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
-import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
 import { type Issue, issue } from "./core.ts";
 import { isIssue } from "./predicates.ts";
-import { raiseToPanic } from "./raise.ts";
+import { raiseToPanic, toPanic } from "./raise.ts";
 import { UNREADABLE_ISSUE_RAISED } from "./shape.ts";
 
 /** The code of the issue a panic here is caused by. */
@@ -215,4 +221,61 @@ Deno.test("raiseToPanic() names a panic from an empty code just Panic", () => {
 
 	// Then: the name has no code in it
 	assertEquals(thrown.name, "Panic", "an empty code should add no name");
+});
+
+Deno.test("toPanic() returns the panic raiseToPanic throws, without throwing", () => {
+	// Given: an issue
+	const subject = noRegion();
+
+	// When: it is made a panic without throwing, and raised to one
+	const made = toPanic(subject, { message: CALLER_MESSAGE });
+	const thrown = assertThrows(
+		() => raiseToPanic(subject, { message: CALLER_MESSAGE }),
+		Panic,
+		CALLER_MESSAGE,
+		"raiseToPanic should throw a Panic",
+	);
+
+	// Then: both are Panics with the same name, message and cause
+	assert(made instanceof Panic, "toPanic should return a Panic");
+
+	assertEquals(
+		[made.name, made.message],
+		[thrown.name, thrown.message],
+		"toPanic's panic should be named and worded as raiseToPanic's",
+	);
+
+	assertStrictEquals(
+		made.cause,
+		subject,
+		"toPanic's panic should be caused by the issue itself",
+	);
+});
+
+Deno.test("toPanic() never throws, given an issue or a message it can't read", () => {
+	// Given: an issue whose struct can't be read, and options whose message
+	// getter throws
+	const subject = unreadableIssue();
+	const options = {
+		get message(): string {
+			throw new TypeError("no message here");
+		},
+	};
+
+	// When: it is made a panic with those options
+	const made = toPanic(subject, options);
+
+	// Then: the panic is unnamed, says the issue couldn't be read, and is
+	// caused by the value it was given
+	assertEquals(
+		[made.name, made.message],
+		["Panic", UNREADABLE_ISSUE_RAISED],
+		"a panic from an unreadable issue should be unnamed and say so",
+	);
+
+	assertStrictEquals(
+		made.cause,
+		subject,
+		"the panic's cause should still be the value it was given",
+	);
 });

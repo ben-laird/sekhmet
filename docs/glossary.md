@@ -264,7 +264,8 @@ assert guards (`enum/UnexpectedVariant`, `enum/ForbiddenVariant`), panic's
 hook failure and ruled-out conversions (`panic/HookFailure`,
 `panic/RuledOutErr`), and workflow's helpers (`workflow/Todo`,
 `workflow/Unimplemented`, `workflow/Unreachable`, `workflow/Invariant`).
-`raiseToPanic` makes one a panic named after its code, and `isIssue` and `readIssue` recognize one from
+`raiseToPanic` makes one a panic named after its code (`toPanic` returns
+that panic without throwing it), and `isIssue` and `readIssue` recognize one from
 any copy of the package (0.6.0 or later) by its shape. A schema's
 `SchemaIssue` and `Issues` are schema's own, not `Issue`s (see
 [issue's glossary](../packages/issue/docs/glossary.md#issues)).

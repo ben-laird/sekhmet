@@ -31,8 +31,8 @@ import * as mini from "../mini/mod.ts";
 
 export type {
 	AsPanicOptions,
+	HookFailureInfo,
 	PanicHook,
-	PanicHookFailure,
 	PanicHookInfo,
 	PanicSource,
 	PanicSourceBase,
@@ -40,6 +40,7 @@ export type {
 export {
 	asPanic,
 	defaultPanicHook,
+	describeThrown,
 	isPanicHookFailure,
 	Panic,
 	PanicMetadataRegistry,

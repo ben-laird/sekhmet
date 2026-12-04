@@ -15,11 +15,18 @@ import { union, unionKinds } from "./exit.ts";
 /**
  * The facts of an `enum/ForbiddenVariant` issue: the kinds an assert guard
  * ruled out, the enum it was given, of one of them, and, when the variant
- * found holds a payload, that payload as the `cause`.
+ * found holds a payload, that payload as the `cause`. Read it from a caught
+ * panic's cause with `@sekhmet/issue`'s `readIssue`, then `value`.
+ *
+ * @template T The enum's variants
+ * @template K The kinds ruled out
  */
-interface ForbiddenVariant<T extends SomeVariant, K extends T[0]> {
+export interface ForbiddenVariantInfo<T extends SomeVariant, K extends T[0]> {
+	/** The kinds ruled out, as an array */
 	readonly forbidden: readonly K[];
+	/** The enum found, of one of them */
 	readonly actual: Enum<T>;
+	/** The payload of the variant found; absent when it holds none */
 	readonly cause?: Values<T>;
 }
 
@@ -30,8 +37,8 @@ function forbiddenVariant<T extends SomeVariant, K extends T[0]>({
 }: {
 	readonly forbidden: readonly K[];
 	readonly actual: Enum<T>;
-}): Issue<ForbiddenVariant<T, K>> {
-	const facts = block((): ForbiddenVariant<T, K> => {
+}): Issue<ForbiddenVariantInfo<T, K>> {
+	const facts = block((): ForbiddenVariantInfo<T, K> => {
 		if (getStructParams(actual).variant.length > 1) {
 			return { forbidden, actual, cause: union(actual) };
 		}

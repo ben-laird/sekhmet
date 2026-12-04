@@ -15,11 +15,18 @@ import { union, unionKinds } from "./exit.ts";
 /**
  * The facts of an `enum/UnexpectedVariant` issue: the kinds an assert guard
  * expected, the enum it was given, of none of them, and, when the variant
- * found holds a payload, that payload as the `cause`.
+ * found holds a payload, that payload as the `cause`. Read it from a caught
+ * panic's cause with `@sekhmet/issue`'s `readIssue`, then `value`.
+ *
+ * @template T The enum's variants
+ * @template K The kinds expected
  */
-interface UnexpectedVariant<T extends SomeVariant, K extends T[0]> {
+export interface UnexpectedVariantInfo<T extends SomeVariant, K extends T[0]> {
+	/** The kinds expected, as an array */
 	readonly expected: readonly K[];
+	/** The enum found, of none of them */
 	readonly actual: Enum<T>;
+	/** The payload of the variant found; absent when it holds none */
 	readonly cause?: Values<T>;
 }
 
@@ -30,8 +37,8 @@ function unexpectedVariant<T extends SomeVariant, K extends T[0]>({
 }: {
 	readonly expected: readonly K[];
 	readonly actual: Enum<T>;
-}): Issue<UnexpectedVariant<T, K>> {
-	const facts = block((): UnexpectedVariant<T, K> => {
+}): Issue<UnexpectedVariantInfo<T, K>> {
+	const facts = block((): UnexpectedVariantInfo<T, K> => {
 		if (getStructParams(actual).variant.length > 1) {
 			return { expected, actual, cause: union(actual) };
 		}

@@ -53,12 +53,12 @@ than redefining them:
   `assertAllEliminated`). Its panic's cause is an
   [issue](../../../docs/glossary.md#issue): an unexpected variant or a
   forbidden variant.
-- **Unexpected variant** (`enum/UnexpectedVariant`): the issue an isolating
+- **Unexpected variant** (`enum/UnexpectedVariant`, `UnexpectedVariantInfo`): the issue an isolating
   assert guard or an [unwrap](#operations) panics with when the enum is none
   of the kinds it requires. Its value is `{ expected, actual, cause }`: the
   kinds required, as an array, the enum, and the payload of the variant found
   (no `cause` key when that variant holds none).
-- **Forbidden variant** (`enum/ForbiddenVariant`): the issue an eliminating
+- **Forbidden variant** (`enum/ForbiddenVariant`, `ForbiddenVariantInfo`): the issue an eliminating
   assert guard panics with when the enum is one of the kinds it rules out.
   Its value is `{ forbidden, actual, cause }`: the kinds ruled out, as an
   array, the enum, and the payload of the variant found (no `cause` key when

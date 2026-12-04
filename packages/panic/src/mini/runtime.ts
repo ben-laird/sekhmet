@@ -18,14 +18,9 @@ import type { Vow } from "@sekhmet/vow/mini/core";
 import { resolved, vowWithResolver } from "@sekhmet/vow/mini/impl";
 import { Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
 import { Panic } from "./core.ts";
+import { describeThrown } from "./describe.ts";
 import { asPanic } from "./foreign.ts";
-import {
-	describeThrown,
-	framesOf,
-	isObjectLike,
-	stackOf,
-	unshownCauseOf,
-} from "./thrown.ts";
+import { framesOf, isObjectLike, stackOf, unshownCauseOf } from "./thrown.ts";
 
 /**
  * What a {@linkcode PanicHook} receives about an unwind, like Rust's
@@ -61,7 +56,7 @@ export type PanicHook = (info: PanicHookInfo) => void;
  * `panic/HookFailure`, so that Panic is named
  * `Panic (panic/HookFailure)`.
  */
-export interface PanicHookFailure {
+export interface HookFailureInfo {
 	/** The `Panic` the hook was reporting, a foreign throw's wrapper included. */
 	readonly payload: unknown;
 	/** What the hook threw, unchanged. */
@@ -137,7 +132,7 @@ export interface PanicRuntime {
 	 *
 	 * If the hook throws while reporting a payload of sync work, the
 	 * boundary does not recover: it throws a `Panic (panic/HookFailure)`
-	 * whose cause is an issue holding a {@linkcode PanicHookFailure}
+	 * whose cause is an issue holding a {@linkcode HookFailureInfo}
 	 * ({@linkcode isPanicHookFailure} recognizes it). That mirrors Rust aborting on a
 	 * panic while panicking, without killing the host; an outer boundary
 	 * reports and catches it as a new unwind.
@@ -473,7 +468,7 @@ const HOOK_FAILURE_CODE = "panic/HookFailure";
 /**
  * Whether `payload` is the `Panic (panic/HookFailure)` a boundary throws
  * when its hook throws. Use it to read the cause, an issue holding a
- * {@linkcode PanicHookFailure}, without a cast.
+ * {@linkcode HookFailureInfo}, without a cast.
  *
  * It recognizes the panic by its cause: a `Panic` (from any copy of the
  * class) whose cause is an issue (from any copy of `@sekhmet/issue`) with the
@@ -514,7 +509,7 @@ const HOOK_FAILURE_CODE = "panic/HookFailure";
  */
 export function isPanicHookFailure(
 	payload: unknown,
-): payload is Panic<Issue<PanicHookFailure>> {
+): payload is Panic<Issue<HookFailureInfo>> {
 	// `instanceof Panic` never throws, and accepts every copy's panics
 	if (!(payload instanceof Panic)) return false;
 
@@ -537,10 +532,10 @@ export function isPanicHookFailure(
  * message is stable wording; the panic's names both values, so a report
  * shows them, and `describeThrown` never throws, whatever either is.
  */
-function raiseHookFailure(failure: PanicHookFailure): never {
-	const thrown = describeThrown(failure.thrown).message;
-	const payload = describeThrown(failure.payload).message;
-	const hookFailure: Issue<PanicHookFailure> = issue({
+function raiseHookFailure(failure: HookFailureInfo): never {
+	const thrown = describeThrown(failure.thrown);
+	const payload = describeThrown(failure.payload);
+	const hookFailure: Issue<HookFailureInfo> = issue({
 		value: failure,
 		code: HOOK_FAILURE_CODE,
 		message: "The panic hook threw while reporting a panic.",

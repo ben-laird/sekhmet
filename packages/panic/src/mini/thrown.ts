@@ -69,7 +69,7 @@ export function unshownCauseOf(payload: unknown): UnshownCause | undefined {
 			return text === "" ? undefined : { kind: "Issue", text };
 		}
 		if (!isObjectLike(cause)) return undefined;
-		if (describeThrown(cause).frames !== undefined) return undefined;
+		if (readThrown(cause).frames !== undefined) return undefined;
 
 		return { kind: "Object", cause };
 	} catch {
@@ -99,8 +99,12 @@ function issueText({
 	return rendered.slice(heading.length).replace(/^\n/, "");
 }
 
-/** Describes a thrown value, reading an error-like one's name and stack. */
-export function describeThrown(thrown: unknown): ThrownDescription {
+/**
+ * Reads a thrown value's text and its own stack frames, reading an error-like
+ * one's name and stack. It never throws; `describeThrown` is the public,
+ * text-only form.
+ */
+export function readThrown(thrown: unknown): ThrownDescription {
 	if (!isObjectLike(thrown)) {
 		return {
 			message: thrown === "" ? "an empty string" : String(thrown),

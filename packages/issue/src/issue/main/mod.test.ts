@@ -107,6 +107,27 @@ Deno.test("raiseToPanic is a method, and its panic is caused by the main issue",
 	);
 });
 
+Deno.test("toPanic is a method, and its panic is caused by the main issue", () => {
+	// Given: a main issue
+	const subject = notFound(PATH);
+
+	// When: it is made a panic with the method, without throwing
+	const made = subject.toPanic();
+
+	// Then: the panic is named after the code and caused by the issue
+	assertEquals(
+		made.name,
+		"Panic (config/NotFound)",
+		"the panic's name should be the issue's code",
+	);
+
+	assertStrictEquals(
+		made.cause,
+		subject,
+		"the panic's cause should be the main issue itself",
+	);
+});
+
 Deno.test("readIssue hands out a main Issue, or undefined", () => {
 	// Given: a mini issue, and a value that isn't one
 	const original = mini.issue({
