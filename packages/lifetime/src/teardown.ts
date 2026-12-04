@@ -139,7 +139,7 @@ function cleanupFailed(payload: unknown): Result<void, Panic<unknown>> {
  *
  * @example
  * ```ts
- * import { Issue } from "@sekhmet/issue/issue";
+ * import { readIssue } from "@sekhmet/issue/issue";
  * import { definePanicRuntime, Panic } from "@sekhmet/panic";
  * import { Lifetime } from "@sekhmet/lifetime";
  * import { assert, assertEquals } from "@std/assert";
@@ -165,7 +165,9 @@ function cleanupFailed(payload: unknown): Result<void, Panic<unknown>> {
  * 	thrown = caught;
  * }
  * assert(thrown instanceof Panic);
- * const failure = Issue.fromMini(thrown.cause);
+ * // Read the cause by its shape: it may come from another copy, or be no issue
+ * const failure = readIssue(thrown.cause);
+ * assert(failure !== undefined);
  * assertEquals(failure.code(), "lifetime/CleanupsFailed");
  * ```
  */
