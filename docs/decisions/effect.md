@@ -630,14 +630,21 @@ package (step 4):
 
 - **The issue's message is fixed; the panic's names what was found.** The
   issue says the rule ("A step budget must be a positive integer or
-  Infinity."), and the panic's message keeps the text it had, with the owner
-  and budget, or what the step returned and the hint for it. The several-tasks
-  panic gives only the count, so building it never reads a thrown value.
-- **Building a message never throws.** A budget that isn't a number (from
-  untyped code) is named by its type, and what a step returned is read inside
-  a guard, so a Proxy whose traps throw still gives the panic. The continuation
-  check had the same hole: a step that returned such a Proxy threw out of the
-  turn and left its fiber `Running`; it now ends `Panicked`.
+  Infinity."), and the panic's message keeps its text, with the owner and
+  budget, or what the step returned. The several-tasks panic gives only the
+  count, so building it never reads a thrown value.
+- **Values are described by panic's `describeThrown`** (owner, 2026-12-04):
+  the budget, and what a step returned, which keeps #215's two hints (a
+  `Promise`: use `Async`; a struct that isn't a continuation: wrap a `Result`
+  in `Ready`). Anything else now reads as `describeThrown` gives it: a number
+  as itself (`got 42`, where it was `got a number`), a plain object as
+  `[object Object]`, an error as its name and message, and a value that can't
+  be read as `an unreadable object`.
+- **Building a message never throws.** `describeThrown` never throws, and the
+  hints' reads are guarded, so a Proxy whose traps throw still gives the
+  panic. The continuation check had the same hole: a step that returned such a
+  Proxy threw out of the turn and left its fiber `Running`; it now ends
+  `Panicked`.
 - **`NotAContinuation` is built, not thrown.** It is the payload of the fiber's
   `Panicked`, so it is constructed as `raiseToPanic` would throw it: the code
   as its name, the issue as its cause.

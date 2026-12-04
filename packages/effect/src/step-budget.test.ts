@@ -135,8 +135,8 @@ Deno.test("requireStepBudget still panics on a hostile budget from untyped code"
 			]);
 		},
 		Panic,
-		"a scheduler's stepBudget must be a positive integer or Infinity, got a value of type object",
-		"a hostile budget should still give the panic, naming only its type",
+		"a scheduler's stepBudget must be a positive integer or Infinity, got an unreadable object",
+		"a hostile budget should still give the panic, described without reading it",
 	);
 
 	// Then: it is the same issue, holding the value given

@@ -373,7 +373,7 @@ Deno.test("an effect step that returns anything but a continuation ends its fibe
 			return {
 				// @ts-expect-error: a body that returns a number
 				effect: new Effect(() => VALUE),
-				got: "got a number",
+				got: `got ${VALUE}`,
 				settle: () => {},
 			};
 		},
@@ -381,7 +381,7 @@ Deno.test("an effect step that returns anything but a continuation ends its fibe
 			return {
 				// @ts-expect-error: a body that returns a plain object
 				effect: new Effect(() => ({})),
-				got: "got an object",
+				got: "got [object Object]",
 				settle: () => {},
 			};
 		},
@@ -389,7 +389,7 @@ Deno.test("an effect step that returns anything but a continuation ends its fibe
 			return {
 				// @ts-expect-error: a body that returns a Proxy that throws when read
 				effect: new Effect(() => hostileProxy()),
-				got: "got an object",
+				got: "got an unreadable object",
 				settle: () => {},
 			};
 		},

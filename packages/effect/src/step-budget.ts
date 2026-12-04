@@ -6,6 +6,7 @@
 
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 
 /** Whose step budget it is: a scheduler's turns, or a fiber's. */
 type StepBudgetOwner = "scheduler" | "fiber";
@@ -46,17 +47,7 @@ export function requireStepBudget({
 			value: info,
 		}),
 		{
-			message: `a ${owner}'s stepBudget must be a positive integer or Infinity, got ${describeBudget(stepBudget)}`,
+			message: `a ${owner}'s stepBudget must be a positive integer or Infinity, got ${describeThrown(stepBudget)}`,
 		},
 	);
-}
-
-/**
- * Names a refused budget. Untyped code can pass anything, so only a number
- * is shown; anything else is named by its type, which reads nothing of it.
- */
-function describeBudget(stepBudget: unknown): string {
-	if (typeof stepBudget === "number") return String(stepBudget);
-
-	return `a value of type ${typeof stepBudget}`;
 }

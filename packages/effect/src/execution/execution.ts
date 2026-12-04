@@ -11,6 +11,7 @@ import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { Panic } from "@sekhmet/panic/mini/core";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import { runFirstStep } from "../continuation/chained.ts";
 import type { Cancellation } from "../continuation/mini/core.ts";
@@ -329,28 +330,28 @@ function notAContinuation(
 }
 
 /**
- * Names what a step returned, with a hint for the likeliest mistakes. Total:
- * it reads only `then` and the struct key, and names a value that throws
- * when read by its type alone.
+ * Names what a step returned, with a hint for the likeliest mistakes: a
+ * `Promise` (use `Async`) and a struct that isn't a continuation (wrap a
+ * `Result` in `Ready`). Anything else is described by `describeThrown`. Total:
+ * the hints' reads are guarded, and `describeThrown` never throws.
  */
 function describeOutput(returned: unknown): string {
-	if (returned === undefined || returned === null) return String(returned);
-	const type = typeof returned;
-	const article = type === "object" ? "an" : "a";
-	if (typeof returned !== "object" && typeof returned !== "function") {
-		return `${article} ${type}`;
-	}
-	try {
-		if ("then" in returned && typeof returned.then === "function") {
-			return "a Promise; an async function can't be a step: use Async";
+	if (
+		(typeof returned === "object" && returned !== null) ||
+		typeof returned === "function"
+	) {
+		try {
+			if ("then" in returned && typeof returned.then === "function") {
+				return "a Promise; an async function can't be a step: use Async";
+			}
+			if (struct in returned) {
+				return "a struct that isn't a continuation; wrap a Result in Ready";
+			}
+		} catch {
+			// A Proxy trap or getter threw: describe it without the hints
 		}
-		if (struct in returned) {
-			return "a struct that isn't a continuation; wrap a Result in Ready";
-		}
-	} catch {
-		// A Proxy trap or getter threw: name it by its type alone
 	}
-	return `${article} ${type}`;
+	return describeThrown(returned);
 }
 
 /**
