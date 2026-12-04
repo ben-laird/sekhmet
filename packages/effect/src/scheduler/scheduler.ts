@@ -5,9 +5,35 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini/exit";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { Idle, type SchedulerState } from "../scheduler-state/main/mod.ts";
 import { requireStepBudget } from "../step-budget.ts";
+
+/** The facts of an `effect/TasksThrew` issue. */
+interface TasksThrewInfo {
+	/** Every throw, in the order the tasks ran */
+	readonly thrown: readonly unknown[];
+}
+
+/**
+ * Panics with every throw of one burst of turns, in the order the tasks ran,
+ * as the value of an `effect/TasksThrew` issue. Only the count goes in
+ * the panic's message, so building it never reads a thrown value.
+ */
+function raiseTasksThrew(thrown: readonly unknown[]): never {
+	const info: TasksThrewInfo = { thrown };
+
+	return raiseToPanic(
+		issue({
+			code: "effect/TasksThrew",
+			message: "Several scheduled tasks threw.",
+			value: info,
+		}),
+		{ message: `${thrown.length} scheduled tasks threw.` },
+	);
+}
 
 /**
  * The default maximum number of tasks to execute per scheduler turn
@@ -121,7 +147,9 @@ export interface SchedulerOptions {
  * {@linkcode Scheduler.resume} (work going on) are executed in FIFO order. A
  * task that throws doesn't stop the others: its throw leaves the scheduler once
  * the turns that run without a yield are over, unchanged if it is the only one,
- * else with the others in an `AggregateError`.
+ * else with the others in one `Panic (effect/TasksThrew)`, whose cause
+ * is an `effect/TasksThrew` issue with the value `{ thrown }`, every
+ * throw in the order the tasks ran.
  * A {@linkcode SchedulerOptions.stepBudget} limits how many tasks run per turn,
  * yielding to the scheduling function between turns. For synchronous scheduling
  * functions, a trampoline prevents call stack overflow by detecting synchronous
@@ -162,10 +190,12 @@ export class Scheduler {
 	/**
 	 * Creates a new `Scheduler` with the given options.
 	 *
-	 * Panics with `InvalidStepBudget` unless `stepBudget` is a positive integer
-	 * or `Infinity`.
+	 * Panics unless `stepBudget` is a positive integer or `Infinity`.
 	 *
 	 * @param options - Configuration for scheduling behaviour and step budget
+	 * @throws {Panic} `Panic (effect/InvalidStepBudget)` for any other budget,
+	 *   whose cause is an `effect/InvalidStepBudget` issue with the value
+	 *   `{ owner: "scheduler", stepBudget }`
 	 */
 	constructor(options: SchedulerOptions) {
 		const stepBudget = options.stepBudget ?? DEFAULT_STEP_BUDGET;
@@ -196,10 +226,13 @@ export class Scheduler {
 	 *
 	 * On a schedule that calls back synchronously, such as `sync()`, the turns
 	 * run before `run` returns, and it throws what their tasks threw once the
-	 * scheduler is `Idle` or `Scheduled`: one throw unchanged, several as an
-	 * `AggregateError`.
+	 * scheduler is `Idle` or `Scheduled`: one throw unchanged, several as one
+	 * `Panic (effect/TasksThrew)`.
 	 *
 	 * @param task - The task to run
+	 * @throws What its tasks threw, on a schedule that calls back
+	 *   synchronously: a single throw unchanged, or a
+	 *   `Panic (effect/TasksThrew)` for several
 	 */
 	run(task: () => void): void {
 		this.#enqueue({ task, reason: "Started" });
@@ -321,7 +354,8 @@ export class Scheduler {
 			}
 			// sync: loop continues without recursing
 		}
-		if (thrown.length > 1) throw new AggregateError(thrown);
+		// One throw keeps its identity, so a boundary still recognizes it
+		if (thrown.length > 1) raiseTasksThrew(thrown);
 		if (thrown.length === 1) throw thrown[0];
 	}
 

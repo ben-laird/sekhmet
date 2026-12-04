@@ -22,7 +22,7 @@ isn't your mistake.
 | `scheduler.run` throws                                         | [A raw task throws out of the scheduler](#a-raw-task-throws-out-of-the-scheduler)                                           |
 | A bug disappears without a trace                               | [Nobody hears of a panic](#nobody-hears-of-a-panic) (bug)                                                                   |
 | A `try` catches nothing                                        | [A try around fork catches nothing](#a-try-around-fork-catches-nothing)                                                     |
-| A fiber ends `Panicked` with `Panic (NotAContinuation)`        | [A step returns no continuation](#a-step-returns-no-continuation)                                                           |
+| A fiber ends `Panicked` with `Panic (effect/NotAContinuation)` | [A step returns no continuation](#a-step-returns-no-continuation)                                                           |
 | `orElse` doesn't run                                           | [orElse skips a throw](#orelse-skips-a-throw)                                                                               |
 | `orElse` hides a bug or a cancel                               | [orElse swallows a panic](#orelse-swallows-a-panic)                                                                         |
 | An `Async` ends with a result you didn't expect                | [The wrong result wins](#the-wrong-result-wins)                                                                             |
@@ -505,7 +505,8 @@ What went wrong: a raw task you gave `scheduler.run` threw. The other tasks and
 fibers still run, then the throw leaves the scheduler: out of `run` on `sync()`,
 and into the event loop on a schedule that yields. It leaves once the turns that
 ran without a yield are over, unchanged if it is the only one; several leave
-together as one `AggregateError`. Fibers catch what their effects throw.
+together as one `Panic (effect/TasksThrew)`, whose issue holds them in
+the order the tasks ran. Fibers catch what their effects throw.
 
 Fix: fork an effect instead of running a raw task.
 
@@ -670,7 +671,7 @@ assertEquals(heard, ["Error: boom"], "join should hear of the throw");
 
 ### A step returns no continuation
 
-You see: a fiber ends `Panicked`, with `Panic (NotAContinuation)` and a message
+You see: a fiber ends `Panicked`, with `Panic (effect/NotAContinuation)` and a message
 such as `an effect step must return a continuation, got a Promise; an async
 function can't be a step: use Async`.
 
@@ -711,7 +712,8 @@ fork(runtime, promised).join((result) => {
 const [payload] = payloads;
 
 assert(
-	payload instanceof Panic && payload.name === "Panic (NotAContinuation)",
+	payload instanceof Panic &&
+		payload.name === "Panic (effect/NotAContinuation)",
 	"the fiber should end Panicked",
 );
 

@@ -296,10 +296,11 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 *
 	 * @param message - The panic's message if it is not `Failed`
 	 * @returns The typed error
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Cancelled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const error: string = "not found";
@@ -308,7 +309,7 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * const other: FiberError<string> = Cancelled();
 	 *
 	 * assertEquals(held.expectFailed("must be Failed"), error);
-	 * assertThrows(() => other.expectFailed("must be Failed"), Error, "must be Failed");
+	 * assertThrows(() => other.expectFailed("must be Failed"), Panic, "must be Failed");
 	 * ```
 	 * @see {@link mini.expectFailed}
 	 */
@@ -321,10 +322,11 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * {@linkcode expectFailed}, whose message says why it should be `Failed`.
 	 *
 	 * @returns The typed error
-	 * @throws {Panic} FiberError unwrapFailed failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `FiberError unwrapFailed failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Cancelled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const error: string = "not found";
@@ -333,7 +335,7 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * const other: FiberError<string> = Cancelled();
 	 *
 	 * assertEquals(held.unwrapFailed(), error);
-	 * assertThrows(() => other.unwrapFailed(), Error, "FiberError unwrapFailed failed!");
+	 * assertThrows(() => other.unwrapFailed(), Panic, "FiberError unwrapFailed failed!");
 	 * ```
 	 * @see {@link mini.unwrapFailed}
 	 */
@@ -396,10 +398,11 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 *
 	 * @param message - The panic's message if it is not `Panicked`
 	 * @returns The thrown exception
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Failed, type FiberError, Panicked } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const exception: unknown = new Error("boom");
@@ -409,7 +412,7 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * const other: FiberError<string> = Failed(error);
 	 *
 	 * assertEquals(held.expectPanicked("must be Panicked"), exception);
-	 * assertThrows(() => other.expectPanicked("must be Panicked"), Error, "must be Panicked");
+	 * assertThrows(() => other.expectPanicked("must be Panicked"), Panic, "must be Panicked");
 	 * ```
 	 * @see {@link mini.expectPanicked}
 	 */
@@ -422,10 +425,11 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * {@linkcode expectPanicked}, whose message says why it should be `Panicked`.
 	 *
 	 * @returns The thrown exception
-	 * @throws {Panic} FiberError unwrapPanicked failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `FiberError unwrapPanicked failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Failed, type FiberError, Panicked } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const exception: unknown = new Error("boom");
@@ -435,7 +439,7 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * const other: FiberError<string> = Failed(error);
 	 *
 	 * assertEquals(held.unwrapPanicked(), exception);
-	 * assertThrows(() => other.unwrapPanicked(), Error, "FiberError unwrapPanicked failed!");
+	 * assertThrows(() => other.unwrapPanicked(), Panic, "FiberError unwrapPanicked failed!");
 	 * ```
 	 * @see {@link mini.unwrapPanicked}
 	 */

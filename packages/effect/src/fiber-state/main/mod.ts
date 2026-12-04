@@ -540,10 +540,11 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 *
 	 * @param message - The panic's message if it is not `Queued`
 	 * @returns The queued fiber's record
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Ready } from "@sekhmet/effect/continuation/mini";
@@ -556,7 +557,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const other: FiberState<void, number, string> = Running(runningState);
 	 *
 	 * assertEquals(held.expectQueued("must be Queued"), queuedState);
-	 * assertThrows(() => other.expectQueued("must be Queued"), Error, "must be Queued");
+	 * assertThrows(() => other.expectQueued("must be Queued"), Panic, "must be Queued");
 	 * ```
 	 * @see {@link mini.expectQueued}
 	 */
@@ -569,10 +570,11 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * {@linkcode expectQueued}, whose message says why it should be `Queued`.
 	 *
 	 * @returns The queued fiber's record
-	 * @throws {Panic} FiberState unwrapQueued failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `FiberState unwrapQueued failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Ready } from "@sekhmet/effect/continuation/mini";
@@ -585,7 +587,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const other: FiberState<void, number, string> = Running(runningState);
 	 *
 	 * assertEquals(held.unwrapQueued(), queuedState);
-	 * assertThrows(() => other.unwrapQueued(), Error, "FiberState unwrapQueued failed!");
+	 * assertThrows(() => other.unwrapQueued(), Panic, "FiberState unwrapQueued failed!");
 	 * ```
 	 * @see {@link mini.unwrapQueued}
 	 */
@@ -660,10 +662,11 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 *
 	 * @param message - The panic's message if it is not `Running`
 	 * @returns The running fiber's record
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Ready } from "@sekhmet/effect/continuation/mini";
 	 * import { type FiberState, Running, type RunningFiberState, Suspended, type SuspendedFiberState } from "@sekhmet/effect/fiber-state";
@@ -675,7 +678,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const other: FiberState<void, number, string> = Suspended(suspendedState);
 	 *
 	 * assertEquals(held.expectRunning("must be Running"), runningState);
-	 * assertThrows(() => other.expectRunning("must be Running"), Error, "must be Running");
+	 * assertThrows(() => other.expectRunning("must be Running"), Panic, "must be Running");
 	 * ```
 	 * @see {@link mini.expectRunning}
 	 */
@@ -688,10 +691,11 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * {@linkcode expectRunning}, whose message says why it should be `Running`.
 	 *
 	 * @returns The running fiber's record
-	 * @throws {Panic} FiberState unwrapRunning failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `FiberState unwrapRunning failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Ready } from "@sekhmet/effect/continuation/mini";
 	 * import { type FiberState, Running, type RunningFiberState, Suspended, type SuspendedFiberState } from "@sekhmet/effect/fiber-state";
@@ -703,7 +707,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const other: FiberState<void, number, string> = Suspended(suspendedState);
 	 *
 	 * assertEquals(held.unwrapRunning(), runningState);
-	 * assertThrows(() => other.unwrapRunning(), Error, "FiberState unwrapRunning failed!");
+	 * assertThrows(() => other.unwrapRunning(), Panic, "FiberState unwrapRunning failed!");
 	 * ```
 	 * @see {@link mini.unwrapRunning}
 	 */
@@ -776,10 +780,11 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 *
 	 * @param message - The panic's message if it is not `Suspended`
 	 * @returns The suspended fiber's record
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Complete, type FiberState, Suspended, type SuspendedFiberState } from "@sekhmet/effect/fiber-state";
@@ -791,7 +796,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const other: FiberState<void, number, string> = Complete(result);
 	 *
 	 * assertEquals(held.expectSuspended("must be Suspended"), suspendedState);
-	 * assertThrows(() => other.expectSuspended("must be Suspended"), Error, "must be Suspended");
+	 * assertThrows(() => other.expectSuspended("must be Suspended"), Panic, "must be Suspended");
 	 * ```
 	 * @see {@link mini.expectSuspended}
 	 */
@@ -804,10 +809,11 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * {@linkcode expectSuspended}, whose message says why it should be `Suspended`.
 	 *
 	 * @returns The suspended fiber's record
-	 * @throws {Panic} FiberState unwrapSuspended failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `FiberState unwrapSuspended failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Complete, type FiberState, Suspended, type SuspendedFiberState } from "@sekhmet/effect/fiber-state";
@@ -819,7 +825,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const other: FiberState<void, number, string> = Complete(result);
 	 *
 	 * assertEquals(held.unwrapSuspended(), suspendedState);
-	 * assertThrows(() => other.unwrapSuspended(), Error, "FiberState unwrapSuspended failed!");
+	 * assertThrows(() => other.unwrapSuspended(), Panic, "FiberState unwrapSuspended failed!");
 	 * ```
 	 * @see {@link mini.unwrapSuspended}
 	 */
@@ -892,10 +898,11 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 *
 	 * @param message - The panic's message if it is not `Complete`
 	 * @returns The fiber's result
-	 * @throws {Panic} With `message`, and the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
@@ -908,7 +915,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const other: FiberState<void, number, string> = Queued(queuedState);
 	 *
 	 * assertEquals(unwrap(held.expectComplete("must be Complete")), 1);
-	 * assertThrows(() => other.expectComplete("must be Complete"), Error, "must be Complete");
+	 * assertThrows(() => other.expectComplete("must be Complete"), Panic, "must be Complete");
 	 * ```
 	 * @see {@link mini.expectComplete}
 	 */
@@ -925,10 +932,11 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * {@linkcode expectComplete}, whose message says why it should be `Complete`.
 	 *
 	 * @returns The fiber's result
-	 * @throws {Panic} FiberState unwrapComplete failed!, with the value as its cause, otherwise
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the message `FiberState unwrapComplete failed!`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import type { FiberResult } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Success } from "@sekhmet/effect/effect/mini";
@@ -941,7 +949,7 @@ export class FiberState<I, T, E> extends mini.FiberState<I, T, E> {
 	 * const other: FiberState<void, number, string> = Queued(queuedState);
 	 *
 	 * assertEquals(unwrap(held.unwrapComplete()), 1);
-	 * assertThrows(() => other.unwrapComplete(), Error, "FiberState unwrapComplete failed!");
+	 * assertThrows(() => other.unwrapComplete(), Panic, "FiberState unwrapComplete failed!");
 	 * ```
 	 * @see {@link mini.unwrapComplete}
 	 */

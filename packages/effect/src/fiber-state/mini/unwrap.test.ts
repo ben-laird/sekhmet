@@ -5,7 +5,9 @@
  */
 
 import { Ok } from "@sekhmet/enum/result/mini";
-import { assertEquals, assertThrows } from "@std/assert";
+import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
+import { Panic } from "@sekhmet/panic/mini/core";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Ready } from "@/src/continuation/mini/core.ts";
 import { Success } from "@/src/effect/mini/effect.ts";
 import type { FiberResult } from "@/src/fiber-error/mini/core.ts";
@@ -82,14 +84,14 @@ Deno.test("the Queued unwraps return the queued fiber's record, or panic or fall
 
 		assertThrows(
 			() => expectQueued(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectQueued on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapQueued(other),
-			Error,
+			Panic,
 			"FiberState unwrapQueued failed!",
 			"unwrapQueued on another kind should panic",
 		);
@@ -167,14 +169,14 @@ Deno.test("the Running unwraps return the running fiber's record, or panic or fa
 
 		assertThrows(
 			() => expectRunning(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectRunning on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapRunning(other),
-			Error,
+			Panic,
 			"FiberState unwrapRunning failed!",
 			"unwrapRunning on another kind should panic",
 		);
@@ -249,14 +251,14 @@ Deno.test("the Suspended unwraps return the suspended fiber's record, or panic o
 
 		assertThrows(
 			() => expectSuspended(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectSuspended on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapSuspended(other),
-			Error,
+			Panic,
 			"FiberState unwrapSuspended failed!",
 			"unwrapSuspended on another kind should panic",
 		);
@@ -328,14 +330,14 @@ Deno.test("the Complete unwraps return the fiber's result, or panic or fall back
 
 		assertThrows(
 			() => expectComplete(other, EXPECTATION),
-			Error,
+			Panic,
 			EXPECTATION,
 			"expectComplete on another kind should panic with the expectation",
 		);
 
 		assertThrows(
 			() => unwrapComplete(other),
-			Error,
+			Panic,
 			"FiberState unwrapComplete failed!",
 			"unwrapComplete on another kind should panic",
 		);
@@ -367,4 +369,43 @@ Deno.test("the Complete unwraps return the fiber's result, or panic or fall back
 			"unwrapCompleteOrElse should compute the fallback from the value",
 		);
 	});
+});
+
+Deno.test("a failed unwrap panics with enum's UnexpectedVariant issue, holding the fiber state and its payload", () => {
+	// Given: a Running fiber state, which is not Queued
+	/** A running fiber's record: its current step, and no joiners. */
+	const RUNNING_STATE: RunningFiberState<number, string> = {
+		currentOutput: Ready(Ok(1)),
+		finalizers: [],
+	};
+
+	/** The caller's expectation, which the panic should carry. */
+	const EXPECTATION = "must be Queued";
+
+	const other: FiberState<void, number, string> = Running(RUNNING_STATE);
+
+	// When: it is expected to be Queued
+	const thrown = assertThrows(
+		() => expectQueued(other, EXPECTATION),
+		Panic,
+		EXPECTATION,
+		"expectQueued on another kind should panic with the expectation",
+	);
+
+	// Then: the cause is an issue saying Queued was expected, holding the value and its payload
+	const cause = readIssue(thrown.cause);
+
+	assert(cause !== undefined, "the panic's cause should be an issue");
+
+	assertEquals(
+		code(cause),
+		"enum/UnexpectedVariant",
+		"the issue's code should say the variant was unexpected",
+	);
+
+	assertEquals(
+		value(cause),
+		{ expected: ["Queued"], actual: other, cause: RUNNING_STATE },
+		"the issue should hold the kind expected, the fiber state, and its payload as the cause",
+	);
 });
