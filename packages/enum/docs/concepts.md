@@ -334,9 +334,9 @@ kind they require: they throw a `Panic` whose message is the one you gave (or a
 default naming the kinds), and whose cause is an `Issue` describing the
 mismatch. Its code is `enum/UnexpectedVariant` when the value is none of the
 kinds required (an unwrap, `assertIsolated`, `assertAnyIsolated`), with the
-value `{ expected, actual, cause }`, or `enum/ForbiddenVariant` when it is one
+value `{ expected, actual, cause }` (`UnexpectedVariantInfo`), or `enum/ForbiddenVariant` when it is one
 of the kinds ruled out (`assertEliminated`, `assertAllEliminated`), with the
-value `{ forbidden, actual, cause }`: the kinds as an array, the enum itself,
+value `{ forbidden, actual, cause }` (`ForbiddenVariantInfo`): the kinds as an array, the enum itself,
 and the payload of the variant found as the `cause` (an `Err`'s error, a
 `Left`'s value), left out when that variant holds none, as `None` doesn't. The
 panic is named after the code, `Panic (enum/UnexpectedVariant)`.

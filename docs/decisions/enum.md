@@ -596,9 +596,12 @@ throws `Panic`s, and its own panics pass an issue as the cause._
     kinds required or ruled out, joined with `or`, and the kind found),
     which come from the enum's type, never a payload, so they count as stable
     wording.
-  - The facts' types aren't exported, and tests and callers recognize the
-    cause by its shape, not `instanceof` (issue decision 27): `readIssue`,
-    then `code()` and `value()`.
+  - The facts' types aren't exported _(reversed 2026-12-04, owner, #164's
+    wave-2 review: a fact record is `<Code>Info`, exported when callers read
+    it, so they are `UnexpectedVariantInfo` and `ForbiddenVariantInfo`,
+    exported from `@sekhmet/enum/core`, since the guides show reading them)_,
+    and tests and callers recognize the cause by its shape, not `instanceof`
+    (issue decision 27): `readIssue`, then `code()` and `value()`.
 - **Why the names:** they follow the glossary's isolate and eliminate. A
   variant that isn't one of those isolated is unexpected; one of those
   eliminated is forbidden. Codes are `<package>/<PascalCase>`.

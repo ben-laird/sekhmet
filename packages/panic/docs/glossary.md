@@ -91,7 +91,7 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
 - **Reported once**: each runtime reports a panic once, however many of its
   boundaries it passes through, and never one it resumed. A foreign throw is
   reported once, as its wrapper.
-- **Hook failure** (`PanicHookFailure`, `isPanicHookFailure`): the
+- **Hook failure** (`HookFailureInfo`, `isPanicHookFailure`): the
   `Panic (panic/HookFailure)` a boundary throws when its hook throws,
   whose cause is an issue coded `panic/HookFailure` holding the payload
   and what the hook threw. On async work it escapes after the vow settles.

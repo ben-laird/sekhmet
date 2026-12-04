@@ -303,6 +303,12 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	privateTypeRef("enum/src/latch-slot/mini/core.ts", "LatchSlot", "Struct"),
 	privateTypeRef("enum/src/option-slot/mini/core.ts", "OptionSlot", "Struct"),
 	privateTypeRef("issue/src/issue/mini/core.ts", "Issue", "Struct"),
+	privateTypeRef("issue/src/issue/mini/raise.ts", "toPanic", "Panic"),
+	privateTypeRef(
+		"issue/src/issue/main/mod.ts",
+		"Issue.prototype.toPanic",
+		"Panic",
+	),
 	...["Struct", "Vow", "Outcome"].map((privateType) => {
 		return privateTypeRef(
 			"breaker/src/recovery/mini/core.ts",
