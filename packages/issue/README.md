@@ -77,6 +77,7 @@ tree-shakable free functions.
 | `wrap(issue, wording)`                          | a new issue whose value holds the issue as its `cause`  |
 | `render`                                        | the issue and its chain of causes, as text for a person |
 | `raiseToPanic(issue, { message? })`             | panics, named after the code, with the issue as cause   |
+| `toPanic(issue, { message? })`                  | the panic `raiseToPanic` throws, returned, not thrown   |
 | `isIssue(value)`                                | whether a value is an issue, from any copy, by shape    |
 | `readIssue(value)`                              | a value read once as an issue (a snapshot), or nothing  |
 
