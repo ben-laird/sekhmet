@@ -305,7 +305,7 @@ because `@sekhmet/machine` settles a send whose handler panics as
 The panic is reported exactly once, as before. Nothing rejects, so no
 unhandled rejection follows, unless the hook itself throws (see
 `@sekhmet/vow`'s `fromPromise`): the boundary then throws
-`Panic (PanicHook)` out of the `then` callback, by design. A `fromPromise`
+`Panic (panic/HookFailure)` (`Panic (PanicHook)` before #164) out of the `then` callback, by design. A `fromPromise`
 built directly on vow's would have turned the rejection into an `Err`
 first, so the recovery builds its vow itself, with the same boundaries.
 
