@@ -592,10 +592,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Panicked("boom").expectPanicked("should have thrown"), "boom");
-	 * assertThrows(() => Ok(1).expectPanicked("should have thrown"), Error, "should have thrown");
+	 * assertThrows(() => Ok(1).expectPanicked("should have thrown"), Panic, "should have thrown");
 	 * ```
 	 * @see {@link mini.expectPanicked}
 	 */
@@ -611,10 +612,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Panicked("boom").unwrapPanicked(), "boom");
-	 * assertThrows(() => Ok(1).unwrapPanicked(), Error, "Outcome unwrap failed!");
+	 * assertThrows(() => Ok(1).unwrapPanicked(), Panic, "Outcome unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrapPanicked}
 	 */
@@ -1046,10 +1048,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Err, Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Ok(8080).expect("the port must be set"), 8080);
-	 * assertThrows(() => Err("unset").expect("the port must be set"), Error, "the port must be set");
+	 * assertThrows(() => Err("unset").expect("the port must be set"), Panic, "the port must be set");
 	 * ```
 	 * @see {@link mini.expect}
 	 */
@@ -1066,10 +1069,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Err, Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Ok(42).unwrap(), 42);
-	 * assertThrows(() => Err("failed").unwrap(), Error, "Outcome unwrap failed!");
+	 * assertThrows(() => Err("failed").unwrap(), Panic, "Outcome unwrap failed!");
 	 * assertThrows(() => Panicked(new RangeError("too big")).unwrap(), RangeError, "too big");
 	 * ```
 	 * @see {@link mini.unwrap}
@@ -1088,10 +1092,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Err, Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Err("unset").expectErr("should have failed"), "unset");
-	 * assertThrows(() => Ok(1).expectErr("should have failed"), Error, "should have failed");
+	 * assertThrows(() => Ok(1).expectErr("should have failed"), Panic, "should have failed");
 	 * ```
 	 * @see {@link mini.expectErr}
 	 */
@@ -1108,10 +1113,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Err, Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Err("failed").unwrapErr(), "failed");
-	 * assertThrows(() => Ok(42).unwrapErr(), Error, "Outcome unwrap failed!");
+	 * assertThrows(() => Ok(42).unwrapErr(), Panic, "Outcome unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrapErr}
 	 */

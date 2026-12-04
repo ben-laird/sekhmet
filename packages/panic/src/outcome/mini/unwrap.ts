@@ -32,10 +32,11 @@ import { resume } from "./panic.ts";
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Err, Ok, expect } from "@sekhmet/panic/outcome/mini";
  *
  * assertEquals(expect(Ok(8080), "the port must be set"), 8080);
- * assertThrows(() => expect(Err("unset"), "the port must be set"), Error, "the port must be set");
+ * assertThrows(() => expect(Err("unset"), "the port must be set"), Panic, "the port must be set");
  * ```
  */
 export function expect<T, E, P>(self: Outcome<T, E, P>, message: string): T {
@@ -56,10 +57,11 @@ export function expect<T, E, P>(self: Outcome<T, E, P>, message: string): T {
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Err, Ok, Panicked, unwrap } from "@sekhmet/panic/outcome/mini";
  *
  * assertEquals(unwrap(Ok(42)), 42);
- * assertThrows(() => unwrap(Err("failed")), Error, "Outcome unwrap failed!");
+ * assertThrows(() => unwrap(Err("failed")), Panic, "Outcome unwrap failed!");
  * assertThrows(() => unwrap(Panicked(new RangeError("too big"))), RangeError, "too big");
  * ```
  */
@@ -82,10 +84,11 @@ export function unwrap<T, E, P>(self: Outcome<T, E, P>): T {
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Err, Ok, expectErr } from "@sekhmet/panic/outcome/mini";
  *
  * assertEquals(expectErr(Err("unset"), "should have failed"), "unset");
- * assertThrows(() => expectErr(Ok(1), "should have failed"), Error, "should have failed");
+ * assertThrows(() => expectErr(Ok(1), "should have failed"), Panic, "should have failed");
  * ```
  */
 export function expectErr<T, E, P>(self: Outcome<T, E, P>, message: string): E {
@@ -106,10 +109,11 @@ export function expectErr<T, E, P>(self: Outcome<T, E, P>, message: string): E {
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Err, Ok, unwrapErr } from "@sekhmet/panic/outcome/mini";
  *
  * assertEquals(unwrapErr(Err("failed")), "failed");
- * assertThrows(() => unwrapErr(Ok(42)), Error, "Outcome unwrap failed!");
+ * assertThrows(() => unwrapErr(Ok(42)), Panic, "Outcome unwrap failed!");
  * ```
  */
 export function unwrapErr<T, E, P>(self: Outcome<T, E, P>): E {

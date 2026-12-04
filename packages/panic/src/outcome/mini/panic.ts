@@ -131,10 +131,11 @@ export function panicked<T, E, P>(self: Outcome<T, E, P>): Option<P> {
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Ok, Panicked, expectPanicked } from "@sekhmet/panic/outcome/mini";
  *
  * assertEquals(expectPanicked(Panicked("boom"), "should have thrown"), "boom");
- * assertThrows(() => expectPanicked(Ok(1), "should have thrown"), Error, "should have thrown");
+ * assertThrows(() => expectPanicked(Ok(1), "should have thrown"), Panic, "should have thrown");
  * ```
  */
 export function expectPanicked<T, E, P>(
@@ -159,10 +160,11 @@ export function expectPanicked<T, E, P>(
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Ok, Panicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
  *
  * assertEquals(unwrapPanicked(Panicked("boom")), "boom");
- * assertThrows(() => unwrapPanicked(Ok(1)), Error, "Outcome unwrap failed!");
+ * assertThrows(() => unwrapPanicked(Ok(1)), Panic, "Outcome unwrap failed!");
  * ```
  */
 export function unwrapPanicked<T, E, P>(self: Outcome<T, E, P>): P {
