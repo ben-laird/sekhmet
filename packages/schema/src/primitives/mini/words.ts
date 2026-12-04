@@ -44,9 +44,32 @@ export interface Words {
  */
 export type ReadWord = (text: string) => boolean | undefined;
 
-/** A word list's normal forms, trimmed and lower-cased. */
+/**
+ * A word list's normal forms, trimmed and lower-cased. Panics with a
+ * `schema/InvalidWord` issue holding `{ word }` on a word that isn't a
+ * string, which only code past the types can pass.
+ */
 function normalWords(words: readonly string[]): ReadonlySet<string> {
-	return new Set(words.map((word) => word.trim().toLowerCase()));
+	return new Set(
+		words.map((word: unknown) => {
+			if (typeof word !== "string") return raiseInvalidWord(word);
+
+			return word.trim().toLowerCase();
+		}),
+	);
+}
+
+/** Panics with a `schema/InvalidWord` issue whose value is `{ word }`. */
+function raiseInvalidWord(word: unknown): never {
+	const invalidWord = panicCause({
+		value: { word },
+		code: "schema/InvalidWord",
+		message: "A stringbool word must be a string.",
+	});
+
+	return raiseToPanic(invalidWord, {
+		message: `stringbool words must be strings, got ${describeThrown(word)}`,
+	});
 }
 
 /**

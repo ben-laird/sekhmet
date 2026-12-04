@@ -209,3 +209,65 @@ Deno.test("stringbool panics on a word in both lists", () => {
 		"the issue should say the words are ambiguous, holding them",
 	);
 });
+
+Deno.test("stringbool panics on a word that isn't a string, without running its code", async (t) => {
+	/** The code of the issue a non-string word's panic carries. */
+	const INVALID_WORD = "schema/InvalidWord";
+
+	/** That issue's message, which names no runtime value. */
+	const INVALID_WORD_MESSAGE = "A stringbool word must be a string.";
+
+	// Given: words passed past the types: a Symbol, and an object whose conversions throw
+	const hostile = {
+		toString(): never {
+			throw new Error("toString ran");
+		},
+		valueOf(): never {
+			throw new Error("valueOf ran");
+		},
+	};
+	const cases: { name: string; word: unknown; described: string }[] = [
+		{ name: "a Symbol", word: Symbol("yes"), described: "Symbol(yes)" },
+		{ name: "a hostile object", word: hostile, described: "[object Object]" },
+	];
+
+	for (const { name, word, described } of cases) {
+		await t.step(name, () => {
+			// When: building the schema with it as a truthy word
+
+			// Then: it panics, describing the word without converting it
+			const thrown = assertThrows(
+				// @ts-expect-error: a word that isn't a string, as untyped code could pass
+				() => stringbool({ truthy: [word] }),
+				Panic,
+				`got ${described}`,
+				"a non-string word should give a Panic naming it",
+			);
+
+			assertEquals(
+				thrown.name,
+				`Panic (${INVALID_WORD})`,
+				"the panic's name should be the issue's code",
+			);
+
+			// Then: its cause is an issue holding the word
+			const cause = panicIssue.readIssue(thrown.cause);
+
+			assert(cause !== undefined, "the panic's cause should be an issue");
+
+			assertEquals(
+				{
+					code: panicIssue.code(cause),
+					message: panicIssue.message(cause),
+					value: panicIssue.value(cause),
+				},
+				{
+					code: INVALID_WORD,
+					message: INVALID_WORD_MESSAGE,
+					value: { word },
+				},
+				"the issue should say the word must be a string, holding it",
+			);
+		});
+	}
+});

@@ -225,6 +225,9 @@ given; the issue's message names no runtime value.
   truthy and falsy."): `stringbool` was given a word in both lists. The value
   is `{ words }`, the words in both, as they are compared: trimmed and
   lowercased.
+- **Invalid word** (`schema/InvalidWord`, "A stringbool word must be a
+  string."): `stringbool` was given a word that isn't a string, which only
+  code past the types can pass. The value is `{ word }`.
 
 Unwrapping the wrong variant of one of the package's enums (`expect…` and
 `unwrap…` on a `SchemaIssue`, a `SchemaNode` or a `ParseSyncError`) panics as

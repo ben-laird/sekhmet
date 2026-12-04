@@ -1103,6 +1103,7 @@ its cause, raised with `raiseToPanic`, so its name is the issue's code:
 | The default `toIssue`                  | `schema/MissingToIssue`     | `{ error }`                    |
 | `bigint`'s and `number`'s `multipleOf` | `schema/InvalidDivisor`     | `{ divisor }`                  |
 | `stringbool`                           | `schema/AmbiguousWords`     | `{ words }`                    |
+| `stringbool`, given a non-string word  | `schema/InvalidWord`        | `{ word }`                     |
 | `expect…`/`unwrap…` on the wrong kind  | `enum/UnexpectedVariant`    | `{ expected, actual, cause? }` |
 
 - **The issue's message is stable wording with no runtime values;** the
@@ -1120,7 +1121,8 @@ its cause, raised with `raiseToPanic`, so its name is the issue's code:
   `@sekhmet/panic`'s `describeThrown`, never `String()` or a template literal,
   and `bigint`'s `multipleOf` checks the divisor's type before comparing, so
   a hostile `valueOf` or `toString` never runs and the throw is still a
-  `Panic`.
+  `Panic`. A word that isn't a string threw a `TypeError` from `stringbool`'s
+  own `trim` call; it now raises `schema/InvalidWord`.
 - **`fromMiniView` gets its code from gen-main's config.** Gen-main writes
   the static from one template, so the code is a field of the `views` config
   (`subclassCode`), and the issue's value holds the instance under the
