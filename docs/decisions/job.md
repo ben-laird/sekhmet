@@ -511,6 +511,11 @@ which makes every sekhmet panic carry an `@sekhmet/issue` issue as its cause.
   no aliases. `UndeclaredGuardReadInfo` is also `GraphError`'s
   `UndeclaredGuardRead` payload, so the rename reaches that API, and the
   earlier decisions' `…Cause` names for these four are history.
+- **Building a panic's message never throws** (owner, 2026-12-04): a job,
+  step, guard or read name an untyped caller passed as a Symbol or a hostile
+  object is described with panic's `describeThrown`, so the misuse still
+  raises its `Panic`. A job's identity symbol takes the same description,
+  so `job()` accepts such a name too.
 - Job has no guard recognizing its own panics, so none changes.
 - **`catchFailure` re-narrows with enum's `assertEliminated`** (owner,
   2026-12-04), in mini and in the main gen-main writes for its return

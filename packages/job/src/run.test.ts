@@ -1726,3 +1726,174 @@ Deno.test("a throwing runIf or guard is a bug: the run winds down, then rethrows
 		});
 	}
 });
+
+/**
+ * `value`, typed as the string an untyped (JavaScript) caller can pass in its
+ * place.
+ */
+function untypedString(value: unknown): string {
+	const box: object = { value };
+	return Reflect.get(box, "value");
+}
+
+/** An object every read of which throws, `toString` included. */
+function hostileObject(): object {
+	return new Proxy(
+		{},
+		{
+			get: () => {
+				throw new Error("get");
+			},
+			getPrototypeOf: () => {
+				throw new Error("getPrototypeOf");
+			},
+			has: () => {
+				throw new Error("has");
+			},
+			ownKeys: () => {
+				throw new Error("ownKeys");
+			},
+		},
+	);
+}
+
+/** The panic's code, read from its issue cause. */
+function codeOf(thrown: unknown): string | undefined {
+	if (!(thrown instanceof Panic)) return undefined;
+
+	return readIssue(thrown.cause)?.code();
+}
+
+Deno.test("a misuse panic describes a Symbol or hostile name instead of throwing", async (t) => {
+	await t.step(
+		"r.step with a Symbol name after the body finished",
+		async () => {
+			// Given: a body that leaks r.step, called later with a Symbol name
+			let late: (() => Promise<unknown>) | undefined;
+			const leaky = job({
+				name: "leaky",
+				run: (r) => {
+					late = () => {
+						return r.step({
+							name: untypedString(Symbol("late")),
+							run: () => {},
+						});
+					};
+				},
+			});
+			(await run({ jobs: { leaky } })).unwrap();
+
+			// When: the leaked step is called
+			const thrown = await late?.().then(
+				() => undefined,
+				(error: unknown) => error,
+			);
+
+			// Then: a job/StepAfterFinish panic, whose message describes the Symbol
+			assertInstanceOf(thrown, Panic, "the late step should panic");
+
+			assertEquals(
+				thrown.message,
+				'r.step({ name: "Symbol(late)" }) was called after job "leaky" finished',
+				"the message should describe the Symbol name",
+			);
+
+			assertEquals(
+				codeOf(thrown),
+				"job/StepAfterFinish",
+				"the cause should be a job/StepAfterFinish issue",
+			);
+		},
+	);
+
+	await t.step(
+		"r.step with a hostile name after the body finished",
+		async () => {
+			// Given: a body that leaks r.step, called later with a hostile name
+			let late: (() => Promise<unknown>) | undefined;
+			const leaky = job({
+				name: "leaky",
+				run: (r) => {
+					late = () => {
+						return r.step({
+							name: untypedString(hostileObject()),
+							run: () => {},
+						});
+					};
+				},
+			});
+			(await run({ jobs: { leaky } })).unwrap();
+
+			// When: the leaked step is called
+			const thrown = await late?.().then(
+				() => undefined,
+				(error: unknown) => error,
+			);
+
+			// Then: still a job/StepAfterFinish panic
+			assertInstanceOf(thrown, Panic, "the late step should panic");
+
+			assertEquals(
+				codeOf(thrown),
+				"job/StepAfterFinish",
+				"the cause should be a job/StepAfterFinish issue",
+			);
+		},
+	);
+
+	await t.step("a non-plain plan of a job with a Symbol name", async () => {
+		// Given: a job named by a Symbol whose plan is an array
+		const arrayPlan: PlanRecord = JSON.parse("[1]");
+		const array = job({
+			name: untypedString(Symbol("array")),
+			plan: () => arrayPlan,
+			run: () => {},
+		});
+
+		// When: it runs
+		const thrown = await run({ jobs: { array } }).then(
+			() => undefined,
+			(error: unknown) => error,
+		);
+
+		// Then: a job/NonPlainPlan panic, whose message describes the Symbol
+		assertInstanceOf(thrown, Panic, "a non-plain plan should panic");
+
+		assertEquals(
+			thrown.message,
+			'the plan of job "Symbol(array)" must return a plain object',
+			"the message should describe the Symbol name",
+		);
+
+		assertEquals(
+			codeOf(thrown),
+			"job/NonPlainPlan",
+			"the cause should be a job/NonPlainPlan issue",
+		);
+	});
+
+	await t.step("a non-plain plan of a job with a hostile name", async () => {
+		// Given: a job named by a hostile object whose plan is an array
+		const arrayPlan: PlanRecord = JSON.parse("[1]");
+		const array = job({
+			name: untypedString(hostileObject()),
+			plan: () => arrayPlan,
+			run: () => {},
+		});
+
+		// When: it runs
+		const thrown = await run({ jobs: { array } }).then(
+			() => undefined,
+			(error: unknown) => error,
+		);
+
+		// Then: still a job/NonPlainPlan panic
+		assertInstanceOf(thrown, Panic, "a non-plain plan should panic");
+
+		assertEquals(
+			codeOf(thrown),
+			"job/NonPlainPlan",
+			"the cause should be a job/NonPlainPlan issue",
+		);
+	});
+});

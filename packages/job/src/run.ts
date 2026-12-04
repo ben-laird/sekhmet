@@ -9,6 +9,7 @@ import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { isErr, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { cleanupStack } from "@/src/cleanup.ts";
 import type { NeedEnds } from "@/src/condition.ts";
@@ -360,7 +361,7 @@ export async function runJobs<M, J extends Roots<M>>({
 								value: { job: job.name, guard: guard.describe, read: name },
 							}),
 							{
-								message: `a guard of job "${job.name}" (${guard.describe}) read "${name}", which it didn't declare in its reads`,
+								message: `a guard of job "${describeThrown(job.name)}" (${describeThrown(guard.describe)}) read "${describeThrown(name)}", which it didn't declare in its reads`,
 							},
 						);
 					}
@@ -439,7 +440,7 @@ export async function runJobs<M, J extends Roots<M>>({
 						value: { job: name },
 					}),
 					{
-						message: `r.step({ name: "${step}" }) was called after job "${name}" finished`,
+						message: `r.step({ name: "${describeThrown(step)}" }) was called after job "${describeThrown(name)}" finished`,
 					},
 				);
 			}

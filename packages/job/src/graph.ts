@@ -9,6 +9,7 @@
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import {
 	Cycle,
@@ -185,6 +186,8 @@ function planOf(job: BoundJob<unknown>): PlanRecord {
 			message: "A job's plan must return a plain object.",
 			value: { job: job.name, plan },
 		}),
-		{ message: `the plan of job "${job.name}" must return a plain object` },
+		{
+			message: `the plan of job "${describeThrown(job.name)}" must return a plain object`,
+		},
 	);
 }
