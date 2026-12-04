@@ -272,6 +272,14 @@ function isMainPrototype(prototype: object): boolean {
 }
 
 /**
+ * The facts of a `schema/UncopyableSubclass` issue: the keys of the
+ * prototype members `annotate`'s copy would lack.
+ */
+interface UncopyableSubclassInfo {
+	readonly members: readonly (string | symbol)[];
+}
+
+/**
  * Panics with a `schema/UncopyableSubclass` issue when `prototype`, or one it extends before
  * mini's `Schema.prototype`, has members of its own, other than main's: a
  * subclass adding getters or methods, which `annotate`'s copy would not have.
@@ -283,7 +291,7 @@ function assertNoPrototypeMembers(prototype: unknown): void {
 		return key !== "constructor";
 	});
 	if (own.length > 0 && !isMainPrototype(prototype)) {
-		const uncopyableSubclass = panicCause({
+		const uncopyableSubclass = panicCause<UncopyableSubclassInfo>({
 			value: { members: own },
 			code: "schema/UncopyableSubclass",
 			message: "annotate can't copy a subclass with prototype members.",

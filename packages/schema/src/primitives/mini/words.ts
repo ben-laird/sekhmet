@@ -59,9 +59,22 @@ function normalWords(words: readonly string[]): ReadonlySet<string> {
 	);
 }
 
+/** The facts of a `schema/InvalidWord` issue: the word that isn't a string. */
+interface InvalidWordInfo {
+	readonly word: unknown;
+}
+
+/**
+ * The facts of a `schema/AmbiguousWords` issue: the words in both lists,
+ * trimmed and lowercased.
+ */
+interface AmbiguousWordsInfo {
+	readonly words: readonly string[];
+}
+
 /** Panics with a `schema/InvalidWord` issue whose value is `{ word }`. */
 function raiseInvalidWord(word: unknown): never {
-	const invalidWord = panicCause({
+	const invalidWord = panicCause<InvalidWordInfo>({
 		value: { word },
 		code: "schema/InvalidWord",
 		message: "A stringbool word must be a string.",
@@ -83,7 +96,7 @@ export function wordReader(words: Words | undefined): ReadWord {
 	const falsy = normalWords(words?.falsy ?? STRINGBOOL_FALSY);
 	const shared = [...truthy].filter((word) => falsy.has(word));
 	if (shared.length > 0) {
-		const ambiguousWords = panicCause({
+		const ambiguousWords = panicCause<AmbiguousWordsInfo>({
 			value: { words: shared },
 			code: "schema/AmbiguousWords",
 			message: "A stringbool word is both truthy and falsy.",

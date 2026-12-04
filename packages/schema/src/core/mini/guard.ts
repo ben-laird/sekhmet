@@ -9,7 +9,15 @@ import { match } from "@sekhmet/enum/core/mini/exit";
 import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
-import { parseSync, type Schema } from "./schema.ts";
+import { type AnySchema, parseSync, type Schema } from "./schema.ts";
+
+/**
+ * The facts of a `schema/AsyncGuard` issue: the schema the guard was made
+ * from, which parsed asynchronously.
+ */
+interface AsyncGuardInfo {
+	readonly schema: AnySchema;
+}
 
 /**
  * Turns a schema into a type guard: `is(schema, { panics })(input)` is `true` when
@@ -72,7 +80,7 @@ export function is<I, O, E>(
 				return match(error)<boolean>({
 					ParseError: () => false,
 					UnexpectedAsyncParse: () => {
-						const asyncGuard = panicCause({
+						const asyncGuard = panicCause<AsyncGuardInfo>({
 							value: { schema },
 							code: "schema/AsyncGuard",
 							message: "A type guard's schema parsed asynchronously.",

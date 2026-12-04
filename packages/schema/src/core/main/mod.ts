@@ -91,6 +91,11 @@ export {
 	toIssues,
 } from "../mini/mod.ts";
 
+/** The facts of a `schema/SubclassView` issue: the instance `Schema.fromMiniView` was given. */
+interface SubclassViewInfo {
+	readonly schema: mini.AnySchema;
+}
+
 /**
  * A schema that validates and transforms input values.
  *
@@ -148,7 +153,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 		const prototype: unknown = Object.getPrototypeOf(self);
 		if (prototype !== Schema.prototype && prototype !== mini.Schema.prototype) {
 			raiseToPanic(
-				panicCause({
+				panicCause<SubclassViewInfo>({
 					value: { schema: self },
 					code: "schema/SubclassView",
 					message:

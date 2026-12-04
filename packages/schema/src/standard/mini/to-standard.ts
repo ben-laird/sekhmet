@@ -196,6 +196,14 @@ export function toStandard<O, E>(options: {
 }
 
 /**
+ * The facts of a `schema/MissingToIssue` issue: the error no `toIssue`
+ * converts.
+ */
+interface MissingToIssueInfo {
+	readonly error: unknown;
+}
+
+/**
  * The default `toIssue`: the overloads only allow it for `SchemaIssue`
  * errors, so any other error means they were bypassed, and panics with
  * a `schema/MissingToIssue` issue.
@@ -203,7 +211,7 @@ export function toStandard<O, E>(options: {
 function formatSchemaIssue(error: unknown): string {
 	if (isSchemaIssue(error)) return formatIssue(error);
 
-	const missingToIssue = panicCause({
+	const missingToIssue = panicCause<MissingToIssueInfo>({
 		value: { error },
 		code: "schema/MissingToIssue",
 		message: "An error that isn't a SchemaIssue needs a toIssue option.",

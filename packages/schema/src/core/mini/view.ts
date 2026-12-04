@@ -134,6 +134,11 @@ function assertViewKeys(view: object): void {
 	}
 }
 
+/** The facts of a `schema/InvalidViewKey` issue: the key a view can't have. */
+interface InvalidViewKeyInfo {
+	readonly key: string | symbol;
+}
+
 /**
  * Panics with a `schema/InvalidViewKey` issue whose value is `{ key }`, and
  * `message`, which says why the key can't be a view's.
@@ -145,7 +150,7 @@ function raiseInvalidViewKey({
 	readonly key: string | symbol;
 	readonly message: string;
 }): never {
-	const invalidViewKey = panicCause({
+	const invalidViewKey = panicCause<InvalidViewKeyInfo>({
 		value: { key },
 		code: "schema/InvalidViewKey",
 		message: "A view's key is a symbol or a reserved name.",

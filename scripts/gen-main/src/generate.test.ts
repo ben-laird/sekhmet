@@ -4083,7 +4083,7 @@ Deno.test("generateMain gives a primary carrying views a fromMiniView that copie
 
 	assertStringIncludes(
 		output,
-		'raiseToPanic(panicCause({ value: { box: self }, code: "box/SubclassView", message: "Box.fromMiniView needs a mini or main Box, not an instance of a subclass." }));',
+		'raiseToPanic(panicCause<SubclassViewInfo>({ value: { box: self }, code: "box/SubclassView", message: "Box.fromMiniView needs a mini or main Box, not an instance of a subclass." }));',
 		"fromMiniView should panic with an issue of the views' code, holding the instance",
 	);
 
@@ -4091,6 +4091,12 @@ Deno.test("generateMain gives a primary carrying views a fromMiniView that copie
 		output,
 		'import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";',
 		"a primary carrying views should import raiseToPanic for fromMiniView",
+	);
+
+	assertStringIncludes(
+		output,
+		"interface SubclassViewInfo {\n\treadonly box: mini.AnyBox;\n}",
+		"the issue's value should be a record named after its code, typed by the views' any alias",
 	);
 
 	assertStringIncludes(

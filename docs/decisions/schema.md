@@ -1111,8 +1111,11 @@ its cause, raised with `raiseToPanic`, so its name is the issue's code:
   context (the divisor given, the reserved key, the members' keys).
   `fromMiniView`'s panic, which had no details to give, takes the issue's.
 - **The facts hold what the cause held,** now under a name (`{ divisor }`
-  where the cause was the divisor). The value types are not exported: no
-  guard narrows to them.
+  where the cause was the divisor). Each code's record is named after it
+  plus `Info` (`InvalidDivisorInfo`, `InvalidWordInfo`, …, and gen-main's
+  `SubclassViewInfo` in the generated core main), one record per code. None
+  is exported: no guard narrows to one, and no doc shows reading one
+  (owner, 2026-12-04).
 - **One code for both divisors.** `bigint`'s and `number`'s `multipleOf`
   break the same rule, so they share `schema/InvalidDivisor`; the panic's
   message says which kind of divisor was needed.

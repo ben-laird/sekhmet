@@ -9,6 +9,11 @@ import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { describeThrown } from "@sekhmet/panic/mini/describe";
 
+/** The facts of a `schema/InvalidDivisor` issue: the divisor given. */
+interface InvalidDivisorInfo {
+	readonly divisor: number | bigint;
+}
+
 /**
  * Panics with a `schema/InvalidDivisor` issue whose value is `{ divisor }`,
  * and a message saying what kind of divisor `multipleOf` `needs` and which
@@ -22,7 +27,7 @@ export function raiseInvalidDivisor({
 	readonly divisor: number | bigint;
 	readonly needs: string;
 }): never {
-	const invalidDivisor = panicCause({
+	const invalidDivisor = panicCause<InvalidDivisorInfo>({
 		value: { divisor },
 		code: "schema/InvalidDivisor",
 		message:

@@ -2476,7 +2476,7 @@ function renderFromMiniView({
 }): string {
 	const { primary } = feature;
 	const { subclassCode } = views;
-	const factName = `${primary.charAt(0).toLowerCase()}${primary.slice(1)}`;
+	const factName = viewFactName(primary);
 	const doc = renderJsDoc({
 		jsDoc: {
 			doc: `Views a mini {@linkcode mini.${primary}} with a view (own properties holding the children it was built from) as a main \`${primary}\` with the same view: a new main instance over the same struct params, with \`self\`'s own properties copied on. Panics when \`self\` is an instance of any other class than mini's or main's \`${primary}\` (a subclass would lose its behaviour in the copy).`,
@@ -2503,7 +2503,7 @@ function renderFromMiniView({
 	const check = [
 		"const prototype: unknown = Object.getPrototypeOf(self);",
 		`if (prototype !== ${primary}.prototype && prototype !== mini.${primary}.prototype) {`,
-		`\traiseToPanic(panicCause({ value: { ${factName}: self }, code: "${subclassCode}", message: "${primary}.fromMiniView needs a mini or main ${primary}, not an instance of a subclass." }));`,
+		`\traiseToPanic(panicCause<${infoName(subclassCode)}>({ value: { ${factName}: self }, code: "${subclassCode}", message: "${primary}.fromMiniView needs a mini or main ${primary}, not an instance of a subclass." }));`,
 		"}",
 	].join("\n\t\t");
 
@@ -2570,6 +2570,32 @@ function errorImports(feature: Feature): string[] {
 	const { type, convert, from } = feature.errors;
 
 	return [`import { type ${type}, ${convert} } from "${from}";`];
+}
+
+/**
+ * The name of the record that is an issue's value: the code's name after
+ * its package, plus `Info` (`schema/SubclassView` → `SubclassViewInfo`).
+ */
+function infoName(code: string): string {
+	return `${code.slice(code.indexOf("/") + 1)}Info`;
+}
+
+/** The camelCase field a `fromMiniView` issue holds the instance under. */
+function viewFactName(primary: string): string {
+	return `${primary.charAt(0).toLowerCase()}${primary.slice(1)}`;
+}
+
+/**
+ * The record a primary carrying views gives `fromMiniView`'s issue as its
+ * value, typed by the views' `any` alias: module-private, since no caller
+ * narrows to it.
+ */
+function renderViewInfo(feature: Feature): string {
+	if (!isClassFeature(feature) || feature.views === undefined) return "";
+
+	const { primary, views } = feature;
+
+	return `/** The facts of a \`${views.subclassCode}\` issue: the instance \`${primary}.fromMiniView\` was given. */\ninterface ${infoName(views.subclassCode)} {\n\treadonly ${viewFactName(primary)}: mini.${views.any};\n}\n`;
 }
 
 /** The imports a primary carrying views needs for `fromMiniView`'s panic. */
@@ -3962,6 +3988,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		renderModuleDoc(feature, miniSpecifier),
 		renderImports({ module, miniSpecifier }),
 		renderReExports({ values, types, miniSpecifier }),
+		renderViewInfo(feature),
 		...classSources.value,
 		...recordSources.map((record) => record.source),
 		...wrappers.map((wrapper) => wrapper.source),
