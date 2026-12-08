@@ -252,7 +252,7 @@ Deno.test("one exchange failing ends the merged feed at once", () => {
 	const shown: string[] = [];
 	nyse.receiver
 		.failFast()
-		.merge(lse.receiver.failFast())
+		.merge([lse.receiver.failFast()])
 		.subscribe((signal) => void shown.push(ticker(signal)));
 	// {}
 

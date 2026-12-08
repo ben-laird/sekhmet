@@ -78,10 +78,10 @@ function beaconFeed({
 }): Receiver<Envelope<PageEvent>> {
 	return cart
 		.map((event): PageEvent => ({ island: "cart", event }))
-		.merge(
+		.merge([
 			wishlist.map((event): PageEvent => ({ island: "wishlist", event })),
 			newsletter.map((event): PageEvent => ({ island: "newsletter", event })),
-		)
+		])
 		.let(stamp({ scheduler }));
 	// {}
 }

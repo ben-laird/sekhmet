@@ -43,6 +43,8 @@ export type {
 	DebounceOptions,
 	Detach,
 	Envelope,
+	MergeOnErr,
+	MergeOptions,
 	Observer,
 	ReceiverEnd,
 	ReceiverParams,
@@ -328,21 +330,23 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 
 	/**
 	 * Merges receivers into one, interleaving their values in the order they
-	 * arrive. Its end type is the union of its arms'. A sum, so it never
-	 * glitches and needs no policy for values. Its ends:
+	 * arrive. Its value and end types are the unions of its arms'. A sum, so
+	 * it never glitches and needs no policy for values. Its ends:
 	 *
 	 * - **An arm's clean end retires that arm** (`Ok(Done())`,
 	 *   `Ok(Closed({ by }))`). The merge ends when its last arm does, with
 	 *   that arm's end as is, so `Closed`'s `by` is never lost.
-	 * - **An arm's failed end ends the merge at once** (`Panicked`, or
-	 *   `failFast`'s `Ok(Err(error))`), and the merge stops hearing its other
-	 *   arms.
+	 * - **An arm's `Err` end** (`failFast`'s `Ok(Err(error))`) ends the merge
+	 *   at once, and the merge stops hearing its other arms. To keep the other
+	 *   arms going, pass `{ inputs, onErr: "retire" }`; or merge before
+	 *   `failFast`.
+	 * - **An arm's panic** (`Panicked`) always ends the merge at once.
 	 *
 	 * Closing the merged receiver stops it hearing every arm; the arms
 	 * themselves are untouched. It runs under `self`'s panic runtime.
 	 *
-	 * @template Others - The other arms, each its own receiver type
-	 * @param others - The other arms
+	 * @template Inputs - The other arms, inferred as a tuple
+	 * @param inputs - The other arms
 	 * @returns A receiver of every arm's values
 	 * @example
 	 * ```ts
@@ -353,27 +357,69 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 *
 	 * const panics = definePanicRuntime();
 	 * const numbers = channel<number>({ panics });
-	 * const words = channel<number>({ panics });
+	 * const words = channel<string>({ panics });
 	 * const heard: string[] = [];
-	 * numbers.receiver.merge(words.receiver).subscribe((signal) => {
+	 * numbers.receiver.merge([words.receiver]).subscribe((signal) => {
 	 * 	heard.push(unionKinds(signal));
 	 * });
 	 *
 	 * numbers.sender.send(1);
-	 * words.sender.send(2);
+	 * words.sender.send("two");
 	 * numbers.sender.done();
 	 * words.sender.close();
 	 * assertEquals(heard, ["Next", "Next", "Ended"]);
 	 * ```
 	 * @see {@link mini.merge}
 	 */
-	merge<Others extends readonly mini.Receiver<unknown, unknown>[]>(
-		...others: Others
+	merge<const Inputs extends readonly mini.Receiver<unknown, unknown>[]>(
+		inputs: Inputs,
 	): Receiver<
-		T | mini.ReceiverValue<Others[number]>,
-		R | mini.ReceiverEnd<Others[number]>
-	> {
-		return Receiver.fromMini(mini.merge<T, R, Others>(this, ...others));
+		T | mini.ReceiverValue<Inputs[number]>,
+		R | mini.ReceiverEnd<Inputs[number]>
+	>;
+	/**
+	 * Merges receivers into one, as the array form does, with a policy for an
+	 * arm's `Err` end: with `onErr: "retire"`, an arm that ends with
+	 * `Ok(Err(error))` retires only itself, while a `Panicked` still ends the
+	 * merge at once.
+	 *
+	 * @template Inputs - The other arms, inferred as a tuple
+	 * @param options - The other arms, and what an arm's `Err` end does
+	 * @returns A receiver of every arm's values
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { unionKinds } from "@sekhmet/enum/core/mini";
+	 * import { Err, Ok, type Result } from "@sekhmet/enum/result";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const panics = definePanicRuntime();
+	 * const left = channel<Result<number, string>>({ panics });
+	 * const right = channel<Result<number, string>>({ panics });
+	 * const heard: string[] = [];
+	 * const merged = left.receiver.failFast().merge({
+	 * 	inputs: [right.receiver.failFast()],
+	 * 	onErr: "retire",
+	 * });
+	 * merged.subscribe((signal) => void heard.push(unionKinds(signal)));
+	 *
+	 * left.sender.send(Err("offline"));
+	 * right.sender.send(Ok(2));
+	 * assertEquals(heard, ["Next"]);
+	 * ```
+	 * @see {@link mini.merge}
+	 */
+	merge<const Inputs extends readonly mini.Receiver<unknown, unknown>[]>(
+		options: mini.MergeOptions<Inputs>,
+	): Receiver<
+		T | mini.ReceiverValue<Inputs[number]>,
+		R | mini.ReceiverEnd<Inputs[number]>
+	>;
+	merge(...args: unknown[]): unknown {
+		return Receiver.fromMini(
+			Reflect.apply(mini.merge, undefined, [this, ...args]),
+		);
 	}
 
 	/**

@@ -19,25 +19,63 @@ import { isErrEnd } from "./failure.ts";
 import { receiverOf } from "./node.ts";
 
 /**
+ * What an arm's `Err` end does to a merge: `"end"` (the default) ends the
+ * merge at once with it; `"retire"` retires only that arm, the way a clean
+ * end does.
+ */
+export type MergeOnErr = "end" | "retire";
+
+/**
+ * A merge's inputs and its policy for an arm's `Err` end.
+ *
+ * @template Inputs The other arms, as a tuple
+ */
+export interface MergeOptions<
+	Inputs extends readonly Receiver<unknown, unknown>[],
+> {
+	/** The other arms. */
+	readonly inputs: Inputs;
+	/** What an arm's `Err` end does (default `"end"`). */
+	readonly onErr?: MergeOnErr;
+}
+
+/** A merge's other arms and `Err` policy, from either form. */
+function armsOf<T, R>(
+	inputs:
+		| readonly Receiver<T, R>[]
+		| {
+				readonly inputs: readonly Receiver<T, R>[];
+				readonly onErr?: MergeOnErr;
+		  },
+): { readonly others: readonly Receiver<T, R>[]; readonly onErr: MergeOnErr } {
+	if ("inputs" in inputs) {
+		return { others: inputs.inputs, onErr: inputs.onErr ?? "end" };
+	}
+	return { others: inputs, onErr: "end" };
+}
+
+/**
  * Merges receivers into one, interleaving their values in the order they
- * arrive. Its end type is the union of its arms'. A sum, so it never
- * glitches and needs no policy for values. Its ends:
+ * arrive. Its value and end types are the unions of its arms'. A sum, so
+ * it never glitches and needs no policy for values. Its ends:
  *
  * - **An arm's clean end retires that arm** (`Ok(Done())`,
  *   `Ok(Closed({ by }))`). The merge ends when its last arm does, with
  *   that arm's end as is, so `Closed`'s `by` is never lost.
- * - **An arm's failed end ends the merge at once** (`Panicked`, or
- *   `failFast`'s `Ok(Err(error))`), and the merge stops hearing its other
- *   arms.
+ * - **An arm's `Err` end** (`failFast`'s `Ok(Err(error))`) ends the merge
+ *   at once, and the merge stops hearing its other arms. To keep the other
+ *   arms going, pass `{ inputs, onErr: "retire" }`; or merge before
+ *   `failFast`.
+ * - **An arm's panic** (`Panicked`) always ends the merge at once.
  *
  * Closing the merged receiver stops it hearing every arm; the arms
  * themselves are untouched. It runs under `self`'s panic runtime.
  *
  * @template T The type of `self`'s values
  * @template R The type of `self`'s end
- * @template Others The other arms, each its own receiver type
+ * @template Inputs The other arms, inferred as a tuple
  * @param self The first arm
- * @param others The other arms
+ * @param inputs The other arms
  * @returns A receiver of every arm's values
  *
  * @example
@@ -49,14 +87,14 @@ import { receiverOf } from "./node.ts";
  *
  * const panics = definePanicRuntime();
  * const numbers = channel<number>({ panics });
- * const words = channel<number>({ panics });
+ * const words = channel<string>({ panics });
  * const heard: string[] = [];
- * subscribe(merge(numbers.receiver, words.receiver), (signal) => {
+ * subscribe(merge(numbers.receiver, [words.receiver]), (signal) => {
  * 	heard.push(unionKinds(signal));
  * });
  *
  * numbers.sender.send(1);
- * words.sender.send(2);
+ * words.sender.send("two");
  * numbers.sender.done();
  * words.sender.close();
  * assertEquals(heard, ["Next", "Next", "Ended"]);
@@ -65,15 +103,65 @@ import { receiverOf } from "./node.ts";
 export function merge<
 	T,
 	R,
-	Others extends readonly Receiver<unknown, unknown>[],
+	const Inputs extends readonly Receiver<unknown, unknown>[],
 >(
 	self: Receiver<T, R>,
-	...others: Others
-): Receiver<T | ReceiverValue<Others[number]>, R | ReceiverEnd<Others[number]>>;
+	inputs: Inputs,
+): Receiver<T | ReceiverValue<Inputs[number]>, R | ReceiverEnd<Inputs[number]>>;
+/**
+ * Merges receivers into one, as the array form does, with a policy for an
+ * arm's `Err` end: with `onErr: "retire"`, an arm that ends with
+ * `Ok(Err(error))` retires only itself, while a `Panicked` still ends the
+ * merge at once.
+ *
+ * @template T The type of `self`'s values
+ * @template R The type of `self`'s end
+ * @template Inputs The other arms, inferred as a tuple
+ * @param self The first arm
+ * @param options The other arms, and what an arm's `Err` end does
+ * @returns A receiver of every arm's values
+ *
+ * @example
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { unionKinds } from "@sekhmet/enum/core/mini";
+ * import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+ * import { channel, failFast, merge, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const panics = definePanicRuntime();
+ * const left = channel<Result<number, string>>({ panics });
+ * const right = channel<Result<number, string>>({ panics });
+ * const heard: string[] = [];
+ * const merged = merge(failFast(left.receiver), {
+ * 	inputs: [failFast(right.receiver)],
+ * 	onErr: "retire",
+ * });
+ * subscribe(merged, (signal) => void heard.push(unionKinds(signal)));
+ *
+ * left.sender.send(Err("offline"));
+ * right.sender.send(Ok(2));
+ * assertEquals(heard, ["Next"]);
+ * ```
+ */
+export function merge<
+	T,
+	R,
+	const Inputs extends readonly Receiver<unknown, unknown>[],
+>(
+	self: Receiver<T, R>,
+	options: MergeOptions<Inputs>,
+): Receiver<T | ReceiverValue<Inputs[number]>, R | ReceiverEnd<Inputs[number]>>;
 export function merge<T, R>(
 	self: Receiver<T, R>,
-	...others: readonly Receiver<T, R>[]
+	inputs:
+		| readonly Receiver<T, R>[]
+		| {
+				readonly inputs: readonly Receiver<T, R>[];
+				readonly onErr?: MergeOnErr;
+		  },
 ): Receiver<T, R> {
+	const { others, onErr } = armsOf(inputs);
 	const { panics, closed } = getStructParams(self);
 	const node = new Nun<T, R>({ panics });
 	const arms: readonly Receiver<T, R>[] = [self, ...others];
@@ -93,7 +181,9 @@ export function merge<T, R>(
 						node.deliver(signal);
 					},
 					Ended: (outcome) => {
-						if (isPanicked(outcome) || isErrEnd(outcome)) {
+						const fails =
+							isPanicked(outcome) || (onErr === "end" && isErrEnd(outcome));
+						if (fails) {
 							failed = true;
 							node.deliver(signal);
 							closeArms();

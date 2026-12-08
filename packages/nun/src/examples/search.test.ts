@@ -123,7 +123,7 @@ Deno.test("the sketch's graph: one debounce over the merge swallows a filter tha
 	const { heard, scheduler } = playIslands(({ search, filters, scheduler }) => {
 		return search
 			.map((text): Query => ({ kind: "text", text }))
-			.merge(filters.map((filter): Query => ({ kind: "filter", filter })))
+			.merge([filters.map((filter): Query => ({ kind: "filter", filter }))])
 			.filter((query) => query.kind !== "text" || query.text.length >= 2)
 			.debounce({ delay: 40, scheduler })
 			.let(stamp({ scheduler }));
@@ -159,7 +159,7 @@ Deno.test("debouncing only the search arm lets every filter through", () => {
 			.map((text): Query => ({ kind: "text", text }))
 			.filter((query) => query.kind !== "text" || query.text.length >= 2)
 			.debounce({ delay: 40, scheduler })
-			.merge(filters.map((filter): Query => ({ kind: "filter", filter })))
+			.merge([filters.map((filter): Query => ({ kind: "filter", filter }))])
 			.let(stamp({ scheduler }));
 	});
 
@@ -188,9 +188,9 @@ Deno.test("the async edge reads the same timeline with for await", async () => {
 	const filters = channel<Filter>({ panics });
 	const enveloped = search.receiver
 		.map((text): Query => ({ kind: "text", text }))
-		.merge(
+		.merge([
 			filters.receiver.map((filter): Query => ({ kind: "filter", filter })),
-		)
+		])
 		.filter((query) => query.kind !== "text" || query.text.length >= 2)
 		.debounce({ delay: 40, scheduler })
 		.let(stamp({ scheduler }));

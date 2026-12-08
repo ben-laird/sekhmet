@@ -59,7 +59,7 @@ Deno.test("every combinator method returns a main Receiver, so chains go on", ()
 	// When: a chain uses every combinator
 	const chained = words.receiver
 		.map((text) => text.length)
-		.merge(numbers.receiver)
+		.merge([numbers.receiver])
 		.filter((n) => n > 1)
 		.debounce({ delay: 10, scheduler })
 		.let(stamp({ scheduler }))
@@ -184,4 +184,20 @@ Deno.test("unwrap is a method only for a receiver of envelopes", () => {
 
 	// Then: it doesn't compile
 	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
+});
+
+Deno.test("main merge infers mapped inputs as a tuple, so each keeps its type", () => {
+	// Given: a number receiver, and string and boolean arms built by map
+	const panics = definePanicRuntime();
+	const numbers = channel<number>({ panics });
+	const words = channel<string>({ panics });
+
+	// When: they are merged with mapped arms
+	const merged = numbers.receiver.merge([
+		words.receiver.map((word) => word.length > 0),
+		words.receiver.map((word): string => word.toUpperCase()),
+	]);
+
+	// Then: the merge is a receiver of the union of their values
+	assertType<IsExact<typeof merged, Receiver<number | boolean | string>>>(true);
 });

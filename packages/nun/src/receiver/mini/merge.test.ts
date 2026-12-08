@@ -60,7 +60,7 @@ function arms(): {
 Deno.test("merge interleaves its arms' values in arrival order, typed as their union", () => {
 	// Given: a merge of a number arm and a string arm
 	const { left, right } = arms();
-	const merged = merge(left.receiver, right.receiver);
+	const merged = merge(left.receiver, [right.receiver]);
 	const heard = heardOf(merged);
 
 	// When: values arrive alternately
@@ -80,7 +80,7 @@ Deno.test("merge interleaves its arms' values in arrival order, typed as their u
 Deno.test("an arm's Done or Closed retires it; the last arm's end ends the merge, by intact", () => {
 	// Given: a merge of two arms
 	const { left, right } = arms();
-	const heard = heardOf(merge(left.receiver, right.receiver));
+	const heard = heardOf(merge(left.receiver, [right.receiver]));
 
 	// When: one arm finishes, the other keeps sending, then its sender closes
 	left.sender.done();
@@ -98,7 +98,7 @@ Deno.test("an arm's Done or Closed retires it; the last arm's end ends the merge
 Deno.test("the merge ends with Done when its last arm is done", () => {
 	// Given: a merge of two arms
 	const { left, right } = arms();
-	const heard = heardOf(merge(left.receiver, right.receiver));
+	const heard = heardOf(merge(left.receiver, [right.receiver]));
 
 	// When: one is closed by its receiver, then the other finishes
 	close(left.receiver);
@@ -129,7 +129,7 @@ Deno.test("an arm's Err end ends the merge at once and stops it hearing the othe
 	const { left, right } = failingArms();
 	const heard: string[] = [];
 	subscribe(
-		merge(failFast(left.receiver), failFast(right.receiver)),
+		merge(failFast(left.receiver), [failFast(right.receiver)]),
 		(signal) => void heard.push(core.unionKinds(signal)),
 	);
 	const rightDirect: string[] = [];
@@ -163,7 +163,7 @@ Deno.test("an arm that already failed fails the merge as it is built", () => {
 	// When: the merge is built and subscribed
 	const heard: string[] = [];
 	subscribe(
-		merge(failed, failFast(right.receiver)),
+		merge(failed, [failFast(right.receiver)]),
 		(signal) => void heard.push(core.unionKinds(signal)),
 	);
 	right.sender.send(Ok("ignored"));
@@ -176,10 +176,82 @@ Deno.test("an arm that already failed fails the merge as it is built", () => {
 	);
 });
 
+Deno.test("with onErr retire, an arm's Err end retires only that arm", () => {
+	// Given: a merge of two fail-fast arms that keeps going past an Err
+	const { left, right } = failingArms();
+	const heard: string[] = [];
+	const merged = merge(failFast(left.receiver), {
+		inputs: [failFast(right.receiver)],
+		onErr: "retire",
+	});
+	subscribe(merged, (signal) => void heard.push(core.unionKinds(signal)));
+
+	// When: the left arm fails, the right arm sends, then finishes
+	left.sender.send(Err("offline"));
+	right.sender.send(Ok("after"));
+	right.sender.done();
+
+	// Then: the failure retired the left arm only; the merge heard the right
+	// arm's value, and ended with its end
+	assertEquals(
+		heard,
+		["Next", "Ended"],
+		"an Err should retire only its own arm",
+	);
+});
+
+Deno.test("with onErr retire, an arm's panic still ends the merge at once", () => {
+	// Given: a quiet runtime, and a retiring merge whose left arm throws on 2
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	const left = channel<number>({ panics });
+	const right = channel<string>({ panics });
+	const buggy = map(left.receiver, (n) => {
+		if (n === 2) throw "bad mapping";
+		return n;
+	});
+	const heard = heardOf(
+		merge(buggy, { inputs: [right.receiver], onErr: "retire" }),
+	);
+
+	// When: the bug fires, then the right arm sends
+	left.sender.send(2);
+	right.sender.send("after");
+
+	// Then: the merge ended with the panic and heard nothing more
+	assertEquals(
+		heard,
+		["panicked bad mapping"],
+		"a panic should end even a retiring merge",
+	);
+});
+
+Deno.test("merge infers its inputs as a tuple, in either form", () => {
+	// Given: arms of three value types
+	const panics = definePanicRuntime();
+	const numbers = channel<number>({ panics });
+	const words = channel<string>({ panics });
+	const flags = channel<boolean>({ panics });
+
+	// When: they are merged with the array and the object form
+	const listed = merge(numbers.receiver, [words.receiver, flags.receiver]);
+	const optioned = merge(numbers.receiver, {
+		inputs: [words.receiver, flags.receiver],
+	});
+
+	// Then: both are receivers of the union of every arm's values
+	assertType<
+		IsExact<typeof listed, Receiver<number | string | boolean, Ending>>
+	>(true);
+	assertType<
+		IsExact<typeof optioned, Receiver<number | string | boolean, Ending>>
+	>(true);
+});
+
 Deno.test("closing the merge severs its subscribers and leaves its arms alone", () => {
 	// Given: a merge, and a direct subscriber on one arm
 	const { left, right } = arms();
-	const merged = merge(left.receiver, right.receiver);
+	const merged = merge(left.receiver, [right.receiver]);
 	const heard = heardOf(merged);
 	const leftDirect = heardOf(left.receiver);
 
@@ -211,7 +283,7 @@ Deno.test("an arm's Panicked ends the merge at once", () => {
 		if (n === 2) throw "bad mapping";
 		return n;
 	});
-	const heard = heardOf(merge(buggy, right.receiver));
+	const heard = heardOf(merge(buggy, [right.receiver]));
 
 	// When: the bug fires, then the right arm sends
 	left.sender.send(1);
