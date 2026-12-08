@@ -82,7 +82,8 @@ sits in `Ok` because the receiver still decides what it means (decision 4).
 `Outcome`'s `Panicked` replaces Signal's own, and Signal's `Terminal` type
 and its runtime invariant are gone. `SubscriptionStatus` is
 `Active | Ended(Outcome) | Unsubscribed`. In main, `Signal` and
-`SubscriptionStatus` hold main `Outcome`s and `Ending`s, and have `match`.
+`SubscriptionStatus` hold main `Outcome`s and `Ending`s. (They also had a
+hand-written `.match()`; R4 removed it.)
 
 ### D2. Failures are values at the source (supersedes P3)
 
@@ -226,6 +227,17 @@ author decides what its output's ends mean, through `sink.end` and
   ends with the first `Err` it retired, so the order the arms end in
   doesn't change the end, and the error isn't lost.
 - A `Panicked` always ends the merge at once.
+
+### R4. No `.match()` on nun's enums (reverses D1's `match`)
+
+Main enums extend their mini classes by design, and are matched with the
+free `match` from `@sekhmet/enum/core/mini`, as main `Result` and `Outcome`
+are. The hand-written `.match()` on main `Signal`, `Ending` and
+`SubscriptionStatus` is gone, and so are the mini `match` modules
+(`…/mini/match`) it was generated from, which only retyped enum's `match`.
+The D1 bullet that gave them `.match()` came from the coordinator, not the
+owner. Main tests reach the free `match` through a namespace import
+(`import * as core from "@sekhmet/enum/core/mini"`), as test-forms allows.
 
 ### R5. Bugs the reviews found (fixed)
 

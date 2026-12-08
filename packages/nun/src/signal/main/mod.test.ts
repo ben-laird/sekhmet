@@ -1,5 +1,6 @@
 /** The main Signal: a mini one with methods, handing out main values. */
 
+import * as core from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import { Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
 import * as miniOutcome from "@sekhmet/panic/outcome/mini";
@@ -70,7 +71,7 @@ Deno.test("main Signal matches with a method", () => {
 
 	// When: each is matched
 	const described = signals.map((signal) => {
-		return signal.match({
+		return core.match(signal)({
 			Next: (value) => `next ${value}`,
 			Ended: (outcome) => (outcome.isPanicked() ? "bug" : "ended"),
 		});

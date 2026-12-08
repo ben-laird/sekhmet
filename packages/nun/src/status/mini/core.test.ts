@@ -3,7 +3,7 @@
  * its predicates, accessor, unwraps and match.
  */
 
-import { unionKinds } from "@sekhmet/enum/core/mini";
+import { match, unionKinds } from "@sekhmet/enum/core/mini";
 import { isNone, Some } from "@sekhmet/enum/option/mini";
 import { Panic } from "@sekhmet/panic/mini";
 import { isPanicked, Ok, Panicked } from "@sekhmet/panic/outcome/mini";
@@ -11,7 +11,6 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { Done } from "@/src/ending/mini/core.ts";
 import { ended } from "./accessors.ts";
 import { Active, Ended, SubscriptionStatus, Unsubscribed } from "./core.ts";
-import { match } from "./match.ts";
 import { isActive, isEnded, isEndedAnd, isUnsubscribed } from "./predicates.ts";
 import { expectEnded, unwrapEnded } from "./unwrap.ts";
 

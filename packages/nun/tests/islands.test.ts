@@ -9,6 +9,7 @@
  * and `Signal`'s and `Ending`'s `match`.
  */
 
+import * as core from "@sekhmet/enum/core/mini";
 import {
 	type Channel,
 	channel,
@@ -88,7 +89,7 @@ function beaconFeed({
 
 /** How the beacon logs one signal of its feed. */
 function describe(signal: Signal<Envelope<PageEvent>>): string {
-	return signal.match({
+	return core.match(signal)({
 		Next: ({ seq, time, payload }) => {
 			return `#${seq} @${time} ${payload.island}: ${JSON.stringify(payload.event)}`;
 		},
@@ -96,7 +97,7 @@ function describe(signal: Signal<Envelope<PageEvent>>): string {
 			if (outcome.isPanicked()) {
 				return "a bug in an island";
 			}
-			return outcome.unwrap().match({
+			return core.match(outcome.unwrap())({
 				Done: () => "page done",
 				Closed: ({ by }) => `page closed by ${by}`,
 			});

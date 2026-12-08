@@ -87,6 +87,7 @@ export function toMainSignal<T, R>(
  *
  * @example
  * ```ts
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel } from "@sekhmet/nun";
  * import { assertEquals } from "@std/assert";
@@ -94,7 +95,7 @@ export function toMainSignal<T, R>(
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: string[] = [];
  * const subscription = receiver.subscribe((signal) => {
- * 	heard.push(signal.match({
+ * 	heard.push(match(signal)({
  * 		Next: (n) => `next ${n}`,
  * 		Ended: (outcome) => (outcome.unwrap().isDone() ? "done" : "closed"),
  * 	}));
@@ -316,6 +317,7 @@ function toMiniStart<A, Q, T, R>(
  *
  * @example
  * ```ts
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel, operator, type Receiver } from "@sekhmet/nun";
  * import { assertEquals } from "@std/assert";
@@ -327,7 +329,7 @@ function toMiniStart<A, Q, T, R>(
  * 	start: (sink) => {
  * 		return {
  * 			observer: (signal) => {
- * 				signal.match({
+ * 				match(signal)({
  * 					Next: (n) => {
  * 						sink.send(n);
  * 						sink.send(n);

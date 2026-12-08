@@ -13,6 +13,7 @@
  * Exercises `@sekhmet/nun`'s `let`, `map`, `distinct` and `operator`.
  */
 
+import * as core from "@sekhmet/enum/core/mini";
 import {
 	channel,
 	operator,
@@ -55,7 +56,7 @@ function batches<T>({
 				};
 				return {
 					observer: (signal) => {
-						signal.match({
+						core.match(signal)({
 							Next: (value) => {
 								batch.push(value);
 								if (batch.length === size) {
@@ -98,7 +99,7 @@ function delayEach<T>({
 				const pending = new Set<() => boolean>();
 				return {
 					observer: (signal) => {
-						signal.match({
+						core.match(signal)({
 							Next: (value) => {
 								const cancel = scheduler.schedule({
 									work: () => {
@@ -128,13 +129,13 @@ function record<T>(receiver: Receiver<T>): string[] {
 	const heard: string[] = [];
 	receiver.subscribe((signal) => {
 		heard.push(
-			signal.match({
+			core.match(signal)({
 				Next: (value) => JSON.stringify(value),
 				Ended: (outcome) => {
 					if (outcome.isPanicked()) {
 						return "panicked";
 					}
-					return outcome.unwrap().match({
+					return core.match(outcome.unwrap())({
 						Done: () => "done",
 						Closed: ({ by }) => `closed by ${by}`,
 					});

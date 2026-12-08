@@ -21,6 +21,7 @@ Two islands of one page each own a sender; one graph merges, filters,
 debounces and stamps what they send, on whatever scheduler it is given.
 
 ```ts
+import { match } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { channel, stamp, VirtualScheduler } from "@sekhmet/nun";
 import { assertEquals } from "@std/assert";
@@ -46,13 +47,13 @@ const queries = search.receiver
 const heard: string[] = [];
 queries.subscribe((signal) => {
 	heard.push(
-		signal.match({
+		match(signal)({
 			Next: ({ seq, time, payload }) => `#${seq} @${time} ${payload.kind}`,
 			Ended: (outcome) => {
 				if (outcome.isPanicked()) {
 					return "panicked";
 				}
-				return outcome.unwrap().match({
+				return match(outcome.unwrap())({
 					Done: () => "done",
 					Closed: ({ by }) => `closed by ${by}`,
 				});
@@ -98,7 +99,7 @@ defined in its [glossary](./docs/glossary.md).
 | `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type                                                                                           |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                               |
 | `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                                                                                                                                    |
-| `Signal`, `Ending`, `SubscriptionStatus`              | enums structured like `Option`: constructors, predicates, accessors, unwraps, `match`, main/mini                                                                                                                       |
+| `Signal`, `Ending`, `SubscriptionStatus`              | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini; match one with `match` from `@sekhmet/enum/core/mini`                                                                         |
 
 Every combinator also has a tree-shakable form: `@sekhmet/nun/receiver/mini`
 exports `map(receiver, f)` and the rest as free functions, and

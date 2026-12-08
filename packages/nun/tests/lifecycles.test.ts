@@ -13,6 +13,7 @@
  * lifetimes, `SubscriptionStatus`, `Ending`, and `using`.
  */
 
+import * as core from "@sekhmet/enum/core/mini";
 import { channel, type Receiver, type Subscription } from "@sekhmet/nun";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
@@ -28,13 +29,13 @@ const HELLO: Message = { from: "ada", text: "hello" };
 
 /** Describes where a member's subscription is, as a status line would. */
 function presence(subscription: Subscription): string {
-	return subscription.status().match({
+	return core.match(subscription.status())({
 		Active: () => "listening",
 		Ended: (outcome) => {
 			if (outcome.isPanicked()) {
 				return "member crashed";
 			}
-			return outcome.unwrap().match({
+			return core.match(outcome.unwrap())({
 				Done: () => "room finished",
 				Closed: ({ by }) => `room closed by ${by}`,
 			});

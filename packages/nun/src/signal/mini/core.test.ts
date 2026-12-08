@@ -3,7 +3,7 @@
  * primary variant, so the bare names act on it and `Ended`'s are suffixed.
  */
 
-import { Enum, unionKinds } from "@sekhmet/enum/core/mini";
+import { Enum, match, unionKinds } from "@sekhmet/enum/core/mini";
 import { isNone, Some } from "@sekhmet/enum/option/mini";
 import { Panic } from "@sekhmet/panic/mini";
 import * as outcomes from "@sekhmet/panic/outcome/mini";
@@ -13,7 +13,6 @@ import { assertType, type IsExact } from "@std/testing/types";
 import { Done, type Ending } from "@/src/ending/mini/core.ts";
 import { ended } from "./accessors.ts";
 import { Ended, Next, Signal } from "./core.ts";
-import { match } from "./match.ts";
 import { isEnded, isEndedAnd, isNext, isNextAnd } from "./predicates.ts";
 import { inspect, inspectEnded, map, mapEnded } from "./transform.ts";
 import {

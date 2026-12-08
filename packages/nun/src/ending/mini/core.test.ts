@@ -3,13 +3,12 @@
  * `Closed({ by })`, with its predicates, accessor, unwraps and match.
  */
 
-import { Enum, unionKinds } from "@sekhmet/enum/core/mini";
+import { Enum, match, unionKinds } from "@sekhmet/enum/core/mini";
 import { isNone, Some } from "@sekhmet/enum/option/mini";
 import { Panic } from "@sekhmet/panic/mini";
 import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
 import { closed } from "./accessors.ts";
 import { Closed, type Closing, Done, Ending } from "./core.ts";
-import { match } from "./match.ts";
 import { isClosed, isClosedAnd, isDone } from "./predicates.ts";
 import { expectClosed, unwrapClosed } from "./unwrap.ts";
 

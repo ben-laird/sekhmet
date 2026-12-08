@@ -19,7 +19,7 @@
  * @module
  */
 
-import type { Enum, Isolate, MatchArms } from "@sekhmet/enum/core/mini";
+import type { Enum, Isolate } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
@@ -38,10 +38,11 @@ export type { Closer, Closing, EndingVariants } from "../mini/mod.ts";
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { Closed, Done, type Ending } from "@sekhmet/nun/ending";
  *
  * const describe = (ending: Ending): string => {
- * 	return ending.match({
+ * 	return match(ending)({
  * 		Done: () => "done",
  * 		Closed: ({ by }) => `closed by ${by}`,
  * 	});
@@ -85,29 +86,6 @@ export class Ending extends mini.Ending {
 	 */
 	closed(): Option<mini.Closing> {
 		return Option.fromMini(mini.closed(this));
-	}
-
-	/**
-	 * Matches an ending exhaustively, one arm per variant: `@sekhmet/enum`'s
-	 * `match`, typed for `Ending`. The main `Ending`'s `.match(arms)` is its
-	 * method form.
-	 *
-	 * @returns Takes the arms and returns what the ending's arm returns
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Closed } from "@sekhmet/nun/ending";
-	 *
-	 * const described = Closed({ by: "receiver" }).match({
-	 * 	Done: () => "done",
-	 * 	Closed: ({ by }) => `closed by ${by}`,
-	 * });
-	 * assertEquals(described, "closed by receiver");
-	 * ```
-	 * @see {@link mini.match}
-	 */
-	match<U>(arms: MatchArms<mini.EndingVariants, U>): U {
-		return mini.match(this)(arms);
 	}
 
 	/**

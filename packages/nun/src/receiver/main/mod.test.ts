@@ -1,5 +1,6 @@
 /** The main Receiver: a mini one with methods, handing out main values. */
 
+import * as core from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { Vow } from "@sekhmet/vow";
@@ -188,7 +189,7 @@ Deno.test("main operator hands its observer main Signals, and returns a main Rec
 			return {
 				observer: (signal) => {
 					kinds.push(signal instanceof Signal);
-					signal.match({ Next: sink.send, Ended: sink.end });
+					core.match(signal)({ Next: sink.send, Ended: sink.end });
 				},
 			};
 		},

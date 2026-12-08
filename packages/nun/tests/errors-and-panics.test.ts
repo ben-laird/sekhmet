@@ -17,6 +17,7 @@
  * `@sekhmet/panic`'s runtime hook.
  */
 
+import * as core from "@sekhmet/enum/core/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { channel, type Ending, type Signal } from "@sekhmet/nun";
 import { definePanicRuntime, Panic, type PanicRuntime } from "@sekhmet/panic";
@@ -53,7 +54,7 @@ function tickerEnd(outcome: Outcome<Result<Ending, FeedError>>): string {
 	if (end.isErr()) {
 		return describeFeedError(end.unwrapErr());
 	}
-	return end.unwrap().match({
+	return core.match(end.unwrap())({
 		Done: () => "market closed",
 		Closed: ({ by }) => `feed closed by ${by}`,
 	});
@@ -61,7 +62,7 @@ function tickerEnd(outcome: Outcome<Result<Ending, FeedError>>): string {
 
 /** How the ticker shows one signal of the quote feed. */
 function ticker(signal: Signal<Quote, Result<Ending, FeedError>>): string {
-	return signal.match({
+	return core.match(signal)({
 		Next: ({ symbol, cents }) => `${symbol} ${cents / 100}`,
 		Ended: tickerEnd,
 	});

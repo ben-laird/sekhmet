@@ -15,7 +15,6 @@
 		"./ending/mini": "./src/ending/mini/mod.ts",
 		"./ending/mini/accessors": "./src/ending/mini/accessors.ts",
 		"./ending/mini/core": "./src/ending/mini/core.ts",
-		"./ending/mini/match": "./src/ending/mini/match.ts",
 		"./ending/mini/predicates": "./src/ending/mini/predicates.ts",
 		"./ending/mini/unwrap": "./src/ending/mini/unwrap.ts",
 
@@ -43,7 +42,6 @@
 		"./signal/mini": "./src/signal/mini/mod.ts",
 		"./signal/mini/accessors": "./src/signal/mini/accessors.ts",
 		"./signal/mini/core": "./src/signal/mini/core.ts",
-		"./signal/mini/match": "./src/signal/mini/match.ts",
 		"./signal/mini/predicates": "./src/signal/mini/predicates.ts",
 		"./signal/mini/transform": "./src/signal/mini/transform.ts",
 		"./signal/mini/unwrap": "./src/signal/mini/unwrap.ts",
@@ -52,7 +50,6 @@
 		"./status/mini": "./src/status/mini/mod.ts",
 		"./status/mini/accessors": "./src/status/mini/accessors.ts",
 		"./status/mini/core": "./src/status/mini/core.ts",
-		"./status/mini/match": "./src/status/mini/match.ts",
 		"./status/mini/predicates": "./src/status/mini/predicates.ts",
 		"./status/mini/unwrap": "./src/status/mini/unwrap.ts",
 

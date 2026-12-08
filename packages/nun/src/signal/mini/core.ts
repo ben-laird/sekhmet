@@ -46,7 +46,8 @@ export type { Variants as SignalVariants };
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Closed, isDone } from "@sekhmet/nun/ending/mini";
- * import { Ended, match, Next, type Signal } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
+ * import { Ended, Next, type Signal } from "@sekhmet/nun/signal/mini";
  * import { isOkAnd, Ok } from "@sekhmet/panic/outcome/mini";
  *
  * const describe = (signal: Signal<number>): string => {

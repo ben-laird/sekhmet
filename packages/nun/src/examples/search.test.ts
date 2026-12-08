@@ -6,6 +6,7 @@
  * runs on virtual time, so the whole timeline plays inside `run()`.
  */
 
+import * as core from "@sekhmet/enum/core/mini";
 import {
 	channel,
 	type Ending,
@@ -70,7 +71,7 @@ function renderEnd(outcome: Outcome<Ending>): string {
 	if (outcome.isPanicked()) {
 		return `a bug upstream: ${String(outcome.unwrapPanicked())}`;
 	}
-	return outcome.unwrap().match({
+	return core.match(outcome.unwrap())({
 		Done: () => "(done)",
 		Closed: ({ by }) => `severed by ${by}`,
 	});
@@ -87,7 +88,7 @@ function renderQuery({ seq, time, payload }: Envelope<Query>): string {
 
 /** How a subscriber renders each signal of the stamped graph. */
 function render(signal: Signal<Envelope<Query>>): string {
-	return signal.match({ Next: renderQuery, Ended: renderEnd });
+	return core.match(signal)({ Next: renderQuery, Ended: renderEnd });
 }
 
 /** Builds the graph, mounts both islands, and records what the edge hears. */

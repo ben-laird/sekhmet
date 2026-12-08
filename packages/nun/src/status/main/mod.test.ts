@@ -1,5 +1,6 @@
 /** The main SubscriptionStatus: a mini one with methods, handing out main values. */
 
+import * as core from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import { Ok, Outcome } from "@sekhmet/panic/outcome";
 import {
@@ -68,7 +69,7 @@ Deno.test("main SubscriptionStatus matches with a method", () => {
 
 	// When: each is matched
 	const described = statuses.map((status) => {
-		return status.match({
+		return core.match(status)({
 			Active: () => "active",
 			Ended: (outcome) => (outcome.isOk() ? "done" : "ended"),
 			Unsubscribed: () => "unsubscribed",

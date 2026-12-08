@@ -5,9 +5,7 @@ import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type { Ending } from "@/src/ending/mini/core.ts";
-import * as ending from "@/src/ending/mini/match.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
-import { match } from "@/src/signal/mini/match.ts";
 import { channel } from "./channel.ts";
 import { close, type Receiver, subscribe } from "./core.ts";
 import { failFast } from "./fail-fast.ts";
@@ -20,7 +18,7 @@ function thrownBy(payload: unknown): unknown {
 
 /** An Ending as text: `done` or `closed by …`. */
 function describeEnding(end: Ending): string {
-	return ending.match(end)({
+	return core.match(end)({
 		Done: () => "done",
 		Closed: ({ by }) => `closed by ${by}`,
 	});
@@ -41,7 +39,7 @@ function describeEnd(outcome: Outcome<Result<Ending, unknown>>): string {
 
 /** A signal as text: `next …`, or its end. */
 function describe(signal: Signal<unknown, Result<Ending, unknown>>): string {
-	return match(signal)({
+	return core.match(signal)({
 		Next: (value) => `next ${String(value)}`,
 		Ended: describeEnd,
 	});

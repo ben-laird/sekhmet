@@ -58,7 +58,8 @@ export type { Variants as EndingVariants };
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Closed, Done, type Ending, match } from "@sekhmet/nun/ending/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
+ * import { Closed, Done, type Ending } from "@sekhmet/nun/ending/mini";
  *
  * const describe = (ending: Ending): string => {
  * 	return match(ending)({

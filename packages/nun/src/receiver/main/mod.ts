@@ -523,6 +523,7 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * @returns The subscription
 	 * @example
 	 * ```ts
+	 * import { match } from "@sekhmet/enum/core/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun";
 	 * import { assertEquals } from "@std/assert";
@@ -530,7 +531,7 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
 	 * const heard: string[] = [];
 	 * const subscription = receiver.subscribe((signal) => {
-	 * 	heard.push(signal.match({
+	 * 	heard.push(match(signal)({
 	 * 		Next: (n) => `next ${n}`,
 	 * 		Ended: (outcome) => (outcome.unwrap().isDone() ? "done" : "closed"),
 	 * 	}));

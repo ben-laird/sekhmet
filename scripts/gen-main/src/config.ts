@@ -1670,7 +1670,6 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Ending",
 		construct: "variant",
 		wraps: [ENUM_OPTION],
-		uncurry: ["match"],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Closed, Done } from "@sekhmet/nun/ending";',
@@ -1689,7 +1688,6 @@ export const FEATURES: readonly Feature[] = [
 		wraps: [ENUM_OPTION, PANIC_OUTCOME],
 		mainDefaults: [NUN_ENDING],
 		mainImports: [NUN_ENDING_IMPORTS, PANIC_OUTCOME_IMPORTS],
-		uncurry: ["match"],
 		payloads: {
 			variants: "SignalVariants",
 			kinds: [{ kind: "Ended", label: "outcome" }],
@@ -1713,7 +1711,6 @@ export const FEATURES: readonly Feature[] = [
 		wraps: [ENUM_OPTION, PANIC_OUTCOME],
 		mainDefaults: [NUN_ENDING],
 		mainImports: [NUN_ENDING_IMPORTS, PANIC_OUTCOME_IMPORTS],
-		uncurry: ["match"],
 		payloads: {
 			variants: "SubscriptionStatusVariants",
 			kinds: [{ kind: "Ended", label: "outcome" }],

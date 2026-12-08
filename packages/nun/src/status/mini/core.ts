@@ -38,7 +38,8 @@ export type { Variants as SubscriptionStatusVariants };
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Done } from "@sekhmet/nun/ending/mini";
- * import { Active, Ended, match, type SubscriptionStatus } from "@sekhmet/nun/status/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
+ * import { Active, Ended, type SubscriptionStatus } from "@sekhmet/nun/status/mini";
  * import { Ok } from "@sekhmet/panic/outcome/mini";
  *
  * const describe = (status: SubscriptionStatus): string => {

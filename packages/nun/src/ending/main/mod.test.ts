@@ -1,5 +1,6 @@
 /** The main Ending: a mini one with methods, handing out main values. */
 
+import * as core from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import {
 	assertEquals,
@@ -38,7 +39,7 @@ Deno.test("main Ending reads with methods and matches", () => {
 	// When: each is read and matched
 	const closings = endings.map((ending) => ending.closed());
 	const described = endings.map((ending) => {
-		return ending.match({
+		return core.match(ending)({
 			Done: () => "done",
 			Closed: ({ by }) => `closed by ${by}`,
 		});

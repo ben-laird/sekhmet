@@ -25,7 +25,6 @@ import type {
 	Eliminate,
 	Enum,
 	Isolate,
-	MatchArms,
 	RawEnum,
 	Split,
 } from "@sekhmet/enum/core/mini";
@@ -48,11 +47,12 @@ import * as mini from "../mini/mod.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Done } from "@sekhmet/nun/ending";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { Active, Ended, type SubscriptionStatus } from "@sekhmet/nun/status";
  * import { Ok } from "@sekhmet/panic/outcome";
  *
  * const describe = (status: SubscriptionStatus): string => {
- * 	return status.match({
+ * 	return match(status)({
  * 		Active: () => "active",
  * 		Ended: () => "ended",
  * 		Unsubscribed: () => "unsubscribed",
@@ -115,31 +115,6 @@ export class SubscriptionStatus<
 		return Option.fromMini(mini.ended<R>(this)).map(($value0) => {
 			return Outcome.fromMini($value0);
 		});
-	}
-
-	/**
-	 * Matches a status exhaustively, one arm per variant: `@sekhmet/enum`'s
-	 * `match`, typed for `SubscriptionStatus`. The main `SubscriptionStatus`'s
-	 * `.match(arms)` is its method form.
-	 *
-	 * @returns Takes the arms and returns what the status's arm returns
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active } from "@sekhmet/nun/status";
-	 *
-	 * const described = Active().match({
-	 * 	Active: () => "active",
-	 * 	Ended: () => "ended",
-	 * 	Unsubscribed: () => "unsubscribed",
-	 * });
-	 * assertEquals(described, "active");
-	 * ```
-	 * @see {@link mini.match}
-	 */
-	match<U>(arms: MatchArms<SubscriptionStatusVariants<R>, U>): U;
-	match<U>(arms: MatchArms<mini.SubscriptionStatusVariants<R>, U>): U {
-		return mini.match<R>(this)(arms);
 	}
 
 	/**

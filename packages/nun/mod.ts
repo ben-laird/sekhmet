@@ -26,6 +26,7 @@
  *
  * @example
  * ```ts
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel, VirtualScheduler } from "@sekhmet/nun";
  * import { assertEquals } from "@std/assert";
@@ -37,11 +38,11 @@
  * 	.filter((text) => text.length >= 2)
  * 	.debounce({ delay: 40, scheduler })
  * 	.subscribe((signal) => {
- * 		heard.push(signal.match({
+ * 		heard.push(match(signal)({
  * 			Next: (text) => `${text}@${scheduler.now()}`,
  * 			Ended: (outcome) => {
  * 				if (outcome.isPanicked()) return "panicked";
- * 				return outcome.unwrap().match({
+ * 				return match(outcome.unwrap())({
  * 					Done: () => "done",
  * 					Closed: ({ by }) => `closed by ${by}`,
  * 				});

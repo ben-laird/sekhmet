@@ -25,7 +25,6 @@ import type {
 	Eliminate,
 	Enum,
 	Isolate,
-	MatchArms,
 	RawEnum,
 	Split,
 } from "@sekhmet/enum/core/mini";
@@ -59,12 +58,13 @@ import * as mini from "../mini/mod.ts";
  * import { assertEquals } from "@std/assert";
  * import { Closed } from "@sekhmet/nun/ending";
  * import { isDone } from "@sekhmet/nun/ending/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { Ended, Next, type Signal } from "@sekhmet/nun/signal";
  * import { Ok } from "@sekhmet/panic/outcome";
  * import { isOkAnd } from "@sekhmet/panic/outcome/mini";
  *
  * const describe = (signal: Signal<number>): string => {
- * 	return signal.match({
+ * 	return match(signal)({
  * 		Next: (value) => `next ${value}`,
  * 		Ended: (outcome) => (isOkAnd(outcome, isDone) ? "done" : "ended otherwise"),
  * 	});
@@ -122,30 +122,6 @@ export class Signal<out T, out R = Ending> extends mini.Signal<T, R> {
 		return Option.fromMini(mini.ended<T, R>(this)).map(($value0) => {
 			return Outcome.fromMini($value0);
 		});
-	}
-
-	/**
-	 * Matches a signal exhaustively, one arm per variant: `@sekhmet/enum`'s
-	 * `match`, typed for `Signal`. The main `Signal`'s `.match(arms)` is its
-	 * method form.
-	 *
-	 * @returns Takes the arms and returns what the signal's arm returns
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Next } from "@sekhmet/nun/signal";
-	 *
-	 * const described = Next(1).match({
-	 * 	Next: (value) => `next ${value}`,
-	 * 	Ended: () => "ended",
-	 * });
-	 * assertEquals(described, "next 1");
-	 * ```
-	 * @see {@link mini.match}
-	 */
-	match<U>(arms: MatchArms<SignalVariants<T, R>, U>): U;
-	match<U>(arms: MatchArms<mini.SignalVariants<T, R>, U>): U {
-		return mini.match<T, R>(this)(arms);
 	}
 
 	/**

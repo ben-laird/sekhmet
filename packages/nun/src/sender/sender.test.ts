@@ -15,11 +15,11 @@ import { Sender } from "./sender.ts";
 
 /** Describes a signal: its value, or how the stream ended. */
 function describe(signal: Signal<number, Ending>): string {
-	return signal.match({
+	return core.match(signal)({
 		Next: (value) => `next ${value}`,
 		Ended: (outcome) => {
 			if (outcome.isPanicked()) return "panicked";
-			return outcome.unwrap().match({
+			return core.match(outcome.unwrap())({
 				Done: () => "done",
 				Closed: ({ by }) => `closed by ${by}`,
 			});
