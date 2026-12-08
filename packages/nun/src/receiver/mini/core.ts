@@ -252,13 +252,15 @@ export function lifetime<T, R>(
 export interface ValuesOptions {
 	/**
 	 * Also reject the loop when the stream ends with an `Err`
-	 * (`failFast`'s `Ok(Err(error))`), with the error. By default the loop
-	 * just finishes, and `ended` holds the `Err`.
+	 * (`failFast`'s `Ok(Err(error))`), with the `Err`'s value itself, not a
+	 * `Panic`. By default the loop just finishes, and `ended` holds the
+	 * `Err`.
 	 */
 	readonly rejectErr?: boolean;
 	/**
 	 * Keep the subscription when the loop breaks (`return`), so `ended`
-	 * still settles when the stream ends. By default a break closes it.
+	 * still settles when the stream ends. By default a break closes it, and
+	 * `ended` stays pending forever.
 	 */
 	readonly preventCancel?: boolean;
 }

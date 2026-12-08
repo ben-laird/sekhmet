@@ -77,7 +77,8 @@ and [variant](../../../docs/glossary.md#variant), and
 
 - **Combinator** (`map`, `filter`, `distinct`, `merge`, `debounce`, `let`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
-  desugars to it (a mini function).
+  desugars to it (a mini function). `distinct` is RxJS's
+  `distinctUntilChanged`: it drops a value equal to the one before it.
 - **Operator** (`operator({ source, start, carry? })`): the one way to build
   a combinator. `start` gets the output's **sink** (`send`, and `end` with
   any outcome, which also stops it hearing the source) and returns how it
