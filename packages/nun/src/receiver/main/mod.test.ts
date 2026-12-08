@@ -1,6 +1,7 @@
 /** The main Receiver: a mini one with methods, handing out main values. */
 
 import * as core from "@sekhmet/enum/core/mini";
+import { Err, Result } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { Vow } from "@sekhmet/vow";
@@ -20,7 +21,7 @@ import { operator, stamp } from "./edge.ts";
 import { type Envelope, Receiver } from "./mod.ts";
 
 /** Subscribes to a receiver, recording the values it hears. */
-function valuesOf<T>(receiver: Receiver<T>): T[] {
+function valuesOf<T, R>(receiver: Receiver<T, R>): T[] {
 	const values: T[] = [];
 	receiver.subscribe((signal) => {
 		if (signal.isNext()) values.push(signal.unwrap());
@@ -236,4 +237,82 @@ Deno.test("main merge infers mapped inputs as a tuple, so each keeps its type", 
 
 	// Then: the merge is a receiver of the union of their values
 	assertType<IsExact<typeof merged, Receiver<number | boolean | string>>>(true);
+});
+
+Deno.test("for await over a main Receiver is main values(): its ended is a main Vow of a main Outcome", async () => {
+	// Given: a main receiver's own async iterator, taken before anything is sent
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const numbers = receiver[Symbol.asyncIterator]();
+	sender.send(1);
+	sender.done();
+
+	// When: a for await loop drains it, and its end is read
+	const heard: number[] = [];
+	for await (const n of numbers) {
+		heard.push(n);
+	}
+	const outcome = await numbers.ended.wait();
+
+	// Then: it yielded the value, and its end is main throughout
+	assertEquals(heard, [1], "for await should yield the plain values");
+
+	assertInstanceOf(numbers.ended, Vow, "ended should be a main Vow");
+
+	assertInstanceOf(outcome, Outcome, "the end should be a main Outcome");
+
+	assertInstanceOf(outcome.unwrap(), Ending, "the end should be a main Ending");
+});
+
+Deno.test("a main receiver's ends are main values, named with main imports", () => {
+	// Given: a main channel of Results, and its fail-fast view
+	const { sender, receiver } = channel<Result<number, string>>({
+		panics: definePanicRuntime(),
+	});
+	const prices: Receiver<number, Result<Ending, string>> = receiver.failFast();
+	const ends: unknown[] = [];
+	prices.subscribe((signal) => {
+		if (signal.isEnded()) ends.push(signal.unwrapEnded().unwrap());
+	});
+
+	// When: the source fails
+	sender.send(Err("offline"));
+
+	// Then: the end is a main Result, its type as main imports spell it
+	assertType<
+		IsExact<typeof receiver, Receiver<Result<number, string>, Ending>>
+	>(true);
+
+	const [end] = ends;
+
+	assertInstanceOf(end, Result, "failFast's end should be a main Result");
+});
+
+Deno.test("main operator's carry gets the source's main end", () => {
+	// Given: a main operator carrying its source's end into a tagged record
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	const carried: unknown[] = [];
+	const output = operator({
+		source: receiver,
+		carry: (end) => {
+			carried.push(end);
+			return { end };
+		},
+		start: (sink) => {
+			return {
+				observer: (signal) => {
+					core.match(signal)({ Next: sink.send, Ended: () => undefined });
+				},
+			};
+		},
+	});
+
+	// When: nothing more happens (carry runs as the operator is applied)
+	const [end] = carried;
+
+	// Then: carry got the source's close as a main Ending
+	assertInstanceOf(end, Ending, "carry should get a main Ending");
+
+	assertInstanceOf(output, Receiver, "the output should be a main Receiver");
 });

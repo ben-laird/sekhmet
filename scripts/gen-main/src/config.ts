@@ -225,6 +225,13 @@ export interface ClassFeature extends FeatureBase {
 	readonly borrows?: readonly Borrow[];
 	/** How the primary carries views (only with `construct: "params"`). */
 	readonly views?: Views;
+	/**
+	 * A method of the primary, called with no arguments, whose iterator the
+	 * main class's `[Symbol.asyncIterator]` returns, overriding mini's, so
+	 * `for await` over a main value gets what that method hands out (nun's
+	 * `values`). Each of the method's parameters must be optional.
+	 */
+	readonly asyncIterator?: string;
 	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
 	readonly payloads?: Payloads;
 	/**
@@ -386,6 +393,8 @@ export interface FunctionFeature extends FeatureBase {
 	readonly borrows?: never;
 	/** Absent: there is no primary class to carry views. */
 	readonly views?: never;
+	/** Absent: there is no primary class to iterate. */
+	readonly asyncIterator?: never;
 	/** Absent: there is no primary class whose variants carry payloads. */
 	readonly payloads?: never;
 	/** Absent: there is no primary class to constrain a receiver of. */
@@ -1735,10 +1744,13 @@ export const FEATURES: readonly Feature[] = [
 		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver,
 		// and `subscribe`, `values` and `stamp` are the hand-written main
 		// edge's: its observer hears main Signals holding main ends, its
-		// `values` ends with a main Vow of a main Outcome, and its `stamp`'s
-		// generic combinator returns a main Receiver. Its `operator` hands
-		// its observer main Signals and returns a main Receiver.
+		// `values` ends with a main Vow of a main Outcome, its `failFast` ends
+		// with a main Result, and its `stamp`'s generic combinator returns a
+		// main Receiver. Its `operator` hands its observer main Signals and
+		// returns a main Receiver. A main receiver's ends are main values.
 		bindTypeArgs: true,
+		asyncIterator: "values",
+		mainDefaults: [NUN_ENDING],
 		mainImports: [
 			NUN_ENDING_IMPORTS,
 			PANIC_OUTCOME_IMPORTS,
@@ -1747,6 +1759,7 @@ export const FEATURES: readonly Feature[] = [
 		omit: [
 			"channel",
 			"Channel",
+			"failFast",
 			"stamp",
 			"subscribe",
 			"values",
@@ -1768,7 +1781,11 @@ export const FEATURES: readonly Feature[] = [
 				mini: "packages/nun/src/receiver/main/edge.ts",
 				specifier: "@sekhmet/nun/receiver/edge",
 				namespace: "edge",
-				methods: [{ name: "subscribe" }, { name: "values" }],
+				methods: [
+					{ name: "subscribe" },
+					{ name: "values" },
+					{ name: "failFast" },
+				],
 			},
 		],
 		example: [

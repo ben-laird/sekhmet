@@ -6,8 +6,9 @@
  */
 
 import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { Ending } from "@/src/ending/main/mod.ts";
 import { Receiver } from "@/src/receiver/main/mod.ts";
-import { channel as miniChannel } from "@/src/receiver/mini/channel.ts";
+import { open } from "@/src/receiver/mini/node.ts";
 import type { Sender } from "@/src/sender/sender.ts";
 
 /**
@@ -25,6 +26,8 @@ export interface Channel<T> {
 /**
  * Makes a new node and hands out its two views: a sender that only sends,
  * and a receiver that only receives, with every combinator as a method.
+ * Its ends are main `Ending`s, so the receiver is a `Receiver<T, Ending>`
+ * of main values throughout.
  * Each is its own lifetime, owned by nothing; closing either severs the
  * connection, delivering `Ended(Ok(Closed({ by })))` to the receiver's
  * subscribers, with the view's own closer as `by`.
@@ -57,6 +60,9 @@ export interface Channel<T> {
 export function channel<T>(options: {
 	readonly panics: PanicBoundary;
 }): Channel<T> {
-	const { sender, receiver } = miniChannel<T>(options);
+	const { sender, receiver } = open<T, Ending>({
+		panics: options.panics,
+		endOf: (ending) => Ending.fromMini(ending),
+	});
 	return { sender, receiver: Receiver.fromMini(receiver) };
 }

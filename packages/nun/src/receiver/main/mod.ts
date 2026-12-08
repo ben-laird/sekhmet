@@ -3,7 +3,7 @@
 /**
  * Main entrypoint for `@sekhmet/nun/receiver`: the method-chaining API.
  *
- * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values` from `@sekhmet/nun/receiver/edge` as methods.
+ * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values`, `failFast` from `@sekhmet/nun/receiver/edge` as methods.
  *
  * Generated from `../mini/mod.ts` by `deno task gen:main`; edit the mini source, then regenerate.
  *
@@ -29,11 +29,10 @@
  * @module
  */
 
-import type { Result } from "@sekhmet/enum/result/mini";
+import type { Result } from "@sekhmet/enum/result";
 import type { Lifetime } from "@sekhmet/lifetime";
+import type { Ending } from "@sekhmet/nun/ending";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import type { MainEnd } from "@/src/ending/main/convert.ts";
-import type { Ending } from "@/src/ending/mini/core.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 import * as mini from "../mini/mod.ts";
@@ -253,52 +252,6 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	}
 
 	/**
-	 * Lifts a stream of `Result`s into a stream that can fail: each `Ok`'s
-	 * value passes, and the first `Err` ends the output with
-	 * `Ended(Ok(Err(error)))` and stops it hearing `self`. `self`'s own end
-	 * passes as `Ok` (`Ended(Ok(Ok(end)))`), and a panic passes as it is.
-	 *
-	 * A source that can fail sends `Result` values (`channel<Result<T, E>>`);
-	 * `failFast` is where an `Err` stops being a value and becomes the end.
-	 * Closing the output ends it with `Ok(end)` of the end closing `self`
-	 * would deliver.
-	 *
-	 * @template T - The type of the `Ok` values
-	 * @template E - The type of the errors
-	 * @template R - The type of `self`'s end
-	 * @returns A receiver of the `Ok` values, whose end is a `Result`
-	 * @example
-	 * ```ts
-	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { unionKinds } from "@sekhmet/enum/core/mini";
-	 * import { Err, Ok, type Result } from "@sekhmet/enum/result";
-	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { inspect } from "@sekhmet/nun/signal/mini";
-	 * import { assertEquals } from "@std/assert";
-	 *
-	 * const { sender, receiver } = channel<Result<number, string>>({
-	 * 	panics: definePanicRuntime(),
-	 * });
-	 * const heard: string[] = [];
-	 * receiver.failFast().subscribe((signal) => {
-	 * 	heard.push(unionKinds(signal));
-	 * 	inspect(signal, (n) => void heard.push(String(n)));
-	 * });
-	 *
-	 * sender.send(Ok(1));
-	 * sender.send(Err("offline"));
-	 * sender.send(Ok(2));
-	 * assertEquals(heard, ["Next", "1", "Ended"]);
-	 * ```
-	 * @see {@link mini.failFast}
-	 */
-	failFast<T, E, R>(
-		this: Receiver<Result<T, E>, R>,
-	): Receiver<T, Result<R, E>> {
-		return Receiver.fromMini(mini.failFast<T, E, R>(this));
-	}
-
-	/**
 	 * Hands the receiver to `fn` and returns what it returns, so a combinator
 	 * written in user code joins a method chain:
 	 * `receiver.map(f).let(stamp({ scheduler }))`. It is exported as `let`,
@@ -510,8 +463,9 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * Subscribes an observer: it hears every signal from now on, in order,
 	 * synchronously, until the stream's end reaches it or the subscription
 	 * closes. On a receiver whose stream already ended, it hears that end at
-	 * once. Each signal is a main `Signal`, whose end is a main `Outcome` of a
-	 * main `Ending` (or of the main `Result` `failFast` ends with).
+	 * once. Each signal is a main `Signal`, whose end is a main `Outcome` of
+	 * the stream's end: a main `Ending` from a main channel, or the main
+	 * `Result` main `failFast` ends with.
 	 *
 	 * The subscription's status leads the stream: the end ends the
 	 * subscription (`Ended(outcome)`) before the observer hears it. An
@@ -544,9 +498,7 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * ```
 	 * @see {@link edge.subscribe}
 	 */
-	subscribe(
-		observer: (signal: Signal<T, MainEnd<R>>) => void,
-	): Subscription<R> {
+	subscribe(observer: (signal: Signal<T, R>) => void): Subscription<R> {
 		return edge.subscribe<T, R>(this, observer);
 	}
 
@@ -554,7 +506,7 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * The async edge: iterates the receiver's values with `for await`, then
 	 * finishes when the stream ends. It subscribes when called, not when the
 	 * loop starts, and buffers values until they are read, without bound. The
-	 * end is `ended`, a main `Vow` of a main `Outcome` of a main end.
+	 * end is `ended`, a main `Vow` of a main `Outcome`.
 	 *
 	 * - **A panic rejects the loop** with its payload, once the values before
 	 *   it are read, so a panic doesn't vanish when nobody reads `ended`.
@@ -586,7 +538,60 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * ```
 	 * @see {@link edge.values}
 	 */
-	values(options?: mini.ValuesOptions): edge.Values<T, MainEnd<R>> {
+	values(options?: mini.ValuesOptions): edge.Values<T, R> {
 		return edge.values<T, R>(this, options);
+	}
+
+	/**
+	 * Lifts a stream of `Result`s into a stream that can fail, as mini's
+	 * `failFast` does, ending with main `Result`s: each `Ok`'s value passes,
+	 * and the first `Err` ends the output with `Ended(Ok(Err(error)))` and
+	 * stops it hearing `self`. `self`'s own end passes as `Ok`
+	 * (`Ended(Ok(Ok(end)))`), and a panic passes as it is.
+	 *
+	 * A source that can fail sends `Result` values (`channel<Result<T, E>>`);
+	 * `failFast` is where an `Err` stops being a value and becomes the end.
+	 * Closing the output ends it with `Ok(end)` of the end closing `self`
+	 * would deliver.
+	 *
+	 * @template T - The type of the `Ok` values
+	 * @template E - The type of the errors
+	 * @template R - The type of `self`'s end
+	 * @returns A receiver of the `Ok` values, whose end is a main `Result`
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { Err, Ok, type Result } from "@sekhmet/enum/result";
+	 * import { channel, type Ending, type Receiver } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<Result<number, string>>({
+	 * 	panics: definePanicRuntime(),
+	 * });
+	 * const prices: Receiver<number, Result<Ending, string>> = receiver.failFast();
+	 * const values = prices.values();
+	 *
+	 * sender.send(Ok(1));
+	 * sender.send(Err("offline"));
+	 * const heard: number[] = [];
+	 * for await (const price of values) heard.push(price);
+	 * assertEquals(heard, [1]);
+	 * assertEquals((await values.ended.wait()).unwrap().unwrapErr(), "offline");
+	 * ```
+	 * @see {@link edge.failFast}
+	 */
+	failFast<T, E, R>(
+		this: Receiver<Result<T, E>, R>,
+	): Receiver<T, Result<R, E>> {
+		return Receiver.fromMini(edge.failFast<T, E, R>(this));
+	}
+
+	/**
+	 * Iterates with `for await`: {@linkcode Receiver.values} with no arguments.
+	 *
+	 * @returns The iterator
+	 */
+	override [Symbol.asyncIterator](): edge.Values<T, R> {
+		return this.values();
 	}
 }

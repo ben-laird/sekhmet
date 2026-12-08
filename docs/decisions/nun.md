@@ -118,10 +118,11 @@ the stream's end `Outcome`, so nothing is lost and nothing needs to throw.
   with the error itself; `preventCancel` keeps the subscription after a
   `break`, so `ended` still settles. Without it, a break leaves `ended`
   pending.
-- `Receiver[Symbol.asyncIterator]` is `values()` with the defaults.
-- Main's `values` is hand-written in `@sekhmet/nun/receiver/edge` and
-  borrowed as the method: its `ended` is a main `Vow` of a main `Outcome` of
-  a main end. It subscribes when called, not when the loop starts.
+- `Receiver[Symbol.asyncIterator]` is `values()` with the defaults, in
+  main too (R7).
+- Main's `values` is hand-written and borrowed as the method: its `ended`
+  is a main `Vow` of a main `Outcome`. It subscribes when called, not when
+  the loop starts.
 
 ### D6. `Next` is the primary variant
 
@@ -238,6 +239,29 @@ are. The hand-written `.match()` on main `Signal`, `Ending` and
 The D1 bullet that gave them `.match()` came from the coordinator, not the
 owner. Main tests reach the free `match` through a namespace import
 (`import * as core from "@sekhmet/enum/core/mini"`), as test-forms allows.
+
+### R7. A main receiver's ends are main values (#109)
+
+A main `Receiver<T, R = Ending>` defaults to the main `Ending`, and its
+ends are main at runtime, so a user names them with main imports
+(`Receiver<number, Result<Ending, string>>` is what main `failFast`
+returns). A main channel's node holds main `Ending`s: its sender builds
+mini ones, and the channel converts each before the node holds it (the
+internal `open({ panics, endOf })` that both `channel`s share). Main
+`failFast` is hand-written and borrowed, ending with main `Result`s
+(mini's and main's share the internal `liftFailures`). Every other
+operator passes its source's ends through, so a chain of main operators
+stays main; a mini receiver viewed as main (`Receiver.fromMini`) keeps its
+mini ends, in its type too. The edge converts only the outcome around the
+end, shallowly: `MainEnd`, `toMainEnd` and `toMainOutcome`
+(`./ending/convert`) are gone. Main's `[Symbol.asyncIterator]` is main
+`values()` with no arguments (gen-main's `asyncIterator` option, back for
+this), so `for await` hands out a main `ended` too.
+
+Open, for the owner: the mini path still hands out main values in two
+places, the flat `Sender`'s `send` and `done` (a main `Result`) and the
+flat `Subscription`'s `status()` (a main `SubscriptionStatus`), and the
+`Sender`'s `Deliver` is mini. Fixing it needs mini and main forms of both.
 
 ### R5. Bugs the reviews found (fixed)
 

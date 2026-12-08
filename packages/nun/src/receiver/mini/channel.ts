@@ -4,16 +4,11 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { Some } from "@sekhmet/enum/option/mini";
-import { Err, isErr, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import type { Outcome } from "@sekhmet/panic/outcome/mini";
-import { Closed, type Closing, type Ending } from "@/src/ending/mini/core.ts";
-import { Nun } from "@/src/kernel/nun.ts";
-import { Sender } from "@/src/sender/sender.ts";
+import type { Ending } from "@/src/ending/mini/core.ts";
+import type { Sender } from "@/src/sender/sender.ts";
 import type { Receiver } from "./core.ts";
-import { receiverOf } from "./node.ts";
+import { open } from "./node.ts";
 
 /**
  * What `channel` hands out: the node's two views, never the node.
@@ -61,42 +56,5 @@ export interface Channel<T> {
 export function channel<T>(options: {
 	readonly panics: PanicBoundary;
 }): Channel<T> {
-	const { panics } = options;
-	const node = new Nun<T, Ending>({ panics });
-	return {
-		sender: new Sender<T>({
-			deliver: (signal) => {
-				const delivered = node.deliver(signal);
-				if (isErr(delivered)) {
-					return Err(refusal(unwrapErr(delivered)));
-				}
-				return Ok(undefined);
-			},
-			panics,
-		}),
-		receiver: receiverOf({
-			node,
-			panics,
-			closed: Some(Closed({ by: "receiver" })),
-			release: () => {},
-		}),
-	};
-}
-
-/**
- * Who a channel's refusal names. Only the sender and a receiver's close
- * end a channel's node: `Done` or a sender's `Closed` is the sender's own
- * end, and a receiver's `Closed` is the receiver's.
- */
-function refusal(end: Outcome<Ending>): Closing {
-	const sender: Closing = { by: "sender" };
-	return match(end)({
-		Ok: (ending) => {
-			return match(ending)({
-				Done: () => sender,
-				Closed: (closing) => closing,
-			});
-		},
-		Panicked: () => sender,
-	});
+	return open<T, Ending>({ panics: options.panics, endOf: (ending) => ending });
 }

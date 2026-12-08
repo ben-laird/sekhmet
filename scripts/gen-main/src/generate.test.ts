@@ -1339,6 +1339,74 @@ Deno.test("generateMain re-yields generators of the primary lazily as main", () 
 	);
 });
 
+/**
+ * A method returning an async iterator of its values (nun's `values`),
+ * whose options parameter is optional, or required with `required`.
+ */
+const streamBox = ({
+	required = false,
+}: {
+	required?: boolean;
+} = {}): DocSymbol => {
+	return fn(
+		"stream",
+		signature({
+			typeParams: ["T"],
+			params: [
+				selfBox("T"),
+				{
+					kind: "identifier",
+					name: "options",
+					optional: !required,
+					type: keyword("number"),
+				},
+			],
+			returnType: {
+				kind: "ref",
+				name: "AsyncIterableIterator",
+				args: [typeParam("T"), keyword("undefined")],
+				resolution: { kind: "global" },
+			},
+		}),
+	);
+};
+
+Deno.test("generateMain gives the main class the configured async iterator", () => {
+	// Given: a feature whose async iterator is its stream method, which
+	// takes only an optional parameter
+	const feature: Feature = { ...FEATURE, asyncIterator: "stream" };
+
+	// When: generating
+	const output = source([streamBox()], feature);
+
+	// Then: for await over a main Box calls main stream with no arguments
+	assertStringIncludes(
+		output,
+		"override [Symbol.asyncIterator](): AsyncIterableIterator<T, undefined> {\n\t\treturn this.stream();",
+		"the main class's async iterator should be the method with no arguments",
+	);
+});
+
+Deno.test("generateMain refuses an async iterator method that is missing or needs an argument", () => {
+	// Given: a feature whose async iterator is its stream method
+	const feature: Feature = { ...FEATURE, asyncIterator: "stream" };
+
+	// When: generating without the method, and with a required parameter
+	const missing = generate([], feature);
+	const required = generate([streamBox({ required: true })], feature);
+
+	// Then: both fail, naming the misconfigured option
+	assert(!missing.ok, "a missing async iterator method should fail generation");
+
+	assertStringIncludes(
+		missing.error.message,
+		"`asyncIterator` must name",
+		"the failure should name the misconfigured option",
+	);
+
+	assert(!required.ok, "a method needing an argument should fail generation");
+});
+
 Deno.test("generateMain passes a wrapper's type arguments when its bound call can't infer them", () => {
 	// Given: a curried function whose type parameter appears in no parameter,
 	// and a constructor whose type parameter its parameter fixes

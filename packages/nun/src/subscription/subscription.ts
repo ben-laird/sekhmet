@@ -5,17 +5,10 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
-import { type MainEnd, toMainOutcome } from "@/src/ending/main/convert.ts";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import {
-	Active,
-	Ended,
-	type SubscriptionStatus,
-	Unsubscribed,
-} from "@/src/status/main/mod.ts";
+import { SubscriptionStatus } from "@/src/status/main/mod.ts";
 import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/mini/core.ts";
 
 /**
@@ -72,16 +65,12 @@ export class Subscription<out R = Ending> {
 	 * Reads where the subscription is: `Active()` while it hears its
 	 * receiver, then `Ended(outcome)` or `Unsubscribed()` for good. It
 	 * changes before the observer hears the `Ended` signal, never after. A
-	 * main status, holding a main `Outcome` of a main end.
+	 * main status, holding a main `Outcome` of the stream's end.
 	 *
 	 * @returns The status
 	 */
-	status(): SubscriptionStatus<MainEnd<R>> {
-		return match(this.#status())({
-			Active: () => Active<MainEnd<R>>(),
-			Ended: (outcome) => Ended(toMainOutcome(outcome)),
-			Unsubscribed: () => Unsubscribed<MainEnd<R>>(),
-		});
+	status(): SubscriptionStatus<R> {
+		return SubscriptionStatus.fromMini(this.#status());
 	}
 
 	/**

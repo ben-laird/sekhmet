@@ -2185,6 +2185,48 @@ function typeParamRefs(type: TypeNode): readonly string[] {
 	}
 }
 
+/**
+ * The `[Symbol.asyncIterator]` a feature configures (`asyncIterator`): it
+ * returns what the named method returns when called with no arguments, so
+ * `for await` over a main value gets that method's iterator. Each of the
+ * method's parameters must be optional.
+ */
+function asyncIteratorMember({
+	feature,
+	methods,
+}: {
+	feature: Feature;
+	methods: readonly Member[];
+}): Generated<Member | undefined> {
+	const name = isClassFeature(feature) ? feature.asyncIterator : undefined;
+	if (name === undefined) return ok(undefined);
+
+	const method = methods.find((member) => member.name === name);
+	const head = method?.source.match(
+		new RegExp(`\\n\\t${name}\\(([^)]*)\\): ([^{]+) \\{`),
+	);
+	const params = head?.[1]?.trim() ?? "";
+	const returned = head?.[2];
+	const optional = params
+		.split(",")
+		.filter((param) => param.trim() !== "")
+		.every((param) => /^\s*\w+\?:/.test(param));
+	if (returned === undefined || !optional) {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"`asyncIterator` must name a method of the primary whose parameters are all optional",
+		});
+	}
+	const doc = `\t/**\n\t * Iterates with \`for await\`: {@linkcode ${feature.primary}.${name}} with no arguments.\n\t *\n\t * @returns The iterator\n\t */\n`;
+
+	return ok({
+		name: "[Symbol.asyncIterator]",
+		source: `${doc}\toverride [Symbol.asyncIterator](): ${returned.trim()} {\n\t\treturn this.${name}();\n\t}\n`,
+	});
+}
+
 /** Renders a non-`self` function whose return needs converting as a main wrapper. */
 function renderWrapper({
 	module,
@@ -4130,6 +4172,10 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		members.push(method.value);
 		namespaced.set(namespace.name, members);
 	}
+
+	const asyncIterator = asyncIteratorMember({ feature, methods });
+	if (!asyncIterator.ok) return asyncIterator;
+	if (asyncIterator.value !== undefined) methods.push(asyncIterator.value);
 
 	const wrappers: Member[] = [];
 	for (const symbol of wrapperSymbols) {

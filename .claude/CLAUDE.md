@@ -206,7 +206,9 @@ Packages (`packages/`):
   returns `{ sender, receiver }`), each its own `@sekhmet/lifetime`
   `Lifetime`, as is every `Subscription` (status `Active | Ended(Outcome) |
   Unsubscribed`). A source that can fail sends `Result`s, and `failFast`
-  ends at the first `Err` with `Ended(Ok(Err(error)))`. Combinators on the
+  ends at the first `Err` with `Ended(Ok(Err(error)))`. A main receiver's
+  ends are main values (main `channel`'s `Ending`s, main `failFast`'s
+  `Result`s), and main `for await` is main `values()`. Combinators on the
   receiver (main/mini): `map`, `filter`, `distinct`, `failFast`, `merge`
   (array or `{ inputs, onErr }`), `debounce`, `let`, `stamp`/`unwrap`, and
   `operator({ source, start })` for your own; only `subscribe` reaches a

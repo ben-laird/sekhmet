@@ -1,22 +1,23 @@
 /**
  * The main edge: where a main receiver's signals leave nun. The kernel
- * builds mini signals, so the main `Receiver`'s `subscribe` is this
- * module's, which hands each observer a main `Signal` holding a main
- * `Outcome` of a main end ({@linkcode toMainSignal}).
+ * builds mini signals and outcomes, so the main `Receiver`'s `subscribe`
+ * is this module's, which hands each observer a main `Signal` holding a
+ * main `Outcome`. The end inside is as the stream built it: a main
+ * channel's ends are main `Ending`s, and main `failFast`'s a main
+ * `Result`.
  *
- * Hand-written: an end's type `R` is a type parameter, which a generated
- * main can't convert, and `stamp` returns a generic function, which a
- * generated main can't wrap. The main `Receiver` borrows `subscribe` and
- * `values` as its methods; the root exports the main `stamp`, `Values` and
- * `operator`.
+ * Hand-written: `stamp` returns a generic function, which a generated main
+ * can't wrap, and main `failFast` builds main `Result`s. The main
+ * `Receiver` borrows `subscribe`, `values` and `failFast` as its methods;
+ * the root exports the main `stamp`, `Values` and `operator`.
  *
  * @module
  */
 
-import type { Outcome } from "@sekhmet/panic/outcome";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
+import { Outcome } from "@sekhmet/panic/outcome";
 import { Vow } from "@sekhmet/vow";
 import { map as mapVow } from "@sekhmet/vow/mini";
-import { type MainEnd, toMainOutcome } from "@/src/ending/main/convert.ts";
 import { Receiver as MainReceiver } from "@/src/receiver/main/mod.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import {
@@ -29,6 +30,7 @@ import {
 	type Envelope,
 	stamp as stampMini,
 } from "@/src/receiver/mini/envelope.ts";
+import { liftFailures } from "@/src/receiver/mini/failure.ts";
 import {
 	type OperatorStart as MiniOperatorStart,
 	type OperatorSink,
@@ -37,41 +39,20 @@ import {
 import type { Scheduler } from "@/src/scheduler/scheduler.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import type { Signal as MiniSignal } from "@/src/signal/mini/core.ts";
-import { mapEnded } from "@/src/signal/mini/transform.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 
-/**
- * Converts a signal to main: the main `Signal`, its end's outcome the main
- * `Outcome` of the end converted by `toMainEnd`.
- *
- * @template T The type of the values
- * @template R The type of the end
- * @param signal The signal to convert
- * @returns The main signal
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { Done } from "@sekhmet/nun/ending/mini";
- * import { toMainSignal } from "@sekhmet/nun/receiver/edge";
- * import { Ended } from "@sekhmet/nun/signal/mini";
- * import { Ok } from "@sekhmet/panic/outcome/mini";
- *
- * assertEquals(toMainSignal(Ended(Ok(Done()))).unwrapEnded().unwrap().isDone(), true);
- * ```
- */
-export function toMainSignal<T, R>(
-	signal: MiniSignal<T, R>,
-): Signal<T, MainEnd<R>> {
-	return Signal.fromMini(mapEnded(signal, toMainOutcome));
+/** A signal as main: the main `Signal`, its end's outcome the main `Outcome`. */
+function toMainSignal<T, R>(signal: MiniSignal<T, R>): Signal<T, R> {
+	return Signal.fromMini(signal);
 }
 
 /**
  * Subscribes an observer: it hears every signal from now on, in order,
  * synchronously, until the stream's end reaches it or the subscription
  * closes. On a receiver whose stream already ended, it hears that end at
- * once. Each signal is a main `Signal`, whose end is a main `Outcome` of a
- * main `Ending` (or of the main `Result` `failFast` ends with).
+ * once. Each signal is a main `Signal`, whose end is a main `Outcome` of
+ * the stream's end: a main `Ending` from a main channel, or the main
+ * `Result` main `failFast` ends with.
  *
  * The subscription's status leads the stream: the end ends the
  * subscription (`Ended(outcome)`) before the observer hears it. An
@@ -109,7 +90,7 @@ export function toMainSignal<T, R>(
  */
 export function subscribe<T, R>(
 	self: Receiver<T, R>,
-	observer: (signal: Signal<T, MainEnd<R>>) => void,
+	observer: (signal: Signal<T, R>) => void,
 ): Subscription<R> {
 	return subscribeMini(self, (signal) => {
 		observer(toMainSignal(signal));
@@ -173,7 +154,7 @@ export interface Values<T, R> extends MiniValues<T, R> {
  * The async edge: iterates the receiver's values with `for await`, then
  * finishes when the stream ends. It subscribes when called, not when the
  * loop starts, and buffers values until they are read, without bound. The
- * end is `ended`, a main `Vow` of a main `Outcome` of a main end.
+ * end is `ended`, a main `Vow` of a main `Outcome`.
  *
  * - **A panic rejects the loop** with its payload, once the values before
  *   it are read, so a panic doesn't vanish when nobody reads `ended`.
@@ -211,10 +192,12 @@ export interface Values<T, R> extends MiniValues<T, R> {
 export function values<T, R>(
 	self: Receiver<T, R>,
 	options?: ValuesOptions,
-): Values<T, MainEnd<R>> {
+): Values<T, R> {
 	const iterator = valuesMini(self, options);
-	const main: Values<T, MainEnd<R>> = {
-		ended: Vow.fromMini(mapVow(iterator.ended, toMainOutcome)),
+	const main: Values<T, R> = {
+		ended: Vow.fromMini(
+			mapVow(iterator.ended, (outcome) => Outcome.fromMini(outcome)),
+		),
 		next: () => iterator.next(),
 		return: () => iterator.return(),
 		[Symbol.asyncIterator]: () => main,
@@ -224,15 +207,19 @@ export function values<T, R>(
 
 /**
  * How a main operator hears its source: mini's `OperatorHandlers`,
- * whose observer hears main `Signal`s holding main ends.
+ * whose observer hears main `Signal`s.
  *
  * @template A The type of the source's values
  * @template Q The type of the source's end
  */
 export interface OperatorHandlers<in A, in Q> {
 	/** Hears each of the source's signals, an end included. */
-	readonly observer: (signal: Signal<A, MainEnd<Q>>) => void;
-	/** Runs when the output closes, before its subscribers hear the close. */
+	readonly observer: (signal: Signal<A, Q>) => void;
+	/**
+	 * Runs once, on the first of the output's end and its close: when the
+	 * output ends (through the sink, or a handler's panic), or when it
+	 * closes, before its subscribers hear the close.
+	 */
 	readonly release?: () => void;
 }
 
@@ -375,5 +362,56 @@ export function operator<A, Q, T, R>(
 	const { source, start } = options;
 	return MainReceiver.fromMini(
 		operatorMini({ source, start: toMiniStart(start) }),
+	);
+}
+
+/**
+ * Lifts a stream of `Result`s into a stream that can fail, as mini's
+ * `failFast` does, ending with main `Result`s: each `Ok`'s value passes,
+ * and the first `Err` ends the output with `Ended(Ok(Err(error)))` and
+ * stops it hearing `self`. `self`'s own end passes as `Ok`
+ * (`Ended(Ok(Ok(end)))`), and a panic passes as it is.
+ *
+ * A source that can fail sends `Result` values (`channel<Result<T, E>>`);
+ * `failFast` is where an `Err` stops being a value and becomes the end.
+ * Closing the output ends it with `Ok(end)` of the end closing `self`
+ * would deliver.
+ *
+ * @template T The type of the `Ok` values
+ * @template E The type of the errors
+ * @template R The type of `self`'s end
+ * @param self A receiver of `Result`s
+ * @returns A receiver of the `Ok` values, whose end is a main `Result`
+ *
+ * @example
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { Err, Ok, type Result } from "@sekhmet/enum/result";
+ * import { channel, type Ending, type Receiver } from "@sekhmet/nun";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { sender, receiver } = channel<Result<number, string>>({
+ * 	panics: definePanicRuntime(),
+ * });
+ * const prices: Receiver<number, Result<Ending, string>> = receiver.failFast();
+ * const values = prices.values();
+ *
+ * sender.send(Ok(1));
+ * sender.send(Err("offline"));
+ * const heard: number[] = [];
+ * for await (const price of values) heard.push(price);
+ * assertEquals(heard, [1]);
+ * assertEquals((await values.ended.wait()).unwrap().unwrapErr(), "offline");
+ * ```
+ */
+export function failFast<T, E, R>(
+	self: Receiver<Result<T, E>, R>,
+): MainReceiver<T, Result<R, E>> {
+	return MainReceiver.fromMini(
+		liftFailures({
+			source: self,
+			ok: (end: R) => Ok<R, E>(end),
+			err: (error: E) => Err<R, E>(error),
+		}),
 	);
 }
