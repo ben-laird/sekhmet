@@ -1,6 +1,7 @@
 /**
  * Tree-shakable `Signal`: what a node delivers, `Next(value)`, then at most
- * one terminal, `Done()`, `Failed(error)` or `Closed({ by })`; for method
+ * one terminal, `Done()`, `Failed(error)`, `Closed({ by })` or
+ * `Panicked(payload)`; for method
  * chaining, import `@sekhmet/nun/signal` instead.
  *
  * @example

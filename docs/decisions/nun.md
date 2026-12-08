@@ -187,8 +187,9 @@ contravariant in both `T` and `E`.
 Each view and subscription is a `new Lifetime(...)`, owned by nothing, with
 its `lifetime()` exposed so you can adopt it into a tree of your own (tested
 with a subscription). `Resource` doesn't fit: making a node can't fail and is
-synchronous, and `Resource.start` returns a `Vow<Result<Lifetime, Panic>>`,
-which would turn `channel()`'s `{ sender, receiver }` into a vow of a result.
+synchronous, and `Resource.start` returns a `Vow` of an `Outcome` of a
+`Lifetime` (`Panicked` when `init` panics), which would turn `channel()`'s
+`{ sender, receiver }` into a vow of an outcome.
 
 - A sender's and a receiver's cause is a `Closer`: closing ends the lifetime
   with `"sender"` or `"receiver"`, and the cleanup delivers

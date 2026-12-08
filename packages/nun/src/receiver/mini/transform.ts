@@ -11,8 +11,9 @@ import { lift } from "./node.ts";
 
 /**
  * Maps each value; every terminal passes through unchanged, `Closed`'s
- * `by` included. A mapping that throws is a panic, reported through the
- * runtime's hook, and that value is dropped.
+ * `by` included. A mapping that throws is a panic: it is reported once,
+ * through the runtime's hook, and ends the mapped receiver's stream with
+ * `Panicked`, while the source and its other subscribers flow on.
  *
  * @template T The type of the values
  * @template E The type of the error a failure holds
@@ -57,7 +58,9 @@ export function map<T, E, U>(
 
 /**
  * Keeps the values a predicate holds for; every terminal passes through.
- * A type-guard predicate narrows the values' type.
+ * A type-guard predicate narrows the values' type. A predicate that throws
+ * is a panic, as a throwing mapping is in {@linkcode map}: reported once,
+ * it ends the filtered receiver's stream with `Panicked`.
  *
  * @template T The type of the values
  * @template E The type of the error a failure holds

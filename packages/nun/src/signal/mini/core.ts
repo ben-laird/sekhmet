@@ -1,5 +1,5 @@
 /**
- * The `Signal` class, its `Next`, `Done`, `Failed` and `Closed`
+ * The `Signal` class, its `Next`, `Done`, `Failed`, `Closed` and `Panicked`
  * constructors, and the `Terminal` it ends with.
  *
  * @module

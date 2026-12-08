@@ -366,8 +366,9 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 
 	/**
 	 * Maps each value; every terminal passes through unchanged, `Closed`'s
-	 * `by` included. A mapping that throws is a panic, reported through the
-	 * runtime's hook, and that value is dropped.
+	 * `by` included. A mapping that throws is a panic: it is reported once,
+	 * through the runtime's hook, and ends the mapped receiver's stream with
+	 * `Panicked`, while the source and its other subscribers flow on.
 	 *
 	 * @template U - The type of the mapped values
 	 * @param mapping - Maps each value
@@ -396,7 +397,9 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 
 	/**
 	 * Keeps the values a predicate holds for; every terminal passes through.
-	 * A type-guard predicate narrows the values' type.
+	 * A type-guard predicate narrows the values' type. A predicate that throws
+	 * is a panic, as a throwing mapping is in {@linkcode map}: reported once,
+	 * it ends the filtered receiver's stream with `Panicked`.
 	 *
 	 * @template U - The type a type-guard predicate guards
 	 * @param predicate - Tests each value

@@ -6,8 +6,8 @@
  *   holds the node: `channel` hands out a `Sender`, which only sends, and a
  *   `Receiver`, which only receives.
  * - **Signals in-band.** A subscriber hears a `Signal`: `Next(value)`, then
- *   at most one terminal, `Done()`, `Failed(error)` or `Closed({ by })`,
- *   and matches it exhaustively.
+ *   at most one terminal, `Done()`, `Failed(error)`, `Closed({ by })` or
+ *   `Panicked(payload)` (a bug upstream threw), and matches it exhaustively.
  * - **Lifetimes.** Each sender, receiver and subscription is its own
  *   `@sekhmet/lifetime` `Lifetime`, owned by nothing; `close()` is
  *   idempotent, and a subscription's status is queryable at any time.
