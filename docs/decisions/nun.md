@@ -119,6 +119,16 @@ It drops each value equal to the one just before it, compared with
 `operator` state, so each receiver `distinct` returns compares from its own
 first value, and the end passes through.
 
+### D9. Only `subscribe` reaches a receiver's node
+
+A receiver's way to observe its node and the end its close delivers are
+keyed by symbols only nun's own modules import (`ReceiverParams[OBSERVE]`
+and `[CLOSED]`). Userland can read neither, so `subscribe` is the one
+public way in, a new combinator is an `operator`, and a view's closer is
+the one nun fixed when it built the view (F7). (Reflection on the params'
+symbols still reaches them; the keys hide, they don't seal.) The rest of the layout stays: two `channel()`s,
+mini's under `receiver/mini`, and `let` exported as `let`.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel
@@ -227,6 +237,9 @@ contravariant in both `T` and `E`.
   and never amplify.
 - Both constructors are public: a sender over your own sink, or a receiver
   over your own source, grants nothing the caller didn't already have.
+  _Superseded in part by D9 (2026-12-08): `observe` and the closer are
+  keyed by symbols no public module exports, so `subscribe` is the one way
+  in._
 
 ### P9. Lifetimes: `Lifetime` directly, not `Resource`
 

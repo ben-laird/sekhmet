@@ -26,6 +26,20 @@ export type Observer<T, R> = (signal: Signal<T, R>) => void;
 /** Stops an observer hearing a node. Calling it again does nothing. */
 export type Detach = () => void;
 
+/**
+ * The key of a receiver's way to observe its node. No public module exports
+ * it, so only nun's own code reaches a receiver's node: `subscribe` is the
+ * one public way in.
+ */
+export const OBSERVE: unique symbol = Symbol("nun.observe");
+
+/**
+ * The key of the end a receiver's close delivers, which the views built
+ * over it inherit. No public module exports it, so userland can't hand a
+ * view another closer.
+ */
+export const CLOSED: unique symbol = Symbol("nun.closed");
+
 /** One observer's place in a node; two observes of the same function are two entries. */
 interface Entry<T, R> {
 	readonly observer: Observer<T, R>;

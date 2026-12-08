@@ -2,6 +2,7 @@ import { unionKinds } from "@sekhmet/enum/core/mini";
 import { Err, isErr, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { isOkAnd, isPanicked } from "@sekhmet/panic/outcome/mini";
+import { getStructParams } from "@sekhmet/primordials/struct";
 import { isPending, wait } from "@sekhmet/vow/mini";
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
@@ -167,6 +168,29 @@ Deno.test("a receiver can't send: it has no send, done or deliver", () => {
 			"the receiver should hold no sending method",
 		);
 	}
+});
+
+Deno.test("a receiver's params name neither its node nor its closer", () => {
+	// Given: a channel's receiver, and its params
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	const params = getStructParams(receiver);
+
+	// When: userland tries to read observe or closed (never run)
+	const misuse = (): void => {
+		// @ts-expect-error: a receiver's way to observe has no public key
+		const _observe = params.observe;
+		// @ts-expect-error: nor does the closer its views inherit
+		const _closed = params.closed;
+	};
+
+	// Then: neither is under a string key, and the misuse never compiled
+	assertEquals(
+		Object.keys(params).sort(),
+		["lifetime", "panics"],
+		"the params should hold only the lifetime and the runtime by name",
+	);
+
+	assertEquals(typeof misuse, "function", "the misuse should only type-check");
 });
 
 Deno.test("values yields each value, then finishes, with the end in ended", async () => {

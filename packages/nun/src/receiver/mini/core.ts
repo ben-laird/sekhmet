@@ -14,7 +14,12 @@ import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import type { Detach, Observer } from "@/src/kernel/nun.ts";
+import {
+	type CLOSED,
+	type Detach,
+	OBSERVE,
+	type Observer,
+} from "@/src/kernel/nun.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 import { attach } from "./attach.ts";
@@ -24,14 +29,17 @@ export type { Detach, Observer } from "@/src/kernel/nun.ts";
 
 /**
  * What a receiver is made of. None of it can send: a receiver's params are
- * read capabilities only, so a receiver never leads back to its node.
+ * read capabilities only, so a receiver never leads back to its node. Its
+ * way to observe the node and its closer are keyed by symbols no public
+ * module exports, so `subscribe` is the one way in, and a view's closer is
+ * the one nun gave it.
  *
  * @template T The type of the values
  * @template R The type of the end
  */
 export interface ReceiverParams<T, R = Ending> {
-	/** Attaches an observer to the node, with no lifetime of its own. */
-	readonly observe: (observer: Observer<T, R>) => Detach;
+	/** Internal: attaches an observer to the node, with no lifetime of its own. */
+	readonly [OBSERVE]: (observer: Observer<T, R>) => Detach;
 	/**
 	 * The receiver's own lifetime; ending it, with any cause, closes the
 	 * receiver with `by: "receiver"`.
@@ -40,11 +48,11 @@ export interface ReceiverParams<T, R = Ending> {
 	/** The panic runtime its subscriptions' lifetimes run under. */
 	readonly panics: PanicBoundary;
 	/**
-	 * The end closing the receiver delivers, in its end type:
+	 * Internal: the end closing the receiver delivers, in its end type:
 	 * `Closed({ by: "receiver" })` for an `Ending`,
 	 * `Ok(Closed({ by: "receiver" }))` for `failFast`'s `Result`.
 	 */
-	readonly closed: R;
+	readonly [CLOSED]: R;
 }
 
 /**
@@ -177,8 +185,8 @@ export function subscribe<T, R>(
 	self: Receiver<T, R>,
 	observer: (signal: Signal<T, R>) => void,
 ): Subscription<R> {
-	const { observe, panics } = getStructParams(self);
-	return attach({ observe, observer, panics });
+	const params = getStructParams(self);
+	return attach({ observe: params[OBSERVE], observer, panics: params.panics });
 }
 
 /**

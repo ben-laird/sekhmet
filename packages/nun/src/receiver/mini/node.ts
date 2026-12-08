@@ -9,7 +9,7 @@
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok } from "@sekhmet/panic/outcome/mini";
-import type { Nun } from "@/src/kernel/nun.ts";
+import { CLOSED, type Nun, OBSERVE } from "@/src/kernel/nun.ts";
 import { Ended } from "@/src/signal/mini/core.ts";
 import { Receiver } from "./core.ts";
 
@@ -45,9 +45,9 @@ export function receiverOf<T, R>({
 		release();
 	});
 	return new Receiver<T, R>({
-		observe: (observer) => node.observe(observer),
+		[OBSERVE]: (observer) => node.observe(observer),
 		lifetime,
 		panics,
-		closed,
+		[CLOSED]: closed,
 	});
 }

@@ -1,6 +1,6 @@
 /**
  * The `Sender`: the write-only view of a node. It sends values, ends the
- * stream (`done`, `fail`) and closes, and can't observe.
+ * stream (`done`) and closes, and can't observe.
  *
  * @example
  * ```ts

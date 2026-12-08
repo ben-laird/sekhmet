@@ -14,7 +14,7 @@ import {
 } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { poll } from "@sekhmet/vow/mini";
-import { Nun } from "@/src/kernel/nun.ts";
+import { CLOSED, Nun, OBSERVE } from "@/src/kernel/nun.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 import { attach } from "./attach.ts";
@@ -182,7 +182,7 @@ export function operator<A, Q, T>(
 export function operator<A, Q, T, R>(
 	options: NewEndOperator<A, Q, T, R> | SameEndOperator<A, Q, T>,
 ): Receiver<T, R> | Receiver<T, Q> {
-	const { closed } = getStructParams(options.source);
+	const closed = getStructParams(options.source)[CLOSED];
 	if ("carry" in options) {
 		const { source, start, carry } = options;
 		return build({ source, start, closed: carry(closed) });
@@ -204,7 +204,8 @@ function build<A, Q, T, R>({
 	readonly start: OperatorStart<A, Q, T, R>;
 	readonly closed: R;
 }): Receiver<T, R> {
-	const { observe, panics } = getStructParams(source);
+	const params = getStructParams(source);
+	const { panics } = params;
 	const node = new Nun<T, R>({ panics });
 	// `attach` can replay an end, and `start` can end the output, before it returns
 	let attached = false;
@@ -223,7 +224,7 @@ function build<A, Q, T, R>({
 		},
 	});
 	const upstream: Subscription<Q> = attach<A, Q>({
-		observe,
+		observe: params[OBSERVE],
 		panics,
 		observer: (signal) => {
 			// An observer returns nothing, so its boundary settles before it returns
