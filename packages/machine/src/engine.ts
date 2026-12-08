@@ -14,7 +14,11 @@ import {
 	Some,
 	unwrap,
 } from "@sekhmet/enum/option/mini";
-import { Err, type Result, Ok as Returned } from "@sekhmet/enum/result";
+import {
+	type Result,
+	Err as ResultErr,
+	Ok as ResultOk,
+} from "@sekhmet/enum/result";
 import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import { value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import {
@@ -215,7 +219,7 @@ export class Engine<in out M extends SomeSpec> {
 
 		if (!isNone(expected) && unwrap(expected) !== state) {
 			return settled(
-				Ok(Err(Stale<M>({ expected: unwrap(expected), state, event }))),
+				Ok(ResultErr(Stale<M>({ expected: unwrap(expected), state, event }))),
 			);
 		}
 
@@ -227,7 +231,7 @@ export class Engine<in out M extends SomeSpec> {
 			generation: fromGeneration,
 		});
 		if (isNone(handling)) {
-			return settled(Ok(Err(Unhandled<M>({ state, event }))));
+			return settled(Ok(ResultErr(Unhandled<M>({ state, event }))));
 		}
 
 		// A throw or a rejection unwinds to the boundary, which reports it once.
@@ -239,7 +243,7 @@ export class Engine<in out M extends SomeSpec> {
 					return Ok(
 						match(result)<Result<Transition<M>, Rejection<M>>>({
 							Ok: (to) => {
-								return Returned({
+								return ResultOk({
 									from: state,
 									event,
 									to,
@@ -248,7 +252,7 @@ export class Engine<in out M extends SomeSpec> {
 								});
 							},
 							Err: (refusal) => {
-								return Err(Refused<M>({ state, event, refusal }));
+								return ResultErr(Refused<M>({ state, event, refusal }));
 							},
 						}),
 					);

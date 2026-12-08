@@ -52,7 +52,7 @@ export {
  * A panic runtime whose {@linkcode PanicRuntime.catchUnwind} settles a main
  * `Vow` (from `@sekhmet/vow`) of a main `Outcome` (from
  * `@sekhmet/panic/outcome`), so its result chains:
- * `runtime.catchUnwind(fn).map((outcome) => outcome.unwrapOr(0))`.
+ * `runtime.catchUnwind(fn).map((outcome) => outcome.recover(() => 0))`.
  *
  * It is the mini runtime (`@sekhmet/panic/mini`) with that one member
  * retyped, and a subtype of it: main values subclass mini ones, so a main

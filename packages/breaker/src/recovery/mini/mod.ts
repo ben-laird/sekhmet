@@ -9,7 +9,7 @@
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Ok } from "@sekhmet/enum/result/mini";
- * import { Ok as Returned } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { fail, map, or, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -17,7 +17,7 @@
  * const useDefault = map(succeed<string, number>(8080), (port) => ({ port }));
  * const recovery = or(readBackup, useDefault);
  *
- * assertEquals(await wait(run(recovery, "app.json")), Returned(Ok({ port: 8080 })));
+ * assertEquals(await wait(run(recovery, "app.json")), outcome.Ok(Ok({ port: 8080 })));
  * ```
  *
  * @module

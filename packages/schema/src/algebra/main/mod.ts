@@ -121,7 +121,7 @@ export function brand<
  * import { union } from "@sekhmet/enum/core/mini/exit";
  * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { or } from "@sekhmet/schema/algebra";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { boolean, number, string } from "@sekhmet/schema/primitives";
@@ -134,7 +134,7 @@ export function brand<
  * assertEquals(unwrap(parseSync(scalar, { input: true, panics })), true);
  *
  * const [{ error }] = entries(
- * 	unwrapErr(unwrapOutcome(await wait(parse(scalar, { input: null, panics })))),
+ * 	unwrapErr(outcome.unwrap(await wait(parse(scalar, { input: null, panics })))),
  * );
  * const details = union(error);
  * assertEquals("branches" in details ? details.branches.length : 0, 3);

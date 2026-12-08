@@ -503,7 +503,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { Ok as ResultOk, type Result, unwrap } from "@sekhmet/enum/result/mini";
 	 * import { unwrap as unwrapSome } from "@sekhmet/enum/option/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { isPanicked, unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
 	 * import { isPending, value, wait } from "@sekhmet/vow/mini";
 	 *
@@ -514,11 +514,11 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * });
 	 *
 	 * // Synchronous: the vow is already resolved, read now with value
-	 * assertEquals(unwrap(unwrapOutcome(unwrapSome(value(now.parse({ input: "a", panics }))))), "a");
+	 * assertEquals(unwrap(outcome.unwrap(unwrapSome(value(now.parse({ input: "a", panics }))))), "a");
 	 *
 	 * const pending = later.parse({ input: "b", panics });
 	 * assertEquals(isPending(pending), true);
-	 * assertEquals(unwrap(unwrapOutcome(await wait(pending))), "b");
+	 * assertEquals(unwrap(outcome.unwrap(await wait(pending))), "b");
 	 *
 	 * // A bug in user code: reported to the hook, and settled as Panicked
 	 * panics.setHook(() => {});
@@ -527,7 +527,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * 		throw new Error("bug");
 	 * 	},
 	 * });
-	 * assertEquals(isPanicked(await wait(buggy.parse({ input: "c", panics }))), true);
+	 * assertEquals(outcome.isPanicked(await wait(buggy.parse({ input: "c", panics }))), true);
 	 * ```
 	 * @see {@link mini.parse}
 	 */

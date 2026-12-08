@@ -197,7 +197,8 @@ Still open (#105's second hole): a vow derived from a throwing dependent
 once, but the derived vow doesn't settle: the mapping threw before producing a
 value, and a `Vow<U>` has no state for a failure in place of a `U`. Settling it
 would take a vow whose value can carry the panic (a
-`Vow<Outcome<U, E, unknown>>` built under a boundary), which is the
+`Vow<Outcome<U, E, unknown>>` built under a boundary; since #311 a
+`Vow<Outcome<Result<U, E>>>`, [panic decision 8](panic.md#8-outcome-has-two-variants-okt-and-panickedp-311)), which is the
 boundary-aware combinator #105 left open.
 
 ## 6. Vow has no unwrap (#110)

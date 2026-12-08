@@ -75,7 +75,7 @@ export { EMPTY_FAILURE_MESSAGE, toStandard } from "../mini/mod.ts";
  * import { assertEquals } from "@std/assert";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { entries, parse } from "@sekhmet/schema/core/mini";
  * import { fromStandard, type StandardSchemaV1 } from "@sekhmet/schema/standard";
  * import { wait } from "@sekhmet/vow/mini";
@@ -93,9 +93,9 @@ export { EMPTY_FAILURE_MESSAGE, toStandard } from "../mini/mod.ts";
  * const schema = fromStandard(text);
  * const panics = definePanicRuntime();
  *
- * assertEquals(unwrap(unwrapOutcome(await wait(parse(schema, { input: "a", panics })))), "a");
+ * assertEquals(unwrap(outcome.unwrap(await wait(parse(schema, { input: "a", panics })))), "a");
  *
- * const [issue] = entries(unwrapErr(unwrapOutcome(await wait(parse(schema, { input: 1, panics })))));
+ * const [issue] = entries(unwrapErr(outcome.unwrap(await wait(parse(schema, { input: 1, panics })))));
  * assertEquals(issue.path, ["name"]);
  * assertEquals(issue.error.message, "Expected string");
  * ```

@@ -154,7 +154,7 @@ function lengthIssue({
  * import { assertEquals } from "@std/assert";
  * import { Ok, Err, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { array } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
  * import { wait } from "@sekhmet/vow/mini";
@@ -166,7 +166,7 @@ function lengthIssue({
  * });
  * const panics = definePanicRuntime();
  * const rows = array({ item: positive });
- * const found = unwrapErr(unwrapOutcome(await wait(parse(rows, { input: [1, -2, 3, 0], panics }))));
+ * const found = unwrapErr(outcome.unwrap(await wait(parse(rows, { input: [1, -2, 3, 0], panics }))));
  *
  * assertEquals(entries(found).map(({ path }) => path), [[1], [3]]);
  * ```
@@ -176,7 +176,7 @@ function lengthIssue({
  * import { assertEquals } from "@std/assert";
  * import { Ok, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { array } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
  * import { formatIssue } from "@sekhmet/schema/issue/mini";
@@ -186,7 +186,7 @@ function lengthIssue({
  * const pair = array({ item: anything, minItems: 1, maxItems: 2 });
  * const panics = definePanicRuntime();
  * const [{ error }] = entries(
- * 	unwrapErr(unwrapOutcome(await wait(parse(pair, { input: [1, 2, 3], panics })))),
+ * 	unwrapErr(outcome.unwrap(await wait(parse(pair, { input: [1, 2, 3], panics })))),
  * );
  *
  * assertEquals(formatIssue(error), "Too big: expected array to have <= 2 items");

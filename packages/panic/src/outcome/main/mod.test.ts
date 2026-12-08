@@ -1,3 +1,9 @@
+/**
+ * The main `Outcome`: its methods chain on main constructors, and the ones
+ * that hand out an enum (`andThenOk`, `recover`, `panicResult` and the
+ * rest) hand out main values.
+ */
+
 import * as miniEnum from "@sekhmet/enum/core/mini/core";
 import * as miniExit from "@sekhmet/enum/core/mini/exit";
 import { Either } from "@sekhmet/enum/either";

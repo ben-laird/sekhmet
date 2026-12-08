@@ -377,7 +377,7 @@ Deno.test("HalfOpen admits one trial at a time, and its result decides", async (
 
 	// Then: the first is admitted and the second refused
 	await t.step("one trial at a time", () => {
-		assert(first.isOk(), "the first trial should be admitted");
+		assert(first.unwrap().isOk(), "the first trial should be admitted");
 
 		assert(
 			second.isRefusedAnd(({ refusal }) => refusal === "trial in flight"),

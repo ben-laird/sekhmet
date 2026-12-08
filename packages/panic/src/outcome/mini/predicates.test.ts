@@ -1,3 +1,8 @@
+/**
+ * The `Outcome` predicates: `isOk`, `isOkAnd`, `isPanicked` and
+ * `isPanickedAnd`, which narrow to the variant they test.
+ */
+
 import { union } from "@sekhmet/enum/core/mini/exit";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";

@@ -433,7 +433,7 @@ export type ErrorOf<S extends AnySchema> =
  * import { Ok as ResultOk, type Result, unwrap } from "@sekhmet/enum/result/mini";
  * import { unwrap as unwrapSome } from "@sekhmet/enum/option/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { isPanicked, unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { parse, Schema } from "@sekhmet/schema/core/mini";
  * import { isPending, value, wait } from "@sekhmet/vow/mini";
  *
@@ -444,11 +444,11 @@ export type ErrorOf<S extends AnySchema> =
  * });
  *
  * // Synchronous: the vow is already resolved, read now with value
- * assertEquals(unwrap(unwrapOutcome(unwrapSome(value(parse(now, { input: "a", panics }))))), "a");
+ * assertEquals(unwrap(outcome.unwrap(unwrapSome(value(parse(now, { input: "a", panics }))))), "a");
  *
  * const pending = parse(later, { input: "b", panics });
  * assertEquals(isPending(pending), true);
- * assertEquals(unwrap(unwrapOutcome(await wait(pending))), "b");
+ * assertEquals(unwrap(outcome.unwrap(await wait(pending))), "b");
  *
  * // A bug in user code: reported to the hook, and settled as Panicked
  * panics.setHook(() => {});
@@ -457,7 +457,7 @@ export type ErrorOf<S extends AnySchema> =
  * 		throw new Error("bug");
  * 	},
  * });
- * assertEquals(isPanicked(await wait(parse(buggy, { input: "c", panics }))), true);
+ * assertEquals(outcome.isPanicked(await wait(parse(buggy, { input: "c", panics }))), true);
  * ```
  */
 export function parse<I, O, E>(

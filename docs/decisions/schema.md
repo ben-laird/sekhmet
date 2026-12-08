@@ -853,7 +853,8 @@ sections above mention it (`Sync`/`Async`, `mapPotential`, `parseAsync`);
 those sections are kept as history.
 
 - **`parse(schema, { input, panics })` returns
-  `Vow<Outcome<O, E, unknown>>`.** Sekhmet's rule is that anything that may
+  `Vow<Outcome<O, E, unknown>>`** (since #311, `Vow<Outcome<Result<O, E>>>`).
+  Sekhmet's rule is that anything that may
   be sync or async returns a `Vow` (`@sekhmet/vow`), which resolves inside
   the call when the work was synchronous; a caller that wants a `Promise`
   calls `wait`. `Potential` duplicated `Vow`, stayed `Async` after its

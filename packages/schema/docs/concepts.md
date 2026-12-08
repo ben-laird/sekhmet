@@ -13,8 +13,8 @@ keeps the history of each decision, including the alternatives it replaced.
 
 A `Schema<I, O, E>` turns an input `I` into an output `O` or an error `E`.
 `parse` runs it under a panic runtime from `@sekhmet/panic` and returns a
-`Vow` of an `Outcome<O, E>`: `Ok(output)`, `Err(error)`, or `Panicked` with
-what your code threw. The input, the output and the error are all typed.
+`Vow<Outcome<Result<O, E>>>`: `Ok(Ok(output))`, `Ok(Err(error))`, or
+`Panicked` with what your code threw. The input, the output and the error are all typed.
 Most validation libraries type only the output: they take `unknown` and
 throw, or return a failure whose shape is fixed by the library.
 

@@ -104,7 +104,7 @@ export type {
  * import { assertEquals } from "@std/assert";
  * import { Ok, Err, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { array } from "@sekhmet/schema/composites";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
  * import { wait } from "@sekhmet/vow/mini";
@@ -116,7 +116,7 @@ export type {
  * });
  * const panics = definePanicRuntime();
  * const rows = array({ item: positive });
- * const found = unwrapErr(unwrapOutcome(await wait(parse(rows, { input: [1, -2, 3, 0], panics }))));
+ * const found = unwrapErr(outcome.unwrap(await wait(parse(rows, { input: [1, -2, 3, 0], panics }))));
  *
  * assertEquals(entries(found).map(({ path }) => path), [[1], [3]]);
  * ```
@@ -125,7 +125,7 @@ export type {
  * import { assertEquals } from "@std/assert";
  * import { Ok, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { array } from "@sekhmet/schema/composites";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
  * import { formatIssue } from "@sekhmet/schema/issue/mini";
@@ -135,7 +135,7 @@ export type {
  * const pair = array({ item: anything, minItems: 1, maxItems: 2 });
  * const panics = definePanicRuntime();
  * const [{ error }] = entries(
- * 	unwrapErr(unwrapOutcome(await wait(parse(pair, { input: [1, 2, 3], panics })))),
+ * 	unwrapErr(outcome.unwrap(await wait(parse(pair, { input: [1, 2, 3], panics })))),
  * );
  *
  * assertEquals(formatIssue(error), "Too big: expected array to have <= 2 items");
@@ -171,7 +171,7 @@ export function array<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { assertEquals } from "@std/assert";
  * import { Ok, Err, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { discriminatedUnion, object } from "@sekhmet/schema/composites";
  * import { entries, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
  * import { formatIssue } from "@sekhmet/schema/issue/mini";
@@ -198,7 +198,7 @@ export function array<I, O, E, S extends MiniSchema<I, O, E>>(
  * });
  *
  * const star = { kind: "star" };
- * const [issue] = entries(unwrapErr(unwrapOutcome(await wait(parse(shape, { input: star, panics })))));
+ * const [issue] = entries(unwrapErr(outcome.unwrap(await wait(parse(shape, { input: star, panics })))));
  * assertEquals(issue.path, ["kind"]);
  * ```
  */
@@ -232,7 +232,7 @@ export function discriminatedUnion<
  * import { assertEquals } from "@std/assert";
  * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { enumOf } from "@sekhmet/schema/composites";
  * import { parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { formatIssue } from "@sekhmet/schema/issue/mini";
@@ -245,7 +245,7 @@ export function discriminatedUnion<
  * assertEquals(unwrap(parseSync(color, { input: "red", panics })), "red");
  * assertEquals(
  * 	formatIssue(
- * 		unwrapErr(unwrapOutcome(await wait(parse(color, { input: "blue", panics: definePanicRuntime() })))),
+ * 		unwrapErr(outcome.unwrap(await wait(parse(color, { input: "blue", panics: definePanicRuntime() })))),
  * 	),
  * 	'Expected one of "red", "green"',
  * );
@@ -403,7 +403,7 @@ export function optional<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { assertEquals } from "@std/assert";
  * import { Ok, Err, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { object } from "@sekhmet/schema/composites";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
  * import { wait } from "@sekhmet/vow/mini";
@@ -419,7 +419,7 @@ export function optional<I, O, E, S extends MiniSchema<I, O, E>>(
  *
  * const panics = definePanicRuntime();
  * const input = { name: 1, address: { zip: 2 } };
- * const found = unwrapErr(unwrapOutcome(await wait(parse(user, { input, panics }))));
+ * const found = unwrapErr(outcome.unwrap(await wait(parse(user, { input, panics }))));
  * assertEquals(
  * 	entries(found).map(({ path }) => path),
  * 	[["name"], ["address", "zip"]],
@@ -456,7 +456,7 @@ export function optional<I, O, E, S extends MiniSchema<I, O, E>>(
  * import { assertEquals } from "@std/assert";
  * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { object } from "@sekhmet/schema/composites";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { string } from "@sekhmet/schema/primitives";
@@ -471,7 +471,7 @@ export function optional<I, O, E, S extends MiniSchema<I, O, E>>(
  *
  * assertEquals(unwrap(parseSync(object({ shape }), { input: input, panics })), { name: "Ada" });
  * assertEquals(unwrap(parseSync(loose, { input: input, panics })), input);
- * const [issue] = entries(unwrapErr(unwrapOutcome(await wait(parse(strict, { input, panics })))));
+ * const [issue] = entries(unwrapErr(outcome.unwrap(await wait(parse(strict, { input, panics })))));
  * assertEquals(issue.path, ["admin"]);
  * ```
  */
@@ -603,7 +603,7 @@ export function tuple<const T extends readonly AnySchema[]>(
  * import { assertEquals } from "@std/assert";
  * import { Ok, Err, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { union } from "@sekhmet/schema/composites";
  * import { entries, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
  * import { formatIssue } from "@sekhmet/schema/issue/mini";
@@ -626,7 +626,7 @@ export function tuple<const T extends readonly AnySchema[]>(
  * assertEquals(unwrap(parseSync(textOrCount, { input: 3, panics })), 3);
  *
  * const [{ error }] = entries(
- * 	unwrapErr(unwrapOutcome(await wait(parse(textOrCount, { input: null, panics })))),
+ * 	unwrapErr(outcome.unwrap(await wait(parse(textOrCount, { input: null, panics })))),
  * );
  * assertEquals(formatIssue(error), "Invalid input: no union branch matched");
  * ```

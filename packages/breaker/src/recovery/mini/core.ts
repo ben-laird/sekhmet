@@ -5,8 +5,12 @@
  * @module
  */
 
-import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { type Outcome, Ok as Returned } from "@sekhmet/panic/outcome/mini";
+import {
+	type Result,
+	Err as ResultErr,
+	Ok as ResultOk,
+} from "@sekhmet/enum/result/mini";
+import { Ok, type Outcome } from "@sekhmet/panic/outcome/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import { resolved, type Vow } from "@sekhmet/vow/mini";
 
@@ -46,15 +50,15 @@ import { resolved, type Vow } from "@sekhmet/vow/mini";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
- * import { Ok as Returned, unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { Recovery, run } from "@sekhmet/breaker/recovery/mini";
  * import { resolved, wait } from "@sekhmet/vow/mini";
  *
  * const byName = new Recovery(({ path }: { readonly path: string }) => {
- * 	return resolved(Returned(Ok<number, never>(path === "dev.json" ? 3000 : 80)));
+ * 	return resolved(outcome.Ok(Ok<number, never>(path === "dev.json" ? 3000 : 80)));
  * });
  *
- * assertEquals(unwrap(unwrapOutcome(await wait(run(byName, { path: "dev.json" })))), 3000);
+ * assertEquals(unwrap(outcome.unwrap(await wait(run(byName, { path: "dev.json" })))), 3000);
  * ```
  */
 export class Recovery<T, out R, out E> extends Struct<
@@ -76,11 +80,11 @@ export class Recovery<T, out R, out E> extends Struct<
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
- * assertEquals(unwrap(unwrapOutcome(await wait(run(succeed(8080), "ignored")))), 8080);
+ * assertEquals(unwrap(outcome.unwrap(await wait(run(succeed(8080), "ignored")))), 8080);
  * ```
  */
 export function run<T, R, E>(
@@ -102,18 +106,18 @@ export function run<T, R, E>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const useDefault = succeed({ port: 8080 });
  *
- * assertEquals(unwrap(unwrapOutcome(await wait(run(useDefault, "app.json")))), { port: 8080 });
+ * assertEquals(unwrap(outcome.unwrap(await wait(run(useDefault, "app.json")))), { port: 8080 });
  * ```
  */
 export function succeed<T, R>(residue: R): Recovery<T, R, never> {
 	return new Recovery<T, R, never>(() => {
-		return resolved(Returned(Ok<R, never>(residue)));
+		return resolved(Ok(ResultOk<R, never>(residue)));
 	});
 }
 
@@ -129,16 +133,16 @@ export function succeed<T, R>(residue: R): Recovery<T, R, never> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrapErr } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { fail, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
- * assertEquals(unwrapErr(unwrapOutcome(await wait(run(fail("read-only"), "app.json")))), "read-only");
+ * assertEquals(unwrapErr(outcome.unwrap(await wait(run(fail("read-only"), "app.json")))), "read-only");
  * ```
  */
 export function fail<T, E>(error: E): Recovery<T, never, E> {
 	return new Recovery<T, never, E>(() => {
-		return resolved(Returned(Err<never, E>(error)));
+		return resolved(Ok(ResultErr<never, E>(error)));
 	});
 }
 
@@ -158,7 +162,7 @@ export function fail<T, E>(error: E): Recovery<T, never, E> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { run, sync } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -167,13 +171,13 @@ export function fail<T, E>(error: E): Recovery<T, never, E> {
  * 	return Number.isInteger(port) ? Ok(port) : Err(`not a port: ${text}`);
  * });
  *
- * assertEquals(unwrap(unwrapOutcome(await wait(run(parsePort, "8080")))), 8080);
+ * assertEquals(unwrap(outcome.unwrap(await wait(run(parsePort, "8080")))), 8080);
  * ```
  */
 export function sync<T, R, E>(
 	repair: (value: T) => Result<R, E>,
 ): Recovery<T, R, E> {
 	return new Recovery<T, R, E>((value) => {
-		return resolved(Returned<Result<R, E>>(repair(value)));
+		return resolved(Ok<Result<R, E>>(repair(value)));
 	});
 }

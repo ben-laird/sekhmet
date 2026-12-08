@@ -1,3 +1,8 @@
+/**
+ * Converting an `Outcome`: `intoInner` reads one that can't panic, and
+ * `panicResult` turns any `Outcome<T, P>` into a `Result<T, P>`.
+ */
+
 import * as result from "@sekhmet/enum/result/mini/core";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";

@@ -1,3 +1,8 @@
+/**
+ * `map` and `inspect` on an `Outcome`'s `Ok` value, which pass a
+ * `Panicked` through untouched.
+ */
+
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";
 import * as TestSubject from "@/src/outcome/mini/transform.ts";
