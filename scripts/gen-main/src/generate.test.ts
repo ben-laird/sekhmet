@@ -2234,6 +2234,114 @@ Deno.test("generateMain turns a constrained receiver into a this parameter", () 
 	assertEquals(output.includes("export { flatten"), false);
 });
 
+Deno.test("generateMain passes a typed-this method's type arguments to mini with bindTypeArgs", () => {
+	// Given: flatten, whose receiver is constrained, in a feature that binds
+	// type arguments (nun's Receiver, whose Signals mix their payloads)
+	const feature: Feature = { ...FEATURE, bindTypeArgs: true };
+
+	// When: generating with and without the option
+	const bound = source([FLATTEN], feature);
+	const inferred = source([FLATTEN]);
+
+	// Then: only the bound form spells the mini call's type arguments
+	assertStringIncludes(
+		bound,
+		"return Box.fromMini(mini.flatten<A>(this));",
+		"bindTypeArgs should pass the method's type arguments to mini",
+	);
+
+	assertStringIncludes(
+		inferred,
+		"return Box.fromMini(mini.flatten(this));",
+		"without bindTypeArgs, mini should infer them",
+	);
+});
+
+/** A class `Box<T, R = Inner>`, whose default names a mini type. */
+const DEFAULTED_BOX: DocSymbol = {
+	name: "Box",
+	declarations: [
+		{
+			kind: "class",
+			location: { filename: CORE, byteIndex: 0 },
+			jsDoc: { doc: "A box.", tags: [] },
+			typeParams: [
+				declare("T"),
+				{ name: "R", constraint: undefined, default: named("Inner") },
+			],
+		},
+	],
+};
+
+Deno.test("generateMain spells a type parameter's default as main's with mainDefaults", () => {
+	// Given: a class whose R defaults to the mini Inner, and a feature naming
+	// main's Inner
+	const feature: Feature = {
+		...FEATURE,
+		mainDefaults: [{ type: "Inner", from: "@pkg/inner" }],
+	};
+
+	// When: generating
+	const result = generateMain({
+		feature,
+		symbols: [DEFAULTED_BOX],
+		sources: SOURCES,
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+	});
+
+	// Then: the main class defaults R to main's Inner, imported from its module
+	assert(result.ok, "generation should succeed");
+
+	assertStringIncludes(
+		result.value,
+		'import type { Inner } from "@pkg/inner";',
+		"the default's main class should be imported",
+	);
+
+	assertStringIncludes(
+		result.value,
+		"export class Box<out T, R = Inner> extends mini.Box<T, R> {",
+		"the main class should default R to main's Inner",
+	);
+});
+
+Deno.test("generateMain imports the listed names from main in examples with mainImports", () => {
+	// Given: flatten's example importing a sibling's constructor from mini,
+	// and a feature listing that constructor as main's
+	const withSibling = fn(
+		"flatten",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", named("Box", [named("Box", [typeParam("A")])]))],
+			returnType: named("Box", [typeParam("A")]),
+			jsDoc: {
+				doc: "Flattens a nested box.",
+				tags: [
+					{
+						kind: "example",
+						doc: '```ts\nimport { flatten, full } from "@pkg/box/mini";\nimport { Thing } from "@pkg/thing/mini";\n\nflatten(full(full(Thing())));\n```',
+					},
+				],
+			},
+		}),
+	);
+	const feature: Feature = {
+		...FEATURE,
+		mainImports: [{ entrypoint: "@pkg/thing", names: ["Thing"] }],
+	};
+
+	// When: generating
+	const output = source([withSibling], feature);
+
+	// Then: the example imports Thing from main
+	assertStringIncludes(
+		output,
+		'import { Thing } from "@pkg/thing";',
+		"a listed name should be imported from its main entrypoint",
+	);
+});
+
 Deno.test("generateMain rewrites a constrained receiver's docs to method form", () => {
 	// Given: flatten documented with a function-form example and @param self
 	const symbols = [FLATTEN];

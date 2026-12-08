@@ -884,14 +884,6 @@ interface MethodHead {
 	 * overload set declares, to adapt it too.
 	 */
 	readonly adapts: string | undefined;
-	/**
-	 * The implementation head of an uncurried method whose parameters name
-	 * the primary's variants alias (`match`'s arms), spelled with mini's
-	 * alias: the head declares main payloads, which the receiver already
-	 * holds, so mini's function hands them on as main, but its parameter
-	 * type is mini's. `undefined` when the head's parameters are mini's.
-	 */
-	readonly implementation?: string;
 }
 
 /** The conversion context for rendering return types in `module`. */
@@ -1457,14 +1449,6 @@ function methodHead({
 		return adapted.get(param)?.param ?? renderParam({ param, context });
 	});
 	const paramList = [...thisParam, ...declaredParams].join(", ");
-	const miniParamList = curriedPayloadParams({
-		module,
-		context,
-		curried,
-		receiver,
-		params: methodParams,
-		declared: declaredParams,
-	});
 	const carried = [...adapted.values()].every((callback) => callback.carried);
 	const adapts = carried
 		? undefined
@@ -1539,13 +1523,6 @@ function methodHead({
 		};
 		return ok({
 			head: signatureOf(paramList),
-			...(miniParamList === undefined
-				? {}
-				: {
-						implementation: signatureOf(
-							[...thisParam, ...miniParamList].join(", "),
-						),
-					}),
 			body: convertedBody({
 				call: callWith(
 					boundTypeArgs({
@@ -1599,47 +1576,6 @@ function bindsTypeArgs(feature: Feature): boolean {
 		feature.payloads !== undefined ||
 		("bindTypeArgs" in feature && feature.bindTypeArgs === true)
 	);
-}
-
-/**
- * An uncurried method's parameters spelled with mini's variants alias, for
- * its implementation (see {@linkcode MethodHead.implementation}), when the
- * primary's payloads convert and the parameters name the alias (`match`'s
- * `MatchArms<SignalVariants<T, R>, U>`). `undefined` otherwise: the
- * declared parameters are then mini's already.
- */
-function curriedPayloadParams({
-	module,
-	context,
-	curried,
-	receiver,
-	params,
-	declared,
-}: {
-	module: Module;
-	context: RenderContext;
-	curried: boolean;
-	receiver: Receiver;
-	params: readonly Param[];
-	declared: readonly string[];
-}): readonly string[] | undefined {
-	const variants = module.payloads?.config.variants;
-	if (!curried || receiver.self !== "this" || variants === undefined) {
-		return undefined;
-	}
-	const miniContext: RenderContext = {
-		rename: context.rename,
-		reference(ref) {
-			if (originalName(ref) === variants) return `mini.${variants}`;
-			return context.reference(ref);
-		},
-	};
-	const rendered = params.map((param) => {
-		return renderParam({ param, context: miniContext });
-	});
-	const same = rendered.every((text, index) => text === declared[index]);
-
-	return same ? undefined : rendered;
 }
 
 /**
@@ -2088,10 +2024,7 @@ function renderMethod({
 		});
 	}
 	if (heads.length === 1 && only !== undefined) {
-		const source =
-			only.implementation === undefined
-				? `${only.doc}\t${only.head} {\n\t\t${only.body}\n\t}\n`
-				: `${only.doc}\t${only.head};\n\t${only.implementation} {\n\t\t${only.body}\n\t}\n`;
+		const source = `${only.doc}\t${only.head} {\n\t\t${only.body}\n\t}\n`;
 		return ok({ name: symbol.name, source });
 	}
 	if (receiver.field !== undefined) {
