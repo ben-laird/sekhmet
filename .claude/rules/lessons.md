@@ -65,3 +65,10 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   when the test removes it, and the removal fails with os error 66. _Why: the
   commit gate's tests flaked this way at least seven times before #132's fix
   (2026-11-28 to 2026-12-01)._
+- **A rule decided in a package's decision record also goes in `legacy.md` or
+  `patterns.md`,** which load as rules; a decision record alone doesn't reach
+  agents. Before adding a type-level device (a phantom member, a brand, a
+  helper type), check `docs/decisions/` for one that was retired. _Why: enum
+  decision 7 banned compiler-only members such as `"~types"` (2026-12-02), but
+  it lived only in enum's record, and the nun redesign reintroduced one that
+  two reviews missed (2026-12-08)._

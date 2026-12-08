@@ -1018,6 +1018,11 @@ and every package shares that convention. _Confirmed by the owner,
 
 ## Type Utility Patterns
 
+- **No member exists only for the compiler.** A type describes the values a
+  program holds at runtime: infer from real members or the class's own type
+  parameters, never from a phantom like `declare readonly "~types"?: …`
+  (`docs/decisions/enum.md`, decision 7, 2026-12-02).
+
 ### Extracting variant information
 
 ```ts ignore
