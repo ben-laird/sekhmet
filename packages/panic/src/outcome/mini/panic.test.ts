@@ -1,3 +1,9 @@
+/**
+ * The panic channel of an `Outcome`: mapping, inspecting and reading a
+ * `Panicked` payload, `recover` turning it into a `T`, and `resume`
+ * rethrowing it.
+ */
+
 import * as option from "@sekhmet/enum/option/mini";
 import * as result from "@sekhmet/enum/result/mini/core";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
@@ -135,10 +141,10 @@ Deno.test("recover() of fallible work turns a panic into the handler's Result", 
 	/** The error the work returned. */
 	const RETURNED = "not found";
 
-	type Returned = result.Result<number, string>;
-	const failed: Outcome<Returned> = Ok(result.Err(RETURNED));
-	const panicked: Outcome<Returned> = Panicked(PAYLOAD);
-	const handler = (p: unknown): Returned => result.Err(`bug: ${String(p)}`);
+	type Fallible = result.Result<number, string>;
+	const failed: Outcome<Fallible> = Ok(result.Err(RETURNED));
+	const panicked: Outcome<Fallible> = Panicked(PAYLOAD);
+	const handler = (p: unknown): Fallible => result.Err(`bug: ${String(p)}`);
 
 	// When: recovering each
 	const subject = [failed, panicked].map((o) => {
@@ -151,7 +157,7 @@ Deno.test("recover() of fallible work turns a panic into the handler's Result", 
 		[result.Err(RETURNED), result.Err(`bug: ${PAYLOAD}`)],
 		"the returned Err should pass through and a panic become the handler's Result",
 	);
-	assertType<IsExact<(typeof subject)[number], Returned>>(true);
+	assertType<IsExact<(typeof subject)[number], Fallible>>(true);
 });
 
 Deno.test("resume() returns Ok's value and rethrows a payload", () => {

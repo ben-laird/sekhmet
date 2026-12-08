@@ -1,3 +1,9 @@
+/**
+ * How `Outcome`s combine: `iter`, `and` and `andThen` on the `Ok` value,
+ * `andThenOk` on fallible work (`Outcome<Result<T, E>>`), and `transpose`,
+ * `flatten` and `flattenEither`, each passing `Panicked` through.
+ */
+
 import { type Either, Left, Right } from "@sekhmet/enum/either/mini/core";
 import * as option from "@sekhmet/enum/option/mini";
 import * as result from "@sekhmet/enum/result/mini/core";
@@ -79,6 +85,15 @@ Deno.test("andThenOk() binds the Result inside an Outcome", () => {
 	/** The error the next step returns for an odd number. */
 	const ODD = "odd";
 
+	/** An even number, which the next step halves. */
+	const EVEN = 8;
+
+	/** An odd number, which the next step refuses with {@linkcode ODD}. */
+	const ODD_NUMBER = 3;
+
+	/** Half of {@linkcode EVEN}, what the next step returns for it. */
+	const HALF = 4;
+
 	type Step = Outcome<result.Result<number, string>>;
 	let calls = 0;
 	const half = (n: number): Step => {
@@ -86,8 +101,8 @@ Deno.test("andThenOk() binds the Result inside an Outcome", () => {
 		return Ok(n % 2 === 0 ? result.Ok(n / 2) : result.Err(ODD));
 	};
 	const cases: Step[] = [
-		Ok(result.Ok(8)),
-		Ok(result.Ok(3)),
+		Ok(result.Ok(EVEN)),
+		Ok(result.Ok(ODD_NUMBER)),
 		Ok(result.Err(RETURNED)),
 		Panicked(PAYLOAD),
 	];
@@ -99,7 +114,7 @@ Deno.test("andThenOk() binds the Result inside an Outcome", () => {
 	assertEquals(
 		subject,
 		[
-			Ok(result.Ok(4)),
+			Ok(result.Ok(HALF)),
 			Ok(result.Err(ODD)),
 			Ok(result.Err(RETURNED)),
 			Panicked(PAYLOAD),

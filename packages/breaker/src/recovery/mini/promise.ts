@@ -67,7 +67,7 @@ export interface FromPromiseOptions<T, R> {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { fromPromise, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
@@ -81,8 +81,8 @@ export interface FromPromiseOptions<T, R> {
  * 	panics,
  * });
  *
- * assertEquals(unwrap(unwrapOutcome(await wait(run(fetchRemote, "app.json")))), { port: 9000 });
- * assertEquals(unwrapErr(unwrapOutcome(await wait(run(fetchRemote, "other.json")))), "offline");
+ * assertEquals(unwrap(outcome.unwrap(await wait(run(fetchRemote, "app.json")))), { port: 9000 });
+ * assertEquals(unwrapErr(outcome.unwrap(await wait(run(fetchRemote, "other.json")))), "offline");
  * ```
  *
  * @example

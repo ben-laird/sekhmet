@@ -500,8 +500,9 @@ objection doesn't apply.
   a `Result` function (`o.map((r) => r.mapErr(f))`, `o.unwrap().unwrapErr()`).
 - **`intoInner(this: Outcome<T, never>): T`** replaces `intoResult`: the
   type proves it can't throw.
-- **`recover(handler: (payload: P) => T): T`.** A fallible `T` is a
-  `Result`, so the handler returns one itself; no `Either` is needed.
+- **`recover(handler: (payload: P) => T): T`** (owner-confirmed
+  2026-12-08): it returns the `T` itself, not an `Outcome`. A fallible `T`
+  is a `Result`, so the handler returns one itself; no `Either` is needed.
 - **`panicResult`** is unconstrained, `Outcome<T, P>` to `Result<T, P>`;
   `intoNested` merges into it. It is the explicit bridge to a
   `Result<Result<T, E>, P>`, and rebuilds #86's hazard on request.
@@ -513,9 +514,13 @@ objection doesn't apply.
   (the identity now), `intoNested`, `intoResult`, `flattenResult` (a
   question about `Result`, with no users) and the `panic/RuledOutErr`
   issue. The fallbacks `unwrapOr`, `unwrapOrElse`, `mapOr`, `mapOrElse`,
-  `expect` and `ok` went too: they only ever caught the `Err` channel, and
-  rethrow a panic, so on two variants each is `unwrap` or `map` with a dead
-  argument.
+  `expect` and `ok` went too (owner-confirmed 2026-12-08). Each resumed a
+  panic first, so its fallback, its `Err` handler or its message only ever
+  applied to an `Err`; with no `Err` left, `unwrapOr(o, x)` is `unwrap(o)`,
+  `mapOr` and `mapOrElse` are `unwrap(map(o, f))`, `ok(o)` is always
+  `Some(unwrap(o))`, and `expect`'s message never showed for a panic. A
+  fallback for an expected error goes on the inner `Result`:
+  `o.unwrap().unwrapOr(x)`.
 - **The remaining hazard is the inverse mistake:** generic code over
   `Outcome<T, P>` sees `Ok(Err(e))` as a success. It is never silent at a
   typed API, since anything that cares about `E` names

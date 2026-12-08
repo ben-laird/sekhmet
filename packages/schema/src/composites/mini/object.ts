@@ -390,7 +390,7 @@ function planOf([key, entry]: [string, Entry]): Plan {
  * import { assertEquals } from "@std/assert";
  * import { Ok, Err, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { object } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
  * import { wait } from "@sekhmet/vow/mini";
@@ -406,7 +406,7 @@ function planOf([key, entry]: [string, Entry]): Plan {
  *
  * const panics = definePanicRuntime();
  * const input = { name: 1, address: { zip: 2 } };
- * const found = unwrapErr(unwrapOutcome(await wait(parse(user, { input, panics }))));
+ * const found = unwrapErr(outcome.unwrap(await wait(parse(user, { input, panics }))));
  * assertEquals(
  * 	entries(found).map(({ path }) => path),
  * 	[["name"], ["address", "zip"]],
@@ -445,7 +445,7 @@ function planOf([key, entry]: [string, Entry]): Plan {
  * import { assertEquals } from "@std/assert";
  * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { object } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { string } from "@sekhmet/schema/primitives/mini";
@@ -460,7 +460,7 @@ function planOf([key, entry]: [string, Entry]): Plan {
  *
  * assertEquals(unwrap(parseSync(object({ shape }), { input: input, panics })), { name: "Ada" });
  * assertEquals(unwrap(parseSync(loose, { input: input, panics })), input);
- * const [issue] = entries(unwrapErr(unwrapOutcome(await wait(parse(strict, { input, panics })))));
+ * const [issue] = entries(unwrapErr(outcome.unwrap(await wait(parse(strict, { input, panics })))));
  * assertEquals(issue.path, ["admin"]);
  * ```
  */

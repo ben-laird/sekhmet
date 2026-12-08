@@ -1,3 +1,8 @@
+/**
+ * The two variants of `Outcome<T, P>`: `Ok` for work that returned without
+ * panicking, and `Panicked` for a caught panic's payload.
+ */
+
 import { Enum } from "@sekhmet/enum/core/mini/core";
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
 import * as result from "@sekhmet/enum/result/mini/core";

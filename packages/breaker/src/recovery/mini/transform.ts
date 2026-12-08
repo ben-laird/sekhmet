@@ -9,19 +9,19 @@
 
 import { match } from "@sekhmet/enum/core/mini";
 import {
-	Err,
 	inspect as inspectResult,
 	inspectErr as inspectResultErr,
 	map as mapResult,
 	mapErr as mapResultErr,
 	type Result,
+	Err as ResultErr,
 } from "@sekhmet/enum/result/mini";
 import {
 	inspect as inspectOutcome,
 	map as mapOutcome,
+	Ok,
 	type Outcome,
 	Panicked,
-	Ok as Returned,
 } from "@sekhmet/panic/outcome/mini";
 import {
 	andThen as andThenVow,
@@ -50,14 +50,14 @@ import { Recovery, run } from "./core.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { map, type Recovery, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const useDefault: Recovery<string, number, never> = succeed(8080);
  * const port = map(useDefault, (n) => ({ port: n }));
  *
- * assertEquals(unwrap(unwrapOutcome(await wait(run(port, "app.json")))), { port: 8080 });
+ * assertEquals(unwrap(outcome.unwrap(await wait(run(port, "app.json")))), { port: 8080 });
  * ```
  */
 export function map<T, R, E, U>(
@@ -90,14 +90,14 @@ export function map<T, R, E, U>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { unwrapErr } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { fail, mapErr, type Recovery, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const fetchRemote: Recovery<string, number, string> = fail("offline");
  * const coded = mapErr(fetchRemote, (e) => ({ reason: e }));
  *
- * assertEquals(unwrapErr(unwrapOutcome(await wait(run(coded, "app.json")))), { reason: "offline" });
+ * assertEquals(unwrapErr(outcome.unwrap(await wait(run(coded, "app.json")))), { reason: "offline" });
  * ```
  */
 export function mapErr<T, R, E, F>(
@@ -134,16 +134,16 @@ export function mapErr<T, R, E, F>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, type Result, unwrapErr } from "@sekhmet/enum/result/mini";
- * import { type Outcome, Ok as Returned, unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { andThen, type Recovery, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { resolved, wait } from "@sekhmet/vow/mini";
  *
  * const useDefault: Recovery<string, number, string> = succeed(80);
  * const checked = andThen(useDefault, (port) => {
- * 	return resolved<Outcome<Result<number, string>>>(Returned(port > 1024 ? Ok(port) : Err("privileged port")));
+ * 	return resolved<outcome.Outcome<Result<number, string>>>(outcome.Ok(port > 1024 ? Ok(port) : Err("privileged port")));
  * });
  *
- * assertEquals(unwrapErr(unwrapOutcome(await wait(run(checked, "app.json")))), "privileged port");
+ * assertEquals(unwrapErr(outcome.unwrap(await wait(run(checked, "app.json")))), "privileged port");
  * ```
  */
 export function andThen<T, R, E, U>(
@@ -156,7 +156,7 @@ export function andThen<T, R, E, U>(
 				Ok: (result) => {
 					return match(result)({
 						Ok: next,
-						Err: (error) => resolved(Returned(Err<U, E>(error))),
+						Err: (error) => resolved(Ok(ResultErr<U, E>(error))),
 					});
 				},
 				Panicked: (payload) => resolved(Panicked<Result<U, E>>(payload)),
@@ -186,14 +186,14 @@ export function andThen<T, R, E, U>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
- * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { mapInput, run, sync } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const byPath = sync((path: string) => Ok<number, never>(path.length));
  * const byFile = mapInput(byPath, (file: { readonly path: string }) => file.path);
  *
- * assertEquals(unwrap(unwrapOutcome(await wait(run(byFile, { path: "app.json" })))), 8);
+ * assertEquals(unwrap(outcome.unwrap(await wait(run(byFile, { path: "app.json" })))), 8);
  * ```
  */
 export function mapInput<T, R, E, U>(

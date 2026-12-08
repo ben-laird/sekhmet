@@ -1,3 +1,8 @@
+/**
+ * `unwrap` reads an `Outcome`'s `Ok` value and rethrows a `Panicked`
+ * payload; a fallback for an expected error goes on the inner `Result`.
+ */
+
 import * as result from "@sekhmet/enum/result/mini";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { Ok, type Outcome, Panicked } from "@/src/outcome/mini/core.ts";

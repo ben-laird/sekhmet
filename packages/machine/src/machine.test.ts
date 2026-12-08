@@ -119,7 +119,7 @@ Deno.test("an accepted event replaces the snapshot", async (t) => {
 
 	// Then: the send settled with the transition, at once
 	await t.step("the transition names where it went from and to", () => {
-		assert(sent.isOk(), "an accepted event should settle Ok");
+		assert(sent.unwrap().isOk(), "an accepted event should settle Ok");
 		const { from, event, to } = sent.unwrap().unwrap();
 
 		assertStrictEquals(
@@ -238,7 +238,7 @@ Deno.test("a send is a main Vow, settled or in flight", async (t) => {
 		finish();
 
 		assert(
-			(await later.wait()).isOk(),
+			(await later.wait()).unwrap().isOk(),
 			"the send should settle Ok once its handler finishes",
 		);
 	});
@@ -378,7 +378,7 @@ Deno.test("a handler that returns its own state is a self-transition", () => {
 	assert(sent.isSome(), "a sync handler's send should settle at once");
 	const outcome = sent.unwrap();
 
-	assert(outcome.isOk(), "a handler's own state should be accepted");
+	assert(outcome.unwrap().isOk(), "a handler's own state should be accepted");
 
 	assertStrictEquals(
 		outcome.unwrap().unwrap().from,
@@ -429,7 +429,7 @@ Deno.test("every transition moves the generation by one; a rejection or panic do
 
 	// Then: the transition names both generations, and the rejections moved nothing
 	await t.step("a transition names the generations it left and entered", () => {
-		assert(locked.isOk(), "locking a closed door should be accepted");
+		assert(locked.unwrap().isOk(), "locking a closed door should be accepted");
 		const { fromGeneration, toGeneration } = locked.unwrap().unwrap();
 
 		assertEquals(
@@ -491,7 +491,7 @@ Deno.test("a self-transition moves the generation too", () => {
 	assert(sent.isSome(), "a sync handler's send should settle at once");
 	const second = sent.unwrap();
 
-	assert(second.isOk(), "a self-transition should be accepted");
+	assert(second.unwrap().isOk(), "a self-transition should be accepted");
 
 	assertEquals(
 		second.unwrap().unwrap().fromGeneration,
@@ -542,7 +542,7 @@ Deno.test("a handler sees the generation it handles at", () => {
 		assert(settled.isSome(), "a sync handler's send should settle at once");
 		const outcome = settled.unwrap();
 
-		assert(outcome.isOk(), "each ping should be accepted");
+		assert(outcome.unwrap().isOk(), "each ping should be accepted");
 		return outcome.unwrap().unwrap().fromGeneration;
 	});
 
@@ -644,14 +644,16 @@ Deno.test("events sent during an async handler wait their turn, in order", async
 	// Then: each event was handled by the state the one before it left
 	await t.step("they ran in order, each from the state before", () => {
 		assert(
-			outcomes.every((outcome) => outcome.isOk()),
+			outcomes.every((outcome) => {
+				return outcome.isOkAnd((result) => result.isOk());
+			}),
 			"each queued event should be accepted by the state before it",
 		);
 
 		assertEquals(
-			outcomes.map((outcome) =>
-				enumMini.unionKinds(outcome.unwrap().unwrap().to),
-			),
+			outcomes.map((outcome) => {
+				return enumMini.unionKinds(outcome.unwrap().unwrap().to);
+			}),
 			["Open", "Closed", "Open"],
 			"the queued events should run in the order they were sent",
 		);
@@ -725,7 +727,10 @@ Deno.test("a sync double fault escapes the send, and the machine keeps draining"
 	// Then: the queued lock settled Panicked with the handler's payload, and
 	// a later send still settles
 	await t.step("a queued send settles Panicked, and later sends settle", () => {
-		assert(opened.isOk(), "opening the closed door should be accepted");
+		assert(
+			opened.unwrap().isOk(),
+			"opening the closed door should be accepted",
+		);
 
 		assert(
 			isPanicHookFailure(closeThrown),
@@ -755,7 +760,7 @@ Deno.test("a sync double fault escapes the send, and the machine keeps draining"
 		);
 
 		assert(
-			settledNow(writer.send(open())).isOk(),
+			settledNow(writer.send(open())).unwrap().isOk(),
 			"a later send should still settle",
 		);
 
@@ -830,7 +835,10 @@ Deno.test("a double fault a send's dependent met escapes once, not reported agai
 
 		assert(reopened !== undefined, "the queued open should be recorded");
 
-		assert(settledNow(reopened).isOk(), "the queued open should settle Ok");
+		assert(
+			settledNow(reopened).unwrap().isOk(),
+			"the queued open should settle Ok",
+		);
 
 		assert(!machine.isBusy(), "the machine should have drained its queue");
 
@@ -887,7 +895,7 @@ Deno.test("a handler that throws is Panicked, and the machine stays put", () => 
 		"a re-raised panic should not be reported again",
 	);
 
-	assert(opened.isOk(), "the open after the panic should be accepted");
+	assert(opened.unwrap().isOk(), "the open after the panic should be accepted");
 
 	assertEquals(
 		enumMini.unionKinds(machine.state()),
@@ -1004,7 +1012,10 @@ Deno.test("sendFrom takes the event only from the snapshot it names", async (t) 
 
 	// Then: the snapshot was current, so the door opened
 	await t.step("a current snapshot moves the machine", () => {
-		assert(fresh.isOk(), "a send from the current snapshot should be accepted");
+		assert(
+			fresh.unwrap().isOk(),
+			"a send from the current snapshot should be accepted",
+		);
 
 		assertEquals(
 			enumMini.unionKinds(machine.state()),
@@ -1125,12 +1136,12 @@ Deno.test("a dependent that throws is reported and the machine goes on", async (
 
 	// Then: the throw was reported, and both events still went through
 	assert(
-		(await opened.wait()).isOk(),
+		(await opened.wait()).unwrap().isOk(),
 		"the open should settle Ok though its dependent threw",
 	);
 
 	assert(
-		(await closed.wait()).isOk(),
+		(await closed.wait()).unwrap().isOk(),
 		"the queued close should still be handled",
 	);
 

@@ -30,8 +30,8 @@ through as the trial, and its result closes the breaker or opens it again.
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
 import { Recovery } from "@sekhmet/breaker/recovery";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { Err, Ok } from "@sekhmet/enum/result";
-import { Ok as Returned } from "@sekhmet/panic/outcome";
+import * as result from "@sekhmet/enum/result";
+import { Ok } from "@sekhmet/panic/outcome";
 import { resolved } from "@sekhmet/vow";
 import { Breaker, consecutiveFailures, cooldown } from "@sekhmet/breaker";
 import { assert, assertEquals } from "@std/assert";
@@ -59,9 +59,12 @@ const breaker = new Breaker({
 
 // The call the guard wraps: it fails while the service is down.
 const fetchPrice = new Recovery((sku: string) => {
-	return resolved(
-		Returned(healthy ? Ok(LIVE_PRICE) : Err(`price service down: ${sku}`)),
-	);
+	if (!healthy) {
+		return resolved(
+			Ok(result.Err<number, string>(`price service down: ${sku}`)),
+		);
+	}
+	return resolved(Ok(result.Ok<number, string>(LIVE_PRICE)));
 });
 const price = breaker.guard({
 	recovery: fetchPrice,
