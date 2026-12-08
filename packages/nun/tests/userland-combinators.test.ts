@@ -10,8 +10,7 @@
  * It runs under the source's panic runtime, and closing the output closes
  * with the closer the view was built with.
  *
- * Exercises `@sekhmet/nun`'s `let`, `map`, `filter`, `distinct` and
- * `operator`.
+ * Exercises `@sekhmet/nun`'s `let`, `map`, `distinct` and `operator`.
  */
 
 import { channel, operator, type Receiver } from "@sekhmet/nun";

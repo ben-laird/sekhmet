@@ -93,7 +93,7 @@ first `Err` into the end: `Receiver<T, Result<R, E>>`, ending with
 value inside says so. A stream that can't fail has no `Err` arm (F5), and a
 refusal is `Result<void, Closing>`.
 
-### D3. The sender's surface (confirms P6, P7)
+### D3. The sender's surface (supersedes P6, P7)
 
 `done()` ends the stream (`Ended(Ok(Done()))`) and keeps the sender's
 lifetime; `close()` severs it (`Closed({ by: "sender" })`) and ends the
@@ -210,6 +210,8 @@ mini's under `receiver/mini`, and `let` exported as `let`.
 - **Internal, never exported:** `kernel/nun.ts` (the node) and
   `receiver/mini/node.ts` (how a combinator builds a receiver over a node it
   holds). Combinator code holds nodes; application code holds only views.
+  _Extended 2026-12-08: `ending` (`Ending`) is a fourth main/mini feature
+  (D1), and every combinator is built with the public `operator` (F6)._
 - There are two `channel` functions: the mini one
   (`@sekhmet/nun/receiver/mini`) hands out a mini `Receiver`, the main one
   (`@sekhmet/nun`, `@sekhmet/nun/channel`) a main one. The generated main
