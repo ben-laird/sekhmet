@@ -1,7 +1,12 @@
 import type { AllowlistEntry } from "./allowlist.ts";
 import { RATCHETED } from "./ratcheted.ts";
 
-/** Each nun file, its public type, and the cross-package type it names. */
+/**
+ * Each nun file, its public type, and the cross-package type it names
+ * (#11; nun is #113). Re-exporting one moves the error to the types it names
+ * (`PanicBoundary` to `PanicRuntime`, then `Vow` and `Outcome`), so they stay.
+ * `Receiver`'s `ReceiverParams` stays: its internal constructor names it.
+ */
 const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["ending/main/mod.ts", "Ending.prototype.closed", "Option"],
 	["ending/main/mod.ts", "Ending.prototype.isDone", "Enum"],
@@ -1097,8 +1102,8 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			privateTypeRef("vow/src/mini/predicates.ts", predicate, "Isolate"),
 		];
 	}),
-	// @sekhmet/nun (prototype): its enums and views name enum's, option's,
-	// result's and lifetime's types, which it doesn't re-export
+	// @sekhmet/nun (prototype, #113): its enums and views name enum's, option's,
+	// result's and lifetime's types, which it doesn't re-export (#11)
 	...NUN_PRIVATE_TYPE_REFS.map(([file, publicType, privateType]) => {
 		return privateTypeRef(`nun/src/${file}`, publicType, privateType);
 	}),
