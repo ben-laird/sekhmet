@@ -240,6 +240,24 @@ author decides what its output's ends mean, through `sink.end` and
   outlived the output's end. It now runs once, on the first of the end and
   the close.
 
+### R6. No member exists only for the compiler (enum decision 7)
+
+`Receiver` and `Signal` had declared a type-only `"~types"` member, so their
+value and end types could be read without mixing the payloads of `Next` and
+`Ended`. Enum's decision 7 (2026-12-02) retired such members: a type
+describes the values a program holds at runtime.
+
+- **`Receiver`'s is gone.** `ReceiverValue` and `ReceiverEnd` (which
+  `merge`'s signature names) read the types from a real member, the
+  receiver's async iterator (`Values<T, R>`, whose `next` yields `T` and
+  whose `ended` holds `R`).
+- **`Signal`'s stays until the owner decides (open).** Without it, a mini
+  function applied to a main `Signal` (`inspect(signal, …)` on what a main
+  `subscribe` hands out) can't infer `T` and `R`: main's struct holds main
+  payloads (gen-main's `payloads`), so TypeScript infers through the union
+  of variants and mixes `Next`'s value with `Ended`'s outcome. No real
+  member of a mini enum carries `T` and `R` apart.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel

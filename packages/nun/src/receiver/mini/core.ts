@@ -107,14 +107,6 @@ export class Receiver<out T, out R = Ending> extends Struct<
 	/** Closes the receiver at the end of a `using` scope. */
 	declare readonly [Symbol.dispose]: () => void;
 
-	/**
-	 * Type-only, never set: the receiver's value and end types, which
-	 * {@linkcode ReceiverValue} and {@linkcode ReceiverEnd} read. Inferring
-	 * them from the signals instead is ambiguous: `Next` and `Ended` both
-	 * hold one payload.
-	 */
-	declare readonly "~types"?: { readonly value: T; readonly end: R };
-
 	static {
 		installDispose({
 			target: Receiver.prototype,
@@ -126,23 +118,25 @@ export class Receiver<out T, out R = Ending> extends Struct<
 }
 
 /**
- * The type of the values a receiver hears.
+ * The type of the values a receiver hears, read from what its async
+ * iterator yields.
  *
  * @template A The receiver type
  */
 export type ReceiverValue<A> = A extends {
-	readonly "~types"?: { readonly value: infer T };
+	[Symbol.asyncIterator](): Values<infer T, unknown>;
 }
 	? T
 	: never;
 
 /**
- * The type of the end a receiver hears.
+ * The type of the end a receiver hears, read from its async iterator's
+ * `ended`.
  *
  * @template A The receiver type
  */
 export type ReceiverEnd<A> = A extends {
-	readonly "~types"?: { readonly end: infer R };
+	[Symbol.asyncIterator](): Values<unknown, infer R>;
 }
 	? R
 	: never;
