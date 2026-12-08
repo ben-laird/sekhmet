@@ -41,15 +41,12 @@ import * as failure from "./fail-fast.ts";
 
 export type {
 	DebounceOptions,
-	Detach,
 	DistinctOptions,
 	Envelope,
 	MergeOnErr,
 	MergeOptions,
-	Observer,
 	OperatorSink,
 	ReceiverEnd,
-	ReceiverParams,
 	ReceiverValue,
 	ValuesOptions,
 } from "../mini/mod.ts";
@@ -65,7 +62,8 @@ export type {
  * receiver itself: it closes only when told to.
  *
  * Consume it with `subscribe` (a synchronous listener) or `for await` (the
- * async edge). Every combinator returns a new receiver.
+ * async edge). Every combinator returns a new receiver. Its constructor is
+ * internal: get a receiver from `channel`, a combinator or `operator`.
  *
  * This is the main, method-chaining `Receiver`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Receiver` return this class. It extends the mini {@linkcode mini.Receiver}, so instances work with the mini functions too.
  *

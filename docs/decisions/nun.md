@@ -275,6 +275,23 @@ are: `core.ts` (`subscribe`, `values`, `Values`), `fail-fast.ts`,
 `subscribe`, `values` and `failFast` from them. `./receiver/edge` is gone,
 with no alias.
 
+### R9. Internals leave the public paths (D9's intent)
+
+D9 hid a receiver's way to its node behind symbols, but its param types
+stayed exported, naming symbols nobody outside could import. Now:
+
+- `ReceiverParams`, `Observer` and `Detach` aren't exported from any path
+  (an observer is the function `subscribe` takes).
+- `toMainSignal` is internal to main's `core.ts`, and `./ending/convert`
+  is gone (R7).
+- The `Receiver` constructor (inherited from `Struct`) and the
+  `Subscription` constructor stay public in JavaScript but are documented
+  as internal: a receiver comes from `channel`, a combinator or
+  `operator`, a subscription from `subscribe`. The `Sender` constructor
+  stays public by design: a sender over your own `deliver` is a write view
+  of your own sink.
+- `Receiver`'s `"~types"` phantom is gone (R6); `Signal`'s is open.
+
 ### R5. Bugs the reviews found (fixed)
 
 - **S1, merge order.** The operator rewrite subscribed `merge`'s other arms

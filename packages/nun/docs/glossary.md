@@ -56,8 +56,8 @@ and [variant](../../../docs/glossary.md#variant), and
 
 ## Subscribing
 
-- **Observer** (`Observer<T, R>`): a synchronous sink that hears each signal
-  as it is delivered.
+- **Observer**: the function a `subscribe` call passes, a synchronous sink
+  that hears each signal as it is delivered.
 - **Subscription** (`Subscription`): one observer's lightweight handle on a
   receiver: its own lifetime, with a status.
 - **Status** (`SubscriptionStatus`): where a subscription is, queryable at

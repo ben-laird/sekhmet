@@ -17,7 +17,8 @@ import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/
  * {@linkcode Subscription.close} ends it with `Unsubscribed()`, whichever
  * comes first. Either way its observer is detached and hears nothing more.
  *
- * Get one from a receiver's `subscribe`. It is covariant in `R`.
+ * Get one from a receiver's `subscribe`; its constructor is internal. It is
+ * covariant in `R`.
  *
  * @template R The type of the end
  *
@@ -45,8 +46,8 @@ export class Subscription<out R = Ending> {
 	readonly #status: () => MiniSubscriptionStatus<R>;
 
 	/**
-	 * Wraps a subscription's lifetime and the status it reads. A receiver's
-	 * `subscribe` builds it.
+	 * Internal: wraps a subscription's lifetime and the status it reads. A
+	 * receiver's `subscribe` builds it; nothing else should.
 	 *
 	 * @param options The subscription's lifetime, and what reads its status
 	 */

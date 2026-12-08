@@ -25,19 +25,17 @@ import type { Subscription } from "@/src/subscription/subscription.ts";
 import { attach } from "./attach.ts";
 import { errOf } from "./failure.ts";
 
-export type { Detach, Observer } from "@/src/kernel/nun.ts";
-
 /**
- * What a receiver is made of. None of it can send: a receiver's params are
- * read capabilities only, so a receiver never leads back to its node. Its
- * way to observe the node and its closer are keyed by symbols no public
- * module exports, so `subscribe` is the one way in, and a view's closer is
- * the one nun gave it.
+ * Internal: what a receiver is made of, which no public path exports. None
+ * of it can send: a receiver's params are read capabilities only, so a
+ * receiver never leads back to its node. Its way to observe the node and
+ * its closer are keyed by symbols no public module exports, so `subscribe`
+ * is the one way in, and a view's closer is the one nun gave it.
  *
  * @template T The type of the values
  * @template R The type of the end
  */
-export interface ReceiverParams<T, R = Ending> {
+interface ReceiverParams<T, R = Ending> {
 	/** Internal: attaches an observer to the node, with no lifetime of its own. */
 	readonly [OBSERVE]: (observer: Observer<T, R>) => Detach;
 	/**
@@ -67,7 +65,8 @@ export interface ReceiverParams<T, R = Ending> {
  * receiver itself: it closes only when told to.
  *
  * Consume it with `subscribe` (a synchronous listener) or `for await` (the
- * async edge). Every combinator returns a new receiver.
+ * async edge). Every combinator returns a new receiver. Its constructor is
+ * internal: get a receiver from `channel`, a combinator or `operator`.
  *
  * @template T The type of the values
  * @template R The type of the end
