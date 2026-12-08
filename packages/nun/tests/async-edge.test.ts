@@ -2,9 +2,9 @@
  * The async edge: a consumer reads a receiver with `for await`. The graph
  * itself stays synchronous; the iterator is the one place with a buffer,
  * holding what arrives between the loop's awaits. It yields every signal,
- * the terminal last, then finishes on its own; `break` unsubscribes it.
+ * the end last, then finishes on its own; `break` unsubscribes it.
  * An iterator subscribes when it is made, so it hears only what is sent
- * from then on, except a terminal, which a late reader still hears.
+ * from then on, except the end, which a late reader still hears.
  *
  * Exercises `@sekhmet/nun`'s `Receiver` as an async iterable, `iterate`,
  * and the `Signal` methods a loop body reads.
@@ -32,9 +32,9 @@ async function tail(lines: Receiver<LogLine>): Promise<string[]> {
 	const seen: string[] = [];
 	for await (const signal of lines) {
 		if (signal.isNext()) {
-			seen.push(signal.unwrapNext().text);
+			seen.push(signal.unwrap().text);
 		} else {
-			seen.push(`end (${signal.isDone() ? "done" : "not done"})`);
+			seen.push("end");
 		}
 	}
 	return seen;
@@ -55,7 +55,7 @@ async function writeSlowly({
 	log.done();
 }
 
-Deno.test("a for await loop reads every line, then the terminal, then stops", async () => {
+Deno.test("a for await loop reads every line, then the end, then stops", async () => {
 	// Given: a log channel and a tailer already reading it
 	const log = channel<LogLine>({ panics: definePanicRuntime() });
 	const tailed = tail(log.receiver);
@@ -66,8 +66,8 @@ Deno.test("a for await loop reads every line, then the terminal, then stops", as
 	// Then: the loop saw each line, then the end, and returned by itself
 	assertEquals(
 		await tailed,
-		["server started", "disk almost full", "request served", "end (done)"],
-		"the loop should yield every value, the terminal last",
+		["server started", "disk almost full", "request served", "end"],
+		"the loop should yield every value, the end last",
 	);
 });
 
@@ -84,7 +84,7 @@ Deno.test("a burst sent synchronously waits in the iterator's buffer", async () 
 	log.sender.done();
 	const seen: string[] = [];
 	for await (const signal of signals) {
-		seen.push(signal.isNext() ? signal.unwrapNext().text : "end");
+		seen.push(signal.isNext() ? signal.unwrap().text : "end");
 	}
 
 	// Then: nothing was lost: the iterator buffered the burst
@@ -107,11 +107,11 @@ Deno.test("a loop started after a synchronous burst hears only the end", async (
 	const seen = await tail(log.receiver);
 
 	// Then: a receiver doesn't replay values, but a late reader still hears
-	// the terminal, so its loop ends instead of hanging
+	// the end, so its loop ends instead of hanging
 	assertEquals(
 		seen,
-		["end (done)"],
-		"a late loop should hear the terminal and nothing before it",
+		["end"],
+		"a late loop should hear the end and nothing before it",
 	);
 });
 
@@ -122,7 +122,7 @@ Deno.test("breaking out of the loop unsubscribes it; other readers carry on", as
 	const firstError = (async () => {
 		for await (const signal of log.receiver) {
 			if (signal.isNextAnd((line) => line.level === "error")) {
-				return signal.unwrapNext().text;
+				return signal.unwrap().text;
 			}
 		}
 		return undefined;
@@ -141,7 +141,7 @@ Deno.test("breaking out of the loop unsubscribes it; other readers carry on", as
 
 	assertEquals(
 		await tailed,
-		["server started", "disk almost full", "request served", "end (done)"],
+		["server started", "disk almost full", "request served", "end"],
 		"another reader should be untouched by the alarm's break",
 	);
 });

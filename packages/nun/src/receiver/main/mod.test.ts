@@ -17,7 +17,7 @@ import { type Envelope, Receiver, stamp } from "./mod.ts";
 function valuesOf<T>(receiver: Receiver<T>): T[] {
 	const values: T[] = [];
 	receiver.subscribe((signal) => {
-		if (signal.isNext()) values.push(signal.unwrapNext());
+		if (signal.isNext()) values.push(signal.unwrap());
 	});
 	return values;
 }
@@ -117,7 +117,7 @@ Deno.test("observers of a main Receiver hear main Signals; mini observers hear m
 		.map((n) => n * 2)
 		.subscribe((signal) => {
 			heardMain.push(signal instanceof Signal);
-			if (signal.isNext()) values.push(signal.unwrapNext());
+			if (signal.isNext()) values.push(signal.unwrap());
 		});
 	mini.subscribe(receiver, (signal) => {
 		heardMini.push(signal instanceof Signal);
@@ -161,11 +161,11 @@ Deno.test("for await over a main Receiver yields main Signals", async () => {
 	const loop: boolean[] = [];
 	for await (const signal of { [Symbol.asyncIterator]: () => viaLoop }) {
 		loop.push(
-			signal instanceof Signal && (signal.isNext() || signal.isClosed()),
+			signal instanceof Signal && (signal.isNext() || signal.isEnded()),
 		);
 	}
 
-	// Then: both yielded main Signals, the terminal last
+	// Then: both yielded main Signals, the end last
 	assertEquals(method, ["main", "main"], "iterate should yield main Signals");
 
 	assertEquals(loop, [true, true], "for await should yield main Signals");

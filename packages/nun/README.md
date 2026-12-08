@@ -22,7 +22,6 @@ debounces and stamps what they send, on whatever scheduler it is given.
 
 ```ts
 import { definePanicRuntime } from "@sekhmet/panic";
-import { match } from "@sekhmet/enum/core/mini";
 import { channel, stamp, VirtualScheduler } from "@sekhmet/nun";
 import { assertEquals } from "@std/assert";
 
@@ -47,12 +46,17 @@ const queries = search.receiver
 const heard: string[] = [];
 queries.subscribe((signal) => {
 	heard.push(
-		match(signal)({
+		signal.match({
 			Next: ({ seq, time, payload }) => `#${seq} @${time} ${payload.kind}`,
-			Done: () => "done",
-			Failed: (error) => `failed: ${String(error)}`,
-			Closed: ({ by }) => `closed by ${by}`,
-			Panicked: () => "panicked",
+			Ended: (outcome) => {
+				if (outcome.isPanicked()) {
+					return "panicked";
+				}
+				return outcome.unwrap().match({
+					Done: () => "done",
+					Closed: ({ by }) => `closed by ${by}`,
+				});
+			},
 		}),
 	);
 });
@@ -78,25 +82,26 @@ defined in its [glossary](./docs/glossary.md).
 
 ## API
 
-| Export                                                | Does                                                                                                      |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `channel<T, E = never>({ panics })`                   | a new node as `{ sender, receiver }`; `E = never` is a stream that can't fail                             |
-| `sender.send(value)`, `.done()`, `.fail(error)`       | deliver `Next`, `Done` or `Failed`; `Ok`, or `Err(terminal)` once the node is closed                      |
-| `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Closed({ by })`; idempotent                                         |
-| `receiver.subscribe(observer)`                        | a `Subscription`; the observer hears every signal from now on                                             |
-| `subscription.status()`, `.close()`                   | `Active`, `Ended(terminal)` or `Unsubscribed`; stop hearing                                               |
-| `for await (const signal of receiver)`                | the async edge: every signal, the terminal last; `break` unsubscribes                                     |
-| `.map(f)`, `.filter(p)`                               | map values, keep values; terminals pass through                                                           |
-| `.merge(...others)`                                   | fan-in, unioning the arms' values and errors; ends with the last arm's terminal, or at once on a `Failed` |
-| `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                    |
-| `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                  |
-| `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                       |
-| `Signal`, `SubscriptionStatus`                        | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini                   |
+| Export                                                | Does                                                                                                        |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `channel<T>({ panics })`                              | a new node as `{ sender, receiver }`; a stream that can fail is a `channel<Result<T, E>>`                   |
+| `sender.send(value)`, `.done()`                       | deliver `Next(value)` or `Ended(Ok(Done()))`; `Ok`, or `Err(closing)` once the node has ended               |
+| `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Ended(Ok(Closed({ by })))` with the view's own closer; idempotent     |
+| `receiver.subscribe(observer)`                        | a `Subscription`; the observer hears every signal from now on                                               |
+| `subscription.status()`, `.close()`                   | `Active`, `Ended(outcome)` or `Unsubscribed`; stop hearing                                                  |
+| `for await (const signal of receiver)`                | the async edge: every signal, the end last; `break` unsubscribes                                            |
+| `.map(f)`, `.filter(p)`                               | map values, keep values; the end passes through                                                             |
+| `.failFast()`                                         | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`       |
+| `.merge(...others)`                                   | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` or a panic |
+| `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                      |
+| `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                    |
+| `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                         |
+| `Signal`, `Ending`, `SubscriptionStatus`              | enums structured like `Option`: constructors, predicates, accessors, unwraps, `match`, main/mini            |
 
 Every combinator also has a tree-shakable form: `@sekhmet/nun/receiver/mini`
 exports `map(receiver, f)` and the rest as free functions, and
-`@sekhmet/nun/signal/mini` and `@sekhmet/nun/status/mini` do the same for the
-enums.
+`@sekhmet/nun/signal/mini`, `@sekhmet/nun/ending/mini` and
+`@sekhmet/nun/status/mini` do the same for the enums.
 
 ## Design record
 

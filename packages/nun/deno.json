@@ -10,13 +10,24 @@
 		"./channel": "./src/channel/mod.ts",
 		"./channel/channel": "./src/channel/channel.ts",
 
+		"./ending": "./src/ending/main/mod.ts",
+		"./ending/convert": "./src/ending/main/convert.ts",
+		"./ending/mini": "./src/ending/mini/mod.ts",
+		"./ending/mini/accessors": "./src/ending/mini/accessors.ts",
+		"./ending/mini/core": "./src/ending/mini/core.ts",
+		"./ending/mini/match": "./src/ending/mini/match.ts",
+		"./ending/mini/predicates": "./src/ending/mini/predicates.ts",
+		"./ending/mini/unwrap": "./src/ending/mini/unwrap.ts",
+
 		"./receiver": "./src/receiver/main/mod.ts",
+		"./receiver/edge": "./src/receiver/main/edge.ts",
 		"./receiver/mini": "./src/receiver/mini/mod.ts",
 		"./receiver/mini/channel": "./src/receiver/mini/channel.ts",
 		"./receiver/mini/core": "./src/receiver/mini/core.ts",
 		"./receiver/mini/debounce": "./src/receiver/mini/debounce.ts",
 		"./receiver/mini/envelope": "./src/receiver/mini/envelope.ts",
 		"./receiver/mini/let": "./src/receiver/mini/let.ts",
+		"./receiver/mini/fail-fast": "./src/receiver/mini/fail-fast.ts",
 		"./receiver/mini/merge": "./src/receiver/mini/merge.ts",
 		"./receiver/mini/transform": "./src/receiver/mini/transform.ts",
 
@@ -30,6 +41,7 @@
 		"./signal/mini": "./src/signal/mini/mod.ts",
 		"./signal/mini/accessors": "./src/signal/mini/accessors.ts",
 		"./signal/mini/core": "./src/signal/mini/core.ts",
+		"./signal/mini/match": "./src/signal/mini/match.ts",
 		"./signal/mini/predicates": "./src/signal/mini/predicates.ts",
 		"./signal/mini/transform": "./src/signal/mini/transform.ts",
 		"./signal/mini/unwrap": "./src/signal/mini/unwrap.ts",
@@ -38,7 +50,9 @@
 		"./status/mini": "./src/status/mini/mod.ts",
 		"./status/mini/accessors": "./src/status/mini/accessors.ts",
 		"./status/mini/core": "./src/status/mini/core.ts",
+		"./status/mini/match": "./src/status/mini/match.ts",
 		"./status/mini/predicates": "./src/status/mini/predicates.ts",
+		"./status/mini/unwrap": "./src/status/mini/unwrap.ts",
 
 		"./subscription": "./src/subscription/mod.ts",
 		"./subscription/subscription": "./src/subscription/subscription.ts"

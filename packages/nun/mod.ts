@@ -6,8 +6,11 @@
  *   holds the node: `channel` hands out a `Sender`, which only sends, and a
  *   `Receiver`, which only receives.
  * - **Signals in-band.** A subscriber hears a `Signal`: `Next(value)`, then
- *   at most one terminal, `Done()`, `Failed(error)`, `Closed({ by })` or
- *   `Panicked(payload)` (a bug upstream threw), and matches it exhaustively.
+ *   at most one `Ended(outcome)`. The end is an `Outcome`: `Ok(Done())`
+ *   (the producer finished), `Ok(Closed({ by }))` (a view severed the
+ *   connection) or `Panicked(payload)` (a bug upstream threw).
+ * - **Failures are values.** A source that can fail sends `Result`s, and
+ *   `failFast` lifts the first `Err` into the end: `Ok(Err(error))`.
  * - **Lifetimes.** Each sender, receiver and subscription is its own
  *   `@sekhmet/lifetime` `Lifetime`, owned by nothing; `close()` is
  *   idempotent, and a subscription's status is queryable at any time.
@@ -16,10 +19,13 @@
  * - **Time passed in.** A `Scheduler` is always an argument: the real one,
  *   or a `VirtualScheduler` whose `run()` plays a timeline synchronously.
  *
+ * The root exports each enum's class and the constructors whose names
+ * don't clash; `Ended` is both a `Signal`'s and a `SubscriptionStatus`'s,
+ * so import it from `@sekhmet/nun/signal` or `@sekhmet/nun/status`.
+ *
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { match } from "@sekhmet/enum/core/mini";
  * import { channel, VirtualScheduler } from "@sekhmet/nun";
  * import { assertEquals } from "@std/assert";
  *
@@ -30,12 +36,15 @@
  * 	.filter((text) => text.length >= 2)
  * 	.debounce({ delay: 40, scheduler })
  * 	.subscribe((signal) => {
- * 		heard.push(match(signal)({
+ * 		heard.push(signal.match({
  * 			Next: (text) => `${text}@${scheduler.now()}`,
- * 			Done: () => "done",
- * 			Failed: () => "failed",
- * 			Closed: ({ by }) => `closed by ${by}`,
- * 			Panicked: () => "panicked",
+ * 			Ended: (outcome) => {
+ * 				if (outcome.isPanicked()) return "panicked";
+ * 				return outcome.unwrap().match({
+ * 					Done: () => "done",
+ * 					Closed: ({ by }) => `closed by ${by}`,
+ * 				});
+ * 			},
  * 		}));
  * 	});
  *
@@ -51,9 +60,26 @@
  */
 
 export * from "./src/channel/mod.ts";
+export {
+	Closed,
+	type Closer,
+	type Closing,
+	Done,
+	Ending,
+	type EndingVariants,
+} from "./src/ending/main/mod.ts";
 export * from "./src/receiver/main/mod.ts";
 export * from "./src/scheduler/mod.ts";
 export * from "./src/sender/mod.ts";
-export * from "./src/signal/main/mod.ts";
-export * from "./src/status/main/mod.ts";
+export {
+	Next,
+	Signal,
+	type SignalVariants,
+} from "./src/signal/main/mod.ts";
+export {
+	Active,
+	SubscriptionStatus,
+	type SubscriptionStatusVariants,
+	Unsubscribed,
+} from "./src/status/main/mod.ts";
 export * from "./src/subscription/mod.ts";

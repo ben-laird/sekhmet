@@ -1,10 +1,16 @@
-import { match } from "@sekhmet/enum/core/mini";
+import * as core from "@sekhmet/enum/core/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
+import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
+import type { Ending } from "@/src/ending/mini/core.ts";
+import * as ending from "@/src/ending/mini/match.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
+import { match } from "@/src/signal/mini/match.ts";
 import { type Channel, channel } from "./channel.ts";
 import { close, type Receiver, subscribe } from "./core.ts";
+import { failFast } from "./fail-fast.ts";
 import { merge } from "./merge.ts";
 import { map } from "./transform.ts";
 
@@ -13,30 +19,41 @@ function thrownBy(payload: unknown): unknown {
 	return payload instanceof Panic ? payload.cause : payload;
 }
 
-function describe(signal: Signal<unknown, unknown>): string {
-	return match(signal)({
-		Next: (value) => `next ${String(value)}`,
-		Done: () => "done",
-		Failed: (error) => `failed ${String(error)}`,
-		Closed: ({ by }) => `closed by ${by}`,
+/** An end as text: `done`, `closed by …` or `panicked …`. */
+function describeEnd(outcome: Outcome<Ending>): string {
+	return core.match(outcome)({
+		Ok: (end) => {
+			return ending.match(end)({
+				Done: () => "done",
+				Closed: ({ by }) => `closed by ${by}`,
+			});
+		},
 		Panicked: (payload) => `panicked ${String(thrownBy(payload))}`,
 	});
 }
 
-function heardOf<T>(receiver: Receiver<T, unknown>): string[] {
+/** A signal as text: `next …`, or its end. */
+function describe(signal: Signal<unknown>): string {
+	return match(signal)({
+		Next: (value) => `next ${String(value)}`,
+		Ended: describeEnd,
+	});
+}
+
+function heardOf<T>(receiver: Receiver<T>): string[] {
 	const heard: string[] = [];
 	subscribe(receiver, (signal) => void heard.push(describe(signal)));
 	return heard;
 }
 
 function arms(): {
-	readonly left: Channel<number, string>;
-	readonly right: Channel<string, string>;
+	readonly left: Channel<number>;
+	readonly right: Channel<string>;
 } {
 	const panics = definePanicRuntime();
 	return {
-		left: channel<number, string>({ panics }),
-		right: channel<string, string>({ panics }),
+		left: channel<number>({ panics }),
+		right: channel<string>({ panics }),
 	};
 }
 
@@ -57,10 +74,10 @@ Deno.test("merge interleaves its arms' values in arrival order, typed as their u
 		["next 1", "next two", "next 3"],
 		"the merge should hear both arms, in order",
 	);
-	assertType<IsExact<typeof merged, Receiver<number | string, string>>>(true);
+	assertType<IsExact<typeof merged, Receiver<number | string>>>(true);
 });
 
-Deno.test("an arm's Done or Closed retires it; the last arm's terminal ends the merge, by intact", () => {
+Deno.test("an arm's Done or Closed retires it; the last arm's end ends the merge, by intact", () => {
 	// Given: a merge of two arms
 	const { left, right } = arms();
 	const heard = heardOf(merge(left.receiver, right.receiver));
@@ -95,45 +112,66 @@ Deno.test("the merge ends with Done when its last arm is done", () => {
 	);
 });
 
-Deno.test("an arm's Failed ends the merge at once and stops it hearing the other arms", () => {
-	// Given: a merge of two arms, with a direct subscriber on the right arm
-	const { left, right } = arms();
-	const heard = heardOf(merge(left.receiver, right.receiver));
-	const rightDirect = heardOf(right.receiver);
+/** Two arms that can fail: fail-fast views of channels of Results. */
+function failingArms(): {
+	readonly left: Channel<Result<number, string>>;
+	readonly right: Channel<Result<string, string>>;
+} {
+	const panics = definePanicRuntime();
+	return {
+		left: channel<Result<number, string>>({ panics }),
+		right: channel<Result<string, string>>({ panics }),
+	};
+}
 
-	// When: the left arm fails, then the right arm sends
-	left.sender.fail("offline");
-	const sent = right.sender.send("after");
-
-	// Then: the merge ended with the failure; the right arm itself flows on
-	assertEquals(
-		heard,
-		["failed offline"],
-		"a failure should end the merge at once",
+Deno.test("an arm's Err end ends the merge at once and stops it hearing the other arms", () => {
+	// Given: a merge of two fail-fast arms, with a direct subscriber on the right arm
+	const { left, right } = failingArms();
+	const heard: string[] = [];
+	subscribe(
+		merge(failFast(left.receiver), failFast(right.receiver)),
+		(signal) => void heard.push(core.unionKinds(signal)),
+	);
+	const rightDirect: string[] = [];
+	subscribe(
+		right.receiver,
+		(signal) => void rightDirect.push(core.unionKinds(signal)),
 	);
 
-	assertEquals(rightDirect, ["next after"], "the other arm should flow on");
+	// When: the left arm fails, then the right arm sends
+	left.sender.send(Err("offline"));
+	const sent = right.sender.send(Ok("after"));
+
+	// Then: the merge ended with the failure; the right arm itself flows on
+	assertEquals(heard, ["Ended"], "a failure should end the merge at once");
+
+	assertEquals(rightDirect, ["Next"], "the other arm should flow on");
 
 	assertEquals(
-		match(sent)({ Ok: () => "ok", Err: () => "err" }),
-		"ok",
+		core.unionKinds(sent),
+		"Ok",
 		"the other arm should still accept sends",
 	);
 });
 
 Deno.test("an arm that already failed fails the merge as it is built", () => {
-	// Given: an arm that failed before the merge
-	const { left, right } = arms();
-	left.sender.fail("early");
+	// Given: a fail-fast arm that failed before the merge
+	const { left, right } = failingArms();
+	const failed = failFast(left.receiver);
+	left.sender.send(Err("early"));
 
 	// When: the merge is built and subscribed
-	const heard = heardOf(merge(left.receiver, right.receiver));
-	right.sender.send("ignored");
+	const heard: string[] = [];
+	subscribe(
+		merge(failed, failFast(right.receiver)),
+		(signal) => void heard.push(core.unionKinds(signal)),
+	);
+	right.sender.send(Ok("ignored"));
 
 	// Then: the merge's subscriber heard only the failure
 	assertEquals(
 		heard,
-		["failed early"],
+		["Ended"],
 		"an early failure should end the merge at once",
 	);
 });
@@ -163,12 +201,12 @@ Deno.test("closing the merge severs its subscribers and leaves its arms alone", 
 	);
 });
 
-Deno.test("an arm's Panicked ends the merge at once, like a failure", () => {
+Deno.test("an arm's Panicked ends the merge at once", () => {
 	// Given: a merge whose left arm is a mapping that throws on 2
 	const panics = definePanicRuntime();
 	panics.setHook(() => {});
-	const left = channel<number, string>({ panics });
-	const right = channel<string, string>({ panics });
+	const left = channel<number>({ panics });
+	const right = channel<string>({ panics });
 	const buggy = map(left.receiver, (n) => {
 		if (n === 2) throw "bad mapping";
 		return n;

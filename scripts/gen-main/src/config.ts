@@ -24,6 +24,26 @@ export interface WrapTarget {
 	readonly views?: boolean;
 }
 
+/** Names main's examples import from another feature's main entrypoint. */
+export interface MainImport {
+	/** The main entrypoint (e.g. `@sekhmet/nun/ending`); its mini is `…/mini`. */
+	readonly entrypoint: string;
+	/** The names to import from main (e.g. `Done`, `Closed`). */
+	readonly names: readonly string[];
+}
+
+/**
+ * A type that a type parameter's default names as its main class: main
+ * hands out values whose type argument is the main class, so a default
+ * written in main (`Signal<T>`) should mean it too.
+ */
+export interface MainDefault {
+	/** The mini type's name, as the default names it (e.g. `Ending`). */
+	readonly type: string;
+	/** The module exporting the main class, as the generated file imports it. */
+	readonly from: string;
+}
+
 /**
  * How a primary class carries views: own properties holding the children
  * a value was built from (`Schema<I, O, E> & ObjectView<S>`). With it, main
@@ -59,6 +79,24 @@ export interface FeatureBase {
 	readonly uncurry?: readonly string[];
 	/** Mini exports left out of main (e.g. names that clash in a kitchen-sink barrel). */
 	readonly omit?: readonly string[];
+	/**
+	 * Omitted mini exports whose main form another entrypoint exports, by
+	 * name: main's examples import them from there (nun's `channel`, from
+	 * `@sekhmet/nun/channel`).
+	 */
+	readonly relocate?: Readonly<Record<string, string>>;
+	/**
+	 * Names that main's examples import from another feature's main
+	 * entrypoint instead of its mini one, so a main example is main
+	 * throughout (nun's `Signal` examples import `Done` from
+	 * `@sekhmet/nun/ending`). The other names stay on mini.
+	 */
+	readonly mainImports?: readonly MainImport[];
+	/**
+	 * Types that type parameter defaults name as their main class (nun's
+	 * `Signal<T, R = Ending>` defaults to main `Ending` in main).
+	 */
+	readonly mainDefaults?: readonly MainDefault[];
 	/** A runnable example for the module doc (doc-tested). */
 	readonly example?: string;
 	/**
@@ -195,6 +233,14 @@ export interface ClassFeature extends FeatureBase {
 	readonly asyncIterator?: string;
 	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
 	readonly payloads?: Payloads;
+	/**
+	 * Whether a method with a typed `this` passes its type arguments to mini
+	 * explicitly, as one with `payloads` does. For a primary whose main
+	 * class mini can't infer from: inferring through an enum held in it
+	 * (nun's `Receiver` holds `Signal`s, whose `Next` and `Ended` both hold
+	 * one payload) mixes the variants' payloads.
+	 */
+	readonly bindTypeArgs?: boolean;
 	/**
 	 * `self`-first functions of this feature emitted in the receiver-
 	 * constrained form even though their receiver passes distinct, bare type
@@ -387,6 +433,26 @@ const ENUM_RESULT: WrapTarget = {
 	type: "Result",
 	from: "@sekhmet/enum/result",
 	mappers: ["map", "mapErr"],
+};
+/** Nun's main `Ending`, the default end of its signals and statuses. */
+const NUN_ENDING: MainDefault = {
+	type: "Ending",
+	from: "@sekhmet/nun/ending",
+};
+/** Nun's main `Ending` constructors, for main examples. */
+const NUN_ENDING_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/nun/ending",
+	names: ["Closed", "Done", "Ending"],
+};
+/** Panic's main `Outcome` constructors, for main examples. */
+const PANIC_OUTCOME_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/panic/outcome",
+	names: ["Ok", "Outcome", "Panicked"],
+};
+/** Enum's main `Result` constructors, for main examples. */
+const ENUM_RESULT_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/enum/result",
+	names: ["Err", "Ok", "Result"],
 };
 /** Enum's main `Option`, imported from another package through its entrypoint. */
 const ENUM_OPTION: WrapTarget = {
@@ -1606,19 +1672,44 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/nun/ending",
+		mini: "packages/nun/src/ending/mini/mod.ts",
+		output: "packages/nun/src/ending/main/mod.ts",
+		primary: "Ending",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		uncurry: ["match"],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Closed, Done } from "@sekhmet/nun/ending";',
+			"",
+			"assertEquals(Done().isDone(), true);",
+			'assertEquals(Closed({ by: "sender" }).unwrapClosed().by, "sender");',
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/nun/signal",
 		mini: "packages/nun/src/signal/mini/mod.ts",
 		output: "packages/nun/src/signal/main/mod.ts",
 		primary: "Signal",
 		construct: "variant",
 		mappers: ["map", undefined],
-		wraps: [ENUM_OPTION],
+		wraps: [ENUM_OPTION, PANIC_OUTCOME],
+		mainDefaults: [NUN_ENDING],
+		mainImports: [NUN_ENDING_IMPORTS, PANIC_OUTCOME_IMPORTS],
+		uncurry: ["match"],
+		payloads: {
+			variants: "SignalVariants",
+			kinds: [{ kind: "Ended", label: "outcome" }],
+		},
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { Closed, Next } from "@sekhmet/nun/signal";',
+			'import { Done } from "@sekhmet/nun/ending";',
+			'import { Ended, Next } from "@sekhmet/nun/signal";',
+			'import { Ok } from "@sekhmet/panic/outcome";',
 			"",
-			"assertEquals(Next(21).map((n) => n * 2).unwrapNext(), 42);",
-			'assertEquals(Closed({ by: "sender" }).closed().isSome(), true);',
+			"assertEquals(Next(21).map((n) => n * 2).unwrap(), 42);",
+			"assertEquals(Ended(Ok(Done())).unwrapEnded().isOk(), true);",
 		].join("\n"),
 	},
 	{
@@ -1627,13 +1718,21 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/nun/src/status/main/mod.ts",
 		primary: "SubscriptionStatus",
 		construct: "variant",
-		wraps: [ENUM_OPTION],
+		wraps: [ENUM_OPTION, PANIC_OUTCOME],
+		mainDefaults: [NUN_ENDING],
+		mainImports: [NUN_ENDING_IMPORTS, PANIC_OUTCOME_IMPORTS],
+		uncurry: ["match"],
+		payloads: {
+			variants: "SubscriptionStatusVariants",
+			kinds: [{ kind: "Ended", label: "outcome" }],
+		},
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { Done } from "@sekhmet/nun/signal";',
+			'import { Done } from "@sekhmet/nun/ending";',
 			'import { Ended, Unsubscribed } from "@sekhmet/nun/status";',
+			'import { Ok } from "@sekhmet/panic/outcome";',
 			"",
-			"assertEquals(Ended(Done()).ended().isSome(), true);",
+			"assertEquals(Ended(Ok(Done())).ended().isSome(), true);",
 			"assertEquals(Unsubscribed().isActive(), false);",
 		].join("\n"),
 	},
@@ -1644,9 +1743,30 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Receiver",
 		construct: "params",
 		mappers: ["map", undefined],
-		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver.
-		omit: ["channel", "Channel"],
-		// Observers and `for await` over a main Receiver get main Signals.
+		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver,
+		// and `subscribe` is the hand-written main edge's, whose observer hears
+		// main Signals holding main ends.
+		bindTypeArgs: true,
+		mainImports: [
+			NUN_ENDING_IMPORTS,
+			PANIC_OUTCOME_IMPORTS,
+			ENUM_RESULT_IMPORTS,
+		],
+		omit: ["channel", "Channel", "subscribe"],
+		relocate: {
+			channel: "@sekhmet/nun/channel",
+			Channel: "@sekhmet/nun/channel",
+		},
+		borrows: [
+			{
+				entrypoint: "@sekhmet/nun/receiver/edge",
+				mini: "packages/nun/src/receiver/main/edge.ts",
+				specifier: "@sekhmet/nun/receiver/edge",
+				namespace: "edge",
+				methods: [{ name: "subscribe" }],
+			},
+		],
+		// `for await` over a main Receiver gets main Signals.
 		wraps: [
 			{
 				type: "Signal",
@@ -1659,7 +1779,6 @@ export const FEATURES: readonly Feature[] = [
 			'import { assertEquals } from "@std/assert";',
 			'import { definePanicRuntime } from "@sekhmet/panic";',
 			'import { channel } from "@sekhmet/nun/channel";',
-			'import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";',
 			"",
 			"const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });",
 			"const heard: number[] = [];",
@@ -1667,7 +1786,7 @@ export const FEATURES: readonly Feature[] = [
 			"\t.map((n) => n * 10)",
 			"\t.filter((n) => n > 10)",
 			"\t.subscribe((signal) => {",
-			"\t\tif (isNext(signal)) heard.push(unwrapNext(signal));",
+			"\t\tsignal.inspect((n) => void heard.push(n));",
 			"\t});",
 			"",
 			"for (const n of [1, 2, 3]) sender.send(n);",

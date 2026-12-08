@@ -9,25 +9,26 @@
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import { isOk } from "@sekhmet/panic/outcome/mini";
+import { isOk, type Outcome } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
-import type { Signal, Terminal } from "@/src/signal/mini/core.ts";
-import { isTerminal } from "@/src/signal/mini/predicates.ts";
+import type { Signal } from "@/src/signal/mini/core.ts";
+import { isEnded } from "@/src/signal/mini/predicates.ts";
+import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
 
 /**
  * A synchronous sink: it hears each signal as it is delivered.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  */
-export type Observer<T, E = never> = (signal: Signal<T, E>) => void;
+export type Observer<T, R> = (signal: Signal<T, R>) => void;
 
 /** Stops an observer hearing a node. Calling it again does nothing. */
 export type Detach = () => void;
 
 /** One observer's place in a node; two observes of the same function are two entries. */
-interface Entry<T, E> {
-	readonly observer: Observer<T, E>;
+interface Entry<T, R> {
+	readonly observer: Observer<T, R>;
 }
 
 /**
@@ -36,10 +37,10 @@ interface Entry<T, E> {
  *
  * - **Trampolined.** A signal delivered while the node is delivering is
  *   queued, not recursed into, so order holds and the stack stays bounded.
- * - **Nothing after a terminal.** The first terminal it takes closes it:
- *   later signals are refused with that terminal. Once the terminal is
+ * - **Nothing after the end.** The first `Ended` it takes closes it: later
+ *   signals are refused with that end's outcome. Once the end is
  *   delivered, its observers are released, and a late observer hears the
- *   terminal at once.
+ *   end at once.
  * - **Isolated observers.** Each observer runs inside `catchUnwind`, so one
  *   that throws is reported as a panic and detached, and the rest still
  *   hear the signal.
@@ -47,14 +48,14 @@ interface Entry<T, E> {
  *   nothing more, not even the rest of that delivery.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  */
-export class Nun<T, E> {
+export class Nun<T, R> {
 	readonly #panics: PanicBoundary;
-	readonly #entries: Set<Entry<T, E>> = new Set();
-	readonly #mailbox: Signal<T, E>[] = [];
-	#terminal: Terminal<E> | undefined;
-	#terminated = false;
+	readonly #entries: Set<Entry<T, R>> = new Set();
+	readonly #mailbox: Signal<T, R>[] = [];
+	#end: Signal<T, R> | undefined;
+	#ended = false;
 	#delivering = false;
 
 	/**
@@ -66,19 +67,19 @@ export class Nun<T, E> {
 	}
 
 	/**
-	 * Adds an observer. On a node whose terminal was delivered, the observer
-	 * hears that terminal at once and holds no place.
+	 * Adds an observer. On a node whose end was delivered, the observer
+	 * hears that end at once and holds no place.
 	 *
 	 * @param observer The observer
 	 * @returns Detaches it
 	 */
-	observe(observer: Observer<T, E>): Detach {
-		const terminal = this.#terminal;
-		if (this.#terminated && terminal !== undefined) {
-			this.#call({ observer, signal: terminal });
+	observe(observer: Observer<T, R>): Detach {
+		const end = this.#end;
+		if (this.#ended && end !== undefined) {
+			this.#call({ observer, signal: end });
 			return () => {};
 		}
-		const entry: Entry<T, E> = { observer };
+		const entry: Entry<T, R> = { observer };
 		this.#entries.add(entry);
 		return () => {
 			this.#entries.delete(entry);
@@ -90,31 +91,22 @@ export class Nun<T, E> {
 	 * in progress.
 	 *
 	 * @param signal The signal
-	 * @returns `Ok` if the node took it, or `Err` of the terminal that
-	 *   closed the node
+	 * @returns `Ok` if the node took it, or `Err` of the outcome the node
+	 *   already ended with
 	 */
-	deliver(signal: Signal<T, E>): Result<void, Terminal<E>> {
-		const closedWith = this.#terminal;
-		if (closedWith !== undefined) {
-			return Err(closedWith);
+	deliver(signal: Signal<T, R>): Result<void, Outcome<R>> {
+		const end = this.#end;
+		if (end !== undefined) {
+			return Err(unwrapEnded(end));
 		}
-		if (isTerminal(signal)) {
-			this.#terminal = signal;
+		if (isEnded(signal)) {
+			this.#end = signal;
 		}
 		this.#mailbox.push(signal);
 		if (!this.#delivering) {
 			this.#drain();
 		}
 		return Ok(undefined);
-	}
-
-	/**
-	 * Whether the node took a terminal.
-	 *
-	 * @returns Whether it refuses further signals
-	 */
-	isClosed(): boolean {
-		return this.#terminal !== undefined;
 	}
 
 	#drain(): void {
@@ -125,9 +117,9 @@ export class Nun<T, E> {
 				signal !== undefined;
 				signal = this.#mailbox.shift()
 			) {
-				const terminal = isTerminal(signal);
-				if (terminal) {
-					this.#terminated = true;
+				const ends = isEnded(signal);
+				if (ends) {
+					this.#ended = true;
 				}
 				for (const entry of [...this.#entries]) {
 					if (
@@ -137,7 +129,7 @@ export class Nun<T, E> {
 						this.#entries.delete(entry);
 					}
 				}
-				if (terminal) {
+				if (ends) {
 					this.#entries.clear();
 				}
 			}
@@ -150,8 +142,8 @@ export class Nun<T, E> {
 		observer,
 		signal,
 	}: {
-		readonly observer: Observer<T, E>;
-		readonly signal: Signal<T, E>;
+		readonly observer: Observer<T, R>;
+		readonly signal: Signal<T, R>;
 	}): boolean {
 		const heard = this.#panics.catchUnwind(() => {
 			observer(signal);

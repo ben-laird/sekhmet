@@ -6,10 +6,9 @@
  * listener matches every signal exhaustively.
  *
  * Exercises `@sekhmet/nun`'s `channel`, `map`, `merge`, `let` and `stamp`,
- * and `Signal` matched with `@sekhmet/enum`'s `match`.
+ * and `Signal`'s and `Ending`'s `match`.
  */
 
-import { match } from "@sekhmet/enum/core/mini";
 import {
 	type Channel,
 	channel,
@@ -20,7 +19,6 @@ import {
 	VirtualScheduler,
 } from "@sekhmet/nun";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unreachable } from "@sekhmet/workflow/unreachable";
 import { assertEquals } from "@std/assert";
 
 /** What the cart island says. */
@@ -90,14 +88,19 @@ function beaconFeed({
 
 /** How the beacon logs one signal of its feed. */
 function describe(signal: Signal<Envelope<PageEvent>>): string {
-	return match(signal)({
+	return signal.match({
 		Next: ({ seq, time, payload }) => {
 			return `#${seq} @${time} ${payload.island}: ${JSON.stringify(payload.event)}`;
 		},
-		Done: () => "page done",
-		Failed: (error) => unreachable({ value: error }),
-		Closed: ({ by }) => `page closed by ${by}`,
-		Panicked: () => "a bug in an island",
+		Ended: (outcome) => {
+			if (outcome.isPanicked()) {
+				return "a bug in an island";
+			}
+			return outcome.unwrap().match({
+				Done: () => "page done",
+				Closed: ({ by }) => `page closed by ${by}`,
+			});
+		},
 	});
 }
 
@@ -168,11 +171,11 @@ Deno.test("an island that unmounts retires its arm; the feed ends with the last 
 	cart.sender.close();
 
 	// Then: the first two endings only retired their arms; the feed ended
-	// with the last arm's own terminal, its closer intact
+	// with the last arm's own end, its closer intact
 	assertEquals(
 		log,
 		[`#0 @0 cart: {"kind":"added","sku":"${RUG}"}`, "page closed by sender"],
-		"only the last arm's terminal should end the merged feed",
+		"only the last arm's end should end the merged feed",
 	);
 });
 

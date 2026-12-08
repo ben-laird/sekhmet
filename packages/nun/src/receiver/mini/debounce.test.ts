@@ -1,36 +1,33 @@
-import { match, unionKinds } from "@sekhmet/enum/core/mini";
+import { unionKinds } from "@sekhmet/enum/core/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import type { Sender } from "@/src/sender/sender.ts";
-import type { Signal } from "@/src/signal/mini/core.ts";
+import { isNext } from "@/src/signal/mini/predicates.ts";
+import { unwrap } from "@/src/signal/mini/unwrap.ts";
 import { channel } from "./channel.ts";
 import { close, type Receiver, subscribe } from "./core.ts";
 import { debounce } from "./debounce.ts";
+import { failFast } from "./fail-fast.ts";
 import { map } from "./transform.ts";
 
 /** A debounced channel on virtual time, and what its subscriber heard, stamped with the time. */
 function debounced(): {
 	readonly scheduler: VirtualScheduler;
-	readonly sender: Sender<string, string>;
-	readonly output: Receiver<string, string>;
+	readonly sender: Sender<string>;
+	readonly output: Receiver<string>;
 	readonly heard: string[];
 	readonly at: (time: number, work: () => void) => void;
 } {
 	const scheduler = new VirtualScheduler();
-	const { sender, receiver } = channel<string, string>({
+	const { sender, receiver } = channel<string>({
 		panics: definePanicRuntime(),
 	});
 	const output = debounce(receiver, { delay: 40, scheduler });
 	const heard: string[] = [];
-	subscribe(output, (signal: Signal<string, string>) => {
-		const what = match(signal)({
-			Next: (value) => value,
-			Done: () => "done",
-			Failed: (error) => `failed ${String(error)}`,
-			Closed: ({ by }) => `closed by ${by}`,
-			Panicked: (payload) => `panicked ${String(payload)}`,
-		});
+	subscribe(output, (signal) => {
+		const what = isNext(signal) ? unwrap(signal) : unionKinds(signal);
 		heard.push(`${what}@${scheduler.now()}`);
 	});
 	return {
@@ -61,7 +58,7 @@ Deno.test("debounce passes the last value of each burst once the source is quiet
 	);
 });
 
-Deno.test("Done and Closed flush a waiting value before the terminal", () => {
+Deno.test("Done and Closed flush a waiting value before the end", () => {
 	// Given: a value still waiting when the sender closes
 	const { scheduler, sender, heard, at } = debounced();
 	at(0, () => void sender.send("waiting"));
@@ -70,29 +67,38 @@ Deno.test("Done and Closed flush a waiting value before the terminal", () => {
 	// When: the timeline plays
 	scheduler.run();
 
-	// Then: the value passed at once, then the terminal
+	// Then: the value passed at once, then the end
 	assertEquals(
 		heard,
-		["waiting@10", "closed by sender@10"],
-		"the waiting value should pass before Closed, at once",
+		["waiting@10", "Ended@10"],
+		"the waiting value should pass before the end, at once",
 	);
 });
 
-Deno.test("Failed drops a waiting value", () => {
-	// Given: a value still waiting when the producer fails
-	const { scheduler, sender, heard, at } = debounced();
-	at(0, () => void sender.send("lost"));
-	at(10, () => void sender.fail("offline"));
+Deno.test("an Err end drops a waiting value", () => {
+	// Given: a debounce over a fail-fast view, with a value still waiting when an Err arrives
+	const scheduler = new VirtualScheduler();
+	const { sender, receiver } = channel<Result<string, string>>({
+		panics: definePanicRuntime(),
+	});
+	const heard: string[] = [];
+	subscribe(
+		debounce(failFast(receiver), { delay: 40, scheduler }),
+		(signal) => {
+			heard.push(`${unionKinds(signal)}@${scheduler.now()}`);
+		},
+	);
+	scheduler.schedule({ work: () => void sender.send(Ok("lost")), delay: 0 });
+	scheduler.schedule({
+		work: () => void sender.send(Err("offline")),
+		delay: 10,
+	});
 
 	// When: the timeline plays
 	scheduler.run();
 
-	// Then: only the failure passed
-	assertEquals(
-		heard,
-		["failed offline@10"],
-		"a failure should pass through at once",
-	);
+	// Then: only the failure passed, at once
+	assertEquals(heard, ["Ended@10"], "a failure should pass through at once");
 });
 
 Deno.test("closing the debounced receiver cancels its wait", () => {
@@ -104,22 +110,22 @@ Deno.test("closing the debounced receiver cancels its wait", () => {
 	// When: the timeline plays
 	scheduler.run();
 
-	// Then: the subscriber heard only the close, and nothing fired later
+	// Then: the subscriber heard only the end, and nothing fired later
 	assertEquals(
 		heard,
-		["closed by receiver@10"],
+		["Ended@10"],
 		"closing should pass through and cancel the pending value",
 	);
 
 	assertEquals(scheduler.now(), 10, "the clock should stop at the close");
 });
 
-Deno.test("Panicked drops a waiting value, like a failure", () => {
+Deno.test("Panicked drops a waiting value", () => {
 	// Given: a debounce over a mapping that throws on "boom"
 	const scheduler = new VirtualScheduler();
 	const panics = definePanicRuntime();
 	panics.setHook(() => {});
-	const { sender, receiver } = channel<string, string>({ panics });
+	const { sender, receiver } = channel<string>({ panics });
 	const buggy = map(receiver, (text) => {
 		if (text === "boom") throw "bad mapping";
 		return text;
@@ -135,5 +141,5 @@ Deno.test("Panicked drops a waiting value, like a failure", () => {
 	scheduler.run();
 
 	// Then: only the panic passed, at once
-	assertEquals(heard, ["Panicked@10"], "a panic should pass through at once");
+	assertEquals(heard, ["Ended@10"], "a panic should pass through at once");
 });

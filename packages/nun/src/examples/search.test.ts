@@ -6,9 +6,9 @@
  * runs on virtual time, so the whole timeline plays inside `run()`.
  */
 
-import { match } from "@sekhmet/enum/core/mini";
 import {
 	channel,
+	type Ending,
 	type Envelope,
 	type Receiver,
 	type Scheduler,
@@ -18,7 +18,9 @@ import {
 	VirtualScheduler,
 } from "@sekhmet/nun";
 
+import { toMainSignal } from "@sekhmet/nun/receiver/edge";
 import { definePanicRuntime } from "@sekhmet/panic";
+import type { Outcome } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 interface Filter {
@@ -64,9 +66,20 @@ function mountFilterIsland({
 	scheduler.schedule({ work: () => emit.close(), delay: 360 });
 }
 
+/** How a subscriber renders the end of the stamped graph. */
+function renderEnd(outcome: Outcome<Ending>): string {
+	if (outcome.isPanicked()) {
+		return `a bug upstream: ${String(outcome.unwrapPanicked())}`;
+	}
+	return outcome.unwrap().match({
+		Done: () => "(done)",
+		Closed: ({ by }) => `severed by ${by}`,
+	});
+}
+
 /** How a subscriber renders each signal of the stamped graph. */
 function render(signal: Signal<Envelope<Query>>): string {
-	return match(signal)({
+	return signal.match({
 		Next: ({ seq, time, payload }) => {
 			const what =
 				payload.kind === "text"
@@ -74,10 +87,7 @@ function render(signal: Signal<Envelope<Query>>): string {
 					: `filter #${payload.filter.tag}`;
 			return `#${seq} (+${time}ms) ${what}`;
 		},
-		Done: () => "(done)",
-		Failed: (error) => `upstream failed: ${String(error)}`,
-		Closed: ({ by }) => `severed by ${by}`,
-		Panicked: (payload) => `a bug upstream: ${String(payload)}`,
+		Ended: renderEnd,
 	});
 }
 
@@ -193,10 +203,10 @@ Deno.test("the async edge reads the same timeline with for await", async () => {
 	scheduler.run();
 	const heard: string[] = [];
 	for await (const signal of signals) {
-		heard.push(render(signal));
+		heard.push(render(toMainSignal(signal)));
 	}
 
-	// Then: the loop read the same signals the listener did, the terminal last
+	// Then: the loop read the same signals the listener did, the end last
 	assertEquals(
 		heard,
 		[
@@ -205,6 +215,6 @@ Deno.test("the async edge reads the same timeline with for await", async () => {
 			'#2 (+360ms) search "react"',
 			"severed by sender",
 		],
-		"the loop should read what the listener heard, the terminal last",
+		"the loop should read what the listener heard, the end last",
 	);
 });

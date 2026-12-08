@@ -3,7 +3,7 @@
 /**
  * Main entrypoint for `@sekhmet/nun/receiver`: the method-chaining API.
  *
- * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain.
+ * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe` from `@sekhmet/nun/receiver/edge` as methods.
  *
  * Generated from `../mini/mod.ts` by `deno task gen:main`; edit the mini source, then regenerate.
  *
@@ -12,7 +12,6 @@
  * import { assertEquals } from "@std/assert";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel } from "@sekhmet/nun/channel";
- * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
@@ -20,7 +19,7 @@
  * 	.map((n) => n * 10)
  * 	.filter((n) => n > 10)
  * 	.subscribe((signal) => {
- * 		if (isNext(signal)) heard.push(unwrapNext(signal));
+ * 		signal.inspect((n) => void heard.push(n));
  * 	});
  *
  * for (const n of [1, 2, 3]) sender.send(n);
@@ -30,20 +29,25 @@
  * @module
  */
 
+import type { Result } from "@sekhmet/enum/result/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import type { MainEnd } from "@/src/ending/main/convert.ts";
+import type { Ending } from "@/src/ending/mini/core.ts";
 import type { Scheduler } from "@/src/scheduler/scheduler.ts";
-import type { Closer } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 import { Signal } from "../../signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
+import * as edge from "./edge.ts";
 
 export type {
 	DebounceOptions,
 	Detach,
 	Envelope,
 	Observer,
+	ReceiverEnd,
 	ReceiverParams,
+	ReceiverValue,
 } from "../mini/mod.ts";
 
 /**
@@ -62,72 +66,35 @@ export type {
  * This is the main, method-chaining `Receiver`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Receiver` return this class. It extends the mini {@linkcode mini.Receiver}, so instances work with the mini functions too.
  *
  * @template T - The type of the values
- * @template E - The type of the error a failure holds
+ * @template R - The type of the end
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel } from "@sekhmet/nun/channel";
- * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
+ * import { inspect } from "@sekhmet/nun/signal/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
- * (receiver.map((n) => n * 2)).subscribe((signal) => {
- * 	if (isNext(signal)) heard.push(unwrapNext(signal));
+ * receiver.map((n) => n * 2).subscribe((signal) => {
+ * 	inspect(signal, (n) => void heard.push(n));
  * });
  *
  * sender.send(21);
  * assertEquals(heard, [42]);
  * ```
  */
-export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
+export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	/**
 	 * Views a mini {@linkcode mini.Receiver} as a main `Receiver`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The Receiver to convert
 	 * @returns A main `Receiver` built from `self`'s params
 	 */
-	static fromMini<T, E = never>(self: mini.Receiver<T, E>): Receiver<T, E> {
+	static fromMini<T, R = Ending>(self: mini.Receiver<T, R>): Receiver<T, R> {
 		if (self instanceof Receiver) return self;
 
 		return new Receiver(getStructParams(self));
-	}
-
-	/**
-	 * Subscribes an observer: it hears every signal from now on, in order,
-	 * synchronously, until a terminal reaches it or the subscription closes.
-	 * On a receiver whose stream already ended, it hears that terminal at once.
-	 *
-	 * The subscription's status leads the stream: a terminal ends the
-	 * subscription (`Ended(terminal)`) before the observer hears it. An
-	 * observer that throws is a panic, reported through the runtime's hook,
-	 * and is unsubscribed: its status becomes `Ended(Panicked(payload))` and it
-	 * hears nothing more. The other observers still hear the signal.
-	 *
-	 * @param observer - What hears each signal
-	 * @returns The subscription
-	 * @example
-	 * ```ts
-	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { unionKinds } from "@sekhmet/enum/core/mini";
-	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { assertEquals } from "@std/assert";
-	 *
-	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
-	 * const heard: string[] = [];
-	 * const subscription = receiver.subscribe((signal) => void heard.push(unionKinds(signal)));
-	 *
-	 * sender.send(1);
-	 * sender.done();
-	 * assertEquals(heard, ["Next", "Done"]);
-	 * assertEquals(unionKinds(subscription.status()), "Ended");
-	 * ```
-	 * @see {@link mini.subscribe}
-	 */
-	subscribe(observer: (signal: Signal<T, E>) => void): Subscription<E> {
-		return mini.subscribe(this, ($arg0) => {
-			return observer(Signal.fromMini($arg0));
-		});
 	}
 
 	/**
@@ -150,18 +117,20 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 *
 	 * receiver.close();
 	 * receiver.close();
-	 * assertEquals(heard, ["Closed"]);
+	 * assertEquals(heard, ["Ended"]);
 	 * assertEquals(unionKinds(sender.send(1)), "Err");
 	 * ```
 	 * @see {@link mini.close}
 	 */
 	close(): void {
-		mini.close(this);
+		mini.close<T, R>(this);
 	}
 
 	/**
 	 * The receiver's own lifetime, to adopt into a tree of your own or to
-	 * defer cleanups on. Its cause is who closed it.
+	 * defer cleanups on. Its cause carries nothing: however it ends, the
+	 * receiver closes with `by: "receiver"`, so adopt it into a parent with
+	 * any cause with `fromParent: () => undefined`.
 	 *
 	 * @returns The lifetime
 	 * @example
@@ -177,8 +146,8 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * ```
 	 * @see {@link mini.lifetime}
 	 */
-	lifetime(): Lifetime<undefined, Closer> {
-		return mini.lifetime(this);
+	lifetime(): Lifetime<undefined, undefined> {
+		return mini.lifetime<T, R>(this);
 	}
 
 	/**
@@ -202,12 +171,12 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 *
 	 * const kinds: string[] = [];
 	 * for await (const signal of signals) kinds.push(unionKinds(signal));
-	 * assertEquals(kinds, ["Next", "Closed"]);
+	 * assertEquals(kinds, ["Next", "Ended"]);
 	 * ```
 	 * @see {@link mini.iterate}
 	 */
-	iterate(): AsyncIterableIterator<Signal<T, E>, undefined> {
-		const $iterator = mini.iterate(this);
+	iterate(): AsyncIterableIterator<Signal<T, R>, undefined> {
+		const $iterator = mini.iterate<T, R>(this);
 		const $mapped = {
 			next: async () => {
 				const $step = await $iterator.next();
@@ -231,9 +200,10 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * Passes a value on only once the source has been quiet for `delay`: each
 	 * value restarts the wait, and only the last one before the quiet passes.
 	 *
-	 * On `Done` or `Closed`, a value still waiting is passed on first, then
-	 * the terminal. On `Failed` or `Panicked`, a waiting value is dropped and
-	 * the terminal passes at once. Closing the receiver cancels the wait.
+	 * On a clean end (`Ok(Done())`, `Ok(Closed({ by }))`), a value still
+	 * waiting is passed on first, then the end. On a failed end (`Panicked`,
+	 * or `failFast`'s `Ok(Err(error))`), a waiting value is dropped and the end
+	 * passes at once. Closing the receiver cancels the wait.
 	 *
 	 * @param options - The quiet time, and the scheduler to wait on
 	 * @returns A receiver of the values that survived the wait
@@ -242,14 +212,14 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
 	 * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
-	 * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
+	 * import { inspect } from "@sekhmet/nun/signal/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const scheduler = new VirtualScheduler();
 	 * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
 	 * const heard: string[] = [];
-	 * (receiver.debounce({ delay: 40, scheduler })).subscribe((signal) => {
-	 * 	if (isNext(signal)) heard.push(`${unwrapNext(signal)}@${scheduler.now()}`);
+	 * receiver.debounce({ delay: 40, scheduler }).subscribe((signal) => {
+	 * 	inspect(signal, (text) => void heard.push(`${text}@${scheduler.now()}`));
 	 * });
 	 *
 	 * scheduler.schedule({ work: () => void sender.send("r"), delay: 0 });
@@ -260,28 +230,28 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * ```
 	 * @see {@link mini.debounce}
 	 */
-	debounce(options: mini.DebounceOptions): Receiver<T, E> {
-		return Receiver.fromMini(mini.debounce(this, options));
+	debounce(options: mini.DebounceOptions): Receiver<T, R> {
+		return Receiver.fromMini(mini.debounce<T, R>(this, options));
 	}
 
 	/**
 	 * Takes each envelope's payload back out.
 	 *
 	 * @template P - The type of the payloads
-	 * @template E - The type of the error a failure holds
+	 * @template R - The type of the end
 	 * @returns A receiver of their payloads
 	 * @example
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
 	 * import { type Envelope } from "@sekhmet/nun/receiver";
-	 * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
+	 * import { inspect } from "@sekhmet/nun/signal/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const { sender, receiver } = channel<Envelope<string>>({ panics: definePanicRuntime() });
 	 * const heard: string[] = [];
 	 * receiver.unwrap().subscribe((signal) => {
-	 * 	if (isNext(signal)) heard.push(unwrapNext(signal));
+	 * 	inspect(signal, (value) => void heard.push(value));
 	 * });
 	 *
 	 * sender.send({ seq: 0, time: 0, payload: "a" });
@@ -289,8 +259,54 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * ```
 	 * @see {@link mini.unwrap}
 	 */
-	unwrap<P, E>(this: Receiver<mini.Envelope<P>, E>): Receiver<P, E> {
-		return Receiver.fromMini(mini.unwrap(this));
+	unwrap<P, R>(this: Receiver<mini.Envelope<P>, R>): Receiver<P, R> {
+		return Receiver.fromMini(mini.unwrap<P, R>(this));
+	}
+
+	/**
+	 * Lifts a stream of `Result`s into a stream that can fail: each `Ok`'s
+	 * value passes, and the first `Err` ends the output with
+	 * `Ended(Ok(Err(error)))` and stops it hearing `self`. `self`'s own end
+	 * passes as `Ok` (`Ended(Ok(Ok(end)))`), and a panic passes as it is.
+	 *
+	 * A source that can fail sends `Result` values (`channel<Result<T, E>>`);
+	 * `failFast` is where an `Err` stops being a value and becomes the end.
+	 * Closing the output ends it with `Ok(end)` of the end closing `self`
+	 * would deliver.
+	 *
+	 * @template T - The type of the `Ok` values
+	 * @template E - The type of the errors
+	 * @template R - The type of `self`'s end
+	 * @returns A receiver of the `Ok` values, whose end is a `Result`
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { unionKinds } from "@sekhmet/enum/core/mini";
+	 * import { Err, Ok, type Result } from "@sekhmet/enum/result";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<Result<number, string>>({
+	 * 	panics: definePanicRuntime(),
+	 * });
+	 * const heard: string[] = [];
+	 * receiver.failFast().subscribe((signal) => {
+	 * 	heard.push(unionKinds(signal));
+	 * 	inspect(signal, (n) => void heard.push(String(n)));
+	 * });
+	 *
+	 * sender.send(Ok(1));
+	 * sender.send(Err("offline"));
+	 * sender.send(Ok(2));
+	 * assertEquals(heard, ["Next", "1", "Ended"]);
+	 * ```
+	 * @see {@link mini.failFast}
+	 */
+	failFast<T, E, R>(
+		this: Receiver<Result<T, E>, R>,
+	): Receiver<T, Result<R, E>> {
+		return Receiver.fromMini(mini.failFast<T, E, R>(this));
 	}
 
 	/**
@@ -305,70 +321,67 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * @returns What `fn` returned
 	 * @see {@link mini.let}
 	 */
-	let<U>(fn: (receiver: Receiver<T, E>) => U): U {
-		return mini.let(this, ($arg0) => {
+	let<U>(fn: (receiver: Receiver<T, R>) => U): U {
+		return mini.let<T, R, U>(this, ($arg0) => {
 			return fn(Receiver.fromMini($arg0));
 		});
 	}
 
 	/**
 	 * Merges receivers into one, interleaving their values in the order they
-	 * arrive. Its error type is the union of its arms'. A sum, so it never glitches and needs no policy for values.
-	 * Its terminals:
+	 * arrive. Its end type is the union of its arms'. A sum, so it never
+	 * glitches and needs no policy for values. Its ends:
 	 *
-	 * - **An arm's `Done` or `Closed` retires that arm.** The merge ends when
-	 *   its last arm does, with that arm's terminal as is: `Done`, or
-	 *   `Closed` with its `by` intact.
-	 * - **An arm's `Failed` or `Panicked` ends the merge at once** with that
-	 *   terminal, and the merge stops hearing its other arms.
+	 * - **An arm's clean end retires that arm** (`Ok(Done())`,
+	 *   `Ok(Closed({ by }))`). The merge ends when its last arm does, with
+	 *   that arm's end as is, so `Closed`'s `by` is never lost.
+	 * - **An arm's failed end ends the merge at once** (`Panicked`, or
+	 *   `failFast`'s `Ok(Err(error))`), and the merge stops hearing its other
+	 *   arms.
 	 *
 	 * Closing the merged receiver stops it hearing every arm; the arms
 	 * themselves are untouched. It runs under `self`'s panic runtime.
 	 *
-	 * @template U - The type of the other arms' values
-	 * @template F - The type of the other arms' errors
+	 * @template Others - The other arms, each its own receiver type
 	 * @param others - The other arms
 	 * @returns A receiver of every arm's values
 	 * @example
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { unionKinds } from "@sekhmet/enum/core/mini";
 	 * import { channel } from "@sekhmet/nun/channel";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const panics = definePanicRuntime();
 	 * const numbers = channel<number>({ panics });
-	 * const words = channel<string>({ panics });
+	 * const words = channel<number>({ panics });
 	 * const heard: string[] = [];
-	 * (numbers.receiver.merge(words.receiver)).subscribe((signal) => {
-	 * 	heard.push(match(signal)({
-	 * 		Next: (value) => String(value),
-	 * 		Done: () => "done",
-	 * 		Failed: () => "failed",
-	 * 		Closed: ({ by }) => `closed by ${by}`,
-	 * 		Panicked: () => "panicked",
-	 * 	}));
+	 * numbers.receiver.merge(words.receiver).subscribe((signal) => {
+	 * 	heard.push(unionKinds(signal));
 	 * });
 	 *
 	 * numbers.sender.send(1);
-	 * words.sender.send("two");
+	 * words.sender.send(2);
 	 * numbers.sender.done();
 	 * words.sender.close();
-	 * assertEquals(heard, ["1", "two", "closed by sender"]);
+	 * assertEquals(heard, ["Next", "Next", "Ended"]);
 	 * ```
 	 * @see {@link mini.merge}
 	 */
-	merge<U = T, F = E>(
-		...others: readonly mini.Receiver<U, F>[]
-	): Receiver<T | U, E | F> {
-		return Receiver.fromMini(mini.merge(this, ...others));
+	merge<Others extends readonly mini.Receiver<unknown, unknown>[]>(
+		...others: Others
+	): Receiver<
+		T | mini.ReceiverValue<Others[number]>,
+		R | mini.ReceiverEnd<Others[number]>
+	> {
+		return Receiver.fromMini(mini.merge<T, R, Others>(this, ...others));
 	}
 
 	/**
-	 * Maps each value; every terminal passes through unchanged, `Closed`'s
-	 * `by` included. A mapping that throws is a panic: it is reported once,
-	 * through the runtime's hook, and ends the mapped receiver's stream with
-	 * `Panicked`, while the source and its other subscribers flow on.
+	 * Maps each value, and passes the end through. A mapping that throws is a
+	 * bug: the panic is reported once, the output stops hearing `self`, and
+	 * its subscribers hear `Ended(Panicked(payload))`. `self` and its other
+	 * subscribers flow on.
 	 *
 	 * @template U - The type of the mapped values
 	 * @param mapping - Maps each value
@@ -377,81 +390,127 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
-	 * import { assertEquals } from "@std/assert";
-	 *
-	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
-	 * const heard: string[] = [];
-	 * (receiver.map((n) => `#${n}`)).subscribe((signal) => {
-	 * 	if (isNext(signal)) heard.push(unwrapNext(signal));
-	 * });
-	 *
-	 * sender.send(1);
-	 * assertEquals(heard, ["#1"]);
-	 * ```
-	 * @see {@link mini.map}
-	 */
-	map<U>(mapping: (value: T) => U): Receiver<U, E> {
-		return Receiver.fromMini(mini.map(this, mapping));
-	}
-
-	/**
-	 * Keeps the values a predicate holds for; every terminal passes through.
-	 * A type-guard predicate narrows the values' type. A predicate that throws
-	 * is a panic, as a throwing mapping is in {@linkcode map}: reported once,
-	 * it ends the filtered receiver's stream with `Panicked`.
-	 *
-	 * @template U - The type a type-guard predicate guards
-	 * @param predicate - Tests each value
-	 * @returns A receiver of the values kept
-	 * @example
-	 * ```ts
-	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
+	 * import { inspect } from "@sekhmet/nun/signal/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
 	 * const heard: number[] = [];
-	 * (receiver.filter((n) => n % 2 === 0)).subscribe((signal) => {
-	 * 	if (isNext(signal)) heard.push(unwrapNext(signal));
+	 * receiver.map((n) => n * 2).subscribe((signal) => {
+	 * 	inspect(signal, (n) => void heard.push(n));
 	 * });
 	 *
-	 * for (const n of [1, 2, 3, 4]) sender.send(n);
-	 * assertEquals(heard, [2, 4]);
+	 * sender.send(21);
+	 * assertEquals(heard, [42]);
 	 * ```
-	 * @see {@link mini.filter}
+	 * @see {@link mini.map}
 	 */
-	filter<U extends T>(predicate: (value: T) => value is U): Receiver<U, E>;
+	map<U>(mapping: (value: T) => U): Receiver<U, R> {
+		return Receiver.fromMini(mini.map<T, R, U>(this, mapping));
+	}
+
 	/**
-	 * Keeps the values a boolean predicate holds for; every terminal passes
-	 * through.
+	 * Passes only the values that satisfy a type-guard predicate, narrowed to
+	 * the type it guards, and passes the end through. A predicate that throws
+	 * ends the output with `Ended(Panicked(payload))`, as `map` does.
 	 *
+	 * @template U - The type the predicate guards
 	 * @param predicate - Tests each value
-	 * @returns A receiver of the values kept
+	 * @returns A receiver of the values that pass
 	 * @example
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { inspect } from "@sekhmet/nun/signal/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
-	 * let count = 0;
-	 * (receiver.filter((text) => text.length >= 2)).subscribe(() => {
-	 * 	count += 1;
+	 * const { sender, receiver } = channel<number | string>({ panics: definePanicRuntime() });
+	 * const heard: number[] = [];
+	 * receiver.filter((v): v is number => typeof v === "number").subscribe((signal) => {
+	 * 	inspect(signal, (n) => void heard.push(n));
 	 * });
 	 *
-	 * sender.send("r");
-	 * sender.send("re");
-	 * assertEquals(count, 1);
+	 * sender.send("a");
+	 * sender.send(1);
+	 * assertEquals(heard, [1]);
 	 * ```
 	 * @see {@link mini.filter}
 	 */
-	filter(predicate: (value: T) => boolean): Receiver<T, E>;
+	filter<U extends T>(predicate: (value: T) => value is U): Receiver<U, R>;
+	/**
+	 * Passes only the values that satisfy a predicate, and passes the end
+	 * through. A predicate that throws ends the output with
+	 * `Ended(Panicked(payload))`, as `map` does.
+	 *
+	 * @param predicate - Tests each value
+	 * @returns A receiver of the values that pass
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[] = [];
+	 * receiver.filter((n) => n > 1).subscribe((signal) => {
+	 * 	inspect(signal, (n) => void heard.push(n));
+	 * });
+	 *
+	 * for (const n of [1, 2, 3]) sender.send(n);
+	 * assertEquals(heard, [2, 3]);
+	 * ```
+	 * @see {@link mini.filter}
+	 */
+	filter(predicate: (value: T) => boolean): Receiver<T, R>;
 	filter(...args: unknown[]): unknown {
 		return Receiver.fromMini(
 			Reflect.apply(mini.filter, undefined, [this, ...args]),
 		);
+	}
+
+	/**
+	 * Subscribes an observer: it hears every signal from now on, in order,
+	 * synchronously, until the stream's end reaches it or the subscription
+	 * closes. On a receiver whose stream already ended, it hears that end at
+	 * once. Each signal is a main `Signal`, whose end is a main `Outcome` of a
+	 * main `Ending` (or of the main `Result` `failFast` ends with).
+	 *
+	 * The subscription's status leads the stream: the end ends the
+	 * subscription (`Ended(outcome)`) before the observer hears it. An
+	 * observer that throws is a panic, reported through the runtime's hook,
+	 * and is unsubscribed: its status becomes `Ended(Panicked(payload))` and
+	 * it hears nothing more. The other observers still hear the signal.
+	 *
+	 * @param observer - What hears each signal
+	 * @returns The subscription
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: string[] = [];
+	 * const subscription = receiver.subscribe((signal) => {
+	 * 	heard.push(signal.match({
+	 * 		Next: (n) => `next ${n}`,
+	 * 		Ended: (outcome) => (outcome.unwrap().isDone() ? "done" : "closed"),
+	 * 	}));
+	 * });
+	 *
+	 * sender.send(1);
+	 * sender.done();
+	 * assertEquals(heard, ["next 1", "done"]);
+	 * assertEquals(subscription.status().isEnded(), true);
+	 * ```
+	 * @see {@link edge.subscribe}
+	 */
+	subscribe(
+		observer: (signal: Signal<T, MainEnd<R>>) => void,
+	): Subscription<R> {
+		return edge.subscribe<T, R>(this, ($arg0) => {
+			return observer(Signal.fromMini($arg0));
+		});
 	}
 
 	/**
@@ -460,7 +519,7 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * @returns The iterator
 	 */
 	override [Symbol.asyncIterator](): AsyncIterableIterator<
-		Signal<T, E>,
+		Signal<T, R>,
 		undefined
 	> {
 		return this.iterate();
@@ -473,7 +532,7 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
  * own. Chain it with `let`: `receiver.let(stamp({ scheduler }))`.
  *
  * @template P - The type of the payloads
- * @template E - The type of the error a failure holds; pass it for a
+ * @template R - The type of the end; pass it for a
  * stream that can fail (`stamp<Query, HttpError>`)
  * @param options - The scheduler whose clock stamps the time
  * @returns The combinator
@@ -483,14 +542,14 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
  * import { channel } from "@sekhmet/nun/channel";
  * import { type Envelope, stamp } from "@sekhmet/nun/receiver";
  * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
- * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
+ * import { inspect } from "@sekhmet/nun/signal/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const scheduler = new VirtualScheduler();
  * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
  * const heard: Envelope<string>[] = [];
  * (stamp<string>({ scheduler })(receiver)).subscribe((signal) => {
- * 	if (isNext(signal)) heard.push(unwrapNext(signal));
+ * 	inspect(signal, (value) => void heard.push(value));
  * });
  *
  * scheduler.schedule({ work: () => void sender.send("a"), delay: 5 });
@@ -498,10 +557,10 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
  * assertEquals(heard, [{ seq: 0, time: 5, payload: "a" }]);
  * ```
  */
-export function stamp<P, E = never>(options: {
+export function stamp<P, R = Ending>(options: {
 	readonly scheduler: Scheduler;
-}): (source: mini.Receiver<P, E>) => Receiver<mini.Envelope<P>, E> {
-	const $converted = mini.stamp<P, E>(options);
+}): (source: mini.Receiver<P, R>) => Receiver<mini.Envelope<P>, R> {
+	const $converted = mini.stamp<P, R>(options);
 	return (...$args0) => {
 		return Receiver.fromMini($converted(...$args0));
 	};

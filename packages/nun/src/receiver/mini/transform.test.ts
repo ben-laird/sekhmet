@@ -1,8 +1,12 @@
-import { match, unionKinds } from "@sekhmet/enum/core/mini";
+import * as core from "@sekhmet/enum/core/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
+import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
+import type { Ending } from "@/src/ending/mini/core.ts";
+import * as ending from "@/src/ending/mini/match.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
+import { match } from "@/src/signal/mini/match.ts";
 import { channel } from "./channel.ts";
 import { close, lifetime, type Receiver, subscribe } from "./core.ts";
 import { filter, map } from "./transform.ts";
@@ -12,17 +16,28 @@ function thrownBy(payload: unknown): unknown {
 	return payload instanceof Panic ? payload.cause : payload;
 }
 
-function describe(signal: Signal<unknown, unknown>): string {
-	return match(signal)({
-		Next: (value) => `next ${String(value)}`,
-		Done: () => "done",
-		Failed: (error) => `failed ${String(error)}`,
-		Closed: ({ by }) => `closed by ${by}`,
+/** An end as text: `done`, `closed by …` or `panicked …`. */
+function describeEnd(outcome: Outcome<Ending>): string {
+	return core.match(outcome)({
+		Ok: (end) => {
+			return ending.match(end)({
+				Done: () => "done",
+				Closed: ({ by }) => `closed by ${by}`,
+			});
+		},
 		Panicked: (payload) => `panicked ${String(thrownBy(payload))}`,
 	});
 }
 
-function heardOf<T>(receiver: Receiver<T, unknown>): string[] {
+/** A signal as text: `next …`, or its end. */
+function describe(signal: Signal<unknown>): string {
+	return match(signal)({
+		Next: (value) => `next ${String(value)}`,
+		Ended: describeEnd,
+	});
+}
+
+function heardOf<T>(receiver: Receiver<T>): string[] {
 	const heard: string[] = [];
 	subscribe(receiver, (signal) => void heard.push(describe(signal)));
 	return heard;
@@ -47,22 +62,18 @@ Deno.test("map maps values and passes Closed's by through", () => {
 	);
 });
 
-Deno.test("map passes Done and Failed through", () => {
-	// Given: two mapped channels
-	const panics = definePanicRuntime();
-	const finished = channel<number>({ panics });
-	const failing = channel<number, string>({ panics });
-	const done = heardOf(map(finished.receiver, String));
-	const failed = heardOf(map(failing.receiver, String));
+Deno.test("map passes Done through", () => {
+	// Given: a mapped channel
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const done = heardOf(map(receiver, String));
 
-	// When: one finishes and one fails
-	finished.sender.done();
-	failing.sender.fail("offline");
+	// When: the sender finishes
+	sender.done();
 
-	// Then: each terminal passed through
+	// Then: the end passed through
 	assertEquals(done, ["done"], "map should pass Done through");
-
-	assertEquals(failed, ["failed offline"], "map should pass Failed through");
 });
 
 Deno.test("map obeys the functor laws over a stream", () => {
@@ -124,13 +135,13 @@ Deno.test("a mapping that throws is reported once and ends the mapped stream wit
 	assertEquals(reported.length, 1, "the panic should be reported once");
 
 	assertEquals(
-		unionKinds(lifetime(mapped).phase()),
+		core.unionKinds(lifetime(mapped).phase()),
 		"Alive",
 		"the mapped receiver should stay alive",
 	);
 });
 
-Deno.test("filter keeps the values a predicate holds for, and every terminal", () => {
+Deno.test("filter keeps the values a predicate holds for, and every end", () => {
 	// Given: an even filter
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
@@ -141,11 +152,11 @@ Deno.test("filter keeps the values a predicate holds for, and every terminal", (
 	for (const n of [1, 2, 3, 4]) sender.send(n);
 	sender.close();
 
-	// Then: only evens, then the terminal
+	// Then: only evens, then the end
 	assertEquals(
 		heard,
 		["next 2", "next 4", "closed by sender"],
-		"filter should keep the values it holds for, and the terminal",
+		"filter should keep the values it holds for, and the end",
 	);
 });
 
@@ -188,10 +199,14 @@ Deno.test("closing a derived receiver severs only its own subscribers", () => {
 		"the source's direct subscriber should flow on",
 	);
 
-	assertEquals(unionKinds(sent), "Ok", "the source should still accept sends");
+	assertEquals(
+		core.unionKinds(sent),
+		"Ok",
+		"the source should still accept sends",
+	);
 
 	assertEquals(
-		unionKinds(lifetime(receiver).phase()),
+		core.unionKinds(lifetime(receiver).phase()),
 		"Alive",
 		"the source receiver should stay alive",
 	);

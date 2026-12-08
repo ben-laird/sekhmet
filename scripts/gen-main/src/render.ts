@@ -32,6 +32,8 @@ export interface RenderContext {
 	readonly rename: ReadonlyMap<string, string>;
 	/** How a named type is spelled in the generated module. */
 	readonly reference: (ref: NamedRef) => string;
+	/** How a type parameter's default is rendered, when it differs (see `mainDefaults`). */
+	readonly defaults?: RenderContext;
 }
 
 /**
@@ -195,7 +197,10 @@ export function renderTypeParams({
 		const declared =
 			typeParam.default === undefined
 				? undefined
-				: renderType({ type: typeParam.default, context });
+				: renderType({
+						type: typeParam.default,
+						context: context.defaults ?? context,
+					});
 		const fallback = defaults.get(typeParam.name) ?? declared;
 		const suffix = fallback === undefined ? "" : ` = ${fallback}`;
 

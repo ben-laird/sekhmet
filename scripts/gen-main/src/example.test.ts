@@ -68,6 +68,58 @@ Deno.test("toMainImports keeps omitted names, other packages and type imports", 
 	);
 });
 
+Deno.test("toMainImports imports a relocated name from its main home", () => {
+	// Given: an omitted name whose main form lives in another entrypoint
+	const code = [
+		'import { channel, map } from "@sekhmet/nun/receiver/mini";',
+		'import { other } from "@sekhmet/nun/receiver/mini";',
+	].join("\n");
+
+	// When: rewriting it for the receiver main entrypoint
+	const rewritten = toMainImports({
+		code,
+		entrypoint: "@sekhmet/nun/receiver",
+		methods: new Set(["map"]),
+		omitted: new Set(["channel", "other"]),
+		relocated: new Map([["channel", "@sekhmet/nun/channel"]]),
+	});
+
+	// Then: the relocated name comes from its home; another omitted name stays on mini
+	assertEquals(
+		rewritten,
+		[
+			'import { channel } from "@sekhmet/nun/channel";',
+			'import { other } from "@sekhmet/nun/receiver/mini";',
+		].join("\n") + "\n",
+		"a relocated name should be imported from its main home",
+	);
+});
+
+Deno.test("toMainImports moves only the names it is given", () => {
+	// Given: another feature's mini import of a constructor and a function
+	const code = 'import { isDone, Done } from "@sekhmet/nun/ending/mini";\n';
+
+	// When: rewriting it with only the constructor moving to main
+	const rewritten = toMainImports({
+		code,
+		entrypoint: "@sekhmet/nun/ending",
+		methods: NONE,
+		omitted: NONE,
+		only: new Set(["Done"]),
+	});
+
+	// Then: the constructor comes from main, and the function stays on mini
+	assertEquals(
+		rewritten,
+		[
+			'import { Done } from "@sekhmet/nun/ending";',
+			'import { isDone } from "@sekhmet/nun/ending/mini";',
+			"",
+		].join("\n"),
+		"only the given names should move to main",
+	);
+});
+
 Deno.test("toMethodForm moves the first argument to the receiver", () => {
 	// Given: a call with a receiver and more arguments
 	const code = "map(Some(10), (x) => x * 2); // Some(20)";
@@ -143,6 +195,21 @@ Deno.test("toMethodForm gives up on unbalanced calls", () => {
 
 	// Then: there is no rewrite
 	assertEquals(rewritten, undefined);
+});
+
+Deno.test("toMethodForm rewrites a curried call into one method call", () => {
+	// Given: a curried call, the receiver in the first call and the rest in the second
+	const code = "match(signal)({ Next: (n) => n, Ended: () => 0 });";
+
+	// When: rewriting it as curried
+	const rewritten = toMethodForm({ code, name: "match", curried: true });
+
+	// Then: the receiver moves out and the second call's arguments become the method's
+	assertEquals(
+		rewritten,
+		"signal.match({ Next: (n) => n, Ended: () => 0 });",
+		"a curried call should become one method call",
+	);
 });
 
 Deno.test("toFieldMethodForm moves an options field's value to the receiver", () => {

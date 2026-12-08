@@ -1,32 +1,34 @@
 /**
- * Taking what a signal holds, or panicking: `expectNext`, `unwrapNext`,
- * `unwrapNextOr`, `unwrapNextOrElse`; `expectFailed`, `unwrapFailed`; and
- * `expectPanicked`, `unwrapPanicked`.
+ * Taking what a signal holds, or panicking: `expect`, `unwrap`,
+ * `unwrapOr` and `unwrapOrElse` take a value; `expectEnded` and
+ * `unwrapEnded` take the end's outcome.
  *
  * @module
  */
 
 import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
+import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import type { Signal } from "./core.ts";
 
 /**
  * Takes the signal's value, or panics with `message`.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The signal
  * @param message The panic's message when it is not `Next`
  * @returns The value
+ * @throws {Panic} `enum/UnexpectedVariant` when it is `Ended`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { expectNext, Next } from "@sekhmet/nun/signal/mini";
+ * import { expect, Next } from "@sekhmet/nun/signal/mini";
  *
- * assertEquals(expectNext(Next(1), "a value"), 1);
+ * assertEquals(expect(Next(1), "a value"), 1);
  * ```
  */
-export function expectNext<T, E>(self: Signal<T, E>, message: string): T {
+export function expect<T, R>(self: Signal<T, R>, message: string): T {
 	assertIsolated(self, "Next", message);
 
 	return union(self);
@@ -36,166 +38,126 @@ export function expectNext<T, E>(self: Signal<T, E>, message: string): T {
  * Takes the signal's value, or panics.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The signal
  * @returns The value
+ * @throws {Panic} `enum/UnexpectedVariant` when it is `Ended`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Next, unwrapNext } from "@sekhmet/nun/signal/mini";
+ * import { Next, unwrap } from "@sekhmet/nun/signal/mini";
  *
- * assertEquals(unwrapNext(Next(1)), 1);
+ * assertEquals(unwrap(Next(1)), 1);
  * ```
  */
-export function unwrapNext<T, E>(self: Signal<T, E>): T {
-	return expectNext(self, "Signal unwrapNext failed!");
+export function unwrap<T, R>(self: Signal<T, R>): T {
+	return expect(self, "Signal unwrap failed!");
 }
 
 /**
- * Takes the signal's value, or `fallback` for a terminal.
+ * Takes the signal's value, or `fallback` for an end.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The signal
- * @param fallback What a terminal gives
+ * @param fallback What an end gives
  * @returns The value, or `fallback`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Done, Next, unwrapNextOr } from "@sekhmet/nun/signal/mini";
+ * import { Done } from "@sekhmet/nun/ending/mini";
+ * import { Ended, Next, unwrapOr } from "@sekhmet/nun/signal/mini";
+ * import { Ok } from "@sekhmet/panic/outcome/mini";
  *
- * assertEquals(unwrapNextOr(Next(1), 0), 1);
- * assertEquals(unwrapNextOr(Done<number>(), 0), 0);
+ * assertEquals(unwrapOr(Next(1), 0), 1);
+ * assertEquals(unwrapOr(Ended<number>(Ok(Done())), 0), 0);
  * ```
  */
-export function unwrapNextOr<T, E>(self: Signal<T, E>, fallback: T): T {
+export function unwrapOr<T, R>(self: Signal<T, R>, fallback: T): T {
 	return match(self)({
 		Next: (value) => value,
-		Done: () => fallback,
-		Failed: () => fallback,
-		Closed: () => fallback,
-		Panicked: () => fallback,
+		Ended: () => fallback,
 	});
 }
 
 /**
- * Takes the signal's value, or computes one for a terminal.
+ * Takes the signal's value, or computes one from the end's outcome.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The signal
- * @param fallback Computes what a terminal gives
+ * @param fallback Computes what an end gives, from its outcome
  * @returns The value, or what `fallback` computed
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Failed, Next, unwrapNextOrElse } from "@sekhmet/nun/signal/mini";
+ * import { Ended, Next, unwrapOrElse } from "@sekhmet/nun/signal/mini";
+ * import { Panicked } from "@sekhmet/panic/outcome/mini";
  *
- * assertEquals(unwrapNextOrElse(Next(1), () => 0), 1);
- * assertEquals(unwrapNextOrElse(Failed<number>("x"), () => 0), 0);
+ * assertEquals(unwrapOrElse(Next(1), () => 0), 1);
+ * assertEquals(unwrapOrElse(Ended<number>(Panicked("bug")), () => 0), 0);
  * ```
  */
-export function unwrapNextOrElse<T, E>(
-	self: Signal<T, E>,
-	fallback: () => T,
+export function unwrapOrElse<T, R>(
+	self: Signal<T, R>,
+	fallback: (outcome: Outcome<R>) => T,
 ): T {
 	return match(self)({
 		Next: (value) => value,
-		Done: () => fallback(),
-		Failed: () => fallback(),
-		Closed: () => fallback(),
-		Panicked: () => fallback(),
+		Ended: (outcome) => fallback(outcome),
 	});
 }
 
 /**
- * Takes the error the producer failed with, or panics with `message`.
+ * Takes the end's outcome, or panics with `message`.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The signal
- * @param message The panic's message when it is not `Failed`
- * @returns The error
+ * @param message The panic's message when it is not `Ended`
+ * @returns The outcome
+ * @throws {Panic} `enum/UnexpectedVariant` when it is `Next`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { expectFailed, Failed } from "@sekhmet/nun/signal/mini";
+ * import { Done } from "@sekhmet/nun/ending/mini";
+ * import { Ended, expectEnded } from "@sekhmet/nun/signal/mini";
+ * import { Ok } from "@sekhmet/panic/outcome/mini";
  *
- * assertEquals(expectFailed(Failed("offline"), "an error"), "offline");
+ * assertEquals(expectEnded(Ended(Ok(Done())), "an end"), Ok(Done()));
  * ```
  */
-export function expectFailed<T, E>(self: Signal<T, E>, message: string): E {
-	assertIsolated(self, "Failed", message);
-
-	return union(self);
-}
-
-/**
- * Takes the error the producer failed with, or panics.
- *
- * @template T The type of the values
- * @template E The type of the error a failure holds
- * @param self The signal
- * @returns The error
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { Failed, unwrapFailed } from "@sekhmet/nun/signal/mini";
- *
- * assertEquals(unwrapFailed(Failed("offline")), "offline");
- * ```
- */
-export function unwrapFailed<T, E>(self: Signal<T, E>): E {
-	return expectFailed(self, "Signal unwrapFailed failed!");
-}
-
-/**
- * Takes what a bug upstream threw, or panics with `message`.
- *
- * @template T The type of the values
- * @template E The type of the error a failure holds
- * @param self The signal
- * @param message The panic's message when it is not `Panicked`
- * @returns What was thrown
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { expectPanicked, Panicked } from "@sekhmet/nun/signal/mini";
- *
- * assertEquals(expectPanicked(Panicked("bug"), "a panic"), "bug");
- * ```
- */
-export function expectPanicked<T, E>(
-	self: Signal<T, E>,
+export function expectEnded<T, R>(
+	self: Signal<T, R>,
 	message: string,
-): unknown {
-	assertIsolated(self, "Panicked", message);
+): Outcome<R> {
+	assertIsolated(self, "Ended", message);
 
 	return union(self);
 }
 
 /**
- * Takes what a bug upstream threw, or panics.
+ * Takes the end's outcome, or panics.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The signal
- * @returns What was thrown
+ * @returns The outcome
+ * @throws {Panic} `enum/UnexpectedVariant` when it is `Next`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Panicked, unwrapPanicked } from "@sekhmet/nun/signal/mini";
+ * import { Ended, unwrapEnded } from "@sekhmet/nun/signal/mini";
+ * import { Panicked } from "@sekhmet/panic/outcome/mini";
  *
- * assertEquals(unwrapPanicked(Panicked("bug")), "bug");
+ * assertEquals(unwrapEnded(Ended(Panicked("bug"))), Panicked("bug"));
  * ```
  */
-export function unwrapPanicked<T, E>(self: Signal<T, E>): unknown {
-	return expectPanicked(self, "Signal unwrapPanicked failed!");
+export function unwrapEnded<T, R>(self: Signal<T, R>): Outcome<R> {
+	return expectEnded(self, "Signal unwrapEnded failed!");
 }

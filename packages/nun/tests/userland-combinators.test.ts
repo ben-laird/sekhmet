@@ -2,20 +2,19 @@
  * Writing your own combinators, applied with `let`. A combinator is a
  * function from a receiver to a receiver. One that only keeps state
  * between values is built from `map` or `filter` with a closure, and
- * inherits their handling of every terminal. One that must send at a
- * different moment than it hears (here, the rest of a batch when the
- * source ends) builds its own channel and forwards each signal by hand,
- * through the `Sender` it holds, which has a method per terminal it can
- * send.
+ * inherits their handling of every end. One that must send at a different
+ * moment than it hears (here, the rest of a batch when the source ends)
+ * builds its own channel and forwards each signal by hand, through the
+ * `Sender` it holds. A sender ends only as a sender can: `done`, or
+ * `close` by sender. It can't forge another view's closer, and it can't
+ * send a panic.
  *
- * Exercises `@sekhmet/nun`'s `let`, `map`, `filter`, `channel`, a
- * sender's `lifetime`, and the receiver's `lifetime` for cleanup.
+ * Exercises `@sekhmet/nun`'s `let`, `map`, `filter`, `channel`, and the
+ * receiver's `lifetime` for cleanup.
  */
 
-import { match } from "@sekhmet/enum/core/mini";
 import { channel, type Receiver } from "@sekhmet/nun";
 import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic";
-import { unreachable } from "@sekhmet/workflow/unreachable";
 import { assertEquals } from "@std/assert";
 
 /** Drops each value equal to the one before it. */
@@ -61,25 +60,26 @@ function batches<T>({
 			}
 		};
 		const upstream = source.subscribe((signal) => {
-			match(signal)({
+			signal.match({
 				Next: (value) => {
 					batch.push(value);
 					if (batch.length === size) {
 						flush();
 					}
 				},
-				Done: () => {
-					flush();
-					out.sender.done();
+				Ended: (outcome) => {
+					if (outcome.isOkAnd((end) => end.isDone())) {
+						flush();
+						out.sender.done();
+						return;
+					}
+					// A close flushes; a panic drops the batch. Either way the
+					// sender can only say it closed
+					if (outcome.isOk()) {
+						flush();
+					}
+					out.sender.close();
 				},
-				Closed: ({ by }) => {
-					flush();
-					// Ending the sender's lifetime with a closer forwards `by` as is
-					out.sender.lifetime().end(by);
-				},
-				Failed: (error) => unreachable({ value: error }),
-				// A sender can't send Panicked, so the nearest it can say is Closed
-				Panicked: () => out.sender.close(),
 			});
 		});
 		out.receiver.lifetime().defer(() => upstream.close());
@@ -92,12 +92,17 @@ function record<T>(receiver: Receiver<T>): string[] {
 	const heard: string[] = [];
 	receiver.subscribe((signal) => {
 		heard.push(
-			match(signal)({
+			signal.match({
 				Next: (value) => JSON.stringify(value),
-				Done: () => "done",
-				Failed: () => "failed",
-				Closed: ({ by }) => `closed by ${by}`,
-				Panicked: () => "panicked",
+				Ended: (outcome) => {
+					if (outcome.isPanicked()) {
+						return "panicked";
+					}
+					return outcome.unwrap().match({
+						Done: () => "done",
+						Closed: ({ by }) => `closed by ${by}`,
+					});
+				},
 			}),
 		);
 	});
@@ -164,7 +169,7 @@ Deno.test("a hand-built combinator sends its last partial batch before the end",
 	);
 });
 
-Deno.test("a hand-built combinator forwards a close with its closer intact", () => {
+Deno.test("a hand-built combinator's close is its own: it can't forward the source's closer", () => {
 	// Given: a stream of uploads batched in threes
 	const panics = definePanicRuntime();
 	const uploads = channel<string>({ panics });
@@ -174,11 +179,12 @@ Deno.test("a hand-built combinator forwards a close with its closer intact", () 
 	uploads.sender.send("a");
 	uploads.receiver.close();
 
-	// Then: the partial batch, then the source's own closer
+	// Then: the partial batch, then a close by the combinator's own sender:
+	// a sender can't say a receiver closed it
 	assertEquals(
 		heard,
-		['["a"]', "closed by receiver"],
-		"the close should be forwarded with its by",
+		['["a"]', "closed by sender"],
+		"the combinator's sender should close as a sender",
 	);
 });
 

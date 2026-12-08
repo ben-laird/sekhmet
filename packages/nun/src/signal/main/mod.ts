@@ -10,144 +10,142 @@
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Closed, Next } from "@sekhmet/nun/signal";
+ * import { Done } from "@sekhmet/nun/ending";
+ * import { Ended, Next } from "@sekhmet/nun/signal";
+ * import { Ok } from "@sekhmet/panic/outcome";
  *
- * assertEquals(Next(21).map((n) => n * 2).unwrapNext(), 42);
- * assertEquals(Closed({ by: "sender" }).closed().isSome(), true);
+ * assertEquals(Next(21).map((n) => n * 2).unwrap(), 42);
+ * assertEquals(Ended(Ok(Done())).unwrapEnded().isOk(), true);
  * ```
  *
  * @module
  */
 
-import type { Enum, Isolate } from "@sekhmet/enum/core/mini";
+import type {
+	Eliminate,
+	Enum,
+	Isolate,
+	MatchArms,
+	RawEnum,
+	Split,
+} from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
+import type { Ending } from "@sekhmet/nun/ending";
+import { Outcome } from "@sekhmet/panic/outcome";
+import type { Outcome as MiniOutcome } from "@sekhmet/panic/outcome/mini";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
-export type { Closer, Closing, SignalVariants, Terminal } from "../mini/mod.ts";
-
 /**
- * What a node delivers to its observers, in order: values, then at most one
- * terminal. Match it exhaustively with `match` from `@sekhmet/enum/core`,
- * so the `Closed` case is never forgotten.
+ * What a node delivers to its observers, in order: values, then at most
+ * one end. `Next` is the primary variant, as `Ok` is `Result`'s: the bare
+ * names (`map`, `unwrap`, `expect`, `unwrapOr`, `inspect`) act on it, and
+ * `Ended`'s are suffixed (`mapEnded`, `unwrapEnded`, `expectEnded`).
  *
- * Its error type `E` is what a `Failed` holds. It defaults to `never`: a
- * stream that can't fail, whose `Failed` arm is never reached.
+ * The end is an `Outcome<R>`, so a bug is kept apart from a clean end:
+ * `Ok(end)` when nothing panicked, `Panicked(payload)` when a combinator's
+ * callback or an observer upstream threw. A channel's end `R` is an
+ * `Ending`: `Done` (the producer finished) or `Closed({ by })` (a view
+ * severed the connection). A stream that can fail sends `Result` values,
+ * and `failFast` lifts its first `Err` into the end:
+ * `Ok(Err(error))`, with `R` a `Result<Ending, E>`.
  *
  * This is the main, method-chaining `Signal`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Signal` return this class. It extends the mini {@linkcode mini.Signal}, so instances work with the mini functions too.
  *
  * @template T - The type of the values
- * @template E - The type of the error a failure holds
+ * @template R - The type of the end, `Ending` by default
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { match } from "@sekhmet/enum/core/mini";
- * import { Closed, Next, type Signal } from "@sekhmet/nun/signal";
+ * import { Closed } from "@sekhmet/nun/ending";
+ * import { isDone } from "@sekhmet/nun/ending/mini";
+ * import { Ended, Next, type Signal } from "@sekhmet/nun/signal";
+ * import { Ok } from "@sekhmet/panic/outcome";
+ * import { isOkAnd } from "@sekhmet/panic/outcome/mini";
  *
- * const describe = (signal: Signal<number, Error>): string =>
- * 	match(signal)({
+ * const describe = (signal: Signal<number>): string => {
+ * 	return signal.match({
  * 		Next: (value) => `next ${value}`,
- * 		Done: () => "done",
- * 		Failed: (error) => `failed: ${error.message}`,
- * 		Closed: ({ by }) => `closed by ${by}`,
- * 		Panicked: () => "panicked",
+ * 		Ended: (outcome) => (isOkAnd(outcome, isDone) ? "done" : "ended otherwise"),
  * 	});
+ * };
  *
  * assertEquals(describe(Next(1)), "next 1");
- * assertEquals(describe(Closed({ by: "sender" })), "closed by sender");
+ * assertEquals(describe(Ended(Ok(Closed({ by: "sender" })))), "ended otherwise");
  * ```
  */
-export class Signal<out T, out E = never> extends mini.Signal<T, E> {
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface types the struct params, as Struct's does, since isolatedDeclarations forbids a computed class key
+export class Signal<out T, out R = Ending> extends mini.Signal<T, R> {
 	/**
 	 * Views a mini {@linkcode mini.Signal} as a main `Signal`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The Signal to convert
 	 * @returns A main `Signal` built from `self`'s params
 	 */
-	static fromMini<T, E = never>(self: mini.Signal<T, E>): Signal<T, E> {
+	static fromMini<T, R = Ending>(self: mini.Signal<T, R>): Signal<T, R> {
 		if (self instanceof Signal) return self;
 
 		const params = getStructParams(self);
-		const view = new Signal<T, E>(...params.variant);
-		view[struct] = params;
+		const $variant = params.variant;
+		const variant = ((): SignalVariants<T, R> => {
+			if ($variant[0] === "Ended") {
+				const outcome = $variant[1];
+				return ["Ended", Outcome.fromMini(outcome)];
+			}
+
+			return $variant;
+		})();
+		const view = new Signal<T, R>(...variant);
+		view[struct] = Object.assign(params, { variant });
 
 		return view;
 	}
 
 	/**
-	 * Reads the signal's value.
+	 * Reads how the stream ended.
 	 *
-	 * @returns `Some(value)` for `Next`, otherwise `None`
+	 * @returns `Some(outcome)` for `Ended`, otherwise `None`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrapOr } from "@sekhmet/enum/option/mini";
-	 * import { Done, Next } from "@sekhmet/nun/signal";
+	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended, Next } from "@sekhmet/nun/signal";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(unwrapOr(Next(1).next(), 0), 1);
-	 * assertEquals(isNone(Done().next()), true);
+	 * assertEquals(isSome(Ended(Ok(Done())).ended()), true);
+	 * assertEquals(isNone(Next(1).ended()), true);
 	 * ```
-	 * @see {@link mini.next}
+	 * @see {@link mini.ended}
 	 */
-	next(): Option<T> {
-		return Option.fromMini(mini.next(this));
+	ended(): Option<Outcome<R>> {
+		return Option.fromMini(mini.ended<T, R>(this)).map(($value0) => {
+			return Outcome.fromMini($value0);
+		});
 	}
 
 	/**
-	 * Reads the error the producer failed with.
+	 * Matches a signal exhaustively, one arm per variant: `@sekhmet/enum`'s
+	 * `match`, typed for `Signal`. The main `Signal`'s `.match(arms)` is its
+	 * method form.
 	 *
-	 * @returns `Some(error)` for `Failed`, otherwise `None`
+	 * @returns Takes the arms and returns what the signal's arm returns
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { Failed, Next } from "@sekhmet/nun/signal";
+	 * import { Next } from "@sekhmet/nun/signal";
 	 *
-	 * assertEquals(unwrap(Failed("offline").failed()), "offline");
-	 * assertEquals(isNone(Next(1).failed()), true);
+	 * const described = Next(1).match({
+	 * 	Next: (value) => `next ${value}`,
+	 * 	Ended: () => "ended",
+	 * });
+	 * assertEquals(described, "next 1");
 	 * ```
-	 * @see {@link mini.failed}
+	 * @see {@link mini.match}
 	 */
-	failed(): Option<E> {
-		return Option.fromMini(mini.failed(this));
-	}
-
-	/**
-	 * Reads who severed the connection.
-	 *
-	 * @returns `Some(closing)` for `Closed`, otherwise `None`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { Closed, Done } from "@sekhmet/nun/signal";
-	 *
-	 * assertEquals(unwrap(Closed({ by: "sender" }).closed()), { by: "sender" });
-	 * assertEquals(isNone(Done().closed()), true);
-	 * ```
-	 * @see {@link mini.closed}
-	 */
-	closed(): Option<mini.Closing> {
-		return Option.fromMini(mini.closed(this));
-	}
-
-	/**
-	 * Reads what a bug upstream threw.
-	 *
-	 * @returns `Some(payload)` for `Panicked`, otherwise `None`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { Done, Panicked } from "@sekhmet/nun/signal";
-	 *
-	 * assertEquals(unwrap(Panicked("bug").panicked()), "bug");
-	 * assertEquals(isNone(Done().panicked()), true);
-	 * ```
-	 * @see {@link mini.panicked}
-	 */
-	panicked(): Option<unknown> {
-		return Option.fromMini(mini.panicked(this));
+	match<U>(arms: MatchArms<SignalVariants<T, R>, U>): U;
+	match<U>(arms: MatchArms<mini.SignalVariants<T, R>, U>): U {
+		return mini.match<T, R>(this)(arms);
 	}
 
 	/**
@@ -159,16 +157,17 @@ export class Signal<out T, out E = never> extends mini.Signal<T, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Done, Next } from "@sekhmet/nun/signal";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended, Next } from "@sekhmet/nun/signal";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Next(1).isNext(), true);
-	 * assertEquals(Done().isNext(), false);
+	 * assertEquals(Ended(Ok(Done())).isNext(), false);
 	 * ```
 	 * @see {@link mini.isNext}
 	 */
-	isNext(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Next">> &
-		Signal<T, E> {
-		return mini.isNext(this);
+	isNext(): this is Enum<Isolate<SignalVariants<T, R>, "Next">> & Signal<T, R> {
+		return mini.isNext<T, R>(this);
 	}
 
 	/**
@@ -182,211 +181,166 @@ export class Signal<out T, out E = never> extends mini.Signal<T, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Done, Next } from "@sekhmet/nun/signal";
+	 * import { Next } from "@sekhmet/nun/signal";
 	 *
 	 * assertEquals(Next(4).isNextAnd((n) => n % 2 === 0), true);
 	 * assertEquals(Next(3).isNextAnd((n) => n % 2 === 0), false);
-	 * assertEquals(Done().isNextAnd(() => true), false);
 	 * ```
 	 * @see {@link mini.isNextAnd}
 	 */
 	isNextAnd<U extends T>(
 		predicate: ((value: T) => value is U) | ((value: T) => boolean),
-	): this is Enum<Isolate<mini.SignalVariants<U, E>, "Next">> & Signal<U, E> {
-		return mini.isNextAnd(this, predicate);
+	): this is Enum<Isolate<SignalVariants<U, R>, "Next">> & Signal<U, R> {
+		return mini.isNextAnd<T, R, U>(this, predicate);
 	}
 
 	/**
-	 * Checks whether the producer finished.
+	 * Checks whether the signal ends the stream. Nothing is delivered after
+	 * one.
 	 *
-	 * @returns Whether it is `Done`
+	 * Narrows the variant, so its outcome can be read directly.
+	 *
+	 * @returns Whether it is `Ended`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Done, Next } from "@sekhmet/nun/signal";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended, Next } from "@sekhmet/nun/signal";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(Done().isDone(), true);
-	 * assertEquals(Next(1).isDone(), false);
+	 * assertEquals(Ended(Ok(Done())).isEnded(), true);
+	 * assertEquals(Next(1).isEnded(), false);
 	 * ```
-	 * @see {@link mini.isDone}
+	 * @see {@link mini.isEnded}
 	 */
-	isDone(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Done">> &
-		Signal<never> {
-		return mini.isDone(this);
+	isEnded(): this is Enum<Isolate<SignalVariants<T, R>, "Ended">> &
+		Signal<never, R> {
+		return mini.isEnded<T, R>(this);
 	}
 
 	/**
-	 * Checks whether the producer failed.
+	 * Checks whether the signal ends the stream with an outcome that
+	 * satisfies a predicate.
 	 *
-	 * Narrows the variant, so its error can be read directly.
-	 *
-	 * @returns Whether it is `Failed`
+	 * @param predicate - Tests the outcome
+	 * @returns Whether it is `Ended` and the predicate holds
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Failed, Next } from "@sekhmet/nun/signal";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended } from "@sekhmet/nun/signal";
+	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
+	 * import { isPanicked } from "@sekhmet/panic/outcome/mini";
 	 *
-	 * assertEquals(Failed("offline").isFailed(), true);
-	 * assertEquals(Next(1).isFailed(), false);
+	 * assertEquals(Ended(Panicked("bug")).isEndedAnd(isPanicked), true);
+	 * assertEquals(Ended(Ok(Done())).isEndedAnd(isPanicked), false);
 	 * ```
-	 * @see {@link mini.isFailed}
+	 * @see {@link mini.isEndedAnd}
 	 */
-	isFailed(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Failed">> &
-		Signal<never, E> {
-		return mini.isFailed(this);
+	isEndedAnd(
+		predicate: (outcome: Outcome<R>) => boolean,
+	): this is Enum<Isolate<SignalVariants<T, R>, "Ended">> & Signal<never, R> {
+		return mini.isEndedAnd<T, R>(this, ($arg0) => {
+			return predicate(Outcome.fromMini($arg0));
+		});
 	}
 
 	/**
-	 * Checks whether the producer failed with an error that satisfies a
-	 * predicate.
-	 *
-	 * @param predicate - Tests the error
-	 * @returns Whether it is `Failed` and the predicate holds
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Failed } from "@sekhmet/nun/signal";
-	 *
-	 * assertEquals(Failed("offline").isFailedAnd((e) => e === "offline"), true);
-	 * assertEquals(Failed("offline").isFailedAnd((e) => e === "timeout"), false);
-	 * ```
-	 * @see {@link mini.isFailedAnd}
-	 */
-	isFailedAnd(
-		predicate: (error: E) => boolean,
-	): this is Enum<Isolate<mini.SignalVariants<T, E>, "Failed">> &
-		Signal<never, E> {
-		return mini.isFailedAnd(this, predicate);
-	}
-
-	/**
-	 * Checks whether the connection was severed.
-	 *
-	 * Narrows the variant, so who closed it can be read directly.
-	 *
-	 * @returns Whether it is `Closed`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Closed, Done } from "@sekhmet/nun/signal";
-	 *
-	 * assertEquals(Closed({ by: "sender" }).isClosed(), true);
-	 * assertEquals(Done().isClosed(), false);
-	 * ```
-	 * @see {@link mini.isClosed}
-	 */
-	isClosed(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Closed">> &
-		Signal<never> {
-		return mini.isClosed(this);
-	}
-
-	/**
-	 * Checks whether the connection was severed, and who severed it satisfies
-	 * a predicate.
-	 *
-	 * @param predicate - Tests who closed it
-	 * @returns Whether it is `Closed` and the predicate holds
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Closed } from "@sekhmet/nun/signal";
-	 *
-	 * const signal = Closed({ by: "receiver" });
-	 * assertEquals(signal.isClosedAnd(({ by }) => by === "receiver"), true);
-	 * assertEquals(signal.isClosedAnd(({ by }) => by === "sender"), false);
-	 * ```
-	 * @see {@link mini.isClosedAnd}
-	 */
-	isClosedAnd(
-		predicate: (closing: mini.Closing) => boolean,
-	): this is Enum<Isolate<mini.SignalVariants<T, E>, "Closed">> &
-		Signal<never> {
-		return mini.isClosedAnd(this, predicate);
-	}
-
-	/**
-	 * Checks whether a bug upstream threw.
-	 *
-	 * Narrows the variant, so what was thrown can be read directly.
-	 *
-	 * @returns Whether it is `Panicked`
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Done, Panicked } from "@sekhmet/nun/signal";
-	 *
-	 * assertEquals(Panicked("bug").isPanicked(), true);
-	 * assertEquals(Done().isPanicked(), false);
-	 * ```
-	 * @see {@link mini.isPanicked}
-	 */
-	isPanicked(): this is Enum<Isolate<mini.SignalVariants<T, E>, "Panicked">> &
-		Signal<never> {
-		return mini.isPanicked(this);
-	}
-
-	/**
-	 * Checks whether a bug upstream threw, and what it threw satisfies a
-	 * predicate.
-	 *
-	 * @param predicate - Tests what was thrown
-	 * @returns Whether it is `Panicked` and the predicate holds
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Panicked } from "@sekhmet/nun/signal";
-	 *
-	 * assertEquals(Panicked("bug").isPanickedAnd((p) => p === "bug"), true);
-	 * assertEquals(Panicked("bug").isPanickedAnd((p) => p === "other"), false);
-	 * ```
-	 * @see {@link mini.isPanickedAnd}
-	 */
-	isPanickedAnd(
-		predicate: (payload: unknown) => boolean,
-	): this is Enum<Isolate<mini.SignalVariants<T, E>, "Panicked">> &
-		Signal<never> {
-		return mini.isPanickedAnd(this, predicate);
-	}
-
-	/**
-	 * Checks whether the signal ends the stream: `Done`, `Failed`, `Closed` or
-	 * `Panicked`.
-	 * Nothing is delivered after one.
-	 *
-	 * @returns Whether it is a {@linkcode Terminal}
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Closed, Done, Failed, Next } from "@sekhmet/nun/signal";
-	 *
-	 * const terminals = [Done(), Failed("x"), Closed({ by: "sender" })];
-	 * assertEquals(terminals.map((signal) => signal.isTerminal()), [true, true, true]);
-	 * assertEquals(Next(1).isTerminal(), false);
-	 * ```
-	 * @see {@link mini.isTerminal}
-	 */
-	isTerminal(): this is mini.Terminal<E> & Signal<T, E> {
-		return mini.isTerminal(this);
-	}
-
-	/**
-	 * Maps a `Next` signal's value, and passes a terminal through unchanged.
+	 * Maps a `Next` signal's value, and passes an end through unchanged.
 	 *
 	 * @template U - The type of the mapped values
 	 * @param mapping - Maps the value
-	 * @returns `Next(mapping(value))`, or the same kind of terminal
+	 * @returns `Next(mapping(value))`, or the same end
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Done, Next } from "@sekhmet/nun/signal";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended, Next } from "@sekhmet/nun/signal";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Next(21).map((n) => n * 2), Next(42));
-	 * assertEquals(Done().map((n: number) => n * 2), Done());
+	 * assertEquals(Ended(Ok(Done())).map((n: number) => n * 2), Ended(Ok(Done())));
 	 * ```
 	 * @see {@link mini.map}
 	 */
-	map<U>(mapping: (value: T) => U): Signal<U, E> {
-		return Signal.fromMini(mini.map(this, mapping));
+	map<U>(mapping: (value: T) => U): Signal<U, R> {
+		return Signal.fromMini(mini.map<T, R, U>(this, mapping));
+	}
+
+	/**
+	 * Maps an `Ended` signal's outcome, and passes a value through unchanged.
+	 *
+	 * @template S - The type of the mapped end
+	 * @param mapping - Maps the outcome
+	 * @returns `Ended(mapping(outcome))`, or the same value
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended, Next } from "@sekhmet/nun/signal";
+	 * import { Ok } from "@sekhmet/panic/outcome";
+	 * import { map } from "@sekhmet/panic/outcome/mini";
+	 *
+	 * const counted = Ended(Ok(Done())).mapEnded((outcome) => outcome.map(() => 3));
+	 * assertEquals(counted, Ended(Ok(3)));
+	 * assertEquals(Next(1).mapEnded((outcome) => outcome), Next(1));
+	 * ```
+	 * @see {@link mini.mapEnded}
+	 */
+	mapEnded<S>(mapping: (outcome: Outcome<R>) => MiniOutcome<S>): Signal<T, S> {
+		return Signal.fromMini(
+			mini.mapEnded<T, R, S>(this, ($arg0) => {
+				return mapping(Outcome.fromMini($arg0));
+			}),
+		);
+	}
+
+	/**
+	 * Calls `f` with a `Next` signal's value, and returns the signal.
+	 *
+	 * @param f - Sees the value
+	 * @returns The same signal
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Next } from "@sekhmet/nun/signal";
+	 *
+	 * const seen: number[] = [];
+	 * Next(1).inspect((value) => void seen.push(value));
+	 * assertEquals(seen, [1]);
+	 * ```
+	 * @see {@link mini.inspect}
+	 */
+	inspect(f: (value: T) => void): Signal<T, R> {
+		return Signal.fromMini(mini.inspect<T, R>(this, f));
+	}
+
+	/**
+	 * Calls `f` with an `Ended` signal's outcome, and returns the signal.
+	 *
+	 * @param f - Sees the outcome
+	 * @returns The same signal
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended, Next } from "@sekhmet/nun/signal";
+	 * import { Ok } from "@sekhmet/panic/outcome";
+	 * import { isOk } from "@sekhmet/panic/outcome/mini";
+	 *
+	 * const seen: boolean[] = [];
+	 * Next(1).inspectEnded((outcome) => void seen.push(isOk(outcome)));
+	 * Ended(Ok(Done())).inspectEnded((outcome) => void seen.push(isOk(outcome)));
+	 * assertEquals(seen, [true]);
+	 * ```
+	 * @see {@link mini.inspectEnded}
+	 */
+	inspectEnded(f: (outcome: Outcome<R>) => void): Signal<T, R> {
+		return Signal.fromMini(
+			mini.inspectEnded<T, R>(this, ($arg0) => {
+				return f(Outcome.fromMini($arg0));
+			}),
+		);
 	}
 
 	/**
@@ -394,150 +348,140 @@ export class Signal<out T, out E = never> extends mini.Signal<T, E> {
 	 *
 	 * @param message - The panic's message when it is not `Next`
 	 * @returns The value
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is `Ended`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { Next } from "@sekhmet/nun/signal";
 	 *
-	 * assertEquals(Next(1).expectNext("a value"), 1);
+	 * assertEquals(Next(1).expect("a value"), 1);
 	 * ```
-	 * @see {@link mini.expectNext}
+	 * @see {@link mini.expect}
 	 */
-	expectNext(message: string): T {
-		return mini.expectNext(this, message);
+	expect(message: string): T {
+		return mini.expect<T, R>(this, message);
 	}
 
 	/**
 	 * Takes the signal's value, or panics.
 	 *
 	 * @returns The value
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is `Ended`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { Next } from "@sekhmet/nun/signal";
 	 *
-	 * assertEquals(Next(1).unwrapNext(), 1);
+	 * assertEquals(Next(1).unwrap(), 1);
 	 * ```
-	 * @see {@link mini.unwrapNext}
+	 * @see {@link mini.unwrap}
 	 */
-	unwrapNext(): T {
-		return mini.unwrapNext(this);
+	unwrap(): T {
+		return mini.unwrap<T, R>(this);
 	}
 
 	/**
-	 * Takes the signal's value, or `fallback` for a terminal.
+	 * Takes the signal's value, or `fallback` for an end.
 	 *
-	 * @param fallback - What a terminal gives
+	 * @param fallback - What an end gives
 	 * @returns The value, or `fallback`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Done, Next } from "@sekhmet/nun/signal";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended, Next } from "@sekhmet/nun/signal";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(Next(1).unwrapNextOr(0), 1);
-	 * assertEquals(Done<number>().unwrapNextOr(0), 0);
+	 * assertEquals(Next(1).unwrapOr(0), 1);
+	 * assertEquals(Ended<number>(Ok(Done())).unwrapOr(0), 0);
 	 * ```
-	 * @see {@link mini.unwrapNextOr}
+	 * @see {@link mini.unwrapOr}
 	 */
-	unwrapNextOr(fallback: T): T {
-		return mini.unwrapNextOr(this, fallback);
+	unwrapOr(fallback: T): T {
+		return mini.unwrapOr<T, R>(this, fallback);
 	}
 
 	/**
-	 * Takes the signal's value, or computes one for a terminal.
+	 * Takes the signal's value, or computes one from the end's outcome.
 	 *
-	 * @param fallback - Computes what a terminal gives
+	 * @param fallback - Computes what an end gives, from its outcome
 	 * @returns The value, or what `fallback` computed
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Failed, Next } from "@sekhmet/nun/signal";
+	 * import { Ended, Next } from "@sekhmet/nun/signal";
+	 * import { Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(Next(1).unwrapNextOrElse(() => 0), 1);
-	 * assertEquals(Failed<number>("x").unwrapNextOrElse(() => 0), 0);
+	 * assertEquals(Next(1).unwrapOrElse(() => 0), 1);
+	 * assertEquals(Ended<number>(Panicked("bug")).unwrapOrElse(() => 0), 0);
 	 * ```
-	 * @see {@link mini.unwrapNextOrElse}
+	 * @see {@link mini.unwrapOrElse}
 	 */
-	unwrapNextOrElse(fallback: () => T): T {
-		return mini.unwrapNextOrElse(this, fallback);
+	unwrapOrElse(fallback: (outcome: Outcome<R>) => T): T {
+		return mini.unwrapOrElse<T, R>(this, ($arg0) => {
+			return fallback(Outcome.fromMini($arg0));
+		});
 	}
 
 	/**
-	 * Takes the error the producer failed with, or panics with `message`.
+	 * Takes the end's outcome, or panics with `message`.
 	 *
-	 * @param message - The panic's message when it is not `Failed`
-	 * @returns The error
+	 * @param message - The panic's message when it is not `Ended`
+	 * @returns The outcome
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is `Next`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Failed } from "@sekhmet/nun/signal";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended } from "@sekhmet/nun/signal";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(Failed("offline").expectFailed("an error"), "offline");
+	 * assertEquals(Ended(Ok(Done())).expectEnded("an end"), Ok(Done()));
 	 * ```
-	 * @see {@link mini.expectFailed}
+	 * @see {@link mini.expectEnded}
 	 */
-	expectFailed(message: string): E {
-		return mini.expectFailed(this, message);
+	expectEnded(message: string): Outcome<R> {
+		return Outcome.fromMini(mini.expectEnded<T, R>(this, message));
 	}
 
 	/**
-	 * Takes the error the producer failed with, or panics.
+	 * Takes the end's outcome, or panics.
 	 *
-	 * @returns The error
+	 * @returns The outcome
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is `Next`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Failed } from "@sekhmet/nun/signal";
+	 * import { Ended } from "@sekhmet/nun/signal";
+	 * import { Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(Failed("offline").unwrapFailed(), "offline");
+	 * assertEquals(Ended(Panicked("bug")).unwrapEnded(), Panicked("bug"));
 	 * ```
-	 * @see {@link mini.unwrapFailed}
+	 * @see {@link mini.unwrapEnded}
 	 */
-	unwrapFailed(): E {
-		return mini.unwrapFailed(this);
-	}
-
-	/**
-	 * Takes what a bug upstream threw, or panics with `message`.
-	 *
-	 * @param message - The panic's message when it is not `Panicked`
-	 * @returns What was thrown
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Panicked } from "@sekhmet/nun/signal";
-	 *
-	 * assertEquals(Panicked("bug").expectPanicked("a panic"), "bug");
-	 * ```
-	 * @see {@link mini.expectPanicked}
-	 */
-	expectPanicked(message: string): unknown {
-		return mini.expectPanicked(this, message);
-	}
-
-	/**
-	 * Takes what a bug upstream threw, or panics.
-	 *
-	 * @returns What was thrown
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Panicked } from "@sekhmet/nun/signal";
-	 *
-	 * assertEquals(Panicked("bug").unwrapPanicked(), "bug");
-	 * ```
-	 * @see {@link mini.unwrapPanicked}
-	 */
-	unwrapPanicked(): unknown {
-		return mini.unwrapPanicked(this);
+	unwrapEnded(): Outcome<R> {
+		return Outcome.fromMini(mini.unwrapEnded<T, R>(this));
 	}
 }
+
+/** A main `Signal`'s struct params, whose variant holds main payloads. */
+export interface Signal<out T, out R = Ending> {
+	/** The struct params, whose variant holds main payloads. */
+	[struct]: RawEnum<SignalVariants<T, R>>;
+}
+
+/**
+ * The variants of a main `Signal`: mini's {@linkcode mini.SignalVariants} with each converted payload spelled as its main form, so `match` arms, accessors and unwraps see main values.
+ */
+export type SignalVariants<T, R = Ending> =
+	| Split<{ Ended: [outcome: Outcome<R>] }>
+	| Eliminate<mini.SignalVariants<T, R>, "Ended">;
 
 /**
  * Constructs a signal carrying a value (the `Next` variant).
  *
  * @template T - The type of the value
- * @template E - The type of the error a failure would hold
+ * @template R - The type of the end it stands in for
  * @param value - The value
  * @returns A `Next` signal holding `value`
  * @example
@@ -547,82 +491,30 @@ export class Signal<out T, out E = never> extends mini.Signal<T, E> {
  * const signal: Signal<number> = Next(42);
  * ```
  */
-export function Next<T, E = never>(value: T): Signal<T, E> {
+export function Next<T, R = Ending>(value: T): Signal<T, R> {
 	return Signal.fromMini(mini.Next(value));
 }
 
 /**
- * Constructs the signal that the producer finished (the `Done` variant).
+ * Constructs the signal that ends a stream (the `Ended` variant), holding
+ * how it ended.
  *
  * @template T - The type of the values it stands in for
- * @template E - The type of the error a failure would hold
- * @returns A `Done` signal
+ * @template R - The type of the end, inferred from `outcome`
+ * @param outcome - How the stream ended: `Ok(end)`, or `Panicked(payload)`
+ * @returns An `Ended` signal holding `outcome`
  * @example
  * ```ts
- * import { Done, type Signal } from "@sekhmet/nun/signal";
+ * import { Done } from "@sekhmet/nun/ending";
+ * import { Ended, type Signal } from "@sekhmet/nun/signal";
+ * import { Ok, Panicked } from "@sekhmet/panic/outcome";
  *
- * const signal: Signal<number> = Done();
+ * const finished: Signal<number> = Ended(Ok(Done()));
+ * const bug: Signal<number> = Ended(Panicked(new Error("bad mapping")));
  * ```
  */
-export function Done<T = never, E = never>(): Signal<T, E> {
-	return Signal.fromMini(mini.Done());
-}
-
-/**
- * Constructs the signal that the producer failed (the `Failed` variant).
- *
- * @param error - What it failed with
- * @template T - The type of the values it stands in for
- * @template E - The type of the error, inferred from `error`
- * @returns A `Failed` signal
- * @example
- * ```ts
- * import { Failed, type Signal } from "@sekhmet/nun/signal";
- *
- * const signal: Signal<number, Error> = Failed(new Error("offline"));
- * ```
- */
-export function Failed<T = never, E = unknown>(error: E): Signal<T, E> {
-	return Signal.fromMini(mini.Failed(error));
-}
-
-/**
- * Constructs the signal that a connection was severed (the `Closed`
- * variant).
- *
- * @param closing - Who severed it
- * @template T - The type of the values it stands in for
- * @template E - The type of the error a failure would hold
- * @returns A `Closed` signal
- * @example
- * ```ts
- * import { Closed, type Signal } from "@sekhmet/nun/signal";
- *
- * const signal: Signal<number> = Closed({ by: "receiver" });
- * ```
- */
-export function Closed<T = never, E = never>(
-	closing: mini.Closing,
-): Signal<T, E> {
-	return Signal.fromMini(mini.Closed(closing));
-}
-
-/**
- * Constructs the signal that a bug upstream threw (the `Panicked` variant):
- * a combinator's callback panicked, so the combinator reported it and
- * stopped. It is never an expected failure, so it holds no `E`.
- *
- * @template T - The type of the values it stands in for
- * @template E - The type of the error a failure would hold
- * @param payload - What was thrown
- * @returns A `Panicked` signal holding `payload`
- * @example
- * ```ts
- * import { Panicked, type Signal } from "@sekhmet/nun/signal";
- *
- * const signal: Signal<number> = Panicked(new Error("bad mapping"));
- * ```
- */
-export function Panicked<T = never, E = never>(payload: unknown): Signal<T, E> {
-	return Signal.fromMini(mini.Panicked(payload));
+export function Ended<T = never, R = Ending>(
+	outcome: MiniOutcome<R>,
+): Signal<T, R> {
+	return Signal.fromMini(mini.Ended(outcome));
 }

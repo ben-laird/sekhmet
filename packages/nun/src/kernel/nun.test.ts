@@ -5,10 +5,11 @@
  */
 
 import * as core from "@sekhmet/enum/core/mini";
-import * as option from "@sekhmet/enum/option/mini";
 import * as result from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic";
+import * as outcome from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
+import * as ending from "@/src/ending/mini/mod.ts";
 import * as signals from "@/src/signal/mini/mod.ts";
 import { Nun } from "./nun.ts";
 
@@ -29,38 +30,40 @@ function describe(signal: signals.Signal<unknown, unknown>): string {
 
 Deno.test("a node delivers every signal to every observer, in order", () => {
 	// Given: a node with two observers
-	const node = new Nun<number, string>({ panics: quietRuntime().panics });
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
 	const heard: string[] = [];
 	node.observe((signal) => void heard.push(`a:${describe(signal)}`));
 	node.observe((signal) => void heard.push(`b:${describe(signal)}`));
 
-	// When: two values and a terminal are delivered
+	// When: two values and a end are delivered
 	node.deliver(signals.Next(1));
 	node.deliver(signals.Next(2));
-	node.deliver(signals.Done());
+	node.deliver(signals.Ended(outcome.Ok(ending.Done())));
 
 	// Then: each observer heard each signal, signal by signal
 	assertEquals(
 		heard,
-		["a:Next", "b:Next", "a:Next", "b:Next", "a:Done", "b:Done"],
+		["a:Next", "b:Next", "a:Next", "b:Next", "a:Ended", "b:Ended"],
 		"each observer should hear each signal, signal by signal",
 	);
 });
 
 Deno.test("a delivery made while delivering is queued, not recursed into", () => {
 	// Given: a node whose first observer delivers 2 when it hears 1
-	const node = new Nun<number, string>({ panics: quietRuntime().panics });
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
 	const heard: string[] = [];
 	node.observe((signal) => {
-		const value = signals.unwrapNextOr(signal, 0);
+		const value = signals.unwrapOr(signal, 0);
 		heard.push(`a:${value}`);
 		if (value === 1) {
 			node.deliver(signals.Next(2));
 		}
 	});
-	node.observe(
-		(signal) => void heard.push(`b:${signals.unwrapNextOr(signal, 0)}`),
-	);
+	node.observe((signal) => void heard.push(`b:${signals.unwrapOr(signal, 0)}`));
 
 	// When: 1 is delivered
 	node.deliver(signals.Next(1));
@@ -73,58 +76,59 @@ Deno.test("a delivery made while delivering is queued, not recursed into", () =>
 	);
 });
 
-Deno.test("nothing is delivered after a terminal, and later deliveries are refused with it", () => {
+Deno.test("nothing is delivered after the end, and later deliveries are refused with it", () => {
 	// Given: a node closed by the sender
-	const node = new Nun<number, string>({ panics: quietRuntime().panics });
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
 	const heard: string[] = [];
 	node.observe((signal) => void heard.push(describe(signal)));
-	const first = node.deliver(signals.Closed({ by: "sender" }));
+	const closedBySender = outcome.Ok(ending.Closed({ by: "sender" }));
+	const first = node.deliver(signals.Ended(closedBySender));
 
-	// When: more signals arrive, another terminal among them
+	// When: more signals arrive, another end among them
 	const late = node.deliver(signals.Next(1));
-	const again = node.deliver(signals.Failed("late"));
+	const again = node.deliver(signals.Ended(outcome.Ok(ending.Done())));
 
-	// Then: only the terminal was heard, and both were refused with it
-	assertEquals(heard, ["Closed"], "only the terminal should be heard");
+	// Then: only the end was heard, and both were refused with it
+	assertEquals(heard, ["Ended"], "only the end should be heard");
 
-	assertEquals(result.isOk(first), true, "the terminal should be delivered");
+	assertEquals(result.isOk(first), true, "the end should be delivered");
 
 	assertEquals(
-		result.isErr(late) && signals.closed(result.unwrapErr(late)),
-		option.Some({ by: "sender" }),
-		"a late value should be refused with the terminal",
+		late,
+		result.Err(closedBySender),
+		"a late value should be refused with the end",
 	);
 
 	assertEquals(
-		result.isErr(again) && signals.closed(result.unwrapErr(again)),
-		option.Some({ by: "sender" }),
-		"a late terminal should be refused with the first one",
+		again,
+		result.Err(closedBySender),
+		"a late end should be refused with the first one",
 	);
-
-	assertEquals(node.isClosed(), true, "the node should be closed");
 });
 
-Deno.test("an observer added after the terminal hears it at once", () => {
+Deno.test("an observer added after the end hears it at once", () => {
 	// Given: a node that already finished
-	const node = new Nun<number, string>({ panics: quietRuntime().panics });
-	node.deliver(signals.Done());
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
+	node.deliver(signals.Ended(outcome.Ok(ending.Done())));
 
 	// When: an observer is added
 	const heard: string[] = [];
 	const detach = node.observe((signal) => void heard.push(describe(signal)));
 	detach();
 
-	// Then: it heard the terminal, and detaching is harmless
-	assertEquals(
-		heard,
-		["Done"],
-		"a late observer should hear the terminal at once",
-	);
+	// Then: it heard the end, and detaching is harmless
+	assertEquals(heard, ["Ended"], "a late observer should hear the end at once");
 });
 
 Deno.test("an observer detached during a delivery hears nothing more", () => {
 	// Given: two observers, the first detaching the second
-	const node = new Nun<number, string>({ panics: quietRuntime().panics });
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
 	const heard: string[] = [];
 	let detachSecond = (): void => {};
 	node.observe(() => {
@@ -142,7 +146,7 @@ Deno.test("an observer detached during a delivery hears nothing more", () => {
 Deno.test("an observer that throws is a reported panic and is detached; the rest still hear", () => {
 	// Given: a quiet runtime and a throwing observer before a listening one
 	const { panics, reported } = quietRuntime();
-	const node = new Nun<number, string>({ panics });
+	const node = new Nun<number, ending.Ending>({ panics });
 	const heard: string[] = [];
 	node.observe(() => {
 		throw new Error("observer bug");
@@ -162,7 +166,9 @@ Deno.test("an observer that throws is a reported panic and is detached; the rest
 
 Deno.test("observing the same function twice is two observers", () => {
 	// Given: one function observed twice
-	const node = new Nun<number, string>({ panics: quietRuntime().panics });
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
 	let count = 0;
 	const observer = (): void => {
 		count += 1;

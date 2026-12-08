@@ -13,6 +13,8 @@ export type {
 	FeatureBase,
 	FunctionFeature,
 	JointMethod,
+	MainDefault,
+	MainImport,
 	MethodDoc,
 	NamespaceProperty,
 	Payloads,

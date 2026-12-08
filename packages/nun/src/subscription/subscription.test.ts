@@ -10,9 +10,9 @@ import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
-import { SubscriptionStatus, Unsubscribed } from "@/src/status/main/mod.ts";
+import { SubscriptionStatus } from "@/src/status/main/mod.ts";
 
-Deno.test("a subscription is Active until a terminal ends it, and its status leads the stream", () => {
+Deno.test("a subscription is Active until an end ends it, and its status leads the stream", () => {
 	// Given: a subscriber that reads its own status as it hears each signal
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
@@ -24,21 +24,21 @@ Deno.test("a subscription is Active until a terminal ends it, and its status lea
 		);
 	});
 
-	// When: a value and a terminal arrive
+	// When: a value and an end arrive
 	sender.send(1);
 	sender.close();
 
-	// Then: it was Active for the value, and already Ended for the terminal
+	// Then: it was Active for the value, and already Ended for the end
 	assertEquals(
 		seen,
-		["Next while Active", "Closed while Ended"],
-		"the status should end before the terminal is heard",
+		["Next while Active", "Ended while Ended"],
+		"the status should end before the end is heard",
 	);
 
 	assertEquals(
-		subscription.status().isEndedAnd((t) => core.unionKinds(t) === "Closed"),
+		subscription.status().isEndedAnd((end) => end.unwrap().isClosed()),
 		true,
-		"the subscription should end with the terminal",
+		"the subscription should end with the end",
 	);
 });
 
@@ -54,7 +54,7 @@ Deno.test("closing a subscription unsubscribes it, idempotently, and leaves the 
 	);
 	receiver.subscribe((signal) => void second.push(core.unionKinds(signal)));
 
-	// When: the first closes twice, then a value and a terminal arrive
+	// When: the first closes twice, then a value and an end arrive
 	subscription.close();
 	subscription.close();
 	sender.send(1);
@@ -65,7 +65,7 @@ Deno.test("closing a subscription unsubscribes it, idempotently, and leaves the 
 
 	assertEquals(
 		second,
-		["Next", "Done"],
+		["Next", "Ended"],
 		"the other subscription should hear everything",
 	);
 
@@ -82,8 +82,8 @@ Deno.test("closing a subscription unsubscribes it, idempotently, and leaves the 
 	);
 });
 
-Deno.test("closing after a terminal keeps the terminal as the status", () => {
-	// Given: a subscription a terminal ended
+Deno.test("closing after an end keeps the end as the status", () => {
+	// Given: a subscription an end ended
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
@@ -97,7 +97,7 @@ Deno.test("closing after a terminal keeps the terminal as the status", () => {
 	assertEquals(
 		subscription.status().isEnded(),
 		true,
-		"the terminal should stay the status",
+		"the end should stay the status",
 	);
 });
 
@@ -128,7 +128,7 @@ Deno.test("a subscription's lifetime can be adopted into a tree of your own", ()
 	const app = new Lifetime<undefined, "shutdown">({ value: undefined, panics });
 	app.adopt({
 		child: subscription.lifetime(),
-		fromParent: () => Unsubscribed(),
+		fromParent: () => undefined,
 	});
 
 	// When: the app shuts down, then a value arrives
@@ -159,17 +159,14 @@ Deno.test("an observer that throws is unsubscribed, ended with Panicked, and the
 	const heard: string[] = [];
 	receiver.subscribe((signal) => void heard.push(core.unionKinds(signal)));
 
-	// When: two values and a terminal arrive
+	// When: two values and an end arrive
 	sender.send(1);
 	sender.send(2);
 	sender.done();
 
 	// Then: the thrower ran once and was unsubscribed with a Panic caused by
 	// what it threw; the panic was reported once; the other heard everything
-	const terminal = thrower.status().unwrapEnded();
-	const payload = core.isolate(terminal, "Panicked")
-		? core.union(terminal)
-		: undefined;
+	const payload = thrower.status().unwrapEnded().unwrapPanicked();
 
 	assertEquals(calls, 1, "the thrower should run once");
 
@@ -183,27 +180,27 @@ Deno.test("an observer that throws is unsubscribed, ended with Panicked, and the
 
 	assertEquals(
 		heard,
-		["Next", "Next", "Done"],
+		["Next", "Next", "Ended"],
 		"the other subscriber should hear everything",
 	);
 });
 
-Deno.test("an observer that throws on the terminal keeps the terminal as its status", () => {
+Deno.test("an observer that throws on the end keeps the end as its status", () => {
 	// Given: a subscriber that throws when it hears the end
 	const panics = definePanicRuntime();
 	panics.setHook(() => {});
 	const { sender, receiver } = channel<number>({ panics });
 	const subscription = receiver.subscribe((signal) => {
-		if (signal.isDone()) throw new Error("bug at the end");
+		if (signal.isEnded()) throw new Error("bug at the end");
 	});
 
 	// When: the stream ends
 	sender.done();
 
-	// Then: the terminal ended it first, and the first end wins
+	// Then: the end ended it first, and the first end wins
 	assertEquals(
-		subscription.status().isEndedAnd((t) => core.unionKinds(t) === "Done"),
+		subscription.status().isEndedAnd((end) => end.isOk()),
 		true,
-		"the terminal should stay the status",
+		"the end should stay the status",
 	);
 });

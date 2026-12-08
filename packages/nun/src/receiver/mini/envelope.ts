@@ -6,6 +6,7 @@
  * @module
  */
 
+import type { Ending } from "@/src/ending/mini/core.ts";
 import type { Scheduler } from "@/src/scheduler/scheduler.ts";
 import type { Receiver } from "./core.ts";
 import { map } from "./transform.ts";
@@ -30,7 +31,7 @@ export interface Envelope<P> {
  * own. Chain it with `let`: `receiver.let(stamp({ scheduler }))`.
  *
  * @template P The type of the payloads
- * @template E The type of the error a failure holds; pass it for a
+ * @template R The type of the end; pass it for a
  *   stream that can fail (`stamp<Query, HttpError>`)
  * @param options The scheduler whose clock stamps the time
  * @returns The combinator
@@ -41,14 +42,14 @@ export interface Envelope<P> {
  * import { channel } from "@sekhmet/nun/channel";
  * import { type Envelope, stamp, subscribe } from "@sekhmet/nun/receiver/mini";
  * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
- * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
+ * import { inspect } from "@sekhmet/nun/signal/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const scheduler = new VirtualScheduler();
  * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
  * const heard: Envelope<string>[] = [];
  * subscribe(stamp<string>({ scheduler })(receiver), (signal) => {
- * 	if (isNext(signal)) heard.push(unwrapNext(signal));
+ * 	inspect(signal, (value) => void heard.push(value));
  * });
  *
  * scheduler.schedule({ work: () => void sender.send("a"), delay: 5 });
@@ -56,9 +57,9 @@ export interface Envelope<P> {
  * assertEquals(heard, [{ seq: 0, time: 5, payload: "a" }]);
  * ```
  */
-export function stamp<P, E = never>(options: {
+export function stamp<P, R = Ending>(options: {
 	readonly scheduler: Scheduler;
-}): (source: Receiver<P, E>) => Receiver<Envelope<P>, E> {
+}): (source: Receiver<P, R>) => Receiver<Envelope<P>, R> {
 	const { scheduler } = options;
 	return (source) => {
 		let seq = 0;
@@ -74,7 +75,7 @@ export function stamp<P, E = never>(options: {
  * Takes each envelope's payload back out.
  *
  * @template P The type of the payloads
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self A receiver of envelopes
  * @returns A receiver of their payloads
  *
@@ -83,19 +84,19 @@ export function stamp<P, E = never>(options: {
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel } from "@sekhmet/nun/channel";
  * import { type Envelope, subscribe, unwrap } from "@sekhmet/nun/receiver/mini";
- * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
+ * import { inspect } from "@sekhmet/nun/signal/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<Envelope<string>>({ panics: definePanicRuntime() });
  * const heard: string[] = [];
  * subscribe(unwrap(receiver), (signal) => {
- * 	if (isNext(signal)) heard.push(unwrapNext(signal));
+ * 	inspect(signal, (value) => void heard.push(value));
  * });
  *
  * sender.send({ seq: 0, time: 0, payload: "a" });
  * assertEquals(heard, ["a"]);
  * ```
  */
-export function unwrap<P, E>(self: Receiver<Envelope<P>, E>): Receiver<P, E> {
+export function unwrap<P, R>(self: Receiver<Envelope<P>, R>): Receiver<P, R> {
 	return map(self, (envelope) => envelope.payload);
 }

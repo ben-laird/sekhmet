@@ -101,9 +101,12 @@ function isSimpleReceiver(expression: string): boolean {
 export function toMethodForm({
 	code,
 	name,
+	curried = false,
 }: {
 	code: string;
 	name: string;
+	/** Whether the method is uncurried: `name(x)(args)` becomes `x.name(args)`. */
+	curried?: boolean;
 }): string | undefined {
 	const call = `${name}(`;
 	let output = "";
@@ -128,12 +131,17 @@ export function toMethodForm({
 		const receiverText = code.slice(argStart, end).trim();
 		if (receiverText === "") return undefined;
 
-		const receiver = toMethodForm({ code: receiverText, name });
+		const receiver = toMethodForm({ code: receiverText, name, curried });
 		if (receiver === undefined) return undefined;
 
 		const wrapped = isSimpleReceiver(receiver) ? receiver : `(${receiver})`;
 		output += `${code.slice(cursor, at)}${wrapped}.${name}(`;
 
+		// An uncurried call's second argument list is the method's own.
+		if (curried && code.charAt(end) === ")" && code.charAt(end + 1) === "(") {
+			cursor = end + 2;
+			continue;
+		}
 		cursor = code.charAt(end) === "," ? end + 1 : end;
 		while (code.charAt(cursor) === " " && code.charAt(end) === ",") cursor++;
 	}
@@ -243,12 +251,16 @@ function importedName(specifier: string): string {
  * Rewrites the named imports of a JSDoc example from a feature's mini
  * entrypoint (or one of its subpaths) to its main entrypoint. Names that
  * became methods are dropped, since main calls them on the receiver; names
- * main leaves out stay imported from mini. An import left empty is removed.
+ * main leaves out stay imported from mini, unless their main form lives in
+ * another entrypoint (`relocated`), which they are imported from instead.
+ * An import left empty is removed.
  *
  * @param options.code - The example code
  * @param options.entrypoint - The main entrypoint (e.g. `@sekhmet/enum/option`)
  * @param options.methods - Mini functions that are methods in main
  * @param options.omitted - Mini exports main does not export
+ * @param options.relocated - Omitted exports whose main form another entrypoint exports, by name
+ * @param options.only - The only names that move to main, when given; the rest stay on mini
  * @returns The rewritten code
  */
 export function toMainImports({
@@ -256,11 +268,15 @@ export function toMainImports({
 	entrypoint,
 	methods,
 	omitted,
+	relocated = new Map(),
+	only,
 }: {
 	code: string;
 	entrypoint: string;
 	methods: ReadonlySet<string>;
 	omitted: ReadonlySet<string>;
+	relocated?: ReadonlyMap<string, string>;
+	only?: ReadonlySet<string>;
 }): string {
 	const mini = `${entrypoint}/mini`;
 
@@ -282,19 +298,32 @@ export function toMainImports({
 					(specifier) =>
 						specifier !== "" && !methods.has(importedName(specifier)),
 				);
-			const isOmitted = (specifier: string): boolean =>
-				omitted.has(importedName(specifier));
+			const isOmitted = (specifier: string): boolean => {
+				const name = importedName(specifier);
+				return omitted.has(name) || (only !== undefined && !only.has(name));
+			};
 			const head = typeOnly === undefined ? "import" : "import type";
 			const render = (names: string[], specifier: string): string =>
 				names.length === 0
 					? ""
 					: `${head} { ${names.join(", ")} } from "${specifier}";\n`;
 
+			const homes = new Map<string, string[]>();
+			for (const specifier of kept.filter(isOmitted)) {
+				const home = relocated.get(importedName(specifier)) ?? from;
+				homes.set(home, [...(homes.get(home) ?? []), specifier]);
+			}
+
 			return (
 				render(
 					kept.filter((specifier) => !isOmitted(specifier)),
 					entrypoint,
-				) + render(kept.filter(isOmitted), from)
+				) +
+				[...homes]
+					.map(([home, names]) => {
+						return render(names, home);
+					})
+					.join("")
 			);
 		},
 	);

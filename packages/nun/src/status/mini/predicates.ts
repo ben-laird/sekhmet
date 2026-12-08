@@ -11,13 +11,13 @@ import {
 	isolate,
 	isolateAnd,
 } from "@sekhmet/enum/core/mini";
-import type { Terminal } from "@/src/signal/mini/core.ts";
+import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import type { SubscriptionStatus, SubscriptionStatusVariants } from "./core.ts";
 
 /**
  * Checks whether the subscription still hears its receiver.
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The status to check
  * @returns Whether it is `Active`
  *
@@ -30,70 +30,72 @@ import type { SubscriptionStatus, SubscriptionStatusVariants } from "./core.ts";
  * assertEquals(isActive(Unsubscribed()), false);
  * ```
  */
-export function isActive<E>(
-	self: SubscriptionStatus<E>,
-): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Active">> &
-	SubscriptionStatus<E> {
+export function isActive<R>(
+	self: SubscriptionStatus<R>,
+): self is Enum<Isolate<SubscriptionStatusVariants<R>, "Active">> &
+	SubscriptionStatus<R> {
 	return isolate(self, "Active");
 }
 
 /**
- * Checks whether a terminal reached the subscription.
+ * Checks whether the stream's end reached the subscription.
  *
- * Narrows the variant, so the terminal can be read directly.
+ * Narrows the variant, so the end's outcome can be read directly.
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The status to check
  * @returns Whether it is `Ended`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Done } from "@sekhmet/nun/signal/mini";
+ * import { Done } from "@sekhmet/nun/ending/mini";
  * import { Active, Ended, isEnded } from "@sekhmet/nun/status/mini";
+ * import { Ok } from "@sekhmet/panic/outcome/mini";
  *
- * assertEquals(isEnded(Ended(Done())), true);
+ * assertEquals(isEnded(Ended(Ok(Done()))), true);
  * assertEquals(isEnded(Active()), false);
  * ```
  */
-export function isEnded<E>(
-	self: SubscriptionStatus<E>,
-): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Ended">> &
-	SubscriptionStatus<E> {
+export function isEnded<R>(
+	self: SubscriptionStatus<R>,
+): self is Enum<Isolate<SubscriptionStatusVariants<R>, "Ended">> &
+	SubscriptionStatus<R> {
 	return isolate(self, "Ended");
 }
 
 /**
- * Checks whether a terminal that satisfies a predicate reached the
- * subscription.
+ * Checks whether the stream's end reached the subscription with an
+ * outcome that satisfies a predicate.
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The status to check
- * @param predicate Tests the terminal
+ * @param predicate Tests the outcome
  * @returns Whether it is `Ended` and the predicate holds
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Closed, Done, isClosed } from "@sekhmet/nun/signal/mini";
+ * import { Done } from "@sekhmet/nun/ending/mini";
  * import { Ended, isEndedAnd } from "@sekhmet/nun/status/mini";
+ * import { isPanicked, Ok, Panicked } from "@sekhmet/panic/outcome/mini";
  *
- * assertEquals(isEndedAnd(Ended(Closed({ by: "sender" })), (t) => isClosed(t)), true);
- * assertEquals(isEndedAnd(Ended(Done()), (t) => isClosed(t)), false);
+ * assertEquals(isEndedAnd(Ended(Panicked("bug")), isPanicked), true);
+ * assertEquals(isEndedAnd(Ended(Ok(Done())), isPanicked), false);
  * ```
  */
-export function isEndedAnd<E>(
-	self: SubscriptionStatus<E>,
-	predicate: (terminal: Terminal<E>) => boolean,
-): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Ended">> &
-	SubscriptionStatus<E> {
+export function isEndedAnd<R>(
+	self: SubscriptionStatus<R>,
+	predicate: (outcome: Outcome<R>) => boolean,
+): self is Enum<Isolate<SubscriptionStatusVariants<R>, "Ended">> &
+	SubscriptionStatus<R> {
 	return isolateAnd(self, "Ended", predicate);
 }
 
 /**
  * Checks whether the subscriber closed the subscription first.
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The status to check
  * @returns Whether it is `Unsubscribed`
  *
@@ -106,9 +108,9 @@ export function isEndedAnd<E>(
  * assertEquals(isUnsubscribed(Active()), false);
  * ```
  */
-export function isUnsubscribed<E>(
-	self: SubscriptionStatus<E>,
-): self is Enum<Isolate<SubscriptionStatusVariants<E>, "Unsubscribed">> &
-	SubscriptionStatus<E> {
+export function isUnsubscribed<R>(
+	self: SubscriptionStatus<R>,
+): self is Enum<Isolate<SubscriptionStatusVariants<R>, "Unsubscribed">> &
+	SubscriptionStatus<R> {
 	return isolate(self, "Unsubscribed");
 }

@@ -10,129 +10,136 @@
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Done } from "@sekhmet/nun/signal";
+ * import { Done } from "@sekhmet/nun/ending";
  * import { Ended, Unsubscribed } from "@sekhmet/nun/status";
+ * import { Ok } from "@sekhmet/panic/outcome";
  *
- * assertEquals(Ended(Done()).ended().isSome(), true);
+ * assertEquals(Ended(Ok(Done())).ended().isSome(), true);
  * assertEquals(Unsubscribed().isActive(), false);
  * ```
  *
  * @module
  */
 
-import type { Enum, Isolate } from "@sekhmet/enum/core/mini";
+import type {
+	Eliminate,
+	Enum,
+	Isolate,
+	MatchArms,
+	RawEnum,
+	Split,
+} from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
+import type { Ending } from "@sekhmet/nun/ending";
+import { Outcome } from "@sekhmet/panic/outcome";
+import type { Outcome as MiniOutcome } from "@sekhmet/panic/outcome/mini";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
-import type { Signal, Terminal } from "@/src/signal/mini/core.ts";
 import * as mini from "../mini/mod.ts";
 
-export type { SubscriptionStatusVariants } from "../mini/mod.ts";
-
 /**
- * Where a subscription is, queryable at any time. It leads the stream: a
- * terminal ends the subscription before its observer hears it, so the
- * observer already reads `Ended` while it handles the terminal.
+ * Where a subscription is, queryable at any time. It leads the stream: an
+ * end ends the subscription before its observer hears it, so the observer
+ * already reads `Ended` while it handles the `Ended` signal.
  *
  * This is the main, method-chaining `SubscriptionStatus`: every `self`-first function of the mini API is a method, and methods whose mini form returns `SubscriptionStatus` return this class. It extends the mini {@linkcode mini.SubscriptionStatus}, so instances work with the mini functions too.
  *
- * @template E - The type of the error a failure holds
+ * @template R - The type of the end, `Ending` by default
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { match } from "@sekhmet/enum/core/mini";
- * import { Done } from "@sekhmet/nun/signal/mini";
+ * import { Done } from "@sekhmet/nun/ending";
  * import { Active, Ended, type SubscriptionStatus } from "@sekhmet/nun/status";
+ * import { Ok } from "@sekhmet/panic/outcome";
  *
- * const describe = (status: SubscriptionStatus): string =>
- * 	match(status)({
+ * const describe = (status: SubscriptionStatus): string => {
+ * 	return status.match({
  * 		Active: () => "active",
  * 		Ended: () => "ended",
  * 		Unsubscribed: () => "unsubscribed",
  * 	});
+ * };
  *
  * assertEquals(describe(Active()), "active");
- * assertEquals(describe(Ended(Done())), "ended");
+ * assertEquals(describe(Ended(Ok(Done()))), "ended");
  * ```
  */
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface types the struct params, as Struct's does, since isolatedDeclarations forbids a computed class key
 export class SubscriptionStatus<
-	out E = never,
-> extends mini.SubscriptionStatus<E> {
+	out R = Ending,
+> extends mini.SubscriptionStatus<R> {
 	/**
 	 * Views a mini {@linkcode mini.SubscriptionStatus} as a main `SubscriptionStatus`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The SubscriptionStatus to convert
 	 * @returns A main `SubscriptionStatus` built from `self`'s params
 	 */
-	static fromMini<E = never>(
-		self: mini.SubscriptionStatus<E>,
-	): SubscriptionStatus<E> {
+	static fromMini<R = Ending>(
+		self: mini.SubscriptionStatus<R>,
+	): SubscriptionStatus<R> {
 		if (self instanceof SubscriptionStatus) return self;
 
 		const params = getStructParams(self);
-		const view = new SubscriptionStatus<E>(...params.variant);
-		view[struct] = params;
+		const $variant = params.variant;
+		const variant = ((): SubscriptionStatusVariants<R> => {
+			if ($variant[0] === "Ended") {
+				const outcome = $variant[1];
+				return ["Ended", Outcome.fromMini(outcome)];
+			}
+
+			return $variant;
+		})();
+		const view = new SubscriptionStatus<R>(...variant);
+		view[struct] = Object.assign(params, { variant });
 
 		return view;
 	}
 
 	/**
-	 * Reads the terminal that reached the subscription.
+	 * Reads how the stream ended for the subscription.
 	 *
-	 * @returns `Some(terminal)` for `Ended`, otherwise `None`
+	 * @returns `Some(outcome)` for `Ended`, otherwise `None`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { isNone, isSome } from "@sekhmet/enum/option/mini";
-	 * import { Done } from "@sekhmet/nun/signal/mini";
+	 * import { Done } from "@sekhmet/nun/ending";
 	 * import { Active, Ended } from "@sekhmet/nun/status";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(isSome(Ended(Done()).ended()), true);
+	 * assertEquals(isSome(Ended(Ok(Done())).ended()), true);
 	 * assertEquals(isNone(Active().ended()), true);
 	 * ```
 	 * @see {@link mini.ended}
 	 */
-	ended(): Option<Terminal<E>> {
-		return Option.fromMini(mini.ended(this));
+	ended(): Option<Outcome<R>> {
+		return Option.fromMini(mini.ended<R>(this)).map(($value0) => {
+			return Outcome.fromMini($value0);
+		});
 	}
 
 	/**
-	 * Takes the terminal that reached the subscription, or panics with
-	 * `message`.
+	 * Matches a status exhaustively, one arm per variant: `@sekhmet/enum`'s
+	 * `match`, typed for `SubscriptionStatus`. The main `SubscriptionStatus`'s
+	 * `.match(arms)` is its method form.
 	 *
-	 * @param message - The panic's message when it is not `Ended`
-	 * @returns The terminal
+	 * @returns Takes the arms and returns what the status's arm returns
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unionKinds } from "@sekhmet/enum/core/mini";
-	 * import { Done } from "@sekhmet/nun/signal/mini";
-	 * import { Ended } from "@sekhmet/nun/status";
+	 * import { Active } from "@sekhmet/nun/status";
 	 *
-	 * assertEquals(unionKinds(Ended(Done()).expectEnded("ended")), "Done");
+	 * const described = Active().match({
+	 * 	Active: () => "active",
+	 * 	Ended: () => "ended",
+	 * 	Unsubscribed: () => "unsubscribed",
+	 * });
+	 * assertEquals(described, "active");
 	 * ```
-	 * @see {@link mini.expectEnded}
+	 * @see {@link mini.match}
 	 */
-	expectEnded(message: string): Terminal<E> {
-		return mini.expectEnded(this, message);
-	}
-
-	/**
-	 * Takes the terminal that reached the subscription, or panics.
-	 *
-	 * @returns The terminal
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { unionKinds } from "@sekhmet/enum/core/mini";
-	 * import { Failed } from "@sekhmet/nun/signal/mini";
-	 * import { Ended } from "@sekhmet/nun/status";
-	 *
-	 * assertEquals(unionKinds(Ended(Failed("x")).unwrapEnded()), "Failed");
-	 * ```
-	 * @see {@link mini.unwrapEnded}
-	 */
-	unwrapEnded(): Terminal<E> {
-		return mini.unwrapEnded(this);
+	match<U>(arms: MatchArms<SubscriptionStatusVariants<R>, U>): U;
+	match<U>(arms: MatchArms<mini.SubscriptionStatusVariants<R>, U>): U {
+		return mini.match<R>(this)(arms);
 	}
 
 	/**
@@ -149,59 +156,60 @@ export class SubscriptionStatus<
 	 * ```
 	 * @see {@link mini.isActive}
 	 */
-	isActive(): this is Enum<
-		Isolate<mini.SubscriptionStatusVariants<E>, "Active">
-	> &
-		SubscriptionStatus<E> {
-		return mini.isActive(this);
+	isActive(): this is Enum<Isolate<SubscriptionStatusVariants<R>, "Active">> &
+		SubscriptionStatus<R> {
+		return mini.isActive<R>(this);
 	}
 
 	/**
-	 * Checks whether a terminal reached the subscription.
+	 * Checks whether the stream's end reached the subscription.
 	 *
-	 * Narrows the variant, so the terminal can be read directly.
+	 * Narrows the variant, so the end's outcome can be read directly.
 	 *
 	 * @returns Whether it is `Ended`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Done } from "@sekhmet/nun/signal/mini";
+	 * import { Done } from "@sekhmet/nun/ending";
 	 * import { Active, Ended } from "@sekhmet/nun/status";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(Ended(Done()).isEnded(), true);
+	 * assertEquals(Ended(Ok(Done())).isEnded(), true);
 	 * assertEquals(Active().isEnded(), false);
 	 * ```
 	 * @see {@link mini.isEnded}
 	 */
-	isEnded(): this is Enum<
-		Isolate<mini.SubscriptionStatusVariants<E>, "Ended">
-	> &
-		SubscriptionStatus<E> {
-		return mini.isEnded(this);
+	isEnded(): this is Enum<Isolate<SubscriptionStatusVariants<R>, "Ended">> &
+		SubscriptionStatus<R> {
+		return mini.isEnded<R>(this);
 	}
 
 	/**
-	 * Checks whether a terminal that satisfies a predicate reached the
-	 * subscription.
+	 * Checks whether the stream's end reached the subscription with an
+	 * outcome that satisfies a predicate.
 	 *
-	 * @param predicate - Tests the terminal
+	 * @param predicate - Tests the outcome
 	 * @returns Whether it is `Ended` and the predicate holds
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Closed, Done, isClosed } from "@sekhmet/nun/signal/mini";
+	 * import { Done } from "@sekhmet/nun/ending";
 	 * import { Ended } from "@sekhmet/nun/status";
+	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
+	 * import { isPanicked } from "@sekhmet/panic/outcome/mini";
 	 *
-	 * assertEquals(Ended(Closed({ by: "sender" })).isEndedAnd((t) => isClosed(t)), true);
-	 * assertEquals(Ended(Done()).isEndedAnd((t) => isClosed(t)), false);
+	 * assertEquals(Ended(Panicked("bug")).isEndedAnd(isPanicked), true);
+	 * assertEquals(Ended(Ok(Done())).isEndedAnd(isPanicked), false);
 	 * ```
 	 * @see {@link mini.isEndedAnd}
 	 */
 	isEndedAnd(
-		predicate: (terminal: Terminal<E>) => boolean,
-	): this is Enum<Isolate<mini.SubscriptionStatusVariants<E>, "Ended">> &
-		SubscriptionStatus<E> {
-		return mini.isEndedAnd(this, predicate);
+		predicate: (outcome: Outcome<R>) => boolean,
+	): this is Enum<Isolate<SubscriptionStatusVariants<R>, "Ended">> &
+		SubscriptionStatus<R> {
+		return mini.isEndedAnd<R>(this, ($arg0) => {
+			return predicate(Outcome.fromMini($arg0));
+		});
 	}
 
 	/**
@@ -219,18 +227,71 @@ export class SubscriptionStatus<
 	 * @see {@link mini.isUnsubscribed}
 	 */
 	isUnsubscribed(): this is Enum<
-		Isolate<mini.SubscriptionStatusVariants<E>, "Unsubscribed">
+		Isolate<SubscriptionStatusVariants<R>, "Unsubscribed">
 	> &
-		SubscriptionStatus<E> {
-		return mini.isUnsubscribed(this);
+		SubscriptionStatus<R> {
+		return mini.isUnsubscribed<R>(this);
+	}
+
+	/**
+	 * Takes the end's outcome, or panics with `message`.
+	 *
+	 * @param message - The panic's message when it is not `Ended`
+	 * @returns The outcome
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is not `Ended`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { Ended } from "@sekhmet/nun/status";
+	 * import { Ok } from "@sekhmet/panic/outcome";
+	 *
+	 * assertEquals(Ended(Ok(Done())).expectEnded("an end"), Ok(Done()));
+	 * ```
+	 * @see {@link mini.expectEnded}
+	 */
+	expectEnded(message: string): Outcome<R> {
+		return Outcome.fromMini(mini.expectEnded<R>(this, message));
+	}
+
+	/**
+	 * Takes the end's outcome, or panics.
+	 *
+	 * @returns The outcome
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is not `Ended`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Ended } from "@sekhmet/nun/status";
+	 * import { Panicked } from "@sekhmet/panic/outcome";
+	 *
+	 * assertEquals(Ended(Panicked("bug")).unwrapEnded(), Panicked("bug"));
+	 * ```
+	 * @see {@link mini.unwrapEnded}
+	 */
+	unwrapEnded(): Outcome<R> {
+		return Outcome.fromMini(mini.unwrapEnded<R>(this));
 	}
 }
+
+/** A main `SubscriptionStatus`'s struct params, whose variant holds main payloads. */
+export interface SubscriptionStatus<out R = Ending> {
+	/** The struct params, whose variant holds main payloads. */
+	[struct]: RawEnum<SubscriptionStatusVariants<R>>;
+}
+
+/**
+ * The variants of a main `SubscriptionStatus`: mini's {@linkcode mini.SubscriptionStatusVariants} with each converted payload spelled as its main form, so `match` arms, accessors and unwraps see main values.
+ */
+export type SubscriptionStatusVariants<R = Ending> =
+	| Split<{ Ended: [outcome: Outcome<R>] }>
+	| Eliminate<mini.SubscriptionStatusVariants<R>, "Ended">;
 
 /**
  * Constructs the status of a subscription that still hears its receiver
  * (the `Active` variant).
  *
- * @template E - The type of the error a failure holds
+ * @template R - The type of the end
  * @returns An `Active` status
  * @example
  * ```ts
@@ -239,38 +300,37 @@ export class SubscriptionStatus<
  * const status: SubscriptionStatus = Active();
  * ```
  */
-export function Active<E = never>(): SubscriptionStatus<E> {
+export function Active<R = Ending>(): SubscriptionStatus<R> {
 	return SubscriptionStatus.fromMini(mini.Active());
 }
 
 /**
- * Constructs the status of a subscription a terminal reached (the `Ended`
- * variant). It takes any `Signal<never>`, which `Done()`, `Failed(error)`
- * and `Closed(closing)` are, and holds it as a {@linkcode Terminal}; a
- * `Next` (which no `Signal<never>` can be without a cast) panics.
+ * Constructs the status of a subscription the stream's end reached (the
+ * `Ended` variant), holding that end's outcome.
  *
- * @template E - The type of the error a failure holds
- * @param terminal - The terminal that reached it
- * @returns An `Ended` status holding `terminal`
+ * @template R - The type of the end, inferred from `outcome`
+ * @param outcome - How the stream ended for it
+ * @returns An `Ended` status
  * @example
  * ```ts
- * import { Closed } from "@sekhmet/nun/signal/mini";
+ * import { Closed } from "@sekhmet/nun/ending";
  * import { Ended, type SubscriptionStatus } from "@sekhmet/nun/status";
+ * import { Ok } from "@sekhmet/panic/outcome";
  *
- * const status: SubscriptionStatus = Ended(Closed({ by: "sender" }));
+ * const status: SubscriptionStatus = Ended(Ok(Closed({ by: "sender" })));
  * ```
  */
-export function Ended<E = never>(
-	terminal: Signal<never, E>,
-): SubscriptionStatus<E> {
-	return SubscriptionStatus.fromMini(mini.Ended(terminal));
+export function Ended<R = Ending>(
+	outcome: MiniOutcome<R>,
+): SubscriptionStatus<R> {
+	return SubscriptionStatus.fromMini(mini.Ended(outcome));
 }
 
 /**
  * Constructs the status of a subscription its subscriber closed (the
  * `Unsubscribed` variant).
  *
- * @template E - The type of the error a failure holds
+ * @template R - The type of the end
  * @returns An `Unsubscribed` status
  * @example
  * ```ts
@@ -279,6 +339,6 @@ export function Ended<E = never>(
  * const status: SubscriptionStatus = Unsubscribed();
  * ```
  */
-export function Unsubscribed<E = never>(): SubscriptionStatus<E> {
+export function Unsubscribed<R = Ending>(): SubscriptionStatus<R> {
 	return SubscriptionStatus.fromMini(mini.Unsubscribed());
 }

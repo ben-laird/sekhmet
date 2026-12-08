@@ -9,27 +9,24 @@ import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import { installDispose } from "@/src/kernel/dispose.ts";
+import { Ok as Returned } from "@sekhmet/panic/outcome/mini";
 import {
 	Closed,
 	type Closer,
+	type Closing,
 	Done,
-	Failed,
-	Next,
-	type Signal,
-	type Terminal,
-} from "@/src/signal/mini/core.ts";
+} from "@/src/ending/mini/core.ts";
+import { installDispose } from "@/src/kernel/dispose.ts";
+import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 
 /**
- * Where a sender's signals go: it takes a signal, or refuses it with the
- * terminal that closed it.
+ * Where a sender's signals go: it takes a signal, or refuses it with who
+ * already ended the stream (`{ by: "sender" }` after `done` or `close`,
+ * `{ by: "receiver" }` once the receiver closed).
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
  */
-export type Deliver<T, E = never> = (
-	signal: Signal<T, E>,
-) => MiniResult<void, Terminal<unknown>>;
+export type Deliver<T> = (signal: Signal<T>) => MiniResult<void, Closing>;
 
 /**
  * The write-only view of a node: it sends values, ends the stream, and
@@ -38,21 +35,25 @@ export type Deliver<T, E = never> = (
  * `Sender<"a">`.
  *
  * A sender is its own `Lifetime`, owned by nothing. Closing it delivers
- * `Closed({ by: "sender" })` to its receiver's subscribers.
+ * `Ended(Ok(Closed({ by: "sender" })))` to its receiver's subscribers,
+ * however its lifetime ended: `by` names the view, and can't be forged.
  *
  * - `send(value)` delivers `Next(value)`;
- * - `done()` and `fail(error)` end the stream (the producer finished, or
- *   failed);
+ * - `done()` ends the stream: the producer finished
+ *   (`Ended(Ok(Done()))`), and the sender's lifetime goes on;
  * - `close()` severs the connection, and ends the sender's lifetime.
  *
- * Each delivery returns `Ok`, or `Err` of the terminal that already closed
- * the node: a sender can't send after its stream ended or its receiver
- * closed.
+ * A sender can't fail a stream: a source that can fail sends `Result`
+ * values (`channel<Result<T, E>>`), and `failFast` lifts the first `Err`
+ * into the stream's end.
+ *
+ * `send` and `done` return `Ok`, or `Err` of who already ended the
+ * stream: `{ by: "sender" }` (you did, with `done` or `close`) or
+ * `{ by: "receiver" }` (stop producing).
  *
  * Get one from `channel`.
  *
  * @template T The type of the values it sends
- * @template E The type of the error a failure holds
  *
  * @example
  * ```ts
@@ -66,14 +67,14 @@ export type Deliver<T, E = never> = (
  * receiver.subscribe((signal) => void heard.push(unionKinds(signal)));
  *
  * assertEquals(sender.send("hi").isOk(), true);
- * sender.close();
- * assertEquals(sender.send("late").isErr(), true);
- * assertEquals(heard, ["Next", "Closed"]);
+ * receiver.close();
+ * assertEquals(sender.send("late").unwrapErr(), { by: "receiver" });
+ * assertEquals(heard, ["Next", "Ended"]);
  * ```
  */
-export class Sender<in T, in E = never> {
-	readonly #deliver: Deliver<T, E>;
-	readonly #lifetime: Lifetime<undefined, Closer>;
+export class Sender<in T> {
+	readonly #deliver: Deliver<T>;
+	readonly #lifetime: Lifetime<undefined, undefined>;
 
 	/**
 	 * Builds a sender over a way to deliver. `channel` builds the senders
@@ -87,17 +88,18 @@ export class Sender<in T, in E = never> {
 		deliver,
 		panics,
 	}: {
-		readonly deliver: Deliver<T, E>;
+		readonly deliver: Deliver<T>;
 		readonly panics: PanicBoundary;
 	}) {
 		this.#deliver = deliver;
-		this.#lifetime = new Lifetime<undefined, Closer>({
+		this.#lifetime = new Lifetime<undefined, undefined>({
 			value: undefined,
 			panics,
-			disposeCause: "sender",
+			disposeCause: undefined,
 		});
-		this.#lifetime.defer((by) => {
-			deliver(Closed({ by }));
+		const by: Closer = "sender";
+		this.#lifetime.defer(() => {
+			deliver(Ended(Returned(Closed({ by }))));
 		});
 	}
 
@@ -105,48 +107,40 @@ export class Sender<in T, in E = never> {
 	 * Sends a value: delivers `Next(value)`.
 	 *
 	 * @param value The value
-	 * @returns `Ok`, or `Err` of the terminal that already closed the node
+	 * @returns `Ok`, or `Err` of who already ended the stream
 	 */
-	send(value: T): Result<void, Terminal<unknown>> {
+	send(value: T): Result<void, Closing> {
 		return this.#send(Next(value));
 	}
 
 	/**
-	 * Ends the stream: the producer finished. Delivers `Done()`.
+	 * Ends the stream: the producer finished. Delivers `Ended(Ok(Done()))`.
+	 * The sender's lifetime goes on; `close` ends it.
 	 *
-	 * @returns `Ok`, or `Err` of the terminal that already closed the node
+	 * @returns `Ok`, or `Err` of who already ended the stream
 	 */
-	done(): Result<void, Terminal<unknown>> {
-		return this.#send(Done());
-	}
-
-	/**
-	 * Ends the stream: the producer failed. Delivers `Failed(error)`.
-	 *
-	 * @param error What it failed with
-	 * @returns `Ok`, or `Err` of the terminal that already closed the node
-	 */
-	fail(error: E): Result<void, Terminal<unknown>> {
-		return this.#send(Failed(error));
+	done(): Result<void, Closing> {
+		return this.#send(Ended(Returned(Done())));
 	}
 
 	/**
 	 * Closes the sender: ends its lifetime, which delivers
-	 * `Closed({ by: "sender" })`. Idempotent; on a node already closed it
-	 * delivers nothing.
+	 * `Ended(Ok(Closed({ by: "sender" })))`. Idempotent; on a stream that
+	 * already ended it delivers nothing.
 	 */
 	close(): void {
-		this.#lifetime.end("sender");
+		this.#lifetime.end(undefined);
 	}
 
 	/**
 	 * The sender's own lifetime, to adopt into a tree of your own or to
-	 * defer cleanups on. Ending it with a cause closes the sender with that
-	 * cause as the `Closed` signal's `by`.
+	 * defer cleanups on. Its cause carries nothing: however it ends, the
+	 * sender closes with `by: "sender"`. Adopt it into a parent with any
+	 * cause with `fromParent: () => undefined`.
 	 *
 	 * @returns The lifetime
 	 */
-	lifetime(): Lifetime<undefined, Closer> {
+	lifetime(): Lifetime<undefined, undefined> {
 		return this.#lifetime;
 	}
 
@@ -156,13 +150,13 @@ export class Sender<in T, in E = never> {
 	static {
 		installDispose({
 			target: Sender.prototype,
-			dispose: function (this: Sender<never, never>): void {
+			dispose: function (this: Sender<never>): void {
 				this.close();
 			},
 		});
 	}
 
-	#send(signal: Signal<T, E>): Result<void, Terminal<unknown>> {
+	#send(signal: Signal<T>): Result<void, Closing> {
 		const delivered = this.#deliver(signal);
 		if (isErr(delivered)) {
 			return Err(unwrapErr(delivered));

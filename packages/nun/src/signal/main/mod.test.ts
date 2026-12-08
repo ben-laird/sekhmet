@@ -1,29 +1,31 @@
 /** The main Signal: a mini one with methods, handing out main values. */
 
 import { Option } from "@sekhmet/enum/option";
+import { Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
+import * as miniOutcome from "@sekhmet/panic/outcome/mini";
 import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
+import { Done } from "@/src/ending/main/mod.ts";
 import * as mini from "../mini/mod.ts";
-import { Closed, Done, Failed, Next, Signal } from "./mod.ts";
+import { Ended, Next, Signal } from "./mod.ts";
 
 Deno.test("main Signal is a mini one, and fromMini views a mini one", () => {
-	// Given: a mini signal, its main view, and a main signal
-	const miniSignal = mini.Next(1);
-	const view = Signal.fromMini(miniSignal);
-	const main = Done<number>();
+	// Given: a mini signal ending with a mini outcome, its main view, and a main signal
+	const view = Signal.fromMini(mini.Ended(miniOutcome.Panicked("bug")));
+	const main = Next(1);
 
-	// When: the view is read
-	const viewIsNext = view.isNext();
+	// When: the view's outcome is read
+	const outcome = view.unwrapEnded();
 
-	// Then: both are main and mini, and a main signal views as itself
+	// Then: the view is main and holds a main Outcome; a main signal views as itself
 	assertInstanceOf(view, Signal, "a view should be main");
 
-	assertInstanceOf(main, mini.Signal, "a main signal should be mini");
+	assertInstanceOf(outcome, Outcome, "the view's outcome should be main");
 
-	assertEquals(viewIsNext, true, "the view should read the mini variant");
+	assertInstanceOf(main, mini.Signal, "a main signal should be mini");
 
 	assertStrictEquals(
 		Signal.fromMini(main),
@@ -36,40 +38,48 @@ Deno.test("main Signal methods read it and return main values", () => {
 	/** The value the Next signal holds; doubled by the mapping. */
 	const VALUE = 21;
 
-	// Given: one main signal of each kind
-	const signals: Signal<number, string>[] = [
-		Next(VALUE),
-		Done(),
-		Failed("x"),
-		Closed({ by: "sender" }),
-	];
+	// Given: a value and an end
+	const next = Next(VALUE);
+	const end = Ended(Ok(Done()));
 
 	// When: each is mapped and read
-	const mapped = signals.map((signal) => signal.map((n) => n * 2));
-	const closings = signals.map((signal) => signal.closed());
+	const doubled = next.map((n) => n * 2);
+	const read = end.ended();
 
-	// Then: map returns main signals, and the accessors main Options
-	assertInstanceOf(mapped[0], Signal, "map should hand out a main Signal");
+	// Then: map returns a main Signal, and ended a main Option of a main Outcome
+	assertInstanceOf(doubled, Signal, "map should hand out a main Signal");
+
+	assertEquals(doubled.unwrap(), VALUE * 2, "map should map the value");
+
+	assertInstanceOf(read, Option, "ended should hand out a main Option");
 
 	assertEquals(
-		mapped[0]?.unwrapNext(),
-		VALUE * 2,
-		"map should map the Next value",
+		read.unwrap().unwrap().isDone(),
+		true,
+		"the outcome should hold the Ending",
 	);
+});
 
+Deno.test("main Signal matches with a method", () => {
+	// Given: a value, an end and a panic
+	const signals = [
+		Next(1),
+		Ended<number>(Ok(Done())),
+		Ended<number>(Panicked("bug")),
+	];
+
+	// When: each is matched
+	const described = signals.map((signal) => {
+		return signal.match({
+			Next: (value) => `next ${value}`,
+			Ended: (outcome) => (outcome.isPanicked() ? "bug" : "ended"),
+		});
+	});
+
+	// Then: each ran its own arm, with a main Outcome in Ended's
 	assertEquals(
-		signals.map((signal) => signal.isTerminal()),
-		[false, true, true, true],
-		"every variant but Next should be a terminal",
-	);
-
-	for (const closing of closings) {
-		assertInstanceOf(closing, Option, "closed should hand out a main Option");
-	}
-
-	assertEquals(
-		closings[3]?.unwrap(),
-		{ by: "sender" },
-		"closed should read Closed's payload",
+		described,
+		["next 1", "ended", "bug"],
+		"match should run each signal's own arm",
 	);
 });

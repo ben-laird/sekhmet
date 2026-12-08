@@ -1,0 +1,94 @@
+/**
+ * The main edge: where a main receiver's signals leave nun. The kernel
+ * builds mini signals, so the main `Receiver`'s `subscribe` is this
+ * module's, which hands each observer a main `Signal` holding a main
+ * `Outcome` of a main end ({@linkcode toMainSignal}).
+ *
+ * Hand-written: an end's type `R` is a type parameter, which a generated
+ * main can't convert. The main `Receiver` borrows these as its methods.
+ *
+ * @module
+ */
+
+import { type MainEnd, toMainOutcome } from "@/src/ending/main/convert.ts";
+import type { Receiver } from "@/src/receiver/mini/core.ts";
+import { subscribe as subscribeMini } from "@/src/receiver/mini/core.ts";
+import { Signal } from "@/src/signal/main/mod.ts";
+import type { Signal as MiniSignal } from "@/src/signal/mini/core.ts";
+import { mapEnded } from "@/src/signal/mini/transform.ts";
+import type { Subscription } from "@/src/subscription/subscription.ts";
+
+/**
+ * Converts a signal to main: the main `Signal`, its end's outcome the main
+ * `Outcome` of the end converted by `toMainEnd`.
+ *
+ * @template T The type of the values
+ * @template R The type of the end
+ * @param signal The signal to convert
+ * @returns The main signal
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Done } from "@sekhmet/nun/ending/mini";
+ * import { toMainSignal } from "@sekhmet/nun/receiver/edge";
+ * import { Ended } from "@sekhmet/nun/signal/mini";
+ * import { Ok } from "@sekhmet/panic/outcome/mini";
+ *
+ * assertEquals(toMainSignal(Ended(Ok(Done()))).unwrapEnded().unwrap().isDone(), true);
+ * ```
+ */
+export function toMainSignal<T, R>(
+	signal: MiniSignal<T, R>,
+): Signal<T, MainEnd<R>> {
+	return Signal.fromMini(mapEnded(signal, toMainOutcome));
+}
+
+/**
+ * Subscribes an observer: it hears every signal from now on, in order,
+ * synchronously, until the stream's end reaches it or the subscription
+ * closes. On a receiver whose stream already ended, it hears that end at
+ * once. Each signal is a main `Signal`, whose end is a main `Outcome` of a
+ * main `Ending` (or of the main `Result` `failFast` ends with).
+ *
+ * The subscription's status leads the stream: the end ends the
+ * subscription (`Ended(outcome)`) before the observer hears it. An
+ * observer that throws is a panic, reported through the runtime's hook,
+ * and is unsubscribed: its status becomes `Ended(Panicked(payload))` and
+ * it hears nothing more. The other observers still hear the signal.
+ *
+ * @template T The type of the values
+ * @template R The type of the end
+ * @param self The receiver
+ * @param observer What hears each signal
+ * @returns The subscription
+ *
+ * @example
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { channel } from "@sekhmet/nun";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+ * const heard: string[] = [];
+ * const subscription = receiver.subscribe((signal) => {
+ * 	heard.push(signal.match({
+ * 		Next: (n) => `next ${n}`,
+ * 		Ended: (outcome) => (outcome.unwrap().isDone() ? "done" : "closed"),
+ * 	}));
+ * });
+ *
+ * sender.send(1);
+ * sender.done();
+ * assertEquals(heard, ["next 1", "done"]);
+ * assertEquals(subscription.status().isEnded(), true);
+ * ```
+ */
+export function subscribe<T, R>(
+	self: Receiver<T, R>,
+	observer: (signal: Signal<T, MainEnd<R>>) => void,
+): Subscription<R> {
+	return subscribeMini(self, (signal) => {
+		observer(toMainSignal(signal));
+	});
+}

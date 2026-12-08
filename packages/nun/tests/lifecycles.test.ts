@@ -3,18 +3,17 @@
  * A room's sender, its receiver and each member's subscription are three
  * independent lifetimes. Closing the sender ends the stream for everyone
  * with `Closed({ by: "sender" })`; closing the receiver ends it with
- * `Closed({ by: "receiver" })` and refuses the sender from then on; closing
- * a subscription only stops that one member hearing. Each subscription's
- * status can be read at any time and matched as an enum, and every view
- * closes at the end of a `using` scope.
+ * `Closed({ by: "receiver" })` and refuses the sender from then on, with
+ * that same `Closing`; closing a subscription only stops that one member
+ * hearing. Each subscription's status can be read at any time and matched,
+ * and every view closes at the end of a `using` scope: bind the receiver
+ * first and the sender second, so the sender closes first.
  *
  * Exercises `@sekhmet/nun`'s `Sender`, `Receiver` and `Subscription`
- * lifetimes, `SubscriptionStatus`, and `using`.
+ * lifetimes, `SubscriptionStatus`, `Ending`, and `using`.
  */
 
-import { match } from "@sekhmet/enum/core/mini";
 import { channel, type Receiver, type Subscription } from "@sekhmet/nun";
-import { isClosed } from "@sekhmet/nun/signal/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
@@ -29,14 +28,15 @@ const HELLO: Message = { from: "ada", text: "hello" };
 
 /** Describes where a member's subscription is, as a status line would. */
 function presence(subscription: Subscription): string {
-	return match(subscription.status())({
+	return subscription.status().match({
 		Active: () => "listening",
-		Ended: (terminal) => {
-			return match(terminal)({
+		Ended: (outcome) => {
+			if (outcome.isPanicked()) {
+				return "member crashed";
+			}
+			return outcome.unwrap().match({
 				Done: () => "room finished",
-				Failed: () => "room failed",
 				Closed: ({ by }) => `room closed by ${by}`,
-				Panicked: () => "member crashed",
 			});
 		},
 		Unsubscribed: () => "left",
@@ -51,7 +51,7 @@ function join(room: Receiver<Message>): {
 	const heard: string[] = [];
 	const subscription = room.subscribe((signal) => {
 		if (signal.isNext()) {
-			heard.push(signal.unwrapNext().text);
+			heard.push(signal.unwrap().text);
 		}
 	});
 	return { heard, subscription };
@@ -69,7 +69,7 @@ Deno.test("the host closing the room ends every member's subscription", () => {
 	const late = room.sender.send(HELLO);
 
 	// Then: both members heard the message, then the close; the late post
-	// was refused with the terminal that ended the room
+	// was refused, saying the sender closed the room
 	assertEquals(ada.heard, ["hello"], "a member should hear the message once");
 
 	assertEquals(
@@ -79,9 +79,9 @@ Deno.test("the host closing the room ends every member's subscription", () => {
 	);
 
 	assertEquals(
-		late.isErr() && isClosed(late.unwrapErr()),
+		late.isErrAnd(({ by }) => by === "sender"),
 		true,
-		"a post after the close should be refused as closed",
+		"a post after the close should be refused as closed by the sender",
 	);
 });
 
@@ -103,13 +103,8 @@ Deno.test("the room's reader closing it refuses the host's next post", () => {
 	);
 
 	assertEquals(
-		match(refused.unwrapErr())({
-			Done: () => "finished",
-			Failed: () => "failed",
-			Closed: ({ by }) => `closed by ${by}`,
-			Panicked: () => "crashed",
-		}),
-		"closed by receiver",
+		refused.unwrapErr().by,
+		"receiver",
 		"the refusal should say the receiver closed the room",
 	);
 });
@@ -145,7 +140,7 @@ Deno.test("a using scope closes a subscription when the block ends", () => {
 	{
 		using _visit = room.receiver.subscribe((signal) => {
 			if (signal.isNext()) {
-				heard.push(signal.unwrapNext().text);
+				heard.push(signal.unwrap().text);
 			}
 		});
 		room.sender.send(HELLO);
@@ -156,27 +151,28 @@ Deno.test("a using scope closes a subscription when the block ends", () => {
 	assertEquals(heard, ["hello"], "the scope should end the subscription");
 });
 
-Deno.test("a room opened with using closes both views when the block ends", () => {
+Deno.test("a room opened with using closes the sender first, so members hear the sender's close", () => {
 	// Given: a member outside a block that opens a room and binds both views
-	// with using (a channel itself isn't disposable, so each view is bound)
+	// with using, the receiver first and the sender second (a channel itself
+	// isn't disposable, so each view is bound)
 	let ada: ReturnType<typeof join> | undefined;
 
 	// When: the block posts once, then ends
 	{
 		const room = channel<Message>({ panics: definePanicRuntime() });
-		using sender = room.sender;
 		using receiver = room.receiver;
+		using sender = room.sender;
 		ada = join(receiver);
 		sender.send(HELLO);
 	}
 
-	// Then: bindings dispose in reverse, so the receiver closed first: the
-	// member ended with the receiver's close, not the sender's
+	// Then: bindings dispose in reverse, so the sender closed first: the
+	// member ended with the sender's close, the way the producer meant it
 	assertEquals(ada.heard, ["hello"], "the member should hear the message");
 
 	assertEquals(
 		presence(ada.subscription),
-		"room closed by receiver",
-		"the last binding, the receiver, should close first",
+		"room closed by sender",
+		"the last binding, the sender, should close first",
 	);
 });

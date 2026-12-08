@@ -1,20 +1,22 @@
 /**
  * Errors and panics in a price ticker. An expected failure is a value: the
- * quote feed is a `channel<Quote, FeedError>`, its poller ends it with
- * `fail(error)`, and the ticker matches every terminal, and every kind of
- * error, exhaustively. A bug is a panic: a parser that throws inside `map`
- * ends that branch of the graph with `Panicked`, and a display that throws
- * is unsubscribed, while the feed and its other listeners flow on. Each
- * panic is reported once, through the panic runtime's hook.
+ * quote feed is a `channel<Result<Quote, FeedError>>`, its poller sends an
+ * `Err` when it gives up, and `failFast()` turns the first `Err` into the
+ * end of the stream, `Ended(Ok(Err(error)))`. The ticker matches every end
+ * and every kind of error exhaustively. A bug is a panic: a parser that
+ * throws inside `map` ends that branch of the graph with `Panicked`, and a
+ * display that throws is unsubscribed, while the feed and its other
+ * listeners flow on. Each panic is reported once, through the panic
+ * runtime's hook.
  *
- * Exercises `@sekhmet/nun`'s typed `Failed`, `Panicked`, `merge`'s failure
+ * Exercises `@sekhmet/nun`'s `failFast`, `Panicked` ends, `merge`'s failure
  * rule and the subscription status, with `@sekhmet/panic`'s runtime hook.
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { channel, type Signal } from "@sekhmet/nun";
-import { isPanicked } from "@sekhmet/nun/signal/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
+import { channel, type Ending, type Signal } from "@sekhmet/nun";
 import { definePanicRuntime, Panic, type PanicRuntime } from "@sekhmet/panic";
+import type { Outcome } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 /** One quote: a symbol and its price in cents. */
@@ -35,16 +37,29 @@ const ACME: Quote = { symbol: "ACME", cents: 1250 };
 /** The HTTP status the poller fails with when the server is down. */
 const SERVICE_UNAVAILABLE = 503;
 
-/** How the ticker shows one signal of the quote feed. */
-function ticker(signal: Signal<Quote, FeedError>): string {
-	return match(signal)({
-		Next: ({ symbol, cents }) => `${symbol} ${cents / 100}`,
+/** How long the poller waits before it gives up, in milliseconds. */
+const TIMEOUT_MS = 5000;
+
+/** How the ticker words the end of a feed that can fail. */
+function tickerEnd(outcome: Outcome<Result<Ending, FeedError>>): string {
+	if (outcome.isPanicked()) {
+		return "ticker bug";
+	}
+	const end = outcome.unwrap();
+	if (end.isErr()) {
+		return describeFeedError(end.unwrapErr());
+	}
+	return end.unwrap().match({
 		Done: () => "market closed",
-		Failed: (error) => {
-			return describeFeedError(error);
-		},
 		Closed: ({ by }) => `feed closed by ${by}`,
-		Panicked: () => "ticker bug",
+	});
+}
+
+/** How the ticker shows one signal of the quote feed. */
+function ticker(signal: Signal<Quote, Result<Ending, FeedError>>): string {
+	return signal.match({
+		Next: ({ symbol, cents }) => `${symbol} ${cents / 100}`,
+		Ended: tickerEnd,
 	});
 }
 
@@ -71,27 +86,53 @@ function quietRuntime(): {
 	return { panics, reported };
 }
 
-Deno.test("a poller's typed failure reaches the ticker as Failed, and ends the feed", () => {
-	// Given: a quote feed that can fail with a FeedError, and a ticker on it
-	const feed = channel<Quote, FeedError>({ panics: definePanicRuntime() });
+Deno.test("a poller's Err reaches the ticker as the feed's end, through failFast", () => {
+	// Given: a quote feed of Results, and a ticker on its fail-fast view
+	const feed = channel<Result<Quote, FeedError>>({
+		panics: definePanicRuntime(),
+	});
 	const shown: string[] = [];
-	feed.receiver.subscribe((signal) => void shown.push(ticker(signal)));
+	feed.receiver
+		.failFast()
+		.subscribe((signal) => void shown.push(ticker(signal)));
+	// {}
 
-	// When: the poller sends one quote, the server goes down, and the poller
-	// tries once more
-	feed.sender.send(ACME);
-	feed.sender.fail({ kind: "http", status: SERVICE_UNAVAILABLE });
-	const retry = feed.sender.send(ACME);
+	// When: the poller sends one quote, then the server goes down
+	feed.sender.send(Ok(ACME));
+	feed.sender.send(Err({ kind: "http", status: SERVICE_UNAVAILABLE }));
 
-	// Then: the ticker showed the quote and the typed error; the feed had
-	// ended, so the retry was refused
+	// Then: the ticker showed the quote, then the typed error as its end
 	assertEquals(
 		shown,
 		["ACME 12.5", `feed down (HTTP ${SERVICE_UNAVAILABLE})`],
 		"the ticker should show the quote, then the failure",
 	);
+});
 
-	assertEquals(retry.isErr(), true, "a send after fail should be refused");
+Deno.test("an Ok end is not success when it holds an Err: read the Result inside", () => {
+	// Given: a fail-fast view of a quote feed, keeping its end
+	const feed = channel<Result<Quote, FeedError>>({
+		panics: definePanicRuntime(),
+	});
+	const ends: Outcome<Result<Ending, FeedError>>[] = [];
+	feed.receiver.failFast().subscribe((signal) => {
+		if (signal.isEnded()) ends.push(signal.unwrapEnded());
+	});
+
+	// When: the poller times out
+	feed.sender.send(Err({ kind: "timeout", afterMs: TIMEOUT_MS }));
+
+	// Then: the end's outcome is Ok (nothing panicked), and the Result in it
+	// is the Err
+	const [end] = ends;
+
+	assertEquals(end?.isOk(), true, "a failure should not be a panic");
+
+	assertEquals(
+		end?.unwrap().isErr(),
+		true,
+		"the end should hold the poller's Err",
+	);
 });
 
 Deno.test("a parser that throws inside map ends its branch with Panicked; the feed flows on", () => {
@@ -136,14 +177,14 @@ Deno.test("a parser that throws inside map ends its branch with Panicked; the fe
 });
 
 Deno.test("the parsed branch's end says it was a bug, and holds what was thrown", () => {
-	// Given: a parsed branch over a raw feed, keeping its last signal
+	// Given: a parsed branch over a raw feed, keeping what its end panicked with
 	const { panics } = quietRuntime();
 	const raw = channel<string>({ panics });
 	const parsed = raw.receiver.map((line): Quote => JSON.parse(line));
-	const ends: unknown[] = [];
+	const payloads: unknown[] = [];
 	parsed.subscribe((signal) => {
-		if (signal.isPanicked()) {
-			ends.push(signal.unwrapPanicked());
+		if (signal.isEndedAnd((outcome) => outcome.isPanicked())) {
+			payloads.push(signal.unwrapEnded().unwrapPanicked());
 		}
 	});
 
@@ -152,10 +193,10 @@ Deno.test("the parsed branch's end says it was a bug, and holds what was thrown"
 
 	// Then: the branch ended with Panicked, a Panic caused by the parser's
 	// SyntaxError (a foreign throw is wrapped at the boundary)
-	assertEquals(ends.length, 1, "the branch should end with one Panicked");
+	assertEquals(payloads.length, 1, "the branch should end with one Panicked");
 
 	assertEquals(
-		ends[0] instanceof Panic && ends[0].cause instanceof SyntaxError,
+		payloads[0] instanceof Panic && payloads[0].cause instanceof SyntaxError,
 		true,
 		"the Panicked payload should be a Panic caused by what the parser threw",
 	);
@@ -165,18 +206,19 @@ Deno.test("a display that throws is unsubscribed; the other displays keep tickin
 	// Given: a feed with a broken display that throws on every quote, and a
 	// working one
 	const { panics, reported } = quietRuntime();
-	const feed = channel<Quote, FeedError>({ panics });
+	const feed = channel<Result<Quote, FeedError>>({ panics });
+	const quotes = feed.receiver.failFast();
 	let attempts = 0;
-	const broken = feed.receiver.subscribe(() => {
+	const broken = quotes.subscribe(() => {
 		attempts += 1;
 		throw new RangeError("display overflow");
 	});
 	const shown: string[] = [];
-	feed.receiver.subscribe((signal) => void shown.push(ticker(signal)));
+	quotes.subscribe((signal) => void shown.push(ticker(signal)));
 
 	// When: two quotes arrive, then the market closes
-	feed.sender.send(ACME);
-	feed.sender.send({ ...ACME, cents: 1300 });
+	feed.sender.send(Ok(ACME));
+	feed.sender.send(Ok({ ...ACME, cents: 1300 }));
 	feed.sender.done();
 
 	// Then: the broken display ran once and was unsubscribed, its status
@@ -184,7 +226,7 @@ Deno.test("a display that throws is unsubscribed; the other displays keep tickin
 	assertEquals(attempts, 1, "the broken display should run only once");
 
 	assertEquals(
-		broken.status().isEndedAnd((terminal) => isPanicked(terminal)),
+		broken.status().isEndedAnd((outcome) => outcome.isPanicked()),
 		true,
 		"the broken display's status should be Ended(Panicked)",
 	);
@@ -203,25 +245,26 @@ Deno.test("a display that throws is unsubscribed; the other displays keep tickin
 });
 
 Deno.test("one exchange failing ends the merged feed at once", () => {
-	// Given: two exchanges' feeds merged into one ticker
+	// Given: two exchanges' fail-fast feeds merged into one ticker
 	const panics = definePanicRuntime();
-	const nyse = channel<Quote, FeedError>({ panics });
-	const lse = channel<Quote, FeedError>({ panics });
+	const nyse = channel<Result<Quote, FeedError>>({ panics });
+	const lse = channel<Result<Quote, FeedError>>({ panics });
 	const shown: string[] = [];
 	nyse.receiver
-		.merge(lse.receiver)
+		.failFast()
+		.merge(lse.receiver.failFast())
 		.subscribe((signal) => void shown.push(ticker(signal)));
 	// {}
 
 	// When: the NYSE feed times out, then the LSE sends a quote
-	nyse.sender.fail({ kind: "timeout", afterMs: 5000 });
-	const fromLse = lse.sender.send(ACME);
+	nyse.sender.send(Err({ kind: "timeout", afterMs: TIMEOUT_MS }));
+	const fromLse = lse.sender.send(Ok(ACME));
 
 	// Then: the merged ticker ended with the timeout and heard nothing more;
 	// the LSE's own feed is untouched, so its send went through
 	assertEquals(
 		shown,
-		["feed timed out after 5000ms"],
+		[`feed timed out after ${TIMEOUT_MS}ms`],
 		"the first failure should end the merge",
 	);
 

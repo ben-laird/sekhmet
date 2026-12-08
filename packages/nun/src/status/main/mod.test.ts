@@ -1,13 +1,13 @@
 /** The main SubscriptionStatus: a mini one with methods, handing out main values. */
 
 import { Option } from "@sekhmet/enum/option";
+import { Ok, Outcome } from "@sekhmet/panic/outcome";
 import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
-import { Done } from "@/src/signal/main/mod.ts";
-import * as signalMini from "@/src/signal/mini/mod.ts";
+import { Done } from "@/src/ending/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Active, Ended, SubscriptionStatus, Unsubscribed } from "./mod.ts";
 
@@ -39,12 +39,12 @@ Deno.test("main SubscriptionStatus is a mini one, and fromMini views a mini one"
 
 Deno.test("main SubscriptionStatus methods read it and return main values", () => {
 	// Given: one main status of each kind
-	const statuses = [Active(), Ended(Done()), Unsubscribed()];
+	const statuses = [Active(), Ended(Ok(Done())), Unsubscribed()];
 
 	// When: each is read
 	const ended = statuses.map((status) => status.ended());
 
-	// Then: ended gives main Options, Some only for Ended
+	// Then: ended gives main Options, Some only for Ended, of a main Outcome
 	for (const option of ended) {
 		assertInstanceOf(option, Option, "ended should hand out a main Option");
 	}
@@ -55,9 +55,30 @@ Deno.test("main SubscriptionStatus methods read it and return main values", () =
 		"ended should be Some only for Ended",
 	);
 
+	assertInstanceOf(
+		statuses[1]?.unwrapEnded(),
+		Outcome,
+		"unwrapEnded should take the end's main Outcome",
+	);
+});
+
+Deno.test("main SubscriptionStatus matches with a method", () => {
+	// Given: one main status of each kind
+	const statuses = [Active(), Ended(Ok(Done())), Unsubscribed()];
+
+	// When: each is matched
+	const described = statuses.map((status) => {
+		return status.match({
+			Active: () => "active",
+			Ended: (outcome) => (outcome.isOk() ? "done" : "ended"),
+			Unsubscribed: () => "unsubscribed",
+		});
+	});
+
+	// Then: each ran its own arm
 	assertEquals(
-		signalMini.isDone(statuses[1]?.unwrapEnded() ?? Done()),
-		true,
-		"unwrapEnded should take the terminal that ended the subscription",
+		described,
+		["active", "done", "unsubscribed"],
+		"match should run each status's own arm",
 	);
 });

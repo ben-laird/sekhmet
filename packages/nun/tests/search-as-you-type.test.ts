@@ -87,7 +87,7 @@ function recordRequests({
 	const sent: string[] = [];
 	requests.subscribe((signal) => {
 		if (signal.isNext()) {
-			sent.push(`${signal.unwrapNext().query}@${scheduler.now()}`);
+			sent.push(`${signal.unwrap().query}@${scheduler.now()}`);
 		}
 	});
 	return sent;
@@ -159,8 +159,8 @@ Deno.test("closing the box sends the query still waiting, then ends", () => {
 	const heard: string[] = [];
 	requests.subscribe((signal) => {
 		if (signal.isNext()) {
-			heard.push(`search ${signal.unwrapNext().query}@${scheduler.now()}`);
-		} else if (signal.isClosed()) {
+			heard.push(`search ${signal.unwrap().query}@${scheduler.now()}`);
+		} else if (signal.unwrapEnded().isOkAnd((end) => end.isClosed())) {
 			heard.push(`closed@${scheduler.now()}`);
 		}
 	});
@@ -179,7 +179,7 @@ Deno.test("closing the box sends the query still waiting, then ends", () => {
 	assertEquals(
 		heard,
 		["search deno@100", "closed@100"],
-		"a pending query should flush before the terminal",
+		"a pending query should flush before the end",
 	);
 });
 
@@ -192,7 +192,7 @@ Deno.test("the same graph runs on the runtime's real timers", async () => {
 	const first = new Promise<SearchRequest>((resolve) => {
 		requests.subscribe((signal) => {
 			if (signal.isNext()) {
-				resolve(signal.unwrapNext());
+				resolve(signal.unwrap());
 			}
 		});
 	});

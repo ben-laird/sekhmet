@@ -1,86 +1,37 @@
 /**
- * Reading a subscription's status: `ended` as an `Option`, and the
- * panicking `expectEnded` and `unwrapEnded`.
+ * Reading what a status holds as an `Option`: `ended`.
  *
  * @module
  */
 
-import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
+import { match } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
-import type { Terminal } from "@/src/signal/mini/core.ts";
+import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import type { SubscriptionStatus } from "./core.ts";
 
 /**
- * Reads the terminal that reached the subscription.
+ * Reads how the stream ended for the subscription.
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @param self The status to read
- * @returns `Some(terminal)` for `Ended`, otherwise `None`
+ * @returns `Some(outcome)` for `Ended`, otherwise `None`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, isSome } from "@sekhmet/enum/option/mini";
- * import { Done } from "@sekhmet/nun/signal/mini";
+ * import { Done } from "@sekhmet/nun/ending/mini";
  * import { Active, Ended, ended } from "@sekhmet/nun/status/mini";
+ * import { Ok } from "@sekhmet/panic/outcome/mini";
  *
- * assertEquals(isSome(ended(Ended(Done()))), true);
+ * assertEquals(isSome(ended(Ended(Ok(Done())))), true);
  * assertEquals(isNone(ended(Active())), true);
  * ```
  */
-export function ended<E>(self: SubscriptionStatus<E>): Option<Terminal<E>> {
+export function ended<R>(self: SubscriptionStatus<R>): Option<Outcome<R>> {
 	return match(self)({
-		Active: () => None<Terminal<E>>(),
-		Ended: (terminal) => Some(terminal),
-		Unsubscribed: () => None<Terminal<E>>(),
+		Active: () => None<Outcome<R>>(),
+		Ended: (outcome) => Some(outcome),
+		Unsubscribed: () => None<Outcome<R>>(),
 	});
-}
-
-/**
- * Takes the terminal that reached the subscription, or panics with
- * `message`.
- *
- * @template E The type of the error a failure holds
- * @param self The status
- * @param message The panic's message when it is not `Ended`
- * @returns The terminal
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { unionKinds } from "@sekhmet/enum/core/mini";
- * import { Done } from "@sekhmet/nun/signal/mini";
- * import { Ended, expectEnded } from "@sekhmet/nun/status/mini";
- *
- * assertEquals(unionKinds(expectEnded(Ended(Done()), "ended")), "Done");
- * ```
- */
-export function expectEnded<E>(
-	self: SubscriptionStatus<E>,
-	message: string,
-): Terminal<E> {
-	assertIsolated(self, "Ended", message);
-
-	return union(self);
-}
-
-/**
- * Takes the terminal that reached the subscription, or panics.
- *
- * @template E The type of the error a failure holds
- * @param self The status
- * @returns The terminal
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { unionKinds } from "@sekhmet/enum/core/mini";
- * import { Failed } from "@sekhmet/nun/signal/mini";
- * import { Ended, unwrapEnded } from "@sekhmet/nun/status/mini";
- *
- * assertEquals(unionKinds(unwrapEnded(Ended(Failed("x")))), "Failed");
- * ```
- */
-export function unwrapEnded<E>(self: SubscriptionStatus<E>): Terminal<E> {
-	return expectEnded(self, "SubscriptionStatus unwrapEnded failed!");
 }

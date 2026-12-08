@@ -2,9 +2,10 @@
  * Tying streams to a page's lifetime. Every sender, receiver and
  * subscription is its own `@sekhmet/lifetime` `Lifetime`, owned by
  * nothing, so a page adopts the ones it owns into its own lifetime, and
- * navigating away ends them all, in reverse order of adoption. Adoption
- * maps the page's cause (why it ended) into each child's: a `Closer` for a
- * view, a `SubscriptionStatus` for a subscription.
+ * navigating away ends them all, in reverse order of adoption. A view or a
+ * subscription takes no cause (`fromParent: () => undefined`): each view
+ * ends with its own closer, fixed when it was built, so an adopting parent
+ * can't forge who closed it.
  *
  * Exercises `@sekhmet/nun` with `@sekhmet/lifetime`'s `adopt`, and a
  * producer on a `VirtualScheduler` that stops when its send is refused.
@@ -12,13 +13,11 @@
 
 import { Lifetime } from "@sekhmet/lifetime";
 import {
-	type Closer,
 	channel,
 	type Receiver,
 	type Scheduler,
 	type Sender,
 	type Subscription,
-	Unsubscribed,
 	VirtualScheduler,
 } from "@sekhmet/nun";
 import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic";
@@ -58,8 +57,8 @@ function mountToastList(toasts: Receiver<Toast>): {
 	const shown: string[] = [];
 	const subscription = toasts.subscribe((signal) => {
 		if (signal.isNext()) {
-			shown.push(signal.unwrapNext().text);
-		} else if (signal.isClosed()) {
+			shown.push(signal.unwrap().text);
+		} else if (signal.unwrapEnded().isOkAnd((end) => end.isClosed())) {
 			shown.push("(closed)");
 		}
 	});
@@ -95,7 +94,7 @@ Deno.test("leaving the page closes the sender it owns, and its listeners hear wh
 	const toasts = channel<Toast>({ panics });
 	page.adopt({
 		child: toasts.sender.lifetime(),
-		fromParent: (): Closer => "sender",
+		fromParent: () => undefined,
 	});
 	const list = mountToastList(toasts.receiver);
 
@@ -103,7 +102,8 @@ Deno.test("leaving the page closes the sender it owns, and its listeners hear wh
 	toasts.sender.send(SAVED);
 	page.end("navigated");
 
-	// Then: the list showed the toast, then heard the sender's close
+	// Then: the list showed the toast, then heard the sender's close: the
+	// sender ends with its own closer, whatever ended the page
 	assertEquals(
 		list.shown,
 		["saved", "(closed)"],
@@ -124,12 +124,12 @@ Deno.test("a page that owns a subscription too unsubscribes it first, so it neve
 	const toasts = channel<Toast>({ panics });
 	page.adopt({
 		child: toasts.sender.lifetime(),
-		fromParent: (): Closer => "sender",
+		fromParent: () => undefined,
 	});
 	const list = mountToastList(toasts.receiver);
 	page.adopt({
 		child: list.subscription.lifetime(),
-		fromParent: () => Unsubscribed(),
+		fromParent: () => undefined,
 	});
 
 	// When: the user navigates away
@@ -154,13 +154,13 @@ Deno.test("a producer stops itself once the page closes the receiver it feeds", 
 	const clock = channel<number>({ panics });
 	page.adopt({
 		child: clock.receiver.lifetime(),
-		fromParent: (): Closer => "receiver",
+		fromParent: () => undefined,
 	});
 	const island = mountClock({ clock: clock.sender, scheduler });
 	const heard: number[] = [];
 	clock.receiver.subscribe((signal) => {
 		if (signal.isNext()) {
-			heard.push(signal.unwrapNext());
+			heard.push(signal.unwrap());
 		}
 	});
 

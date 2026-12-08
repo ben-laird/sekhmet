@@ -1,92 +1,124 @@
 /**
- * The Sender: a view that delivers to its node and hands back main Results.
- * Variants are named through enum core's mini `unionKinds`, reached through a
- * namespace import, since the main values have no method for it.
+ * The Sender: a view that sends, finishes and closes, and hands back main
+ * Results whose refusal says who already ended the stream.
  */
 
 import * as core from "@sekhmet/enum/core/mini";
-import { Ok, Result } from "@sekhmet/enum/result";
+import { Err, Ok, Result } from "@sekhmet/enum/result";
+import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
+import type { Ending } from "@/src/ending/main/mod.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import { Sender } from "./sender.ts";
 
-/** An observer that records the variant of each signal it hears. */
-function heardOf<T>(): {
-	readonly heard: string[];
-	readonly observer: (signal: Signal<T>) => void;
-} {
-	const heard: string[] = [];
-	return {
-		heard,
-		observer: (signal) => void heard.push(core.unionKinds(signal)),
-	};
+/** Describes a signal: its value, or how the stream ended. */
+function describe(signal: Signal<number, Ending>): string {
+	return signal.match({
+		Next: (value) => `next ${value}`,
+		Ended: (outcome) => {
+			if (outcome.isPanicked()) return "panicked";
+			return outcome.unwrap().match({
+				Done: () => "done",
+				Closed: ({ by }) => `closed by ${by}`,
+			});
+		},
+	});
 }
 
-Deno.test("a sender's deliveries return main Results: Ok until the node closes", () => {
-	// Given: a channel with a subscriber
+/** A channel of numbers with one subscriber recording what it hears. */
+function heardChannel(): {
+	readonly sender: Sender<number>;
+	readonly receiver: ReturnType<typeof channel<number>>["receiver"];
+	readonly heard: string[];
+} {
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
-	const { heard, observer } = heardOf<number>();
-	receiver.subscribe(observer);
+	const heard: string[] = [];
+	receiver.subscribe((signal) => void heard.push(describe(signal)));
+	return { sender, receiver, heard };
+}
+
+Deno.test("send and done return main Results; after done a send is refused by the sender", () => {
+	// Given: a channel with a subscriber
+	const { sender, heard } = heardChannel();
 
 	// When: it sends, finishes, then sends again
 	const sent = sender.send(1);
 	const done = sender.done();
 	const late = sender.send(2);
 
-	// Then: the late send is refused with the terminal, as a main Result
+	// Then: the late send is refused with who ended it: the sender itself
 	assertInstanceOf(sent, Result, "a delivery should hand back a main Result");
 
-	assertEquals(sent.isOk(), true, "a send before the terminal should be Ok");
+	assertEquals(sent.isOk(), true, "a send before the end should be Ok");
 
-	assertEquals(done.isOk(), true, "the terminal should be delivered");
+	assertEquals(done.isOk(), true, "done should be delivered");
 
 	assertEquals(
-		core.unionKinds(late.unwrapErr()),
-		"Done",
-		"a late send should be refused with the terminal",
+		late.unwrapErr(),
+		{ by: "sender" },
+		"a send after done should be refused by the sender",
 	);
 
-	assertEquals(heard, ["Next", "Done"], "the subscriber should hear both");
+	assertEquals(heard, ["next 1", "done"], "the subscriber should hear both");
 });
 
-Deno.test("fail ends the stream with the producer's error", () => {
+Deno.test("once the receiver closes, a send is refused by the receiver", () => {
+	// Given: a channel with a subscriber
+	const { sender, receiver, heard } = heardChannel();
+
+	// When: the receiver closes, then the producer sends
+	receiver.close();
+	const refused = sender.send(1);
+
+	// Then: the refusal says the receiver closed, so the producer can stop
+	assertEquals(
+		refused.unwrapErr(),
+		{ by: "receiver" },
+		"a send after the receiver closed should be refused by the receiver",
+	);
+
+	assertEquals(heard, ["closed by receiver"], "the subscriber hears the close");
+});
+
+Deno.test("a stream that can fail sends Results; the sender has no fail", () => {
 	/** The producer's error. */
 	const ERROR = "offline";
 
-	// Given: a channel with a subscriber
-	const { sender, receiver } = channel<number, string>({
+	// Given: a channel of Results
+	const { sender, receiver } = channel<Result<number, string>>({
 		panics: definePanicRuntime(),
 	});
 	const errors: string[] = [];
 	receiver.subscribe((signal) => {
-		if (signal.isFailed()) errors.push(signal.unwrapFailed());
+		signal.inspect((value) => {
+			if (value.isErr()) errors.push(value.unwrapErr());
+		});
 	});
 
-	// When: the producer fails
-	sender.fail(ERROR);
+	// When: the producer sends a value, then an error as a value
+	sender.send(Ok(1));
+	sender.send(Err(ERROR));
 
-	// Then: the subscriber heard the failure
-	assertEquals(errors, [ERROR], "the subscriber should hear the error");
+	// Then: the subscriber heard the error as a value, and `fail` doesn't exist
+	assertEquals(errors, [ERROR], "the subscriber should hear the error value");
+
+	assertEquals("fail" in sender, false, "a sender should have no fail");
 });
 
-Deno.test("closing a sender delivers Closed by sender once, and ends its lifetime", () => {
+Deno.test("closing a sender ends the stream by sender once, and ends its lifetime", () => {
 	// Given: a channel with a subscriber
-	const { sender, receiver } = channel<number>({
-		panics: definePanicRuntime(),
-	});
-	const { heard, observer } = heardOf<number>();
-	receiver.subscribe(observer);
+	const { sender, heard } = heardChannel();
 
 	// When: the sender is closed twice
 	sender.close();
 	sender.close();
 
-	// Then: one Closed was heard, the lifetime ended, and sends are refused
-	assertEquals(heard, ["Closed"], "one Closed should be heard");
+	// Then: one close was heard, the lifetime ended, and sends are refused
+	assertEquals(heard, ["closed by sender"], "one close should be heard");
 
 	assertEquals(
 		core.unionKinds(sender.lifetime().phase()),
@@ -97,13 +129,29 @@ Deno.test("closing a sender delivers Closed by sender once, and ends its lifetim
 	assertEquals(sender.send(1).isErr(), true, "a later send should be refused");
 });
 
-Deno.test("using closes a sender at the end of its scope", () => {
-	// Given: a channel whose sender is bound with using
-	const { sender, receiver } = channel<number>({
+Deno.test("a sender adopted into a parent closes by sender, with no annotation", () => {
+	// Given: a page lifetime that adopts the sender with any cause of its own
+	const { sender, heard } = heardChannel();
+	const page = new Lifetime<undefined, string>({
+		value: undefined,
 		panics: definePanicRuntime(),
 	});
-	const { heard, observer } = heardOf<number>();
-	receiver.subscribe(observer);
+	page.adopt({ child: sender.lifetime(), fromParent: () => undefined });
+
+	// When: the page ends
+	page.end("navigated away");
+
+	// Then: the stream ended by sender; the parent's cause can't forge `by`
+	assertEquals(
+		heard,
+		["closed by sender"],
+		"the sender should close by sender",
+	);
+});
+
+Deno.test("using closes a sender at the end of its scope", () => {
+	// Given: a channel whose sender is bound with using
+	const { sender, heard } = heardChannel();
 
 	// When: the scope ends
 	{
@@ -111,11 +159,11 @@ Deno.test("using closes a sender at the end of its scope", () => {
 		scoped.send(1);
 	}
 
-	// Then: the subscriber heard the value, then Closed
+	// Then: the subscriber heard the value, then the close
 	assertEquals(
 		heard,
-		["Next", "Closed"],
-		"the subscriber should hear the value, then Closed",
+		["next 1", "closed by sender"],
+		"the subscriber should hear the value, then the close",
 	);
 });
 
@@ -135,7 +183,7 @@ Deno.test("a sender over your own sink delivers to it", () => {
 	sender.close();
 
 	// Then: the sink got both signals
-	assertEquals(sunk, ["Next", "Closed"], "the sink should get both signals");
+	assertEquals(sunk, ["Next", "Ended"], "the sink should get both signals");
 });
 
 Deno.test("a Sender is contravariant in its value type", () => {
@@ -154,30 +202,6 @@ Deno.test("a Sender is contravariant in its value type", () => {
 		narrow.send("a").isOk(),
 		true,
 		"the narrowed sender should send",
-	);
-
-	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
-});
-
-Deno.test("a Sender is contravariant in its error type", () => {
-	/** The one error the narrowed sender may fail with. */
-	const ERROR = "offline";
-
-	// Given: a sender that may fail with any string
-	const { sender } = channel<number, string>({ panics: definePanicRuntime() });
-
-	// When: it is narrowed to one error, and widened (never run)
-	const narrow: Sender<number, typeof ERROR> = sender;
-	const misuse = (): void => {
-		// @ts-expect-error: widening a sender's error type is rejected
-		const _wide: Sender<number, string | number> = sender;
-	};
-
-	// Then: the narrowed sender still fails with its error
-	assertEquals(
-		narrow.fail(ERROR).isOk(),
-		true,
-		"the narrowed sender should fail with its error",
 	);
 
 	assertEquals(typeof misuse, "function", "the misuse should only be compiled");

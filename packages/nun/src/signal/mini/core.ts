@@ -1,120 +1,79 @@
 /**
- * The `Signal` class, its `Next`, `Done`, `Failed`, `Closed` and `Panicked`
- * constructors, and the `Terminal` it ends with.
+ * The `Signal` class and its `Next` and `Ended` constructors.
  *
  * @module
  */
 
-import { type Eliminate, Enum, type Split } from "@sekhmet/enum/core/mini";
-
-/**
- * Who severed a connection, carried by a `Closed` signal: the receiver
- * decides whether that is an error or a clean end.
- *
- * - `"sender"`: the sender closed;
- * - `"receiver"`: the receiver closed.
- *
- * A channel is never closed as a whole: `channel()` hands out only its two
- * views. To tear one down, close both, or adopt both into one `Lifetime`
- * and end that.
- */
-export type Closer = "sender" | "receiver";
-
-/**
- * What a `Closed` signal holds: who severed the connection.
- *
- * @example
- * ```ts
- * import type { Closing } from "@sekhmet/nun/signal/mini";
- *
- * const closing: Closing = { by: "sender" };
- * ```
- */
-export interface Closing {
-	/** Who severed the connection. */
-	readonly by: Closer;
-}
+import { Enum, type Split } from "@sekhmet/enum/core/mini";
+import type { Outcome } from "@sekhmet/panic/outcome/mini";
+import type { Ending } from "@/src/ending/mini/core.ts";
 
 /**
  * The variant types for a Signal:
  * - `Next`: a value;
- * - `Done`: the producer finished, so no more values come;
- * - `Failed`: the producer failed with an error;
- * - `Closed`: the connection was severed, by the closer it names;
- * - `Panicked`: a bug upstream (a combinator's callback, or an observer
- *   further up) threw; it holds what was thrown.
+ * - `Ended`: the stream's end, as an `Outcome`: `Ok(end)` when nothing
+ *   panicked (a channel's end is an `Ending`, `Done` or `Closed`), or
+ *   `Panicked(payload)` when a bug upstream threw.
  *
- * `Done` and `Failed` are stream terminals; `Closed` is the connection's;
- * `Panicked` is a bug's.
+ * @template T The type of the values
+ * @template R The type of the end
  */
-type Variants<T, E> = Split<{
+type Variants<T, R> = Split<{
 	Next: [value: T];
-	Done: [];
-	Failed: [error: E];
-	Closed: [closing: Closing];
-	Panicked: [payload: unknown];
+	Ended: [outcome: Outcome<R>];
 }>;
 
 export type { Variants as SignalVariants };
 
 /**
- * What a node delivers to its observers, in order: values, then at most one
- * terminal. Match it exhaustively with `match` from `@sekhmet/enum/core`,
- * so the `Closed` case is never forgotten.
+ * What a node delivers to its observers, in order: values, then at most
+ * one end. `Next` is the primary variant, as `Ok` is `Result`'s: the bare
+ * names (`map`, `unwrap`, `expect`, `unwrapOr`, `inspect`) act on it, and
+ * `Ended`'s are suffixed (`mapEnded`, `unwrapEnded`, `expectEnded`).
  *
- * Its error type `E` is what a `Failed` holds. It defaults to `never`: a
- * stream that can't fail, whose `Failed` arm is never reached.
+ * The end is an `Outcome<R>`, so a bug is kept apart from a clean end:
+ * `Ok(end)` when nothing panicked, `Panicked(payload)` when a combinator's
+ * callback or an observer upstream threw. A channel's end `R` is an
+ * `Ending`: `Done` (the producer finished) or `Closed({ by })` (a view
+ * severed the connection). A stream that can fail sends `Result` values,
+ * and `failFast` lifts its first `Err` into the end:
+ * `Ok(Err(error))`, with `R` a `Result<Ending, E>`.
  *
  * @template T The type of the values
- * @template E The type of the error a failure holds
+ * @template R The type of the end, `Ending` by default
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { match } from "@sekhmet/enum/core/mini";
- * import { Closed, Next, type Signal } from "@sekhmet/nun/signal/mini";
+ * import { Closed, isDone } from "@sekhmet/nun/ending/mini";
+ * import { Ended, match, Next, type Signal } from "@sekhmet/nun/signal/mini";
+ * import { isOkAnd, Ok } from "@sekhmet/panic/outcome/mini";
  *
- * const describe = (signal: Signal<number, Error>): string =>
- * 	match(signal)({
+ * const describe = (signal: Signal<number>): string => {
+ * 	return match(signal)({
  * 		Next: (value) => `next ${value}`,
- * 		Done: () => "done",
- * 		Failed: (error) => `failed: ${error.message}`,
- * 		Closed: ({ by }) => `closed by ${by}`,
- * 		Panicked: () => "panicked",
+ * 		Ended: (outcome) => (isOkAnd(outcome, isDone) ? "done" : "ended otherwise"),
  * 	});
+ * };
  *
  * assertEquals(describe(Next(1)), "next 1");
- * assertEquals(describe(Closed({ by: "sender" })), "closed by sender");
+ * assertEquals(describe(Ended(Ok(Closed({ by: "sender" })))), "ended otherwise");
  * ```
  */
-export class Signal<out T, out E = never> extends Enum<Variants<T, E>> {}
-
-/**
- * A signal that ends a stream: `Done`, `Failed`, `Closed` or `Panicked`,
- * never `Next`.
- * It holds no value, so it fits a signal of any value type with the same
- * error type.
- *
- * @template E The type of the error a failure holds
- *
- * @example
- * ```ts
- * import { Done, isTerminal, type Signal, type Terminal } from "@sekhmet/nun/signal/mini";
- *
- * const signal: Signal<number> = Done();
- * if (isTerminal(signal)) {
- * 	const terminal: Terminal = signal;
- * }
- * ```
- */
-export type Terminal<E = never> = Enum<Eliminate<Variants<never, E>, "Next">> &
-	Signal<never, E>;
+export class Signal<out T, out R = Ending> extends Enum<Variants<T, R>> {
+	/**
+	 * Type-only, never set: the signal's value and end types, so inferring
+	 * them from a subclass (main's `Signal`) reads them here first, not from
+	 * the variants, where `Next` and `Ended` both hold one payload.
+	 */
+	declare readonly "~types"?: { readonly value: T; readonly end: R };
+}
 
 /**
  * Constructs a signal carrying a value (the `Next` variant).
  *
  * @template T The type of the value
- * @template E The type of the error a failure would hold
+ * @template R The type of the end it stands in for
  * @param value The value
  * @returns A `Next` signal holding `value`
  *
@@ -125,84 +84,31 @@ export type Terminal<E = never> = Enum<Eliminate<Variants<never, E>, "Next">> &
  * const signal: Signal<number> = Next(42);
  * ```
  */
-export function Next<T, E = never>(value: T): Signal<T, E> {
-	return new Signal<T, E>("Next", value);
+export function Next<T, R = Ending>(value: T): Signal<T, R> {
+	return new Signal<T, R>("Next", value);
 }
 
 /**
- * Constructs the signal that the producer finished (the `Done` variant).
+ * Constructs the signal that ends a stream (the `Ended` variant), holding
+ * how it ended.
  *
  * @template T The type of the values it stands in for
- * @template E The type of the error a failure would hold
- * @returns A `Done` signal
+ * @template R The type of the end, inferred from `outcome`
+ * @param outcome How the stream ended: `Ok(end)`, or `Panicked(payload)`
+ * @returns An `Ended` signal holding `outcome`
  *
  * @example
  * ```ts
- * import { Done, type Signal } from "@sekhmet/nun/signal/mini";
+ * import { Done } from "@sekhmet/nun/ending/mini";
+ * import { Ended, type Signal } from "@sekhmet/nun/signal/mini";
+ * import { Ok, Panicked } from "@sekhmet/panic/outcome/mini";
  *
- * const signal: Signal<number> = Done();
+ * const finished: Signal<number> = Ended(Ok(Done()));
+ * const bug: Signal<number> = Ended(Panicked(new Error("bad mapping")));
  * ```
  */
-export function Done<T = never, E = never>(): Signal<T, E> {
-	return new Signal<T, E>("Done");
-}
-
-/**
- * Constructs the signal that the producer failed (the `Failed` variant).
- *
- * @param error What it failed with
- * @template T The type of the values it stands in for
- * @template E The type of the error, inferred from `error`
- * @returns A `Failed` signal
- *
- * @example
- * ```ts
- * import { Failed, type Signal } from "@sekhmet/nun/signal/mini";
- *
- * const signal: Signal<number, Error> = Failed(new Error("offline"));
- * ```
- */
-export function Failed<T = never, E = unknown>(error: E): Signal<T, E> {
-	return new Signal<T, E>("Failed", error);
-}
-
-/**
- * Constructs the signal that a connection was severed (the `Closed`
- * variant).
- *
- * @param closing Who severed it
- * @template T The type of the values it stands in for
- * @template E The type of the error a failure would hold
- * @returns A `Closed` signal
- *
- * @example
- * ```ts
- * import { Closed, type Signal } from "@sekhmet/nun/signal/mini";
- *
- * const signal: Signal<number> = Closed({ by: "receiver" });
- * ```
- */
-export function Closed<T = never, E = never>(closing: Closing): Signal<T, E> {
-	return new Signal<T, E>("Closed", closing);
-}
-
-/**
- * Constructs the signal that a bug upstream threw (the `Panicked` variant):
- * a combinator's callback panicked, so the combinator reported it and
- * stopped. It is never an expected failure, so it holds no `E`.
- *
- * @template T The type of the values it stands in for
- * @template E The type of the error a failure would hold
- * @param payload What was thrown
- * @returns A `Panicked` signal holding `payload`
- *
- * @example
- * ```ts
- * import { Panicked, type Signal } from "@sekhmet/nun/signal/mini";
- *
- * const signal: Signal<number> = Panicked(new Error("bad mapping"));
- * ```
- */
-export function Panicked<T = never, E = never>(payload: unknown): Signal<T, E> {
-	return new Signal<T, E>("Panicked", payload);
+export function Ended<T = never, R = Ending>(
+	outcome: Outcome<R>,
+): Signal<T, R> {
+	return new Signal<T, R>("Ended", outcome);
 }

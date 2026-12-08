@@ -5,56 +5,61 @@
  * @module
  */
 
-import { assertEliminated, Enum, type Split } from "@sekhmet/enum/core/mini";
-import type { Signal, Terminal } from "@/src/signal/mini/core.ts";
+import { Enum, type Split } from "@sekhmet/enum/core/mini";
+import type { Outcome } from "@sekhmet/panic/outcome/mini";
+import type { Ending } from "@/src/ending/mini/core.ts";
 
 /**
  * The variant types for a SubscriptionStatus:
  * - `Active`: the subscription still hears its receiver;
- * - `Ended`: a terminal reached it, which it holds; `Ended(Panicked(payload))`
- *   when a bug upstream threw, or its own observer did;
+ * - `Ended`: the stream's end reached it, and it holds that end's outcome;
+ *   `Ended(Panicked(payload))` when a bug upstream threw, or its own
+ *   observer did;
  * - `Unsubscribed`: its subscriber closed it first.
+ *
+ * @template R The type of the end
  */
-type Variants<E> = Split<{
+type Variants<R> = Split<{
 	Active: [];
-	Ended: [terminal: Terminal<E>];
+	Ended: [outcome: Outcome<R>];
 	Unsubscribed: [];
 }>;
 
 export type { Variants as SubscriptionStatusVariants };
 
 /**
- * Where a subscription is, queryable at any time. It leads the stream: a
- * terminal ends the subscription before its observer hears it, so the
- * observer already reads `Ended` while it handles the terminal.
+ * Where a subscription is, queryable at any time. It leads the stream: an
+ * end ends the subscription before its observer hears it, so the observer
+ * already reads `Ended` while it handles the `Ended` signal.
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end, `Ending` by default
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { match } from "@sekhmet/enum/core/mini";
- * import { Done } from "@sekhmet/nun/signal/mini";
- * import { Active, Ended, type SubscriptionStatus } from "@sekhmet/nun/status/mini";
+ * import { Done } from "@sekhmet/nun/ending/mini";
+ * import { Active, Ended, match, type SubscriptionStatus } from "@sekhmet/nun/status/mini";
+ * import { Ok } from "@sekhmet/panic/outcome/mini";
  *
- * const describe = (status: SubscriptionStatus): string =>
- * 	match(status)({
+ * const describe = (status: SubscriptionStatus): string => {
+ * 	return match(status)({
  * 		Active: () => "active",
  * 		Ended: () => "ended",
  * 		Unsubscribed: () => "unsubscribed",
  * 	});
+ * };
  *
  * assertEquals(describe(Active()), "active");
- * assertEquals(describe(Ended(Done())), "ended");
+ * assertEquals(describe(Ended(Ok(Done()))), "ended");
  * ```
  */
-export class SubscriptionStatus<out E = never> extends Enum<Variants<E>> {}
+export class SubscriptionStatus<out R = Ending> extends Enum<Variants<R>> {}
 
 /**
  * Constructs the status of a subscription that still hears its receiver
  * (the `Active` variant).
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @returns An `Active` status
  *
  * @example
@@ -64,45 +69,36 @@ export class SubscriptionStatus<out E = never> extends Enum<Variants<E>> {}
  * const status: SubscriptionStatus = Active();
  * ```
  */
-export function Active<E = never>(): SubscriptionStatus<E> {
-	return new SubscriptionStatus<E>("Active");
+export function Active<R = Ending>(): SubscriptionStatus<R> {
+	return new SubscriptionStatus<R>("Active");
 }
 
 /**
- * Constructs the status of a subscription a terminal reached (the `Ended`
- * variant). It takes any `Signal<never>`, which `Done()`, `Failed(error)`
- * and `Closed(closing)` are, and holds it as a {@linkcode Terminal}; a
- * `Next` (which no `Signal<never>` can be without a cast) panics.
+ * Constructs the status of a subscription the stream's end reached (the
+ * `Ended` variant), holding that end's outcome.
  *
- * @template E The type of the error a failure holds
- * @param terminal The terminal that reached it
- * @returns An `Ended` status holding `terminal`
+ * @template R The type of the end, inferred from `outcome`
+ * @param outcome How the stream ended for it
+ * @returns An `Ended` status
  *
  * @example
  * ```ts
- * import { Closed } from "@sekhmet/nun/signal/mini";
+ * import { Closed } from "@sekhmet/nun/ending/mini";
  * import { Ended, type SubscriptionStatus } from "@sekhmet/nun/status/mini";
+ * import { Ok } from "@sekhmet/panic/outcome/mini";
  *
- * const status: SubscriptionStatus = Ended(Closed({ by: "sender" }));
+ * const status: SubscriptionStatus = Ended(Ok(Closed({ by: "sender" })));
  * ```
  */
-export function Ended<E = never>(
-	terminal: Signal<never, E>,
-): SubscriptionStatus<E> {
-	assertEliminated(
-		terminal,
-		"Next",
-		"A subscription ends only with a terminal.",
-	);
-	const held: Terminal<E> = terminal;
-	return new SubscriptionStatus<E>("Ended", held);
+export function Ended<R = Ending>(outcome: Outcome<R>): SubscriptionStatus<R> {
+	return new SubscriptionStatus<R>("Ended", outcome);
 }
 
 /**
  * Constructs the status of a subscription its subscriber closed (the
  * `Unsubscribed` variant).
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  * @returns An `Unsubscribed` status
  *
  * @example
@@ -112,6 +108,6 @@ export function Ended<E = never>(
  * const status: SubscriptionStatus = Unsubscribed();
  * ```
  */
-export function Unsubscribed<E = never>(): SubscriptionStatus<E> {
-	return new SubscriptionStatus<E>("Unsubscribed");
+export function Unsubscribed<R = Ending>(): SubscriptionStatus<R> {
+	return new SubscriptionStatus<R>("Unsubscribed");
 }

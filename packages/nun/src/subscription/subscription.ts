@@ -5,33 +5,40 @@
  * @module
  */
 
+import { match } from "@sekhmet/enum/core/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
+import { type MainEnd, toMainOutcome } from "@/src/ending/main/convert.ts";
+import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import { SubscriptionStatus, Unsubscribed } from "@/src/status/main/mod.ts";
+import {
+	Active,
+	Ended,
+	type SubscriptionStatus,
+	Unsubscribed,
+} from "@/src/status/main/mod.ts";
 import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/mini/core.ts";
 
 /**
  * One subscriber's handle on a receiver. It is its own `Lifetime`, owned by
- * nothing: a terminal reaching it ends it with `Ended(terminal)`, and
+ * nothing: the stream's end reaching it ends it with `Ended(outcome)`, and
  * {@linkcode Subscription.close} ends it with `Unsubscribed()`, whichever
  * comes first. Either way its observer is detached and hears nothing more.
  *
- * Get one from a receiver's `subscribe`. It is covariant in `E`.
+ * Get one from a receiver's `subscribe`. It is covariant in `R`.
  *
- * @template E The type of the error a failure holds
+ * @template R The type of the end
  *
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel } from "@sekhmet/nun";
- * import { isNext, unwrapNext } from "@sekhmet/nun/signal/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
  * {
  * 	using subscription = receiver.subscribe((signal) => {
- * 		if (isNext(signal)) heard.push(unwrapNext(signal));
+ * 		signal.inspect((value) => void heard.push(value));
  * 	});
  * 	sender.send(1);
  * 	assertEquals(subscription.status().isActive(), true);
@@ -40,9 +47,9 @@ import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/
  * assertEquals(heard, [1]);
  * ```
  */
-export class Subscription<out E = never> {
-	readonly #lifetime: Lifetime<undefined, MiniSubscriptionStatus<unknown>>;
-	readonly #status: () => MiniSubscriptionStatus<E>;
+export class Subscription<out R = Ending> {
+	readonly #lifetime: Lifetime<undefined, undefined>;
+	readonly #status: () => MiniSubscriptionStatus<R>;
 
 	/**
 	 * Wraps a subscription's lifetime and the status it reads. A receiver's
@@ -54,8 +61,8 @@ export class Subscription<out E = never> {
 		lifetime,
 		status,
 	}: {
-		readonly lifetime: Lifetime<undefined, MiniSubscriptionStatus<unknown>>;
-		readonly status: () => MiniSubscriptionStatus<E>;
+		readonly lifetime: Lifetime<undefined, undefined>;
+		readonly status: () => MiniSubscriptionStatus<R>;
 	}) {
 		this.#lifetime = lifetime;
 		this.#status = status;
@@ -63,35 +70,39 @@ export class Subscription<out E = never> {
 
 	/**
 	 * Reads where the subscription is: `Active()` while it hears its
-	 * receiver, then `Ended(terminal)` or `Unsubscribed()` for good. It
-	 * changes before the observer hears the terminal, never after.
+	 * receiver, then `Ended(outcome)` or `Unsubscribed()` for good. It
+	 * changes before the observer hears the `Ended` signal, never after. A
+	 * main status, holding a main `Outcome` of a main end.
 	 *
 	 * @returns The status
 	 */
-	status(): SubscriptionStatus<E> {
-		return SubscriptionStatus.fromMini(this.#status());
+	status(): SubscriptionStatus<MainEnd<R>> {
+		return match(this.#status())({
+			Active: () => Active<MainEnd<R>>(),
+			Ended: (outcome) => Ended(toMainOutcome(outcome)),
+			Unsubscribed: () => Unsubscribed<MainEnd<R>>(),
+		});
 	}
 
 	/**
 	 * Stops hearing the receiver: the status becomes `Unsubscribed()` and
-	 * the observer hears nothing more. Idempotent, and a no-op once a
-	 * terminal has ended the subscription. The receiver and its other
+	 * the observer hears nothing more. Idempotent, and a no-op once the
+	 * stream's end has ended the subscription. The receiver and its other
 	 * subscribers are untouched.
 	 */
 	close(): void {
-		this.#lifetime.end(Unsubscribed());
+		this.#lifetime.end(undefined);
 	}
 
 	/**
 	 * The subscription's own lifetime, to adopt into a tree of your own or
-	 * to defer cleanups on. Its cause is the status it ended with, its
-	 * error type erased (so a `Subscription` stays covariant in `E`).
-	 * Ending it from outside, whatever the cause, unsubscribes it: the
-	 * status reads `Unsubscribed()`.
+	 * to defer cleanups on. Its cause carries nothing: read how it ended
+	 * from {@linkcode Subscription.status}. Ending it from outside
+	 * unsubscribes it: the status reads `Unsubscribed()`.
 	 *
 	 * @returns The lifetime
 	 */
-	lifetime(): Lifetime<undefined, MiniSubscriptionStatus<unknown>> {
+	lifetime(): Lifetime<undefined, undefined> {
 		return this.#lifetime;
 	}
 
