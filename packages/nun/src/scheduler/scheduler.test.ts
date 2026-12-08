@@ -1,3 +1,4 @@
+import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import { assertEquals, assertThrows } from "@std/assert";
 import {
@@ -100,14 +101,20 @@ Deno.test("a delay that is negative or not finite is a panic", () => {
 
 	// When: each is given bad delays
 
-	// Then: each panics, scheduling nothing
+	// Then: each panics with a nun/InvalidDelay issue, scheduling nothing
 	for (const scheduler of schedulers) {
 		for (const delay of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
-			assertThrows(
+			const panic = assertThrows(
 				() => scheduler.schedule({ work: () => {}, delay }),
 				Panic,
 				"delay",
 				"a bad delay should panic, scheduling nothing",
+			);
+
+			assertEquals(
+				readIssue(panic.cause)?.code(),
+				"nun/InvalidDelay",
+				"the panic should be caused by a nun/InvalidDelay issue",
 			);
 		}
 	}

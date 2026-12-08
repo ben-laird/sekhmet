@@ -5,9 +5,8 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
-import { panic } from "@sekhmet/panic/mini/core";
 import type { Terminal } from "@/src/signal/mini/core.ts";
 import type { SubscriptionStatus } from "./core.ts";
 
@@ -60,11 +59,9 @@ export function expectEnded<E>(
 	self: SubscriptionStatus<E>,
 	message: string,
 ): Terminal<E> {
-	return match(self)({
-		Active: () => panic({ message, cause: self }),
-		Ended: (terminal) => terminal,
-		Unsubscribed: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Ended", message);
+
+	return union(self);
 }
 
 /**

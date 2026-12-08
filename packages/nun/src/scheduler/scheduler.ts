@@ -6,7 +6,9 @@
  * @module
  */
 
-import { invariant } from "@sekhmet/workflow/invariant";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 
 /**
  * Cancels scheduled work that hasn't run.
@@ -194,8 +196,22 @@ export class VirtualScheduler implements Scheduler {
 	}
 }
 
+/** The facts of a `nun/InvalidDelay` issue: the delay given. */
+interface InvalidDelayInfo {
+	readonly delay: number;
+}
+
+/** Panics with `nun/InvalidDelay` unless `delay` is finite and non-negative. */
 function checkDelay(delay: number): void {
-	invariant(Number.isFinite(delay) && delay >= 0, {
-		expectedBehavior: "a task's delay should be a finite, non-negative number",
-	});
+	if (Number.isFinite(delay) && delay >= 0) {
+		return;
+	}
+	raiseToPanic(
+		issue<InvalidDelayInfo>({
+			value: { delay },
+			code: "nun/InvalidDelay",
+			message: "A task's delay must be a finite, non-negative number.",
+		}),
+		{ message: `schedule got a delay of ${describeThrown(delay)}` },
+	);
 }

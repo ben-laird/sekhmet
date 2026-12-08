@@ -75,7 +75,8 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Sum**, **merge** (`merge`): fan-in: many receivers into one, interleaved
   in arrival order. It needs no policy for values, so it can't glitch.
 - **Scheduler** (`Scheduler`, `realScheduler()`): a clock and a cancelable
-  deferral, always passed in, never a module-level default.
+  deferral, always passed in, never a module-level default. A delay that is
+  negative or not finite panics with a `nun/InvalidDelay` issue.
 - **Virtual time** (`VirtualScheduler`): a scheduler whose clock moves only
   as `run()` drains its queue, synchronously, which nun's synchronous
   internals make deterministic.

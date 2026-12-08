@@ -1,3 +1,5 @@
+import { code } from "@sekhmet/issue/issue/mini/accessors";
+import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { Panic } from "@sekhmet/panic/mini";
 import { assertEquals, assertThrows } from "@std/assert";
 import { Closed, Done, Failed, Next } from "./core.ts";
@@ -63,7 +65,17 @@ Deno.test("unwrapping the wrong variant panics", () => {
 		"unwrapFailed on a Next should panic",
 	);
 
-	// Then: both are panics, carrying their messages
+	// Then: both are panics caused by enum's unexpected-variant issue,
+	// carrying their messages
+	assertEquals(
+		[nextPanic, failedPanic].map((panic) => {
+			const cause = readIssue(panic.cause);
+			return cause && code(cause);
+		}),
+		["enum/UnexpectedVariant", "enum/UnexpectedVariant"],
+		"a failed unwrap should be caused by an enum/UnexpectedVariant issue",
+	);
+
 	assertEquals(
 		nextPanic.message,
 		"wanted a value",

@@ -205,8 +205,9 @@ Packages (`packages/`):
   each its own `@sekhmet/lifetime` `Lifetime`, as is every `Subscription`.
   Combinators on the receiver (main/mini): `map`, `filter`, `merge`,
   `debounce`, `let`, `stamp`/`unwrap`; a `Scheduler` is always passed in
-  (`realScheduler()`, `VirtualScheduler`). Its decision record is
-  `docs/decisions/nun.md`
+  (`realScheduler()`, `VirtualScheduler`). Its enum unwraps panic through
+  enum's `assertIsolated`, and its own panic carries an issue:
+  `nun/InvalidDelay`. Its decision record is `docs/decisions/nun.md`
 - `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()` (all three
   re-exported from `@sekhmet/primordials/panic`, as Rust's `panic!` is in
   `core`: primordials can panic, this package handles panics), a Rust-style

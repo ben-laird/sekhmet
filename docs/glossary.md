@@ -283,6 +283,7 @@ each coded `<package>/<Name>`:
 | `schema`   | `schema/UncopyableSubclass`, `schema/SubclassView`, `schema/AsyncGuard`, `schema/InvalidViewKey`, `schema/MissingToIssue`, `schema/InvalidDivisor`, `schema/AmbiguousWords`, `schema/InvalidWord` |
 | `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                              |
 | `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
+| `nun`      | `nun/InvalidDelay`                                                                                                                                                                                |
 
 ### Recovery
 

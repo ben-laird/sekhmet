@@ -6,8 +6,7 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
-import { panic } from "@sekhmet/panic/mini/core";
+import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type { Signal } from "./core.ts";
 
 /**
@@ -28,13 +27,9 @@ import type { Signal } from "./core.ts";
  * ```
  */
 export function expectNext<T, E>(self: Signal<T, E>, message: string): T {
-	return match(self)({
-		Next: (value) => value,
-		Done: () => panic({ message, cause: self }),
-		Failed: () => panic({ message, cause: self }),
-		Closed: () => panic({ message, cause: self }),
-		Panicked: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Next", message);
+
+	return union(self);
 }
 
 /**
@@ -134,13 +129,9 @@ export function unwrapNextOrElse<T, E>(
  * ```
  */
 export function expectFailed<T, E>(self: Signal<T, E>, message: string): E {
-	return match(self)({
-		Next: () => panic({ message, cause: self }),
-		Done: () => panic({ message, cause: self }),
-		Failed: (error) => error,
-		Closed: () => panic({ message, cause: self }),
-		Panicked: () => panic({ message, cause: self }),
-	});
+	assertIsolated(self, "Failed", message);
+
+	return union(self);
 }
 
 /**
@@ -184,13 +175,9 @@ export function expectPanicked<T, E>(
 	self: Signal<T, E>,
 	message: string,
 ): unknown {
-	return match(self)({
-		Next: () => panic({ message, cause: self }),
-		Done: () => panic({ message, cause: self }),
-		Failed: () => panic({ message, cause: self }),
-		Closed: () => panic({ message, cause: self }),
-		Panicked: (payload) => payload,
-	});
+	assertIsolated(self, "Panicked", message);
+
+	return union(self);
 }
 
 /**

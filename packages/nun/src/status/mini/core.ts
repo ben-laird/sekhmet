@@ -5,10 +5,8 @@
  * @module
  */
 
-import { Enum, type Split } from "@sekhmet/enum/core/mini";
-import { invariant } from "@sekhmet/workflow/invariant";
+import { assertEliminated, Enum, type Split } from "@sekhmet/enum/core/mini";
 import type { Signal, Terminal } from "@/src/signal/mini/core.ts";
-import { isTerminal } from "@/src/signal/mini/predicates.ts";
 
 /**
  * The variant types for a SubscriptionStatus:
@@ -91,9 +89,11 @@ export function Active<E = never>(): SubscriptionStatus<E> {
 export function Ended<E = never>(
 	terminal: Signal<never, E>,
 ): SubscriptionStatus<E> {
-	invariant(isTerminal(terminal), {
-		expectedBehavior: "a subscription should end only with a terminal",
-	});
+	assertEliminated(
+		terminal,
+		"Next",
+		"A subscription ends only with a terminal.",
+	);
 	const held: Terminal<E> = terminal;
 	return new SubscriptionStatus<E>("Ended", held);
 }
