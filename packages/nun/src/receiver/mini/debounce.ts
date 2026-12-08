@@ -7,12 +7,10 @@
 import { match } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
 import { isPanicked } from "@sekhmet/panic/outcome/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Cancel, Scheduler } from "@/src/scheduler/scheduler.ts";
-import { Next } from "@/src/signal/mini/core.ts";
 import type { Receiver } from "./core.ts";
 import { isErrEnd } from "./failure.ts";
-import { lift } from "./node.ts";
+import { operator } from "./operator.ts";
 
 /** How `debounce` waits. */
 export interface DebounceOptions {
@@ -64,19 +62,16 @@ export function debounce<T, R>(
 	options: DebounceOptions,
 ): Receiver<T, R> {
 	const { delay, scheduler } = options;
-	return lift<T, T, R>({
+	return operator<T, R, T>({
 		source: self,
-		closed: getStructParams(self).closed,
-		step: ({ node }) => {
+		start: (sink) => {
 			let pending: Option<T> = None();
 			let cancel: Cancel = () => false;
 			const flush = (): void => {
 				const waiting = pending;
 				pending = None();
 				match(waiting)({
-					Some: (value) => {
-						node.deliver(Next(value));
-					},
+					Some: sink.send,
 					None: () => undefined,
 				});
 			};
@@ -94,7 +89,7 @@ export function debounce<T, R>(
 							} else {
 								flush();
 							}
-							node.deliver(signal);
+							sink.end(outcome);
 						},
 					});
 				},

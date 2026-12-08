@@ -94,6 +94,7 @@ defined in its [glossary](./docs/glossary.md).
 | `.failFast()`                                         | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`                                  |
 | `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (unless `onErr: "retire"`) or a panic |
 | `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                                                 |
+| `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type           |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                               |
 | `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                                                    |
 | `Signal`, `Ending`, `SubscriptionStatus`              | enums structured like `Option`: constructors, predicates, accessors, unwraps, `match`, main/mini                                       |

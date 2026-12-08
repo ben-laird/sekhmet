@@ -6,8 +6,7 @@
 
 import { match } from "@sekhmet/enum/core/mini";
 import { isPanicked } from "@sekhmet/panic/outcome/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
-import { Nun } from "@/src/kernel/nun.ts";
+import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 import {
 	type Receiver,
@@ -16,7 +15,7 @@ import {
 	subscribe,
 } from "./core.ts";
 import { isErrEnd } from "./failure.ts";
-import { receiverOf } from "./node.ts";
+import { operator } from "./operator.ts";
 
 /**
  * What an arm's `Err` end does to a merge: `"end"` (the default) ends the
@@ -162,44 +161,44 @@ export function merge<T, R>(
 		  },
 ): Receiver<T, R> {
 	const { others, onErr } = armsOf(inputs);
-	const { panics, closed } = getStructParams(self);
-	const node = new Nun<T, R>({ panics });
-	const arms: readonly Receiver<T, R>[] = [self, ...others];
-	const subscriptions: Subscription<R>[] = [];
-	let live = arms.length;
-	let failed = false;
-	const closeArms = (): void => {
-		for (const subscription of subscriptions) {
-			subscription.close();
-		}
-	};
-	for (const arm of arms) {
-		subscriptions.push(
-			subscribe(arm, (signal) => {
+	return operator<T, R, T>({
+		source: self,
+		start: (sink) => {
+			const subscriptions: Subscription<R>[] = [];
+			let live = others.length + 1;
+			let failed = false;
+			const closeOthers = (): void => {
+				for (const subscription of subscriptions) {
+					subscription.close();
+				}
+			};
+			const hear = (signal: Signal<T, R>): void => {
 				match(signal)({
-					Next: () => {
-						node.deliver(signal);
-					},
+					Next: sink.send,
 					Ended: (outcome) => {
 						const fails =
 							isPanicked(outcome) || (onErr === "end" && isErrEnd(outcome));
 						if (fails) {
 							failed = true;
-							node.deliver(signal);
-							closeArms();
+							sink.end(outcome);
+							closeOthers();
 							return;
 						}
 						live -= 1;
 						if (live === 0) {
-							node.deliver(signal);
+							sink.end(outcome);
 						}
 					},
 				});
-			}),
-		);
-	}
-	if (failed) {
-		closeArms();
-	}
-	return receiverOf({ node, panics, closed, release: closeArms });
+			};
+			for (const arm of others) {
+				subscriptions.push(subscribe(arm, hear));
+			}
+			// An arm that had already failed ended the merge while subscribing
+			if (failed) {
+				closeOthers();
+			}
+			return { observer: hear, release: closeOthers };
+		},
+	});
 }

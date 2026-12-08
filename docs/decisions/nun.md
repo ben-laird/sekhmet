@@ -92,6 +92,26 @@ the stream's end `Outcome`, so nothing is lost and nothing needs to throw.
   borrowed as the method: its `ended` is a main `Vow` of a main `Outcome` of
   a main end. It subscribes when called, not when the loop starts.
 
+### F6. `operator({ source, start })` builds every combinator
+
+`start` receives the output's sink: `send(value)`, and `end(outcome)`, any
+`Outcome`, a panic included, which also stops the output hearing the
+source. It returns the observer of the source's signals and an optional
+`release`, run when the output closes. The output runs under the source's
+panic runtime, so a userland combinator needs no runtime of its own, and a
+throwing handler ends it with `Panicked`, as the built-ins do.
+
+- `map`, `filter`, `failFast`, `debounce` and `merge` are operators (merge
+  subscribes to its other arms in `start` and closes them in `release`),
+  and `stamp` and `unwrap` are `map`s. The internal `lift` is gone.
+- An operator that keeps its source's end type closes with the source's
+  close value. One that changes it gives `carry`, which maps the source's
+  ends into the new type (`failFast`'s is `Ok`); closing the output
+  delivers the source's close carried through it, so its closer is still
+  the one the view was built with (F7).
+- Main's `operator` is hand-written in `@sekhmet/nun/receiver/edge`: its
+  observer hears main `Signal`s, and it returns a main `Receiver`.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel

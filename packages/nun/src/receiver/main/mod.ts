@@ -46,6 +46,7 @@ export type {
 	MergeOnErr,
 	MergeOptions,
 	Observer,
+	OperatorSink,
 	ReceiverEnd,
 	ReceiverParams,
 	ReceiverValue,

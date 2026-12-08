@@ -7,10 +7,8 @@
 import { match } from "@sekhmet/enum/core/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { map as mapOutcome, Ok as Returned } from "@sekhmet/panic/outcome/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
-import { Ended, Next } from "@/src/signal/mini/core.ts";
 import type { Receiver } from "./core.ts";
-import { lift } from "./node.ts";
+import { operator } from "./operator.ts";
 
 /**
  * Lifts a stream of `Result`s into a stream that can fail: each `Ok`'s
@@ -56,24 +54,21 @@ import { lift } from "./node.ts";
 export function failFast<T, E, R>(
 	self: Receiver<Result<T, E>, R>,
 ): Receiver<T, Result<R, E>> {
-	return lift<Result<T, E>, T, R, Result<R, E>>({
+	return operator<Result<T, E>, R, T, Result<R, E>>({
 		source: self,
-		closed: Ok(getStructParams(self).closed),
-		step: ({ node, stop }) => {
+		carry: (end) => Ok(end),
+		start: (sink) => {
 			return {
 				observer: (signal) => {
 					match(signal)({
 						Next: (result) => {
 							match(result)({
-								Ok: (value) => void node.deliver(Next(value)),
-								Err: (error) => {
-									node.deliver(Ended(Returned(Err(error))));
-									stop();
-								},
+								Ok: sink.send,
+								Err: (error) => sink.end(Returned(Err(error))),
 							});
 						},
 						Ended: (outcome) => {
-							node.deliver(Ended(mapOutcome(outcome, (end) => Ok(end))));
+							sink.end(mapOutcome(outcome, (end) => Ok(end)));
 						},
 					});
 				},

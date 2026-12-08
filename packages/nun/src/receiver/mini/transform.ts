@@ -4,11 +4,9 @@
  * @module
  */
 
-import { isolate, union } from "@sekhmet/enum/core/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
-import { map as mapSignal } from "@/src/signal/mini/transform.ts";
+import { match } from "@sekhmet/enum/core/mini";
 import type { Receiver } from "./core.ts";
-import { lift } from "./node.ts";
+import { operator } from "./operator.ts";
 
 /**
  * Maps each value, and passes the end through. A mapping that throws is a
@@ -44,13 +42,15 @@ export function map<T, R, U>(
 	self: Receiver<T, R>,
 	mapping: (value: T) => U,
 ): Receiver<U, R> {
-	return lift<T, U, R>({
+	return operator<T, R, U>({
 		source: self,
-		closed: getStructParams(self).closed,
-		step: ({ node }) => {
+		start: (sink) => {
 			return {
 				observer: (signal) => {
-					node.deliver(mapSignal(signal, mapping));
+					match(signal)({
+						Next: (value) => sink.send(mapping(value)),
+						Ended: sink.end,
+					});
 				},
 			};
 		},
@@ -127,15 +127,17 @@ export function filter<T, R>(
 	self: Receiver<T, R>,
 	predicate: (value: T) => boolean,
 ): Receiver<T, R> {
-	return lift<T, T, R>({
+	return operator<T, R, T>({
 		source: self,
-		closed: getStructParams(self).closed,
-		step: ({ node }) => {
+		start: (sink) => {
 			return {
 				observer: (signal) => {
-					if (!isolate(signal, "Next") || predicate(union(signal))) {
-						node.deliver(signal);
-					}
+					match(signal)({
+						Next: (value) => {
+							if (predicate(value)) sink.send(value);
+						},
+						Ended: sink.end,
+					});
 				},
 			};
 		},

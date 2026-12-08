@@ -15,7 +15,7 @@ import { Ending } from "@/src/ending/main/mod.ts";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
-import { stamp } from "./edge.ts";
+import { operator, stamp } from "./edge.ts";
 import { type Envelope, Receiver } from "./mod.ts";
 
 /** Subscribes to a receiver, recording the values it hears. */
@@ -174,6 +174,37 @@ Deno.test("values on a main Receiver ends with a main Vow of a main Outcome of a
 	assertInstanceOf(outcome.unwrap(), Ending, "the end should be a main Ending");
 
 	assert(outcome.unwrap().isDone(), "the end should be Done");
+});
+
+Deno.test("main operator hands its observer main Signals, and returns a main Receiver", () => {
+	// Given: a main operator recording whether each signal it hears is main
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const kinds: boolean[] = [];
+	const output = operator({
+		source: receiver,
+		start: (sink) => {
+			return {
+				observer: (signal) => {
+					kinds.push(signal instanceof Signal);
+					signal.match({ Next: sink.send, Ended: sink.end });
+				},
+			};
+		},
+	});
+	const values = valuesOf(output);
+
+	// When: a value and the end are sent
+	sender.send(1);
+	sender.done();
+
+	// Then: both signals were main, the value passed, and the output is main
+	assertEquals(kinds, [true, true], "the observer should hear main Signals");
+
+	assertEquals(values, [1], "the sink should send the value on");
+
+	assertInstanceOf(output, Receiver, "operator should return a main Receiver");
 });
 
 Deno.test("unwrap is a method only for a receiver of envelopes", () => {

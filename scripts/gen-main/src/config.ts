@@ -1739,14 +1739,27 @@ export const FEATURES: readonly Feature[] = [
 		// and `subscribe`, `values` and `stamp` are the hand-written main
 		// edge's: its observer hears main Signals holding main ends, its
 		// `values` ends with a main Vow of a main Outcome, and its `stamp`'s
-		// generic combinator returns a main Receiver.
+		// generic combinator returns a main Receiver. Its `operator` hands
+		// its observer main Signals and returns a main Receiver.
 		bindTypeArgs: true,
 		mainImports: [
 			NUN_ENDING_IMPORTS,
 			PANIC_OUTCOME_IMPORTS,
 			ENUM_RESULT_IMPORTS,
 		],
-		omit: ["channel", "Channel", "stamp", "subscribe", "values", "Values"],
+		omit: [
+			"channel",
+			"Channel",
+			"stamp",
+			"subscribe",
+			"values",
+			"Values",
+			"operator",
+			"OperatorHandlers",
+			"OperatorStart",
+			"SameEndOperator",
+			"NewEndOperator",
+		],
 		relocate: {
 			channel: "@sekhmet/nun/channel",
 			Channel: "@sekhmet/nun/channel",

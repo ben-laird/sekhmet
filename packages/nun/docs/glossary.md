@@ -73,6 +73,11 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Combinator** (`map`, `filter`, `merge`, `debounce`, `let`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
   desugars to it (a mini function).
+- **Operator** (`operator({ source, start })`): the one way to build a
+  combinator. `start` gets the output's **sink** (`send`, and `end` with any
+  outcome, which also stops it hearing the source) and returns how it hears
+  the source, and what closing the output releases. It runs under the
+  source's panic runtime. Every built-in combinator is one.
 - **Sum**, **merge** (`merge`): fan-in: many receivers into one, interleaved
   in arrival order. It needs no policy for values, so it can't glitch.
 - **Scheduler** (`Scheduler`, `realScheduler()`): a clock and a cancelable
