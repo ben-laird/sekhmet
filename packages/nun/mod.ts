@@ -70,15 +70,6 @@ export {
 	Ending,
 	type EndingVariants,
 } from "./src/ending/main/mod.ts";
-export {
-	type NewEndOperator,
-	type OperatorHandlers,
-	type OperatorStart,
-	operator,
-	type SameEndOperator,
-	stamp,
-	type Values,
-} from "./src/receiver/main/edge.ts";
 export * from "./src/receiver/main/mod.ts";
 export * from "./src/scheduler/mod.ts";
 export * from "./src/sender/mod.ts";

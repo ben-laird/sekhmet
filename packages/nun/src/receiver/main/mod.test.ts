@@ -17,8 +17,7 @@ import { Ending } from "@/src/ending/main/mod.ts";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
-import { operator, stamp } from "./edge.ts";
-import { type Envelope, Receiver } from "./mod.ts";
+import { type Envelope, operator, Receiver, stamp } from "./mod.ts";
 
 /** Subscribes to a receiver, recording the values it hears. */
 function valuesOf<T, R>(receiver: Receiver<T, R>): T[] {

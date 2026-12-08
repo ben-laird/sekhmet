@@ -1737,13 +1737,14 @@ export const FEATURES: readonly Feature[] = [
 	{
 		entrypoint: "@sekhmet/nun/receiver",
 		mini: "packages/nun/src/receiver/mini/mod.ts",
-		output: "packages/nun/src/receiver/main/mod.ts",
+		output: "packages/nun/src/receiver/main/receiver.ts",
 		primary: "Receiver",
 		construct: "params",
 		mappers: ["map", undefined],
 		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver,
-		// and `subscribe`, `values` and `stamp` are the hand-written main
-		// edge's: its observer hears main Signals holding main ends, its
+		// and `subscribe`, `values`, `failFast` and `stamp` are hand-written
+		// beside it (./receiver.ts is generated; ./mod.ts is the barrel): the
+		// observer hears main Signals holding main ends, its
 		// `values` ends with a main Vow of a main Outcome, its `failFast` ends
 		// with a main Result, and its `stamp`'s generic combinator returns a
 		// main Receiver. Its `operator` hands its observer main Signals and
@@ -1773,19 +1774,22 @@ export const FEATURES: readonly Feature[] = [
 		relocate: {
 			channel: "@sekhmet/nun/channel",
 			Channel: "@sekhmet/nun/channel",
-			stamp: "@sekhmet/nun",
+			stamp: "@sekhmet/nun/receiver",
 		},
 		borrows: [
 			{
-				entrypoint: "@sekhmet/nun/receiver/edge",
-				mini: "packages/nun/src/receiver/main/edge.ts",
-				specifier: "@sekhmet/nun/receiver/edge",
-				namespace: "edge",
-				methods: [
-					{ name: "subscribe" },
-					{ name: "values" },
-					{ name: "failFast" },
-				],
+				entrypoint: "@sekhmet/nun/receiver",
+				mini: "packages/nun/src/receiver/main/core.ts",
+				specifier: "@sekhmet/nun/receiver",
+				namespace: "core",
+				methods: [{ name: "subscribe" }, { name: "values" }],
+			},
+			{
+				entrypoint: "@sekhmet/nun/receiver",
+				mini: "packages/nun/src/receiver/main/fail-fast.ts",
+				specifier: "@sekhmet/nun/receiver",
+				namespace: "failure",
+				methods: [{ name: "failFast" }],
 			},
 		],
 		example: [

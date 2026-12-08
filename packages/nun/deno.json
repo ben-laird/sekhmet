@@ -18,7 +18,6 @@
 		"./ending/mini/unwrap": "./src/ending/mini/unwrap.ts",
 
 		"./receiver": "./src/receiver/main/mod.ts",
-		"./receiver/edge": "./src/receiver/main/edge.ts",
 		"./receiver/mini": "./src/receiver/mini/mod.ts",
 		"./receiver/mini/channel": "./src/receiver/mini/channel.ts",
 		"./receiver/mini/core": "./src/receiver/mini/core.ts",

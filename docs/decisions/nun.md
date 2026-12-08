@@ -134,8 +134,8 @@ The bare names act on `Next` (`map`, `unwrap`, `expect`, `unwrapOr`,
 
 `stamp({ scheduler })` takes no type parameters and returns
 `<P, R>(source: Receiver<P, R>) => Receiver<Envelope<P>, R>`, so the payload
-and end types are inferred where it is applied. Main's is hand-written in
-`@sekhmet/nun/receiver/edge`, returning a main `Receiver`.
+and end types are inferred where it is applied. Main's is hand-written,
+returning a main `Receiver`, and exported at `@sekhmet/nun/receiver` (R8).
 
 ### D8. `merge` and `debounce` end policies (confirms P12, P13)
 
@@ -166,8 +166,9 @@ ends it with `Panicked`, as the built-ins do (R1).
   delivers the source's close carried through it, so its closer is still
   the one the view was built with (F7). An operator author decides what
   the output's ends mean, through `sink.end` and `carry` (R2).
-- Main's `operator` is hand-written in `@sekhmet/nun/receiver/edge`: its
-  observer hears main `Signal`s, and it returns a main `Receiver`.
+- Main's `operator` is hand-written: its observer hears main `Signal`s, and
+  it returns a main `Receiver`. It is exported at `@sekhmet/nun/receiver`,
+  as mini's is at `@sekhmet/nun/receiver/mini` (R8).
 
 ### F12. `distinct({ equals? })` is in v1
 
@@ -262,6 +263,17 @@ Open, for the owner: the mini path still hands out main values in two
 places, the flat `Sender`'s `send` and `done` (a main `Result`) and the
 flat `Subscription`'s `status()` (a main `SubscriptionStatus`), and the
 `Sender`'s `Deliver` is mini. Fixing it needs mini and main forms of both.
+
+### R8. Main's own receiver modules are named for their concepts
+
+`@sekhmet/nun/receiver/edge` named a mechanism, and main's `operator` and
+`stamp` were reachable only from it and the root. `./receiver` is now a
+hand-written barrel (`src/receiver/main/mod.ts`) over the generated
+`Receiver` (`receiver.ts`) and main's hand-written modules, named as mini's
+are: `core.ts` (`subscribe`, `values`, `Values`), `fail-fast.ts`,
+`operator.ts` and `envelope.ts` (`stamp`). The `Receiver` borrows
+`subscribe`, `values` and `failFast` from them. `./receiver/edge` is gone,
+with no alias.
 
 ### R5. Bugs the reviews found (fixed)
 
