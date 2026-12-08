@@ -9,8 +9,12 @@
  * listeners flow on. Each panic is reported once, through the panic
  * runtime's hook.
  *
+ * A merged ticker ends at the first exchange's failure, unless it asks to
+ * keep the others (`onErr: "retire"`).
+ *
  * Exercises `@sekhmet/nun`'s `failFast`, `Panicked` ends, `merge`'s failure
- * rule and the subscription status, with `@sekhmet/panic`'s runtime hook.
+ * rule and its `onErr` option, and the subscription status, with
+ * `@sekhmet/panic`'s runtime hook.
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
@@ -272,5 +276,35 @@ Deno.test("one exchange failing ends the merged feed at once", () => {
 		fromLse.isOk(),
 		true,
 		"the other exchange's feed should stay open",
+	);
+});
+
+Deno.test("with onErr retire, a failed exchange drops out and the ticker runs on", () => {
+	/** A second quote, from the exchange that stays up. */
+	const GLOBEX: Quote = { symbol: "GLBX", cents: 990 };
+
+	// Given: two exchanges' fail-fast feeds merged, retiring a failed arm
+	const panics = definePanicRuntime();
+	const nyse = channel<Result<Quote, FeedError>>({ panics });
+	const lse = channel<Result<Quote, FeedError>>({ panics });
+	const shown: string[] = [];
+	nyse.receiver
+		.failFast()
+		.merge({ inputs: [lse.receiver.failFast()], onErr: "retire" })
+		.subscribe((signal) => void shown.push(ticker(signal)));
+	// {}
+
+	// When: the NYSE feed times out, the LSE sends a quote, then the market
+	// closes
+	nyse.sender.send(Err({ kind: "timeout", afterMs: TIMEOUT_MS }));
+	lse.sender.send(Ok(GLOBEX));
+	lse.sender.done();
+
+	// Then: the timeout retired only the NYSE arm; the LSE's quote and its
+	// close still came through
+	assertEquals(
+		shown,
+		["GLBX 9.9", "market closed"],
+		"a retiring merge should keep the other exchange's feed",
 	);
 });

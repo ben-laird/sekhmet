@@ -3,8 +3,8 @@
 > The decision record for `@sekhmet/nun`, kept as project history. The user
 > docs are the package's [README](../../packages/nun/README.md).
 
-Status: **Prototype** (2026-11-24). The package is unpublished
-(`"publish": false`) on the `proto/nun` branch.
+Status: **Prototype, API settled** (2026-12-08). The package is unpublished
+(`"publish": false`).
 [#113](https://github.com/ben-laird/sekhmet/issues/113) is the tracker; this
 file is the source of truth for the decisions.
 
@@ -17,11 +17,9 @@ their dates. **Prototype choices** were made while building v1, where #113
 didn't settle the question; each is marked _yours to confirm_ and waits on
 the owner.
 
-Every owner decision dated 2026-11-24 is **provisional**: the owner made
-them to move the prototype on, and they aren't set in stone. The typed-error
-trade-offs in P3 especially (erasing `E` to keep the views' variance) stay
-open, as does how `Signal`'s terminals are built (P21): the owner is weighing
-building them out of `@sekhmet/panic`'s `Outcome` instead.
+The owner decisions dated 2026-11-24 were provisional. Those dated
+2026-12-08 settle them: each P-entry they replace is marked _Superseded_,
+with the decision that replaced it, and the rest stand.
 
 ## Owner decisions (June, from the design chat)
 
@@ -54,7 +52,7 @@ gitignored). Quotes are the owner's.
     data flow and virtual time are deterministic. Consumers at the edge use
     `for await` or a synchronous listener.
 
-## Owner decisions (2026-11-24, provisional)
+## Owner decisions (2026-11-24)
 
 11. **The package is `@sekhmet/nun`.**
 12. **`channel()` returns `{ sender, receiver }` only,** following
@@ -75,6 +73,38 @@ The repo rules #109 (packages with no split hand out main values), #110
 
 ## Owner decisions (2026-12-08)
 
+### D1. A stream ends with an `Outcome` (supersedes P2, P21)
+
+`Signal<T, R = Ending> = Next(T) | Ended(Outcome<R>)`, with `Ending` a new
+enum, `Done | Closed(closing)`, structured like `Option` (main/mini).
+`Ok(Ending)` means neither the producer nor a callback failed; a `Closed`
+sits in `Ok` because the receiver still decides what it means (decision 4).
+`Outcome`'s `Panicked` replaces Signal's own, and Signal's `Terminal` type
+and its runtime invariant are gone. `SubscriptionStatus` is
+`Active | Ended(Outcome) | Unsubscribed`. In main, `Signal` and
+`SubscriptionStatus` hold main `Outcome`s and `Ending`s, and have `match`.
+
+### D2. Failures are values at the source (supersedes P3)
+
+A `Sender` has `send`, `done` and `close`; `fail` is gone. A source that can
+fail sends `Result`s, `channel<Result<T, E>>`, and `failFast` lifts the
+first `Err` into the end: `Receiver<T, Result<R, E>>`, ending with
+`Ended(Ok(Err(error)))`. An `Ok` end is therefore not a success until the
+value inside says so. A stream that can't fail has no `Err` arm (F5), and a
+refusal is `Result<void, Closing>`.
+
+### D3. The sender's surface (confirms P6, P7)
+
+`done()` ends the stream (`Ended(Ok(Done()))`) and keeps the sender's
+lifetime; `close()` severs it (`Closed({ by: "sender" })`) and ends the
+lifetime. `send` and `done` return `Result<void, Closing>`; `close` returns
+nothing.
+
+### D4. One status for both kinds of panic (confirms P10)
+
+Whether the panic came from upstream or from your own observer, the status
+reads `Ended(Panicked(payload))`.
+
 ### D5. The async edge is `values(options)` (supersedes P17)
 
 `values()` yields bare values, and the iterator carries `ended`, a `Vow` of
@@ -91,6 +121,28 @@ the stream's end `Outcome`, so nothing is lost and nothing needs to throw.
 - Main's `values` is hand-written in `@sekhmet/nun/receiver/edge` and
   borrowed as the method: its `ended` is a main `Vow` of a main `Outcome` of
   a main end. It subscribes when called, not when the loop starts.
+
+### D6. `Next` is the primary variant
+
+The bare names act on `Next` (`map`, `unwrap`, `expect`, `unwrapOr`,
+`inspect`), `Ended` takes the suffixed set (`unwrapEnded`, `expectEnded`,
+`mapEnded`), and the iterator-like `next()` accessor is gone.
+
+### D7. `stamp` returns a generic function (supersedes P14's typing)
+
+`stamp({ scheduler })` takes no type parameters and returns
+`<P, R>(source: Receiver<P, R>) => Receiver<Envelope<P>, R>`, so the payload
+and end types are inferred where it is applied. Main's is hand-written in
+`@sekhmet/nun/receiver/edge`, returning a main `Receiver`.
+
+### D8. `merge` and `debounce` end policies (confirms P12, P13)
+
+Both stand as they were, read through D1: the first failed end (`Panicked`,
+or an `Err` end) ends a merge at once, and the last clean end ends it. `merge`
+takes an array, `a.merge([b, c])`, or options,
+`a.merge({ inputs: [b, c], onErr: "retire" })`; both infer the inputs as a
+tuple (F1). With `onErr: "retire"`, an arm's `Err` end retires only that
+arm, while a `Panicked` still ends the merge at once.
 
 ### F6. `operator({ source, start })` builds every combinator
 
@@ -129,6 +181,18 @@ the one nun fixed when it built the view (F7). (Reflection on the params'
 symbols still reaches them; the keys hide, they don't seal.) The rest of the layout stays: two `channel()`s,
 mini's under `receiver/mini`, and `let` exported as `let`.
 
+### F8, F9, F10. Closing order, adoption and the async edge's subscription
+
+- **F8:** `channel()` still returns `{ sender, receiver }` only. Bind the
+  receiver first and the sender second with `using`, so the sender closes
+  first and subscribers hear `Closed({ by: "sender" })`; the lifecycles
+  scenario pins it, and the README says so.
+- **F9:** every view's and subscription's lifetime is
+  `Lifetime<undefined, undefined>`, so adopting one takes
+  `fromParent: () => undefined`, with no annotation.
+- **F10:** `values()` subscribes when it is called, not when the loop
+  starts (D5); the README and glossary say so.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel
@@ -154,13 +218,17 @@ mini's under `receiver/mini`, and `let` exported as `let`.
 
 ### P2. The variants are `Next`, `Done`, `Failed` and `Closed`
 
+_Superseded by D1 (2026-12-08)._
+
 The sketch's `error` variant is `Failed`, because a constructor function per
 variant (#110) named `Error` would shadow the global `Error`. `Failed(error)`
 still holds the error.
 
-### P3. Typed errors: `Signal<T, E>` (owner, 2026-11-24, **provisional**)
+### P3. Typed errors: `Signal<T, E>` (owner, 2026-11-24)
 
-_Owner-decided, **provisional**._ The prototype first held `unknown` in `Failed`. The owner
+_Superseded by D2 and D7 (2026-12-08)._
+
+_Owner-decided._ The prototype first held `unknown` in `Failed`. The owner
 chose typed errors: `Signal<T, E>` with `Failed(error: E)`, carried by every
 view and combinator.
 
@@ -179,19 +247,18 @@ view and combinator.
   takes it as a second type argument, defaulting to `never`
   (`stamp<Query, HttpError>({ scheduler })`), since its curried form can't
   infer it.
-- **A sender's refusals erase `E`** (accepted by the owner, 2026-11-24,
-  **provisional**): `send`, `done` and `fail` return
+- **A sender's refusals erase `E`** (accepted by the owner, 2026-11-24): `send`, `done` and `fail` return
   `Result<void, Terminal<unknown>>` (see P7), since a `Terminal<E>` in a
   return would make `Sender` covariant in `E`.
 - **A subscription's lifetime erases `E`** (accepted by the owner,
-  2026-11-24, **provisional**) in its cause
+  2026-11-24) in its cause
   (`Lifetime<undefined, SubscriptionStatus<unknown>>`), since `Lifetime` is
   invariant in its cause and a `Subscription` should be covariant. Ending
   that lifetime from outside unsubscribes it, whatever the cause.
 
-### P4. `Closer` is `"sender" | "receiver"` (owner, 2026-11-24, **provisional**)
+### P4. `Closer` is `"sender" | "receiver"` (owner, 2026-11-24)
 
-_Owner-decided, **provisional**._ The prototype first kept a `"channel"` closer, reserved for
+_Owner-decided._ The prototype first kept a `"channel"` closer, reserved for
 channel disposal (decision 4), though decision 12 hands out no channel to
 dispose and nothing emitted it. The owner dropped it for v1:
 `Closer = "sender" | "receiver"`.
@@ -212,12 +279,16 @@ it at once, so a late `for await` ends instead of hanging.
 
 ### P6. A sender also ends the stream: `done()` and `fail(error)`
 
+_Superseded by D2 and D3 (2026-12-08): `fail` is gone._
+
 The sketch's sender could only `send` and `close`, so nothing could deliver
 the stream terminals `Done` and `Failed`. `done()` (the producer finished)
 and `fail(error)` (it failed) end the stream without ending the sender's
 lifetime; `close()` severs the connection and ends it.
 
 ### P7. Each delivery returns `Result<void, Terminal<unknown>>`
+
+_Superseded by D3 (2026-12-08): a refusal is `Result<void, Closing>`._
 
 `send`, `done` and `fail` return a main `Result` (#109): `Ok`, or `Err` of the
 terminal that already closed the node, so a sender learns why its value went
@@ -264,6 +335,8 @@ synchronous, and `Resource.start` returns a `Vow` of an `Outcome` of a
 
 ### P10. The subscription status: `Active | Ended(terminal) | Unsubscribed`
 
+_Superseded by D1 and D4 (2026-12-08): `Ended` holds an `Outcome`._
+
 It is an Option-style enum (#110) and leads the stream: the subscription ends
 before its observer hears the terminal. `Ended` takes any `Signal<never, E>`
 and holds it as a `Terminal<E>`, panicking on a `Next` (which no
@@ -275,9 +348,9 @@ for an observer that threw (P11). Once `Signal` gained `Panicked` (P21),
 that was two names for one concept, so it was folded into
 `Ended(Panicked(payload))` (see P21).
 
-### P11. A throwing observer is unsubscribed (owner, 2026-11-24, **provisional**)
+### P11. A throwing observer is unsubscribed (owner, 2026-11-24)
 
-_Owner-decided, **provisional**._ The prototype first kept a throwing observer subscribed.
+_Owner-decided._ The prototype first kept a throwing observer subscribed.
 The owner decided that it is unsubscribed:
 
 - **Every observer runs in `catchUnwind`** (`channel({ panics })` gives the
@@ -294,7 +367,9 @@ The owner decided that it is unsubscribed:
 - Every combinator runs under its source's runtime (`merge`: under
   `self`'s).
 
-### P12. `merge`'s terminals (owner, 2026-11-24, **provisional**)
+### P12. `merge`'s terminals (owner, 2026-11-24)
+
+_Confirmed and extended by D8 (2026-12-08)._
 
 Merge is a sum, so values need no policy. Its terminals do:
 
@@ -305,10 +380,12 @@ Merge is a sum, so values need no policy. Its terminals do:
   hearing its other arms (the sketch did the first, and kept hearing).
 - **`Panicked` from an arm does the same** (P21).
 
-_Owner-decided, **provisional**:_ keep it. The first `Failed` ends the merge at once and
+_Owner-decided:_ keep it. The first `Failed` ends the merge at once and
 unsubscribes the other arms.
 
 ### P13. `debounce`'s terminals
+
+_Confirmed by D8 (2026-12-08), with `Failed` read as an `Err` end._
 
 On `Done` or `Closed`, a value still waiting passes first, then the terminal
 (as RxJS does on completion). On `Failed` or `Panicked`, a waiting value is
@@ -316,6 +393,8 @@ dropped (likewise). Closing the debounced receiver cancels its wait. Its options
 one object, `debounce({ delay, scheduler })`.
 
 ### P14. `stamp` counts per receiver
+
+_Its typing is superseded by D7 (2026-12-08)._
 
 `stamp({ scheduler })` returns a combinator; each receiver it is applied to
 counts `seq` from 0 on its own, and `time` is `scheduler.now()`. `unwrap` is
@@ -350,9 +429,9 @@ is made, buffers without bound (against a synchronous producer, the edge can
 only drop or expand, and v1 has no buffer config), yields the terminal as a
 value, then finishes. `break` closes its subscription. It never rejects.
 
-### P18. Main hands out main signals (owner, 2026-11-24, **provisional**)
+### P18. Main hands out main signals (owner, 2026-11-24)
 
-_Owner-decided, **provisional**:_ the prototype's mini signals through the main API were a bug
+_Owner-decided:_ the prototype's mini signals through the main API were a bug
 against #109. The main API hands out main values, so an observer subscribed
 through a main `Receiver` hears main `Signal`s (`signal.isNext()` works), and
 its async iterator, `iterate()` or `for await`, yields main `Signal`s. Mini
@@ -386,13 +465,16 @@ The sketch's `channel({ buffer })` was accepted and ignored. v1 takes only
 - `gen-main` converts a callback parameter whose parameters name a wrap
   target or the primary, and a returned `AsyncIterableIterator`, and takes
   an `asyncIterator` option (`.claude/patterns.md`, "What the generator
-  produces"). Only nun's output changed.
+  produces"). Only nun's output changed. _The async-iterator conversion was
+  dropped with D5 (2026-12-08)._
 - Nun's cross-package type references (`Enum`, `Option`, `Lifetime`, …) are
   allowlisted under #11, as every other package's are.
 
-### P21. A combinator's panic goes downstream as `Panicked` (owner, 2026-11-24, **provisional**)
+### P21. A combinator's panic goes downstream as `Panicked` (owner, 2026-11-24)
 
-_Owner-decided, **provisional**._ The prototype first ended a combinator's output with
+_Superseded in part by D1 (2026-12-08): the `Panicked` is `Outcome`'s._
+
+_Owner-decided._ The prototype first ended a combinator's output with
 `Closed({ by: "sender" })` when its callback threw. The owner added a
 terminal `Panicked(payload: unknown)` variant to `Signal`:
 `Next | Done | Failed(E) | Closed | Panicked`, Option-style, with its

@@ -199,16 +199,23 @@ Packages (`packages/`):
   parameterized tests
 - `@sekhmet/nun` (prototype, `"publish": false`): synchronous push streams
   inside one realm. One kernel node (the Nun, never exported) delivers a
-  `Signal<T, E>` (`Next | Done | Failed(E) | Closed({ by }) | Panicked`, Option-style, main/mini)
-  in order through a trampoline; users hold only its views, a `Sender<in T, in E>`
-  and a `Receiver<out T, out E>` (`channel({ panics })` returns `{ sender, receiver }`;
-  `E = never` is a stream that can't fail),
-  each its own `@sekhmet/lifetime` `Lifetime`, as is every `Subscription`.
-  Combinators on the receiver (main/mini): `map`, `filter`, `merge`,
-  `debounce`, `let`, `stamp`/`unwrap`; a `Scheduler` is always passed in
-  (`realScheduler()`, `VirtualScheduler`). Its enum unwraps panic through
-  enum's `assertIsolated`, and its own panic carries an issue:
-  `nun/InvalidDelay`. Its decision record is `docs/decisions/nun.md`
+  `Signal<T, R = Ending>` (`Next(T) | Ended(Outcome<R>)`, `Next` primary,
+  Option-style, main/mini; `Ending` is `Done | Closed({ by })`) in order
+  through a trampoline; users hold only its views, a `Sender<in T>` (`send`,
+  `done`, `close`) and a `Receiver<out T, out R>` (`channel({ panics })`
+  returns `{ sender, receiver }`), each its own `@sekhmet/lifetime`
+  `Lifetime`, as is every `Subscription` (status `Active | Ended(Outcome) |
+  Unsubscribed`). A source that can fail sends `Result`s, and `failFast`
+  ends at the first `Err` with `Ended(Ok(Err(error)))`. Combinators on the
+  receiver (main/mini): `map`, `filter`, `distinct`, `failFast`, `merge`
+  (array or `{ inputs, onErr }`), `debounce`, `let`, `stamp`/`unwrap`, and
+  `operator({ source, start })` for your own; only `subscribe` reaches a
+  node. The async edge is `values({ rejectErr, preventCancel })`, which
+  yields values and holds the end in `ended`; a panic rejects the loop. A
+  `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
+  Its enum unwraps panic through enum's `assertIsolated`, and its own panic
+  carries an issue: `nun/InvalidDelay`. Its decision record is
+  `docs/decisions/nun.md`
 - `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()` (all three
   re-exported from `@sekhmet/primordials/panic`, as Rust's `panic!` is in
   `core`: primordials can panic, this package handles panics), a Rust-style

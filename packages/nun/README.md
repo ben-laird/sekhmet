@@ -105,6 +105,23 @@ exports `map(receiver, f)` and the rest as free functions, and
 `@sekhmet/nun/signal/mini`, `@sekhmet/nun/ending/mini` and
 `@sekhmet/nun/status/mini` do the same for the enums.
 
+## Closing order and the async edge
+
+- **Bind the receiver first and the sender second.** `using` disposes in
+  reverse, so the sender closes first and every subscriber hears
+  `Closed({ by: "sender" })`. The other way round, the receiver closes
+  first, its subscribers hear `Closed({ by: "receiver" })`, and the sender's
+  close is refused.
+
+  ```ts ignore
+  using receiver = room.receiver;
+  using sender = room.sender;
+  ```
+
+- **`values()` subscribes when it is called,** not when the loop starts, so
+  it buffers what is sent between the two. A loop started later hears only
+  what is sent from then on, and the end.
+
 ## Design record
 
 The package's

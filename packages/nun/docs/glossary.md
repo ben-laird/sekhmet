@@ -27,37 +27,41 @@ and [variant](../../../docs/glossary.md#variant), and
   receiving, and is never exported.
 - **View**: a narrow capability onto a node. Views attenuate, never amplify:
   a receiver can't lead back to the node's write side.
-- **Sender** (`Sender<in T, in E>`): the write-only view. It sends values,
-  ends the stream and closes. Contravariant in its values and errors.
-- **Receiver** (`Receiver<out T, out E>`): the read-only view, and the
+- **Sender** (`Sender<in T>`): the write-only view: `send`, `done` (end the
+  stream) and `close` (sever it). Contravariant in its values. A source that
+  can fail sends `Result`s.
+- **Receiver** (`Receiver<out T, out R>`): the read-only view, and the
   grouping: anyone may subscribe. It carries every combinator. Covariant in
-  its values and errors.
+  its values and its end.
 - **Channel** (`channel({ panics })`): making a node and handing out its two
   views, never the node.
 
 ## Signals
 
-- **Signal** (`Signal<T, E>`): what a node delivers: values, then at most
-  one terminal, matched exhaustively. `E` is what a failure holds; `never`
-  can't fail.
-- **Terminal** (`Terminal`, `isTerminal`): a signal that ends the stream:
-  `Done`, `Failed`, `Closed` or `Panicked`. Nothing is delivered after one.
-- **Done**, **Failed** (`Done()`, `Failed(error)`): the stream terminals:
-  the producer finished, or failed with an error.
-- **Panicked** (`Panicked(payload)`): a bug upstream threw. The payload is
-  the `Panic` the boundary caught, reported once.
-- **Closed**, **closer** (`Closed({ by })`, `Closer`): the connection
-  terminal: a connection was severed, and `by` says by whom. The receiver
-  decides whether that is an error or a clean end.
+- **Signal** (`Signal<T, R = Ending>`): what a node delivers: `Next(value)`s,
+  then at most one `Ended(outcome)`, matched exhaustively. `Next` is the
+  primary variant: the bare `map`, `unwrap` and `inspect` act on it.
+- **End** (`Ended(outcome)`): the signal that ends the stream, holding an
+  [`Outcome`](../../../docs/glossary.md#outcome) of the stream's end type
+  `R`. Nothing is delivered after it.
+- **Ending** (`Ending`, `Done()`, `Closed({ by })`): a clean end: the
+  producer finished, or a connection was severed and `by` (the **closer**,
+  `"sender"` or `"receiver"`) says by whom. The receiver decides whether a
+  close is an error.
+- **Panicked** (`Ended(Panicked(payload))`): a bug upstream threw. The
+  payload is the `Panic` the boundary caught, reported once.
+- **Fail fast** (`failFast`): lifts a stream of `Result`s into one of `Ok`
+  values that ends at the first `Err` with `Ended(Ok(Err(error)))`, so an
+  `Ok` end is not a success until the value inside says so.
 
 ## Subscribing
 
-- **Observer** (`Observer<T, E>`): a synchronous sink that hears each signal
+- **Observer** (`Observer<T, R>`): a synchronous sink that hears each signal
   as it is delivered.
 - **Subscription** (`Subscription`): one observer's lightweight handle on a
   receiver: its own lifetime, with a status.
 - **Status** (`SubscriptionStatus`): where a subscription is, queryable at
-  any time: `Active`, `Ended(terminal)` or `Unsubscribed`. It leads the
+  any time: `Active`, `Ended(outcome)` or `Unsubscribed`. It leads the
   stream, never trails it. A throwing observer is unsubscribed,
   `Ended(Panicked)`.
 - **Lifetime** (`.lifetime()`, `.close()`, `using`): each sender, receiver
@@ -66,7 +70,8 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Edge** (`subscribe`, `values`, `for await`): where the synchronous
   graph meets a consumer: a synchronous listener, or async pull with
   `for await` over `values()`, which yields each value and holds the end in
-  `ended`. A panic rejects the loop. The only place with a buffer.
+  `ended`. A panic rejects the loop. `values()` subscribes when it is
+  called, not when the loop starts. The only place with a buffer.
 
 ## Combinators and time
 
@@ -79,7 +84,9 @@ and [variant](../../../docs/glossary.md#variant), and
   the source, and what closing the output releases. It runs under the
   source's panic runtime. Every built-in combinator is one.
 - **Sum**, **merge** (`merge`): fan-in: many receivers into one, interleaved
-  in arrival order. It needs no policy for values, so it can't glitch.
+  in arrival order. It needs no policy for values, so it can't glitch. Its
+  first failed end ends it, unless `onErr: "retire"` lets an `Err` retire
+  only its own arm.
 - **Scheduler** (`Scheduler`, `realScheduler()`): a clock and a cancelable
   deferral, always passed in, never a module-level default. A delay that is
   negative or not finite panics with a `nun/InvalidDelay` issue.

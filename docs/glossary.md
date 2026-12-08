@@ -246,7 +246,10 @@ boundary settles, `Ok(value)` when the work returned without panicking, or
 boundary is `Outcome<Result<T, E>>`: an expected failure is `Ok(Err(error))`.
 Holding an `Outcome` says a boundary was crossed, and its ordinary
 combinators (`map`, `andThen`, …) pass a `Panicked` through untouched (see
-[panic's glossary](../packages/panic/docs/glossary.md#outcome)).
+[panic's glossary](../packages/panic/docs/glossary.md#outcome)). A nun
+stream ends with one too, `Ended(outcome)`: `Ok(Done())`, `Ok(Closed({ by }))`,
+`Ok(Err(error))` from `failFast`, or `Panicked`, so an `Ok` end is not a
+success until the value inside says so.
 
 ### Panicked
 
