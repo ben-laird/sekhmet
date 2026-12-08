@@ -77,7 +77,7 @@ Deno.test("parse settles a synchronous schema inside the call", () => {
 	// Then: the vow is already resolved with Ok
 	assertEquals(
 		value(parsing),
-		Some(outcome.Ok(INPUT * 2)),
+		Some(outcome.Ok(Ok(INPUT * 2))),
 		"a synchronous schema's parse should be settled as Ok when parse returns",
 	);
 });
@@ -103,7 +103,7 @@ Deno.test("parse settles an asynchronous schema once it resolves", async () => {
 
 	assertEquals(
 		await wait(parsing),
-		outcome.Ok(INPUT * 2),
+		outcome.Ok(Ok(INPUT * 2)),
 		"an asynchronous schema's parse should settle as Ok once it resolves",
 	);
 });
@@ -120,11 +120,11 @@ Deno.test("parse settles an expected failure as Err", () => {
 	// When: parsing an odd number
 	const parsing = parse(even, { input: ODD, panics });
 
-	// Then: the outcome is Err, not a panic
+	// Then: the outcome is Ok of an Err, not a panic
 	assertEquals(
 		value(parsing),
-		Some(outcome.Err("odd")),
-		"a parser's expected failure should settle as Err, not Panicked",
+		Some(outcome.Ok(Err("odd"))),
+		"a parser's expected failure should settle as Ok of an Err, not Panicked",
 	);
 });
 

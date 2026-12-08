@@ -180,7 +180,8 @@ export interface MachineWithWriter<M extends SomeSpec> {
  *
  * // A synchronous handler settles the send at once
  * const sent = writer.send(new Enum("toggle")).value();
- * assert(sent.unwrap().isOk()); // a main Vow of a main Outcome
+ * // a main Vow of a main Outcome of a main Result
+ * assert(sent.unwrap().unwrap().isOk());
  * assertEquals(unionKinds(lamp.state()), "On");
  * ```
  */

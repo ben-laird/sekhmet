@@ -224,10 +224,11 @@ rejection is a throw, and a throw means panic.
    `panics.catchUnwind(() => promise)`. The vow it returns stays pending until
    the promise settles, then resolves with an `Outcome`.
 2. When a rejection is an expected failure, classify it first, as a `Result`
-   (`promise.then(Ok, Err)`), and flatten what the boundary caught with
-   `fromCaught`. Any other rejection is `Panicked`, reported to the hook.
+   (`promise.then(Ok, Err)`): the boundary settles `Ok` with that `Result`.
+   Any other rejection is `Panicked`, reported to the hook.
 3. `map` the vow (the root runtime's `catchUnwind` returns a main `Vow`) and
-   `match` on the `Outcome` to handle each case.
+   `match` on the `Outcome`, then on the `Result` inside its `Ok`, to handle
+   each case.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -241,13 +242,17 @@ const loaded = panics.catchUnwind(() => {
 	return request.then(Ok<number, unknown>, Err<number, unknown>);
 });
 const message = loaded.map((caught) => {
-	return match(caught.fromCaught())({
-		Ok: (value) => `loaded ${String(value)}`,
-		Err: (reason) => {
-			if (reason instanceof Error) {
-				return `failed: ${reason.message}`;
-			}
-			return `failed: ${String(reason)}`;
+	return match(caught)({
+		Ok: (result) => {
+			return match(result)({
+				Ok: (value) => `loaded ${String(value)}`,
+				Err: (reason) => {
+					if (reason instanceof Error) {
+						return `failed: ${reason.message}`;
+					}
+					return `failed: ${String(reason)}`;
+				},
+			});
 		},
 		Panicked: () => "bug",
 	});
@@ -256,7 +261,7 @@ const message = loaded.map((caught) => {
 assertEquals(
 	await message.wait(),
 	"failed: offline",
-	"an expected rejection should reach the vow as Err",
+	"an expected rejection should reach the vow as an Err inside Ok",
 );
 ```
 

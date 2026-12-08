@@ -18,7 +18,7 @@ import { Enum, type Split } from "@sekhmet/enum/core";
 import * as mini from "@sekhmet/enum/core/mini";
 import { None } from "@sekhmet/enum/option";
 import { Ready } from "@sekhmet/enum/poll";
-import { Ok } from "@sekhmet/enum/result";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { Lifetime } from "@sekhmet/lifetime";
 import {
 	type Machine,
@@ -28,7 +28,7 @@ import {
 	type Writer,
 } from "@sekhmet/machine";
 import type { PanicBoundary } from "@sekhmet/panic";
-import { Err } from "@sekhmet/panic/outcome";
+import * as outcome from "@sekhmet/panic/outcome";
 import { object } from "@sekhmet/schema/composites";
 import { number, string } from "@sekhmet/schema/primitives";
 import { assert, assertEquals } from "@std/assert";
@@ -164,6 +164,7 @@ function acceptRequest({
 			.send(new Enum("close", cause))
 			.poll()
 			.expectReady("a sync handler should settle the close at once")
+			.unwrap()
 			.unwrap();
 		// {}
 	});
@@ -197,6 +198,7 @@ function parseBody({
 		.parse({ input: body, panics })
 		.poll()
 		.expectReady("a sync schema should settle its parse at once")
+		.unwrap()
 		.unwrap();
 	// {}
 
@@ -300,7 +302,7 @@ Deno.test("a request that times out ends early and rejects its handler's late re
 	// Then: the closed machine rejects it as Unhandled, and stays closed
 	assertEquals(
 		rejected,
-		Err(Unhandled<RequestPhases>({ state: closed, event: late })),
+		outcome.Ok(Err(Unhandled<RequestPhases>({ state: closed, event: late }))),
 		"a closed request's machine should reject the late result as Unhandled",
 	);
 

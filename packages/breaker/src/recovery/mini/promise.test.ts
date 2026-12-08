@@ -1,11 +1,12 @@
 import { union } from "@sekhmet/enum/core/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
+import * as result from "@sekhmet/enum/result/mini";
 import { Panic, panic } from "@sekhmet/panic/mini/core";
 import { definePanicRuntime } from "@sekhmet/panic/mini/runtime";
 import {
 	isPanicked,
 	Ok,
-	unwrapErr,
+	unwrap,
 	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
 import { isPending, map, poll, resolved, wait } from "@sekhmet/vow/mini";
@@ -41,17 +42,17 @@ Deno.test("fromPromise() yields a fulfilled residue as Ok", async () => {
 	});
 
 	// When: it is run
-	const result = run(fetchRemote, PATH);
+	const settled = run(fetchRemote, PATH);
 
 	// Then: it is pending until the promise settles, then Ok
 	assert(
-		isPending(result),
+		isPending(settled),
 		"the run should be pending until the promise settles",
 	);
 
 	assertEquals(
-		await wait(result),
-		Ok({ path: PATH, port: REMOTE_PORT }),
+		await wait(settled),
+		Ok(result.Ok({ path: PATH, port: REMOTE_PORT })),
 		"a fulfilled promise should settle Ok with its residue",
 	);
 });
@@ -71,10 +72,10 @@ Deno.test("fromPromise() carries a rejection as Err, never unhandled", async () 
 	});
 
 	// When: it is run and awaited
-	const result = await wait(run(fetchRemote, "app.json"));
+	const settled = await wait(run(fetchRemote, "app.json"));
 
 	// Then: the rejection reason is the Err
-	const reason = unwrapErr(result);
+	const reason = result.unwrapErr(unwrap(settled));
 
 	assertInstanceOf(reason, Error, "the Err should be the rejection's Error");
 
@@ -97,11 +98,11 @@ Deno.test("fromPromise() reports a dependent that throws to the panic hook", asy
 	});
 
 	// When: a dependent of its vow throws when it resolves
-	const result = run(fetchRemote, "app.json");
-	map(result, () => {
+	const settled = run(fetchRemote, "app.json");
+	map(settled, () => {
 		throw bug;
 	});
-	await wait(result);
+	await wait(settled);
 
 	// Then: the hook reported the throw, wrapped in a Panic, once, rather
 	// than an unhandled rejection
@@ -128,10 +129,10 @@ Deno.test("fromPromise() settles a Panic rejection as Panicked, reported once", 
 	const fetchRemote = fromPromise({ repair: panicking, panics });
 
 	// When: it is run and awaited
-	const result = await wait(run(fetchRemote, "app.json"));
+	const settled = await wait(run(fetchRemote, "app.json"));
 
 	// Then: it settled as Panicked with the Panic, which the hook saw once
-	const payload = unwrapPanicked(result);
+	const payload = unwrapPanicked(settled);
 
 	assertInstanceOf(payload, Panic, "the Panicked payload should be the Panic");
 
@@ -151,11 +152,11 @@ Deno.test("fromPromise() keeps a rejection that isn't a Panic as Err", async () 
 	});
 
 	// When: it is run and awaited
-	const result = await wait(run(fetchRemote, "app.json"));
+	const settled = await wait(run(fetchRemote, "app.json"));
 
 	// Then: the Error is the Err, and nothing was reported
 	assertInstanceOf(
-		unwrapErr(result),
+		result.unwrapErr(unwrap(settled)),
 		Error,
 		"a rejection that isn't a Panic should be the Err",
 	);
@@ -171,7 +172,7 @@ Deno.test("a panic in an async repair stops or, which settles Panicked", async (
 	let fallbackRuns = 0;
 	const fallback = new Recovery((_: string) => {
 		fallbackRuns += 1;
-		return resolved(Ok<number, never, never>(8080));
+		return resolved(Ok(result.Ok<number, never>(8080)));
 	});
 	const recovery = or(fromPromise({ repair: panicking, panics }), fallback);
 
@@ -210,12 +211,12 @@ Deno.test("fromPromise() doesn't report a panic its runtime already reported", a
 	});
 
 	// When: it is run and awaited
-	const result = await wait(run(fetchRemote, "app.json"));
+	const settled = await wait(run(fetchRemote, "app.json"));
 
 	// Then: it settled Panicked, and the hook saw it once, from the inner boundary
 	assertEquals(
 		reported,
-		[unwrapPanicked(result)],
+		[unwrapPanicked(settled)],
 		"the hook should see the panic once, from the inner boundary",
 	);
 });

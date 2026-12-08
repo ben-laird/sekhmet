@@ -14,7 +14,7 @@ import {
 	Some,
 } from "@sekhmet/enum/option";
 import * as optionMini from "@sekhmet/enum/option/mini";
-import { Ok } from "@sekhmet/enum/result";
+import { Ok, type Result } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
 import type { Outcome } from "@sekhmet/panic/outcome";
 import type { Vow } from "@sekhmet/vow";
@@ -54,12 +54,12 @@ function slot<T>(initial: Option<T>): MachineWithWriter<Slot<T>> {
 
 /** A slot's handlers are synchronous, so each send settles at once. */
 function now<T>(
-	sending: Vow<Outcome<Transition<Slot<T>>, Rejection<Slot<T>>, unknown>>,
+	sending: Vow<Outcome<Result<Transition<Slot<T>>, Rejection<Slot<T>>>>>,
 ): Transition<Slot<T>> {
 	const settled = sending.value();
 
 	assert(settled.isSome(), "a slot's sends settle synchronously");
-	return settled.unwrap().unwrap();
+	return settled.unwrap().unwrap().unwrap();
 }
 
 /** Puts `value` in the slot, returning what it held. */

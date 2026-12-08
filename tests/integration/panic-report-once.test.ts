@@ -108,7 +108,7 @@ function missingConfigWithRemoteFetch({
 				.wait();
 			// {}
 
-			return parsed.unwrap();
+			return parsed.unwrap().unwrap();
 		},
 		panics: runtimes.app,
 	});
@@ -373,7 +373,7 @@ Deno.test("a job body that unwraps a Panicked parse ends Failed with the panic, 
 		name: "parse",
 		run: async (): Promise<string> => {
 			const parsed = await regionSchema.parse({ input: REGION, panics }).wait();
-			return parsed.unwrap();
+			return parsed.unwrap().unwrap();
 		},
 	});
 

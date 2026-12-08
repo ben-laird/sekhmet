@@ -529,7 +529,7 @@ then the API takes a `PanicBoundary`. When you write an API:
   for a slice of the runtime, and never take the whole `PanicRuntime` to
   catch: `PanicBoundary` can't replace the hook.
 - **Catch only through the boundary.** Call `panics.catchUnwind(work)`: it
-  reports once and hands back a `Vow<Outcome<T, never, unknown>>`. "Once"
+  reports once and hands back a `Vow<Outcome<T>>`. "Once"
   is per runtime: a payload that crosses another runtime's boundary is
   reported there too. A throw of anything but a `Panic` is wrapped in one at
   the first boundary, with the thrown value as its `cause`; pass the wrapper
@@ -542,9 +542,9 @@ then the API takes a `PanicBoundary`. When you write an API:
   be a thenable (`() => ({ value })`) so it isn't adopted.
 - **Classify expected failures at the edge.** A rejection is `Panicked`.
   When it is an expected failure, return a `Result`
-  (`promise.then(Ok, Err)`) and flatten what the boundary caught with
-  `fromCaught` into `Outcome<T, E, unknown>`, never
-  `Outcome<Result<T, E>, …>`.
+  (`promise.then(Ok, Err)`): the boundary settles `Ok` with it, an
+  `Outcome<Result<T, E>>`, with no conversion. Chain a further fallible
+  step with `andThenOk`.
 - **Settle a caught panic as `Panicked(payload: unknown)`,** a `Panic`
   whatever was thrown, in an
   `Outcome` or in a `Panicked` variant of your own enum, never as `Err` or

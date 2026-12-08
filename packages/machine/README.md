@@ -109,12 +109,15 @@ const locked = door.state();
 
 assert(enumMini.isolate(locked, "Locked"), "the door should be locked");
 
-// A send is a main Vow of a main Outcome; a handler's Err leaves the
-// machine where it was, and the rejection is main too
+// A send is a main Vow of a main Outcome of a main Result; a handler's Err
+// leaves the machine where it was, and the rejection is main too
 const sent = await writer.send(unlock(1)).wait();
 
 assert(
-	sent.unwrapErr().isRefusedAnd(({ refusal }) => refusal === "wrong code"),
+	sent
+		.unwrap()
+		.unwrapErr()
+		.isRefusedAnd(({ refusal }) => refusal === "wrong code"),
 	"a wrong code should be refused",
 );
 

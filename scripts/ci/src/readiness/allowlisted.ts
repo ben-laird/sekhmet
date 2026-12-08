@@ -371,7 +371,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"Issue.prototype.toPanic",
 		"Panic",
 	),
-	...["Struct", "Vow", "Outcome"].map((privateType) => {
+	...["Struct", "Vow", "Outcome", "Result"].map((privateType) => {
 		return privateTypeRef(
 			"breaker/src/recovery/mini/core.ts",
 			"Recovery",
@@ -380,6 +380,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	}),
 	privateTypeRef("breaker/src/recovery/mini/core.ts", "run", "Vow"),
 	privateTypeRef("breaker/src/recovery/mini/core.ts", "run", "Outcome"),
+	privateTypeRef("breaker/src/recovery/mini/core.ts", "run", "Result"),
 	privateTypeRef("breaker/src/recovery/mini/core.ts", "sync", "Result"),
 	privateTypeRef(
 		"breaker/src/recovery/mini/promise.ts",
@@ -392,11 +393,14 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"andThen",
 		"Outcome",
 	),
+	privateTypeRef("breaker/src/recovery/mini/transform.ts", "andThen", "Result"),
 	...(
 		[
 			["Recovery.prototype.run", "Vow"],
 			["Recovery.prototype.run", "Outcome"],
+			["Recovery.prototype.run", "Result"],
 			["Recovery.prototype.andThen", "Outcome"],
+			["Recovery.prototype.andThen", "Result"],
 			["Recovery.prototype.andThen", "Vow"],
 			["sync", "Result"],
 		] as const
@@ -684,7 +688,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		'MachineOptions["panics"]',
 		"PanicBoundary",
 	),
-	...["Outcome", "Vow"].map((privateType) => {
+	...["Outcome", "Vow", "Result"].map((privateType) => {
 		return privateTypeRef("machine/src/writer.ts", "Sending", privateType);
 	}),
 	privateTypeRef("machine/src/rejection/mini/core.ts", "Variants", "Split"),
@@ -747,14 +751,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	}),
 	privateTypeRef("panic/src/outcome/mini/core.ts", "Variants", "Split"),
 	privateTypeRef("panic/src/outcome/mini/core.ts", "Outcome", "Enum"),
-	...[
-		"isOk",
-		"isOkAnd",
-		"isErr",
-		"isErrAnd",
-		"isPanicked",
-		"isPanickedAnd",
-	].flatMap((predicate) => {
+	...["isOk", "isOkAnd", "isPanicked", "isPanickedAnd"].flatMap((predicate) => {
 		return [
 			privateTypeRef("panic/src/outcome/mini/predicates.ts", predicate, "Enum"),
 			privateTypeRef(
@@ -764,51 +761,30 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			),
 		];
 	}),
-	...["ok", "err", "transpose"].map((name) => {
-		return privateTypeRef(
-			"panic/src/outcome/mini/combinators.ts",
-			name,
-			"Option",
-		);
-	}),
 	privateTypeRef(
 		"panic/src/outcome/mini/combinators.ts",
-		"flattenResult",
-		"Either",
-	),
-	privateTypeRef(
-		"panic/src/outcome/mini/combinators.ts",
-		"flattenResult",
-		"Result",
+		"transpose",
+		"Option",
 	),
 	privateTypeRef(
 		"panic/src/outcome/mini/combinators.ts",
 		"flattenEither",
 		"Either",
 	),
-	...[
-		"fromResult",
-		"intoResult",
-		"panicResult",
-		"intoNested",
-		"fromCaught",
-	].map((name) => {
-		return privateTypeRef("panic/src/outcome/mini/convert.ts", name, "Result");
-	}),
+	privateTypeRef(
+		"panic/src/outcome/mini/combinators.ts",
+		"andThenOk",
+		"Result",
+	),
+	privateTypeRef("panic/src/outcome/mini/convert.ts", "panicResult", "Result"),
 	privateTypeRef("panic/src/outcome/mini/panic.ts", "panicked", "Option"),
-	privateTypeRef("panic/src/outcome/mini/panic.ts", "recover", "Result"),
-	privateTypeRef("panic/src/outcome/mini/panic.ts", "recover", "Either"),
-	privateTypeRef("panic/src/outcome/mini/panic.ts", "resume", "Result"),
 	...(
 		[
 			["Outcome.prototype.isOk", "Enum"],
 			["Outcome.prototype.isOk", "Isolate"],
-			["Outcome.prototype.ok", "Option"],
 			["Outcome.prototype.transpose", "Option"],
-			["Outcome.prototype.flattenResult", "Either"],
-			["Outcome.prototype.flattenResult", "Result"],
-			["Outcome.prototype.intoResult", "Result"],
-			["fromResult", "Result"],
+			["Outcome.prototype.andThenOk", "Result"],
+			["Outcome.prototype.flattenEither", "Either"],
 		] as const
 	).map(([publicType, privateType]) => {
 		return privateTypeRef(
@@ -817,18 +793,13 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			privateType,
 		);
 	}),
-	...["Outcome", "Vow"].map((privateType) => {
+	...["Outcome", "Vow", "Result"].map((privateType) => {
 		return privateTypeRef(
 			"schema/src/core/main/mod.ts",
 			"Schema.prototype.parse",
 			privateType,
 		);
 	}),
-	privateTypeRef(
-		"schema/src/core/main/mod.ts",
-		"Schema.prototype.parseSync",
-		"Result",
-	),
 	privateTypeRef("schema/src/core/main/mod.ts", "annotation", "Option"),
 	privateTypeRef("schema/src/core/mini/annotation.ts", "annotation", "Option"),
 	privateTypeRef("schema/src/core/mini/issues.ts", "Issues", "Struct"),
@@ -1040,7 +1011,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 		"PanicBoundary",
 	),
 	...["parse", "Runner"].flatMap((publicType) => {
-		return ["Outcome", "Vow"].map((privateType) => {
+		return ["Outcome", "Vow", "Result"].map((privateType) => {
 			return privateTypeRef(
 				"schema/src/core/mini/schema.ts",
 				publicType,

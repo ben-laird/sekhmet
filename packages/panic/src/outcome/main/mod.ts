@@ -10,15 +10,17 @@
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+ * import { Err, type Result } from "@sekhmet/enum/result";
+ * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
  *
- * const failed: Outcome<number, string> = Err("not found");
- * const bug: Outcome<number, string> = Panicked("boom");
+ * const failed: Outcome<Result<number, string>> = Ok(Err("not found"));
+ * const bug: Outcome<Result<number, string>> = Panicked("boom");
  *
- * assertEquals(Ok(20).map((n) => n + 1).unwrapOr(0), 21);
- * assertEquals(failed.unwrapOr(0), 0);
- * // A panic is never an expected error: mapErr passes it through
- * assertEquals(bug.mapErr((e) => e.length).isPanicked(), true);
+ * assertEquals(Ok(20).map((n) => n + 1).unwrap(), 21);
+ * // An expected error lives in the Result: fall back on it there
+ * assertEquals(failed.unwrap().unwrapOr(0), 0);
+ * // A panic is never an expected error: map passes it through
+ * assertEquals(bug.map((r) => r.mapErr((e) => e.length)).isPanicked(), true);
  * ```
  *
  * @module
@@ -36,130 +38,85 @@ import * as mini from "../mini/mod.ts";
 export type { OutcomeVariants } from "../mini/mod.ts";
 
 /**
- * What came of running work inside a panic boundary: `Ok(T)`, an expected
- * `Err(E)` the work returned, or `Panicked(P)`, the payload it threw.
+ * What came of running work inside a panic boundary: `Ok(T)`, what it
+ * returned, or `Panicked(P)`, the payload it threw. `Ok` means "returned
+ * without panicking", as in Rust's `catch_unwind`, not "succeeded".
  *
  * The rule: user code returns a `Result`, and a panic boundary returns an
- * `Outcome`. Holding an `Outcome` tells you a boundary was crossed, and its
- * two failure channels stay apart: the ordinary combinators (`map`, `mapErr`,
- * `andThen`, `orElse`, `unwrapOr`, …) pass a `Panicked` through untouched, so
- * handling an expected error can never swallow a bug. Where a combinator has
- * no `Outcome` to pass it through in (`unwrapOr` returns a `T`), it resumes
- * the panic: it throws the payload again. Only the panic-channel functions see
- * a panic: `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`,
- * `panicked`, `recover` and `resume`.
+ * `Outcome`. Work that can fail returns a `Result`, so a boundary around it
+ * returns an `Outcome<Result<T, E>, P>`, and work that can't fail no longer
+ * carries a dead error arm. The two failure channels stay apart: the
+ * ordinary combinators (`map`, `andThen`, `andThenOk`, …) pass a `Panicked`
+ * through untouched, and `unwrap` resumes it (throws the payload again), so
+ * handling an expected error in the inner `Result` can never swallow a bug.
+ * Only the panic-channel functions see a panic: `isPanicked`,
+ * `isPanickedAnd`, `mapPanicked`, `inspectPanicked`, `panicked`, `recover`
+ * and `resume`.
  *
  * `P` is the payload, `unknown` by default. A boundary's is always a `Panic`
  * (a foreign throw's wrapper holds the value as its `cause`), but one you
  * build can hold anything. Narrow it with `isPanickedAnd`.
  *
- * Prior art: Effect's `Exit` (`Fail` versus `Die`), ZIO's `Exit`, and Rust's
- * `JoinHandle::join`, which returns `thread::Result<Result<T, E>>`.
+ * Prior art: Rust's `std::thread::Result<T>` from `catch_unwind`, and
+ * `JoinHandle::join`, which returns `thread::Result<Result<T, E>>` for a
+ * fallible thread.
  *
  * This is the main, method-chaining `Outcome`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Outcome` return this class. It extends the mini {@linkcode mini.Outcome}, so instances work with the mini functions too.
  *
- * @template T - The type of the success value
- * @template E - The type of the expected error
+ * @template T - The type of the returned value
  * @template P - The type of the panic payload
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini";
- * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+ * import { Err, Ok as ResultOk, type Result } from "@sekhmet/enum/result/mini";
+ * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
  *
- * const describe = (outcome: Outcome<number, string>): string => {
+ * const describe = (outcome: Outcome<Result<number, string>>): string => {
  *   return match(outcome)({
- *     Ok: (value) => `got ${value}`,
- *     Err: (error) => `failed: ${error}`,
+ *     Ok: (result) => {
+ *       return match(result)({
+ *         Ok: (value) => `got ${value}`,
+ *         Err: (error) => `failed: ${error}`,
+ *       });
+ *     },
  *     Panicked: (payload) => `bug: ${String(payload)}`,
  *   });
  * };
  *
- * assertEquals(describe(Ok(1)), "got 1");
- * assertEquals(describe(Err("not found")), "failed: not found");
+ * assertEquals(describe(Ok(ResultOk(1))), "got 1");
+ * assertEquals(describe(Ok(Err("not found"))), "failed: not found");
  * assertEquals(describe(Panicked("boom")), "bug: boom");
  * ```
  */
-export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
-	T,
-	E,
-	P
-> {
+export class Outcome<out T, out P = unknown> extends mini.Outcome<T, P> {
 	/**
 	 * Views a mini {@linkcode mini.Outcome} as a main `Outcome`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The Outcome to convert
 	 * @returns A main `Outcome` built from `self`'s params
 	 */
-	static fromMini<T, E, P = unknown>(
-		self: mini.Outcome<T, E, P>,
-	): Outcome<T, E, P> {
+	static fromMini<T, P = unknown>(self: mini.Outcome<T, P>): Outcome<T, P> {
 		if (self instanceof Outcome) return self;
 
 		const params = getStructParams(self);
-		const view = new Outcome<T, E, P>(...params.variant);
+		const view = new Outcome<T, P>(...params.variant);
 		view[struct] = params;
 
 		return view;
 	}
 
 	/**
-	 * Converts an Outcome to an Option of its success value: `Ok(value)` becomes
-	 * `Some(value)` and `Err` becomes `None`. A `Panicked` is resumed: its
-	 * payload is thrown again.
+	 * Returns an iterator over the Ok value: it yields the value once. A
+	 * `Panicked` is resumed when iteration starts: its payload is thrown again.
 	 *
-	 * @returns Some holding the value if Ok, None if Err
-	 * @throws The panic payload, unchanged, if the Outcome is Panicked
+	 * @returns A generator that yields the Ok value
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { Err, Ok } from "@sekhmet/panic/outcome";
-	 *
-	 * assertEquals((Ok(42).ok()).unwrap(), 42);
-	 * assertEquals(isNone(Err("failed").ok()), true);
-	 * ```
-	 * @see {@link mini.ok}
-	 */
-	ok(): Option<T> {
-		return Option.fromMini(mini.ok(this));
-	}
-
-	/**
-	 * Converts an Outcome to an Option of its expected error: `Err(error)`
-	 * becomes `Some(error)` and `Ok` becomes `None`. A `Panicked` is resumed:
-	 * its payload is thrown again.
-	 *
-	 * @returns Some holding the error if Err, None if Ok
-	 * @throws The panic payload, unchanged, if the Outcome is Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { Err, Ok } from "@sekhmet/panic/outcome";
-	 *
-	 * assertEquals((Err("failed").err()).unwrap(), "failed");
-	 * assertEquals(isNone(Ok(42).err()), true);
-	 * ```
-	 * @see {@link mini.err}
-	 */
-	err(): Option<E> {
-		return Option.fromMini(mini.err(this));
-	}
-
-	/**
-	 * Returns an iterator over the success value: it yields the value once if
-	 * Ok, and nothing if Err. A `Panicked` is resumed when iteration starts: its
-	 * payload is thrown again.
-	 *
-	 * @returns A generator that yields the success value if Ok, or nothing if Err
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok } from "@sekhmet/panic/outcome";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Array.from(Ok(42).iter()), [42]);
-	 * assertEquals(Array.from(Err("failed").iter()), []);
 	 * ```
 	 * @see {@link mini.iter}
 	 */
@@ -168,123 +125,107 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	}
 
 	/**
-	 * Returns `other` if this Outcome is Ok; an `Err` or `Panicked` passes
-	 * through unchanged.
+	 * Returns `other` if this Outcome is Ok; a `Panicked` passes through
+	 * unchanged.
 	 *
-	 * @template U - The type of the second success value
+	 * @template U - The type of the second value
 	 * @param other - The Outcome to return if `self` is Ok
-	 * @returns `other` if `self` is Ok, otherwise `self`'s Err or Panicked
+	 * @returns `other` if `self` is Ok, otherwise `self`'s Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * const first: Outcome<number, string> = Ok(1);
-	 * const failed: Outcome<number, string> = Err("first");
-	 * const bug: Outcome<number, string> = Panicked("boom");
-	 * const second: Outcome<string, string> = Ok("b");
+	 * const first: Outcome<number> = Ok(1);
+	 * const bug: Outcome<number> = Panicked("boom");
+	 * const second: Outcome<string> = Ok("b");
 	 *
 	 * assertEquals(first.and(second), Ok("b"));
-	 * assertEquals(failed.and(second), Err("first"));
 	 * assertEquals(bug.and(second), Panicked("boom"));
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<U>(other: mini.Outcome<U, E, P>): Outcome<U, E, P> {
+	and<U>(other: mini.Outcome<U, P>): Outcome<U, P> {
 		return Outcome.fromMini(mini.and(this, other));
 	}
 
 	/**
-	 * Chains work that yields an Outcome onto an Ok value; an `Err` or
-	 * `Panicked` passes through unchanged.
+	 * Chains work that yields an Outcome onto an Ok value; a `Panicked` passes
+	 * through unchanged. For fallible work, whose value is a `Result`, chain
+	 * onto the `Result`'s own value with `andThenOk`.
 	 *
-	 * @template U - The type of the new success value
-	 * @param next - A function that takes the success value and returns an Outcome
-	 * @returns The Outcome `next` returns if Ok, otherwise `self`'s Err or Panicked
+	 * @template U - The type of the new value
+	 * @param next - A function that takes the Ok value and returns an Outcome
+	 * @returns The Outcome `next` returns if Ok, otherwise `self`'s Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * const half = (n: number): Outcome<number, string> => {
-	 *   return n % 2 === 0 ? Ok(n / 2) : Err(`odd: ${n}`);
+	 * const half = (n: number): Outcome<number> => {
+	 *   return n % 2 === 0 ? Ok(n / 2) : Panicked(`odd: ${n}`);
 	 * };
-	 * const even: Outcome<number, string> = Ok(8);
-	 * const odd: Outcome<number, string> = Ok(3);
-	 * const bug: Outcome<number, string> = Panicked("boom");
+	 * const even: Outcome<number> = Ok(8);
+	 * const bug: Outcome<number> = Panicked("boom");
 	 *
 	 * assertEquals(even.andThen(half), Ok(4));
-	 * assertEquals(odd.andThen(half), Err("odd: 3"));
 	 * assertEquals(bug.andThen(half), Panicked("boom"));
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U>(next: (value: T) => mini.Outcome<U, E, P>): Outcome<U, E, P> {
+	andThen<U>(next: (value: T) => mini.Outcome<U, P>): Outcome<U, P> {
 		return Outcome.fromMini(mini.andThen(this, next));
 	}
 
 	/**
-	 * Returns `other` if this Outcome is Err; an `Ok` or `Panicked` passes
-	 * through unchanged. A fallback for an expected error never replaces a
-	 * panic.
+	 * Chains fallible work that crosses a boundary onto fallible work's value:
+	 * `Ok(Ok(value))` becomes what `next` returns for `value`, and an
+	 * `Ok(Err(error))` or `Panicked` passes through unchanged. It is the bind of
+	 * the `Result` inside the Outcome, so two boundary-crossing steps that can
+	 * each fail chain without a nested match.
 	 *
-	 * @template F - The type of the fallback's error
-	 * @param other - The Outcome to return if `self` is Err
-	 * @returns `other` if `self` is Err, otherwise `self`'s Ok or Panicked
+	 * @template T - The type of the original success value
+	 * @template E - The type of the expected error, shared by both steps
+	 * @template P - The type of the panic payload, shared by both steps
+	 * @template U - The type of the new success value
+	 * @param next - A function that takes the success value and returns an Outcome of a Result
+	 * @returns The Outcome `next` returns if `self` is `Ok(Ok(value))`, otherwise `self`'s Err or Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+	 * import { Err, Ok as ResultOk, type Result, unwrapErr, unwrapOr } from "@sekhmet/enum/result/mini";
+	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * const first: Outcome<number, string> = Ok(1);
-	 * const failed: Outcome<number, string> = Err("first");
-	 * const bug: Outcome<number, string> = Panicked("boom");
-	 * const fallback: Outcome<number, string> = Ok(2);
+	 * type Step = Outcome<Result<number, string>>;
 	 *
-	 * assertEquals(first.or(fallback), Ok(1));
-	 * assertEquals(failed.or(fallback), Ok(2));
-	 * assertEquals(bug.or(fallback), Panicked("boom"));
-	 * ```
-	 * @see {@link mini.or}
-	 */
-	or<F>(other: mini.Outcome<T, F, P>): Outcome<T, F, P> {
-		return Outcome.fromMini(mini.or(this, other));
-	}
-
-	/**
-	 * Chains a recovery from an expected error; an `Ok` or `Panicked` passes
-	 * through unchanged. To recover from a panic, use `recover`.
-	 *
-	 * @template F - The type of the new error
-	 * @param next - A function that takes the error and returns an Outcome
-	 * @returns The Outcome `next` returns if Err, otherwise `self`'s Ok or Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
-	 *
-	 * const retry = (error: string): Outcome<number, string> => {
-	 *   return error === "timeout" ? Ok(0) : Err(error);
+	 * const half = (n: number): Step => {
+	 *   return Ok(n % 2 === 0 ? ResultOk(n / 2) : Err(`odd: ${n}`));
 	 * };
-	 * const timedOut: Outcome<number, string> = Err("timeout");
-	 * const bug: Outcome<number, string> = Panicked("boom");
+	 * const even: Step = Ok(ResultOk(8));
+	 * const failed: Step = Ok(Err("not found"));
+	 * const bug: Step = Panicked("boom");
 	 *
-	 * assertEquals(timedOut.orElse(retry), Ok(0));
-	 * assertEquals(bug.orElse(retry), Panicked("boom"));
+	 * assertEquals(unwrapOr(even.andThenOk(half).unwrap(), 0), 4);
+	 * assertEquals(unwrapErr(failed.andThenOk(half).unwrap()), "not found");
+	 * assertEquals(bug.andThenOk(half).isPanicked(), true);
 	 * ```
-	 * @see {@link mini.orElse}
+	 * @see {@link mini.andThenOk}
 	 */
-	orElse<F>(next: (error: E) => mini.Outcome<T, F, P>): Outcome<T, F, P> {
-		return Outcome.fromMini(mini.orElse(this, next));
+	andThenOk<T, E, P, U>(
+		this: Outcome<MiniResult<T, E>, P>,
+		next: (value: T) => mini.Outcome<MiniResult<U, E>, P>,
+	): Outcome<Result<U, E>, P> {
+		return Outcome.fromMini(mini.andThenOk(this, next)).map(($value0) => {
+			return Result.fromMini($value0);
+		});
 	}
 
 	/**
 	 * Transposes an Outcome of an Option into an Option of an Outcome:
-	 * `Ok(None)` becomes `None`, `Ok(Some(x))` becomes `Some(Ok(x))`, and an
-	 * `Err` or `Panicked` becomes `Some` of itself.
+	 * `Ok(None)` becomes `None`, `Ok(Some(x))` becomes `Some(Ok(x))`, and a
+	 * `Panicked` becomes `Some` of itself.
 	 *
-	 * @template T - The type of the success value inside the Option
-	 * @template E - The type of the error
+	 * @template T - The type of the value inside the Option
 	 * @template P - The type of the panic payload
 	 * @returns An Option holding an Outcome
 	 * @example
@@ -299,147 +240,95 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.transpose}
 	 */
-	transpose<T, E, P>(
-		this: Outcome<MiniOption<T>, E, P>,
-	): Option<Outcome<T, E, P>> {
+	transpose<T, P>(this: Outcome<MiniOption<T>, P>): Option<Outcome<T, P>> {
 		return Option.fromMini(mini.transpose(this)).map(($value0) => {
 			return Outcome.fromMini($value0);
 		});
 	}
 
 	/**
-	 * Flattens an Outcome of an Outcome whose layers share their error and
-	 * payload types, following `Result`'s `flatten`: `Ok(inner)` becomes
-	 * `inner`, and an outer `Err` or `Panicked` passes through. To keep the
-	 * layers' failures apart, use `flattenEither`.
+	 * Flattens an Outcome of an Outcome whose layers share their payload type,
+	 * following `Result`'s `flatten`: `Ok(inner)` becomes `inner`, and an outer
+	 * `Panicked` passes through. To keep the layers' panics apart, use
+	 * `flattenEither`.
 	 *
-	 * @template T - The type of the inner success value
-	 * @template E - The type of the error, shared by both layers
+	 * @template T - The type of the inner value
 	 * @template P - The type of the panic payload, shared by both layers
-	 * @returns The inner Outcome if Ok, otherwise the outer Err or Panicked
+	 * @returns The inner Outcome if Ok, otherwise the outer Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, Panicked } from "@sekhmet/panic/outcome";
+	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Ok(Ok(6)).flatten(), Ok(6));
 	 * assertEquals(Ok(Panicked("inner")).flatten(), Panicked("inner"));
-	 * assertEquals(Err("outer").flatten(), Err("outer"));
+	 * assertEquals(Panicked("outer").flatten(), Panicked("outer"));
 	 * ```
 	 * @see {@link mini.flatten}
 	 */
-	flatten<T, E, P>(
-		this: Outcome<mini.Outcome<T, E, P>, E, P>,
-	): Outcome<T, E, P> {
+	flatten<T, P>(this: Outcome<mini.Outcome<T, P>, P>): Outcome<T, P> {
 		return Outcome.fromMini(mini.flatten(this));
 	}
 
 	/**
-	 * Flattens an Outcome of a Result, keeping the two error sources apart: the
-	 * Result's error becomes `Left` and the Outcome's own error `Right`, at
-	 * runtime as well as in the type. The `Panicked` channel passes through.
-	 * Call `intoInner` on the `Either` for a plain `E | F`.
+	 * Flattens an Outcome of an Outcome, keeping the two layers' panics apart:
+	 * the inner layer's payload becomes `Left`, the outer layer's `Right`. Use
+	 * `flatten` when the layers share their payload type and need no telling
+	 * apart.
 	 *
-	 * @template T - The type of the success value
-	 * @template E - The type of the Result's error
-	 * @template F - The type of the Outcome's error
-	 * @template P - The type of the panic payload
-	 * @returns An Outcome whose error says which layer it came from
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { intoInner, isLeft } from "@sekhmet/enum/either/mini";
-	 * import { Err as ResultErr, type Result } from "@sekhmet/enum/result/mini";
-	 * import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
-	 *
-	 * const returned: Outcome<Result<number, string>, string> = Ok(ResultErr("returned"));
-	 * const outer: Outcome<Result<number, string>, string> = Err("outer");
-	 * const error = returned.flattenResult().unwrapErr();
-	 *
-	 * assertEquals(isLeft(error), true);
-	 * assertEquals(intoInner(error), "returned");
-	 * assertEquals(isLeft(outer.flattenResult().unwrapErr()), false);
-	 * ```
-	 * @see {@link mini.flattenResult}
-	 */
-	flattenResult<T, E, F, P>(
-		this: Outcome<MiniResult<T, E>, F, P>,
-	): Outcome<T, Either<E, F>, P> {
-		return Outcome.fromMini(mini.flattenResult(this)).mapErr(($value0) => {
-			return Either.fromMini($value0);
-		});
-	}
-
-	/**
-	 * Flattens an Outcome of an Outcome, keeping each channel's two sources
-	 * apart: the inner layer's error and payload become `Left`, the outer
-	 * layer's `Right`. Use `flatten` when the layers share their types and need
-	 * no telling apart.
-	 *
-	 * @template T - The type of the inner success value
-	 * @template E - The type of the inner error
+	 * @template T - The type of the inner value
 	 * @template P - The type of the inner panic payload
-	 * @template F - The type of the outer error
 	 * @template Q - The type of the outer panic payload
-	 * @returns An Outcome whose error and payload each say which layer they came from
+	 * @returns An Outcome whose payload says which layer it came from
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { intoInner, isLeft } from "@sekhmet/enum/either/mini";
 	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * const inner: Outcome<Outcome<number, string>, string> = Ok(Panicked("inner bug"));
-	 * const outer: Outcome<Outcome<number, string>, string> = Panicked("outer bug");
+	 * const inner: Outcome<Outcome<number>> = Ok(Panicked("inner bug"));
+	 * const outer: Outcome<Outcome<number>> = Panicked("outer bug");
 	 *
 	 * assertEquals(isLeft(inner.flattenEither().unwrapPanicked()), true);
-	 * assertEquals(intoInner(outer.flattenEither().unwrapPanicked()), "outer bug");
+	 * assertEquals(outer.flattenEither().unwrapPanicked().intoInner(), "outer bug");
 	 * ```
 	 * @see {@link mini.flattenEither}
 	 */
-	flattenEither<T, E, P, F, Q>(
-		this: Outcome<mini.Outcome<T, E, P>, F, Q>,
-	): Outcome<T, Either<E, F>, Either<P, Q>> {
-		return Outcome.fromMini(mini.flattenEither(this))
-			.mapErr(($value0) => {
-				return Either.fromMini($value0);
-			})
-			.mapPanicked(($value0) => {
-				return Either.fromMini($value0);
-			});
+	flattenEither<T, P, Q>(
+		this: Outcome<mini.Outcome<T, P>, Q>,
+	): Outcome<T, Either<P, Q>> {
+		return Outcome.fromMini(mini.flattenEither(this)).mapPanicked(($value0) => {
+			return Either.fromMini($value0);
+		});
 	}
 
 	/**
-	 * Converts an Outcome that cannot hold a panic, such as one `recover`
-	 * returned, to a Result. Its type rules out a `Panicked`, so a receiver whose
-	 * payload type is not `never` is a type error.
+	 * Returns the value of an Outcome that cannot hold a panic. Its type rules
+	 * out a `Panicked`, so a receiver whose payload type is not `never` is a type
+	 * error, and the call can't throw.
 	 *
-	 * @template T - The type of the success value
-	 * @template E - The type of the error
-	 * @returns The Ok or Err as a Result
+	 * @template T - The type of the returned value
+	 * @returns The Ok value
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unwrapErr } from "@sekhmet/enum/result/mini";
-	 * import { Err, type Outcome } from "@sekhmet/panic/outcome";
+	 * import { Ok } from "@sekhmet/panic/outcome";
 	 *
-	 * const handled: Outcome<number, string, never> = Err("not found");
-	 *
-	 * assertEquals(handled.intoResult().unwrapErr(), "not found");
+	 * assertEquals(Ok(1).intoInner(), 1);
 	 * ```
-	 * @see {@link mini.intoResult}
+	 * @see {@link mini.intoInner}
 	 */
-	intoResult<T, E>(this: Outcome<T, E, never>): Result<T, E> {
-		return Result.fromMini(mini.intoResult(this));
+	intoInner<T>(this: Outcome<T, never>): T {
+		return mini.intoInner(this);
 	}
 
 	/**
-	 * Converts an Outcome that cannot hold an expected error, such as one a
-	 * panic boundary returned, to a Result whose error is the panic payload. Its
-	 * type rules out an `Err`, so a receiver whose error type is not `never` is a
-	 * type error.
+	 * Converts an Outcome to a Result whose error is the panic payload, the
+	 * shape of Rust's `thread::Result`. For fallible work, an
+	 * `Outcome<Result<T, E>, P>`, it gives a `Result<Result<T, E>, P>`. Keep it
+	 * for interop: the outer `Result`'s combinators read a panic as an expected
+	 * error.
 	 *
-	 * @template T - The type of the success value
-	 * @template P - The type of the panic payload
 	 * @returns Ok of the value, or Err of the panic payload
 	 * @example
 	 * ```ts
@@ -447,76 +336,19 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * import { unwrapErr } from "@sekhmet/enum/result/mini";
 	 * import { type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * const caught: Outcome<number, never> = Panicked("boom");
+	 * const caught: Outcome<number> = Panicked("boom");
 	 *
-	 * assertEquals(caught.panicResult().unwrapErr(), "boom");
+	 * assertEquals(unwrapErr(caught.panicResult()), "boom");
 	 * ```
 	 * @see {@link mini.panicResult}
 	 */
-	panicResult<T, P>(this: Outcome<T, never, P>): Result<T, P> {
+	panicResult(): Result<T, P> {
 		return Result.fromMini(mini.panicResult(this));
 	}
 
 	/**
-	 * Converts an Outcome to a Result nested in a Result, for interop with code
-	 * that keeps the two failure channels that way: the inner Result holds `Ok`
-	 * or `Err`, and the outer `Err` holds the panic payload.
-	 *
-	 * @returns Ok of the inner Result if Ok or Err, otherwise Err of the payload
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-	 * import { Err, type Outcome, Panicked } from "@sekhmet/panic/outcome";
-	 *
-	 * const failed: Outcome<number, string> = Err("not found");
-	 * const bug: Outcome<number, string> = Panicked("boom");
-	 *
-	 * assertEquals((failed.intoNested().unwrap()).unwrapErr(), "not found");
-	 * assertEquals(bug.intoNested().unwrapErr(), "boom");
-	 * ```
-	 * @see {@link mini.intoNested}
-	 */
-	intoNested(): Result<Result<T, E>, P> {
-		return Result.fromMini(mini.intoNested(this)).map(($value0) => {
-			return Result.fromMini($value0);
-		});
-	}
-
-	/**
-	 * Flattens what a panic boundary caught around work that returns a Result
-	 * into one Outcome: `Ok(Ok(value))` becomes `Ok(value)`, `Ok(Err(error))`
-	 * becomes `Err(error)`, and `Panicked(payload)` stays `Panicked(payload)`.
-	 *
-	 * It is how an expected failure is classified at the edge: a boundary's
-	 * `catchUnwind` has no error channel of its own, so work that can fail
-	 * returns a Result, and this lifts that Result's error into the Outcome's.
-	 *
-	 * @template T - The type of the success value
-	 * @template E - The type of the error
-	 * @template P - The type of the panic payload
-	 * @returns The inner Result's value or error, or the panic payload
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err as ResultErr, Ok as ResultOk } from "@sekhmet/enum/result/mini";
-	 * import { Err, Ok, Panicked } from "@sekhmet/panic/outcome";
-	 *
-	 * assertEquals(Ok(ResultOk(1)).fromCaught(), Ok(1));
-	 * assertEquals(Ok(ResultErr("not found")).fromCaught(), Err("not found"));
-	 * assertEquals(Panicked("boom").fromCaught(), Panicked("boom"));
-	 * ```
-	 * @see {@link mini.fromCaught}
-	 */
-	fromCaught<T, E, P>(
-		this: Outcome<MiniResult<T, E>, never, P>,
-	): Outcome<T, E, P> {
-		return Outcome.fromMini(mini.fromCaught(this));
-	}
-
-	/**
-	 * Maps an Outcome's panic payload by applying a function to it. `Ok` and
-	 * `Err` pass through unchanged.
+	 * Maps an Outcome's panic payload by applying a function to it. An `Ok`
+	 * passes through unchanged.
 	 *
 	 * @template Q - The type of the mapped panic payload
 	 * @param mapping - A function that transforms the payload
@@ -527,14 +359,14 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * const describe = (payload: unknown): string => String(payload);
-	 * const bug: Outcome<number, string> = Panicked(404);
+	 * const bug: Outcome<number> = Panicked(404);
 	 *
 	 * assertEquals(bug.mapPanicked(describe), Panicked("404"));
 	 * assertEquals(Ok(1).mapPanicked(describe), Ok(1));
 	 * ```
 	 * @see {@link mini.mapPanicked}
 	 */
-	mapPanicked<Q>(mapping: (payload: P) => Q): Outcome<T, E, Q> {
+	mapPanicked<Q>(mapping: (payload: P) => Q): Outcome<T, Q> {
 		return Outcome.fromMini(mini.mapPanicked(this, mapping));
 	}
 
@@ -550,7 +382,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * const seen: unknown[] = [];
-	 * const bug: Outcome<number, string> = Panicked("boom");
+	 * const bug: Outcome<number> = Panicked("boom");
 	 *
 	 * assertEquals(bug.inspectPanicked((p) => seen.push(p)), bug);
 	 * Ok(1).inspectPanicked((p) => seen.push(p)); // does nothing
@@ -558,23 +390,23 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.inspectPanicked}
 	 */
-	inspectPanicked(inspector: (payload: P) => void): Outcome<T, E, P> {
+	inspectPanicked(inspector: (payload: P) => void): Outcome<T, P> {
 		return Outcome.fromMini(mini.inspectPanicked(this, inspector));
 	}
 
 	/**
 	 * Converts an Outcome to an Option of its panic payload: `Panicked(p)`
-	 * becomes `Some(p)`, and `Ok` and `Err` become `None`.
+	 * becomes `Some(p)`, and `Ok` becomes `None`.
 	 *
 	 * @returns Some holding the payload if Panicked, otherwise None
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { Err, Panicked } from "@sekhmet/panic/outcome";
+	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals((Panicked("boom").panicked()).unwrap(), "boom");
-	 * assertEquals(isNone(Err("failed").panicked()), true);
+	 * assertEquals(isNone(Ok(1).panicked()), true);
 	 * ```
 	 * @see {@link mini.panicked}
 	 */
@@ -584,11 +416,11 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 
 	/**
 	 * Returns the panic payload, or throws with a custom message if the Outcome
-	 * is Ok or Err.
+	 * is Ok.
 	 *
-	 * @param message - The message to throw if the Outcome is not Panicked
+	 * @param message - The message to throw if the Outcome is Ok
 	 * @returns The panic payload
-	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -605,10 +437,10 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	}
 
 	/**
-	 * Returns the panic payload, or throws if the Outcome is Ok or Err.
+	 * Returns the panic payload, or throws if the Outcome is Ok.
 	 *
 	 * @returns The panic payload
-	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
@@ -625,51 +457,41 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	}
 
 	/**
-	 * Recovers from a panic, the way `catch_unwind` does at a boundary: a
-	 * `Panicked` becomes the `Ok` or `Err` that `handler` returns for its
-	 * payload. `Ok` and `Err` pass through unchanged. The handler is user code,
-	 * so it returns a `Result`; the Outcome it leaves has no panic left in it,
-	 * and `intoResult` turns it into a `Result`.
+	 * Recovers from a panic, the way a `catch_unwind` caller does: returns the
+	 * Ok value, or, for a `Panicked`, what `handler` returns for its payload.
+	 * It is the one fallback for a panic; every other function resumes one.
 	 *
-	 * The two error sources stay apart, as in `flattenResult`: the Outcome's own
-	 * error becomes `Left`, and the handler's `Right`. A boundary's
-	 * `Outcome<T, never, unknown>` recovers into an
-	 * `Outcome<T, Either<never, F>, never>`; call `intoInner` on the `Either` for
-	 * a plain `F`.
+	 * For fallible work, `T` is a `Result`, so the handler returns one too. To
+	 * keep a returned error apart from one the handler makes, map the inner
+	 * `Result`'s error to `Left` first and have the handler return `Right`.
 	 *
-	 * @template F - The type of the error the handler returns
-	 * @param handler - A function that turns the payload into a Result
-	 * @returns The Outcome's Ok, or its Err as Left; for a panic, the handler's Ok, or its Err as Right
+	 * @param handler - A function that turns the payload into a value
+	 * @returns The Ok value, or the handler's value for a panic
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { intoInner, isRight } from "@sekhmet/enum/either/mini";
-	 * import { Err as ResultErr } from "@sekhmet/enum/result/mini";
+	 * import { Err, Ok as ResultOk, type Result } from "@sekhmet/enum/result/mini";
 	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * const toError = (payload: unknown) => ResultErr(`bug: ${String(payload)}`);
-	 * const bug: Outcome<number, string> = Panicked("boom");
-	 * const ok: Outcome<number, string> = Ok(1);
+	 * const toError = (payload: unknown): Result<number, string> => {
+	 *   return Err(`bug: ${String(payload)}`);
+	 * };
+	 * const bug: Outcome<Result<number, string>> = Panicked("boom");
+	 * const returned: Outcome<Result<number, string>> = Ok(ResultOk(1));
 	 *
-	 * const error = bug.recover(toError).unwrapErr();
-	 * assertEquals(isRight(error), true); // it came from the handler
-	 * assertEquals(intoInner(error), "bug: boom");
-	 * assertEquals(ok.recover(toError).unwrap(), 1);
+	 * assertEquals(bug.recover(toError), Err("bug: boom"));
+	 * assertEquals(returned.recover(toError), ResultOk(1));
 	 * ```
 	 * @see {@link mini.recover}
 	 */
-	recover<F>(
-		handler: (payload: P) => MiniResult<T, F>,
-	): Outcome<T, Either<E, F>, never> {
-		return Outcome.fromMini(mini.recover(this, handler)).mapErr(($value0) => {
-			return Either.fromMini($value0);
-		});
+	recover(handler: (payload: P) => T): T {
+		return mini.recover(this, handler);
 	}
 
 	/**
 	 * Resumes a panic, like Rust's `resume_unwind`: if the Outcome is Panicked,
-	 * it throws the payload again, unchanged. Otherwise it returns the `Ok` or
-	 * `Err` as a `Result`, now that no panic is left in it.
+	 * it throws the payload again, unchanged. Otherwise it returns the Ok value,
+	 * now that no panic is left in it.
 	 *
 	 * The payload is thrown as is, and how an outer boundary reports it is the
 	 * runtime's rule. A boundary's payload is a `Panic`, recorded by the runtime
@@ -677,54 +499,52 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * again; another runtime's boundary reports it once. A payload of your own
 	 * that is no `Panic` is wrapped in one by the boundary that catches it.
 	 *
-	 * @returns The Ok or Err as a Result
+	 * @returns The Ok value
 	 * @throws The panic payload, unchanged, if the Outcome is Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { unwrap } from "@sekhmet/enum/result/mini";
 	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals((Ok(1).resume()).unwrap(), 1);
+	 * assertEquals(Ok(1).resume(), 1);
 	 * assertThrows(() => Panicked(new RangeError("too big")).resume(), RangeError, "too big");
 	 * ```
 	 * @see {@link mini.resume}
 	 */
-	resume(): Result<T, E> {
-		return Result.fromMini(mini.resume(this));
+	resume(): T {
+		return mini.resume(this);
 	}
 
 	/**
-	 * Checks if an Outcome is in the Ok variant.
+	 * Checks if an Outcome is in the Ok variant: the work returned without
+	 * panicking.
 	 *
 	 * Narrows both the variant and the type parameters: the Outcome becomes its
-	 * Ok variant, so its value can be read directly, and an
-	 * `Outcome<T, never, never>`, which fits an Outcome with any error and
-	 * payload types.
+	 * Ok variant, so its value can be read directly, and an `Outcome<T, never>`,
+	 * which fits an Outcome with any payload type.
 	 *
 	 * @returns true if the Outcome is Ok, false otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { union } from "@sekhmet/enum/core/mini";
-	 * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Ok(42).isOk(), true);
-	 * assertEquals(Err("failed").isOk(), false);
 	 * assertEquals(Panicked("boom").isOk(), false);
 	 *
-	 * const outcome: Outcome<number, string> = Ok(42);
+	 * const outcome: Outcome<number> = Ok(42);
 	 * if (outcome.isOk()) {
 	 *   const value: number = union(outcome); // the variant: outcome is Ok
-	 *   const other: Outcome<number, Error, never> = outcome; // an Outcome<number, never, never>
+	 *   const other: Outcome<number, Error> = outcome; // an Outcome<number, never>
 	 *   assertEquals(value, 42);
 	 *   assertEquals(other, outcome);
 	 * }
 	 * ```
 	 * @see {@link mini.isOk}
 	 */
-	isOk(): this is Enum<Isolate<mini.OutcomeVariants<T, E, P>, "Ok">> &
-		Outcome<T, never, never> {
+	isOk(): this is Enum<Isolate<mini.OutcomeVariants<T, P>, "Ok">> &
+		Outcome<T, never> {
 		return mini.isOk(this);
 	}
 
@@ -732,8 +552,8 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * Checks if an Outcome is Ok and its value satisfies a predicate.
 	 *
 	 * A type guard that narrows both the variant and the type parameters: the
-	 * Outcome becomes its Ok variant and an `Outcome<U, never, never>`, where `U`
-	 * is the type a type-guard predicate guards (or `T` for a boolean predicate).
+	 * Outcome becomes its Ok variant and an `Outcome<U, never>`, where `U` is
+	 * the type a type-guard predicate guards (or `T` for a boolean predicate).
 	 *
 	 * @template U - The narrowed type when the predicate is a type guard
 	 * @param predicate - A function that tests the Ok value (may be a type guard)
@@ -751,62 +571,9 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 */
 	isOkAnd<U extends T>(
 		predicate: ((value: T) => value is U) | ((value: T) => boolean),
-	): this is Enum<Isolate<mini.OutcomeVariants<U, E, P>, "Ok">> &
-		Outcome<U, never, never> {
+	): this is Enum<Isolate<mini.OutcomeVariants<U, P>, "Ok">> &
+		Outcome<U, never> {
 		return mini.isOkAnd(this, predicate);
-	}
-
-	/**
-	 * Checks if an Outcome is in the Err variant: an expected error, not a
-	 * panic.
-	 *
-	 * Narrows both the variant and the type parameters: the Outcome becomes its
-	 * Err variant, so its error can be read directly, and an
-	 * `Outcome<never, E, never>`.
-	 *
-	 * @returns true if the Outcome is Err, false otherwise
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, Panicked } from "@sekhmet/panic/outcome";
-	 *
-	 * assertEquals(Err("failed").isErr(), true);
-	 * assertEquals(Ok(42).isErr(), false);
-	 * assertEquals(Panicked("boom").isErr(), false);
-	 * ```
-	 * @see {@link mini.isErr}
-	 */
-	isErr(): this is Enum<Isolate<mini.OutcomeVariants<T, E, P>, "Err">> &
-		Outcome<never, E, never> {
-		return mini.isErr(this);
-	}
-
-	/**
-	 * Checks if an Outcome is Err and its error satisfies a predicate.
-	 *
-	 * A type guard that narrows both the variant and the type parameters: the
-	 * Outcome becomes its Err variant and an `Outcome<never, F, never>`, where
-	 * `F` is the type a type-guard predicate guards (or `E` for a boolean
-	 * predicate).
-	 *
-	 * @template F - The narrowed error type when the predicate is a type guard
-	 * @param predicate - A function that tests the error (may be a type guard)
-	 * @returns true if the Outcome is Err and the predicate returns true, false otherwise
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err } from "@sekhmet/panic/outcome";
-	 *
-	 * assertEquals(Err("not found").isErrAnd((e) => e.startsWith("not")), true);
-	 * assertEquals(Err("timeout").isErrAnd((e) => e.startsWith("not")), false);
-	 * ```
-	 * @see {@link mini.isErrAnd}
-	 */
-	isErrAnd<F extends E>(
-		predicate: ((error: E) => error is F) | ((error: E) => boolean),
-	): this is Enum<Isolate<mini.OutcomeVariants<T, F, P>, "Err">> &
-		Outcome<never, F, never> {
-		return mini.isErrAnd(this, predicate);
 	}
 
 	/**
@@ -814,19 +581,19 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *
 	 * Narrows both the variant and the type parameters: the Outcome becomes its
 	 * Panicked variant, so its payload can be read directly, and an
-	 * `Outcome<never, never, P>`.
+	 * `Outcome<never, P>`.
 	 *
 	 * @returns true if the Outcome is Panicked, false otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { union } from "@sekhmet/enum/core/mini";
-	 * import { Err, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Panicked("boom").isPanicked(), true);
-	 * assertEquals(Err("failed").isPanicked(), false);
+	 * assertEquals(Ok(1).isPanicked(), false);
 	 *
-	 * const outcome: Outcome<number, string> = Panicked("boom");
+	 * const outcome: Outcome<number> = Panicked("boom");
 	 * if (outcome.isPanicked()) {
 	 *   const payload: unknown = union(outcome); // the variant: outcome is Panicked
 	 *   assertEquals(payload, "boom");
@@ -834,10 +601,8 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.isPanicked}
 	 */
-	isPanicked(): this is Enum<
-		Isolate<mini.OutcomeVariants<T, E, P>, "Panicked">
-	> &
-		Outcome<never, never, P> {
+	isPanicked(): this is Enum<Isolate<mini.OutcomeVariants<T, P>, "Panicked">> &
+		Outcome<never, P> {
 		return mini.isPanicked(this);
 	}
 
@@ -847,9 +612,9 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * separate downcast.
 	 *
 	 * A type guard that narrows both the variant and the type parameters: the
-	 * Outcome becomes its Panicked variant and an `Outcome<never, never, Q>`,
-	 * which fits `Outcome<T, E, Q>`, where `Q` is the type a type-guard predicate
-	 * guards (or `P` for a boolean predicate).
+	 * Outcome becomes its Panicked variant and an `Outcome<never, Q>`, which
+	 * fits `Outcome<T, Q>`, where `Q` is the type a type-guard predicate guards
+	 * (or `P` for a boolean predicate).
 	 *
 	 * @template Q - The narrowed payload type when the predicate is a type guard
 	 * @param predicate - A function that tests the payload (may be a type guard)
@@ -860,140 +625,55 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * import { Panic } from "@sekhmet/panic";
 	 * import { type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * const outcome: Outcome<number, string> = Panicked(
+	 * const outcome: Outcome<number> = Panicked(
 	 *   new Panic({ message: "bad state", cause: null }),
 	 * );
 	 *
 	 * if (outcome.isPanickedAnd((p): p is Panic<unknown> => p instanceof Panic)) {
-	 *   const narrowed: Outcome<number, string, Panic<unknown>> = outcome;
+	 *   const narrowed: Outcome<number, Panic<unknown>> = outcome;
 	 *   assertEquals(narrowed, outcome);
 	 * }
-	 * const text: Outcome<number, string> = Panicked("text");
+	 * const text: Outcome<number> = Panicked("text");
 	 * assertEquals(text.isPanickedAnd((p) => p instanceof Panic), false);
 	 * ```
 	 * @see {@link mini.isPanickedAnd}
 	 */
 	isPanickedAnd<Q extends P>(
 		predicate: ((payload: P) => payload is Q) | ((payload: P) => boolean),
-	): this is Enum<Isolate<mini.OutcomeVariants<T, E, Q>, "Panicked">> &
-		Outcome<never, never, Q> {
+	): this is Enum<Isolate<mini.OutcomeVariants<T, Q>, "Panicked">> &
+		Outcome<never, Q> {
 		return mini.isPanickedAnd(this, predicate);
 	}
 
 	/**
-	 * Maps an Outcome's success value by applying a function to it. `Err` and
-	 * `Panicked` pass through unchanged.
+	 * Maps an Outcome's Ok value by applying a function to it. A `Panicked`
+	 * passes through unchanged. For fallible work, the value is a `Result`:
+	 * reach through to it to change its error, `map(o, (r) => mapErr(r, f))`.
 	 *
-	 * @template U - The type of the mapped success value
-	 * @param mapping - A function that transforms the success value
+	 * @template U - The type of the mapped value
+	 * @param mapping - A function that transforms the Ok value
 	 * @returns The Outcome with its value mapped if Ok, otherwise unchanged
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * const bug: Outcome<number, string> = Panicked("boom");
+	 * const bug: Outcome<number> = Panicked("boom");
 	 *
 	 * assertEquals(Ok(5).map((n) => n * 2), Ok(10));
 	 * assertEquals(bug.map((n) => n * 2), Panicked("boom"));
 	 * ```
 	 * @see {@link mini.map}
 	 */
-	map<U>(mapping: (value: T) => U): Outcome<U, E, P> {
+	map<U>(mapping: (value: T) => U): Outcome<U, P> {
 		return Outcome.fromMini(mini.map(this, mapping));
 	}
 
 	/**
-	 * Maps an Outcome's expected error by applying a function to it. `Ok` and
-	 * `Panicked` pass through unchanged: a panic is never an expected error.
+	 * Calls a function with the Ok value, if Ok, and returns the Outcome itself,
+	 * so calls chain.
 	 *
-	 * @template F - The type of the mapped error
-	 * @param mapping - A function that transforms the error
-	 * @returns The Outcome with its error mapped if Err, otherwise unchanged
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err, type Outcome, Panicked } from "@sekhmet/panic/outcome";
-	 *
-	 * const failed: Outcome<number, string> = Err("failed");
-	 * const bug: Outcome<number, string> = Panicked("boom");
-	 *
-	 * assertEquals(failed.mapErr((e) => e.toUpperCase()), Err("FAILED"));
-	 * assertEquals(bug.mapErr((e) => e.toUpperCase()), Panicked("boom"));
-	 * ```
-	 * @see {@link mini.mapErr}
-	 */
-	mapErr<F>(mapping: (error: E) => F): Outcome<T, F, P> {
-		return Outcome.fromMini(mini.mapErr(this, mapping));
-	}
-
-	/**
-	 * Maps an Outcome's success value, or returns a fallback if it is Err. A
-	 * `Panicked` is resumed: its payload is thrown again.
-	 *
-	 * @template U - The type of the mapped value and the fallback
-	 * @param options - `mapping` transforms an Ok value; `fallback` is returned for an Err
-	 * @returns `mapping(value)` if Ok, `fallback` if Err
-	 * @throws The panic payload, unchanged, if the Outcome is Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
-	 *
-	 * const options = { fallback: 0, mapping: (n: number) => n * 2 };
-	 * const failed: Outcome<number, string> = Err("failed");
-	 * const bug: Outcome<number, string> = Panicked(new RangeError("too big"));
-	 *
-	 * assertEquals(Ok(5).mapOr(options), 10);
-	 * assertEquals(failed.mapOr(options), 0);
-	 * assertThrows(() => bug.mapOr(options), RangeError, "too big");
-	 * ```
-	 * @see {@link mini.mapOr}
-	 */
-	mapOr<U>(options: {
-		readonly fallback: U;
-		readonly mapping: (value: T) => U;
-	}): U {
-		return mini.mapOr(this, options);
-	}
-
-	/**
-	 * Maps an Outcome by applying one function to a success value and another
-	 * to an error. A `Panicked` is resumed: its payload is thrown again.
-	 *
-	 * @template U - The type both functions return
-	 * @param handlers - `onOk` handles a success value, `onErr` an error
-	 * @returns `onOk(value)` if Ok, `onErr(error)` if Err
-	 * @throws The panic payload, unchanged, if the Outcome is Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
-	 *
-	 * const describe = (outcome: Outcome<number, string>): string => {
-	 *   return outcome.mapOrElse({
-	 *     onOk: (n) => `got ${n}`,
-	 *     onErr: (e) => `failed: ${e}`,
-	 *   });
-	 * };
-	 *
-	 * assertEquals(describe(Ok(5)), "got 5");
-	 * assertEquals(describe(Err("timeout")), "failed: timeout");
-	 * ```
-	 * @see {@link mini.mapOrElse}
-	 */
-	mapOrElse<U>(handlers: {
-		readonly onOk: (value: T) => U;
-		readonly onErr: (error: E) => U;
-	}): U {
-		return mini.mapOrElse(this, handlers);
-	}
-
-	/**
-	 * Calls a function with the success value, if Ok, and returns the Outcome
-	 * itself, so calls chain.
-	 *
-	 * @param inspector - A function that receives the success value
+	 * @param inspector - A function that receives the Ok value
 	 * @returns `self`, unchanged
 	 * @example
 	 * ```ts
@@ -1001,7 +681,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * const seen: number[] = [];
-	 * const bug: Outcome<number, string> = Panicked("boom");
+	 * const bug: Outcome<number> = Panicked("boom");
 	 *
 	 * assertEquals(Ok(42).inspect((n) => seen.push(n)), Ok(42));
 	 * bug.inspect((n) => seen.push(n)); // does nothing
@@ -1009,71 +689,28 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * ```
 	 * @see {@link mini.inspect}
 	 */
-	inspect(inspector: (value: T) => void): Outcome<T, E, P> {
+	inspect(inspector: (value: T) => void): Outcome<T, P> {
 		return Outcome.fromMini(mini.inspect(this, inspector));
 	}
 
 	/**
-	 * Calls a function with the expected error, if Err, and returns the Outcome
-	 * itself, so calls chain. A panic is not an error: it is never inspected
-	 * here (see `inspectPanicked`).
+	 * Returns the Ok value. A `Panicked` is resumed: its payload is thrown
+	 * again, unchanged. For fallible work the value is a `Result`, so a fallback
+	 * for an expected error goes on it: `unwrapOr(unwrap(outcome), fallback)`
+	 * rethrows a bug and falls back only from the `Err`.
 	 *
-	 * @param inspector - A function that receives the error
-	 * @returns `self`, unchanged
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err, type Outcome, Panicked } from "@sekhmet/panic/outcome";
-	 *
-	 * const seen: string[] = [];
-	 * const bug: Outcome<number, string> = Panicked("boom");
-	 *
-	 * Err("failed").inspectErr((e) => seen.push(e));
-	 * bug.inspectErr((e) => seen.push(e)); // does nothing
-	 * assertEquals(seen, ["failed"]);
-	 * ```
-	 * @see {@link mini.inspectErr}
-	 */
-	inspectErr(inspector: (error: E) => void): Outcome<T, E, P> {
-		return Outcome.fromMini(mini.inspectErr(this, inspector));
-	}
-
-	/**
-	 * Returns the success value, or throws with a custom message if Err. A
-	 * `Panicked` is resumed: its payload is thrown again.
-	 *
-	 * @param message - The message to throw if the Outcome is Err
-	 * @returns The success value
-	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Err; the panic payload, thrown again, if Panicked
+	 * @returns The Ok value
+	 * @throws The panic payload, unchanged, if the Outcome is Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { Panic } from "@sekhmet/panic";
-	 * import { Err, Ok } from "@sekhmet/panic/outcome";
+	 * import { Err, type Result, unwrapOr } from "@sekhmet/enum/result/mini";
+	 * import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 	 *
-	 * assertEquals(Ok(8080).expect("the port must be set"), 8080);
-	 * assertThrows(() => Err("unset").expect("the port must be set"), Panic, "the port must be set");
-	 * ```
-	 * @see {@link mini.expect}
-	 */
-	expect(message: string): T {
-		return mini.expect(this, message);
-	}
-
-	/**
-	 * Returns the success value, or throws if Err. A `Panicked` is resumed: its
-	 * payload is thrown again.
-	 *
-	 * @returns The success value
-	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Err; the panic payload, thrown again, if Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { Panic } from "@sekhmet/panic";
-	 * import { Err, Ok, Panicked } from "@sekhmet/panic/outcome";
+	 * const failed: Outcome<Result<number, string>> = Ok(Err("not found"));
 	 *
 	 * assertEquals(Ok(42).unwrap(), 42);
-	 * assertThrows(() => Err("failed").unwrap(), Panic, "Outcome unwrap failed!");
+	 * assertEquals(unwrapOr(failed.unwrap(), 0), 0);
 	 * assertThrows(() => Panicked(new RangeError("too big")).unwrap(), RangeError, "too big");
 	 * ```
 	 * @see {@link mini.unwrap}
@@ -1081,175 +718,33 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	unwrap(): T {
 		return mini.unwrap(this);
 	}
-
-	/**
-	 * Returns the expected error, or throws with a custom message if Ok. A
-	 * `Panicked` is resumed: its payload is thrown again.
-	 *
-	 * @param message - The message to throw if the Outcome is Ok
-	 * @returns The error
-	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok; the panic payload, thrown again, if Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { Panic } from "@sekhmet/panic";
-	 * import { Err, Ok } from "@sekhmet/panic/outcome";
-	 *
-	 * assertEquals(Err("unset").expectErr("should have failed"), "unset");
-	 * assertThrows(() => Ok(1).expectErr("should have failed"), Panic, "should have failed");
-	 * ```
-	 * @see {@link mini.expectErr}
-	 */
-	expectErr(message: string): E {
-		return mini.expectErr(this, message);
-	}
-
-	/**
-	 * Returns the expected error, or throws if Ok. A `Panicked` is resumed: its
-	 * payload is thrown again.
-	 *
-	 * @returns The error
-	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok; the panic payload, thrown again, if Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { Panic } from "@sekhmet/panic";
-	 * import { Err, Ok } from "@sekhmet/panic/outcome";
-	 *
-	 * assertEquals(Err("failed").unwrapErr(), "failed");
-	 * assertThrows(() => Ok(42).unwrapErr(), Panic, "Outcome unwrap failed!");
-	 * ```
-	 * @see {@link mini.unwrapErr}
-	 */
-	unwrapErr(): E {
-		return mini.unwrapErr(this);
-	}
-
-	/**
-	 * Returns the success value, or a fallback if Err. A `Panicked` is resumed:
-	 * its payload is thrown again, since the fallback stands in for an expected
-	 * error, never for a bug.
-	 *
-	 * @param fallback - The value to return if the Outcome is Err
-	 * @returns The success value if Ok, otherwise the fallback
-	 * @throws The panic payload, unchanged, if the Outcome is Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals, assertThrows } from "@std/assert";
-	 * import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
-	 *
-	 * const failed: Outcome<number, string> = Err("failed");
-	 * const bug: Outcome<number, string> = Panicked(new RangeError("too big"));
-	 *
-	 * assertEquals(Ok(42).unwrapOr(0), 42);
-	 * assertEquals(failed.unwrapOr(0), 0);
-	 * assertThrows(() => bug.unwrapOr(0), RangeError, "too big");
-	 * ```
-	 * @see {@link mini.unwrapOr}
-	 */
-	unwrapOr(fallback: T): T {
-		return mini.unwrapOr(this, fallback);
-	}
-
-	/**
-	 * Returns the success value, or computes a fallback from the error if Err. A
-	 * `Panicked` is resumed: its payload is thrown again.
-	 *
-	 * @param fallback - A function that turns the error into a value
-	 * @returns The success value if Ok, otherwise the fallback's value
-	 * @throws The panic payload, unchanged, if the Outcome is Panicked
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
-	 *
-	 * const failed: Outcome<number, string> = Err("abc");
-	 *
-	 * assertEquals(Ok(42).unwrapOrElse((e: string) => e.length), 42);
-	 * assertEquals(failed.unwrapOrElse((e) => e.length), 3);
-	 * ```
-	 * @see {@link mini.unwrapOrElse}
-	 */
-	unwrapOrElse(fallback: (error: E) => T): T {
-		return mini.unwrapOrElse(this, fallback);
-	}
 }
 
 /**
- * Converts a Result to an Outcome with no panic in it: `Ok` stays `Ok` and
- * `Err` stays `Err`. Use it where work that returns a Result joins a chain of
- * Outcomes, such as in `andThen`.
+ * Creates an `Outcome` of work that returned without panicking, holding what
+ * it returned.
  *
- * @template T - The type of the success value
- * @template E - The type of the error
- * @param result - The Result to convert
- * @returns An Outcome holding the Result's value or error
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { Err as ResultErr } from "@sekhmet/enum/result/mini";
- * import { Err, fromResult } from "@sekhmet/panic/outcome";
- *
- * assertEquals(fromResult(ResultErr("not found")), Err("not found"));
- * ```
- */
-export function fromResult<T, E>(
-	result: MiniResult<T, E>,
-): Outcome<T, E, never> {
-	return Outcome.fromMini(mini.fromResult(result));
-}
-
-/**
- * Creates a successful `Outcome` holding a value.
- *
- * @template T - The type of the success value
- * @template E - The type of the error (defaults to never since Ok never holds one)
+ * @template T - The type of the returned value
  * @template P - The type of the panic payload (defaults to never since Ok never holds one)
- * @param value - The success value to hold
+ * @param value - What the work returned
  * @returns An Outcome in the Ok variant holding the value
  * @example
  * ```ts
  * import { Ok, type Outcome } from "@sekhmet/panic/outcome";
  *
- * const success = Ok(42);
- * const widened: Outcome<number, string> = Ok<number, string>(42);
+ * const returned = Ok(42);
+ * const widened: Outcome<number> = Ok<number, unknown>(42);
  * ```
  */
-export function Ok<T = unknown, E = never, P = never>(
-	value: T,
-): Outcome<T, E, P> {
+export function Ok<T = unknown, P = never>(value: T): Outcome<T, P> {
 	return Outcome.fromMini(mini.Ok(value));
-}
-
-/**
- * Creates a failed `Outcome` holding an expected error: one the work
- * returned, not one it threw.
- *
- * @template T - The type of the success value (defaults to never since Err never holds one)
- * @template E - The type of the error
- * @template P - The type of the panic payload (defaults to never since Err never holds one)
- * @param error - The error to hold
- * @returns An Outcome in the Err variant holding the error
- * @example
- * ```ts
- * import { Err, type Outcome } from "@sekhmet/panic/outcome";
- *
- * const failure = Err("not found");
- * const widened: Outcome<number, string> = Err<number, string>("not found");
- * ```
- */
-export function Err<T = never, E = unknown, P = never>(
-	error: E,
-): Outcome<T, E, P> {
-	return Outcome.fromMini(mini.Err(error));
 }
 
 /**
  * Creates an `Outcome` holding a panic: the payload a panic boundary caught
  * when the work threw.
  *
- * @template T - The type of the success value (defaults to never since Panicked never holds one)
- * @template E - The type of the error (defaults to never since Panicked never holds one)
+ * @template T - The type of the returned value (defaults to never since Panicked never holds one)
  * @template P - The type of the panic payload
  * @param payload - What the work panicked with; from a boundary, a `Panic`
  * @returns An Outcome in the Panicked variant holding the payload
@@ -1258,11 +753,9 @@ export function Err<T = never, E = unknown, P = never>(
  * import { type Outcome, Panicked } from "@sekhmet/panic/outcome";
  *
  * const bug = Panicked(new TypeError("x is undefined"));
- * const widened: Outcome<number, string> = Panicked<number, string>("thrown");
+ * const widened: Outcome<number> = Panicked<number>("thrown");
  * ```
  */
-export function Panicked<T = never, E = never, P = unknown>(
-	payload: P,
-): Outcome<T, E, P> {
+export function Panicked<T = never, P = unknown>(payload: P): Outcome<T, P> {
 	return Outcome.fromMini(mini.Panicked(payload));
 }

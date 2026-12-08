@@ -59,7 +59,7 @@ const digits = new Schema({
 const parsed = await digits.parse({ input: "42", panics }).wait();
 
 assertEquals(
-	parsed.unwrap(),
+	parsed.unwrap().unwrap(),
 	42,
 	"a string of digits should parse to its number",
 );

@@ -248,8 +248,9 @@ export interface JointMethod {
  * name, deeply: schema's error parameter `E`, whose value may be a mini
  * `SchemaIssue` or `Issues` of them. In each listed function's return type,
  * a position where the parameter appears (reached through wrap targets'
- * mappers, as `Outcome<O, E, unknown>`'s `mapErr`) is spelled `type<E>` and
- * its value is passed through `convert`. Both are imported from `from`.
+ * mappers, as the `mapErr` of the `Result<O, E>` in an `Outcome`) is spelled
+ * `type<E>` and its value is passed through `convert`. Both are imported from
+ * `from`.
  */
 export interface ErrorConversion {
 	/** The type parameter's name in each listed function (`E`). */
@@ -409,7 +410,7 @@ const ENUM_POLL: WrapTarget = {
 const PANIC_OUTCOME: WrapTarget = {
 	type: "Outcome",
 	from: "@sekhmet/panic/outcome",
-	mappers: ["map", "mapErr", "mapPanicked"],
+	mappers: ["map", "mapPanicked"],
 };
 /** Vow's main `Vow`, imported from another package through its entrypoint. */
 const VOW: WrapTarget = {
@@ -886,19 +887,21 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/panic/src/outcome/main/mod.ts",
 		primary: "Outcome",
 		construct: "variant",
-		mappers: ["map", "mapErr", "mapPanicked"],
+		mappers: ["map", "mapPanicked"],
 		wraps: [ENUM_OPTION, ENUM_RESULT, ENUM_EITHER],
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";',
+			'import { Err, type Result } from "@sekhmet/enum/result";',
+			'import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";',
 			"",
-			'const failed: Outcome<number, string> = Err("not found");',
-			'const bug: Outcome<number, string> = Panicked("boom");',
+			'const failed: Outcome<Result<number, string>> = Ok(Err("not found"));',
+			'const bug: Outcome<Result<number, string>> = Panicked("boom");',
 			"",
-			"assertEquals(Ok(20).map((n) => n + 1).unwrapOr(0), 21);",
-			"assertEquals(failed.unwrapOr(0), 0);",
-			"// A panic is never an expected error: mapErr passes it through",
-			"assertEquals(bug.mapErr((e) => e.length).isPanicked(), true);",
+			"assertEquals(Ok(20).map((n) => n + 1).unwrap(), 21);",
+			"// An expected error lives in the Result: fall back on it there",
+			"assertEquals(failed.unwrap().unwrapOr(0), 0);",
+			"// A panic is never an expected error: map passes it through",
+			"assertEquals(bug.map((r) => r.mapErr((e) => e.length)).isPanicked(), true);",
 		].join("\n"),
 	},
 	{
@@ -1431,7 +1434,7 @@ export const FEATURES: readonly Feature[] = [
 		mappers: [undefined, "map", "mapErr"],
 		// The residue widens from the receiver and the built recovery together
 		constrained: ["orElse"],
-		wraps: [PANIC_OUTCOME, VOW],
+		wraps: [PANIC_OUTCOME, VOW, ENUM_RESULT],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { fail, succeed } from "@sekhmet/breaker/recovery";',
@@ -1442,7 +1445,7 @@ export const FEATURES: readonly Feature[] = [
 			"// {}",
 			"",
 			'const result = await recovery.run("app.json").wait();',
-			"assertEquals(result.unwrap(), { port: 8080 });",
+			"assertEquals(result.unwrap().unwrap(), { port: 8080 });",
 		].join("\n"),
 	},
 	{

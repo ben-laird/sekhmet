@@ -2,7 +2,7 @@ import { Some } from "@sekhmet/enum/option/mini";
 import * as result from "@sekhmet/enum/result/mini";
 import * as issues from "@sekhmet/issue/issue/mini";
 import { Panic } from "@sekhmet/panic/mini/core";
-import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome/mini";
+import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome/mini";
 import {
 	isPending,
 	resolved,
@@ -16,7 +16,7 @@ import { fail, Recovery, run, succeed, sync } from "./core.ts";
 
 /** A recovery that counts its runs and yields what `results` says next. */
 function scripted<R, E>(
-	results: readonly Outcome<R, E>[],
+	results: readonly Outcome<result.Result<R, E>>[],
 ): { recovery: Recovery<string, R, E>; runs: () => number } {
 	let count = 0;
 	const recovery = new Recovery((_: string) => {
@@ -52,19 +52,19 @@ Deno.test("or() and firstOf() take the wider residue, with no union", () => {
 
 	assertEquals(
 		value(run(asConfig, "app.json")),
-		Some(Ok(DEFAULT_CONFIG)),
+		Some(Ok(result.Ok(DEFAULT_CONFIG))),
 		"or with the backup first should run to the default",
 	);
 
 	assertEquals(
 		value(run(asConfigToo, "app.json")),
-		Some(Ok(DEFAULT_CONFIG)),
+		Some(Ok(result.Ok(DEFAULT_CONFIG))),
 		"or with the default first should yield the default",
 	);
 
 	assertEquals(
 		value(run(asConfigListed, "app.json")),
-		Some(Ok(DEFAULT_CONFIG)),
+		Some(Ok(result.Ok(DEFAULT_CONFIG))),
 		"firstOf should run to the default",
 	);
 });
@@ -118,7 +118,7 @@ Deno.test("orElse(): a failure builds the next recovery from its error", () => {
 
 	assertEquals(
 		ran,
-		Some(Ok(PATH.length + UNAVAILABLE)),
+		Some(Ok(result.Ok(PATH.length + UNAVAILABLE))),
 		"the built recovery should run on the same value",
 	);
 });
@@ -140,7 +140,11 @@ Deno.test("orElse(): a success never builds the next recovery", () => {
 	);
 
 	// Then: the first residue is kept, and nothing was built
-	assertEquals(ran, Some(Ok(FIRST)), "the first residue should be kept");
+	assertEquals(
+		ran,
+		Some(Ok(result.Ok(FIRST))),
+		"the first residue should be kept",
+	);
 
 	assertEquals(built, 0, "the builder should not run after a success");
 });
@@ -163,7 +167,7 @@ Deno.test("orElse(): the built recovery's error is the one reported", () => {
 	// Then: the built recovery's error is reported
 	assertEquals(
 		ran,
-		Some(Err(`${NO_BACKUP}, no remote`)),
+		Some(Ok(result.Err(`${NO_BACKUP}, no remote`))),
 		"the built recovery's error should be the one reported",
 	);
 });
@@ -186,13 +190,13 @@ Deno.test("orElse() takes the wider residue in either order, with no union", () 
 
 	assertEquals(
 		value(run(asConfig, "app.json")),
-		Some(Ok(DEFAULT_CONFIG)),
+		Some(Ok(result.Ok(DEFAULT_CONFIG))),
 		"orElse with the backup first should run to the default",
 	);
 
 	assertEquals(
 		value(run(asConfigToo, "app.json")),
-		Some(Ok(DEFAULT_CONFIG)),
+		Some(Ok(result.Ok(DEFAULT_CONFIG))),
 		"orElse with the default first should yield the default",
 	);
 });
@@ -231,7 +235,7 @@ Deno.test("or(): a failure moves on to the next recovery, on the same value", ()
 	// Then: the second one's residue came from the same value
 	assertEquals(
 		ran,
-		Some(Ok(PATH.length)),
+		Some(Ok(result.Ok(PATH.length))),
 		"the next recovery should run on the same value",
 	);
 });
@@ -241,13 +245,17 @@ Deno.test("or(): a success never runs the next recovery", () => {
 	/** The residue the first recovery succeeds with. */
 	const FIRST = 1;
 
-	const next = scripted<number, string>([Err("unreachable")]);
+	const next = scripted<number, string>([Ok(result.Err("unreachable"))]);
 
 	// When: the composition is run
 	const ran = value(run(or(succeed(FIRST), next.recovery), "app.json"));
 
 	// Then: the first residue stands, and the second never ran
-	assertEquals(ran, Some(Ok(FIRST)), "the first residue should stand");
+	assertEquals(
+		ran,
+		Some(Ok(result.Ok(FIRST))),
+		"the first residue should stand",
+	);
 
 	assertEquals(next.runs(), 0, "the next recovery should never run");
 });
@@ -266,7 +274,7 @@ Deno.test("or(): when both fail, the second error is reported", () => {
 	// Then: the first error was dropped
 	assertEquals(
 		ran,
-		Some(Err(CANCELLED)),
+		Some(Ok(result.Err(CANCELLED))),
 		"or should report the second error and drop the first",
 	);
 });
@@ -276,20 +284,21 @@ Deno.test("or(): an async failure moves on once it settles", async () => {
 	/** The residue the fallback succeeds with. */
 	const FALLBACK = 8080;
 
-	const { vow, resolve } = vowWithResolver<Outcome<number, string>>();
+	const { vow, resolve } =
+		vowWithResolver<Outcome<result.Result<number, string>>>();
 	const remote = new Recovery((_: string) => vow);
 	const ran = run(or(remote, succeed(FALLBACK)), "app.json");
 	const before = isPending(ran);
 
 	// When: the async one fails
-	resolve(Err("offline"));
+	resolve(Ok(result.Err("offline")));
 
 	// Then: it was pending, and the fallback's residue is the result
 	assert(before, "the run should be pending while the async recovery runs");
 
 	assertEquals(
 		await wait(ran),
-		Ok(FALLBACK),
+		Ok(result.Ok(FALLBACK)),
 		"the fallback's residue should be the result",
 	);
 });
@@ -299,7 +308,7 @@ Deno.test("firstOf(): tries each in order and stops at the first success", () =>
 	/** The residue of the first success in the list. */
 	const FIRST_SUCCESS = 1;
 
-	const after = scripted<number, string>([Ok(2)]);
+	const after = scripted<number, string>([Ok(result.Ok(2))]);
 	const recovery = firstOf([
 		fail<string, string>("no backup"),
 		fail<string, string>("no remote"),
@@ -311,7 +320,11 @@ Deno.test("firstOf(): tries each in order and stops at the first success", () =>
 	const ran = value(run(recovery, "app.json"));
 
 	// Then: the first success won, and nothing after it ran
-	assertEquals(ran, Some(Ok(FIRST_SUCCESS)), "the first success should win");
+	assertEquals(
+		ran,
+		Some(Ok(result.Ok(FIRST_SUCCESS))),
+		"the first success should win",
+	);
 
 	assertEquals(after.runs(), 0, "nothing after the first success should run");
 });
@@ -332,7 +345,7 @@ Deno.test("firstOf(): when all fail, the last error is reported", () => {
 	// Then: the last error is the result
 	assertEquals(
 		ran,
-		Some(Err(LAST)),
+		Some(Ok(result.Err(LAST))),
 		"firstOf should report the last error when all fail",
 	);
 });
@@ -376,7 +389,11 @@ Deno.test("retry(): runs again after each failure, up to times more", () => {
 	/** The residue of the run that succeeds. */
 	const SUCCESS = 3;
 
-	const flaky = scripted<number, string>([Err("1"), Err("2"), Ok(SUCCESS)]);
+	const flaky = scripted<number, string>([
+		Ok(result.Err("1")),
+		Ok(result.Err("2")),
+		Ok(result.Ok(SUCCESS)),
+	]);
 
 	// When: it is retried up to five more times
 	const ran = value(run(retry(flaky.recovery, { times: 5 }), "app.json"));
@@ -384,7 +401,7 @@ Deno.test("retry(): runs again after each failure, up to times more", () => {
 	// Then: it succeeded on its third run, and stopped there
 	assertEquals(
 		ran,
-		Some(Ok(SUCCESS)),
+		Some(Ok(result.Ok(SUCCESS))),
 		"retry should settle with the first success",
 	);
 
@@ -399,7 +416,7 @@ Deno.test("retry(): keeps the last error once retries run out", () => {
 	let runs = 0;
 	const failing = new Recovery((_: string) => {
 		runs += 1;
-		return resolved(Err<number, number>(runs));
+		return resolved(Ok(result.Err<number, number>(runs)));
 	});
 
 	// When: it is retried twice more
@@ -410,7 +427,7 @@ Deno.test("retry(): keeps the last error once retries run out", () => {
 
 	assertEquals(
 		ran,
-		Some(Err(TIMES + 1)),
+		Some(Ok(result.Err(TIMES + 1))),
 		"the last run's error should be the result",
 	);
 });
@@ -420,7 +437,7 @@ Deno.test("retry(): times 0 runs the recovery once", () => {
 	/** The error the recovery always fails with. */
 	const NOPE = "nope";
 
-	const failing = scripted<number, string>([Err(NOPE)]);
+	const failing = scripted<number, string>([Ok(result.Err(NOPE))]);
 
 	// When: it is retried zero more times
 	const ran = value(run(retry(failing.recovery, { times: 0 }), "app.json"));
@@ -428,7 +445,7 @@ Deno.test("retry(): times 0 runs the recovery once", () => {
 	// Then: it ran once
 	assertEquals(
 		ran,
-		Some(Err(NOPE)),
+		Some(Ok(result.Err(NOPE))),
 		"the one run's error should be the result",
 	);
 
@@ -441,8 +458,8 @@ Deno.test("retry(): an async recovery runs again once each run settles", async (
 	const REMOTE_PORT = 9000;
 
 	const pending = [
-		vowWithResolver<Outcome<number, string>>(),
-		vowWithResolver<Outcome<number, string>>(),
+		vowWithResolver<Outcome<result.Result<number, string>>>(),
+		vowWithResolver<Outcome<result.Result<number, string>>>(),
 	];
 	let runs = 0;
 	const remote = new Recovery((_: string) => {
@@ -455,9 +472,9 @@ Deno.test("retry(): an async recovery runs again once each run settles", async (
 
 	// When: the first run fails, then the second succeeds
 	const runsBefore = runs;
-	pending[0]?.resolve(Err("offline"));
+	pending[0]?.resolve(Ok(result.Err("offline")));
 	const runsBetween = runs;
-	pending[1]?.resolve(Ok(REMOTE_PORT));
+	pending[1]?.resolve(Ok(result.Ok(REMOTE_PORT)));
 
 	// Then: each run started only after the last settled
 	assertEquals(
@@ -468,7 +485,7 @@ Deno.test("retry(): an async recovery runs again once each run settles", async (
 
 	assertEquals(
 		await wait(ran),
-		Ok(REMOTE_PORT),
+		Ok(result.Ok(REMOTE_PORT)),
 		"the second run's success should be the result",
 	);
 });
@@ -616,7 +633,7 @@ Deno.test("when(): runs the recovery only for values that pass the test", () => 
 	/** The error a value that fails the test gets. */
 	const NOT_DEV = "not a dev config";
 
-	const guarded = scripted<number, string>([Ok(DEV_PORT)]);
+	const guarded = scripted<number, string>([Ok(result.Ok(DEV_PORT))]);
 	const devDefault = when(guarded.recovery, {
 		test: (path) => path.startsWith("dev"),
 		otherwise: NOT_DEV,
@@ -629,13 +646,13 @@ Deno.test("when(): runs the recovery only for values that pass the test", () => 
 	// Then: the passing one ran it, the other failed at once without running it
 	assertEquals(
 		dev,
-		Some(Ok(DEV_PORT)),
+		Some(Ok(result.Ok(DEV_PORT))),
 		"a value that passes should run the recovery",
 	);
 
 	assertEquals(
 		app,
-		Some(Err(NOT_DEV)),
+		Some(Ok(result.Err(NOT_DEV))),
 		"a value that fails should fail at once with otherwise",
 	);
 
@@ -662,7 +679,7 @@ Deno.test("when(): a failure of the recovery itself passes through", () => {
 	// Then: its own error is the result
 	assertEquals(
 		ran,
-		Some(Err(NOT_FOUND)),
+		Some(Ok(result.Err(NOT_FOUND))),
 		"the recovery's own error should pass through",
 	);
 });
@@ -676,8 +693,9 @@ function laterFailing(): {
 	const recovery = new Recovery((_: string) => {
 		count += 1;
 		const failure = count;
-		const { vow, resolve } = vowWithResolver<Outcome<number, number>>();
-		queueMicrotask(() => resolve(Err(failure)));
+		const { vow, resolve } =
+			vowWithResolver<Outcome<result.Result<number, number>>>();
+		queueMicrotask(() => resolve(Ok(result.Err(failure))));
 		return vow;
 	});
 	return { recovery, runs: () => count };
@@ -702,7 +720,7 @@ Deno.test("retry(): many sync retries loop without overflowing the stack", () =>
 
 	assertEquals(
 		ran,
-		Some(Err(TIMES + 1)),
+		Some(Ok(result.Err(TIMES + 1))),
 		"it should settle at once with the last run's error",
 	);
 });
@@ -728,7 +746,7 @@ Deno.test("retry(): many async retries settle without nesting the stack", async 
 
 	assertEquals(
 		ran,
-		Err(TIMES + 1),
+		Ok(result.Err(TIMES + 1)),
 		"the last run's error should be the result",
 	);
 });
@@ -754,7 +772,7 @@ Deno.test("firstOf(): a long sync list loops without overflowing the stack", () 
 	// Then: it reached the success at the end, at once
 	assertEquals(
 		ran,
-		Some(Ok(LAST_SUCCESS)),
+		Some(Ok(result.Ok(LAST_SUCCESS))),
 		"firstOf should reach the success at the end, at once",
 	);
 });
@@ -778,7 +796,7 @@ Deno.test("firstOf(): a long async list settles without nesting the stack", asyn
 
 	assertEquals(
 		ran,
-		Err(LENGTH),
+		Ok(result.Err(LENGTH)),
 		"the last recovery's error should be the result",
 	);
 });
@@ -786,14 +804,14 @@ Deno.test("firstOf(): a long async list settles without nesting the stack", asyn
 /** A recovery whose outcome is Panicked, as fromPromise's is after a panic. */
 function panicked(payload: unknown): Recovery<string, number, string> {
 	return new Recovery((_: string) => {
-		return resolved(Panicked<number, string, unknown>(payload));
+		return resolved(Panicked<result.Result<number, string>>(payload));
 	});
 }
 
 Deno.test("or(), orElse() and firstOf() stop at a Panicked outcome", () => {
 	// Given: a panicking recovery, and a counting fallback
 	const bug = new Error("bad cache");
-	const fallback = scripted([Ok<number, string>(8080)]);
+	const fallback = scripted([Ok(result.Ok<number, string>(8080))]);
 	let built = 0;
 
 	// When: each tries the fallback after the panicking one
@@ -827,7 +845,7 @@ Deno.test("retry() doesn't retry a Panicked outcome", () => {
 	let runs = 0;
 	const once = new Recovery((_: string) => {
 		runs += 1;
-		return resolved(Panicked<number, string, unknown>(bug));
+		return resolved(Panicked<result.Result<number, string>>(bug));
 	});
 
 	// When: it is retried

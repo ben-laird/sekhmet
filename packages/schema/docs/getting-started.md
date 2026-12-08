@@ -35,7 +35,11 @@ const panics = definePanicRuntime();
 const name = string();
 const parsed = await name.parse({ input: "Ada", panics }).wait();
 
-assertEquals(parsed.unwrap(), "Ada", "a string should parse to itself");
+assertEquals(
+	parsed.unwrap().unwrap(),
+	"Ada",
+	"a string should parse to itself",
+);
 ```
 
 `parse` returns a `Vow` of an `Outcome`, and `wait` gives us a `Promise` of
@@ -56,10 +60,10 @@ const panics = definePanicRuntime();
 const name = string();
 const parsed = await name.parse({ input: 42, panics }).wait();
 
-assert(parsed.isErr(), "a number should fail to parse as a string");
+assert(parsed.unwrap().isErr(), "a number should fail to parse as a string");
 
 assertEquals(
-	formatIssue(parsed.unwrapErr()),
+	formatIssue(parsed.unwrap().unwrapErr()),
 	"Expected string, received number",
 	"the issue should say a string was expected and a number received",
 );
@@ -90,7 +94,7 @@ const parsed = await member
 // {}
 
 assertEquals(
-	parsed.unwrap(),
+	parsed.unwrap().unwrap(),
 	{ name: "Ada", age: 36 },
 	"a member with a string name and a number age should parse",
 );
@@ -117,9 +121,9 @@ const panics = definePanicRuntime();
 const member = object({
 	shape: { name: string(), age: number() },
 });
-const issues = (
-	await member.parse({ input: { name: 1 }, panics }).wait()
-).unwrapErr();
+const issues = (await member.parse({ input: { name: 1 }, panics }).wait())
+	.unwrap()
+	.unwrapErr();
 
 const report = entries(issues).map(({ path, error }) => {
 	return `${path.join(".")}: ${formatIssue(error)}`;
@@ -172,14 +176,16 @@ const good = await member
 // {}
 
 assertEquals(
-	good.unwrap(),
+	good.unwrap().unwrap(),
 	{ name: "Ada", age: 36 },
 	"a sign-up that passes every check should still parse",
 );
 
 const issues = (
 	await member.parse({ input: { name: "", age: 1.5 }, panics }).wait()
-).unwrapErr();
+)
+	.unwrap()
+	.unwrapErr();
 const report = entries(issues).map(({ path, error }) => {
 	return `${path.join(".")}: ${formatIssue(error)}`;
 });
@@ -230,7 +236,7 @@ const parsed = await member
 // {}
 
 assertEquals(
-	parsed.unwrap(),
+	parsed.unwrap().unwrap(),
 	{ name: "Ada", age: 36, adult: true },
 	"a valid member should be mapped to one that says whether it is an adult",
 );
@@ -240,7 +246,10 @@ const rejected = await member
 	.wait();
 // {}
 
-assert(rejected.isErr(), "a negative age should be rejected before map runs");
+assert(
+	rejected.unwrap().isErr(),
+	"a negative age should be rejected before map runs",
+);
 ```
 
 The output is `{ name: "Ada", age: 36, adult: true }`, while an age of `-1`

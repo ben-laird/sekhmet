@@ -1,16 +1,16 @@
 import { Enum } from "@sekhmet/enum/core/mini/core";
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
+import * as result from "@sekhmet/enum/result/mini/core";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as TestSubject from "@/src/outcome/mini/core.ts";
 
 Deno.test("the constructors build each variant of an Outcome", () => {
-	// Given: one value per channel
+	// Given: a value and a payload
 
 	// When: building each variant
-	const subject: TestSubject.Outcome<number, string, Error>[] = [
+	const subject: TestSubject.Outcome<number, Error>[] = [
 		TestSubject.Ok(1),
-		TestSubject.Err("e"),
 		TestSubject.Panicked(new Error("p")),
 	];
 
@@ -27,32 +27,24 @@ Deno.test("the constructors build each variant of an Outcome", () => {
 
 	assertEquals(
 		subject.map(unionKinds),
-		["Ok", "Err", "Panicked"],
+		["Ok", "Panicked"],
 		"each constructor should build the variant it is named for",
 	);
 });
 
-Deno.test("each constructor leaves the other channels never", () => {
+Deno.test("each constructor leaves the other channel never", () => {
 	// Given: one variant of each kind
-	/** One Outcome per variant: Ok, Err and Panicked. */
-	const VARIANTS = 3;
+	/** One Outcome per variant: Ok and Panicked. */
+	const VARIANTS = 2;
 
 	// When: building them without type arguments
 	const ok = TestSubject.Ok(1);
-	const err = TestSubject.Err("e");
 	const panicked = TestSubject.Panicked(new Error("p"));
 
 	// Then: the channel each doesn't hold is never, so each fits any Outcome
-	assertType<IsExact<typeof ok, TestSubject.Outcome<number, never, never>>>(
-		true,
-	);
-	assertType<IsExact<typeof err, TestSubject.Outcome<never, string, never>>>(
-		true,
-	);
-	assertType<
-		IsExact<typeof panicked, TestSubject.Outcome<never, never, Error>>
-	>(true);
-	const all: TestSubject.Outcome<number, string, Error>[] = [ok, err, panicked];
+	assertType<IsExact<typeof ok, TestSubject.Outcome<number, never>>>(true);
+	assertType<IsExact<typeof panicked, TestSubject.Outcome<never, Error>>>(true);
+	const all: TestSubject.Outcome<number, Error>[] = [ok, panicked];
 
 	assertEquals(
 		all.length,
@@ -62,16 +54,14 @@ Deno.test("each constructor leaves the other channels never", () => {
 });
 
 Deno.test("an Outcome's payload type defaults to unknown", () => {
-	// Given: an Outcome type with two type arguments
-	type Subject = TestSubject.Outcome<number, string>;
+	// Given: an Outcome type with one type argument
+	type Subject = TestSubject.Outcome<number>;
 
 	// When: holding a panic of any payload in it
 	const outcome: Subject = TestSubject.Panicked(Symbol("anything"));
 
 	// Then: P is unknown
-	assertType<IsExact<Subject, TestSubject.Outcome<number, string, unknown>>>(
-		true,
-	);
+	assertType<IsExact<Subject, TestSubject.Outcome<number, unknown>>>(true);
 
 	assertEquals(
 		unionKinds(outcome),
@@ -80,11 +70,10 @@ Deno.test("an Outcome's payload type defaults to unknown", () => {
 	);
 });
 
-Deno.test("match() needs an arm for each of the three variants", () => {
+Deno.test("match() needs an arm for each of the two variants", () => {
 	// Given: an Outcome of each variant
-	const outcomes: TestSubject.Outcome<number, string>[] = [
+	const outcomes: TestSubject.Outcome<number>[] = [
 		TestSubject.Ok(1),
-		TestSubject.Err("e"),
 		TestSubject.Panicked("p"),
 	];
 
@@ -92,7 +81,6 @@ Deno.test("match() needs an arm for each of the three variants", () => {
 	const subject = outcomes.map((outcome) => {
 		return match(outcome)({
 			Ok: (value) => `ok ${value}`,
-			Err: (error) => `err ${error}`,
 			Panicked: (payload) => `panicked ${String(payload)}`,
 		});
 	});
@@ -100,7 +88,36 @@ Deno.test("match() needs an arm for each of the three variants", () => {
 	// Then: each arm saw its own value
 	assertEquals(
 		subject,
-		["ok 1", "err e", "panicked p"],
+		["ok 1", "panicked p"],
 		"each variant should reach its own arm with its own value",
+	);
+});
+
+Deno.test("fallible work is an Outcome of a Result, its three cases apart", () => {
+	// Given: the three things fallible work under a boundary can come to
+	const outcomes: TestSubject.Outcome<result.Result<number, string>>[] = [
+		TestSubject.Ok(result.Ok(1)),
+		TestSubject.Ok(result.Err("e")),
+		TestSubject.Panicked("p"),
+	];
+
+	// When: matching the Outcome, then the Result inside an Ok
+	const subject = outcomes.map((outcome) => {
+		return match(outcome)({
+			Ok: (returned) => {
+				return match(returned)({
+					Ok: (value) => `ok ${value}`,
+					Err: (error) => `err ${error}`,
+				});
+			},
+			Panicked: (payload) => `panicked ${String(payload)}`,
+		});
+	});
+
+	// Then: a returned error and a panic each reach their own arm
+	assertEquals(
+		subject,
+		["ok 1", "err e", "panicked p"],
+		"a returned Err should stay apart from a panic",
 	);
 });

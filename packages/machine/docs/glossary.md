@@ -78,8 +78,9 @@ says why each term is shaped the way it is.
   names the snapshot it is sent from, so only that snapshot's accepted
   events type-check, and it is `Stale` if the machine has moved on.
 - **Sending** (`Sending<M>`): a send, settled or in flight: a main `Vow` of
-  a main `Outcome` of the transition, the rejection or the handler's panic
-  (reported once). It settles at once when the handler is synchronous.
+  a main `Outcome`, `Ok` with a main `Result` of the transition or the
+  rejection, or `Panicked` with the handler's panic (reported once). It
+  settles at once when the handler is synchronous.
 - **Busy** (`isBusy()`): a machine is busy while it handles an event. Events
   sent meanwhile, even from inside a handler, wait their turn and are
   handled in the order sent, by the state the machine is in when their turn

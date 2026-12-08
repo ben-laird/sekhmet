@@ -12,6 +12,8 @@ import {
 	type FailureMode as MiniFailureMode,
 } from "@sekhmet/enum/failure-mode/mini";
 import {
+	isOk as isResultOk,
+	mapErr,
 	type Result,
 	Err as ResultErr,
 	Ok as ResultOk,
@@ -27,11 +29,9 @@ import {
 } from "@sekhmet/machine";
 import { isPanicHookFailure, type PanicBoundary } from "@sekhmet/panic/mini";
 import {
-	Err,
-	fromCaught,
-	isOk,
+	isOkAnd,
 	isPanicked,
-	mapErr,
+	map as mapOutcome,
 	Ok,
 	type Outcome,
 	Panicked,
@@ -186,7 +186,7 @@ export interface BreakerOptions {
  * assert(breaker.isOpen(), "two failures in a row should open the breaker");
  *
  * assertEquals(
- * 	(await flaky.run("ping").wait()).unwrap(),
+ * 	(await flaky.run("ping").wait()).unwrap().unwrap(),
  * 	0,
  * 	"a call turned away should be answered with the stand-in",
  * );
@@ -307,10 +307,11 @@ export class Breaker {
 
 	/**
 	 * Wraps a recovery in the breaker. A call the breaker lets through runs
-	 * the recovery, and its outcome is reported: `Ok` as a success, `Err` or
-	 * `Panicked` as a failure. A call it turns away never runs; `whenOpen`
-	 * answers it with a stand-in residue (`FailedOpen`) or blocks it
-	 * (`FailedClosed`, settling `Err(Blocked(details))`).
+	 * the recovery, and its outcome is reported: `Ok(Ok(residue))` as a
+	 * success, `Ok(Err(error))` or `Panicked` as a failure. A call it turns
+	 * away never runs; `whenOpen` answers it with a stand-in residue
+	 * (`FailedOpen`) or blocks it (`FailedClosed`, settling
+	 * `Ok(Err(Blocked(details)))`).
 	 *
 	 * The guarded recovery stays synchronous when the recovery is.
 	 *
@@ -324,15 +325,21 @@ export class Breaker {
 		return new Recovery<T, R, GuardError<E, C>>((value) => {
 			// Its own vow, so a double fault can settle it before it escapes.
 			const { vow, resolve } =
-				vowWithResolver<Outcome<R, GuardError<E, C>, unknown>>();
+				vowWithResolver<Outcome<Result<R, GuardError<E, C>>>>();
 			const guarded = andThen(this.#admit(), (admission) => {
-				return match(admission)<Vow<Outcome<R, GuardError<E, C>, unknown>>>({
-					Ok: (admitted) => this.#call({ recovery, value, admitted }),
-					Err: (turnaway) => {
-						return this.#answer({ whenOpen, turnaway, settle: resolve });
+				return match(admission)<Vow<Outcome<Result<R, GuardError<E, C>>>>>({
+					Ok: (admitted) => {
+						return match(admitted)<Vow<Outcome<Result<R, GuardError<E, C>>>>>({
+							Ok: (through) => {
+								return this.#call({ recovery, value, admitted: through });
+							},
+							Err: (turnaway) => {
+								return this.#answer({ whenOpen, turnaway, settle: resolve });
+							},
+						});
 					},
 					Panicked: (payload) => {
-						return resolved(Panicked<R, GuardError<E, C>>(payload));
+						return resolved(Panicked<Result<R, GuardError<E, C>>>(payload));
 					},
 				});
 			});
@@ -349,16 +356,19 @@ export class Breaker {
 		readonly recovery: MiniRecovery<T, R, E>;
 		readonly value: T;
 		readonly admitted: Admission;
-	}): Vow<Outcome<R, GuardError<E, C>, unknown>> {
+	}): Vow<Outcome<Result<R, GuardError<E, C>>>> {
 		return andThen(run(recovery, value), (outcome) => {
-			const report = isOk(outcome) ? Success(admitted) : Failure(admitted);
+			const succeeded = isOkAnd(outcome, isResultOk);
+			const report = succeeded ? Success(admitted) : Failure(admitted);
 			return map(this.#writer.send(report), (reported) => {
 				if (isPanicked(reported)) {
 					// Its handler reads no clock or rule, so it can't panic the same way.
 					this.#writer.send(Release(admitted));
 					if (!isPanicked(outcome)) return Panicked(unwrapPanicked(reported));
 				}
-				return mapErr(outcome, (error) => Failed<E, C>(error));
+				return mapOutcome(outcome, (result) => {
+					return mapErr(result, (error) => Failed<E, C>(error));
+				});
 			});
 		});
 	}
@@ -374,13 +384,12 @@ export class Breaker {
 	}: {
 		readonly whenOpen: OpenPolicy<R, C>;
 		readonly turnaway: Turnaway;
-		readonly settle: (outcome: Outcome<R, GuardError<E, C>, unknown>) => void;
-	}): Vow<Outcome<R, GuardError<E, C>, unknown>> {
+		readonly settle: (outcome: Outcome<Result<R, GuardError<E, C>>>) => void;
+	}): Vow<Outcome<Result<R, GuardError<E, C>>>> {
 		try {
-			const answered = this.#panics.catchUnwind(() => {
+			return this.#panics.catchUnwind(() => {
 				return answer<R, E, C>({ whenOpen, turnaway });
 			});
-			return map(answered, fromCaught);
 		} catch (thrown: unknown) {
 			if (isPanicHookFailure(thrown))
 				settle(Panicked(issueValue(thrown.cause).payload));
@@ -389,19 +398,25 @@ export class Breaker {
 	}
 
 	/** Lets a call through: `Closed` always, `Open` and `HalfOpen` as the trial. */
-	#admit(): Vow<Outcome<Admission, Turnaway, unknown>> {
+	#admit(): Vow<Outcome<Result<Admission, Turnaway>>> {
 		const state = this.#machine.state();
 		if (isolate(state, "Closed")) {
 			const generation = this.#machine.generation();
-			return resolved(Ok({ through: "closed", generation }));
+			return resolved(Ok(ResultOk({ through: "closed", generation })));
 		}
 		if (isolate(state, "Open")) {
 			return andThen(
 				this.#writer.sendFrom({ state, event: Probe() }),
 				(probed) => {
-					return match(probed)({
-						Ok: () => this.#trial(),
-						Err: (rejection) => resolved(Err(turnaway(rejection))),
+					return match(probed)<Vow<Outcome<Result<Admission, Turnaway>>>>({
+						Ok: (sent) => {
+							return match(sent)<Vow<Outcome<Result<Admission, Turnaway>>>>({
+								Ok: () => this.#trial(),
+								Err: (rejection) => {
+									return resolved(Ok(ResultErr(turnaway(rejection))));
+								},
+							});
+						},
 						Panicked: (payload) => resolved(Panicked(payload)),
 					});
 				},
@@ -411,19 +426,20 @@ export class Breaker {
 		return this.#trial();
 	}
 
-	#trial(): Vow<Outcome<Admission, Turnaway, unknown>> {
+	#trial(): Vow<Outcome<Result<Admission, Turnaway>>> {
 		const state = this.#machine.state();
 		if (!isolate(state, "HalfOpen")) {
-			return resolved(Err(turnawayAt({ state, reason: "busy" })));
+			return resolved(Ok(ResultErr(turnawayAt({ state, reason: "busy" }))));
 		}
 
 		return map(this.#writer.sendFrom({ state, event: Trial() }), (tried) => {
-			return match(tried)<Outcome<Admission, Turnaway, unknown>>({
-				Ok: ({ toGeneration }) => {
-					return Ok({ through: "trial", generation: toGeneration });
-				},
-				Err: (rejection) => Err(turnaway(rejection)),
-				Panicked: (payload) => Panicked(payload),
+			return mapOutcome(tried, (sent) => {
+				return match(sent)<Result<Admission, Turnaway>>({
+					Ok: ({ toGeneration }) => {
+						return ResultOk({ through: "trial", generation: toGeneration });
+					},
+					Err: (rejection) => ResultErr(turnaway(rejection)),
+				});
 			});
 		});
 	}

@@ -6,6 +6,7 @@
  * @module
  */
 
+import type { Result } from "@sekhmet/enum/result";
 import type { Outcome } from "@sekhmet/panic/outcome";
 import type { Vow } from "@sekhmet/vow";
 import type { Rejection } from "./rejection/main/mod.ts";
@@ -21,13 +22,13 @@ import type { Transition } from "./transition.ts";
 
 /**
  * A send, settled or in flight: a main `Vow` (`@sekhmet/vow`) of a main
- * `Outcome` (`@sekhmet/panic/outcome`), so their methods are at hand:
- * `Ok(transition)` when the machine moved, `Err(rejection)` when it did not
- * take the event, or `Panicked` with what the handler threw or rejected
- * with. A panic is reported to the panic runtime's hook exactly once, when
- * the handler throws or rejects, and the machine stays where it was. It
- * settles synchronously when the handler is synchronous and nothing was
- * queued ahead of it.
+ * `Outcome` (`@sekhmet/panic/outcome`) of a main `Result`
+ * (`@sekhmet/enum/result`), so their methods are at hand: `Ok(Ok(transition))`
+ * when the machine moved, `Ok(Err(rejection))` when it did not take the event,
+ * or `Panicked` with what the handler threw or rejected with. A panic is
+ * reported to the panic runtime's hook exactly once, when the handler throws or
+ * rejects, and the machine stays where it was. It settles synchronously when
+ * the handler is synchronous and nothing was queued ahead of it.
  *
  * A double fault, a hook that throws while it reports a handler's panic,
  * follows `catchUnwind`'s contract. On a synchronous handler the
@@ -39,7 +40,7 @@ import type { Transition } from "./transition.ts";
  * `Panic (panic/HookFailure)` escapes as an unhandled rejection.
  */
 export type Sending<M extends SomeSpec> = Vow<
-	Outcome<Transition<M>, Rejection<M>, unknown>
+	Outcome<Result<Transition<M>, Rejection<M>>>
 >;
 
 /**

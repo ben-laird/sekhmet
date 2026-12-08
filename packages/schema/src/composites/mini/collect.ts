@@ -14,11 +14,15 @@
 
 import { match, union } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+import {
+	Err,
+	map as mapResult,
+	Ok,
+	type Result,
+} from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
 import {
 	type Outcome,
-	Err as OutcomeErr,
 	Ok as OutcomeOk,
 	Panicked,
 } from "@sekhmet/panic/outcome/mini/core";
@@ -93,7 +97,7 @@ export interface Settled {
 	/** The key the child was found under. */
 	readonly key: PropertyKey;
 	/** The child's outcome. */
-	readonly outcome: Outcome<unknown, unknown, unknown>;
+	readonly outcome: Outcome<Result<unknown, unknown>>;
 }
 
 /** A child's (possibly pending) parse, found under `key`. */
@@ -142,18 +146,21 @@ export function gather({
 }: {
 	settled: readonly Settled[];
 	extra: Issues<unknown> | undefined;
-}): Outcome<[PropertyKey, unknown][], Issues<unknown>, unknown> {
+}): Outcome<Result<[PropertyKey, unknown][], Issues<unknown>>> {
 	const outputs: [PropertyKey, unknown][] = [];
 	const failures: Issues<unknown>[] = [];
 
 	for (const { key, outcome } of settled) {
 		const panic = match(outcome)<{ payload: unknown } | undefined>({
-			Ok: (output) => {
-				outputs.push([key, output]);
-				return undefined;
-			},
-			Err: (error) => {
-				failures.push(locate({ key, error }));
+			Ok: (result) => {
+				match(result)<void>({
+					Ok: (output) => {
+						outputs.push([key, output]);
+					},
+					Err: (error) => {
+						failures.push(locate({ key, error }));
+					},
+				});
 				return undefined;
 			},
 			Panicked: (payload) => ({ payload }),
@@ -163,9 +170,9 @@ export function gather({
 	if (extra !== undefined) failures.push(extra);
 
 	const [first, ...rest] = failures;
-	if (first === undefined) return OutcomeOk(outputs);
+	if (first === undefined) return OutcomeOk(Ok(outputs));
 
-	return OutcomeErr(concat([first, ...rest]));
+	return OutcomeOk(Err(concat([first, ...rest])));
 }
 
 /**
@@ -187,7 +194,11 @@ export function compose({
 	return andThen(settle(pending), (settled) => {
 		return step({
 			panics,
-			work: () => resolved(mapOutcome(gather({ settled, extra }), build)),
+			work: () => {
+				const gathered = gather({ settled, extra });
+
+				return resolved(mapOutcome(gathered, (r) => mapResult(r, build)));
+			},
 		});
 	});
 }

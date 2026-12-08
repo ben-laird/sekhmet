@@ -9,15 +9,15 @@
  */
 
 import { match, union } from "@sekhmet/enum/core/mini";
+import { Err, isErr, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { describeThrown } from "@sekhmet/panic/mini/describe";
 import {
-	Err,
-	isErr,
-	Ok,
+	isOkAnd,
 	type Outcome,
 	Panicked,
+	Ok as Returned,
 } from "@sekhmet/panic/outcome/mini";
 import {
 	andThen,
@@ -101,16 +101,16 @@ function tryInTurn<T, R, E>({
 	value,
 	count,
 	recoveryAt,
-}: TryInTurnOptions<T, R, E>): Vow<Outcome<R, E, unknown>> {
-	const { vow, resolve } = vowWithResolver<Outcome<R, E, unknown>>();
+}: TryInTurnOptions<T, R, E>): Vow<Outcome<Result<R, E>>> {
+	const { vow, resolve } = vowWithResolver<Outcome<Result<R, E>>>();
 	const isFinal = ({
 		result,
 		index,
 	}: {
-		readonly result: Outcome<R, E, unknown>;
+		readonly result: Outcome<Result<R, E>>;
 		readonly index: number;
 	}): boolean => {
-		return !isErr(result) || index === count - 1;
+		return !isOkAnd(result, isErr) || index === count - 1;
 	};
 	const tryFrom = (start: number): void => {
 		for (let index = start; index < count; index += 1) {
@@ -169,14 +169,15 @@ function tryInTurn<T, R, E>({
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
+ * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
  * import { fail, or, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const readBackup = fail<string, string>("`app.bak` can't be read.");
  * const useDefault = succeed<string, number>(8080);
  *
- * assertEquals(unwrap(await wait(run(or(readBackup, useDefault), "app.json"))), 8080);
+ * assertEquals(unwrap(unwrapOutcome(await wait(run(or(readBackup, useDefault), "app.json")))), 8080);
  * ```
  */
 export function or<T, R, F>(
@@ -186,9 +187,13 @@ export function or<T, R, F>(
 	return new Recovery<T, R, F>((value) => {
 		return andThen(run(self, value), (result) => {
 			return match(result)({
-				Ok: (residue) => resolved(Ok<R, F, unknown>(residue)),
-				Err: () => run(next, value),
-				Panicked: (payload) => resolved(Panicked<R, F, unknown>(payload)),
+				Ok: (returned) => {
+					return match(returned)({
+						Ok: (residue) => resolved(Returned(Ok<R, F>(residue))),
+						Err: () => run(next, value),
+					});
+				},
+				Panicked: (payload) => resolved(Panicked<Result<R, F>>(payload)),
 			});
 		});
 	});
@@ -225,7 +230,8 @@ export function or<T, R, F>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
+ * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
  * import { fail, orElse, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -234,7 +240,7 @@ export function or<T, R, F>(
  * 	return succeed<string, number>(status === 503 ? 8080 : 80);
  * });
  *
- * assertEquals(unwrap(await wait(run(recovery, "app.json"))), 8080);
+ * assertEquals(unwrap(unwrapOutcome(await wait(run(recovery, "app.json")))), 8080);
  * ```
  */
 export function orElse<T, R, E, F>(
@@ -244,9 +250,13 @@ export function orElse<T, R, E, F>(
 	return new Recovery<T, R, F>((value) => {
 		return andThen(run(self, value), (result) => {
 			return match(result)({
-				Ok: (residue) => resolved(Ok<R, F, unknown>(residue)),
-				Err: (error) => run(next(error), value),
-				Panicked: (payload) => resolved(Panicked<R, F, unknown>(payload)),
+				Ok: (returned) => {
+					return match(returned)({
+						Ok: (residue) => resolved(Returned(Ok<R, F>(residue))),
+						Err: (error) => run(next(error), value),
+					});
+				},
+				Panicked: (payload) => resolved(Panicked<Result<R, F>>(payload)),
 			});
 		});
 	});
@@ -275,7 +285,8 @@ export function orElse<T, R, E, F>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
+ * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
  * import { fail, firstOf, run, succeed } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -285,7 +296,7 @@ export function orElse<T, R, E, F>(
  * 	succeed<string, number>(8080),
  * ]);
  *
- * assertEquals(unwrap(await wait(run(recovery, "app.json"))), 8080);
+ * assertEquals(unwrap(unwrapOutcome(await wait(run(recovery, "app.json")))), 8080);
  * ```
  */
 export function firstOf<T, R, E>(
@@ -342,8 +353,8 @@ export interface RetryOptions {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Err, Ok } from "@sekhmet/enum/result/mini";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
+ * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
+ * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
  * import { retry, run, sync } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -353,7 +364,7 @@ export interface RetryOptions {
  * 	return calls < 3 ? Err(`try ${calls}`) : Ok(calls);
  * });
  *
- * assertEquals(unwrap(await wait(run(retry(flaky, { times: 5 }), "app.json"))), 3);
+ * assertEquals(unwrap(unwrapOutcome(await wait(run(retry(flaky, { times: 5 }), "app.json")))), 3);
  * ```
  */
 export function retry<T, R, E>(
@@ -405,7 +416,8 @@ export interface WhenOptions<T, F> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+ * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
  * import { type Recovery, run, succeed, when } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -415,8 +427,8 @@ export interface WhenOptions<T, F> {
  * 	otherwise: "not a dev config",
  * });
  *
- * assertEquals(unwrap(await wait(run(devDefault, "dev.json"))), 3000);
- * assertEquals(unwrapErr(await wait(run(devDefault, "app.json"))), "not a dev config");
+ * assertEquals(unwrap(unwrapOutcome(await wait(run(devDefault, "dev.json")))), 3000);
+ * assertEquals(unwrapErr(unwrapOutcome(await wait(run(devDefault, "app.json")))), "not a dev config");
  * ```
  */
 export function when<T, R, E, F>(
@@ -428,6 +440,6 @@ export function when<T, R, E, F>(
 	return new Recovery<T, R, E | F>((value) => {
 		if (test(value)) return run(self, value);
 
-		return resolved(Err<R, E | F, unknown>(otherwise));
+		return resolved(Returned(Err<R, E | F>(otherwise)));
 	});
 }
