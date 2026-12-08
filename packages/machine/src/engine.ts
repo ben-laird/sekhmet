@@ -14,14 +14,18 @@ import {
 	Some,
 	unwrap,
 } from "@sekhmet/enum/option/mini";
-import type { Result } from "@sekhmet/enum/result/mini";
+import {
+	type Result,
+	Err as ResultErr,
+	Ok as ResultOk,
+} from "@sekhmet/enum/result";
+import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import { value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import {
 	isPanicHookFailure,
 	type PanicBoundary,
 } from "@sekhmet/panic/mini/runtime";
-import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
-import { fromCaught } from "@sekhmet/panic/outcome/mini/convert";
+import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { Vow } from "@sekhmet/vow";
 import {
 	type Vow as MiniVow,
@@ -53,12 +57,16 @@ import type {
 import type { Transition } from "./transition.ts";
 import type { Sending, Writer } from "./writer.ts";
 
+/**
+ * How a send settles: `Ok` of a main `Result` (the transition, or why the
+ * machine refused the event), or `Panicked` with what the handler threw.
+ */
+type Sent<M extends SomeSpec> = Outcome<Result<Transition<M>, Rejection<M>>>;
+
 interface Queued<M extends SomeSpec> {
 	readonly event: Event<M>;
 	readonly expected: Option<State<M>>;
-	readonly resolve: (
-		outcome: Outcome<Transition<M>, Rejection<M>, unknown>,
-	) => void;
+	readonly resolve: (outcome: Sent<M>) => void;
 }
 
 /** The snapshot, queue and table one machine and its writer share. */
@@ -117,8 +125,7 @@ export class Engine<in out M extends SomeSpec> {
 		readonly event: Event<M>;
 		readonly expected: Option<State<M>>;
 	}): Sending<M> {
-		const { vow, resolve } =
-			vowWithResolver<Outcome<Transition<M>, Rejection<M>, unknown>>();
+		const { vow, resolve } = vowWithResolver<Sent<M>>();
 		this.#queue.push({ event, expected, resolve });
 		if (!this.#busy) this.#drain();
 
@@ -146,7 +153,7 @@ export class Engine<in out M extends SomeSpec> {
 				this.#busy = false;
 				break;
 			}
-			let attempt: MiniVow<Outcome<Transition<M>, Rejection<M>, unknown>>;
+			let attempt: MiniVow<Sent<M>>;
 			try {
 				attempt = this.#attempt(next);
 			} catch (thrown: unknown) {
@@ -173,14 +180,18 @@ export class Engine<in out M extends SomeSpec> {
 		outcome,
 	}: {
 		readonly queued: Queued<M>;
-		readonly outcome: Outcome<Transition<M>, Rejection<M>, unknown>;
+		readonly outcome: Sent<M>;
 	}): void {
 		match(outcome)({
-			Ok: ({ to, toGeneration }) => {
-				this.#current = to;
-				this.#generation = toGeneration;
+			Ok: (result) => {
+				match(result)({
+					Ok: ({ to, toGeneration }) => {
+						this.#current = to;
+						this.#generation = toGeneration;
+					},
+					Err: () => {},
+				});
 			},
-			Err: () => {},
 			Panicked: () => {},
 		});
 		// The machine moves first; a dependent that throws is reported, not lost,
@@ -197,24 +208,18 @@ export class Engine<in out M extends SomeSpec> {
 		if (doubleFault !== undefined) throw doubleFault.thrown;
 	}
 
-	#attempt({
-		event,
-		expected,
-	}: Queued<M>): MiniVow<Outcome<Transition<M>, Rejection<M>, unknown>> {
+	#attempt({ event, expected }: Queued<M>): MiniVow<Sent<M>> {
 		const state = this.#current;
 		const fromGeneration = this.#generation;
-		const settled = (
-			outcome: Outcome<Transition<M>, Rejection<M>, unknown>,
-		): MiniVow<Outcome<Transition<M>, Rejection<M>, unknown>> => {
-			const { vow, resolve } =
-				vowWithResolver<Outcome<Transition<M>, Rejection<M>, unknown>>();
+		const settled = (outcome: Sent<M>): MiniVow<Sent<M>> => {
+			const { vow, resolve } = vowWithResolver<Sent<M>>();
 			resolve(outcome);
 			return vow;
 		};
 
 		if (!isNone(expected) && unwrap(expected) !== state) {
 			return settled(
-				Err(Stale<M>({ expected: unwrap(expected), state, event })),
+				Ok(ResultErr(Stale<M>({ expected: unwrap(expected), state, event }))),
 			);
 		}
 
@@ -226,25 +231,31 @@ export class Engine<in out M extends SomeSpec> {
 			generation: fromGeneration,
 		});
 		if (isNone(handling)) {
-			return settled(Err(Unhandled<M>({ state, event })));
+			return settled(Ok(ResultErr(Unhandled<M>({ state, event }))));
 		}
 
 		// A throw or a rejection unwinds to the boundary, which reports it once.
-		const caught = map(this.#panics.catchUnwind(unwrap(handling)), fromCaught);
-		// The caught outcome is mini; a send settles with a main one.
+		const caught = this.#panics.catchUnwind(unwrap(handling));
+		// The caught outcome and result are mini; a send settles with main ones.
 		return map(caught, (outcome) => {
-			return match(outcome)<Outcome<Transition<M>, Rejection<M>, unknown>>({
-				Ok: (to) => {
-					return Ok({
-						from: state,
-						event,
-						to,
-						fromGeneration,
-						toGeneration: fromGeneration + 1,
-					});
-				},
-				Err: (refusal) => {
-					return Err(Refused<M>({ state, event, refusal }));
+			return match(outcome)<Sent<M>>({
+				Ok: (result) => {
+					return Ok(
+						match(result)<Result<Transition<M>, Rejection<M>>>({
+							Ok: (to) => {
+								return ResultOk({
+									from: state,
+									event,
+									to,
+									fromGeneration,
+									toGeneration: fromGeneration + 1,
+								});
+							},
+							Err: (refusal) => {
+								return ResultErr(Refused<M>({ state, event, refusal }));
+							},
+						}),
+					);
 				},
 				Panicked: (payload) => Panicked(payload),
 			});
@@ -293,7 +304,7 @@ function arrive<M extends SomeSpec, K extends StateKind<M>>({
 	readonly kind: K;
 	readonly event: Event<M>;
 	readonly generation: number;
-}): Option<() => MaybePromise<Result<State<M>, Refusal<M>>>> {
+}): Option<() => MaybePromise<MiniResult<State<M>, Refusal<M>>>> {
 	if (!isolate(state, kind)) unreachable();
 	const row: Row<M, K> = table[kind];
 	const eventKind = unionKinds(event);
@@ -328,6 +339,6 @@ function fire<
 	readonly row: Row<M, K>;
 	readonly kind: J;
 	readonly arrival: Arrival<M, K, J>;
-}): MaybePromise<Result<State<M>, Refusal<M>>> {
+}): MaybePromise<MiniResult<State<M>, Refusal<M>>> {
 	return row[kind](arrival);
 }

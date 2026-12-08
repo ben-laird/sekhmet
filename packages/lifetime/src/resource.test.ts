@@ -194,7 +194,7 @@ Deno.test("an async init settles later, and `await using` tears it down", async 
 	);
 });
 
-Deno.test("start settles a Vow of an Outcome with no Err channel", () => {
+Deno.test("start settles a Vow of an Outcome of the lifetime", () => {
 	// Given: a resource
 	const { panics } = recordingPanics();
 	const plain = new Resource<string, string, Cause>({
@@ -205,13 +205,10 @@ Deno.test("start settles a Vow of an Outcome with no Err channel", () => {
 	// When: it's started
 	const starting = plain.start({ input: "a", panics });
 
-	// Then: Ok of a lifetime, or Panicked of an unknown payload, never Err
-	assertType<
-		IsExact<
-			typeof starting,
-			Vow<Outcome<Lifetime<string, Cause>, never, unknown>>
-		>
-	>(true);
+	// Then: Ok of a lifetime, or Panicked of an unknown payload
+	assertType<IsExact<typeof starting, Vow<Outcome<Lifetime<string, Cause>>>>>(
+		true,
+	);
 	settled(starting).unwrap().end("done");
 });
 

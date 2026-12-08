@@ -133,6 +133,7 @@ Deno.test("the main Schema's parse and parseSync hand out main issues", () => {
 		.parse({ input, panics })
 		.poll()
 		.expectReady("a sync schema should settle at once")
+		.unwrap()
 		.unwrapErr();
 	const synced = user.parseSync({ input, panics }).unwrapErr();
 

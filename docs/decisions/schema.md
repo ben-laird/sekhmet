@@ -11,7 +11,8 @@ names the feature directory that owns it.
 `@sekhmet/schema` validates and transforms values. A `Schema<I, O, E>` holds a
 runner (with, since #32, its node and annotations; see
 [Schemas describe themselves](#schemas-describe-themselves-32)): `parse`
-runs it under a panic runtime to a `Vow<Outcome<O, E, unknown>>`, which is
+runs it under a panic runtime to a `Vow<Outcome<Result<O, E>>>` (a
+`Vow<Outcome<O, E, unknown>>` until #311, [panic decision 8](panic.md#8-outcome-has-two-variants-okt-and-panickedp-311)), which is
 resolved inside the call when the parse finished synchronously (since #84;
 see [Parsing to a Vow of an Outcome](#parsing-to-a-vow-of-an-outcome-84);
 before it, a `Potential` (`Sync` | `Async`) recorded this). That makes a
@@ -852,7 +853,8 @@ sections above mention it (`Sync`/`Async`, `mapPotential`, `parseAsync`);
 those sections are kept as history.
 
 - **`parse(schema, { input, panics })` returns
-  `Vow<Outcome<O, E, unknown>>`.** Sekhmet's rule is that anything that may
+  `Vow<Outcome<O, E, unknown>>`** (since #311, `Vow<Outcome<Result<O, E>>>`).
+  Sekhmet's rule is that anything that may
   be sync or async returns a `Vow` (`@sekhmet/vow`), which resolves inside
   the call when the work was synchronous; a caller that wants a `Promise`
   calls `wait`. `Potential` duplicated `Vow`, stayed `Async` after its
@@ -874,7 +876,10 @@ those sections are kept as history.
   (Superseded by #114, 2026-11-27: `PanicBoundary` is now `@sekhmet/panic`'s
   `Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">`, its one
   `catchUnwind` returns a `Vow<Outcome>`, and schema's own alias and private
-  `guard` are gone: it calls `catchUnwind` and flattens with `fromCaught`.) The
+  `guard` are gone: it calls `catchUnwind` and flattens with `fromCaught`.
+  Superseded again by #311, 2026-12-08: `Outcome` has two variants, so the
+  boundary's `Outcome<Result<O, E>>` is the parse's, with no flattening;
+  [panic decision 8](panic.md#8-outcome-has-two-variants-okt-and-panickedp-311).) The
   options object follows the named-arguments rule, with the schema as the
   receiver, so main's method is `schema.parse({ input, panics })`. It
   returns a `Vow` of panic's main `Outcome` class, with its methods:
@@ -884,7 +889,8 @@ those sections are kept as history.
   and the carrier is gone. Main's `parse` returns a main `Vow` of a main
   `Outcome`: `schema.parse({ input, panics }).wait()` chains.)
 - **A schema holds a runner.** `SchemaParams.run` is a `Runner<I, O, E>`:
-  `(options: ParseOptions<I>) => Vow<Outcome<O, E, unknown>>`.
+  `(options: ParseOptions<I>) => Vow<Outcome<O, E, unknown>>` (since #311,
+  `Vow<Outcome<Result<O, E>>>`).
   `new Schema({ parse })` still takes a user `Parser` (a `Result` or a
   promise of one) and guards it; composites build theirs with
   `new Schema({ run })` from their children's `parse`. Every callback handed

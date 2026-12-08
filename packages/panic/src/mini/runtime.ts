@@ -121,14 +121,14 @@ export interface PanicRuntime {
 	 * before `catchUnwind` returns, so sync stays sync. A sync function that returns a thenable as
 	 * data is flattened too. To keep one as a value, box it
 	 * (`() => ({ thenable })`). An expected failure is classified at the
-	 * edge: return a `Result` (`promise.then(Ok, Err)`), and flatten the
-	 * caught `Result` into the `Outcome` with `fromCaught`.
+	 * edge: return a `Result` (`promise.then(Ok, Err)`), and the boundary
+	 * settles an `Outcome<Result<T, E>>`, the `Result` as its `Ok`.
 	 *
 	 * The payload is typed `unknown`, as Rust's is `Box<dyn Any>`, and is
 	 * always a `Panic`: narrow it with `instanceof Panic` or `isPanickedAnd`,
 	 * read a foreign throw's value from its `cause`, and turn it into an app
-	 * error with `recover`. A boundary settles an `Outcome`, never a `Result`: its `Err`
-	 * channel is `never`, since a boundary catches only throws.
+	 * error with `recover`. A boundary settles an `Outcome`, never a `Result`:
+	 * it catches only throws, and an expected failure is the work's own `Result`.
 	 *
 	 * If the hook throws while reporting a payload of sync work, the
 	 * boundary does not recover: it throws a `Panic (panic/HookFailure)`
@@ -182,9 +182,7 @@ export interface PanicRuntime {
 	 * assertEquals(await wait(runtime.catchUnwind(async () => 42)), Ok(42));
 	 * ```
 	 */
-	readonly catchUnwind: <T>(
-		fn: () => T | PromiseLike<T>,
-	) => Vow<Outcome<T, never, unknown>>;
+	readonly catchUnwind: <T>(fn: () => T | PromiseLike<T>) => Vow<Outcome<T>>;
 	/**
 	 * Throws `payload` without reporting it, like Rust's `resume_unwind`. Use
 	 * it to pass a caught payload on to an outer boundary. No boundary of this
@@ -235,7 +233,7 @@ export interface PanicRuntime {
  *    panic into an `Outcome`, since an unreported `Panicked` that is dropped
  *    vanishes silently.
  * 4. The boundary that catches a panic reports it, exactly once, and hands
- *    back a `Vow<Outcome<T, never, unknown>>`. Once is per boundary, by
+ *    back a `Vow<Outcome<T>>`. Once is per boundary, by
  *    identity: a vow's single throw keeps its identity, but a panic that is
  *    one of several thrown in the same `resolve` may be reported again,
  *    inside vow's `Panic (vow/DependentsThrew)`.
@@ -351,10 +349,9 @@ function errorReport({
  * @example
  * ```ts
  * import { definePanicRuntime, Panic, panic } from "@sekhmet/panic/mini";
- * import { Err as ResultErr } from "@sekhmet/enum/result/mini/core";
- * import { intoInner } from "@sekhmet/enum/either/mini";
+ * import { Err, type Result } from "@sekhmet/enum/result/mini/core";
  * import { expectReady } from "@sekhmet/enum/poll/mini";
- * import { Err, mapErr, recover } from "@sekhmet/panic/outcome/mini";
+ * import { recover } from "@sekhmet/panic/outcome/mini";
  * import { poll } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
@@ -370,13 +367,12 @@ function errorReport({
  *   previous(info);
  * });
  *
- * const main = (): number => panic({ message: "no port", cause: null });
+ * const main = (): Result<number, string> => panic({ message: "no port", cause: null });
  * const exit = expectReady(poll(runtime.catchUnwind(main)), "main is sync");
- * const recovered = recover(exit, (payload) => {
- *   return ResultErr(payload instanceof Panic ? payload.message : "unknown failure");
+ * // The handler turns the panic into the app's own error
+ * const result = recover(exit, (payload) => {
+ *   return Err(payload instanceof Panic ? payload.message : "unknown failure");
  * });
- * // A boundary has no error of its own, so the Either holds only the app error
- * const result = mapErr(recovered, intoInner);
  *
  * assertEquals(result, Err("no port"));
  * assertEquals([panics, log], [1, ["reported"]]);
@@ -415,9 +411,7 @@ export function definePanicRuntime(): PanicRuntime {
 	};
 
 	return {
-		catchUnwind: <T>(
-			fn: () => T | PromiseLike<T>,
-		): Vow<Outcome<T, never, unknown>> => {
+		catchUnwind: <T>(fn: () => T | PromiseLike<T>): Vow<Outcome<T>> => {
 			let then: Then<T>;
 			try {
 				// Reading `then` runs user code too (a getter, a Proxy trap)
@@ -430,7 +424,7 @@ export function definePanicRuntime(): PanicRuntime {
 				return resolved(Panicked(payload));
 			}
 
-			const { vow, resolve } = vowWithResolver<Outcome<T, never, unknown>>();
+			const { vow, resolve } = vowWithResolver<Outcome<T>>();
 			adopt({
 				then,
 				toPanic,
@@ -562,7 +556,7 @@ function adopt<T>({
 	report,
 }: {
 	readonly then: Then<T>;
-	readonly settle: (outcome: Outcome<T, never, unknown>) => void;
+	readonly settle: (outcome: Outcome<T>) => void;
 	readonly toPanic: (thrown: unknown) => Panic<unknown>;
 	readonly report: (payload: Panic<unknown>) => void;
 }): void {

@@ -1,5 +1,6 @@
 /** The main Recovery, in method form. */
 
+import * as result from "@sekhmet/enum/result";
 import { Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { resolved } from "@sekhmet/vow";
 import { assertEquals, assertInstanceOf } from "@std/assert";
@@ -52,13 +53,13 @@ Deno.test("or takes the wider residue in either direction", async () => {
 	assertInstanceOf(backupFirst, Recovery, "or should build a main Recovery");
 
 	assertEquals(
-		(await asConfig.run("app.json").wait()).unwrap(),
+		(await asConfig.run("app.json").wait()).unwrap().unwrap(),
 		DEFAULT_CONFIG,
 		"the backup-first chain should run to the default config",
 	);
 
 	assertEquals(
-		(await asConfigToo.run("app.json").wait()).unwrap(),
+		(await asConfigToo.run("app.json").wait()).unwrap().unwrap(),
 		DEFAULT_CONFIG,
 		"the default-first chain should yield the default config",
 	);
@@ -110,13 +111,13 @@ Deno.test("orElse builds the next from the error, widening either way", async ()
 	);
 
 	assertEquals(
-		(await asConfig.run("app.json").wait()).unwrap(),
+		(await asConfig.run("app.json").wait()).unwrap().unwrap(),
 		DEFAULT_CONFIG,
 		"the builder should read the error and build the default",
 	);
 
 	assertEquals(
-		(await asConfigToo.run("app.json").wait()).unwrap(),
+		(await asConfigToo.run("app.json").wait()).unwrap().unwrap(),
 		DEFAULT_CONFIG,
 		"the default-first chain should yield the default config",
 	);
@@ -154,13 +155,19 @@ Deno.test("methods chain, and run resolves with a main Outcome", async () => {
 		.map((port) => ({ port }))
 		.retry({ times: 1 });
 	// {}
-	const result = await recovery.run("app.json").wait();
+	const settled = await recovery.run("app.json").wait();
 
-	// Then: the result is a main Outcome
-	assertInstanceOf(result, Outcome, "run should settle a main Outcome");
+	// Then: it settles a main Outcome of a main Result
+	assertInstanceOf(settled, Outcome, "run should settle a main Outcome");
+
+	assertInstanceOf(
+		settled.unwrap(),
+		result.Result,
+		"the Outcome should hold a main Result",
+	);
 
 	assertEquals(
-		result.unwrap(),
+		settled.unwrap().unwrap(),
 		{ port: PORT },
 		"the chain should run to the mapped fallback residue",
 	);
@@ -172,7 +179,7 @@ Deno.test("new Recovery(fn) and firstOf build main recoveries", async () => {
 	const PATH = "app.json";
 
 	const byLength = new Recovery((path: string) => {
-		return resolved(Ok<number, string>(path.length));
+		return resolved(Ok(result.Ok<number, string>(path.length)));
 	});
 
 	// When: it is composed with firstOf and adapted
@@ -188,7 +195,7 @@ Deno.test("new Recovery(fn) and firstOf build main recoveries", async () => {
 	);
 
 	assertEquals(
-		(await recovery.run({ path: PATH }).wait()).unwrap(),
+		(await recovery.run({ path: PATH }).wait()).unwrap().unwrap(),
 		PATH.length,
 		"the composed recovery should run to the second recovery's residue",
 	);
@@ -198,7 +205,7 @@ Deno.test("main or, orElse, firstOf and retry settle with a Panicked outcome", a
 	// Given: a main recovery whose outcome is Panicked, and a fallback
 	const bug = new Error("bad cache");
 	const broken = new Recovery((_: string) => {
-		return resolved(Panicked<number, string, unknown>(bug));
+		return resolved(Panicked<result.Result<number, string>>(bug));
 	});
 	const fallback = succeed<string, number>(8080);
 

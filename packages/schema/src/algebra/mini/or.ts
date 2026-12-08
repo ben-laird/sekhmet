@@ -92,9 +92,9 @@ function branches(side: AnySchema): readonly [AnySchema, ...AnySchema[]] {
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { union } from "@sekhmet/enum/core/mini/exit";
- * import { unwrap } from "@sekhmet/enum/result/mini";
+ * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { or } from "@sekhmet/schema/algebra/mini";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { boolean, number, string } from "@sekhmet/schema/primitives/mini";
@@ -107,7 +107,7 @@ function branches(side: AnySchema): readonly [AnySchema, ...AnySchema[]] {
  * assertEquals(unwrap(parseSync(scalar, { input: true, panics })), true);
  *
  * const [{ error }] = entries(
- * 	unwrapErr(await wait(parse(scalar, { input: null, panics }))),
+ * 	unwrapErr(outcome.unwrap(await wait(parse(scalar, { input: null, panics })))),
  * );
  * const details = union(error);
  * assertEquals("branches" in details ? details.branches.length : 0, 3);

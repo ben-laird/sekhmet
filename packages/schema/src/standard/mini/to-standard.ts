@@ -7,6 +7,7 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini/exit";
+import type { Result } from "@sekhmet/enum/result/mini/core";
 import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
@@ -169,12 +170,16 @@ export function toStandard<O, E>(options: {
 		};
 	};
 	const toStandardResult = (
-		outcome: Outcome<O, E, unknown>,
+		outcome: Outcome<Result<O, E>>,
 	): StandardResult<O> => {
 		return match(outcome)<StandardResult<O>>({
-			Ok: (value) => ({ value }),
-			// toIssue runs where validate's caller waits: a throw propagates to it
-			Err: issuesOf,
+			Ok: (result) => {
+				return match(result)<StandardResult<O>>({
+					Ok: (value) => ({ value }),
+					// toIssue runs where validate's caller waits: a throw propagates to it
+					Err: issuesOf,
+				});
+			},
 			Panicked: (payload) => panics.resumeUnwind(payload),
 		});
 	};

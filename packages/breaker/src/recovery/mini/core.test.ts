@@ -1,6 +1,6 @@
 import { Some } from "@sekhmet/enum/option/mini";
 import * as result from "@sekhmet/enum/result/mini";
-import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome/mini";
+import { Ok, type Outcome } from "@sekhmet/panic/outcome/mini";
 import { Struct } from "@sekhmet/primordials/struct";
 import {
 	isPending,
@@ -20,7 +20,7 @@ Deno.test("new Recovery(fn) wraps a repair, and run() calls it with the value", 
 	const seen: string[] = [];
 	const recovery = new Recovery((path: string) => {
 		seen.push(path);
-		return resolved(Ok<number, never>(path.length));
+		return resolved(Ok(result.Ok<number, never>(path.length)));
 	});
 
 	// When: it is run
@@ -33,7 +33,7 @@ Deno.test("new Recovery(fn) wraps a repair, and run() calls it with the value", 
 
 	assertEquals(
 		value(ran),
-		Some(Ok(PATH.length)),
+		Some(Ok(result.Ok(PATH.length))),
 		"a sync repair's vow should already hold its Ok",
 	);
 });
@@ -43,20 +43,21 @@ Deno.test("run() of an async recovery stays pending until it settles", async () 
 	/** The error the recovery settles with. */
 	const OFFLINE = "offline";
 
-	const { vow, resolve } = vowWithResolver<Outcome<number, string>>();
+	const { vow, resolve } =
+		vowWithResolver<Outcome<result.Result<number, string>>>();
 	const recovery = new Recovery((_: string) => vow);
 
 	// When: it is run, then settled
 	const ran = run(recovery, "app.json");
 	const before = isPending(ran);
-	resolve(Err(OFFLINE));
+	resolve(Ok(result.Err(OFFLINE)));
 
 	// Then: it was pending, and resolves with the result
 	assert(before, "an async recovery should be pending until it settles");
 
 	assertEquals(
 		await wait(ran),
-		Err(OFFLINE),
+		Ok(result.Err(OFFLINE)),
 		"the run should resolve with what the recovery settled",
 	);
 });
@@ -74,7 +75,7 @@ Deno.test("succeed() always yields its residue, synchronously", () => {
 	// Then: each is already Ok with the same residue
 	assertEquals(
 		results,
-		[Some(Ok(CONFIG)), Some(Ok(CONFIG))],
+		[Some(Ok(result.Ok(CONFIG))), Some(Ok(result.Ok(CONFIG)))],
 		"succeed should yield its residue at once, whatever the value",
 	);
 });
@@ -92,7 +93,7 @@ Deno.test("fail() always fails with its error, synchronously", () => {
 	// Then: it is already Err
 	assertEquals(
 		ran,
-		Some(Err(READ_ONLY)),
+		Some(Ok(result.Err(READ_ONLY))),
 		"fail should fail with its error at once",
 	);
 });
@@ -120,13 +121,13 @@ Deno.test("sync() wraps a Result-returning repair in a resolved vow", () => {
 	// Then: both are already resolved with the parser's results
 	assertEquals(
 		good,
-		Some(Ok(Number(GOOD))),
+		Some(Ok(result.Ok(Number(GOOD)))),
 		"a repair's Ok should already be resolved as Ok",
 	);
 
 	assertEquals(
 		bad,
-		Some(Err(`not a port: ${BAD}`)),
+		Some(Ok(result.Err(`not a port: ${BAD}`))),
 		"a repair's Err should already be resolved as Err",
 	);
 });
@@ -144,7 +145,7 @@ Deno.test("Recovery is contravariant in its value: a wider one fits a narrower u
 	// Then: it is the same recovery
 	assertEquals(
 		value(run(ofStrings, "x")),
-		Some(Ok(RESIDUE)),
+		Some(Ok(result.Ok(RESIDUE))),
 		"the narrowed view should run the same recovery",
 	);
 });

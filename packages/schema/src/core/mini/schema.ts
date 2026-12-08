@@ -21,11 +21,9 @@ import {
 	type Result,
 } from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
-import { fromCaught } from "@sekhmet/panic/outcome/mini/convert";
 import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import type { Vow } from "@sekhmet/vow/mini/core";
-import { map as mapVow } from "@sekhmet/vow/mini/impl";
 import {
 	OpaqueNode,
 	PipeNode,
@@ -39,7 +37,7 @@ import {
 	UnexpectedAsyncParse,
 } from "@/src/parse-sync-error/mini/core.ts";
 import type { Annotation } from "./annotation.ts";
-import { proceed, settled, step } from "./parsing.ts";
+import { proceed, proceedCaught, settled, step } from "./parsing.ts";
 import { type PipeView, type TransformView, viewed } from "./view.ts";
 
 /**
@@ -134,7 +132,7 @@ export interface ParseOptions<I> {
  */
 export type Runner<I, O, E> = (
 	options: ParseOptions<I>,
-) => Vow<Outcome<O, E, unknown>>;
+) => Vow<Outcome<Result<O, E>>>;
 
 /**
  * A schema that validates and transforms input values.
@@ -188,12 +186,7 @@ function runnerOf<I, O, E>(init: SchemaInit<I, O, E>): Runner<I, O, E> {
 
 	const parser = init.parse;
 
-	return ({ input, panics }) => {
-		return mapVow(
-			panics.catchUnwind(() => parser(input)),
-			fromCaught,
-		);
-	};
+	return ({ input, panics }) => panics.catchUnwind(() => parser(input));
 }
 
 /**
@@ -416,12 +409,13 @@ export type ErrorOf<S extends AnySchema> =
 
 /**
  * Parses input with a schema, under a panic runtime: a `Vow` of the parse's
- * `Outcome`.
+ * `Outcome`, an `Outcome<Result<O, E>>`.
  *
- * The outcome is `Ok(output)`, `Err(error)` for an expected failure, or
- * `Panicked` with what user code (a parser, refinement, transform or async
- * schema) threw or rejected with: `options.panics` catches and reports it,
- * so a bug never passes for a validation failure. The vow resolves inside
+ * The outcome is `Ok` of the parse's `Result` (`Ok(output)`, or `Err(error)`
+ * for an expected failure), or `Panicked` with what user code (a parser,
+ * refinement, transform or async schema) threw or rejected with:
+ * `options.panics` catches and reports it, so a bug never passes for a
+ * validation failure. The vow resolves inside
  * the call when every step of the parse is synchronous; read it with
  * `value` from `@sekhmet/vow`, or `wait` for a `Promise`.
  *
@@ -436,10 +430,10 @@ export type ErrorOf<S extends AnySchema> =
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { type Result, Ok as ResultOk } from "@sekhmet/enum/result/mini";
+ * import { Ok as ResultOk, type Result, unwrap } from "@sekhmet/enum/result/mini";
  * import { unwrap as unwrapSome } from "@sekhmet/enum/option/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { isPanicked, unwrap } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { parse, Schema } from "@sekhmet/schema/core/mini";
  * import { isPending, value, wait } from "@sekhmet/vow/mini";
  *
@@ -450,11 +444,11 @@ export type ErrorOf<S extends AnySchema> =
  * });
  *
  * // Synchronous: the vow is already resolved, read now with value
- * assertEquals(unwrap(unwrapSome(value(parse(now, { input: "a", panics })))), "a");
+ * assertEquals(unwrap(outcome.unwrap(unwrapSome(value(parse(now, { input: "a", panics }))))), "a");
  *
  * const pending = parse(later, { input: "b", panics });
  * assertEquals(isPending(pending), true);
- * assertEquals(unwrap(await wait(pending)), "b");
+ * assertEquals(unwrap(outcome.unwrap(await wait(pending))), "b");
  *
  * // A bug in user code: reported to the hook, and settled as Panicked
  * panics.setHook(() => {});
@@ -463,13 +457,13 @@ export type ErrorOf<S extends AnySchema> =
  * 		throw new Error("bug");
  * 	},
  * });
- * assertEquals(isPanicked(await wait(parse(buggy, { input: "c", panics }))), true);
+ * assertEquals(outcome.isPanicked(await wait(parse(buggy, { input: "c", panics }))), true);
  * ```
  */
 export function parse<I, O, E>(
 	self: Schema<I, O, E>,
 	options: ParseOptions<I>,
-): Vow<Outcome<O, E, unknown>> {
+): Vow<Outcome<Result<O, E>>> {
 	const { run } = getStructParams(self);
 
 	return step({ panics: options.panics, work: () => run(options) });
@@ -497,9 +491,7 @@ function unwinding(panics: PanicBoundary): Unwinding {
 
 	return {
 		panics: {
-			catchUnwind: <T>(
-				fn: () => T | PromiseLike<T>,
-			): Vow<Outcome<T, never, unknown>> => {
+			catchUnwind: <T>(fn: () => T | PromiseLike<T>): Vow<Outcome<T>> => {
 				if (abandoned) return panics.catchUnwind(fn);
 
 				const returned = fn();
@@ -561,7 +553,7 @@ export function parseSync<I, O, E>(
 	type Synchronous = Result<O, ParseSyncError<E>>;
 	const { input } = options;
 	const { panics, abandon } = unwinding(options.panics);
-	let parsing: Vow<Outcome<O, E, unknown>>;
+	let parsing: Vow<Outcome<Result<O, E>>>;
 	try {
 		parsing = parse(self, { input, panics });
 	} finally {
@@ -572,8 +564,7 @@ export function parseSync<I, O, E>(
 		Pending: () => Err(UnexpectedAsyncParse()),
 		Resolved: (outcome) => {
 			return match(outcome)<Synchronous>({
-				Ok: (output) => Ok(output),
-				Err: (error) => Err(ParseError(error)),
+				Ok: (result) => mapErrResult(result, ParseError),
 				// Already reported: resume it, so no boundary reports it again
 				Panicked: (payload) => panics.resumeUnwind(payload),
 			});
@@ -846,18 +837,8 @@ function continueWith<I, O, E, P, F, S extends Schema<I, O, E>>(
 
 				return proceed(parse(schema, options), {
 					panics,
-					Ok: (output) => {
-						return mapVow(
-							panics.catchUnwind(() => next(Ok(output))),
-							fromCaught,
-						);
-					},
-					Err: (error) => {
-						return mapVow(
-							panics.catchUnwind(() => next(Err(error))),
-							fromCaught,
-						);
-					},
+					Ok: (output) => panics.catchUnwind(() => next(Ok(output))),
+					Err: (error) => panics.catchUnwind(() => next(Err(error))),
 				});
 			},
 			node: TransformNode({ step, inner: schema }),
@@ -1141,10 +1122,9 @@ export function preprocess<J, I, O, E, S extends Schema<I, O, E>>(
 				// A throw or a rejection in prepare settles the parse as Panicked
 				const prepared = panics.catchUnwind(() => prepare(input));
 
-				return proceed(prepared, {
+				return proceedCaught(prepared, {
 					panics,
 					Ok: (value) => parse(self, { input: value, panics }),
-					Err: (impossible) => impossible,
 				});
 			},
 			node: TransformNode({ step: "preprocess", inner: self }),

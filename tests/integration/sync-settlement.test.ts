@@ -35,7 +35,7 @@ type AppCause = "shutdown";
 type PortError = "config/NotAPort";
 
 /** How recovering from the port issue with the guarded repair ends. */
-type PortRecovery = Outcome<number, GuardError<unknown, Turnaway>, unknown>;
+type PortRecovery = Outcome<Result<number, GuardError<unknown, Turnaway>>>;
 
 /** The names of the stages that have run, in the order they ran. */
 type StageLog = string[];
@@ -184,10 +184,12 @@ for (const { parse, repair, teardown } of CASES) {
 		// recovers from it
 		const recovered = parsed.andThen((outcome): Vow<PortRecovery> => {
 			// A parse that didn't fail settles Panicked, never a throw (#127)
-			if (!outcome.isErr()) return resolved(Panicked(outcome));
+			if (!outcome.isOkAnd((result) => result.isErr())) {
+				return resolved(Panicked(outcome));
+			}
 
 			const invalid = issue({
-				value: outcome.unwrapErr(),
+				value: outcome.unwrap().unwrapErr(),
 				code: NOT_A_PORT,
 				message: `The port \`${RAW_PORT}\` is not a number.`,
 			});
@@ -228,13 +230,18 @@ for (const { parse, repair, teardown } of CASES) {
 			parsed
 				.poll()
 				.expectReady("the parse should have settled")
+				.unwrap()
 				.expectErr("the parse should fail"),
 			NOT_A_PORT,
 			"the parse should fail the non-numeric port with its error",
 		);
 
 		assertEquals(
-			recovered.poll().expectReady("the recovery should have settled").unwrap(),
+			recovered
+				.poll()
+				.expectReady("the recovery should have settled")
+				.unwrap()
+				.unwrap(),
 			DEFAULT_PORT,
 			"the guarded repair should recover with the default port",
 		);

@@ -59,9 +59,9 @@ const messages = (issues: Issues<SchemaIssue>): string[] => {
 };
 
 assertEquals(
-	(
-		await body.parse({ input: '{"sku":"A1","quantity":2}', panics }).wait()
-	).unwrap(),
+	(await body.parse({ input: '{"sku":"A1","quantity":2}', panics }).wait())
+		.unwrap()
+		.unwrap(),
 	{
 		sku: "A1",
 		quantity: 2,
@@ -70,7 +70,9 @@ assertEquals(
 );
 
 assertEquals(
-	messages((await body.parse({ input: "{", panics }).wait()).unwrapErr()),
+	messages(
+		(await body.parse({ input: "{", panics }).wait()).unwrap().unwrapErr(),
+	),
 	["(body): Invalid JSON"],
 	"text that isn't JSON should fail once, at the body itself",
 );
@@ -81,7 +83,9 @@ assertEquals(
 			await body
 				.parse({ input: '{"sku":"","quantity":0,"x":1}', panics })
 				.wait()
-		).unwrapErr(),
+		)
+			.unwrap()
+			.unwrapErr(),
 	),
 	[
 		"sku: Too small: expected string to have >= 1 characters",
@@ -136,24 +140,24 @@ const read = (query: string) => {
 };
 
 assertEquals(
-	(await read("q=+tea+&page=2&archived=yes")).unwrap(),
+	(await read("q=+tea+&page=2&archived=yes")).unwrap().unwrap(),
 	{ q: "tea", page: 2, archived: true },
 	"query strings should be trimmed, coerced to a number and read as a boolean",
 );
 
 assertEquals(
-	(await read("q=tea")).unwrap(),
+	(await read("q=tea")).unwrap().unwrap(),
 	{ q: "tea" },
 	"missing optional parameters should be left out",
 );
 
 assert(
-	(await read("q=tea&page=")).isErr(),
+	(await read("q=tea&page=")).unwrap().isErr(),
 	"an empty page should be rejected, not read as 0",
 );
 
 assert(
-	(await read("q=tea&archived=maybe")).isErr(),
+	(await read("q=tea&archived=maybe")).unwrap().isErr(),
 	"a word stringbool doesn't know should be rejected",
 );
 ```
@@ -199,7 +203,9 @@ assertEquals(
 		await response
 			.parse({ input: { status: "ok", items: ["a"] }, panics })
 			.wait()
-	).unwrap(),
+	)
+		.unwrap()
+		.unwrap(),
 	{
 		status: "ok",
 		items: ["a"],
@@ -209,7 +215,9 @@ assertEquals(
 
 const failed = (
 	await response.parse({ input: { status: "teapot" }, panics }).wait()
-).unwrapErr();
+)
+	.unwrap()
+	.unwrapErr();
 
 assertEquals(
 	entries(failed).map(({ path, error }) => [path, formatIssue(error)]),
@@ -243,7 +251,9 @@ const userId = string({ startsWith: "u_" }).with.brand("UserId");
 
 const findUser = (id: UserId): string => `user ${id}`;
 
-const id = (await userId.parse({ input: "u_42", panics }).wait()).unwrap();
+const id = (await userId.parse({ input: "u_42", panics }).wait())
+	.unwrap()
+	.unwrap();
 
 assertEquals(
 	findUser(id),
@@ -290,9 +300,9 @@ const visible = object({ shape: omit({ shape: account, keys: ["password"] }) });
 const patch = object({ shape: partial(account) });
 
 assert(
-	(
-		await stored.parse({ input: { name: "Ada", password: "x" }, panics }).wait()
-	).isErr(),
+	(await stored.parse({ input: { name: "Ada", password: "x" }, panics }).wait())
+		.unwrap()
+		.isErr(),
 	"the stored record should keep the shape's checks and require the added id",
 );
 
@@ -301,7 +311,9 @@ assertEquals(
 		await visible
 			.parse({ input: { name: "Ada", password: "secret!!" }, panics })
 			.wait()
-	).unwrap(),
+	)
+		.unwrap()
+		.unwrap(),
 	{
 		name: "Ada",
 	},
@@ -309,7 +321,9 @@ assertEquals(
 );
 
 assertEquals(
-	(await patch.parse({ input: { nickname: "ada" }, panics }).wait()).unwrap(),
+	(await patch.parse({ input: { nickname: "ada" }, panics }).wait())
+		.unwrap()
+		.unwrap(),
 	{
 		nickname: "ada",
 	},
@@ -355,15 +369,15 @@ const comment: Schema<unknown, Comment, Issues<issueMini.SchemaIssue>> = object(
 const thread = { text: "a", replies: [{ text: "b", replies: [] }] };
 
 assertEquals(
-	(await comment.parse({ input: thread, panics }).wait()).unwrap(),
+	(await comment.parse({ input: thread, panics }).wait()).unwrap().unwrap(),
 	thread,
 	"a thread with nested replies should parse at every depth",
 );
 
 assert(
-	(
-		await comment.parse({ input: { text: "a", replies: [{}] }, panics }).wait()
-	).isErr(),
+	(await comment.parse({ input: { text: "a", replies: [{}] }, panics }).wait())
+		.unwrap()
+		.isErr(),
 	"a malformed reply should fail the whole thread",
 );
 ```
@@ -398,13 +412,13 @@ const port = string({ trim: true })
 // {}
 
 assertEquals(
-	(await port.parse({ input: " 3000 ", panics }).wait()).unwrap(),
+	(await port.parse({ input: " 3000 ", panics }).wait()).unwrap().unwrap(),
 	3000,
 	"a trimmed positive integer should convert to its port",
 );
 
 assertEquals(
-	(await port.parse({ input: "http", panics }).wait()).unwrap(),
+	(await port.parse({ input: "http", panics }).wait()).unwrap().unwrap(),
 	8080,
 	"text that isn't a port should fall back to the default",
 );
@@ -434,13 +448,13 @@ const tags = string({ trim: true, minLength: 1 })
 // {}
 
 assertEquals(
-	(await tags.parse({ input: "tea, cake", panics }).wait()).unwrap(),
+	(await tags.parse({ input: "tea, cake", panics }).wait()).unwrap().unwrap(),
 	["tea", "cake"],
 	"a comma-separated list should split into trimmed tags",
 );
 
 assert(
-	(await tags.parse({ input: "tea,,cake", panics }).wait()).isErr(),
+	(await tags.parse({ input: "tea,,cake", panics }).wait()).unwrap().isErr(),
 	"an empty tag between two commas should be rejected",
 );
 ```
@@ -568,7 +582,9 @@ assertEquals(
 // Any Standard schema, such as a Zod or Valibot one, wraps the same way.
 const wrapped = fromStandard(standard);
 assertEquals(
-	(await wrapped.parse({ input: { name: "Ada" }, panics }).wait()).unwrap(),
+	(await wrapped.parse({ input: { name: "Ada" }, panics }).wait())
+		.unwrap()
+		.unwrap(),
 	{
 		name: "Ada",
 	},

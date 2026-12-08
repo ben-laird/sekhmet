@@ -27,12 +27,12 @@ import {
 import { fail, fromPromise, type Recovery } from "@sekhmet/breaker/recovery";
 import { DispatchController } from "@sekhmet/dispatch";
 import { None, type Option, Some } from "@sekhmet/enum/option";
-import { Ok } from "@sekhmet/enum/result";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import { Cancelled, defineJobs, type Job, runJobs } from "@sekhmet/job";
 import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
 import { Adopted, ParentEnded } from "@sekhmet/lifetime/adoption";
 import type { PanicBoundary } from "@sekhmet/panic";
-import { Err, type Outcome } from "@sekhmet/panic/outcome";
+import * as outcome from "@sekhmet/panic/outcome";
 import { assertEquals, assertFalse } from "@std/assert";
 import {
 	fakeClock,
@@ -82,7 +82,7 @@ type Digest = string;
 type GuardedPush = Recovery<PushRequest, Digest, GuardError<unknown, Turnaway>>;
 
 /** What a guarded push settled with, as a deploy saw it. */
-type Pushed = Outcome<Digest, GuardError<unknown, Turnaway>, unknown>;
+type Pushed = outcome.Outcome<Result<Digest, GuardError<unknown, Turnaway>>>;
 
 /** What the run shares with every deploy. */
 interface DeployMeta {
@@ -274,7 +274,7 @@ function deployJob({
 				.wait();
 			observed.pushes.push(pushed);
 			r.signal.throwIfAborted();
-			return pushed.unwrap();
+			return pushed.unwrap().unwrap();
 		},
 	});
 }
@@ -388,7 +388,7 @@ Deno.test("SIGINT mid-deploy cancels every deploy with its cause, waits for thei
 	// Then: the trial push failed with SIGINT's cause
 	assertEquals(
 		observed.pushes,
-		[Err(Failed(SIGINT))],
+		[outcome.Ok(Err(Failed(SIGINT)))],
 		"the cancelled trial push should fail with SIGINT's cause",
 	);
 

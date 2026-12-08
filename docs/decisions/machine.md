@@ -134,8 +134,11 @@ Handlers run under a panic boundary passed to the machine (`panics`, the
 `catchUnwind` pair of a panic runtime; one `catchUnwind` and panic's own
 `PanicBoundary` since [decision 18](#18-replayed-onto-mains-protocols-2026-11-29)): a send settles `Panicked` with the
 payload, the hook reports it, the machine stays where it was, and the queue
-goes on. A send returns `Vow<Outcome<Transition, Rejection, unknown>>`, the
-shape `@sekhmet/schema`'s `parse` returns.
+goes on. A send returns `Vow<Outcome<Result<Transition, Rejection>>>`, the
+shape `@sekhmet/schema`'s `parse` returns (since
+[#311](https://github.com/ben-laird/sekhmet/issues/311), 2026-12-08:
+`Outcome` has two variants, and a rejection sits in the `Result` inside
+`Ok`; it was `Vow<Outcome<Transition, Rejection, unknown>>`).
 
 - **Alternative:** poison the machine after a panic (Rust's `Mutex`), so
   every later send is rejected.
@@ -293,8 +296,9 @@ transition's `toGeneration`.
 
 The machine has no main/mini split, so it hands out main values
 ([#109](https://github.com/ben-laird/sekhmet/issues/109)): a send settles
-with a main `Outcome` (`@sekhmet/panic/outcome`), whose methods
-(`unwrap`, `unwrapErr`, `isOk`, …) are at hand. A main value subclasses
+with a main `Outcome` (`@sekhmet/panic/outcome`) of a main `Result`, whose
+methods (`unwrap`, `isPanicked`, then the `Result`'s `unwrapErr`, `isOk`,
+…) are at hand. A main value subclasses
 the mini one, so the mini functions still take it.
 
 - **Why:** a package with no split chooses for its callers, and its
@@ -375,7 +379,8 @@ set for every package:
 
 - **One `catchUnwind`** (#114, #125): handlers run under
   `panics.catchUnwind(handler)`, which adopts a returned promise, and its
-  outcome is flattened with `fromCaught`. The private `guard`
+  outcome is flattened with `fromCaught` (since #311, not flattened: the
+  boundary's `Outcome<Result<…>>` is the send's). The private `guard`
   (`src/boundary.ts`) is gone, and so is machine's own `PanicBoundary`
   alias (`Pick<PanicRuntime, "catchUnwind" | "catchUnwindAsync">`):
   `panics` is `@sekhmet/panic/mini`'s `PanicBoundary`, which the root's

@@ -18,13 +18,14 @@
  * // {}
  *
  * const result = await recovery.run("app.json").wait();
- * assertEquals(result.unwrap(), { port: 8080 });
+ * assertEquals(result.unwrap().unwrap(), { port: 8080 });
  * ```
  *
  * @module
  */
 
-import type { Result } from "@sekhmet/enum/result/mini";
+import { Result } from "@sekhmet/enum/result";
+import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import { Outcome } from "@sekhmet/panic/outcome";
 import type { Outcome as MiniOutcome } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
@@ -39,13 +40,16 @@ export type {
 } from "../mini/mod.ts";
 
 /**
- * A typed repair: `(value: T) => Vow<Outcome<R, E, unknown>>`. Given a
- * value, it yields `Ok` with the residue that gets past the problem,
- * `Err` with the error it failed with, or `Panicked` with the payload of a
- * bug it hit. `fromPromise` makes one for a `Panic` its promise rejects with,
- * and the panic runtime's hook reports it; a hand-built `Panicked` (from
- * `new Recovery`) is not reported. Every combinator stops at it. A recovery
- * can be sync or async; a sync one returns an already-resolved vow.
+ * A typed repair: `(value: T) => Vow<Outcome<Result<R, E>>>`. Given a
+ * value, it yields `Ok(Ok(residue))` with the residue that gets past the
+ * problem, `Ok(Err(error))` with the error it failed with, or
+ * `Panicked(payload)` with the payload of a bug it hit. The `Outcome` says
+ * whether the repair returned without panicking, and the `Result` inside
+ * says whether it succeeded. `fromPromise` makes one for a `Panic` its
+ * promise rejects with, and the panic runtime's hook reports it; a
+ * hand-built `Panicked` (from `new Recovery`) is not reported. Every
+ * combinator stops at it. A recovery can be sync or async; a sync one
+ * returns an already-resolved vow.
  *
  * A throw from a callback (a repair, or a step, builder, test or mapping a
  * combinator runs) is a bug, and nothing turns it into an outcome. Where it
@@ -71,15 +75,16 @@ export type {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok, unwrap } from "@sekhmet/panic/outcome/mini";
+ * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { Recovery } from "@sekhmet/breaker/recovery";
  * import { resolved, wait } from "@sekhmet/vow/mini";
  *
  * const byName = new Recovery(({ path }: { readonly path: string }) => {
- * 	return resolved(Ok<number, never, never>(path === "dev.json" ? 3000 : 80));
+ * 	return resolved(outcome.Ok(Ok<number, never>(path === "dev.json" ? 3000 : 80)));
  * });
  *
- * assertEquals(unwrap(await wait(byName.run({ path: "dev.json" }))), 3000);
+ * assertEquals(unwrap(outcome.unwrap(await wait(byName.run({ path: "dev.json" })))), 3000);
  * ```
  */
 export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
@@ -121,14 +126,15 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unwrap } from "@sekhmet/panic/outcome/mini";
+	 * import { unwrap } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { fail, succeed } from "@sekhmet/breaker/recovery";
 	 * import { wait } from "@sekhmet/vow/mini";
 	 *
 	 * const readBackup = fail<string, string>("`app.bak` can't be read.");
 	 * const useDefault = succeed<string, number>(8080);
 	 *
-	 * assertEquals(unwrap(await wait(readBackup.or(useDefault).run("app.json"))), 8080);
+	 * assertEquals(unwrap(outcome.unwrap(await wait(readBackup.or(useDefault).run("app.json")))), 8080);
 	 * ```
 	 * @see {@link mini.or}
 	 */
@@ -168,7 +174,8 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unwrap } from "@sekhmet/panic/outcome/mini";
+	 * import { unwrap } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { fail, succeed } from "@sekhmet/breaker/recovery";
 	 * import { wait } from "@sekhmet/vow/mini";
 	 *
@@ -177,7 +184,7 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * 	return succeed<string, number>(status === 503 ? 8080 : 80);
 	 * });
 	 *
-	 * assertEquals(unwrap(await wait(recovery.run("app.json"))), 8080);
+	 * assertEquals(unwrap(outcome.unwrap(await wait(recovery.run("app.json")))), 8080);
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
@@ -209,8 +216,8 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok } from "@sekhmet/enum/result/mini";
-	 * import { unwrap } from "@sekhmet/panic/outcome/mini";
+	 * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { sync } from "@sekhmet/breaker/recovery";
 	 * import { wait } from "@sekhmet/vow/mini";
 	 *
@@ -220,7 +227,7 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * 	return calls < 3 ? Err(`try ${calls}`) : Ok(calls);
 	 * });
 	 *
-	 * assertEquals(unwrap(await wait(flaky.retry({ times: 5 }).run("app.json"))), 3);
+	 * assertEquals(unwrap(outcome.unwrap(await wait(flaky.retry({ times: 5 }).run("app.json")))), 3);
 	 * ```
 	 * @see {@link mini.retry}
 	 */
@@ -243,7 +250,8 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
+	 * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { type Recovery, succeed } from "@sekhmet/breaker/recovery";
 	 * import { wait } from "@sekhmet/vow/mini";
 	 *
@@ -253,8 +261,8 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * 	otherwise: "not a dev config",
 	 * });
 	 *
-	 * assertEquals(unwrap(await wait(devDefault.run("dev.json"))), 3000);
-	 * assertEquals(unwrapErr(await wait(devDefault.run("app.json"))), "not a dev config");
+	 * assertEquals(unwrap(outcome.unwrap(await wait(devDefault.run("dev.json")))), 3000);
+	 * assertEquals(unwrapErr(outcome.unwrap(await wait(devDefault.run("app.json")))), "not a dev config");
 	 * ```
 	 * @see {@link mini.when}
 	 */
@@ -266,22 +274,25 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * Runs a recovery on a value.
 	 *
 	 * @param value - The value to repair
-	 * @returns A vow of the residue as `Ok`, the error as `Err`, or a panic as
-	 * `Panicked`
+	 * @returns A vow of `Ok` with the residue as `Ok` or the error as `Err`, or
+	 * of a panic as `Panicked`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unwrap } from "@sekhmet/panic/outcome/mini";
+	 * import { unwrap } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { succeed } from "@sekhmet/breaker/recovery";
 	 * import { wait } from "@sekhmet/vow/mini";
 	 *
-	 * assertEquals(unwrap(await wait(succeed(8080).run("ignored"))), 8080);
+	 * assertEquals(unwrap(outcome.unwrap(await wait(succeed(8080).run("ignored")))), 8080);
 	 * ```
 	 * @see {@link mini.run}
 	 */
-	run(value: T): Vow<Outcome<R, E, unknown>> {
+	run(value: T): Vow<Outcome<Result<R, E>>> {
 		return Vow.fromMini(mini.run(this, value)).map(($value0) => {
-			return Outcome.fromMini($value0);
+			return Outcome.fromMini($value0).map(($value1) => {
+				return Result.fromMini($value1);
+			});
 		});
 	}
 
@@ -298,14 +309,15 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unwrap } from "@sekhmet/panic/outcome/mini";
+	 * import { unwrap } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { type Recovery, succeed } from "@sekhmet/breaker/recovery";
 	 * import { wait } from "@sekhmet/vow/mini";
 	 *
 	 * const useDefault: Recovery<string, number, never> = succeed(8080);
 	 * const port = useDefault.map((n) => ({ port: n }));
 	 *
-	 * assertEquals(unwrap(await wait(port.run("app.json"))), { port: 8080 });
+	 * assertEquals(unwrap(outcome.unwrap(await wait(port.run("app.json")))), { port: 8080 });
 	 * ```
 	 * @see {@link mini.map}
 	 */
@@ -326,14 +338,15 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
+	 * import { unwrapErr } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { fail, type Recovery } from "@sekhmet/breaker/recovery";
 	 * import { wait } from "@sekhmet/vow/mini";
 	 *
 	 * const fetchRemote: Recovery<string, number, string> = fail("offline");
 	 * const coded = fetchRemote.mapErr((e) => ({ reason: e }));
 	 *
-	 * assertEquals(unwrapErr(await wait(coded.run("app.json"))), { reason: "offline" });
+	 * assertEquals(unwrapErr(outcome.unwrap(await wait(coded.run("app.json")))), { reason: "offline" });
 	 * ```
 	 * @see {@link mini.mapErr}
 	 */
@@ -344,9 +357,9 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	/**
 	 * Chains a step that can fail onto a recovery's residue: when the recovery
 	 * succeeds, `next` runs on its residue, and its outcome is the composite's.
-	 * `next` returns a vow of an `Outcome`, as a recovery does (`run` of another
-	 * recovery, say). A failure or a panic passes through without running
-	 * `next`.
+	 * `next` returns a vow of an `Outcome` of a `Result`, as a recovery does (`run`
+	 * of another recovery, say). A failure or a panic passes through without
+	 * running `next`.
 	 *
 	 * A throw from `next` is a bug, and follows {@linkcode Recovery}'s rule for
 	 * throws: it propagates in a sync chain, and reaches the panic hook in an
@@ -358,21 +371,22 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Err, Ok, type Outcome, unwrapErr } from "@sekhmet/panic/outcome/mini";
+	 * import { Err, Ok, type Result, unwrapErr } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { type Recovery, succeed } from "@sekhmet/breaker/recovery";
 	 * import { resolved, wait } from "@sekhmet/vow/mini";
 	 *
 	 * const useDefault: Recovery<string, number, string> = succeed(80);
 	 * const checked = useDefault.andThen((port) => {
-	 * 	return resolved<Outcome<number, string>>(port > 1024 ? Ok(port) : Err("privileged port"));
+	 * 	return resolved<outcome.Outcome<Result<number, string>>>(outcome.Ok(port > 1024 ? Ok(port) : Err("privileged port")));
 	 * });
 	 *
-	 * assertEquals(unwrapErr(await wait(checked.run("app.json"))), "privileged port");
+	 * assertEquals(unwrapErr(outcome.unwrap(await wait(checked.run("app.json")))), "privileged port");
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
 	andThen<U>(
-		next: (residue: R) => MiniVow<MiniOutcome<U, E, unknown>>,
+		next: (residue: R) => MiniVow<MiniOutcome<MiniResult<U, E>>>,
 	): Recovery<T, U, E> {
 		return Recovery.fromMini(mini.andThen(this, next));
 	}
@@ -392,15 +406,15 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Ok } from "@sekhmet/enum/result/mini";
-	 * import { unwrap } from "@sekhmet/panic/outcome/mini";
+	 * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { sync } from "@sekhmet/breaker/recovery";
 	 * import { wait } from "@sekhmet/vow/mini";
 	 *
 	 * const byPath = sync((path: string) => Ok<number, never>(path.length));
 	 * const byFile = byPath.mapInput((file: { readonly path: string }) => file.path);
 	 *
-	 * assertEquals(unwrap(await wait(byFile.run({ path: "app.json" }))), 8);
+	 * assertEquals(unwrap(outcome.unwrap(await wait(byFile.run({ path: "app.json" })))), 8);
 	 * ```
 	 * @see {@link mini.mapInput}
 	 */
@@ -487,7 +501,8 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { fail, firstOf, succeed } from "@sekhmet/breaker/recovery";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -497,7 +512,7 @@ export class Recovery<T, out R, out E> extends mini.Recovery<T, R, E> {
  * 	succeed<string, number>(8080),
  * ]);
  *
- * assertEquals(unwrap(await wait(recovery.run("app.json"))), 8080);
+ * assertEquals(unwrap(outcome.unwrap(await wait(recovery.run("app.json")))), 8080);
  * ```
  */
 export function firstOf<T, R, E>(
@@ -512,17 +527,18 @@ export function firstOf<T, R, E>(
  * @template T - The value it repairs
  * @template R - The residue it yields
  * @param residue - The residue it yields
- * @returns A recovery that resolves `Ok(residue)` at once
+ * @returns A recovery that resolves `Ok(Ok(residue))` at once
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { succeed } from "@sekhmet/breaker/recovery";
  * import { wait } from "@sekhmet/vow/mini";
  *
  * const useDefault = succeed({ port: 8080 });
  *
- * assertEquals(unwrap(await wait(useDefault.run("app.json"))), { port: 8080 });
+ * assertEquals(unwrap(outcome.unwrap(await wait(useDefault.run("app.json")))), { port: 8080 });
  * ```
  */
 export function succeed<T, R>(residue: R): Recovery<T, R, never> {
@@ -535,15 +551,16 @@ export function succeed<T, R>(residue: R): Recovery<T, R, never> {
  * @template T - The value it repairs
  * @template E - The error it fails with
  * @param error - The error it fails with
- * @returns A recovery that resolves `Err(error)` at once
+ * @returns A recovery that resolves `Ok(Err(error))` at once
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
+ * import { unwrapErr } from "@sekhmet/enum/result/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { fail } from "@sekhmet/breaker/recovery";
  * import { wait } from "@sekhmet/vow/mini";
  *
- * assertEquals(unwrapErr(await wait(fail("read-only").run("app.json"))), "read-only");
+ * assertEquals(unwrapErr(outcome.unwrap(await wait(fail("read-only").run("app.json")))), "read-only");
  * ```
  */
 export function fail<T, E>(error: E): Recovery<T, never, E> {
@@ -551,11 +568,10 @@ export function fail<T, E>(error: E): Recovery<T, never, E> {
 }
 
 /**
- * A recovery from a synchronous repair: its `Result` becomes the `Ok` or
- * `Err` outcome of an already-resolved vow. A throw from `repair` is a bug,
- * and follows {@linkcode Recovery}'s rule for throws: it propagates in a
- * sync chain, and reaches the panic hook in an async one, where the run
- * never settles.
+ * A recovery from a synchronous repair: its `Result` is the `Ok` outcome of
+ * an already-resolved vow. A throw from `repair` is a bug, and follows
+ * {@linkcode Recovery}'s rule for throws: it propagates in a sync chain, and
+ * reaches the panic hook in an async one, where the run never settles.
  *
  * @template T - The value it repairs
  * @template R - The residue it yields
@@ -565,8 +581,8 @@ export function fail<T, E>(error: E): Recovery<T, never, E> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Err, Ok } from "@sekhmet/enum/result/mini";
- * import { unwrap } from "@sekhmet/panic/outcome/mini";
+ * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { sync } from "@sekhmet/breaker/recovery";
  * import { wait } from "@sekhmet/vow/mini";
  *
@@ -575,11 +591,11 @@ export function fail<T, E>(error: E): Recovery<T, never, E> {
  * 	return Number.isInteger(port) ? Ok(port) : Err(`not a port: ${text}`);
  * });
  *
- * assertEquals(unwrap(await wait(parsePort.run("8080"))), 8080);
+ * assertEquals(unwrap(outcome.unwrap(await wait(parsePort.run("8080")))), 8080);
  * ```
  */
 export function sync<T, R, E>(
-	repair: (value: T) => Result<R, E>,
+	repair: (value: T) => MiniResult<R, E>,
 ): Recovery<T, R, E> {
 	return Recovery.fromMini(mini.sync(repair));
 }
@@ -591,17 +607,16 @@ export function sync<T, R, E>(
  * `unknown` as a rejection always is (map it with `mapErr`). The rejection
  * is always handled, so it never surfaces as unhandled.
  *
- * The promise is settled under `panics.catchUnwind`, the top of the async
- * task, with the expected failure classified at the edge: the repair's
- * outcome is a `Result`, flattened into the vow's `Outcome` with
- * `fromCaught`. A rejection with a `Panic` is a bug in the repair, not a
- * failure to recover, so it is not an `Err` that `or` or `firstOf` would
- * move past: it unwinds to that boundary, whose hook reports it (once: not
- * again if this runtime already reported it), and the vow settles with the
- * boundary's `Panicked(payload)`. Every combinator stops at it, and an
- * recovery it runs in settles as `Panicked`.
- * Nothing rejects, so no unhandled rejection follows, unless the hook itself
- * throws (see `PanicRuntime.catchUnwind` in `@sekhmet/panic`).
+ * The promise is settled under `panics.catchUnwind`, the top of the async task,
+ * with the expected failure classified at the edge: the repair's outcome is a
+ * `Result`, which the boundary settles inside `Ok`. A rejection with a `Panic`
+ * is a bug in the repair, not a failure to recover, so it is not an `Err` that
+ * `or` or `firstOf` would move past: it unwinds to that boundary, whose hook
+ * reports it (once: not again if this runtime already reported it), and the vow
+ * settles with the boundary's `Panicked(payload)`. Every combinator stops at
+ * it, and a recovery it runs in settles as `Panicked`. Nothing rejects, so no
+ * unhandled rejection follows, unless the hook itself throws (see
+ * `PanicRuntime.catchUnwind` in `@sekhmet/panic`).
  *
  * The vow resolves inside that boundary, so a dependent that throws is
  * reported to the runtime's hook rather than escaping as an unhandled
@@ -621,7 +636,8 @@ export function sync<T, R, E>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { fromPromise } from "@sekhmet/breaker/recovery";
  * import { wait } from "@sekhmet/vow/mini";
@@ -635,8 +651,8 @@ export function sync<T, R, E>(
  * 	panics,
  * });
  *
- * assertEquals(unwrap(await wait(fetchRemote.run("app.json"))), { port: 9000 });
- * assertEquals(unwrapErr(await wait(fetchRemote.run("other.json"))), "offline");
+ * assertEquals(unwrap(outcome.unwrap(await wait(fetchRemote.run("app.json")))), { port: 9000 });
+ * assertEquals(unwrapErr(outcome.unwrap(await wait(fetchRemote.run("other.json")))), "offline");
  * ```
  * @example
  * ```ts

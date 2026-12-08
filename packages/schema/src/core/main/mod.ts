@@ -484,12 +484,13 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 
 	/**
 	 * Parses input with a schema, under a panic runtime: a `Vow` of the parse's
-	 * `Outcome`.
+	 * `Outcome`, an `Outcome<Result<O, E>>`.
 	 *
-	 * The outcome is `Ok(output)`, `Err(error)` for an expected failure, or
-	 * `Panicked` with what user code (a parser, refinement, transform or async
-	 * schema) threw or rejected with: `options.panics` catches and reports it,
-	 * so a bug never passes for a validation failure. The vow resolves inside
+	 * The outcome is `Ok` of the parse's `Result` (`Ok(output)`, or `Err(error)`
+	 * for an expected failure), or `Panicked` with what user code (a parser,
+	 * refinement, transform or async schema) threw or rejected with:
+	 * `options.panics` catches and reports it, so a bug never passes for a
+	 * validation failure. The vow resolves inside
 	 * the call when every step of the parse is synchronous; read it with
 	 * `value` from `@sekhmet/vow`, or `wait` for a `Promise`.
 	 *
@@ -499,10 +500,10 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { type Result, Ok as ResultOk } from "@sekhmet/enum/result/mini";
+	 * import { Ok as ResultOk, type Result, unwrap } from "@sekhmet/enum/result/mini";
 	 * import { unwrap as unwrapSome } from "@sekhmet/enum/option/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { isPanicked, unwrap } from "@sekhmet/panic/outcome/mini";
+	 * import * as outcome from "@sekhmet/panic/outcome/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
 	 * import { isPending, value, wait } from "@sekhmet/vow/mini";
 	 *
@@ -513,11 +514,11 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * });
 	 *
 	 * // Synchronous: the vow is already resolved, read now with value
-	 * assertEquals(unwrap(unwrapSome(value(now.parse({ input: "a", panics })))), "a");
+	 * assertEquals(unwrap(outcome.unwrap(unwrapSome(value(now.parse({ input: "a", panics }))))), "a");
 	 *
 	 * const pending = later.parse({ input: "b", panics });
 	 * assertEquals(isPending(pending), true);
-	 * assertEquals(unwrap(await wait(pending)), "b");
+	 * assertEquals(unwrap(outcome.unwrap(await wait(pending))), "b");
 	 *
 	 * // A bug in user code: reported to the hook, and settled as Panicked
 	 * panics.setHook(() => {});
@@ -526,14 +527,16 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * 		throw new Error("bug");
 	 * 	},
 	 * });
-	 * assertEquals(isPanicked(await wait(buggy.parse({ input: "c", panics }))), true);
+	 * assertEquals(outcome.isPanicked(await wait(buggy.parse({ input: "c", panics }))), true);
 	 * ```
 	 * @see {@link mini.parse}
 	 */
-	parse(options: mini.ParseOptions<I>): Vow<Outcome<O, MainError<E>, unknown>> {
+	parse(options: mini.ParseOptions<I>): Vow<Outcome<Result<O, MainError<E>>>> {
 		return Vow.fromMini(mini.parse(this, options)).map(($value0) => {
-			return Outcome.fromMini($value0).mapErr(($value1) => {
-				return toMainError($value1);
+			return Outcome.fromMini($value0).map(($value1) => {
+				return Result.fromMini($value1).mapErr(($value2) => {
+					return toMainError($value2);
+				});
 			});
 		});
 	}

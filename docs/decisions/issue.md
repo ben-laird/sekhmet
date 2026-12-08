@@ -77,7 +77,8 @@ already-resolved vow. Its type decides which issues it fits, so it never
 needs to decline at runtime. There is no `recovery()` helper: the owner
 removed it on purpose.
 
-_Refined by 18: the vow now carries an `Outcome<R, E, unknown>`._
+_Refined by 18: the vow now carries an `Outcome<R, E, unknown>` (since #311,
+an `Outcome<Result<R, E>>`; [panic decision 8](panic.md#8-outcome-has-two-variants-okt-and-panickedp-311))._
 
 ### 5. Attempt: how an attempt ended
 
@@ -272,7 +273,9 @@ because `@sekhmet/machine` settles a send whose handler panics as
 - A recovery's vow carries `Outcome<R, E, unknown>` (`Ok | Err | Panicked`,
   what a panic boundary returns) instead of `Result<R, E>`: `Recovery<T, R,
   E>` wraps `(value: T) => Vow<Outcome<R, E, unknown>>`, and `run` returns
-  that vow. `succeed`, `fail` and `sync` (which still takes a
+  that vow. (Since #311, `Outcome` has two variants and the vow carries an
+  `Outcome<Result<R, E>>`, with `Recovery` now in breaker; [panic decision 8](panic.md#8-outcome-has-two-variants-okt-and-panickedp-311).)
+  `succeed`, `fail` and `sync` (which still takes a
   `Result`-returning repair) give `Ok` and `Err`; only `fromPromise` gives
   `Panicked`. A throw from a callback (a repair, or a step, builder, test or
   mapping a combinator runs) is still a bug that no outcome carries: in a
@@ -624,7 +627,9 @@ above; it changed how they are built:
   fulfilment is a `Result`'s `Ok`, a rejection that isn't a `Panic` its
   `Err`, and a `Panic` is rethrown so the boundary reports it and settles
   `Panicked` (decision 18). `fromCaught` flattens that into the recovery's
-  `Outcome<R, unknown, unknown>`. The vow resolves inside the boundary, so a
+  `Outcome<R, unknown, unknown>` (since #311, nothing is flattened: the
+  boundary's `Outcome<Result<R, unknown>>` is the recovery's). The vow
+  resolves inside the boundary, so a
   throwing dependent is still reported to its hook.
 - **A throw in an async chain reaches the hook unchanged.** Since #125 a
   vow rethrows a single dependent's throw as it is, so the hook sees the

@@ -38,9 +38,9 @@ function oneOf<T extends Literal>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap } from "@sekhmet/enum/result/mini";
+ * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { enumOf } from "@sekhmet/schema/composites/mini";
  * import { parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { formatIssue } from "@sekhmet/schema/issue/mini";
@@ -53,7 +53,7 @@ function oneOf<T extends Literal>(
  * assertEquals(unwrap(parseSync(color, { input: "red", panics })), "red");
  * assertEquals(
  * 	formatIssue(
- * 		unwrapErr(await wait(parse(color, { input: "blue", panics: definePanicRuntime() }))),
+ * 		unwrapErr(outcome.unwrap(await wait(parse(color, { input: "blue", panics: definePanicRuntime() })))),
  * 	),
  * 	'Expected one of "red", "green"',
  * );

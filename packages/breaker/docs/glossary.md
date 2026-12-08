@@ -48,15 +48,15 @@ says why each term is shaped the way it is.
 
 - **Recovery** (`Recovery<T, R, E>`, `@sekhmet/breaker/recovery`): a typed
   repair, sync or async: a `Struct` wrapping
-  `(value: T) => Vow<Outcome<R, E, unknown>>`, which a guard wraps. It
-  settles `Ok` with a residue, `Err` with an error, or `Panicked` with the
-  payload of a bug, and knows nothing about `@sekhmet/issue`: run it on an
+  `(value: T) => Vow<Outcome<Result<R, E>>>`, which a guard wraps. It
+  settles `Ok` with a `Result` (`Ok` with a residue, or `Err` with an
+  error) when its repair returns, or `Panicked` with the payload of a bug, and knows nothing about `@sekhmet/issue`: run it on an
   issue's value. It lives here until `@sekhmet/effect`'s `Effect` covers it.
 - **Residue** (`R`): what a recovery yields when it succeeds.
 - **Repair**: the function a recovery wraps, or the promise-returning one
   `fromPromise` takes.
 - **Run** (`run`): call a recovery on a value; it hands back a `Vow` of an
-  `Outcome`, settled before `run` returns when the recovery is sync.
+  `Outcome` of a `Result`, settled before `run` returns when the recovery is sync.
 - **Composition**: `or`, `orElse` and `firstOf` try recoveries in order
   until one succeeds; `retry` runs one again after each failure; `when`
   runs one only for values that pass a test. Each stops at `Panicked`.

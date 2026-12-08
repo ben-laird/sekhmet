@@ -1,21 +1,25 @@
 /**
  * Tree-shakable `Outcome`: what came of running work inside a panic
- * boundary, `Ok(value)`, an expected `Err(error)` or `Panicked(payload)`.
- * Every operation is a free function taking the outcome first; for method
- * chaining, import `@sekhmet/panic/outcome` instead.
+ * boundary, `Ok(value)` (it returned) or `Panicked(payload)` (it threw).
+ * Work that can fail returns a `Result`, so its boundary returns an
+ * `Outcome<Result<T, E>, P>`. Every operation is a free function taking the
+ * outcome first; for method chaining, import `@sekhmet/panic/outcome`
+ * instead.
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Err, Ok, type Outcome, Panicked, map, mapErr, unwrapOr } from "@sekhmet/panic/outcome/mini";
+ * import { Err, type Result, unwrapOr } from "@sekhmet/enum/result/mini";
+ * import { Ok, type Outcome, Panicked, isPanicked, map, unwrap } from "@sekhmet/panic/outcome/mini";
  *
- * const failed: Outcome<number, string> = Err("not found");
- * const bug: Outcome<number, string> = Panicked("boom");
+ * const failed: Outcome<Result<number, string>> = Ok(Err("not found"));
+ * const bug: Outcome<Result<number, string>> = Panicked("boom");
  *
- * assertEquals(unwrapOr(map(Ok(20), (n) => n + 1), 0), 21);
- * assertEquals(unwrapOr(failed, 0), 0);
- * // A panic is never an expected error: mapErr passes it through
- * assertEquals(mapErr(bug, (e) => e.length), Panicked("boom"));
+ * assertEquals(unwrap(map(Ok(20), (n) => n + 1)), 21);
+ * // An expected error lives in the Result: fall back on it there
+ * assertEquals(unwrapOr(unwrap(failed), 0), 0);
+ * // A panic is never an expected error: map passes it through
+ * assertEquals(isPanicked(map(bug, (r) => r)), true);
  * ```
  *
  * @module

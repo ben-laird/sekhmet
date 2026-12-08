@@ -21,6 +21,7 @@ import {
 } from "@sekhmet/breaker";
 import { fail, fromPromise, type Recovery } from "@sekhmet/breaker/recovery";
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
+import * as result from "@sekhmet/enum/result";
 import {
 	Cancelled,
 	defineJobs,
@@ -31,7 +32,7 @@ import {
 } from "@sekhmet/job";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic";
-import { Err, Ok, type Outcome } from "@sekhmet/panic/outcome";
+import { Ok, type Outcome } from "@sekhmet/panic/outcome";
 import { assert, assertEquals } from "@std/assert";
 import {
 	fakeClock,
@@ -86,7 +87,7 @@ interface QuoteMeta {
 }
 
 /** What each guarded call settled with, as a job body saw it. */
-type Seen = Outcome<number, GuardError<unknown, Turnaway>, unknown>;
+type Seen = Outcome<result.Result<number, GuardError<unknown, Turnaway>>>;
 
 /**
  * A breaker that trips on `threshold` failures in a row, after
@@ -286,7 +287,7 @@ function quoteJob({
 
 			// A repair may ignore the signal, so its result can outlive the run.
 			r.signal.throwIfAborted();
-			return outcome.unwrap();
+			return outcome.unwrap().unwrap();
 		},
 	});
 }
@@ -355,7 +356,7 @@ Deno.test("an app ending during a guarded call trips the breaker, since the canc
 	// Then: the guarded call failed with the shutdown's reason
 	assertEquals(
 		seen,
-		[Err(Failed(SHUTDOWN))],
+		[Ok(result.Err(Failed(SHUTDOWN)))],
 		"the guarded call should fail with the app's cause as its error",
 	);
 
@@ -419,7 +420,7 @@ Deno.test("a trial whose repair ignores the signal holds the half-open slot past
 	// Then: the other call is turned away without running
 	assertEquals(
 		another,
-		Err(Blocked({ state: HalfOpen(1), reason: "trial in flight" })),
+		Ok(result.Err(Blocked({ state: HalfOpen(1), reason: "trial in flight" }))),
 		"a call while the trial is in flight should be turned away",
 	);
 
@@ -435,7 +436,7 @@ Deno.test("a trial whose repair ignores the signal holds the half-open slot past
 
 	assertEquals(
 		seen,
-		[Ok(PRICE)],
+		[Ok(result.Ok(PRICE))],
 		"the guarded call should settle with the late reply",
 	);
 
@@ -512,7 +513,7 @@ Deno.test("parallel family jobs share one half-open breaker: one runs the trial,
 		new Map(
 			SKUS.map((sku): [string, JobEnd<unknown>] => {
 				const price = sku === trial ? LIVE_PRICE : CACHED_PRICE;
-				return [`quote ${sku}`, Succeeded(Ok(price))];
+				return [`quote ${sku}`, Succeeded(Ok(result.Ok(price)))];
 			}),
 		),
 		"the trial's job should get the live price, and every other job the stand-in",
@@ -572,9 +573,12 @@ Deno.test("parallel family jobs share one half-open breaker: one runs the trial,
 		new Map(
 			SKUS.map((sku): [string, JobEnd<unknown>] => {
 				if (sku === trial) {
-					return [`quote ${sku}`, Succeeded(Err(Failed(STILL_DOWN)))];
+					return [
+						`quote ${sku}`,
+						Succeeded(Ok(result.Err(Failed(STILL_DOWN)))),
+					];
 				}
-				return [`quote ${sku}`, Succeeded(Ok(CACHED_PRICE))];
+				return [`quote ${sku}`, Succeeded(Ok(result.Ok(CACHED_PRICE)))];
 			}),
 		),
 		"the trial's job should get its failure, and every other job the stand-in",

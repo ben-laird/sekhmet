@@ -9,8 +9,6 @@
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { Panic } from "@sekhmet/panic/mini/core";
 import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
-import { fromCaught } from "@sekhmet/panic/outcome/mini";
-import { map } from "@sekhmet/vow/mini";
 import { Recovery } from "./core.ts";
 
 /**
@@ -38,17 +36,16 @@ export interface FromPromiseOptions<T, R> {
  * `unknown` as a rejection always is (map it with `mapErr`). The rejection
  * is always handled, so it never surfaces as unhandled.
  *
- * The promise is settled under `panics.catchUnwind`, the top of the async
- * task, with the expected failure classified at the edge: the repair's
- * outcome is a `Result`, flattened into the vow's `Outcome` with
- * `fromCaught`. A rejection with a `Panic` is a bug in the repair, not a
- * failure to recover, so it is not an `Err` that `or` or `firstOf` would
- * move past: it unwinds to that boundary, whose hook reports it (once: not
- * again if this runtime already reported it), and the vow settles with the
- * boundary's `Panicked(payload)`. Every combinator stops at it, and an
- * recovery it runs in settles as `Panicked`.
- * Nothing rejects, so no unhandled rejection follows, unless the hook itself
- * throws (see `PanicRuntime.catchUnwind` in `@sekhmet/panic`).
+ * The promise is settled under `panics.catchUnwind`, the top of the async task,
+ * with the expected failure classified at the edge: the repair's outcome is a
+ * `Result`, which the boundary settles inside `Ok`. A rejection with a `Panic`
+ * is a bug in the repair, not a failure to recover, so it is not an `Err` that
+ * `or` or `firstOf` would move past: it unwinds to that boundary, whose hook
+ * reports it (once: not again if this runtime already reported it), and the vow
+ * settles with the boundary's `Panicked(payload)`. Every combinator stops at
+ * it, and a recovery it runs in settles as `Panicked`. Nothing rejects, so no
+ * unhandled rejection follows, unless the hook itself throws (see
+ * `PanicRuntime.catchUnwind` in `@sekhmet/panic`).
  *
  * The vow resolves inside that boundary, so a dependent that throws is
  * reported to the runtime's hook rather than escaping as an unhandled
@@ -69,7 +66,8 @@ export interface FromPromiseOptions<T, R> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+ * import * as outcome from "@sekhmet/panic/outcome/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { fromPromise, run } from "@sekhmet/breaker/recovery/mini";
  * import { wait } from "@sekhmet/vow/mini";
@@ -83,8 +81,8 @@ export interface FromPromiseOptions<T, R> {
  * 	panics,
  * });
  *
- * assertEquals(unwrap(await wait(run(fetchRemote, "app.json"))), { port: 9000 });
- * assertEquals(unwrapErr(await wait(run(fetchRemote, "other.json"))), "offline");
+ * assertEquals(unwrap(outcome.unwrap(await wait(run(fetchRemote, "app.json")))), { port: 9000 });
+ * assertEquals(unwrapErr(outcome.unwrap(await wait(run(fetchRemote, "other.json")))), "offline");
  * ```
  *
  * @example
@@ -117,14 +115,13 @@ export function fromPromise<T, R>(
 	return new Recovery<T, R, unknown>((value) => {
 		// Called outside the boundary: a synchronous throw is a bug that propagates
 		const repaired = repair(value);
-		const caught = panics.catchUnwind(() => {
+
+		return panics.catchUnwind(() => {
 			return repaired.then(Ok<R, unknown>, (reason: unknown) => {
 				// A panic unwinds to the boundary, which reports it as Panicked
 				if (reason instanceof Panic) throw reason;
 				return Err<R, unknown>(reason);
 			});
 		});
-
-		return map(caught, fromCaught);
 	});
 }

@@ -73,13 +73,19 @@ Deno.test("parse hands out a main Vow of a main Outcome, so it chains", async ()
 
 	assertEquals(
 		parsed,
-		outcome.Ok(NAME),
+		outcome.Ok(Ok(NAME)),
 		"the string schema should parse its input unchanged",
+	);
+
+	assertInstanceOf(
+		parsed.unwrap(),
+		Result,
+		"the Outcome should hold a main Result",
 	);
 
 	assertEquals(
 		await pending.wait(),
-		outcome.Ok(NAME.length),
+		outcome.Ok(Ok(NAME.length)),
 		"the async andThen should settle to the input's length",
 	);
 });
@@ -814,7 +820,11 @@ Deno.test("the Result-style transforms chain as methods and take main Results", 
 	// with the chain's types, and parse settled to main Outcomes
 	assertEquals(
 		results,
-		[outcome.Ok(21), outcome.Ok(RECOVERED), outcome.Err(NOT_DIGITS)],
+		[
+			outcome.Ok(Ok(21)),
+			outcome.Ok(Ok(RECOVERED)),
+			outcome.Ok(Err(NOT_DIGITS)),
+		],
 		"an even input should halve, an odd one recover, and a non-digit fail",
 	);
 	for (const result of results) {

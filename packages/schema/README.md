@@ -3,8 +3,9 @@
 `@sekhmet/schema` validates and transforms values. A `Schema<I, O, E>` parses
 an input `I`, under a panic runtime from
 [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic), into a
-[`Vow`](https://jsr.io/@sekhmet/vow) of an `Outcome<O, E>`: the output, an
-expected error, or `Panicked` when your own code in the schema threw. The
+[`Vow`](https://jsr.io/@sekhmet/vow) of an `Outcome<Result<O, E>>`: `Ok`
+with the parse's `Result` (the output, or an expected error), or `Panicked`
+when your own code in the schema threw. The
 input, the output and the error are all typed, a failure is a value rather
 than a throw, and a synchronous parse settles synchronously. The built-in
 schemas fail with `SchemaIssue`s that say why a value was rejected, and
@@ -68,13 +69,13 @@ const member = object({
 
 const ada = member.parse({ input: { name: " Ada ", age: 36 }, panics });
 assertEquals(
-	(await ada.wait()).unwrap(),
+	(await ada.wait()).unwrap().unwrap(),
 	{ name: "Ada", age: 36 },
 	"a valid member should parse with the name trimmed",
 );
 
 const bad = member.parse({ input: { name: "", age: 1.5 }, panics });
-const issues = (await bad.wait()).unwrapErr();
+const issues = (await bad.wait()).unwrap().unwrapErr();
 assertEquals(
 	entries(issues).map(({ path, error }) => [path, formatIssue(error)]),
 	[
