@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-08
+
+### Changed
+
+- **BREAKING** Resource.start returns a Vow<Outcome<Lifetime<T, C>>> on @sekhmet/panic's two-variant Outcome (was Vow<Outcome<Lifetime<T, C>, never, unknown>>): Ok with the lifetime, or Panicked when init panicked. (#311)
+
 ## [0.8.0] - 2026-12-04
 
 ### Changed
