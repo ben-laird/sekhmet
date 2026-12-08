@@ -12,6 +12,9 @@
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const digits = new Schema({
  * 	parse: (input: string) => {
@@ -20,124 +23,78 @@
  * });
  * const doubled = digits.map(Number).map((n) => n * 2);
  *
- * assertEquals(unwrap(doubled.parseSync("21")), 42);
+ * assertEquals(unwrap(doubled.parseSync({ input: "21", panics })), 42);
  * ```
  *
  * @module
  */
 
+import { Option } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import type { Vow } from "@sekhmet/vow/mini/core";
-import { map as mapVow } from "@sekhmet/vow/mini/impl";
+import { Vow } from "@sekhmet/vow";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
 import * as algebra from "../../algebra/mini/mod.ts";
 import * as composites from "../../composites/mini/mod.ts";
+import { type MainError, toMainError } from "../../issue/main/error.ts";
+import { ParseSyncError } from "../../parse-sync-error/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
 export type {
 	AnnotationKey,
 	AnnotationOptions,
 	AnySchema,
-	ArrayDetails,
-	CustomDataOptions,
-	CustomDetails,
-	CustomOptions,
-	DiscriminatedUnionDetails,
 	ErrorOf,
 	FilterOptions,
 	Flatten,
 	Infer,
 	Input,
-	InvalidFormatDetails,
-	InvalidTypeDetails,
-	InvalidUnionDetails,
-	InvalidValueDetails,
-	LazyDetails,
-	LeafDetails,
-	LimitOf,
 	Located,
 	MainSchemaMember,
 	MaybePromise,
-	NodeKind,
 	NonEmpty,
-	NotMultipleOfDetails,
-	ObjectDetails,
-	Origin,
 	Output,
-	PanicBoundary,
 	ParseOptions,
 	Parser,
 	ParserInit,
-	ParseSyncErrorVariants,
-	PipeDetails,
 	PipeView,
-	RecordDetails,
 	ReservedViewKey,
 	ReservedViewNames,
 	Runner,
 	RunnerInit,
 	SchemaInit,
 	SchemaInitBase,
-	SchemaIssueVariants,
-	SchemaNodeVariants,
 	SchemaParams,
-	TooBigDetails,
-	TooSmallDetails,
-	TransformDetails,
-	TransformStep,
 	TransformView,
-	TupleDetails,
-	TypeName,
-	UnionDetails,
-	UnknownKeyDetails,
 	ViewedOptions,
 	ViewOf,
-	WrapperDetails,
 	WrapperView,
 } from "../mini/mod.ts";
 export {
 	Annotation,
-	annotation,
 	annotationKey,
-	Custom,
-	CustomNodeDetails,
-	children,
 	concat,
-	custom,
-	customData,
 	description,
 	entries,
-	formatIssue,
 	fromError,
-	InvalidFormat,
-	InvalidType,
-	InvalidUnion,
-	InvalidValue,
 	Issues,
 	is,
 	isIssues,
-	isSchemaIssue,
 	issues,
 	locate,
-	NotMultipleOf,
-	nodeKind,
-	nodeOf,
-	Opaque,
-	ParseError,
-	ParseSyncError,
 	prefix,
 	RESERVED_VIEW_NAMES,
-	SchemaIssue,
-	SchemaNode,
-	TooBig,
-	TooSmall,
 	title,
 	toIssues,
-	typeName,
-	UnexpectedAsyncParse,
-	UnknownKey,
 } from "../mini/mod.ts";
+
+/** The facts of a `schema/SubclassView` issue: the instance `Schema.fromMiniView` was given. */
+interface SubclassViewInfo {
+	readonly schema: mini.AnySchema;
+}
 
 /**
  * A schema that validates and transforms input values.
@@ -156,6 +113,9 @@ export {
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { Schema } from "@sekhmet/schema/core";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const even = new Schema({
  * 	parse: (input: number) => {
@@ -163,7 +123,7 @@ export {
  * 	},
  * });
  *
- * assertEquals(unwrap(even.parseSync(4)), 4);
+ * assertEquals(unwrap(even.parseSync({ input: 4, panics })), 4);
  * ```
  */
 export class Schema<I, O, E> extends mini.Schema<I, O, E> {
@@ -180,19 +140,25 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	}
 
 	/**
-	 * Views a mini {@linkcode mini.Schema} with a view (own properties holding the children it was built from) as a main `Schema` with the same view: a new main instance over the same struct params, with `self`'s own properties copied on. Panics with a `TypeError` when `self` is an instance of any other class than mini's or main's `Schema` (a subclass would lose its behaviour in the copy).
+	 * Views a mini {@linkcode mini.Schema} with a view (own properties holding the children it was built from) as a main `Schema` with the same view: a new main instance over the same struct params, with `self`'s own properties copied on. Panics when `self` is an instance of any other class than mini's or main's `Schema` (a subclass would lose its behaviour in the copy).
 	 *
 	 * @template V - The view
 	 * @param self - The Schema to convert
 	 * @returns A main `Schema` over `self`'s params, with its view
+	 * @throws `Panic (schema/SubclassView)`, whose cause is an issue holding `{ schema: self }`, when `self` is an instance of a subclass
 	 */
 	static fromMiniView<I, O, E, V extends object>(
 		self: mini.Schema<I, O, E> & V,
 	): Schema<I, O, E> & V {
 		const prototype: unknown = Object.getPrototypeOf(self);
 		if (prototype !== Schema.prototype && prototype !== mini.Schema.prototype) {
-			throw new TypeError(
-				"Schema.fromMiniView: expected a mini or main Schema, not an instance of a subclass",
+			raiseToPanic(
+				panicCause<SubclassViewInfo>({
+					value: { schema: self },
+					code: "schema/SubclassView",
+					message:
+						"Schema.fromMiniView needs a mini or main Schema, not an instance of a subclass.",
+				}),
 			);
 		}
 
@@ -216,23 +182,27 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * not `S`. Main's `.annotate()` returns a main `Schema` the same way.
 	 *
 	 * A subclass that adds prototype members (getters, methods, overrides)
-	 * panics with a `TypeError`: `ViewOf<S>` would promise members the copy
-	 * doesn't have. A subclass that adds only own fields is fine, since its
-	 * fields are its view.
+	 * panics: `ViewOf<S>` would promise members the copy doesn't have. A subclass
+	 * that adds only own fields is fine, since its fields are its view.
 	 *
 	 * @param annotations - The annotations to add, each made by calling its key
 	 * @returns A new schema with the annotations added, and `self`'s view
+	 * @throws {Panic} `Panic (schema/UncopyableSubclass)`, whose cause is an issue holding the members'
+	 * keys, when `self` is of a subclass that adds prototype members
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { unwrap } from "@sekhmet/enum/option/mini";
 	 * import { Ok, unwrap as unwrapResult } from "@sekhmet/enum/result/mini";
 	 * import { annotation, Schema, title } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const text = new Schema({ parse: (input: string) => Ok(input) });
 	 * const name = text.annotate([title("Name"), title("Full name")]);
 	 *
-	 * assertEquals(unwrapResult(name.parseSync("Ada")), "Ada");
+	 * assertEquals(unwrapResult(name.parseSync({ input: "Ada", panics })), "Ada");
 	 * assertEquals(unwrap(annotation({ schema: name, key: title })), "Full name");
 	 * ```
 	 * @see {@link mini.annotate}
@@ -266,6 +236,9 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { union } from "@sekhmet/enum/core/mini/exit";
 	 * import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const text = new Schema({ parse: (input: string) => Ok(input) });
 	 * const integer = text.andThen((value) => {
@@ -273,8 +246,8 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * 	return Number.isNaN(parsed) ? Err("not an integer") : Ok(parsed);
 	 * });
 	 *
-	 * assertEquals(unwrap(integer.parseSync("42")), 42);
-	 * assertEquals(union(unwrapErr(integer.parseSync("x"))), "not an integer");
+	 * assertEquals(unwrap(integer.parseSync({ input: "42", panics })), 42);
+	 * assertEquals(union(unwrapErr(integer.parseSync({ input: "x", panics }))), "not an integer");
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
@@ -303,6 +276,9 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { union } from "@sekhmet/enum/core/mini/exit";
 	 * import { Ok, unwrapErr } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const integer = new Schema({ parse: (input: number) => Ok<number, string>(input) });
 	 * const positive = integer.filter({
@@ -310,7 +286,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * 	predicate: (n): n is number => n > 0,
 	 * });
 	 *
-	 * assertEquals(union(unwrapErr(positive.parseSync(-1))), "-1 is not positive");
+	 * assertEquals(union(unwrapErr(positive.parseSync({ input: -1, panics }))), "-1 is not positive");
 	 * ```
 	 * @see {@link mini.filter}
 	 */
@@ -336,6 +312,9 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const seen: string[] = [];
 	 * const text = new Schema({ parse: (input: string) => Ok(input) });
@@ -343,7 +322,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * 	seen.push(value);
 	 * });
 	 *
-	 * logged.parseSync("a");
+	 * logged.parseSync({ input: "a", panics });
 	 * assertEquals(seen, ["a"]);
 	 * ```
 	 * @see {@link mini.inspect}
@@ -370,6 +349,9 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Err } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const seen: string[] = [];
 	 * const reject = new Schema({ parse: (_input: string) => Err("rejected") });
@@ -377,7 +359,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * 	seen.push(error);
 	 * });
 	 *
-	 * logged.parseSync("a");
+	 * logged.parseSync({ input: "a", panics });
 	 * assertEquals(seen, ["rejected"]);
 	 * ```
 	 * @see {@link mini.inspectErr}
@@ -403,11 +385,14 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const text = new Schema({ parse: (input: string) => Ok(input) });
 	 * const length = text.map((value) => value.length);
 	 *
-	 * assertEquals(unwrap(length.parseSync("four")), 4);
+	 * assertEquals(unwrap(length.parseSync({ input: "four", panics })), 4);
 	 * ```
 	 * @see {@link mini.map}
 	 */
@@ -433,11 +418,14 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { union } from "@sekhmet/enum/core/mini/exit";
 	 * import { Err, unwrapErr } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const reject = new Schema({ parse: (_input: string) => Err(404) });
 	 * const described = reject.mapErr((code) => `error ${code}`);
 	 *
-	 * assertEquals(union(unwrapErr(described.parseSync("a"))), "error 404");
+	 * assertEquals(union(unwrapErr(described.parseSync({ input: "a", panics }))), "error 404");
 	 * ```
 	 * @see {@link mini.mapErr}
 	 */
@@ -468,6 +456,9 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const port = new Schema({
 	 * 	parse: (input: string) => {
@@ -480,8 +471,8 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * });
 	 * const withDefault = port.orElse(() => Ok(8080));
 	 *
-	 * assertEquals(unwrap(withDefault.parseSync("3000")), 3000);
-	 * assertEquals(unwrap(withDefault.parseSync("")), 8080);
+	 * assertEquals(unwrap(withDefault.parseSync({ input: "3000", panics })), 3000);
+	 * assertEquals(unwrap(withDefault.parseSync({ input: "", panics })), 8080);
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
@@ -513,7 +504,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { isPanicked, unwrap } from "@sekhmet/panic/outcome/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
-	 * import { isPending, value, wait } from "@sekhmet/vow";
+	 * import { isPending, value, wait } from "@sekhmet/vow/mini";
 	 *
 	 * const panics = definePanicRuntime();
 	 * const now = new Schema({ parse: (input: string) => ResultOk(input) });
@@ -539,9 +530,11 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * ```
 	 * @see {@link mini.parse}
 	 */
-	parse(options: mini.ParseOptions<I>): Vow<Outcome<O, E, unknown>> {
-		return mapVow(mini.parse(this, options), ($value0) => {
-			return Outcome.fromMini($value0);
+	parse(options: mini.ParseOptions<I>): Vow<Outcome<O, MainError<E>, unknown>> {
+		return Vow.fromMini(mini.parse(this, options)).map(($value0) => {
+			return Outcome.fromMini($value0).mapErr(($value1) => {
+				return toMainError($value1);
+			});
 		});
 	}
 
@@ -551,31 +544,45 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * This function will return an error if the schema requires asynchronous
 	 * validation. Use this when you need guaranteed synchronous parsing.
 	 *
-	 * It takes no panic runtime: a throw in user code is not caught, and
-	 * unwinds to the caller, as any unguarded call's would. A schema that turns
-	 * out to be asynchronous is not waited for: its parse is abandoned, and a
-	 * panic it raises later settles the abandoned parse, unreported, rather
-	 * than escape as an unhandled rejection. Use {@linkcode parse} for either.
+	 * A throw in user code while `parseSync` runs is not caught: it unwinds to
+	 * the caller, who is waiting, as any unguarded call's would. A schema that
+	 * turns out to be asynchronous is not waited for: its parse is abandoned,
+	 * and what is left of it runs later, with nobody waiting, under
+	 * `options.panics`. A panic there is reported to that runtime's hook once
+	 * and settles the abandoned parse as `Panicked`, so nothing is left
+	 * uncaught or unreported. Use {@linkcode parse} to wait for an async parse.
 	 *
-	 * @param input - The input to parse
+	 * @param options - The input, and the panic runtime an abandoned async parse
+	 * runs under
 	 * @returns A Result that is either the output or a ParseSyncError
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { unionKinds } from "@sekhmet/enum/core/mini/exit";
 	 * import { Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Schema } from "@sekhmet/schema/core";
 	 *
+	 * const panics = definePanicRuntime();
 	 * const now = new Schema({ parse: (input: string) => Ok(input) });
 	 * const later = new Schema({ parse: (input: string) => Promise.resolve(Ok(input)) });
 	 *
-	 * assertEquals(unwrap(now.parseSync("a")), "a");
-	 * assertEquals(unionKinds(unwrapErr(later.parseSync("a"))), "UnexpectedAsyncParse");
+	 * assertEquals(unwrap(now.parseSync({ input: "a", panics })), "a");
+	 * assertEquals(
+	 * 	unionKinds(unwrapErr(later.parseSync({ input: "a", panics }))),
+	 * 	"UnexpectedAsyncParse",
+	 * );
 	 * ```
 	 * @see {@link mini.parseSync}
 	 */
-	parseSync(input: I): Result<O, mini.ParseSyncError<E>> {
-		return Result.fromMini(mini.parseSync(this, input));
+	parseSync(
+		options: mini.ParseOptions<I>,
+	): Result<O, ParseSyncError<MainError<E>>> {
+		return Result.fromMini(mini.parseSync(this, options)).mapErr(($value0) => {
+			return ParseSyncError.fromMini($value0).mapParseError(($value1) => {
+				return toMainError($value1);
+			});
+		});
 	}
 
 	/**
@@ -594,6 +601,9 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const digits = new Schema({
 	 * 	parse: (input: string) => {
@@ -602,7 +612,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * });
 	 * const integer = new Schema({ parse: (input: string) => Ok(Number(input)) });
 	 *
-	 * assertEquals(unwrap((digits.pipe(integer)).parseSync("42")), 42);
+	 * assertEquals(unwrap((digits.pipe(integer)).parseSync({ input: "42", panics })), 42);
 	 * ```
 	 * @see {@link mini.pipe}
 	 */
@@ -632,6 +642,9 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
 	 * import { Schema } from "@sekhmet/schema/core";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const digits = new Schema({
 	 * 	parse: (input: string) => {
@@ -644,7 +657,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * });
 	 * const trimmed = digits.preprocess((input: string) => input.trim());
 	 *
-	 * assertEquals(unwrap(trimmed.parseSync(" 42 ")), 42);
+	 * assertEquals(unwrap(trimmed.parseSync({ input: " 42 ", panics })), 42);
 	 * ```
 	 * @see {@link mini.preprocess}
 	 */
@@ -666,17 +679,20 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { unwrap } from "@sekhmet/enum/result/mini";
 	 * import { string } from "@sekhmet/schema/primitives";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const tags = string().array();
 	 *
-	 * assertEquals(unwrap(tags.parseSync(["a", "b"])), ["a", "b"]);
+	 * assertEquals(unwrap(tags.parseSync({ input: ["a", "b"], panics })), ["a", "b"]);
 	 * ```
 	 * @see {@link composites.array}
 	 */
 	array(): Schema<
 		composites.ArrayInput<I>,
 		O[],
-		mini.Issues<mini.Flatten<E> | mini.SchemaIssue>
+		mini.Issues<mini.Flatten<E> | SchemaIssue>
 	> &
 		composites.ArrayView<this> {
 		return Schema.fromMiniView(composites.array({ item: this }));
@@ -695,11 +711,14 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { isErr, unwrap } from "@sekhmet/enum/result/mini";
 	 * import { object } from "@sekhmet/schema/composites";
 	 * import { string } from "@sekhmet/schema/primitives";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const user = object({ shape: { middle: string().optional() } });
 	 *
-	 * assertEquals(unwrap(user.parseSync({ middle: undefined })), { middle: undefined });
-	 * assertEquals(isErr(user.parseSync({})), true);
+	 * assertEquals(unwrap(user.parseSync({ input: { middle: undefined }, panics })), { middle: undefined });
+	 * assertEquals(isErr(user.parseSync({ input: {}, panics })), true);
 	 * ```
 	 * @see {@link composites.optional}
 	 */
@@ -717,8 +736,11 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { unwrap } from "@sekhmet/enum/result/mini";
 	 * import { string } from "@sekhmet/schema/primitives";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 *
-	 * assertEquals(unwrap(string().nullable().parseSync(null)), null);
+	 * const panics = definePanicRuntime();
+	 *
+	 * assertEquals(unwrap(string().nullable().parseSync({ input: null, panics })), null);
 	 * ```
 	 * @see {@link composites.nullable}
 	 */
@@ -737,10 +759,13 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	 * import { assertEquals } from "@std/assert";
 	 * import { unwrap } from "@sekhmet/enum/result/mini";
 	 * import { number, string } from "@sekhmet/schema/primitives";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const id = string().with.or(number()).map(String);
 	 *
-	 * assertEquals(unwrap(id.parseSync(7)), "7");
+	 * assertEquals(unwrap(id.parseSync({ input: 7, panics })), "7");
 	 * ```
 	 */
 	get with(): SchemaWith<I, O, E, this> {
@@ -756,10 +781,13 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
  * import { assertEquals } from "@std/assert";
  * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { number, string } from "@sekhmet/schema/primitives";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const id = string().with.or(number()).map(String);
  *
- * assertEquals(unwrap(id.parseSync(7)), "7");
+ * assertEquals(unwrap(id.parseSync({ input: 7, panics })), "7");
  * ```
  */
 export class SchemaWith<
@@ -793,16 +821,19 @@ export class SchemaWith<
 	 * import { assertEquals } from "@std/assert";
 	 * import { unwrap } from "@sekhmet/enum/result/mini";
 	 * import { boolean, number, string } from "@sekhmet/schema/primitives";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const scalar = string().with.or(number()).with.or(boolean());
 	 *
-	 * assertEquals(unwrap(scalar.parseSync(true)), true);
+	 * assertEquals(unwrap(scalar.parseSync({ input: true, panics })), true);
 	 * ```
 	 * @see {@link algebra.or}
 	 */
 	or<J, P, F>(
 		right: algebra.OrOptions<I, O, E, J, P, F>["right"],
-	): Schema<I & J, O | P, mini.Issues<mini.SchemaIssue>> {
+	): Schema<I & J, O | P, mini.Issues<SchemaIssue>> {
 		return Schema.fromMini(algebra.or({ left: this.#self, right }));
 	}
 
@@ -820,9 +851,12 @@ export class SchemaWith<
 	 * import { unwrap } from "@sekhmet/enum/result/mini";
 	 * import type { Branded } from "@sekhmet/schema/algebra";
 	 * import { string } from "@sekhmet/schema/primitives";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 *
+	 * const panics = definePanicRuntime();
 	 *
 	 * const userId = string({ minLength: 1 }).with.brand("UserId");
-	 * const id: Branded<string, "UserId"> = unwrap(userId.parseSync("u1"));
+	 * const id: Branded<string, "UserId"> = unwrap(userId.parseSync({ input: "u1", panics }));
 	 *
 	 * assertEquals(id, "u1");
 	 * ```
@@ -848,8 +882,11 @@ export class SchemaWith<
 	 * import { assertEquals } from "@std/assert";
 	 * import { unwrap } from "@sekhmet/enum/result/mini";
 	 * import { string } from "@sekhmet/schema/primitives";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 *
-	 * const tags = unwrap(string().array().with.readonly().parseSync(["a"]));
+	 * const panics = definePanicRuntime();
+	 *
+	 * const tags = unwrap(string().array().with.readonly().parseSync({ input: ["a"], panics }));
 	 *
 	 * assertEquals(Object.isFrozen(tags), true);
 	 * ```
@@ -861,15 +898,68 @@ export class SchemaWith<
 }
 
 /**
+ * The value of `key` on `schema`: the last annotation for it, or, when the
+ * schema has none, the one on the schema it wraps, through `optional`,
+ * `nullable` and `readonly` only (a field's `.optional()` keeps its label,
+ * a `map` doesn't). `None` when there is none.
+ *
+ * @template T - The type of the key's values
+ * @param options - The schema, and the key to read
+ * @returns The key's value, typed by the key
+ * @example
+ * A form generator reads each field's label from an object's shape:
+ *
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { union } from "@sekhmet/enum/core/mini/exit";
+ * import { isolate } from "@sekhmet/enum/core/mini/isolate";
+ * import { unwrapOr } from "@sekhmet/enum/option/mini";
+ * import { object } from "@sekhmet/schema/composites";
+ * import { nodeOf } from "@sekhmet/schema/node/mini";
+ * import { annotation, annotationKey } from "@sekhmet/schema/core";
+ * import { string } from "@sekhmet/schema/primitives";
+ *
+ * const label = annotationKey<string>({ name: "label" });
+ * const signUp = object({
+ * 	shape: {
+ * 		name: string({ minLength: 1 }).annotate([label("Full name")]),
+ * 		email: string({ format: "email" }).annotate([label("Email")]),
+ * 		referrer: (string().annotate([label("Who sent you?")])).optional(),
+ * 		notes: string(),
+ * 	},
+ * });
+ *
+ * const node = nodeOf(signUp);
+ * const fields: { key: string; label: string }[] = [];
+ * if (isolate(node, "ObjectNode")) {
+ * 	for (const [key, entry] of Object.entries(union(node).shape)) {
+ * 		const schema = "schema" in entry ? entry.schema : entry;
+ * 		const text = unwrapOr(annotation({ schema, key: label }), key);
+ * 		fields.push({ key, label: text });
+ * 	}
+ * }
+ *
+ * assertEquals(fields, [
+ * 	{ key: "name", label: "Full name" },
+ * 	{ key: "email", label: "Email" },
+ * 	{ key: "referrer", label: "Who sent you?" },
+ * 	{ key: "notes", label: "notes" },
+ * ]);
+ * ```
+ */
+export function annotation<T>(options: mini.AnnotationOptions<T>): Option<T> {
+	return Option.fromMini(mini.annotation(options));
+}
+
+/**
  * A schema with a view: `new Schema(init)` with `view`'s own properties
  * copied onto it, so the schema exposes its children typed as passed. A
  * view holds no state of its own; pass the same children the schema's node
  * holds. Use it with `custom()` nodes to give a composite of your own typed
  * children. A reserved key ({@linkcode ReservedViewKey}) is a type error;
  * since a view widened by assignment can still carry one, `viewed` also
- * panics with a `TypeError` on a symbol key, a reserved name or
- * `__proto__`, rather than let it replace the schema's params or shadow a
- * method.
+ * panics on a symbol key, a reserved name or `__proto__`, rather than let it
+ * replace the schema's params or shadow a method.
  *
  * @template I - The input type
  * @template O - The output type
@@ -877,13 +967,15 @@ export class SchemaWith<
  * @template V - The view
  * @param options - The schema's init, and its view
  * @returns The schema, with the view's properties
+ * @throws {Panic} `Panic (schema/InvalidViewKey)`, whose cause is an issue holding the key, when a key
+ * of `view` is not one a view may have
  * @example
  * ```ts
  * import { assertStrictEquals } from "@std/assert";
  * import { getStructParams } from "@sekhmet/primordials/struct";
- * import { custom, nodeKind } from "@sekhmet/schema/core";
+ * import { custom, nodeKind } from "@sekhmet/schema/node/mini";
  * import { viewed } from "@sekhmet/schema/core";
- * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { string } from "@sekhmet/schema/primitives";
  *
  * const Labelled = nodeKind<{ readonly label: string }>({ name: "Labelled" });
  * const text = string();

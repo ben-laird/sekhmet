@@ -11,7 +11,8 @@
  * @module
  */
 
-import { panic } from "@sekhmet/panic/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 
 /**
  * A job's cleanup stack: what the job registers is disposed in reverse
@@ -21,7 +22,7 @@ import { panic } from "@sekhmet/panic/mini/core";
  * The methods mirror `AsyncDisposableStack`'s names and meaning, and so its
  * positional parameters too. There is no `disposeAsync`: the runner owns
  * disposal. Registering once disposal has started is a bug, and panics
- * (`CleanupAfterDispose`).
+ * (`job/CleanupAfterDispose`).
  */
 export interface Cleanup {
 	/**
@@ -34,7 +35,7 @@ export interface Cleanup {
 	 * Registers `resource`'s `[Symbol.asyncDispose]()`, or its
 	 * `[Symbol.dispose]()` if it has no async one, and returns it. `null`
 	 * and `undefined` are returned as they are, registering nothing. A
-	 * resource with neither method is a bug, and panics (`NotDisposable`).
+	 * resource with neither method is a bug, and panics (`job/NotDisposable`).
 	 *
 	 * @param resource The resource to dispose
 	 * @returns `resource`
@@ -54,13 +55,21 @@ export interface Cleanup {
 }
 
 /**
- * The cause of a `Cleanup` misuse panic: `CleanupAfterDispose` (a
- * registration once disposal started) or `NotDisposable` (`use` with a
- * value that has neither dispose method).
+ * The value of the `job/CleanupAfterDispose` issue a registration panics
+ * with once disposal started.
  */
-export interface CleanupMisuseCause {
-	/** The method that was misused */
+interface CleanupAfterDisposeInfo {
+	/** The method called too late */
 	readonly method: "defer" | "use" | "adopt";
+}
+
+/**
+ * The value of the `job/NotDisposable` issue `use` panics with, given a value
+ * that has neither dispose method.
+ */
+interface NotDisposableInfo {
+	/** The method given it */
+	readonly method: "use";
 }
 
 /**
@@ -101,15 +110,20 @@ export function cleanupStack(): CleanupStack {
 		method,
 		disposer,
 	}: {
-		readonly method: CleanupMisuseCause["method"];
+		readonly method: CleanupAfterDisposeInfo["method"];
 		readonly disposer: () => unknown;
 	}): void => {
 		if (disposing) {
-			panic<CleanupMisuseCause>({
-				name: "CleanupAfterDispose",
-				message: `cleanup.${method}() was called after the job's cleanup started`,
-				cause: { method },
-			});
+			raiseToPanic(
+				issue<CleanupAfterDisposeInfo>({
+					code: "job/CleanupAfterDispose",
+					message: "A cleanup was registered after the job's cleanup started.",
+					value: { method },
+				}),
+				{
+					message: `cleanup.${method}() was called after the job's cleanup started`,
+				},
+			);
 		}
 		disposers.push(disposer);
 	};
@@ -125,12 +139,18 @@ export function cleanupStack(): CleanupStack {
 			}
 			const disposer = disposerOf(resource);
 			if (disposer === undefined) {
-				return panic<CleanupMisuseCause>({
-					name: "NotDisposable",
-					message:
-						"cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose",
-					cause: { method: "use" },
-				});
+				return raiseToPanic(
+					issue<NotDisposableInfo>({
+						code: "job/NotDisposable",
+						message:
+							"cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose.",
+						value: { method: "use" },
+					}),
+					{
+						message:
+							"cleanup.use() was given a value with neither Symbol.asyncDispose nor Symbol.dispose",
+					},
+				);
 			}
 			register({ method: "use", disposer });
 			return resource;

@@ -5,10 +5,11 @@
  */
 
 import { union } from "@sekhmet/enum/core/mini";
-import { Ok, type Result } from "@sekhmet/enum/result/mini";
-import { isErr } from "@sekhmet/enum/result/mini/predicates";
-import { unwrap } from "@sekhmet/enum/result/mini/unwrap";
-import { panic } from "@sekhmet/panic/mini/core";
+import { Err, Ok, type Result } from "@sekhmet/enum/result";
+import { isErr, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { cleanupStack } from "@/src/cleanup.ts";
 import type { NeedEnds } from "@/src/condition.ts";
@@ -21,7 +22,7 @@ import {
 } from "@/src/end/main/mod.ts";
 import { unmet } from "@/src/end/mini/fold.ts";
 import { unerased } from "@/src/erasure.ts";
-import { JobEvent } from "@/src/event.ts";
+import * as events from "@/src/event/main/mod.ts";
 import {
 	type GraphNode,
 	type NodeNeed,
@@ -30,8 +31,8 @@ import {
 } from "@/src/graph.ts";
 import type {
 	GraphError,
-	UndeclaredGuardReadCause,
-} from "@/src/graph-error.ts";
+	UndeclaredGuardReadInfo,
+} from "@/src/graph-error/main/mod.ts";
 import type { BoundJob, Job, Roots, StepDefinition } from "@/src/job.ts";
 import type { AnyNeed, EndView, Guard } from "@/src/need.ts";
 import { resolveNeeds } from "@/src/plan-data.ts";
@@ -61,11 +62,11 @@ export interface RunOptions<M, J extends Roots<M>> {
 	 */
 	readonly failFast?: boolean | undefined;
 	/**
-	 * Receives each {@linkcode JobEvent} as it happens. It must not throw: a
+	 * Receives each {@linkcode events.JobEvent} as it happens. It must not throw: a
 	 * throw cancels the run, the hook gets no more events, and `runJobs`
 	 * rejects with it once every job has settled
 	 */
-	readonly onEvent?: ((event: JobEvent) => void) | undefined;
+	readonly onEvent?: ((event: events.JobEvent) => void) | undefined;
 }
 
 /**
@@ -114,9 +115,10 @@ export interface RunReport<J> {
 }
 
 /**
- * The cause of the panic for a `r.step` called after its job finished.
+ * The value of the `job/StepAfterFinish` issue a `r.step` called after its
+ * job finished panics with.
  */
-export interface JobMisuseCause {
+interface StepAfterFinishInfo {
 	/** The job whose body misused the step */
 	readonly job: string;
 }
@@ -170,7 +172,6 @@ export interface JobMisuseCause {
  *
  * @example
  * ```ts
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { always, defineJobs, runJobs } from "@sekhmet/job";
  * import { assert, assertEquals } from "@std/assert";
  *
@@ -193,12 +194,10 @@ export interface JobMisuseCause {
  * 	run: (_r, { test }) => test.isBlocked(),
  * });
  *
- * const report = unwrap(
- * 	await runJobs({ jobs: { test, cleanup } }),
- * );
+ * const report = (await runJobs({ jobs: { test, cleanup } })).unwrap();
  * assertEquals(report.passed, false);
  * assert(report.outcomes.test.isBlocked());
- * assertEquals(report.outcomes.cleanup.value().unwrap(), true);
+ * assertEquals(report.outcomes.cleanup.succeeded().unwrap(), true);
  * ```
  */
 export function runJobs<J extends Roots<undefined>>(
@@ -217,17 +216,16 @@ export function runJobs<J extends Roots<undefined>>(
  *
  * @example
  * ```ts
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { defineJobs, runJobs } from "@sekhmet/job";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs((meta: { readonly version: string }) => meta);
  * const tag = job({ name: "tag", run: (r) => `v${r.ctx.version}` });
  *
- * const report = unwrap(
- * 	await runJobs({ jobs: { tag }, meta: { version: "1.2.0" } }),
- * );
- * assertEquals(report.outcomes.tag.value().unwrap(), "v1.2.0");
+ * const report = (
+ * 	await runJobs({ jobs: { tag }, meta: { version: "1.2.0" } })
+ * ).unwrap();
+ * assertEquals(report.outcomes.tag.succeeded().unwrap(), "v1.2.0");
  * ```
  */
 export function runJobs<M, J extends Roots<M>>(
@@ -249,7 +247,7 @@ export async function runJobs<M, J extends Roots<M>>({
 	const planned = planGraph(
 		Object.values(jobs).map((job) => getStructParams(job).bind(given)),
 	);
-	if (isErr(planned)) return planned;
+	if (isErr(planned)) return Err(unwrapErr(planned));
 	const graph = unwrap(planned);
 
 	const cancel = new AbortController();
@@ -262,7 +260,7 @@ export async function runJobs<M, J extends Roots<M>>({
 		bug = { error };
 		cancel.abort(error);
 	};
-	const onEvent = (event: JobEvent): void => {
+	const onEvent = (event: events.JobEvent): void => {
 		if (hookBroken) return;
 		try {
 			hook(event);
@@ -356,11 +354,16 @@ export async function runJobs<M, J extends Roots<M>>({
 							? undefined
 							: settled.get(settledRead.need);
 					if (!declared || outcome === undefined) {
-						return panic<UndeclaredGuardReadCause>({
-							name: "UndeclaredGuardRead",
-							message: `a guard of job "${job.name}" (${guard.describe}) read "${name}", which it didn't declare in its reads`,
-							cause: { job: job.name, guard: guard.describe, read: name },
-						});
+						return raiseToPanic(
+							issue<UndeclaredGuardReadInfo>({
+								code: "job/UndeclaredGuardRead",
+								message: "A guard read a need it didn't declare in its reads.",
+								value: { job: job.name, guard: guard.describe, read: name },
+							}),
+							{
+								message: `a guard of job "${describeThrown(job.name)}" (${describeThrown(guard.describe)}) read "${describeThrown(name)}", which it didn't declare in its reads`,
+							},
+						);
 					}
 					return unerased(outcome);
 				},
@@ -411,7 +414,7 @@ export async function runJobs<M, J extends Roots<M>>({
 				return union(outcome);
 			},
 		});
-		onEvent(new JobEvent("Started", { job: job.name }));
+		onEvent(events.Started({ job: job.name }));
 		return finish({ job, outcome: await body({ job, needs: resolved }) });
 	}
 
@@ -430,19 +433,24 @@ export async function runJobs<M, J extends Roots<M>>({
 			run: work,
 		}: StepDefinition<U>): Promise<U> => {
 			if (!running) {
-				panic<JobMisuseCause>({
-					name: "StepAfterFinish",
-					message: `r.step({ name: "${step}" }) was called after job "${name}" finished`,
-					cause: { job: name },
-				});
+				raiseToPanic(
+					issue<StepAfterFinishInfo>({
+						code: "job/StepAfterFinish",
+						message: "A step was called after its job finished.",
+						value: { job: name },
+					}),
+					{
+						message: `r.step({ name: "${describeThrown(step)}" }) was called after job "${describeThrown(name)}" finished`,
+					},
+				);
 			}
-			onEvent(new JobEvent("StepStarted", { job: name, step }));
+			onEvent(events.StepStarted({ job: name, step }));
 			try {
 				const value = await work();
-				onEvent(new JobEvent("StepSucceeded", { job: name, step }));
+				onEvent(events.StepSucceeded({ job: name, step }));
 				return value;
 			} catch (error) {
-				onEvent(new JobEvent("StepFailed", { job: name, step, error }));
+				onEvent(events.StepFailed({ job: name, step, error }));
 				throw error;
 			}
 		};
@@ -478,7 +486,7 @@ export async function runJobs<M, J extends Roots<M>>({
 		counted.push({ outcome, continueOnError });
 		onEvent(terminalEvent({ job: name, outcome }));
 		if (failFast && outcome.isFailed() && !continueOnError) {
-			cancel.abort(new Error(`failFast: job "${name}" failed`));
+			cancel.abort(new Error(`failFast: job "${describeThrown(name)}" failed`));
 		}
 		return outcome;
 	}
@@ -527,11 +535,11 @@ function terminalEvent({
 }: {
 	readonly job: string;
 	readonly outcome: JobEnd<unknown>;
-}): JobEvent {
-	if (outcome.isSkipped()) return new JobEvent("Skipped", { job });
-	if (outcome.isCancelled()) return new JobEvent("Cancelled", { job });
+}): events.JobEvent {
+	if (outcome.isSkipped()) return events.Skipped({ job });
+	if (outcome.isCancelled()) return events.Cancelled({ job });
 	if (outcome.isBlocked()) {
-		return new JobEvent("Blocked", { job, blockedBy: union(outcome) });
+		return events.Blocked({ job, blockedBy: union(outcome) });
 	}
-	return new JobEvent("Finished", { job, outcome });
+	return events.Finished({ job, outcome });
 }

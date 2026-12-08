@@ -138,9 +138,13 @@ export interface ThrottledOptions {
 }
 
 /**
- * Returns a {@linkcode ScheduleFn} that runs up to `turnsPerTick` consecutive
- * turns synchronously, then yields to the macrotask queue for one tick before
- * resuming. Uses `turnIndex` to determine when to yield.
+ * Returns a {@linkcode ScheduleFn} that yields to the macrotask queue before
+ * every `turnsPerTick`-th turn (by `turnIndex`, so the first turn of a new
+ * scheduler yields), and runs the turns between synchronously, with one
+ * exception: a turn whose `reason` is `"Started"`, new work reaching an idle
+ * scheduler, runs on a microtask instead. So `fork` always returns before its
+ * effect runs, whatever ran on the scheduler before, while a fiber resuming
+ * from an await carries on synchronously as the count allows.
  *
  * This balances throughput (multiple turns per tick) with responsiveness
  * (periodic macrotask yields so I/O and rendering are not starved).
@@ -157,10 +161,13 @@ export interface ThrottledOptions {
  */
 export function throttled(options?: ThrottledOptions): ScheduleFn {
 	const turnsPerTick = options?.turnsPerTick ?? 4;
-	return (runStep, { turnIndex }) => {
+	return (runStep, { turnIndex, reason }) => {
 		if (turnIndex % turnsPerTick === 0) {
 			// Every `turnsPerTick` turns, yield to the macrotask queue
 			setTimeout(runStep, 0);
+		} else if (reason === "Started") {
+			// New work never runs inside the call that started it
+			queueMicrotask(runStep);
 		} else {
 			// Otherwise run synchronously to keep throughput high
 			runStep();
@@ -190,8 +197,11 @@ export interface BatchedOptions {
  * previous turn ran fewer steps (queue is nearly empty), `setTimeout` is used
  * to yield generously.
  *
- * On the first scheduling call (`stepsLastTurn === 0`), defaults to
- * `queueMicrotask` so the first batch of work starts promptly.
+ * A turn whose `reason` is `"Started"`, new work reaching an idle scheduler,
+ * always runs on a microtask, as on a new scheduler, so a burst of new work
+ * starts the same way whatever ran before it. A `"Resumed"` or `"Continued"`
+ * turn reads `stepsLastTurn`, so a fiber awaiting in a loop backs off to
+ * `setTimeout` and lets timers and I/O run.
  *
  * @param options - Configuration for the batch threshold
  *
@@ -207,10 +217,10 @@ export interface BatchedOptions {
  */
 export function batched(options?: BatchedOptions): ScheduleFn {
 	const fullTurnThreshold = options?.fullTurnThreshold ?? 64;
-	return (runStep, { stepsLastTurn }) => {
-		// stepsLastTurn === 0 on the first call (no prior turn); treat as busy
-		// so the initial batch starts immediately.
-		if (stepsLastTurn === 0 || stepsLastTurn >= fullTurnThreshold) {
+	return (runStep, { stepsLastTurn, reason }) => {
+		// New work starts promptly; stepsLastTurn belongs to the burst before it.
+		// Resumed work backs off, or a fiber awaiting in a loop starves timers.
+		if (reason === "Started" || stepsLastTurn >= fullTurnThreshold) {
 			queueMicrotask(runStep);
 		} else {
 			setTimeout(runStep, 0);

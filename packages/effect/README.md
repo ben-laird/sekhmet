@@ -32,7 +32,7 @@ import { Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Ok } from "@sekhmet/enum/result/mini";
+import { Ok } from "@sekhmet/enum/result";
 
 // Describe the work
 const effect = Success(20)
@@ -49,15 +49,35 @@ const runtime = new Runtime({
 const results: unknown[] = [];
 fork(runtime, effect).join((result) => results.push(result));
 
-assertEquals(results, [Ok(42)]);
+assertEquals(
+	results,
+	[Ok(42)],
+	"the fiber should succeed with the chained value",
+);
 ```
 
 ## Main and mini
 
-`effect` and `fiber` come in two styles with the same behaviour: main classes
-with methods (`@sekhmet/effect/effect`, `@sekhmet/effect/fiber`) and
-tree-shakable free functions (`@sekhmet/effect/effect/mini`,
-`@sekhmet/effect/fiber/mini`).
+`effect`, `fiber` and the enums (`continuation`, `effect-error`,
+`fiber-error`, `fiber-state`, `scheduler-state`) come in two styles with the
+same behaviour: main classes with methods (`@sekhmet/effect/effect`,
+`@sekhmet/effect/fiber-error`, …) and tree-shakable free functions
+(`@sekhmet/effect/effect/mini`, `@sekhmet/effect/fiber-error/mini`, …). Each
+enum has a constructor per variant, `is…` predicates, accessors and the
+`expect…`/`unwrap…` set, like `Option` and `Result`:
+
+```ts
+import { assertEquals } from "@std/assert";
+import { Cancelled, Failed } from "@sekhmet/effect/fiber-error";
+
+assertEquals(Failed("offline").unwrapFailed(), "offline");
+assertEquals(Cancelled().isCancelled(), true);
+```
+
+Each style hands out its own values, and both read the same fibers. Main's
+`fiber.join` and `fiber.joinEffect`, and main `FiberState`'s `complete` and
+`unwrapComplete`, give a main `Result` of a main `FiberError`; mini's functions
+give mini ones:
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -81,27 +101,59 @@ join(
 	(result) => results.push(result),
 );
 
-assertEquals(results, [Ok(2)]);
+assertEquals(
+	results,
+	[Ok(2)],
+	"the fiber should succeed with the mapped value",
+);
 ```
 
 ## Entrypoints
 
-| Entrypoint                     | What it holds                                                                                      |
-| ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `@sekhmet/effect`              | everything below (main style)                                                                      |
-| `@sekhmet/effect/effect`       | `Effect`, `Success`, `Failure`, `EffectError`                                                      |
-| `@sekhmet/effect/fiber`        | `Fiber`, `fork`, `FiberError`                                                                      |
-| `@sekhmet/effect/continuation` | `Ready`, `Async`, `Deferred`: the steps an effect returns                                          |
-| `@sekhmet/effect/runtime`      | `Runtime`: an effect's input and scheduler                                                         |
-| `@sekhmet/effect/scheduler`    | `Scheduler` and the `sync`, `microtask`, `macrotask`, `adaptive`, `throttled`, `batched` schedules |
-| `@sekhmet/effect/concurrency`  | `zip` and `joinEffect`                                                                             |
+| Entrypoint                        | What it holds                                                                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@sekhmet/effect`                 | everything below (main style), except `Failed` and `Running`: import those from their subpaths                                              |
+| `@sekhmet/effect/effect`          | `Effect`, `Success`, `Failure`, `ask`                                                                                                       |
+| `@sekhmet/effect/effect-error`    | `EffectError`: `Failed`, `ExceptionOccurred`                                                                                                |
+| `@sekhmet/effect/execution`       | `fork`                                                                                                                                      |
+| `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                                                             |
+| `@sekhmet/effect/fiber-error`     | `FiberError`: `Failed`, `Cancelled`, `Panicked`; and `FiberResult`                                                                          |
+| `@sekhmet/effect/fiber-state`     | `FiberState`: `Queued`, `Running`, `Suspended`, `Complete`                                                                                  |
+| `@sekhmet/effect/continuation`    | `Continuation`: `Ready`, `Async`, `Deferred`, `Chained`, the steps an effect returns                                                        |
+| `@sekhmet/effect/runtime`         | `Runtime`: an effect's input and scheduler                                                                                                  |
+| `@sekhmet/effect/scheduler`       | `Scheduler` (`run` new work, `resume` work going on) and the `sync`, `microtask`, `macrotask`, `adaptive`, `throttled`, `batched` schedules |
+| `@sekhmet/effect/scheduler-state` | `SchedulerState`: `Idle`, `Scheduled`, `Running`                                                                                            |
+| `@sekhmet/effect/concurrency`     | `zip`, `zipWith` and `joinEffect`; `ZipWithParams`; and `JoinedEffect`, the type of what `joinEffect` returns                               |
+
+Every split entrypoint has a `/mini` twin of free functions. `concurrency` and
+`execution` have no split, so they hand out main values, as `zip`, `zipWith`,
+`joinEffect` and `fork` do at the root; the mini ones are in
+`@sekhmet/effect/effect/mini` (`zip`, `zipWith`) and `@sekhmet/effect/fiber/mini`
+(`joinEffect`, `fork`), and `@sekhmet/effect/concurrency/concurrency` holds the
+mini `zip`, `zipWith` and `joinEffect`.
+`execution` has no mini path of its own.
+
+Some values are mini in main too: the `Fiber` that `ctx.fork` starts, what a
+`match` on a `FiberState` hands its arms and what its `Queued`, `Running` and
+`Suspended` records hold, and the results and continuations inside a
+continuation. So are the values the types that main shares with mini name:
+`FiberResult`, `Finalizer`, `FiberParams`, `FiberStateVariants`, `EffectFn`,
+`EffectResult`, `EffectOutput` and the continuation types
+(`AsyncContinuation`, `DeferredContinuation`, `ChainedContinuation`,
+`ChainedSteps` and `ContinuationVariants`). `getStructParams` gives those too.
 
 ## Learn more
 
 - Guides: [getting started](docs/getting-started.md),
-  [concepts](docs/concepts.md) and [recipes](docs/recipes.md), also on the
+  [concepts](docs/concepts.md), [recipes](docs/recipes.md),
+  [choose a continuation](docs/continuations.md) (writing an effect or an
+  operator by hand), [testing effects](docs/testing.md) and
+  [common mistakes](docs/common-mistakes.md) (look up what you see), also on the
   [docs site](https://ben-laird.github.io/sekhmet/effect/).
 - API reference: [jsr.io/@sekhmet/effect](https://jsr.io/@sekhmet/effect).
+- Design: the
+  [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/effect.md)
+  keeps the history of the package's design decisions.
 
 ## License
 

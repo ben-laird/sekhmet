@@ -11,7 +11,9 @@ import {
 	type Unsubscribe,
 } from "@sekhmet/dispatch";
 import { isolate, match, union } from "@sekhmet/enum/core/mini";
-import { None, type Option, Some } from "@sekhmet/enum/option/mini";
+import { None, type Option, Some } from "@sekhmet/enum/option";
+import { expectReady } from "@sekhmet/enum/poll/mini";
+import { Result as MainResult } from "@sekhmet/enum/result";
 import {
 	Err,
 	isErr,
@@ -20,43 +22,51 @@ import {
 	unwrap,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { type Panic, type PanicRuntime, panic } from "@sekhmet/panic";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { asPanic, type Panic, type PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	isPanicked,
 	unwrap as unwrapOutcome,
 	unwrapPanicked,
 } from "@sekhmet/panic/outcome/mini";
 import { block } from "@sekhmet/primordials/scoping";
-import { map, resolved, type Vow, value as vowValue } from "@sekhmet/vow/mini";
-import { invariant } from "@sekhmet/workflow/invariant";
-import { Adoption } from "./adoption.ts";
-import { causeOf, type EndReport, Phase } from "./phase.ts";
-import { Registration } from "./registration.ts";
 import {
-	asPanic,
+	map,
+	poll,
+	resolved,
+	type Vow,
+	value as vowValue,
+} from "@sekhmet/vow/mini";
+import { invariant } from "@sekhmet/workflow/invariant";
+import {
+	Adopted,
+	type Adoption,
+	AlreadyOwned,
+	ChildEnded,
+	ParentEnded,
+	WouldCycle,
+} from "./adoption/main/mod.ts";
+import { causeOf, type EndReport } from "./end-report.ts";
+import {
+	Alive,
+	Ended,
+	type EndFailure,
+	Ending,
+	type Phase,
+} from "./phase/main/mod.ts";
+import {
+	AfterEnd,
+	DuringEnd,
+	Registered,
+	type Registration,
+} from "./registration/main/mod.ts";
+import {
 	installDisposers,
+	namingThrows,
 	runCleanup,
 	throwIfFailed,
 } from "./teardown.ts";
-
-/**
- * The only parts of a panic runtime a lifetime needs: the boundaries that
- * isolate and report a throw. Pass the runtime itself.
- *
- * @example
- * ```ts
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import { Lifetime, type LifetimePanics } from "@sekhmet/lifetime";
- *
- * const panics: LifetimePanics = definePanicRuntime();
- * const lifetime = new Lifetime<undefined, string>({ value: undefined, panics });
- * lifetime.end("done");
- * ```
- */
-export type LifetimePanics = Pick<
-	PanicRuntime,
-	"catchUnwind" | "catchUnwindAsync"
->;
 
 /**
  * A cleanup, given the cause the lifetime ended with. It is synchronous, or
@@ -138,7 +148,7 @@ interface OwnerLink<out C> {
  *
  * @example
  * ```ts
- * import { None, Some } from "@sekhmet/enum/option/mini";
+ * import { None, Some } from "@sekhmet/enum/option";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { Lifetime } from "@sekhmet/lifetime";
  * import { assertEquals } from "@std/assert";
@@ -188,11 +198,11 @@ export class Lifetime<T, C> {
 	readonly ending: DispatchSignal<C>;
 	/**
 	 * Dispatches the report once the teardown has finished: `Ok(cause)`, or
-	 * `Err` with the cause and every cleanup's panic.
+	 * `Err` with the cause and every cleanup's panic. The report is a main
+	 * `Result`, so it has methods.
 	 *
 	 * @example
 	 * ```ts
-	 * import { isOk } from "@sekhmet/enum/result/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert } from "@std/assert";
@@ -204,12 +214,12 @@ export class Lifetime<T, C> {
 	 * lifetime.defer(() => Promise.resolve());
 	 *
 	 * lifetime.end("done");
-	 * assert(isOk(await lifetime.ended.wait()));
+	 * assert((await lifetime.ended.wait()).isOk());
 	 * ```
 	 */
 	readonly ended: DispatchSignal<EndReport<C>>;
 
-	readonly #panics: LifetimePanics;
+	readonly #panics: PanicBoundary;
 	readonly #ownDisposeCause: Option<C>;
 	#value: Option<T>;
 	readonly #stack: Entry<C>[] = [];
@@ -230,7 +240,7 @@ export class Lifetime<T, C> {
 		disposeCause,
 	}: {
 		readonly value: T;
-		readonly panics: LifetimePanics;
+		readonly panics: PanicBoundary;
 		readonly disposeCause?: C;
 	}) {
 		this.#value = Some(value);
@@ -240,10 +250,8 @@ export class Lifetime<T, C> {
 		} else {
 			this.#ownDisposeCause = Some(disposeCause);
 		}
-		this.#endingController = new DispatchController<C>(panics.catchUnwind);
-		this.#endedController = new DispatchController<EndReport<C>>(
-			panics.catchUnwind,
-		);
+		this.#endingController = new DispatchController<C>({ panics });
+		this.#endedController = new DispatchController<EndReport<C>>({ panics });
 		this.ending = this.#endingController.signal;
 		this.ended = this.#endedController.signal;
 	}
@@ -255,7 +263,6 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isolate } from "@sekhmet/enum/core/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert } from "@std/assert";
@@ -264,27 +271,27 @@ export class Lifetime<T, C> {
 	 * 	value: 1,
 	 * 	panics: definePanicRuntime(),
 	 * });
-	 * assert(isolate(lifetime.phase(), "Alive"));
+	 * assert(lifetime.phase().isAlive());
 	 *
 	 * lifetime.end("done");
-	 * assert(isolate(lifetime.phase(), "Ended"));
+	 * assert(lifetime.phase().isEnded());
 	 * ```
 	 */
 	phase(): Phase<T, C> {
 		const ended = this.ended.poll();
 		if (isolate(ended, "Ready")) {
-			return new Phase<T, C>("Ended", union(ended));
+			return Ended<T, C>(union(ended));
 		}
 		const ending = this.ending.poll();
 		if (isolate(ending, "Ready")) {
-			return new Phase<T, C>("Ending", union(ending));
+			return Ending<T, C>(union(ending));
 		}
 		const value = this.#value;
 		invariant(isolate(value, "Some"), {
 			expectedBehavior:
 				"a lifetime should hold its value until it starts ending",
 		});
-		return new Phase<T, C>("Alive", union(value));
+		return Alive<T, C>(union(value));
 	}
 
 	/**
@@ -295,7 +302,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { None, Some } from "@sekhmet/enum/option/mini";
+	 * import { None, Some } from "@sekhmet/enum/option";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -329,7 +336,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { None, Some } from "@sekhmet/enum/option/mini";
+	 * import { None, Some } from "@sekhmet/enum/option";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -363,13 +370,12 @@ export class Lifetime<T, C> {
 	 * @param cleanup Runs once, with the cause; sync or async
 	 * @returns `Registered(unregister)` while Alive, `DuringEnd` while
 	 *   ending, or `AfterEnd(ran)` once ended
-	 * @throws The `Panic (PanicHook)` of a double fault, when the lifetime
+	 * @throws The `Panic (panic/HookFailure)` of a double fault, when the lifetime
 	 *   has ended and the cleanup it runs at once throws while the panic hook
 	 *   throws too
 	 *
 	 * @example
 	 * ```ts
-	 * import { isolate } from "@sekhmet/enum/core/mini";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert, assertEquals } from "@std/assert";
@@ -383,7 +389,7 @@ export class Lifetime<T, C> {
 	 * 	ran.push(`closed: ${cause}`);
 	 * });
 	 *
-	 * assert(isolate(registration, "Registered"));
+	 * assert(registration.isRegistered());
 	 * lifetime.end("done");
 	 * assertEquals(ran, ["closed: done"]);
 	 * ```
@@ -399,21 +405,18 @@ export class Lifetime<T, C> {
 					);
 				} catch (thrown: unknown) {
 					onDoubleFault(thrown);
-					return resolved([
-						asPanic({ payload: thrown, name: "CleanupFailed" }),
-					]);
+					return resolved([asPanic({ thrown, name: "CleanupFailed" })]);
 				}
 			},
 		};
 		return match(this.phase())({
-			Alive: () => new Registration("Registered", this.#push(entry)),
+			Alive: () => Registered(this.#push(entry)),
 			Ending: () => {
 				this.#stack.push(entry);
-				return new Registration("DuringEnd");
+				return DuringEnd();
 			},
 			Ended: (report) => {
-				return new Registration(
-					"AfterEnd",
+				return AfterEnd(
 					runCleanup({ cleanup: () => cleanup(causeOf(report)), panics }),
 				);
 			},
@@ -452,7 +455,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -494,8 +497,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isolate } from "@sekhmet/enum/core/mini";
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert, assertEquals } from "@std/assert";
@@ -504,7 +506,7 @@ export class Lifetime<T, C> {
 	 * const server = new Lifetime<string, string>({ value: "server", panics });
 	 * const socket = new Lifetime<string, string>({ value: "socket", panics });
 	 *
-	 * assert(isolate(server.adopt({ child: socket }), "Adopted"));
+	 * assert(server.adopt({ child: socket }).isAdopted());
 	 * server.end("shutdown");
 	 * assertEquals(socket.ending.poll(), Ready("shutdown"));
 	 * ```
@@ -539,13 +541,13 @@ export class Lifetime<T, C> {
 		readonly fromParent: (cause: C) => D;
 	}): Adoption {
 		if (child.#owner !== undefined) {
-			return new Adoption("AlreadyOwned");
+			return AlreadyOwned();
 		}
 		if (this.#ownedBy(child)) {
-			return new Adoption("WouldCycle");
+			return WouldCycle();
 		}
-		if (!isolate(child.phase(), "Alive")) {
-			return new Adoption("ChildEnded");
+		if (!child.phase().isAlive()) {
+			return ChildEnded();
 		}
 		const panics = this.#panics;
 		return match(this.phase())({
@@ -586,7 +588,7 @@ export class Lifetime<T, C> {
 						return Ok(Some(unwrap(mapped)));
 					},
 				};
-				return new Adoption("Adopted");
+				return Adopted();
 			},
 			Ending: (cause) => {
 				// Born dead: ended at once, and the teardown running waits for it.
@@ -605,7 +607,7 @@ export class Lifetime<T, C> {
 				if (doubleFault !== undefined) {
 					throw doubleFault.thrown;
 				}
-				return new Adoption("ParentEnded");
+				return ParentEnded();
 			},
 			Ended: (report) => {
 				let doubleFault: { readonly thrown: unknown } | undefined;
@@ -622,7 +624,7 @@ export class Lifetime<T, C> {
 				if (doubleFault !== undefined) {
 					throw doubleFault.thrown;
 				}
-				return new Adoption("ParentEnded");
+				return ParentEnded();
 			},
 		});
 	}
@@ -670,7 +672,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -703,7 +705,7 @@ export class Lifetime<T, C> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
@@ -754,14 +756,14 @@ export class Lifetime<T, C> {
 	 * @example
 	 * ```ts
 	 * import { DispatchController } from "@sekhmet/dispatch";
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const panics = definePanicRuntime();
 	 * const lifetime = new Lifetime<undefined, string>({ value: undefined, panics });
-	 * const cancel = new DispatchController<string>(panics.catchUnwind);
+	 * const cancel = new DispatchController<string>({ panics });
 	 * lifetime.endWhen(cancel.signal);
 	 *
 	 * cancel.dispatch("user cancelled");
@@ -799,7 +801,7 @@ export class Lifetime<T, C> {
 	 * A cleanup's throw or rejection never reaches the caller: it becomes a
 	 * `Panic` in the report. The one exception is a double fault, the panic
 	 * hook throwing while it reports a throw, so that the boundary throws a
-	 * `Panic (PanicHook)`:
+	 * `Panic (panic/HookFailure)`:
 	 *
 	 * - During the synchronous part of `end`, the teardown still drains as
 	 *   far as it can synchronously, then `end` rethrows the first double
@@ -812,13 +814,13 @@ export class Lifetime<T, C> {
 	 *
 	 * @param cause Why the lifetime ends; given to every cleanup and child
 	 * @returns The `ended` signal, which dispatches the report
-	 * @throws The first `Panic (PanicHook)` of a double fault during the
+	 * @throws The first `Panic (panic/HookFailure)` of a double fault during the
 	 *   synchronous part of the teardown
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ok } from "@sekhmet/enum/result/mini";
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ok } from "@sekhmet/enum/result";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { Lifetime } from "@sekhmet/lifetime";
 	 * import { assert, assertEquals } from "@std/assert";
@@ -835,7 +837,7 @@ export class Lifetime<T, C> {
 	 * ```
 	 */
 	end(cause: C): DispatchSignal<EndReport<C>> {
-		if (!isolate(this.phase(), "Alive")) {
+		if (!this.phase().isAlive()) {
 			return this.ended;
 		}
 		this.#value = None();
@@ -854,16 +856,18 @@ export class Lifetime<T, C> {
 		try {
 			this.#endingController.dispatch(cause);
 		} catch (thrown: unknown) {
-			failures.push(asPanic({ payload: thrown, name: "ListenerFailed" }));
+			failures.push(asPanic({ thrown, name: "ListenerFailed" }));
 			onDoubleFault(thrown);
 		}
 		const finish = (): void => {
-			const report = block((): EndReport<C> => {
-				if (failures.length === 0) {
-					return Ok(cause);
-				}
-				return Err({ cause, panics: failures });
-			});
+			const report: EndReport<C> = MainResult.fromMini(
+				block((): Result<C, EndFailure<C>> => {
+					if (failures.length === 0) {
+						return Ok(cause);
+					}
+					return Err({ cause, panics: failures });
+				}),
+			);
 			try {
 				this.#endedController.dispatch(report);
 			} catch (thrown: unknown) {
@@ -898,20 +902,27 @@ export class Lifetime<T, C> {
 
 	/**
 	 * For `using`: ends the lifetime with its dispose cause, and throws its
-	 * cleanups' panics, chained as `SuppressedError`s when there are several.
+	 * cleanup's panic when one failed, or one
+	 * `Panic (lifetime/CleanupsFailed)` holding them all when several did.
 	 * The dispose cause is the lifetime's own, or its owner's mapped through
-	 * `fromParent`.
+	 * `fromParent`. If the `using` block's body threw too, the language
+	 * throws its own `SuppressedError` over both, which a panic boundary
+	 * wraps as a foreign throw.
 	 *
 	 * It throws only the failures of a teardown it started itself: if `end`
 	 * was already called, it does nothing, and whoever called `end` reads
 	 * the report. It is installed only where the runtime defines
 	 * `Symbol.dispose`; `end(cause)` is the explicit path everywhere.
 	 *
-	 * @throws `Panic (NoDisposeCause)` when it has no dispose cause; the
-	 *   panic of a `fromParent` that panicked while mapping one (the child
-	 *   is then released as a root); `Panic (AsyncCleanupUnderUsing)` when a
-	 *   cleanup is async (its teardown still runs to the end), which needs
-	 *   `await using`; and the cleanups' panics, when any failed
+	 * @throws `Panic (lifetime/NoDisposeCause)` when it has no dispose cause,
+	 *   whose cause is an issue of that code with the value `{ lifetime }`;
+	 *   the panic of a `fromParent` that panicked while mapping one (the
+	 *   child is then released as a root);
+	 *   `Panic (lifetime/AsyncCleanupUnderUsing)` when a cleanup is async
+	 *   (its teardown still runs to the end), which needs `await using`,
+	 *   with the value `{ lifetime }`; the cleanup's panic, when one failed;
+	 *   and `Panic (lifetime/CleanupsFailed)`, whose issue's value is a
+	 *   `CleanupsFailedInfo`, when several did
 	 *
 	 * @example
 	 * ```ts
@@ -937,17 +948,21 @@ export class Lifetime<T, C> {
 
 	/**
 	 * For `await using`: ends the lifetime with its dispose cause, awaits its
-	 * teardown, and rejects with its cleanups' panics, chained as
-	 * `SuppressedError`s when there are several.
+	 * teardown, and rejects with its cleanup's panic when one failed, or one
+	 * `Panic (lifetime/CleanupsFailed)` holding them all when several did.
+	 * If the `await using` block's body threw too, the language rejects
+	 * with its own `SuppressedError` over both.
 	 *
 	 * If `end` was already called, it only awaits the teardown, and never
 	 * rejects with its failures: whoever called `end` reads the report. It
 	 * is installed only where the runtime defines `Symbol.asyncDispose`.
 	 *
 	 * @returns A promise that settles once the teardown has finished
-	 * @throws `Panic (NoDisposeCause)` when it has no dispose cause; the
-	 *   panic of a `fromParent` that panicked while mapping one; and the
-	 *   cleanups' panics, when any failed
+	 * @throws `Panic (lifetime/NoDisposeCause)` when it has no dispose cause;
+	 *   the panic of a `fromParent` that panicked while mapping one; the
+	 *   cleanup's panic, when one failed; and
+	 *   `Panic (lifetime/CleanupsFailed)`, whose issue's value is a
+	 *   `CleanupsFailedInfo`, when several did
 	 *
 	 * @example
 	 * ```ts
@@ -986,23 +1001,26 @@ export class Lifetime<T, C> {
 	}
 
 	#dispose(): void {
-		if (!isolate(this.phase(), "Alive")) {
+		if (!this.phase().isAlive()) {
 			return;
 		}
 		const polled = this.end(this.#requireDisposeCause()).poll();
 		if (!isolate(polled, "Ready")) {
-			panic({
-				name: "AsyncCleanupUnderUsing",
-				message:
-					"a cleanup is async, so this lifetime needs `await using`, not `using`",
-				cause: undefined,
-			});
+			raiseToPanic(
+				issue({
+					code: "lifetime/AsyncCleanupUnderUsing",
+					message:
+						"A cleanup is async, so this lifetime needs `await using`, not `using`.",
+					hint: "Its teardown still runs to the end: wait for the lifetime's `ended` to read its report.",
+					value: { lifetime: this } satisfies AsyncCleanupUnderUsingInfo<T, C>,
+				}),
+			);
 		}
 		throwIfFailed(union(polled));
 	}
 
 	async #asyncDispose(): Promise<void> {
-		if (!isolate(this.phase(), "Alive")) {
+		if (!this.phase().isAlive()) {
 			await this.ended.wait();
 			return;
 		}
@@ -1016,15 +1034,36 @@ export class Lifetime<T, C> {
 		}
 		const option = unwrap(disposeCause);
 		if (!isolate(option, "Some")) {
-			return panic({
-				name: "NoDisposeCause",
-				message:
-					"this lifetime has no disposeCause, so `using` can't end it: pass one, or adopt it into a parent that has one",
-				cause: undefined,
-			});
+			return raiseToPanic(
+				issue({
+					code: "lifetime/NoDisposeCause",
+					message:
+						"This lifetime has no dispose cause, so `using` can't end it.",
+					hint: "Pass it a disposeCause, or adopt it into a parent that has one.",
+					value: { lifetime: this } satisfies NoDisposeCauseInfo<T, C>,
+				}),
+			);
 		}
 		return union(option);
 	}
+}
+
+/**
+ * The value of the `lifetime/NoDisposeCause` issue: the lifetime `using` met
+ * with no dispose cause.
+ */
+interface NoDisposeCauseInfo<T, C> {
+	/** The lifetime that has no dispose cause */
+	readonly lifetime: Lifetime<T, C>;
+}
+
+/**
+ * The value of the `lifetime/AsyncCleanupUnderUsing` issue: the lifetime
+ * whose async cleanup sync `using` met; its teardown still runs.
+ */
+interface AsyncCleanupUnderUsingInfo<T, C> {
+	/** The lifetime whose teardown is still running */
+	readonly lifetime: Lifetime<T, C>;
 }
 
 /**
@@ -1041,13 +1080,13 @@ function childEntry<C, U, D>({
 }: {
 	readonly child: Lifetime<U, D>;
 	readonly fromParent: (cause: C) => D;
-	readonly panics: LifetimePanics;
+	readonly panics: PanicBoundary;
 	/** Unlinks the child from its owner, making it a root */
 	readonly release: () => void;
 }): Entry<C> {
 	return {
 		run: ({ cause, onDoubleFault }) => {
-			if (!isolate(child.phase(), "Alive")) {
+			if (!child.phase().isAlive()) {
 				return map(child.ended.toVow(), () => []);
 			}
 			return endChild({
@@ -1079,7 +1118,7 @@ function endChild<C, U, D>({
 	readonly child: Lifetime<U, D>;
 	readonly fromParent: (cause: C) => D;
 	readonly cause: C;
-	readonly panics: LifetimePanics;
+	readonly panics: PanicBoundary;
 	readonly release: () => void;
 	readonly onDoubleFault: (thrown: unknown) => void;
 }): Vow<readonly Panic<unknown>[]> {
@@ -1116,10 +1155,16 @@ function mapCause<C, D>({
 }: {
 	readonly fromParent: (cause: C) => D;
 	readonly cause: C;
-	readonly panics: LifetimePanics;
+	readonly panics: PanicBoundary;
 }): Result<D, Panic<unknown>> {
-	// Boxed, so catchUnwind's promise guard sees an object, not a maybe-promise.
-	const caught = panics.catchUnwind(() => ({ mapped: fromParent(cause) }));
+	// Boxed, so a thenable D stays a value instead of being adopted
+	const boundary = panics.catchUnwind(
+		namingThrows({
+			work: () => ({ mapped: fromParent(cause) }),
+			name: "CauseMappingFailed",
+		}),
+	);
+	const caught = expectReady(poll(boundary), "the box settles at once");
 	if (isPanicked(caught)) {
 		return Err(causeMappingFailed(unwrapPanicked(caught)));
 	}
@@ -1127,7 +1172,7 @@ function mapCause<C, D>({
 }
 
 function causeMappingFailed(payload: unknown): Panic<unknown> {
-	return asPanic({ payload, name: "CauseMappingFailed" });
+	return asPanic({ thrown: payload, name: "CauseMappingFailed" });
 }
 
 function panicsOfCleanup(

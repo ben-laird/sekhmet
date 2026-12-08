@@ -6,7 +6,8 @@
  * @module
  */
 
-import { Lifetime, type LifetimePanics } from "@sekhmet/lifetime";
+import { Lifetime } from "@sekhmet/lifetime";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { Nun, type Observer } from "@/src/kernel/nun.ts";
 import { Closed, type Closer, Panicked } from "@/src/signal/mini/core.ts";
@@ -27,7 +28,7 @@ export function receiverOf<T, E>({
 	release,
 }: {
 	readonly node: Nun<T, E>;
-	readonly panics: LifetimePanics;
+	readonly panics: PanicBoundary;
 	readonly release: () => void;
 }): Receiver<T, E> {
 	const lifetime = new Lifetime<undefined, Closer>({
@@ -70,7 +71,7 @@ export function lift<A, B, E, F = E>({
 	};
 }): Receiver<B, F> {
 	const { panics } = getStructParams(source);
-	const node = new Nun<B, F>(panics.catchUnwind);
+	const node = new Nun<B, F>({ panics });
 	const { observer, release } = step(node);
 	const { observe } = getStructParams(source);
 	// A throwing step is a bug: the combinator stops, and says so downstream.

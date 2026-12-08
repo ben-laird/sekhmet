@@ -12,10 +12,13 @@ Deno.test("Left() builds the Left variant holding the value", () => {
 	const subject = Left(value);
 
 	// Then: it is a Left Either carrying the value, with a never right side
-	assertInstanceOf(subject, Either);
-	assertInstanceOf(subject, Enum);
-	assertEquals(unionKinds(subject), "Left");
-	assertEquals(union(subject), value);
+	assertInstanceOf(subject, Either, "Left() should build an Either");
+
+	assertInstanceOf(subject, Enum, "a Left should be an Enum");
+
+	assertEquals(unionKinds(subject), "Left", "Left() should build a Left");
+
+	assertEquals(union(subject), value, "a Left should carry the wrapped value");
 	assertType<IsExact<typeof subject, Either<{ id: number }, never>>>(true);
 });
 
@@ -27,9 +30,11 @@ Deno.test("Right() builds the Right variant holding the value", () => {
 	const subject = Right(value);
 
 	// Then: it is a Right Either carrying the value, with a never left side
-	assertInstanceOf(subject, Either);
-	assertEquals(unionKinds(subject), "Right");
-	assertEquals(union(subject), value);
+	assertInstanceOf(subject, Either, "Right() should build an Either");
+
+	assertEquals(unionKinds(subject), "Right", "Right() should build a Right");
+
+	assertEquals(union(subject), value, "a Right should carry the wrapped value");
 	assertType<IsExact<typeof subject, Either<never, string>>>(true);
 });
 
@@ -42,18 +47,43 @@ Deno.test("Either is covariant in both sides", () => {
 	const widened: Either<number | boolean, string>[] = [left, right];
 
 	// Then: both fit
-	assertEquals(widened.length, 2);
+	assertEquals(
+		widened.length,
+		2,
+		"both a Left and a Right should fit a wider Either's array",
+	);
 });
 
 Deno.test("Eithers are equal by variant and payload", () => {
 	// Given: Eithers built from equal and differing parts
-	const same = [Left(1), Left(1)];
-	const differentValue = [Left(1), Left(2)];
-	const differentSide = [Left(1), Right(1)];
+	/** The payload the compared Eithers share. */
+	const PAYLOAD = 1;
+
+	/** A payload different from {@linkcode PAYLOAD}. */
+	const OTHER_PAYLOAD = 2;
+
+	const same = [Left(PAYLOAD), Left(PAYLOAD)];
+	const differentValue = [Left(PAYLOAD), Left(OTHER_PAYLOAD)];
+	const differentSide = [Left(PAYLOAD), Right(PAYLOAD)];
 
 	// When: comparing them structurally
+
 	// Then: only matching variant and payload are equal
-	assertEquals(same[0], same[1]);
-	assertNotEquals(differentValue[0], differentValue[1]);
-	assertNotEquals(differentSide[0], differentSide[1]);
+	assertEquals(
+		same[0],
+		same[1],
+		"two Lefts of the same payload should be equal",
+	);
+
+	assertNotEquals(
+		differentValue[0],
+		differentValue[1],
+		"two Lefts of different payloads should differ",
+	);
+
+	assertNotEquals(
+		differentSide[0],
+		differentSide[1],
+		"a Left and a Right of the same payload should differ",
+	);
 });

@@ -631,6 +631,8 @@ module-level state.
   `Optional`, `Nullable` and `Readonly` only, so a field's `.optional()`
   keeps its label. `description` and `title` are the well-known keys, as
   JSON Schema's.
+  (#109, 2026-11-29: main's `annotation` and `customData` return enum's
+  main `Option`, so a read chains: `annotation({ schema, key }).unwrapOr(…)`.)
 - **Why no fourth type parameter.** Metadata in the type
   (`Schema<I, O, E, M>`) would thread through every signature, every
   `Input`/`Output`/`ErrorOf`, and every composite's inference, for values
@@ -686,7 +688,9 @@ Decisions (2026-11-16), in `src/core/mini/guard.ts`.
   that parses asynchronously can't answer a synchronous guard, so it is a
   programmer error and the guard throws a `TypeError` (the package's panics
   are plain `TypeError`/`RangeError` throws) rather than returning `false`,
-  which would silently reject every value.
+  which would silently reject every value. _Superseded on 2026-12-01 (the
+  classes, not the panics): see
+  [Hand-written throws are `Panic`s](#hand-written-throws-are-panics-164)._
 
 ## String options (#35)
 
@@ -791,7 +795,8 @@ them, typed exactly as passed, so a caller can reach a field's schema
   its `#private` state) and copying a frozen schema threw.
   _Owner decision (2026-11-16):_ `ViewOf<S>` would still promise a
   subclass's prototype members (getters, methods, overrides), which the
-  copy lacks, so `annotate` panics with a `TypeError` on a receiver whose
+  copy lacks, so `annotate` panics with a `TypeError` (a `Panic` since
+  [#164](#hand-written-throws-are-panics-164)) on a receiver whose
   prototype chain has members beyond mini's and main's `Schema.prototype`.
   A subclass adding only own fields is annotated: its fields are its view.
 - **Algebra.** `readonly` views its `inner`. `brand` returns its schema
@@ -818,8 +823,9 @@ them, typed exactly as passed, so a caller can reach a field's schema
   members (`MainSchemaMember`, type-tested to match main exactly).
   _Revised after review (2026-11-16):_ a view widened by assignment slips
   past the types, and `Object.assign` copied a smuggled `struct` (replacing
-  the parser) or `map`. `viewed` now also panics with a `TypeError` on a
-  symbol key, a reserved name (`RESERVED_VIEW_NAMES`, a frozen record whose
+  the parser) or `map`. `viewed` now also panics with a `TypeError` (a `Panic`
+  since [#164](#hand-written-throws-are-panics-164)) on a symbol key, a
+  reserved name (`RESERVED_VIEW_NAMES`, a frozen record whose
   type names each one) or `__proto__`.
   `ViewOf<S>` reads the view off a schema by omitting them. Two hazards
   were fixed with it: `WithOptionalKeys` now requires `schema` in the
@@ -856,19 +862,27 @@ those sections are kept as history.
 - **Schema takes a panic runtime, like lifetime.** `Err(E)` is the expected
   failure; a throw or a rejection in user code (a parser, refinement,
   transform, `preprocess`, a `lazy` getter, a foreign Standard `validate`)
-  is a panic, caught by `panics` (`catchUnwind`/`catchUnwindAsync`),
+  is a panic, caught by `panics` (`catchUnwind`/`catchUnwindAsync` then;
+  one `catchUnwind` since #114),
   reported to its hook, and settled as `Panicked`. `Outcome` (#86) keeps the
   two channels apart, so `mapErr` and `orElse` never see a panic. Rejected:
   binding a runtime only on async steps (a rejection would be reported while
   the vow never settled), and `Result<O, E | Panic>` (it mixes bugs with
   expected failures).
 - **`panics` is a `PanicBoundary`**, `Pick<PanicRuntime, "catchUnwind" |
-  "catchUnwindAsync">`, the same slice `@sekhmet/lifetime` takes. The
+  "catchUnwindAsync">`, the same slice `@sekhmet/lifetime` takes.
+  (Superseded by #114, 2026-11-27: `PanicBoundary` is now `@sekhmet/panic`'s
+  `Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">`, its one
+  `catchUnwind` returns a `Vow<Outcome>`, and schema's own alias and private
+  `guard` are gone: it calls `catchUnwind` and flattens with `fromCaught`.) The
   options object follows the named-arguments rule, with the schema as the
   receiver, so main's method is `schema.parse({ input, panics })`. It
   returns a `Vow` of panic's main `Outcome` class, with its methods:
   gen-main converts a carrier's value (`Vow` is one, mapped with vow's
-  `map`) as it converts a `Promise`'s.
+  `map`) as it converts a `Promise`'s. (Superseded by #109, 2026-11-28:
+  `Vow` has a main class since #111, so gen-main lists it as a wrap target
+  and the carrier is gone. Main's `parse` returns a main `Vow` of a main
+  `Outcome`: `schema.parse({ input, panics }).wait()` chains.)
 - **A schema holds a runner.** `SchemaParams.run` is a `Runner<I, O, E>`:
   `(options: ParseOptions<I>) => Vow<Outcome<O, E, unknown>>`.
   `new Schema({ parse })` still takes a user `Parser` (a `Result` or a
@@ -898,9 +912,235 @@ those sections are kept as history.
   parse raises later settles it as `Panicked`, which nothing reads and no
   hook reports. _Revised after review (2026-11-20):_ the first version's
   boundary never caught, so such a panic escaped as an unhandled rejection.
+  _Superseded on 2026-11-28 by #114's rule 3_ (both this decision and its
+  2026-11-20 revision): see "parseSync takes a panic runtime (#114)" below.
 - **`toStandard({ schema, panics })`** takes a runtime. `validate` returns
   the Standard result when the vow is already resolved and `wait(…)`
   otherwise; a panic is reported, then resumed with `resumeUnwind`, so it
   throws (or rejects) out of `validate` to the foreign caller.
   `fromStandard` passes a foreign promise through the parse's boundary, so a
   rejection is `Panicked`.
+
+## parseSync takes a panic runtime (#114)
+
+Status: **Implemented** (2026-11-28), owner. Supersedes "`parseSync(schema,
+input)` keeps its shape and takes no runtime" and its 2026-11-20 revision,
+in "Parsing to a Vow of an Outcome (#84)"; those are kept as history.
+
+- **`parseSync(schema, { input, panics })` takes a required
+  `panics: PanicBoundary`**, like `parse`; main's method is
+  `schema.parseSync({ input, panics })`. `is(schema, { panics })` takes one
+  too, since it parses with `parseSync`.
+- **Why:** #114's panic protocol. The 2026-11-20 boundary caught a panic in
+  an abandoned async parse without reporting it, so it vanished (rule 3:
+  never catch without reporting). That remainder runs later with nobody
+  waiting, so it belongs under a boundary (rule 2), and without a runtime
+  the only other legal move, propagating, would leave an unreported
+  unhandled rejection, as the first version did.
+- **While `parseSync` runs, nothing is caught**, so a throw in user code
+  unwinds to its waiting caller (rule 1). A promise user code returns is
+  adopted under `panics`, and once `parseSync` returns, what is left of an
+  abandoned parse runs under `panics`: a panic there is reported once and
+  settles the abandoned parse as `Panicked`. A `Panicked` that `parseSync`
+  does see is resumed with `panics.resumeUnwind`, so no boundary reports it
+  again.
+- **Rejected:** an optional `panics` keeping the old behaviour when absent
+  (it keeps the rule-3 break as the default), and stopping the abandoned
+  parse's continuations (a rejecting async schema would still leave an
+  unhandled rejection).
+
+## `ParseSyncError` is structured like `Option` (#110)
+
+_2026-11-30._ `ParseSyncError` moved out of `core` into a feature of its
+own, `src/parse-sync-error/` (`@sekhmet/schema/parse-sync-error` and its
+`/mini`), and took the shape every enum has (`.claude/patterns.md`, "Every
+enum is structured like `Option` and `Result`"): an exported
+`ParseSyncErrorVariants`, the mini class, the constructors
+`UnexpectedAsyncParse()` and `ParseError(error)`, the predicates
+`isUnexpectedAsyncParse`, `isParseError` and `isParseErrorAnd`, the accessor
+`error` (an `Option`; now `parseError`, see
+[Accessors take their variant's name](#accessors-take-their-variants-name-110)), and `expectParseError`, `unwrapParseError`,
+`unwrapParseErrorOr` and `unwrapParseErrorOrElse`. Its main is generated
+with `construct: "variant"`.
+
+- **Its own feature, because gen-main generates one primary per feature.**
+  `core`'s primary is `Schema`, so an enum in `core` could not get a main
+  class; breaker's and machine's enums are features of their own for the
+  same reason. `core` no longer exports any of it.
+- **The main `Schema`'s `parseSync` hands out the main `ParseSyncError`**
+  (gen-main's `wraps`, through `Result`'s `mapErr`), so a main user reads it
+  with methods (#109). Mini `parseSync` still returns the mini one.
+- **`UnexpectedAsyncParse` has no unwraps,** since it holds nothing; the
+  unwraps are `ParseError`'s, named `unwrap…Or` like breaker's `GuardError`,
+  whose two variants are failures too.
+
+## `SchemaIssue` and `SchemaNode` are structured like `Option` (#110)
+
+_2026-11-30, decided by the owner._ The last two schema enums took the
+shape every enum has, each in a feature of its own, as `ParseSyncError`
+did: `@sekhmet/schema/issue` and `@sekhmet/schema/node`, each with its
+`/mini`. The `core/mini/issue` and `core/mini/node` subpaths are gone, with
+no alias, and `core` no longer exports either enum. This supersedes the
+locations in [Layout](#layout) and [`SchemaIssue`](#schemaissue).
+
+- **`SchemaNode`'s kinds end in `Node`:** `OpaqueNode`, `LeafNode`,
+  `OptionalNode`, `NullableNode`, `ObjectNode`, `ArrayNode`, `TupleNode`,
+  `RecordNode`, `UnionNode`, `DiscriminatedUnionNode`, `LazyNode`,
+  `TransformNode`, `PipeNode`, `ReadonlyNode` and `CustomNode`. A
+  constructor per kind takes its name, and `Object` or `Array` would
+  shadow the JavaScript globals wherever they were imported; `CustomNode`
+  no longer collides with `SchemaIssue`'s `Custom`. Every kind is renamed,
+  not only the colliding ones, so the names stay one family. `Opaque()` is
+  now `OpaqueNode()`, and `custom` stays as the builder of a `CustomNode`'s
+  details. `SchemaIssue` keeps its kinds.
+- **Each payload is labelled for its variant,** and each accessor was named
+  `<variant>Details`: `tooSmallDetails(issue)`, `objectNodeDetails(node)`.
+  Superseded the same day by
+  [Accessors take their variant's name](#accessors-take-their-variants-name-110).
+  Every issue also has `input(issue)`, the rejected value its details carry.
+- **The full set, with no exception:** every payload variant has an
+  `is…` predicate, an `is…And`, an accessor, and `expect…`, `unwrap…`,
+  `unwrap…Or` and `unwrap…OrElse`. `OpaqueNode` holds nothing, so it has
+  only `isOpaqueNode`.
+- **The main `parse` and `parseSync` hand out main issues, deeply.** A
+  schema holds mini issues (built-in schemas are mini code), so its error
+  type stays mini, `Schema<unknown, string, SchemaIssue>` with the mini
+  class. What a main parse hands out is `MainError<E>`: every `SchemaIssue`
+  in it, in `Issues` and in an `InvalidUnion`'s branches, converted by
+  `toMainError` (`@sekhmet/schema/issue/error`). gen-main's new `errors`
+  option names the functions and the converter, since `E` is a type
+  parameter no wrap target can name; `ParseSyncError` gained
+  `mapParseError` so `parseSync` converts inside it. A user who annotates a
+  schema's type names the mini `SchemaIssue`; one who reads a parse's
+  error gets the main one.
+
+## Accessors take their variant's name (#110)
+
+_2026-11-30, the owner's repo-wide rule._ A variant's kind and its
+constructor share one PascalCase name, and its accessor is the camelCase
+form of that same name. It supersedes the `<variant>Details` accessors
+above.
+
+- `SchemaIssue`'s accessors are `invalidType`, `invalidValue`,
+  `invalidFormat`, `tooSmall`, `tooBig`, `notMultipleOf`, `unknownKey`,
+  `invalidUnion` and `custom`. `input(issue)` stays: it reads a field every
+  variant shares, so it is not a variant's accessor.
+- `SchemaNode`'s are `leafNode`, `optionalNode`, `nullableNode`,
+  `objectNode`, `arrayNode`, `tupleNode`, `recordNode`, `unionNode`,
+  `discriminatedUnionNode`, `lazyNode`, `transformNode`, `pipeNode`,
+  `readonlyNode` and `customNode`.
+- `ParseSyncError`'s `error` is `parseError`.
+- Each payload's label is the accessor's name (`TooSmall: [tooSmall:
+  TooSmallDetails]`), so the variants type reads as the accessors do.
+- **No root collision.** In main the accessors are methods, so the root
+  `@sekhmet/schema` never exports them as free functions: `SchemaIssue`'s
+  `custom` accessor is `issue.custom()`, and the root's `custom` stays node's
+  builder. The mini accessors live in their own barrels
+  (`@sekhmet/schema/issue/mini`, `…/node/mini`), which share no barrel with
+  each other, so nothing is left out of the root.
+
+## Hand-written throws are `Panic`s (#164)
+
+_Decided by the owner for all of Sekhmet on 2026-11-29 (#164, decision 6).
+Implemented 2026-12-01._
+
+The package's own panics were plain `TypeError` and `RangeError` throws. Each
+is now a `Panic` with the same message, a name, and what broke the rule as its
+cause:
+
+| Thrown by                    | Was          | Panic                | Cause                               |
+| ---------------------------- | ------------ | -------------------- | ----------------------------------- |
+| `annotate`                   | `TypeError`  | `UncopyableSubclass` | The members' keys                   |
+| A guard made by `is`         | `TypeError`  | `AsyncGuard`         | The schema                          |
+| `viewed` (two throws)        | `TypeError`  | `InvalidViewKey`     | The key                             |
+| The default `toIssue`        | `TypeError`  | `MissingToIssue`     | The error it can't convert          |
+| `bigint`'s `multipleOf`      | `RangeError` | `InvalidDivisor`     | The divisor                         |
+| `number`'s `multipleOf`      | `RangeError` | `InvalidDivisor`     | The divisor                         |
+| `stringbool`                 | `RangeError` | `AmbiguousWords`     | The words in both lists, normalized |
+| Main's `Schema.fromMiniView` | `TypeError`  | None yet             |                                     |
+
+- **All of them are bugs in the calling code,** found where it runs, so none is
+  a typed error. The last row's throw is written by gen-main's template
+  (`scripts/gen-main/src/generate.ts`), which changes once #237's gen-main work
+  lands; [#164](https://github.com/ben-laird/sekhmet/issues/164) tracks it. _Done on
+  2026-12-04: it raises `schema/SubclassView` (see
+  [Panics carry issues](#panics-carry-issues-164))._
+- **Causes are the values themselves.** #164 makes issues the preferred cause
+  later. _Superseded on 2026-12-04: see
+  [Panics carry issues](#panics-carry-issues-164)._ A guard's cause is the schema, as it was given, rather than the mini
+  `ParseSyncError` that found it out, which says nothing more and which a main
+  user would not expect.
+- **The message is unchanged,** and so is when each is thrown.
+  `error.name` was the class's name and is now `Panic (…)`.
+- **In a boundary,** the throw was wrapped as a `Panic (Foreign)` whose cause
+  was the `TypeError` or `RangeError`. A `Panic` isn't wrapped: the payload is
+  the panic itself.
+- **Native coercion no longer hides one.** `coerce: "native"` reads a
+  `TypeError` from an input's own conversion code as "doesn't convert". A
+  guard's panic in that code was one, so it became an issue; it now propagates,
+  as any other panic there does.
+- **Standard Schema asks nothing of it.** Its spec (read 2026-12-01) reports
+  bad input as `issues` and says nothing about what `validate` may throw; the
+  `TypeError` in its FAQ is thrown by code that calls `validate` and finds a
+  `Promise`.
+- **`convert.ts` rethrows what an input's conversion threw,** unchanged: it
+  isn't a throw of the package's.
+
+## Panics carry issues (#164)
+
+_Decided by the owner for all of Sekhmet on 2026-12-03 (#164, step 4).
+Implemented 2026-12-04._
+
+Every panic the package throws now carries an issue from `@sekhmet/issue` as
+its cause, raised with `raiseToPanic`, so its name is the issue's code:
+
+| Thrown by                              | Code                        | Value                          |
+| -------------------------------------- | --------------------------- | ------------------------------ |
+| `annotate`                             | `schema/UncopyableSubclass` | `{ members }`                  |
+| Main's `Schema.fromMiniView`           | `schema/SubclassView`       | `{ schema }`                   |
+| A guard made by `is`                   | `schema/AsyncGuard`         | `{ schema }`                   |
+| `viewed` (two throws)                  | `schema/InvalidViewKey`     | `{ key }`                      |
+| The default `toIssue`                  | `schema/MissingToIssue`     | `{ error }`                    |
+| `bigint`'s and `number`'s `multipleOf` | `schema/InvalidDivisor`     | `{ divisor }`                  |
+| `stringbool`                           | `schema/AmbiguousWords`     | `{ words }`                    |
+| `stringbool`, given a non-string word  | `schema/InvalidWord`        | `{ word }`                     |
+| `expect…`/`unwrap…` on the wrong kind  | `enum/UnexpectedVariant`    | `{ expected, actual, cause? }` |
+
+- **The issue's message is stable wording with no runtime values;** the
+  panic's message stays the one the package wrote before, with the details in
+  context (the divisor given, the reserved key, the members' keys).
+  `fromMiniView`'s panic, which had no details to give, takes the issue's.
+- **The facts hold what the cause held,** now under a name (`{ divisor }`
+  where the cause was the divisor). Each code's record is named after it
+  plus `Info` (`InvalidDivisorInfo`, `InvalidWordInfo`, …, and gen-main's
+  `SubclassViewInfo` in the generated core main), one record per code. None
+  is exported: no guard narrows to one, and no doc shows reading one
+  (owner, 2026-12-04).
+- **One code for both divisors.** `bigint`'s and `number`'s `multipleOf`
+  break the same rule, so they share `schema/InvalidDivisor`; the panic's
+  message says which kind of divisor was needed.
+- **Building a message never throws.** Every runtime value a panic's message
+  names (a divisor, a view key, a member's key, a shared word) goes through
+  `@sekhmet/panic`'s `describeThrown`, never `String()` or a template literal,
+  and `bigint`'s `multipleOf` checks the divisor's type before comparing, so
+  a hostile `valueOf` or `toString` never runs and the throw is still a
+  `Panic`. A word that isn't a string threw a `TypeError` from `stringbool`'s
+  own `trim` call; it now raises `schema/InvalidWord`.
+- **`fromMiniView` gets its code from gen-main's config.** Gen-main writes
+  the static from one template, so the code is a field of the `views` config
+  (`subclassCode`), and the issue's value holds the instance under the
+  primary's camelCase name. Schema is the only feature with views, so only
+  its main changed. `schema/SubclassView` is its own code, not
+  `schema/UncopyableSubclass`: `annotate` refuses a subclass that adds
+  prototype members, while `fromMiniView` refuses any subclass.
+- **Unwraps call enum's assert guards.** The 24 `expect…`/`unwrap…`
+  functions of `SchemaIssue`, `SchemaNode` and `ParseSyncError` call
+  `assertIsolated` with their message, so a failed unwrap raises
+  `enum/UnexpectedVariant` with the same facts as every enum's; there are no
+  schema unwrap codes.
+- **No guard recognizes these panics.** None is meant to be caught; a caller
+  that needs to can read the cause with `@sekhmet/issue`'s `readIssue` and
+  check its code.
+- **These issues are not schema issues.** A `SchemaIssue` describes bad
+  input, returned in an `Err`; these describe a bug in the calling code and
+  are only ever a panic's cause.

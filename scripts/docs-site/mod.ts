@@ -14,21 +14,29 @@ export type {
 	SidebarGroup,
 	SidebarLink,
 	Site,
+	TestFile,
 } from "./src/assemble.ts";
 export {
 	apiReferenceLink,
 	describePageError,
 	docLinks,
+	EXAMPLES_LINK,
+	examplePrototypeBanner,
+	GLOSSARY_LINK,
+	glossaryLinks,
 	LEADING_SLUG,
 	planSite,
 	prototypeBanner,
 	REPOSITORY_BLOB,
+	ROOT_GLOSSARY,
 	readmeLinks,
 	rootLinks,
 	titleOf,
 } from "./src/assemble.ts";
 export type { ContentChanges, ContentTree } from "./src/content-sync.ts";
 export { diffContent, SITE_JSON, siteTree } from "./src/content-sync.ts";
+export type { DeadLink } from "./src/dead-links.ts";
+export { findDeadLinks, SITE_URL } from "./src/dead-links.ts";
 export type { DocKind, UnknownDocKind } from "./src/doc-kind.ts";
 export {
 	DOC_KIND_HEADINGS,
@@ -36,6 +44,27 @@ export {
 	describeUnknownDocKind,
 	parseDocKind,
 } from "./src/doc-kind.ts";
+export type {
+	Example,
+	ExampleError,
+	ExampleSource,
+	ExampleTest,
+	Marker,
+	Passage,
+} from "./src/example.ts";
+export {
+	dedent,
+	describeExampleError,
+	parseExample,
+} from "./src/example.ts";
+export {
+	exampleLabel,
+	exampleSlug,
+	exampleTitle,
+	ISSUES_URL,
+	knownBugCallout,
+	renderExample,
+} from "./src/example-page.ts";
 export type { Frontmatter, FrontmatterError } from "./src/frontmatter.ts";
 export {
 	describeFrontmatterError,

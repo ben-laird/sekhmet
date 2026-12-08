@@ -24,13 +24,12 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
 export type {
-	EffectErrorVariants,
 	EffectFn,
 	EffectOutput,
 	EffectResult,
 	ResultArms,
+	ZipWithParams,
 } from "../mini/mod.ts";
-export { EffectError, ExceptionOccurred, Failed } from "../mini/mod.ts";
 
 /**
  * An Effect represents a computation that takes input I, may succeed with value T,
@@ -42,7 +41,7 @@ export { EffectError, ExceptionOccurred, Failed } from "../mini/mod.ts";
  * @template T - Success value type
  * @template E - Error type
  */
-export class Effect<I, T, E> extends mini.Effect<I, T, E> {
+export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	/**
 	 * Views a mini {@linkcode mini.Effect} as a main `Effect`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
@@ -88,8 +87,141 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	}
 
 	/**
+	 * Runs two effects concurrently using fibers and combines their results with a
+	 * function: `zip`, then `map` with `combine`, which is given the pair `zip`
+	 * yields. If either effect fails, the other is cancelled and the error is
+	 * propagated; `combine` then isn't called. What it throws is captured as
+	 * `ExceptionOccurred`.
+	 *
+	 * @template U - Second effect success type
+	 * @template V - Combined value type
+	 * @param params - The second effect, and what combines the two results
+	 * @returns A new effect that succeeds with the combined value
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Success } from "@sekhmet/effect/effect";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * const summary = Success("Ada").zipWith({
+	 *   other: Success(["first post", "second post"]),
+	 *   combine: ([name, posts]) => `${name} has ${posts.length} posts`,
+	 * });
+	 *
+	 * const runtime = new Runtime({
+	 *   input: undefined,
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, summary), (result) => results.push(result));
+	 * assertEquals(results, [Ok("Ada has 2 posts")]);
+	 * ```
+	 * @see {@link mini.zipWith}
+	 */
+	zipWith<U, V>(params: mini.ZipWithParams<I, T, E, U, V>): Effect<I, V, E> {
+		return Effect.fromMini(mini.zipWith(this, params));
+	}
+
+	/**
+	 * Adapts an effect to another input: `adapt` turns the new input into the one
+	 * the effect reads. Use it to run an effect that reads a little on a runtime
+	 * that holds a lot, or to supply part of a record and leave the rest to the
+	 * runtime.
+	 *
+	 * `adapt` runs each time the effect does, as it starts, and not before. If it
+	 * throws, the exception is captured as `ExceptionOccurred`, and the effect
+	 * doesn't run.
+	 *
+	 * @template SelfI - The input the effect reads
+	 * @template SelfT - Success value type
+	 * @template SelfE - Error type
+	 * @template U - The input the adapted effect reads
+	 * @param adapt - Turns the new input into the one the effect reads
+	 * @returns An effect that reads the new input
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Effect } from "@sekhmet/effect/effect";
+	 * import { Ready } from "@sekhmet/effect/continuation/mini";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * const greet = new Effect<string, string, never>((name) =>
+	 *   Ready(Ok(`hello, ${name}`))
+	 * );
+	 * const greetUser = greet.mapInput((user: { readonly name: string }) => user.name);
+	 *
+	 * const runtime = new Runtime({
+	 *   input: { name: "Ada" },
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, greetUser), (result) => results.push(result));
+	 * assertEquals(results, [Ok("hello, Ada")]);
+	 * ```
+	 * @see {@link mini.mapInput}
+	 */
+	mapInput<U, SelfI = I, SelfT = T, SelfE = E>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		adapt: (input: U) => SelfI,
+	): Effect<U, SelfT, SelfE> {
+		return Effect.fromMini(mini.mapInput(this, adapt));
+	}
+
+	/**
+	 * Gives an effect its input, so that it reads nothing from the runtime. The
+	 * simple case of `mapInput`, for an input that is the same on every
+	 * run: use `mapInput` for one made as the effect runs, or for part of a record,
+	 * and `and` for one that takes an effect to make.
+	 *
+	 * @template SelfI - The input the effect reads
+	 * @template SelfT - Success value type
+	 * @template SelfE - Error type
+	 * @param input - The input
+	 * @returns An effect that reads nothing from the runtime
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Effect } from "@sekhmet/effect/effect";
+	 * import { Ready } from "@sekhmet/effect/continuation/mini";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result/mini";
+	 *
+	 * const greet = new Effect<{ readonly name: string }, string, never>(({ name }) =>
+	 *   Ready(Ok(`hello, ${name}`))
+	 * );
+	 * const greetAda = greet.provide({ name: "Ada" });
+	 *
+	 * const runtime = new Runtime({
+	 *   input: undefined,
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const results: unknown[] = [];
+	 * join(fork(runtime, greetAda), (result) => results.push(result));
+	 * assertEquals(results, [Ok("hello, Ada")]);
+	 * ```
+	 * @see {@link mini.provide}
+	 */
+	provide<SelfI = I, SelfT = T, SelfE = E>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		input: SelfI,
+	): Effect<unknown, SelfT, SelfE> {
+		return Effect.fromMini(mini.provide(this, input));
+	}
+
+	/**
 	 * Sequences two effects, passing the success value of the first as input to the second.
 	 *
+	 * @template SelfI - Initial input type
+	 * @template SelfT - First effect success type (becomes input to second)
+	 * @template SelfE - Error type
 	 * @template U - Second effect success type
 	 * @param nextStep - The second effect that receives the first's output
 	 * @returns A new effect combining both operations
@@ -117,7 +249,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.and}
 	 */
-	and<U>(nextStep: mini.Effect<T, U, E>): Effect<I, U, E> {
+	and<U, SelfE = E, SelfI = I, SelfT = T>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		nextStep: mini.Effect<SelfT, U, SelfE>,
+	): Effect<SelfI, U, SelfE> {
 		return Effect.fromMini(mini.and(this, nextStep));
 	}
 
@@ -125,6 +260,9 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * Sequences two effects where the second effect depends on the success value of the first.
 	 * Similar to `and`, but the second effect is computed dynamically from the first's result.
 	 *
+	 * @template SelfI - Input type
+	 * @template SelfT - First effect success type
+	 * @template SelfE - Error type
 	 * @template U - Second effect success type
 	 * @param nextStep - Function that creates the second effect from the first's success value
 	 * @returns A new effect combining both operations
@@ -151,7 +289,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.andThen}
 	 */
-	andThen<U>(nextStep: (value: T) => mini.Effect<I, U, E>): Effect<I, U, E> {
+	andThen<U, SelfI = I, SelfE = E, SelfT = T>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		nextStep: (value: SelfT) => mini.Effect<SelfI, U, SelfE>,
+	): Effect<SelfI, U, SelfE> {
 		return Effect.fromMini(mini.andThen(this, nextStep));
 	}
 
@@ -292,7 +433,8 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { Failure } from "@sekhmet/effect/effect";
-	 * import { Failed, fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
+	 * import { Failed } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Runtime } from "@sekhmet/effect/runtime";
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { Err } from "@sekhmet/enum/result/mini";
@@ -330,7 +472,7 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 *
-	 * const safe = Failure<number>(404).mapOr(0, (x: number) => x * 2);
+	 * const safe = Failure(404).mapOr(0, (x: number) => x * 2);
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
@@ -385,6 +527,9 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * Provides a fallback effect that runs if the first effect fails.
 	 * The error value is passed as input to the fallback effect.
 	 *
+	 * @template SelfI - Input type
+	 * @template SelfT - Success type
+	 * @template SelfE - First effect error type (becomes input to fallback)
 	 * @template F - Fallback effect error type
 	 * @param fallbackStep - The fallback effect that receives the error
 	 * @returns A new effect that tries the primary and falls back on error
@@ -398,7 +543,7 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 *
-	 * const fromCache: Effect<void, string, string> = Failure("miss");
+	 * const fromCache = Failure("miss");
 	 * // The fallback receives the first effect's error as its input
 	 * const fromNetwork = new Effect<string, string, never>((reason) =>
 	 *   Ready(Ok(`fetched after ${reason}`))
@@ -415,7 +560,10 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.or}
 	 */
-	or<F>(fallbackStep: mini.Effect<E, T, F>): Effect<I, T, F> {
+	or<F, SelfT = T, SelfI = I, SelfE = E>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		fallbackStep: mini.Effect<SelfE, SelfT, F>,
+	): Effect<SelfI, SelfT, F> {
 		return Effect.fromMini(mini.or(this, fallbackStep));
 	}
 
@@ -423,21 +571,22 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * Provides a fallback effect that runs if the first effect fails.
 	 * Similar to `or`, but the fallback effect is computed dynamically from the error.
 	 *
+	 * @template SelfI - Input type
+	 * @template SelfT - Success type
+	 * @template SelfE - First effect error type
 	 * @template F - Fallback effect error type
 	 * @param fallbackStep - Function that creates the fallback effect from the error
 	 * @returns A new effect that tries the primary and falls back on error
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { type Effect, Failure, Success } from "@sekhmet/effect/effect";
+	 * import { Failure, Success } from "@sekhmet/effect/effect";
 	 * import { fork, join } from "@sekhmet/effect/fiber/mini";
 	 * import { Runtime } from "@sekhmet/effect/runtime";
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { Ok } from "@sekhmet/enum/result/mini";
 	 *
-	 * const fetchData: Effect<void, string, { retryAfter: number }> = Failure({
-	 *   retryAfter: 30,
-	 * });
+	 * const fetchData = Failure({ retryAfter: 30 });
 	 * const withFallback = fetchData.orElse((error) =>
 	 *   Success(`retry in ${error.retryAfter}s`)
 	 * );
@@ -452,22 +601,29 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
 	 * ```
 	 * @see {@link mini.orElse}
 	 */
-	orElse<F>(fallbackStep: (error: E) => mini.Effect<I, T, F>): Effect<I, T, F> {
+	orElse<F, SelfI = I, SelfT = T, SelfE = E>(
+		this: mini.Effect<SelfI, SelfT, SelfE>,
+		fallbackStep: (error: SelfE) => mini.Effect<SelfI, SelfT, F>,
+	): Effect<SelfI, SelfT, F> {
 		return Effect.fromMini(mini.orElse(this, fallbackStep));
 	}
 }
 
 /**
- * Creates an effect that immediately fails with the given error.
+ * Creates an effect that immediately fails with the given error. It reads
+ * nothing of its input, so by default it fits where any input is supplied.
  *
+ * @template T - Success value type, which it never succeeds with
  * @template E - Error type
+ * @template I - Input type, which it never reads
  * @param error - The error value
  * @returns An effect that produces the error
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Failure } from "@sekhmet/effect/effect";
- * import { Failed, fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Failed } from "@sekhmet/effect/fiber-error/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Err } from "@sekhmet/enum/result/mini";
@@ -481,14 +637,19 @@ export class Effect<I, T, E> extends mini.Effect<I, T, E> {
  * assertEquals(results, [Err(Failed("something went wrong"))]);
  * ```
  */
-export function Failure<E>(error: E): Effect<void, never, E> {
+export function Failure<T = never, E = unknown, I = unknown>(
+	error: E,
+): Effect<I, T, E> {
 	return Effect.fromMini(mini.Failure(error));
 }
 
 /**
- * Creates an effect that immediately succeeds with the given value.
+ * Creates an effect that immediately succeeds with the given value. It reads
+ * nothing of its input, so by default it fits where any input is supplied.
  *
  * @template T - Success value type
+ * @template E - Error type, which it never fails with
+ * @template I - Input type, which it never reads
  * @param value - The success value
  * @returns An effect that produces the success value
  * @example
@@ -509,6 +670,43 @@ export function Failure<E>(error: E): Effect<void, never, E> {
  * assertEquals(results, [Ok(42)]);
  * ```
  */
-export function Success<T>(value: T): Effect<void, T, never> {
+export function Success<T = unknown, E = never, I = unknown>(
+	value: T,
+): Effect<I, T, E> {
 	return Effect.fromMini(mini.Success(value));
+}
+
+/**
+ * An effect that succeeds with its own input. Start from it to read the
+ * dependencies an effect is run with, and go on with `andThen`; it takes as
+ * many steps as `Success`.
+ *
+ * @template I - The input it reads, and succeeds with
+ * @returns An effect that succeeds with its input
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { ask, Success } from "@sekhmet/effect/effect";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Runtime } from "@sekhmet/effect/runtime";
+ * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+ * import { Ok } from "@sekhmet/enum/result/mini";
+ *
+ * interface Deps {
+ *   readonly name: string;
+ * }
+ *
+ * const greet = ask<Deps>().andThen(({ name }) => Success(`hello, ${name}`));
+ *
+ * const runtime = new Runtime<Deps>({
+ *   input: { name: "Ada" },
+ *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * });
+ * const results: unknown[] = [];
+ * join(fork(runtime, greet), (result) => results.push(result));
+ * assertEquals(results, [Ok("hello, Ada")]);
+ * ```
+ */
+export function ask<I>(): Effect<I, I, never> {
+	return Effect.fromMini(mini.ask());
 }

@@ -9,8 +9,13 @@ Deno.test("Less() creates an Ordering in the Less state", () => {
 	const ord = Less();
 
 	// Then: it should be an Ordering with kind "Less"
-	assertEquals(ord instanceof Ordering, true);
-	assertEquals(unionKinds(ord), "Less");
+	assertEquals(
+		ord instanceof Ordering,
+		true,
+		"Less() should build an Ordering",
+	);
+
+	assertEquals(unionKinds(ord), "Less", "Less() should be the Less variant");
 });
 
 Deno.test("Equal() creates an Ordering in the Equal state", () => {
@@ -20,8 +25,13 @@ Deno.test("Equal() creates an Ordering in the Equal state", () => {
 	const ord = Equal();
 
 	// Then: it should be an Ordering with kind "Equal"
-	assertEquals(ord instanceof Ordering, true);
-	assertEquals(unionKinds(ord), "Equal");
+	assertEquals(
+		ord instanceof Ordering,
+		true,
+		"Equal() should build an Ordering",
+	);
+
+	assertEquals(unionKinds(ord), "Equal", "Equal() should be the Equal variant");
 });
 
 Deno.test("Greater() creates an Ordering in the Greater state", () => {
@@ -31,6 +41,15 @@ Deno.test("Greater() creates an Ordering in the Greater state", () => {
 	const ord = Greater();
 
 	// Then: it should be an Ordering with kind "Greater"
-	assertEquals(ord instanceof Ordering, true);
-	assertEquals(unionKinds(ord), "Greater");
+	assertEquals(
+		ord instanceof Ordering,
+		true,
+		"Greater() should build an Ordering",
+	);
+
+	assertEquals(
+		unionKinds(ord),
+		"Greater",
+		"Greater() should be the Greater variant",
+	);
 });

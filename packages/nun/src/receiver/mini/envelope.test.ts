@@ -1,11 +1,12 @@
 import { isolate, union } from "@sekhmet/enum/core/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import { channel } from "./channel.ts";
 import { type Receiver, subscribe } from "./core.ts";
 import { type Envelope, stamp, unwrap } from "./envelope.ts";
-import { let as apply } from "./let.ts";
+// `let` is a reserved word in strict code, so it is reached through its module
+import * as letModule from "./let.ts";
 
 function valuesOf<T>(receiver: Receiver<T>): T[] {
 	const values: T[] = [];
@@ -29,10 +30,14 @@ Deno.test("stamp numbers each value from 0 and stamps the scheduler's time", () 
 	scheduler.run();
 
 	// Then: each has its position and time
-	assertEquals(stamped, [
-		{ seq: 0, time: 5, payload: "a" },
-		{ seq: 1, time: 20, payload: "b" },
-	]);
+	assertEquals(
+		stamped,
+		[
+			{ seq: 0, time: 5, payload: "a" },
+			{ seq: 1, time: 20, payload: "b" },
+		],
+		"each envelope should hold its sequence number, time and payload",
+	);
 });
 
 Deno.test("each receiver a stamp is applied to counts on its own", () => {
@@ -53,6 +58,7 @@ Deno.test("each receiver a stamp is applied to counts on its own", () => {
 	assertEquals(
 		[...one, ...two].map((envelope) => envelope.seq),
 		[0, 0],
+		"each stamped receiver should count from zero",
 	);
 });
 
@@ -62,7 +68,7 @@ Deno.test("unwrap after stamp gives back the bare payloads", () => {
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
-	const stamped: Receiver<Envelope<number>> = apply(
+	const stamped: Receiver<Envelope<number>> = letModule.let(
 		receiver,
 		stamp<number>({ scheduler }),
 	);
@@ -73,7 +79,7 @@ Deno.test("unwrap after stamp gives back the bare payloads", () => {
 	sender.send(2);
 
 	// Then: the payloads came out as sent
-	assertEquals(bare, [1, 2]);
+	assertEquals(bare, [1, 2], "unwrap should hand back the payloads");
 });
 
 Deno.test("let hands the receiver to a function and returns its result", () => {
@@ -81,8 +87,12 @@ Deno.test("let hands the receiver to a function and returns its result", () => {
 	const { receiver } = channel<number>({ panics: definePanicRuntime() });
 
 	// When: let applies it
-	const result = apply(receiver, (self) => self === receiver);
+	const result = letModule.let(receiver, (self) => self === receiver);
 
 	// Then: the function got the receiver itself
-	assertEquals(result, true);
+	assertEquals(
+		result,
+		true,
+		"let should hand the receiver itself to its function",
+	);
 });

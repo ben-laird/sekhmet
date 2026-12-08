@@ -1,8 +1,8 @@
 // deno-coverage-ignore-file
 import { parseArgs } from "@std/cli";
 import { join } from "@std/path";
-import { biomeCiCommand } from "@/main.ts";
 import type { StepCommand } from "@/mod.ts";
+import { biomeCiCommand } from "@/src/biome.ts";
 import {
 	GATE_TOOLS,
 	type GateTool,

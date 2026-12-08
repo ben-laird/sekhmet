@@ -6,9 +6,9 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { InvalidValue, type SchemaIssue } from "@/src/core/mini/issue.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { Schema } from "@/src/core/mini/schema.ts";
+import { InvalidValue, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 import type { Literal } from "@/src/primitives/mini/literal.ts";
 
 /**
@@ -42,12 +42,15 @@ function oneOf<T extends Literal>(
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { enumOf } from "@sekhmet/schema/composites/mini";
- * import { formatIssue, parse, parseSync } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { parse, parseSync } from "@sekhmet/schema/core/mini";
+ * import { formatIssue } from "@sekhmet/schema/issue/mini";
+ * import { wait } from "@sekhmet/vow/mini";
+ *
+ * const panics = definePanicRuntime();
  *
  * const color = enumOf(["red", "green"]);
  *
- * assertEquals(unwrap(parseSync(color, "red")), "red");
+ * assertEquals(unwrap(parseSync(color, { input: "red", panics })), "red");
  * assertEquals(
  * 	formatIssue(
  * 		unwrapErr(await wait(parse(color, { input: "blue", panics: definePanicRuntime() }))),
@@ -67,6 +70,6 @@ export function enumOf<const T extends readonly [Literal, ...Literal[]]>(
 
 			return Err(InvalidValue({ input, expected: values }));
 		},
-		node: new SchemaNode("Leaf", { type: "enum", values }),
+		node: LeafNode({ type: "enum", values }),
 	});
 }

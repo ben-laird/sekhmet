@@ -25,22 +25,6 @@ export interface WrapTarget {
 }
 
 /**
- * A mini generic type that carries one value, converted by mapping that
- * value with a free function, as `Promise<T>` is through `.then`: a
- * `Vow<Result<T, E>>` becomes a `Vow` of main's `Result<T, E>` through
- * vow's `map(self, mapping)`. Its one type argument converts as any
- * returned type does.
- */
-export interface CarrierTarget {
-	/** The mini type's name (e.g. `Vow`). */
-	readonly type: string;
-	/** The module exporting {@linkcode CarrierTarget.map}. */
-	readonly from: string;
-	/** The function mapping the carried value: `map(self, mapping)`. */
-	readonly map: string;
-}
-
-/**
  * How a primary class carries views: own properties holding the children
  * a value was built from (`Schema<I, O, E> & ObjectView<S>`). With it, main
  * gets a `fromMiniView` static that copies a mini value's own properties
@@ -54,6 +38,11 @@ export interface CarrierTarget {
 export interface Views {
 	/** The mini alias every value of the primary is assignable to (`AnySchema`). */
 	readonly any: string;
+	/**
+	 * The code of the issue `fromMiniView` panics with when it is given an
+	 * instance of a subclass (`schema/SubclassView`)
+	 */
+	readonly subclassCode: string;
 }
 
 /** What every generated feature declares, with or without a primary class. */
@@ -66,8 +55,6 @@ export interface FeatureBase {
 	readonly output: string;
 	/** Other features' main classes that top-level return types convert to. */
 	readonly wraps?: readonly WrapTarget[];
-	/** Carriers whose carried value converts (see {@linkcode CarrierTarget}). */
-	readonly carriers?: readonly CarrierTarget[];
 	/** Curried mini functions whose method takes the returned function's parameters. */
 	readonly uncurry?: readonly string[];
 	/** Mini exports left out of main (e.g. names that clash in a kitchen-sink barrel). */
@@ -156,8 +143,17 @@ export interface NamespaceProperty {
 export interface Borrow {
 	/** The other feature's public entrypoint (e.g. `@sekhmet/schema/composites`). */
 	readonly entrypoint: string;
-	/** The other feature's mini barrel, relative to the repository root. */
+	/**
+	 * The module the methods' functions come from, relative to the repository
+	 * root: the other feature's mini barrel, or, with `specifier`, another
+	 * module (a flat feature's, whose functions hand out main values).
+	 */
 	readonly mini: string;
+	/**
+	 * The entrypoint that exports {@linkcode Borrow.mini}, when it isn't
+	 * `<entrypoint>/mini`.
+	 */
+	readonly specifier?: string;
 	/** The name the generated module imports the barrel under. */
 	readonly namespace: string;
 	/** The barrel's functions that become methods. */
@@ -179,9 +175,12 @@ export interface ClassFeature extends FeatureBase {
 	/**
 	 * How the primary class is rebuilt from a mini instance's struct params:
 	 * `variant` spreads an Enum's variant tuple into the constructor, `params`
-	 * passes a Struct's params through unchanged.
+	 * passes a Struct's params through unchanged, and `executor` builds a
+	 * class whose constructor takes an executor (`new Vow(executor)`) with
+	 * one that does nothing. `variant` and `executor` then rebind the view
+	 * to the mini instance's params.
 	 */
-	readonly construct: "variant" | "params";
+	readonly construct: "variant" | "params" | "executor";
 	/** The primary's mapper per type argument; see {@linkcode WrapTarget.mappers}. */
 	readonly mappers?: readonly (string | undefined)[];
 	/** Methods taken from other features' mini barrels. */
@@ -194,6 +193,140 @@ export interface ClassFeature extends FeatureBase {
 	 * so `for await` over a main value yields main values.
 	 */
 	readonly asyncIterator?: string;
+	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
+	readonly payloads?: Payloads;
+	/**
+	 * `self`-first functions of this feature emitted in the receiver-
+	 * constrained form even though their receiver passes distinct, bare type
+	 * parameters: the method keeps every type parameter as its own and
+	 * declares the receiver as its `this` parameter, so a type argument the
+	 * class would fix (`R` in `fail(…).or(…)`) is inferred from the
+	 * receiver and the arguments together. Each name must be a `self`-first
+	 * function of the feature's mini barrel, or generation fails.
+	 */
+	readonly constrained?: readonly string[];
+	/**
+	 * Methods that infer the receiver's type parameters from the receiver and
+	 * the arguments together, as their mini function does
+	 * (`None().or(Some(1))`); see {@linkcode JointMethod}.
+	 */
+	readonly joint?: readonly JointMethod[];
+	/** Functions whose returned primary carries a wrap target they built themselves. */
+	readonly returnMappers?: readonly ReturnMapper[];
+	/** How listed functions convert a value of the primary's error parameter. */
+	readonly errors?: ErrorConversion;
+}
+
+/**
+ * A `self`-first function with a plain receiver (`self: Primary<A, B>`)
+ * whose method is mini's own signature with `self` moved to a typed `this`,
+ * so a call infers exactly
+ * what the mini call does. Every type parameter the receiver passes becomes
+ * the method's own, named `Self` and the class's name for it and defaulting
+ * to the class's (to `unknown` where mini erases it, `Erased<A>`, since
+ * nothing infers it). The method's own parameters come first, so explicit
+ * type arguments still fit, then the listed ones, then the rest. Option's
+ * `or`, joint in `T`, is
+ * `or<SelfT = T>(this: mini.Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT>`.
+ *
+ * List only parameters that both the receiver and an argument supply; one
+ * no argument supplies fails generation, and so does a function of a
+ * `mutation.ts` module: writing through the wider receiver would be unsound.
+ */
+export interface JointMethod {
+	/** The function, its mini name. */
+	readonly name: string;
+	/**
+	 * The type parameters the receiver and an argument both supply, their mini
+	 * names: the method declares them first among those it takes over.
+	 */
+	readonly parameters: readonly string[];
+}
+
+/**
+ * How main converts the values of a type parameter that a wrap target can't
+ * name, deeply: schema's error parameter `E`, whose value may be a mini
+ * `SchemaIssue` or `Issues` of them. In each listed function's return type,
+ * a position where the parameter appears (reached through wrap targets'
+ * mappers, as `Outcome<O, E, unknown>`'s `mapErr`) is spelled `type<E>` and
+ * its value is passed through `convert`. Both are imported from `from`.
+ */
+export interface ErrorConversion {
+	/** The type parameter's name in each listed function (`E`). */
+	readonly parameter: string;
+	/** The functions whose returned values convert (`parse`, `parseSync`). */
+	readonly functions: readonly string[];
+	/** The generic type spelling a converted value (`MainError`). */
+	readonly type: string;
+	/** The function converting a value (`toMainError`). */
+	readonly convert: string;
+	/** The module exporting both, relative to the generated file. */
+	readonly from: string;
+}
+
+/**
+ * A function whose mini form returns a narrowing of the primary
+ * (`Enum<Eliminate<V<A>, "K">> & JobEnd<A>`) whose type argument `A` is a
+ * wrap target it built itself (job's `catchFailure`: `Succeeded(Ok(value))`).
+ * Main maps the returned primary through the target's `fromMini` with the
+ * primary's `map` method (which only touches the variants holding `A`), then
+ * re-applies the narrowing with enum's `assertEliminated`, as mini does; a
+ * value the mapping moved out of it panics (`enum/ForbiddenVariant`). The
+ * user's values inside `A` are left as they are.
+ */
+export interface ReturnMapper {
+	/** The function, its mini name. */
+	readonly name: string;
+	/** The primary's main method mapping `A`, one of its `mappers` (`map`). */
+	readonly map: string;
+	/** The wrap target `A` is, one of the feature's `wraps` (`Result`). */
+	readonly target: string;
+}
+
+/** One variant of a primary whose payload main converts. */
+export interface PayloadVariant {
+	/** The variant's kind (lifetime's `Phase`: `Ended`). */
+	readonly kind: string;
+	/** The payload's tuple label (`report`). */
+	readonly label: string;
+	/**
+	 * The barrel interface the payload is, taking the primary's type
+	 * parameters in order. Absent, the payload is bare (as `Phase`'s is): its
+	 * type is read from the variants alias (`Split<{ … }>`), and must name
+	 * a wrap target at its top level, spelled out rather than through an
+	 * alias (`Result<C, EndFailure<C>>`, not `EndReport<C>`), since wrap
+	 * targets are matched by name.
+	 */
+	readonly record?: string;
+}
+
+/**
+ * How an Enum primary's variants carry payloads that are main classes (a
+ * bare `Result`, as lifetime's `Phase` holds in `Ended`), or interfaces
+ * whose fields hold them. Only the listed variants convert; the others
+ * (`Phase`'s `Alive` and `Ending`) pass through unchanged. Main then:
+ *
+ * - re-declares each payload interface with its fields spelled as main
+ *   classes, and the variants alias over them and a bare payload's main
+ *   spelling, so `match` arms, accessors and unwraps see main values;
+ * - declares the main class's struct params with those variants;
+ * - converts the payload in `fromMini` (and so in every main constructor);
+ * - spells a payload interface as main in return types and in the
+ *   arguments a method's callback receives (through an adapter that
+ *   converts them); other parameters keep the mini interface, so they
+ *   accept mini values.
+ */
+export interface Payloads {
+	/**
+	 * The mini variants alias the barrel exports (`PhaseVariants`), taking
+	 * the primary's type parameters in order.
+	 */
+	readonly variants: string;
+	/**
+	 * The variants whose payload converts, in order; each holds one payload
+	 * interface or one bare payload. Unlisted variants pass through.
+	 */
+	readonly kinds: readonly PayloadVariant[];
 }
 
 /**
@@ -214,6 +347,14 @@ export interface FunctionFeature extends FeatureBase {
 	readonly views?: never;
 	/** Absent: there is no primary class to iterate. */
 	readonly asyncIterator?: never;
+	/** Absent: there is no primary class whose variants carry payloads. */
+	readonly payloads?: never;
+	/** Absent: there is no primary class to constrain a receiver of. */
+	readonly constrained?: never;
+	/** Absent: there is no primary class to infer a receiver's parameters of. */
+	readonly joint?: never;
+	/** Absent: there is no primary class to map. */
+	readonly returnMappers?: never;
 }
 
 /** One feature whose main entrypoint is generated from its mini barrel. */
@@ -228,6 +369,12 @@ const OPTION: WrapTarget = {
 	type: "Option",
 	from: "../../option/main/mod.ts",
 	mappers: ["map"],
+};
+/** Enum's main `Either`, for features in the same package. */
+const EITHER: WrapTarget = {
+	type: "Either",
+	from: "../../either/main/mod.ts",
+	mappers: ["mapLeft", "mapRight"],
 };
 const RESULT: WrapTarget = {
 	type: "Result",
@@ -252,23 +399,75 @@ const ENUM_EITHER: WrapTarget = {
 	from: "@sekhmet/enum/either",
 	mappers: ["mapLeft", "mapRight"],
 };
+/** Enum's main `Poll`, imported from another package through its entrypoint. */
+const ENUM_POLL: WrapTarget = {
+	type: "Poll",
+	from: "@sekhmet/enum/poll",
+	mappers: ["map"],
+};
 /** Panic's main `Outcome`, imported from another package through its entrypoint. */
 const PANIC_OUTCOME: WrapTarget = {
 	type: "Outcome",
 	from: "@sekhmet/panic/outcome",
-	mappers: ["map", "mapErr", "mapPanic"],
+	mappers: ["map", "mapErr", "mapPanicked"],
 };
-/** Vow's `Vow`, whose resolved value converts through vow's `map`. */
-const VOW: CarrierTarget = {
+/** Vow's main `Vow`, imported from another package through its entrypoint. */
+const VOW: WrapTarget = {
 	type: "Vow",
-	from: "@sekhmet/vow/mini/impl",
-	map: "map",
+	from: "@sekhmet/vow",
+	mappers: ["map"],
+};
+/** Effect's main `FiberError`, for features in the same package. */
+const FIBER_ERROR: WrapTarget = {
+	type: "FiberError",
+	from: "../../fiber-error/main/mod.ts",
+};
+/** Job's main `JobEnd`, for features in the same package. */
+const JOB_END: WrapTarget = {
+	type: "JobEnd",
+	from: "../../end/main/mod.ts",
+	mappers: ["map"],
 };
 const SCHEMA_MAPPERS: readonly (string | undefined)[] = [
 	undefined,
 	"map",
 	"mapErr",
 ];
+
+/** `Fiber.joinEffect()`'s docs, written for the receiver. */
+const JOIN_EFFECT_METHOD_DOC: MethodDoc = {
+	description: [
+		"Returns an effect that completes when the fiber completes, propagating the",
+		"fiber's result as the effect's result. It reads nothing of its input",
+		"(`WaiterI`), so by default it fits where any input is supplied, whatever the",
+		"fiber's was. It takes the same steps as mini's.",
+	].join("\n"),
+	returns:
+		"An effect that resolves with the fiber's result, and fails with a main `FiberError`",
+	example: [
+		'import { assertEquals } from "@std/assert";',
+		'import { Failure } from "@sekhmet/effect/effect";',
+		'import { fork } from "@sekhmet/effect/fiber";',
+		'import { Runtime } from "@sekhmet/effect/runtime";',
+		'import { Scheduler, sync } from "@sekhmet/effect/scheduler";',
+		'import { Ok } from "@sekhmet/enum/result";',
+		"",
+		"const runtime = new Runtime({",
+		"\tinput: undefined,",
+		"\tconfig: { scheduler: new Scheduler({ schedule: sync() }) },",
+		"});",
+		'const fiber = fork(runtime, Failure("offline"));',
+		"// An effect that waits for the fiber and reads the main FiberError",
+		"const reason = fiber.joinEffect().mapOrElse({",
+		'\tOk: () => "fine",',
+		'\tErr: (error) => error.unwrapFailedOr("a bug"),',
+		"});",
+		"",
+		"const results: unknown[] = [];",
+		"fork(runtime, reason).join((result) => results.push(result));",
+		'assertEquals(results, [Ok("offline")]);',
+	].join("\n"),
+};
 
 /** `Schema.array()`'s docs: composites' `array` documents `item` and its bounds. */
 const ARRAY_METHOD_DOC: MethodDoc = {
@@ -283,10 +482,13 @@ const ARRAY_METHOD_DOC: MethodDoc = {
 		'import { assertEquals } from "@std/assert";',
 		'import { unwrap } from "@sekhmet/enum/result/mini";',
 		'import { string } from "@sekhmet/schema/primitives";',
+		'import { definePanicRuntime } from "@sekhmet/panic";',
+		"",
+		"const panics = definePanicRuntime();",
 		"",
 		"const tags = string().array();",
 		"",
-		'assertEquals(unwrap(tags.parseSync(["a", "b"])), ["a", "b"]);',
+		'assertEquals(unwrap(tags.parseSync({ input: ["a", "b"], panics })), ["a", "b"]);',
 	].join("\n"),
 };
 
@@ -304,11 +506,14 @@ const OPTIONAL_METHOD_DOC: MethodDoc = {
 		'import { isErr, unwrap } from "@sekhmet/enum/result/mini";',
 		'import { object } from "@sekhmet/schema/composites";',
 		'import { string } from "@sekhmet/schema/primitives";',
+		'import { definePanicRuntime } from "@sekhmet/panic";',
+		"",
+		"const panics = definePanicRuntime();",
 		"",
 		"const user = object({ shape: { middle: string().optional() } });",
 		"",
-		"assertEquals(unwrap(user.parseSync({ middle: undefined })), { middle: undefined });",
-		"assertEquals(isErr(user.parseSync({})), true);",
+		"assertEquals(unwrap(user.parseSync({ input: { middle: undefined }, panics })), { middle: undefined });",
+		"assertEquals(isErr(user.parseSync({ input: {}, panics })), true);",
 	].join("\n"),
 };
 
@@ -323,8 +528,11 @@ const NULLABLE_METHOD_DOC: MethodDoc = {
 		'import { assertEquals } from "@std/assert";',
 		'import { unwrap } from "@sekhmet/enum/result/mini";',
 		'import { string } from "@sekhmet/schema/primitives";',
+		'import { definePanicRuntime } from "@sekhmet/panic";',
 		"",
-		"assertEquals(unwrap(string().nullable().parseSync(null)), null);",
+		"const panics = definePanicRuntime();",
+		"",
+		"assertEquals(unwrap(string().nullable().parseSync({ input: null, panics })), null);",
 	].join("\n"),
 };
 
@@ -340,10 +548,13 @@ const WITH_DOC: MethodDoc = {
 		'import { assertEquals } from "@std/assert";',
 		'import { unwrap } from "@sekhmet/enum/result/mini";',
 		'import { number, string } from "@sekhmet/schema/primitives";',
+		'import { definePanicRuntime } from "@sekhmet/panic";',
+		"",
+		"const panics = definePanicRuntime();",
 		"",
 		"const id = string().with.or(number()).map(String);",
 		"",
-		'assertEquals(unwrap(id.parseSync(7)), "7");',
+		'assertEquals(unwrap(id.parseSync({ input: 7, panics })), "7");',
 	].join("\n"),
 };
 
@@ -362,10 +573,13 @@ const OR_METHOD_DOC: MethodDoc = {
 		'import { assertEquals } from "@std/assert";',
 		'import { unwrap } from "@sekhmet/enum/result/mini";',
 		'import { boolean, number, string } from "@sekhmet/schema/primitives";',
+		'import { definePanicRuntime } from "@sekhmet/panic";',
+		"",
+		"const panics = definePanicRuntime();",
 		"",
 		"const scalar = string().with.or(number()).with.or(boolean());",
 		"",
-		"assertEquals(unwrap(scalar.parseSync(true)), true);",
+		"assertEquals(unwrap(scalar.parseSync({ input: true, panics })), true);",
 	].join("\n"),
 };
 
@@ -385,9 +599,12 @@ const BRAND_METHOD_DOC: MethodDoc = {
 		'import { unwrap } from "@sekhmet/enum/result/mini";',
 		'import type { Branded } from "@sekhmet/schema/algebra";',
 		'import { string } from "@sekhmet/schema/primitives";',
+		'import { definePanicRuntime } from "@sekhmet/panic";',
+		"",
+		"const panics = definePanicRuntime();",
 		"",
 		'const userId = string({ minLength: 1 }).with.brand("UserId");',
-		'const id: Branded<string, "UserId"> = unwrap(userId.parseSync("u1"));',
+		'const id: Branded<string, "UserId"> = unwrap(userId.parseSync({ input: "u1", panics }));',
 		"",
 		'assertEquals(id, "u1");',
 	].join("\n"),
@@ -405,8 +622,11 @@ const READONLY_METHOD_DOC: MethodDoc = {
 		'import { assertEquals } from "@std/assert";',
 		'import { unwrap } from "@sekhmet/enum/result/mini";',
 		'import { string } from "@sekhmet/schema/primitives";',
+		'import { definePanicRuntime } from "@sekhmet/panic";',
 		"",
-		'const tags = unwrap(string().array().with.readonly().parseSync(["a"]));',
+		"const panics = definePanicRuntime();",
+		"",
+		'const tags = unwrap(string().array().with.readonly().parseSync({ input: ["a"], panics }));',
 		"",
 		"assertEquals(Object.isFrozen(tags), true);",
 	].join("\n"),
@@ -460,6 +680,29 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/enum/failure-mode",
+		mini: "packages/enum/src/failure-mode/mini/mod.ts",
+		output: "packages/enum/src/failure-mode/main/mod.ts",
+		primary: "FailureMode",
+		construct: "variant",
+		mappers: ["mapFailedOpen", "mapFailedClosed"],
+		wraps: [EITHER, OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { type FailureMode, FailedClosed, FailedOpen } from "@sekhmet/enum/failure-mode";',
+			"",
+			"const onOutage = (critical: boolean): FailureMode<string, number> =>",
+			'\tcritical ? FailedClosed(503) : FailedOpen("stale cache");',
+			"",
+			"const status = onOutage(true)",
+			"\t.mapFailedClosed((code) => code + 1)",
+			"\t.toEither() // a main Either",
+			"\t.rightOr(0);",
+			"",
+			"assertEquals(status, 504);",
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/enum/option",
 		mini: "packages/enum/src/option/mini/mod.ts",
 		output: "packages/enum/src/option/main/mod.ts",
@@ -467,6 +710,10 @@ export const FEATURES: readonly Feature[] = [
 		construct: "variant",
 		mappers: ["map"],
 		wraps: [RESULT],
+		joint: [
+			{ name: "or", parameters: ["T"] },
+			{ name: "orElse", parameters: ["T"] },
+		],
 		example: [
 			'import { Some } from "@sekhmet/enum/option";',
 			"",
@@ -477,6 +724,25 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/enum/option-slot",
+		mini: "packages/enum/src/option-slot/mini/mod.ts",
+		output: "packages/enum/src/option-slot/main/mod.ts",
+		primary: "OptionSlot",
+		construct: "params",
+		wraps: [OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { None, Some } from "@sekhmet/enum/option";',
+			'import { optionSlot } from "@sekhmet/enum/option-slot";',
+			"",
+			"const cache = optionSlot<number>(None());",
+			"",
+			"assertEquals(cache.getOrInsertWith(() => 42), 42);",
+			"assertEquals(cache.take(), Some(42));",
+			"assertEquals(cache.state(), None());",
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/enum/result",
 		mini: "packages/enum/src/result/mini/mod.ts",
 		output: "packages/enum/src/result/main/mod.ts",
@@ -484,6 +750,12 @@ export const FEATURES: readonly Feature[] = [
 		construct: "variant",
 		mappers: ["map", "mapErr"],
 		wraps: [OPTION],
+		joint: [
+			{ name: "and", parameters: ["E"] },
+			{ name: "andThen", parameters: ["E"] },
+			{ name: "or", parameters: ["T"] },
+			{ name: "orElse", parameters: ["T"] },
+		],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Err, Ok, type Result } from "@sekhmet/enum/result";',
@@ -533,13 +805,37 @@ export const FEATURES: readonly Feature[] = [
 		wraps: [OPTION, RESULT],
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { Active, type Latch } from "@sekhmet/enum/latch";',
+			'import { Inactive, type Latch } from "@sekhmet/enum/latch";',
 			"",
-			'const connection: Latch<string, string> = Active("socket");',
+			'const connection: Latch<string, string> = Inactive("closed by peer");',
+			"",
+			"assertEquals(connection.isActive(), false);",
+			"assertEquals(connection.mapInactive((i) => i.length).unwrapInactive(), 14);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/enum/latch-slot",
+		mini: "packages/enum/src/latch-slot/mini/mod.ts",
+		output: "packages/enum/src/latch-slot/main/mod.ts",
+		primary: "LatchSlot",
+		construct: "params",
+		wraps: [
+			{
+				type: "Latch",
+				from: "../../latch/main/mod.ts",
+				mappers: ["map", "mapInactive"],
+			},
+		],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Active, Inactive } from "@sekhmet/enum/latch";',
+			'import { latchSlot } from "@sekhmet/enum/latch-slot";',
+			"",
+			'const connection = latchSlot<string, string>(Active("socket"));',
 			'connection.deactivate("closed by peer");',
 			"",
 			"assertEquals(connection.isActive(), false);",
-			'assertEquals(connection.inactive().unwrap(), "closed by peer");',
+			'assertEquals(connection.state(), Inactive("closed by peer"));',
 		].join("\n"),
 	},
 	{
@@ -549,7 +845,7 @@ export const FEATURES: readonly Feature[] = [
 		primary: "Poll",
 		construct: "variant",
 		mappers: ["map"],
-		wraps: [RESULT],
+		wraps: [OPTION, RESULT],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Pending, Ready } from "@sekhmet/enum/poll";',
@@ -590,7 +886,7 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/panic/src/outcome/main/mod.ts",
 		primary: "Outcome",
 		construct: "variant",
-		mappers: ["map", "mapErr", "mapPanic"],
+		mappers: ["map", "mapErr", "mapPanicked"],
 		wraps: [ENUM_OPTION, ENUM_RESULT, ENUM_EITHER],
 		example: [
 			'import { assertEquals } from "@std/assert";',
@@ -606,12 +902,44 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/vow",
+		mini: "packages/vow/src/mini/mod.ts",
+		output: "packages/vow/src/main/mod.ts",
+		primary: "Vow",
+		construct: "executor",
+		mappers: ["map"],
+		wraps: [ENUM_OPTION, ENUM_POLL],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { vowWithResolver } from "@sekhmet/vow";',
+			"",
+			"const { vow: price, resolve: setPrice } = vowWithResolver<number>();",
+			"const seen: number[] = [];",
+			"const total = price",
+			"\t.zipWith(vowWithResolver<number>().vow, (p, q) => p * q)",
+			"\t.map((n) => n + 1);",
+			"price.map((p) => seen.push(p));",
+			"",
+			"setPrice(5);",
+			"assertEquals(seen, [5]); // ran synchronously inside setPrice",
+			"assertEquals(total.isPending(), true); // the quantity never arrived",
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/effect/effect",
 		mini: "packages/effect/src/effect/mini/mod.ts",
 		output: "packages/effect/src/effect/main/mod.ts",
 		primary: "Effect",
 		construct: "params",
 		mappers: [undefined, "map", "mapError"],
+		joint: [
+			{ name: "and", parameters: ["E"] },
+			{ name: "andThen", parameters: ["I", "E"] },
+			{ name: "mapInput", parameters: ["I"] },
+			{ name: "or", parameters: ["T"] },
+			{ name: "orElse", parameters: ["I", "T"] },
+			{ name: "provide", parameters: ["I"] },
+		],
 		example: [
 			'import { Success } from "@sekhmet/effect/effect";',
 			"",
@@ -627,23 +955,28 @@ export const FEATURES: readonly Feature[] = [
 		output: "packages/effect/src/fiber/main/mod.ts",
 		primary: "Fiber",
 		construct: "params",
-		wraps: [
+		wraps: [ENUM_RESULT, FIBER_ERROR],
+		// Mapping mini's return would add an operator's two steps, so the method
+		// is the hand-written main function. It returns an alias (`JoinedEffect`):
+		// spelled out, main's types would be imported under mini's local names
+		// (a second `Effect`, and `FiberError` as `MiniFiberError`).
+		omit: ["joinEffect"],
+		borrows: [
 			{
-				type: "Effect",
-				from: "../../effect/main/mod.ts",
-				mappers: [undefined, "map", "mapError"],
+				entrypoint: "@sekhmet/effect/concurrency",
+				mini: "packages/effect/src/concurrency/mod.ts",
+				specifier: "@sekhmet/effect/concurrency",
+				namespace: "concurrency",
+				methods: [{ name: "joinEffect", doc: JOIN_EFFECT_METHOD_DOC }],
 			},
 		],
-		// The `@sekhmet/effect` barrel also re-exports effect/main's `Failed`;
-		// exporting FiberError's constructors here too would make it ambiguous.
-		omit: ["Failed", "Cancelled", "Panicked"],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Success } from "@sekhmet/effect/effect";',
 			'import { fork } from "@sekhmet/effect/fiber";',
 			'import { Runtime } from "@sekhmet/effect/runtime";',
 			'import { Scheduler, sync } from "@sekhmet/effect/scheduler";',
-			'import { Ok } from "@sekhmet/enum/result/mini";',
+			'import { Ok } from "@sekhmet/enum/result";',
 			"",
 			"const runtime = new Runtime({",
 			"\tinput: undefined,",
@@ -659,15 +992,117 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/effect/continuation",
+		mini: "packages/effect/src/continuation/mini/mod.ts",
+		output: "packages/effect/src/continuation/main/mod.ts",
+		primary: "Continuation",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Deferred, Ready } from "@sekhmet/effect/continuation";',
+			"",
+			"const step = Deferred(() => Ready(42));",
+			"",
+			"assertEquals(step.isDeferred(), true);",
+			"assertEquals(Ready(42).unwrapReady(), 42);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/effect/effect-error",
+		mini: "packages/effect/src/effect-error/mini/mod.ts",
+		output: "packages/effect/src/effect-error/main/mod.ts",
+		primary: "EffectError",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { ExceptionOccurred, Failed } from "@sekhmet/effect/effect-error";',
+			"",
+			'const error = Failed("not found");',
+			"",
+			'assertEquals(error.isFailedAnd((cause) => cause === "not found"), true);',
+			'assertEquals(ExceptionOccurred(new Error("boom")).isFailed(), false);',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/effect/fiber-error",
+		mini: "packages/effect/src/fiber-error/mini/mod.ts",
+		output: "packages/effect/src/fiber-error/main/mod.ts",
+		primary: "FiberError",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Cancelled, Failed } from "@sekhmet/effect/fiber-error";',
+			"",
+			'const error = Failed("not found");',
+			"",
+			'assertEquals(error.unwrapFailed(), "not found");',
+			"assertEquals(Cancelled().isCancelled(), true);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/effect/fiber-state",
+		mini: "packages/effect/src/fiber-state/mini/mod.ts",
+		output: "packages/effect/src/fiber-state/main/mod.ts",
+		primary: "FiberState",
+		construct: "variant",
+		wraps: [ENUM_OPTION, ENUM_RESULT, FIBER_ERROR],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Ok } from "@sekhmet/enum/result";',
+			'import { Complete } from "@sekhmet/effect/fiber-state";',
+			"",
+			"const state = Complete(Ok(42));",
+			"",
+			"assertEquals(state.isComplete(), true);",
+			"assertEquals(state.unwrapComplete(), Ok(42));",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/effect/scheduler-state",
+		mini: "packages/effect/src/scheduler-state/mini/mod.ts",
+		output: "packages/effect/src/scheduler-state/main/mod.ts",
+		primary: "SchedulerState",
+		construct: "variant",
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Idle } from "@sekhmet/effect/scheduler-state";',
+			"",
+			"const state = Idle();",
+			"",
+			"assertEquals(state.isIdle(), true);",
+			"assertEquals(state.isRunning(), false);",
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/schema/core",
 		mini: "packages/schema/src/core/mini/mod.ts",
 		output: "packages/schema/src/core/main/mod.ts",
 		primary: "Schema",
 		construct: "params",
 		mappers: SCHEMA_MAPPERS,
-		views: { any: "AnySchema" },
-		wraps: [ENUM_RESULT, PANIC_OUTCOME],
-		carriers: [VOW],
+		views: { any: "AnySchema", subclassCode: "schema/SubclassView" },
+		wraps: [
+			ENUM_OPTION,
+			ENUM_RESULT,
+			PANIC_OUTCOME,
+			VOW,
+			{
+				type: "ParseSyncError",
+				from: "../../parse-sync-error/main/mod.ts",
+				mappers: ["mapParseError"],
+			},
+		],
+		// A parse's error holds issues deeply, in `Issues` and union branches.
+		errors: {
+			parameter: "E",
+			functions: ["parse", "parseSync"],
+			type: "MainError",
+			convert: "toMainError",
+			from: "../../issue/main/error.ts",
+		},
 		// The shape modifiers belong to composites but read best chained.
 		borrows: [
 			{
@@ -702,6 +1137,9 @@ export const FEATURES: readonly Feature[] = [
 			'import { assertEquals } from "@std/assert";',
 			'import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";',
 			'import { Schema } from "@sekhmet/schema/core";',
+			'import { definePanicRuntime } from "@sekhmet/panic";',
+			"",
+			"const panics = definePanicRuntime();",
 			"",
 			"const digits = new Schema({",
 			"\tparse: (input: string) => {",
@@ -710,7 +1148,7 @@ export const FEATURES: readonly Feature[] = [
 			"});",
 			"const doubled = digits.map(Number).map((n) => n * 2);",
 			"",
-			'assertEquals(unwrap(doubled.parseSync("21")), 42);',
+			'assertEquals(unwrap(doubled.parseSync({ input: "21", panics })), 42);',
 		].join("\n"),
 	},
 	{
@@ -729,10 +1167,13 @@ export const FEATURES: readonly Feature[] = [
 			'import { assertEquals } from "@std/assert";',
 			'import { unwrap } from "@sekhmet/enum/result/mini";',
 			'import { string } from "@sekhmet/schema/primitives";',
+			'import { definePanicRuntime } from "@sekhmet/panic";',
+			"",
+			"const panics = definePanicRuntime();",
 			"",
 			"const length = string().map((text) => text.length);",
 			"",
-			'assertEquals(unwrap(length.parseSync("four")), 4);',
+			'assertEquals(unwrap(length.parseSync({ input: "four", panics })), 4);',
 		].join("\n"),
 	},
 	{
@@ -751,7 +1192,8 @@ export const FEATURES: readonly Feature[] = [
 			'import { assertEquals } from "@std/assert";',
 			'import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";',
 			'import { definePanicRuntime } from "@sekhmet/panic";',
-			'import { InvalidType, Schema } from "@sekhmet/schema/core/mini";',
+			'import { Schema } from "@sekhmet/schema/core/mini";',
+			'import { InvalidType } from "@sekhmet/schema/issue/mini";',
 			'import { fromStandard, toStandard } from "@sekhmet/schema/standard";',
 			"",
 			"const text = new Schema({",
@@ -766,7 +1208,7 @@ export const FEATURES: readonly Feature[] = [
 			"\t(s) => s.length,",
 			");",
 			"",
-			'assertEquals(unwrap(length.parseSync("four")), 4);',
+			'assertEquals(unwrap(length.parseSync({ input: "four", panics })), 4);',
 		].join("\n"),
 	},
 	{
@@ -786,6 +1228,9 @@ export const FEATURES: readonly Feature[] = [
 			'import { unwrap } from "@sekhmet/enum/result/mini";',
 			'import { object } from "@sekhmet/schema/composites";',
 			'import { number, string } from "@sekhmet/schema/primitives";',
+			'import { definePanicRuntime } from "@sekhmet/panic";',
+			"",
+			"const panics = definePanicRuntime();",
 			"",
 			"const user = object({",
 			"\tshape: {",
@@ -798,7 +1243,7 @@ export const FEATURES: readonly Feature[] = [
 			"});",
 			"",
 			'const input = { name: "Ada", nickname: undefined, tags: [] };',
-			"assertEquals(unwrap(user.parseSync(input)), input);",
+			"assertEquals(unwrap(user.parseSync({ input: input, panics })), input);",
 		].join("\n"),
 	},
 	{
@@ -819,10 +1264,105 @@ export const FEATURES: readonly Feature[] = [
 			'import { unwrap } from "@sekhmet/enum/result/mini";',
 			'import { or } from "@sekhmet/schema/algebra";',
 			'import { number, string } from "@sekhmet/schema/primitives";',
+			'import { definePanicRuntime } from "@sekhmet/panic";',
+			"",
+			"const panics = definePanicRuntime();",
 			"",
 			"const id = or({ left: string(), right: number() }).map(String);",
 			"",
-			'assertEquals(unwrap(id.parseSync(7)), "7");',
+			'assertEquals(unwrap(id.parseSync({ input: 7, panics })), "7");',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/lifetime/adoption",
+		mini: "packages/lifetime/src/adoption/mini/mod.ts",
+		output: "packages/lifetime/src/adoption/main/mod.ts",
+		primary: "Adoption",
+		construct: "variant",
+		example: [
+			'import { assert } from "@std/assert";',
+			'import { definePanicRuntime } from "@sekhmet/panic";',
+			'import { Lifetime } from "@sekhmet/lifetime";',
+			"",
+			"const panics = definePanicRuntime();",
+			'const parent = new Lifetime<string, string>({ value: "parent", panics });',
+			'const child = new Lifetime<string, string>({ value: "child", panics });',
+			"",
+			"assert(parent.adopt({ child }).isAdopted());",
+			"assert(parent.adopt({ child }).isAlreadyOwned());",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/lifetime/phase",
+		mini: "packages/lifetime/src/phase/mini/mod.ts",
+		output: "packages/lifetime/src/phase/main/mod.ts",
+		primary: "Phase",
+		construct: "variant",
+		wraps: [ENUM_OPTION, ENUM_RESULT],
+		payloads: {
+			variants: "PhaseVariants",
+			kinds: [{ kind: "Ended", label: "report" }],
+		},
+		example: [
+			'import { assert, assertInstanceOf } from "@std/assert";',
+			'import { Result } from "@sekhmet/enum/result";',
+			'import { definePanicRuntime } from "@sekhmet/panic";',
+			'import { Lifetime } from "@sekhmet/lifetime";',
+			"",
+			"const lifetime = new Lifetime<number, string>({",
+			"\tvalue: 5432,",
+			"\tpanics: definePanicRuntime(),",
+			"});",
+			'lifetime.end("done");',
+			"",
+			"const phase = lifetime.phase();",
+			"assert(phase.isEnded());",
+			"assertInstanceOf(phase.unwrapEnded(), Result);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/lifetime/registration",
+		mini: "packages/lifetime/src/registration/mini/mod.ts",
+		output: "packages/lifetime/src/registration/main/mod.ts",
+		primary: "Registration",
+		construct: "variant",
+		wraps: [ENUM_OPTION, VOW, ENUM_RESULT],
+		payloads: {
+			variants: "RegistrationVariants",
+			kinds: [{ kind: "AfterEnd", label: "ran" }],
+		},
+		example: [
+			'import { assert, assertInstanceOf } from "@std/assert";',
+			'import { Result } from "@sekhmet/enum/result";',
+			'import { definePanicRuntime } from "@sekhmet/panic";',
+			'import { Lifetime } from "@sekhmet/lifetime";',
+			"",
+			"const lifetime = new Lifetime<undefined, string>({",
+			"\tvalue: undefined,",
+			"\tpanics: definePanicRuntime(),",
+			"});",
+			'lifetime.end("done");',
+			"",
+			"const late = lifetime.defer(() => {});",
+			"assert(late.isAfterEnd());",
+			"assertInstanceOf(late.unwrapAfterEnd().value().unwrap(), Result);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/lifetime/setup-end",
+		mini: "packages/lifetime/src/setup-end/mini/mod.ts",
+		output: "packages/lifetime/src/setup-end/main/mod.ts",
+		primary: "SetupEnd",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Ended } from "@sekhmet/lifetime/setup-end";',
+			"",
+			'const end = Ended("done");',
+			"",
+			'assertEquals(end.isEndedAnd((cause) => cause === "done"), true);',
+			'assertEquals(end.ended().unwrap(), "done");',
 		].join("\n"),
 	},
 	{
@@ -833,12 +1373,233 @@ export const FEATURES: readonly Feature[] = [
 		construct: "variant",
 		mappers: ["map"],
 		wraps: [ENUM_OPTION, ENUM_RESULT],
+		// catchFailure builds the Result its Succeeded holds.
+		returnMappers: [{ name: "catchFailure", map: "map", target: "Result" }],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Blocked, Succeeded } from "@sekhmet/job/end";',
 			"",
-			"assertEquals(Succeeded(2).map((n) => n * 10).value().unwrap(), 20);",
+			"assertEquals(Succeeded(2).map((n) => n * 10).succeeded().unwrap(), 20);",
 			'assertEquals(Blocked(["lint"]).toResult().isErr(), true);',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/job/event",
+		mini: "packages/job/src/event/mini/mod.ts",
+		output: "packages/job/src/event/main/mod.ts",
+		primary: "JobEvent",
+		construct: "variant",
+		wraps: [ENUM_OPTION, JOB_END],
+		payloads: {
+			variants: "JobEventVariants",
+			kinds: [{ kind: "Finished", label: "finished", record: "FinishedEvent" }],
+		},
+		example: [
+			'import { assertEquals, assertInstanceOf } from "@std/assert";',
+			'import * as end from "@sekhmet/job/end/mini";',
+			'import { JobEnd } from "@sekhmet/job/end";',
+			'import { Finished, StepFailed } from "@sekhmet/job/event";',
+			"",
+			'const event = StepFailed({ job: "build", step: "compile", error: "exit 1" });',
+			"",
+			'assertEquals(event.job(), "build");',
+			'assertEquals(event.stepFailed().map(({ step }) => step).unwrap(), "compile");',
+			'assertInstanceOf(Finished({ job: "build", outcome: end.Succeeded(0) }).unwrapFinished().outcome, JobEnd);',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/job/graph-error",
+		mini: "packages/job/src/graph-error/mini/mod.ts",
+		output: "packages/job/src/graph-error/main/mod.ts",
+		primary: "GraphError",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Cycle, DuplicateName } from "@sekhmet/job/graph-error";',
+			"",
+			'assertEquals(Cycle(["a", "b", "a"]).isCycleAnd(({ path }) => path.length === 3), true);',
+			'assertEquals(DuplicateName("build").duplicateName().unwrap().name, "build");',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/breaker/recovery",
+		mini: "packages/breaker/src/recovery/mini/mod.ts",
+		output: "packages/breaker/src/recovery/main/mod.ts",
+		primary: "Recovery",
+		construct: "params",
+		mappers: [undefined, "map", "mapErr"],
+		// The residue widens from the receiver and the built recovery together
+		constrained: ["orElse"],
+		wraps: [PANIC_OUTCOME, VOW],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { fail, succeed } from "@sekhmet/breaker/recovery";',
+			"",
+			'const recovery = fail("no backup")',
+			"\t.or(succeed(8080))",
+			"\t.map((port) => ({ port }));",
+			"// {}",
+			"",
+			'const result = await recovery.run("app.json").wait();',
+			"assertEquals(result.unwrap(), { port: 8080 });",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/issue/issue",
+		mini: "packages/issue/src/issue/mini/mod.ts",
+		output: "packages/issue/src/issue/main/mod.ts",
+		primary: "Issue",
+		construct: "params",
+		example: [
+			'import { assertEquals, assertStrictEquals } from "@std/assert";',
+			'import { issue } from "@sekhmet/issue/issue";',
+			"",
+			"const notFound = issue({",
+			'\tvalue: { path: "app.json" },',
+			'\tcode: "config/NotFound",',
+			'\tmessage: "No config file at `app.json`.",',
+			"});",
+			'const loadFailed = notFound.wrap({ code: "config/LoadFailed", message: "Couldn\'t load the config." });',
+			"",
+			"assertStrictEquals(loadFailed.value().cause, notFound);",
+			"assertEquals(loadFailed.render(), [",
+			'\t"config/LoadFailed: Couldn\'t load the config.",',
+			'\t"caused by config/NotFound: No config file at `app.json`.",',
+			'].join("\\n"));',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/schema/issue",
+		mini: "packages/schema/src/issue/mini/mod.ts",
+		output: "packages/schema/src/issue/main/mod.ts",
+		primary: "SchemaIssue",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { formatIssue, TooSmall } from "@sekhmet/schema/issue";',
+			"",
+			'const issue = TooSmall({ input: "ab", origin: "string", minimum: 3, inclusive: true });',
+			"",
+			'assertEquals(issue.isTooSmallAnd(({ minimum }) => minimum === 3), true, "the issue should hold its minimum");',
+			'assertEquals(formatIssue(issue), "Too small: expected string to have >= 3 characters", "it should render a default message");',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/schema/node",
+		mini: "packages/schema/src/node/mini/mod.ts",
+		output: "packages/schema/src/node/main/mod.ts",
+		primary: "SchemaNode",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { string } from "@sekhmet/schema/primitives";',
+			'import { nodeOf } from "@sekhmet/schema/node";',
+			"",
+			"const node = nodeOf(string({ minLength: 1 }));",
+			"",
+			'assertEquals(node.isLeafNodeAnd((details) => details.type === "string"), true, "a string schema should record a LeafNode");',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/schema/parse-sync-error",
+		mini: "packages/schema/src/parse-sync-error/mini/mod.ts",
+		output: "packages/schema/src/parse-sync-error/main/mod.ts",
+		primary: "ParseSyncError",
+		construct: "variant",
+		mappers: ["mapParseError"],
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { ParseError, UnexpectedAsyncParse } from "@sekhmet/schema/parse-sync-error";',
+			"",
+			'const rejected = ParseError("odd");',
+			"",
+			'assertEquals(rejected.isParseErrorAnd((error) => error === "odd"), true, "a rejection should hold its error");',
+			'assertEquals(UnexpectedAsyncParse().isUnexpectedAsyncParse(), true, "an async parse should be unexpected");',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/machine/rejection",
+		mini: "packages/machine/src/rejection/mini/mod.ts",
+		output: "packages/machine/src/rejection/main/mod.ts",
+		primary: "Rejection",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Enum, type Split, unionKinds } from "@sekhmet/enum/core/mini";',
+			'import type { Spec } from "@sekhmet/machine";',
+			'import { Refused } from "@sekhmet/machine/rejection";',
+			"",
+			"type Lamp = Spec<",
+			"\tSplit<{ On: []; Off: [] }>,",
+			"\tSplit<{ toggle: [] }>,",
+			'\t{ On: "toggle"; Off: "toggle" },',
+			'\t"burnt out"',
+			">;",
+			"",
+			'const rejection = Refused<Lamp>({ state: new Enum("Off"), event: new Enum("toggle"), refusal: "burnt out" });',
+			"",
+			'assertEquals(rejection.isRefusedAnd(({ refusal }) => refusal === "burnt out"), true);',
+			'assertEquals(unionKinds(rejection.rejectedState()), "Off");',
+			'assertEquals(rejection.refused().unwrap().refusal, "burnt out");',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/breaker/event",
+		mini: "packages/breaker/src/event/mini/mod.ts",
+		output: "packages/breaker/src/event/main/mod.ts",
+		primary: "BreakerEvent",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Failure, Success } from "@sekhmet/breaker/event";',
+			"",
+			'const event = Success({ through: "trial", generation: 5 });',
+			"",
+			'assertEquals(event.isSuccessAnd(({ through }) => through === "trial"), true);',
+			'assertEquals(Failure({ through: "closed", generation: 0 }).isSuccess(), false);',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/breaker/guard-error",
+		mini: "packages/breaker/src/guard-error/mini/mod.ts",
+		output: "packages/breaker/src/guard-error/main/mod.ts",
+		primary: "GuardError",
+		construct: "variant",
+		mappers: ["mapFailed", "mapBlocked"],
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Blocked, Failed, type GuardError } from "@sekhmet/breaker/guard-error";',
+			"",
+			'const failed: GuardError<string, never> = Failed("timeout");',
+			"",
+			'assertEquals(failed.isFailedAnd((error) => error === "timeout"), true);',
+			'assertEquals(Blocked("open").isBlocked(), true);',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/breaker/state",
+		mini: "packages/breaker/src/state/mini/mod.ts",
+		output: "packages/breaker/src/state/main/mod.ts",
+		primary: "BreakerState",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { union } from "@sekhmet/enum/core/mini";',
+			'import { Closed, Open } from "@sekhmet/breaker/state";',
+			"",
+			"const state = Closed({ failures: 2, era: 0 });",
+			"",
+			"assertEquals(state.isClosedAnd(({ failures }) => failures > 1), true);",
+			"if (state.isClosed()) assertEquals(union(state).era, 0);",
+			"assertEquals(Open(1_000).isOpen(), true);",
 		].join("\n"),
 	},
 	{

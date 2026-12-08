@@ -29,7 +29,7 @@ bunx jsr add @sekhmet/dispatch     # bun
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { isNone, Some } from "@sekhmet/enum/option/mini";
+import { Some } from "@sekhmet/enum/option";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
 
@@ -39,7 +39,7 @@ type Cause =
 // {}
 
 const runtime = definePanicRuntime();
-const end = new DispatchController<Cause>(runtime.catchUnwind);
+const end = new DispatchController<Cause>({ panics: runtime });
 
 const log: string[] = [];
 end.signal.whenDispatched((cause) => {
@@ -47,36 +47,50 @@ end.signal.whenDispatched((cause) => {
 });
 const forFetch = end.signal.toAbortSignal();
 
-assert(isNone(end.dispatch({ kind: "cancelled", by: "user" })));
+assert(
+	end.dispatch({ kind: "cancelled", by: "user" }).isNone(),
+	"the first dispatch should find nothing there",
+);
+
 assertEquals(
 	end.dispatch({ kind: "done" }), // too late: the first dispatch wins
 	Some({ kind: "cancelled", by: "user" }),
+	"a later dispatch should return the first cause",
 );
 
 end.signal.whenDispatched((cause) => {
 	log.push(`late listener: ${cause.kind}`); // runs at once
 });
 
-assertEquals(log, ["ended: cancelled", "late listener: cancelled"]);
-assertEquals(forFetch.reason, { kind: "cancelled", by: "user" });
+assertEquals(
+	log,
+	["ended: cancelled", "late listener: cancelled"],
+	"both listeners, the late one too, should hear the first cause",
+);
+
+assertEquals(
+	forFetch.reason,
+	{ kind: "cancelled", by: "user" },
+	"the AbortSignal should abort with the typed cause",
+);
 ```
 
 ## API
 
-| Export                                                    | Does                                                               |
-| --------------------------------------------------------- | ------------------------------------------------------------------ |
-| `new DispatchController<T>(catchUnwind)`                  | the write side; its listeners run inside `catchUnwind`             |
-| `controller.dispatch(value)`                              | dispatches once: `None` if this call did, `Some(first)` if not     |
-| `controller.signal`                                       | the read side, a `DispatchSignal<T>`                               |
-| `signal.poll()`                                           | `Ready(value)` once dispatched, `Pending` before                   |
-| `signal.whenDispatched(listener)`                         | runs `listener` on dispatch, or at once; returns an `Unsubscribe`  |
-| `signal.map(f)`, `signal.zip(other)`                      | a signal of `f(value)`, or of both values once both dispatch       |
-| `DispatchSignal.any(signals)`                             | a signal of the first value dispatched; `any([])` never dispatches |
-| `DispatchSignal.dispatched({ value, catchUnwind })`       | a signal already dispatched with `value`                           |
-| `DispatchSignal.never()`                                  | a signal that never dispatches                                     |
-| `signal.wait()`, `signal.toVow()`                         | the value as a `Promise`, or as a new `Vow`                        |
-| `signal.toAbortSignal()`                                  | an `AbortSignal` that aborts with the value                        |
-| `DispatchSignal.fromAbortSignal({ signal, catchUnwind })` | a signal of an `AbortSignal`'s abort reason                        |
+| Export                                               | Does                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------ |
+| `new DispatchController<T>({ panics })`              | the write side; its listeners run inside the `panics` boundary     |
+| `controller.dispatch(value)`                         | dispatches once: `None` if this call did, `Some(first)` if not     |
+| `controller.signal`                                  | the read side, a `DispatchSignal<T>`                               |
+| `signal.poll()`                                      | `Ready(value)` once dispatched, `Pending` before                   |
+| `signal.whenDispatched(listener)`                    | runs `listener` on dispatch, or at once; returns an `Unsubscribe`  |
+| `signal.map(f)`, `signal.zip(other)`                 | a signal of `f(value)`, or of both values once both dispatch       |
+| `DispatchSignal.any(signals)`                        | a signal of the first value dispatched; `any([])` never dispatches |
+| `DispatchSignal.dispatched({ value })`               | a signal already dispatched with `value`                           |
+| `DispatchSignal.never()`                             | a signal that never dispatches                                     |
+| `signal.wait()`, `signal.toVow()`                    | the value as a `Promise`, or as a new `Vow`                        |
+| `signal.toAbortSignal()`                             | an `AbortSignal` that aborts with the value                        |
+| `DispatchSignal.fromAbortSignal({ signal, panics })` | a signal of an `AbortSignal`'s abort reason                        |
 
 ## Learn more
 
@@ -94,6 +108,9 @@ assertEquals(forFetch.reason, { kind: "cancelled", by: "user" });
   subscription.
 - **Reference:** the [API reference on JSR](https://jsr.io/@sekhmet/dispatch/doc)
   documents every export.
+
+For the design and its history, see the
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/dispatch.md).
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/dispatch/).

@@ -1,6 +1,16 @@
+/**
+ * How every primitive records itself as a `Leaf` node in its schema tree,
+ * holding its type and the options it was built with, exactly as passed.
+ */
+
 import { assertEquals } from "@std/assert";
-import { type LeafDetails, nodeOf, SchemaNode } from "@/src/core/mini/node.ts";
 import type { AnySchema } from "@/src/core/mini/schema.ts";
+import {
+	type LeafDetails,
+	LeafNode,
+	type SchemaNode,
+} from "@/src/node/mini/core.ts";
+import { nodeOf } from "@/src/node/mini/walk.ts";
 import {
 	bigint,
 	boolean,
@@ -18,7 +28,7 @@ import {
 
 /** A Leaf node of `details`. */
 function leafOf(details: LeafDetails): SchemaNode {
-	return new SchemaNode("Leaf", details);
+	return LeafNode(details);
 }
 
 Deno.test("each primitive records a Leaf node with its options as passed", () => {
@@ -46,8 +56,13 @@ Deno.test("each primitive records a Leaf node with its options as passed", () =>
 
 	for (const [schema, details] of cases) {
 		// When: reading the schema's node
+
 		// Then: it is a Leaf of its type, holding the options as passed
-		assertEquals(nodeOf(schema), leafOf(details));
+		assertEquals(
+			nodeOf(schema),
+			leafOf(details),
+			`a ${details.type} schema should record a Leaf of its type with its options as passed`,
+		);
 	}
 });
 
@@ -64,8 +79,13 @@ Deno.test("a primitive built without options records {} as its options", () => {
 
 	for (const [schema, details] of cases) {
 		// When: reading the schema's node
+
 		// Then: its options are {}
-		assertEquals(nodeOf(schema), leafOf(details));
+		assertEquals(
+			nodeOf(schema),
+			leafOf(details),
+			`a ${details.type} schema built without options should record {} as its options`,
+		);
 	}
 });
 
@@ -77,7 +97,11 @@ Deno.test("string keeps its affix options in its Leaf as passed", () => {
 	const node = nodeOf(string(options));
 
 	// Then: the Leaf holds the options as passed
-	assertEquals(node, leafOf({ type: "string", options }));
+	assertEquals(
+		node,
+		leafOf({ type: "string", options }),
+		"a string schema's Leaf should hold its startsWith and endsWith as passed",
+	);
 });
 
 Deno.test("string keeps a time format's options in its Leaf as passed", () => {
@@ -88,12 +112,19 @@ Deno.test("string keeps a time format's options in its Leaf as passed", () => {
 	const bare = { format: "time" } as const;
 
 	// When: reading their nodes
+
 	// Then: each Leaf holds its format as passed, object or name
 	assertEquals(
 		nodeOf(string(spelled)),
 		leafOf({ type: "string", options: spelled }),
+		"a date-time format given as an object should stay an object in the Leaf",
 	);
-	assertEquals(nodeOf(string(bare)), leafOf({ type: "string", options: bare }));
+
+	assertEquals(
+		nodeOf(string(bare)),
+		leafOf({ type: "string", options: bare }),
+		"a time format given by name should stay a name in the Leaf",
+	);
 });
 
 Deno.test("string keeps its case option in its Leaf as passed", () => {
@@ -104,5 +135,9 @@ Deno.test("string keeps its case option in its Leaf as passed", () => {
 	const node = nodeOf(string(options));
 
 	// Then: the Leaf holds the options as passed
-	assertEquals(node, leafOf({ type: "string", options }));
+	assertEquals(
+		node,
+		leafOf({ type: "string", options }),
+		"a string schema's Leaf should hold its case option as passed",
+	);
 });

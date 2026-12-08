@@ -1,6 +1,7 @@
 /**
- * `deno task compat:test <runtime>`: bundles every package's unit tests and
- * runs them on a non-Deno runtime, then prints a per-package summary. Exits 0
+ * `deno task compat:test <runtime>`: bundles every package's unit and
+ * integration tests, and the root `tests/` member's, runs them on a non-Deno
+ * runtime, then prints a per-package summary. Exits 0
  * when every test passed and every test file loaded, 1 when not, and 2 on a
  * usage error or when the runtime could not run the suite.
  *

@@ -6,11 +6,14 @@
  */
 
 import { isolate } from "@sekhmet/enum/core/mini";
-import { Lifetime, type LifetimePanics } from "@sekhmet/lifetime";
+import { expectReady } from "@sekhmet/enum/poll/mini";
+import { Lifetime } from "@sekhmet/lifetime";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	isPanicked as threw,
 	unwrapPanicked as thrown,
 } from "@sekhmet/panic/outcome/mini";
+import { poll } from "@sekhmet/vow/mini";
 import type { Detach, Observer } from "@/src/kernel/nun.ts";
 import { Panicked } from "@/src/signal/mini/core.ts";
 import { isTerminal } from "@/src/signal/mini/predicates.ts";
@@ -42,7 +45,7 @@ export function attach<T, E>({
 }: {
 	readonly observe: (observer: Observer<T, E>) => Detach;
 	readonly observer: Observer<T, E>;
-	readonly panics: LifetimePanics;
+	readonly panics: PanicBoundary;
 	readonly onPanic?: (payload: unknown) => void;
 }): Subscription<E> {
 	const lifetime = new Lifetime<undefined, SubscriptionStatus<unknown>>({
@@ -65,9 +68,15 @@ export function attach<T, E>({
 		if (isTerminal(signal)) {
 			end(Ended(signal));
 		}
-		const heard = panics.catchUnwind(() => {
-			observer(signal);
-		});
+		// An observer returns nothing, so its boundary settles before it returns
+		const heard = expectReady(
+			poll(
+				panics.catchUnwind(() => {
+					observer(signal);
+				}),
+			),
+			"an observer runs synchronously",
+		);
 		if (threw(heard)) {
 			const payload = thrown(heard);
 			end(Ended(Panicked(payload)));

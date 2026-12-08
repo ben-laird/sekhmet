@@ -3,10 +3,18 @@ import {
 	apiReferenceLink,
 	describePageError,
 	docLinks,
+	EXAMPLES_LINK,
+	examplePrototypeBanner,
+	GLOSSARY_LINK,
+	glossaryLinks,
+	type PackageSource,
+	type Page,
 	planSite,
 	prototypeBanner,
+	REPOSITORY_BLOB,
 	readmeLinks,
 	rootLinks,
+	type TestFile,
 	titleOf,
 } from "./assemble.ts";
 
@@ -146,16 +154,21 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 				},
 			],
 			published: true,
+			tests: [],
 		},
-		{ dir: "empty", readme: undefined, docs: [], published: true },
+		{ dir: "empty", readme: undefined, docs: [], tests: [], published: true },
 	];
 
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
+		scenarios: [],
+		compositions: [],
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -169,9 +182,12 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 			"enum/getting-started.md",
 			"enum/migrate.md",
 			"enum/recipes.md",
+			"glossary.md",
 		],
 	);
+
 	assertEquals(site.pages[1]?.text, "# Enum\n\nSee [concepts](./concepts.md).");
+
 	assertEquals(site.pages[2]?.text, "---\nkind: explanation\n---\n# Concepts");
 
 	// Then: the overview leads, then a sub-group per kind in Diátaxis order, titled by each page's heading
@@ -201,6 +217,7 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 			},
 		],
 	});
+
 	assertEquals(site.nav, [{ text: "enum", link: "/enum/" }]);
 });
 
@@ -219,15 +236,20 @@ Deno.test("planSite leads each group with getting-started, then sorts by title",
 				{ name: "a.md", text: "---\nkind: how-to\n---\n# Beta" },
 			],
 			published: true,
+			tests: [],
 		},
 	];
 
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
+		scenarios: [],
+		compositions: [],
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -257,15 +279,20 @@ Deno.test("planSite lists untagged pages after the overview, before the kind gro
 				},
 			],
 			published: true,
+			tests: [],
 		},
 	];
 
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
+		scenarios: [],
+		compositions: [],
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -298,15 +325,20 @@ Deno.test("planSite rejects every page with an invalid kind, naming its file", (
 				{ name: "concepts.md", text: "---\nkind: explanation\n# Concepts" },
 			],
 			published: true,
+			tests: [],
 		},
 	];
 
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
+		scenarios: [],
+		compositions: [],
 		includeUnpublished: false,
 	});
+
 	assert(!planned.ok);
 	const errors = planned.error;
 
@@ -317,6 +349,48 @@ Deno.test("planSite rejects every page with an invalid kind, naming its file", (
 	]);
 });
 
+Deno.test("planSite rejects a link to a page the site doesn't have, naming the page", () => {
+	// Given: a guide that links another package's guide by its repository path
+	const concepts = (text: string) => [{ name: "concepts.md", text }];
+	const packages = [
+		{
+			dir: "panic",
+			readme: "# Panic",
+			docs: concepts("# Concepts"),
+			published: true,
+			tests: [],
+		},
+		{
+			dir: "primordials",
+			readme: "# Primordials",
+			docs: concepts("[panic](../../panic/docs/concepts.md)"),
+			published: true,
+			tests: [],
+		},
+	];
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
+		packages,
+		scenarios: [],
+		compositions: [],
+		includeUnpublished: false,
+	});
+
+	// Then: the plan fails, naming the page, the link and how to write it
+	assert(!planned.ok, "a dead link should fail the plan");
+
+	assertEquals(
+		planned.error.map(describePageError),
+		[
+			"primordials/concepts.md: dead link ../../panic/docs/concepts.md: the site has no such page; link another package's guide by its page under https://ben-laird.github.io/sekhmet/, or an unpublished package's file by its URL on GitHub",
+		],
+		"the error should name the page and the link",
+	);
+});
+
 Deno.test("planSite gives a docs-only package a placeholder overview", () => {
 	// Given: a package with guides but no README
 	const packages = [
@@ -325,15 +399,20 @@ Deno.test("planSite gives a docs-only package a placeholder overview", () => {
 			readme: undefined,
 			docs: [{ name: "concepts.md", text: "# Concepts" }],
 			published: true,
+			tests: [],
 		},
 	];
 
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
+		scenarios: [],
+		compositions: [],
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -347,32 +426,39 @@ Deno.test("planSite gives a docs-only package a placeholder overview", () => {
 Deno.test("planSite leaves out unpublished packages unless previewing them", () => {
 	// Given: a published package and a prototype marked "publish": false
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], published: true },
+		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
 		{
 			dir: "job",
 			readme: "# Job",
 			docs: [{ name: "guide.md", text: "---\nkind: how-to\n---\n# Guide" }],
 			published: false,
+			tests: [],
 		},
 	];
 
 	// When: planning the site
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
+		scenarios: [],
+		compositions: [],
 		includeUnpublished: false,
 	});
+
 	assert(planned.ok);
 
 	// Then: the prototype has no pages, no nav entry and no dead JSR link
 	assertEquals(
 		planned.value.pages.map((page) => page.path),
-		["index.md", "enum/index.md"],
+		["index.md", "enum/index.md", "glossary.md"],
 	);
+
 	assertEquals(
 		planned.value.nav.map((link) => link.text),
 		["enum"],
 	);
+
 	assertEquals(Object.keys(planned.value.sidebar), ["/enum/"]);
 });
 
@@ -394,18 +480,27 @@ Deno.test("rootLinks points links into unpublished packages at the repository", 
 Deno.test("planSite's home page links an unpublished package to the repository", () => {
 	// Given: a root README that links the unpublished job package
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], published: true },
-		{ dir: "job", readme: "# Job", docs: [], published: false },
+		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
+		{ dir: "job", readme: "# Job", docs: [], tests: [], published: false },
 	];
 	const rootReadme =
 		"See [job](packages/job/README.md) and [enum](packages/enum/README.md).";
 
 	// When: planning the site
-	const planned = planSite({ rootReadme, packages, includeUnpublished: false });
+	const planned = planSite({
+		rootReadme,
+		rootGlossary: "# Glossary",
+		packages,
+		scenarios: [],
+		compositions: [],
+		includeUnpublished: false,
+	});
+
 	assert(planned.ok);
 
 	// Then: the home page has no route to the missing /job/ section
 	const home = planned.value.pages.find((page) => page.path === "index.md");
+
 	assertEquals(
 		home?.text,
 		"See [job](https://github.com/ben-laird/sekhmet/blob/main/packages/job/README.md) and [enum](/enum/).",
@@ -415,7 +510,7 @@ Deno.test("planSite's home page links an unpublished package to the repository",
 Deno.test("planSite previews unpublished packages under a prototype banner", () => {
 	// Given: a published package and a prototype with a README and tagged guides
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], published: true },
+		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
 		{
 			dir: "job",
 			readme: "# Job\n\nStart at [`mod.ts`](./mod.ts).",
@@ -427,15 +522,20 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 				},
 			],
 			published: false,
+			tests: [],
 		},
 	];
 
 	// When: planning the site with unpublished packages included
 	const planned = planSite({
 		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
 		packages,
+		scenarios: [],
+		compositions: [],
 		includeUnpublished: true,
 	});
+
 	assert(planned.ok);
 	const site = planned.value;
 
@@ -448,8 +548,10 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 			"job/index.md",
 			"job/concepts.md",
 			"job/recipes.md",
+			"glossary.md",
 		],
 	);
+
 	assertEquals(
 		site.nav.map((link) => link.text),
 		["enum", "job"],
@@ -460,14 +562,17 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 	const textOf = (path: string): string | undefined => {
 		return site.pages.find((page) => page.path === path)?.text;
 	};
+
 	assertEquals(
 		textOf("job/index.md"),
 		`${banner}\n# Job\n\nStart at [\`mod.ts\`](https://github.com/ben-laird/sekhmet/blob/main/packages/job/mod.ts).`,
 	);
+
 	assertEquals(
 		textOf("job/concepts.md"),
 		`---\nkind: explanation\n---\n${banner}\n# Concepts\n\nSee [\`mod.ts\`](https://github.com/ben-laird/sekhmet/blob/main/packages/job/mod.ts).`,
 	);
+
 	assertEquals(textOf("enum/index.md"), "# Enum");
 
 	// Then: the prototype's sidebar groups by kind like any package, but links no JSR API
@@ -487,6 +592,7 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 			],
 		},
 	]);
+
 	assertEquals(site.sidebar["/enum/"]?.[0]?.items.at(-1), {
 		text: "Reference",
 		items: [apiReferenceLink("enum")],
@@ -496,23 +602,33 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 Deno.test("planSite's preview links the home page into an unpublished package's pages", () => {
 	// Given: a root README that links the unpublished job package and one of its guides
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], published: true },
+		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
 		{
 			dir: "job",
 			readme: "# Job",
 			docs: [{ name: "recipes.md", text: "---\nkind: how-to\n---\n# Recipes" }],
 			published: false,
+			tests: [],
 		},
 	];
 	const rootReadme =
 		"See [job](packages/job/README.md), [recipes](packages/job/docs/recipes.md) and [enum](packages/enum/README.md).";
 
 	// When: planning the site with unpublished packages included
-	const planned = planSite({ rootReadme, packages, includeUnpublished: true });
+	const planned = planSite({
+		rootReadme,
+		rootGlossary: "# Glossary",
+		packages,
+		scenarios: [],
+		compositions: [],
+		includeUnpublished: true,
+	});
+
 	assert(planned.ok);
 
 	// Then: the job links point at its site pages, not GitHub
 	const home = planned.value.pages.find((page) => page.path === "index.md");
+
 	assertEquals(
 		home?.text,
 		"See [job](/job/), [recipes](/job/recipes) and [enum](/enum/).",
@@ -528,8 +644,389 @@ Deno.test("prototypeBanner is a VitePress warning naming the package", () => {
 
 	// Then: it is a closed warning container saying the package is a local-only prototype
 	assert(banner.startsWith("::: warning Prototype\n"));
+
 	assert(banner.endsWith("\n:::\n"));
+
 	assert(banner.includes("`@sekhmet/job` is an unpublished prototype"));
+
 	assert(banner.includes("isn't on JSR"));
+
 	assert(banner.includes("`deno task docs:dev`"));
+});
+
+Deno.test("planSite publishes the root glossary as a top-level page", () => {
+	// Given: a root glossary tagged as reference, with a title
+	/** The root glossary's title, which names its nav entry. */
+	const TITLE = "Glossary";
+
+	/** The root glossary, as `docs/glossary.md` holds it. */
+	const GLOSSARY = `---\nkind: reference\n---\n\n# ${TITLE}\n\nShared terms.\n`;
+
+	const packages = [
+		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
+	];
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: GLOSSARY,
+		packages,
+		scenarios: [],
+		compositions: [],
+		includeUnpublished: false,
+	});
+
+	assert(planned.ok, "a reference glossary should plan");
+
+	const site = planned.value;
+
+	// Then: it is a page at the content root, frontmatter kept, with a nav entry of its own
+	assertEquals(
+		site.pages.find((page) => page.path === "glossary.md")?.text,
+		GLOSSARY,
+		"the glossary page should hold the glossary's markdown",
+	);
+
+	assertEquals(
+		site.glossary,
+		{ text: TITLE, link: GLOSSARY_LINK },
+		"the glossary's nav entry should carry its title and link its page",
+	);
+
+	assertEquals(
+		Object.keys(site.sidebar),
+		["/enum/"],
+		"the glossary should not join a package's sidebar",
+	);
+});
+
+Deno.test("planSite rejects a root glossary with an unknown kind, naming its file", () => {
+	// Given: a root glossary whose kind is not a Diátaxis kind
+	const glossary = "---\nkind: glossary\n---\n# Glossary";
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: glossary,
+		packages: [],
+		scenarios: [],
+		compositions: [],
+		includeUnpublished: false,
+	});
+
+	// Then: planning fails, naming docs/glossary.md
+	assert(!planned.ok, "an unknown kind should fail the plan");
+
+	assertEquals(
+		planned.error.map(describePageError),
+		[
+			'docs/glossary.md: unknown kind "glossary"; expected one of tutorial, how-to, explanation, reference',
+		],
+		"the error should name the root glossary's file",
+	);
+});
+
+Deno.test("docLinks points a link to the root glossary at its page", () => {
+	// Given: a package guide linking the root glossary, once at a term
+	const text =
+		"[terms](../../../docs/glossary.md) [vow](../../../docs/glossary.md#vow)";
+
+	// When: rewriting it for the site
+	const rewritten = docLinks({ text, dir: "enum" });
+
+	// Then: both point at the glossary page, the anchor kept
+	assertEquals(
+		rewritten,
+		"[terms](/glossary) [vow](/glossary#vow)",
+		"a guide's glossary links should point at the glossary page",
+	);
+});
+
+Deno.test("readmeLinks points a link to the root glossary at its page", () => {
+	// Given: a package README linking the root glossary
+	const text = "[terms](../../docs/glossary.md)";
+
+	// When: rewriting it for the site
+	const rewritten = readmeLinks({ text, dir: "enum" });
+
+	// Then: it points at the glossary page
+	assertEquals(
+		rewritten,
+		"[terms](/glossary)",
+		"a README's glossary link should point at the glossary page",
+	);
+});
+
+Deno.test("rootLinks points the glossary at its page and a decision log at the repository", () => {
+	// Given: the root README linking the glossary and a decision log
+	const text = "[g](docs/glossary.md) [d](docs/decisions/vow.md)";
+
+	// When: rewriting it for the site
+	const rewritten = rootLinks({ text, offSite: new Set() });
+
+	// Then: the glossary is a site page, and the decision log stays off the site
+	assertEquals(
+		rewritten,
+		`[g](/glossary) [d](${REPOSITORY_BLOB}docs/decisions/vow.md)`,
+		"only the glossary should become a site page",
+	);
+});
+
+Deno.test("glossaryLinks resolves the root glossary's links from docs/", () => {
+	// Given: the root glossary linking the README, a package, a decision log, an anchor and a URL
+	const text =
+		"[home](../README.md) [enum](../packages/enum/README.md) [d](decisions/vow.md) [t](#vow) [jsr](https://jsr.io/@sekhmet)";
+
+	// When: rewriting it for the site
+	const rewritten = glossaryLinks({ text, offSite: new Set() });
+
+	// Then: the README is home, the package its section, the log in the repository, and the rest untouched
+	assertEquals(
+		rewritten,
+		`[home](/) [enum](/enum/) [d](${REPOSITORY_BLOB}docs/decisions/vow.md) [t](#vow) [jsr](https://jsr.io/@sekhmet)`,
+		"each glossary link should resolve from docs/ to its site page or file",
+	);
+});
+
+/**
+ * A test file that imports each of `packages` and runs one test.
+ *
+ * @param options.name - The file name, e.g. `deploy-pipeline.test.ts`
+ * @param options.packages - The package directories it imports
+ * @returns The test file
+ */
+function testFile({
+	name,
+	packages,
+}: {
+	name: string;
+	packages: readonly string[];
+}): TestFile {
+	const imports = packages.map((dir) => `import "@sekhmet/${dir}";`);
+	const test = 'Deno.test("runs", () => {\n\t// Given: nothing\n});';
+	return {
+		name,
+		text: `/** An example. */\n${[...imports, test].join("\n")}\n`,
+	};
+}
+
+/** A published package with a README and the tests given. */
+function publishedPackage({
+	dir,
+	tests,
+}: {
+	dir: string;
+	tests: readonly TestFile[];
+}): PackageSource {
+	return { dir, readme: `# ${dir}`, docs: [], tests, published: true };
+}
+
+Deno.test("planSite publishes e2e tests as Scenarios and integration tests as Compositions under Examples", () => {
+	// Given: one scenario, one composition, and a helper file with no tests
+	const scenario = testFile({
+		name: "deploy-pipeline.test.ts",
+		packages: ["job"],
+	});
+	const composition = testFile({
+		name: "job-on-lifetime.test.ts",
+		packages: ["job"],
+	});
+	const helper = { name: "helpers.test.ts", text: "export const X = 1;\n" };
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
+		packages: [publishedPackage({ dir: "job", tests: [] })],
+		scenarios: [scenario, helper],
+		compositions: [composition],
+		includeUnpublished: false,
+	});
+
+	assert(planned.ok, "test files that read as examples should plan");
+
+	// Then: each test file has a page, the helper none, and Examples is in the nav and sidebar
+	const paths = planned.value.pages.map((page) => page.path);
+
+	assertEquals(
+		paths.filter((path) => path.startsWith("examples/")),
+		[
+			"examples/scenarios/deploy-pipeline.md",
+			"examples/compositions/job-on-lifetime.md",
+			"examples/index.md",
+		],
+		"each test file should have an Examples page, plus the index",
+	);
+
+	assertEquals(
+		planned.value.examples,
+		{ text: "Examples", link: EXAMPLES_LINK },
+		"the nav should link the Examples index",
+	);
+
+	assertEquals(
+		planned.value.sidebar[EXAMPLES_LINK],
+		[
+			{
+				text: "Scenarios",
+				items: [
+					{
+						text: "Deploy pipeline",
+						link: "/examples/scenarios/deploy-pipeline",
+					},
+				],
+			},
+			{
+				text: "Compositions",
+				items: [
+					{
+						text: "Job on lifetime",
+						link: "/examples/compositions/job-on-lifetime",
+					},
+				],
+			},
+		],
+		"the Examples sidebar should group Scenarios and Compositions",
+	);
+});
+
+Deno.test("planSite links a package's own examples and the root examples that import it from its sidebar", () => {
+	// Given: a package with a test of its own, and root examples importing it and not
+	const own = testFile({
+		name: "resource-in-tree.test.ts",
+		packages: ["lifetime"],
+	});
+	const importing = testFile({
+		name: "job-on-lifetime.test.ts",
+		packages: ["job", "lifetime"],
+	});
+	const elsewhere = testFile({
+		name: "schema-to-issue.test.ts",
+		packages: ["schema"],
+	});
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
+		packages: [publishedPackage({ dir: "lifetime", tests: [own] })],
+		scenarios: [],
+		compositions: [importing, elsewhere],
+		includeUnpublished: false,
+	});
+
+	assert(planned.ok, "the examples should plan");
+
+	// Then: the package's sidebar ends with its own example, then the one importing it
+	const [group] = planned.value.sidebar["/lifetime/"] ?? [];
+
+	assertEquals(
+		group?.items.at(-1),
+		{
+			text: "Examples",
+			items: [
+				{
+					text: "Resource in tree",
+					link: "/lifetime/examples/resource-in-tree",
+				},
+				{
+					text: "Job on lifetime",
+					link: "/examples/compositions/job-on-lifetime",
+				},
+			],
+		},
+		"the package's Examples should list its own tests, then the root examples importing it",
+	);
+
+	assert(
+		planned.value.pages.some((page) => {
+			return page.path === "lifetime/examples/resource-in-tree.md";
+		}),
+		"the package's own test should have a page in its section",
+	);
+});
+
+Deno.test("planSite leaves out an example of only unpublished packages unless previewing, then banners it", () => {
+	// Given: a prototype package, and examples using only it, and it with a published one
+	const packages = [
+		publishedPackage({ dir: "lifetime", tests: [] }),
+		{ ...publishedPackage({ dir: "machine", tests: [] }), published: false },
+	];
+	const prototypeOnly = testFile({
+		name: "machine-alone.test.ts",
+		packages: ["machine"],
+	});
+	const mixed = testFile({
+		name: "machine-in-lifetime.test.ts",
+		packages: ["lifetime", "machine"],
+	});
+	const plan = (includeUnpublished: boolean): ReturnType<typeof planSite> => {
+		return planSite({
+			rootReadme: "# Sekhmet",
+			rootGlossary: "# Glossary",
+			packages,
+			scenarios: [],
+			compositions: [prototypeOnly, mixed],
+			includeUnpublished,
+		});
+	};
+
+	// When: planning the deployed site and a preview
+	const deployed = plan(false);
+	const preview = plan(true);
+
+	assert(deployed.ok && preview.ok, "both plans should succeed");
+
+	// Then: the deployed site keeps only the mixed example
+	const compositionsIn = (pages: readonly Page[]): string[] => {
+		return pages
+			.map((page) => page.path)
+			.filter((path) => path.startsWith("examples/compositions/"));
+		// {}
+	};
+
+	assertEquals(
+		compositionsIn(deployed.value.pages),
+		["examples/compositions/machine-in-lifetime.md"],
+		"an example of only unpublished packages should be left out of the deployed site",
+	);
+
+	// Then: the preview shows both, the prototype-only one under a banner
+	const alone = preview.value.pages.find((page) => {
+		return page.path === "examples/compositions/machine-alone.md";
+	});
+
+	assert(
+		alone?.text.startsWith(examplePrototypeBanner(["machine"])),
+		"the preview should open the prototype-only example with its banner",
+	);
+});
+
+Deno.test("planSite rejects a test file that registers a test it can't show, naming the file", () => {
+	// Given: a composition that registers a test inside a helper
+	const hidden = {
+		name: "hidden.test.ts",
+		text: 'function register(): void {\n\tDeno.test("x", () => {});\n}\n',
+	};
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
+		packages: [],
+		scenarios: [],
+		compositions: [hidden],
+		includeUnpublished: false,
+	});
+
+	// Then: the plan fails, naming the file and line
+	assert(!planned.ok, "an unreadable test file should fail the plan");
+
+	assertEquals(
+		planned.error.map(describePageError),
+		[
+			"tests/integration/hidden.test.ts: line 1: a test is registered where an example can't show it; register it with a top-level Deno.test, a loop of them, or an awaited t.step in a test's body",
+		],
+		"the error should name the file and the line",
+	);
 });

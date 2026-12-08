@@ -1,0 +1,21 @@
+{
+	"name": "@sekhmet/issue",
+	"version": "0.7.0",
+	"license": "MIT",
+
+	"exports": {
+		"./issue": "./src/issue/main/mod.ts",
+		"./issue/mini": "./src/issue/mini/mod.ts",
+		"./issue/mini/accessors": "./src/issue/mini/accessors.ts",
+		"./issue/mini/core": "./src/issue/mini/core.ts",
+		"./issue/mini/raise": "./src/issue/mini/raise.ts",
+		"./issue/mini/predicates": "./src/issue/mini/predicates.ts",
+		"./issue/mini/read": "./src/issue/mini/read.ts",
+		"./issue/mini/render": "./src/issue/mini/render.ts",
+		"./issue/mini/transform": "./src/issue/mini/transform.ts"
+	},
+
+	"imports": {
+		"@/": "./"
+	}
+}

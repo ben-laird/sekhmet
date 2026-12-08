@@ -12,7 +12,8 @@
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { InvalidType, Schema } from "@sekhmet/schema/core/mini";
+ * import { Schema } from "@sekhmet/schema/core/mini";
+ * import { InvalidType } from "@sekhmet/schema/issue/mini";
  * import { fromStandard, toStandard } from "@sekhmet/schema/standard";
  *
  * const text = new Schema({
@@ -27,7 +28,7 @@
  * 	(s) => s.length,
  * );
  *
- * assertEquals(unwrap(length.parseSync("four")), 4);
+ * assertEquals(unwrap(length.parseSync({ input: "four", panics })), 4);
  * ```
  *
  * @module
@@ -76,7 +77,7 @@ export { EMPTY_FAILURE_MESSAGE, toStandard } from "../mini/mod.ts";
  * import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { entries, parse } from "@sekhmet/schema/core/mini";
  * import { fromStandard, type StandardSchemaV1 } from "@sekhmet/schema/standard";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const text: StandardSchemaV1<unknown, string> = {
  * 	"~standard": {

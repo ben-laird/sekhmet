@@ -1,12 +1,13 @@
 {
 	"name": "@sekhmet/primordials",
-	"version": "0.1.0",
+	"version": "0.1.2",
 	"license": "MIT",
 
 	"exports": {
 		"./subtle": "./subtle.ts",
 		"./struct": "./struct.ts",
-		"./scoping": "./scoping.ts"
+		"./scoping": "./scoping.ts",
+		"./panic": "./panic.ts"
 	},
 
 	"imports": {

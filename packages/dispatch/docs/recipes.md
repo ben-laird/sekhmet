@@ -22,12 +22,17 @@ import { assertEquals } from "@std/assert";
 
 type Reason = { readonly kind: "user" } | { readonly kind: "navigated" };
 
-const cancel = new DispatchController<Reason>(definePanicRuntime().catchUnwind);
+const cancel = new DispatchController<Reason>({ panics: definePanicRuntime() });
 const signal = cancel.signal.toAbortSignal();
 // await fetch(url, { signal });
 
 cancel.dispatch({ kind: "navigated" });
-assertEquals(signal.reason, { kind: "navigated" });
+
+assertEquals(
+	signal.reason,
+	{ kind: "navigated" },
+	"the platform signal should abort with the typed reason",
+);
 ```
 
 The platform signal subscribes until the dispatch, so make one per request
@@ -43,9 +48,9 @@ import { DispatchController, DispatchSignal } from "@sekhmet/dispatch";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
-const { catchUnwind } = definePanicRuntime();
-const shutdown = new DispatchController<string>(catchUnwind);
-const request = new DispatchController<string>(catchUnwind);
+const panics = definePanicRuntime();
+const shutdown = new DispatchController<string>({ panics });
+const request = new DispatchController<string>({ panics });
 const stop = DispatchSignal.any([shutdown.signal, request.signal]);
 
 const heard: string[] = [];
@@ -55,7 +60,12 @@ stop.whenDispatched((reason) => {
 
 request.dispatch("client went away");
 shutdown.dispatch("shutting down");
-assertEquals(heard, ["client went away"]);
+
+assertEquals(
+	heard,
+	["client went away"],
+	"any should dispatch once, with the first source to dispatch",
+);
 ```
 
 `any` decides the first time it sees a dispatch, and picks the earliest
@@ -70,18 +80,23 @@ and `map` to shape the pair:
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
-const { catchUnwind } = definePanicRuntime();
-const host = new DispatchController<string>(catchUnwind);
-const port = new DispatchController<number>(catchUnwind);
+const panics = definePanicRuntime();
+const host = new DispatchController<string>({ panics });
+const port = new DispatchController<number>({ panics });
 const url = host.signal.zip(port.signal).map(([h, p]) => `http://${h}:${p}`);
 
 port.dispatch(8080);
 host.dispatch("localhost");
-assertEquals(url.poll(), Ready("http://localhost:8080"));
+
+assertEquals(
+	url.poll(),
+	Ready("http://localhost:8080"),
+	"the zip should be ready with the shaped pair once both dispatch",
+);
 ```
 
 ## How to adapt an AbortSignal
@@ -91,18 +106,23 @@ framework hands you, as a dispatch of its abort reason:
 
 ```ts
 import { DispatchSignal } from "@sekhmet/dispatch";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
 const platform = new AbortController();
 const closed = DispatchSignal.fromAbortSignal({
 	signal: platform.signal,
-	catchUnwind: definePanicRuntime().catchUnwind,
+	panics: definePanicRuntime(),
 });
 
 platform.abort("socket closed");
-assertEquals(closed.poll(), Ready("socket closed"));
+
+assertEquals(
+	closed.poll(),
+	Ready("socket closed"),
+	"the signal should be ready with the abort reason",
+);
 ```
 
 Its value is `unknown`, as a platform reason is; narrow it, or `map` it to
@@ -116,16 +136,21 @@ the dispatch, with no microtask in between:
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isResolved } from "@sekhmet/vow/mini";
 import { assert, assertEquals } from "@std/assert";
 
-const ready = new DispatchController<string>(definePanicRuntime().catchUnwind);
+const ready = new DispatchController<string>({ panics: definePanicRuntime() });
 const promise = ready.signal.wait();
 const vow = ready.signal.toVow();
 
 ready.dispatch("listening");
-assert(isResolved(vow));
-assertEquals(await promise, "listening");
+
+assert(vow.isResolved(), "the vow should resolve inside the dispatch");
+
+assertEquals(
+	await promise,
+	"listening",
+	"the promise should resolve with the dispatched value",
+);
 ```
 
 Both subscribe until the dispatch: awaiting a signal that never dispatches
@@ -138,23 +163,24 @@ know it will never come), use the statics instead of a controller:
 
 ```ts
 import { DispatchSignal } from "@sekhmet/dispatch";
-import { isPending, Ready } from "@sekhmet/enum/poll/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { Ready } from "@sekhmet/enum/poll";
 import { assert, assertEquals } from "@std/assert";
 
-const done = DispatchSignal.dispatched({
-	value: "done",
-	catchUnwind: definePanicRuntime().catchUnwind,
-});
+const done = DispatchSignal.dispatched({ value: "done" });
 const forever = DispatchSignal.never<string>();
 
-assertEquals(done.poll(), Ready("done"));
-assert(isPending(forever.poll()));
+assertEquals(
+	done.poll(),
+	Ready("done"),
+	"a dispatched signal should be ready with its value",
+);
+
+assert(forever.poll().isPending(), "a never signal should stay pending");
 ```
 
 ## How to catch a throwing listener
 
-A listener that throws is a panic: `catchUnwind` isolates it and reports it
+A listener that throws is a panic: the boundary isolates it and reports it
 to the runtime's hook, and the other listeners still run. Set a hook to see
 it:
 
@@ -169,7 +195,7 @@ runtime.setHook(({ payload }) => {
 	reported.push(payload);
 });
 
-const end = new DispatchController<string>(runtime.catchUnwind);
+const end = new DispatchController<string>({ panics: runtime });
 const heard: string[] = [];
 end.signal.whenDispatched(() => {
 	throw new Error("listener bug");
@@ -179,11 +205,17 @@ end.signal.whenDispatched((value) => {
 });
 
 end.dispatch("done"); // the listener's throw never reaches us
-assertEquals(heard, ["done"]);
-assertEquals(reported.length, 1);
+
+assertEquals(heard, ["done"], "the other listener should still run");
+
+assertEquals(
+	reported.length,
+	1,
+	"the throwing listener should be reported to the hook once",
+);
 ```
 
 The one throw that does reach `dispatch` is a double fault: a hook that
 throws while reporting. The dispatch still completes (every listener runs, and
-later listeners still run at once), then `dispatch` rethrows the panic
-`catchUnwind` raised.
+later listeners still run at once), then `dispatch` rethrows the panic the
+boundary raised.

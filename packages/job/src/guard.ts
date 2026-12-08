@@ -6,6 +6,7 @@
  * @module
  */
 
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Guard, Need } from "@/src/need.ts";
 
@@ -19,7 +20,6 @@ import type { Guard, Need } from "@/src/need.ts";
  * @example
  * ```ts
  * import { defineJobs, planJobs, succeeded } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs(() => ({}));
@@ -34,7 +34,7 @@ import type { Guard, Need } from "@/src/need.ts";
  * 	run: () => {},
  * });
  *
- * const graph = unwrap(planJobs({ jobs: { release } }));
+ * const graph = planJobs({ jobs: { release } }).unwrap();
  * assertEquals(graph.jobs.get("release")?.needs[1]?.when, "build succeeded");
  * ```
  */
@@ -56,7 +56,6 @@ export function succeeded<T>(need: Need<T, boolean>): Guard {
  * @example
  * ```ts
  * import { always, defineJobs, failed, runJobs } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs(() => ({}));
@@ -74,11 +73,11 @@ export function succeeded<T>(need: Need<T, boolean>): Guard {
  * 		return { built, logs: p.needsIf({ job: logs, when: failed(built) }) };
  * 	},
  * 	runIf: always(),
- * 	run: (_r, { logs }) => logs?.value().unwrap() ?? "no logs",
+ * 	run: (_r, { logs }) => logs?.succeeded().unwrap() ?? "no logs",
  * });
  *
- * const ran = unwrap(await runJobs({ jobs: { report } }));
- * assertEquals(ran.outcomes.report.value().unwrap(), "build.log");
+ * const ran = (await runJobs({ jobs: { report } })).unwrap();
+ * assertEquals(ran.outcomes.report.succeeded().unwrap(), "build.log");
  * ```
  */
 export function failed<T>(need: Need<T, boolean>): Guard {
@@ -113,7 +112,6 @@ export interface SucceededWithOptions<T> {
  * @example
  * ```ts
  * import { defineJobs, runJobs, succeededWith } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs(() => ({}));
@@ -133,8 +131,8 @@ export interface SucceededWithOptions<T> {
  * 	run: (_r, { version, signature }) => `${version} ${signature ?? "unsigned"}`,
  * });
  *
- * const report = unwrap(await runJobs({ jobs: { publish } }));
- * assertEquals(report.outcomes.publish.value().unwrap(), "1.2.0 signature");
+ * const report = (await runJobs({ jobs: { publish } })).unwrap();
+ * assertEquals(report.outcomes.publish.succeeded().unwrap(), "1.2.0 signature");
  * ```
  */
 export function succeededWith<T>({
@@ -143,12 +141,13 @@ export function succeededWith<T>({
 	describe,
 }: SucceededWithOptions<T>): Guard {
 	return {
-		describe: `${nameOf(need)} succeeded with ${describe}`,
+		describe: `${nameOf(need)} succeeded with ${describeThrown(describe)}`,
 		reads: [need],
 		test: (view) => view.outcome(need).isSucceededAnd(where),
 	};
 }
 
+/** The needed job's name, described so a Symbol or hostile name can't throw. */
 function nameOf(need: Need<unknown, boolean>): string {
-	return getStructParams(need).job.name;
+	return describeThrown(getStructParams(need).job.name);
 }

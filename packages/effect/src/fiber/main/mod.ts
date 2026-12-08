@@ -3,7 +3,7 @@
 /**
  * Main entrypoint for `@sekhmet/effect/fiber`: the method-chaining API.
  *
- * `Fiber` here extends the mini `Fiber` from `@sekhmet/effect/fiber/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Fiber` return this main class, so calls chain.
+ * `Fiber` here extends the mini `Fiber` from `@sekhmet/effect/fiber/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Fiber` return this main class, so calls chain. It also takes `joinEffect` from `@sekhmet/effect/concurrency` as methods.
  *
  * Generated from `../mini/mod.ts` by `deno task gen:main`; edit the mini source, then regenerate.
  *
@@ -14,7 +14,7 @@
  * import { fork } from "@sekhmet/effect/fiber";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { Ok } from "@sekhmet/enum/result";
  *
  * const runtime = new Runtime({
  * 	input: undefined,
@@ -32,23 +32,15 @@
  * @module
  */
 
+import { Result } from "@sekhmet/enum/result";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { Effect } from "../../effect/main/mod.ts";
-import type { Effect as MiniEffect } from "../../effect/mini/effect.ts";
+import * as concurrency from "../../concurrency/mod.ts";
+import type { Effect } from "../../effect/mini/effect.ts";
+import { FiberError } from "../../fiber-error/main/mod.ts";
 import type { Runtime } from "../../runtime/runtime.ts";
 import * as mini from "../mini/mod.ts";
 
-export type {
-	FiberErrorVariants,
-	FiberParams,
-	FiberResult,
-	FiberStateVariants,
-	Finalizer,
-	QueuedFiberState,
-	RunningFiberState,
-	SuspendedFiberState,
-} from "../mini/mod.ts";
-export { FiberError, FiberState } from "../mini/mod.ts";
+export type { FiberParams, Finalizer } from "../mini/mod.ts";
 
 /**
  * A Fiber represents a running instance of an effect.
@@ -74,38 +66,6 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	}
 
 	/**
-	 * Returns an effect that completes when the fiber completes, propagating the
-	 * fiber's result as the effect's result.
-	 *
-	 * @returns An effect that resolves with the fiber's result
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Success, map } from "@sekhmet/effect/effect/mini";
-	 * import { fork } from "@sekhmet/effect/fiber";
-	 * import { Runtime } from "@sekhmet/effect/runtime";
-	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-	 * import { Ok } from "@sekhmet/enum/result/mini";
-	 *
-	 * const runtime = new Runtime({
-	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
-	 * });
-	 * const fiber = fork(runtime, Success(4));
-	 * // An effect that waits for the fiber and continues with its value
-	 * const awaited = map(fiber.joinEffect(), (n) => n * 10);
-	 *
-	 * const results: unknown[] = [];
-	 * (fork(runtime, awaited)).join((result) => results.push(result));
-	 * assertEquals(results, [Ok(40)]);
-	 * ```
-	 * @see {@link mini.joinEffect}
-	 */
-	joinEffect(): Effect<void, T, mini.FiberError<E>> {
-		return Effect.fromMini(mini.joinEffect(this));
-	}
-
-	/**
 	 * Cancels a running fiber, stopping its execution and calling any cleanup functions.
 	 *
 	 * @example
@@ -114,10 +74,10 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 * import { Async } from "@sekhmet/effect/continuation";
 	 * import { Effect } from "@sekhmet/effect/effect/mini";
 	 * import { fork } from "@sekhmet/effect/fiber";
-	 * import { Cancelled } from "@sekhmet/effect/fiber/mini";
+	 * import { isCancelled } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Runtime } from "@sekhmet/effect/runtime";
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-	 * import { Err } from "@sekhmet/enum/result/mini";
+	 * import { isErrAnd } from "@sekhmet/enum/result/mini";
 	 *
 	 * let cleanedUp = false;
 	 * // Suspends on async work that never resolves on its own
@@ -132,13 +92,15 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
 	 * });
 	 * const fiber = fork(runtime, forever);
-	 * const results: unknown[] = [];
-	 * fiber.join((result) => results.push(result));
+	 * const endedCancelled: boolean[] = [];
+	 * fiber.join((result) => {
+	 *   endedCancelled.push(isErrAnd(result, (error) => isCancelled(error)));
+	 * });
 	 *
 	 * fiber.cancel();
 	 *
 	 * assertEquals(cleanedUp, true);
-	 * assertEquals(results, [Err(Cancelled())]);
+	 * assertEquals(endedCancelled, [true]);
 	 * ```
 	 * @see {@link mini.cancel}
 	 */
@@ -151,10 +113,72 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 * If the fiber has already completed, the callback is invoked immediately.
 	 *
 	 * @param finalizer - Callback to invoke with the fiber's result
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Success } from "@sekhmet/effect/effect/mini";
+	 * import { fork } from "@sekhmet/effect/fiber";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { unwrap } from "@sekhmet/enum/result/mini";
+	 *
+	 * const runtime = new Runtime({
+	 *   input: undefined,
+	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const fiber = fork(runtime, Success(42));
+	 *
+	 * const values: number[] = [];
+	 * fiber.join((result) => values.push(unwrap(result)));
+	 * assertEquals(values, [42]);
+	 * ```
 	 * @see {@link mini.join}
 	 */
-	join(finalizer: mini.Finalizer<T, E>): void {
-		mini.join(this, finalizer);
+	join(finalizer: (result: Result<T, FiberError<E>>) => void): void {
+		mini.join(this, ($arg0) => {
+			return finalizer(
+				Result.fromMini($arg0).mapErr(($value0) => {
+					return FiberError.fromMini($value0);
+				}),
+			);
+		});
+	}
+
+	/**
+	 * Returns an effect that completes when the fiber completes, propagating the
+	 * fiber's result as the effect's result. It reads nothing of its input
+	 * (`WaiterI`), so by default it fits where any input is supplied, whatever the
+	 * fiber's was. It takes the same steps as mini's.
+	 *
+	 * @returns An effect that resolves with the fiber's result, and fails with a main `FiberError`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Failure } from "@sekhmet/effect/effect";
+	 * import { fork } from "@sekhmet/effect/fiber";
+	 * import { Runtime } from "@sekhmet/effect/runtime";
+	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+	 * import { Ok } from "@sekhmet/enum/result";
+	 *
+	 * const runtime = new Runtime({
+	 * 	input: undefined,
+	 * 	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * });
+	 * const fiber = fork(runtime, Failure("offline"));
+	 * // An effect that waits for the fiber and reads the main FiberError
+	 * const reason = fiber.joinEffect().mapOrElse({
+	 * 	Ok: () => "fine",
+	 * 	Err: (error) => error.unwrapFailedOr("a bug"),
+	 * });
+	 *
+	 * const results: unknown[] = [];
+	 * fork(runtime, reason).join((result) => results.push(result));
+	 * assertEquals(results, [Ok("offline")]);
+	 * ```
+	 * @see {@link concurrency.joinEffect}
+	 */
+	joinEffect<WaiterI = unknown>(): concurrency.JoinedEffect<T, E, WaiterI> {
+		return concurrency.joinEffect(this);
 	}
 }
 
@@ -174,7 +198,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
  * import { fork } from "@sekhmet/effect/fiber";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
- * import { Ok } from "@sekhmet/enum/result/mini";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
  *
  * const runtime = new Runtime({
  *   input: undefined,
@@ -182,14 +206,14 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
  * });
  * const fiber = fork(runtime, Success(42));
  *
- * const results: unknown[] = [];
- * fiber.join((result) => results.push(result));
- * assertEquals(results, [Ok(42)]);
+ * const values: number[] = [];
+ * fiber.join((result) => values.push(unwrap(result)));
+ * assertEquals(values, [42]);
  * ```
  */
 export function fork<I, T, E>(
 	self: Runtime<I>,
-	effect: MiniEffect<I, T, E>,
+	effect: Effect<I, T, E>,
 ): Fiber<I, T, E> {
 	return Fiber.fromMini(mini.fork(self, effect));
 }

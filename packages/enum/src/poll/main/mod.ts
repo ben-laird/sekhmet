@@ -22,6 +22,7 @@
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
 import type { Result as MiniResult } from "@/src/result/mini/core.ts";
+import { Option } from "../../option/main/mod.ts";
 import { Result } from "../../result/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -60,6 +61,25 @@ export class Poll<out T> extends mini.Poll<T> {
 		view[struct] = params;
 
 		return view;
+	}
+
+	/**
+	 * The value, if the poll is ready.
+	 *
+	 * @returns `Some(value)` if `Ready`, `None` if `Pending`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { Pending, Ready } from "@sekhmet/enum/poll";
+	 *
+	 * assertEquals(unwrap(Ready(42).ready()), 42);
+	 * assertEquals(isNone(Pending<number>().ready()), true);
+	 * ```
+	 * @see {@link mini.ready}
+	 */
+	ready(): Option<T> {
+		return Option.fromMini(mini.ready(this));
 	}
 
 	/**
@@ -221,6 +241,31 @@ export class Poll<out T> extends mini.Poll<T> {
 	isPending(): this is Enum<Isolate<mini.PollVariants<T>, "Pending">> &
 		Poll<never> {
 		return mini.isPending(this);
+	}
+
+	/**
+	 * Unwraps a Poll, yielding the Ready value or panicking with a custom
+	 * message if it is still Pending.
+	 *
+	 * Use this when the value must already be there, such as reading work that
+	 * settled synchronously; the message says why it should have been Ready.
+	 *
+	 * @param message - Custom panic message to use if the Poll is Pending
+	 * @returns The Ready value
+	 * @throws {Panic} with the provided message, and an `enum/UnexpectedVariant` issue as its cause, if the Poll is Pending
+	 * @example
+	 * ```ts
+	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
+	 * import { Pending, Ready } from "@sekhmet/enum/poll";
+	 *
+	 * assertEquals(Ready(42).expectReady("value should be ready"), 42);
+	 * assertThrows(() => Pending().expectReady("not yet"), Panic, "not yet");
+	 * ```
+	 * @see {@link mini.expectReady}
+	 */
+	expectReady(message: string): T {
+		return mini.expectReady(this, message);
 	}
 }
 

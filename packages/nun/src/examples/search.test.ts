@@ -108,6 +108,7 @@ function playIslands(
 
 Deno.test("the sketch's graph: one debounce over the merge swallows a filter that lands mid-burst", () => {
 	// Given: the sketch's wiring, debouncing after the merge
+
 	// When: both islands play on virtual time
 	const { heard, scheduler } = playIslands(({ search, filters, scheduler }) => {
 		return search
@@ -121,17 +122,27 @@ Deno.test("the sketch's graph: one debounce over the merge swallows a filter tha
 	// Then: each burst's last query passed, 40ms after it; both filters were
 	// replaced by a keystroke inside the quiet window, and the merge ended
 	// only when its last arm, the search island, closed
-	assertEquals(heard, [
-		'#0 (+200ms) search "rea"',
-		'#1 (+280ms) search "reac"',
-		'#2 (+360ms) search "react"',
-		"severed by sender",
-	]);
-	assertEquals(scheduler.now(), 400);
+	assertEquals(
+		heard,
+		[
+			'#0 (+200ms) search "rea"',
+			'#1 (+280ms) search "reac"',
+			'#2 (+360ms) search "react"',
+			"severed by sender",
+		],
+		"each burst's last query should pass, 40ms after it",
+	);
+
+	assertEquals(
+		scheduler.now(),
+		400,
+		"the run should end when the last debounce fires",
+	);
 });
 
 Deno.test("debouncing only the search arm lets every filter through", () => {
 	// Given: the same islands, debouncing the keystrokes before the merge
+
 	// When: both islands play on virtual time
 	const { heard } = playIslands(({ search, filters, scheduler }) => {
 		return search
@@ -144,15 +155,19 @@ Deno.test("debouncing only the search arm lets every filter through", () => {
 
 	// Then: both filters passed the moment they were picked, between the
 	// debounced searches
-	assertEquals(heard, [
-		"#0 (+120ms) filter #open-source",
-		'#1 (+120ms) search "re"',
-		'#2 (+200ms) search "rea"',
-		'#3 (+280ms) search "reac"',
-		"#4 (+300ms) filter #typescript",
-		'#5 (+360ms) search "react"',
-		"severed by sender",
-	]);
+	assertEquals(
+		heard,
+		[
+			"#0 (+120ms) filter #open-source",
+			'#1 (+120ms) search "re"',
+			'#2 (+200ms) search "rea"',
+			'#3 (+280ms) search "reac"',
+			"#4 (+300ms) filter #typescript",
+			'#5 (+360ms) search "react"',
+			"severed by sender",
+		],
+		"every filter should pass the moment it was picked",
+	);
 });
 
 Deno.test("the async edge reads the same timeline with for await", async () => {
@@ -182,10 +197,14 @@ Deno.test("the async edge reads the same timeline with for await", async () => {
 	}
 
 	// Then: the loop read the same signals the listener did, the terminal last
-	assertEquals(heard, [
-		'#0 (+200ms) search "rea"',
-		'#1 (+280ms) search "reac"',
-		'#2 (+360ms) search "react"',
-		"severed by sender",
-	]);
+	assertEquals(
+		heard,
+		[
+			'#0 (+200ms) search "rea"',
+			'#1 (+280ms) search "reac"',
+			'#2 (+360ms) search "react"',
+			"severed by sender",
+		],
+		"the loop should read what the listener heard, the terminal last",
+	);
 });

@@ -1,10 +1,36 @@
 {
 	"name": "@sekhmet/lifetime",
-	"version": "0.2.0",
+	"version": "0.8.0",
 	"license": "MIT",
 
 	"exports": {
-		".": "./mod.ts"
+		".": "./mod.ts",
+
+		"./adoption": "./src/adoption/main/mod.ts",
+		"./adoption/mini": "./src/adoption/mini/mod.ts",
+		"./adoption/mini/core": "./src/adoption/mini/core.ts",
+		"./adoption/mini/predicates": "./src/adoption/mini/predicates.ts",
+
+		"./phase": "./src/phase/main/mod.ts",
+		"./phase/mini": "./src/phase/mini/mod.ts",
+		"./phase/mini/accessors": "./src/phase/mini/accessors.ts",
+		"./phase/mini/core": "./src/phase/mini/core.ts",
+		"./phase/mini/predicates": "./src/phase/mini/predicates.ts",
+		"./phase/mini/unwrap": "./src/phase/mini/unwrap.ts",
+
+		"./registration": "./src/registration/main/mod.ts",
+		"./registration/mini": "./src/registration/mini/mod.ts",
+		"./registration/mini/accessors": "./src/registration/mini/accessors.ts",
+		"./registration/mini/core": "./src/registration/mini/core.ts",
+		"./registration/mini/predicates": "./src/registration/mini/predicates.ts",
+		"./registration/mini/unwrap": "./src/registration/mini/unwrap.ts",
+
+		"./setup-end": "./src/setup-end/main/mod.ts",
+		"./setup-end/mini": "./src/setup-end/mini/mod.ts",
+		"./setup-end/mini/accessors": "./src/setup-end/mini/accessors.ts",
+		"./setup-end/mini/core": "./src/setup-end/mini/core.ts",
+		"./setup-end/mini/predicates": "./src/setup-end/mini/predicates.ts",
+		"./setup-end/mini/unwrap": "./src/setup-end/mini/unwrap.ts"
 	},
 
 	"imports": {

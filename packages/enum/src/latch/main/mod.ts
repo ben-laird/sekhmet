@@ -10,13 +10,12 @@
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Active, type Latch } from "@sekhmet/enum/latch";
+ * import { Inactive, type Latch } from "@sekhmet/enum/latch";
  *
- * const connection: Latch<string, string> = Active("socket");
- * connection.deactivate("closed by peer");
+ * const connection: Latch<string, string> = Inactive("closed by peer");
  *
  * assertEquals(connection.isActive(), false);
- * assertEquals(connection.inactive().unwrap(), "closed by peer");
+ * assertEquals(connection.mapInactive((i) => i.length).unwrapInactive(), 14);
  * ```
  *
  * @module
@@ -24,7 +23,6 @@
 
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import type { Enum, Isolate } from "@/src/core/mini/core.ts";
-import type { Option as MiniOption } from "@/src/option/mini/core.ts";
 import { Option } from "../../option/main/mod.ts";
 import { Result } from "../../result/main/mod.ts";
 import * as mini from "../mini/mod.ts";
@@ -32,18 +30,17 @@ import * as mini from "../mini/mod.ts";
 export type { LatchVariants } from "../mini/mod.ts";
 
 /**
- * A 2-stage latch, AKA a 2-state state machine. Latches can switch between an
- * "Active" state and an "Inactive" state.
+ * Where a 2-state system stands: in its "Active" state or its "Inactive"
+ * state. A latch is immutable, like every enum; a `LatchSlot`
+ * (`@sekhmet/enum/latch-slot`) holds one and switches between the two states,
+ * handing out a latch as the snapshot of where it stands.
  *
  * ## Usage
  *
  * Use a `Latch` to model a 2-state system with two distinct generic values,
- * as opposed to an Option that has only takes one generic value, or a Result
- * that comes with extra semantics attached to the values and no dedicated way
- * to change between states.
- *
- * A common pattern is to have a `Latch` as a private property of another class
- * to control access to it and its state.
+ * as opposed to an Option, which takes only one generic value, an Either, whose
+ * two sides are types rather than states, or a Result, which comes with extra
+ * semantics attached to the values.
  *
  * ## Semantics
  *
@@ -220,228 +217,6 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	 */
 	unwrapOrElse(defaultValue: (inactiveValue: I) => A): A {
 		return mini.unwrapOrElse(this, defaultValue);
-	}
-
-	/**
-	 * Transitions an Active Latch to Inactive state.
-	 * If already Inactive, returns the Latch unchanged.
-	 *
-	 * @param deactivatingValue - The value for the Inactive state
-	 * @returns The same Latch instance, now potentially in Inactive state
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 *
-	 * const latch: Latch<number, string> = Active(42);
-	 * latch.deactivate("paused");
-	 * assertEquals(latch, Inactive("paused"));
-	 * ```
-	 * @see {@link mini.deactivate}
-	 */
-	deactivate(deactivatingValue: I): Latch<A, I> {
-		return Latch.fromMini(mini.deactivate(this, deactivatingValue));
-	}
-
-	/**
-	 * Transitions an Active Latch to Inactive state using a function.
-	 * The function receives the current active value to compute the inactive value.
-	 *
-	 * @param deactivatingFn - Function to compute the inactive value from the active value
-	 * @returns The same Latch instance, now potentially in Inactive state
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 *
-	 * const latch: Latch<number, string> = Active(42);
-	 * latch.deactivateWith((n) => "was: " + n);
-	 * assertEquals(latch, Inactive("was: 42"));
-	 * ```
-	 * @see {@link mini.deactivateWith}
-	 */
-	deactivateWith(deactivatingFn: (activeValue: A) => I): Latch<A, I> {
-		return Latch.fromMini(mini.deactivateWith(this, deactivatingFn));
-	}
-
-	/**
-	 * Conditionally deactivates a Latch based on an Option.
-	 * If the Option is Some, deactivates with its value; otherwise leaves unchanged.
-	 *
-	 * @param option - An Option containing the potential deactivating value
-	 * @returns The same Latch instance, potentially deactivated
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 * import { None, Some } from "@sekhmet/enum/option/mini";
-	 *
-	 * const latch: Latch<number, string> = Active(42);
-	 * latch.deactivateIf(None()); // no change
-	 * assertEquals(latch, Active(42));
-	 *
-	 * latch.deactivateIf(Some("paused")); // deactivates
-	 * assertEquals(latch, Inactive("paused"));
-	 * ```
-	 * @see {@link mini.deactivateIf}
-	 */
-	deactivateIf(option: MiniOption<I>): Latch<A, I> {
-		return Latch.fromMini(mini.deactivateIf(this, option));
-	}
-
-	/**
-	 * Conditionally deactivates a Latch based on a function that returns an Option.
-	 * Only runs the function if the Latch is Active.
-	 *
-	 * @param option - Function that takes the active value and returns an Option
-	 * @returns The same Latch instance, potentially deactivated
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 * import { None, Some } from "@sekhmet/enum/option/mini";
-	 *
-	 * const latch: Latch<number, string> = Active(42);
-	 * latch.deactivateWhen((n) => (n > 40 ? Some("too high") : None()));
-	 * assertEquals(latch, Inactive("too high"));
-	 * ```
-	 * @see {@link mini.deactivateWhen}
-	 */
-	deactivateWhen(option: (activeValue: A) => MiniOption<I>): Latch<A, I> {
-		return Latch.fromMini(mini.deactivateWhen(this, option));
-	}
-
-	/**
-	 * Deactivates a Latch and returns a clone of its previous state.
-	 * Always transitions to Inactive, returning what the Latch was before.
-	 *
-	 * @param deactivatingValue - The value for the Inactive state
-	 * @returns A new Latch containing the previous state
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 *
-	 * const latch: Latch<number, string> = Active(42);
-	 * const previous = latch.deactivateReplace("paused");
-	 * assertEquals(latch, Inactive("paused"));
-	 * assertEquals(previous, Active(42));
-	 * ```
-	 * @see {@link mini.deactivateReplace}
-	 */
-	deactivateReplace(deactivatingValue: I): Latch<A, I> {
-		return Latch.fromMini(mini.deactivateReplace(this, deactivatingValue));
-	}
-
-	/**
-	 * Transitions an Inactive Latch to Active state.
-	 * If already Active, returns the Latch unchanged.
-	 *
-	 * @param activatingValue - The value for the Active state
-	 * @returns The same Latch instance, now potentially in Active state
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 *
-	 * const latch: Latch<number, string> = Inactive("paused");
-	 * latch.activate(42);
-	 * assertEquals(latch, Active(42));
-	 * ```
-	 * @see {@link mini.activate}
-	 */
-	activate(activatingValue: A): Latch<A, I> {
-		return Latch.fromMini(mini.activate(this, activatingValue));
-	}
-
-	/**
-	 * Transitions an Inactive Latch to Active state using a function.
-	 * The function receives the current inactive value to compute the active value.
-	 *
-	 * @param activatingFn - Function to compute the active value from the inactive value
-	 * @returns The same Latch instance, now potentially in Active state
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 *
-	 * const latch: Latch<number, string> = Inactive("42");
-	 * latch.activateWith((s) => parseInt(s, 10));
-	 * assertEquals(latch, Active(42));
-	 * ```
-	 * @see {@link mini.activateWith}
-	 */
-	activateWith(activatingFn: (inactiveValue: I) => A): Latch<A, I> {
-		return Latch.fromMini(mini.activateWith(this, activatingFn));
-	}
-
-	/**
-	 * Conditionally activates a Latch based on an Option.
-	 * If the Option is Some, activates with its value; otherwise leaves unchanged.
-	 *
-	 * @param option - An Option containing the potential activating value
-	 * @returns The same Latch instance, potentially activated
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 * import { None, Some } from "@sekhmet/enum/option/mini";
-	 *
-	 * const latch: Latch<number, string> = Inactive("paused");
-	 * latch.activateIf(None()); // no change
-	 * assertEquals(latch, Inactive("paused"));
-	 *
-	 * latch.activateIf(Some(42)); // activates
-	 * assertEquals(latch, Active(42));
-	 * ```
-	 * @see {@link mini.activateIf}
-	 */
-	activateIf(option: MiniOption<A>): Latch<A, I> {
-		return Latch.fromMini(mini.activateIf(this, option));
-	}
-
-	/**
-	 * Conditionally activates a Latch based on a function that returns an Option.
-	 * Only runs the function if the Latch is Inactive.
-	 *
-	 * @param option - Function that takes the inactive value and returns an Option
-	 * @returns The same Latch instance, potentially activated
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 * import { None, Some } from "@sekhmet/enum/option/mini";
-	 *
-	 * const latch: Latch<number, string> = Inactive("42");
-	 * latch.activateWhen((s) => (/^\d+$/.test(s) ? Some(parseInt(s, 10)) : None()));
-	 * assertEquals(latch, Active(42));
-	 * ```
-	 * @see {@link mini.activateWhen}
-	 */
-	activateWhen(option: (inactiveValue: I) => MiniOption<A>): Latch<A, I> {
-		return Latch.fromMini(mini.activateWhen(this, option));
-	}
-
-	/**
-	 * Activates a Latch and returns a clone of its previous state.
-	 * Always transitions to Active, returning what the Latch was before.
-	 *
-	 * @param activatingValue - The value for the Active state
-	 * @returns A new Latch containing the previous state
-	 * @example
-	 * ```ts
-	 * import { assertEquals } from "@std/assert";
-	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
-	 *
-	 * const latch: Latch<number, string> = Inactive("paused");
-	 * const previous = latch.activateReplace(42);
-	 * assertEquals(latch, Active(42));
-	 * assertEquals(previous, Inactive("paused"));
-	 * ```
-	 * @see {@link mini.activateReplace}
-	 */
-	activateReplace(activatingValue: A): Latch<A, I> {
-		return Latch.fromMini(mini.activateReplace(this, activatingValue));
 	}
 
 	/**
@@ -817,20 +592,21 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	}
 
 	/**
-	 * Returns the active value if the Latch is Active, otherwise throws with the given message.
+	 * Returns the active value if the Latch is Active, otherwise panics with the given message.
 	 *
-	 * @param message - The error message to throw if the Latch is Inactive
+	 * @param message - The panic message if the Latch is Inactive
 	 * @returns The active value
-	 * @throws {Error} If the Latch is Inactive
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause, if the Latch is Inactive
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
 	 *
 	 * const latch: Latch<number, string> = Active(42);
 	 * assertEquals(latch.expect("Expected active connection"), 42);
 	 *
-	 * assertThrows(() => Inactive("paused").expect("Expected active connection"), Error, "Expected active connection");
+	 * assertThrows(() => Inactive("paused").expect("Expected active connection"), Panic, "Expected active connection");
 	 * ```
 	 * @see {@link mini.expect}
 	 */
@@ -839,19 +615,20 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	}
 
 	/**
-	 * Returns the active value if the Latch is Active, otherwise throws a generic error.
+	 * Returns the active value if the Latch is Active, otherwise panics with a generic message.
 	 *
 	 * @returns The active value
-	 * @throws {Error} If the Latch is Inactive
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause, if the Latch is Inactive
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
 	 *
 	 * const latch: Latch<number, string> = Active(42);
 	 * assertEquals(latch.unwrap(), 42);
 	 *
-	 * assertThrows(() => Inactive("paused").unwrap(), Error, "Latch unwrap failed!");
+	 * assertThrows(() => Inactive("paused").unwrap(), Panic, "Latch unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrap}
 	 */
@@ -860,20 +637,21 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	}
 
 	/**
-	 * Returns the inactive value if the Latch is Inactive, otherwise throws with the given message.
+	 * Returns the inactive value if the Latch is Inactive, otherwise panics with the given message.
 	 *
-	 * @param message - The error message to throw if the Latch is Active
+	 * @param message - The panic message if the Latch is Active
 	 * @returns The inactive value
-	 * @throws {Error} If the Latch is Active
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause, if the Latch is Active
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
 	 *
 	 * const latch: Latch<number, string> = Inactive("paused");
 	 * assertEquals(latch.expectInactive("Expected inactive state"), "paused");
 	 *
-	 * assertThrows(() => Active(42).expectInactive("Expected inactive state"), Error, "Expected inactive state");
+	 * assertThrows(() => Active(42).expectInactive("Expected inactive state"), Panic, "Expected inactive state");
 	 * ```
 	 * @see {@link mini.expectInactive}
 	 */
@@ -882,19 +660,20 @@ export class Latch<out A, out I> extends mini.Latch<A, I> {
 	}
 
 	/**
-	 * Returns the inactive value if the Latch is Inactive, otherwise throws a generic error.
+	 * Returns the inactive value if the Latch is Inactive, otherwise panics with a generic message.
 	 *
 	 * @returns The inactive value
-	 * @throws {Error} If the Latch is Active
+	 * @throws {Panic} with an `enum/UnexpectedVariant` issue as its cause, if the Latch is Active
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/primordials/panic";
 	 * import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
 	 *
 	 * const latch: Latch<number, string> = Inactive("paused");
 	 * assertEquals(latch.unwrapInactive(), "paused");
 	 *
-	 * assertThrows(() => Active(42).unwrapInactive(), Error, "Latch unwrap failed!");
+	 * assertThrows(() => Active(42).unwrapInactive(), Panic, "Latch unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrapInactive}
 	 */

@@ -5,12 +5,11 @@
  * {@linkcode filter}, {@linkcode andThen}, {@linkcode orElse},
  * {@linkcode inspect}, {@linkcode inspectErr}, {@linkcode preprocess}), and its
  * type helpers ({@linkcode Input}, {@linkcode Output}, {@linkcode Infer},
- * {@linkcode ErrorOf}, {@linkcode ParseSyncError}).
+ * {@linkcode ErrorOf}).
  *
  * @module
  */
 
-import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
 import { match } from "@sekhmet/enum/core/mini/exit";
 import {
 	Err,
@@ -21,17 +20,26 @@ import {
 	Ok,
 	type Result,
 } from "@sekhmet/enum/result/mini";
-import type { PanicRuntime } from "@sekhmet/panic/mini/runtime";
-import {
-	type Outcome,
-	Ok as OutcomeOk,
-	Panicked,
-} from "@sekhmet/panic/outcome/mini/core";
+import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
+import { fromCaught } from "@sekhmet/panic/outcome/mini/convert";
+import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import type { Vow } from "@sekhmet/vow/mini/core";
+import { map as mapVow } from "@sekhmet/vow/mini/impl";
+import {
+	OpaqueNode,
+	PipeNode,
+	type SchemaNode,
+	TransformNode,
+	type TransformStep,
+} from "@/src/node/mini/core.ts";
+import {
+	ParseError,
+	type ParseSyncError,
+	UnexpectedAsyncParse,
+} from "@/src/parse-sync-error/mini/core.ts";
 import type { Annotation } from "./annotation.ts";
-import { Opaque, SchemaNode, type TransformStep } from "./node.ts";
-import { guard, isPromiseLike, proceed, settled, step } from "./parsing.ts";
+import { proceed, settled, step } from "./parsing.ts";
 import { type PipeView, type TransformView, viewed } from "./view.ts";
 
 /**
@@ -72,24 +80,6 @@ export type MaybePromise<T> = T | PromiseLike<T>;
 export type Parser<I, O, E> = (input: I) => MaybePromise<Result<O, E>>;
 
 /**
- * The part of a panic runtime a parse runs user code under: its
- * `catchUnwind` and `catchUnwindAsync`. Every `PanicRuntime` from
- * `definePanicRuntime()` is one.
- *
- * @example
- * ```ts
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import type { PanicBoundary } from "@sekhmet/schema/core/mini";
- *
- * const panics: PanicBoundary = definePanicRuntime();
- * ```
- */
-export type PanicBoundary = Pick<
-	PanicRuntime,
-	"catchUnwind" | "catchUnwindAsync"
->;
-
-/**
  * What {@linkcode parse} takes: the input, and the panic runtime its user
  * code (parsers, refinements, transforms) runs under.
  *
@@ -109,7 +99,10 @@ export type PanicBoundary = Pick<
 export interface ParseOptions<I> {
 	/** The input to parse. */
 	readonly input: I;
-	/** The panic runtime a throw or rejection in user code is caught by. */
+	/**
+	 * The panic boundary a throw or rejection in user code is caught by:
+	 * pass the program's panic runtime.
+	 */
 	readonly panics: PanicBoundary;
 }
 
@@ -129,11 +122,14 @@ export interface ParseOptions<I> {
  * import { assertEquals } from "@std/assert";
  * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { parse, parseSync, type Runner, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const text = new Schema({ parse: (input: string) => Ok(input) });
  * const traced: Runner<string, string, never> = (options) => parse(text, options);
  *
- * assertEquals(unwrap(parseSync(new Schema({ run: traced }), "a")), "a");
+ * assertEquals(unwrap(parseSync(new Schema({ run: traced }), { input: "a", panics })), "a");
  * ```
  */
 export type Runner<I, O, E> = (
@@ -156,6 +152,9 @@ export type Runner<I, O, E> = (
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const even = new Schema({
  * 	parse: (input: number) => {
@@ -163,7 +162,7 @@ export type Runner<I, O, E> = (
  * 	},
  * });
  *
- * assertEquals(unwrap(parseSync(even, 4)), 4);
+ * assertEquals(unwrap(parseSync(even, { input: 4, panics })), 4);
  * ```
  */
 export class Schema<I, O, E> extends Struct<SchemaParams<I, O, E>> {
@@ -171,25 +170,30 @@ export class Schema<I, O, E> extends Struct<SchemaParams<I, O, E>> {
 	 * Builds a schema from its parser (or its runner), and optionally its
 	 * node and annotations.
 	 *
-	 * @param init The parser or runner, the node (default `Opaque()`) and
+	 * @param init The parser or runner, the node (default `OpaqueNode()`) and
 	 *   the annotations (default none)
 	 */
 	constructor(init: SchemaInit<I, O, E>) {
 		super({
 			run: runnerOf(init),
-			node: init.node ?? Opaque(),
+			node: init.node ?? OpaqueNode(),
 			annotations: init.annotations ?? [],
 		});
 	}
 }
 
-/** The runner a schema's init describes: its own, or its parser's, guarded. */
+/** The runner a schema's init describes: its own, or its parser's, caught. */
 function runnerOf<I, O, E>(init: SchemaInit<I, O, E>): Runner<I, O, E> {
 	if (init.run !== undefined) return init.run;
 
 	const parser = init.parse;
 
-	return ({ input, panics }) => guard({ panics, work: () => parser(input) });
+	return ({ input, panics }) => {
+		return mapVow(
+			panics.catchUnwind(() => parser(input)),
+			fromCaught,
+		);
+	};
 }
 
 /**
@@ -212,7 +216,7 @@ function runnerOf<I, O, E>(init: SchemaInit<I, O, E>): Runner<I, O, E> {
  * 	new Schema({ parse: (input: unknown) => Ok(input) }),
  * );
  *
- * assertEquals(unionKinds(params.node), "Opaque");
+ * assertEquals(unionKinds(params.node), "OpaqueNode");
  * assertEquals(params.annotations, []);
  * ```
  */
@@ -317,7 +321,7 @@ export interface SchemaInitBase {
 	/**
 	 * What the schema is, as data.
 	 *
-	 * @default Opaque()
+	 * @default OpaqueNode()
 	 */
 	readonly node?: SchemaNode;
 	/**
@@ -437,7 +441,7 @@ export type ErrorOf<S extends AnySchema> =
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { isPanicked, unwrap } from "@sekhmet/panic/outcome/mini";
  * import { parse, Schema } from "@sekhmet/schema/core/mini";
- * import { isPending, value, wait } from "@sekhmet/vow";
+ * import { isPending, value, wait } from "@sekhmet/vow/mini";
  *
  * const panics = definePanicRuntime();
  * const now = new Schema({ parse: (input: string) => ResultOk(input) });
@@ -480,41 +484,28 @@ interface Unwinding {
 }
 
 /**
- * {@linkcode parseSync}'s boundary, one per call. While `parseSync` runs, it
- * catches nothing, so a throw in user code unwinds to its caller, as an
- * unguarded call's would. Once `parseSync` has returned, what is left of an
- * asynchronous parse runs with nobody to unwind to: a throw or rejection
- * then settles the abandoned parse as `Panicked`, which nothing reads, so
- * it never escapes as an unhandled rejection.
+ * {@linkcode parseSync}'s boundary over the caller's `panics`, one per call.
+ * While `parseSync` runs, it catches nothing that user code throws, so a
+ * throw unwinds to `parseSync`'s caller, who is waiting (rule 1). A promise
+ * it returns is adopted under `panics`, and once `parseSync` has returned,
+ * what is left of the parse runs under `panics` too: nobody waits on it, so
+ * a panic there is reported once and settles the abandoned parse as
+ * `Panicked` (rules 2 and 3).
  */
-function unwinding(): Unwinding {
+function unwinding(panics: PanicBoundary): Unwinding {
 	let abandoned = false;
 
 	return {
 		panics: {
-			// The guard rest is type-only, as in definePanicRuntime: never read
 			catchUnwind: <T>(
-				fn: () => T,
-				..._useCatchUnwindAsyncForPromises: unknown[]
-			): Outcome<T, never, unknown> => {
-				if (!abandoned) return OutcomeOk(fn());
+				fn: () => T | PromiseLike<T>,
+			): Vow<Outcome<T, never, unknown>> => {
+				if (abandoned) return panics.catchUnwind(fn);
 
-				try {
-					return OutcomeOk(fn());
-				} catch (payload: unknown) {
-					return Panicked(payload);
-				}
+				const returned = fn();
+				return panics.catchUnwind(() => returned);
 			},
-			// Only an abandoned parse awaits: a rejection settles it as Panicked
-			catchUnwindAsync: async <T>(
-				fn: () => PromiseLike<T>,
-			): Promise<Outcome<T, never, unknown>> => {
-				try {
-					return OutcomeOk(await fn());
-				} catch (payload: unknown) {
-					return Panicked(payload);
-				}
-			},
+			resumeUnwind: panics.resumeUnwind,
 		},
 		abandon: () => {
 			abandoned = true;
@@ -523,106 +514,25 @@ function unwinding(): Unwinding {
 }
 
 /**
- * Error variants that can occur during synchronous parsing.
- *
- * @template E The underlying parse error type
- *
- * @example
- * ```ts
- * import { assertType, type IsExact } from "@std/testing/types";
- * import type { ParseSyncErrorVariants } from "@sekhmet/schema/core/mini";
- *
- * type Variants = ParseSyncErrorVariants<string>;
- * assertType<IsExact<Variants, [kind: "UnexpectedAsyncParse"] | [kind: "ParseError", error: string]>>(true);
- * ```
- */
-export type ParseSyncErrorVariants<E> = Split<{
-	UnexpectedAsyncParse: [];
-	ParseError: [error: E];
-}>;
-
-/**
- * An error that occurs during synchronous parsing.
- *
- * This can be either an unexpected async parse (when sync was required)
- * or a wrapped parse error from the schema.
- *
- * @template E The underlying parse error type
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { match } from "@sekhmet/enum/core/mini/exit";
- * import { ParseError } from "@sekhmet/schema/core/mini";
- *
- * const message = match(ParseError("odd"))({
- * 	UnexpectedAsyncParse: () => "the schema is async",
- * 	ParseError: (error) => `rejected: ${error}`,
- * });
- * assertEquals(message, "rejected: odd");
- * ```
- */
-export class ParseSyncError<E> extends Enum<ParseSyncErrorVariants<E>> {}
-
-/**
- * Creates an UnexpectedAsyncParse error.
- *
- * This error indicates that a schema required asynchronous parsing
- * when only synchronous parsing was allowed.
- *
- * @template E The underlying parse error type
- * @returns A ParseSyncError variant
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { unionKinds } from "@sekhmet/enum/core/mini/exit";
- * import { UnexpectedAsyncParse } from "@sekhmet/schema/core/mini";
- *
- * assertEquals(unionKinds(UnexpectedAsyncParse()), "UnexpectedAsyncParse");
- * ```
- */
-export function UnexpectedAsyncParse<E>(): ParseSyncError<E> {
-	return new ParseSyncError("UnexpectedAsyncParse");
-}
-
-/**
- * Wraps a parse error in a ParseSyncError.
- *
- * @template E The parse error type
- * @param error The error to wrap
- * @returns A ParseSyncError variant
- *
- * @example
- * ```ts
- * import { assertEquals } from "@std/assert";
- * import { union } from "@sekhmet/enum/core/mini/exit";
- * import { ParseError } from "@sekhmet/schema/core/mini";
- *
- * assertEquals(union(ParseError("odd")), "odd");
- * ```
- */
-export function ParseError<E>(error: E): ParseSyncError<E> {
-	return new ParseSyncError("ParseError", error);
-}
-
-/**
  * Parses input synchronously, failing if async parsing is required.
  *
  * This function will return an error if the schema requires asynchronous
  * validation. Use this when you need guaranteed synchronous parsing.
  *
- * It takes no panic runtime: a throw in user code is not caught, and
- * unwinds to the caller, as any unguarded call's would. A schema that turns
- * out to be asynchronous is not waited for: its parse is abandoned, and a
- * panic it raises later settles the abandoned parse, unreported, rather
- * than escape as an unhandled rejection. Use {@linkcode parse} for either.
+ * A throw in user code while `parseSync` runs is not caught: it unwinds to
+ * the caller, who is waiting, as any unguarded call's would. A schema that
+ * turns out to be asynchronous is not waited for: its parse is abandoned,
+ * and what is left of it runs later, with nobody waiting, under
+ * `options.panics`. A panic there is reported to that runtime's hook once
+ * and settles the abandoned parse as `Panicked`, so nothing is left
+ * uncaught or unreported. Use {@linkcode parse} to wait for an async parse.
  *
  * @template I The input type
  * @template O The output type
  * @template E The error type
  * @param self The schema to use for parsing
- * @param input The input to parse
+ * @param options The input, and the panic runtime an abandoned async parse
+ *   runs under
  * @returns A Result that is either the output or a ParseSyncError
  *
  * @example
@@ -630,21 +540,27 @@ export function ParseError<E>(error: E): ParseSyncError<E> {
  * import { assertEquals } from "@std/assert";
  * import { unionKinds } from "@sekhmet/enum/core/mini/exit";
  * import { Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
  * import { parseSync, Schema } from "@sekhmet/schema/core/mini";
  *
+ * const panics = definePanicRuntime();
  * const now = new Schema({ parse: (input: string) => Ok(input) });
  * const later = new Schema({ parse: (input: string) => Promise.resolve(Ok(input)) });
  *
- * assertEquals(unwrap(parseSync(now, "a")), "a");
- * assertEquals(unionKinds(unwrapErr(parseSync(later, "a"))), "UnexpectedAsyncParse");
+ * assertEquals(unwrap(parseSync(now, { input: "a", panics })), "a");
+ * assertEquals(
+ * 	unionKinds(unwrapErr(parseSync(later, { input: "a", panics }))),
+ * 	"UnexpectedAsyncParse",
+ * );
  * ```
  */
 export function parseSync<I, O, E>(
 	self: Schema<I, O, E>,
-	input: I,
+	options: ParseOptions<I>,
 ): Result<O, ParseSyncError<E>> {
 	type Synchronous = Result<O, ParseSyncError<E>>;
-	const { panics, abandon } = unwinding();
+	const { input } = options;
+	const { panics, abandon } = unwinding(options.panics);
 	let parsing: Vow<Outcome<O, E, unknown>>;
 	try {
 		parsing = parse(self, { input, panics });
@@ -658,9 +574,8 @@ export function parseSync<I, O, E>(
 			return match(outcome)<Synchronous>({
 				Ok: (output) => Ok(output),
 				Err: (error) => Err(ParseError(error)),
-				Panicked: (payload) => {
-					throw payload;
-				},
+				// Already reported: resume it, so no boundary reports it again
+				Panicked: (payload) => panics.resumeUnwind(payload),
 			});
 		},
 	});
@@ -687,11 +602,14 @@ export function parseSync<I, O, E>(
  * import { assertEquals } from "@std/assert";
  * import { Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { map, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const text = new Schema({ parse: (input: string) => Ok(input) });
  * const length = map(text, (value) => value.length);
  *
- * assertEquals(unwrap(parseSync(length, "four")), 4);
+ * assertEquals(unwrap(parseSync(length, { input: "four", panics })), 4);
  * ```
  */
 export function map<I, O, E, P, S extends Schema<I, O, E>>(
@@ -727,11 +645,14 @@ export function map<I, O, E, P, S extends Schema<I, O, E>>(
  * import { union } from "@sekhmet/enum/core/mini/exit";
  * import { Err, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { mapErr, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const reject = new Schema({ parse: (_input: string) => Err(404) });
  * const described = mapErr(reject, (code) => `error ${code}`);
  *
- * assertEquals(union(unwrapErr(parseSync(described, "a"))), "error 404");
+ * assertEquals(union(unwrapErr(parseSync(described, { input: "a", panics }))), "error 404");
  * ```
  */
 export function mapErr<I, O, E, F, S extends Schema<I, O, E>>(
@@ -767,6 +688,9 @@ export function mapErr<I, O, E, F, S extends Schema<I, O, E>>(
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { parseSync, pipe, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const digits = new Schema({
  * 	parse: (input: string) => {
@@ -775,7 +699,7 @@ export function mapErr<I, O, E, F, S extends Schema<I, O, E>>(
  * });
  * const integer = new Schema({ parse: (input: string) => Ok(Number(input)) });
  *
- * assertEquals(unwrap(parseSync(pipe(digits, integer), "42")), 42);
+ * assertEquals(unwrap(parseSync(pipe(digits, integer), { input: "42", panics })), 42);
  * ```
  */
 export function pipe<
@@ -800,7 +724,7 @@ export function pipe<
 					Err: (error) => settled<P, E>(Err(error)),
 				});
 			},
-			node: new SchemaNode("Pipe", { inner: self, next: nextSchema }),
+			node: PipeNode({ inner: self, next: nextSchema }),
 		},
 		view: { inner: self, next: nextSchema },
 	});
@@ -818,7 +742,7 @@ export function pipe<
  * @example
  * ```ts
  * import type { FilterOptions } from "@sekhmet/schema/core/mini";
- * import { Custom, type SchemaIssue } from "@sekhmet/schema/core/mini/issue";
+ * import { Custom, type SchemaIssue } from "@sekhmet/schema/issue/mini";
  *
  * const positive: FilterOptions<number, SchemaIssue, number> = {
  * 	error: (n) => Custom({ input: n, message: "not positive" }),
@@ -861,6 +785,9 @@ export interface FilterOptions<O, F, P extends O> {
  * import { union } from "@sekhmet/enum/core/mini/exit";
  * import { Ok, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { filter, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const integer = new Schema({ parse: (input: number) => Ok<number, string>(input) });
  * const positive = filter(integer, {
@@ -868,7 +795,7 @@ export interface FilterOptions<O, F, P extends O> {
  * 	predicate: (n): n is number => n > 0,
  * });
  *
- * assertEquals(union(unwrapErr(parseSync(positive, -1))), "-1 is not positive");
+ * assertEquals(union(unwrapErr(parseSync(positive, { input: -1, panics }))), "-1 is not positive");
  * ```
  */
 export function filter<I, O, E, P extends O, F, S extends Schema<I, O, E>>(
@@ -919,11 +846,21 @@ function continueWith<I, O, E, P, F, S extends Schema<I, O, E>>(
 
 				return proceed(parse(schema, options), {
 					panics,
-					Ok: (output) => guard({ panics, work: () => next(Ok(output)) }),
-					Err: (error) => guard({ panics, work: () => next(Err(error)) }),
+					Ok: (output) => {
+						return mapVow(
+							panics.catchUnwind(() => next(Ok(output))),
+							fromCaught,
+						);
+					},
+					Err: (error) => {
+						return mapVow(
+							panics.catchUnwind(() => next(Err(error))),
+							fromCaught,
+						);
+					},
 				});
 			},
-			node: new SchemaNode("Transform", { step, inner: schema }),
+			node: TransformNode({ step, inner: schema }),
 		},
 		view: { inner: schema },
 	});
@@ -958,6 +895,9 @@ function continueWith<I, O, E, P, F, S extends Schema<I, O, E>>(
  * import { union } from "@sekhmet/enum/core/mini/exit";
  * import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { andThen, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const text = new Schema({ parse: (input: string) => Ok(input) });
  * const integer = andThen(text, (value) => {
@@ -965,8 +905,8 @@ function continueWith<I, O, E, P, F, S extends Schema<I, O, E>>(
  * 	return Number.isNaN(parsed) ? Err("not an integer") : Ok(parsed);
  * });
  *
- * assertEquals(unwrap(parseSync(integer, "42")), 42);
- * assertEquals(union(unwrapErr(parseSync(integer, "x"))), "not an integer");
+ * assertEquals(unwrap(parseSync(integer, { input: "42", panics })), 42);
+ * assertEquals(union(unwrapErr(parseSync(integer, { input: "x", panics }))), "not an integer");
  * ```
  */
 export function andThen<I, O, E, P, F, S extends Schema<I, O, E>>(
@@ -1012,6 +952,9 @@ export function andThen<I, O, E, P, F, S extends Schema<I, O, E>>(
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { orElse, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const port = new Schema({
  * 	parse: (input: string) => {
@@ -1024,8 +967,8 @@ export function andThen<I, O, E, P, F, S extends Schema<I, O, E>>(
  * });
  * const withDefault = orElse(port, () => Ok(8080));
  *
- * assertEquals(unwrap(parseSync(withDefault, "3000")), 3000);
- * assertEquals(unwrap(parseSync(withDefault, "")), 8080);
+ * assertEquals(unwrap(parseSync(withDefault, { input: "3000", panics })), 3000);
+ * assertEquals(unwrap(parseSync(withDefault, { input: "", panics })), 8080);
  * ```
  */
 export function orElse<I, O, E, F, S extends Schema<I, O, E>>(
@@ -1066,6 +1009,9 @@ export function orElse<I, O, E, F, S extends Schema<I, O, E>>(
  * import { assertEquals } from "@std/assert";
  * import { Ok } from "@sekhmet/enum/result/mini";
  * import { inspect, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const seen: string[] = [];
  * const text = new Schema({ parse: (input: string) => Ok(input) });
@@ -1073,7 +1019,7 @@ export function orElse<I, O, E, F, S extends Schema<I, O, E>>(
  * 	seen.push(value);
  * });
  *
- * parseSync(logged, "a");
+ * parseSync(logged, { input: "a", panics });
  * assertEquals(seen, ["a"]);
  * ```
  */
@@ -1113,6 +1059,9 @@ export function inspect<I, O, E, S extends Schema<I, O, E>>(
  * import { assertEquals } from "@std/assert";
  * import { Err } from "@sekhmet/enum/result/mini";
  * import { inspectErr, parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const seen: string[] = [];
  * const reject = new Schema({ parse: (_input: string) => Err("rejected") });
@@ -1120,7 +1069,7 @@ export function inspect<I, O, E, S extends Schema<I, O, E>>(
  * 	seen.push(error);
  * });
  *
- * parseSync(logged, "a");
+ * parseSync(logged, { input: "a", panics });
  * assertEquals(seen, ["rejected"]);
  * ```
  */
@@ -1164,6 +1113,9 @@ export function inspectErr<I, O, E, S extends Schema<I, O, E>>(
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { parseSync, preprocess, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const digits = new Schema({
  * 	parse: (input: string) => {
@@ -1176,7 +1128,7 @@ export function inspectErr<I, O, E, S extends Schema<I, O, E>>(
  * });
  * const trimmed = preprocess(digits, (input: string) => input.trim());
  *
- * assertEquals(unwrap(parseSync(trimmed, " 42 ")), 42);
+ * assertEquals(unwrap(parseSync(trimmed, { input: " 42 ", panics })), 42);
  * ```
  */
 export function preprocess<J, I, O, E, S extends Schema<I, O, E>>(
@@ -1186,15 +1138,8 @@ export function preprocess<J, I, O, E, S extends Schema<I, O, E>>(
 	return viewed({
 		init: {
 			run: ({ input, panics }: ParseOptions<J>) => {
-				const prepared = guard<I, never>({
-					panics,
-					work: () => {
-						const returned = prepare(input);
-						if (!isPromiseLike(returned)) return Ok(returned);
-
-						return Promise.resolve(returned).then((value) => Ok(value));
-					},
-				});
+				// A throw or a rejection in prepare settles the parse as Panicked
+				const prepared = panics.catchUnwind(() => prepare(input));
 
 				return proceed(prepared, {
 					panics,
@@ -1202,7 +1147,7 @@ export function preprocess<J, I, O, E, S extends Schema<I, O, E>>(
 					Err: (impossible) => impossible,
 				});
 			},
-			node: new SchemaNode("Transform", { step: "preprocess", inner: self }),
+			node: TransformNode({ step: "preprocess", inner: self }),
 		},
 		view: { inner: self },
 	});

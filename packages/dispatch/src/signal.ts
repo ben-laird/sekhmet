@@ -6,15 +6,17 @@
  * signal (`map`, `zip`, `any`, `fromAbortSignal`) holds no listeners of its
  * own: `listen` forwards each listener to its sources and `poll` reads
  * them. So a derived signal that nobody listens to holds no subscription,
- * and each listener runs inside its root's `catchUnwind` boundary.
+ * and each listener runs inside its root's panic boundary.
  *
  * @module
  */
 
 import { isolate, union } from "@sekhmet/enum/core/mini";
-import { Pending, type Poll, Ready } from "@sekhmet/enum/poll/mini";
-import type { PanicRuntime } from "@sekhmet/panic";
-import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
+import { Pending, type Poll, Ready } from "@sekhmet/enum/poll";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { type Vow, vowWithResolver } from "@sekhmet/vow";
 import { invariant } from "@sekhmet/workflow/invariant";
 import { once } from "./memo.ts";
 
@@ -28,9 +30,7 @@ import { once } from "./memo.ts";
  * import { DispatchController, type Unsubscribe } from "@sekhmet/dispatch";
  * import { assert, assertEquals } from "@std/assert";
  *
- * const controller = new DispatchController<string>(
- * 	definePanicRuntime().catchUnwind,
- * );
+ * const controller = new DispatchController<string>({ panics: definePanicRuntime() });
  * const heard: string[] = [];
  * const stop: Unsubscribe = controller.signal.whenDispatched((value) => {
  * 	heard.push(value);
@@ -67,9 +67,7 @@ export type Unsubscribe = () => boolean;
  * const record: Listener<number> = (value) => {
  * 	heard.push(value);
  * };
- * const controller = new DispatchController<number>(
- * 	definePanicRuntime().catchUnwind,
- * );
+ * const controller = new DispatchController<number>({ panics: definePanicRuntime() });
  * controller.signal.whenDispatched(record);
  *
  * controller.dispatch(7);
@@ -79,29 +77,54 @@ export type Unsubscribe = () => boolean;
 export type Listener<T> = (value: T) => undefined;
 
 /**
- * The only part of a panic runtime a dispatch needs: a boundary that
- * isolates and reports a throw. Pass `runtime.catchUnwind`.
- *
- * @example
- * ```ts
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import { type CatchUnwind, DispatchController } from "@sekhmet/dispatch";
- *
- * const runtime = definePanicRuntime();
- * const catchUnwind: CatchUnwind = runtime.catchUnwind;
- * const controller = new DispatchController<string>(catchUnwind);
- * controller.dispatch("done");
- * ```
- */
-export type CatchUnwind = PanicRuntime["catchUnwind"];
-
-/**
  * Proves a `DispatchSignal` is built inside this package. The package's
  * entrypoint never exports it, so no outside code can build one.
  *
  * @internal
  */
 export const BUILT_HERE: unique symbol = Symbol("DispatchSignal");
+
+/**
+ * The code of the issue that causes the panic `new DispatchSignal(…)` throws
+ * outside the package.
+ *
+ * @internal
+ */
+export const ILLEGAL_CONSTRUCTOR_CODE = "dispatch/IllegalConstructor";
+
+/**
+ * The message of the issue that causes the illegal constructor panic: a
+ * stable sentence.
+ *
+ * @internal
+ */
+export const ILLEGAL_CONSTRUCTOR_ISSUE_MESSAGE =
+	"A DispatchSignal is built only by its package.";
+
+/**
+ * The message of the illegal constructor panic itself.
+ *
+ * @internal
+ */
+export const ILLEGAL_CONSTRUCTOR_MESSAGE =
+	"Illegal constructor: get a DispatchSignal from a DispatchController";
+
+/**
+ * Whether the constructor's options carry the package's token. Untyped code
+ * can pass anything, so a read that throws (a getter or Proxy trap) counts
+ * as no token.
+ */
+function carriesToken(options: unknown): boolean {
+	try {
+		return (
+			typeof options === "object" &&
+			options !== null &&
+			Reflect.get(options, "token") === BUILT_HERE
+		);
+	} catch {
+		return false;
+	}
+}
 
 /**
  * What a signal is: how to read it now, and how to hear it later. It uses
@@ -131,16 +154,14 @@ export interface SignalSource<T> {
  *
  * @example
  * ```ts
- * import { Ready } from "@sekhmet/enum/poll/mini";
+ * import { Ready } from "@sekhmet/enum/poll";
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { DispatchController, type DispatchSignal } from "@sekhmet/dispatch";
  * import { assertEquals } from "@std/assert";
  *
  * type Cause = "done" | "cancelled";
  *
- * const controller = new DispatchController<Cause>(
- * 	definePanicRuntime().catchUnwind,
- * );
+ * const controller = new DispatchController<Cause>({ panics: definePanicRuntime() });
  * const signal: DispatchSignal<Cause> = controller.signal;
  * const heard: Cause[] = [];
  * signal.whenDispatched((cause) => {
@@ -156,25 +177,32 @@ export class DispatchSignal<out T> {
 	readonly #source: SignalSource<T>;
 
 	/**
-	 * Not for use: it throws a `TypeError`, like `new AbortSignal()`. Get a
-	 * signal from a {@linkcode DispatchController}, a combinator or a static.
+	 * Not for use: outside the package it panics, as `new AbortSignal()`
+	 * throws. Get a signal from a {@linkcode DispatchController}, a combinator
+	 * or a static.
 	 *
 	 * @param options The package's private `token`, and the `source` that
 	 *   says how to poll and listen to the signal
+	 * @throws {Panic} `Panic (dispatch/IllegalConstructor)` without the
+	 *   package's token, whose cause is an issue of that code with no facts
+	 *   (its value is `undefined`)
 	 */
-	constructor({
-		token,
-		source,
-	}: {
+	constructor(options: {
 		readonly token: typeof BUILT_HERE;
 		readonly source: SignalSource<T>;
 	}) {
-		if (token !== BUILT_HERE) {
-			throw new TypeError(
-				"Illegal constructor: get a DispatchSignal from a DispatchController",
+		// Untyped code can call it with no argument, or a hostile one
+		if (!carriesToken(options)) {
+			raiseToPanic(
+				issue({
+					value: undefined,
+					code: ILLEGAL_CONSTRUCTOR_CODE,
+					message: ILLEGAL_CONSTRUCTOR_ISSUE_MESSAGE,
+				}),
+				{ message: ILLEGAL_CONSTRUCTOR_MESSAGE },
 			);
 		}
-		this.#source = source;
+		this.#source = options.source;
 	}
 
 	/**
@@ -185,15 +213,13 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isPending, Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assert, assertEquals } from "@std/assert";
 	 *
-	 * const controller = new DispatchController<number>(
-	 * 	definePanicRuntime().catchUnwind,
-	 * );
-	 * assert(isPending(controller.signal.poll()));
+	 * const controller = new DispatchController<number>({ panics: definePanicRuntime() });
+	 * assert(controller.signal.poll().isPending());
 	 *
 	 * controller.dispatch(1);
 	 * assertEquals(controller.signal.poll(), Ready(1));
@@ -208,7 +234,7 @@ export class DispatchSignal<out T> {
 	 * if it already has (an `AbortSignal` listener added after the abort
 	 * never fires). A listener added while the signal is dispatching runs
 	 * after the ones already waiting. A throwing listener is isolated by the
-	 * root's `catchUnwind` and reported to its hook; the others still run.
+	 * root's panic boundary and reported to its hook; the others still run.
 	 *
 	 * @param listener Runs once, with the dispatched value
 	 * @returns A function that removes the listener if it hasn't run yet
@@ -219,9 +245,7 @@ export class DispatchSignal<out T> {
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * const controller = new DispatchController<string>(
-	 * 	definePanicRuntime().catchUnwind,
-	 * );
+	 * const controller = new DispatchController<string>({ panics: definePanicRuntime() });
 	 * controller.dispatch("gone");
 	 *
 	 * let heard: string | undefined;
@@ -247,9 +271,7 @@ export class DispatchSignal<out T> {
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * const controller = new DispatchController<string>(
-	 * 	definePanicRuntime().catchUnwind,
-	 * );
+	 * const controller = new DispatchController<string>({ panics: definePanicRuntime() });
 	 * const waiting = controller.signal.wait();
 	 *
 	 * controller.dispatch("ready");
@@ -275,16 +297,13 @@ export class DispatchSignal<out T> {
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
-	 * import { isResolved } from "@sekhmet/vow/mini";
 	 * import { assert } from "@std/assert";
 	 *
-	 * const controller = new DispatchController<number>(
-	 * 	definePanicRuntime().catchUnwind,
-	 * );
+	 * const controller = new DispatchController<number>({ panics: definePanicRuntime() });
 	 * const vow = controller.signal.toVow();
 	 *
 	 * controller.dispatch(42);
-	 * assert(isResolved(vow));
+	 * assert(vow.isResolved());
 	 * ```
 	 */
 	toVow(): Vow<T> {
@@ -307,9 +326,7 @@ export class DispatchSignal<out T> {
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assert, assertEquals } from "@std/assert";
 	 *
-	 * const cancel = new DispatchController<string>(
-	 * 	definePanicRuntime().catchUnwind,
-	 * );
+	 * const cancel = new DispatchController<string>({ panics: definePanicRuntime() });
 	 * const forFetch = cancel.signal.toAbortSignal();
 	 *
 	 * cancel.dispatch("user cancelled");
@@ -331,8 +348,9 @@ export class DispatchSignal<out T> {
 	 *
 	 * A mapping that throws poisons the signal, like Rust's `LazyLock`. Its
 	 * throw goes to whoever ran it first: a listener's boundary reports it,
-	 * or `poll()` throws it. Every later read panics as `Panic (Poisoned)`,
-	 * whose cause is the original payload: each listener's
+	 * or `poll()` throws it. Every later read panics as
+	 * `Panic (dispatch/Poisoned)`, whose cause is an issue of that code
+	 * holding the original payload as its value's `cause`: each listener's
 	 * boundary reports one, and `poll()` throws one to its caller.
 	 *
 	 * @template U The type of the mapped value
@@ -341,14 +359,12 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * const port = new DispatchController<number>(
-	 * 	definePanicRuntime().catchUnwind,
-	 * );
+	 * const port = new DispatchController<number>({ panics: definePanicRuntime() });
 	 * const label = port.signal.map((n) => `port ${n}`);
 	 *
 	 * port.dispatch(8080);
@@ -387,18 +403,18 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isPending, Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController } from "@sekhmet/dispatch";
 	 * import { assert, assertEquals } from "@std/assert";
 	 *
-	 * const { catchUnwind } = definePanicRuntime();
-	 * const host = new DispatchController<string>(catchUnwind);
-	 * const port = new DispatchController<number>(catchUnwind);
+	 * const panics = definePanicRuntime();
+	 * const host = new DispatchController<string>({ panics });
+	 * const port = new DispatchController<number>({ panics });
 	 * const address = host.signal.zip(port.signal);
 	 *
 	 * host.dispatch("localhost");
-	 * assert(isPending(address.poll()));
+	 * assert(address.poll().isPending());
 	 * port.dispatch(8080);
 	 * assertEquals(address.poll(), Ready(["localhost", 8080] as const));
 	 * ```
@@ -455,14 +471,14 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchController, DispatchSignal } from "@sekhmet/dispatch";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * const { catchUnwind } = definePanicRuntime();
-	 * const timeout = new DispatchController<string>(catchUnwind);
-	 * const user = new DispatchController<string>(catchUnwind);
+	 * const panics = definePanicRuntime();
+	 * const timeout = new DispatchController<string>({ panics });
+	 * const user = new DispatchController<string>({ panics });
 	 * const stop = DispatchSignal.any([timeout.signal, user.signal]);
 	 * const heard: string[] = [];
 	 * stop.whenDispatched((reason) => {
@@ -548,40 +564,40 @@ export class DispatchSignal<out T> {
 
 	/**
 	 * A signal already dispatched with `value`, like
-	 * `AbortSignal.abort(reason)`. Its listeners run at once, inside
-	 * `catchUnwind`.
+	 * `AbortSignal.abort(reason)`. Its listeners run at once, inside the
+	 * `whenDispatched` call that adds them, so it takes no panic runtime: a
+	 * listener that throws propagates to that caller, as any callback's
+	 * does. Reached through another signal's listener (a `zip` with a
+	 * controller's signal), the throw lands in that root's boundary.
 	 *
 	 * @template T The type of the value
-	 * @param options The value, and the boundary its listeners run in
+	 * @param options The value
 	 * @returns A signal that has already dispatched
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
-	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { DispatchSignal } from "@sekhmet/dispatch";
-	 * import { assertEquals } from "@std/assert";
+	 * import { assertEquals, assertThrows } from "@std/assert";
 	 *
-	 * const done = DispatchSignal.dispatched({
-	 * 	value: "done",
-	 * 	catchUnwind: definePanicRuntime().catchUnwind,
-	 * });
+	 * const done = DispatchSignal.dispatched({ value: "done" });
 	 * assertEquals(done.poll(), Ready("done"));
+	 *
+	 * // The listener runs inside whenDispatched, so its throw reaches us
+	 * assertThrows(() => {
+	 * 	done.whenDispatched(() => {
+	 * 		throw new Error("listener bug");
+	 * 	});
+	 * });
 	 * ```
 	 */
-	static dispatched<T>({
-		value,
-		catchUnwind,
-	}: {
-		readonly value: T;
-		readonly catchUnwind: CatchUnwind;
-	}): DispatchSignal<T> {
+	static dispatched<T>({ value }: { readonly value: T }): DispatchSignal<T> {
 		return new DispatchSignal({
 			token: BUILT_HERE,
 			source: {
 				poll: () => Ready(value),
 				listen: (listener) => {
-					catchUnwind(() => listener(value));
+					listener(value);
 					return () => false;
 				},
 			},
@@ -597,12 +613,11 @@ export class DispatchSignal<out T> {
 	 *
 	 * @example
 	 * ```ts
-	 * import { isPending } from "@sekhmet/enum/poll/mini";
 	 * import { DispatchSignal } from "@sekhmet/dispatch";
 	 * import { assert } from "@std/assert";
 	 *
 	 * const forever = DispatchSignal.never<string>();
-	 * assert(isPending(forever.poll()));
+	 * assert(forever.poll().isPending());
 	 * ```
 	 */
 	static never<T = never>(): DispatchSignal<T> {
@@ -618,14 +633,14 @@ export class DispatchSignal<out T> {
 	/**
 	 * A signal that dispatches with an `AbortSignal`'s reason when it aborts.
 	 * It adds a platform listener only while it has listeners of its own,
-	 * and runs them inside `catchUnwind`.
+	 * and runs them inside the panic boundary `panics`.
 	 *
 	 * @param options The platform signal, and the boundary listeners run in
 	 * @returns A signal of the abort reason
 	 *
 	 * @example
 	 * ```ts
-	 * import { Ready } from "@sekhmet/enum/poll/mini";
+	 * import { Ready } from "@sekhmet/enum/poll";
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { DispatchSignal } from "@sekhmet/dispatch";
 	 * import { assertEquals } from "@std/assert";
@@ -633,7 +648,7 @@ export class DispatchSignal<out T> {
 	 * const platform = new AbortController();
 	 * const closed = DispatchSignal.fromAbortSignal({
 	 * 	signal: platform.signal,
-	 * 	catchUnwind: definePanicRuntime().catchUnwind,
+	 * 	panics: definePanicRuntime(),
 	 * });
 	 *
 	 * platform.abort("socket closed");
@@ -642,10 +657,10 @@ export class DispatchSignal<out T> {
 	 */
 	static fromAbortSignal({
 		signal,
-		catchUnwind,
+		panics,
 	}: {
 		readonly signal: AbortSignal;
-		readonly catchUnwind: CatchUnwind;
+		readonly panics: PanicBoundary;
 	}): DispatchSignal<unknown> {
 		return new DispatchSignal<unknown>({
 			token: BUILT_HERE,
@@ -658,13 +673,13 @@ export class DispatchSignal<out T> {
 				},
 				listen: (listener) => {
 					if (signal.aborted) {
-						catchUnwind(() => listener(signal.reason));
+						panics.catchUnwind(() => listener(signal.reason));
 						return () => false;
 					}
 					let waiting = true;
 					const onAbort = (): void => {
 						waiting = false;
-						catchUnwind(() => listener(signal.reason));
+						panics.catchUnwind(() => listener(signal.reason));
 					};
 					signal.addEventListener("abort", onAbort, { once: true });
 					return () => {

@@ -4,91 +4,28 @@
  * @module
  */
 
-import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
 import { match } from "@sekhmet/enum/core/mini/exit";
-import { Err } from "@sekhmet/enum/result/mini";
+import { Err, type Result } from "@sekhmet/enum/result/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
-import type { Cancellation } from "../../continuation/continuation.ts";
-import type { Effect, EffectOutput } from "../../effect/mini/effect.ts";
+import {
+	Cancelled,
+	type FiberError,
+	type FiberResult,
+} from "../../fiber-error/mini/core.ts";
+import type { FiberState } from "../../fiber-state/mini/core.ts";
 import type { Runtime } from "../../runtime/runtime.ts";
-import type { FiberResult } from "./fiber-error.ts";
-import { Cancelled } from "./fiber-error.ts";
 
 /**
  * Callback invoked when a fiber completes, receiving its final result.
+ *
+ * It names the mini classes, in main too: main's `join` takes a callback of a
+ * main `Result` of a main `FiberError`, and this fits there, since a main
+ * result is a mini one.
  *
  * @template T - Success value type
  * @template E - Error type
  */
 export type Finalizer<T, E> = (result: FiberResult<T, E>) => void;
-
-/**
- * State of a fiber that is waiting to begin execution.
- *
- * @template I - Input type
- * @template T - Success value type
- * @template E - Error type
- */
-export interface QueuedFiberState<I, T, E> {
-	/** The effect this fiber will run. */
-	effect: Effect<I, T, E>;
-	/** Callbacks to invoke when the fiber completes. */
-	finalizers: Finalizer<T, E>[];
-}
-
-/**
- * State of a fiber that is actively executing.
- *
- * @template T - Success value type
- * @template E - Error type
- */
-export interface RunningFiberState<T, E> {
-	/** The current continuation being processed. */
-	currentOutput: EffectOutput<T, E>;
-	/** Callbacks to invoke when the fiber completes. */
-	finalizers: Finalizer<T, E>[];
-}
-
-/**
- * State of a fiber that is suspended, waiting for an async operation.
- *
- * @template T - Success value type
- * @template E - Error type
- */
-export interface SuspendedFiberState<T, E> {
-	/** Function to cancel the pending async operation. */
-	cancellation: Cancellation;
-	/** Callbacks to invoke when the fiber completes. */
-	finalizers: Finalizer<T, E>[];
-}
-
-/**
- * Variants representing the state of a fiber's execution.
- *
- * - Queued: Fiber is waiting to start
- * - Running: Fiber is actively executing with the current continuation
- * - Suspended: Fiber is waiting for async work with optional cancellation
- * - Complete: Fiber finished with a result
- *
- * @template I - Input type
- * @template T - Success value type
- * @template E - Error type
- */
-export type FiberStateVariants<I, T, E> = Split<{
-	Queued: [state: QueuedFiberState<I, T, E>];
-	Running: [state: RunningFiberState<T, E>];
-	Suspended: [state: SuspendedFiberState<T, E>];
-	Complete: [result: FiberResult<T, E>];
-}>;
-
-/**
- * Represents the execution state of a fiber.
- *
- * @template I - Input type
- * @template T - Success value type
- * @template E - Error type
- */
-export class FiberState<I, T, E> extends Enum<FiberStateVariants<I, T, E>> {}
 
 /**
  * Parameters for the Fiber struct.
@@ -133,10 +70,30 @@ export class Fiber<I, T, E> extends Struct<FiberParams<I, T, E>> {}
  * @template E - Error type
  * @param self - The fiber to observe
  * @param finalizer - Callback to invoke with the fiber's result
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Success } from "@sekhmet/effect/effect/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Runtime } from "@sekhmet/effect/runtime";
+ * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
+ * import { unwrap } from "@sekhmet/enum/result/mini";
+ *
+ * const runtime = new Runtime({
+ *   input: undefined,
+ *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * });
+ * const fiber = fork(runtime, Success(42));
+ *
+ * const values: number[] = [];
+ * join(fiber, (result) => values.push(unwrap(result)));
+ * assertEquals(values, [42]);
+ * ```
  */
 export function join<I, T, E>(
 	self: Fiber<I, T, E>,
-	finalizer: Finalizer<T, E>,
+	finalizer: (result: Result<T, FiberError<E>>) => void,
 ): void {
 	const { fiberState } = getStructParams(self);
 
@@ -169,10 +126,11 @@ export function join<I, T, E>(
  * import { assertEquals } from "@std/assert";
  * import { Async } from "@sekhmet/effect/continuation";
  * import { Effect } from "@sekhmet/effect/effect/mini";
- * import { Cancelled, cancel, fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { cancel, fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { isCancelled } from "@sekhmet/effect/fiber-error/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
- * import { Err } from "@sekhmet/enum/result/mini";
+ * import { isErrAnd } from "@sekhmet/enum/result/mini";
  *
  * let cleanedUp = false;
  * // Suspends on async work that never resolves on its own
@@ -187,13 +145,15 @@ export function join<I, T, E>(
  *   config: { scheduler: new Scheduler({ schedule: sync() }) },
  * });
  * const fiber = fork(runtime, forever);
- * const results: unknown[] = [];
- * join(fiber, (result) => results.push(result));
+ * const endedCancelled: boolean[] = [];
+ * join(fiber, (result) => {
+ *   endedCancelled.push(isErrAnd(result, (error) => isCancelled(error)));
+ * });
  *
  * cancel(fiber);
  *
  * assertEquals(cleanedUp, true);
- * assertEquals(results, [Err(Cancelled())]);
+ * assertEquals(endedCancelled, [true]);
  * ```
  */
 export function cancel<I, T, E>(self: Fiber<I, T, E>): void {

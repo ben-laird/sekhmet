@@ -8,6 +8,9 @@
  * - wrap-target type arguments of a wrap target (`Result<Option<T>, E>`),
  *   through the outer class's mapper for that argument (`.map`)
  * - the plain elements of a returned tuple (`[Option<T>, Option<U>]`)
+ * - the required fields of a returned interface that main re-declares
+ *   (`VowWithResolver<T>`, whose `vow` is a `Vow<T>`), by spreading the mini
+ *   value and replacing each converted field
  * - the yielded type of a returned `Generator`/`IterableIterator` whose return
  *   type is `void`, by re-yielding lazily
  * - the yielded type of a returned `AsyncIterableIterator` whose return type
@@ -20,22 +23,31 @@
  * - the one wrap target of a returned intersection that narrows it
  *   (`Enum<Eliminate<V, "Failed">> & JobEnd<T>`, the target having no
  *   views), through `fromMini` with the mini value's own properties
- *   assigned on; its type arguments keep their mini spelling
+ *   assigned on; its type arguments keep their mini spelling, unless the
+ *   function has a {@linkcode ReturnMapper}: then the one it names converts
+ *   through the primary's mapper, and the narrowing is re-applied with
+ *   `assertEliminated` (an `enum/ForbiddenVariant` panic otherwise), as
+ *   mini built it
  * - the fulfilled value of a `Promise<X>` in any converted position, through
  *   `.then` (`Promise<Result<T, E>>`)
- * - the carried value of a carrier (`Vow<Outcome<T, E>>`) in any converted
- *   position, through the carrier's map function (`map(vow, …)`)
  * - the return value of a non-generic function type in any converted position
  *   (`(...args: A) => Result<U, E>`), by wrapping the function so that each
  *   call converts; a returned function is bound to a name first, at every
  *   level of a curried function, so each mini call still runs once
  *
- * Everything else (parameters, unions, other generics) keeps its mini type.
+ * - a returned union of one converted member and the `undefined` and/or
+ *   `null` keywords (`Issue<unknown> | undefined`), by returning a nullish
+ *   value unchanged and converting the rest; only at the top level of a
+ *   return type
+ *
+ * Everything else (parameters, other unions, other generics) keeps its mini
+ * type.
  *
  * @module
  */
 
-import type { TypeNode } from "./doc.ts";
+import type { ReturnMapper } from "./config.ts";
+import type { Property, TypeNode } from "./doc.ts";
 import { renderTuple } from "./render.ts";
 import { err, ok, type Result } from "./result.ts";
 
@@ -53,6 +65,19 @@ function local(name: string): string {
 
 /** Turns the source of a mini value into the source of its main value. */
 export type Apply = (expression: string) => string;
+
+/** A keyword an optional return admits beside its one converted member. */
+export type Nullish = "undefined" | "null";
+
+/** Whether `type` is the `undefined` or `null` keyword, narrowing it. */
+function nullishKeyword(type: TypeNode): Nullish | undefined {
+	if (type.kind !== "keyword") return undefined;
+	if (type.keyword === "undefined" || type.keyword === "null") {
+		return type.keyword;
+	}
+
+	return undefined;
+}
 
 /** The runtime conversion a return type needs. */
 export type Conversion =
@@ -73,8 +98,43 @@ export type Conversion =
 			}[];
 	  }
 	| { readonly kind: "iterable"; readonly apply: Apply }
+	| {
+			readonly kind: "optional";
+			/** Converts the value once it is known not to be nullish. */
+			readonly apply: Apply;
+			/** The nullish keywords the union admits, returned unchanged. */
+			readonly nullish: readonly Nullish[];
+	  }
+	| {
+			readonly kind: "narrowed";
+			/** Converts the value, mapping its payload; the result is wider. */
+			readonly apply: Apply;
+			/** The function, named in the unreachable panic. */
+			readonly name: string;
+			/** The variant kind the narrowing eliminates, re-eliminated. */
+			readonly eliminated: string;
+	  }
+	| {
+			readonly kind: "record";
+			/** The fields that convert; the others are spread on unchanged. */
+			readonly fields: readonly {
+				readonly name: string;
+				readonly apply: Apply;
+			}[];
+	  }
 	| { readonly kind: "asyncIterable"; readonly apply: Apply };
 // {}
+
+/**
+ * A returned interface of the mini barrel that main re-declares because a
+ * field names a main class (see `generate.ts`).
+ */
+export interface RecordPlan {
+	/** The main spelling of the reference (`VowWithResolver<T>`). */
+	readonly text: string;
+	/** Its fields, as the interface declares them. */
+	readonly fields: readonly Property[];
+}
 
 /** A return type spelled for main, with the conversion its value needs. */
 export interface Converted {
@@ -94,11 +154,15 @@ export interface ConvertContext {
 	readonly mappers: (target: string) => readonly (string | undefined)[];
 	/** Whether a wrap target's main class has a `fromMiniView` static. */
 	readonly views: (target: string) => boolean;
+	/** The interface main re-declares that a type names at its top level, if any. */
+	readonly record: (type: TypeNode) => RecordPlan | undefined;
 	/**
-	 * The local name of the map function of the carrier a type names at its
-	 * top level, if it names one (see `CarrierTarget`).
+	 * How a type parameter the function converts deeply is spelled and
+	 * converted (see `ErrorConversion` in `config.ts`), if `type` is one.
 	 */
-	readonly carrier: (type: TypeNode) => string | undefined;
+	readonly parameter?: (
+		type: TypeNode,
+	) => { readonly text: string; readonly convert: string } | undefined;
 }
 
 const ITERABLES: ReadonlySet<string> = new Set([
@@ -154,43 +218,6 @@ function planPromise({
 		text: `Promise<${text}>`,
 		apply: (expression) => {
 			return `${expression}.then(${arrow({ params: item, body: apply(item) })})`;
-		},
-		named: false,
-	});
-}
-
-/**
- * Plans a carrier (`Vow<X>`): its carried value converts through the
- * carrier's map function, `map(expression, ($value) => …)`.
- */
-function planCarrier({
-	type,
-	map,
-	context,
-	depth,
-}: {
-	type: Extract<TypeNode, { kind: "ref" }>;
-	map: string;
-	context: ConvertContext;
-	depth: number;
-}): Result<Value, string> {
-	const [carried] = type.args;
-	if (carried === undefined || type.args.length !== 1) {
-		return ok(unconverted({ type, context }));
-	}
-
-	const planned = planValue({ type: carried, context, depth: depth + 1 });
-	if (!planned.ok) return planned;
-
-	const { text, apply } = planned.value;
-	if (apply === undefined) return ok(unconverted({ type, context }));
-
-	const item = local(`value${depth}`);
-
-	return ok({
-		text: context.render({ ...type, args: [verbatim(text)] }),
-		apply: (expression) => {
-			return `${map}(${expression}, ${arrow({ params: item, body: apply(item) })})`;
 		},
 		named: false,
 	});
@@ -280,16 +307,21 @@ function planValue({
 	) {
 		return planPromise({ type, context, depth });
 	}
-	const map = context.carrier(type);
-	if (map !== undefined && type.kind === "ref") {
-		return planCarrier({ type, map, context, depth });
-	}
 	if (
 		type.kind === "function" &&
 		!type.constructor &&
 		type.typeParams.length === 0
 	) {
 		return planFunction({ type, context, depth });
+	}
+
+	const parameter = context.parameter?.(type);
+	if (parameter !== undefined) {
+		return ok({
+			text: parameter.text,
+			apply: (expression) => `${parameter.convert}(${expression})`,
+			named: false,
+		});
 	}
 
 	const target = context.wrapTarget(type);
@@ -474,6 +506,235 @@ function planTopLevel({
 	return planValue({ type, context, depth: 0 });
 }
 
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/**
+ * Plans a returned interface that main re-declares: each required field
+ * whose type converts is replaced on a spread of the mini value. An
+ * optional field can't convert (`exactOptionalPropertyTypes` forbids
+ * writing it as `undefined`), so one that would fails generation.
+ */
+function planRecord({
+	record,
+	context,
+}: {
+	record: RecordPlan;
+	context: ConvertContext;
+}): Result<Converted, string> {
+	const fields: { name: string; apply: Apply }[] = [];
+	for (const field of record.fields) {
+		if (field.type === undefined) continue;
+
+		const planned = planValue({ type: field.type, context, depth: 0 });
+		if (!planned.ok) return planned;
+		const { apply } = planned.value;
+		if (apply === undefined) continue;
+
+		if (field.optional) {
+			return err(
+				`the returned interface's optional field \`${field.name}\` names a main class, which can't be converted; make it required`,
+			);
+		}
+		if (!IDENTIFIER.test(field.name)) {
+			return err(
+				`the returned interface's field \`${field.name}\` names a main class but isn't an identifier`,
+			);
+		}
+		fields.push({ name: field.name, apply });
+	}
+
+	if (fields.length === 0) {
+		return ok({ text: record.text, conversion: { kind: "none" } });
+	}
+
+	return ok({ text: record.text, conversion: { kind: "record", fields } });
+}
+
+/** An `Enum<Eliminate<V, "K">>`'s parts: the `Eliminate`, its variants and its kind. */
+interface Elimination {
+	readonly eliminate: Extract<TypeNode, { kind: "ref" }>;
+	readonly variants: Extract<TypeNode, { kind: "ref" }>;
+	readonly kind: string;
+}
+
+/** Reads `Enum<Eliminate<V, "K">>`, eliminating one string-literal kind. */
+function eliminationOf(type: TypeNode): Elimination | undefined {
+	if (type.kind !== "ref" || !isEnum(type)) return undefined;
+
+	const [eliminate] = type.args;
+	if (eliminate?.kind !== "ref" || eliminate.name !== "Eliminate") {
+		return undefined;
+	}
+	const [variants, kind] = eliminate.args;
+	if (variants?.kind !== "ref" || kind?.kind !== "literal") return undefined;
+	if (!/^"[^"\\]*"$/.test(kind.text)) return undefined;
+
+	return { eliminate, variants, kind: kind.text.slice(1, -1) };
+}
+
+/** `type` with its type argument at `index` spelled as `text`. */
+function withArg({
+	type,
+	index,
+	text,
+}: {
+	type: Extract<TypeNode, { kind: "ref" }>;
+	index: number;
+	text: string;
+}): Extract<TypeNode, { kind: "ref" }> {
+	const args = type.args.map((arg, i) => (i === index ? verbatim(text) : arg));
+
+	return { ...type, args };
+}
+
+/**
+ * Plans a return with a {@linkcode ReturnMapper}: a narrowing of the primary
+ * (`Enum<Eliminate<V<A>, "K">> & P<A>`) whose type argument `A`, at the
+ * position the mapper's method maps, is the wrap target the function built
+ * itself. `A` is spelled as its main class in both members, the value
+ * converts through `fromMini` and then the mapper, and the body re-applies
+ * the narrowing the mapping widened.
+ */
+function planMapped({
+	type,
+	context,
+	returnMapper,
+}: {
+	type: TypeNode;
+	context: ConvertContext;
+	returnMapper: ReturnMapper;
+}): Result<Converted, string> {
+	const { name, map, target } = returnMapper;
+	const shape = `a return mapper needs a narrowing return, \`Enum<Eliminate<V, "Kind">> & Primary<…>\``;
+	if (type.kind !== "intersection" || type.types.length !== 2) {
+		return err(shape);
+	}
+	const member = type.types.find((part) => {
+		return context.wrapTarget(part) !== undefined;
+	});
+	const primary = member === undefined ? undefined : context.wrapTarget(member);
+	const narrowing = type.types.find((part) => part !== member);
+	const elimination = narrowing && eliminationOf(narrowing);
+	if (
+		member?.kind !== "ref" ||
+		primary === undefined ||
+		narrowing?.kind !== "ref" ||
+		elimination === undefined
+	) {
+		return err(shape);
+	}
+
+	const index = context.mappers(primary).indexOf(map);
+	const arg = member.args[index];
+	if (arg === undefined) {
+		return err(
+			`${primary} has no mapper \`${map}\` for a type argument; add it to its \`mappers\``,
+		);
+	}
+	if (context.wrapTarget(arg) !== target) {
+		return err(
+			`${primary}'s type argument ${index} isn't \`${target}\`, the return mapper's target`,
+		);
+	}
+	const { eliminate, variants, kind } = elimination;
+	const variantArg = variants.args[index];
+	if (
+		variantArg === undefined ||
+		// Compared as data: rendering would import a mini name main never spells.
+		JSON.stringify(variantArg) !== JSON.stringify(arg)
+	) {
+		return err(
+			`the narrowing's variants must take ${primary}'s type argument ${index} at the same position`,
+		);
+	}
+
+	const planned = planValue({ type: arg, context, depth: 0 });
+	if (!planned.ok) return planned;
+	const { text: argText, apply: convertArg } = planned.value;
+	if (convertArg === undefined) return err(`${target} has no main class`);
+
+	const spelledVariants = withArg({ type: variants, index, text: argText });
+	const spelledNarrowing: TypeNode = {
+		...narrowing,
+		args: [
+			{
+				...eliminate,
+				args: eliminate.args.map((part) => {
+					return part === variants ? spelledVariants : part;
+				}),
+			},
+		],
+	};
+	const args = member.args.map((part, i) => {
+		return i === index ? argText : context.render(part);
+	});
+	const spelled = `${primary}<${args.join(", ")}>`;
+	const text = type.types
+		.map((part) => {
+			return part === member ? spelled : context.render(spelledNarrowing);
+		})
+		.join(" & ");
+	// {}
+	const item = local("value0");
+
+	return ok({
+		text,
+		conversion: {
+			kind: "narrowed",
+			apply: (expression) => {
+				return `${primary}.fromMini(${expression}).${map}(${arrow({ params: item, body: convertArg(item) })})`;
+			},
+			name,
+			eliminated: kind,
+		},
+	});
+}
+
+/**
+ * Plans how a value of an interface main re-declares converts: each
+ * required field naming a main class is replaced on a spread of the mini
+ * value (a variant payload, as `fromMini` converts it).
+ *
+ * @param options.record - The interface's main spelling and fields
+ * @param options.context - The generated module's wrap targets and renderer
+ * @returns The main spelling and the record conversion, or why a field
+ *   can't be converted
+ */
+export function convertRecord({
+	record,
+	context,
+}: {
+	record: RecordPlan;
+	context: ConvertContext;
+}): Result<Converted, string> {
+	return planRecord({ record, context });
+}
+
+/**
+ * Plans how a type in a converted position outside a return type (a field
+ * of an interface main re-declares) is spelled in main.
+ *
+ * @param options.type - The mini type
+ * @param options.context - The generated module's wrap targets and renderer
+ * @returns The main spelling and, when a value of it converts, how, or why
+ *   a wrap target can't be converted
+ */
+export function convertValue({
+	type,
+	context,
+}: {
+	type: TypeNode;
+	context: ConvertContext;
+}): Result<
+	{ readonly text: string; readonly apply: Apply | undefined },
+	string
+> {
+	const planned = planValue({ type, context, depth: 0 });
+	if (!planned.ok) return planned;
+
+	return ok({ text: planned.value.text, apply: planned.value.apply });
+}
+
 function isVoidLike(type: TypeNode | undefined): boolean {
 	return (
 		type === undefined ||
@@ -483,19 +744,72 @@ function isVoidLike(type: TypeNode | undefined): boolean {
 }
 
 /**
+ * Plans a returned union of one member that converts and the `undefined`
+ * and/or `null` keywords (`Issue<unknown> | undefined`): the member is
+ * spelled as main, and a nullish value is returned unchanged before the rest
+ * converts. Any other union, or one whose member needs no conversion, is
+ * left to the caller (`undefined`), which keeps it mini.
+ */
+function planOptional({
+	type,
+	context,
+}: {
+	type: Extract<TypeNode, { kind: "union" }>;
+	context: ConvertContext;
+}): Result<Converted, string> | undefined {
+	const nullish: Nullish[] = [];
+	const members: TypeNode[] = [];
+	for (const member of type.types) {
+		const keyword = nullishKeyword(member);
+		if (keyword === undefined) {
+			members.push(member);
+		} else if (!nullish.includes(keyword)) {
+			nullish.push(keyword);
+		}
+	}
+
+	const [member, ...others] = members;
+	if (member === undefined || others.length > 0 || nullish.length === 0) {
+		return undefined;
+	}
+
+	const planned = planTopLevel({ type: member, context });
+	if (!planned.ok) return planned;
+
+	const { apply } = planned.value;
+	if (apply === undefined) return undefined;
+
+	const text = type.types
+		.map((part) => {
+			return part === member ? planned.value.text : context.render(part);
+		})
+		.join(" | ");
+	// {}
+
+	return ok({ text, conversion: { kind: "optional", apply, nullish } });
+}
+
+/**
  * Plans how a mini return type is spelled and converted in main.
  *
  * @param options.type - The mini return type
  * @param options.context - The generated module's wrap targets and renderer
+ * @param options.returnMapper - The function's return mapper, if it has one
  * @returns The plan, or why a wrap target can't be converted
  */
 export function convertReturn({
 	type,
 	context,
+	returnMapper,
 }: {
 	type: TypeNode;
 	context: ConvertContext;
+	returnMapper?: ReturnMapper | undefined;
 }): Result<Converted, string> {
+	if (returnMapper !== undefined) {
+		return planMapped({ type, context, returnMapper });
+	}
+
 	if (type.kind === "tuple") {
 		const elements: { rest: boolean; apply: Apply | undefined }[] = [];
 		const texts = new Map<TypeNode, string>();
@@ -565,6 +879,14 @@ export function convertReturn({
 		}
 	}
 
+	if (type.kind === "union") {
+		const optional = planOptional({ type, context });
+		if (optional !== undefined) return optional;
+	}
+
+	const record = context.record(type);
+	if (record !== undefined) return planRecord({ record, context });
+
 	const planned = planTopLevel({ type, context });
 	if (!planned.ok) return planned;
 
@@ -612,6 +934,20 @@ export function convertedBody({
 
 			return `return ${conversion.apply(call)};`;
 		}
+		case "narrowed": {
+			const mapped = local("mapped");
+			const message = `${conversion.name} produced a ${conversion.eliminated} variant`;
+
+			return `const ${mapped} = ${conversion.apply(call)};\n${indent}assertEliminated(${mapped}, "${conversion.eliminated}", "${message}");\n\n${indent}return ${mapped};`;
+		}
+		case "optional": {
+			const converted = local("converted");
+			const checks = conversion.nullish.map((keyword) => {
+				return `${converted} === ${keyword}`;
+			});
+
+			return `const ${converted} = ${call};\n${indent}if (${checks.join(" || ")}) {\n${indent}\treturn ${converted};\n${indent}}\n\n${indent}return ${conversion.apply(converted)};`;
+		}
 		case "iterable": {
 			const item = local("item");
 
@@ -632,6 +968,14 @@ export function convertedBody({
 			});
 
 			return `const [${names.join(", ")}] = ${call};\n${indent}return [${values.join(", ")}];`;
+		}
+		case "record": {
+			const converted = local("converted");
+			const fields = conversion.fields.map(({ name, apply }) => {
+				return `${name}: ${apply(`${converted}.${name}`)}`;
+			});
+
+			return `const ${converted} = ${call};\n${indent}return { ...${converted}, ${fields.join(", ")} };`;
 		}
 	}
 }
@@ -715,11 +1059,17 @@ export function conversionKey(conversion: Conversion): string {
 			return "none";
 		case "value":
 			return `value:${conversion.named}:${conversion.apply("x")}`;
+		case "narrowed":
+			return `narrowed:${conversion.eliminated}:${conversion.apply("x")}`;
 		case "iterable":
 			return `iterable:${conversion.apply("x")}`;
 		case "asyncIterable":
 			return `asyncIterable:${conversion.apply("x")}`;
+		case "optional":
+			return `optional:${conversion.nullish.join("|")}:${conversion.apply("x")}`;
 		case "tuple":
 			return `tuple:${conversion.elements.map((e) => `${e.rest}:${e.apply?.("x") ?? ""}`).join(",")}`;
+		case "record":
+			return `record:${conversion.fields.map((f) => `${f.name}:${f.apply("x")}`).join(",")}`;
 	}
 }

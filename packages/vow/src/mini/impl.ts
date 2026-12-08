@@ -1,14 +1,12 @@
 /**
- * Creating and combining vows: `vowWithResolver`, `resolved`, `fromPromise`,
- * `map`, `andThen`, `zip`, `zipWith`, `all` and `wait`.
+ * Creating and combining vows: `vowWithResolver`, `resolved`, `map`,
+ * `andThen`, `zip`, `zipWith`, `all` and `wait`.
  *
  * @module
  */
 
 import { match, union } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
-import { Err, Ok, type Result } from "@sekhmet/enum/result/mini/core";
-import type { PanicRuntime } from "@sekhmet/panic/mini/runtime";
 import { type Resolver, Vow } from "./core.ts";
 
 /**
@@ -34,7 +32,7 @@ export interface VowWithResolver<T> {
  *
  * @example
  * ```ts
- * import { map, vowWithResolver, wait } from "@sekhmet/vow";
+ * import { map, vowWithResolver, wait } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow, resolve } = vowWithResolver<string>();
@@ -69,7 +67,7 @@ export function vowWithResolver<T>(): VowWithResolver<T> {
  *
  * @example
  * ```ts
- * import { map, resolved } from "@sekhmet/vow";
+ * import { map, resolved } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const vow = resolved(42);
@@ -82,90 +80,6 @@ export function vowWithResolver<T>(): VowWithResolver<T> {
  */
 export function resolved<T>(value: T): Vow<T> {
 	return new Vow((resolve) => resolve(value));
-}
-
-/**
- * What {@linkcode fromPromise} takes: the promise, and the panic runtime that
- * reports a dependent that throws.
- *
- * @template T The type of the fulfilled value
- */
-export interface FromPromiseOptions<T> {
-	/** The Promise to convert into a Vow */
-	readonly promise: Promise<T>;
-	/**
-	 * The panic runtime whose hook reports a dependent that throws when the
-	 * vow resolves; see {@linkcode fromPromise}
-	 */
-	readonly panics: PanicRuntime;
-}
-
-/**
- * Creates a Vow from a Promise, bridging async and sync worlds.
- *
- * A Promise can fail and a Vow cannot, so the failure is carried in the
- * value: the returned Vow stays Pending until the Promise settles, then
- * resolves with `Ok(value)` on fulfilment or `Err(reason)` on rejection.
- * The rejection is always handled, so it never surfaces as unhandled.
- *
- * The vow resolves inside the promise's `then` callback, where no caller
- * could catch what a dependent throws. So it resolves inside
- * `panics.catchUnwind`: a dependent that throws is a bug, and the runtime's
- * hook reports the `AggregateError` of everything thrown, instead of it
- * escaping as an unhandled rejection. Every other dependent still runs, and
- * the vow still resolves.
- *
- * A hook that itself throws is a panic while panicking: the runtime throws
- * `Panic (PanicHook)`, which escapes the `then` callback as an unhandled
- * rejection and, under the Deno and Node defaults, crashes the process, like
- * Rust aborting. That is deliberate. The default hook never throws, so this
- * happens only with a hook of your own that does.
- *
- * @template T The type of the fulfilled value
- * @param options The promise, and the panic runtime that reports a
- *   dependent that throws
- * @returns A Vow that resolves with the Promise's outcome as a Result
- *
- * @example
- * ```ts
- * import { fromPromise, map, wait } from "@sekhmet/vow";
- * import { Err, Ok } from "@sekhmet/enum/result/mini";
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import { assertEquals, assertInstanceOf } from "@std/assert";
- *
- * const panics = definePanicRuntime();
- * const reported: unknown[] = [];
- * panics.setHook(({ payload }) => reported.push(payload));
- *
- * const fulfilled = fromPromise({ promise: Promise.resolve({ id: 1 }), panics });
- * assertEquals(await wait(fulfilled), Ok({ id: 1 }));
- *
- * const rejected = fromPromise({ promise: Promise.reject("offline"), panics });
- * assertEquals(await wait(rejected), Err("offline"));
- *
- * // A dependent that throws is reported, not left as an unhandled rejection
- * const loaded = fromPromise({ promise: Promise.resolve(1), panics });
- * map(loaded, () => {
- *   throw new Error("bad dependent");
- * });
- * await wait(loaded);
- * assertInstanceOf(reported[0], AggregateError);
- * ```
- */
-export function fromPromise<T>({
-	promise,
-	panics,
-}: FromPromiseOptions<T>): Vow<Result<T, unknown>> {
-	return new Vow<Result<T, unknown>>((resolve) => {
-		const settle = (outcome: Result<T, unknown>): void => {
-			panics.catchUnwind(() => resolve(outcome));
-		};
-
-		promise.then(
-			(value) => settle(Ok(value)),
-			(reason: unknown) => settle(Err(reason)),
-		);
-	});
 }
 
 /**
@@ -183,7 +97,7 @@ export function fromPromise<T>({
  *
  * @example
  * ```ts
- * import { map, resolved, wait } from "@sekhmet/vow";
+ * import { map, resolved, wait } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const numberVow = resolved(5);
@@ -222,7 +136,7 @@ export function map<T, U>(self: Vow<T>, mapping: (value: T) => U): Vow<U> {
  *
  * @example
  * ```ts
- * import { andThen, map, resolved, vowWithResolver } from "@sekhmet/vow";
+ * import { andThen, map, resolved, vowWithResolver } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { vow: userId, resolve: setUserId } = vowWithResolver<number>();
@@ -281,7 +195,7 @@ export function andThen<T, U>(
  *
  * @example
  * ```ts
- * import { resolved, vowWithResolver, wait, zip } from "@sekhmet/vow";
+ * import { resolved, vowWithResolver, wait, zip } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const nameVow = resolved("Alice");
@@ -333,7 +247,7 @@ export function zip<T, U>(
  *
  * @example
  * ```ts
- * import { resolved, wait, zipWith } from "@sekhmet/vow";
+ * import { resolved, wait, zipWith } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const priceVow = resolved(100);
@@ -365,12 +279,12 @@ export function zipWith<T, U, V>(
  *
  * @example
  * ```ts
- * import { all, resolved, value, vowWithResolver, wait } from "@sekhmet/vow";
- * import { Some } from "@sekhmet/enum/option/mini";
+ * import { all, resolved, value, vowWithResolver, wait } from "@sekhmet/vow/mini";
+ * import { unwrapOr } from "@sekhmet/enum/option/mini";
  * import { assertEquals } from "@std/assert";
  *
  * // Every input already resolved: the join resolves inside the call
- * assertEquals(value(all([resolved(1), resolved(2)])), Some([1, 2]));
+ * assertEquals(unwrapOr(value(all([resolved(1), resolved(2)])), []), [1, 2]);
  *
  * const { vow: later, resolve } = vowWithResolver<number>();
  * const joined = all([resolved(1), later]);
@@ -412,7 +326,7 @@ export function all<T>(vows: readonly Vow<T>[]): Vow<T[]> {
  *
  * @example
  * ```ts
- * import { resolved, wait } from "@sekhmet/vow";
+ * import { resolved, wait } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const vow = resolved(42);

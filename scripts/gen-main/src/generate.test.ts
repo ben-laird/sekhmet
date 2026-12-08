@@ -1,15 +1,17 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import type { Borrow, Feature } from "./config.ts";
+import type { Borrow, Feature, JointMethod } from "./config.ts";
 import { moduleScopeValueUses } from "./cycle.ts";
 import type {
 	DocSymbol,
 	FunctionDeclaration,
 	JsDoc,
 	Param,
+	SplitVariant,
 	TypeNode,
 	TypeParam,
 } from "./doc.ts";
 import { GENERATED_HEADER, generateMain } from "./generate.ts";
+import { err, ok } from "./result.ts";
 
 const MINI_DIR = "file:///repo/pkg/src/box/mini/";
 const CORE = `${MINI_DIR}core.ts`;
@@ -135,16 +137,967 @@ Deno.test("generateMain emits the header, mini import and class extending mini",
 
 	// Then: the file is marked generated and the class extends mini, keeping variance
 	assert(output.startsWith(`${GENERATED_HEADER}\n`));
+
 	assertStringIncludes(output, 'import * as mini from "../mini/mod.ts";');
+
 	assertStringIncludes(output, "export class Box<out T> extends mini.Box<T> {");
+
 	assertStringIncludes(
 		output,
 		"static fromMini<T>(self: mini.Box<T>): Box<T> {",
 	);
+
 	assertStringIncludes(
 		output,
 		"const view = new Box<T>(...params.variant);\n\t\tview[struct] = params;",
 	);
+});
+
+Deno.test("generateMain rebuilds executor classes with an executor that does nothing", () => {
+	// Given: a feature whose primary's constructor takes an executor, like Vow
+	const feature: Feature = { ...FEATURE, construct: "executor" };
+
+	// When: generating its main module
+	const output = source([], feature);
+
+	// Then: fromMini builds a view that never resolves itself and rebinds it to self's params
+	assertStringIncludes(
+		output,
+		'import { getStructParams, struct } from "@sekhmet/primordials/struct";',
+	);
+
+	assertStringIncludes(
+		output,
+		"const view = new Box<T>(() => {});\n\t\tview[struct] = getStructParams(self);\n\n\t\treturn view;",
+	);
+});
+
+/** `interface Pair<T> { box: Box<T>; readonly label: string }`, with docs. */
+const PAIR_INTERFACE: DocSymbol = {
+	name: "Pair",
+	declarations: [
+		{
+			kind: "other",
+			typeOnly: true,
+			properties: ["box", "label"],
+			shape: {
+				location: { filename: OPS, byteIndex: 0 },
+				jsDoc: { doc: "A box and its label.", tags: [] },
+				typeParams: [declare("T")],
+				fields: [
+					{
+						name: "box",
+						optional: false,
+						readonly: false,
+						type: named("Box", [typeParam("T")]),
+						doc: "The box.",
+					},
+					{
+						name: "label",
+						optional: false,
+						readonly: true,
+						type: keyword("string"),
+						doc: "",
+					},
+				],
+			},
+		},
+	],
+};
+
+Deno.test("generateMain re-declares a returned interface whose field holds the primary", () => {
+	// Given: the Pair interface and a constructor returning one
+	const pair = fn(
+		"pair",
+		signature({
+			typeParams: ["T"],
+			params: [param("value", typeParam("T"))],
+			returnType: named("Pair", [typeParam("T")]),
+		}),
+	);
+
+	// When: generating main
+	const output = source([PAIR_INTERFACE, pair]);
+
+	// Then: Pair is declared with a main Box, and pair converts only that field
+	assertStringIncludes(output, "export interface Pair<T> {");
+
+	assertStringIncludes(output, "\t/**\n\t * The box.\n\t */\n\tbox: Box<T>;\n");
+
+	assertStringIncludes(output, "\treadonly label: string;\n");
+
+	assertStringIncludes(output, "a mini {@linkcode mini.Pair}");
+
+	assertStringIncludes(output, "export function pair<T>(value: T): Pair<T> {");
+
+	assertStringIncludes(output, "const $converted = mini.pair<T>(value);");
+
+	assertStringIncludes(
+		output,
+		"return { ...$converted, box: Box.fromMini($converted.box) };",
+	);
+
+	assert(!output.includes("export type { Pair }"));
+});
+
+Deno.test("generateMain passes type arguments to a record's mini call, whose return alone names them", () => {
+	// Given: a constructor generic only in its return, `pairOf<T>(): Pair<T>`
+	const pairOf = fn(
+		"pairOf",
+		signature({
+			typeParams: ["T"],
+			params: [],
+			returnType: named("Pair", [typeParam("T")]),
+		}),
+	);
+
+	// When: generating main, which binds the mini call to convert its fields
+	const output = source([PAIR_INTERFACE, pairOf]);
+
+	// Then: the call names T, so it isn't inferred as unknown
+	assertStringIncludes(output, "const $converted = mini.pairOf<T>();");
+});
+
+Deno.test("generateMain re-exports an interface no function returns, or one a function takes", () => {
+	// Given: the Pair interface, first returned by nothing, then also taken as a parameter
+	const unpair = fn(
+		"unpair",
+		signature({
+			typeParams: ["T"],
+			params: [param("pair", named("Pair", [typeParam("T")]))],
+			returnType: named("Pair", [typeParam("T")]),
+		}),
+	);
+
+	// When: generating main for each
+	const unreturned = source([PAIR_INTERFACE]);
+	const taken = source([PAIR_INTERFACE, unpair]);
+
+	// Then: both keep mini's Pair, so parameters still accept mini values
+	for (const output of [unreturned, taken]) {
+		assertStringIncludes(output, 'export type { Pair } from "../mini/mod.ts";');
+
+		assert(!output.includes("export interface Pair"));
+	}
+});
+
+Deno.test("generateMain re-exports an interface named anywhere inside a parameter's type", () => {
+	// Given: a constructor returning Pair and a function taking `readonly Pair<T>[] | undefined`
+	const pair = fn(
+		"pair",
+		signature({
+			typeParams: ["T"],
+			params: [param("value", typeParam("T"))],
+			returnType: named("Pair", [typeParam("T")]),
+		}),
+	);
+	const useAll = fn(
+		"useAll",
+		signature({
+			typeParams: ["T"],
+			params: [
+				param("pairs", {
+					kind: "union",
+					types: [
+						{
+							kind: "typeOperator",
+							operator: "readonly",
+							type: {
+								kind: "array",
+								element: named("Pair", [typeParam("T")]),
+							},
+						},
+						keyword("undefined"),
+					],
+				}),
+			],
+			returnType: keyword("void"),
+		}),
+	);
+
+	// When: generating main
+	const output = source([PAIR_INTERFACE, pair, useAll]);
+
+	// Then: Pair keeps its mini form, so useAll still accepts mini values
+	assertStringIncludes(output, 'export type { Pair } from "../mini/mod.ts";');
+
+	assert(!output.includes("export interface Pair"));
+});
+
+Deno.test("generateMain passes type arguments to a method's mini call that returns a record", () => {
+	// Given: a self-first function `pairUp<A>(self: Box<A>): Pair<A>`
+	const pairUp = fn(
+		"pairUp",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox("A")],
+			returnType: named("Pair", [typeParam("A")]),
+		}),
+	);
+
+	// When: generating main
+	const output = source([PAIR_INTERFACE, pairUp]);
+
+	// Then: the method passes the class's T to the bound mini call
+	assertStringIncludes(output, "pairUp(): Pair<T> {");
+
+	assertStringIncludes(output, "const $converted = mini.pairUp<T>(this);");
+
+	assertStringIncludes(
+		output,
+		"return { ...$converted, box: Box.fromMini($converted.box) };",
+	);
+});
+
+Deno.test("generateMain re-exports an interface whose fields hold no main class", () => {
+	// Given: an interface of plain properties naming no wrap target
+	const plain: DocSymbol = {
+		name: "Plain",
+		declarations: [
+			{
+				kind: "other",
+				typeOnly: true,
+				properties: ["label"],
+				shape: {
+					location: { filename: OPS, byteIndex: 0 },
+					jsDoc: undefined,
+					typeParams: [],
+					fields: [
+						{
+							name: "label",
+							optional: false,
+							readonly: false,
+							type: keyword("string"),
+							doc: "",
+						},
+					],
+				},
+			},
+		],
+	};
+
+	// When: generating main with a function returning it
+	const plainOf = fn(
+		"plainOf",
+		signature({ params: [], returnType: named("Plain") }),
+	);
+	const output = source([plain, plainOf]);
+
+	// Then: it is re-exported from mini, not re-declared
+	assertStringIncludes(output, 'export type { Plain } from "../mini/mod.ts";');
+
+	assert(!output.includes("export interface Plain"));
+});
+
+/** `interface Slot<T> { readonly bag: Bag<T>; readonly label: string }`. */
+const SLOT_INTERFACE: DocSymbol = {
+	name: "Slot",
+	declarations: [
+		{
+			kind: "other",
+			typeOnly: true,
+			properties: ["bag", "label"],
+			shape: {
+				location: { filename: CORE, byteIndex: 0 },
+				jsDoc: { doc: "Where a box points.", tags: [] },
+				typeParams: [declare("T")],
+				fields: [
+					{
+						name: "bag",
+						optional: false,
+						readonly: true,
+						type: named("Bag", [typeParam("T")]),
+						doc: "The bag.",
+					},
+					{
+						name: "label",
+						optional: false,
+						readonly: true,
+						type: keyword("string"),
+						doc: "",
+					},
+				],
+			},
+		},
+	],
+};
+
+/** The variants alias the payload feature names. */
+const BOX_VARIANTS: DocSymbol = {
+	name: "BoxVariants",
+	declarations: [{ kind: "other", typeOnly: true }],
+};
+
+/** A `Box` whose `Full` and `Empty` variants each hold a `Slot`. */
+const PAYLOAD_FEATURE: Feature = {
+	...FEATURE,
+	wraps: [{ type: "Bag", from: "../../bag/main/mod.ts" }],
+	payloads: {
+		variants: "BoxVariants",
+		kinds: [
+			{ kind: "Full", label: "full", record: "Slot" },
+			{ kind: "Empty", label: "empty", record: "Slot" },
+		],
+	},
+};
+
+/** `slot(self)` returns the payload; `fill(self, fallback)` also takes one. */
+const PAYLOAD_FUNCTIONS: DocSymbol[] = [
+	fn(
+		"slot",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox()],
+			returnType: named("Slot", [typeParam("A")]),
+		}),
+	),
+	fn(
+		"fill",
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), param("fallback", named("Slot", [typeParam("A")]))],
+			returnType: named("Slot", [typeParam("A")]),
+		}),
+	),
+];
+
+Deno.test("generateMain re-declares variant payloads as main interfaces", () => {
+	// Given: a Box whose variants hold a Slot, which holds a Bag
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+
+	// When: generating main
+	const output = source(symbols, PAYLOAD_FEATURE);
+
+	// Then: Slot and the variants alias are main's, and the class's params use them
+	assertStringIncludes(output, "export interface Slot<out T> {");
+
+	assertStringIncludes(output, "\treadonly bag: Bag<T>;\n");
+
+	assertStringIncludes(
+		output,
+		'export type BoxVariants<T> =\n\t| Split<{ Full: [full: Slot<T>]; Empty: [empty: Slot<T>] }>\n\t| Eliminate<mini.BoxVariants<T>, "Full" | "Empty">;',
+	);
+
+	assertStringIncludes(
+		output,
+		"export interface Box<out T> {\n\t/** The struct params, whose variant holds main payloads. */\n\t[struct]: RawEnum<BoxVariants<T>>;\n}",
+	);
+
+	assertStringIncludes(
+		output,
+		"// biome-ignore lint/suspicious/noUnsafeDeclarationMerging",
+	);
+
+	assert(!output.includes("export type { BoxVariants"));
+
+	assert(!output.includes("Slot } from"));
+});
+
+Deno.test("generateMain converts variant payloads in fromMini, sharing the params", () => {
+	// Given: a Box whose variants hold a Slot
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+
+	// When: generating main
+	const output = source(symbols, PAYLOAD_FEATURE);
+
+	// Then: each payload converts its Bag, and the source's params are rebound to it
+	assertStringIncludes(
+		output,
+		'if ($variant[0] === "Full") {\n\t\t\t\tconst full = $variant[1];\n\t\t\t\treturn ["Full", { ...full, bag: Bag.fromMini(full.bag) }];',
+	);
+
+	assertStringIncludes(
+		output,
+		"const view = new Box<T>(...variant);\n\t\tview[struct] = Object.assign(params, { variant });",
+	);
+});
+
+Deno.test("generateMain spells a payload as main in returns and mini in parameters", () => {
+	// Given: one function returning a Slot and one also taking one
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+
+	// When: generating main
+	const output = source(symbols, PAYLOAD_FEATURE);
+
+	// Then: returns are main Slots, converted; the parameter keeps mini's
+	assertStringIncludes(output, "slot(): Slot<T> {");
+
+	assertStringIncludes(
+		output,
+		"return { ...$converted, bag: Bag.fromMini($converted.bag) };",
+	);
+
+	assertStringIncludes(output, "fill(fallback: mini.Slot<T>): Slot<T> {");
+});
+
+Deno.test("generateMain leaves a primary without payloads as it was", () => {
+	// Given: the same barrel, with no payloads configured
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+	const { payloads: _payloads, ...feature } = PAYLOAD_FEATURE;
+
+	// When: generating main
+	const output = source(symbols, feature);
+
+	// Then: the variant is spread and the payload types stay mini
+	assertStringIncludes(output, "view[struct] = params;");
+
+	assertStringIncludes(output, "slot(): mini.Slot<T> {");
+
+	assert(!output.includes("$variant"));
+});
+
+/** A variant of a `Split<{ … }>` spec, holding the given tuple. */
+const variantOf = (kind: string, elements: TypeNode[]): SplitVariant => ({
+	kind,
+	type: ok({ kind: "tuple", elements }),
+});
+
+/**
+ * `type BoxVariants<…> = Split<{ … }>`, decoded with its definition, over
+ * the given type parameters; with no variants, an alias that isn't a
+ * `Split`.
+ */
+const variantsAlias = ({
+	variants,
+	typeParams = ["T"],
+}: {
+	variants: SplitVariant[] | undefined;
+	typeParams?: string[];
+}): DocSymbol => ({
+	name: "BoxVariants",
+	declarations: [
+		{
+			kind: "other",
+			typeOnly: true,
+			aliased: {
+				location: { filename: CORE, byteIndex: 0 },
+				typeParams: typeParams.map(declare),
+				...(variants === undefined ? {} : { split: variants }),
+			},
+		},
+	],
+});
+
+/** A variant of a `Split<{ … }>` spec whose type doesn't decode. */
+const undecodedVariant = (kind: string): SplitVariant => ({
+	kind,
+	type: err({
+		kind: "decode",
+		path: "$.def.tsType",
+		message: "unsupported type kind conditional",
+	}),
+});
+
+/** `Split<{ Full: [bag: Bag<T>]; Empty: [] }>`: `Full`'s payload is a bare Bag. */
+const BARE_VARIANTS: DocSymbol = variantsAlias({
+	variants: [
+		variantOf("Full", [named("Bag", [typeParam("T")])]),
+		variantOf("Empty", []),
+	],
+});
+
+/** A `Box` whose `Full` variant holds a bare `Bag`, and whose `Empty` holds nothing. */
+const BARE_FEATURE: Feature = {
+	...FEATURE,
+	wraps: [{ type: "Bag", from: "../../bag/main/mod.ts" }],
+	payloads: {
+		variants: "BoxVariants",
+		kinds: [{ kind: "Full", label: "bag" }],
+	},
+};
+
+Deno.test("generateMain spells a bare payload as main and passes other variants through", () => {
+	// Given: a Box whose Full variant holds a bare Bag, and an unlisted Empty
+	const symbols = [BARE_VARIANTS];
+
+	// When: generating main
+	const output = source(symbols, BARE_FEATURE);
+
+	// Then: Full holds a main Bag, and every other variant is mini's
+	assertStringIncludes(
+		output,
+		'export type BoxVariants<T> =\n\t| Split<{ Full: [bag: Bag<T>] }>\n\t| Eliminate<mini.BoxVariants<T>, "Full">;',
+	);
+
+	assertStringIncludes(output, "\t[struct]: RawEnum<BoxVariants<T>>;\n");
+});
+
+Deno.test("generateMain converts a bare payload in fromMini and keeps the rest", () => {
+	// Given: a Box whose Full variant holds a bare Bag, and an unlisted Empty
+	const symbols = [BARE_VARIANTS];
+
+	// When: generating main
+	const output = source(symbols, BARE_FEATURE);
+
+	// Then: Full's Bag converts through its fromMini, and Empty is returned as it is
+	assertStringIncludes(
+		output,
+		'if ($variant[0] === "Full") {\n\t\t\t\tconst bag = $variant[1];\n\t\t\t\treturn ["Full", Bag.fromMini(bag)];\n\t\t\t}',
+	);
+
+	assertStringIncludes(output, "\n\t\t\treturn $variant;\n\t\t})();");
+
+	assertStringIncludes(
+		output,
+		"view[struct] = Object.assign(params, { variant });",
+	);
+});
+
+Deno.test("generateMain passes a payload primary's type arguments to its mini calls", () => {
+	// Given: a Box whose Full payload converts, with a reader and a type guard
+	const symbols = [
+		BARE_VARIANTS,
+		fn(
+			"size",
+			signature({
+				typeParams: ["A"],
+				params: [selfBox()],
+				returnType: keyword("number"),
+			}),
+		),
+		fn(
+			"isFull",
+			signature({
+				typeParams: ["A"],
+				params: [selfBox()],
+				returnType: {
+					kind: "predicate",
+					asserts: false,
+					subject: "self",
+					type: named("Box", [typeParam("A")]),
+				},
+			}),
+		),
+	];
+
+	// When: generating main
+	const output = source(symbols, BARE_FEATURE);
+
+	// Then: each call names the class's type argument, which `this` can't infer
+	// back through main's variants
+	assertStringIncludes(output, "return mini.size<T>(this);");
+
+	assertStringIncludes(output, "return mini.isFull<T>(this);");
+});
+
+Deno.test("generateMain reads only the listed variants of the variants alias", () => {
+	// Given: a bare Bag in Full, and an unlisted Odd whose type doesn't decode
+	const symbols = [
+		variantsAlias({
+			variants: [
+				variantOf("Full", [named("Bag", [typeParam("T")])]),
+				undecodedVariant("Odd"),
+			],
+		}),
+	];
+
+	// When: generating main
+	const output = source(symbols, BARE_FEATURE);
+
+	// Then: Full converts, and Odd is left to mini's alias
+	assertStringIncludes(
+		output,
+		'export type BoxVariants<T> =\n\t| Split<{ Full: [bag: Bag<T>] }>\n\t| Eliminate<mini.BoxVariants<T>, "Full">;',
+	);
+
+	assertStringIncludes(output, 'return ["Full", Bag.fromMini(bag)];');
+});
+
+Deno.test("generateMain converts a wrap target nested in a bare payload", () => {
+	// Given: a bare payload `Bag<Bag<T>>`, whose Bag maps with `map`
+	const symbols = [
+		variantsAlias({
+			variants: [
+				variantOf("Full", [named("Bag", [named("Bag", [typeParam("T")])])]),
+			],
+		}),
+	];
+	const feature: Feature = {
+		...BARE_FEATURE,
+		wraps: [{ type: "Bag", from: "../../bag/main/mod.ts", mappers: ["map"] }],
+	};
+
+	// When: generating main
+	const output = source(symbols, feature);
+
+	// Then: the outer Bag converts, then maps its inner one
+	assertStringIncludes(output, "Full: [bag: Bag<Bag<T>>]");
+
+	assertStringIncludes(
+		output,
+		'return ["Full", Bag.fromMini(bag).map(($value0) => { return Bag.fromMini($value0); })];',
+	);
+});
+
+Deno.test("generateMain converts record and bare payloads listed together", () => {
+	// Given: a Box whose Full variant holds a Slot record and whose Loose holds a bare Bag
+	const symbols = [
+		SLOT_INTERFACE,
+		variantsAlias({
+			variants: [
+				variantOf("Full", [named("Slot", [typeParam("T")])]),
+				variantOf("Loose", [named("Bag", [typeParam("T")])]),
+			],
+		}),
+	];
+	const feature: Feature = {
+		...BARE_FEATURE,
+		payloads: {
+			variants: "BoxVariants",
+			kinds: [
+				{ kind: "Full", label: "full", record: "Slot" },
+				{ kind: "Loose", label: "bag" },
+			],
+		},
+	};
+
+	// When: generating main
+	const output = source(symbols, feature);
+
+	// Then: both are spelled as main, and each converts in fromMini
+	assertStringIncludes(
+		output,
+		'export type BoxVariants<T> =\n\t| Split<{ Full: [full: Slot<T>]; Loose: [bag: Bag<T>] }>\n\t| Eliminate<mini.BoxVariants<T>, "Full" | "Loose">;',
+	);
+
+	assertStringIncludes(
+		output,
+		'return ["Full", { ...full, bag: Bag.fromMini(full.bag) }];',
+	);
+
+	assertStringIncludes(output, 'return ["Loose", Bag.fromMini(bag)];');
+});
+
+Deno.test("generateMain rejects bare payloads it can't convert", async (t) => {
+	// Given: each way a bare payload can't be read or converted, and what the error says
+	const cases: {
+		name: string;
+		symbols: DocSymbol[];
+		feature?: Feature;
+		message: string;
+	}[] = [
+		{
+			name: "a variants alias that doesn't decode",
+			symbols: [BOX_VARIANTS],
+			message: "needs the variants alias to be a type alias",
+		},
+		{
+			name: "a variants alias that isn't a Split",
+			symbols: [variantsAlias({ variants: undefined })],
+			message: "needs the variants alias to be `Split<{ … }>`",
+		},
+		{
+			name: "a listed variant that doesn't decode",
+			symbols: [variantsAlias({ variants: [undecodedVariant("Full")] })],
+			message:
+				"the variant `Full` of `BoxVariants` doesn't decode: unsupported type kind conditional (at $.def.tsType)",
+		},
+		{
+			name: "a variants alias over other type parameters",
+			symbols: [
+				variantsAlias({
+					variants: [variantOf("Full", [named("Bag", [typeParam("U")])])],
+					typeParams: ["U"],
+				}),
+			],
+			message: "must take the primary's type parameters in order (T)",
+		},
+		{
+			name: "a listed variant that holds no value",
+			symbols: [
+				variantsAlias({
+					variants: [variantOf("Full", []), variantOf("Empty", [])],
+				}),
+			],
+			message: "the variant `Full` must hold exactly one value",
+		},
+		{
+			name: "a listed variant that holds two values",
+			symbols: [
+				variantsAlias({
+					variants: [
+						variantOf("Full", [
+							named("Bag", [typeParam("T")]),
+							keyword("string"),
+						]),
+					],
+				}),
+			],
+			message: "the variant `Full` must hold exactly one value",
+		},
+		{
+			name: "a payload that names an alias, not a wrap target",
+			symbols: [
+				variantsAlias({
+					variants: [variantOf("Full", [named("Report", [typeParam("T")])])],
+				}),
+			],
+			message: "the bare payload of `Full` names no wrap target",
+		},
+		{
+			name: "a listed kind the variants alias doesn't have",
+			symbols: [BARE_VARIANTS],
+			feature: {
+				...BARE_FEATURE,
+				payloads: {
+					variants: "BoxVariants",
+					kinds: [{ kind: "Ful", label: "bag" }],
+				},
+			},
+			message: "the variants alias `BoxVariants` has no variant `Ful`",
+		},
+		{
+			name: "a kind listed twice",
+			symbols: [BARE_VARIANTS],
+			feature: {
+				...BARE_FEATURE,
+				payloads: {
+					variants: "BoxVariants",
+					kinds: [
+						{ kind: "Full", label: "bag" },
+						{ kind: "Full", label: "other" },
+					],
+				},
+			},
+			message: "`payloads` lists the variant `Full` more than once",
+		},
+	];
+	for (const { name, symbols, feature = BARE_FEATURE, message } of cases) {
+		await t.step(name, () => {
+			// When: generating main
+			const result = generate(symbols, feature);
+
+			// Then: generation fails for that reason, naming the payload feature
+			assert(!result.ok);
+
+			assertEquals(result.error.entrypoint, "@pkg/box");
+
+			assertStringIncludes(result.error.message, message);
+		});
+	}
+});
+
+Deno.test("generateMain rejects a variants alias that swaps the primary's type parameters", () => {
+	// Given: a primary `Box<T, C>` whose variants alias is `BoxVariants<C, T>`
+	const box: DocSymbol = {
+		name: "Box",
+		declarations: [
+			{
+				kind: "class",
+				location: { filename: CORE, byteIndex: 0 },
+				jsDoc: { doc: "A box.", tags: [] },
+				typeParams: [declare("T"), declare("C")],
+			},
+		],
+	};
+	const variants = variantsAlias({
+		variants: [variantOf("Full", [named("Bag", [typeParam("T")])])],
+		typeParams: ["C", "T"],
+	});
+
+	// When: generating main
+	const result = generateMain({
+		feature: BARE_FEATURE,
+		symbols: [box, variants],
+		sources: new Map([
+			[CORE, "export class Box<out T, out C> extends Enum<V<T, C>> {}"],
+		]),
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+	});
+
+	// Then: generation fails, naming the order the alias must take
+	assert(!result.ok);
+
+	assertStringIncludes(
+		result.error.message,
+		"must take the primary's type parameters in order (T, C)",
+	);
+});
+
+/** A callback type `(…params) => returnType` with no type parameters. */
+const callbackOf = (params: Param[], returnType: TypeNode): TypeNode => ({
+	kind: "function",
+	constructor: false,
+	typeParams: [],
+	params,
+	returnType,
+});
+
+/** A self-first method of Box taking one callback parameter. */
+const withCallback = ({
+	name,
+	callback,
+	optional = false,
+}: {
+	name: string;
+	callback: TypeNode;
+	optional?: boolean;
+}): DocSymbol => {
+	return fn(
+		name,
+		signature({
+			typeParams: ["A"],
+			params: [
+				selfBox(),
+				{ kind: "identifier", name: "callback", optional, type: callback },
+			],
+			returnType: typeParam("A"),
+		}),
+	);
+};
+
+Deno.test("generateMain hands a callback main values through an adapter", () => {
+	// Given: an …OrElse-style method whose callback takes a Box
+	const orElse = withCallback({
+		name: "orElse",
+		callback: callbackOf(
+			[param("other", named("Box", [typeParam("A")]))],
+			typeParam("A"),
+		),
+	});
+
+	// When: generating main
+	const output = source([orElse]);
+
+	// Then: the callback takes a main Box, and an adapter converts the mini one
+	assertStringIncludes(output, "orElse(callback: (other: Box<T>) => T): T {");
+
+	assertStringIncludes(
+		output,
+		"return mini.orElse(this, ($arg0) => {\n\t\t\treturn callback(Box.fromMini($arg0));\n\t\t});",
+	);
+});
+
+Deno.test("generateMain adapts an optional callback only when it is given", () => {
+	// Given: a method whose optional callback takes a Box
+	const visit = withCallback({
+		name: "visit",
+		callback: callbackOf(
+			[param("box", named("Box", [typeParam("A")]))],
+			typeParam("A"),
+		),
+		optional: true,
+	});
+
+	// When: generating main
+	const output = source([visit]);
+
+	// Then: the parameter stays optional, and undefined passes through
+	assertStringIncludes(output, "visit(callback?: (box: Box<T>) => T): T {");
+
+	assertStringIncludes(
+		output,
+		"return mini.visit(this, callback && (($arg0) => {",
+	);
+});
+
+Deno.test("generateMain converts each of a callback's arguments that has a main form", () => {
+	// Given: a callback taking a Box, a string and a Bag
+	const feature: Feature = {
+		...FEATURE,
+		wraps: [{ type: "Bag", from: "../../bag/main/mod.ts" }],
+	};
+	const combine = withCallback({
+		name: "combine",
+		callback: callbackOf(
+			[
+				param("left", named("Box", [typeParam("A")])),
+				param("label", keyword("string")),
+				param("bag", named("Bag", [typeParam("A")])),
+			],
+			typeParam("A"),
+		),
+	});
+
+	// When: generating main
+	const output = source([combine], feature);
+
+	// Then: the Box and the Bag convert, and the string passes through
+	assertStringIncludes(
+		output,
+		"combine(callback: (left: Box<T>, label: string, bag: Bag<T>) => T): T {",
+	);
+
+	assertStringIncludes(
+		output,
+		"return callback(Box.fromMini($arg0), $arg1, Bag.fromMini($arg2));",
+	);
+});
+
+Deno.test("generateMain leaves a callback with no main argument as it is", () => {
+	// Given: a callback taking the generic value and a string
+	const fold = withCallback({
+		name: "fold",
+		callback: callbackOf(
+			[param("value", typeParam("A")), param("label", keyword("string"))],
+			typeParam("A"),
+		),
+	});
+
+	// When: generating main
+	const output = source([fold]);
+
+	// Then: it is forwarded unchanged, with no adapter
+	assertStringIncludes(
+		output,
+		"fold(callback: (value: T, label: string) => T): T {",
+	);
+
+	assertStringIncludes(output, "return mini.fold(this, callback);");
+
+	assert(!output.includes("$arg0"));
+});
+
+Deno.test("generateMain rejects payloads it can't convert", async (t) => {
+	// Given: a barrel with payloads, and each way a payloads config can be wrong
+	const symbols = [SLOT_INTERFACE, BOX_VARIANTS, ...PAYLOAD_FUNCTIONS];
+	const cases: { name: string; feature: Feature; symbols: DocSymbol[] }[] = [
+		{
+			name: "a primary not rebuilt from its variant",
+			feature: { ...PAYLOAD_FEATURE, construct: "params" },
+			symbols,
+		},
+		{
+			name: "a variants alias the barrel doesn't export",
+			feature: PAYLOAD_FEATURE,
+			symbols: [SLOT_INTERFACE, ...PAYLOAD_FUNCTIONS],
+		},
+		{
+			name: "a payload that is no interface of the barrel",
+			feature: PAYLOAD_FEATURE,
+			symbols: [BOX_VARIANTS, ...PAYLOAD_FUNCTIONS],
+		},
+		{
+			name: "a payload whose type parameters don't match the primary's",
+			feature: PAYLOAD_FEATURE,
+			symbols: [
+				{
+					...SLOT_INTERFACE,
+					declarations: SLOT_INTERFACE.declarations.map((decl) => {
+						if (decl.kind !== "other" || decl.shape === undefined) {
+							return decl;
+						}
+
+						return { ...decl, shape: { ...decl.shape, typeParams: [] } };
+					}),
+				},
+				BOX_VARIANTS,
+				...PAYLOAD_FUNCTIONS,
+			],
+		},
+	];
+	for (const { name, feature, symbols: barrel } of cases) {
+		await t.step(name, () => {
+			// When: generating main
+			const result = generate(barrel, feature);
+
+			// Then: generation fails, naming the payload feature
+			assert(!result.ok);
+
+			assertEquals(result.error.entrypoint, "@pkg/box");
+		});
+	}
 });
 
 Deno.test("generateMain rebuilds Struct-based classes from their params", () => {
@@ -188,14 +1141,20 @@ Deno.test("generateMain wraps a class-less feature's functions in the wrap targe
 	// Then: there is no class; the constructor returns the main Bag and the rest is re-exported
 	assert(result.ok);
 	const output = result.value;
+
 	assert(!output.includes("export class"));
+
 	assert(!output.includes("@sekhmet/primordials/struct"));
+
 	assertStringIncludes(output, 'import { Bag } from "../../bag/main/mod.ts";');
+
 	assertStringIncludes(
 		output,
 		"export function words(text: string): Bag<string> {\n\treturn Bag.fromMini(mini.words(text));",
 	);
+
 	assertStringIncludes(output, 'export { count } from "../mini/mod.ts";');
+
 	assertStringIncludes(
 		output,
 		"Functions whose mini form (`@pkg/bags/mini`) returns `Bag` return the main class instead",
@@ -229,6 +1188,7 @@ Deno.test("generateMain re-exports a class-less feature's self-first functions",
 
 	// Then: with no class to attach it to, it is re-exported unchanged
 	assert(result.ok);
+
 	assertStringIncludes(result.value, 'export { size } from "../mini/mod.ts";');
 });
 
@@ -258,6 +1218,7 @@ Deno.test("generateMain turns self-first functions into methods with this", () =
 	// Then: A is renamed to the class's T, B stays a method type parameter,
 	// and the result is converted to the main class
 	assertStringIncludes(output, "map<B>(f: (a: T) => B): Box<B> {");
+
 	assertStringIncludes(output, "return Box.fromMini(mini.map(this, f));");
 });
 
@@ -295,8 +1256,11 @@ Deno.test("generateMain rewrites self predicates and assertions to this", () => 
 
 	// Then: predicates target this and name the main class; assertions don't return
 	assertStringIncludes(output, "isFull(): this is Box<never> {");
+
 	assertStringIncludes(output, "return mini.isFull(this);");
+
 	assertStringIncludes(output, "assertFull(): asserts this is Box<T> {");
+
 	assertStringIncludes(output, "\t\tmini.assertFull(this);\n");
 });
 
@@ -368,109 +1332,121 @@ Deno.test("generateMain re-yields generators of the primary lazily as main", () 
 
 	// Then: the method is a generator converting each yielded value
 	assertStringIncludes(output, "*iter(): Generator<Box<T>, void> {");
+
 	assertStringIncludes(
 		output,
 		"for (const $item of mini.iter(this)) {\n\t\t\tyield Box.fromMini($item);\n\t\t}",
 	);
 });
 
-const watchBox = (): DocSymbol => {
-	return fn(
-		"watch",
-		signature({
-			typeParams: ["A"],
-			params: [
-				selfBox(),
-				param("observer", {
-					kind: "function",
-					constructor: false,
-					typeParams: [],
-					params: [param("box", named("Box", [typeParam("A")]))],
-					returnType: keyword("void"),
-				}),
-			],
-			returnType: keyword("void"),
-		}),
-	);
-};
-
+/** A method returning an async iterator of the primary (nun's `iterate`). */
 const streamBox = (): DocSymbol => {
 	return fn(
 		"stream",
 		signature({
-			typeParams: ["A"],
-			params: [selfBox()],
+			typeParams: ["T"],
+			params: [selfBox("T")],
 			returnType: {
 				kind: "ref",
 				name: "AsyncIterableIterator",
-				args: [named("Box", [typeParam("A")]), keyword("undefined")],
+				args: [named("Box", [typeParam("T")]), keyword("undefined")],
 				resolution: { kind: "global" },
 			},
 		}),
 	);
 };
 
-Deno.test("generateMain converts what a callback parameter is called with", () => {
-	// Given: a method taking a callback that hears the primary
-	// When: generating
-	const output = source([watchBox()]);
-
-	// Then: main declares the callback with the main class, and converts each call
-	assertStringIncludes(
-		output,
-		"watch(observer: (box: Box<T>) => void): void {",
-	);
-	assertStringIncludes(
-		output,
-		"mini.watch(this, ($arg0) => observer(Box.fromMini($arg0)));",
-	);
-});
-
 Deno.test("generateMain wraps a returned async iterator eagerly, converting what it yields", () => {
 	// Given: a method returning an async iterator of the primary
+	const stream = streamBox();
+
 	// When: generating
-	const output = source([streamBox()]);
+	const output = source([stream]);
 
 	// Then: main makes the mini iterator at once and converts each value
 	assertStringIncludes(
 		output,
 		"stream(): AsyncIterableIterator<Box<T>, undefined> {",
+		"the method should return an async iterator of the main class",
 	);
-	assertStringIncludes(output, "const $iterator = mini.stream(this);");
-	assertStringIncludes(output, "value: Box.fromMini($step.value)");
+
+	assertStringIncludes(
+		output,
+		"const $iterator = mini.stream(this);",
+		"the mini iterator should be made when the method is called",
+	);
+
+	assertStringIncludes(
+		output,
+		"value: Box.fromMini($step.value)",
+		"each yielded value should convert to the main class",
+	);
 });
 
 Deno.test("generateMain gives the main class the configured async iterator", () => {
 	// Given: a feature whose async iterator is its stream method
 	const feature: Feature = { ...FEATURE, asyncIterator: "stream" };
 
-	// When: generating, and generating with a method that doesn't exist
+	// When: generating, and generating without that method
 	const output = source([streamBox()], feature);
-	const missing = generate([watchBox()], feature);
+	const missing = generate([], feature);
 
 	// Then: for await over a main Box uses main stream, and a missing method fails
 	assertStringIncludes(
 		output,
 		"override [Symbol.asyncIterator](): AsyncIterableIterator<Box<T>, undefined> {\n\t\treturn this.stream();",
+		"the main class's async iterator should be the method's main iterator",
 	);
-	assert(!missing.ok);
-	assertStringIncludes(missing.error.message, "`asyncIterator` must name");
+
+	assert(!missing.ok, "a missing async iterator method should fail generation");
+
+	assertStringIncludes(
+		missing.error.message,
+		"`asyncIterator` must name",
+		"the failure should name the misconfigured option",
+	);
 });
 
-Deno.test("generateMain rejects overloads taking a converting callback", () => {
-	// Given: an overloaded function whose overloads take a converting callback
-	const [declaration] = watchBox().declarations;
-	assert(declaration !== undefined && declaration.kind === "function");
-	const overloaded = fn("watch", declaration, declaration);
+Deno.test("generateMain passes a wrapper's type arguments when its bound call can't infer them", () => {
+	// Given: a curried function whose type parameter appears in no parameter,
+	// and a constructor whose type parameter its parameter fixes
+	const curried = fn(
+		"stamp",
+		signature({
+			typeParams: ["P"],
+			params: [param("options", keyword("object"))],
+			returnType: {
+				kind: "function",
+				constructor: false,
+				typeParams: [],
+				params: [param("source", named("Box", [typeParam("P")]))],
+				returnType: named("Box", [typeParam("P")]),
+			},
+		}),
+	);
+	const full = fn(
+		"Full",
+		signature({
+			typeParams: ["T"],
+			params: [param("value", typeParam("T"))],
+			returnType: named("Box", [typeParam("T")]),
+		}),
+	);
 
 	// When: generating
-	const result = generate([overloaded]);
+	const output = source([curried, full]);
 
-	// Then: generation fails, naming the reason
-	assert(!result.ok);
+	// Then: only the call that can't infer its type argument is given it
 	assertStringIncludes(
-		result.error.message,
-		"callback whose parameters convert",
+		output,
+		"const $converted = mini.stamp<P>(options);",
+		"a bound call that can't infer P should be given it",
+	);
+
+	assertStringIncludes(
+		output,
+		"return Box.fromMini(mini.Full(value));",
+		"a call whose parameter fixes T should infer it",
 	);
 });
 
@@ -496,10 +1472,12 @@ Deno.test("generateMain converts primary types in returned tuples", () => {
 		output,
 		"export function split<T>(pair: mini.Box<T>): [Box<T>, number] {",
 	);
+
 	assertStringIncludes(
 		output,
 		"const [$element0, $element1] = mini.split(pair);",
 	);
+
 	assertStringIncludes(output, "return [Box.fromMini($element0), $element1];");
 });
 
@@ -520,11 +1498,14 @@ Deno.test("generateMain converts wrap targets nested in type arguments through m
 
 	// Then: the inner Box converts through the outer's map, or generation explains what's missing
 	assertStringIncludes(output, "nest(): Box<Box<T>> {");
+
 	assertStringIncludes(
 		output,
 		"return Box.fromMini(mini.nest(this)).map(($value0) => { return Box.fromMini($value0); });",
 	);
+
 	assert(!missing.ok);
+
 	assertStringIncludes(missing.error.message, "no mapper");
 });
 
@@ -560,8 +1541,11 @@ Deno.test("generateMain forwards overloads through one implementation", () => {
 
 	// Then: each overload is a method signature and the implementation forwards everything
 	assertStringIncludes(output, "fold<U>(init: U): U;");
+
 	assertStringIncludes(output, "fold<U>(...args: [U]): U;");
+
 	assertStringIncludes(output, "fold(...args: unknown[]): unknown {");
+
 	assertStringIncludes(
 		output,
 		"return Reflect.apply(mini.fold, undefined, [this, ...args]);",
@@ -596,6 +1580,7 @@ Deno.test("generateMain uncurries configured curried functions", () => {
 
 	// Then: the method takes the returned function's parameters directly
 	assertStringIncludes(output, "match<U>(arms: mini.Arms<T, U>): U {");
+
 	assertStringIncludes(output, "return mini.match(this)(arms);");
 });
 
@@ -622,42 +1607,116 @@ Deno.test("generateMain wraps non-self functions that return the primary", () =>
 
 	// Then: the constructor returns the main class; the helper is re-exported as-is
 	assertStringIncludes(output, "export function Full<T>(value: T): Box<T> {");
+
 	assertStringIncludes(output, "return Box.fromMini(mini.Full(value));");
+
 	assertStringIncludes(output, 'export { size } from "../mini/mod.ts";');
 });
 
-Deno.test("generateMain passes a wrapper's type arguments when its call can't infer them", () => {
-	// Given: a curried function whose type parameter appears in no parameter,
-	// and a constructor whose type parameter its parameter fixes
-	const curried = fn(
-		"stamp",
+Deno.test("generateMain wraps a function returning the primary or undefined", () => {
+	// Given: a free function and a self-first one, each returning
+	// Box<unknown> | undefined
+	const union: TypeNode = {
+		kind: "union",
+		types: [named("Box", [keyword("unknown")]), keyword("undefined")],
+	};
+	const read = fn(
+		"read",
 		signature({
-			typeParams: ["P"],
-			params: [param("options", keyword("object"))],
-			returnType: {
-				kind: "function",
-				constructor: false,
-				typeParams: [],
-				params: [param("source", named("Box", [typeParam("P")]))],
-				returnType: named("Box", [typeParam("P")]),
-			},
+			params: [param("value", keyword("unknown"))],
+			returnType: union,
 		}),
 	);
-	const full = fn(
-		"Full",
+	const inner = fn(
+		"inner",
 		signature({
-			typeParams: ["T"],
-			params: [param("value", typeParam("T"))],
-			returnType: named("Box", [typeParam("T")]),
+			typeParams: ["A"],
+			params: [selfBox()],
+			returnType: union,
 		}),
 	);
 
 	// When: generating
-	const output = source([curried, full]);
+	const output = source([read, inner]);
 
-	// Then: only the call that can't infer its type argument is given it
-	assertStringIncludes(output, "const $converted = mini.stamp<P>(options);");
-	assertStringIncludes(output, "return Box.fromMini(mini.Full(value));");
+	// Then: both return the main Box or undefined, returning undefined as is
+	// in braced statements before converting the rest
+	assertStringIncludes(
+		output,
+		"export function read(value: unknown): Box<unknown> | undefined {\n\tconst $converted = mini.read(value);\n\tif ($converted === undefined) {\n\t\treturn $converted;\n\t}\n\n\treturn Box.fromMini($converted);\n}",
+		"a free function should return a main Box or undefined",
+	);
+
+	assertStringIncludes(
+		output,
+		"inner(): Box<unknown> | undefined {\n\t\tconst $converted = mini.inner(this);\n\t\tif ($converted === undefined) {\n\t\t\treturn $converted;\n\t\t}\n\n\t\treturn Box.fromMini($converted);\n\t}",
+		"a method should return a main Box or undefined",
+	);
+});
+
+Deno.test("generateMain wraps a primary's non-self functions that return another package's wrap target", () => {
+	// Given: a Box feature with an Option wrap target from another package, and
+	// free functions returning Option<T> and Option<Result<T, E>>
+	const feature: Feature = {
+		...FEATURE,
+		wraps: [
+			{ type: "Option", from: "@pkg/enum/option", mappers: ["map"] },
+			{
+				type: "Result",
+				from: "@pkg/enum/result",
+				mappers: ["map", "mapErr"],
+			},
+		],
+	};
+	const fromEnum = (name: string, args: TypeNode[]): TypeNode => ({
+		kind: "ref",
+		name,
+		args,
+		resolution: {
+			kind: "import",
+			specifier: `@pkg/enum/${name.toLowerCase()}/mini`,
+			name,
+		},
+	});
+	const lookup = fn(
+		"lookup",
+		signature({
+			typeParams: ["T"],
+			params: [param("options", named("LookupOptions", [typeParam("T")]))],
+			returnType: fromEnum("Option", [typeParam("T")]),
+		}),
+	);
+	const tryLookup = fn(
+		"tryLookup",
+		signature({
+			typeParams: ["T", "E"],
+			params: [param("key", keyword("string"))],
+			returnType: fromEnum("Option", [
+				fromEnum("Result", [typeParam("T"), typeParam("E")]),
+			]),
+		}),
+	);
+
+	// When: generating
+	const output = source([lookup, tryLookup], feature);
+
+	// Then: each becomes a wrapper returning the main Option, whose Result
+	// value converts through the option's map, and neither is re-exported
+	assertStringIncludes(output, 'import { Option } from "@pkg/enum/option";');
+
+	assertStringIncludes(
+		output,
+		"export function lookup<T>(options: LookupOptions<T>): Option<T> {\n\treturn Option.fromMini(mini.lookup(options));\n}",
+	);
+
+	assertStringIncludes(
+		output,
+		"export function tryLookup<T, E>(key: string): Option<Result<T, E>> {\n\treturn Option.fromMini(mini.tryLookup(key)).map(($value0) => { return Result.fromMini($value0); });\n}",
+	);
+
+	assert(!/export \{[^}]*\blookup\b/.test(output));
+
+	assert(!/export \{[^}]*\btryLookup\b/.test(output));
 });
 
 Deno.test("generateMain converts configured wrap targets and aliases clashing imports", () => {
@@ -698,23 +1757,28 @@ Deno.test("generateMain converts configured wrap targets and aliases clashing im
 
 	// Then: the return converts to the main Bag, and the parameter keeps the mini Bag under an alias
 	assertStringIncludes(output, 'import { Bag } from "../../bag/main/mod.ts";');
+
 	assertStringIncludes(
 		output,
 		'import type { Bag as MiniBag } from "../../bag/mini/core.ts";',
 	);
+
 	assertStringIncludes(
 		output,
 		"toBag(): Bag<T> {\n\t\treturn Bag.fromMini(mini.toBag(this));",
 	);
+
 	assertStringIncludes(output, "fill(from: MiniBag<T>): void {");
 });
 
-Deno.test("generateMain converts a carrier's value through its imported map function", () => {
-	// Given: a Bag wrap target, a Vow carrier, and a method returning Vow<Bag<T>>
+Deno.test("generateMain converts a vow from another package to its main class, value and all", () => {
+	// Given: Bag and Vow wrap targets, and a method returning Vow<Bag<T>>
 	const feature: Feature = {
 		...FEATURE,
-		wraps: [{ type: "Bag", from: "../../bag/main/mod.ts" }],
-		carriers: [{ type: "Vow", from: "@pkg/vow/mini/impl", map: "map" }],
+		wraps: [
+			{ type: "Bag", from: "../../bag/main/mod.ts" },
+			{ type: "Vow", from: "@pkg/vow", mappers: ["map"] },
+		],
 	};
 	const bag = (arg: string): TypeNode => ({
 		kind: "ref",
@@ -748,19 +1812,13 @@ Deno.test("generateMain converts a carrier's value through its imported map func
 	// When: generating
 	const output = source([later], feature);
 
-	// Then: map is imported under the carrier's local name, and the vow's
-	// value converts to the main Bag
+	// Then: the main Vow is imported, and the vow converts to it before its
+	// value converts to the main Bag through its map
+	assertStringIncludes(output, 'import { Vow } from "@pkg/vow";');
+
 	assertStringIncludes(
 		output,
-		'import { map as mapVow } from "@pkg/vow/mini/impl";',
-	);
-	assertStringIncludes(
-		output,
-		'import type { Vow } from "@pkg/vow/mini/core";',
-	);
-	assertStringIncludes(
-		output,
-		"later(): Vow<Bag<T>> {\n\t\treturn mapVow(mini.later(this), ($value0) => { return Bag.fromMini($value0); });",
+		"later(): Vow<Bag<T>> {\n\t\treturn Vow.fromMini(mini.later(this)).map(($value0) => { return Bag.fromMini($value0); });",
 	);
 });
 
@@ -790,7 +1848,9 @@ Deno.test("generateMain re-exports the rest of mini and honours omit", () => {
 		output,
 		'export type { BoxVariants } from "../mini/mod.ts";',
 	);
+
 	assertStringIncludes(output, 'export { helper } from "../mini/mod.ts";');
+
 	assertEquals(output.includes("Clash"), false);
 });
 
@@ -820,10 +1880,102 @@ Deno.test("generateMain rewrites examples and drops self docs", () => {
 
 	// Then: the doc loses @param self and the class's @template, and the example is in method form
 	assertStringIncludes(output, "Full(1).get(); // 1");
+
 	assertStringIncludes(output, "@returns The value");
+
 	assertStringIncludes(output, "@see {@link mini.get}");
+
 	assertEquals(output.includes("The box"), false);
+
 	assertEquals(output.includes("The value type"), false);
+});
+
+Deno.test("generateMain points example imports from a function feature's mini at its main", () => {
+	// Given: a method whose example builds its receiver with a function
+	// feature's mini constructor, and that feature omitting one name
+	const get = fn(
+		"get",
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T")],
+			returnType: typeParam("T"),
+			jsDoc: {
+				doc: "",
+				tags: [
+					{
+						kind: "example",
+						doc: [
+							"```ts",
+							'import { get } from "@pkg/box/mini";',
+							'import { boxed, raw } from "@pkg/boxes/mini/boxed";',
+							'import { other } from "@pkg/other/mini";',
+							"",
+							"get(boxed(raw(1), other));",
+							"```",
+						].join("\n"),
+					},
+				],
+			},
+		}),
+	);
+	const boxes: Feature = {
+		entrypoint: "@pkg/boxes",
+		mini: "pkg/src/boxes/mini/mod.ts",
+		output: "pkg/src/boxes/main/mod.ts",
+		omit: ["raw"],
+	};
+
+	// When: generating with the function features listed
+	const result = generateMain({
+		feature: FEATURE,
+		symbols: [BOX_CLASS, get],
+		sources: SOURCES,
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+		functionFeatures: [boxes],
+	});
+
+	// Then: the call is in method form on a receiver imported from the
+	// feature's main; its omitted name and other packages stay where they were
+	assert(result.ok);
+	const output = result.value;
+
+	assertStringIncludes(output, "(boxed(raw(1), other)).get();");
+
+	assertStringIncludes(output, 'import { boxed } from "@pkg/boxes";');
+
+	assertStringIncludes(output, 'import { raw } from "@pkg/boxes/mini/boxed";');
+
+	assertStringIncludes(output, 'import { other } from "@pkg/other/mini";');
+
+	assertEquals(output.includes('from "@pkg/box/mini"'), false);
+});
+
+Deno.test("generateMain leaves an example's function feature imports alone without the list", () => {
+	// Given: the same kind of example, with no function features listed
+	const get = fn(
+		"get",
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T")],
+			returnType: typeParam("T"),
+			jsDoc: {
+				doc: "",
+				tags: [
+					{
+						kind: "example",
+						doc: '```ts\nimport { boxed } from "@pkg/boxes/mini";\n\nget(boxed(1));\n```',
+					},
+				],
+			},
+		}),
+	);
+
+	// When: generating
+	const output = source([get]);
+
+	// Then: the import keeps its mini specifier
+	assertStringIncludes(output, 'import { boxed } from "@pkg/boxes/mini";');
 });
 
 Deno.test("generateMain points example imports at the main entrypoint", () => {
@@ -863,10 +2015,12 @@ Deno.test("generateMain points example imports at the main entrypoint", () => {
 		output,
 		'\t * import { Full } from "@pkg/box";\n\t *\n\t * Full(1).get();',
 	);
+
 	assertStringIncludes(
 		output,
 		' * import { Full } from "@pkg/box";\n *\n * Full(1).get();\n',
 	);
+
 	assertEquals(output.includes('from "@pkg/box/mini'), false);
 });
 
@@ -915,7 +2069,9 @@ Deno.test("generateMain rejects a parameter taking the generated-locals prefix",
 
 	// Then: generation fails, naming the symbol and the parameter
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "bad");
+
 	assertStringIncludes(result.error.message, "$item");
 });
 
@@ -935,7 +2091,9 @@ Deno.test("generateMain rejects a method type parameter that shadows the class's
 
 	// Then: generation fails, naming the symbol
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "bad");
+
 	assertStringIncludes(result.error.message, "shadows");
 });
 
@@ -956,6 +2114,7 @@ Deno.test("generateMain rejects overloads that disagree on self", () => {
 
 	// Then: generation fails
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "mixed");
 });
 
@@ -974,6 +2133,7 @@ Deno.test("generateMain requires the primary class", () => {
 
 	// Then: generation fails, naming the primary
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "Box");
 });
 
@@ -1011,6 +2171,7 @@ Deno.test("generateMain rejects self that omits the class's type arguments", () 
 
 	// Then: generation fails on the arity
 	assertEquals(error.symbol, "bare");
+
 	assertStringIncludes(error.message, "must pass all 1");
 });
 
@@ -1029,6 +2190,7 @@ Deno.test("generateMain declares a receiver with fixed type arguments as this", 
 
 	// Then: the method takes the shape as its this parameter
 	assertStringIncludes(output, "fixed(this: Box<number>): void {");
+
 	assertStringIncludes(output, "mini.fixed(this);");
 });
 
@@ -1064,8 +2226,11 @@ Deno.test("generateMain turns a constrained receiver into a this parameter", () 
 	// inner Box kept mini, like any parameter), keeping A as its own, and
 	// its result is converted to the main class
 	assertStringIncludes(output, "flatten<A>(this: Box<mini.Box<A>>): Box<A> {");
+
 	assertStringIncludes(output, "return Box.fromMini(mini.flatten(this));");
+
 	assertEquals(output.includes("export function flatten"), false);
+
 	assertEquals(output.includes("export { flatten"), false);
 });
 
@@ -1078,8 +2243,11 @@ Deno.test("generateMain rewrites a constrained receiver's docs to method form", 
 
 	// Then: the example calls the method, imports it no more, and @param self is gone
 	assertStringIncludes(output, "full(full(1)).flatten();");
+
 	assertStringIncludes(output, 'import { full } from "@pkg/box";');
+
 	assertStringIncludes(output, "@returns The inner box");
+
 	assertEquals(output.includes("The nested box"), false);
 });
 
@@ -1112,6 +2280,7 @@ Deno.test("generateMain lets a constrained receiver's type parameters share the 
 		output,
 		"mapInner<T, U>(this: Box<mini.Box<T>>, f: (t: T) => U): Box<U> {",
 	);
+
 	assertStringIncludes(output, "mini.mapInner(this, f)");
 });
 
@@ -1148,7 +2317,476 @@ Deno.test("generateMain declares a receiver repeating a type parameter as this",
 
 	// Then: A can't be both L and R, so the receiver is constrained
 	assert(result.ok);
+
 	assertStringIncludes(result.value, "same<A>(this: Pair<A, A>): boolean {");
+});
+
+/** `or<A>(self: Box<A>, other: Box<A>): Box<A>`, a plain receiver. */
+const OR = fn(
+	"or",
+	signature({
+		typeParams: ["A"],
+		params: [selfBox(), param("other", named("Box", [typeParam("A")]))],
+		returnType: named("Box", [typeParam("A")]),
+	}),
+);
+
+Deno.test("generateMain emits a plain receiver listed in constrained as this", () => {
+	// Given: or(self: Box<A>, other: Box<A>), a plain receiver, listed in
+	// the feature's `constrained`
+	const feature: Feature = { ...FEATURE, constrained: ["or"] };
+
+	// When: generating with and without the listing
+	const forced = source([OR], feature);
+	const plain = source([OR]);
+
+	// Then: listed, it keeps A as its own and takes the receiver as this,
+	// so A is inferred from both; unlisted, A is the class's
+	assertStringIncludes(
+		forced,
+		"or<A>(this: Box<A>, other: mini.Box<A>): Box<A> {",
+	);
+
+	assertStringIncludes(forced, "return Box.fromMini(mini.or(this, other));");
+
+	assertStringIncludes(plain, "or(other: mini.Box<T>): Box<T> {");
+});
+
+/** Where {@link PAIR_CLASS} is declared, for its `in`/`out` annotations. */
+const PAIR_CORE = `${MINI_DIR}pair.ts`;
+
+/** A module of functions that write through their receiver. */
+const MUTATION = `${MINI_DIR}mutation.ts`;
+
+/** A two-parameter primary, `Pair<L, R>`. */
+const PAIR_CLASS: DocSymbol = {
+	name: "Pair",
+	declarations: [
+		{
+			kind: "class",
+			location: { filename: PAIR_CORE, byteIndex: 0 },
+			jsDoc: undefined,
+			typeParams: [declare("L"), declare("R")],
+		},
+	],
+};
+
+/** `self: Pair<A, E>`. */
+const SELF_PAIR: Param = param(
+	"self",
+	named("Pair", [typeParam("A"), typeParam("E")]),
+);
+
+/** `Pair<U, E>`, what {@link PAIR_AND_THEN}'s callback and method return. */
+const NEXT_PAIR: TypeNode = named("Pair", [typeParam("U"), typeParam("E")]);
+
+/** `andThen<A, E, U>(self: Pair<A, E>, next: (value: A) => Pair<U, E>): Pair<U, E>`. */
+const PAIR_AND_THEN: DocSymbol = fn(
+	"andThen",
+	signature({
+		typeParams: ["A", "E", "U"],
+		params: [
+			param("self", named("Pair", [typeParam("A"), typeParam("E")])),
+			param("next", {
+				kind: "function",
+				constructor: false,
+				typeParams: [],
+				params: [param("value", typeParam("A"))],
+				returnType: NEXT_PAIR,
+			}),
+		],
+		returnType: NEXT_PAIR,
+		jsDoc: {
+			doc: "Follows a pair with the next.",
+			tags: [
+				{ kind: "template", name: "A", doc: "The first value" },
+				{ kind: "template", name: "E", doc: "What both pairs share" },
+				{ kind: "template", name: "U", doc: "The next value" },
+			],
+		},
+	}),
+);
+
+/** `rightOr<A, E>(self: Pair<A, E>, other: E): E`, a terminal. */
+const PAIR_RIGHT_OR: DocSymbol = fn(
+	"rightOr",
+	signature({
+		typeParams: ["A", "E"],
+		params: [SELF_PAIR, param("other", typeParam("E"))],
+		returnType: typeParam("E"),
+	}),
+);
+
+/** `right<A, E>(self: Pair<A, E>): E`, which reads the second value. */
+const PAIR_RIGHT: DocSymbol = fn(
+	"right",
+	signature({
+		typeParams: ["A", "E"],
+		params: [SELF_PAIR],
+		returnType: typeParam("E"),
+	}),
+);
+
+/**
+ * Generates a Pair feature from `symbols`, whose joint methods are `joint`
+ * and whose class declares `typeParams` (`out L, out R` by default).
+ */
+function generatePair({
+	symbols,
+	joint,
+	typeParams = "out L, out R",
+}: {
+	readonly symbols: readonly DocSymbol[];
+	readonly joint: readonly JointMethod[];
+	readonly typeParams?: string;
+}): ReturnType<typeof generateMain> {
+	return generateMain({
+		feature: { ...FEATURE, primary: "Pair", joint },
+		symbols: [PAIR_CLASS, ...symbols],
+		sources: new Map([
+			...SOURCES,
+			[PAIR_CORE, `export class Pair<${typeParams}> extends Base {}`],
+			[MUTATION, "export function f() {}"],
+		]),
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+	});
+}
+
+Deno.test("generateMain derives a joint method from its mini signature", () => {
+	// Given: andThen, joint in E only: its receiver and its callback's return
+	// both supply E, and the callback only consumes A
+	const joint: JointMethod[] = [{ name: "andThen", parameters: ["E"] }];
+
+	// When: generating with and without the listing
+	const listed = generatePair({ symbols: [PAIR_AND_THEN], joint });
+	const unlisted = generatePair({ symbols: [PAIR_AND_THEN], joint: [] });
+
+	// Then: listed, it is mini's signature with self moved to this: U stays
+	// first, so `andThen<string>(…)` still fits, then the listed E, then A,
+	// each the method's own and defaulting to the class's
+	assert(listed.ok, "the joint feature should generate");
+
+	assertStringIncludes(
+		listed.value,
+		"andThen<U, SelfR = R, SelfL = L>(this: mini.Pair<SelfL, SelfR>, next: (value: SelfL) => mini.Pair<U, SelfR>): Pair<U, SelfR> {",
+		"a joint method should take mini's receiver as its this",
+	);
+
+	assertEquals(
+		listed.value.includes("): Pair<U, SelfR>;"),
+		false,
+		"a joint method should be one signature, with no overload",
+	);
+
+	// Then: the docs follow the names
+	assertStringIncludes(
+		listed.value,
+		"@template SelfR - What both pairs share",
+		"a joint parameter's docs should use its method name",
+	);
+
+	assertStringIncludes(
+		listed.value,
+		"@template SelfL - The first value",
+		"each parameter the method takes over should keep its docs",
+	);
+
+	// Then: unlisted, the method is in the class's type parameters
+	const plain = "andThen<U>(next: (value: L) => mini.Pair<U, R>): Pair<U, R> {";
+
+	assert(unlisted.ok, "the plain feature should generate");
+
+	assertStringIncludes(
+		unlisted.value,
+		plain,
+		"an unlisted method should use the class's type parameters",
+	);
+});
+
+Deno.test("generateMain reads a receiver with a parameter erased", () => {
+	// Given: andThen on the primary, its A erased
+	const aliased = fn(
+		"andThen",
+		signature({
+			typeParams: ["A", "E", "U"],
+			params: [
+				param(
+					"self",
+					named("Pair", [named("Erased", [typeParam("A")]), typeParam("E")]),
+				),
+				param("next", NEXT_PAIR),
+			],
+			returnType: NEXT_PAIR,
+		}),
+	);
+
+	// When: generating it, joint in E and not
+	const joint = generatePair({
+		symbols: [aliased],
+		joint: [{ name: "andThen", parameters: ["E"] }],
+	});
+	const plain = generatePair({ symbols: [aliased], joint: [] });
+
+	// Then: joint, its this erases A as mini does, and the erased A, which
+	// nothing infers, defaults to unknown
+	assert(joint.ok && plain.ok, "both features should generate");
+
+	assertStringIncludes(
+		joint.value,
+		"andThen<U, SelfR = R, SelfL = unknown>(this: mini.Pair<Erased<SelfL>, SelfR>, next: mini.Pair<U, SelfR>): Pair<U, SelfR> {",
+		"a joint method should take the receiver as mini does",
+	);
+
+	// Then: plain, A and E are the class's, as through `Pair<A, E>`
+	assertStringIncludes(
+		plain.value,
+		"andThen<U>(next: mini.Pair<U, R>): Pair<U, R> {",
+		"an erased receiver's parameters should be the class's",
+	);
+});
+
+Deno.test("generateMain takes a joint method's receiver as mini does, whatever the class's variance", () => {
+	// Given: a terminal, joint in E, on Pairs annotated and not
+	const joint: JointMethod[] = [{ name: "rightOr", parameters: ["E"] }];
+
+	// When: generating
+	const results = ["in L, out R", "L, R"].map((typeParams) => {
+		return generatePair({ symbols: [PAIR_RIGHT_OR], joint, typeParams });
+	});
+
+	// Then: each takes the class's L and R as its own, with nothing erased
+	for (const result of results) {
+		assert(result.ok, "the feature should generate");
+
+		assertStringIncludes(
+			result.value,
+			"rightOr<SelfR = R, SelfL = L>(this: mini.Pair<SelfL, SelfR>, other: SelfR): SelfR {",
+			"a terminal should infer as its mini function does",
+		);
+	}
+});
+
+Deno.test("generateMain rejects joint methods it can't derive", async (t) => {
+	// Given: functions that each can't be joint in some way
+	const full = fn(
+		"full",
+		signature({
+			typeParams: ["A"],
+			params: [param("value", typeParam("A"))],
+			returnType: typeParam("A"),
+		}),
+	);
+	const swap = fn(
+		"swap",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", named("Pair", [typeParam("A"), typeParam("A")]))],
+			returnType: typeParam("A"),
+		}),
+	);
+	const clash = fn(
+		"clash",
+		signature({
+			typeParams: ["A", "E", "SelfR"],
+			params: [
+				SELF_PAIR,
+				param("other", typeParam("SelfR")),
+				param("right", typeParam("E")),
+			],
+			returnType: typeParam("E"),
+		}),
+	);
+	const nested = fn(
+		"nested",
+		signature({
+			typeParams: ["A", "E"],
+			params: [
+				SELF_PAIR,
+				param("pick", {
+					kind: "function",
+					constructor: false,
+					typeParams: [declare("SelfR")],
+					params: [param("other", typeParam("SelfR"))],
+					returnType: typeParam("E"),
+				}),
+			],
+			returnType: typeParam("E"),
+		}),
+	);
+	const write = fn("write", {
+		...signature({
+			typeParams: ["A", "E"],
+			params: [SELF_PAIR, param("value", typeParam("E"))],
+			returnType: typeParam("E"),
+		}),
+		location: { filename: MUTATION, byteIndex: 0 },
+	});
+	const overload = signature({
+		typeParams: ["A", "E"],
+		params: [SELF_PAIR, param("value", typeParam("E"))],
+		returnType: typeParam("E"),
+	});
+	const overloaded: DocSymbol = {
+		name: "overloaded",
+		declarations: [overload, overload],
+	};
+
+	const symbols = [
+		PAIR_AND_THEN,
+		PAIR_RIGHT,
+		full,
+		swap,
+		clash,
+		nested,
+		write,
+		overloaded,
+	];
+	const cases: readonly {
+		why: string;
+		name: string;
+		parameters: string[];
+		says: string;
+	}[] = [
+		{ why: "a typo", name: "andThn", parameters: ["E"], says: "self" },
+		{ why: "no receiver", name: "full", parameters: ["A"], says: "self" },
+		{ why: "no parameter", name: "andThen", parameters: [], says: "at least" },
+		{ why: "a stray parameter", name: "andThen", parameters: ["U"], says: "U" },
+		{
+			why: "a receiver that isn't plain",
+			name: "swap",
+			parameters: ["A"],
+			says: "distinct type parameters",
+		},
+		{
+			why: "a parameter a callback only consumes",
+			name: "andThen",
+			parameters: ["A"],
+			says: "no argument supplies",
+		},
+		{
+			why: "no argument at all",
+			name: "right",
+			parameters: ["E"],
+			says: "no argument supplies",
+		},
+		{
+			why: "a name that is taken",
+			name: "clash",
+			parameters: ["E"],
+			says: "SelfR is already",
+		},
+		{
+			why: "a name a nested function declares",
+			name: "nested",
+			parameters: ["E"],
+			says: "would capture",
+		},
+		{
+			why: "a function that writes through its receiver",
+			name: "write",
+			parameters: ["E"],
+			says: "writes through",
+		},
+		{
+			why: "an overloaded function",
+			name: "overloaded",
+			parameters: ["E"],
+			says: "overloaded",
+		},
+	];
+
+	for (const { why, name, parameters, says } of cases) {
+		await t.step(why, () => {
+			// When: generating
+			const result = generatePair({ symbols, joint: [{ name, parameters }] });
+
+			// Then: generation fails, naming the function and the reason
+			assert(!result.ok, "a joint method that can't be derived should fail");
+
+			assertEquals(
+				result.error.symbol,
+				name,
+				"the failure should name the function",
+			);
+
+			assertStringIncludes(
+				result.error.message,
+				says,
+				"the failure should say why",
+			);
+		});
+	}
+
+	await t.step("a function listed twice", () => {
+		// When: generating with two entries for one function
+		const entry: JointMethod = { name: "andThen", parameters: ["E"] };
+		const result = generatePair({ symbols, joint: [entry, entry] });
+
+		// Then: generation fails, rather than dropping the second
+		assert(!result.ok, "a repeated entry should fail");
+
+		assertStringIncludes(
+			result.error.message,
+			"twice",
+			"the failure should say why",
+		);
+	});
+});
+
+/** `Enum<A> & Box<A>`: a receiver already narrowed to a variant. */
+const NARROWED_BOX: TypeNode = {
+	kind: "intersection",
+	types: [named("Enum", [typeParam("A")]), named("Box", [typeParam("A")])],
+};
+
+Deno.test("generateMain rejects a constrained name whose receiver can't be constrained", () => {
+	// Given: test(self: Enum<A> & Box<A>), a narrowed receiver, listed in
+	// the feature's `constrained`
+	const test = fn(
+		"test",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX)],
+			returnType: keyword("boolean"),
+		}),
+	);
+
+	// When: generating
+	const error = rejection([test], { ...FEATURE, constrained: ["test"] });
+
+	// Then: generation fails, rather than leaving the listing unused
+	assertEquals(error.symbol, "test");
+
+	assertStringIncludes(error.message, "can't take the constrained form");
+});
+
+Deno.test("generateMain rejects a constrained name that isn't a self-first function", () => {
+	// Given: a feature listing a typo and a function that doesn't take self
+	const full = fn(
+		"full",
+		signature({
+			typeParams: ["A"],
+			params: [param("value", typeParam("A"))],
+			returnType: named("Box", [typeParam("A")]),
+		}),
+	);
+
+	// When: generating with each listed in constrained
+	const typo = rejection([OR], { ...FEATURE, constrained: ["orr"] });
+	const notSelfFirst = rejection([OR, full], {
+		...FEATURE,
+		constrained: ["full"],
+	});
+
+	// Then: each fails, naming the listed function
+	assertEquals(typo.symbol, "orr");
+
+	assertStringIncludes(typo.message, "`constrained`");
+
+	assertEquals(notSelfFirst.symbol, "full");
+
+	assertStringIncludes(notSelfFirst.message, "`self`-first");
 });
 
 Deno.test("generateMain rejects a method without a return type", () => {
@@ -1188,6 +2826,7 @@ Deno.test("generateMain rejects uncurrying a function that doesn't return a func
 
 	// Then: generation fails
 	assertEquals(error.symbol, "flat");
+
 	assertStringIncludes(error.message, "uncurried");
 });
 
@@ -1212,10 +2851,11 @@ Deno.test("generateMain rejects overloads that disagree on returning the primary
 
 	// Then: generation fails
 	assertEquals(error.symbol, "split");
+
 	assertStringIncludes(error.message, "overloads must agree");
 });
 
-Deno.test("generateMain rejects overloaded type predicates", () => {
+Deno.test("generateMain keeps overloaded type predicates", () => {
 	// Given: two overloaded type guards on self
 	const guard = fn(
 		"guard",
@@ -1232,13 +2872,430 @@ Deno.test("generateMain rejects overloaded type predicates", () => {
 	);
 
 	// When: generating
-	const error = rejection([guard]);
+	const output = source([guard]);
 
-	// Then: generation fails
+	// Then: each overload narrows this, and one implementation forwards them
+	assertStringIncludes(output, "guard(): this is Box<never>;");
+
+	assertStringIncludes(output, "guard(strict: boolean): this is Box<never>;");
+
+	assertStringIncludes(output, "guard(...args: unknown[]): unknown {");
+});
+
+Deno.test("generateMain rejects overloaded assertion signatures", () => {
+	// Given: two overloaded assertions on self
+	const asserts: TypeNode = {
+		kind: "predicate",
+		asserts: true,
+		subject: "self",
+		type: named("Box", [keyword("never")]),
+	};
+	const check = fn(
+		"check",
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T")],
+			returnType: asserts,
+		}),
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T"), param("strict", keyword("boolean"))],
+			returnType: asserts,
+		}),
+	);
+
+	// When: generating
+	const error = rejection([check]);
+
+	// Then: generation fails, since an assertion must return void
 	assertEquals(error, {
-		symbol: "guard",
-		message: "overloaded type predicates are not supported",
+		symbol: "check",
+		message: "overloaded assertion signatures are not supported",
 	});
+});
+
+Deno.test("generateMain takes a narrowed receiver as this, keeping the class's parameters", () => {
+	// Given: test(self: Enum<A> & Box<A>, p): boolean overloading
+	// test(self: Box<A>, p): self is Enum<A> & Box<A>
+	const predicate = param("p", keyword("boolean"));
+	const test = fn(
+		"test",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX), predicate],
+			returnType: keyword("boolean"),
+		}),
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), predicate],
+			returnType: {
+				kind: "predicate",
+				asserts: false,
+				subject: "self",
+				type: NARROWED_BOX,
+			},
+		}),
+	);
+
+	// When: generating
+	const output = source([test]);
+
+	// Then: the narrowed overload declares the intersection as this (the
+	// primary member main), A becomes the class's T, and the other narrows this
+	assertStringIncludes(
+		output,
+		"test(this: Enum<T> & Box<T>, p: boolean): boolean;",
+	);
+
+	assertStringIncludes(output, "test(p: boolean): this is Enum<T> & Box<T>;");
+
+	assertStringIncludes(
+		output,
+		"return Reflect.apply(mini.test, undefined, [this, ...args]);",
+	);
+});
+
+/**
+ * An `isXAnd`-style guard of Box, overloaded on a narrowed receiver: what
+ * each overload takes after `self`.
+ */
+const guardTaking = ({
+	narrowed,
+	open,
+}: {
+	narrowed: Param[];
+	open: Param[];
+}): DocSymbol => {
+	return fn(
+		"isFullAnd",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX), ...narrowed],
+			returnType: keyword("boolean"),
+		}),
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), ...open],
+			returnType: {
+				kind: "predicate",
+				asserts: false,
+				subject: "self",
+				type: NARROWED_BOX,
+			},
+		}),
+	);
+};
+
+/** A `predicate` parameter whose callback takes a Box, which main converts. */
+const BOX_PREDICATE: Param = param(
+	"predicate",
+	callbackOf(
+		[param("box", named("Box", [typeParam("A")]))],
+		keyword("boolean"),
+	),
+);
+
+Deno.test("generateMain adapts a callback that every overload takes", () => {
+	// Given: a guard whose two overloads take the same predicate of a Box
+	const guard = guardTaking({
+		narrowed: [BOX_PREDICATE],
+		open: [BOX_PREDICATE],
+	});
+
+	// When: generating
+	const output = source([guard]);
+
+	// Then: both overloads take a predicate of a main Box, and their
+	// implementation hands mini an adapter, not the arguments as they are
+	assertStringIncludes(
+		output,
+		"isFullAnd(this: Enum<T> & Box<T>, predicate: (box: Box<T>) => boolean): boolean;",
+		"the narrowed overload should take a predicate of a main Box",
+	);
+
+	assertStringIncludes(
+		output,
+		"isFullAnd(predicate: (box: Box<T>) => boolean): this is Enum<T> & Box<T>;",
+		"the open overload should take a predicate of a main Box",
+	);
+
+	assertStringIncludes(
+		output,
+		[
+			"\tisFullAnd(predicate: (box: Box<T>) => boolean): unknown {",
+			"\t\treturn mini.isFullAnd(this, ($arg0) => {",
+			"\t\t\treturn predicate(Box.fromMini($arg0));",
+			"\t\t});",
+			"\t}",
+		].join("\n"),
+		"the implementation should hand mini an adapter",
+	);
+
+	assert(
+		!output.includes("Reflect.apply(mini.isFullAnd"),
+		"the arguments should not be forwarded as they are",
+	);
+});
+
+Deno.test("generateMain rejects an adapted callback in overloads that declare different parameters", async (t) => {
+	/** Why one implementation can't adapt the callback of both overloads. */
+	const REASON =
+		"overloads that hand a callback main values share one implementation, so they must declare the same parameters (type, parameter and callback argument names included), and all or none return `void`";
+
+	// Given: overloads that differ from the first by one thing
+	const box = named("Box", [typeParam("A")]);
+	const others: readonly { name: string; params: Param[] }[] = [
+		{
+			name: "another parameter",
+			params: [BOX_PREDICATE, param("label", keyword("string"))],
+		},
+		{
+			name: "another parameter name",
+			params: [
+				param("test", callbackOf([param("box", box)], keyword("boolean"))),
+			],
+		},
+		{
+			name: "another callback argument name",
+			params: [
+				param(
+					"predicate",
+					callbackOf([param("other", box)], keyword("boolean")),
+				),
+			],
+		},
+	];
+
+	for (const { name, params } of others) {
+		await t.step(name, () => {
+			// When: generating
+			const error = rejection([
+				guardTaking({ narrowed: [BOX_PREDICATE], open: params }),
+			]);
+
+			// Then: generation fails, and the message covers the difference
+			assertEquals(
+				error,
+				{ symbol: "isFullAnd", message: REASON },
+				"overloads that can't share an adapter should fail generation",
+			);
+		});
+	}
+});
+
+Deno.test("generateMain rejects an adapted callback in overloads of which only some return void", () => {
+	// Given: a method whose overloads take the same predicate, and only one
+	// returns a value
+	const visit = fn(
+		"visit",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX), BOX_PREDICATE],
+			returnType: keyword("boolean"),
+		}),
+		signature({
+			typeParams: ["A"],
+			params: [selfBox(), BOX_PREDICATE],
+			returnType: keyword("void"),
+		}),
+	);
+
+	// When: generating
+	const error = rejection([visit]);
+
+	// Then: generation fails, since one body can't both return and not
+	assertStringIncludes(
+		error.message,
+		"all or none return `void`",
+		"the failure should say how the overloads must agree",
+	);
+});
+
+Deno.test("generateMain forwards a callback that only takes payloads as it is", async (t) => {
+	// Given: payload features, and the payload their variants hold as main
+	const cases: readonly {
+		name: string;
+		feature: Feature;
+		symbols: DocSymbol[];
+		payload: string;
+	}[] = [
+		{
+			name: "a bare payload",
+			feature: BARE_FEATURE,
+			symbols: [BARE_VARIANTS],
+			payload: "Bag",
+		},
+		{
+			name: "a payload interface",
+			feature: PAYLOAD_FEATURE,
+			symbols: [SLOT_INTERFACE, BOX_VARIANTS],
+			payload: "Slot",
+		},
+	];
+
+	for (const { name, feature, symbols, payload } of cases) {
+		await t.step(name, () => {
+			// Given: a guard whose overloads take a predicate of the payload
+			const predicate = param(
+				"predicate",
+				callbackOf(
+					[param("held", named(payload, [typeParam("A")]))],
+					keyword("boolean"),
+				),
+			);
+			const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+			// When: generating
+			const output = source([...symbols, guard], feature);
+
+			// Then: mini hands the predicate the main payload the variant holds,
+			// so it isn't converted a second time
+			assertStringIncludes(
+				output,
+				`isFullAnd(predicate: (held: ${payload}<T>) => boolean): this is`,
+				"the predicate should take the main payload",
+			);
+
+			assertStringIncludes(
+				output,
+				"return Reflect.apply(mini.isFullAnd, undefined, [this, ...args]);",
+				"the arguments should be forwarded as they are",
+			);
+		});
+	}
+});
+
+Deno.test("generateMain adapts a callback that takes a payload interface over another type", () => {
+	// Given: a Box whose variants hold a Slot of its own type, and a guard
+	// whose overloads take a predicate of a Slot of strings
+	const predicate = param(
+		"predicate",
+		callbackOf(
+			[param("names", named("Slot", [keyword("string")]))],
+			keyword("boolean"),
+		),
+	);
+	const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+	// When: generating
+	const output = source([SLOT_INTERFACE, BOX_VARIANTS, guard], PAYLOAD_FEATURE);
+
+	// Then: no variant holds that Slot, so the implementation converts it
+	assertStringIncludes(
+		output,
+		"return predicate({ ...$arg0, bag: Bag.fromMini($arg0.bag) });",
+		"the implementation should hand mini an adapter",
+	);
+
+	assert(
+		!output.includes("Reflect.apply(mini.isFullAnd"),
+		"the arguments should not be forwarded as they are",
+	);
+});
+
+Deno.test("generateMain adapts a payload feature's callback that takes another main value", async (t) => {
+	// Given: a Box whose Full variant holds a main Bag, and a wrap target
+	// that no variant holds
+	const feature: Feature = {
+		...BARE_FEATURE,
+		wraps: [
+			{ type: "Bag", from: "../../bag/main/mod.ts" },
+			{ type: "Sack", from: "../../sack/main/mod.ts" },
+		],
+	};
+	const bag = param("bag", named("Bag", [typeParam("A")]));
+	const cases: readonly { name: string; args: Param[]; passed: string }[] = [
+		{
+			name: "another wrap target",
+			args: [param("sack", named("Sack", [typeParam("A")]))],
+			passed: "Sack.fromMini($arg0)",
+		},
+		{
+			name: "the payload's class over another type",
+			args: [param("names", named("Bag", [keyword("string")]))],
+			passed: "Bag.fromMini($arg0)",
+		},
+		{
+			name: "the primary",
+			args: [param("box", named("Box", [typeParam("A")]))],
+			passed: "Box.fromMini($arg0)",
+		},
+		{
+			name: "the payload and another wrap target",
+			args: [bag, param("sack", named("Sack", [typeParam("A")]))],
+			passed: "Bag.fromMini($arg0), Sack.fromMini($arg1)",
+		},
+		{
+			name: "another wrap target and the payload",
+			args: [param("sack", named("Sack", [typeParam("A")])), bag],
+			passed: "Sack.fromMini($arg0), Bag.fromMini($arg1)",
+		},
+	];
+
+	for (const { name, args, passed } of cases) {
+		await t.step(name, () => {
+			// Given: a guard whose overloads take a predicate of it
+			const predicate = param(
+				"predicate",
+				callbackOf(args, keyword("boolean")),
+			);
+			const guard = guardTaking({ narrowed: [predicate], open: [predicate] });
+
+			// When: generating
+			const output = source([BARE_VARIANTS, guard], feature);
+
+			// Then: the implementation converts what the variant doesn't hold
+			assertStringIncludes(
+				output,
+				`return predicate(${passed});`,
+				"the implementation should hand mini an adapter",
+			);
+
+			assert(
+				!output.includes("Reflect.apply(mini.isFullAnd"),
+				"the arguments should not be forwarded as they are",
+			);
+		});
+	}
+});
+
+Deno.test("generateMain takes a narrowed receiver in either order", () => {
+	// Given: single-signature functions taking Box<A> & Enum<A> and
+	// Enum<A> & Box<A>
+	const boxFirst = fn(
+		"boxFirst",
+		signature({
+			typeParams: ["A"],
+			params: [
+				param("self", {
+					kind: "intersection",
+					types: [
+						named("Box", [typeParam("A")]),
+						named("Enum", [typeParam("A")]),
+					],
+				}),
+			],
+			returnType: keyword("boolean"),
+		}),
+	);
+	const enumFirst = fn(
+		"enumFirst",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX)],
+			returnType: keyword("boolean"),
+		}),
+	);
+
+	// When: generating
+	const output = source([boxFirst, enumFirst]);
+
+	// Then: both are methods taking the intersection as this, in its order
+	assertStringIncludes(output, "boxFirst(this: Box<T> & Enum<T>): boolean {");
+
+	assertStringIncludes(output, "enumFirst(this: Enum<T> & Box<T>): boolean {");
+
+	assertEquals(output.includes("export function boxFirst"), false);
 });
 
 Deno.test("generateMain uses wrap targets only inside bodies", () => {
@@ -1268,6 +3325,7 @@ Deno.test("generateMain uses wrap targets only inside bodies", () => {
 
 	// Then: Bag is never used while the module evaluates, so the import cycle is safe
 	assertStringIncludes(output, "Bag.fromMini(");
+
 	assertEquals(moduleScopeValueUses({ source: output, names: ["Bag"] }), []);
 });
 
@@ -1401,16 +3459,62 @@ Deno.test("generateMain makes a borrowed self-first function a method", () => {
 	// Then: the barrel is imported as its namespace, and the method calls it with this
 	assert(result.ok);
 	const output = result.value;
+
 	assertStringIncludes(
 		output,
 		'import * as shelf from "../../shelf/mini/mod.ts";',
 	);
+
 	assertStringIncludes(output, "wrap(label: string): Box<shelf.Label<T>> {");
+
 	assertStringIncludes(output, "return Box.fromMini(shelf.wrap(this, label));");
+
 	assertStringIncludes(output, "@see {@link shelf.wrap}");
+
 	assertStringIncludes(
 		output,
 		"It also takes `wrap`, `stack` from `@pkg/shelf/mini` as methods.",
+	);
+});
+
+Deno.test("generateMain names the entrypoint a borrow gives", () => {
+	/** An entrypoint that isn't the borrowed feature's mini one. */
+	const SPECIFIER = "@pkg/shelf/flat";
+
+	// Given: a feature borrowing from a module with its own entrypoint
+	const borrows: Borrow[] = [{ ...SHELF, specifier: SPECIFIER }];
+	const generateFrom = (symbols: readonly DocSymbol[]) => {
+		return generateMain({
+			feature: { ...FEATURE, borrows },
+			symbols: [BOX_CLASS],
+			sources: SOURCES,
+			miniUrl: MINI_URL,
+			outputUrl: OUTPUT_URL,
+			borrowed: borrows.map((borrow) => {
+				return { borrow, url: SHELF_URL, symbols };
+			}),
+		});
+	};
+
+	// When: generating, with the barrel's functions and without them
+	const generated = generateFrom(SHELF_SYMBOLS);
+	const missing = generateFrom([]);
+
+	// Then: the module doc and the failure name that entrypoint
+	assert(generated.ok, "a borrow with a specifier should generate");
+
+	assertStringIncludes(
+		generated.value,
+		`It also takes \`wrap\`, \`stack\` from \`${SPECIFIER}\` as methods.`,
+		"the module doc should name the borrow's entrypoint",
+	);
+
+	assert(!missing.ok, "a borrow of a missing function should fail");
+
+	assertEquals(
+		missing.error.message,
+		`${SPECIFIER} must export the function wrap`,
+		"the failure should name the borrow's entrypoint",
 	);
 });
 
@@ -1424,11 +3528,14 @@ Deno.test("generateMain fills a borrowed function's options field with this", ()
 	// Then: the method takes no arguments and passes the receiver as the item
 	assert(result.ok);
 	const output = result.value;
+
 	assertStringIncludes(output, "stack(): Box<T[]> {");
+
 	assertStringIncludes(
 		output,
 		"return Box.fromMini(shelf.stack({ item: this }));",
 	);
+
 	assert(!output.includes("@param options"));
 });
 
@@ -1442,9 +3549,13 @@ Deno.test("generateMain rewrites borrowed methods' examples to method form", () 
 	// Then: the calls are method calls and the borrowed imports are gone
 	assert(result.ok);
 	const output = result.value;
+
 	assertStringIncludes(output, 'full(1).wrap("a");');
+
 	assertStringIncludes(output, "const pile = full(1).stack();");
+
 	assertStringIncludes(output, 'import { full } from "@pkg/box";');
+
 	assert(!output.includes('from "@pkg/shelf/mini"'));
 });
 
@@ -1484,11 +3595,17 @@ Deno.test("generateMain gives a borrowed method its configured docs", () => {
 	// Then: the method's docs are the configured ones, not the function's
 	assert(result.ok);
 	const output = result.value;
+
 	assertStringIncludes(output, "Stacks this box.");
+
 	assertStringIncludes(output, "@returns A box of this box's values");
+
 	assertStringIncludes(output, "full(1).stack();");
+
 	assertStringIncludes(output, "@see {@link shelf.stack}");
+
 	assert(!output.includes("Stacks a box."));
+
 	assert(!output.includes("const pile ="));
 });
 
@@ -1651,6 +3768,7 @@ Deno.test("generateMain rejects borrows it can't resolve or attach", async (t) =
 
 			// Then: generation fails, naming the function at fault
 			assert(!result.ok);
+
 			assertEquals(
 				{ symbol: result.error.symbol, message: result.error.message },
 				{ symbol, message },
@@ -1746,10 +3864,12 @@ Deno.test("generateMain fills one options field with this and another with the a
 	// Then: the method takes right, typed by indexing the options type, whose
 	// type parameters past the class's are the method's own
 	assert(result.ok);
+
 	assertStringIncludes(
 		result.value,
 		'pair<B>(right: shelf.PairOptions<T, B>["right"]): Box<[T, B]> {',
 	);
+
 	assertStringIncludes(
 		result.value,
 		"return Box.fromMini(shelf.pair({ left: this, right }));",
@@ -1767,27 +3887,37 @@ Deno.test("generateMain puts a borrow with a property on a namespace class", () 
 	// holds the mini instance and calls each function with it
 	assert(result.ok);
 	const output = result.value;
+
 	assertStringIncludes(
 		output,
 		"get on(): BoxOn<T> {\n\t\treturn new BoxOn(this);",
 	);
+
 	assertStringIncludes(output, "export class BoxOn<out T> {");
+
 	assertStringIncludes(output, "readonly #self: mini.Box<T>;");
+
 	assertStringIncludes(output, "constructor(self: mini.Box<T>) {");
+
 	assertStringIncludes(
 		output,
 		"return Box.fromMini(shelf.wrap(this.#self, label));",
 	);
+
 	assertStringIncludes(
 		output,
 		"return Box.fromMini(shelf.pair({ left: this.#self, right }));",
 	);
+
 	assertStringIncludes(output, "The shelf's methods for this box.");
+
 	assertStringIncludes(output, "@param label - The label");
+
 	assertStringIncludes(
 		output,
 		"from `@pkg/shelf/mini` as methods of its `.on` namespace (`BoxOn`).",
 	);
+
 	assert(!output.includes("shelf.wrap(this, label)"));
 });
 
@@ -1814,8 +3944,36 @@ Deno.test("generateMain rejects a constrained receiver on a namespace", () => {
 
 	// Then: generation fails, since only a this parameter can constrain it
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "wrap");
+
 	assertStringIncludes(result.error.message, "can't constrain");
+});
+
+Deno.test("generateMain rejects a narrowed receiver on a namespace", () => {
+	// Given: wrap(self: Enum<A> & Box<A>, label) borrowed onto the `.on` namespace
+	const narrowedWrap = fn(
+		"wrap",
+		signature({
+			typeParams: ["A"],
+			params: [param("self", NARROWED_BOX), param("label", keyword("string"))],
+			returnType: keyword("void"),
+		}),
+	);
+	const borrow: Borrow = {
+		...ON_SHELF,
+		methods: [{ name: "wrap", doc: METHOD_DOC }],
+	};
+
+	// When: generating
+	const result = borrowingWith({ borrow, borrowed: [narrowedWrap, LABEL] });
+
+	// Then: generation fails, since only a this parameter can take it
+	assert(!result.ok);
+
+	assertEquals(result.error.symbol, "wrap");
+
+	assertStringIncludes(result.error.message, "narrowed receiver");
 });
 
 Deno.test("generateMain leaves a namespace method's function examples alone", () => {
@@ -1837,6 +3995,7 @@ Deno.test("generateMain leaves a namespace method's function examples alone", ()
 
 	// Then: the call isn't rewritten into a method on the primary
 	assert(result.ok);
+
 	assertStringIncludes(result.value, 'wrap(full(1), "a");');
 });
 
@@ -1952,6 +4111,7 @@ Deno.test("generateMain rejects namespaces and arguments it can't generate", asy
 
 			// Then: generation fails, naming the member at fault
 			assert(!result.ok);
+
 			assertEquals(
 				{ symbol: result.error.symbol, message: result.error.message },
 				{ symbol, message },
@@ -1964,7 +4124,7 @@ Deno.test("generateMain rejects namespaces and arguments it can't generate", asy
 const VIEWING: Feature = {
 	...FEATURE,
 	construct: "params",
-	views: { any: "AnyBox" },
+	views: { any: "AnyBox", subclassCode: "box/SubclassView" },
 };
 
 /** A `View<S>` type of the barrel. */
@@ -2026,11 +4186,30 @@ Deno.test("generateMain gives a primary carrying views a fromMiniView that copie
 		output,
 		"static fromMiniView<T, V extends object>(self: mini.Box<T> & V): Box<T> & V {",
 	);
+
 	assertStringIncludes(
 		output,
 		"if (prototype !== Box.prototype && prototype !== mini.Box.prototype) {",
 	);
-	assertStringIncludes(output, "throw new TypeError(");
+
+	assertStringIncludes(
+		output,
+		'raiseToPanic(panicCause<SubclassViewInfo>({ value: { box: self }, code: "box/SubclassView", message: "Box.fromMiniView needs a mini or main Box, not an instance of a subclass." }));',
+		"fromMiniView should panic with an issue of the views' code, holding the instance",
+	);
+
+	assertStringIncludes(
+		output,
+		'import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";',
+		"a primary carrying views should import raiseToPanic for fromMiniView",
+	);
+
+	assertStringIncludes(
+		output,
+		"interface SubclassViewInfo {\n\treadonly box: mini.AnyBox;\n}",
+		"the issue's value should be a record named after its code, typed by the views' any alias",
+	);
+
 	assertStringIncludes(
 		output,
 		"return Object.assign(new Box(getStructParams(self)), self);",
@@ -2046,6 +4225,7 @@ Deno.test("generateMain renders an exact receiver as this and converts its view"
 
 	// Then: S is this, A is the class's T, and the result keeps its view
 	assertStringIncludes(output, "wrapped(): Box<T> & View<this> {");
+
 	assertStringIncludes(output, "return Box.fromMiniView(mini.wrapped(this));");
 });
 
@@ -2070,6 +4250,7 @@ Deno.test("generateMain renders a receiver typed by the any alias as this", () =
 
 	// Then: the method returns this, unconverted
 	assertStringIncludes(output, "tag(label: string): this {");
+
 	assertStringIncludes(output, "return mini.tag(this, label);");
 });
 
@@ -2099,7 +4280,9 @@ Deno.test("generateMain renders a field's receiver type parameter as this", () =
 
 	// Then: the receiver fills S, so it is this, not a method parameter
 	assert(result.ok);
+
 	assertStringIncludes(result.value, "stack(): Box<T[]> & View<this> {");
+
 	assertStringIncludes(
 		result.value,
 		"return Box.fromMiniView(shelf.stack({ item: this }));",
@@ -2128,14 +4311,20 @@ Deno.test("generateMain gives a viewing primary's namespace class a Self for the
 	// S is Self
 	assert(result.ok);
 	const output = result.value;
+
 	assertStringIncludes(output, "get on(): BoxOn<T, this> {");
+
 	assertStringIncludes(
 		output,
 		"export class BoxOn<out T, Self extends mini.Box<T> = mini.Box<T>> {",
 	);
+
 	assertStringIncludes(output, "readonly #self: Self;");
+
 	assertStringIncludes(output, "constructor(self: Self) {");
+
 	assertStringIncludes(output, "wrapped(): Box<T> & View<Self> {");
+
 	assertStringIncludes(
 		output,
 		"return Box.fromMiniView(shelf.wrapped(this.#self));",
@@ -2169,7 +4358,9 @@ Deno.test("generateMain rejects a namespace method type parameter named Self", (
 
 	// Then: it fails, since Self is the namespace class's own
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "selfish");
+
 	assertStringIncludes(result.error.message, "type parameter Self shadows");
 });
 
@@ -2182,7 +4373,9 @@ Deno.test("generateMain takes the view receiver forms only with views", () => {
 
 	// Then: it isn't a method, and its intersection can't be converted
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "wrapped");
+
 	assertStringIncludes(result.error.message, "Box.fromMiniView");
 });
 
@@ -2195,7 +4388,9 @@ Deno.test("generateMain rejects views on an Enum-based primary", () => {
 
 	// Then: it fails, since a view is copied onto a Struct rebuilt from params
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "Box");
+
 	assertStringIncludes(result.error.message, '`construct: "params"`');
 });
 
@@ -2226,7 +4421,9 @@ Deno.test("generateMain returns a main receiver as is from a function that retur
 		own,
 		"const $value = mini.retag(this, label);\n\t\tif ($value instanceof Box) return $value;\n\n\t\treturn Box.fromMini($value);",
 	);
+
 	assert(borrowed.ok);
+
 	assertStringIncludes(
 		borrowed.value,
 		"const $value = shelf.wrap(this, label);\n\t\tif ($value instanceof Box) return $value;",
@@ -2269,6 +4466,248 @@ Deno.test("generateMain rejects returning the receiver from a function it doesn'
 
 	// Then: it fails, naming the function
 	assert(!result.ok);
+
 	assertEquals(result.error.symbol, "label");
+
 	assertStringIncludes(result.error.message, "returns its receiver");
+});
+
+/** A Box feature whose `caught` builds the Result its narrowed return holds. */
+const CAUGHT_FEATURE: Feature = {
+	...FEATURE,
+	mappers: ["map"],
+	wraps: [
+		{ type: "Result", from: "@pkg/enum/result", mappers: ["map", "mapErr"] },
+	],
+	returnMappers: [{ name: "caught", map: "map", target: "Result" }],
+};
+
+/** `caught(self: Box<T>): Enum<Eliminate<BoxVariants<Result<T, unknown>>, "Lost">> & Box<Result<T, unknown>>`. */
+function caughtSymbol(): DocSymbol {
+	const fromEnum = (name: string, args: TypeNode[]): TypeNode => ({
+		kind: "ref",
+		name,
+		args,
+		resolution: {
+			kind: "import",
+			specifier: "@sekhmet/enum/core/mini",
+			name,
+		},
+	});
+	const result: TypeNode = {
+		kind: "ref",
+		name: "Result",
+		args: [typeParam("T"), keyword("unknown")],
+		resolution: {
+			kind: "import",
+			specifier: "@pkg/enum/result/mini",
+			name: "Result",
+		},
+	};
+
+	return fn(
+		"caught",
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T")],
+			returnType: {
+				kind: "intersection",
+				types: [
+					fromEnum("Enum", [
+						fromEnum("Eliminate", [
+							named("BoxVariants", [result]),
+							{ kind: "literal", text: '"Lost"' },
+						]),
+					]),
+					named("Box", [result]),
+				],
+			},
+		}),
+	);
+}
+
+Deno.test("generateMain maps a return mapper's target and re-narrows the returned primary", () => {
+	// Given: a Box feature with a return mapper for caught's Result
+
+	// When: generating
+	const output = source([caughtSymbol()], CAUGHT_FEATURE);
+
+	// Then: the method spells Result as main, maps the Box's Result to main,
+	// and re-applies the narrowing, importing what that calls
+	assertStringIncludes(
+		output,
+		'import { assertEliminated } from "@sekhmet/enum/core/mini";',
+	);
+
+	assertEquals(output.includes("@sekhmet/panic"), false);
+
+	assertStringIncludes(
+		output,
+		'caught(): Enum<Eliminate<BoxVariants<Result<T, unknown>>, "Lost">> & Box<Result<T, unknown>> {',
+	);
+
+	assertStringIncludes(
+		output,
+		"const $mapped = Box.fromMini(mini.caught(this)).map(($value0) => { return Result.fromMini($value0); });",
+	);
+
+	assertStringIncludes(
+		output,
+		'assertEliminated($mapped, "Lost", "caught produced a Lost variant");\n\n\t\treturn $mapped;',
+	);
+
+	// Then: the mini Result, which main no longer spells, isn't imported
+	assertEquals(output.includes("@pkg/enum/result/mini"), false);
+});
+
+Deno.test("generateMain imports nothing for narrowings without a return mapper", () => {
+	// Given: the same function, with no return mapper configured
+	const { returnMappers: _, ...feature } = CAUGHT_FEATURE;
+
+	// When: generating
+	const output = source([caughtSymbol()], feature);
+
+	// Then: the narrowing keeps its mini Result, and nothing is re-narrowed
+	assertEquals(output.includes("assertEliminated"), false);
+
+	assertStringIncludes(
+		output,
+		"Object.assign(Box.fromMini($converted), $converted)",
+	);
+});
+
+Deno.test("generateMain rejects return mappers it can't apply", async (t) => {
+	const cases: {
+		name: string;
+		feature: Feature;
+		extra: DocSymbol[];
+		message: string;
+	}[] = [
+		{
+			name: "a function the barrel doesn't export",
+			feature: {
+				...CAUGHT_FEATURE,
+				returnMappers: [{ name: "missing", map: "map", target: "Result" }],
+			},
+			extra: [],
+			message:
+				"a return mapper names a function the mini barrel doesn't export",
+		},
+		{
+			name: "a target outside the feature's wraps",
+			feature: {
+				...CAUGHT_FEATURE,
+				returnMappers: [{ name: "caught", map: "map", target: "Option" }],
+			},
+			extra: [],
+			message:
+				"a return mapper's target `Option` must be one of the feature's `wraps`",
+		},
+		{
+			name: "a barrel exporting a name the narrowing imports",
+			feature: CAUGHT_FEATURE,
+			extra: [
+				fn(
+					"assertEliminated",
+					signature({ params: [], returnType: keyword("number") }),
+				),
+			],
+			message:
+				"a return mapper imports this name, which the mini barrel also exports",
+		},
+		{
+			name: "a function main re-exports unchanged",
+			feature: {
+				...CAUGHT_FEATURE,
+				returnMappers: [{ name: "size", map: "map", target: "Result" }],
+			},
+			extra: [
+				fn(
+					"size",
+					signature({
+						params: [param("n", keyword("number"))],
+						returnType: keyword("number"),
+					}),
+				),
+			],
+			message:
+				"a return mapper names a function main re-exports unchanged, so it would never apply",
+		},
+		{
+			name: "a method returning a type predicate",
+			feature: {
+				...CAUGHT_FEATURE,
+				returnMappers: [{ name: "isFull", map: "map", target: "Result" }],
+			},
+			extra: [
+				fn(
+					"isFull",
+					signature({
+						typeParams: ["T"],
+						params: [selfBox("T")],
+						returnType: {
+							kind: "predicate",
+							asserts: false,
+							subject: "self",
+							type: named("Box", [typeParam("T")]),
+						},
+					}),
+				),
+			],
+			message:
+				"a return mapper names a type predicate, whose return it can't map",
+		},
+	];
+
+	for (const { name, feature, extra, message } of cases) {
+		await t.step(name, () => {
+			// Given: the feature and caught, with any extra exports
+
+			// When: generating
+			const result = generate([caughtSymbol(), ...extra], feature);
+
+			// Then: generation fails, saying why
+			assert(!result.ok);
+
+			assertStringIncludes(result.error.message, message);
+		});
+	}
+});
+
+Deno.test("generateMain converts a listed function's error parameter deeply, and no other", () => {
+	// Given: a feature whose `errors` lists `opened`, and two functions returning the box
+	const feature: Feature = {
+		...FEATURE,
+		mappers: ["map"],
+		errors: {
+			parameter: "A",
+			functions: ["opened"],
+			type: "MainError",
+			convert: "toMainError",
+			from: "./error.ts",
+		},
+	};
+	const returnsBox = signature({
+		typeParams: ["A"],
+		params: [selfBox()],
+		returnType: named("Box", [typeParam("A")]),
+	});
+
+	// When: generating its main module
+	const output = source(
+		[fn("opened", returnsBox), fn("kept", returnsBox)],
+		feature,
+	);
+
+	// Then: the import is added, and only the listed function converts its parameter
+	assertStringIncludes(
+		output,
+		'import { type MainError, toMainError } from "./error.ts";',
+	);
+
+	assertStringIncludes(output, "opened(): Box<MainError<T>> {");
+
+	assertStringIncludes(output, "return toMainError($value0);");
+
+	assertStringIncludes(output, "kept(): Box<T> {");
 });

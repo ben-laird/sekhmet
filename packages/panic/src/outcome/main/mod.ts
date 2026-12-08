@@ -46,11 +46,12 @@ export type { OutcomeVariants } from "../mini/mod.ts";
  * handling an expected error can never swallow a bug. Where a combinator has
  * no `Outcome` to pass it through in (`unwrapOr` returns a `T`), it resumes
  * the panic: it throws the payload again. Only the panic-channel functions see
- * a panic: `isPanicked`, `isPanicAnd`, `mapPanic`, `inspectPanic`,
+ * a panic: `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`,
  * `panicked`, `recover` and `resume`.
  *
- * `P` is the raw thrown payload, `unknown` by default: JavaScript can throw
- * anything, not only a `Panic`. Narrow it with `isPanicAnd`.
+ * `P` is the payload, `unknown` by default. A boundary's is always a `Panic`
+ * (a foreign throw's wrapper holds the value as its `cause`), but one you
+ * build can hold anything. Narrow it with `isPanickedAnd`.
  *
  * Prior art: Effect's `Exit` (`Fail` versus `Die`), ZIO's `Exit`, and Rust's
  * `JoinHandle::join`, which returns `thread::Result<Result<T, E>>`.
@@ -402,7 +403,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 			.mapErr(($value0) => {
 				return Either.fromMini($value0);
 			})
-			.mapPanic(($value0) => {
+			.mapPanicked(($value0) => {
 				return Either.fromMini($value0);
 			});
 	}
@@ -483,6 +484,37 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	}
 
 	/**
+	 * Flattens what a panic boundary caught around work that returns a Result
+	 * into one Outcome: `Ok(Ok(value))` becomes `Ok(value)`, `Ok(Err(error))`
+	 * becomes `Err(error)`, and `Panicked(payload)` stays `Panicked(payload)`.
+	 *
+	 * It is how an expected failure is classified at the edge: a boundary's
+	 * `catchUnwind` has no error channel of its own, so work that can fail
+	 * returns a Result, and this lifts that Result's error into the Outcome's.
+	 *
+	 * @template T - The type of the success value
+	 * @template E - The type of the error
+	 * @template P - The type of the panic payload
+	 * @returns The inner Result's value or error, or the panic payload
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Err as ResultErr, Ok as ResultOk } from "@sekhmet/enum/result/mini";
+	 * import { Err, Ok, Panicked } from "@sekhmet/panic/outcome";
+	 *
+	 * assertEquals(Ok(ResultOk(1)).fromCaught(), Ok(1));
+	 * assertEquals(Ok(ResultErr("not found")).fromCaught(), Err("not found"));
+	 * assertEquals(Panicked("boom").fromCaught(), Panicked("boom"));
+	 * ```
+	 * @see {@link mini.fromCaught}
+	 */
+	fromCaught<T, E, P>(
+		this: Outcome<MiniResult<T, E>, never, P>,
+	): Outcome<T, E, P> {
+		return Outcome.fromMini(mini.fromCaught(this));
+	}
+
+	/**
 	 * Maps an Outcome's panic payload by applying a function to it. `Ok` and
 	 * `Err` pass through unchanged.
 	 *
@@ -497,13 +529,13 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * const describe = (payload: unknown): string => String(payload);
 	 * const bug: Outcome<number, string> = Panicked(404);
 	 *
-	 * assertEquals(bug.mapPanic(describe), Panicked("404"));
-	 * assertEquals(Ok(1).mapPanic(describe), Ok(1));
+	 * assertEquals(bug.mapPanicked(describe), Panicked("404"));
+	 * assertEquals(Ok(1).mapPanicked(describe), Ok(1));
 	 * ```
-	 * @see {@link mini.mapPanic}
+	 * @see {@link mini.mapPanicked}
 	 */
-	mapPanic<Q>(mapping: (payload: P) => Q): Outcome<T, E, Q> {
-		return Outcome.fromMini(mini.mapPanic(this, mapping));
+	mapPanicked<Q>(mapping: (payload: P) => Q): Outcome<T, E, Q> {
+		return Outcome.fromMini(mini.mapPanicked(this, mapping));
 	}
 
 	/**
@@ -520,14 +552,14 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * const seen: unknown[] = [];
 	 * const bug: Outcome<number, string> = Panicked("boom");
 	 *
-	 * assertEquals(bug.inspectPanic((p) => seen.push(p)), bug);
-	 * Ok(1).inspectPanic((p) => seen.push(p)); // does nothing
+	 * assertEquals(bug.inspectPanicked((p) => seen.push(p)), bug);
+	 * Ok(1).inspectPanicked((p) => seen.push(p)); // does nothing
 	 * assertEquals(seen, ["boom"]);
 	 * ```
-	 * @see {@link mini.inspectPanic}
+	 * @see {@link mini.inspectPanicked}
 	 */
-	inspectPanic(inspector: (payload: P) => void): Outcome<T, E, P> {
-		return Outcome.fromMini(mini.inspectPanic(this, inspector));
+	inspectPanicked(inspector: (payload: P) => void): Outcome<T, E, P> {
+		return Outcome.fromMini(mini.inspectPanicked(this, inspector));
 	}
 
 	/**
@@ -556,14 +588,15 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *
 	 * @param message - The message to throw if the Outcome is not Panicked
 	 * @returns The panic payload
-	 * @throws Error with the provided message if the Outcome is Ok or Err
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Panicked("boom").expectPanicked("should have thrown"), "boom");
-	 * assertThrows(() => Ok(1).expectPanicked("should have thrown"), Error, "should have thrown");
+	 * assertThrows(() => Ok(1).expectPanicked("should have thrown"), Panic, "should have thrown");
 	 * ```
 	 * @see {@link mini.expectPanicked}
 	 */
@@ -575,14 +608,15 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * Returns the panic payload, or throws if the Outcome is Ok or Err.
 	 *
 	 * @returns The panic payload
-	 * @throws Error if the Outcome is Ok or Err
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Panicked("boom").unwrapPanicked(), "boom");
-	 * assertThrows(() => Ok(1).unwrapPanicked(), Error, "Outcome unwrap failed!");
+	 * assertThrows(() => Ok(1).unwrapPanicked(), Panic, "Outcome unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrapPanicked}
 	 */
@@ -638,11 +672,10 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * `Err` as a `Result`, now that no panic is left in it.
 	 *
 	 * The payload is thrown as is, and how an outer boundary reports it is the
-	 * runtime's rule. An object payload (a `Panic`, any `Error`) was recorded by
-	 * the runtime whose boundary caught it, so an outer boundary of that runtime
-	 * does not report it again; another runtime's boundary reports it once. A
-	 * primitive payload (a string, `undefined`, …) can't be recorded, so every
-	 * boundary that catches it reports it, just as after `resumeUnwind`.
+	 * runtime's rule. A boundary's payload is a `Panic`, recorded by the runtime
+	 * that caught it, so an outer boundary of that runtime does not report it
+	 * again; another runtime's boundary reports it once. A payload of your own
+	 * that is no `Panic` is wrapped in one by the boundary that catches it.
 	 *
 	 * @returns The Ok or Err as a Result
 	 * @throws The panic payload, unchanged, if the Outcome is Panicked
@@ -831,20 +864,20 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *   new Panic({ message: "bad state", cause: null }),
 	 * );
 	 *
-	 * if (outcome.isPanicAnd((p): p is Panic<unknown> => p instanceof Panic)) {
+	 * if (outcome.isPanickedAnd((p): p is Panic<unknown> => p instanceof Panic)) {
 	 *   const narrowed: Outcome<number, string, Panic<unknown>> = outcome;
 	 *   assertEquals(narrowed, outcome);
 	 * }
 	 * const text: Outcome<number, string> = Panicked("text");
-	 * assertEquals(text.isPanicAnd((p) => p instanceof Panic), false);
+	 * assertEquals(text.isPanickedAnd((p) => p instanceof Panic), false);
 	 * ```
-	 * @see {@link mini.isPanicAnd}
+	 * @see {@link mini.isPanickedAnd}
 	 */
-	isPanicAnd<Q extends P>(
+	isPanickedAnd<Q extends P>(
 		predicate: ((payload: P) => payload is Q) | ((payload: P) => boolean),
 	): this is Enum<Isolate<mini.OutcomeVariants<T, E, Q>, "Panicked">> &
 		Outcome<never, never, Q> {
-		return mini.isPanicAnd(this, predicate);
+		return mini.isPanickedAnd(this, predicate);
 	}
 
 	/**
@@ -983,7 +1016,7 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	/**
 	 * Calls a function with the expected error, if Err, and returns the Outcome
 	 * itself, so calls chain. A panic is not an error: it is never inspected
-	 * here (see `inspectPanic`).
+	 * here (see `inspectPanicked`).
 	 *
 	 * @param inspector - A function that receives the error
 	 * @returns `self`, unchanged
@@ -1011,14 +1044,15 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *
 	 * @param message - The message to throw if the Outcome is Err
 	 * @returns The success value
-	 * @throws Error with the provided message if the Outcome is Err, or the panic payload if Panicked
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Err; the panic payload, thrown again, if Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Err, Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Ok(8080).expect("the port must be set"), 8080);
-	 * assertThrows(() => Err("unset").expect("the port must be set"), Error, "the port must be set");
+	 * assertThrows(() => Err("unset").expect("the port must be set"), Panic, "the port must be set");
 	 * ```
 	 * @see {@link mini.expect}
 	 */
@@ -1031,14 +1065,15 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * payload is thrown again.
 	 *
 	 * @returns The success value
-	 * @throws Error if the Outcome is Err, or the panic payload if Panicked
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Err; the panic payload, thrown again, if Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Err, Ok, Panicked } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Ok(42).unwrap(), 42);
-	 * assertThrows(() => Err("failed").unwrap(), Error, "Outcome unwrap failed!");
+	 * assertThrows(() => Err("failed").unwrap(), Panic, "Outcome unwrap failed!");
 	 * assertThrows(() => Panicked(new RangeError("too big")).unwrap(), RangeError, "too big");
 	 * ```
 	 * @see {@link mini.unwrap}
@@ -1053,14 +1088,15 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 *
 	 * @param message - The message to throw if the Outcome is Ok
 	 * @returns The error
-	 * @throws Error with the provided message if the Outcome is Ok, or the panic payload if Panicked
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok; the panic payload, thrown again, if Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Err, Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Err("unset").expectErr("should have failed"), "unset");
-	 * assertThrows(() => Ok(1).expectErr("should have failed"), Error, "should have failed");
+	 * assertThrows(() => Ok(1).expectErr("should have failed"), Panic, "should have failed");
 	 * ```
 	 * @see {@link mini.expectErr}
 	 */
@@ -1073,14 +1109,15 @@ export class Outcome<out T, out E, out P = unknown> extends mini.Outcome<
 	 * payload is thrown again.
 	 *
 	 * @returns The error
-	 * @throws Error if the Outcome is Ok, or the panic payload if Panicked
+	 * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok; the panic payload, thrown again, if Panicked
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
+	 * import { Panic } from "@sekhmet/panic";
 	 * import { Err, Ok } from "@sekhmet/panic/outcome";
 	 *
 	 * assertEquals(Err("failed").unwrapErr(), "failed");
-	 * assertThrows(() => Ok(42).unwrapErr(), Error, "Outcome unwrap failed!");
+	 * assertThrows(() => Ok(42).unwrapErr(), Panic, "Outcome unwrap failed!");
 	 * ```
 	 * @see {@link mini.unwrapErr}
 	 */
@@ -1214,7 +1251,7 @@ export function Err<T = never, E = unknown, P = never>(
  * @template T - The type of the success value (defaults to never since Panicked never holds one)
  * @template E - The type of the error (defaults to never since Panicked never holds one)
  * @template P - The type of the panic payload
- * @param payload - The thrown value, unchanged
+ * @param payload - What the work panicked with; from a boundary, a `Panic`
  * @returns An Outcome in the Panicked variant holding the payload
  * @example
  * ```ts

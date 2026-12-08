@@ -63,88 +63,180 @@ commit it with the mini source.
 
 **File**: `feature.test.ts` (next to `feature.ts`)
 
+Name each value the behavior depends on, and any value used twice, as a
+doc-commented constant at the top of its test, with blank lines around it
+(CONTRIBUTING.md, "Name magic values"). Every assertion passes a should-string
+as its message, with a blank line before it; `assertThrows` and
+`assertRejects` take it fourth, after the error class and the error-text
+matcher (CONTRIBUTING.md, "Every assertion says what should hold").
+
+Tests are exemplary (CONTRIBUTING.md, "Tests are exemplary"): the file opens
+with a doc comment saying what it shows, incidental setup lives in helpers
+named for their intent while the call under test stays inline, each Given
+names one concept, and each Given/When/Then comment has a blank line before
+it unless it opens its block.
+
 ```ts ignore
+/** How `myFunction` maps its input, and what it does with invalid input. */
+
 import { assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import * as TestSubject from "./feature.ts";
 
+/** Input shaped the way callers build it; incidental to the tests below. */
+function complexInput({ size, seed }: { size: number; seed: number }): Input {
+	return buildInput({ size, seed });
+}
+
 Deno.test("function handles basic case", () => {
-	// Given - Setup test data and preconditions
-	const input = "test value";
-	const expected = "expected result";
+	// Given: setup test data and preconditions
+	/** The input the behavior depends on. */
+	const INPUT = "test value";
 
-	// When - Execute the behavior being tested
-	const result = TestSubject.myFunction(input);
+	/** What the function returns for {@linkcode INPUT}. */
+	const EXPECTED = "expected result";
 
-	// Then - Assert expected outcomes
-	assertEquals(result, expected);
+	// When: execute the behavior being tested
+	const result = TestSubject.myFunction(INPUT);
+
+	// Then: assert expected outcomes
+	assertEquals(result, EXPECTED, "myFunction should map INPUT to EXPECTED");
 });
 
 Deno.test("function validates types correctly", async (t) => {
-	// Given
-	const input = setupComplexData();
+	// Given: complex input data
+	const input = complexInput({ size: 3, seed: 0 });
 
-	// When
+	// When: the function runs on it
 	const result = TestSubject.myFunction(input);
 
-	// Then
+	// Then: the output has the expected type and value
 	await t.step("validates output type", () => {
 		assertType<IsExact<typeof result, ExpectedType>>(true);
 	});
 
 	await t.step("validates output value", () => {
-		assertEquals(result, expectedValue);
+		assertEquals(
+			result,
+			expectedValue,
+			"the output should equal the expected value",
+		);
 	});
 });
 
 Deno.test("function throws on invalid input", () => {
-	// Given
+	/** Text the thrown error's message includes. */
+	const ERROR_TEXT = "Expected error message";
+
+	// Given: an invalid input
 	const invalidInput = null;
 
-	// When/Then
+	// When/Then: the function throws
 	assertThrows(
 		() => TestSubject.myFunction(invalidInput),
 		Error,
-		"Expected error message",
+		ERROR_TEXT,
+		"an invalid input should throw",
 	);
 });
 ```
 
-## Enum Variant Definition
+## Enum Definition
 
-### Basic variant types
+Every enum has the shape of `Option` and `Result`, whether or not its package
+has a main/mini split and whether or not it is exported (#110; patterns.md,
+"Every enum is structured like `Option` and `Result`").
+
+### Mini core
+
+**File**: `packages/package-name/src/my-enum/mini/core.ts`
 
 ```ts ignore
 import { Enum, type Split } from "@sekhmet/enum/core/mini";
 
-// Using Split for ergonomic variant definition
-type MyVariants = Split<{
+/** Constructs a MyEnum holding its value. */
+export function Success(value: string): MyEnum {
+	return new MyEnum("Success", value);
+}
+
+/** Constructs a MyEnum holding its error. */
+export function Failed(error: Error): MyEnum {
+	return new MyEnum("Failed", error);
+}
+
+/** Constructs a MyEnum that is still pending. */
+export function Pending(): MyEnum {
+	return new MyEnum("Pending");
+}
+
+type Variants = Split<{
 	Success: [value: string];
-	Error: [error: Error];
+	Failed: [error: Error];
 	Pending: []; // No value variant
 }>;
 
-// Create a custom enum class
-class MyEnum extends Enum<MyVariants> {}
+export type { Variants as MyEnumVariants };
 
-// Usage
-const success = new MyEnum("Success", "Hello!");
-const error = new MyEnum("Error", new Error("Failed"));
-const pending = new MyEnum("Pending");
+/** What MyEnum represents. */
+export class MyEnum extends Enum<Variants> {}
 ```
 
-### Manual variant definition (without Split)
+### Predicates, accessors and unwraps
+
+**File**: `packages/package-name/src/my-enum/mini/predicates.ts`
 
 ```ts ignore
-import { Enum, type SomeVariant } from "@sekhmet/enum/core/mini";
+import { type Enum, type Isolate, isolate } from "@sekhmet/enum/core/mini";
+import type { MyEnum, MyEnumVariants } from "./core.ts";
 
-type MyVariants =
-	| [kind: "Success", value: string]
-	| [kind: "Error", error: Error]
-	| [kind: "Pending"];
-
-class MyEnum extends Enum<MyVariants> {}
+/** Whether the MyEnum is Success, narrowing it to that variant. */
+export function isSuccess(
+	self: MyEnum,
+): self is Enum<Isolate<MyEnumVariants, "Success">> & MyEnum {
+	return isolate(self, "Success");
+}
 ```
+
+Give it the `expect…`/`unwrap…` set too (`unwrap.ts`), with `…Or`/`…OrElse`
+where they apply; leaving them out needs a reason in the package's decision
+record.
+
+### Main
+
+Only an exported enum gets a main; an unexported one stops at the mini core,
+since nothing outside its package can reach it.
+
+Collect the mini files in a barrel, `src/my-enum/mini/mod.ts`:
+
+```ts ignore
+/**
+ * The `MyEnum` enum and its functions, tree-shakable.
+ *
+ * @module
+ */
+
+export * from "./core.ts";
+export * from "./predicates.ts";
+export * from "./unwrap.ts";
+```
+
+Then add the enum to `FEATURES` in `scripts/gen-main/src/config.ts` (the
+optional fields are in patterns.md, "Main is generated from mini"):
+
+```ts ignore
+{
+	entrypoint: "@sekhmet/package-name/my-enum", // the public main entrypoint
+	mini: "packages/package-name/src/my-enum/mini/mod.ts", // the mini barrel
+	output: "packages/package-name/src/my-enum/main/mod.ts", // the generated file
+	primary: "MyEnum", // the mini class main extends
+	construct: "variant",
+}
+```
+
+Run `deno task gen:main`. It writes
+`packages/package-name/src/my-enum/main/mod.ts`: a `MyEnum` extending the mini
+one, with a method per `self`-first function, `fromMini`, and the constructors
+returning it.
 
 ## Working with Struct
 
@@ -204,15 +296,9 @@ controller.start(); // "MyController started"
 
 ```ts ignore
 import { match, unionKinds } from "@sekhmet/enum/core/mini";
+import { Ok, type Result } from "@sekhmet/enum/result/mini";
 
-type Result = Split<{
-	Ok: [value: number];
-	Err: [error: string];
-}>;
-
-class ResultEnum extends Enum<Result> {}
-
-const result = new ResultEnum("Ok", 42);
+const result: Result<number, string> = Ok(42);
 
 // Pattern matching with match()
 const message = match(result)({
@@ -265,9 +351,12 @@ export function myFunction<T>(input: T) {
  *
  * @example
  * ```ts
- * const result = new ResultEnum("Ok", 42);
+ * import { isolate } from "@sekhmet/enum/core/mini";
+ * import { Ok, type Result } from "@sekhmet/enum/result/mini";
+ *
+ * const result: Result<number, string> = Ok(42);
  * if (isolate(result, "Ok")) {
- *   // result is narrowed to Enum<Isolate<Result, "Ok">>
+ *   // result is narrowed to Enum<Isolate<ResultVariants<number, string>, "Ok">>
  * }
  * ```
  */

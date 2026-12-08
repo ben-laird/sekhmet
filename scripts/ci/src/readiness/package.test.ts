@@ -1,10 +1,10 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import {
 	checkExports,
 	checkPackageFiles,
 	checkPublishExclude,
 } from "./package.ts";
-import { type Member, parseManifest } from "./workspace.ts";
+import { type Manifest, type Member, parseManifest } from "./workspace.ts";
 
 const MIT = "MIT License\n\nCopyright (c) 2026\n";
 
@@ -125,33 +125,80 @@ Deno.test("checkExports reports missing, empty and export-less entrypoints on th
 	);
 });
 
+/** The glob that keeps co-located unit tests out of publish. */
+const TEST_FILES_GLOB = "**/*.test.ts";
+
+/** The glob that keeps each package's `tests/` directory out of publish. */
+const TESTS_DIR_GLOB = "packages/*/tests/";
+
+/** Parses a root manifest with the given `publish.exclude`. */
+function rootExcluding(exclude: string[]): Manifest {
+	const parsed = parseManifest({
+		path: "deno.json",
+		text: JSON.stringify({ publish: { exclude } }),
+	});
+	if (!parsed.ok) throw new Error(parsed.error.message);
+	return parsed.value;
+}
+
+Deno.test("checkPublishExclude asks for the tests/ glob when only test files are excluded", () => {
+	// Given: a root that excludes *.test.ts but not the packages' tests/ dirs
+	const root = rootExcluding([TEST_FILES_GLOB]);
+
+	// When: checking it
+	const findings = checkPublishExclude({
+		root,
+		rootPath: "deno.json",
+		rootText: "",
+	});
+
+	// Then: one finding names a tests/ fixture and asks for the tests/ glob only
+	assertEquals(
+		findings.length,
+		1,
+		"a root missing the tests/ glob should get one finding",
+	);
+
+	assertStringIncludes(
+		findings[0]?.message ?? "",
+		`packages/example/tests/fixture.ts; add "${TESTS_DIR_GLOB}"`,
+		"the finding should name the uncovered fixture and the glob that covers it",
+	);
+});
+
 Deno.test("checkPublishExclude passes **/*.test.ts and reports a root without it", () => {
 	// Given: a root that excludes tests and one that excludes only docs
-	const parse = (exclude: string[]) => {
-		const parsed = parseManifest({
-			path: "deno.json",
-			text: JSON.stringify({ publish: { exclude } }),
-		});
-		if (!parsed.ok) throw new Error(parsed.error.message);
-		return parsed.value;
-	};
+	const good = rootExcluding([TEST_FILES_GLOB, TESTS_DIR_GLOB]);
+	const bad = rootExcluding(["docs/"]);
 
 	// When: checking both
-	const good = checkPublishExclude({
-		root: parse(["**/*.test.ts"]),
+	const goodFindings = checkPublishExclude({
+		root: good,
 		rootPath: "deno.json",
 		rootText: "",
 	});
-	const bad = checkPublishExclude({
-		root: parse(["docs/"]),
+	const badFindings = checkPublishExclude({
+		root: bad,
 		rootPath: "deno.json",
 		rootText: "",
 	});
 
-	// Then: only the second is reported
-	assertEquals(good, []);
+	// Then: only the second is reported, asking for both globs
 	assertEquals(
-		bad.map(({ check }) => check),
+		goodFindings,
+		[],
+		"a root excluding test files and tests/ dirs should pass",
+	);
+
+	assertEquals(
+		badFindings.map(({ check }) => check),
 		["publish-exclude"],
+		"a root excluding only docs should get one publish-exclude finding",
+	);
+
+	assertStringIncludes(
+		badFindings[0]?.message ?? "",
+		`add "${TEST_FILES_GLOB}" and "${TESTS_DIR_GLOB}"`,
+		"the finding should ask for both globs",
 	);
 });

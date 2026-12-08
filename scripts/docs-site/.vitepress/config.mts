@@ -5,6 +5,9 @@ import type { DefaultTheme, UserConfig } from "vitepress";
 interface SiteNavigation {
 	sidebar: DefaultTheme.SidebarMulti;
 	nav: DefaultTheme.NavItemWithLink[];
+	glossary: DefaultTheme.NavItemWithLink;
+	/** Absent when no test file became an Examples page. */
+	examples?: DefaultTheme.NavItemWithLink;
 }
 
 const navigation: SiteNavigation = JSON.parse(
@@ -22,6 +25,8 @@ const config: UserConfig<DefaultTheme.Config> = {
 	lastUpdated: false,
 	themeConfig: {
 		nav: [
+			navigation.glossary,
+			...(navigation.examples === undefined ? [] : [navigation.examples]),
 			{ text: "Packages", items: navigation.nav },
 			{ text: "API (JSR)", link: "https://jsr.io/@sekhmet" },
 		],

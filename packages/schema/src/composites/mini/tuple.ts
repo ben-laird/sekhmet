@@ -7,13 +7,11 @@
  * @module
  */
 
-import { type SchemaIssue, TooBig } from "@/src/core/mini/issue.ts";
 import {
 	type Flatten,
 	fromError,
 	type Issues,
 } from "@/src/core/mini/issues.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import type {
 	AnySchema,
 	ErrorOf,
@@ -23,6 +21,8 @@ import type {
 	Schema,
 } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import { type SchemaIssue, TooBig } from "@/src/issue/mini/core.ts";
+import { TupleNode } from "@/src/node/mini/core.ts";
 import {
 	type Child,
 	compose,
@@ -85,7 +85,8 @@ export type TupleOutput<T extends readonly AnySchema[]> = {
  * ```ts
  * import { assertType, type IsExact } from "@std/testing/types";
  * import type { TupleError } from "@sekhmet/schema/composites/mini";
- * import type { Issues, Schema, SchemaIssue } from "@sekhmet/schema/core/mini";
+ * import type { Issues, Schema } from "@sekhmet/schema/core/mini";
+ * import { type SchemaIssue } from "@sekhmet/schema/issue/mini";
  *
  * type Errors = TupleError<[Schema<unknown, string, "a">, Schema<unknown, number, "b">]>;
  * assertType<IsExact<Errors, Issues<"a" | "b" | SchemaIssue>>>(true);
@@ -154,6 +155,9 @@ function tooLong({
  * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
  * import { tuple } from "@sekhmet/schema/composites/mini";
  * import { parseSync, Schema } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const text = new Schema({
  * 	parse: (input: unknown) => {
@@ -166,7 +170,7 @@ function tooLong({
  * 	},
  * });
  *
- * assertEquals(unwrap(parseSync(tuple([text, count]), ["apples", 3])), ["apples", 3]);
+ * assertEquals(unwrap(parseSync(tuple([text, count]), { input: ["apples", 3], panics })), ["apples", 3]);
  * ```
  */
 export function tuple<const T extends readonly AnySchema[]>(
@@ -189,7 +193,7 @@ export function tuple(
 					build: (outputs) => outputs.map(([, output]) => output),
 				});
 			},
-			node: new SchemaNode("Tuple", { items }),
+			node: TupleNode({ items }),
 		},
 		view: { items },
 	});

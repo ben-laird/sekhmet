@@ -7,7 +7,8 @@
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
 import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
-import { Lifetime, type LifetimePanics } from "@sekhmet/lifetime";
+import { Lifetime } from "@sekhmet/lifetime";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { installDispose } from "@/src/kernel/dispose.ts";
 import {
 	Closed,
@@ -87,7 +88,7 @@ export class Sender<in T, in E = never> {
 		panics,
 	}: {
 		readonly deliver: Deliver<T, E>;
-		readonly panics: LifetimePanics;
+		readonly panics: PanicBoundary;
 	}) {
 		this.#deliver = deliver;
 		this.#lifetime = new Lifetime<undefined, Closer>({

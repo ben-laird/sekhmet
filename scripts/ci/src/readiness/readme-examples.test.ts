@@ -87,6 +87,7 @@ Deno.test("checkReadmeExamples ignores an example in a doc block that is no modu
 
 Deno.test("checkReadmeExamples leaves a missing README to package-files", () => {
 	// Given: no README at all
+
 	// When: checking the package
 	const findings = findingsFor({});
 

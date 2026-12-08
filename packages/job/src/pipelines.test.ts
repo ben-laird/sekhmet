@@ -9,7 +9,6 @@
  * demand.
  */
 
-import { unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import {
 	all,
 	always,
@@ -114,55 +113,115 @@ const gate = ci.job({
 
 Deno.test("ci: the report is typed like Promise.all", async () => {
 	// Given: a laptop run, so no coverage report
+	/** What the gate job returns. */
+	const GREEN = "green";
+
 	const shell = fakeShell();
 
 	// When: the gate and its cleanup run, as a record of roots
-	const report = unwrap(
+	const report = (
 		await runJobs({
 			jobs: { gate, cleanup },
 			meta: { sh: shell.sh, reportsCoverage: false },
-		}),
-	);
+		})
+	).unwrap();
 
 	// Then: each root comes back under its own key, with its own type
 	assertType<IsExact<typeof report.outcomes.gate, JobEnd<string>>>(true);
 	assertType<IsExact<typeof report.outcomes.cleanup, JobEnd<void>>>(true);
-	assertEquals(report.outcomes.gate, Succeeded("green"));
-	assertEquals(report.outcomes.cleanup, Succeeded(undefined));
-	assert(report.passed);
+
+	assertEquals(
+		report.outcomes.gate,
+		Succeeded(GREEN),
+		"the gate should succeed under its own key",
+	);
+
+	assertEquals(
+		report.outcomes.cleanup,
+		Succeeded(undefined),
+		"the cleanup should succeed under its own key",
+	);
+
+	assert(report.passed, "a laptop run with nothing failing should pass");
 
 	// Then: a root's outcome hands off to Result-speaking code
-	assertEquals(report.outcomes.gate.toResult().unwrap(), "green");
+	assertEquals(
+		report.outcomes.gate.toResult().unwrap(),
+		GREEN,
+		"a root's success should become Ok of its value",
+	);
 
 	// Then: jobs reached on the way are in `all`, for renderers
-	assertEquals(report.all.get("Show coverage report"), Skipped());
-	assert(!shell.ran.includes("deno coverage"));
+	assertEquals(
+		report.all.get("Show coverage report"),
+		Skipped(),
+		"a job reached on the way should be in all, skipped here on a laptop",
+	);
+
+	assert(
+		!shell.ran.includes("deno coverage"),
+		"a skipped coverage job should run no command",
+	);
 });
 
 Deno.test("ci: a lint failure blocks test, not its siblings", async () => {
 	// Given: CI, with lint failing
+	/** The failing lint job's name. */
+	const LINT = "Deno Lint";
+
+	/** The test job's name, which needs lint. */
+	const TEST = "Deno Test";
+
 	const shell = fakeShell({ failing: ["deno lint"] });
 
 	// When: the gate and its cleanup run
-	const report = unwrap(
+	const report = (
 		await runJobs({
 			jobs: { gate, cleanup },
 			meta: { sh: shell.sh, reportsCoverage: true },
-		}),
-	);
+		})
+	).unwrap();
 
 	// Then: the gate is blocked by both, and the run fails
-	assertEquals(report.outcomes.gate, Blocked(["Deno Lint", "Deno Test"]));
-	assert(!report.passed);
+	assertEquals(
+		report.outcomes.gate,
+		Blocked([LINT, TEST]),
+		"the gate should be blocked by the failed lint and the blocked test",
+	);
+
+	assert(!report.passed, "a failed lint should fail the run");
 
 	// Then: test is blocked by lint, while check and biome still ran
-	assertEquals(report.all.get("Deno Test"), Blocked(["Deno Lint"]));
-	assertEquals(report.all.get("Deno Check"), Succeeded(undefined));
-	assertEquals(report.all.get("Biome Check"), Succeeded(undefined));
+	assertEquals(
+		report.all.get(TEST),
+		Blocked([LINT]),
+		"test should be blocked by the failed lint",
+	);
+
+	assertEquals(
+		report.all.get("Deno Check"),
+		Succeeded(undefined),
+		"check, a sibling of lint, should still run and succeed",
+	);
+
+	assertEquals(
+		report.all.get("Biome Check"),
+		Succeeded(undefined),
+		"biome, a sibling of lint, should still run and succeed",
+	);
 
 	// Then: coverage's own condition is false (Skipped), and cleanup runs anyway
-	assertEquals(report.all.get("Show coverage report"), Skipped());
-	assertEquals(report.outcomes.cleanup, Succeeded(undefined));
+	assertEquals(
+		report.all.get("Show coverage report"),
+		Skipped(),
+		"coverage should be skipped, since its needs did not all succeed",
+	);
+
+	assertEquals(
+		report.outcomes.cleanup,
+		Succeeded(undefined),
+		"the always() cleanup should run anyway",
+	);
 });
 
 // 2. Release: one graph, generated from the workspace. A family makes one
@@ -227,7 +286,7 @@ function releaseGraph(workspace: readonly Package[]): {
 		plan: (p) => ({ published: workspace.map((pkg) => p.needs(publish(pkg))) }),
 		runIf: always(),
 		run: (_r, { published }) => {
-			return published.flatMap((outcome) => [...outcome.value().iter()]);
+			return published.flatMap((outcome) => [...outcome.succeeded().iter()]);
 		},
 	});
 
@@ -240,35 +299,47 @@ Deno.test("release: a dry run shows the publish order before anything ships", ()
 	const { announce } = releaseGraph(WORKSPACE);
 
 	// When: it's planned, not run
-	const graph = unwrap(planJobs({ jobs: { announce }, meta: shell }));
+	const graph = planJobs({ jobs: { announce }, meta: shell }).unwrap();
 
 	// Then: each package waits for the gate and for what it imports
 	assertEquals(
 		graph.jobs.get("publish @sekhmet/schema")?.needs.map(({ job }) => job),
 		["Quality gate", "publish @sekhmet/enum", "publish @sekhmet/panic"],
+		"a package's publish should need the gate, then each package it imports",
 	);
-	assertEquals(shell.ran, []);
+
+	assertEquals(shell.ran, [], "a dry run should run no command");
 });
 
 Deno.test("release: a failed publish blocks only what imports it", async () => {
 	// Given: enum's publish fails
-	const shell = fakeShell({ failing: ["deno publish @sekhmet/enum"] });
+	/** The command that publishes enum, which fails. */
+	const PUBLISH_ENUM_COMMAND = "deno publish @sekhmet/enum";
+
+	/** The job that publishes enum. */
+	const PUBLISH_ENUM = "publish @sekhmet/enum";
+
+	const shell = fakeShell({ failing: [PUBLISH_ENUM_COMMAND] });
 	const { announce } = releaseGraph(WORKSPACE);
 
 	// When: the release runs
-	const report = unwrap(
-		await runJobs({ jobs: { announce }, meta: { sh: shell.sh } }),
-	);
+	const report = (
+		await runJobs({ jobs: { announce }, meta: { sh: shell.sh } })
+	).unwrap();
 
 	// Then: vow and schema are blocked; unrelated packages still ship
 	assertEquals(
 		report.all.get("publish @sekhmet/vow"),
-		Blocked(["publish @sekhmet/enum"]),
+		Blocked([PUBLISH_ENUM]),
+		"vow, which imports enum, should be blocked by enum's publish",
 	);
+
 	assertEquals(
 		report.all.get("publish @sekhmet/schema"),
-		Blocked(["publish @sekhmet/enum"]),
+		Blocked([PUBLISH_ENUM]),
+		"schema, which imports enum, should be blocked by enum's publish",
 	);
+
 	assertEquals(
 		report.outcomes.announce,
 		Succeeded([
@@ -276,12 +347,14 @@ Deno.test("release: a failed publish blocks only what imports it", async () => {
 			"@sekhmet/matrix@0.2.0",
 			"@sekhmet/panic@0.2.0",
 		]),
+		"the packages that don't import enum should still ship",
 	);
 
 	// Then: enum published once, though three jobs need it
 	assertEquals(
-		shell.ran.filter((c) => c === "deno publish @sekhmet/enum").length,
+		shell.ran.filter((c) => c === PUBLISH_ENUM_COMMAND).length,
 		1,
+		"enum should be published once, however many jobs need it",
 	);
 });
 
@@ -362,9 +435,9 @@ Deno.test("compat: one failing runtime hides nothing", async () => {
 	const shell = fakeShell({ failing: ["deno task compat:test webkit"] });
 
 	// When: every suite runs, locally, in one process
-	const report = unwrap(
-		await runJobs({ jobs: { summary }, meta: { sh: shell.sh } }),
-	);
+	const report = (
+		await runJobs({ jobs: { summary }, meta: { sh: shell.sh } })
+	).unwrap();
 
 	// Then: the summary still reports all seven
 	assertEquals(
@@ -378,6 +451,7 @@ Deno.test("compat: one failing runtime hides nothing", async () => {
 			"FAIL webkit",
 			"pass workerd",
 		]),
+		"the summary should report every runtime, the failing one included",
 	);
 });
 
@@ -387,30 +461,42 @@ Deno.test("compat: a family gives the same job for the same key", async () => {
 	const [, , bun, , , webkit] = RUNTIMES;
 
 	// When: bun is asked for twice, and webkit once
-	const report = unwrap(
+	const report = (
 		await runJobs({
 			jobs: { bun: suite(bun), again: suite(bun), webkit: suite(webkit) },
 			meta: { sh: shell.sh },
-		}),
-	);
+		})
+	).unwrap();
 
 	// Then: bun ran once; bun skips Node, and only the browser installs Playwright
-	assertEquals([...shell.ran].sort(), [
-		"deno task compat:test bun",
-		"deno task compat:test webkit",
-		"playwright install webkit",
-		"setup-bun latest",
-		"setup-node 26",
-	]);
-	assertEquals(report.outcomes.again, report.outcomes.bun);
+	assertEquals(
+		[...shell.ran].sort(),
+		[
+			"deno task compat:test bun",
+			"deno task compat:test webkit",
+			"playwright install webkit",
+			"setup-bun latest",
+			"setup-node 26",
+		],
+		"bun's suite should run once, and only webkit should install Playwright",
+	);
+
+	assertEquals(
+		report.outcomes.again,
+		report.outcomes.bun,
+		"both roots for bun should report the one job's outcome",
+	);
 });
 
 Deno.test("family: different identities may not share a name", () => {
 	// Given: a family whose display name ignores its key
+	/** The one name every job of the family gets. */
+	const NAME = "same";
+
 	const { family } = defineJobs((shell: Shell) => shell);
 	const sloppy = family({
 		key: (n: number) => String(n),
-		define: () => compat.job({ name: "same", run: () => {} }),
+		define: () => compat.job({ name: NAME, run: () => {} }),
 	});
 
 	// When: two keys are planned together
@@ -420,11 +506,18 @@ Deno.test("family: different identities may not share a name", () => {
 	});
 
 	// Then: DuplicateName, since the identities differ
-	assertEquals(unwrapErr(result), DuplicateName("same"));
+	assertEquals(
+		result.unwrapErr(),
+		DuplicateName(NAME),
+		"two identities sharing a name should fail with DuplicateName",
+	);
 });
 
 Deno.test("family: a job that needs itself through its family is a Cycle", async () => {
 	// Given: a family whose job for n needs the job for the same n
+	/** The name of the job for 1, which needs itself. */
+	const LOOP = "loop 1";
+
 	const { family, job } = defineJobs((shell: Shell) => shell);
 	const looping: (n: number) => Job<void, Shell> = family({
 		key: (n: number) => String(n),
@@ -444,15 +537,22 @@ Deno.test("family: a job that needs itself through its family is a Cycle", async
 	});
 
 	// Then: the cycle is named, starting and ending with the same job
-	assertEquals(unwrapErr(result), Cycle(["loop 1", "loop 1"]));
+	assertEquals(
+		result.unwrapErr(),
+		Cycle([LOOP, LOOP]),
+		"a job needing itself should be a Cycle that starts and ends with it",
+	);
 });
 
 Deno.test("family: two different jobs under one key are a GraphError", async () => {
 	// Given: a family whose key ignores its argument, while its name doesn't
+	/** The one key every argument maps to. */
+	const KEY = "same";
+
 	let ran = 0;
 	const { family, job } = defineJobs((shell: Shell) => shell);
 	const colliding = family({
-		key: () => "same",
+		key: () => KEY,
 		define: (n: number) => {
 			return job({
 				name: `job ${n}`,
@@ -471,8 +571,10 @@ Deno.test("family: two different jobs under one key are a GraphError", async () 
 
 	// Then: DuplicateKey names both jobs, and nothing ran
 	assertEquals(
-		unwrapErr(result),
-		DuplicateKey({ key: "same", names: ["job 1", "job 2"] }),
+		result.unwrapErr(),
+		DuplicateKey({ key: KEY, names: ["job 1", "job 2"] }),
+		"two different jobs under one key should fail with DuplicateKey, naming both",
 	);
-	assertEquals(ran, 0);
+
+	assertEquals(ran, 0, "a graph error should run no job");
 });

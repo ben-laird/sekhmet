@@ -1,16 +1,30 @@
-import { definePanicRuntime } from "@sekhmet/panic";
-import { Panic } from "@sekhmet/panic/mini/core";
-import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
+/**
+ * How `unreachable` marks code the types rule out: an exhaustive `switch`
+ * that meets a value it cannot, the message and cause it panics with, its
+ * guard, and the types that let it compile only where a value is `never`.
+ */
+
+import { Issue, readIssue } from "@sekhmet/issue/issue";
+import type * as mini from "@sekhmet/issue/issue/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
 	isUnreachablePanic,
-	type UnreachableCause,
+	type UnreachableInfo,
 	unreachable,
 } from "@/src/unreachable/unreachable.ts";
 
+/** Where a user who hits an unreachable path should file an issue. */
+const ISSUE_URL = new URL("https://example.com/issues");
+
+/** The first line of every `unreachable` panic's message. */
+const UNREACHABLE_HEADER = "an unreachable code path was executed";
+
+/** The shapes {@linkcode area} handles, and so the only ones the types allow. */
 type Shape = { kind: "circle"; r: number } | { kind: "square"; side: number };
 
+/** An exhaustive switch over {@linkcode Shape}, ending in `unreachable`. */
 function area(shape: Shape): number {
 	switch (shape.kind) {
 		case "circle": {
@@ -22,7 +36,7 @@ function area(shape: Shape): number {
 		default: {
 			return unreachable({
 				value: shape,
-				issueUrl: new URL("https://example.com/issues"),
+				issueUrl: ISSUE_URL,
 			});
 		}
 	}
@@ -41,51 +55,106 @@ Deno.test("unreachable records and renders the impossible value", () => {
 	const triangle = JSON.parse('{ "kind": "triangle", "sides": [3, 4, 5] }');
 
 	// When: the exhaustive switch meets it
-	const thrown = assertThrows(() => area(triangle), Panic);
+	const thrown = assertThrows(
+		() => area(triangle),
+		Panic,
+		undefined,
+		"the switch should panic on a shape it has no case for",
+	);
 
-	// Then: the message shows the value and the issue URL; the cause keeps both
-	assertEquals(thrown.name, "Panic (Unreachable)");
+	// Then: the message shows the value and the issue URL; the info keeps both
+	assertEquals(
+		thrown.name,
+		"Panic (workflow/Unreachable)",
+		"the panic should be named after unreachable",
+	);
+
 	assertEquals(
 		thrown.message,
 		[
-			"an unreachable code path was executed",
+			UNREACHABLE_HEADER,
 			'Impossible value: { kind: "triangle", sides: [3, 4, 5] }',
-			"Please file an issue at https://example.com/issues",
+			`Please file an issue at ${ISSUE_URL}`,
 		].join("\n"),
+		"the message should render the impossible value, then where to file an issue",
 	);
-	assert(isUnreachablePanic(thrown));
-	assertEquals(thrown.cause, {
-		value: triangle,
-		issueUrl: new URL("https://example.com/issues"),
-	});
+
+	assert(
+		isUnreachablePanic(thrown),
+		"isUnreachablePanic should recognize unreachable's panic",
+	);
+
+	assertEquals(
+		Issue.fromMini(thrown.cause).value(),
+		{ value: triangle, issueUrl: ISSUE_URL },
+		"the info should keep the impossible value and the issue URL",
+	);
 });
 
 Deno.test("unreachable without options panics with the header alone", () => {
 	// Given: no options
+
 	// When: unreachable runs
-	const thrown = assertThrows(() => unreachable(), Panic);
+	const thrown = assertThrows(
+		() => unreachable(),
+		Panic,
+		undefined,
+		"unreachable should panic",
+	);
 
 	// Then: no value line, no issue line, and no value in the cause
-	assertEquals(thrown.message, "an unreachable code path was executed");
-	assert(isUnreachablePanic(thrown));
-	assertFalse("value" in thrown.cause);
-	assertEquals(thrown.cause, { issueUrl: undefined });
+	assertEquals(
+		thrown.message,
+		UNREACHABLE_HEADER,
+		"without options the message should be the header alone",
+	);
+
+	assert(
+		isUnreachablePanic(thrown),
+		"isUnreachablePanic should recognize unreachable's panic",
+	);
+
+	assertFalse(
+		"value" in Issue.fromMini(thrown.cause).value(),
+		"a cause given no value should have no value key",
+	);
+
+	assertEquals(
+		Issue.fromMini(thrown.cause).value(),
+		{ issueUrl: undefined },
+		"a cause given no options should hold only an undefined issue URL",
+	);
 });
 
 Deno.test("unreachable tells a passed undefined from no value", () => {
 	// Given: an impossible value that is undefined at runtime
+	// Parsing hides the value from the types, which would rule it out
 	const missing = JSON.parse("null") ?? undefined;
 
 	// When: unreachable runs with it
-	const thrown = assertThrows(() => onlyTrue(missing), Panic);
+	const thrown = assertThrows(
+		() => onlyTrue(missing),
+		Panic,
+		undefined,
+		"onlyTrue should panic on a value other than true",
+	);
 
 	// Then: the value line and the cause both record undefined
 	assertEquals(
 		thrown.message,
-		"an unreachable code path was executed\nImpossible value: undefined",
+		`${UNREACHABLE_HEADER}\nImpossible value: undefined`,
+		"a passed undefined should get a value line",
 	);
-	assert(isUnreachablePanic(thrown));
-	assert("value" in thrown.cause);
+
+	assert(
+		isUnreachablePanic(thrown),
+		"isUnreachablePanic should recognize unreachable's panic",
+	);
+
+	assert(
+		"value" in Issue.fromMini(thrown.cause).value(),
+		"a cause given an undefined value should still have a value key",
+	);
 });
 
 Deno.test("unreachable never throws while rendering a hostile value", () => {
@@ -106,40 +175,89 @@ Deno.test("unreachable never throws while rendering a hostile value", () => {
 	const untyped = JSON.parse("null") ?? hostile;
 
 	// When: unreachable runs with it
-	const thrown = assertThrows(() => onlyTrue(untyped), Panic);
+	const thrown = assertThrows(
+		() => onlyTrue(untyped),
+		Panic,
+		undefined,
+		"onlyTrue should panic, not rethrow what the value's code throws",
+	);
 
 	// Then: it panics with every part rendered, and no user code ran
 	assertEquals(
 		thrown.message,
-		"an unreachable code path was executed\nImpossible value: { big: 1n, tag: Symbol(t), fn: [Function: area], boom: [Getter], toJSON: [Function: toJSON], self: [Circular] }",
+		`${UNREACHABLE_HEADER}\nImpossible value: { big: 1n, tag: Symbol(t), fn: [Function: area], boom: [Getter], toJSON: [Function: toJSON], self: [Circular] }`,
+		"every part should render without running the getter or toJSON",
 	);
 });
 
-Deno.test("isUnreachablePanic accepts only unreachable's panic", () => {
-	// Given: an unreachable panic and a hand-built one with the same name
-	const real = assertThrows(() => unreachable());
-	const forged = new Panic<UnreachableCause>({
+Deno.test("unreachable panics with a workflow/Unreachable issue as the cause", () => {
+	// Given: untyped input that slipped past the types
+	const triangle = JSON.parse('{ "kind": "triangle" }');
+
+	// When: the exhaustive switch meets it
+	const thrown = assertThrows(
+		() => area(triangle),
+		Panic,
+		undefined,
+		"area should panic on a triangle",
+	);
+
+	// Then: the cause is an issue with unreachable's code, the header as its
+	// message and the info as its value; the panic is named after it
+	const cause = readIssue(thrown.cause);
+
+	assertEquals(
+		[thrown.name, cause?.code(), cause?.message(), cause?.value()],
+		[
+			"Panic (workflow/Unreachable)",
+			"workflow/Unreachable",
+			UNREACHABLE_HEADER,
+			{ value: { kind: "triangle" }, issueUrl: ISSUE_URL },
+		],
+		"the panic should be named after its issue's code, and the issue hold the header and the info",
+	);
+});
+
+Deno.test("isUnreachablePanic accepts only an unreachable panic", () => {
+	// Given: an unreachable panic
+	const real = assertThrows(() => unreachable(), "unreachable should panic");
+
+	// Given: a hand-built panic with the same name, whose cause is no issue
+	const unissued = new Panic<UnreachableInfo>({
 		name: "Unreachable",
 		message: "",
 		cause: { issueUrl: undefined },
 	});
 
 	// When: the guard checks each
-	const verdicts = [real, forged, undefined].map(isUnreachablePanic);
+	const verdicts = [real, unissued, undefined].map(isUnreachablePanic);
 
 	// Then: only the real one passes
-	assertEquals(verdicts, [true, false, false]);
+	assertEquals(
+		verdicts,
+		[true, false, false],
+		"the guard should accept the panic unreachable threw, and no panic without an issue cause",
+	);
 });
 
 Deno.test("options cannot override unreachable's name", () => {
 	// Given: options carrying a name, passed through a wider variable
-	const options = { issueUrl: new URL("https://example.com"), name: "Evil" };
+	const options = { issueUrl: ISSUE_URL, name: "Evil" };
 
 	// When: unreachable runs with them
-	const thrown = assertThrows(() => unreachable(options), Panic);
+	const thrown = assertThrows(
+		() => unreachable(options),
+		Panic,
+		undefined,
+		"unreachable should panic",
+	);
 
 	// Then: the name is unreachable's own
-	assertEquals(thrown.name, "Panic (Unreachable)");
+	assertEquals(
+		thrown.name,
+		"Panic (workflow/Unreachable)",
+		"a name in the options should not rename the panic",
+	);
 });
 
 Deno.test("a runtime's hook and catchUnwind see an unreachable panic", () => {
@@ -153,26 +271,38 @@ Deno.test("a runtime's hook and catchUnwind see an unreachable panic", () => {
 	});
 
 	// When: unreachable runs inside the boundary
-	const result = runtime.catchUnwind(() => unreachable());
+	const result = runtime
+		.catchUnwind(() => unreachable())
+		.poll()
+		.expectReady("the work is sync");
+	// {}
 
-	// Then: the hook reported it, and the boundary returned it as Panicked
-	assertEquals(bugs, 1);
-	assert(isPanicked(result) && isUnreachablePanic(unwrapPanicked(result)));
+	// Then: the hook reported it, and the boundary settled it as Panicked
+	assertEquals(bugs, 1, "the hook should report the panic once");
+
+	assert(
+		result.isPanicked() && isUnreachablePanic(result.unwrapPanicked()),
+		"the boundary should settle the unreachable panic as Panicked",
+	);
 });
 
 Deno.test("unreachable and its guard have exact types", () => {
 	// Given: a caught value
-	const value: unknown = assertThrows(() => unreachable());
+	const value: unknown = assertThrows(
+		() => unreachable(),
+		"unreachable should panic",
+	);
 
 	// When: the guard narrows it
-	// Then: it is a Panic of UnreachableCause, and unreachable returns never
+
+	// Then: it is a Panic of UnreachableInfo, and unreachable returns never
 	if (isUnreachablePanic(value)) {
-		assertType<IsExact<typeof value, Panic<UnreachableCause>>>(true);
+		assertType<IsExact<typeof value, Panic<mini.Issue<UnreachableInfo>>>>(true);
 	}
 	assertType<IsExact<ReturnType<typeof unreachable>, never>>(true);
 	assertType<
 		IsExact<
-			UnreachableCause,
+			UnreachableInfo,
 			{ readonly value?: unknown; readonly issueUrl: URL | undefined }
 		>
 	>(true);
@@ -184,6 +314,7 @@ Deno.test("unreachable compiles only for a value narrowed to never", () => {
 	const notNarrowed: Shape = { kind: "circle", r: 1 };
 	const neverRun = (): void => {
 		// When: passing it, undefined, a name or a string URL
+
 		// Then: each is a type error
 		// @ts-expect-error a Shape is not never: the switch is not exhaustive
 		unreachable({ value: notNarrowed });
@@ -195,20 +326,34 @@ Deno.test("unreachable compiles only for a value narrowed to never", () => {
 		unreachable({ issueUrl: "https://example.com" });
 	};
 
-	assertEquals(typeof neverRun, "function");
+	assertEquals(
+		typeof neverRun,
+		"function",
+		"the rejected calls should exist only to be type-checked",
+	);
 });
 
 Deno.test("an unreachable panic widens to a Panic of unknown, never the reverse", () => {
-	// Given: a narrowed unreachable panic and a Panic of unknown cause
-	const narrow = assertThrows(() => unreachable());
-	assert(isUnreachablePanic(narrow));
+	// Given: a narrowed unreachable panic
+	const narrow = assertThrows(() => unreachable(), "unreachable should panic");
+
+	assert(
+		isUnreachablePanic(narrow),
+		"unreachable's panic should narrow to an unreachable panic",
+	);
+
+	// Given: a Panic of unknown cause
 	const wide = new Panic<unknown>({ message: "", cause: 1 });
 
 	// When: assigning between them both ways
 	// @ts-expect-error a Panic of unknown cause is not an unreachable panic
-	const narrowed: Panic<UnreachableCause> = wide;
+	const narrowed: Panic<mini.Issue<UnreachableInfo>> = wide;
 	const widened: Panic<unknown> = narrow;
 
 	// Then: only widening compiles
-	assertEquals([narrowed, widened], [wide, narrow]);
+	assertEquals(
+		[narrowed, widened],
+		[wide, narrow],
+		"both assignments should still run as plain assignments",
+	);
 });

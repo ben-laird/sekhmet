@@ -18,9 +18,11 @@ Deno.test("a virtual scheduler runs nothing until run, then everything in time o
 	scheduler.run();
 
 	// Then: nothing ran before, then each ran at its time, and the clock rests at the last
-	assertEquals(before, []);
-	assertEquals(heard, ["early", "late"]);
-	assertEquals(scheduler.now(), 30);
+	assertEquals(before, [], "nothing should run before run");
+
+	assertEquals(heard, ["early", "late"], "everything should run in time order");
+
+	assertEquals(scheduler.now(), 30, "the clock should stop at the last task");
 });
 
 Deno.test("tasks due at the same time run in the order they were scheduled", () => {
@@ -35,7 +37,11 @@ Deno.test("tasks due at the same time run in the order they were scheduled", () 
 	scheduler.run();
 
 	// Then: they ran first come, first served
-	assertEquals(heard, [1, 2, 3]);
+	assertEquals(
+		heard,
+		[1, 2, 3],
+		"tasks due together should run in the order they were scheduled",
+	);
 });
 
 Deno.test("work scheduled while running joins the same timeline", () => {
@@ -57,7 +63,11 @@ Deno.test("work scheduled while running joins the same timeline", () => {
 	scheduler.run();
 
 	// Then: the nested task ran at 10 + 15
-	assertEquals(times, [10, 25]);
+	assertEquals(
+		times,
+		[10, 25],
+		"work scheduled while running should join the same timeline",
+	);
 });
 
 Deno.test("cancelling a pending task removes it, once", () => {
@@ -75,8 +85,13 @@ Deno.test("cancelling a pending task removes it, once", () => {
 	scheduler.run();
 
 	// Then: only the first cancel did anything, and the task never ran
-	assertEquals([first, second], [true, false]);
-	assertEquals(heard, []);
+	assertEquals(
+		[first, second],
+		[true, false],
+		"cancelling should remove the task, once",
+	);
+
+	assertEquals(heard, [], "a cancelled task should never run");
 });
 
 Deno.test("a delay that is negative or not finite is a panic", () => {
@@ -84,10 +99,16 @@ Deno.test("a delay that is negative or not finite is a panic", () => {
 	const schedulers: Scheduler[] = [new VirtualScheduler(), realScheduler()];
 
 	// When: each is given bad delays
+
 	// Then: each panics, scheduling nothing
 	for (const scheduler of schedulers) {
 		for (const delay of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
-			assertThrows(() => scheduler.schedule({ work: () => {}, delay }), Panic);
+			assertThrows(
+				() => scheduler.schedule({ work: () => {}, delay }),
+				Panic,
+				"delay",
+				"a bad delay should panic, scheduling nothing",
+			);
 		}
 	}
 });
@@ -104,7 +125,17 @@ Deno.test("the real scheduler runs work on the runtime's timers", async () => {
 	});
 
 	// Then: the work ran no earlier than scheduled, and the cancel took
-	assertEquals(ranAt >= start, true);
-	assertEquals(cancelled(), true);
-	assertEquals(cancelled(), false);
+	assertEquals(
+		ranAt >= start,
+		true,
+		"the task should run no earlier than its delay",
+	);
+
+	assertEquals(
+		cancelled(),
+		true,
+		"the cancelled task should be reported cancelled",
+	);
+
+	assertEquals(cancelled(), false, "a task that ran should not be cancellable");
 });

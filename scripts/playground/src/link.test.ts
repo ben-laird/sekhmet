@@ -67,6 +67,7 @@ const STD_LINK: PlaygroundLink = {
 Deno.test("parseCommand", async (t) => {
 	await t.step("no argument asks for the status", () => {
 		// Given: no arguments
+
 		// When: parsing them
 		const parsed = parseCommand([]);
 
@@ -76,6 +77,7 @@ Deno.test("parseCommand", async (t) => {
 
 	await t.step("off and unlink both remove the link", () => {
 		// Given: either spelling of "off"
+
 		// When: parsing each
 		const parsed = [parseCommand(["off"]), parseCommand(["unlink"])];
 
@@ -88,6 +90,7 @@ Deno.test("parseCommand", async (t) => {
 
 	await t.step("main and checkout name this clone's checkout", () => {
 		// Given: either alias for the main checkout
+
 		// When: parsing each
 		const parsed = [parseCommand(["main"]), parseCommand(["checkout"])];
 
@@ -96,6 +99,7 @@ Deno.test("parseCommand", async (t) => {
 			ok: true,
 			value: { kind: "link", target: { kind: "checkout" } },
 		} as const;
+
 		assertEquals(parsed, [checkout, checkout]);
 	});
 
@@ -118,6 +122,7 @@ Deno.test("parseCommand", async (t) => {
 
 	await t.step("anything else is a branch, slashes included", () => {
 		// Given: a branch name with a slash
+
 		// When: parsing it
 		const parsed = parseCommand(["refactor/schema-declarative"]);
 
@@ -133,6 +138,7 @@ Deno.test("parseCommand", async (t) => {
 
 	await t.step("more than one argument is an error", () => {
 		// Given: two targets
+
 		// When: parsing them
 		const parsed = parseCommand(["main", "off"]);
 
@@ -145,6 +151,7 @@ Deno.test("parseWorktrees", async (t) => {
 	await t.step("reads each block's path and short branch name", () => {
 		// Given: porcelain output with a main checkout, a locked worktree and a
 		// detached one
+
 		// When: parsing it
 		const worktrees = parseWorktrees(PORCELAIN);
 
@@ -158,6 +165,7 @@ Deno.test("parseWorktrees", async (t) => {
 
 	await t.step("empty output means no worktrees", () => {
 		// Given: no output
+
 		// When: parsing it
 		const worktrees = parseWorktrees("");
 
@@ -171,6 +179,7 @@ Deno.test("findWorktree", async (t) => {
 
 	await t.step("finds the worktree that has the branch", () => {
 		// Given: worktrees including one on refactor/schema-declarative
+
 		// When: looking that branch up
 		const found = findWorktree({
 			worktrees,
@@ -186,13 +195,16 @@ Deno.test("findWorktree", async (t) => {
 
 	await t.step("a branch without a worktree lists those that have one", () => {
 		// Given: a branch no worktree has checked out
+
 		// When: looking it up
 		const found = findWorktree({ worktrees, branch: "feat/nowhere" });
 
 		// Then: the error names the branch and the available ones
 		assertEquals(found.ok, false);
 		if (found.ok) return;
+
 		assertStringIncludes(found.error, "`feat/nowhere`");
+
 		assertStringIncludes(found.error, "main, refactor/schema-declarative");
 	});
 });
@@ -246,6 +258,7 @@ Deno.test("decodePackage", async (t) => {
 Deno.test("buildLink", async (t) => {
 	await t.step("imports and links every package, sorted by name", () => {
 		// Given: three packages in a worktree, one unversioned
+
 		// When: building the link from the checkout's playground
 		const link = buildLink({
 			packages: PACKAGES,
@@ -275,6 +288,7 @@ Deno.test("buildLink", async (t) => {
 
 	await t.step("the checkout links to its own packages", () => {
 		// Given: the checkout as the target, with no compilerOptions
+
 		// When: building the link
 		const link = buildLink({
 			packages: [ENUM],
@@ -325,6 +339,7 @@ Deno.test("buildLink", async (t) => {
 
 	await t.step("root imports that are not an object are none", () => {
 		// Given: a root deno.json whose imports is a string
+
 		// When: building the link
 		const link = buildLink({
 			packages: [ENUM],
@@ -342,6 +357,7 @@ Deno.test("buildLink", async (t) => {
 Deno.test("applyLink", async (t) => {
 	await t.step("writes the owned keys into an empty config", () => {
 		// Given: no existing config
+
 		// When: applying a link
 		const merged = applyLink({ config: {}, link: LINK });
 
@@ -389,6 +405,7 @@ Deno.test("applyLink", async (t) => {
 
 	await t.step("an imports value that is not an object is an error", () => {
 		// Given: a config whose imports is a string
+
 		// When: applying a link
 		const merged = applyLink({ config: { imports: "x" }, link: LINK });
 
@@ -398,6 +415,7 @@ Deno.test("applyLink", async (t) => {
 
 	await t.step("writes the root imports and records them as ours", () => {
 		// Given: no existing config
+
 		// When: applying a link that carries root imports
 		const merged = applyLink({ config: {}, link: STD_LINK });
 
@@ -544,6 +562,7 @@ Deno.test("removeLink", async (t) => {
 
 	await t.step("an imports value that is not an object is an error", () => {
 		// Given: a config whose imports is an array
+
 		// When: removing the link
 		const remaining = removeLink({ imports: [] });
 
@@ -609,6 +628,7 @@ Deno.test("danglingLinks", async (t) => {
 Deno.test("describeStatus", async (t) => {
 	await t.step("unlinked says how to link", () => {
 		// Given: no link
+
 		// When: describing it
 		const text = describeStatus({
 			state: { kind: "unlinked" },
@@ -618,6 +638,7 @@ Deno.test("describeStatus", async (t) => {
 
 		// Then: it says the root workspace governs playground/
 		assertStringIncludes(text, "not linked");
+
 		assertStringIncludes(text, "deno task play:link");
 	});
 
@@ -660,7 +681,9 @@ Deno.test("describeStatus", async (t) => {
 
 		// Then: it counts the dangling links and suggests relinking or off
 		assertStringIncludes(text, "1 of 1 link paths no longer exist");
+
 		assertStringIncludes(text, "deno task play:link main");
+
 		assertStringIncludes(text, "deno task play:link off");
 	});
 });
@@ -675,6 +698,7 @@ Deno.test("parseConfig and formatConfig", async (t) => {
 
 		// Then: it is tab-indented and parses to the same object
 		assertEquals(text, '{\n\t"imports": {\n\t\t"a": "b"\n\t}\n}\n');
+
 		assertEquals(parseConfig(text), { ok: true, value: config });
 	});
 

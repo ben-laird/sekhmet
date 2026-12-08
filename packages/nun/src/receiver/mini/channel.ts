@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { LifetimePanics } from "@sekhmet/lifetime";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Nun } from "@/src/kernel/nun.ts";
 import { Sender } from "@/src/sender/sender.ts";
 import type { Receiver } from "./core.ts";
@@ -52,10 +52,10 @@ export interface Channel<T, E = never> {
  * ```
  */
 export function channel<T, E = never>(options: {
-	readonly panics: LifetimePanics;
+	readonly panics: PanicBoundary;
 }): Channel<T, E> {
 	const { panics } = options;
-	const node = new Nun<T, E>(panics.catchUnwind);
+	const node = new Nun<T, E>({ panics });
 	return {
 		sender: new Sender<T, E>({
 			deliver: (signal) => node.deliver(signal),

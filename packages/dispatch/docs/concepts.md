@@ -40,8 +40,9 @@ signal and keep the controller.
 
 To keep that split honest, a `DispatchSignal` has no public constructor, as
 `AbortSignal` has none: calling `new DispatchSignal()` from outside the
-package is a type error, and throws a `TypeError` if the types are bypassed.
-Signals come from a controller, a combinator or a static.
+package is a type error, and panics (`Panic (dispatch/IllegalConstructor)`,
+caused by an issue of that code) if the types are bypassed. Signals come
+from a controller, a combinator or a static.
 
 A `DispatchSignal` is covariant in `T`: a signal of `"done" | "cancelled"` is
 a signal of `string`, since a reader of the wider type is happy with any
@@ -59,6 +60,12 @@ get a clear answer without a `try`.
 That return is an `Option` rather than a `Poll` on purpose: it answers "was
 something already there?", not "is it ready yet?". Only `signal.poll()`
 returns a `Poll`: `Ready(value)` once dispatched, `Pending` before.
+
+Both are the method-chaining main classes (`@sekhmet/enum/option` and
+`@sekhmet/enum/poll`), as is `toVow()`'s `Vow` (`@sekhmet/vow`): the package
+has no main/mini split, so it hands out main values, and
+`end.dispatch(value).isNone()` reads without importing a mini function. A
+main value is a mini one too, so mini functions still accept it.
 
 ## Listeners never miss it
 
@@ -78,22 +85,29 @@ it from a synchronous listener and handle its outcome there.
 
 ## A throwing listener is a panic
 
-A listener shouldn't throw: one that does has a bug. The controller takes the
-`catchUnwind` of a `@sekhmet/panic` runtime and runs each listener inside it,
-so a throw is isolated and reported to that runtime's hook. The other
+A listener shouldn't throw: one that does has a bug. A listener runs on the
+dispatcher's stack, not on the stack of the code that added it, so nobody is
+waiting to catch its throw. That is why the controller takes a
+`PanicBoundary` from `@sekhmet/panic` (`{ panics }`) and runs each listener
+inside its `catchUnwind`, so a throw is isolated and reported to that
+runtime's hook. The other
 listeners still run, the signal is still dispatched, and `dispatch` returns
 normally.
 
-A hook that throws while reporting is a double fault, which `catchUnwind`
+A hook that throws while reporting is a double fault, which the boundary
 turns into a panic of its own. That one does propagate, since the runtime can
 no longer report it. Even then the dispatch completes first: every queued
 listener runs in order, the queue drains, and later listeners still run at
 once. Then `dispatch` rethrows the first such panic.
 
-The controller takes only `catchUnwind`, not the whole runtime, because that
-is all it needs: `new DispatchController<T>(runtime.catchUnwind)`. Derived
+The controller takes a `PanicBoundary`, the runtime narrowed to
+`catchUnwind` and `resumeUnwind`, so it can never replace the hook; pass the
+runtime itself: `new DispatchController<T>({ panics: runtime })`. Derived
 signals need no runtime of their own, since each of their listeners runs
-inside a root controller's boundary.
+inside a root controller's boundary. Neither does `DispatchSignal.dispatched`:
+its listeners run at once, inside the `whenDispatched` call that adds them,
+where a caller is waiting, so a throw propagates to that caller, or to the
+root boundary whose listener added them.
 
 ## Derived signals hold no subscription
 
@@ -110,7 +124,8 @@ Two consequences follow:
   listeners and polls read it. A mapping that throws poisons the signal,
   like Rust's `LazyLock`: its throw goes to whoever ran it first (a
   listener's boundary reports it, or `poll()` throws it), and every later
-  read panics as `Panic (Poisoned)` with the original payload as its cause.
+  read panics as `Panic (dispatch/Poisoned)`, caused by an issue of that
+  code whose value holds the original payload as its `cause`.
   Each listener's boundary reports its own poison panic, and `poll()` throws
   one to its caller. A throw can't be replayed honestly, and running the
   mapping again would break the run-once promise.

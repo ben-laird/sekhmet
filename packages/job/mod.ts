@@ -22,7 +22,6 @@
  * @example
  * ```ts
  * import { always, defineJobs, runJobs } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assert, assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs((meta: { readonly release: boolean }) => {
@@ -44,17 +43,17 @@
  * 	run: (_r, { publish }) => publish.isSucceeded(),
  * });
  *
- * const report = unwrap(
- * 	await runJobs({ jobs: { publish, cleanup }, meta: { release: false } }),
- * );
+ * const report = (
+ * 	await runJobs({ jobs: { publish, cleanup }, meta: { release: false } })
+ * ).unwrap();
  * assert(report.passed);
- * assertEquals(report.outcomes.publish.value().unwrap(), "would publish 1.2.0");
+ * assertEquals(report.outcomes.publish.succeeded().unwrap(), "would publish 1.2.0");
  * ```
  *
  * @module
  */
 
-export type { Cleanup, CleanupMisuseCause } from "./src/cleanup.ts";
+export type { Cleanup } from "./src/cleanup.ts";
 export {
 	always,
 	type Condition,
@@ -75,18 +74,20 @@ export {
 	Skipped,
 	Succeeded,
 } from "./src/end/main/mod.ts";
-export { JobEvent, type JobEventVariants } from "./src/event.ts";
-export type { NonPlainPlanCause } from "./src/graph.ts";
+// The event constructors live at `@sekhmet/job/event`: `Skipped`, `Blocked`
+// and `Cancelled` would collide with JobEnd's.
 export {
-	Cycle,
-	DuplicateKey,
-	type DuplicateKeyCause,
-	DuplicateName,
-	GraphError,
-	type GraphErrorVariants,
-	UndeclaredGuardRead,
-	type UndeclaredGuardReadCause,
-} from "./src/graph-error.ts";
+	type BlockedEvent,
+	type CancelledEvent,
+	type FinishedEvent,
+	JobEvent,
+	type JobEventVariants,
+	type SkippedEvent,
+	type StartedEvent,
+	type StepEvent,
+	type StepFailedEvent,
+} from "./src/event/main/mod.ts";
+export * from "./src/graph-error/main/mod.ts";
 export {
 	failed,
 	type SucceededWithOptions,
@@ -138,7 +139,6 @@ export {
 } from "./src/plan.ts";
 export {
 	type JobEnds,
-	type JobMisuseCause,
 	type OptionalMetaRunOptions,
 	type RunOptions,
 	type RunReport,

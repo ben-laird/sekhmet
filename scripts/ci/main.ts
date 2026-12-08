@@ -57,6 +57,8 @@ export const EXIT_CODES = {
 	TESTS_TIMED_OUT: 13,
 	/** Exit code when any step but Deno Test outlives {@linkcode STEP_TIMEOUT_MS} and is killed */
 	STEP_TIMED_OUT: 14,
+	/** Exit code when the docs site cannot be planned, as with a dead link between pages */
+	DOCS_SITE_FAILED: 15,
 } as const;
 
 /**
@@ -129,35 +131,6 @@ export async function coverageDirFor({
 }
 
 /**
- * The Biome CI check, over the whole project or the given paths.
- *
- * The npm launcher needs `--allow-env` (reads `BIOME_BINARY`) and
- * `--allow-run` (spawns the native binary). Without `--allow-run` it prints
- * nothing and exits 0, so the check silently passes.
- *
- * @param options.paths - Files or directories to check (default: the project)
- * @returns The command to run
- */
-export function biomeCiCommand({
-	paths = [],
-}: {
-	paths?: string[];
-} = {}): StepCommand {
-	return {
-		program: "deno",
-		args: [
-			"run",
-			"--no-prompt",
-			"--allow-env",
-			"--allow-run",
-			"@biomejs/biome",
-			"ci",
-			...paths,
-		],
-	};
-}
-
-/**
  * A gate tool run over the paths git does not ignore (see `gate-files.ts`),
  * so gitignored scratch in `playground/` never fails the gate while the
  * editor and a hand-run `deno lint` or `deno test` still cover it.
@@ -225,8 +198,9 @@ export function denoTestArgs({
  * - `doc-lint`: `deno doc --lint` per workspace member over its export set,
  *   which is what JSR documents
  * - `static`: README/LICENSE, exports, entrypoint module docs, README
- *   examples, imports, `publish.exclude`, Given/When/Then, README/JSDoc
- *   specifier, module state and `todo` checks
+ *   examples, imports, `publish.exclude`, Given/When/Then, assertion
+ *   message, test form, glossary, README/JSDoc specifier, module state and
+ *   `todo` checks
  *
  * Known failures are allowlisted in `src/readiness/allowlisted.ts`.
  *
@@ -277,7 +251,8 @@ export function jsrDryRunCommand({ isCI }: { isCI: boolean }): StepCommand {
 /**
  * The CI workflow's steps for a run:
  * - Parallel linting (Deno lint, Biome check, per-package documentation lint,
- *   publish readiness, generated-main freshness, `dv validate`, JSR dry run)
+ *   publish readiness, generated-main freshness, docs-site plan,
+ *   `dv validate`, JSR dry run)
  * - Type checking
  * - Testing with coverage
  * - Coverage reporting
@@ -328,6 +303,13 @@ export function ciSteps({ isCI, isAI, coverageDir }: CIRun): WorkflowStep[] {
 			exitCode: EXIT_CODES.GENERATED_MAIN_STALE,
 
 			command: { program: "deno", args: ["task", "gen:main", "--check"] },
+		},
+		{
+			name: "Docs Site",
+			showOutput: (status) => isCI || status === "failed",
+			exitCode: EXIT_CODES.DOCS_SITE_FAILED,
+
+			command: { program: "deno", args: ["task", "docs:assemble", "--check"] },
 		},
 		{
 			name: "dv Validate",

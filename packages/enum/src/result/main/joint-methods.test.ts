@@ -1,0 +1,1091 @@
+/**
+ * What main `Result`'s `and`, `andThen`, `or` and `orElse` accept, and the
+ * exact type they return, which is what mini's functions infer: a step
+ * supplies the error (or value) of a receiver that has none, and generic code
+ * chains without annotations. `infers-as-mini.test.ts` compares the two forms
+ * call by call.
+ */
+
+import { assert, assertEquals } from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
+import type * as mini from "../mini/mod.ts";
+import { Err, Ok, type Result } from "./mod.ts";
+
+/** A lookup's error: nothing has the id. */
+class NotFound {
+	/** The id looked up */
+	readonly id = "a";
+}
+
+/** A lookup's error: the caller may not read it. */
+class Denied {
+	/** Who asked */
+	readonly user = "b";
+}
+
+/** A missing file. */
+interface Missing {
+	/** Where it was looked for */
+	readonly path: string;
+}
+
+/** A slow file, which has everything {@link Missing} has. */
+interface Timeout extends Missing {
+	/** How long was waited */
+	readonly ms: number;
+}
+
+/** What a drawing holds: a type a step's literal must fit. */
+type Shape =
+	| { readonly kind: "circle"; readonly radius: number }
+	| { readonly kind: "square"; readonly side: number };
+// {}
+
+/** A lookup's result, as a helper with no annotation returns it. */
+const lookUp = (found: boolean) => (found ? Ok(1) : Err(new NotFound()));
+
+/** What the generic helpers below build their chains from. */
+interface Parts<T, E> {
+	/** The receiver */
+	readonly result: Result<T, E>;
+	/** A value, whose `Ok` leaves the error open */
+	readonly value: T;
+	/** An error, whose `Err` leaves the value open */
+	readonly error: E;
+	/** A step declared to have both types */
+	readonly other: Result<T, E>;
+	/** One that takes the value */
+	readonly next: (value: T) => Result<T, E>;
+	/** One that takes the error */
+	readonly rescue: (error: E) => Result<T, E>;
+	/** Which arm a ternary takes */
+	readonly ready: boolean;
+}
+
+Deno.test("a step supplies the type of a receiver that has none", () => {
+	// Given: steps that can and can't fail
+	const fails = () => Err(new NotFound());
+
+	// When: an Ok is followed, and an Err recovered
+	const followed = Ok(1).andThen(fails);
+	const followedBy = Ok(1).and(fails());
+	const recovered = Err("x").orElse(() => Ok(1));
+	const recoveredBy = Err("x").or(Ok(1));
+
+	// Then: the step decides the type the receiver leaves open
+	assertType<IsExact<typeof followed, Result<never, NotFound>>>(true);
+	assertType<IsExact<typeof followedBy, Result<never, NotFound>>>(true);
+	assertType<IsExact<typeof recovered, Result<number, never>>>(true);
+	assertType<IsExact<typeof recoveredBy, Result<number, never>>>(true);
+
+	assertEquals(
+		recovered.unwrap(),
+		1,
+		"a recovered Err should hold the step's value",
+	);
+
+	// When: the step is the one that leaves it open
+	const kept = Err<number, NotFound>(new NotFound()).andThen(() => Ok(1));
+	const keptValue = Ok(1).or(Err("x"));
+
+	// Then: the receiver's type stands, as the step leaves it open
+	assertType<IsExact<typeof kept, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof keptValue, Result<number, string>>>(true);
+
+	// When: the step itself has arms
+	const checked = Ok(1).andThen((n) => (n > 0 ? Ok("a") : Err(new Denied())));
+
+	// Then: they are the step's one type
+	assertType<IsExact<typeof checked, Result<string, Denied>>>(true);
+});
+
+Deno.test("a step's declared union is kept whole where the receiver has no type", async (t) => {
+	await t.step("two unrelated classes", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Ok<string, NotFound | Denied>("a");
+		const holds = Err<NotFound | Denied, Denied>(new Denied());
+
+		// When: the first follows an Ok, by value, by callback and by name
+		const withAnd = Ok(1).and(fails);
+		const withAndThen = Ok(1).andThen(() => fails);
+		const byName = Ok(1).andThen(
+			(_: number): Result<string, NotFound | Denied> => fails,
+		);
+		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
+
+		// Then: the chain fails with either
+		assertType<IsExact<typeof withAnd, Result<string, NotFound | Denied>>>(
+			true,
+		);
+		assertType<IsExact<typeof withAndThen, Result<string, NotFound | Denied>>>(
+			true,
+		);
+		assertType<IsExact<typeof byName, Result<string, NotFound | Denied>>>(true);
+		assertType<IsExact<typeof branching, Result<string, NotFound | Denied>>>(
+			true,
+		);
+
+		// When: the second recovers an Err
+		const withOr = Err(1).or(holds);
+		const withOrElse = Err(1).orElse(() => holds);
+		const orByName = Err(1).orElse(
+			(_: number): Result<NotFound | Denied, Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<IsExact<typeof withOr, Result<NotFound | Denied, Denied>>>(true);
+		assertType<IsExact<typeof withOrElse, Result<NotFound | Denied, Denied>>>(
+			true,
+		);
+		assertType<IsExact<typeof orByName, Result<NotFound | Denied, Denied>>>(
+			true,
+		);
+
+		// When: steps of each follow
+		const again = withAnd.and(fails).andThen(() => fails);
+		const orAgain = withOr.or(holds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<IsExact<typeof again, Result<string, NotFound | Denied>>>(true);
+		assertType<IsExact<typeof orAgain, Result<NotFound | Denied, Denied>>>(
+			true,
+		);
+
+		assertEquals(again.unwrap(), "a", "the last step's value should be held");
+	});
+
+	await t.step("two where Timeout fits Missing", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Ok<string, Missing | Timeout>("a");
+		const holds = Err<Missing | Timeout, Denied>(new Denied());
+
+		// When: the first follows an Ok, by value, by callback and by name
+		const withAnd = Ok(1).and(fails);
+		const withAndThen = Ok(1).andThen(() => fails);
+		const byName = Ok(1).andThen(
+			(_: number): Result<string, Missing | Timeout> => fails,
+		);
+		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
+
+		// Then: the chain fails with either
+		assertType<IsExact<typeof withAnd, Result<string, Missing | Timeout>>>(
+			true,
+		);
+		assertType<IsExact<typeof withAndThen, Result<string, Missing | Timeout>>>(
+			true,
+		);
+		assertType<IsExact<typeof byName, Result<string, Missing | Timeout>>>(true);
+		assertType<IsExact<typeof branching, Result<string, Missing | Timeout>>>(
+			true,
+		);
+
+		// When: the second recovers an Err
+		const withOr = Err(1).or(holds);
+		const withOrElse = Err(1).orElse(() => holds);
+		const orByName = Err(1).orElse(
+			(_: number): Result<Missing | Timeout, Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<IsExact<typeof withOr, Result<Missing | Timeout, Denied>>>(true);
+		assertType<IsExact<typeof withOrElse, Result<Missing | Timeout, Denied>>>(
+			true,
+		);
+		assertType<IsExact<typeof orByName, Result<Missing | Timeout, Denied>>>(
+			true,
+		);
+
+		// When: steps of each follow
+		const again = withAnd.and(fails).andThen(() => fails);
+		const orAgain = withOr.or(holds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<IsExact<typeof again, Result<string, Missing | Timeout>>>(true);
+		assertType<IsExact<typeof orAgain, Result<Missing | Timeout, Denied>>>(
+			true,
+		);
+
+		assertEquals(again.unwrap(), "a", "the last step's value should be held");
+	});
+
+	await t.step("two tagged objects", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Ok<string, Shape>("a");
+		const holds = Err<Shape, Denied>(new Denied());
+
+		// When: the first follows an Ok, by value, by callback and by name
+		const withAnd = Ok(1).and(fails);
+		const withAndThen = Ok(1).andThen(() => fails);
+		const byName = Ok(1).andThen((_: number): Result<string, Shape> => fails);
+		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
+
+		// Then: the chain fails with either
+		assertType<IsExact<typeof withAnd, Result<string, Shape>>>(true);
+		assertType<IsExact<typeof withAndThen, Result<string, Shape>>>(true);
+		assertType<IsExact<typeof byName, Result<string, Shape>>>(true);
+		assertType<IsExact<typeof branching, Result<string, Shape>>>(true);
+
+		// When: the second recovers an Err
+		const withOr = Err(1).or(holds);
+		const withOrElse = Err(1).orElse(() => holds);
+		const orByName = Err(1).orElse((_: number): Result<Shape, Denied> => holds);
+
+		// Then: the chain holds either
+		assertType<IsExact<typeof withOr, Result<Shape, Denied>>>(true);
+		assertType<IsExact<typeof withOrElse, Result<Shape, Denied>>>(true);
+		assertType<IsExact<typeof orByName, Result<Shape, Denied>>>(true);
+
+		// When: steps of each follow
+		const again = withAnd.and(fails).andThen(() => fails);
+		const orAgain = withOr.or(holds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<IsExact<typeof again, Result<string, Shape>>>(true);
+		assertType<IsExact<typeof orAgain, Result<Shape, Denied>>>(true);
+
+		assertEquals(again.unwrap(), "a", "the last step's value should be held");
+	});
+
+	await t.step("primitives of several kinds", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Ok<string, string | number | null>("a");
+		const holds = Err<string | number | null, Denied>(new Denied());
+
+		// When: the first follows an Ok, by value, by callback and by name
+		const withAnd = Ok(1).and(fails);
+		const withAndThen = Ok(1).andThen(() => fails);
+		const byName = Ok(1).andThen(
+			(_: number): Result<string, string | number | null> => fails,
+		);
+		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
+
+		// Then: the chain fails with either
+		assertType<IsExact<typeof withAnd, Result<string, string | number | null>>>(
+			true,
+		);
+		assertType<
+			IsExact<typeof withAndThen, Result<string, string | number | null>>
+		>(true);
+		assertType<IsExact<typeof byName, Result<string, string | number | null>>>(
+			true,
+		);
+		assertType<
+			IsExact<typeof branching, Result<string, string | number | null>>
+		>(true);
+
+		// When: the second recovers an Err
+		const withOr = Err(1).or(holds);
+		const withOrElse = Err(1).orElse(() => holds);
+		const orByName = Err(1).orElse(
+			(_: number): Result<string | number | null, Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<IsExact<typeof withOr, Result<string | number | null, Denied>>>(
+			true,
+		);
+		assertType<
+			IsExact<typeof withOrElse, Result<string | number | null, Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof orByName, Result<string | number | null, Denied>>
+		>(true);
+
+		// When: steps of each follow
+		const again = withAnd.and(fails).andThen(() => fails);
+		const orAgain = withOr.or(holds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<IsExact<typeof again, Result<string, string | number | null>>>(
+			true,
+		);
+		assertType<IsExact<typeof orAgain, Result<string | number | null, Denied>>>(
+			true,
+		);
+
+		assertEquals(again.unwrap(), "a", "the last step's value should be held");
+	});
+
+	await t.step("tuples", () => {
+		// Given: a step declared to fail with either, and one to hold either
+		const fails = Ok<string, [number] | [string, string]>("a");
+		const holds = Err<[number] | [string, string], Denied>(new Denied());
+
+		// When: the first follows an Ok, by value, by callback and by name
+		const withAnd = Ok(1).and(fails);
+		const withAndThen = Ok(1).andThen(() => fails);
+		const byName = Ok(1).andThen(
+			(_: number): Result<string, [number] | [string, string]> => fails,
+		);
+		const branching = Ok(1).andThen((n) => (n > 0 ? fails : Ok("b")));
+
+		// Then: the chain fails with either
+		assertType<
+			IsExact<typeof withAnd, Result<string, [number] | [string, string]>>
+		>(true);
+		assertType<
+			IsExact<typeof withAndThen, Result<string, [number] | [string, string]>>
+		>(true);
+		assertType<
+			IsExact<typeof byName, Result<string, [number] | [string, string]>>
+		>(true);
+		assertType<
+			IsExact<typeof branching, Result<string, [number] | [string, string]>>
+		>(true);
+
+		// When: the second recovers an Err
+		const withOr = Err(1).or(holds);
+		const withOrElse = Err(1).orElse(() => holds);
+		const orByName = Err(1).orElse(
+			(_: number): Result<[number] | [string, string], Denied> => holds,
+		);
+
+		// Then: the chain holds either
+		assertType<
+			IsExact<typeof withOr, Result<[number] | [string, string], Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof withOrElse, Result<[number] | [string, string], Denied>>
+		>(true);
+		assertType<
+			IsExact<typeof orByName, Result<[number] | [string, string], Denied>>
+		>(true);
+
+		// When: steps of each follow
+		const again = withAnd.and(fails).andThen(() => fails);
+		const orAgain = withOr.or(holds).orElse(() => holds);
+
+		// Then: they fit
+		assertType<
+			IsExact<typeof again, Result<string, [number] | [string, string]>>
+		>(true);
+		assertType<
+			IsExact<typeof orAgain, Result<[number] | [string, string], Denied>>
+		>(true);
+
+		assertEquals(again.unwrap(), "a", "the last step's value should be held");
+	});
+});
+
+Deno.test("a step whose own type nothing fixes takes the receiver's", () => {
+	// Given: steps generic in the error, and in the value
+	const parse = <T, E>(value: T): Result<T, E> => Ok<T, E>(value);
+	const refuse = <T, E>(error: E): Result<T, E> => Err<T, E>(error);
+
+	// When: they follow an Ok, or recover an Err
+	const parsed = Ok(1).andThen((n) => parse(n));
+	const parsedBy = Ok(1).and(parse("a"));
+	const branching = Ok(1).andThen((n) => {
+		return n > 0 ? parse(n) : Err(new NotFound());
+	});
+	const refused = Err("x").orElse((error) => refuse(error));
+	const refusedBy = Err("x").or(refuse("y"));
+
+	// Then: they can't fail, or hold a value, unless an arm says so
+	assertType<IsExact<typeof parsed, Result<number, never>>>(true);
+	assertType<IsExact<typeof parsedBy, Result<string, never>>>(true);
+	assertType<IsExact<typeof branching, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof refused, Result<never, string>>>(true);
+	assertType<IsExact<typeof refusedBy, Result<never, string>>>(true);
+
+	// When: steps that can fail follow
+	const missing = parsed.andThen(() => Err(new NotFound()));
+	// @ts-expect-error: the chain fails with NotFound
+	const mismatched = (): unknown => missing.andThen(() => Err(new Denied()));
+
+	// Then: the first decides the error, and the second must fit it
+	assertType<IsExact<typeof missing, Result<never, NotFound>>>(true);
+
+	assertEquals(typeof mismatched, "function", "it should only be written");
+
+	// Then: a receiver that has an error, or arms, keeps it
+	const found: Result<number, NotFound> = Ok(1);
+	const kept = found.andThen((n) => parse(n));
+	const keptArms = lookUp(true).andThen((n) => parse(n));
+	assertType<IsExact<typeof kept, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof keptArms, Result<number, NotFound>>>(true);
+});
+
+Deno.test("a conditional's two arms infer exactly in all four methods", () => {
+	// Given: a Result from a helper with no annotation
+	const arms = lookUp(true);
+
+	// When: calling each method on it
+	const withAnd = arms.and(Ok("a"));
+	const withAndThen = arms.andThen((n) => Ok(n * 2));
+	const same = arms.andThen((n) => Ok(n));
+	const failing = arms.andThen(() => Err(new NotFound()));
+	const withArms = arms.andThen(() => lookUp(false));
+	const withOr = arms.or(Ok(0));
+	const withOrElse = arms.orElse((error) => Ok(error.id.length));
+	const refused = arms.orElse((error) => Err(error));
+
+	// Then: each takes the Ok arm's value and the Err arm's error
+	assertType<IsExact<typeof withAnd, Result<string, NotFound>>>(true);
+	assertType<IsExact<typeof withAndThen, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof same, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof failing, Result<never, NotFound>>>(true);
+	assertType<IsExact<typeof withArms, Result<number, NotFound>>>(true);
+	assertType<IsExact<typeof withOr, Result<number, never>>>(true);
+	assertType<IsExact<typeof withOrElse, Result<number, never>>>(true);
+	assertType<IsExact<typeof refused, Result<number, NotFound>>>(true);
+
+	// When: writing a step of another type
+	const calls = [
+		// @ts-expect-error: the Err arm holds a NotFound
+		(): unknown => arms.and(Err(new Denied())),
+		// @ts-expect-error: nor does a callback change it
+		(): unknown => arms.andThen(() => Err(new Denied())),
+		// @ts-expect-error: the Ok arm holds a number
+		(): unknown => arms.or(Ok("a")),
+		// @ts-expect-error: nor does a callback change it
+		(): unknown => arms.orElse(() => Ok("a")),
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 4, "each mismatch should only be written");
+});
+
+Deno.test("a receiver that a predicate narrowed is read as holding its variant's type in both places", () => {
+	// Given: a lookup that can miss
+	const found: Result<number, NotFound> = Ok<number, NotFound>(1);
+
+	// When: it is known to be Ok
+	if (found.isOk()) {
+		const rejected = [
+			// @ts-expect-error: the narrowed Ok's number is taken for the error
+			// too, so a Denied is rejected, though the Ok has no error (accepted)
+			(): unknown => found.and(Err(new Denied())),
+			// @ts-expect-error: the same, so even its own NotFound is
+			(): unknown => found.and(Err(new NotFound())),
+			// @ts-expect-error: it holds a number, so a string is rightly rejected
+			(): unknown => found.or(Ok("a")),
+		];
+		const followed = found.andThen((n) => Ok(String(n)));
+		const kept = found.or(Ok(2));
+		const named = found.and<never, NotFound>(Err(new NotFound()));
+		const namedBy = found.andThen<string, NotFound>((n) => Ok(String(n)));
+
+		// Then: the error is the value's type, a fallback keeps the value, and
+		// naming the types takes another error
+		assertType<IsExact<typeof followed, Result<string, number>>>(true);
+		assertType<IsExact<typeof kept, Result<number, never>>>(true);
+		assertType<IsExact<typeof named, Result<never, NotFound>>>(true);
+		assertType<IsExact<typeof namedBy, Result<string, NotFound>>>(true);
+
+		assertEquals(rejected.length, 3, "each should only be written");
+	}
+
+	// When: it is known not to be Ok, which leaves both variants
+	if (!found.isOk()) {
+		const kept = found.andThen((n: number) => Ok(n));
+		assertType<IsExact<typeof kept, Result<number, NotFound>>>(true);
+	}
+
+	// When: it is known to be an Err
+	const missed: Result<number, NotFound> = Err<number, NotFound>(
+		new NotFound(),
+	);
+	if (missed.isErr()) {
+		const rejected = [
+			// @ts-expect-error: the narrowed Err's NotFound is taken for the
+			// value too, so a string is rejected, though the Err has no value
+			(): unknown => missed.orElse((error) => Ok(error.id)),
+			// @ts-expect-error: the same, so even a default of its own number is
+			(): unknown => missed.or(Ok(0)),
+			// @ts-expect-error: the same, through a callback
+			(): unknown => missed.orElse(() => Ok(0)),
+			// @ts-expect-error: it holds a NotFound, so a Denied is rightly rejected
+			(): unknown => missed.and(Err(new Denied())),
+		];
+		const kept = missed.andThen(() => Err(new NotFound()));
+		const named = missed.orElse<never, string>((error) => Ok(error.id));
+		const defaulted = missed.or<never, number>(Ok(0));
+		const defaultedBy = missed.orElse<never, number>(() => Ok(0));
+
+		// Then: its own error still follows, and naming the types takes a value
+		assertType<IsExact<typeof kept, Result<never, NotFound>>>(true);
+		assertType<IsExact<typeof named, Result<string, never>>>(true);
+		assertType<IsExact<typeof defaulted, Result<number, never>>>(true);
+		assertType<IsExact<typeof defaultedBy, Result<number, never>>>(true);
+
+		assertEquals(rejected.length, 4, "each should only be written");
+	}
+});
+
+Deno.test("a receiver that isOkAnd or isErrAnd narrowed is read from its variant too", () => {
+	// Given: lookups narrowed to a found 1, and to a NotFound
+	const found: Result<1 | 2, NotFound> = Ok<1 | 2, NotFound>(1);
+	const missed: Result<number, NotFound | Denied> = Err<
+		number,
+		NotFound | Denied
+	>(new NotFound());
+
+	// When: following the 1
+	if (found.isOkAnd((n): n is 1 => n === 1)) {
+		const followed = found.andThen((value) => Ok([value]));
+		// @ts-expect-error: the 1 is taken for the error too
+		const denied = (): unknown => found.andThen(() => Err(new Denied()));
+
+		// Then: the 1 is in both places
+		assertType<IsExact<typeof followed, Result<1[], 1>>>(true);
+
+		assertEquals(typeof denied, "function", "it should only be written");
+	}
+
+	// When: recovering the NotFound
+	if (
+		missed.isErrAnd((error): error is NotFound => error instanceof NotFound)
+	) {
+		const kept = missed.orElse((error) => Err(error));
+		// @ts-expect-error: the NotFound is taken for the value too
+		const recovered = (): unknown => missed.orElse((error) => Ok(error.id));
+
+		// Then: the NotFound is in both places
+		assertType<IsExact<typeof kept, Result<NotFound, NotFound>>>(true);
+
+		assertEquals(typeof recovered, "function", "it should only be written");
+	}
+});
+
+Deno.test("generic code that narrows can't follow, even with the error it shares", () => {
+	// Given: a function generic over both types, whose next step shares E
+	const follow = <T, E, U>({
+		first,
+		next,
+	}: {
+		readonly first: Result<T, E>;
+		readonly next: Result<U, E>;
+	}): Result<U, E> | undefined => {
+		// @ts-expect-error: the narrowed Ok's T is taken for E too (accepted)
+		return first.isOk() ? first.and(next) : undefined;
+	};
+
+	// When: naming the types
+	const named = <T, E, U>({
+		first,
+		next,
+	}: {
+		readonly first: Result<T, E>;
+		readonly next: Result<U, E>;
+	}): Result<U, E> | undefined => {
+		return first.isOk() ? first.and<U, E>(next) : undefined;
+	};
+	const followed = named({
+		first: Ok<number, NotFound>(1),
+		next: Ok<string, NotFound>("b"),
+	});
+
+	// Then: it compiles and follows the Ok
+	assertType<IsExact<typeof followed, Result<string, NotFound> | undefined>>(
+		true,
+	);
+
+	assertEquals(
+		[typeof follow, followed?.unwrap()],
+		["function", "b"],
+		"the rejected function should only be written, and the named one run",
+	);
+});
+
+Deno.test("code generic over a Result's types chains, and returns without an annotation", () => {
+	// Given: helpers generic over the value and the error
+	const twice = <T, E>(
+		result: Result<T, E>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E> => result.andThen(next).andThen(next);
+	const inferred = <T, E>(
+		result: Result<T, E>,
+		next: (value: T) => mini.Result<T, E>,
+	) => result.andThen(next).andThen(next);
+	const mixed = <T, E>(result: Result<T, E>, value: T): Result<T, E> => {
+		const chained = result.andThen((held) => Ok(held));
+		const failed = chained.orElse((error) => Err(error));
+
+		return failed.and(result).or(Ok(value));
+	};
+	const opened = <T, E>(
+		result: Result<T, never>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E> => result.andThen(next);
+
+	// When: calling them, and naming the inferred one's result
+	const annotated = <T, E>(
+		result: Result<T, E>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E> => inferred(result, next);
+	const increment = (n: number): Result<number, NotFound> => Ok(n + 1);
+	const results = [
+		twice(Ok<number, NotFound>(1), increment),
+		annotated(Ok<number, NotFound>(1), increment),
+		mixed(Ok<number, NotFound>(1), 2),
+		opened(Ok(1), increment),
+	];
+
+	// Then: each is a Result of them
+	assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+	assertEquals(
+		results.map((result) => result.unwrap()),
+		[3, 3, 1, 2],
+		"each should run its steps",
+	);
+
+	// When: a step fails with another type parameter, or with a class
+	const calls = [
+		// @ts-expect-error: F isn't E
+		<T, E, F>(r: Result<T, E>, s: Result<T, F>): Result<T, E | F> => r.and(s),
+		// @ts-expect-error: a NotFound isn't E
+		<T, E>(r: Result<T, E>): unknown => r.andThen(() => Err(new NotFound())),
+	];
+
+	// Then: neither compiles
+	assertEquals(calls.length, 2, "each mismatch should only be written");
+});
+
+Deno.test("a step that can't fail, or can't succeed, leaves generic code its types", () => {
+	// Given: helpers generic over the value and the error, whose first step
+	// is declared to have no error, or no value, and whose second has both
+	/** What the second steps hold. */
+	const NEXT = 2;
+
+	const andThenTwice = <T, E>(
+		result: Result<T, E>,
+		keep: (value: T) => Result<T, never>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E> => result.andThen(keep).andThen(next);
+	const andTwice = <T, E>(
+		result: Result<T, E>,
+		kept: Result<T, never>,
+		next: Result<T, E>,
+	): Result<T, E> => result.and(kept).and(next);
+	const orElseTwice = <T, E>(
+		result: Result<T, E>,
+		refuse: (error: E) => Result<never, E>,
+		next: (error: E) => Result<T, E>,
+	): Result<T, E> => result.orElse(refuse).orElse(next);
+	const orTwice = <T, E>(
+		result: Result<T, E>,
+		refused: Result<never, E>,
+		next: Result<T, E>,
+	): Result<T, E> => result.or(refused).or(next);
+
+	// Given: one whose receiver's error is a union, and one that has none
+	const failsLater = <T, E>(
+		result: Result<T, E | NotFound>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E | NotFound> => {
+		return result.andThen(next).andThen(() => Err(new NotFound()));
+	};
+	const opened = <T, E>(
+		result: Result<T, never>,
+		next: (value: T) => Result<T, E>,
+	): Result<T, E> => result.andThen(next).andThen(next);
+
+	// When: calling them
+	const found = Ok<number, NotFound>(1);
+	const missing = Err<number, NotFound>(new NotFound());
+	const fallback = Ok<number, NotFound>(NEXT);
+	const next = (): Result<number, NotFound> => fallback;
+	const results = [
+		andThenTwice(found, (n) => Ok(n), next),
+		andTwice(found, Ok(1), fallback),
+		orElseTwice(missing, (error) => Err(error), next),
+		orTwice(missing, Err(new NotFound()), fallback),
+		opened(Ok(1), next),
+	];
+	const failed = failsLater(found, next);
+
+	// Then: each is a Result of what its code is generic over
+	assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+	assertEquals(
+		results.map((result) => result.unwrap()),
+		[NEXT, NEXT, NEXT, NEXT, NEXT],
+		"each should run both steps",
+	);
+
+	assert(failed.isErr(), "the last step should fail");
+
+	// When: the second step has another type
+	const calls = [
+		<T, E>(r: Result<T, E>, s: Result<T, never>): unknown => {
+			// @ts-expect-error: a NotFound isn't E
+			return r.and(s).andThen(() => Err(new NotFound()));
+		},
+		<T, E, F>(
+			r: Result<T, E>,
+			s: Result<T, never>,
+			next: Result<T, F>,
+		): unknown => {
+			// @ts-expect-error: F isn't E
+			return r.and(s).and(next);
+		},
+		<T, U, E>(
+			r: Result<T, E>,
+			s: Result<never, E>,
+			next: Result<U, E>,
+		): unknown => {
+			// @ts-expect-error: U isn't T
+			return r.or(s).or(next);
+		},
+	];
+
+	// Then: none compiles
+	assertEquals(calls.length, 3, "each mismatch should only be written");
+});
+
+Deno.test("in generic code, an open step's result goes where a declared step's does", async (t) => {
+	// Given: a Result that is Ok and one that isn't, with the parts of each
+	// chain
+	/** What each declared step holds. */
+	const LAST = 2;
+
+	const steps = {
+		value: 1,
+		error: new NotFound(),
+		other: Ok<number, NotFound>(LAST),
+		next: () => Ok<number, NotFound>(LAST),
+		rescue: () => Ok<number, NotFound>(LAST),
+		ready: true,
+	};
+	const found: Parts<number, NotFound> = {
+		...steps,
+		result: Ok<number, NotFound>(1),
+	};
+	const missing: Parts<number, NotFound> = {
+		...steps,
+		result: Err<number, NotFound>(new NotFound()),
+	};
+
+	await t.step("a variable takes one after the other", () => {
+		// Given: helpers that reassign a variable, one per method
+		const ands = <T, E>({ result, value, other }: Parts<T, E>) => {
+			let chained = result.and(Ok(value));
+			chained = result.and(other);
+
+			return chained;
+		};
+		const andThens = <T, E>({ result, next }: Parts<T, E>) => {
+			let chained = result.andThen((held) => Ok(held));
+			chained = result.andThen(next);
+
+			return chained;
+		};
+		const ors = <T, E>({ result, error, other }: Parts<T, E>) => {
+			let chained = result.or(Err(error));
+			chained = result.or(other);
+
+			return chained;
+		};
+		const orElses = <T, E>({ result, rescue }: Parts<T, E>) => {
+			let chained = result.orElse((held) => Err(held));
+			chained = result.orElse(rescue);
+
+			return chained;
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each ends with the declared step's result
+		assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+		assertEquals(
+			results.map((result) => result.unwrap()),
+			[LAST, LAST, LAST, LAST],
+			"each should run its last step",
+		);
+	});
+
+	await t.step("a loop's variable takes a declared step on itself", () => {
+		// Given: helpers that chain each of a list's steps, one per method
+		const ands = <T, E>({ result, value, other }: Parts<T, E>) => {
+			let chained = result.and(Ok(value));
+			for (const step of [other, other]) {
+				chained = chained.and(step);
+			}
+
+			return chained;
+		};
+		const andThens = <T, E>({ result, next }: Parts<T, E>) => {
+			let chained = result.andThen((held) => Ok(held));
+			for (const step of [next, next]) {
+				chained = chained.andThen(step);
+			}
+
+			return chained;
+		};
+		const ors = <T, E>({ result, error, other }: Parts<T, E>) => {
+			let chained = result.or(Err(error));
+			for (const step of [other, other]) {
+				chained = chained.or(step);
+			}
+
+			return chained;
+		};
+		const orElses = <T, E>({ result, rescue }: Parts<T, E>) => {
+			let chained = result.orElse((held) => Err(held));
+			for (const step of [rescue, rescue]) {
+				chained = chained.orElse(step);
+			}
+
+			return chained;
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+		assertEquals(
+			results.map((result) => result.unwrap()),
+			[LAST, LAST, LAST, LAST],
+			"each should run its last step",
+		);
+	});
+
+	await t.step("an array takes both", () => {
+		// Given: helpers that collect both, one per method
+		const ands = <T, E>({ result, value, other }: Parts<T, E>) => {
+			const results = [result.and(Ok(value))];
+			results.push(result.and(other));
+
+			return results;
+		};
+		const andThens = <T, E>({ result, next }: Parts<T, E>) => {
+			const results = [result.andThen((held) => Ok(held))];
+			results.push(result.andThen(next));
+
+			return results;
+		};
+		const ors = <T, E>({ result, error, other }: Parts<T, E>) => {
+			const results = [result.or(Err(error))];
+			results.push(result.or(other));
+
+			return results;
+		};
+		const orElses = <T, E>({ result, rescue }: Parts<T, E>) => {
+			const results = [result.orElse((held) => Err(held))];
+			results.push(result.orElse(rescue));
+
+			return results;
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each holds both results
+		assertType<IsExact<typeof results, Result<number, NotFound>[][]>>(true);
+
+		assertEquals(
+			results.map((pair) => pair.map((result) => result.isOk())),
+			[
+				[true, true],
+				[true, true],
+				[false, true],
+				[false, true],
+			],
+			"each should hold the open step's result, then the declared one's",
+		);
+	});
+
+	await t.step("a ternary of the two takes another step", () => {
+		// Given: helpers that take a declared step or not, then another, one
+		// per method
+		const ands = <T, E>({ result, value, other, ready }: Parts<T, E>) => {
+			const kept = result.and(Ok(value));
+
+			return (ready ? kept.and(other) : kept).and(other);
+		};
+		const andThens = <T, E>({ result, next, ready }: Parts<T, E>) => {
+			const kept = result.andThen((held) => Ok(held));
+
+			return (ready ? kept.andThen(next) : kept).andThen(next);
+		};
+		const ors = <T, E>({ result, error, other, ready }: Parts<T, E>) => {
+			const kept = result.or(Err(error));
+
+			return (ready ? kept.or(other) : kept).or(other);
+		};
+		const orElses = <T, E>({ result, rescue, ready }: Parts<T, E>) => {
+			const kept = result.orElse((held) => Err(held));
+
+			return (ready ? kept.orElse(rescue) : kept).orElse(rescue);
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+		assertEquals(
+			results.map((result) => result.unwrap()),
+			[LAST, LAST, LAST, LAST],
+			"each should run its last step",
+		);
+	});
+
+	await t.step("a reduce started by an open step takes declared ones", () => {
+		// Given: helpers that fold a list's steps, one per method
+		const ands = <T, E>({ result, value, other }: Parts<T, E>) => {
+			return [() => other].reduce(
+				(chained, step) => {
+					return chained.and(step());
+				},
+				result.and(Ok(value)),
+			);
+		};
+		const andThens = <T, E>({ result, next }: Parts<T, E>) => {
+			return [next].reduce(
+				(chained, step) => {
+					return chained.andThen(step);
+				},
+				result.andThen((held) => Ok(held)),
+			);
+		};
+		const ors = <T, E>({ result, error, other }: Parts<T, E>) => {
+			return [() => other].reduce(
+				(chained, step) => {
+					return chained.or(step());
+				},
+				result.or(Err(error)),
+			);
+		};
+		const orElses = <T, E>({ result, rescue }: Parts<T, E>) => {
+			return [rescue].reduce(
+				(chained, step) => {
+					return chained.orElse(step);
+				},
+				result.orElse((held) => Err(held)),
+			);
+		};
+
+		// When: calling them
+		const results = [
+			ands(found),
+			andThens(found),
+			ors(missing),
+			orElses(missing),
+		];
+
+		// Then: each ends with the last step's result
+		assertType<IsExact<typeof results, Result<number, NotFound>[]>>(true);
+
+		assertEquals(
+			results.map((result) => result.unwrap()),
+			[LAST, LAST, LAST, LAST],
+			"each should run its last step",
+		);
+	});
+
+	await t.step("none of them takes another type", () => {
+		// When: writing each with a step of another type
+		const calls = [
+			<T, E, F>({ result, value }: Parts<T, E>, other: Result<T, F>) => {
+				let chained = result.and(Ok(value));
+				// @ts-expect-error: F isn't E
+				chained = other.and(other);
+
+				return chained;
+			},
+			<T, E, F>({ result }: Parts<T, E>, next: () => Result<T, F>) => {
+				let chained = result.andThen((held) => Ok(held));
+				for (const step of [next]) {
+					// @ts-expect-error: F isn't E
+					chained = chained.andThen(step);
+				}
+
+				return chained;
+			},
+			<T, U, E>({ result, error }: Parts<T, E>, other: Result<U, E>) => {
+				const results = [result.or(Err(error))];
+				// @ts-expect-error: U isn't T
+				results.push(other.or(other));
+
+				return results;
+			},
+			<T, E, F>({ result }: Parts<T, E>, next: () => Result<T, F>) => {
+				return [next].reduce(
+					// @ts-expect-error: F isn't E
+					(chained, step) => chained.andThen(step),
+					result.andThen((held) => Ok(held)),
+				);
+			},
+		];
+
+		// Then: none compiles
+		assertEquals(calls.length, 4, "each mismatch should only be written");
+	});
+});
+
+Deno.test("explicit type arguments keep their positions", () => {
+	// Given: a lookup that can miss
+	const found = Ok<number, NotFound>(1);
+
+	// When: naming the next value, then also the receiver's error, and the
+	// fallback's error, then also the receiver's value
+	const next = found.andThen<string>((n) => Ok(String(n)));
+	const widened = found.andThen<never, NotFound | Denied>(() => {
+		return Err(new Denied());
+	});
+	const refused = found.orElse<Denied>(() => Err(new Denied()));
+	const nullable = found.or<never, number | null>(Ok(null));
+
+	// Then: each is what was named
+	assertType<IsExact<typeof next, Result<string, NotFound>>>(true);
+	assertType<IsExact<typeof widened, Result<never, NotFound | Denied>>>(true);
+	assertType<IsExact<typeof refused, Result<number, Denied>>>(true);
+	assertType<IsExact<typeof nullable, Result<number | null, never>>>(true);
+
+	// When: naming only the next value where the receiver has no error
+	// @ts-expect-error: the unnamed error is the receiver's, never
+	const unnamed = (): unknown => Ok(1).and<number>(Err(new NotFound()));
+
+	// Then: it doesn't compile
+	assertEquals(typeof unnamed, "function", "it should only be written");
+});
+
+Deno.test("main's Results keep their variance, and still fit mini's", () => {
+	// Given: a narrow Result
+	const narrow = Ok<"x", NotFound>("x");
+
+	// When: using it where a wider one, or mini's, is expected
+	const wide: Result<string, NotFound | Denied> = narrow;
+	const inMini: mini.Result<string, NotFound | Denied> = narrow;
+
+	// Then: it fits
+	assertEquals(
+		[wide.unwrap(), inMini],
+		["x", narrow],
+		"widening should keep the value",
+	);
+
+	// Then: a wider one doesn't fit the narrow type
+	// @ts-expect-error: a string isn't "x"
+	const _narrowed: Result<"x", NotFound> = Ok<string, NotFound>("x");
+	// @ts-expect-error: a Denied isn't a NotFound
+	const _narrowedError: Result<"x", NotFound> = Ok<"x", NotFound | Denied>("x");
+});

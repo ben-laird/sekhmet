@@ -29,7 +29,6 @@ bunx jsr add @sekhmet/job     # bun
 ## Example
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, Blocked, defineJobs, runJobs } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -62,13 +61,23 @@ const cleanup = job({
 });
 
 const log: string[] = [];
-const report = unwrap(
-	await runJobs({ jobs: { deploy, cleanup }, meta: { log } }),
+const report = (
+	await runJobs({ jobs: { deploy, cleanup }, meta: { log } })
+).unwrap();
+
+assertEquals(
+	report.outcomes.deploy,
+	Blocked(["lint"]),
+	"deploy should be blocked by the failed lint",
 );
 
-assertEquals(report.outcomes.deploy, Blocked(["lint"]));
-assertEquals(log, ["cleaned up after a block"]);
-assertEquals(report.passed, false);
+assertEquals(
+	log,
+	["cleaned up after a block"],
+	"the always() cleanup should still run, seeing the block",
+);
+
+assertEquals(report.passed, false, "a failed lint should fail the run");
 ```
 
 ## Learn more
@@ -88,7 +97,11 @@ assertEquals(report.passed, false);
   outcome algebra, planning before running, cancellation, and how job
   differs from `@sekhmet/effect`.
 - **Reference:** the [API reference on JSR](https://jsr.io/@sekhmet/job/doc)
-  documents every export.
+  documents every export. The enums `JobEnd`, `JobEvent` and `GraphError`
+  are also features of their own (`@sekhmet/job/end`, `@sekhmet/job/event`
+  and `@sekhmet/job/graph-error`), each with a constructor per variant,
+  predicates, accessors and unwraps, and a `/mini` path of free functions.
+  The event constructors are imported from `@sekhmet/job/event` only.
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/job/).

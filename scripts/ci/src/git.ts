@@ -129,6 +129,43 @@ export async function stagedPaths({
 }
 
 /**
+ * Every path in the index.
+ *
+ * @param options.cwd - The repository's top level (default: the cwd)
+ * @returns The paths
+ */
+export async function indexedPaths({
+	cwd,
+}: GitOptions = {}): Promise<Result<string[]>> {
+	const output = await git({ args: ["ls-files", "-z"], ...cwdOf(cwd) });
+	if (!output.ok) return output;
+	return {
+		ok: true,
+		value: output.value.split("\0").filter((path) => path.length > 0),
+	};
+}
+
+/**
+ * Writes every file in the index into a directory, as a checkout of the
+ * staged tree would, leaving the index and the working tree as they are.
+ *
+ * @param options.dir - The directory to write into, as an absolute path
+ * @param options.cwd - The repository's top level (default: the cwd)
+ * @returns Nothing, or why the index could not be checked out
+ */
+export async function checkoutIndex({
+	dir,
+	cwd,
+}: GitOptions & { dir: string }): Promise<Result<undefined>> {
+	// git puts the prefix before each path as is, so it needs its own slash
+	const output = await git({
+		args: ["checkout-index", "--all", `--prefix=${dir}/`],
+		...cwdOf(cwd),
+	});
+	return output.ok ? { ok: true, value: undefined } : output;
+}
+
+/**
  * The staged markdown paths whose change touches a block `deno test --doc`
  * runs, judged from `HEAD`'s and the index's version of each and their
  * zero-context diff (see `markdown-code.ts`).

@@ -9,6 +9,9 @@
  * @module
  */
 
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { Schema, type SchemaInit } from "./schema.ts";
 
 /**
@@ -107,21 +110,53 @@ export const RESERVED_VIEW_NAMES: ReservedViewNames =
 	});
 
 /**
- * Panics with a `TypeError` unless every own key of `view` may be a view's:
+ * Panics with a `schema/InvalidViewKey` issue unless every own key of `view` may be a view's:
  * not a symbol, not a reserved name ({@linkcode RESERVED_VIEW_NAMES}), and
  * not `__proto__`, which `Object.assign` would set as the prototype. The
  * types already reject these; a view widened by assignment can still carry
  * them, and copying one would replace a schema's params or shadow a method.
  */
 function assertViewKeys(view: object): void {
-	if (Object.getOwnPropertySymbols(view).length > 0) {
-		throw new TypeError("viewed: a view can't have symbol keys");
+	const [symbol] = Object.getOwnPropertySymbols(view);
+	if (symbol !== undefined) {
+		raiseInvalidViewKey({
+			key: symbol,
+			message: "viewed: a view can't have symbol keys",
+		});
 	}
 	for (const key of Object.keys(view)) {
 		if (Object.hasOwn(RESERVED_VIEW_NAMES, key) || key === "__proto__") {
-			throw new TypeError(`viewed: "${key}" is reserved, not a view key`);
+			raiseInvalidViewKey({
+				key,
+				message: `viewed: "${describeThrown(key)}" is reserved, not a view key`,
+			});
 		}
 	}
+}
+
+/** The facts of a `schema/InvalidViewKey` issue: the key a view can't have. */
+interface InvalidViewKeyInfo {
+	readonly key: string | symbol;
+}
+
+/**
+ * Panics with a `schema/InvalidViewKey` issue whose value is `{ key }`, and
+ * `message`, which says why the key can't be a view's.
+ */
+function raiseInvalidViewKey({
+	key,
+	message,
+}: {
+	readonly key: string | symbol;
+	readonly message: string;
+}): never {
+	const invalidViewKey = panicCause<InvalidViewKeyInfo>({
+		value: { key },
+		code: "schema/InvalidViewKey",
+		message: "A view's key is a symbol or a reserved name.",
+	});
+
+	return raiseToPanic(invalidViewKey, { message });
 }
 
 /**
@@ -260,9 +295,8 @@ export interface ViewedOptions<I, O, E, V extends object> {
  * holds. Use it with `custom()` nodes to give a composite of your own typed
  * children. A reserved key ({@linkcode ReservedViewKey}) is a type error;
  * since a view widened by assignment can still carry one, `viewed` also
- * panics with a `TypeError` on a symbol key, a reserved name or
- * `__proto__`, rather than let it replace the schema's params or shadow a
- * method.
+ * panics on a symbol key, a reserved name or `__proto__`, rather than let it
+ * replace the schema's params or shadow a method.
  *
  * @template I The input type
  * @template O The output type
@@ -270,12 +304,14 @@ export interface ViewedOptions<I, O, E, V extends object> {
  * @template V The view
  * @param options The schema's init, and its view
  * @returns The schema, with the view's properties
+ * @throws {Panic} `Panic (schema/InvalidViewKey)`, whose cause is an issue holding the key, when a key
+ *   of `view` is not one a view may have
  *
  * @example
  * ```ts
  * import { assertStrictEquals } from "@std/assert";
  * import { getStructParams } from "@sekhmet/primordials/struct";
- * import { custom, nodeKind } from "@sekhmet/schema/core/mini/node";
+ * import { custom, nodeKind } from "@sekhmet/schema/node/mini";
  * import { viewed } from "@sekhmet/schema/core/mini/view";
  * import { string } from "@sekhmet/schema/primitives/mini";
  *

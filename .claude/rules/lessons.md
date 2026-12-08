@@ -26,3 +26,42 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   package test on seven runtimes, and a green `deno task ci` doesn't prove
   it's portable. _Why: nine schema test files used `Deno.inspect` and failed
   compat on Node and Bun while preparing the 0.1.0 release (2026-11-18)._
+- **A closing keyword next to an issue number closes it,** wherever it sits in
+  a PR description or commit message, even mid-sentence ("this fixes #105's
+  double report"). The keywords are fix/fixes/fixed, close/closes/closed and
+  resolve/resolves/resolved. Use one only when the change finishes that issue,
+  and write `Refs #N` for partial work. _Why: #116's description closed #105
+  while only one of its two holes was fixed; the other moved to #127
+  (2026-11-28)._
+- **`git cherry-pick`, `revert` and `rebase` commit without the pre-commit
+  hook,** so the commit gate never sees their trees (`merge` is gated by the
+  `pre-merge-commit` shim). Cherry-pick and revert with `-n`, stage, run
+  `deno task ci`, then commit; after a rebase, run the gate on the result
+  before pushing. _Why: an agent's plain cherry-pick committed an ungated tree
+  while extracting gen-main's variant-payload conversion (2026-11-29)._
+- **Agents never write shared scratch files under generic names** (`msg.txt`,
+  `msg2.txt`): the session's scratchpad is shared by every agent running in
+  parallel. Use a name unique to the agent (prefix it with the branch or agent
+  id), or pass a commit message with `-m`. _Why: two parallel agents overwrote
+  each other's commit-message files, and a breaker commit landed with the
+  machine fix's message (2026-11-29)._
+- **When main gains a new CI check, rerun it against every open branch before
+  calling it green.** A branch's earlier run doesn't include the check. _Why:
+  #267 passed its gate, then failed on #269's link check (2026-11-30)._
+- **Prototype on a branch in its own worktree, not in `playground/` or a
+  scratch folder.** Commit early and often, each commit on a green gate. Stub
+  unfinished code with `@sekhmet/workflow`'s `todo`/`unimplemented`: list each
+  `todo` in `scripts/ci/src/readiness/allowlisted.ts` while prototyping, and
+  remove the entries before the branch becomes a PR. A candidate that can't
+  pass the gate is kept as a patch on its issue. Back out an approach with a
+  revert commit, so the history records what was rejected. `playground/` is
+  for trying out an API while an agent builds it in a worktree. _Why: the owner
+  wants prototypes version-controlled so earlier edits can be recovered
+  (2026-11-21); #279's and #285's candidates were left uncommitted, in a
+  worktree and a scratch folder (2026-12-01)._
+- **A test that creates a git repository sets `maintenance.auto=false` in
+  it.** `git commit` and `git merge` otherwise start a detached
+  `git maintenance run --auto` that can still be writing into the repository
+  when the test removes it, and the removal fails with os error 66. _Why: the
+  commit gate's tests flaked this way at least seven times before #132's fix
+  (2026-11-28 to 2026-12-01)._

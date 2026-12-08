@@ -8,9 +8,9 @@ export type {
 	ScheduleContext,
 	ScheduleFn,
 	SchedulerOptions,
-	SchedulerStateVariants,
+	TurnReason,
 } from "./scheduler.ts";
-export { Scheduler, SchedulerState } from "./scheduler.ts";
+export { Scheduler } from "./scheduler.ts";
 export type {
 	AdaptiveOptions,
 	BatchedOptions,

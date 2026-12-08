@@ -6,17 +6,22 @@
 
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import type { Effect } from "@/src/effect/mini/mod.ts";
-import { fork } from "@/src/execution/mod.ts";
+import { fork } from "@/src/execution/execution.ts";
 import type { Fiber } from "@/src/fiber/mini/mod.ts";
 import type { Scheduler } from "@/src/scheduler/mod.ts";
+import { requireStepBudget } from "@/src/step-budget.ts";
 
 /**
  * Configuration for fiber execution.
  */
 export interface FiberConfig {
 	/**
-	 * Maximum number of steps to execute before yielding to the scheduler.
-	 * After this budget is exhausted, the fiber reschedules itself.
+	 * Maximum number of steps to execute before yielding to the scheduler:
+	 * a positive integer, or `Infinity` for no limit. After this budget is
+	 * exhausted, the fiber reschedules itself.
+	 *
+	 * The {@linkcode Runtime} constructor panics on any other number.
+	 *
 	 * @default 1024
 	 */
 	readonly stepBudget: number;
@@ -29,11 +34,11 @@ export interface RuntimeConfig {
 	/**
 	 * The scheduler that manages fiber execution turns.
 	 */
-	scheduler: Scheduler;
+	readonly scheduler: Scheduler;
 	/**
 	 * Optional fiber execution configuration. Defaults to a step budget of 1024.
 	 */
-	fiberConfig?: FiberConfig | undefined;
+	readonly fiberConfig?: FiberConfig | undefined;
 }
 
 /**
@@ -49,7 +54,7 @@ export interface RuntimeParams<I> {
 	/**
 	 * The runtime configuration including scheduler and fiber settings.
 	 */
-	config: RuntimeConfig;
+	readonly config: RuntimeConfig;
 }
 
 /**
@@ -59,6 +64,26 @@ export interface RuntimeParams<I> {
  * @template I - Input type for effects
  */
 export class Runtime<I> extends Struct<RuntimeParams<I>> {
+	/**
+	 * Creates a runtime from an input and a configuration.
+	 *
+	 * Panics unless `config.fiberConfig.stepBudget`, when given, is a
+	 * positive integer or `Infinity`.
+	 *
+	 * @param params - The input and configuration
+	 * @throws {Panic} `Panic (effect/InvalidStepBudget)` for any other budget,
+	 *   whose cause is an `effect/InvalidStepBudget` issue with the value
+	 *   `{ owner: "fiber", stepBudget }`
+	 */
+	constructor(params: RuntimeParams<I>) {
+		super(params);
+
+		const stepBudget = params.config.fiberConfig?.stepBudget;
+		if (stepBudget !== undefined) {
+			requireStepBudget({ owner: "fiber", stepBudget });
+		}
+	}
+
 	/**
 	 * Creates an execution context from this runtime's configuration.
 	 */
@@ -74,7 +99,7 @@ export interface ExecutionContextParams {
 	/**
 	 * The runtime configuration for this execution context.
 	 */
-	config: RuntimeConfig;
+	readonly config: RuntimeConfig;
 }
 
 /**

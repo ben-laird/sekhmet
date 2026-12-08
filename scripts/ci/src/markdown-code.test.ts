@@ -38,11 +38,13 @@ Deno.test("isRunnableInfo matches what deno test --doc runs", () => {
 
 	// Then: only an exact runnable language without `ignore` runs
 	assertEquals(classify([...runs, ...alsoRuns]).includes(false), false);
+
 	assertEquals(classify([...skips, ...ignored]).includes(true), false);
 });
 
 Deno.test("runnableFenceLines covers runnable fences with their fence lines, and skips ignored ones", () => {
 	// Given: a document with a ts block and an ignored ts block
+
 	// When: finding its runnable lines
 	const lines = runnableFenceLines(DOC);
 
@@ -61,6 +63,7 @@ Deno.test("runnableFenceLines follows Deno on nesting: tildes are not fences, lo
 
 	// Then: Deno runs the first and not the second
 	assertEquals([...tilde], [2, 3, 4]);
+
 	assertEquals([...longer], []);
 });
 
@@ -161,6 +164,7 @@ Deno.test("touchesRunnableCode refuses adding a ts block, and making an ignored 
 
 	// Then: both touch runnable code
 	assertEquals(onAdded, true);
+
 	assertEquals(onUnignored, true);
 });
 
@@ -182,5 +186,6 @@ Deno.test("touchesRunnableCode refuses a new file with a ts block, and a deleted
 
 	// Then: both touch runnable code
 	assertEquals(onNewFile, true);
+
 	assertEquals(onDeleted, true);
 });

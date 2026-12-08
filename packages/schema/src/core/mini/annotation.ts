@@ -8,8 +8,11 @@
 import { union as variant } from "@sekhmet/enum/core/mini/exit";
 import { isolate } from "@sekhmet/enum/core/mini/isolate";
 import { isSome, None, type Option, Some } from "@sekhmet/enum/option/mini";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import type { SchemaNode } from "./node.ts";
+import type { SchemaNode } from "@/src/node/mini/core.ts";
 import { type AnySchema, Schema } from "./schema.ts";
 import { RESERVED_VIEW_NAMES, type ViewOf } from "./view.ts";
 
@@ -201,9 +204,8 @@ export const title: AnnotationKey<string> = annotationKey({ name: "title" });
  * not `S`. Main's `.annotate()` returns a main `Schema` the same way.
  *
  * A subclass that adds prototype members (getters, methods, overrides)
- * panics with a `TypeError`: `ViewOf<S>` would promise members the copy
- * doesn't have. A subclass that adds only own fields is fine, since its
- * fields are its view.
+ * panics: `ViewOf<S>` would promise members the copy doesn't have. A subclass
+ * that adds only own fields is fine, since its fields are its view.
  *
  * @template I The input type
  * @template O The output type
@@ -212,6 +214,8 @@ export const title: AnnotationKey<string> = annotationKey({ name: "title" });
  * @param self The schema to annotate
  * @param annotations The annotations to add, each made by calling its key
  * @returns A new schema with the annotations added, and `self`'s view
+ * @throws {Panic} `Panic (schema/UncopyableSubclass)`, whose cause is an issue holding the members'
+ *   keys, when `self` is of a subclass that adds prototype members
  *
  * @example
  * ```ts
@@ -219,11 +223,14 @@ export const title: AnnotationKey<string> = annotationKey({ name: "title" });
  * import { unwrap } from "@sekhmet/enum/option/mini";
  * import { Ok, unwrap as unwrapResult } from "@sekhmet/enum/result/mini";
  * import { annotate, annotation, parseSync, Schema, title } from "@sekhmet/schema/core/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const text = new Schema({ parse: (input: string) => Ok(input) });
  * const name = annotate(text, [title("Name"), title("Full name")]);
  *
- * assertEquals(unwrapResult(parseSync(name, "Ada")), "Ada");
+ * assertEquals(unwrapResult(parseSync(name, { input: "Ada", panics })), "Ada");
  * assertEquals(unwrap(annotation({ schema: name, key: title })), "Full name");
  * ```
  */
@@ -265,9 +272,17 @@ function isMainPrototype(prototype: object): boolean {
 }
 
 /**
- * Panics with a `TypeError` when `prototype`, or one it extends before mini's
- * `Schema.prototype`, has members of its own, other than main's: a subclass
- * adding getters or methods, which `annotate`'s copy would not have.
+ * The facts of a `schema/UncopyableSubclass` issue: the keys of the
+ * prototype members `annotate`'s copy would lack.
+ */
+interface UncopyableSubclassInfo {
+	readonly members: readonly (string | symbol)[];
+}
+
+/**
+ * Panics with a `schema/UncopyableSubclass` issue when `prototype`, or one it extends before
+ * mini's `Schema.prototype`, has members of its own, other than main's: a
+ * subclass adding getters or methods, which `annotate`'s copy would not have.
  */
 function assertNoPrototypeMembers(prototype: unknown): void {
 	if (prototype === Schema.prototype) return;
@@ -276,9 +291,15 @@ function assertNoPrototypeMembers(prototype: unknown): void {
 		return key !== "constructor";
 	});
 	if (own.length > 0 && !isMainPrototype(prototype)) {
-		throw new TypeError(
-			`annotate: a subclass with prototype members (${own.map(String).join(", ")}) can't be copied; annotate a plain Schema`,
-		);
+		const uncopyableSubclass = panicCause<UncopyableSubclassInfo>({
+			value: { members: own },
+			code: "schema/UncopyableSubclass",
+			message: "annotate can't copy a subclass with prototype members.",
+		});
+
+		raiseToPanic(uncopyableSubclass, {
+			message: `annotate: a subclass with prototype members (${own.map(describeThrown).join(", ")}) can't be copied; annotate a plain Schema`,
+		});
 	}
 
 	assertNoPrototypeMembers(Object.getPrototypeOf(prototype));
@@ -311,9 +332,9 @@ export interface AnnotationOptions<T> {
  * transform's output is a different value.
  */
 function wrapped(node: SchemaNode): AnySchema | undefined {
-	if (isolate(node, "Optional")) return variant(node).inner;
-	if (isolate(node, "Nullable")) return variant(node).inner;
-	if (isolate(node, "Readonly")) return variant(node).inner;
+	if (isolate(node, "OptionalNode")) return variant(node).inner;
+	if (isolate(node, "NullableNode")) return variant(node).inner;
+	if (isolate(node, "ReadonlyNode")) return variant(node).inner;
 
 	return undefined;
 }
@@ -337,7 +358,7 @@ function wrapped(node: SchemaNode): AnySchema | undefined {
  * import { isolate } from "@sekhmet/enum/core/mini/isolate";
  * import { unwrapOr } from "@sekhmet/enum/option/mini";
  * import { object, optional } from "@sekhmet/schema/composites/mini";
- * import { nodeOf } from "@sekhmet/schema/core/mini";
+ * import { nodeOf } from "@sekhmet/schema/node/mini";
  * import { annotate, annotation, annotationKey } from "@sekhmet/schema/core/mini/annotation";
  * import { string } from "@sekhmet/schema/primitives/mini";
  *
@@ -353,7 +374,7 @@ function wrapped(node: SchemaNode): AnySchema | undefined {
  *
  * const node = nodeOf(signUp);
  * const fields: { key: string; label: string }[] = [];
- * if (isolate(node, "Object")) {
+ * if (isolate(node, "ObjectNode")) {
  * 	for (const [key, entry] of Object.entries(union(node).shape)) {
  * 		const schema = "schema" in entry ? entry.schema : entry;
  * 		const text = unwrapOr(annotation({ schema, key: label }), key);

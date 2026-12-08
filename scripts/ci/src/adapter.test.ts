@@ -40,6 +40,7 @@ Deno.test("createAdapter returns ConsoleAdapter when GITHUB_ACTIONS is not set",
 
 		// Then: should return console adapter
 		assertEquals(adapter.isGitHubActions, false);
+
 		assertEquals(adapter.isAI, false);
 	} finally {
 		// Cleanup
@@ -65,6 +66,7 @@ Deno.test("createAdapter returns ConsoleAdapter when GITHUB_ACTIONS is false", (
 
 		// Then: should return console adapter
 		assertEquals(adapter.isGitHubActions, false);
+
 		assertEquals(adapter.isAI, false);
 	} finally {
 		// Cleanup
@@ -90,8 +92,10 @@ Deno.test("ConsoleAdapter.info logs to console", () => {
 		const adapter = createAdapter();
 
 		// When: calling info
+
 		// Then: should not throw (console.log is called)
 		adapter.info("test message");
+
 		assertEquals(adapter.isGitHubActions, false);
 	} finally {
 		// Cleanup
@@ -124,6 +128,7 @@ Deno.test("ConsoleAdapter.group executes function and manages grouping", async (
 
 		// Then: function should be executed and return value preserved
 		assertEquals(executed, true);
+
 		assertEquals(result, testValue);
 	} finally {
 		// Cleanup
@@ -179,8 +184,10 @@ Deno.test("ConsoleAdapter.debug logs when RUNNER_DEBUG is set", () => {
 		const adapter = createAdapter();
 
 		// When: calling debug
+
 		// Then: should not throw (console.log is called in debug mode)
 		adapter.debug("debug message");
+
 		assertEquals(adapter.isGitHubActions, false);
 	} finally {
 		// Cleanup
@@ -211,8 +218,10 @@ Deno.test("ConsoleAdapter.setOutput is no-op in normal mode", () => {
 		const adapter = createAdapter();
 
 		// When: calling setOutput
+
 		// Then: should not throw (no-op)
 		adapter.setOutput("test_output", "test_value");
+
 		assertEquals(adapter.isGitHubActions, false);
 	} finally {
 		// Cleanup
@@ -248,7 +257,9 @@ Deno.test("GitHubActionsAdapter.group executes function", async () => {
 
 		// Then: function should be executed and return value preserved
 		assertEquals(executed, true);
+
 		assertEquals(result, testValue);
+
 		assertEquals(adapter.isGitHubActions, true);
 	} finally {
 		// Cleanup
@@ -276,6 +287,7 @@ Deno.test("createAdapter returns AIAdapter when CI_AI is true", () => {
 
 		// Then: should return AI adapter
 		assertEquals(adapter.isAI, true);
+
 		assertEquals(adapter.isGitHubActions, false);
 	} finally {
 		// Cleanup
@@ -305,6 +317,7 @@ Deno.test("createAdapter returns AIAdapter even when GITHUB_ACTIONS is also true
 
 		// Then: AI mode takes precedence
 		assertEquals(adapter.isAI, true);
+
 		assertEquals(adapter.isGitHubActions, false);
 	} finally {
 		// Cleanup
@@ -339,7 +352,9 @@ Deno.test("AIAdapter.group executes function without grouping output", async () 
 
 		// Then: function should be executed and return value preserved
 		assertEquals(executed, true);
+
 		assertEquals(result, testValue);
+
 		assertEquals(adapter.isAI, true);
 	} finally {
 		// Cleanup
@@ -388,6 +403,7 @@ Deno.test("GitHubActionsAdapter.isAI is false", () => {
 
 		// Then: isAI should be false
 		assertEquals(adapter.isAI, false);
+
 		assertEquals(adapter.isGitHubActions, true);
 	} finally {
 		// Cleanup

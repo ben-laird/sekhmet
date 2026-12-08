@@ -66,6 +66,7 @@ Deno.test("runSuite() gives each file a fresh harness and keeps going after a lo
 
 	// Then: each loaded file reports only its own test, and the broken one is a load failure
 	assertEquals(reports.length, 3);
+
 	assertEquals(reports[0], {
 		package: "a",
 		path: "packages/a/one.test.ts",
@@ -74,15 +75,19 @@ Deno.test("runSuite() gives each file a fresh harness and keeps going after a lo
 		usedOnly: false,
 	});
 	const broken = reports[1];
+
 	assertEquals(broken?.kind, "load-failed");
+
 	assertMatch(
 		broken?.kind === "load-failed" ? broken.error : "",
 		/^SyntaxError: Unexpected token/,
 	);
+
 	assertEquals(
 		reports[2]?.kind === "ran" ? reports[2].tests.map((t) => t.name) : [],
 		["two"],
 	);
+
 	assertEquals(uncaught, []);
 });
 
@@ -133,6 +138,7 @@ Deno.test("runSuite() records each uncaught error against what was running", asy
 			error: "from the timer",
 		},
 	]);
+
 	assertEquals(watching(), false);
 });
 
@@ -152,5 +158,6 @@ Deno.test("runSuite() scopes an error outside every file to the run", async () =
 		uncaught.map((entry) => entry.scope),
 		[{ kind: "run" }],
 	);
+
 	assertMatch(uncaught[0]?.error ?? "", /^Error: early/);
 });

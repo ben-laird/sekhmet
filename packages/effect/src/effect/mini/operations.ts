@@ -7,39 +7,15 @@
 import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { Async, Deferred, Ready } from "../../continuation/continuation.ts";
+import { Chained, Ready } from "../../continuation/mini/core.ts";
+import { ExceptionOccurred, Failed } from "../../effect-error/mini/core.ts";
 import type { ExecutionContext } from "../../runtime/runtime.ts";
-import {
-	Effect,
-	type EffectOutput,
-	type EffectResult,
-	ExceptionOccurred,
-	Failed,
-} from "./effect.ts";
+import { Effect, type EffectOutput, type EffectResult } from "./effect.ts";
 
 /**
- * Internal helper: runs a step, converting a thrown exception to a Ready ExceptionOccurred.
- */
-function attempt<T, E>(step: () => EffectOutput<T, E>): EffectOutput<T, E> {
-	try {
-		return step();
-	} catch (exception: unknown) {
-		return Ready(Err(ExceptionOccurred(exception)));
-	}
-}
-
-/**
- * Internal helper: defers a computation, converting a thrown exception to ExceptionOccurred.
- */
-function safeDeferred<T, E>(
-	compute: () => EffectOutput<T, E>,
-): EffectOutput<T, E> {
-	return Deferred(() => attempt(compute));
-}
-
-/**
- * Internal helper: creates a new Effect with standardized error handling and continuation traversal.
+ * Internal helper: creates a new Effect that chains the handler to the result of `self`, or to what it throws.
  * The handler receives both the result and the input; functions that don't need input can ignore it.
+ * The fiber runs it in a step of its own, and a throw from it becomes an ExceptionOccurred result.
  */
 function transformEffect<I, T, E, U, F>(
 	self: Effect<I, T, E>,
@@ -49,36 +25,11 @@ function transformEffect<I, T, E, U, F>(
 		ctx: ExecutionContext,
 	) => EffectOutput<U, F>,
 ): Effect<I, U, F> {
-	// Exceptions thrown by `self` at any step become an ExceptionOccurred result
-	// that `handleReady` sees, rather than bypassing it.
 	return new Effect((input, ctx) => {
-		return safeDeferred(() =>
-			loop(attempt(() => getStructParams(self)(input, ctx))),
-		);
-
-		function loop(output: EffectOutput<T, E>): EffectOutput<U, F> {
-			return match(output)({
-				Ready: (result) => handleReady(result, input, ctx),
-				Async: (continuationFn) => {
-					return Async((resolve) => {
-						let resolved = false;
-						try {
-							return continuationFn((continuation) => {
-								resolved = true;
-								resolve(loop(continuation));
-							});
-						} catch (exception: unknown) {
-							// A throw after resolving is a bug in the effect: rethrow so the
-							// fiber panics, exactly as it would for the unwrapped effect.
-							if (resolved) throw exception;
-							resolve(loop(Ready(Err(ExceptionOccurred(exception)))));
-						}
-					});
-				},
-				Deferred: (continuationFn) =>
-					Deferred(() => loop(attempt(continuationFn))),
-			});
-		}
+		return Chained({
+			firstStep: () => getStructParams(self)(input, ctx),
+			nextStep: (result) => handleReady(result, input, ctx),
+		});
 	});
 }
 
@@ -119,7 +70,7 @@ export function map<I, T, E, U>(
 ): Effect<I, U, E> {
 	return transformEffect(self, (result) => {
 		return match(result)({
-			Ok: (value) => safeDeferred(() => Ready(Ok(mapping(value)))),
+			Ok: (value) => Ready(Ok(mapping(value))),
 			Err: (error) => Ready(Err(error)),
 		});
 	});
@@ -147,7 +98,7 @@ export function map<I, T, E, U>(
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Ok } from "@sekhmet/enum/result/mini";
  *
- * const safe = mapOr(Failure<number>(404), 0, (x: number) => x * 2);
+ * const safe = mapOr(Failure(404), 0, (x: number) => x * 2);
  *
  * const runtime = new Runtime({
  *   input: undefined,
@@ -165,7 +116,7 @@ export function mapOr<I, T, E, U>(
 ): Effect<I, U, never> {
 	return transformEffect(self, (result) => {
 		return match(result)({
-			Ok: (value) => safeDeferred(() => Ready(Ok(mapping(value)))),
+			Ok: (value) => Ready(Ok(mapping(value))),
 			Err: (effectError) => {
 				return match(effectError)({
 					Failed: () => Ready(Ok(defaultValue)),
@@ -238,10 +189,10 @@ export function mapOrElse<I, T, E, U>(
 ): Effect<I, U, never> {
 	return transformEffect(self, (result) => {
 		return match(result)({
-			Ok: (value) => safeDeferred(() => Ready(Ok(arms.Ok(value)))),
+			Ok: (value) => Ready(Ok(arms.Ok(value))),
 			Err: (effectError) => {
 				return match(effectError)({
-					Failed: (error) => safeDeferred(() => Ready(Ok(arms.Err(error)))),
+					Failed: (error) => Ready(Ok(arms.Err(error))),
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
 					},
@@ -266,7 +217,8 @@ export function mapOrElse<I, T, E, U>(
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { Failure, mapError } from "@sekhmet/effect/effect/mini";
- * import { Failed, fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { fork, join } from "@sekhmet/effect/fiber/mini";
+ * import { Failed } from "@sekhmet/effect/fiber-error/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Err } from "@sekhmet/enum/result/mini";
@@ -291,7 +243,7 @@ export function mapError<I, T, E, F>(
 			Ok: (value) => Ready(Ok(value)),
 			Err: (effectError) => {
 				return match(effectError)({
-					Failed: (err) => safeDeferred(() => Ready(Err(Failed(mapping(err))))),
+					Failed: (err) => Ready(Err(Failed(mapping(err)))),
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
 					},
@@ -338,11 +290,9 @@ export function inspect<I, T, E>(
 	return transformEffect(self, (result) => {
 		return match(result)({
 			Ok: (value) => {
-				return safeDeferred(() => {
-					inspector(value);
+				inspector(value);
 
-					return Ready(Ok(value));
-				});
+				return Ready(Ok(value));
 			},
 			Err: (effectError) => Ready(Err(effectError)),
 		});
@@ -390,11 +340,9 @@ export function inspectError<I, T, E>(
 			Err: (effectError) => {
 				return match(effectError)({
 					Failed: (error) => {
-						return safeDeferred(() => {
-							inspector(error);
+						inspector(error);
 
-							return Ready(Err(Failed(error)));
-						});
+						return Ready(Err(Failed(error)));
 					},
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
@@ -451,11 +399,9 @@ export function inspectException<I, T, E>(
 				return match(effectError)({
 					Failed: (error) => Ready(Err(Failed(error))),
 					ExceptionOccurred: (exception) => {
-						return safeDeferred(() => {
-							inspector(exception);
+						inspector(exception);
 
-							return Ready(Err(ExceptionOccurred(exception)));
-						});
+						return Ready(Err(ExceptionOccurred(exception)));
 					},
 				});
 			},
@@ -503,7 +449,7 @@ export function and<I, T, E, U>(
 ): Effect<I, U, E> {
 	return transformEffect(self, (result, _input, ctx) => {
 		return match(result)({
-			Ok: (value) => safeDeferred(() => getStructParams(nextStep)(value, ctx)),
+			Ok: (value) => getStructParams(nextStep)(value, ctx),
 			Err: (error) => Ready(Err(error)),
 		});
 	});
@@ -550,9 +496,7 @@ export function andThen<I, T, E, U>(
 	return transformEffect(self, (result, input, ctx) => {
 		return match(result)({
 			Ok: (value) => {
-				return safeDeferred(() => {
-					return getStructParams(nextStep(value))(input, ctx);
-				});
+				return getStructParams(nextStep(value))(input, ctx);
 			},
 			Err: (error) => Ready(Err(error)),
 		});
@@ -581,7 +525,7 @@ export function andThen<I, T, E, U>(
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Ok } from "@sekhmet/enum/result/mini";
  *
- * const fromCache: Effect<void, string, string> = Failure("miss");
+ * const fromCache = Failure("miss");
  * // The fallback receives the first effect's error as its input
  * const fromNetwork = new Effect<string, string, never>((reason) =>
  *   Ready(Ok(`fetched after ${reason}`))
@@ -607,9 +551,7 @@ export function or<I, T, E, F>(
 			Err: (effectError) => {
 				return match(effectError)({
 					Failed: (error) => {
-						return safeDeferred(() => {
-							return getStructParams(fallbackStep)(error, ctx);
-						});
+						return getStructParams(fallbackStep)(error, ctx);
 					},
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));
@@ -635,15 +577,13 @@ export function or<I, T, E, F>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { type Effect, Failure, Success, orElse } from "@sekhmet/effect/effect/mini";
+ * import { Failure, Success, orElse } from "@sekhmet/effect/effect/mini";
  * import { fork, join } from "@sekhmet/effect/fiber/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { Ok } from "@sekhmet/enum/result/mini";
  *
- * const fetchData: Effect<void, string, { retryAfter: number }> = Failure({
- *   retryAfter: 30,
- * });
+ * const fetchData = Failure({ retryAfter: 30 });
  * const withFallback = orElse(fetchData, (error) =>
  *   Success(`retry in ${error.retryAfter}s`)
  * );
@@ -667,9 +607,7 @@ export function orElse<I, T, E, F>(
 			Err: (effectError) => {
 				return match(effectError)({
 					Failed: (error) => {
-						return safeDeferred(() => {
-							return getStructParams(fallbackStep(error))(input, ctx);
-						});
+						return getStructParams(fallbackStep(error))(input, ctx);
 					},
 					ExceptionOccurred: (exception) => {
 						return Ready(Err(ExceptionOccurred(exception)));

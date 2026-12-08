@@ -1,4 +1,4 @@
-import { Panic } from "@sekhmet/panic";
+import { Panic } from "@sekhmet/panic/mini";
 import { assertEquals, assertThrows } from "@std/assert";
 import { Closed, Done, Failed, Next } from "./core.ts";
 import {
@@ -16,17 +16,32 @@ Deno.test("the Next unwraps take the value, or fall back on a terminal", () => {
 	const done = Done<number>();
 
 	// When: each is unwrapped
+
 	// Then: the value comes out, and a terminal gives the fallback
-	assertEquals(unwrapNext(value), 1);
-	assertEquals(expectNext(value, "a value"), 1);
-	assertEquals(unwrapNextOr(done, 0), 0);
+	assertEquals(unwrapNext(value), 1, "unwrapNext should take the value");
+
+	assertEquals(
+		expectNext(value, "a value"),
+		1,
+		"expectNext should take the value",
+	);
+
+	assertEquals(
+		unwrapNextOr(done, 0),
+		0,
+		"unwrapNextOr should fall back on a terminal",
+	);
+
 	assertEquals(
 		unwrapNextOrElse(done, () => -1),
 		-1,
+		"unwrapNextOrElse should compute the fallback for a terminal",
 	);
+
 	assertEquals(
 		unwrapNextOrElse(value, () => -1),
 		1,
+		"unwrapNextOrElse should take the value of a Next",
 	);
 });
 
@@ -39,12 +54,27 @@ Deno.test("unwrapping the wrong variant panics", () => {
 		() => expectNext(closed, "wanted a value"),
 		Panic,
 		"wanted a value",
+		"expectNext on a terminal should panic with its message",
 	);
-	const failedPanic = assertThrows(() => unwrapFailed(Next(1)), Panic);
+	const failedPanic = assertThrows(
+		() => unwrapFailed(Next(1)),
+		Panic,
+		"Signal unwrapFailed failed!",
+		"unwrapFailed on a Next should panic",
+	);
 
 	// Then: both are panics, carrying their messages
-	assertEquals(nextPanic.message, "wanted a value");
-	assertEquals(failedPanic.message, "Signal unwrapFailed failed!");
+	assertEquals(
+		nextPanic.message,
+		"wanted a value",
+		"the panic should carry expectNext's message",
+	);
+
+	assertEquals(
+		failedPanic.message,
+		"Signal unwrapFailed failed!",
+		"the panic should carry unwrapFailed's default message",
+	);
 });
 
 Deno.test("the Failed unwraps take the error", () => {
@@ -52,7 +82,17 @@ Deno.test("the Failed unwraps take the error", () => {
 	const signal = Failed("offline");
 
 	// When: its error is unwrapped
+
 	// Then: it is the error the producer failed with
-	assertEquals(unwrapFailed(signal), "offline");
-	assertEquals(expectFailed(signal, "an error"), "offline");
+	assertEquals(
+		unwrapFailed(signal),
+		"offline",
+		"unwrapFailed should take the error",
+	);
+
+	assertEquals(
+		expectFailed(signal, "an error"),
+		"offline",
+		"expectFailed should take the error",
+	);
 });

@@ -9,12 +9,13 @@ code in this repository.
 
 ```bash
 # Run all tests
-deno test --no-prompt --parallel
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
 
 # Run tests with coverage analysis
 deno task gaps
 
-# Run tests for specific package
+# Run tests for specific package (packages/workflow/ also needs
+# --allow-write --allow-run)
 deno test packages/enum/
 
 # Run a single test file
@@ -28,15 +29,23 @@ deno test packages/enum/src/core/mini/eliminate.test.ts
 CI_AI=true deno task ci
 
 # This runs ALL quality checks:
-# - Format and lint with Biome, and deno lint
+# - Format and lint with Biome, and deno lint (with the sekhmet/room-to-breathe
+#   plugin, scripts/ci/src/lint/: a blank line before each @std/assert
+#   assertion and doc-commented constant in *.test.ts; deno lint --fix)
 # - Type checking
 # - Documentation lint per package, over its export set
 # - Publish readiness: README/LICENSE, exports, a @module doc on every
 #   published entrypoint, a code example in every published README, no
 #   external imports, tests excluded from publish, Given/When/Then
-#   comments, README/JSDoc import specifiers, no module-level mutable
+#   comments, tests in the forms their package hands out (test-forms),
+#   a should-string message on every assertion (assertion-messages),
+#   a docs/glossary.md in every package (glossary),
+#   README/JSDoc import specifiers, no module-level mutable
 #   state in schema and nun source, no todo from @sekhmet/workflow in package
-#   source (known failures: scripts/ci/src/readiness/allowlisted.ts)
+#   source (known failures: scripts/ci/src/readiness/allowlisted.ts;
+#   after a migration, `deno task readiness:ratchet` drops fixed entries)
+# - Docs Site: assembles the docs site and fails on a dead link between pages
+#   (`deno task docs:assemble --check`)
 # - JSR publish dry run (fails on slow types)
 # - All tests, with coverage (CI: a per-package table on the GitHub job
 #   summary; AI mode: totals in the "Coverage Summary" step outputs)
@@ -53,7 +62,8 @@ considering the task complete.
 the shared `.git/hooks/` and unsets `core.hooksPath`), each worktree's
 `.githooks/pre-commit` refuses a commit whose staged tree has no green
 `deno task ci` run (markdown-only commits are exempt unless they touch a code
-block `deno test --doc` runs). Stage first, run the gate, then commit; never
+block `deno test --doc` runs; the hook checks their staged copies with Biome
+instead, and `deno task fmt <files>` fixes a refused one). Stage first, run the gate, then commit; never
 bypass it with `--no-verify`, and never set `core.hooksPath` (it disables the
 shims). See CONTRIBUTING.md, "Commit gate".
 
@@ -91,16 +101,55 @@ collection. The workspace is defined in the root `deno.json` with packages under
 
 Packages (`packages/`):
 
+- `@sekhmet/breaker` (prototype, `"publish": false`): a circuit breaker on
+  `@sekhmet/machine`: `Closed({ failures, era })`, `Open(since)`,
+  `HalfOpen(trials)`, with the trip rule, probe rule and clock as
+  parameters, and `breaker.guard({ recovery, whenOpen })` over a
+  `Recovery`, whose open-state policy answers with a `FailureMode`; a
+  guard is a main `Recovery`, settling a main `Vow` of a main `Outcome`.
+  `Recovery<T, R, E>` (`./recovery`, a main/mini feature, moved from
+  `@sekhmet/issue` until effect's `Effect` covers it): a `Struct` wrapping
+  `(value: T) => Vow<Outcome<R, E, unknown>>`; `or`, `orElse`, `firstOf`,
+  `retry`, `when`, `fromPromise`. A `Breaker` class at the root, and its
+  enums `BreakerState`, `BreakerEvent` and `GuardError` as main/mini
+  features (`./state`, `./event`, `./guard-error`); its decision record is
+  `docs/decisions/breaker.md`
 - `@sekhmet/dispatch`: a typed one-shot signal, `AbortController`/
   `AbortSignal` with a typed value: `DispatchController<T>` (built with a
-  panic runtime's `catchUnwind`; `dispatch` returns the value already
+  `PanicBoundary`, `{ panics }`; `dispatch` returns the value already
   there as an `Option`) and its `DispatchSignal<T>` (`poll`,
   `whenDispatched`, `map`, `zip`, `any`, and bridges to promises, `Vow`
-  and `AbortSignal`); classes only, no main/mini split
+  and `AbortSignal`); classes only, no main/mini split, so it hands out
+  main values (`Option`, `Poll`, `Vow`). Its panics are
+  `dispatch/Poisoned` and `dispatch/IllegalConstructor`, each caused by
+  an issue of that code. Its decision record is
+  `docs/decisions/dispatch.md`
 - `@sekhmet/effect`: effect system (effects, fibers, continuations, runtime,
-  scheduler)
-- `@sekhmet/enum`: enum framework plus `option`, `result`, `either`, `latch`,
-  `poll`, `ordering` and `control-flow` built on it
+  scheduler). Its panics carry issues: `effect/InvalidStepBudget`,
+  `effect/NotAContinuation` (a fiber ends `Panicked` with it), and
+  `effect/TasksThrew`, the one panic several throwing scheduler tasks leave
+  as (a single throw leaves unchanged)
+- `@sekhmet/enum`: enum framework plus `option`, `result`, `either`,
+  `failure-mode` (`FailedOpen`/`FailedClosed`), `latch`, `poll`, `ordering`
+  and `control-flow` built on it, all immutable. `option-slot`
+  (`OptionSlot<in out T>`) and `latch-slot` (`LatchSlot<in out A, in out I>`)
+  hold an `Option` or a `Latch` and replace it, invariant, with `state()`
+  handing out a snapshot and boolean predicates. Its unwraps and assert
+  guards panic with an issue as the cause, `enum/UnexpectedVariant` or
+  `enum/ForbiddenVariant` (values `UnexpectedVariantInfo` and
+  `ForbiddenVariantInfo`), so it depends on `@sekhmet/issue`; every other
+  package's enum unwraps go through its `assertIsolated`. Its decision
+  record is `docs/decisions/enum.md`
+- `@sekhmet/issue`: issues that describe a problem, one main/mini feature
+  with no root export: `issue` (`Issue<out T>`, a plain, immutable,
+  covariant description: a permanent code, a message, an optional hint and
+  docs, and its value `T`, read with `value()`; `wrap` and `render`). A
+  cause lives in the value, not a field. `raiseToPanic` throws an issue as
+  the cause of a `Panic` named after its code, and `toPanic` returns that
+  panic without throwing it; `isIssue` and `readIssue` (a one-read
+  snapshot) recognize an issue from any copy by its shape. It depends on
+  primordials alone.
+  Its decision record is `docs/decisions/issue.md`
 - `@sekhmet/job`: named jobs run as a
   dependency graph on promises and `AbortSignal`: `defineJobs(factory)`
   (a context factory building each job's `ctx` from the run's `meta`, with
@@ -109,15 +158,44 @@ Packages (`packages/`):
   `family` (jobs made on the fly, one per key, deduped by identity),
   `runJobs` over a record of roots, the dry run `planJobs`, and
   `JobEnd` with methods (`@sekhmet/job/end`, a main/mini feature).
+  Its misuse panics carry issues: `job/NonPlainPlan`,
+  `job/UndeclaredGuardRead`, `job/StepAfterFinish`,
+  `job/CleanupAfterDispose` and `job/NotDisposable`.
   Its decision record is `docs/decisions/job.md`
 - `@sekhmet/lifetime`: RAII on `@sekhmet/dispatch` and `@sekhmet/vow`: a
   `Resource` (the rising edge: `init(input, setup)` and `deinit(value,
-  cause)`; `start` returns a `Vow` of `Result<Lifetime, Panic>`) and a
+  cause)`; `start` returns a `Vow` of an `Outcome` of a `Lifetime`, with
+  `Panicked` when `init` panics) and a
   `Lifetime<T, C>` (the falling edge: `Alive → Ending → Ended`, read from
   its `ending` and `ended` signals; one teardown stack of cleanups and
   adopted children, released in reverse acquisition order; `using` and
-  `await using`); enums `Registration`, `Adoption`, `Phase` and
-  `SetupEnd`; classes only, no main/mini split
+  `await using`); enums `Phase`, `Registration`, `Adoption` and
+  `SetupEnd`, each a main/mini feature structured like `Option`
+  (`@sekhmet/lifetime/phase`, `…/registration`, `…/adoption`,
+  `…/setup-end`: constructors, predicates, accessors, unwraps; the root
+  exports the main classes, not the constructors, since `Phase` and
+  `SetupEnd` both have an `Ended`). `Phase`'s and `Registration`'s
+  generated mains convert their variant payloads; the rest is classes
+  only. Its panics carry issues: `lifetime/NoDisposeCause`,
+  `lifetime/AsyncCleanupUnderUsing`, `lifetime/SetupTeardownFailed`
+  (`isSetupTeardownPanic` recognizes it by its code) and
+  `lifetime/CleanupsFailed`, the one panic several failed cleanups under
+  `using` leave as. Its decision record is `docs/decisions/lifetime.md`. It hands out main values: `start`, `value` and `with` (`Vow`,
+  `Outcome`, `Option`), and every `EndReport` (a main `Result`) from
+  `ended`, `end`, `phase()` and `defer`'s `AfterEnd`
+- `@sekhmet/machine` (prototype, `"publish": false`): state machines over
+  enums. A `Machine<Spec<S, E, A, R>>` is covariant and the one mutable
+  thing, readable only (`state()`, `generation()`, `isBusy()`,
+  `isTerminal()`); a `Table` keyed by state kind × event kind replaces its
+  immutable snapshot. Its invariant `Writer` (`send`/`sendFrom`), handed
+  out once by `machineWithWriter` or the constructor's `withWriter`,
+  returns a main `Vow` of a main `Outcome` (`Transition`, `Rejection` or
+  a panic); handlers run under a `PanicBoundary`. `Rejection`
+  (`@sekhmet/machine/rejection`) is a main/mini feature structured like
+  `Option`; the rest is classes only. Its decision record is
+  `docs/decisions/machine.md`
+- `@sekhmet/matrix`: `matrix()` builds the Cartesian product of value arrays for
+  parameterized tests
 - `@sekhmet/nun` (prototype, `"publish": false`): synchronous push streams
   inside one realm. One kernel node (the Nun, never exported) delivers a
   `Signal<T, E>` (`Next | Done | Failed(E) | Closed({ by }) | Panicked`, Option-style, main/mini)
@@ -129,25 +207,57 @@ Packages (`packages/`):
   `debounce`, `let`, `stamp`/`unwrap`; a `Scheduler` is always passed in
   (`realScheduler()`, `VirtualScheduler`). Its decision record is
   `docs/decisions/nun.md`
-- `@sekhmet/matrix`: `matrix()` builds the Cartesian product of value arrays for
-  parameterized tests
-- `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()`, a Rust-style
-  panic runtime (`definePanicRuntime()`: a reporting hook plus `catchUnwind`
-  boundaries, no global state), a metadata registry, and `Outcome<T, E, P>`
+- `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()` (all three
+  re-exported from `@sekhmet/primordials/panic`, as Rust's `panic!` is in
+  `core`: primordials can panic, this package handles panics), a Rust-style
+  panic runtime (`definePanicRuntime()`: a reporting hook plus one
+  `catchUnwind` boundary returning a `Vow<Outcome>`, no global state; code
+  that runs user callbacks takes the narrowed `PanicBoundary`), a metadata
+  registry, and `Outcome<T, E, P>`
   (`@sekhmet/panic/outcome`, a main/mini feature): `Ok | Err | Panicked`,
-  whose ordinary combinators pass a panic through untouched
+  whose ordinary combinators pass a panic through untouched. The root is
+  the main core (hand-written, not generated): its runtime's `catchUnwind`
+  settles a main `Vow` of a main `Outcome`; `./mini` is the mini core.
+  APIs take the mini `PanicBoundary`, which both runtimes satisfy.
+  Reporting is once per boundary, by identity; no error class is special.
+  A throw of anything but a `Panic` is wrapped at the boundary in a
+  `Panic (Foreign)` whose `cause` is the thrown value, so `Panicked` always
+  holds a `Panic` (typed `unknown`) and even a primitive is reported once.
+  The default hook prints an issue cause, rendered, under the report's
+  header. Its own panics carry issues: `panic/HookFailure` (a hook that
+  throws; `isPanicHookFailure` narrows to its `HookFailureInfo`) and
+  `panic/RuledOutErr`. `describeThrown` describes any value as text
+  without throwing, for panic messages built from runtime values.
+  Its decision record is `docs/decisions/panic.md`
 - `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
-  `define`)
+  `define`, and the `Panic` class with `panic()`/`panicWithoutCause()` at
+  `@sekhmet/primordials/panic`); it depends on no other package
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
-  parses under a panic runtime to a `Vow<Outcome<O, E, unknown>>`;
-  `parseSync` for a sync `Result`), with primitives, composites, an algebra
+  parses under a panic runtime to a `Vow<Outcome<O, E, unknown>>`, both
+  main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
   (`or`, `brand`, `readonly`, shape reshapers), a Standard Schema bridge, and
-  its structure and annotations carried as data
-- `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`
+  its structure and annotations carried as data (main's `annotation` and
+  `customData` read main `Option`s). Its panics carry issues coded
+  `schema/…` (`schema/SubclassView` from main's `Schema.fromMiniView`,
+  `schema/InvalidDivisor`, `schema/AsyncGuard` and others; the root
+  glossary lists them all)
+- `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
+  the root is the main, method-chaining `Vow` (generated), `./mini` the
+  tree-shakable free functions. When dependents throw, `resolve` rethrows a
+  single throw unchanged, and several as one `Panic (vow/DependentsThrew)`
+  whose issue's value holds them in order. Its
+  decision record is `docs/decisions/vow.md`
 - `@sekhmet/workflow`: workflow helpers that panic through `@sekhmet/panic`:
   `todo`/`unimplemented`, `unreachable` (compile-time exhaustiveness) and
   the invariant checks `invariant`, `invariantEqual`, `defined` and
-  `satisfies`, each with a typed cause and an `is…Panic` guard
+  `satisfies`. Each panics through `@sekhmet/issue`'s `raiseToPanic`, with
+  an issue as the cause: code `workflow/Todo`, `workflow/Unimplemented`,
+  `workflow/Unreachable` or `workflow/Invariant` (the panic is named after
+  it), the header as its message, and the typed record (`TodoInfo`,
+  `UnreachableInfo`, `InvariantInfo`) as its value. Each `is…Panic` guard
+  checks `instanceof Panic`, then the cause issue's code, so it works across
+  copies and never throws; it narrows to a `Panic` of a mini `Issue`. Its
+  decision record is `docs/decisions/workflow.md`
 
 Scripts (`scripts/`, unpublished):
 
@@ -162,15 +272,24 @@ Scripts (`scripts/`, unpublished):
   Bun, Chromium, Firefox, WebKit or workerd and imports and exercises every
   export path (`deno task compat:smoke <runtime>`; run by
   `.github/workflows/compat-smoke.yml`, never by `deno task ci`)
-- `@sekhmet/docs-site`: the VitePress docs site; assembles the root README and
-  every package's `README.md` and `docs/*.md` into a sidebar per package,
+- `@sekhmet/docs-site`: the VitePress docs site; assembles the root README,
+  the root glossary and every package's `README.md` and `docs/*.md` into a sidebar per package,
   grouped by each page's Diátaxis `kind` frontmatter (see CONTRIBUTING.md,
-  "Documenting your change") (`deno task docs:dev`, `deno task docs:build`; deployed to GitHub Pages by
-  `.github/workflows/docs.yml`). The deployed build leaves out unpublished
+  "Documenting your change"), and renders test files as literate Examples
+  pages (root `tests/e2e/` as Scenarios, `tests/integration/` as
+  Compositions, each `packages/<pkg>/tests/` in its package's sidebar; their
+  doc comment and Given/When/Then comments are published prose; see
+  `scripts/docs-site/README.md`) (`deno task docs:dev`, `deno task docs:build`; deployed to GitHub Pages by
+  `.github/workflows/docs.yml` with each release run, from the commit it
+  released, not on merge; a manual `Docs` run redeploys the newest `main`
+  commit with no pending Record, or a `ref` given to it). The deployed build leaves out unpublished
   packages; `docs:dev` passes `--include-unpublished` to preview them locally,
   each page under a "Prototype" banner. A package's decision log is not a guide: it
   lives at `docs/decisions/<package>.md` at the repo root, off the site and
-  JSR, linked from the package README's design-record line
+  JSR, linked from the package README's design-record line. Each package's
+  `docs/glossary.md` (`kind: reference`) holds its own terms; shared terms
+  live in the root glossary, `docs/glossary.md`, which the site publishes
+  as a top-level page (`/glossary`) and rewrites relative links to
 - `@sekhmet/dv`: the pinned dv release CLI, run frozen (`deno task dv <args>`,
   e.g. `deno task dv add`, `deno task dv status`)
 - `@sekhmet/dv-plugin`: the dv plugin that versions and publishes `packages/*`
@@ -182,8 +301,9 @@ Scripts (`scripts/`, unpublished):
   `playground/` to a worktree's (or any checkout's) packages for the editor
   (see CONTRIBUTING.md, "Playground")
 - `@sekhmet/release`: the release driver `.github/workflows/release.yml` runs
-  on every push to main: versions pending Records, tags, publishes, and opens
-  GitHub Releases
+  once a day (cron `7 12 * * *`) and on demand (`workflow_dispatch`), never
+  on a merge or push: versions pending Records, tags,
+  publishes, and opens GitHub Releases
 
 ### Core Design Principles
 
@@ -249,6 +369,8 @@ package-name/
   encapsulation. Used extensively for creating type-safe wrappers (mimics Rust
   structs).
 - `getStructParams<T>()`: Extracts the encapsulated value from a `Struct<T>`.
+- `Panic<T>`, `panic()`, `panicWithoutCause()`: The throw for a broken
+  invariant; import them from `@sekhmet/panic` unless the package sits below it.
 
 **`@sekhmet/enum`**: Type-safe enum framework
 
@@ -302,8 +424,9 @@ it, not even a fast-forward. Every change lands through a pull request,
 merged by squash or rebase (no merge commits), once these required checks
 pass: `ci`, `validate` (dv-validate) and the seven compat `suite (…)` jobs.
 The only direct pusher is the release workflow, which pushes the
-`chore(release):` commit and tags with the `DV_PAT` secret. See
-CONTRIBUTING.md, "Pull Request Process".
+`chore(release):` commit and tags with the `DV_PAT` secret. A merge releases
+nothing by itself: its Records wait on main for the daily or a manual run. See
+CONTRIBUTING.md, "Pull Request Process" and "Releasing".
 
 ## Commit Convention
 
@@ -320,8 +443,8 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 **Types**: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `perf`
 
-**Scopes**: Use package names: `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
-`@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/matrix`, `@sekhmet/nun`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
+**Scopes**: Use package names: `@sekhmet/breaker`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
+`@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/machine`, `@sekhmet/matrix`, `@sekhmet/nun`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
 `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,
 `@sekhmet/release` for scripts
@@ -371,7 +494,10 @@ When adding new functionality to a package, first decide the structure (see
 4. **Update package `deno.json`**: Add explicit export path if it's a new mini
    entry point
 5. **Write tests**: Place `function.test.ts` next to `function.ts`
-6. **Document**: Add JSDoc comments to all exported functions and types
+6. **Document**: Add JSDoc comments to all exported functions and types, and
+   update the README, guides, glossary and decision record of every public
+   surface you change in the same PR (CONTRIBUTING.md, "Documenting your
+   change")
 
 **For flat features (no main/mini split):**
 
@@ -379,7 +505,10 @@ When adding new functionality to a package, first decide the structure (see
 2. **Create `src/feature/mod.ts`**: Barrel re-exporting from the implementation
 3. **Update package `deno.json`**: Add `./feature` and `./feature/feature` export paths
 4. **Write tests**: Place `feature.test.ts` next to `feature.ts`
-5. **Document**: Add JSDoc comments to all exported functions and types
+5. **Document**: Add JSDoc comments to all exported functions and types, and
+   update the README, guides, glossary and decision record of every public
+   surface you change in the same PR (CONTRIBUTING.md, "Documenting your
+   change")
 
 ## Working with Enums
 
@@ -390,6 +519,8 @@ The `@sekhmet/enum` package is central to the architecture:
 - Use `Isolate<T, K>` to extract a specific variant by kind
 - Use `Eliminate<T, K>` to exclude a specific variant by kind
 - Functions like `exit()`, `eliminate()`, `isolate()` operate on enums
+- An enum never changes; hold it in a slot (`OptionSlot`, `LatchSlot`) to
+  replace it ([patterns.md](patterns.md), "Enums are immutable; slots change")
 
 Example variant definition:
 
@@ -402,16 +533,67 @@ type MyVariants =
 
 ## Testing Guidelines
 
-- Place tests next to source: `feature.ts` → `feature.test.ts`
+- Place unit tests next to source: `feature.ts` → `feature.test.ts`
+- Integration tests between a package's own modules go in its `tests/`
+  directory and import it through its public `@sekhmet/<pkg>/…` specifiers,
+  not `@/`; cross-package ones go in the root `tests/` (an unnamed workspace
+  member) and import only `@sekhmet/*` and `@std/*`. Both are excluded from
+  publish by the root `publish.exclude` and run in `deno task ci` and
+  `deno task compat:test <runtime>`; run them alone with `deno test tests/`
+  or `deno test packages/<pkg>/tests/`. Keep helpers in `*.test.ts` files
+  for now: readiness reads other files there as package source
+  (CONTRIBUTING.md, "Integration tests")
 - Use `@std/assert` for assertions
 - Import from source using `@/` alias within packages
 - Test file naming: `*.test.ts`
 - **REQUIRED**: Use Given-When-Then comments in ALL tests to document the test
   structure
+- Tests are exemplary: a reader learns the API from them. Incidental setup
+  goes into helpers named for their intent (TSDoc, object params; in the test
+  file, or `tests/support/` once two root-suite files need one), and the call
+  under test stays inline. One short Given per concept, why comments (≤2
+  lines) where a line's reason isn't visible, and a `/** … */` file-level doc
+  comment before the imports saying what the file shows (and, for an
+  integration test, which packages it exercises). Each `// Given:`,
+  `// When:` or `// Then:` has a blank line before it unless it opens its
+  block: `sekhmet/room-to-breathe` checks that part (`deno lint --fix` adds
+  it); review checks the rest (CONTRIBUTING.md, "Tests are exemplary")
+- Tests and examples use the forms their package hands out: a mini test uses
+  mini values and imports, a main test main ones, and a package with no
+  main/mini split is main throughout, as are the root `tests/`. Test tooling
+  too: a mini test uses `@sekhmet/matrix/mini` and the mini panic runtime
+  (`@sekhmet/panic/mini`). No named imports of the other form either way
+  (`Ok as MiniOk`); the one exception is a namespace import of it:
+  `import * as mini from "…/mini"` in a main test, or
+  `import * as main from` the main entrypoint in a mini test. Readiness
+  `test-forms` checks it, with a per-file ratchet in
+  `scripts/ci/src/readiness/allowlisted.ts`
+- Name magic values: a literal the behavior depends on, or any literal used
+  more than once in a test, is a doc-commented `SCREAMING_SNAKE_CASE`
+  constant at the top of that test, with blank lines around it. Scope is per
+  test; `0`, `1`, `true`, `false`, `""` and `undefined` are exempt unless the
+  behavior depends on them. `deno lint`'s `sekhmet/room-to-breathe` checks
+  the blank lines in `*.test.ts` (`deno lint --fix` adds them)
+- Every assertion passes a should-string as its message
+  (`assertEquals(1 + 1, 2, "1 + 1 should equal 2")`), with a blank line
+  before it. The position varies: `assert(cond, msg)`,
+  `assertEquals(actual, expected, msg)`, but
+  `assertThrows(fn, ErrorClass, msgIncludes, msg)` and `assertRejects` take
+  it fourth (the third is the error-text matcher). Readiness
+  `assertion-messages` checks it, with the same per-file ratchet; see the
+  table in CONTRIBUTING.md, "Every assertion says what should hold"
+- A test that leaks a timer or an open file fails: the root `deno.json` turns
+  on `sanitizeOps` and `sanitizeResources` for every test and doc test,
+  except in a linked `playground/` run from inside it. Fix the leak at its
+  cause; only a test that leaks on purpose opts itself out, with a why
+  comment. They miss fake timers, `AbortSignal.timeout`, suspended fibers and
+  unreleased `Lifetime`s, and compat ignores them (CONTRIBUTING.md, "A leaking
+  test fails")
 
 ### Given-When-Then Structure
 
-Every test MUST include explicit Given-When-Then comments:
+Every test MUST include explicit Given-When-Then comments, each with a blank
+line before it unless it opens its block:
 
 ```ts ignore
 Deno.test("feature does something", () => {
@@ -422,7 +604,7 @@ Deno.test("feature does something", () => {
 	const result = feature(input);
 
 	// Then: expected outcome
-	assertEquals(result, expected);
+	assertEquals(result, expected, "feature should return the expected value");
 });
 ```
 

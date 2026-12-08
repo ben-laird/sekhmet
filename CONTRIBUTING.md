@@ -222,18 +222,22 @@ them with the local source, and works for unpublished packages too:
 ```txt
 sekhmet/
 ├── packages/         # Framework packages
+│   ├── breaker/      # Circuit breaker on machine, and the Recovery it guards (prototype, unpublished)
 │   ├── dispatch/     # Typed one-shot signals (DispatchController, DispatchSignal)
 │   ├── effect/       # Effect system (effects, fibers, runtime, scheduler)
-│   ├── enum/         # Enum framework (core, option, result, either, latch, poll, ordering, control-flow)
+│   ├── enum/         # Enum framework (core, option, option-slot, result, either, failure-mode, latch, latch-slot, poll, ordering, control-flow)
+│   ├── issue/        # Issues that describe a problem (code, message, hint, docs, value)
 │   ├── job/          # CI-runner-style job graphs (plans, runIf conditions, typed outcomes)
 │   ├── lifetime/     # RAII: Resource (init/deinit) and Lifetime ownership trees
+│   ├── machine/      # State machines over enums (prototype, unpublished)
 │   ├── matrix/       # Cartesian-product test case generation
 │   ├── nun/          # Synchronous push streams: Sender, Receiver, combinators, schedulers (prototype, unpublished)
-│   ├── panic/        # Panic errors and the panic runtime (hook, catchUnwind)
-│   ├── primordials/  # Core primitives (Struct, Subtle, scoping helpers)
+│   ├── panic/        # The panic runtime and Outcome (hook, catchUnwind); re-exports Panic
+│   ├── primordials/  # Core primitives (Struct, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)
+├── tests/            # Cross-package integration tests (an unnamed workspace member)
 ├── scripts/          # Build and development scripts
 │   ├── add/          # Package scaffolding tool (deno task add)
 │   ├── ci/           # CI workflow runner (deno task ci)
@@ -262,6 +266,7 @@ package-name/
 │   │   ├── mod.ts       # Flat barrel (small features — no main/mini split)
 │   │   └── feature.ts   # Implementation
 │   └── ...
+├── tests/               # Integration tests between the package's modules
 ├── deno.json            # Package configuration
 └── README.md
 ```
@@ -373,6 +378,21 @@ entry in `scripts/gen-main/src/config.ts`. A feature with no class of its own
 module re-declares each function returning a `wraps` target so it returns that
 target's main class, and re-exports the rest.
 
+**Main and mini behave the same, except for the values they hand out,** which is
+the documented difference: the class of each, and so a new object where one is
+converted, and an adapter in place of a callback whose arguments are. Timing,
+order, steps, call counts, laziness, throws, reporting and the types a call
+infers are all the same, because of Hyrum's law: any observable behavior will be
+depended on by someone. A main method that shares a type parameter with its
+argument is mini's own signature with `self` as `this` (gen-main's `joint`;
+patterns.md, "Joint type parameters"), and an `infers-as-mini.test.ts` writes its
+calls through both forms.
+Converting may take time. Where the generator's conversion would add more than
+that, write the main function by hand and borrow it, and test the two forms side
+by side (effect's `joinEffect`). See [patterns.md](.claude/patterns.md), "What a
+package hands out", for what still breaks the rule (#281). _Decided by the owner,
+2026-12-01 (#281, #277); types included (#237)._
+
 Mini functions that operate on a primary class instance name their first
 parameter `self`. That is the signal that the function becomes a method on
 the main class:
@@ -401,6 +421,9 @@ takes `self` first, like any method's, or names the `field` of its single
 options object that the receiver fills (`array({ item })` becomes
 `.array()`, a method with no arguments). The generated module imports the
 barrel as a namespace, and borrowed examples are rewritten to method form.
+A borrow whose functions another entrypoint than `<entrypoint>/mini` exports
+(effect's main `joinEffect`, from `@sekhmet/effect/concurrency`) names it as its
+`specifier`.
 When the function's prose talks about parameters the method doesn't take, a
 borrow can give the method its own `doc` (description, params, returns,
 example).
@@ -416,6 +439,122 @@ primary: the primary gets a getter `name` returning a `className` that
 holds the instance (`schema.with.or(other)`). Every namespace method needs
 its own `doc`, since the function's examples aren't rewritten for it, and
 gen-main rejects a getter, class or method name that is already taken.
+
+#### A package hands out main values
+
+A package with no main/mini split hands out main values, and so does a split
+package's main: return the main `Option`, `Result`, `Poll`, `Vow` or
+`Outcome`, never the mini one, so a main user never reaches for mini.
+Parameters keep their mini types, which accept both. See
+[patterns.md](.claude/patterns.md), "What a package hands out" (#109).
+
+#### Every enum is structured like `Option` and `Result`
+
+Every enum has the shape of `Option` and `Result`, whether or not its package
+has a main/mini split and whether or not it is exported. Mini holds an
+exported `…Variants` type, a class extending `Enum`, a constructor function
+per variant (`Some`, `None`), and predicates, accessors and unwraps as
+`self`-first functions. An exported enum also gets a main, a class extending
+the mini one with methods and `fromMini`, generated by `deno task gen:main`
+with `construct: "variant"`; an unexported enum needs no main, since nothing
+outside its package can reach it.
+Almost every enum gets the `expect…`/`unwrap…` set, with `…Or`/`…OrElse` where
+they apply; an exception needs a reason in the package's decision record
+(`Vow` has no `unwrap`, since a pending vow has no value). An enum's own
+definition (its variants and anything they hold) is built only from mini
+enums.
+
+A variant has one name: its kind and its constructor share one PascalCase
+name, and its accessor, an `Option` of what the variant holds, is that name
+in camelCase (kind `"Registered"`, constructor `Registered(…)`, accessor
+`registered(self)`, as `Result`'s `Ok`/`ok` and `Err`/`err`). A variant that
+holds nothing has no accessor. Predicates and unwraps carry the variant's
+name too (`isX`, `isXAnd`, `expectX`, `unwrapX`, `unwrapXOr`,
+`unwrapXOrElse`, and `xOr`, `mapX` and `inspectX` where they exist:
+`FailureMode`'s `expectFailedOpen`, `Outcome`'s `isPanickedAnd`), never the
+payload's (`expectResidue`, `unwrapValue`); the bare `expect`, `unwrap`,
+`map` and `inspect` of an enum with a primary variant, as `Option` and
+`Result` have, stay bare. A helper may span variants, named for what the
+group means (`JobEnd`'s `isHealthy` and `unmet`, machine `Rejection`'s
+`rejectedState`); an accessor for a single variant takes the variant's
+name. Two kinds of enum are exempt. One that mirrors
+Rust keeps Rust's names: `ControlFlow`'s `breakValue`/`continueValue` and
+`Ordering`'s `isLt`/`isEq`/`isGt` and their siblings. An exotic one, whose
+constructors don't take one payload per variant (a variant made some other
+way, or with no constructor), keeps the names its shape needs: `Vow`, whose
+`Pending` comes from `vowWithResolver()` and whose `resolved(value)` and
+`value(vow)` stay as they are. Either exception is recorded, with its
+reason, in the package's decision record. When two enums in a package share
+a variant name, the package's root barrel leaves the colliding constructors
+out and exports the classes; import the constructors from each enum's
+subpath (job's event constructors come from `@sekhmet/job/event`, since
+`JobEnd` has a `Skipped`, `Blocked` and `Cancelled` too). See
+[patterns.md](.claude/patterns.md), "Every enum is structured like `Option`
+and `Result`" (#110).
+
+#### Enums are immutable; slots change
+
+An enum value never changes: every function on one returns a new value. That
+keeps an enum covariant and a narrowing of one true. Something that changes is
+a slot, a separate type that holds an enum and replaces it: `OptionSlot` holds
+an `Option`, and `LatchSlot` a `Latch`. A slot is
+invariant, hands out an immutable snapshot from `state()`, and its own
+predicates return booleans that don't narrow. Never write to an enum's
+`variant`, and never add a function that changes the enum it is given. `Vow`,
+which only goes from pending to resolved, is the recorded exception: its
+`isPending` returns a boolean, so no narrowing of one goes stale. Effect's
+`FiberState` and `SchedulerState` are tracked by #209. See
+[patterns.md](.claude/patterns.md), "Enums are immutable; slots change" (#98),
+for a slot's shape and its type tests.
+
+### Panics and panic boundaries
+
+`throw` means panic. The protocol is in
+[`.claude/patterns.md`, "Panics"](.claude/patterns.md#panics); in short, a
+panic propagates unless your code runs on a stack nobody's waiting on, and
+then the API takes a `PanicBoundary`. When you write an API:
+
+- **Raise with an issue as the cause.** Your panics go through
+  `@sekhmet/issue`'s `raiseToPanic` (or `toPanic`), coded
+  `<package>/<PascalCase>`, with stable issue wording, runtime values in the
+  panic's message via `describeThrown`, and the facts in a `<Code>Info`
+  record; guards read the cause issue's code. See
+  [`.claude/patterns.md`, "Raising a panic: an issue as the cause"](.claude/patterns.md#raising-a-panic-an-issue-as-the-cause).
+
+- **Take a boundary only where no caller waits.** Running a callback inside
+  your caller's call (a combinator, a resolved vow's `map`) takes no runtime
+  and lets the panic propagate. Running it later (a listener another party
+  triggers, a teardown, a promise continuation) takes
+  `panics: PanicBoundary` from `@sekhmet/panic`. Never define your own alias
+  for a slice of the runtime, and never take the whole `PanicRuntime` to
+  catch: `PanicBoundary` can't replace the hook.
+- **Catch only through the boundary.** Call `panics.catchUnwind(work)`: it
+  reports once and hands back a `Vow<Outcome<T, never, unknown>>`. "Once"
+  is per runtime: a payload that crosses another runtime's boundary is
+  reported there too. A throw of anything but a `Panic` is wrapped in one at
+  the first boundary, with the thrown value as its `cause`; pass the wrapper
+  on, not its `cause`: a primitive thrown raw again is a new panic. Don't
+  write a private `try`/`catch` that turns a throw into an `Outcome`
+  without reporting it, and don't wrap `catchUnwind` in a package-private
+  `guard`.
+- **Read sync work at once.** A boundary settles sync work before it
+  returns: read it with `expectReady(poll(vow), "…")`. Box a value that may
+  be a thenable (`() => ({ value })`) so it isn't adopted.
+- **Classify expected failures at the edge.** A rejection is `Panicked`.
+  When it is an expected failure, return a `Result`
+  (`promise.then(Ok, Err)`) and flatten what the boundary caught with
+  `fromCaught` into `Outcome<T, E, unknown>`, never
+  `Outcome<Result<T, E>, …>`.
+- **Settle a caught panic as `Panicked(payload: unknown)`,** a `Panic`
+  whatever was thrown, in an
+  `Outcome` or in a `Panicked` variant of your own enum, never as `Err` or
+  `Result<_, Panic>`; combinators pass it through.
+- **Test async double faults without provoking them.** A hook that throws
+  on async work makes an unhandled rejection by design, and tests never
+  provoke one (see `.claude/rules/lessons.md`). Hand the boundary a promise
+  subclass that keeps the promises its `then` returns, and catch the escaped
+  rejection there, as `packages/panic/src/mini/runtime.test.ts` does; then
+  run `deno task compat:test node` and `bun`.
 
 ### Infrastructure Code Conventions
 
@@ -453,7 +592,9 @@ maintainability and developer experience over architectural purity.
 
 ### Writing Tests
 
-- Place tests next to source files: `feature.ts` → `feature.test.ts`
+- Place unit tests next to source files: `feature.ts` → `feature.test.ts`
+- Put integration tests in a `tests/` directory (see
+  [Integration tests](#integration-tests))
 - Use Deno's built-in test runner
 - Import from `@std/assert` and `@std/testing` (and other dependencies)
 - Follow BDD principles using **Given-When-Then** structure
@@ -464,6 +605,8 @@ We use Behavior-Driven Development with Given-When-Then comments to make tests
 clear and maintainable:
 
 ```ts ignore
+/** How `myFunction` treats its input, case by case. */
+
 import { assertEquals } from "@std/assert";
 import { myFunction } from "./feature.ts";
 
@@ -475,7 +618,7 @@ Deno.test("myFunction handles basic case", () => {
 	const result = myFunction(input);
 
 	// Then: assert expected outcomes
-	assertEquals(result, expected);
+	assertEquals(result, expected, "myFunction should return the expected value");
 });
 ```
 
@@ -494,19 +637,23 @@ import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 
 Deno.test("Feature behaves correctly", async (t) => {
-	// Given
+	// Given: the test data
 	const input = setupTestData();
 
-	// When
+	// When: the operation runs on it
 	const result = performOperation(input);
 
-	// Then
+	// Then: the output has the expected type and value
 	await t.step("validates output type", () => {
 		assertType<IsExact<typeof result, ExpectedType>>(true);
 	});
 
 	await t.step("validates output value", () => {
-		assertEquals(result, expectedValue);
+		assertEquals(
+			result,
+			expectedValue,
+			"the output should equal the expected value",
+		);
 	});
 });
 ```
@@ -515,9 +662,334 @@ Deno.test("Feature behaves correctly", async (t) => {
 
 - **Given**: Set up test data, create instances, define preconditions
 - **When**: Execute the specific behavior or function being tested
-- **Then**: Assert expected outcomes using `assertEquals`, `assertType`, etc.
+- **Then**: Assert expected outcomes using `assertEquals`, `assertType`, etc.,
+  each with a should-string (see
+  [Every assertion says what should hold](#every-assertion-says-what-should-hold))
 - Use descriptive test names that describe the behavior, not implementation
 - Group related assertions using `t.step()` for better test output
+
+#### Tests are exemplary
+
+Tests are examples and examples are tests, so a reader learns the API from
+them. A test reads like a short, annotated use of the API: the call it is
+about in plain sight, and the plumbing out of the way.
+
+1. **Incidental setup goes into named helpers; the API under test stays
+   inline.** Plumbing that isn't the point (pre-tripping a breaker, a
+   deferred latch, building a fixture) moves into a function named for its
+   intent, such as `breakerOneFailureFromTripping({ threshold, panics, clock })`,
+   with TSDoc and object parameters. The call the test is about stays in the
+   test body. A helper lives in its test file, or in a shared support module
+   once two files need it (`tests/support/` for the root suite).
+2. **One Given comment per concept, each short:** `// Given: a breaker one
+   failure from tripping`, then `// Given: a quote call that waits until
+   cancelled`. A Given that needs a paragraph is several Givens. The same
+   goes for When and Then where a test has several steps.
+3. **A blank line before each Given/When/Then group.** Each `// Given:`,
+   `// When:` or `// Then:` comment is preceded by a blank line, unless it
+   opens its block.
+4. **Why comments where a line's reason isn't visible in the code,** at most
+   two lines. They explain intent (an ordering the scenario depends on, a
+   bug the line guards against), never narrate what the code does.
+5. **A file-level doc comment** at the top of every test file, a `/** … */`
+   before the imports: one short paragraph saying what the file shows, and
+   for an integration test which packages it exercises, like the
+   introduction to a README section. An integration or e2e test's doc
+   comment and Given/When/Then comments are published as its Examples page
+   on the docs site ([Documenting your change](#documenting-your-change)),
+   and the first clause of the doc's first sentence is the page's title, so
+   keep that clause short.
+
+Before, the setup buries the scenario, and one Given carries three concepts:
+
+```ts ignore
+import { Breaker, consecutiveFailures, failClosed } from "@sekhmet/breaker";
+import { fail } from "@sekhmet/breaker/recovery";
+import { assert } from "@std/assert";
+import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";
+
+Deno.test("a breaker one failure from tripping opens on the next one", async () => {
+	// Given: a breaker that trips after three failures, on a fake clock and a
+	// recording panic runtime, that has already failed twice, and a guarded
+	// call that times out
+	const { panics } = recordingPanicRuntime();
+	const { clock } = fakeClock();
+	const breaker = new Breaker({ clock, panics, trips: consecutiveFailures(3) });
+	const timingOut = breaker.guard({
+		recovery: fail<string, string>("timeout"),
+		whenOpen: failClosed,
+	});
+	for (let failures = 1; failures < 3; failures++) {
+		await timingOut.run("ping").wait();
+	}
+	// When: the call fails once more
+	await timingOut.run("ping").wait();
+	// Then: the breaker is open
+	assert(breaker.isOpen(), "the third failure in a row should open it");
+});
+```
+
+After, a helper named for its intent does the pre-tripping, the call under
+test stays inline, and each concept has its own short Given:
+
+```ts ignore
+/**
+ * How a `Breaker` trips: consecutive failures of a guarded call open it.
+ * Exercises `@sekhmet/breaker` with its recoveries.
+ */
+
+import {
+	Breaker,
+	consecutiveFailures,
+	failClosed,
+	type GuardError,
+} from "@sekhmet/breaker";
+import { fail, type Recovery } from "@sekhmet/breaker/recovery";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { assert } from "@std/assert";
+import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";
+
+/** A guarded call that always fails with a timeout. */
+function timingOutCall(
+	breaker: Breaker,
+): Recovery<string, never, GuardError<string, never>> {
+	return breaker.guard({
+		recovery: fail<string, string>("timeout"),
+		whenOpen: failClosed,
+	});
+}
+
+/**
+ * A breaker that trips after `threshold` failures in a row, with all but
+ * one of them already counted.
+ */
+async function breakerOneFailureFromTripping({
+	threshold,
+	panics,
+	clock,
+}: {
+	threshold: number;
+	panics: PanicBoundary;
+	clock: () => number;
+}): Promise<Breaker> {
+	const breaker = new Breaker({
+		clock,
+		panics,
+		trips: consecutiveFailures(threshold),
+	});
+	const timingOut = timingOutCall(breaker);
+	for (let failures = 1; failures < threshold; failures++) {
+		await timingOut.run("ping").wait();
+	}
+	return breaker;
+}
+
+Deno.test("a breaker one failure from tripping opens on the next one", async () => {
+	/** How many failures in a row trip the breaker. */
+	const THRESHOLD = 3;
+
+	// Given: a breaker one failure from tripping
+	const { panics } = recordingPanicRuntime();
+	const { clock } = fakeClock();
+	const breaker = await breakerOneFailureFromTripping({
+		threshold: THRESHOLD,
+		panics,
+		clock,
+	});
+
+	// Given: a guarded call that times out
+	const timingOut = timingOutCall(breaker);
+
+	// When: the call fails once more
+	await timingOut.run("ping").wait();
+
+	// Then: the breaker is open
+	assert(
+		breaker.isOpen(),
+		"the failure that meets the threshold should open it",
+	);
+});
+```
+
+Only the blank lines (3) are machine-checked: in `*.test.ts` files, the
+`deno lint` rule `sekhmet/room-to-breathe` requires a blank line before each
+Given/When/Then comment that doesn't open its block, and `deno lint --fix`
+adds it. A marker is a line comment of its own starting with `Given`, `When`
+or `Then` (or a combination such as `When/Then`), followed by a colon or
+nothing, as the Given/When/Then readiness check reads it; a comment trailing
+a line of code is not one. The rest is a review rule: helpers named for
+intent, one concept per Given, why comments and the file-level doc comment
+are for the reviewer to check.
+
+#### Tests use the forms their package hands out
+
+Examples and tests are one thing: both are executable examples of a package's
+API, so a test uses the API in the form a user of that module would.
+
+- **A mini test uses mini values and mini imports.** A test next to a
+  `mini/` module imports from the mini entrypoint
+  (`@sekhmet/enum/option/mini`) and builds and compares mini values.
+- **A main test uses main values and main imports.** It imports the main
+  entrypoint (`@sekhmet/enum/option`) and compares a handed-out value with
+  the main constructors (`Some`, `Ok`, `Ready`), since `assertEquals` checks
+  the class.
+- **A package with no main/mini split is main throughout.** It hands out main
+  values (see [A package hands out main values](#a-package-hands-out-main-values)),
+  so its tests and examples import and compare main ones.
+- **Integration tests in the root `tests/` are main tests.** They use each
+  package the way its main users do.
+- **Test tooling follows the same rule.** A mini test uses the mini forms of
+  the packages it tests with: `@sekhmet/matrix/mini`, and the mini panic
+  runtime (`definePanicRuntime` from `@sekhmet/panic/mini`), not those
+  packages' roots.
+- **No named imports of the other form.** `import { Ok as MiniOk }` beside
+  the main `Ok`, or any named import of the other form, means the file
+  mixes forms; write it in the one form its module hands out. This holds
+  both ways.
+- **The one exception: a namespace import of the other form.** A test that
+  needs a value of the other form imports that entrypoint as a namespace,
+  so every such name reads as what it is. A main test that needs a mini
+  value, say to test `fromMini`, writes
+  `import * as mini from "@sekhmet/enum/option/mini"` and builds
+  `mini.Some(1)`; a mini test that needs a main value writes
+  `import * as main from "@sekhmet/enum/option"` (the main entrypoint) and
+  builds `main.Some(1)`.
+
+`deno task ci` checks this with the readiness check `test-forms`. Like every
+readiness check that landed after the code it covers, it holds new files to
+the rule at once and lists the files that predate it in
+`scripts/ci/src/readiness/allowlisted.ts`, one entry per file. After
+migrating files, run `deno task readiness:ratchet` to drop their entries (a
+stale entry fails the gate); an entry is never added to get a new file past
+the check.
+
+#### Name magic values
+
+A literal the behavior depends on (a threshold, a timeout, a count), and any
+literal used more than once in a test, becomes a named constant at the top of
+that test:
+
+```ts ignore
+import { assertEquals } from "@std/assert";
+import { Some } from "@sekhmet/enum/option";
+
+Deno.test("filter keeps a value over the limit", () => {
+	// Given: a limit, and a value over it
+	/** The smallest value the filter keeps. */
+	const LIMIT = 40;
+
+	/** A value over {@linkcode LIMIT}. */
+	const OVER = 42;
+
+	const value = Some(OVER);
+
+	// When: it is filtered against the limit
+	const kept = value.filter((n) => n >= LIMIT);
+
+	// Then: it is kept
+	assertEquals(kept, Some(OVER), "a value over the limit should be kept");
+});
+```
+
+- **One constant per value, with a doc comment** saying what the value means
+  to the behavior, named in `SCREAMING_SNAKE_CASE`, with a blank line before
+  and after it.
+- **Scope is per test.** Declare the constants at the top of the test (or
+  step) that uses them, not at the top of the file, even when another test
+  uses the same value: each test reads as its own spec.
+- **Trivial structural literals are exempt** (`0`, `1`, `true`, `false`,
+  `""`, `undefined`), unless the behavior depends on them: a test of what a
+  zero threshold does names its `0`.
+
+No check reads the names; review does. The blank lines are checked: in
+`*.test.ts` files, the `deno lint` rule `sekhmet/room-to-breathe` requires a
+blank line between a doc-commented named constant and the statement before it,
+and `deno lint --fix` adds it. A leading comment such as `// Given:` belongs
+to the statement it sits on (and needs a blank line of its own, see
+[Tests are exemplary](#tests-are-exemplary)), and a `// {}` closer directly
+under a statement belongs to that statement. The rule lives in `scripts/ci/src/lint/` and is
+registered in the root `deno.json`'s `lint.plugins`, so `deno task ci`'s
+`deno lint` step runs it. Markdown code blocks are not linted, so there it
+stays a review rule.
+
+#### Every assertion says what should hold
+
+Every assertion passes a should-string as its message argument, a sentence
+saying what should be true, and assertions are separated by blank lines:
+
+```ts
+import { Panic } from "@sekhmet/panic";
+import { invariant } from "@sekhmet/workflow/invariant";
+import { assertEquals, assertThrows } from "@std/assert";
+
+assertEquals(1 + 1, 2, "1 + 1 should equal 2");
+
+assertThrows(
+	() => invariant(1 > 2, { expectedBehavior: "one should exceed two" }),
+	Panic,
+	"an invariant was violated",
+	"a false invariant should panic",
+);
+```
+
+The message is the last argument, but its position depends on the
+assertion. Most take it after the values they compare; `assertThrows`,
+`assertRejects` and `assertIsError` take an error class and an error-text
+matcher first, so the message is fourth, and the third argument is the text
+the error's message must include, not yours. The common ones, as
+`@std/assert` 1.0.16 (pinned in `deno.json`) declares them:
+
+| Assertion                                                                         | Signature                              | Message |
+| --------------------------------------------------------------------------------- | -------------------------------------- | ------- |
+| `assert`, `assertFalse`, `assertExists`                                           | `(actual, msg)`                        | 2nd     |
+| `assertEquals`, `assertNotEquals`, `assertStrictEquals`, `assertNotStrictEquals`  | `(actual, expected, msg)`              | 3rd     |
+| `assertMatch`, `assertStringIncludes`, `assertArrayIncludes`, `assertObjectMatch` | `(actual, expected, msg)`              | 3rd     |
+| `assertGreater`, `assertGreaterOrEqual`, `assertLess`, `assertLessOrEqual`        | `(actual, expected, msg)`              | 3rd     |
+| `assertInstanceOf`, `assertNotInstanceOf`                                         | `(actual, Class, msg)`                 | 3rd     |
+| `assertAlmostEquals`                                                              | `(actual, expected, tolerance, msg)`   | 4th     |
+| `assertThrows`, `assertRejects` with an error class                               | `(fn, ErrorClass, msgIncludes, msg)`   | 4th     |
+| `assertThrows`, `assertRejects` without one                                       | `(fn, msg)`                            | 2nd     |
+| `assertIsError`                                                                   | `(error, ErrorClass, msgMatches, msg)` | 4th     |
+| `fail`, `unreachable`                                                             | `(msg)`                                | 1st     |
+
+To give a message without the optional argument before it, pass `undefined`
+there (`assertAlmostEquals(a, b, undefined, "…")`). `assertType` from
+`@std/testing/types` takes no message: its claim is its type argument.
+
+`deno task ci` checks the messages with the readiness check
+`assertion-messages`, with the same per-file ratchet in
+`scripts/ci/src/readiness/allowlisted.ts` as `test-forms`. The blank lines
+are checked by `deno lint`'s `sekhmet/room-to-breathe` rule in `*.test.ts`
+files: an assertion statement needs a blank line before it, counting a
+leading comment such as `// Then:` as part of the assertion, and
+`deno lint --fix` adds it. The rule knows an assertion by its callee, a name
+imported from `@std/assert`, so `assertType` from `@std/testing/types` is not
+matched. In markdown code blocks, which are not linted, review checks them.
+
+#### A leaking test fails
+
+A test that ends with a timer pending or a file open fails with `Leaks
+detected`. The root `deno.json` turns on Deno's `sanitizeOps` and
+`sanitizeResources`, which are off by default, for every test: `deno task ci`,
+`deno task gaps`, `deno test` with or without a path or from inside a
+workspace, and the doc tests' code blocks. Nothing needs setting per test or
+per package. The exception is a linked `playground/` whose own `deno.json` is
+the config, which hides the root's
+([Dogfooding a worktree](#dogfooding-a-worktree)).
+
+- **Fix the cause.** Clear the timer, close the file or await the work, and
+  don't wait longer instead. A leak in package source is a bug to file.
+  `--trace-leaks` shows where the leaked work started. A second test may fail
+  only because the timer fired in it.
+- **Opt out only to leak on purpose,** on that one `Deno.test`, with a why
+  comment. A leaked timer needs both `sanitizeOps: false` and
+  `sanitizeResources: false`, since either one reports it; an open file needs
+  only `sanitizeResources: false`.
+- **What they miss:** a `FakeTime` timer, a promise that never settles, a
+  suspended fiber and an unreleased `Lifetime`, since Deno tracks only its own
+  ops and resources. They also miss an `AbortSignal.timeout`, which can fire
+  during a later test. A timer that a step leaks is missed if it fires before
+  the whole test ends. `deno task compat:test` ignores them.
 
 #### Type tests: exact, rejection and variance
 
@@ -559,17 +1031,55 @@ Deno.test("Schema's output is covariant", () => {
 });
 ```
 
+### Integration tests
+
+A unit test sits next to the module it covers and stays there. A test of how
+several modules work together lives in a `tests/` directory instead:
+
+- **Within a package:** each package's `tests/` directory holds the
+  integration tests between its own modules (`packages/<name>/tests/*.test.ts`).
+  They import the package the way its users do, through its public
+  `@sekhmet/<name>/…` specifiers, never `@/`.
+- **Across packages:** the root `tests/` directory holds the integration
+  tests that exercise more than one package. It is an unnamed workspace
+  member (`tests/deno.json` is unpublished, since a name would require
+  exports), and its tests import only `@sekhmet/*` and `@std/*`. Its one
+  import alias, `@sekhmet/primordials/panic?copy`, loads a second copy of that
+  module on Deno (compat's bundle merges the two).
+  Scenarios of two or three packages go in `tests/integration/`, shared
+  helpers in `tests/support/` (see `tests/README.md`).
+- **Both are tests, not package source.** The root `deno.json`'s
+  `publish.exclude` (`["**/*.test.ts", "packages/*/tests/"]`) keeps them out
+  of every package's publish, with no per-package setting, and the
+  publish-readiness step enforces it.
+- **They run everywhere the unit tests do.** `deno task ci` runs them and
+  counts them in coverage, and `deno task compat:test <runtime>` runs them on
+  each of the seven runtimes, reporting the root tests in a `tests` row. To
+  run them alone: `deno test tests/` or `deno test packages/<name>/tests/`.
+- **Keep a package's helpers inside test files for now.** The readiness
+  checks for imports, `todo` and module state read a non-test file in
+  `packages/*/tests/` as package source, so put a shared helper there in a
+  `*.test.ts` file or inline it until that is fixed (#153). The root
+  `tests/` is not package source, so its helpers live in `tests/support/`.
+- **The same rules apply:** Given/When/Then comments, the forms the package
+  hands out, named magic values, should-string messages, and
+  [exemplary tests](#tests-are-exemplary): an integration test's file-level
+  doc comment names the packages it exercises.
+
 ### Running Tests
 
 ```bash
 # Run all tests
-deno test --no-prompt --parallel
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
 
 # Run tests with coverage
 deno task gaps
 
 # Run tests for specific package
 deno test packages/enum/
+
+# One of workflow's tests runs `deno check` on a temporary file
+deno test --allow-write --allow-run packages/workflow/
 ```
 
 ### Coverage Requirements
@@ -602,11 +1112,14 @@ type(scope): description
 
 Use package names as scopes:
 
+- `@sekhmet/breaker`
 - `@sekhmet/dispatch`
 - `@sekhmet/effect`
 - `@sekhmet/enum`
+- `@sekhmet/issue`
 - `@sekhmet/job`
 - `@sekhmet/lifetime`
+- `@sekhmet/machine`
 - `@sekhmet/matrix`
 - `@sekhmet/nun`
 - `@sekhmet/panic`
@@ -670,6 +1183,16 @@ deno task hooks
   `js`, `jsx`, `javascript`, `mjs` or `cjs`, without an `ignore` word
   (`no-eval` is still type-checked). Its fence lines count, so dropping an
   `ignore` is a code change.
+- **Format of exempt markdown:** no gate run checks an exempt commit, so the
+  hook runs the pinned Biome (`biome ci`) over the `*.md` files it adds or
+  changes, `.dv/records/` frontmatter included, and refuses the commit when
+  they fail, with the `deno task fmt <files>` command that fixes them; stage the
+  result and commit again. It checks the staged copies, in a temp checkout of
+  the index, so the working tree is neither read nor changed, and neither an
+  unstaged edit nor a `biome.json` in gitignored scratch affects it. It adds
+  about 0.2 seconds. When Biome cannot run (a broken `biome.json`, no network
+  to fetch it), the commit is refused with the cause, never let through
+  unchecked.
 - **The workflow:** stage everything (`git add`), run `deno task ci`, then
   commit. Any edit or `git add` after the run needs a new run.
 - **Merges:** changes reach `main` only through a pull request merged on
@@ -712,11 +1235,11 @@ flagged. To fix a finding, finish the work, or replace the `todo` with
 Sekhmet follows GitHub Flow. `main` is protected by a ruleset: it cannot be
 deleted or force-pushed, and every change lands through a pull request, merged
 by squash or rebase so history stays linear. Nobody pushes to `main` directly;
-only the release bot does (see [What happens on merge](#what-happens-on-merge)).
+only the release bot does (see [What a release does](#what-a-release-does)).
 A PR merges once its branch is up to date with `main`, its review threads are
 resolved, and these checks pass:
 
-- `ci` (`ci.yml`: `deno task ci`)
+- `ci` (`ci.yml`: `deno task ci`, then `deno task docs:build`)
 - `validate` (`dv-validate.yml`: dv Records and the dv plugin)
 - the seven `compat` suite jobs (`compat.yml`): `suite (node, Node 24)`,
   `suite (node, Node 26)`, `suite (bun)`, `suite (chromium)`,
@@ -733,7 +1256,8 @@ No approval is required. Repository admins can bypass the ruleset.
 2. **Make your changes**:
    - Write code following the standards above
    - Add tests for new functionality
-   - Update documentation if needed
+   - Update the docs of every public surface you change, in the same PR
+     (see [Documenting your change](#documenting-your-change))
 
 3. **Stage your changes, then run checks** on exactly what is staged:
 
@@ -759,6 +1283,11 @@ No approval is required. Repository admins can bypass the ruleset.
 
 ### Documenting your change
 
+- **Docs evolve with the code.** A change to a public surface updates its
+  README, guides, glossary and decision record in the same PR, not once the
+  code is "ready": the docs describe the code as it is on every commit to
+  `main`. CI can't tell whether prose still matches, so the
+  [PR checklist](#pr-checklist) asks for it.
 - **JSDoc** on every export, with an `@example` that runs. Every entrypoint
   module starts with a `@module` doc. JSR renders these as the API reference.
 - **JSR score.** `deno task ci` enforces every part of the
@@ -782,9 +1311,30 @@ No approval is required. Repository admins can bypass the ruleset.
   so write examples with explicit imports from the public entrypoint (e.g.
   `@sekhmet/enum/option/mini`) and assert their claims with `@std/assert`.
   Fence a block as `ts ignore` only when it cannot run.
+- **Tests are published as Examples pages.** The docs site renders each
+  root `tests/e2e/*.test.ts` (Scenarios), `tests/integration/*.test.ts`
+  (Compositions) and `packages/<name>/tests/*.test.ts` (in that package's
+  section) as a literate page, generated at build time: the file's
+  `/** … */` doc comment is the page's title (its first clause) and
+  introduction, each `Deno.test` and `t.step` name a heading, and each
+  `// Given:`, `// When:` or `// Then:` comment a line of prose over the code
+  up to the next one. So that doc comment and those comments are published
+  prose: write them as sentences a reader of the site follows. A marker's
+  prose runs on over the `//` lines right after it that start lowercase;
+  start a why-comment with a capital so it stays in the code. Top-level
+  helpers go in a collapsed Setup block, and a test with `ignore: true` gets
+  a "Known bug" callout linking the issues (`#189`) its name or the comment
+  directly above it mentions. A package's
+  sidebar links the examples whose imports name it. See
+  `scripts/docs-site/README.md`.
 - **Mini examples feed main.** `deno task gen:main` copies mini examples into
   the generated main modules, rewriting calls to method form and imports to
   the main entrypoint, so both forms are checked.
+- **Examples and tests use the forms their package hands out.** A test is an
+  executable example too, so the same rule covers both: a mini example or
+  test uses mini values and imports, a main one uses main values and imports,
+  and a package with no main/mini split is main throughout. See
+  [Tests use the forms their package hands out](#tests-use-the-forms-their-package-hands-out).
 - **Guides** live flat in each package's `docs/` folder, and each serves one
   [Diátaxis](https://diataxis.fr) need, declared in frontmatter at the top of
   the page (#54):
@@ -810,7 +1360,8 @@ No approval is required. Repository admins can bypass the ruleset.
   `markdown.parser.frontmatter`; without it, `deno task fmt` rewrites the
   block into a rule and a `## kind: …` heading. GitHub shows the frontmatter
   as a table above the page.
-  `deno task docs:dev` serves the site that assembles them with every README;
+  `deno task docs:dev` serves the site that assembles them with every README
+  and the root glossary;
   `deno task docs:build` builds it. To see an edit while `docs:dev` runs,
   re-run `deno task docs:assemble --include-unpublished`: it writes only the
   pages whose text changed and removes stale ones, so the server hot-updates
@@ -823,6 +1374,47 @@ No approval is required. Repository admins can bypass the ruleset.
   the JSR API link, and each of its pages opens with a "Prototype" warning
   that it isn't on JSR. Relative links to source files, such as `../mod.ts`,
   point at the file on GitHub.
+- **Links between packages' docs are absolute,** so they work on GitHub, on
+  JSR (which ships each package's files alone) and on the site. From a
+  package's README or guide, link another package's guide by its page on the
+  site, `https://ben-laird.github.io/sekhmet/panic/concepts#anchor`, and the
+  package itself by its JSR page, `https://jsr.io/@sekhmet/panic`. The site
+  has no page for an unpublished package, so link its file on GitHub,
+  `https://github.com/ben-laird/sekhmet/blob/main/packages/machine/docs/glossary.md`.
+  Pages of the same package link each other by relative path (`./recipes.md`,
+  `../README.md`). The root glossary is the one relative link out of a
+  package, since the site rewrites it (see **Glossaries** below).
+  `deno task ci` fails a link to a page the site doesn't have, in either form
+  (the Docs Site step, `deno task docs:assemble --check`), but doesn't check
+  its `#anchor`.
+- **Glossaries** keep the ubiquitous language: each term is a named concept
+  in the code, and the code and its glossary entry change together. Every
+  package has a `docs/glossary.md` for its own terms, a guide like any
+  other, with `kind: reference` frontmatter, so the site lists it under the
+  package's Reference group:
+
+  ```md
+  ---
+  kind: reference
+  ---
+
+  # Glossary
+  ```
+
+  Terms shared across packages (Panic, Outcome, main/mini, Vow, boundary)
+  live once in the root glossary, `docs/glossary.md` at the repo root, and a
+  package glossary links there instead of redefining them. The docs site
+  publishes the root glossary as a top-level page, `/glossary`, with its own
+  entry in the top nav; the rest of the root `docs/`, the decision logs
+  among it, stays off the site. Link it by its relative path, which works
+  on GitHub too: `../../../docs/glossary.md` from a package guide (append
+  `#term` for one entry), `../../docs/glossary.md` from a package README.
+  The site rewrites those links to its glossary page.
+  `deno task ci` checks that every package's `docs/glossary.md` exists with
+  the readiness check `glossary`. Packages that predate it are listed in
+  `scripts/ci/src/readiness/allowlisted.ts` until they gain one (then
+  `deno task readiness:ratchet` drops the entry), so a new package needs one
+  from its first PR.
 - **Decision logs** are project records, not guides: a package's log lives at
   `docs/decisions/<package>.md` at the repo root (e.g.
   `docs/decisions/schema.md`), outside `packages/`, so neither the docs site
@@ -837,6 +1429,8 @@ No approval is required. Repository admins can bypass the ruleset.
 - [ ] Code follows project style and conventions
 - [ ] Tests added/updated and passing
 - [ ] Documentation updated (README, JSDoc comments)
+- [ ] Every public surface this PR changes has its README, guides, glossary
+      and decision record updated in this PR
 - [ ] Commit messages follow conventional format
 - [ ] `isolatedDeclarations` compatibility maintained
 - [ ] No external dependencies added
@@ -845,8 +1439,10 @@ No approval is required. Repository admins can bypass the ruleset.
 
 ## Releasing
 
-Every PR merged to `main` can release. There is no release branch or release
-PR: the Records a PR carries decide what ships.
+Releases run once a day, and on demand. A PR merged to `main` releases nothing
+by itself: its Records wait on `main`, and the next release ships everything
+pending. There is no release branch or release PR: the Records decide what
+ships.
 
 ### Adding a Record
 
@@ -868,9 +1464,34 @@ and the task runs with `--frozen`. CI puts the same launcher on `PATH` as `dv`
 (`.github/actions/setup-dv`). To bump dv, change the pin and run
 `deno install` to update the lockfile.
 
-### What happens on merge
+### When a release runs
 
-`.github/workflows/release.yml` first runs the full gate (`deno task ci`);
+`.github/workflows/release.yml` runs daily at 12:07 UTC (06:07 US Central
+standard time), though GitHub can start a scheduled run hours late. To release
+sooner, run the `release` workflow on `main` from the Actions tab, or with
+`gh workflow run release.yml`. `deno task dv status` shows what is pending.
+GitHub disables the schedule after 60 days without repository activity;
+`gh workflow enable release.yml` turns it back on.
+
+The docs site deploys with each release run, not each merge, from the commit
+that run released, so it never describes a pending Record. A change merged
+without a Record (docs, refactors) reaches the site with the next run, which
+deploys even with nothing to release; a failed run doesn't deploy. A version
+that was tagged but failed to publish is the exception: the next unforced run
+is a no-op that deploys `main`'s tip, so the site describes that version
+until a forced run publishes it. To redeploy sooner, run the `Docs` workflow
+by hand (`gh workflow run docs.yml`). With no `ref` it builds the newest
+commit on `main` with no pending Record (no `*.md` file in its
+`.dv/records/`); `gh workflow run docs.yml -f ref=<commit>` builds another
+commit.
+One deploy runs at a time and only one waits, so a manual run queued behind a
+deploy can replace a release run's waiting one: that run ends cancelled, and
+the site shows the manual run's build until the next release run.
+
+### What a release does
+
+The workflow first asks dv what there is to release, and with nothing to do it
+ends there. Otherwise it runs the full gate (`deno task ci`);
 a red tree stops the job before anything is versioned or published. It then
 runs `scripts/release/main.ts`, which only proceeds from the commit `main`
 points at:
@@ -888,23 +1509,66 @@ The release bot is the one pusher to `main` outside a PR. It pushes the
 `chore(release): …` commit and the tags with `DV_PAT`, the owner's
 fine-grained token (this repository only, `contents: write` and
 `workflows: write`), which has the ruleset's admin bypass. That push runs
-`ci`, `compat` and the docs deploy again on the bump commit; the `release`
-run it starts skips itself, so releases never recurse.
+`ci` and `compat` again on the bump commit, and never another release. Each
+successful release run then deploys the docs site from the commit it released
+(the bump commit, or `main`'s tip as the run found it when there was nothing
+to version), and `compat-smoke` tests what is on JSR.
 
 An untagged version is released even without a Record, which is how the
-first run publishes every package at its current `0.1.0`. A merge with no
-Records and nothing untagged releases nothing. If a publish fails (or takes
-longer than five minutes), the job fails after the other packages publish;
-rerun the `release` workflow on `main` from the Actions tab with **force**
-checked. Versions already on JSR are skipped, and the recovered packages get
-their GitHub Releases.
+first run published every package at `0.1.0`. A run with no Records and nothing
+untagged releases nothing.
+
+Only packages under `packages/` are released. Members marked
+`"publish": false` (everything in `scripts/`) never are.
+
+### Hotfixes
+
+`main` is the only long-lived branch, so a hotfix starts from what is already
+pending there, which `deno task dv status` shows:
+
+1. If nothing risky is pending, merge the fix through a pull request as usual,
+   with its Record, and run the `release` workflow by hand on `main`.
+2. If a breaking change is pending and ready, ship it with the fix the same way:
+   a `0.x` package carries no compatibility promise.
+3. If the pending change isn't ready, revert it on `main`, merge the fix, run
+   the release by hand, then re-apply the change in a new pull request.
+4. A temporary branch cut at the package's tag would spare `main` the revert,
+   but the tooling refuses it today: a release takes every pending Record and
+   runs only from `main`'s tip
+   ([#290](https://github.com/ben-laird/sekhmet/issues/290)).
+
+### When a release fails
+
+If `main` moves while a run is in its gate, the run fails without releasing,
+and a run that fails before its bump commit is pushed changes nothing. Either
+way, the next run releases what is pending: the daily one, or a new one started
+by hand. A run that fails between pushing the bump and pushing the tags leaves
+untagged versions, which the next run tags and publishes (a package with a new
+Record moves to its next version first). A package that had already reached JSR
+gets no GitHub Release until a forced run.
+
+If a publish fails (or takes longer than five minutes), the job fails after the
+other packages publish. The failed version is tagged by then, so the daily run
+doesn't retry it: start a new `release` run on `main` with **force** checked.
+Only one run can wait behind a running one, and a newer one replaces it, so
+check that the forced run ran: a scheduled run can replace it, unforced.
+Like any run, a forced one also releases the Records pending by then, and a
+package with one moves to its next version, so the failed version never reaches
+JSR. Versions already on JSR are not uploaded again, and every package
+that is on JSR at its current version and has no GitHub Release gets one, with
+its changelog section. That includes a version whose upload reached JSR before
+`deno publish` failed. Existing Releases are left alone.
+
+A release run can be red after it published. Its last job, `docs`, builds and
+deploys the docs site, so a failure there leaves the packages on JSR and the
+site behind them. Open the run and choose **Re-run failed jobs**: `docs` runs
+again with the `release` job's outputs, so it builds the same commit, and
+nothing is released twice. `compat-smoke` still smokes after such a run: it
+checks the `release` job, not the whole run.
 
 A package's first release needs the package to exist on JSR already: JSR
 never creates one on upload, and `deno publish` fails with "Following
 packages don't exist". See "First release on JSR" under Adding New Packages.
-
-Only packages under `packages/` are released. Members marked
-`"publish": false` (everything in `scripts/`) never are.
 
 ## Adding New Packages
 
@@ -936,8 +1600,8 @@ New packages should:
 
 ### First release on JSR
 
-Before the PR that publishes a new package merges, a maintainer of the
-`@sekhmet` scope does two things on JSR:
+Before the PR that publishes a new package merges (the next release ships it),
+a maintainer of the `@sekhmet` scope does two things on JSR:
 
 1. Creates the package at
    `https://jsr.io/new?scope=sekhmet&package=<name>`.
@@ -945,9 +1609,9 @@ Before the PR that publishes a new package merges, a maintainer of the
    `ben-laird/sekhmet`, so the release workflow can publish over GitHub
    OIDC.
 
-If the PR merged first, the release job fails on that package after tagging
-it. Do both steps, then rerun the `release` workflow on `main` with
-**force** checked (see What happens on merge). `@sekhmet/schema` 0.1.0 was
+If a release ran first, its job failed on that package after tagging it. Do
+both steps, then start a new `release` run on `main` with **force** checked
+(see [When a release fails](#when-a-release-fails)). `@sekhmet/schema` 0.1.0 was
 published this way (2026-11-18).
 
 ## Questions?

@@ -28,6 +28,14 @@ reports it to the runtime's hook, and settles as `Panicked`, a channel of its
 own: handling the expected `Err` (with `mapErr` or `orElse`) can never
 swallow a bug.
 
+The package's own panics, such as a `multipleOf` of zero or an async schema
+used as a guard, are `Panic`s too. Each carries an issue from `@sekhmet/issue`
+as its cause, with a stable code (`schema/InvalidDivisor`), a message, and the
+facts as its value, and is named after the code
+(`Panic (schema/InvalidDivisor)`); the [glossary](./glossary.md#panics) lists
+them. That issue describes a bug in the calling code; it is not a schema
+issue, which describes bad input.
+
 Typing the input lets schemas chain. A schema need not start from `unknown`:
 one can parse JSON text into `unknown`, and `pipe` hands its output to the
 next. The compiler checks that each step accepts what the previous one
@@ -35,11 +43,9 @@ produces.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
+import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { Schema } from "@sekhmet/schema/core";
-import { wait } from "@sekhmet/vow";
 
 const panics = definePanicRuntime();
 
@@ -50,7 +56,13 @@ const digits = new Schema({
 	},
 });
 
-assertEquals(unwrap(await wait(digits.parse({ input: "42", panics }))), 42);
+const parsed = await digits.parse({ input: "42", panics }).wait();
+
+assertEquals(
+	parsed.unwrap(),
+	42,
+	"a string of digits should parse to its number",
+);
 ```
 
 Because the input and the error are typed, a sekhmet schema says more than a
@@ -126,24 +138,38 @@ size matters less. Main is generated from mini, so the two can't drift apart.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { unwrap } from "@sekhmet/enum/result/mini";
-import { map, parseSync } from "@sekhmet/schema/core/mini";
+import { Ok } from "@sekhmet/enum/result";
+import * as resultMini from "@sekhmet/enum/result/mini";
+import { definePanicRuntime } from "@sekhmet/panic";
+import * as coreMini from "@sekhmet/schema/core/mini";
 import { string } from "@sekhmet/schema/primitives";
-import { string as miniString } from "@sekhmet/schema/primitives/mini";
+import * as primitivesMini from "@sekhmet/schema/primitives/mini";
+
+const panics = definePanicRuntime();
 
 const viaMain = string().map((text) => text.length);
-const viaMini = map(miniString(), (text) => text.length);
+const viaMini = coreMini.map(primitivesMini.string(), (text) => text.length);
 
-assertEquals(unwrap(viaMain.parseSync("four")), 4);
-assertEquals(unwrap(parseSync(viaMini, "four")), 4);
+assertEquals(
+	viaMain.parseSync({ input: "four", panics }),
+	Ok(4),
+	"main's .map method should map the parsed string to its length",
+);
+
+assertEquals(
+	coreMini.parseSync(viaMini, { input: "four", panics }),
+	resultMini.Ok(4),
+	"mini's map function should give the same length as main's method",
+);
 ```
 
 Methods are kept for what reads as a chain: the shape modifiers (`.array()`,
 `.optional()`, `.nullable()`), the transforms (`.map`, `.filter`, `.andThen`
 and the rest), parsing, `.annotate`, and the algebra behind `.with`.
-Everything else stays a function, even in main. `is(schema)` builds a guard
-you pass around (`values.filter(is(number()))`), which a method would have to
-be bound for. `toStandard` lives in its own feature, so the core `Schema` type
+Everything else stays a function, even in main. `is(schema, { panics })`
+builds a guard you pass around (`values.filter(is(number(), { panics }))`),
+which a method would have to be bound for. `toStandard` lives in its own
+feature, so the core `Schema` type
 doesn't take on the Standard Schema interface.
 
 ## Sync and async
@@ -159,7 +185,7 @@ so an object of built-in schemas never pays for a promise.
 import { assertEquals } from "@std/assert";
 import { unionKinds } from "@sekhmet/enum/core/mini/exit";
 import { Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { parse, Schema } from "@sekhmet/schema/core/mini";
 
 const panics = definePanicRuntime();
@@ -169,23 +195,35 @@ const later = new Schema({
 	parse: (input: string) => Promise.resolve(Ok(input)),
 });
 
-assertEquals(unionKinds(parse(now, { input: "a", panics })), "Resolved");
-assertEquals(unionKinds(parse(later, { input: "a", panics })), "Pending");
+assertEquals(
+	unionKinds(parse(now, { input: "a", panics })),
+	"Resolved",
+	"a parser that returns a Result should settle the parse at once",
+);
+
+assertEquals(
+	unionKinds(parse(later, { input: "a", panics })),
+	"Pending",
+	"a parser that returns a promise should leave the parse pending",
+);
 ```
 
 Most libraries choose for you: everything is a promise, or async schemas
 throw when parsed synchronously. Here the caller chooses. `parse` works for
 every schema: read a settled vow at once with `value`, or `wait` for a
 `Promise`. `parseSync` answers at once, and reports an async schema as an
-`UnexpectedAsyncParse` error rather than blocking or guessing; it takes no
-panic runtime, so a throw in your code unwinds to its caller. A type guard
-can't return an error, so `is` panics on an async schema instead.
+`UnexpectedAsyncParse` error rather than blocking or guessing. A throw in
+your code while it runs unwinds to its caller. It takes a panic runtime all
+the same: an async schema's parse is abandoned, not cancelled, and what is
+left of it runs later under that runtime, which reports a panic there once.
+A type guard can't return an error, so `is` panics on an async schema
+(`Panic (schema/AsyncGuard)`) instead.
 
 ## Schemas describe themselves
 
-Every schema carries what it is as data, its `SchemaNode`: a `Leaf` with the
-primitive's type and options, an `Object` with its shape, a `Transform`
-naming its step and the schema it transforms, and so on. `nodeOf` reads it
+Every schema carries what it is as data, its `SchemaNode`: a `LeafNode` with
+the primitive's type and options, an `ObjectNode` with its shape, a
+`TransformNode` naming its step and the schema it transforms, and so on. `nodeOf` reads it
 and `children` walks it. A schema can also carry typed annotations, such as a
 `title`, a `description` or a key of your own made with `annotationKey`.
 
@@ -195,7 +233,7 @@ reads the options. Some choices follow from that purpose:
 
 - **No node holds a callback.** A function can't be read or serialized, so a
   `map` records that it is a map, not what it does. A schema built with
-  `new Schema({ parse })` alone is `Opaque`, since there is nothing to
+  `new Schema({ parse })` alone is an `OpaqueNode`, since there is nothing to
   describe. A schema from outside the package can describe itself with a kind
   of its own (`nodeKind`, `custom`).
 - **Annotations live in the schema, not in a registry.** A registry keyed by

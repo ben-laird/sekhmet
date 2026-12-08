@@ -1,8 +1,7 @@
 /**
  * The machinery of teardown, private to the package: running one cleanup
- * inside the panic boundaries, settling a vow from a promise continuation
- * without ever throwing into it, and turning a failed report into a
- * `SuppressedError` chain at the `using` boundary.
+ * inside the panic boundary, and turning a failed report into a throw at
+ * the `using` boundary.
  *
  * @module
  */
@@ -14,76 +13,99 @@ import {
 	type Result,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
-import { Panic } from "@sekhmet/panic";
-import {
-	isPanicked,
-	unwrap as unwrapOutcome,
-	unwrapPanicked,
-} from "@sekhmet/panic/outcome/mini";
-import { resolved, type Vow, vowWithResolver } from "@sekhmet/vow/mini";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { asPanic, type Panic, type PanicBoundary } from "@sekhmet/panic/mini";
+import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
+import { map, type Vow } from "@sekhmet/vow/mini";
 import { invariant } from "@sekhmet/workflow/invariant";
-import type { LifetimePanics } from "./lifetime.ts";
-import type { EndReport } from "./phase.ts";
+import type { EndReport } from "./end-report.ts";
 
 /**
- * Wraps a caught payload as a `Panic`, keeping one that already is.
+ * `work`, throwing a `Panic` of `name` in place of a value that is no
+ * `Panic`. Run inside the boundary, that panic is what gets reported, once,
+ * and what travels in `Panicked`: an outer boundary it is unwrapped into
+ * doesn't report it again.
  *
  * @internal
  */
-export function asPanic({
-	payload,
+export function namingThrows<T>({
+	work,
 	name,
 }: {
-	readonly payload: unknown;
+	readonly work: () => T;
 	readonly name: string;
-}): Panic<unknown> {
-	if (payload instanceof Panic) {
-		return payload;
-	}
-	return new Panic({
-		name,
-		message: payload instanceof Error ? payload.message : String(payload),
-		cause: payload,
-	});
+}): () => T {
+	return () => {
+		try {
+			return work();
+		} catch (thrown: unknown) {
+			throw asPanic({ thrown, name });
+		}
+	};
 }
 
+/** A thenable's `then`, as the boundary calls it. */
+type Then = (
+	onFulfilled: (value: unknown) => unknown,
+	onRejected: (reason: unknown) => unknown,
+) => unknown;
+// {}
+
 /**
- * Resolves `resolve` with `value` from a promise continuation, where nothing
- * may throw: a throwing dependent is reported through `catchUnwind`, and a
- * double fault (the hook throwing too) has no caller to reach.
- *
- * @internal
+ * `value` as it is, unless it is a thenable: then one that fails with a
+ * `Panic` of `name`, at any depth of thenables it fulfils with. Its `then` is
+ * read once, and called by the boundary that adopts it.
  */
-export function deliver<T>({
-	resolve,
+function namingRejections({
 	value,
-	panics,
+	name,
 }: {
-	readonly resolve: (value: T) => void;
-	readonly value: T;
-	readonly panics: LifetimePanics;
-}): void {
-	try {
-		panics.catchUnwind(() => {
-			resolve(value);
-		});
-	} catch {
-		// A double fault in a promise continuation: rethrowing would only make
-		// an unhandled rejection, and the hook that would report it just threw.
-	}
+	readonly value: unknown;
+	readonly name: string;
+}): unknown {
+	const mayHaveThen =
+		(typeof value === "object" && value !== null) ||
+		typeof value === "function";
+	if (!mayHaveThen) return value;
+	const then: unknown = Reflect.get(value, "then");
+	if (typeof then !== "function") return value;
+
+	const named: Then = (onFulfilled, onRejected) => {
+		const reject = (thrown: unknown): unknown => {
+			return onRejected(asPanic({ thrown, name }));
+		};
+		const fulfil = (fulfilled: unknown): unknown => {
+			let next: unknown;
+			try {
+				next = namingRejections({ value: fulfilled, name });
+			} catch (thrown: unknown) {
+				return reject(thrown);
+			}
+			return onFulfilled(next);
+		};
+		return namingThrows({
+			work: () => Reflect.apply(then, value, [fulfil, reject]),
+			name,
+		})();
+	};
+
+	// biome-ignore lint/suspicious/noThenProperty: the boundary adopts it
+	return { then: named };
 }
 
 /**
- * Runs one cleanup inside the panic boundaries: a throw or a rejection
+ * Runs one cleanup inside the panic boundary: a throw or a rejection
  * becomes a `Panic (CleanupFailed)` (a payload that is already a `Panic`
- * stays as it is). It settles synchronously when the cleanup is sync.
+ * stays as it is), which is also what the hook is given. It settles
+ * synchronously when the cleanup is sync.
  *
  * It throws only on a synchronous double fault: when the hook throws while
  * reporting a sync cleanup's throw, `catchUnwind` throws a
- * `Panic (PanicHook)`, and this lets it through for the caller to place. An
- * asynchronous double fault becomes the cleanup's panic instead, since it
- * surfaces in a promise continuation, where a throw would be an unhandled
- * rejection.
+ * `Panic (panic/HookFailure)`, and this lets it through for the caller to place. On
+ * an asynchronous double fault the cleanup still fails with its own panic,
+ * and the `Panic (panic/HookFailure)` escapes as an unhandled rejection, as
+ * `catchUnwind`'s contract says.
  *
  * @internal
  */
@@ -91,63 +113,74 @@ export function runCleanup({
 	cleanup,
 	panics,
 }: {
-	readonly cleanup: () => void | PromiseLike<void>;
-	readonly panics: LifetimePanics;
+	readonly cleanup: () => unknown;
+	readonly panics: PanicBoundary;
 }): Vow<Result<void, Panic<unknown>>> {
-	// Boxed, so catchUnwind's promise guard sees an object, not a maybe-promise.
-	const caught = panics.catchUnwind(() => ({ returned: cleanup() }));
-	if (isPanicked(caught)) {
-		return resolved(cleanupFailed(unwrapPanicked(caught)));
-	}
-	const { returned } = unwrapOutcome(caught);
-	if (!isThenable(returned)) {
-		return resolved<Result<void, Panic<unknown>>>(Ok(undefined));
-	}
-	const { vow, resolve } = vowWithResolver<Result<void, Panic<unknown>>>();
-	const settling = panics.catchUnwindAsync(() => returned);
-	void settling.then(
-		(settled) => {
-			if (isPanicked(settled)) {
-				deliver({
-					resolve,
-					panics,
-					value: cleanupFailed(unwrapPanicked(settled)),
-				});
-				return;
-			}
-			deliver({ resolve, panics, value: Ok(undefined) });
-		},
-		(doubleFault: unknown) => {
-			deliver({ resolve, panics, value: cleanupFailed(doubleFault) });
-		},
-	);
-	return vow;
+	const name = "CleanupFailed";
+	const work = namingThrows({
+		work: () => namingRejections({ value: cleanup(), name }),
+		name,
+	});
+
+	return map(panics.catchUnwind(work), (outcome) => {
+		if (isPanicked(outcome)) return cleanupFailed(unwrapPanicked(outcome));
+		return Ok<void, Panic<unknown>>(undefined);
+	});
 }
 
 function cleanupFailed(payload: unknown): Result<void, Panic<unknown>> {
-	return Err(asPanic({ payload, name: "CleanupFailed" }));
+	return Err(asPanic({ thrown: payload, name: "CleanupFailed" }));
 }
 
 /**
- * Whether `value` is a promise or another thenable.
+ * The value of the issue a `Panic (lifetime/CleanupsFailed)` carries: every
+ * cleanup's panic, in the order the cleanups ran (release order, the
+ * reverse of acquisition), so the first to fail comes first.
  *
- * @internal
+ * @example
+ * ```ts
+ * import { readIssue } from "@sekhmet/issue/issue";
+ * import { definePanicRuntime, Panic } from "@sekhmet/panic";
+ * import { Lifetime } from "@sekhmet/lifetime";
+ * import { assert, assertEquals } from "@std/assert";
+ *
+ * const panics = definePanicRuntime();
+ * panics.setHook(() => {}); // keep the example quiet
+ * const lifetime = new Lifetime<undefined, string>({
+ * 	value: undefined,
+ * 	panics,
+ * 	disposeCause: "scope exited",
+ * });
+ * lifetime.defer(() => {
+ * 	throw new Error("acquired first, released last");
+ * });
+ * lifetime.defer(() => {
+ * 	throw new Error("acquired last, released first");
+ * });
+ *
+ * let thrown: unknown;
+ * try {
+ * 	lifetime[Symbol.dispose]();
+ * } catch (caught: unknown) {
+ * 	thrown = caught;
+ * }
+ * assert(thrown instanceof Panic);
+ * // Read the cause by its shape: it may come from another copy, or be no issue
+ * const failure = readIssue(thrown.cause);
+ * assert(failure !== undefined);
+ * assertEquals(failure.code(), "lifetime/CleanupsFailed");
+ * ```
  */
-export function isThenable<T>(
-	value: T | PromiseLike<T>,
-): value is PromiseLike<T> {
-	return (
-		typeof value === "object" &&
-		value !== null &&
-		"then" in value &&
-		typeof value.then === "function"
-	);
+export interface CleanupsFailedInfo {
+	/** Every cleanup's panic, in the order the cleanups ran */
+	readonly panics: readonly Panic<unknown>[];
 }
 
 /**
  * At the `using` boundary only: a failed report becomes a throw. One panic
- * is thrown as it is; several are chained as `SuppressedError`s, the latest
- * outermost, as the spec chains disposal errors.
+ * is thrown as it is; several become one `Panic (lifetime/CleanupsFailed)`,
+ * whose cause is an issue of that code holding them all in the order the
+ * cleanups ran, a {@linkcode CleanupsFailedInfo}.
  *
  * @internal
  */
@@ -155,56 +188,23 @@ export function throwIfFailed<C>(report: EndReport<C>): void {
 	if (!isErr(report)) {
 		return;
 	}
-	const [first, ...rest] = unwrapErr(report).panics;
+	const { panics } = unwrapErr(report);
+	const [first, ...rest] = panics;
 	invariant(first !== undefined, {
 		expectedBehavior: "a failed end report should hold at least one panic",
 	});
-	throw rest.reduce<unknown>((suppressed, error) => {
-		return suppressedError({ error, suppressed });
-	}, first);
-}
-
-/**
- * A `SuppressedError`: the platform's where it has one, and an `Error` of
- * the same shape where it doesn't (Safari before 27.3). It never installs a
- * global.
- *
- * @internal
- */
-export function suppressedError({
-	error,
-	suppressed,
-}: {
-	readonly error: unknown;
-	readonly suppressed: unknown;
-}): Error {
-	const message = "a cleanup failed after an earlier one had";
-	const Native: unknown = Reflect.get(globalThis, "SuppressedError");
-	if (typeof Native === "function") {
-		return new globalThis.SuppressedError(error, suppressed, message);
+	if (rest.length === 0) {
+		throw first;
 	}
-	return new SuppressedErrorPonyfill({ error, suppressed, message });
-}
-
-/** `SuppressedError`'s shape, for runtimes that lack it. */
-class SuppressedErrorPonyfill extends Error {
-	readonly error: unknown;
-	readonly suppressed: unknown;
-
-	constructor({
-		error,
-		suppressed,
-		message,
-	}: {
-		readonly error: unknown;
-		readonly suppressed: unknown;
-		readonly message: string;
-	}) {
-		super(message);
-		this.name = "SuppressedError";
-		this.error = error;
-		this.suppressed = suppressed;
-	}
+	const facts: CleanupsFailedInfo = { panics };
+	raiseToPanic(
+		issue({
+			code: "lifetime/CleanupsFailed",
+			message: "Several cleanups failed while the lifetime ended.",
+			value: facts,
+		}),
+		{ message: `${panics.length} cleanups failed while the lifetime ended.` },
+	);
 }
 
 /**

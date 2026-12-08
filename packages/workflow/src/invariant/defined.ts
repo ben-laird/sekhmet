@@ -44,7 +44,7 @@ export interface DefinedOptions<
 
 /**
  * Returns `value` when it is present, typed without what counts as absent,
- * and otherwise panics as `Panic (Invariant)`. Only `null` and `undefined`
+ * and otherwise panics as `Panic (workflow/Invariant)`. Only `null` and `undefined`
  * can be absent: it never tests truthiness, so `0`, `""`, `false` and `NaN`
  * are present (use `invariant` to assert truthiness). Use it where
  * a missing value means the program has a bug, never to check input.
@@ -76,6 +76,7 @@ export interface DefinedOptions<
  * ```ts
  * import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
  * import { assert, assertEquals, assertThrows } from "@std/assert";
+ * import { Issue } from "@sekhmet/issue/issue";
  *
  * const prices = new Map([["apple", 2], ["pear", 0]]);
  * const priceOf = (item: string): number => {
@@ -88,7 +89,7 @@ export interface DefinedOptions<
  *
  * const thrown = assertThrows(() => priceOf("plum"));
  * assert(isInvariantPanic(thrown));
- * assertEquals(thrown.cause.check, {
+ * assertEquals(Issue.fromMini(thrown.cause).value().check, {
  *   kind: "defined",
  *   absent: "nullish",
  *   value: undefined,

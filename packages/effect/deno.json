@@ -1,28 +1,64 @@
 {
 	"name": "@sekhmet/effect",
-	"version": "0.1.1",
+	"version": "0.9.0",
 	"license": "MIT",
 
 	"exports": {
 		".": "./mod.ts",
 		"./concurrency": "./src/concurrency/mod.ts",
 		"./concurrency/concurrency": "./src/concurrency/concurrency.ts",
-		"./continuation": "./src/continuation/mod.ts",
-		"./continuation/continuation": "./src/continuation/continuation.ts",
+
+		"./continuation": "./src/continuation/main/mod.ts",
+		"./continuation/mini": "./src/continuation/mini/mod.ts",
+		"./continuation/mini/accessors": "./src/continuation/mini/accessors.ts",
+		"./continuation/mini/core": "./src/continuation/mini/core.ts",
+		"./continuation/mini/predicates": "./src/continuation/mini/predicates.ts",
+		"./continuation/mini/unwrap": "./src/continuation/mini/unwrap.ts",
+
 		"./effect": "./src/effect/main/mod.ts",
-		"./execution": "./src/execution/mod.ts",
 		"./effect/mini": "./src/effect/mini/mod.ts",
 		"./effect/mini/effect": "./src/effect/mini/effect.ts",
+		"./effect/mini/input": "./src/effect/mini/input.ts",
 		"./effect/mini/operations": "./src/effect/mini/operations.ts",
+
+		"./effect-error": "./src/effect-error/main/mod.ts",
+		"./effect-error/mini": "./src/effect-error/mini/mod.ts",
+		"./effect-error/mini/accessors": "./src/effect-error/mini/accessors.ts",
+		"./effect-error/mini/core": "./src/effect-error/mini/core.ts",
+		"./effect-error/mini/predicates": "./src/effect-error/mini/predicates.ts",
+		"./effect-error/mini/unwrap": "./src/effect-error/mini/unwrap.ts",
+
+		"./execution": "./src/execution/mod.ts",
+
 		"./fiber": "./src/fiber/main/mod.ts",
 		"./fiber/mini": "./src/fiber/mini/mod.ts",
 		"./fiber/mini/fiber": "./src/fiber/mini/fiber.ts",
-		"./fiber/mini/fiber-error": "./src/fiber/mini/fiber-error.ts",
+
+		"./fiber-error": "./src/fiber-error/main/mod.ts",
+		"./fiber-error/mini": "./src/fiber-error/mini/mod.ts",
+		"./fiber-error/mini/accessors": "./src/fiber-error/mini/accessors.ts",
+		"./fiber-error/mini/core": "./src/fiber-error/mini/core.ts",
+		"./fiber-error/mini/predicates": "./src/fiber-error/mini/predicates.ts",
+		"./fiber-error/mini/unwrap": "./src/fiber-error/mini/unwrap.ts",
+
+		"./fiber-state": "./src/fiber-state/main/mod.ts",
+		"./fiber-state/mini": "./src/fiber-state/mini/mod.ts",
+		"./fiber-state/mini/accessors": "./src/fiber-state/mini/accessors.ts",
+		"./fiber-state/mini/core": "./src/fiber-state/mini/core.ts",
+		"./fiber-state/mini/predicates": "./src/fiber-state/mini/predicates.ts",
+		"./fiber-state/mini/unwrap": "./src/fiber-state/mini/unwrap.ts",
+
 		"./runtime": "./src/runtime/mod.ts",
 		"./runtime/runtime": "./src/runtime/runtime.ts",
+
 		"./scheduler": "./src/scheduler/mod.ts",
 		"./scheduler/schedules": "./src/scheduler/schedules.ts",
-		"./scheduler/scheduler": "./src/scheduler/scheduler.ts"
+		"./scheduler/scheduler": "./src/scheduler/scheduler.ts",
+
+		"./scheduler-state": "./src/scheduler-state/main/mod.ts",
+		"./scheduler-state/mini": "./src/scheduler-state/mini/mod.ts",
+		"./scheduler-state/mini/core": "./src/scheduler-state/mini/core.ts",
+		"./scheduler-state/mini/predicates": "./src/scheduler-state/mini/predicates.ts"
 	},
 
 	"imports": {

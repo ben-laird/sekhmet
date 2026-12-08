@@ -22,12 +22,12 @@ deno add jsr:@sekhmet/dispatch jsr:@sekhmet/panic jsr:@sekhmet/enum jsr:@std/ass
 ## Make an end signal
 
 First, we describe how a download can end, and make a controller for it. The
-controller takes the panic runtime's `catchUnwind`, the boundary its
-listeners will run in:
+controller takes the panic runtime as `panics`, the boundary its listeners
+will run in:
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { isPending, Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
 
@@ -37,12 +37,20 @@ type EndCause =
 // {}
 
 const runtime = definePanicRuntime();
-const end = new DispatchController<EndCause>(runtime.catchUnwind);
+const end = new DispatchController<EndCause>({ panics: runtime });
 
-assert(isPending(end.signal.poll()));
+assert(
+	end.signal.poll().isPending(),
+	"the signal should be pending before the dispatch",
+);
 
 end.dispatch({ kind: "finished" });
-assertEquals(end.signal.poll(), Ready({ kind: "finished" }));
+
+assertEquals(
+	end.signal.poll(),
+	Ready({ kind: "finished" }),
+	"the signal should be ready with the cause once dispatched",
+);
 ```
 
 `end.signal` is `Pending` until the controller dispatches, then `Ready` with
@@ -71,12 +79,17 @@ function progressBar(ended: DispatchSignal<EndCause>, log: string[]): void {
 }
 
 const runtime = definePanicRuntime();
-const end = new DispatchController<EndCause>(runtime.catchUnwind);
+const end = new DispatchController<EndCause>({ panics: runtime });
 const log: string[] = [];
 progressBar(end.signal, log);
 
 end.dispatch({ kind: "cancelled", by: "user" });
-assertEquals(log, ["progress bar hidden (cancelled)"]);
+
+assertEquals(
+	log,
+	["progress bar hidden (cancelled)"],
+	"the progress bar should hear the end",
+);
 ```
 
 `progressBar` gets a `DispatchSignal`, which has no `dispatch`: it can react
@@ -89,7 +102,7 @@ first dispatch counts, and each call tells us what happened:
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { isNone, Some } from "@sekhmet/enum/option/mini";
+import { Some } from "@sekhmet/enum/option";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assert, assertEquals } from "@std/assert";
 
@@ -99,19 +112,29 @@ type EndCause =
 // {}
 
 const runtime = definePanicRuntime();
-const end = new DispatchController<EndCause>(runtime.catchUnwind);
+const end = new DispatchController<EndCause>({ panics: runtime });
 
 const first = end.dispatch({ kind: "cancelled", by: "user" });
 const second = end.dispatch({ kind: "finished" });
 
-assert(isNone(first));
-assertEquals(second, Some({ kind: "cancelled", by: "user" }));
+assert(first.isNone(), "the first dispatch should find nothing there");
+
+assertEquals(
+	second,
+	Some({ kind: "cancelled", by: "user" }),
+	"the second dispatch should get the value that beat it",
+);
 
 const log: string[] = [];
 end.signal.whenDispatched((cause) => {
 	log.push(`late listener heard ${cause.kind}`);
 });
-assertEquals(log, ["late listener heard cancelled"]);
+
+assertEquals(
+	log,
+	["late listener heard cancelled"],
+	"a listener added after the dispatch should run at once",
+);
 ```
 
 `dispatch` returns the value already there: `None` means this call
@@ -131,8 +154,8 @@ import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
-const user = new DispatchController<"user">(runtime.catchUnwind);
-const timeout = new DispatchController<"timeout">(runtime.catchUnwind);
+const user = new DispatchController<"user">({ panics: runtime });
+const timeout = new DispatchController<"timeout">({ panics: runtime });
 const cancelled = DispatchSignal.any([user.signal, timeout.signal]).map(
 	(by) => ({ kind: "cancelled", by }) as const,
 );
@@ -144,7 +167,12 @@ cancelled.whenDispatched((cause) => {
 
 timeout.dispatch("timeout");
 user.dispatch("user");
-assertEquals(log, ["cancelled by timeout"]);
+
+assertEquals(
+	log,
+	["cancelled by timeout"],
+	"the cause should come from the first signal to dispatch",
+);
 ```
 
 `map` turns the winner into an end cause. Neither derived signal holds a
@@ -166,13 +194,19 @@ type EndCause =
 // {}
 
 const runtime = definePanicRuntime();
-const end = new DispatchController<EndCause>(runtime.catchUnwind);
+const end = new DispatchController<EndCause>({ panics: runtime });
 const forFetch: AbortSignal = end.signal.toAbortSignal();
 // fetch(url, { signal: forFetch })
 
 end.dispatch({ kind: "cancelled", by: "user" });
-assert(forFetch.aborted);
-assertEquals(forFetch.reason, { kind: "cancelled", by: "user" });
+
+assert(forFetch.aborted, "the platform signal should abort on the dispatch");
+
+assertEquals(
+	forFetch.reason,
+	{ kind: "cancelled", by: "user" },
+	"the platform signal's reason should be the typed cause",
+);
 ```
 
 ## What we built

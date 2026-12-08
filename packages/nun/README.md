@@ -73,29 +73,8 @@ assertEquals(heard, ["#0 @60 text", "#1 @100 filter", "closed by sender"]);
 
 ## Ubiquitous language
 
-| Term                   | Meaning                                                                                                                                       | In code                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| **Realm**              | One JavaScript execution context with one event loop and clock: a page, a worker, a process. Nun's scope.                                     | (none)                                      |
-| **Island**             | An interactive region of a page treated as its own node in a distributed system inside one realm.                                             | (user code)                                 |
-| **Nun**, **node**      | The kernel: an observer set with synchronous, trampolined delivery. It knows nothing of sending or receiving, and is never exported.          | `Nun` (internal)                            |
-| **View**               | A narrow capability onto a node. Views attenuate, never amplify: a receiver can't lead back to the node's write side.                         | `Sender`, `Receiver`                        |
-| **Sender**             | The write-only view: sends values, ends the stream, closes. Contravariant in its values and errors.                                           | `Sender<in T, in E>`                        |
-| **Receiver**           | The read-only view, and the grouping: anyone may subscribe. Carries every combinator. Covariant in its values and errors.                     | `Receiver<out T, out E>`                    |
-| **Channel**            | Making a node and handing out its two views, never the node.                                                                                  | `channel({ panics })`                       |
-| **Signal**             | What a node delivers: values, then at most one terminal, matched exhaustively. `E` is what a failure holds; `never` can't fail.               | `Signal<T, E>`                              |
-| **Terminal**           | A signal that ends the stream: `Done`, `Failed`, `Closed` or `Panicked`. Nothing is delivered after one.                                      | `Terminal`, `isTerminal`                    |
-| **Done** / **Failed**  | Stream terminals: the producer finished, or failed with an error. **Panicked**: a bug upstream threw.                                         | `Done()`, `Failed(error)`                   |
-| **Closed**, **closer** | The connection terminal: a connection was severed, by whom (`by`). The receiver decides whether that is an error or a clean end.              | `Closed({ by })`, `Closer`                  |
-| **Observer**           | A synchronous sink that hears each signal as it is delivered.                                                                                 | `Observer<T>`                               |
-| **Subscription**       | One observer's lightweight handle on a receiver: its own lifetime, with a status.                                                             | `Subscription`                              |
-| **Status**             | Where a subscription is, queryable at any time; it leads the stream, never trails it. A throwing observer is unsubscribed, `Ended(Panicked)`. | `SubscriptionStatus`                        |
-| **Lifetime**           | Each sender, receiver and subscription is its own `@sekhmet/lifetime` lifetime, owned by nothing. `close()` is idempotent.                    | `.lifetime()`, `.close()`, `using`          |
-| **Combinator**         | A function from receivers to a receiver, building a new node. Sugar (a method) desugars to it (a mini function).                              | `map`, `filter`, `merge`, `debounce`, `let` |
-| **Sum** / **merge**    | Fan-in: many receivers into one, interleaved in arrival order. Needs no policy for values, so it can't glitch.                                | `merge`                                     |
-| **Scheduler**          | A clock and a cancelable deferral, always passed in. Never a module-level default.                                                            | `Scheduler`, `realScheduler()`              |
-| **Virtual time**       | A scheduler whose clock moves only as `run()` drains its queue, synchronously, which nun's synchronous internals make deterministic.          | `VirtualScheduler`                          |
-| **Envelope**           | User-level metadata around a bare payload: its position (`seq`) and time. The kernel never sees one.                                          | `Envelope`, `stamp`, `unwrap`               |
-| **Edge**               | Where the synchronous graph meets a consumer: a synchronous listener, or async pull with `for await`. The only place with a buffer.           | `subscribe`, `for await`                    |
+The package's terms, from _realm_ and _Nun_ to _envelope_ and _edge_, are
+defined in its [glossary](./docs/glossary.md).
 
 ## API
 

@@ -30,7 +30,7 @@ edges explicit, and gives each its own type:
   phase, and no lifetime without a value.
 
 The split keeps each half honest. A failure to acquire is the resource's
-concern: `start` returns `Err` with the panic, and no lifetime is made, so
+concern: `start` settles as `Panicked` with the panic, and no lifetime is made, so
 there is nothing half-built to end. A lifetime's concern is only the
 release, which it guarantees whatever happens to the value in between.
 
@@ -56,6 +56,25 @@ Use after end can't be prevented in TypeScript, which has no affine types,
 but it can be made explicit. `value()` returns `Some(value)` only while
 Alive, and `with(fn)` runs `fn` only while Alive, so the value stays inside
 the callback rather than escaping into a variable that outlives it.
+
+The package hands out main values: `value()` and `with(fn)` return a main
+`Option` (`@sekhmet/enum/option`), `resource.start` a main `Vow`
+(`@sekhmet/vow`) of a main `Outcome` (`@sekhmet/panic/outcome`), and the
+`ending` and `ended` signals poll main `Poll`s. Every `EndReport` is a main
+`Result` (`@sekhmet/enum/result`): the one `ended` dispatches, `Ended`'s in
+`phase()`, and the one `AfterEnd`'s vow settles in a `Registration`.
+`Phase`, `Registration`, `Adoption` and `SetupEnd` are main enums
+generated from their mini ones (`@sekhmet/lifetime/phase/mini` and so on),
+so `(await lifetime.end("done").wait()).isOk()` and
+`lifetime.phase().isEnded()` read without a mini import, and mini functions
+still accept these values.
+
+Each enum is structured like `Option` and `Result`: its variants are values
+as well as types, with a constructor per variant (`Alive(value)`,
+`Adopted()`), a predicate per variant (`isAlive`, and `isAliveAnd` for one
+that holds a value), an accessor per variant that holds one, named after it (`alive`, `ending`, `ended`),
+and the `expect…`/`unwrap…` set (`unwrapEnded`, `unwrapEndedOr`, …). No
+`Adoption` variant holds a value, so it has predicates only.
 
 ## One stack, in reverse acquisition order
 
@@ -83,7 +102,7 @@ added after the abort is.
 
 A cleanup shouldn't throw; one that does has a bug, or hit a failure it
 couldn't handle. Each runs inside the panic runtime's boundary
-(`catchUnwind`, or `catchUnwindAsync` for a promise), so its throw or
+(`catchUnwind`, which adopts a returned promise), so its throw or
 rejection is reported to the runtime's hook and becomes a `Panic` in the
 `EndReport`, and the teardown carries on. Every cleanup runs, and every
 failure is kept, in the order the cleanups ran: `Ok(cause)` when all of
@@ -91,10 +110,12 @@ them succeeded, or `Err({ cause, panics })` otherwise. A child's failures
 are part of its parent's report.
 
 Only the `using` boundary turns a report into a throw: one panic as it is,
-several chained as `SuppressedError`s, the latest outermost, as the
-explicit resource management spec chains disposal errors. Where the
-platform has no `SuppressedError` yet, an `Error` of the same shape stands
-in; the package never installs a global.
+several as one `Panic (lifetime/CleanupsFailed)`, whose cause is an issue
+of that code holding every panic in the order the cleanups ran (a
+`CleanupsFailedInfo`). Only `Panic`s are thrown. When the `using` block's body
+threw too, the language itself throws a `SuppressedError` over the two, as
+the explicit resource management spec does; a panic boundary wraps that
+like any foreign throw.
 
 That boundary throws only the failures of a teardown it started itself. If
 `end` was already called, whoever called it holds the report, so disposing
@@ -108,7 +129,7 @@ defines those symbols; the package never makes up symbols of its own.
 ## Double faults
 
 A panic hook that throws while reporting is a double fault: the boundary
-can't report its own failure, so `catchUnwind` throws a `Panic (PanicHook)`
+can't report its own failure, so `catchUnwind` throws a `Panic (panic/HookFailure)`
 instead of returning. `@sekhmet/dispatch`'s rule for that is to finish the
 work, then rethrow. A lifetime follows it where it can:
 
@@ -118,15 +139,20 @@ work, then rethrow. A lifetime follows it where it can:
   except one from an `ended` listener, which comes after the report is out.
   A child whose synchronous teardown double faults passes it on to its
   parent's `end`.
-- **In an async continuation** (after an async cleanup was awaited),
-  nothing is thrown: a throw in a promise continuation would be an
-  unhandled rejection, which no caller could catch. The double fault is a
-  panic in the report instead. One from an `ended` listener there has
-  nowhere to go and is lost.
+- **In an async continuation** (after an async cleanup was awaited), the
+  lifetime throws nothing: a synchronous cleanup that double faults there
+  is a panic in the report. One from an `ended` listener there has nowhere
+  to go and is lost.
+- **When the hook throws while reporting a rejection**, the cleanup still
+  fails with its own panic in the report, and the `Panic (panic/HookFailure)`
+  escapes the promise callback as an unhandled rejection, which the Deno
+  and Node defaults treat as fatal. That is `catchUnwind`'s contract for
+  async work, the closest JavaScript comes to Rust's abort.
 
 A `Resource` follows the same rule for `init`: a double fault in a
-synchronous `init` tears `setup` down, then `start` rethrows it; in an async
-`init`, it is the `Err`'s panic.
+synchronous `init` tears `setup` down, then `start` rethrows it; when `init`
+rejects and the hook throws, `init`'s panic is still the payload, and the
+`Panic (panic/HookFailure)` escapes as an unhandled rejection.
 
 ## SetupEnd: what init acquired
 
@@ -143,17 +169,18 @@ opened.
   and `deinit` has run.
 - `InitPanicked(panic)`: `init` panicked before the resource existed. There
   is no lifetime and no `deinit`; `setup` is torn down at once, and `start`
-  settles with `Err(panic)` once it has been, so nothing `init` acquired
-  leaks. If setup's teardown fails too, the `Err` carries everything in one
-  place: a `Panic (SetupTeardownFailed)` whose cause holds `init`'s panic
-  and each of setup's cleanup panics (`isSetupTeardownPanic` narrows it).
-  This keeps failures as data, as an `EndReport` does, rather than a
-  `SuppressedError` chain, which only the `using` boundary builds. Each
+  settles as `Panicked(panic)` once it has been, so nothing `init` acquired
+  leaks. If setup's teardown fails too, the payload carries everything in one
+  place: a `Panic (lifetime/SetupTeardownFailed)` whose cause is an issue of
+  that code holding `init`'s panic and each of setup's cleanup panics
+  (`isSetupTeardownPanic` recognizes it by that code and narrows it). This
+  keeps failures as data, as an `EndReport` does. Each
   panic was reported to the hook once, when it happened; the one that
   carries them is not reported again.
 
-A cleanup on `setup` reads the variant to know which happened, and a child
-adopted on it maps the variant into its own cause with `fromParent`.
+A cleanup on `setup` reads the variant to know which happened
+(`end.isEnded()`, or `end.unwrapInitPanicked()` for the panic), and a
+child adopted on it maps the variant into its own cause with `fromParent`.
 
 ## Adoption
 
@@ -216,7 +243,7 @@ handle. A child that needs a different cause type gets one through
 
 ## No module state
 
-A lifetime takes its panic runtime (`catchUnwind` and `catchUnwindAsync`)
-as a parameter, and the package keeps no global or module-level state:
+A lifetime takes its panic runtime as a `PanicBoundary` (`catchUnwind` and
+`resumeUnwind`) parameter, and the package keeps no global or module-level state:
 there is no current owner, no registry and no default runtime. Two
 lifetimes interact only when one adopts the other.

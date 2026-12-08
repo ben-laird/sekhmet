@@ -31,7 +31,6 @@ value is `undefined`. It takes a panic runtime, the boundary its cleanups
 will run in:
 
 ```ts
-import { isolate } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assert, assertEquals } from "@std/assert";
@@ -47,10 +46,19 @@ app.defer((cause) => {
 	log.push(`log file closed (${cause})`);
 });
 
-assert(isolate(app.phase(), "Alive"));
+assert(app.phase().isAlive(), "a new lifetime should be Alive");
 app.end("shutdown");
-assert(isolate(app.phase(), "Ended"));
-assertEquals(log, ["log file closed (shutdown)"]);
+
+assert(
+	app.phase().isEnded(),
+	"a lifetime with only sync cleanups should end in one call",
+);
+
+assertEquals(
+	log,
+	["log file closed (shutdown)"],
+	"end should run the cleanup with the cause",
+);
 ```
 
 `defer` registers a cleanup, and `end` runs it with the cause. The lifetime
@@ -64,7 +72,7 @@ a child: a lifetime of its own, holding its value, that the app ends when it
 ends:
 
 ```ts
-import { None, Some } from "@sekhmet/enum/option/mini";
+import { None, Some } from "@sekhmet/enum/option";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
@@ -85,13 +93,21 @@ request.defer(() => void log.push("request aborted"));
 assertEquals(
 	db.with((conn) => conn.port),
 	Some(5432),
+	"a live child should lend its value",
 );
 app.end("shutdown");
+
 assertEquals(
 	db.with((conn) => conn.port),
 	None(),
+	"an ended child should lend nothing",
 );
-assertEquals(log, ["request aborted", "database closed", "log file closed"]);
+
+assertEquals(
+	log,
+	["request aborted", "database closed", "log file closed"],
+	"the teardown should run in reverse acquisition order",
+);
 ```
 
 The teardown ran in reverse acquisition order: the request, acquired last,
@@ -107,12 +123,9 @@ is released the same way. Its `start` returns a vow, settled at once when
 `init` is synchronous:
 
 ```ts
-import { isolate, union } from "@sekhmet/enum/core/mini";
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { value } from "@sekhmet/vow/mini";
 import { Resource } from "@sekhmet/lifetime";
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 
 type AppCause = "shutdown" | "crashed";
 
@@ -127,22 +140,29 @@ const database = new Resource<string, { readonly url: string }, AppCause>({
 	},
 });
 
-const started = value(
-	database.start({ input: "postgres://orders", panics: definePanicRuntime() }),
-);
-assert(isolate(started, "Some"));
-const db = unwrap(union(started));
+const db = database
+	.start({ input: "postgres://orders", panics: definePanicRuntime() })
+	.poll()
+	.expectReady("a sync init settles at once")
+	.unwrap();
+// {}
 db.end("shutdown");
 
-assertEquals(log, [
-	"connected to postgres://orders",
-	"disconnected from postgres://orders (shutdown)",
-]);
+assertEquals(
+	log,
+	[
+		"connected to postgres://orders",
+		"disconnected from postgres://orders (shutdown)",
+	],
+	"ending the connection's lifetime should run deinit with the cause",
+);
 ```
 
-`start` gave back a `Result`: `Ok` with the connection's lifetime, or `Err`
-with a panic if `init` had thrown. Here it was `Ok`, and ending the lifetime
-ran `deinit` with the cause.
+`start` gave back a `Vow` of an `Outcome` from `@sekhmet/panic`: `Ok` with
+the connection's lifetime, or `Panicked` with the panic if `init` had thrown.
+Both are main values, so they read with methods: `poll().expectReady(…)`
+reads the settled vow, and `unwrap()` the lifetime.
+Here it was `Ok`, and ending the lifetime ran `deinit` with the cause.
 
 ## Tear down with await using
 
@@ -151,9 +171,7 @@ before it runs the next one, and `await using` ends it when the block exits.
 For that, the lifetime needs a dispose cause, the cause `using` ends it with:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { wait } from "@sekhmet/vow/mini";
 import { Lifetime, Resource } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
 
@@ -179,18 +197,21 @@ const database = new Resource<string, { readonly url: string }, AppCause>({
 		disposeCause: "shutdown",
 	});
 	app.defer(() => void log.push("log file closed"));
-	const db = unwrap(
-		await wait(database.start({ input: "postgres://orders", panics })),
-	);
+	const starting = database.start({ input: "postgres://orders", panics });
+	const db = (await starting.wait()).unwrap();
 	app.adopt({ child: db });
 	db.with((conn) => void log.push(`serving from ${conn.url}`));
 }
 
-assertEquals(log, [
-	"serving from postgres://orders",
-	"disconnected from postgres://orders (shutdown)",
-	"log file closed",
-]);
+assertEquals(
+	log,
+	[
+		"serving from postgres://orders",
+		"disconnected from postgres://orders (shutdown)",
+		"log file closed",
+	],
+	"await using should end the app and the connection it adopted, newest first",
+);
 ```
 
 `adopt` made the connection a child of the app, just as `child` did for a
@@ -205,7 +226,7 @@ doing. A request has its own causes, so it maps the app's into them with
 
 ```ts
 import { DispatchController } from "@sekhmet/dispatch";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
@@ -224,14 +245,23 @@ const request = app.child({
 	fromParent: (because): RequestCause => ({ kind: "app ended", because }),
 });
 const forFetch = request.ending.toAbortSignal();
-const disconnect = new DispatchController<RequestCause>(panics.catchUnwind);
+const disconnect = new DispatchController<RequestCause>({ panics });
 request.endWhen(disconnect.signal);
 
 disconnect.dispatch({ kind: "client gone" });
 app.end("shutdown");
 
-assertEquals(request.ending.poll(), Ready({ kind: "client gone" }));
-assertEquals(forFetch.reason, { kind: "client gone" });
+assertEquals(
+	request.ending.poll(),
+	Ready({ kind: "client gone" }),
+	"the request should end with the first cause to reach it, the client's",
+);
+
+assertEquals(
+	forFetch.reason,
+	{ kind: "client gone" },
+	"the request's AbortSignal should carry its cause",
+);
 ```
 
 The client left first, so the request ended with its own cause and left the

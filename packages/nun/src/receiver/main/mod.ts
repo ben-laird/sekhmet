@@ -125,7 +125,9 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * @see {@link mini.subscribe}
 	 */
 	subscribe(observer: (signal: Signal<T, E>) => void): Subscription<E> {
-		return mini.subscribe(this, ($arg0) => observer(Signal.fromMini($arg0)));
+		return mini.subscribe(this, ($arg0) => {
+			return observer(Signal.fromMini($arg0));
+		});
 	}
 
 	/**
@@ -304,7 +306,9 @@ export class Receiver<out T, out E = never> extends mini.Receiver<T, E> {
 	 * @see {@link mini.let}
 	 */
 	let<U>(fn: (receiver: Receiver<T, E>) => U): U {
-		return mini.let(this, ($arg0) => fn(Receiver.fromMini($arg0)));
+		return mini.let(this, ($arg0) => {
+			return fn(Receiver.fromMini($arg0));
+		});
 	}
 
 	/**

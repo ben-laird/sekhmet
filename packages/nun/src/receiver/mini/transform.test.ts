@@ -1,5 +1,5 @@
 import { match, unionKinds } from "@sekhmet/enum/core/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type { Signal } from "@/src/signal/mini/core.ts";
@@ -7,13 +7,18 @@ import { channel } from "./channel.ts";
 import { close, lifetime, type Receiver, subscribe } from "./core.ts";
 import { filter, map } from "./transform.ts";
 
+/** What was thrown: a boundary wraps a foreign throw in a Panic caused by it. */
+function thrownBy(payload: unknown): unknown {
+	return payload instanceof Panic ? payload.cause : payload;
+}
+
 function describe(signal: Signal<unknown, unknown>): string {
 	return match(signal)({
 		Next: (value) => `next ${String(value)}`,
 		Done: () => "done",
 		Failed: (error) => `failed ${String(error)}`,
 		Closed: ({ by }) => `closed by ${by}`,
-		Panicked: (payload) => `panicked ${String(payload)}`,
+		Panicked: (payload) => `panicked ${String(thrownBy(payload))}`,
 	});
 }
 
@@ -35,7 +40,11 @@ Deno.test("map maps values and passes Closed's by through", () => {
 	sender.close();
 
 	// Then: the value was mapped and the closer kept
-	assertEquals(heard, ["next 42", "closed by sender"]);
+	assertEquals(
+		heard,
+		["next 42", "closed by sender"],
+		"map should map the value and pass Closed's by through",
+	);
 });
 
 Deno.test("map passes Done and Failed through", () => {
@@ -51,8 +60,9 @@ Deno.test("map passes Done and Failed through", () => {
 	failing.sender.fail("offline");
 
 	// Then: each terminal passed through
-	assertEquals(done, ["done"]);
-	assertEquals(failed, ["failed offline"]);
+	assertEquals(done, ["done"], "map should pass Done through");
+
+	assertEquals(failed, ["failed offline"], "map should pass Failed through");
 });
 
 Deno.test("map obeys the functor laws over a stream", () => {
@@ -72,8 +82,13 @@ Deno.test("map obeys the functor laws over a stream", () => {
 	sender.done();
 
 	// Then: mapping identity changes nothing, and mapping twice is mapping the composition
-	assertEquals(identity, plain);
-	assertEquals(chained, composed);
+	assertEquals(identity, plain, "mapping by identity should change nothing");
+
+	assertEquals(
+		chained,
+		composed,
+		"mapping twice should be mapping the composition",
+	);
 });
 
 Deno.test("a mapping that throws is reported once and ends the mapped stream with Panicked", () => {
@@ -94,10 +109,25 @@ Deno.test("a mapping that throws is reported once and ends the mapped stream wit
 
 	// Then: the mapped stream ended at the panic, reported once; the source
 	// and its other subscribers flowed on; the mapped receiver stays alive
-	assertEquals(heard, ["next 1", "panicked Error: bad value"]);
-	assertEquals(direct, ["next 1", "next 2", "next 3"]);
-	assertEquals(reported.length, 1);
-	assertEquals(unionKinds(lifetime(mapped).phase()), "Alive");
+	assertEquals(
+		heard,
+		["next 1", "panicked Error: bad value"],
+		"the mapped stream should end with Panicked at the bug",
+	);
+
+	assertEquals(
+		direct,
+		["next 1", "next 2", "next 3"],
+		"the source's other subscribers should flow on",
+	);
+
+	assertEquals(reported.length, 1, "the panic should be reported once");
+
+	assertEquals(
+		unionKinds(lifetime(mapped).phase()),
+		"Alive",
+		"the mapped receiver should stay alive",
+	);
 });
 
 Deno.test("filter keeps the values a predicate holds for, and every terminal", () => {
@@ -112,7 +142,11 @@ Deno.test("filter keeps the values a predicate holds for, and every terminal", (
 	sender.close();
 
 	// Then: only evens, then the terminal
-	assertEquals(heard, ["next 2", "next 4", "closed by sender"]);
+	assertEquals(
+		heard,
+		["next 2", "next 4", "closed by sender"],
+		"filter should keep the values it holds for, and the terminal",
+	);
 });
 
 Deno.test("filter with a type guard narrows the values' type", () => {
@@ -142,10 +176,25 @@ Deno.test("closing a derived receiver severs only its own subscribers", () => {
 	const sent = sender.send(1);
 
 	// Then: the mapped subscriber heard Closed by receiver; the source flows on
-	assertEquals(derived, ["closed by receiver"]);
-	assertEquals(direct, ["next 1"]);
-	assertEquals(unionKinds(sent), "Ok");
-	assertEquals(unionKinds(lifetime(receiver).phase()), "Alive");
+	assertEquals(
+		derived,
+		["closed by receiver"],
+		"closing the derived receiver should close it by receiver",
+	);
+
+	assertEquals(
+		direct,
+		["next 1"],
+		"the source's direct subscriber should flow on",
+	);
+
+	assertEquals(unionKinds(sent), "Ok", "the source should still accept sends");
+
+	assertEquals(
+		unionKinds(lifetime(receiver).phase()),
+		"Alive",
+		"the source receiver should stay alive",
+	);
 });
 
 Deno.test("a predicate that throws ends the filtered stream with Panicked", () => {
@@ -164,5 +213,9 @@ Deno.test("a predicate that throws ends the filtered stream with Panicked", () =
 	for (const n of [1, 2, 3]) sender.send(n);
 
 	// Then: the filter stopped at the panic, and said so downstream
-	assertEquals(heard, ["next 1", "panicked bad predicate"]);
+	assertEquals(
+		heard,
+		["next 1", "panicked bad predicate"],
+		"the filtered stream should end with Panicked at the bug",
+	);
 });

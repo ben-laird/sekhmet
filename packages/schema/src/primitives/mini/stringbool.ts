@@ -8,13 +8,13 @@
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+import { Schema } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
 	InvalidValue,
 	type SchemaIssue,
-} from "@/src/core/mini/issue.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
-import { Schema } from "@/src/core/mini/schema.ts";
+} from "@/src/issue/mini/core.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 import { STRINGBOOL_FALSY, STRINGBOOL_TRUTHY, wordReader } from "./words.ts";
 
 export { STRINGBOOL_FALSY, STRINGBOOL_TRUTHY } from "./words.ts";
@@ -47,11 +47,14 @@ export interface StringboolOptions {
  * `false 0 no off n disabled`).
  *
  * A non-string fails with an `InvalidType` issue, and a string in neither
- * list with an `InvalidValue` issue listing the accepted words. Panics with a
- * `RangeError` when a word is in both lists.
+ * list with an `InvalidValue` issue listing the accepted words.
  *
  * @param options The word lists
  * @returns A schema from a string to a boolean
+ * @throws {Panic} `Panic (schema/AmbiguousWords)`, whose cause is an issue holding the words in both
+ *   lists, trimmed and lowercased, when a word is in both lists;
+ *   `Panic (schema/InvalidWord)`, whose cause is an issue holding `{ word }`,
+ *   when a word isn't a string
  *
  * @example
  * ```ts
@@ -59,12 +62,15 @@ export interface StringboolOptions {
  * import { isErr, unwrap } from "@sekhmet/enum/result/mini";
  * import { parseSync } from "@sekhmet/schema/core/mini";
  * import { stringbool } from "@sekhmet/schema/primitives/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const flag = stringbool();
  *
- * assertEquals(unwrap(parseSync(flag, " Yes ")), true);
- * assertEquals(unwrap(parseSync(flag, "OFF")), false);
- * assertEquals(isErr(parseSync(flag, "maybe")), true);
+ * assertEquals(unwrap(parseSync(flag, { input: " Yes ", panics })), true);
+ * assertEquals(unwrap(parseSync(flag, { input: "OFF", panics })), false);
+ * assertEquals(isErr(parseSync(flag, { input: "maybe", panics })), true);
  * ```
  *
  * @example
@@ -73,10 +79,13 @@ export interface StringboolOptions {
  * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { parseSync } from "@sekhmet/schema/core/mini";
  * import { stringbool } from "@sekhmet/schema/primitives/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const answer = stringbool({ truthy: ["oui"], falsy: ["non"] });
  *
- * assertEquals(unwrap(parseSync(answer, "Oui")), true);
+ * assertEquals(unwrap(parseSync(answer, { input: "Oui", panics })), true);
  * ```
  */
 export function stringbool(
@@ -100,7 +109,7 @@ export function stringbool(
 
 			return Ok(value);
 		},
-		node: new SchemaNode("Leaf", {
+		node: LeafNode({
 			type: "stringbool",
 			options: options ?? {},
 		}),

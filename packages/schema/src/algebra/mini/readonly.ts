@@ -7,9 +7,9 @@
 
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Child } from "@/src/composites/mini/collect.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { map, type Schema } from "@/src/core/mini/schema.ts";
 import { viewed, type WrapperView } from "@/src/core/mini/view.ts";
+import { ReadonlyNode } from "@/src/node/mini/core.ts";
 
 /**
  * The type {@linkcode readonly} gives an output: a `Map` becomes a
@@ -94,9 +94,12 @@ function frozenCopy(value: unknown): unknown {
  * import { object } from "@sekhmet/schema/composites/mini";
  * import { parseSync } from "@sekhmet/schema/core/mini";
  * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const user = readonly(object({ shape: { name: string() } }));
- * const parsed = unwrap(parseSync(user, { name: "Ada" }));
+ * const parsed = unwrap(parseSync(user, { input: { name: "Ada" }, panics }));
  *
  * assertEquals(parsed, { name: "Ada" });
  * assertEquals(Object.isFrozen(parsed), true);
@@ -109,7 +112,7 @@ export function readonly(self: Child): Child & WrapperView<Child> {
 	return viewed({
 		init: {
 			run: getStructParams(map(self, frozenCopy)).run,
-			node: new SchemaNode("Readonly", { inner: self }),
+			node: ReadonlyNode({ inner: self }),
 		},
 		view: { inner: self },
 	});

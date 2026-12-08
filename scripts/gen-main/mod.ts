@@ -7,13 +7,17 @@
 export type {
 	Borrow,
 	BorrowedMethod,
-	CarrierTarget,
 	ClassFeature,
+	ErrorConversion,
 	Feature,
 	FeatureBase,
 	FunctionFeature,
+	JointMethod,
 	MethodDoc,
 	NamespaceProperty,
+	Payloads,
+	PayloadVariant,
+	ReturnMapper,
 	Views,
 	WrapTarget,
 } from "./src/config.ts";

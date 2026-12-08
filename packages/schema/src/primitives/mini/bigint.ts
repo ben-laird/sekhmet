@@ -7,16 +7,17 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result/mini";
+import type { Schema } from "@/src/core/mini/schema.ts";
 import {
 	InvalidType,
 	NotMultipleOf,
 	type SchemaIssue,
 	TooBig,
 	TooSmall,
-} from "@/src/core/mini/issue.ts";
-import type { Schema } from "@/src/core/mini/schema.ts";
+} from "@/src/issue/mini/core.ts";
 import { atLeast, atMost, type Bound, limitOf } from "./bound.ts";
 import { type Inspect, leaf, when } from "./check.ts";
+import { raiseInvalidDivisor } from "./divisor.ts";
 
 /** Options for the bigint schema. Every check is off unless set. */
 export interface BigintSchemaOptions {
@@ -34,7 +35,8 @@ export interface BigintSchemaOptions {
 
 	/**
 	 * A positive bigint the value must be a multiple of, failing with
-	 * `NotMultipleOf`. The schema panics with a `RangeError` when it is not
+	 * `NotMultipleOf`. Building the schema panics with
+	 * `Panic (schema/InvalidDivisor)`, whose cause is an issue holding the divisor, when it is not
 	 * positive.
 	 */
 	readonly multipleOf?: bigint;
@@ -77,8 +79,8 @@ function maximum(bound: Bound<bigint>): Inspect<bigint> {
 }
 
 function multipleOf(divisor: bigint): Inspect<bigint> {
-	if (divisor <= 0n) {
-		throw new RangeError(`multipleOf needs a positive divisor, got ${divisor}`);
+	if (typeof divisor !== "bigint" || divisor <= 0n) {
+		raiseInvalidDivisor({ divisor, needs: "positive" });
 	}
 
 	return (value) =>
@@ -103,13 +105,16 @@ function multipleOf(divisor: bigint): Inspect<bigint> {
  * import { isErr, isOk } from "@sekhmet/enum/result/mini";
  * import { parseSync } from "@sekhmet/schema/core/mini";
  * import { bigint } from "@sekhmet/schema/primitives/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
  *
- * assertEquals(isOk(parseSync(bigint(), 10n)), true);
- * assertEquals(isErr(parseSync(bigint(), 10)), true);
+ * const panics = definePanicRuntime();
+ *
+ * assertEquals(isOk(parseSync(bigint(), { input: 10n, panics })), true);
+ * assertEquals(isErr(parseSync(bigint(), { input: 10, panics })), true);
  *
  * const even = bigint({ min: 0n, multipleOf: 2n });
- * assertEquals(isOk(parseSync(even, 2n ** 64n)), true);
- * assertEquals(isErr(parseSync(even, 3n)), true);
+ * assertEquals(isOk(parseSync(even, { input: 2n ** 64n, panics })), true);
+ * assertEquals(isErr(parseSync(even, { input: 3n, panics })), true);
  * ```
  */
 export function bigint(

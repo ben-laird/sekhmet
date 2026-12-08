@@ -1,6 +1,6 @@
 {
 	"name": "@sekhmet/enum",
-	"version": "0.5.0",
+	"version": "0.15.0",
 	"license": "MIT",
 
 	"exports": {
@@ -19,28 +19,50 @@
 		"./either/mini/transform": "./src/either/mini/transform.ts",
 		"./either/mini/unwrap": "./src/either/mini/unwrap.ts",
 
+		"./failure-mode": "./src/failure-mode/main/mod.ts",
+		"./failure-mode/mini": "./src/failure-mode/mini/mod.ts",
+		"./failure-mode/mini/accessors": "./src/failure-mode/mini/accessors.ts",
+		"./failure-mode/mini/convert": "./src/failure-mode/mini/convert.ts",
+		"./failure-mode/mini/core": "./src/failure-mode/mini/core.ts",
+		"./failure-mode/mini/predicates": "./src/failure-mode/mini/predicates.ts",
+		"./failure-mode/mini/transform": "./src/failure-mode/mini/transform.ts",
+		"./failure-mode/mini/unwrap": "./src/failure-mode/mini/unwrap.ts",
+
 		"./latch": "./src/latch/main/mod.ts",
 		"./latch/mini": "./src/latch/mini/mod.ts",
 		"./latch/mini/core": "./src/latch/mini/core.ts",
 		"./latch/mini/combinators": "./src/latch/mini/combinators.ts",
-		"./latch/mini/mutation": "./src/latch/mini/mutation.ts",
 		"./latch/mini/predicates": "./src/latch/mini/predicates.ts",
 		"./latch/mini/transform": "./src/latch/mini/transform.ts",
 		"./latch/mini/unwrap": "./src/latch/mini/unwrap.ts",
+
+		"./latch-slot": "./src/latch-slot/main/mod.ts",
+		"./latch-slot/mini": "./src/latch-slot/mini/mod.ts",
+		"./latch-slot/mini/accessors": "./src/latch-slot/mini/accessors.ts",
+		"./latch-slot/mini/core": "./src/latch-slot/mini/core.ts",
+		"./latch-slot/mini/mutation": "./src/latch-slot/mini/mutation.ts",
+		"./latch-slot/mini/predicates": "./src/latch-slot/mini/predicates.ts",
 
 		"./option": "./src/option/main/mod.ts",
 		"./option/mini": "./src/option/mini/mod.ts",
 		"./option/mini/combinators": "./src/option/mini/combinators.ts",
 		"./option/mini/core": "./src/option/mini/core.ts",
-		"./option/mini/mutation": "./src/option/mini/mutation.ts",
 		"./option/mini/nullable": "./src/option/mini/nullable.ts",
 		"./option/mini/predicates": "./src/option/mini/predicates.ts",
 		"./option/mini/result": "./src/option/mini/result.ts",
 		"./option/mini/transform": "./src/option/mini/transform.ts",
 		"./option/mini/unwrap": "./src/option/mini/unwrap.ts",
 
+		"./option-slot": "./src/option-slot/main/mod.ts",
+		"./option-slot/mini": "./src/option-slot/mini/mod.ts",
+		"./option-slot/mini/accessors": "./src/option-slot/mini/accessors.ts",
+		"./option-slot/mini/core": "./src/option-slot/mini/core.ts",
+		"./option-slot/mini/mutation": "./src/option-slot/mini/mutation.ts",
+		"./option-slot/mini/predicates": "./src/option-slot/mini/predicates.ts",
+
 		"./poll": "./src/poll/main/mod.ts",
 		"./poll/mini": "./src/poll/mini/mod.ts",
+		"./poll/mini/accessors": "./src/poll/mini/accessors.ts",
 		"./poll/mini/core": "./src/poll/mini/core.ts",
 
 		"./result": "./src/result/main/mod.ts",

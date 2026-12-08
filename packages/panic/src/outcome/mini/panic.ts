@@ -1,6 +1,6 @@
 /**
- * The panic channel, the only functions that see a `Panicked`: `mapPanic`,
- * `inspectPanic`, `panicked`, `expectPanicked`, `unwrapPanicked`, `recover`
+ * The panic channel, the only functions that see a `Panicked`: `mapPanicked`,
+ * `inspectPanicked`, `panicked`, `expectPanicked`, `unwrapPanicked`, `recover`
  * and `resume`.
  *
  * @module
@@ -35,16 +35,16 @@ import { Err, Ok, type Outcome, Panicked } from "./core.ts";
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok, type Outcome, Panicked, mapPanic } from "@sekhmet/panic/outcome/mini";
+ * import { Ok, type Outcome, Panicked, mapPanicked } from "@sekhmet/panic/outcome/mini";
  *
  * const describe = (payload: unknown): string => String(payload);
  * const bug: Outcome<number, string> = Panicked(404);
  *
- * assertEquals(mapPanic(bug, describe), Panicked("404"));
- * assertEquals(mapPanic(Ok(1), describe), Ok(1));
+ * assertEquals(mapPanicked(bug, describe), Panicked("404"));
+ * assertEquals(mapPanicked(Ok(1), describe), Ok(1));
  * ```
  */
-export function mapPanic<T, E, P, Q>(
+export function mapPanicked<T, E, P, Q>(
 	self: Outcome<T, E, P>,
 	mapping: (payload: P) => Q,
 ): Outcome<T, E, Q> {
@@ -69,17 +69,17 @@ export function mapPanic<T, E, P, Q>(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Ok, type Outcome, Panicked, inspectPanic } from "@sekhmet/panic/outcome/mini";
+ * import { Ok, type Outcome, Panicked, inspectPanicked } from "@sekhmet/panic/outcome/mini";
  *
  * const seen: unknown[] = [];
  * const bug: Outcome<number, string> = Panicked("boom");
  *
- * assertEquals(inspectPanic(bug, (p) => seen.push(p)), bug);
- * inspectPanic(Ok(1), (p) => seen.push(p)); // does nothing
+ * assertEquals(inspectPanicked(bug, (p) => seen.push(p)), bug);
+ * inspectPanicked(Ok(1), (p) => seen.push(p)); // does nothing
  * assertEquals(seen, ["boom"]);
  * ```
  */
-export function inspectPanic<T, E, P>(
+export function inspectPanicked<T, E, P>(
 	self: Outcome<T, E, P>,
 	inspector: (payload: P) => void,
 ): Outcome<T, E, P> {
@@ -126,15 +126,16 @@ export function panicked<T, E, P>(self: Outcome<T, E, P>): Option<P> {
  * @param self The Outcome to unwrap
  * @param message The message to throw if the Outcome is not Panicked
  * @returns The panic payload
- * @throws Error with the provided message if the Outcome is Ok or Err
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with the provided message and an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Ok, Panicked, expectPanicked } from "@sekhmet/panic/outcome/mini";
  *
  * assertEquals(expectPanicked(Panicked("boom"), "should have thrown"), "boom");
- * assertThrows(() => expectPanicked(Ok(1), "should have thrown"), Error, "should have thrown");
+ * assertThrows(() => expectPanicked(Ok(1), "should have thrown"), Panic, "should have thrown");
  * ```
  */
 export function expectPanicked<T, E, P>(
@@ -154,15 +155,16 @@ export function expectPanicked<T, E, P>(
  * @template P The type of the panic payload
  * @param self The Outcome to unwrap
  * @returns The panic payload
- * @throws Error if the Outcome is Ok or Err
+ * @throws {Panic} `Panic (enum/UnexpectedVariant)`, with an `enum/UnexpectedVariant` issue as its cause, if the Outcome is Ok or Err
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
  * import { Ok, Panicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
  *
  * assertEquals(unwrapPanicked(Panicked("boom")), "boom");
- * assertThrows(() => unwrapPanicked(Ok(1)), Error, "Outcome unwrap failed!");
+ * assertThrows(() => unwrapPanicked(Ok(1)), Panic, "Outcome unwrap failed!");
  * ```
  */
 export function unwrapPanicked<T, E, P>(self: Outcome<T, E, P>): P {
@@ -231,11 +233,10 @@ export function recover<T, E, P, F>(
  * `Err` as a `Result`, now that no panic is left in it.
  *
  * The payload is thrown as is, and how an outer boundary reports it is the
- * runtime's rule. An object payload (a `Panic`, any `Error`) was recorded by
- * the runtime whose boundary caught it, so an outer boundary of that runtime
- * does not report it again; another runtime's boundary reports it once. A
- * primitive payload (a string, `undefined`, …) can't be recorded, so every
- * boundary that catches it reports it, just as after `resumeUnwind`.
+ * runtime's rule. A boundary's payload is a `Panic`, recorded by the runtime
+ * that caught it, so an outer boundary of that runtime does not report it
+ * again; another runtime's boundary reports it once. A payload of your own
+ * that is no `Panic` is wrapped in one by the boundary that catches it.
  *
  * @template T The type of the success value
  * @template E The type of the error

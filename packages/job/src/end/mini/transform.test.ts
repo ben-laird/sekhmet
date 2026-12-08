@@ -22,27 +22,45 @@ const EVERY_VARIANT: readonly JobEnd<number>[] = [
 
 Deno.test("map touches only a success", () => {
 	// Given: every variant
+
 	// When: each is mapped
 	const mapped = EVERY_VARIANT.map((outcome) => map(outcome, (n) => n * 10));
 
 	// Then: the success's value changes; the rest pass through
-	assertEquals(mapped, [Succeeded(10), ...EVERY_VARIANT.slice(1)]);
+	assertEquals(
+		mapped,
+		[Succeeded(10), ...EVERY_VARIANT.slice(1)],
+		"map should change a success's value and pass every other variant through",
+	);
 });
 
 Deno.test("toResult keeps the reason a job didn't succeed", () => {
 	// Given: a blocked job and a successful one
+	/** The job the blocked one waited on. */
+	const BLOCKER = "build";
+
+	/** The successful job's value. */
+	const OUT_DIR = "dist";
+
 	// When: each is handed to Result-speaking code
-	const blocked = toResult(Blocked(["build"]));
-	const ok = toResult(Succeeded("dist"));
+	const blocked = toResult(Blocked([BLOCKER]));
+	const ok = toResult(Succeeded(OUT_DIR));
 
 	// Then: Err carries the outcome; Ok carries the value
-	assert(isErr(blocked));
-	assertEquals(unwrapErr(blocked), Blocked(["build"]));
-	assertEquals(unwrap(ok), "dist");
+	assert(isErr(blocked), "a blocked job should become Err");
+
+	assertEquals(
+		unwrapErr(blocked),
+		Blocked([BLOCKER]),
+		"the Err should carry the outcome that kept the job from succeeding",
+	);
+
+	assertEquals(unwrap(ok), OUT_DIR, "a success should become Ok of its value");
 });
 
 Deno.test("catchFailure folds Failed into the value, and out of the type", () => {
 	// Given: every variant
+
 	// When: each has its failure caught, then is matched with root match
 	const lines = EVERY_VARIANT.map((outcome) => {
 		return match(catchFailure(outcome))({
@@ -58,12 +76,14 @@ Deno.test("catchFailure folds Failed into the value, and out of the type", () =>
 	});
 
 	// Then: the failure became a success holding Err
-	assertEquals(lines, [
-		"ok 1",
-		"caught",
-		"skipped",
-		"blocked by build",
-		"cancelled",
-	]);
-	assert(isSucceeded(catchFailure(Failed(new Error("boom")))));
+	assertEquals(
+		lines,
+		["ok 1", "caught", "skipped", "blocked by build", "cancelled"],
+		"only the failure should change, becoming a success",
+	);
+
+	assert(
+		isSucceeded(catchFailure(Failed(new Error("boom")))),
+		"a caught failure should be Succeeded",
+	);
 });

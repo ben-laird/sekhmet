@@ -14,6 +14,10 @@
  *   converted with its static `fromMini` (see `convert.ts`), so calls chain.
  * - Other functions whose return needs converting (constructors such as
  *   `Some`) are re-declared as wrappers returning main classes.
+ * - An interface of plain properties whose field names a main class
+ *   (`VowWithResolver<T>`, holding a `Vow<T>`) is re-declared with that
+ *   field spelled as the main class, and a returned value of it converts
+ *   field by field.
  * - Everything else is re-exported from mini unchanged.
  *
  * @module
@@ -23,28 +27,39 @@ import { dirname, relative } from "@std/path/posix";
 import {
 	type Borrow,
 	type BorrowedMethod,
-	type CarrierTarget,
 	type ClassFeature,
 	type Feature,
+	type FunctionFeature,
 	isClassFeature,
+	type JointMethod,
 	type MethodDoc,
 	type NamespaceProperty,
+	type Payloads,
+	type PayloadVariant,
+	type ReturnMapper,
+	type Views,
 } from "./config.ts";
 import {
+	type Apply,
 	type Conversion,
 	type ConvertContext,
 	conversionKey,
 	convertedBody,
+	convertRecord,
 	convertReturn,
+	convertValue,
 	GENERATED_PREFIX,
+	type RecordPlan,
 } from "./convert.ts";
 import { moduleScopeValueUses } from "./cycle.ts";
 import type {
 	ClassDeclaration,
 	DocSymbol,
 	FunctionDeclaration,
+	InterfaceShape,
 	JsDoc,
 	JsDocTag,
+	Location,
 	Param,
 	TypeNode,
 	TypeParam,
@@ -97,6 +112,13 @@ export interface GenerateInput {
 	readonly outputUrl: string;
 	/** The symbols of each barrel the feature borrows methods from. */
 	readonly borrowed?: readonly BorrowedBarrel[];
+	/**
+	 * Every generated feature with no primary class. Its main exports every
+	 * name its mini does (bar `omit`), so an example's imports from its mini
+	 * move to its main, and a call rewritten to method form gets a main
+	 * receiver (`string().annotate(…)` with main primitives' `string`).
+	 */
+	readonly functionFeatures?: readonly FunctionFeature[];
 }
 
 /** A barrel a feature borrows methods from, with its exported symbols. */
@@ -128,6 +150,8 @@ interface Module {
 	readonly fieldMethods: ReadonlyMap<string, string>;
 	/** What the feature borrows from other barrels. */
 	readonly borrows: readonly Borrow[];
+	/** The other generated features with no primary class (see {@linkcode GenerateInput.functionFeatures}). */
+	readonly functionFeatures: readonly FunctionFeature[];
 	/** The borrowed barrels' namespace imports. */
 	readonly barrelImports: readonly {
 		readonly namespace: string;
@@ -140,8 +164,10 @@ interface Module {
 	readonly mappers: ReadonlyMap<string, readonly (string | undefined)[]>;
 	/** The wrap targets whose main class has a `fromMiniView` static. */
 	readonly views: ReadonlySet<string>;
-	/** Each carrier's local map function, by the carrier's mini name. */
-	readonly carriers: ReadonlyMap<string, string>;
+	/** The barrel's interfaces main re-declares, by name (see {@linkcode recordsOf}). */
+	readonly records: ReadonlyMap<string, InterfaceShape>;
+	/** The primary's variant payloads main converts (see {@linkcode payloadsOf}). */
+	readonly payloads: PayloadPlan | undefined;
 	readonly localNames: ReadonlySet<string>;
 	readonly sources: ReadonlyMap<string, string>;
 	readonly outputUrl: string;
@@ -151,6 +177,24 @@ interface Module {
 
 const EMPTY_RENAME: ReadonlyMap<string, string> = new Map();
 const EMPTY_SET: ReadonlySet<string> = new Set();
+const EMPTY_RECORDS: ReadonlyMap<string, InterfaceShape> = new Map();
+
+/** A primary's variant payloads, with each payload interface's shape. */
+interface PayloadPlan {
+	readonly config: Payloads;
+	/** The payload interfaces main re-declares, by name. */
+	readonly records: ReadonlyMap<string, InterfaceShape>;
+	/** Each bare payload's mini type, read from the variants alias, by kind. */
+	readonly bare: ReadonlyMap<string, BarePayload>;
+}
+
+/** A variant's payload that is itself a wrap target (`Result<C, E>`). */
+interface BarePayload {
+	/** Its mini type, as the variants alias spells it. */
+	readonly type: TypeNode;
+	/** The file declaring the variants alias, which its names resolve from. */
+	readonly fileUrl: string;
+}
 
 function failure({
 	feature,
@@ -230,6 +274,8 @@ function contextFor({
 			if (ref.resolution.kind === "global") return ref.name;
 
 			const name = originalName(ref);
+			if (module.records.has(name)) return name;
+			if (module.payloads?.config.variants === name) return name;
 			if (module.miniNames.has(name)) return `mini.${name}`;
 			if (barrel?.names.has(name)) return `${barrel.namespace}.${name}`;
 
@@ -268,26 +314,21 @@ function wrapTargetOf({
 	return wrapNames.has(name) ? name : undefined;
 }
 
-/** The local map function of the carrier a top-level type names, if any. */
-function carrierOf({
-	carriers,
+/** The interface main re-declares that a top-level type names, if any. */
+function recordOf({
+	records,
 	type,
 }: {
-	carriers: ReadonlyMap<string, string>;
+	records: ReadonlyMap<string, InterfaceShape>;
 	type: TypeNode;
-}): string | undefined {
+}): InterfaceShape | undefined {
 	if (type.kind !== "ref" || type.resolution.kind === "typeParam") {
 		return undefined;
 	}
 
-	return carriers.get(
+	return records.get(
 		originalName({ name: type.name, resolution: type.resolution }),
 	);
-}
-
-/** The local name a carrier's map function is imported under (`mapVow`). */
-function carrierLocal(carrier: CarrierTarget): string {
-	return `${carrier.map}${carrier.type}`;
 }
 
 /**
@@ -319,28 +360,36 @@ function renderWrapped({
 	return args.length === 0 ? target : `${target}<${args.join(", ")}>`;
 }
 
+/** What deciding whether a type converts needs: no rendering, only names. */
+interface Probe {
+	readonly wrapNames: ReadonlySet<string>;
+	readonly records: ReadonlyMap<string, InterfaceShape>;
+}
+
+/** A conversion context that only answers whether a type converts. */
+function probeContext({ wrapNames, records }: Probe): ConvertContext {
+	return {
+		render: () => "",
+		wrapTarget: (inner) => wrapTargetOf({ wrapNames, type: inner }),
+		mappers: () => [],
+		views: () => true,
+		record: (inner) => {
+			const shape = recordOf({ records, type: inner });
+			return shape === undefined
+				? undefined
+				: { text: "", fields: shape.fields };
+		},
+	};
+}
+
 /** Whether a return type names a wrap target anywhere main converts it. */
 function needsConversion({
-	wrapNames,
-	carriers,
 	type,
-}: {
-	wrapNames: ReadonlySet<string>;
-	carriers: ReadonlyMap<string, string>;
-	type: TypeNode | undefined;
-}): boolean {
+	...probe
+}: Probe & { type: TypeNode | undefined }): boolean {
 	if (type === undefined) return false;
 
-	const planned = convertReturn({
-		type,
-		context: {
-			render: () => "",
-			wrapTarget: (inner) => wrapTargetOf({ wrapNames, type: inner }),
-			mappers: () => [],
-			views: () => true,
-			carrier: (inner) => carrierOf({ carriers, type: inner }),
-		},
-	});
+	const planned = convertReturn({ type, context: probeContext(probe) });
 
 	// A plan that fails (a missing mapper) still needs converting; rendering
 	// the wrapper reports the failure.
@@ -377,11 +426,18 @@ type RefNode = Extract<TypeNode, { kind: "ref" }>;
 /**
  * How a signature's first parameter takes the receiver:
  * - `plain`: `self: Primary<A, B, C>`, each argument a distinct type
- *   parameter of the function, which become the class's
+ *   parameter of the function (or one erased, `Erased<A>`), which become the
+ *   class's
  * - `constrained`: `self: Primary<…>` with any other arguments
  *   (`Option<Option<T>>`, `Poll<Result<T, E>>`), like a Rust impl block
- *   for that shape only: the method keeps every type parameter as its own
- *   and declares the shape as its `this` parameter
+ *   for that shape only, or a plain receiver the feature lists in
+ *   `constrained`: the method keeps every type parameter as its own and
+ *   declares the shape as its `this` parameter
+ * - `narrowed`: `self: N & Primary<A, B, C>`, with distinct, bare type
+ *   parameters as for `plain` and `N` any other type (an already-narrowed
+ *   variant, `Enum<Isolate<…>>`): the method takes the class's type
+ *   parameters and declares the whole intersection as its `this` parameter,
+ *   so one overload can apply to a narrowed receiver only
  * - `exact`: `self: S & Primary<A, B, C>` with `S extends Primary<A, B, C>`,
  *   keeping the receiver's exact type `S` (with views)
  * - `any`: `self: S` with `S extends` the views' `any` alias, as `S`
@@ -389,6 +445,11 @@ type RefNode = Extract<TypeNode, { kind: "ref" }>;
 type ReceiverForm =
 	| { readonly kind: "plain"; readonly type: RefNode }
 	| { readonly kind: "constrained"; readonly type: RefNode }
+	| {
+			readonly kind: "narrowed";
+			readonly type: RefNode;
+			readonly whole: TypeNode;
+	  }
 	| { readonly kind: "exact"; readonly type: RefNode; readonly param: string }
 	| { readonly kind: "any"; readonly param: string };
 // {}
@@ -402,6 +463,28 @@ function namesClass(type: TypeNode | undefined, name: string): type is RefNode {
 	return (
 		originalName({ name: type.name, resolution: type.resolution }) === name
 	);
+}
+
+/** Enum core's alias for a type parameter a function doesn't use. */
+const ERASED = "Erased";
+
+/**
+ * A receiver's type as `Primary<A, B, C>`, with each `Erased<A>` argument as
+ * the `A` it erases; `undefined` for any other.
+ */
+function receiverOf({
+	primary,
+	type,
+}: {
+	primary: string;
+	type: TypeNode | undefined;
+}): RefNode | undefined {
+	if (!namesClass(type, primary)) return undefined;
+	const args = type.args.map((arg) => {
+		return namesClass(arg, ERASED) ? (arg.args[0] ?? arg) : arg;
+	});
+
+	return { ...type, args };
 }
 
 /** The signature's own type parameter `type` names bare, if it names one. */
@@ -455,6 +538,34 @@ function passesOwnParams({
 }
 
 /**
+ * The primary member of `N & Primary<A, B, C>` (in either order), when it
+ * passes distinct, bare type parameters and `N` is not a bare type
+ * parameter (that is the `exact` form).
+ */
+function narrowedPrimary({
+	feature,
+	signature,
+	type,
+}: {
+	feature: ClassFeature;
+	signature: FunctionDeclaration;
+	type: TypeNode | undefined;
+}): RefNode | undefined {
+	if (type?.kind !== "intersection" || type.types.length !== 2) {
+		return undefined;
+	}
+	const primary = type.types.find((member): member is RefNode => {
+		return namesClass(member, feature.primary);
+	});
+	if (primary === undefined) return undefined;
+	const other = type.types.find((member) => member !== primary);
+	if (ownTypeParam({ signature, type: other }) !== undefined) return undefined;
+	if (!passesOwnParams({ signature, type: primary })) return undefined;
+
+	return primary;
+}
+
+/**
  * Whether `typeParam` is constrained to the primary applied to exactly
  * `args` (`S extends Primary<A, B, C>`): it stands for a receiver.
  */
@@ -478,22 +589,35 @@ function constrainedToPrimary({
 	);
 }
 
-/** How a signature takes the receiver as `self`, or `undefined` if it doesn't. */
+/**
+ * How a signature takes the receiver as `self`, or `undefined` if it
+ * doesn't. With `name`, a plain receiver the feature lists in
+ * `constrained` takes the constrained form.
+ */
 function receiverFormOf({
 	feature,
 	signature,
+	name,
 }: {
 	feature: Feature;
 	signature: FunctionDeclaration;
+	name?: string;
 }): ReceiverForm | undefined {
 	if (!isClassFeature(feature)) return undefined;
 	const [param] = signature.params;
 	if (param?.kind !== "identifier" || param.name !== "self") return undefined;
 	const { type } = param;
-	if (namesClass(type, feature.primary)) {
-		const plain = passesOwnParams({ signature, type });
+	const named = receiverOf({ primary: feature.primary, type });
+	if (named !== undefined) {
+		const forced =
+			name !== undefined && (feature.constrained?.includes(name) ?? false);
+		const plain = !forced && passesOwnParams({ signature, type: named });
 
-		return { kind: plain ? "plain" : "constrained", type };
+		return { kind: plain ? "plain" : "constrained", type: named };
+	}
+	const narrowed = narrowedPrimary({ feature, signature, type });
+	if (narrowed !== undefined && type !== undefined) {
+		return { kind: "narrowed", type: narrowed, whole: type };
 	}
 	if (feature.views === undefined) return undefined;
 
@@ -542,10 +666,14 @@ function labelled(
 	});
 }
 
-function modifiersOf(
-	module: Module,
-	declaration: FunctionDeclaration | ClassDeclaration,
-): TypeParamModifiers {
+/** The `in`/`out`/`const` modifiers of a declaration's type parameters, read from its source. */
+function modifiersOf({
+	module,
+	declaration,
+}: {
+	module: Pick<Module, "sources">;
+	declaration: { readonly location: Location };
+}): TypeParamModifiers {
 	const source = module.sources.get(declaration.location.filename);
 	if (source === undefined) return new Map();
 
@@ -566,7 +694,8 @@ function isCalled({ code, name }: { code: string; name: string }): boolean {
 /**
  * Rewrites a mini JSDoc's examples for main: calls of every function that
  * became a method move to method form, and imports from mini move to the
- * main entrypoint (which no longer exports those functions).
+ * main entrypoint (which no longer exports those functions), as do imports
+ * from a function feature's mini, so a moved call's receiver is main too.
  */
 function mainExamples({
 	jsDoc,
@@ -604,6 +733,14 @@ function mainExamples({
 				omitted: EMPTY_SET,
 			});
 		}
+		for (const sibling of module.functionFeatures) {
+			doc = toMainImports({
+				code: doc,
+				entrypoint: sibling.entrypoint,
+				methods: EMPTY_SET,
+				omitted: new Set(sibling.omit ?? []),
+			});
+		}
 
 		return { ...tag, doc };
 	});
@@ -615,14 +752,15 @@ function mainExamples({
 function methodDoc({
 	name,
 	jsDoc,
-	dropTemplates,
+	templates,
 	dropParam,
 	receiver,
 	module,
 }: {
 	name: string;
 	jsDoc: JsDoc | undefined;
-	dropTemplates: ReadonlySet<string>;
+	/** The method's name for each renamed type parameter, or `undefined` to drop its `@template`. */
+	templates: ReadonlyMap<string, string | undefined>;
 	dropParam: string;
 	receiver: Receiver;
 	module: Module;
@@ -648,11 +786,13 @@ function methodDoc({
 		jsDoc: jsDoc ?? fallbackDoc(name),
 		module,
 	});
-	const tags = source.tags.filter(
-		(tag) =>
-			!(tag.kind === "param" && tag.name === dropParam) &&
-			!(tag.kind === "template" && dropTemplates.has(tag.name)),
-	);
+	const tags = source.tags.flatMap((tag): JsDocTag[] => {
+		if (tag.kind === "param" && tag.name === dropParam) return [];
+		if (tag.kind !== "template" || !templates.has(tag.name)) return [tag];
+		const renamed = templates.get(tag.name);
+
+		return renamed === undefined ? [] : [{ ...tag, name: renamed }];
+	});
 
 	return { doc: source.doc, tags: [...tags, see] };
 }
@@ -699,29 +839,102 @@ function exactReceiverType(receiver: Receiver): string {
 }
 
 interface MethodHead {
-	/** Whether a callback parameter converts what it is called with. */
-	readonly convertsParams: boolean;
 	readonly head: string;
 	readonly body: string;
 	readonly doc: string;
 	readonly conversion: Conversion;
-	readonly isPredicate: boolean;
+	readonly isAssertion: boolean;
+	/**
+	 * The head without its `this` parameter and return type, when the body
+	 * hands mini an adapted callback whose arguments mini doesn't carry as
+	 * main ({@linkcode AdaptedCallback}): what the implementation of an
+	 * overload set declares, to adapt it too.
+	 */
+	readonly adapts: string | undefined;
 }
 
 /** The conversion context for rendering return types in `module`. */
 function convertContextFor({
 	module,
 	context,
+	name,
 }: {
 	module: Module;
 	context: RenderContext;
+	/** The function whose return is converted, for `ErrorConversion`. */
+	name?: string;
 }): ConvertContext {
+	const errors = isClassFeature(module.feature)
+		? module.feature.errors
+		: undefined;
+	const converts =
+		errors !== undefined &&
+		name !== undefined &&
+		errors.functions.includes(name);
+
 	return {
+		...(converts
+			? {
+					parameter: (type: TypeNode) => {
+						const matches =
+							type.kind === "ref" &&
+							type.resolution.kind === "typeParam" &&
+							type.name === errors.parameter;
+						if (!matches) return undefined;
+
+						return {
+							text: `${errors.type}<${renderType({ type, context })}>`,
+							convert: errors.convert,
+						};
+					},
+				}
+			: {}),
 		render: (type) => renderType({ type, context }),
 		wrapTarget: (type) => wrapTargetOf({ wrapNames: module.wrapNames, type }),
 		mappers: (target) => module.mappers.get(target) ?? [],
 		views: (target) => module.views.has(target),
-		carrier: (type) => carrierOf({ carriers: module.carriers, type }),
+		record: (type): RecordPlan | undefined => {
+			const shape = recordOf({ records: module.records, type });
+			if (shape !== undefined) {
+				return { text: renderType({ type, context }), fields: shape.fields };
+			}
+
+			const payload = recordOf({
+				records: module.payloads?.records ?? EMPTY_RECORDS,
+				type,
+			});
+			if (payload === undefined) return undefined;
+
+			return {
+				text: renderType({ type, context: mainPayloads({ module, context }) }),
+				fields: payload.fields,
+			};
+		},
+	};
+}
+
+/**
+ * A render context that spells the primary's payload interfaces as main's
+ * re-declared ones: for return types only, since parameters keep accepting
+ * the mini interface.
+ */
+function mainPayloads({
+	module,
+	context,
+}: {
+	module: Module;
+	context: RenderContext;
+}): RenderContext {
+	const records = module.payloads?.records ?? EMPTY_RECORDS;
+
+	return {
+		...context,
+		reference(ref) {
+			if (ref.resolution.kind === "global") return context.reference(ref);
+
+			const name = originalName(ref);
+			return records.has(name) ? name : context.reference(ref);
+		},
 	};
 }
 
@@ -758,7 +971,7 @@ function receiverRename({
 }): Generated<Map<string, string>> {
 	const { feature } = module;
 	const label = `\`${param?.name ?? "self"}\``;
-	const form = extra ? undefined : receiverFormOf({ feature, signature });
+	const form = extra ? undefined : receiverFormOf({ feature, signature, name });
 	if (form?.kind === "any") return ok(new Map([[form.param, selfType]]));
 	if (form?.kind === "constrained") return ok(new Map());
 
@@ -853,6 +1066,151 @@ function classRename({
 	return ok(rename);
 }
 
+/** The prefix of a joint type parameter's name, before the class's name for it. */
+const JOINT_PREFIX = "Self";
+
+/** The module of a barrel's functions that write through their receiver. */
+const MUTATION_MODULE = "/mutation.ts";
+
+/** The type parameters a method infers from its receiver and arguments together. */
+interface JointParams {
+	/** Their declarations: the listed ones, then the rest, each in mini's order. */
+	readonly typeParams: readonly TypeParam[];
+	/** The method's name for each, by its mini name. */
+	readonly names: ReadonlyMap<string, string>;
+	/** The class's type parameter each defaults to, by its mini name. */
+	readonly defaults: ReadonlyMap<string, string>;
+	/** The type of the method's `this`, when it has any. */
+	readonly receiver: TypeNode | undefined;
+}
+
+/** What a method that isn't joint declares: nothing. */
+const NO_JOINT: JointParams = {
+	typeParams: [],
+	names: new Map(),
+	defaults: new Map(),
+	receiver: undefined,
+};
+
+/** The feature's `joint` entry for one of its own functions, if any. */
+function jointEntry({
+	feature,
+	name,
+	receiver,
+}: {
+	feature: Feature;
+	name: string;
+	receiver: Receiver;
+}): JointMethod | undefined {
+	if (!isClassFeature(feature) || receiver.barrel !== undefined) {
+		return undefined;
+	}
+
+	return feature.joint?.find((method) => method.name === name);
+}
+
+/** Why a feature's `joint` entry for a function can't be generated, if it can't. */
+function jointError({
+	entry,
+	signature,
+	form,
+	rename,
+	names,
+}: {
+	entry: JointMethod;
+	signature: FunctionDeclaration;
+	form: ReceiverForm | undefined;
+	rename: ReadonlyMap<string, string>;
+	names: ReadonlyMap<string, string>;
+}): string | undefined {
+	if (form?.kind !== "plain") {
+		return "`joint` names a function whose receiver isn't `self: Primary<…>` passing distinct type parameters";
+	}
+	if (signature.location.filename.endsWith(MUTATION_MODULE)) {
+		return "`joint` names a function that writes through its receiver, which a wider type parameter would make unsound";
+	}
+	const stray = entry.parameters.find((param) => !rename.has(param));
+	if (stray !== undefined) {
+		return `\`joint\` names ${stray}, which isn't a type parameter its receiver passes`;
+	}
+	const supplied = new Set(
+		signature.params.slice(1).flatMap((param) => suppliedBy(param.type)),
+	);
+	const unshared = entry.parameters.find((param) => !supplied.has(param));
+	if (unshared !== undefined) {
+		return `\`joint\` names ${unshared}, which no argument supplies`;
+	}
+	const taken = new Set([
+		...rename.values(),
+		...signature.typeParams.flatMap((tp) => {
+			return rename.has(tp.name) ? [] : [tp.name];
+		}),
+	]);
+	const clash = [...names.values()].find((joint) => taken.has(joint));
+
+	return clash === undefined
+		? undefined
+		: `the joint type parameter ${clash} is already a type parameter; rename that one in mini`;
+}
+
+/**
+ * The type parameters a joint method takes over from the class, given the
+ * `rename` of mini's parameters to the class's: every one its receiver
+ * passes, so the method infers them as mini's function does. The receiver
+ * must be plain and pass each one the feature's `joint` entry lists.
+ */
+function jointParams({
+	module,
+	name,
+	signature,
+	form,
+	receiver,
+	rename,
+}: {
+	module: Module;
+	name: string;
+	signature: FunctionDeclaration;
+	form: ReceiverForm | undefined;
+	receiver: Receiver;
+	rename: ReadonlyMap<string, string>;
+}): Generated<JointParams> {
+	const { feature } = module;
+	const entry = jointEntry({ feature, name, receiver });
+	if (entry === undefined || !isClassFeature(feature)) return ok(NO_JOINT);
+
+	// The joint ones first, so that a call can name them alone.
+	const isJoint = (param: string) => entry.parameters.includes(param);
+	const declared = signature.typeParams.filter((tp) => rename.has(tp.name));
+	const names = new Map(
+		[...rename].map(([param, own]) => [param, `${JOINT_PREFIX}${own}`]),
+	);
+	const message = jointError({ entry, signature, form, rename, names });
+	if (message !== undefined) return failure({ feature, symbol: name, message });
+
+	// An erased one is inferred from nothing, so the class's would be wrong.
+	const [self] = signature.params;
+	const type = self?.kind === "identifier" ? self.type : undefined;
+	const erased = new Set(
+		(type?.kind === "ref" ? type.args : [])
+			.filter((arg) => namesClass(arg, ERASED))
+			.flatMap(suppliedBy),
+	);
+
+	return ok({
+		typeParams: [
+			...declared.filter((tp) => isJoint(tp.name)),
+			...declared.filter((tp) => !isJoint(tp.name)),
+		],
+		names,
+		defaults: new Map(
+			[...rename].map(([param, own]) => {
+				return [param, erased.has(param) ? "unknown" : own];
+			}),
+		),
+		receiver: type,
+	});
+}
+
 /**
  * The method's parameter that fills the options field `argument`, typed by
  * indexing the options type (`OrOptions<I, O, E, J, P, F>["right"]`), so
@@ -912,9 +1270,18 @@ function methodHead({
 		});
 	}
 
-	const form =
-		field === undefined ? receiverFormOf({ feature, signature }) : undefined;
+	const ownForm = receiverFormOf({ feature, signature, name });
+	const form = field === undefined ? ownForm : undefined;
 	const constrained = form?.kind === "constrained" ? form.type : undefined;
+	const narrowedWhole = form?.kind === "narrowed" ? form.whole : undefined;
+	if (narrowedWhole !== undefined && receiver.self !== "this") {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"a namespace method can't take a narrowed receiver, which only a `this` parameter of the primary can",
+		});
+	}
 	if (constrained !== undefined && receiver.self !== "this") {
 		return failure({
 			feature,
@@ -934,7 +1301,28 @@ function methodHead({
 		selfType: exactReceiverType(receiver),
 	});
 	if (!renamed.ok) return renamed;
-	const rename = renamed.value;
+	const joined = jointParams({
+		module,
+		name,
+		signature,
+		form,
+		receiver,
+		rename: renamed.value,
+	});
+	if (!joined.ok) return joined;
+	const joint = joined.value;
+	const rename = new Map([...renamed.value, ...joint.names]);
+	const renames = new Set(rename.values());
+	const captured = [...signature.params, { type: signature.returnType }]
+		.flatMap((param) => nestedTypeParams(param.type))
+		.find((nested) => !rename.has(nested) && renames.has(nested));
+	if (captured !== undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message: `a nested type parameter named ${captured} would capture the method's; rename it in mini`,
+		});
+	}
 
 	const classNames = new Set(classParams.map((tp) => tp.name));
 	const ownParams = signature.typeParams.filter((tp) => !rename.has(tp.name));
@@ -998,48 +1386,62 @@ function methodHead({
 		...(receiver.barrel === undefined ? {} : { barrel: receiver.barrel }),
 	});
 	const typeParams = renderTypeParams({
-		typeParams: methodTypeParams,
+		typeParams: [...methodTypeParams, ...joint.typeParams],
 		context,
-		modifiers: modifiersOf(module, signature),
+		modifiers: modifiersOf({ module, declaration: signature }),
+		defaults: joint.defaults,
 	});
-	const thisParam =
-		constrained === undefined
-			? []
-			: [`this: ${renderWrapped({ module, type: constrained, context })}`];
-	const callbacks = new Map<Param, Callback>();
+	const thisType = constrained ?? narrowedWhole;
+	const thisText =
+		thisType === undefined
+			? joint.receiver && renderType({ type: joint.receiver, context })
+			: renderWrapped({ module, type: thisType, context });
+	const thisParam = thisText === undefined ? [] : [`this: ${thisText}`];
+	const adapted = new Map<Param, AdaptedCallback>();
 	if (field === undefined && !curried) {
-		for (const param of methodParams) {
-			const callback = callbackOf({ module, context, param });
+		for (const param of params) {
+			const callback = adaptedCallback({
+				module,
+				classParams,
+				context,
+				param,
+			});
 			if (!callback.ok) {
 				return failure({ feature, symbol: name, message: callback.error });
 			}
-			if (callback.value !== undefined) callbacks.set(param, callback.value);
+			if (callback.value !== undefined) adapted.set(param, callback.value);
 		}
 	}
-	const paramList = [
-		...thisParam,
-		...methodParams.map((param) => {
-			return (
-				callbacks.get(param)?.declaration ?? renderParam({ param, context })
-			);
-		}),
-	].join(", ");
+	const declaredParams = methodParams.map((param) => {
+		return adapted.get(param)?.param ?? renderParam({ param, context });
+	});
+	const paramList = [...thisParam, ...declaredParams].join(", ");
+	const carried = [...adapted.values()].every((callback) => callback.carried);
+	const adapts = carried
+		? undefined
+		: `${name}${typeParams}(${declaredParams.join(", ")})`;
 	const forward = (param: Param): string => {
-		return callbacks.get(param)?.forward ?? forwardParam(param);
+		return adapted.get(param)?.argument ?? forwardParam(param);
 	};
 
 	const outerArgs =
 		field === undefined
 			? [receiver.self, ...params.map(forward)].join(", ")
 			: `{ ${[`${field}: ${receiver.self}`, ...params.map(forwardParam)].join(", ")} }`;
-	const call = curried
-		? `${receiver.callee}(${outerArgs})(${methodParams.map(forwardParam).join(", ")})`
-		: `${receiver.callee}(${outerArgs})`;
+	const callWith = (typeArgs: string): string => {
+		const outer = `${receiver.callee}${typeArgs}(${outerArgs})`;
+		if (!curried) return outer;
+
+		return `${outer}(${methodParams.map(forwardParam).join(", ")})`;
+	};
 	const doc = renderJsDoc({
 		jsDoc: methodDoc({
 			name,
 			jsDoc: signature.jsDoc,
-			dropTemplates: new Set(rename.keys()),
+			templates: new Map<string, string | undefined>([
+				...[...rename.keys()].map((param) => [param, undefined] as const),
+				...joint.names,
+			]),
 			dropParam: self?.name ?? "self",
 			receiver,
 			module,
@@ -1048,10 +1450,26 @@ function methodHead({
 		indent: "\t",
 	});
 
+	const returnMapper = returnMapperOf({
+		feature,
+		name,
+		barrel: receiver.barrel,
+	});
+	if (finalReturn.kind === "predicate" && returnMapper !== undefined) {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"a return mapper names a type predicate, whose return it can't map",
+		});
+	}
+
 	if (finalReturn.kind !== "predicate") {
 		const converted = convertReturn({
 			type: finalReturn,
-			context: convertContextFor({ module, context }),
+			context: convertContextFor({ module, context, name }),
+			// A borrowed method's function belongs to another feature's config.
+			returnMapper,
 		});
 		if (!converted.ok) {
 			return failure({ feature, symbol: name, message: converted.error });
@@ -1068,10 +1486,17 @@ function methodHead({
 		if (!identity.ok) return identity;
 
 		return ok({
-			convertsParams: callbacks.size > 0,
 			head: `${generatorStar(conversion)}${name}${typeParams}(${paramList}): ${text}`,
 			body: convertedBody({
-				call,
+				call: callWith(
+					boundTypeArgs({
+						signature,
+						conversion,
+						rename,
+						payloads:
+							receiver.self === "this" && feature.payloads !== undefined,
+					}),
+				),
 				conversion,
 				isVoid,
 				indent: "\t\t",
@@ -1079,7 +1504,8 @@ function methodHead({
 			}),
 			doc,
 			conversion,
-			isPredicate: false,
+			isAssertion: false,
+			adapts,
 		});
 	}
 
@@ -1090,14 +1516,199 @@ function methodHead({
 			: ` is ${renderWrapped({ module, type: finalReturn.type, context })}`;
 	const asserts = finalReturn.asserts ? "asserts " : "";
 
+	const call = callWith(
+		boundTypeArgs({
+			signature,
+			conversion: { kind: "none" },
+			rename,
+			payloads: receiver.self === "this" && feature.payloads !== undefined,
+		}),
+	);
+
 	return ok({
-		convertsParams: callbacks.size > 0,
 		head: `${name}${typeParams}(${paramList}): ${asserts}${subject}${target}`,
 		body: finalReturn.asserts ? `${call};` : `return ${call};`,
 		doc,
 		conversion: { kind: "none" },
-		isPredicate: true,
+		isAssertion: finalReturn.asserts,
+		adapts,
 	});
+}
+
+/**
+ * A callback parameter whose arguments main converts: the parameter as the
+ * main method declares it, and the adapter it forwards in its place.
+ */
+interface AdaptedCallback {
+	/** The parameter, its callback's arguments spelled as main types. */
+	readonly param: string;
+	/** The adapter passed to the mini call, converting each argument. */
+	readonly argument: string;
+	/**
+	 * Whether every argument that converts is a variant payload, which the
+	 * receiver holds as main already: mini then hands it on as main.
+	 */
+	readonly carried: boolean;
+}
+
+/** A class's type parameters as its own arguments: `<T, C>`, or nothing. */
+function typeArgs(classParams: readonly TypeParam[]): string {
+	if (classParams.length === 0) return "";
+
+	return `<${classParams.map(({ name }) => name).join(", ")}>`;
+}
+
+/**
+ * Whether a callback argument is one of the primary's variant payloads: a
+ * payload interface main re-declares, over the class's own type parameters, or
+ * a bare payload, by its main spelling.
+ */
+function isPayload({
+	module,
+	classParams,
+	type,
+	text,
+}: {
+	module: Module;
+	classParams: readonly TypeParam[];
+	type: TypeNode;
+	text: string;
+}): boolean {
+	const plan = module.payloads;
+	if (plan === undefined) return false;
+	if (recordOf({ records: plan.records, type }) !== undefined) {
+		const applied = typeArgs(classParams);
+		return [...plan.records.keys()].some((name) => {
+			return text === `${name}${applied}`;
+		});
+	}
+
+	return [...plan.bare].some(([kind, payload]) => {
+		const bare = barePayload({ module, kind, payload });
+
+		return bare.ok && bare.value.text === text;
+	});
+}
+
+/** A callback's function type, if a parameter's type is one (parenthesized or not). */
+function callbackType(
+	type: TypeNode | undefined,
+): Extract<TypeNode, { kind: "function" }> | undefined {
+	if (type?.kind === "parenthesized") return callbackType(type.type);
+	if (type?.kind !== "function" || type.constructor) return undefined;
+
+	return type;
+}
+
+/**
+ * Adapts a callback parameter whose arguments have main forms: the main
+ * method types those arguments as main, and hands the mini function an
+ * adapter that converts each one (through the same conversions as return
+ * types: `fromMini` views and re-declared interfaces) before calling the
+ * caller's callback. Its return flows back into mini unconverted, since a
+ * main value is a mini one. A callback that is generic, takes a rest or a
+ * destructured argument, or has no argument that converts is left as is.
+ */
+function adaptedCallback({
+	module,
+	classParams,
+	context,
+	param,
+}: {
+	module: Module;
+	classParams: readonly TypeParam[];
+	context: RenderContext;
+	param: Param;
+}): Result<AdaptedCallback | undefined, string> {
+	if (param.kind !== "identifier") return ok(undefined);
+	const callback = callbackType(param.type);
+	if (callback === undefined || callback.typeParams.length > 0) {
+		return ok(undefined);
+	}
+	if (callback.params.some((arg) => arg.kind !== "identifier")) {
+		return ok(undefined);
+	}
+
+	const convert = convertContextFor({ module, context });
+	const declared: string[] = [];
+	const passed: string[] = [];
+	let carried = true;
+	for (const [index, arg] of callback.params.entries()) {
+		const local = `${GENERATED_PREFIX}arg${index}`;
+		const optional = arg.kind === "identifier" && arg.optional ? "?" : "";
+		const planned =
+			arg.type === undefined
+				? undefined
+				: convertReturn({ type: arg.type, context: convert });
+		if (planned !== undefined && !planned.ok) return planned;
+
+		const conversion = planned?.value.conversion ?? { kind: "none" };
+		const value = argumentValue({ conversion, local });
+		if (value === undefined) return ok(undefined);
+
+		if (
+			arg.type === undefined ||
+			planned === undefined ||
+			conversion.kind === "none"
+		) {
+			declared.push(renderParam({ param: arg, context }));
+		} else {
+			const { text } = planned.value;
+			carried &&= isPayload({ module, classParams, type: arg.type, text });
+			declared.push(`${arg.name}${optional}: ${planned.value.text}`);
+		}
+		passed.push(value);
+	}
+	if (
+		passed.every((value, index) => value === `${GENERATED_PREFIX}arg${index}`)
+	) {
+		return ok(undefined);
+	}
+
+	const returned = renderType({ type: callback.returnType, context });
+	const locals = callback.params.map((_, index) => {
+		return `${GENERATED_PREFIX}arg${index}`;
+	});
+	const adapter = `(${locals.join(", ")}) => {\n\t\t\treturn ${param.name}(${passed.join(", ")});\n\t\t}`;
+	const optional = param.optional ? "?" : "";
+
+	return ok({
+		param: `${param.name}${optional}: (${declared.join(", ")}) => ${returned}`,
+		argument: param.optional ? `${param.name} && (${adapter})` : adapter,
+		carried,
+	});
+}
+
+/**
+ * A callback argument converted for the caller's callback, or `undefined`
+ * when its conversion has no expression form (a tuple, an iterable, a
+ * narrowing or an optional union).
+ */
+function argumentValue({
+	conversion,
+	local,
+}: {
+	conversion: Conversion;
+	local: string;
+}): string | undefined {
+	switch (conversion.kind) {
+		case "none":
+			return local;
+		case "value":
+			return conversion.apply(local);
+		case "record": {
+			const fields = conversion.fields.map(({ name, apply }) => {
+				return `${name}: ${apply(`${local}.${name}`)}`;
+			});
+
+			return `{ ...${local}, ${fields.join(", ")} }`;
+		}
+		case "tuple":
+		case "iterable":
+		case "narrowed":
+		case "optional":
+			return undefined;
+	}
 }
 
 /**
@@ -1131,6 +1742,40 @@ function checkIdentity({
 	return ok(identity);
 }
 
+/**
+ * The implementation of an overload set whose callback main adapts: the
+ * heads' shared parameters, and their shared body, which adapts it as a
+ * single signature's does. `undefined` when no overload adapts one, or when
+ * each only takes variant payloads, which mini hands it as main already.
+ */
+function adaptingImplementation({
+	feature,
+	name,
+	heads,
+}: {
+	feature: Feature;
+	name: string;
+	heads: readonly MethodHead[];
+}): Generated<{ signature: string; body: string } | undefined> {
+	const [first] = heads;
+	const adapts = heads.some((head) => head.adapts !== undefined);
+	if (first === undefined || !adapts) return ok(undefined);
+
+	const agree = heads.every((head) => {
+		return head.adapts === first.adapts && head.body === first.body;
+	});
+	if (!agree) {
+		return failure({
+			feature,
+			symbol: name,
+			message:
+				"overloads that hand a callback main values share one implementation, so they must declare the same parameters (type, parameter and callback argument names included), and all or none return `void`",
+		});
+	}
+
+	return ok({ signature: `${first.adapts}: unknown`, body: first.body });
+}
+
 /** The shared implementation of an overload set, forwarding every argument. */
 function overloadImplementation({
 	feature,
@@ -1142,7 +1787,7 @@ function overloadImplementation({
 }: {
 	feature: Feature;
 	name: string;
-	heads: readonly { conversion: Conversion; isPredicate: boolean }[];
+	heads: readonly { conversion: Conversion; isAssertion: boolean }[];
 	receiver: string | undefined;
 	callee?: string;
 	identity: boolean;
@@ -1155,11 +1800,11 @@ function overloadImplementation({
 			message: "overloads must agree on whether they return the primary type",
 		});
 	}
-	if (heads.some((head) => head.isPredicate)) {
+	if (heads.some((head) => head.isAssertion)) {
 		return failure({
 			feature,
 			symbol: name,
-			message: "overloaded type predicates are not supported",
+			message: "overloaded assertion signatures are not supported",
 		});
 	}
 
@@ -1188,6 +1833,84 @@ function overloadImplementation({
 			identity: checked.value,
 		}),
 	});
+}
+
+/**
+ * The return mapper a feature configures for its own function `name`; a
+ * function borrowed from another `barrel` has none.
+ */
+function returnMapperOf({
+	feature,
+	name,
+	barrel,
+}: {
+	feature: Feature;
+	name: string;
+	barrel?: Barrel | undefined;
+}): ReturnMapper | undefined {
+	if (barrel !== undefined) return undefined;
+
+	return feature.returnMappers?.find((mapper) => mapper.name === name);
+}
+
+/** The imports a feature's re-applied narrowings need: none without a return mapper. */
+function narrowingImports(feature: Feature): string[] {
+	if ((feature.returnMappers ?? []).length === 0) return [];
+
+	return NARROWING_IMPORTS.map(({ name, from }) => {
+		return `import { ${name} } from "${from}";`;
+	});
+}
+
+/**
+ * The values a re-applied narrowing calls (see {@linkcode ReturnMapper}),
+ * imported when the feature configures a return mapper.
+ */
+const NARROWING_IMPORTS: readonly { name: string; from: string }[] = [
+	{ name: "assertEliminated", from: "@sekhmet/enum/core/mini" },
+];
+
+/** Why a feature's return mappers can't be generated, if they can't. */
+function returnMapperError({
+	feature,
+	miniNames,
+	functionNames,
+}: {
+	feature: Feature;
+	miniNames: ReadonlySet<string>;
+	functionNames: ReadonlySet<string>;
+}): Generated<undefined> {
+	const wrapped = new Set((feature.wraps ?? []).map((target) => target.type));
+	for (const mapper of feature.returnMappers ?? []) {
+		if (!functionNames.has(mapper.name)) {
+			return failure({
+				feature,
+				symbol: mapper.name,
+				message:
+					"a return mapper names a function the mini barrel doesn't export",
+			});
+		}
+		if (!wrapped.has(mapper.target)) {
+			return failure({
+				feature,
+				symbol: mapper.name,
+				message: `a return mapper's target \`${mapper.target}\` must be one of the feature's \`wraps\``,
+			});
+		}
+	}
+	if ((feature.returnMappers ?? []).length === 0) return ok(undefined);
+
+	const clash = NARROWING_IMPORTS.find(({ name }) => miniNames.has(name));
+	if (clash !== undefined) {
+		return failure({
+			feature,
+			symbol: clash.name,
+			message:
+				"a return mapper imports this name, which the mini barrel also exports",
+		});
+	}
+
+	return ok(undefined);
 }
 
 /** Whether a feature declares its own function `name` to return its receiver. */
@@ -1245,6 +1968,18 @@ function renderMethod({
 	}
 
 	const [only] = heads;
+	const joint = jointEntry({
+		feature: module.feature,
+		name: symbol.name,
+		receiver,
+	});
+	if (joint !== undefined && heads.length > 1) {
+		return failure({
+			feature: module.feature,
+			symbol: symbol.name,
+			message: "`joint` can't name an overloaded function",
+		});
+	}
 	if (heads.length === 1 && only !== undefined) {
 		return ok({
 			name: symbol.name,
@@ -1258,15 +1993,6 @@ function renderMethod({
 			message: `an overloaded function can't fill \`${receiver.field}\``,
 		});
 	}
-	if (heads.some((head) => head.convertsParams)) {
-		return failure({
-			feature: module.feature,
-			symbol: symbol.name,
-			message:
-				"an overloaded function can't take a callback whose parameters convert",
-		});
-	}
-
 	const impl = overloadImplementation({
 		feature: module.feature,
 		name: symbol.name,
@@ -1276,6 +2002,13 @@ function renderMethod({
 		identity: receiver.identity,
 	});
 	if (!impl.ok) return impl;
+	const adapting = adaptingImplementation({
+		feature: module.feature,
+		name: symbol.name,
+		heads,
+	});
+	if (!adapting.ok) return adapting;
+	const implementation = adapting.value ?? impl.value;
 
 	const overloads = heads
 		.map((head) => `${head.doc}\t${head.head};\n`)
@@ -1283,28 +2016,24 @@ function renderMethod({
 
 	return ok({
 		name: symbol.name,
-		source: `${overloads}\t${impl.value.signature} {\n\t\t${impl.value.body}\n\t}\n`,
+		source: `${overloads}\t${implementation.signature} {\n\t\t${implementation.body}\n\t}\n`,
 	});
 }
 
 /**
- * The type arguments a wrapper passes its mini call explicitly: all of its
- * own, when one without a default appears in no parameter, so the call
- * can't infer it (`stamp<P>(options): (source: Box<P>) => …`); otherwise
- * none, and the call infers them.
+ * Whether a call can't infer one of the signature's type parameters: one
+ * without a default that appears in no parameter
+ * (`stamp<P>(options): (source: Box<P>) => …`).
  */
-function explicitTypeArgs(signature: FunctionDeclaration): string {
+function hasUninferableTypeParam(signature: FunctionDeclaration): boolean {
 	const used = new Set(
 		signature.params.flatMap((param) => {
 			return param.type === undefined ? [] : typeParamRefs(param.type);
 		}),
 	);
-	const uninferable = signature.typeParams.some((typeParam) => {
+	return signature.typeParams.some((typeParam) => {
 		return typeParam.default === undefined && !used.has(typeParam.name);
 	});
-	if (!uninferable) return "";
-	const names = signature.typeParams.map((typeParam) => typeParam.name);
-	return `<${names.join(", ")}>`;
 }
 
 /** The names of the type parameters a type refers to, anywhere in it. */
@@ -1384,79 +2113,6 @@ function asyncIteratorMember({
 	});
 }
 
-/** A callback parameter whose own parameters name wrap targets. */
-interface Callback {
-	/** The parameter declared with main types (`observer: (signal: Signal<T>) => void`). */
-	readonly declaration: string;
-	/** The argument that converts each call (`($arg0) => observer(Signal.fromMini($arg0))`). */
-	readonly forward: string;
-}
-
-/**
- * A parameter of a non-generic function type whose own parameters name a
- * wrap target at their top level (`observer: (signal: Signal<T>) => void`):
- * main declares it with the main types, and passes mini a function that
- * converts what mini calls it with, so a callback given to a main method
- * hears main values. Any other parameter is `undefined`, and keeps its mini
- * type.
- */
-function callbackOf({
-	module,
-	context,
-	param,
-}: {
-	module: Module;
-	context: RenderContext;
-	param: Param;
-}): Result<Callback | undefined, string> {
-	const type = param.type;
-	if (
-		param.kind !== "identifier" ||
-		param.optional ||
-		type?.kind !== "function" ||
-		type.constructor ||
-		type.typeParams.length > 0
-	) {
-		return ok(undefined);
-	}
-
-	const declarations: string[] = [];
-	const locals: string[] = [];
-	const args: string[] = [];
-	let converts = false;
-	for (const [i, inner] of type.params.entries()) {
-		const name = `${GENERATED_PREFIX}arg${i}`;
-		if (inner.kind !== "identifier" || inner.type === undefined) {
-			return ok(undefined);
-		}
-		const converted = convertReturn({
-			type: inner.type,
-			context: convertContextFor({ module, context }),
-		});
-		if (!converted.ok) return err(converted.error);
-		const { text, conversion } = converted.value;
-		if (conversion.kind === "value" && !conversion.named) {
-			converts = true;
-			declarations.push(`${inner.name}: ${text}`);
-			args.push(conversion.apply(name));
-		} else {
-			declarations.push(
-				`${inner.name}: ${renderType({ type: inner.type, context })}`,
-			);
-			args.push(name);
-		}
-		locals.push(name);
-	}
-	if (!converts) return ok(undefined);
-
-	const returned = renderType({ type: type.returnType, context });
-
-	return ok({
-		declaration: `${param.name}: (${declarations.join(", ")}) => ${returned}`,
-		forward: `(${locals.join(", ")}) => ${param.name}(${args.join(", ")})`,
-	});
-}
-
 /** Renders a non-`self` function whose return needs converting as a main wrapper. */
 function renderWrapper({
 	module,
@@ -1471,7 +2127,7 @@ function renderWrapper({
 		head: string;
 		doc: string;
 		conversion: Conversion;
-		isPredicate: boolean;
+		isAssertion: boolean;
 	}[] = [];
 
 	for (const declared of signatures) {
@@ -1497,7 +2153,7 @@ function renderWrapper({
 		const typeParams = renderTypeParams({
 			typeParams: signature.typeParams,
 			context,
-			modifiers: modifiersOf(module, signature),
+			modifiers: modifiersOf({ module, declaration: signature }),
 		});
 		const params = signature.params
 			.map((param) => renderParam({ param, context }))
@@ -1516,6 +2172,7 @@ function renderWrapper({
 		const converted = convertReturn({
 			type: returnType,
 			context: convertContextFor({ module, context }),
+			returnMapper: returnMapperOf({ feature, name: symbol.name }),
 		});
 		if (!converted.ok) {
 			return failure({
@@ -1530,7 +2187,7 @@ function renderWrapper({
 			head: `export function${generatorStar(conversion)} ${symbol.name}${typeParams}(${params}): ${text}`,
 			doc,
 			conversion,
-			isPredicate: false,
+			isAssertion: false,
 		});
 	}
 
@@ -1546,7 +2203,7 @@ function renderWrapper({
 		});
 		if (!identity.ok) return identity;
 		const body = convertedBody({
-			call: `mini.${symbol.name}${explicitTypeArgs(onlySignature)}(${args})`,
+			call: `mini.${symbol.name}${boundTypeArgs({ signature: onlySignature, conversion: only.conversion })}(${args})`,
 			conversion: only.conversion,
 			isVoid: false,
 			indent: "\t",
@@ -1576,6 +2233,52 @@ function renderWrapper({
 	});
 }
 
+/**
+ * The type arguments a wrapper or method passes its mini call when it
+ * converts a returned record, whose value is bound to a name first. A bound
+ * call has no contextual return type, so a type parameter only its return
+ * names (`vowWithResolver<T>()`) would infer as `unknown`; passing the
+ * caller's own parameters keeps it. Any other bound call (a returned
+ * function, an optional union, a tuple) passes them only when a type
+ * parameter without a default appears in no parameter (a curried
+ * `stamp<P>(options)`), which it couldn't infer either. A method passes each mini parameter
+ * under its `rename` (the class's name for one the receiver fixes).
+ *
+ * A method of a primary whose variant payloads main converts (`payloads`)
+ * always passes them: its `this` holds main's variants, which spell the
+ * converted payloads through `Eliminate`, and TypeScript can't infer the
+ * mini call's type arguments back through that (lifetime's `Phase<T, C>`
+ * inferred `Phase<T, T>`).
+ */
+function boundTypeArgs({
+	signature,
+	conversion,
+	rename = EMPTY_RENAME,
+	payloads = false,
+}: {
+	signature: FunctionDeclaration;
+	conversion: Conversion;
+	rename?: ReadonlyMap<string, string>;
+	payloads?: boolean;
+}): string {
+	if (signature.typeParams.length === 0) return "";
+	const bound =
+		(conversion.kind === "value" && conversion.named) ||
+		conversion.kind === "optional" ||
+		conversion.kind === "tuple";
+	const passes =
+		conversion.kind === "record" ||
+		payloads ||
+		(bound && hasUninferableTypeParam(signature));
+	if (!passes) return "";
+
+	const names = signature.typeParams.map(
+		(tp) => rename.get(tp.name) ?? tp.name,
+	);
+
+	return `<${names.join(", ")}>`;
+}
+
 /** How a class generic over the primary's type parameters spells them. */
 interface ClassHeader {
 	/** The render context for the primary's declaration. */
@@ -1601,7 +2304,7 @@ function classHeader({
 	const typeParams = renderTypeParams({
 		typeParams: declaration.typeParams,
 		context,
-		modifiers: modifiersOf(module, declaration),
+		modifiers: modifiersOf({ module, declaration }),
 	});
 	const args = declaration.typeParams.map((tp) => tp.name).join(", ");
 
@@ -1701,7 +2404,7 @@ function renderNamespaceClass({
 		.join(", ");
 	const classDoc = renderJsDoc({
 		jsDoc: {
-			doc: `The \`.${name}\` namespace of a main {@linkcode ${primary}}: ${listed} from \`${borrow.entrypoint}/mini\`, as methods of the ${primary} it holds. Get one from \`${primary}.prototype.${name}\`.`,
+			doc: `The \`.${name}\` namespace of a main {@linkcode ${primary}}: ${listed} from \`${borrowedFrom(borrow)}\`, as methods of the ${primary} it holds. Get one from \`${primary}.prototype.${name}\`.`,
 			tags: [{ kind: "example", doc: `\`\`\`ts\n${doc.example}\n\`\`\`` }],
 		},
 		context: header.context,
@@ -1731,15 +2434,17 @@ function renderClass({
 	declaration,
 	methods,
 	getters,
+	payloads,
 }: {
 	module: Module;
 	feature: ClassFeature;
 	declaration: ClassDeclaration;
 	methods: readonly Member[];
 	getters: readonly Member[];
+	payloads?: ClassPayloads | undefined;
 }): string {
 	const { primary, construct } = feature;
-	const modifiers = modifiersOf(module, declaration);
+	const modifiers = modifiersOf({ module, declaration });
 	const {
 		context,
 		typeParams: classTypeParams,
@@ -1785,24 +2490,70 @@ function renderClass({
 		context,
 		indent: "\t",
 	});
-	// An Enum's constructor takes the variant, not the struct params, so the
-	// view is built from the variant and then rebound to the source's params.
 	const rebuilt =
-		construct === "variant"
-			? `const params = getStructParams(self);\n\t\tconst view = new ${primary}${applied}(...params.variant);\n\t\tview[struct] = params;\n\n\t\treturn view;`
-			: `return new ${primary}(getStructParams(self));`;
+		payloads?.rebuilt ?? rebuiltFromMini({ construct, primary, applied });
 	const fromMini = `${fromMiniDoc}\tstatic fromMini${staticTypeParams}(self: mini.${primary}${applied}): ${primary}${applied} {\n\t\tif (self instanceof ${primary}) return self;\n\n\t\t${rebuilt}\n\t}\n`;
 
 	const body = [
 		fromMini,
 		...(feature.views === undefined
 			? []
-			: [renderFromMiniView({ feature, context, applied })]),
+			: [
+					renderFromMiniView({
+						feature,
+						views: feature.views,
+						context,
+						applied,
+					}),
+				]),
 		...methods.map((method) => method.source),
 		...getters.map((getter) => getter.source),
 	].join("\n");
 
-	return `${classDoc}export class ${primary}${classTypeParams} extends mini.${primary}${applied} {\n${body}}\n`;
+	const merged =
+		payloads === undefined
+			? ""
+			: "// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface types the struct params, as Struct's does, since isolatedDeclarations forbids a computed class key\n";
+
+	return `${classDoc}${merged}export class ${primary}${classTypeParams} extends mini.${primary}${applied} {\n${body}}\n`;
+}
+
+/** What a primary whose payloads convert adds to its class. */
+interface ClassPayloads {
+	/**
+	 * An interface merged into the class that types its struct params with
+	 * the main variants (a class can't declare a computed key under
+	 * `isolatedDeclarations`, so `Struct` merges one the same way).
+	 */
+	readonly declared: string;
+	/** The body of `fromMini`, which converts the payload. */
+	readonly rebuilt: string;
+}
+
+/**
+ * The body of `fromMini` that builds a main view of a mini instance `self`.
+ * An Enum's constructor takes the variant, not the struct params, so its
+ * view is built from the variant; an executor class's (`Vow`'s) takes an
+ * executor, so its view is built with one that does nothing. Either is then
+ * rebound to the source's params, so it sees the same state.
+ */
+function rebuiltFromMini({
+	construct,
+	primary,
+	applied,
+}: {
+	construct: ClassFeature["construct"];
+	primary: string;
+	applied: string;
+}): string {
+	switch (construct) {
+		case "variant":
+			return `const params = getStructParams(self);\n\t\tconst view = new ${primary}${applied}(...params.variant);\n\t\tview[struct] = params;\n\n\t\treturn view;`;
+		case "executor":
+			return `const view = new ${primary}${applied}(() => {});\n\t\tview[struct] = getStructParams(self);\n\n\t\treturn view;`;
+		case "params":
+			return `return new ${primary}(getStructParams(self));`;
+	}
 }
 
 /**
@@ -1810,27 +2561,38 @@ function renderClass({
  * built from a mini one's params, with its own properties (the view)
  * copied on. It always copies, so a main receiver's view comes along too,
  * and it panics on any other prototype than mini's or main's: a subclass
- * would lose its own behaviour in the copy.
+ * would lose its own behaviour in the copy. The panic carries an issue of
+ * the views' `subclassCode`, whose value holds the instance under the
+ * primary's camelCase name (`{ schema }`).
  */
 function renderFromMiniView({
 	feature,
+	views,
 	context,
 	applied,
 }: {
 	feature: ClassFeature;
+	views: Views;
 	context: RenderContext;
 	applied: string;
 }): string {
 	const { primary } = feature;
+	const { subclassCode } = views;
+	const factName = viewFactName(primary);
 	const doc = renderJsDoc({
 		jsDoc: {
-			doc: `Views a mini {@linkcode mini.${primary}} with a view (own properties holding the children it was built from) as a main \`${primary}\` with the same view: a new main instance over the same struct params, with \`self\`'s own properties copied on. Panics with a \`TypeError\` when \`self\` is an instance of any other class than mini's or main's \`${primary}\` (a subclass would lose its behaviour in the copy).`,
+			doc: `Views a mini {@linkcode mini.${primary}} with a view (own properties holding the children it was built from) as a main \`${primary}\` with the same view: a new main instance over the same struct params, with \`self\`'s own properties copied on. Panics when \`self\` is an instance of any other class than mini's or main's \`${primary}\` (a subclass would lose its behaviour in the copy).`,
 			tags: [
 				{ kind: "template", name: "V", doc: "The view" },
 				{ kind: "param", name: "self", doc: `The ${primary} to convert` },
 				{
 					kind: "return",
 					doc: `A main \`${primary}\` over \`self\`'s params, with its view`,
+				},
+				{
+					kind: "throws",
+					type: undefined,
+					doc: `\`Panic (${subclassCode})\`, whose cause is an issue holding \`{ ${factName}: self }\`, when \`self\` is an instance of a subclass`,
 				},
 			],
 		},
@@ -1843,11 +2605,16 @@ function renderFromMiniView({
 	const check = [
 		"const prototype: unknown = Object.getPrototypeOf(self);",
 		`if (prototype !== ${primary}.prototype && prototype !== mini.${primary}.prototype) {`,
-		`\tthrow new TypeError("${primary}.fromMiniView: expected a mini or main ${primary}, not an instance of a subclass");`,
+		`\traiseToPanic(panicCause<${infoName(subclassCode)}>({ value: { ${factName}: self }, code: "${subclassCode}", message: "${primary}.fromMiniView needs a mini or main ${primary}, not an instance of a subclass." }));`,
 		"}",
 	].join("\n\t\t");
 
 	return `${doc}\tstatic fromMiniView<${params}>(self: mini.${primary}${applied} & V): ${primary}${applied} & V {\n\t\t${check}\n\n\t\treturn Object.assign(new ${primary}(getStructParams(self)), self);\n\t}\n`;
+}
+
+/** The entrypoint that exports a borrow's functions. */
+function borrowedFrom(borrow: Borrow): string {
+	return borrow.specifier ?? `${borrow.entrypoint}/mini`;
 }
 
 /** Where a borrow's methods go, as the module doc says it. */
@@ -1865,7 +2632,7 @@ function describeFeature(feature: Feature): string {
 				.map((method) => `\`${method.name}\``)
 				.join(", ");
 
-			return ` It also takes ${listed} from \`${borrow.entrypoint}/mini\` ${placement(borrow)}.`;
+			return ` It also takes ${listed} from \`${borrowedFrom(borrow)}\` ${placement(borrow)}.`;
 		});
 
 		return `\`${feature.primary}\` here extends the mini \`${feature.primary}\` from \`${feature.entrypoint}/mini\`, so its instances work with every mini function too. Each \`self\`-first mini function is a method, and functions whose mini form returns \`${feature.primary}\` return this main class, so calls chain.${borrowed.join("")}`;
@@ -1898,6 +2665,51 @@ function renderModuleDoc(feature: Feature, miniSpecifier: string): string {
 	return `/**\n${body}\n */\n`;
 }
 
+/** The import of a feature's `ErrorConversion` type and function, if any. */
+function errorImports(feature: Feature): string[] {
+	if (!isClassFeature(feature) || feature.errors === undefined) return [];
+
+	const { type, convert, from } = feature.errors;
+
+	return [`import { type ${type}, ${convert} } from "${from}";`];
+}
+
+/**
+ * The name of the record that is an issue's value: the code's name after
+ * its package, plus `Info` (`schema/SubclassView` → `SubclassViewInfo`).
+ */
+function infoName(code: string): string {
+	return `${code.slice(code.indexOf("/") + 1)}Info`;
+}
+
+/** The camelCase field a `fromMiniView` issue holds the instance under. */
+function viewFactName(primary: string): string {
+	return `${primary.charAt(0).toLowerCase()}${primary.slice(1)}`;
+}
+
+/**
+ * The record a primary carrying views gives `fromMiniView`'s issue as its
+ * value, typed by the views' `any` alias: module-private, since no caller
+ * narrows to it.
+ */
+function renderViewInfo(feature: Feature): string {
+	if (!isClassFeature(feature) || feature.views === undefined) return "";
+
+	const { primary, views } = feature;
+
+	return `/** The facts of a \`${views.subclassCode}\` issue: the instance \`${primary}.fromMiniView\` was given. */\ninterface ${infoName(views.subclassCode)} {\n\treadonly ${viewFactName(primary)}: mini.${views.any};\n}\n`;
+}
+
+/** The imports a primary carrying views needs for `fromMiniView`'s panic. */
+function viewImports(feature: Feature): string[] {
+	if (!isClassFeature(feature) || feature.views === undefined) return [];
+
+	return [
+		'import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";',
+		'import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";',
+	];
+}
+
 function renderImports({
 	module,
 	miniSpecifier,
@@ -1907,12 +2719,13 @@ function renderImports({
 }): string {
 	const { construct } = module.feature;
 	const lines = [
+		...viewImports(module.feature),
 		...(construct === undefined
 			? []
 			: [
-					construct === "variant"
-						? 'import { getStructParams, struct } from "@sekhmet/primordials/struct";'
-						: 'import { getStructParams } from "@sekhmet/primordials/struct";',
+					construct === "params"
+						? 'import { getStructParams } from "@sekhmet/primordials/struct";'
+						: 'import { getStructParams, struct } from "@sekhmet/primordials/struct";',
 				]),
 		`import * as mini from "${miniSpecifier}";`,
 		...module.barrelImports.map(
@@ -1922,9 +2735,8 @@ function renderImports({
 		...(module.feature.wraps ?? []).map(
 			(target) => `import { ${target.type} } from "${target.from}";`,
 		),
-		...(module.feature.carriers ?? []).map((carrier) => {
-			return `import { ${carrier.map} as ${carrierLocal(carrier)} } from "${carrier.from}";`;
-		}),
+		...errorImports(module.feature),
+		...narrowingImports(module.feature),
 		...[...module.typeImports].map(([specifier, names]) => {
 			const list = [...names]
 				.map(([name, local]) => (name === local ? name : `${name} as ${local}`))
@@ -2066,7 +2878,7 @@ function borrowedFunction({
 	const symbol = symbols.find((candidate) => candidate.name === name);
 	const signatures = symbol === undefined ? [] : signaturesOf(symbol);
 	if (symbol === undefined || signatures.length === 0) {
-		return fail(`${borrow.entrypoint}/mini must export the function ${name}`);
+		return fail(`${borrowedFrom(borrow)} must export the function ${name}`);
 	}
 	if (borrow.property !== undefined && doc === undefined) {
 		return fail(
@@ -2262,6 +3074,622 @@ function borrowedMethods({
 }
 
 /**
+ * Every name a type references, at any depth: type arguments, array and
+ * tuple elements, union and intersection members, object members, function
+ * parameters and returns, and the rest. Type parameters are not names.
+ */
+function namesIn(type: TypeNode | undefined): string[] {
+	if (type === undefined) return [];
+	const own = interfaceName(type);
+
+	return [
+		...(own === undefined ? [] : [own]),
+		...childTypes(type).flatMap(namesIn),
+	];
+}
+
+/** The types a type is written with, one level down. */
+function childTypes(type: TypeNode): readonly TypeNode[] {
+	switch (type.kind) {
+		case "keyword":
+		case "literal":
+		case "this":
+			return [];
+		case "ref":
+			return type.args;
+		case "union":
+		case "intersection":
+			return type.types;
+		case "array":
+			return [type.element];
+		case "tuple":
+			return type.elements;
+		case "rest":
+		case "optional":
+		case "parenthesized":
+		case "typeOperator":
+			return [type.type];
+		case "indexedAccess":
+			return [type.object, type.index];
+		case "function":
+			return [
+				...type.params.flatMap((param) => param.type ?? []),
+				type.returnType,
+			];
+		case "predicate":
+			return type.type === undefined ? [] : [type.type];
+		case "object":
+			return type.properties.flatMap((property) => property.type ?? []);
+	}
+}
+
+/** The type parameters that functions nested in a type declare. */
+function nestedTypeParams(type: TypeNode | undefined): string[] {
+	if (type === undefined) return [];
+	const own =
+		type.kind === "function" ? type.typeParams.map((tp) => tp.name) : [];
+
+	return [...own, ...childTypes(type).flatMap(nestedTypeParams)];
+}
+
+/**
+ * The type parameters an argument of a type supplies a value of: those it
+ * names, except in what a callback is handed.
+ */
+function suppliedBy(type: TypeNode | undefined): string[] {
+	if (type === undefined) return [];
+	if (type.kind === "function") return suppliedBy(type.returnType);
+	const own =
+		type.kind === "ref" && type.resolution.kind === "typeParam"
+			? [type.name]
+			: [];
+
+	return [...own, ...childTypes(type).flatMap(suppliedBy)];
+}
+
+/** The barrel interface a top-level type names, if it names one by name. */
+function interfaceName(type: TypeNode | undefined): string | undefined {
+	if (type?.kind !== "ref" || type.resolution.kind === "typeParam") {
+		return undefined;
+	}
+
+	return originalName({ name: type.name, resolution: type.resolution });
+}
+
+/**
+ * The interfaces of the barrel main re-declares: each made of plain
+ * properties, at least one of whose types converts (a field holding the
+ * primary or a wrap target), and returned at the top level by a function
+ * of the barrel. Main spells those fields as main classes, so the function
+ * returns main values in them. An interface named anywhere in a
+ * parameter's type (`readonly Pair<T>[]`, `Box<Pair<T>> | undefined`, a
+ * callback's parameter) keeps its mini form, since parameters accept mini
+ * values.
+ */
+function recordsOf({
+	symbols,
+	omitted,
+	wrapNames,
+}: {
+	symbols: readonly DocSymbol[];
+	omitted: ReadonlySet<string>;
+	wrapNames: ReadonlySet<string>;
+}): ReadonlyMap<string, InterfaceShape> {
+	const context = probeContext({ wrapNames, records: EMPTY_RECORDS });
+	const signatures = symbols.flatMap(signaturesOf);
+	const returned = new Set(
+		signatures.map((signature) => interfaceName(signature.returnType)),
+	);
+	const taken = new Set(
+		signatures.flatMap((signature) => {
+			return signature.params.flatMap((param) => namesIn(param.type));
+		}),
+	);
+	const records = new Map<string, InterfaceShape>();
+	for (const symbol of symbols) {
+		const [declaration, ...others] = symbol.declarations;
+		if (omitted.has(symbol.name) || others.length > 0) continue;
+		if (!returned.has(symbol.name) || taken.has(symbol.name)) continue;
+		if (declaration?.kind !== "other" || declaration.shape === undefined) {
+			continue;
+		}
+
+		const converts = declaration.shape.fields.some((field) => {
+			if (field.type === undefined) return false;
+
+			const planned = convertValue({ type: field.type, context });
+			return !planned.ok || planned.value.apply !== undefined;
+		});
+		if (converts) records.set(symbol.name, declaration.shape);
+	}
+
+	return records;
+}
+
+/** Re-declares an interface of the barrel with its fields spelled for main. */
+function renderRecord({
+	module,
+	name,
+	shape,
+}: {
+	module: Module;
+	name: string;
+	shape: InterfaceShape;
+}): Generated<Member> {
+	const { feature } = module;
+	const context = contextFor({
+		module,
+		fileUrl: shape.location.filename,
+		rename: EMPTY_RENAME,
+	});
+	const convert = convertContextFor({ module, context });
+	const typeParams = renderTypeParams({
+		typeParams: shape.typeParams,
+		context,
+		modifiers: modifiersOf({ module, declaration: shape }),
+	});
+	const jsDoc = shape.jsDoc ?? { doc: "", tags: [] };
+	const doc = renderJsDoc({
+		jsDoc: mainExamples({
+			jsDoc: {
+				doc: [
+					jsDoc.doc.trim(),
+					`This is the main form: fields holding a mini class hold its main class here, so a main value of it is also a mini {@linkcode mini.${name}}.`,
+				]
+					.filter((part) => part !== "")
+					.join("\n\n"),
+				tags: jsDoc.tags,
+			},
+			module,
+		}),
+		context,
+	});
+
+	const fields: string[] = [];
+	for (const field of shape.fields) {
+		if (field.type === undefined) {
+			return failure({
+				feature,
+				symbol: name,
+				message: `the field \`${field.name}\` must be annotated`,
+			});
+		}
+		const planned = convertValue({ type: field.type, context: convert });
+		if (!planned.ok) {
+			return failure({ feature, symbol: name, message: planned.error });
+		}
+
+		const fieldDoc =
+			field.doc.trim() === ""
+				? ""
+				: renderJsDoc({
+						jsDoc: { doc: field.doc, tags: [] },
+						context,
+						indent: "\t",
+					});
+		const modifier = field.readonly ? "readonly " : "";
+		const optional = field.optional ? "?" : "";
+		fields.push(
+			`${fieldDoc}\t${modifier}${field.name}${optional}: ${planned.value.text};\n`,
+		);
+	}
+
+	return ok({
+		name,
+		source: `${doc}export interface ${name}${typeParams} {\n${fields.join("")}}\n`,
+	});
+}
+
+/**
+ * The primary's variant payloads, checked against the barrel: the feature
+ * must rebuild from the variant, export the variants alias, and export each
+ * payload interface as plain properties taking the primary's type
+ * parameters.
+ */
+function payloadsOf({
+	primary,
+	symbols,
+}: {
+	primary: Primary | undefined;
+	symbols: readonly DocSymbol[];
+}): Generated<PayloadPlan | undefined> {
+	const config = primary?.feature.payloads;
+	if (primary === undefined || config === undefined) return ok(undefined);
+
+	const { feature, declaration } = primary;
+	if (feature.construct !== "variant") {
+		return failure({
+			feature,
+			symbol: feature.primary,
+			message:
+				'`payloads` needs `construct: "variant"`: a payload is a variant\'s value',
+		});
+	}
+	if (!symbols.some((symbol) => symbol.name === config.variants)) {
+		return failure({
+			feature,
+			symbol: config.variants,
+			message:
+				"the mini barrel must export the variants alias `payloads` names",
+		});
+	}
+	const duplicate = config.kinds.find(({ kind }, index) => {
+		return config.kinds.findIndex((other) => other.kind === kind) !== index;
+	});
+	if (duplicate !== undefined) {
+		return failure({
+			feature,
+			symbol: config.variants,
+			message: `\`payloads\` lists the variant \`${duplicate.kind}\` more than once`,
+		});
+	}
+
+	const bare = barePayloadsOf({ primary, symbols });
+	if (!bare.ok) return bare;
+
+	const records = new Map<string, InterfaceShape>();
+	for (const { record } of config.kinds) {
+		if (record === undefined) continue;
+
+		const shape = symbols
+			.find((symbol) => symbol.name === record)
+			?.declarations.flatMap((decl) => {
+				if (decl.kind !== "other" || decl.shape === undefined) return [];
+
+				return [decl.shape];
+			})[0];
+		if (shape === undefined) {
+			return failure({
+				feature,
+				symbol: record,
+				message:
+					"a payload must be an interface of plain properties the mini barrel exports",
+			});
+		}
+		if (shape.typeParams.length !== declaration.typeParams.length) {
+			return failure({
+				feature,
+				symbol: record,
+				message: `a payload must take the primary's ${declaration.typeParams.length} type parameters in order`,
+			});
+		}
+		records.set(record, shape);
+	}
+
+	return ok({ config, records, bare: bare.value });
+}
+
+/**
+ * Each bare payload's mini type, read from the variants alias: the alias
+ * must be `Split<{ … }>` over the primary's type parameters, and each bare
+ * variant must be one of its variants, decode, and hold exactly one value.
+ * Unlisted variants pass through as mini's, so they need not decode.
+ */
+function barePayloadsOf({
+	primary,
+	symbols,
+}: {
+	primary: Primary;
+	symbols: readonly DocSymbol[];
+}): Generated<ReadonlyMap<string, BarePayload>> {
+	const { feature, declaration } = primary;
+	const config = feature.payloads;
+	const kinds = (config?.kinds ?? []).filter((variant) => {
+		return variant.record === undefined;
+	});
+	const bare = new Map<string, BarePayload>();
+	if (config === undefined || kinds.length === 0) return ok(bare);
+
+	const aliased = symbols
+		.find((symbol) => symbol.name === config.variants)
+		?.declarations.flatMap((decl) => {
+			if (decl.kind !== "other" || decl.aliased === undefined) return [];
+
+			return [decl.aliased];
+		})[0];
+	if (aliased === undefined) {
+		return failure({
+			feature,
+			symbol: config.variants,
+			message:
+				"a bare payload needs the variants alias to be a type alias the mini barrel exports, whose type parameters decode",
+		});
+	}
+	const variants = aliased.split;
+	if (variants === undefined) {
+		return failure({
+			feature,
+			symbol: config.variants,
+			message: "a bare payload needs the variants alias to be `Split<{ … }>`",
+		});
+	}
+	const names = aliased.typeParams.map((typeParam) => typeParam.name);
+	const expected = declaration.typeParams.map((typeParam) => typeParam.name);
+	if (names.join(",") !== expected.join(",")) {
+		return failure({
+			feature,
+			symbol: config.variants,
+			message: `the variants alias must take the primary's type parameters in order (${expected.join(", ")})`,
+		});
+	}
+
+	for (const { kind } of kinds) {
+		const variant = variants.find((split) => split.kind === kind);
+		if (variant === undefined) {
+			return failure({
+				feature,
+				symbol: config.variants,
+				message: `the variants alias \`${config.variants}\` has no variant \`${kind}\``,
+			});
+		}
+		if (!variant.type.ok) {
+			const { path, message } = variant.type.error;
+			return failure({
+				feature,
+				symbol: config.variants,
+				message: `the variant \`${kind}\` of \`${config.variants}\` doesn't decode: ${message} (at ${path})`,
+			});
+		}
+		const tuple = variant.type.value;
+		const [type, ...rest] = tuple.kind === "tuple" ? tuple.elements : [];
+		if (type === undefined || rest.length > 0) {
+			return failure({
+				feature,
+				symbol: config.variants,
+				message: `the variant \`${kind}\` must hold exactly one value to be a bare payload`,
+			});
+		}
+		bare.set(kind, { type, fileUrl: aliased.location.filename });
+	}
+
+	return ok(bare);
+}
+
+/**
+ * A bare payload's main spelling and conversion: it must name a wrap
+ * target, spelled out rather than through an alias.
+ */
+function barePayload({
+	module,
+	kind,
+	payload,
+}: {
+	module: Module;
+	kind: string;
+	payload: BarePayload;
+}): Generated<{ readonly text: string; readonly apply: Apply }> {
+	const context = contextFor({
+		module,
+		fileUrl: payload.fileUrl,
+		rename: EMPTY_RENAME,
+	});
+	const planned = convertValue({
+		type: payload.type,
+		context: convertContextFor({ module, context }),
+	});
+	const variants = module.payloads?.config.variants;
+	if (!planned.ok) {
+		return failure({
+			feature: module.feature,
+			symbol: variants,
+			message: planned.error,
+		});
+	}
+	const { text, apply } = planned.value;
+	if (apply === undefined) {
+		return failure({
+			feature: module.feature,
+			symbol: variants,
+			message: `the bare payload of \`${kind}\` names no wrap target; spell an alias of one out (\`Result<C, E>\`)`,
+		});
+	}
+
+	return ok({ text, apply });
+}
+
+/** A bare payload of the plan, by its variant's kind. */
+function barePayloadOf({
+	module,
+	plan,
+	kind,
+}: {
+	module: Module;
+	plan: PayloadPlan;
+	kind: string;
+}): Generated<{ readonly text: string; readonly apply: Apply }> {
+	const payload = plan.bare.get(kind);
+	if (payload === undefined) {
+		return failure({
+			feature: module.feature,
+			symbol: kind,
+			message: "a bare payload is missing",
+		});
+	}
+
+	return barePayload({ module, kind, payload });
+}
+
+/**
+ * Re-declares the primary's variants alias: each listed variant over its
+ * main payload (a payload interface, or a bare payload's main spelling),
+ * and every other variant as mini's, so `match` on a main value sees main
+ * payloads.
+ */
+function renderPayloadVariants({
+	module,
+	declaration,
+	plan,
+}: {
+	module: Module;
+	declaration: ClassDeclaration;
+	plan: PayloadPlan;
+}): Generated<string> {
+	const { context, applied } = classHeader({ module, declaration });
+	const typeParams = renderTypeParams({
+		typeParams: declaration.typeParams,
+		context,
+		modifiers: new Map(),
+	});
+	const split = importType({
+		module,
+		specifier: "@sekhmet/enum/core/mini",
+		name: "Split",
+	});
+	const eliminate = importType({
+		module,
+		specifier: "@sekhmet/enum/core/mini",
+		name: "Eliminate",
+	});
+	const variants: string[] = [];
+	for (const { kind, label, record } of plan.config.kinds) {
+		if (record !== undefined) {
+			variants.push(`${kind}: [${label}: ${record}${applied}]`);
+			continue;
+		}
+		const main = barePayloadOf({ module, plan, kind });
+		if (!main.ok) return main;
+
+		variants.push(`${kind}: [${label}: ${main.value.text}]`);
+	}
+	const { variants: name } = plan.config;
+	const listed = plan.config.kinds.map(({ kind }) => `"${kind}"`).join(" | ");
+	const doc = renderJsDoc({
+		jsDoc: {
+			doc: `The variants of a main \`${module.feature.primary ?? ""}\`: mini's {@linkcode mini.${name}} with each converted payload spelled as its main form, so \`match\` arms, accessors and unwraps see main values.`,
+			tags: [],
+		},
+		context,
+	});
+
+	return ok(
+		`${doc}export type ${name}${typeParams} =\n\t| ${split}<{ ${variants.join("; ")} }>\n\t| ${eliminate}<mini.${name}${applied}, ${listed}>;\n`,
+	);
+}
+
+/** The name `fromMini` binds the mini variant to while converting it. */
+const VARIANT_LOCAL = `${GENERATED_PREFIX}variant`;
+
+/** A payload's main value: the mini one spread, with converting fields replaced. */
+function payloadValue({
+	module,
+	label,
+	record,
+	shape,
+	applied,
+}: {
+	module: Module;
+	label: string;
+	record: string;
+	shape: InterfaceShape;
+	applied: string;
+}): Generated<string> {
+	const converted = convertRecord({
+		record: { text: `${record}${applied}`, fields: shape.fields },
+		context: convertContextFor({
+			module,
+			context: contextFor({
+				module,
+				fileUrl: shape.location.filename,
+				rename: EMPTY_RENAME,
+			}),
+		}),
+	});
+	if (!converted.ok) {
+		return failure({
+			feature: module.feature,
+			symbol: record,
+			message: converted.error,
+		});
+	}
+
+	const { conversion } = converted.value;
+	if (conversion.kind !== "record") return ok(label);
+
+	const fields = conversion.fields.map(({ name, apply }) => {
+		return `${name}: ${apply(`${label}.${name}`)}`;
+	});
+
+	return ok(`{ ...${label}, ${fields.join(", ")} }`);
+}
+
+/** A listed variant's main payload, from its mini payload bound to `label`. */
+function convertedPayload({
+	module,
+	plan,
+	variant,
+	applied,
+}: {
+	module: Module;
+	plan: PayloadPlan;
+	variant: PayloadVariant;
+	applied: string;
+}): Generated<string> {
+	const { kind, label, record } = variant;
+	if (record === undefined) {
+		const main = barePayloadOf({ module, plan, kind });
+		if (!main.ok) return main;
+
+		return ok(main.value.apply(label));
+	}
+
+	const shape = plan.records.get(record);
+	if (shape === undefined) {
+		return failure({
+			feature: module.feature,
+			symbol: record,
+			message: "a payload interface is missing",
+		});
+	}
+
+	return payloadValue({ module, label, record, shape, applied });
+}
+
+/**
+ * The body of `fromMini` for a primary whose payloads convert: each listed
+ * variant's payload is converted to its main form, every other variant
+ * passes through, and the source's params are rebound to the converted
+ * variant, so the view and the source still share one state.
+ */
+function rebuiltWithPayloads({
+	module,
+	plan,
+	applied,
+}: {
+	module: Module;
+	plan: PayloadPlan;
+	applied: string;
+}): Generated<string> {
+	const primary = module.feature.primary ?? "";
+	const branches: string[] = [];
+	for (const variant of plan.config.kinds) {
+		const value = convertedPayload({ module, plan, variant, applied });
+		if (!value.ok) return value;
+
+		const { kind, label } = variant;
+		branches.push(
+			[
+				`\t\t\tif (${VARIANT_LOCAL}[0] === "${kind}") {`,
+				`\t\t\t\tconst ${label} = ${VARIANT_LOCAL}[1];`,
+				`\t\t\t\treturn ["${kind}", ${value.value}];`,
+				"\t\t\t}\n",
+			].join("\n"),
+		);
+	}
+
+	return ok(
+		[
+			"const params = getStructParams(self);",
+			`const ${VARIANT_LOCAL} = params.variant;`,
+			`const variant = ((): ${plan.config.variants}${applied} => {\n${branches.join("")}\n\t\t\treturn ${VARIANT_LOCAL};\n\t\t})();`,
+			`const view = new ${primary}${applied}(...variant);`,
+			"view[struct] = Object.assign(params, { variant });",
+			"",
+			"return view;",
+		].join("\n\t\t"),
+	);
+}
+
+/**
  * The primary class, with a getter for each namespace, then each
  * namespace's class; nothing for a feature without a primary.
  */
@@ -2275,8 +3703,8 @@ function renderClasses({
 	primary: Primary | undefined;
 	methods: readonly Member[];
 	namespaced: ReadonlyMap<string, readonly Member[]>;
-}): string[] {
-	if (primary === undefined) return [];
+}): Generated<string[]> {
+	if (primary === undefined) return ok([]);
 
 	const { feature, declaration } = primary;
 	const header = classHeader({ module, declaration });
@@ -2299,7 +3727,66 @@ function renderClasses({
 		});
 	});
 
-	return [renderClass({ module, ...primary, methods, getters }), ...classes];
+	const payloads = classPayloads({ module, declaration, header });
+	if (!payloads.ok) return payloads;
+
+	return ok([
+		renderClass({
+			module,
+			...primary,
+			methods,
+			getters,
+			payloads: payloads.value,
+		}),
+		...(payloads.value === undefined
+			? []
+			: [payloads.value.declared, payloads.value.variants]),
+		...classes,
+	]);
+}
+
+/**
+ * The payload additions to the primary class (the struct params typed
+ * with the main variants, and a converting `fromMini`), and the re-declared
+ * variants alias; nothing when its payloads don't convert.
+ */
+function classPayloads({
+	module,
+	declaration,
+	header,
+}: {
+	module: Module;
+	declaration: ClassDeclaration;
+	header: ClassHeader;
+}): Generated<(ClassPayloads & { readonly variants: string }) | undefined> {
+	const plan = module.payloads;
+	if (plan === undefined) return ok(undefined);
+
+	const rebuilt = rebuiltWithPayloads({
+		module,
+		plan,
+		applied: header.applied,
+	});
+	if (!rebuilt.ok) return rebuilt;
+	const rawEnum = importType({
+		module,
+		specifier: "@sekhmet/enum/core/mini",
+		name: "RawEnum",
+	});
+	const primary = module.feature.primary ?? "";
+	const declared = [
+		`/** A main \`${primary}\`'s struct params, whose variant holds main payloads. */`,
+		`export interface ${primary}${header.typeParams} {`,
+		"\t/** The struct params, whose variant holds main payloads. */",
+		`\t[struct]: ${rawEnum}<${plan.config.variants}${header.applied}>;`,
+		"}",
+		"",
+	].join("\n");
+
+	const variants = renderPayloadVariants({ module, declaration, plan });
+	if (!variants.ok) return variants;
+
+	return ok({ declared, rebuilt: rebuilt.value, variants: variants.value });
 }
 
 /** The wrap targets, the primary included, whose main class has `fromMiniView`. */
@@ -2343,6 +3830,16 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		...(feature.wraps ?? []).map((t) => t.type),
 	]);
 	const miniNames = new Set(symbols.map((symbol) => symbol.name));
+	const mappedReturns = returnMapperError({
+		feature,
+		miniNames,
+		functionNames: new Set(
+			symbols.flatMap((symbol) => {
+				return signaturesOf(symbol).length > 0 ? [symbol.name] : [];
+			}),
+		),
+	});
+	if (!mappedReturns.ok) return mappedReturns;
 	const mappers = new Map<string, readonly (string | undefined)[]>([
 		...(isClassFeature(feature)
 			? [[feature.primary, feature.mappers ?? []] as const]
@@ -2351,11 +3848,14 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			(target) => [target.type, target.mappers ?? []] as const,
 		),
 	]);
-	const carriers = new Map(
-		(feature.carriers ?? []).map((carrier) => {
-			return [carrier.type, carrierLocal(carrier)] as const;
-		}),
+	const payloads = payloadsOf({ primary: primary.value, symbols });
+	if (!payloads.ok) return payloads;
+	const payloadNames = new Set(
+		payloads.value === undefined
+			? []
+			: [payloads.value.config.variants, ...payloads.value.records.keys()],
 	);
+	const records = recordsOf({ symbols, omitted, wrapNames });
 
 	const methodSymbols: DocSymbol[] = [];
 	const wrapperSymbols: DocSymbol[] = [];
@@ -2364,6 +3864,7 @@ export function generateMain(input: GenerateInput): Generated<string> {
 
 	for (const symbol of symbols) {
 		if (symbol.name === feature.primary || omitted.has(symbol.name)) continue;
+		if (records.has(symbol.name) || payloadNames.has(symbol.name)) continue;
 
 		const signatures = signaturesOf(symbol);
 		if (signatures.length > 0) {
@@ -2382,7 +3883,11 @@ export function generateMain(input: GenerateInput): Generated<string> {
 				});
 			}
 			const returnsWrapped = signatures.map((sig) =>
-				needsConversion({ wrapNames, carriers, type: sig.returnType }),
+				needsConversion({
+					wrapNames,
+					records,
+					type: sig.returnType,
+				}),
 			);
 			if (returnsWrapped.some(Boolean)) {
 				wrapperSymbols.push(symbol);
@@ -2396,6 +3901,75 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		(typeOnly ? types : values).push(symbol.name);
 	}
 
+	const ownMethods = new Map(
+		methodSymbols.map((symbol) => [symbol.name, symbol] as const),
+	);
+	const listed = isClassFeature(feature) ? (feature.constrained ?? []) : [];
+	const strayConstrained = listed.find((name) => !ownMethods.has(name));
+	if (strayConstrained !== undefined) {
+		return failure({
+			feature,
+			symbol: strayConstrained,
+			message:
+				"`constrained` names a function that isn't a `self`-first function of this feature",
+		});
+	}
+	const joint = isClassFeature(feature) ? (feature.joint ?? []) : [];
+	const strayJoint = joint.find(
+		({ name, parameters }) => !ownMethods.has(name) || parameters.length === 0,
+	);
+	if (strayJoint !== undefined) {
+		return failure({
+			feature,
+			symbol: strayJoint.name,
+			message:
+				"`joint` must name a `self`-first function of this feature, and at least one type parameter",
+		});
+	}
+	const repeated = joint.find(({ name }, i) => {
+		return joint.findIndex((other) => other.name === name) !== i;
+	});
+	if (repeated !== undefined) {
+		return failure({
+			feature,
+			symbol: repeated.name,
+			message: "`joint` names the function twice",
+		});
+	}
+	const unconstrainable = listed.find((name) => {
+		const symbol = ownMethods.get(name);
+		const signatures = symbol === undefined ? [] : signaturesOf(symbol);
+
+		return signatures.some((signature) => {
+			const form = receiverFormOf({ feature, signature, name });
+			return form?.kind !== "constrained";
+		});
+	});
+	if (unconstrainable !== undefined) {
+		return failure({
+			feature,
+			symbol: unconstrainable,
+			message:
+				"`constrained` names a function whose receiver isn't `self: Primary<…>`, so it can't take the constrained form",
+		});
+	}
+
+	// A mapper's function must be rendered, as a method or a wrapper, to apply.
+	const rendered = new Set(
+		[...methodSymbols, ...wrapperSymbols].map((symbol) => symbol.name),
+	);
+	const unapplied = (feature.returnMappers ?? []).find((mapper) => {
+		return !rendered.has(mapper.name);
+	});
+	if (unapplied !== undefined) {
+		return failure({
+			feature,
+			symbol: unapplied.name,
+			message:
+				"a return mapper names a function main re-exports unchanged, so it would never apply",
+		});
+	}
+
 	const borrows = isClassFeature(feature) ? (feature.borrows ?? []) : [];
 	const localNames = new Set([
 		"mini",
@@ -2403,7 +3977,8 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		"struct",
 		...borrows.map((borrow) => borrow.namespace),
 		...wrapNames,
-		...carriers.values(),
+		...records.keys(),
+		...payloadNames,
 		...wrapperSymbols.map((symbol) => symbol.name),
 	]);
 	const borrowed = borrowedMethods({
@@ -2436,6 +4011,9 @@ export function generateMain(input: GenerateInput): Generated<string> {
 			}),
 		),
 		borrows,
+		functionFeatures: (input.functionFeatures ?? []).filter((sibling) => {
+			return sibling.entrypoint !== feature.entrypoint;
+		}),
 		barrelImports: borrowed.value.imports.map(({ namespace, url }) => ({
 			namespace,
 			specifier: specifierFor({ from: outputUrl, to: url }),
@@ -2444,7 +4022,8 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		wrapNames,
 		mappers,
 		views: viewTargets(feature),
-		carriers,
+		records,
+		payloads: payloads.value,
 		sources,
 		outputUrl,
 		typeImports: new Map(),
@@ -2491,12 +4070,23 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		wrappers.push(wrapper.value);
 	}
 
+	const recordSources: Member[] = [];
+	for (const [name, shape] of [
+		...records,
+		...(payloads.value?.records ?? EMPTY_RECORDS),
+	]) {
+		const record = renderRecord({ module, name, shape });
+		if (!record.ok) return record;
+		recordSources.push(record.value);
+	}
+
 	const classSources = renderClasses({
 		module,
 		primary: primary.value,
 		methods,
 		namespaced,
 	});
+	if (!classSources.ok) return classSources;
 	const miniSpecifier = specifierFor({ from: outputUrl, to: miniUrl });
 
 	const parts = [
@@ -2504,7 +4094,9 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		renderModuleDoc(feature, miniSpecifier),
 		renderImports({ module, miniSpecifier }),
 		renderReExports({ values, types, miniSpecifier }),
-		...classSources,
+		renderViewInfo(feature),
+		...classSources.value,
+		...recordSources.map((record) => record.source),
 		...wrappers.map((wrapper) => wrapper.source),
 	].filter((part) => part !== "");
 

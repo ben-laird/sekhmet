@@ -48,25 +48,60 @@ const order: string[] = [];
 		order.push(`close db: ${cause}`);
 	});
 }
-assertEquals(order, ["close db: shutdown", "close logs"]);
+assertEquals(
+	order,
+	["close db: shutdown", "close logs"],
+	"await using should close the db, then the logs acquired before it",
+);
 ```
 
 ## API
 
-| Export                                                 | Does                                                                         |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `new Resource<I, T, C>({ init, deinit })`              | the rising edge: `init(input, setup)` acquires, `deinit(value, cause)` frees |
-| `resource.start({ input, panics, disposeCause? })`     | a `Vow` of `Ok(lifetime)`, or `Err(panic)` if `init` panicked                |
-| `new Lifetime<T, C>({ value, panics, disposeCause? })` | a root lifetime holding `value`, until a parent adopts it                    |
-| `lifetime.phase()`                                     | `Alive(value)`, `Ending(cause)` or `Ended(report)`                           |
-| `lifetime.value()`, `lifetime.with(fn)`                | the value, or `fn` run on it, only while Alive                               |
-| `lifetime.defer(cleanup)`                              | a cleanup on the teardown stack; returns a `Registration`                    |
-| `lifetime.adopt({ child, fromParent? })`               | puts a root on the stack; returns an `Adoption`                              |
-| `lifetime.child({ value, fromParent? })`               | `new Lifetime` plus `adopt`                                                  |
-| `lifetime.endWhen(signal)`                             | ends the lifetime when an outside `DispatchSignal` dispatches                |
-| `lifetime.end(cause)`                                  | ends it once, drains the stack LIFO; returns `ended`                         |
-| `lifetime.ending`, `lifetime.ended`                    | signals of the cause, and of the `EndReport`                                 |
-| `using`, `await using`                                 | end it with its dispose cause, and throw its cleanups' panics                |
+| Export                                                 | Does                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `new Resource<I, T, C>({ init, deinit })`              | the rising edge: `init(input, setup)` acquires, `deinit(value, cause)` frees      |
+| `resource.start({ input, panics, disposeCause? })`     | a `Vow` of `Ok(lifetime)`, or `Panicked(panic)` if `init` panicked                |
+| `new Lifetime<T, C>({ value, panics, disposeCause? })` | a root lifetime holding `value`, until a parent adopts it                         |
+| `lifetime.phase()`                                     | `Alive(value)`, `Ending(cause)` or `Ended(report)`                                |
+| `lifetime.value()`, `lifetime.with(fn)`                | the value, or `fn` run on it, only while Alive                                    |
+| `lifetime.defer(cleanup)`                              | a cleanup on the teardown stack; returns a `Registration`                         |
+| `lifetime.adopt({ child, fromParent? })`               | puts a root on the stack; returns an `Adoption`                                   |
+| `lifetime.child({ value, fromParent? })`               | `new Lifetime` plus `adopt`                                                       |
+| `lifetime.endWhen(signal)`                             | ends the lifetime when an outside `DispatchSignal` dispatches                     |
+| `lifetime.end(cause)`                                  | ends it once, drains the stack LIFO; returns `ended`                              |
+| `lifetime.ending`, `lifetime.ended`                    | signals of the cause, and of the `EndReport` (a main `Result`)                    |
+| `using`, `await using`                                 | end it with its dispose cause; throw a failed cleanup's panic, or one for several |
+
+Lifetime hands out main values. Its enums, `Phase`, `Registration`,
+`Adoption` and `SetupEnd`, are structured like `Option`: each has a
+constructor per variant, predicates (`isEnded`, `isEndedAnd`), accessors
+named after their variant (`ended`) and unwraps (`expectEnded`, `unwrapEnded`, `unwrapEndedOr`,
+`unwrapEndedOrElse`), as methods on the main class the root exports. The
+constructors live on each enum's own path, `@sekhmet/lifetime/phase`,
+`…/registration`, `…/adoption` and `…/setup-end` (`Phase` and `SetupEnd`
+both have an `Ended`), with the tree-shakable mini enums at `…/phase/mini`
+and so on.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { Lifetime } from "@sekhmet/lifetime";
+import { Alive } from "@sekhmet/lifetime/phase";
+import { assert, assertEquals } from "@std/assert";
+
+const server = new Lifetime<number, string>({
+	value: 8080,
+	panics: definePanicRuntime(),
+});
+
+assertEquals(server.phase(), Alive(8080), "a new lifetime should be Alive");
+
+server.end("shutdown");
+
+assert(
+	server.phase().isEndedAnd((report) => report.isOk()),
+	"a lifetime with no cleanups should end cleanly",
+);
+```
 
 ## Learn more
 
@@ -88,6 +123,11 @@ assertEquals(order, ["close db: shutdown", "close logs"]);
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/lifetime/).
+
+## Design record
+
+The decisions behind the package's public surface are in the
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/lifetime.md).
 
 ## License
 

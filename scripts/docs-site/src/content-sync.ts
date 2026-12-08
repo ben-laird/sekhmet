@@ -37,7 +37,16 @@ export function siteTree(site: Site): ContentTree {
 	);
 	tree.set(
 		SITE_JSON,
-		JSON.stringify({ sidebar: site.sidebar, nav: site.nav }, null, "\t"),
+		JSON.stringify(
+			{
+				sidebar: site.sidebar,
+				nav: site.nav,
+				glossary: site.glossary,
+				examples: site.examples,
+			},
+			null,
+			"\t",
+		),
 	);
 	return tree;
 }

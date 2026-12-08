@@ -17,7 +17,10 @@ class Greeting extends Enum<GreetingKinds> {}
 
 Deno.test("unionKinds() returns first parameter of Variant tuple", () => {
 	// Given: a Formal greeting
-	const greeting = (): Greeting => new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = (): Greeting => new Greeting("Formal", NAME);
 
 	// When: taking its kind
 	const subject = TestSubject.unionKinds(greeting());
@@ -25,23 +28,37 @@ Deno.test("unionKinds() returns first parameter of Variant tuple", () => {
 	// Then: it is the variant's kind, typed as the union of kinds
 	type GreetingKinds = "Formal" | "Informal" | "HappyBirthday";
 
-	assertEquals<GreetingKinds>(subject, "Formal");
+	assertEquals<GreetingKinds>(
+		subject,
+		"Formal",
+		"unionKinds should give the kind of the variant the enum holds",
+	);
 });
 
 Deno.test("union() returns second parameter of Variant tuple", () => {
 	// Given: a Formal greeting
-	const greeting = (): Greeting => new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = (): Greeting => new Greeting("Formal", NAME);
 
 	// When: taking its value
 	const subject = TestSubject.union(greeting());
 
 	// Then: it is the variant's value, typed as the union of values
-	assertEquals<string | BirthdayGreeting>(subject, "Cady");
+	assertEquals<string | BirthdayGreeting>(
+		subject,
+		NAME,
+		"union should give the value of the variant the enum holds",
+	);
 });
 
 Deno.test("match() returns result of calling specified arm", () => {
 	// Given: a Formal greeting
-	const greeting = (): Greeting => new Greeting("Formal", "Cady");
+	/** The name the greeting addresses. */
+	const NAME = "Cady";
+
+	const greeting = (): Greeting => new Greeting("Formal", NAME);
 
 	// When: matching it against an arm per variant
 	const res = TestSubject.match(greeting())({
@@ -53,5 +70,9 @@ Deno.test("match() returns result of calling specified arm", () => {
 	});
 
 	// Then: the Formal arm's result is returned
-	assertEquals<string>(res, "Hello, Cady.");
+	assertEquals<string>(
+		res,
+		`Hello, ${NAME}.`,
+		"match should return what the held variant's arm returns",
+	);
 });

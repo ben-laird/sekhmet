@@ -67,7 +67,7 @@ export function merge<T, E, U = T, F = E>(
 	...others: readonly Receiver<U, F>[]
 ): Receiver<T | U, E | F> {
 	const { panics } = getStructParams(self);
-	const node = new Nun<T | U, E | F>(panics.catchUnwind);
+	const node = new Nun<T | U, E | F>({ panics });
 	const arms: readonly Receiver<T | U, E | F>[] = [self, ...others];
 	const subscriptions: Subscription<E | F>[] = [];
 	let live = arms.length;

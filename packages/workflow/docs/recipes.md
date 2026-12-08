@@ -5,7 +5,7 @@ kind: how-to
 # Recipes
 
 How-to guides for marking the state of your code with `@sekhmet/workflow`.
-For every helper, its options, its cause and the exact message it panics
+For every helper, its options, its cause issue and the exact message it panics
 with, see the [API reference](https://jsr.io/@sekhmet/workflow/doc).
 
 ## How to choose a helper
@@ -49,14 +49,20 @@ function exportReport(_rows: readonly string[]): string {
 	});
 }
 
-const thrown = assertThrows(() => exportReport([]));
-assert(isTodoPanic(thrown));
+const thrown = assertThrows(
+	() => exportReport([]),
+	"the unfinished export should panic",
+);
+
+assert(isTodoPanic(thrown), "the panic should be a todo panic");
+
 assertEquals(
 	thrown.message,
 	"a code path that is not implemented yet was executed\n" +
 		"Todo: export the report as CSV (tracked at https://example.com/issues/12)\n" +
 		"  - [x] pick a CSV library\n" +
 		"  - [ ] escape quotes",
+	"the message should show the tracked description and the checklist",
 );
 ```
 
@@ -74,6 +80,7 @@ case.
    while every member is handled.
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { isUnreachablePanic, unreachable } from "@sekhmet/workflow/unreachable";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
@@ -90,9 +97,18 @@ function label(status: Status): string {
 	}
 }
 
-const thrown = assertThrows(() => label(JSON.parse('"archived"')));
-assert(isUnreachablePanic(thrown));
-assertEquals(thrown.cause.value, "archived");
+const thrown = assertThrows(
+	() => label(JSON.parse('"archived"')),
+	"a status the types rule out should panic",
+);
+
+assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
+
+assertEquals(
+	Issue.fromMini(thrown.cause).value().value,
+	"archived",
+	"the info should keep the impossible status",
+);
 ```
 
 Add `"archived"` to `Status` and the `unreachable` line stops compiling until
@@ -123,7 +139,11 @@ function total(prices: ReadonlyMap<string, number>, item: string): number {
 	return price; // narrowed to number
 }
 
-assertEquals(total(new Map([["apple", 2]]), "apple"), 2);
+assertEquals(
+	total(new Map([["apple", 2]]), "apple"),
+	2,
+	"a priced item should cost its price",
+);
 ```
 
 ## How to check that two values are equal
@@ -137,6 +157,7 @@ fails, like Rust's `assert_eq!`.
    `equals({ actual, expected })`; without it, values compare by `Object.is`.
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { invariantEqual, isInvariantPanic } from "@sekhmet/workflow/invariant";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
@@ -156,13 +177,19 @@ const thrown = assertThrows(() => {
 		equals: ({ actual, expected }) => actual.id === expected.id,
 		expectedBehavior: "the session should belong to the signed-in user",
 	});
-});
-assert(isInvariantPanic(thrown));
-assertEquals(thrown.cause.check, {
-	kind: "equal",
-	actual: { id: 1, name: "Ada" },
-	expected: { id: 2, name: "Ada" },
-});
+}, "users with different IDs should panic");
+
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
+assertEquals(
+	Issue.fromMini(thrown.cause).value().check,
+	{
+		kind: "equal",
+		actual: { id: 1, name: "Ada" },
+		expected: { id: 2, name: "Ada" },
+	},
+	"the info should keep both users",
+);
 ```
 
 ## How to narrow a value inside an expression
@@ -178,6 +205,7 @@ with `defined` and `satisfies`. Both return the value, narrowed.
    TypeScript infers, such as `(v) => v !== undefined`.
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import {
 	defined,
 	isInvariantPanic,
@@ -189,7 +217,7 @@ const stock = new Map([["apple", 0]]);
 const count: number = defined(stock.get("apple"), {
 	expectedBehavior: "every listed item should have a stock count",
 });
-assertEquals(count, 0); // 0 is present
+assertEquals(count, 0, "a stock count of 0 should count as present");
 
 const settings: Record<string, unknown> = JSON.parse(
 	'{ "theme": "dark", "fontSize": 14 }',
@@ -201,11 +229,24 @@ const textSetting = (key: string): string => {
 	}); // narrowed from unknown to string
 };
 
-assertEquals(textSetting("theme").toUpperCase(), "DARK");
+assertEquals(
+	textSetting("theme").toUpperCase(),
+	"DARK",
+	"a text setting should read as a string",
+);
 
-const thrown = assertThrows(() => textSetting("fontSize"));
-assert(isInvariantPanic(thrown));
-assertEquals(thrown.cause.check, { kind: "satisfies", value: 14 });
+const thrown = assertThrows(
+	() => textSetting("fontSize"),
+	"a number in a text setting should panic",
+);
+
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
+assertEquals(
+	Issue.fromMini(thrown.cause).value().check,
+	{ kind: "satisfies", value: 14 },
+	"the info should keep the rejected value",
+);
 ```
 
 A discriminant check such as `(s) => s.kind === "circle"` is not inferred as
@@ -223,9 +264,11 @@ tracked, and read it back.
 2. Give `unreachable` and the invariant checks an `issueUrl`: where to report
    the bug, such as your repository's issue tracker. The message adds
    `Please file an issue at <url>`.
-3. Read either back from the panic's `cause`, after narrowing with its guard.
+3. Read either back from the value of the panic's cause issue, after
+   narrowing with its guard.
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
 import { isUnimplementedPanic, unimplemented } from "@sekhmet/workflow/todo";
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -237,19 +280,30 @@ const broken = assertThrows(() => {
 		expectedBehavior: "the cart should never be empty at checkout",
 		issueUrl: issues,
 	});
-});
-assert(isInvariantPanic(broken));
-assertEquals(broken.cause.issueUrl, issues);
+}, "an empty cart at checkout should panic");
+
+assert(isInvariantPanic(broken), "the panic should be an invariant panic");
+
+assertEquals(
+	Issue.fromMini(broken.cause).value().issueUrl,
+	issues,
+	"the info should keep where to file an issue",
+);
 
 const unsupported = assertThrows(() => {
 	unimplemented({ description: "sync over FTP" });
-});
-assert(isUnimplementedPanic(unsupported));
-assertEquals(unsupported.cause, {
-	description: "sync over FTP",
-	subtasks: [],
-	trackingUrl: undefined,
-});
+}, "an unsupported sync should panic");
+
+assert(
+	isUnimplementedPanic(unsupported),
+	"the panic should be an unimplemented panic",
+);
+
+assertEquals(
+	Issue.fromMini(unsupported.cause).value(),
+	{ description: "sync over FTP", subtasks: [], trackingUrl: undefined },
+	"the info should keep the description, with no subtasks or tracking URL",
+);
 ```
 
 ## How to recognize the panics
@@ -260,15 +314,22 @@ in a panic hook or after `catchUnwind`.
 1. Run the program inside a panic runtime from `@sekhmet/panic`
    (`definePanicRuntime()`); its hook reports these panics like any other.
 2. Test the payload with `isTodoPanic`, `isUnimplementedPanic`,
-   `isUnreachablePanic` or `isInvariantPanic`. Each narrows an `unknown` to
-   the panic with its typed cause, and accepts only its own helper's panic: a
-   todo panic is not an unimplemented one.
-3. `isInvariantPanic` accepts the panic of every invariant check; switch on
-   `cause.check.kind` to tell them apart.
+   `isUnreachablePanic` or `isInvariantPanic`. Each accepts a `Panic` whose
+   cause is an issue with its helper's code (`workflow/Todo` and so on), from
+   any copy of the packages, and narrows an `unknown` to that panic: a todo
+   panic is not an unimplemented one. It also checks that the issue's value
+   has its info record's fields, each of its declared type. Any `Panic` with
+   such a cause passes, even one
+   built by hand.
+3. Read the cause with `Issue.fromMini(payload.cause).value()`: the guards
+   narrow to the mini `Issue`, since another copy's issue has no methods.
+4. `isInvariantPanic` accepts the panic of every invariant check; switch on
+   the value's `check.kind` to tell them apart.
 
 In a hook:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { isTodoPanic, todo } from "@sekhmet/workflow";
 import { assertEquals } from "@std/assert";
@@ -276,40 +337,60 @@ import { assertEquals } from "@std/assert";
 const runtime = definePanicRuntime();
 const unfinished: (string | undefined)[] = [];
 runtime.setHook(({ payload }) => {
-	if (isTodoPanic(payload)) unfinished.push(payload.cause.description);
+	if (isTodoPanic(payload)) {
+		unfinished.push(Issue.fromMini(payload.cause).value().description);
+	}
 });
 
 runtime.catchUnwind(() => todo({ description: "retry on timeout" }));
 
-assertEquals(unfinished, ["retry on timeout"]);
+assertEquals(
+	unfinished,
+	["retry on timeout"],
+	"the hook should have seen the todo's description",
+);
 ```
 
 After `catchUnwind`:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
-import { isPanicAnd, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { assert, assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
 runtime.setHook(() => {}); // keep the example quiet
 
-const result = runtime.catchUnwind(() => {
-	return defined(new Map<string, number>().get("apple"), {
-		expectedBehavior: "every item should have a price",
-	});
-});
+// The work is sync, so the boundary's vow settled before catchUnwind returned
+const result = runtime
+	.catchUnwind(() => {
+		return defined(new Map<string, number>().get("apple"), {
+			expectedBehavior: "every item should have a price",
+		});
+	})
+	.poll()
+	.expectReady("the work is sync");
+// {}
 
-assert(isPanicAnd(result, isInvariantPanic));
-const payload = unwrapPanicked(result);
-assertEquals(payload.cause.check.kind, "defined");
+assert(
+	result.isPanickedAnd(isInvariantPanic),
+	"the boundary should settle the invariant panic as Panicked",
+);
+
+const payload = result.unwrapPanicked();
+
+assertEquals(
+	Issue.fromMini(payload.cause).value().check.kind,
+	"defined",
+	"the payload should be the panic of the defined check",
+);
 ```
 
-The guards recognize only panics thrown by the same copy of the package, in
-the same realm; see
-[Recognizing a panic by its brand](./concepts.md#recognizing-a-panic-by-its-brand)
-for what to do about a second copy.
+The guards recognize panics thrown by any copy of the package, in the same
+realm; see
+[Recognizing a panic by its issue's code](./concepts.md#recognizing-a-panic-by-its-issues-code)
+for how.
 
 ## How to keep `todo` out of releases
 

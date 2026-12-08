@@ -108,7 +108,7 @@ export interface EndView {
 	/**
 	 * The outcome of `need`, which must be one of the guard's `reads`
 	 * (matched by `JobId`). Asking for any other need is a bug, so it panics
-	 * (`UndeclaredGuardRead`), and the run rejects with that panic once
+	 * (`job/UndeclaredGuardRead`), and the run rejects with that panic once
 	 * every job has settled.
 	 */
 	outcome<T>(need: Need<T, boolean>): JobEnd<Readonly<T>>;

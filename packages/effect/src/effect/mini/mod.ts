@@ -4,21 +4,15 @@
  * @module
  */
 
-export { zip } from "../../concurrency/concurrency.ts";
+export type { ZipWithParams } from "../../concurrency/concurrency.ts";
+export { zip, zipWith } from "../../concurrency/concurrency.ts";
 export type {
-	EffectErrorVariants,
 	EffectFn,
 	EffectOutput,
 	EffectResult,
 } from "./effect.ts";
-export {
-	Effect,
-	EffectError,
-	ExceptionOccurred,
-	Failed,
-	Failure,
-	Success,
-} from "./effect.ts";
+export { Effect, Failure, Success } from "./effect.ts";
+export { ask, mapInput, provide } from "./input.ts";
 export type { ResultArms } from "./operations.ts";
 export {
 	and,

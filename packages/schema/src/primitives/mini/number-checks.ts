@@ -10,9 +10,10 @@ import {
 	NotMultipleOf,
 	TooBig,
 	TooSmall,
-} from "@/src/core/mini/issue.ts";
+} from "@/src/issue/mini/core.ts";
 import { atLeast, atMost, type Bound, limitOf } from "./bound.ts";
 import type { Inspect } from "./check.ts";
+import { raiseInvalidDivisor } from "./divisor.ts";
 
 /** Fails a non-integer with an `InvalidType` issue expecting `"integer"`. */
 export const isInteger: Inspect<number> = (value) =>
@@ -62,13 +63,11 @@ function decimals(value: number): number {
  * Decimal divisors compare at the precision of their written form, so `0.3`
  * is a multiple of `0.1` despite floating point.
  *
- * Panics with a `RangeError` when `divisor` is not a positive finite number.
+ * Panics with a `schema/InvalidDivisor` issue when `divisor` is not a positive finite number.
  */
 export function multipleOf(divisor: number): Inspect<number> {
 	if (!(Number.isFinite(divisor) && divisor > 0)) {
-		throw new RangeError(
-			`multipleOf needs a positive finite divisor, got ${divisor}`,
-		);
+		raiseInvalidDivisor({ divisor, needs: "positive finite" });
 	}
 
 	return (value) => {

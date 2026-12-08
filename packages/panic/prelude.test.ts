@@ -18,16 +18,35 @@ Deno.test("prelude re-exports the core panic primitives", () => {
 	};
 
 	// Then: each is the very same binding as in core
-	assertStrictEquals(actual.Panic, expected.Panic);
-	assertStrictEquals(actual.panic, expected.panic);
-	assertStrictEquals(actual.panicWithoutCause, expected.panicWithoutCause);
+	assertStrictEquals(
+		actual.Panic,
+		expected.Panic,
+		"the prelude's Panic should be core's Panic class",
+	);
+
+	assertStrictEquals(
+		actual.panic,
+		expected.panic,
+		"the prelude's panic should be core's panic function",
+	);
+
+	assertStrictEquals(
+		actual.panicWithoutCause,
+		expected.panicWithoutCause,
+		"the prelude's panicWithoutCause should be core's panicWithoutCause function",
+	);
 });
 
 Deno.test("prelude holds the panic primitives and nothing else", () => {
 	// Given: the prelude module
+
 	// When: listing its runtime exports
 	const names = Object.keys(prelude).sort();
 
 	// Then: only the primitives are there; the runtime lives in the main entrypoint
-	assertEquals(names, ["Panic", "panic", "panicWithoutCause"]);
+	assertEquals(
+		names,
+		["Panic", "panic", "panicWithoutCause"],
+		"the prelude should export only the panic primitives, not the runtime",
+	);
 });

@@ -5,13 +5,12 @@
  */
 
 import {
+	assertEliminated,
 	type Eliminate,
 	type Enum,
-	eliminate,
 	match,
 } from "@sekhmet/enum/core/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { panicWithoutCause } from "@sekhmet/panic/mini/core";
 import {
 	Blocked,
 	Cancelled,
@@ -118,9 +117,7 @@ export function catchFailure<T>(
 		Blocked: (blockedBy) => Blocked(blockedBy),
 		Cancelled: () => Cancelled(),
 	});
-	if (eliminate(caught, "Failed")) return caught;
-	return panicWithoutCause({
-		name: "Unreachable",
-		message: "catchFailure produced a Failed outcome",
-	});
+	assertEliminated(caught, "Failed", "catchFailure produced a Failed outcome");
+
+	return caught;
 }

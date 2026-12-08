@@ -34,26 +34,28 @@ bunx jsr add @sekhmet/schema     # bun
 
 `@sekhmet/schema` re-exports every main entrypoint. Each feature also has a
 mini entrypoint of tree-shakable functions, with a subpath per module (e.g.
-`@sekhmet/schema/core/mini/issue`).
+`@sekhmet/schema/issue/mini/format`).
 
-| Feature    | Main (method chaining)       | Mini (functions)                  | Holds                                                                                    |
-| ---------- | ---------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
-| core       | `@sekhmet/schema/core`       | `@sekhmet/schema/core/mini`       | `Schema`, parsing, transforms, `SchemaIssue`, `Issues`, nodes, annotations, `is`         |
-| primitives | `@sekhmet/schema/primitives` | `@sekhmet/schema/primitives/mini` | `string`, `number`, `boolean`, `stringbool`, `bigint`, `date`, `literal`…                |
-| composites | `@sekhmet/schema/composites` | `@sekhmet/schema/composites/mini` | `object`, `array`, `tuple`, `record`, `union`, `discriminatedUnion`, `lazy`…             |
-| algebra    | `@sekhmet/schema/algebra`    | `@sekhmet/schema/algebra/mini`    | `or`, `brand`, `readonly`, and the shape reshapers `pick`, `omit`, `partial`, `required` |
-| standard   | `@sekhmet/schema/standard`   | `@sekhmet/schema/standard/mini`   | `toStandard` and `fromStandard`                                                          |
+| Feature          | Main (method chaining)             | Mini (functions)                        | Holds                                                                                                                                    |
+| ---------------- | ---------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| core             | `@sekhmet/schema/core`             | `@sekhmet/schema/core/mini`             | `Schema`, parsing, transforms, `Issues`, annotations, `is`                                                                               |
+| issue            | `@sekhmet/schema/issue`            | `@sekhmet/schema/issue/mini`            | `SchemaIssue`, why a built-in schema rejected a value, and `formatIssue`; `MainError` and `toMainError` at `@sekhmet/schema/issue/error` |
+| node             | `@sekhmet/schema/node`             | `@sekhmet/schema/node/mini`             | `SchemaNode`, what a schema is as data (`ObjectNode`, `LeafNode`…), `nodeOf`, `children`, `custom`                                       |
+| primitives       | `@sekhmet/schema/primitives`       | `@sekhmet/schema/primitives/mini`       | `string`, `number`, `boolean`, `stringbool`, `bigint`, `date`, `literal`…                                                                |
+| composites       | `@sekhmet/schema/composites`       | `@sekhmet/schema/composites/mini`       | `object`, `array`, `tuple`, `record`, `union`, `discriminatedUnion`, `lazy`…                                                             |
+| algebra          | `@sekhmet/schema/algebra`          | `@sekhmet/schema/algebra/mini`          | `or`, `brand`, `readonly`, and the shape reshapers `pick`, `omit`, `partial`, `required`                                                 |
+| standard         | `@sekhmet/schema/standard`         | `@sekhmet/schema/standard/mini`         | `toStandard` and `fromStandard`                                                                                                          |
+| parse-sync-error | `@sekhmet/schema/parse-sync-error` | `@sekhmet/schema/parse-sync-error/mini` | `ParseSyncError`, what `parseSync` fails with: `ParseError(error)` or `UnexpectedAsyncParse`                                             |
 
 ## Example
 
 ```ts
 import { assertEquals } from "@std/assert";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
 import { object } from "@sekhmet/schema/composites";
-import { entries, formatIssue } from "@sekhmet/schema/core";
+import { entries } from "@sekhmet/schema/core";
+import { formatIssue } from "@sekhmet/schema/issue";
 import { number, string } from "@sekhmet/schema/primitives";
-import { wait } from "@sekhmet/vow";
 
 const panics = definePanicRuntime();
 
@@ -65,16 +67,21 @@ const member = object({
 });
 
 const ada = member.parse({ input: { name: " Ada ", age: 36 }, panics });
-assertEquals(unwrap(await wait(ada)), { name: "Ada", age: 36 });
+assertEquals(
+	(await ada.wait()).unwrap(),
+	{ name: "Ada", age: 36 },
+	"a valid member should parse with the name trimmed",
+);
 
 const bad = member.parse({ input: { name: "", age: 1.5 }, panics });
-const issues = unwrapErr(await wait(bad));
+const issues = (await bad.wait()).unwrapErr();
 assertEquals(
 	entries(issues).map(({ path, error }) => [path, formatIssue(error)]),
 	[
 		[["name"], "Too small: expected string to have >= 1 characters"],
 		[["age"], "Expected integer, received number"],
 	],
+	"an invalid member should report every field that failed, with its path",
 );
 ```
 

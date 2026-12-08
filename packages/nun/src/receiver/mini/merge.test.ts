@@ -1,5 +1,5 @@
 import { match } from "@sekhmet/enum/core/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type { Signal } from "@/src/signal/mini/core.ts";
@@ -8,13 +8,18 @@ import { close, type Receiver, subscribe } from "./core.ts";
 import { merge } from "./merge.ts";
 import { map } from "./transform.ts";
 
+/** What was thrown: a boundary wraps a foreign throw in a Panic caused by it. */
+function thrownBy(payload: unknown): unknown {
+	return payload instanceof Panic ? payload.cause : payload;
+}
+
 function describe(signal: Signal<unknown, unknown>): string {
 	return match(signal)({
 		Next: (value) => `next ${String(value)}`,
 		Done: () => "done",
 		Failed: (error) => `failed ${String(error)}`,
 		Closed: ({ by }) => `closed by ${by}`,
-		Panicked: (payload) => `panicked ${String(payload)}`,
+		Panicked: (payload) => `panicked ${String(thrownBy(payload))}`,
 	});
 }
 
@@ -47,7 +52,11 @@ Deno.test("merge interleaves its arms' values in arrival order, typed as their u
 	left.sender.send(3);
 
 	// Then: they came out in arrival order
-	assertEquals(heard, ["next 1", "next two", "next 3"]);
+	assertEquals(
+		heard,
+		["next 1", "next two", "next 3"],
+		"the merge should hear both arms, in order",
+	);
 	assertType<IsExact<typeof merged, Receiver<number | string, string>>>(true);
 });
 
@@ -62,7 +71,11 @@ Deno.test("an arm's Done or Closed retires it; the last arm's terminal ends the 
 	right.sender.close();
 
 	// Then: the merge ended only with the last arm, as Closed by sender
-	assertEquals(heard, ["next still here", "closed by sender"]);
+	assertEquals(
+		heard,
+		["next still here", "closed by sender"],
+		"the merge should end when its last arm closes",
+	);
 });
 
 Deno.test("the merge ends with Done when its last arm is done", () => {
@@ -75,7 +88,11 @@ Deno.test("the merge ends with Done when its last arm is done", () => {
 	right.sender.done();
 
 	// Then: the merge ended with the last arm's Done
-	assertEquals(heard, ["done"]);
+	assertEquals(
+		heard,
+		["done"],
+		"the merge should end with Done when both arms are done",
+	);
 });
 
 Deno.test("an arm's Failed ends the merge at once and stops it hearing the other arms", () => {
@@ -89,9 +106,19 @@ Deno.test("an arm's Failed ends the merge at once and stops it hearing the other
 	const sent = right.sender.send("after");
 
 	// Then: the merge ended with the failure; the right arm itself flows on
-	assertEquals(heard, ["failed offline"]);
-	assertEquals(rightDirect, ["next after"]);
-	assertEquals(match(sent)({ Ok: () => "ok", Err: () => "err" }), "ok");
+	assertEquals(
+		heard,
+		["failed offline"],
+		"a failure should end the merge at once",
+	);
+
+	assertEquals(rightDirect, ["next after"], "the other arm should flow on");
+
+	assertEquals(
+		match(sent)({ Ok: () => "ok", Err: () => "err" }),
+		"ok",
+		"the other arm should still accept sends",
+	);
 });
 
 Deno.test("an arm that already failed fails the merge as it is built", () => {
@@ -104,7 +131,11 @@ Deno.test("an arm that already failed fails the merge as it is built", () => {
 	right.sender.send("ignored");
 
 	// Then: the merge's subscriber heard only the failure
-	assertEquals(heard, ["failed early"]);
+	assertEquals(
+		heard,
+		["failed early"],
+		"an early failure should end the merge at once",
+	);
 });
 
 Deno.test("closing the merge severs its subscribers and leaves its arms alone", () => {
@@ -119,8 +150,17 @@ Deno.test("closing the merge severs its subscribers and leaves its arms alone", 
 	left.sender.send(1);
 
 	// Then: the merge's subscriber heard Closed by receiver; the arm flows on
-	assertEquals(heard, ["closed by receiver"]);
-	assertEquals(leftDirect, ["next 1"]);
+	assertEquals(
+		heard,
+		["closed by receiver"],
+		"closing the merge should close it by receiver",
+	);
+
+	assertEquals(
+		leftDirect,
+		["next 1"],
+		"the arm should flow on after the merge closes",
+	);
 });
 
 Deno.test("an arm's Panicked ends the merge at once, like a failure", () => {
@@ -141,5 +181,9 @@ Deno.test("an arm's Panicked ends the merge at once, like a failure", () => {
 	right.sender.send("after");
 
 	// Then: the merge ended with the panic, and heard nothing more
-	assertEquals(heard, ["next 1", "panicked bad mapping"]);
+	assertEquals(
+		heard,
+		["next 1", "panicked bad mapping"],
+		"the merge should end with the panic and hear nothing more",
+	);
 });

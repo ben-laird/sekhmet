@@ -6,9 +6,9 @@
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { Schema } from "@/src/core/mini/schema.ts";
+import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 
 /**
  * Creates a schema that accepts only `null`, failing with an `InvalidType`
@@ -25,9 +25,12 @@ import { Schema } from "@/src/core/mini/schema.ts";
  * import { isErr, isOk } from "@sekhmet/enum/result/mini";
  * import { parseSync } from "@sekhmet/schema/core/mini";
  * import { null_ } from "@sekhmet/schema/primitives/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
  *
- * assertEquals(isOk(parseSync(null_(), null)), true);
- * assertEquals(isErr(parseSync(null_(), undefined)), true);
+ * const panics = definePanicRuntime();
+ *
+ * assertEquals(isOk(parseSync(null_(), { input: null, panics })), true);
+ * assertEquals(isErr(parseSync(null_(), { input: undefined, panics })), true);
  * ```
  */
 export function null_(): Schema<unknown, null, SchemaIssue> {
@@ -37,6 +40,6 @@ export function null_(): Schema<unknown, null, SchemaIssue> {
 
 			return Err(InvalidType({ input, expected: "null" }));
 		},
-		node: new SchemaNode("Leaf", { type: "null" }),
+		node: LeafNode({ type: "null" }),
 	});
 }

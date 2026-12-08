@@ -18,10 +18,16 @@ Deno.test("each constructor builds its variant of Signal", () => {
 
 	// Then: each is a Signal and an Enum, of its own kind
 	for (const signal of signals) {
-		assertInstanceOf(signal, Signal);
-		assertInstanceOf(signal, Enum);
+		assertInstanceOf(signal, Signal, "each constructor should build a Signal");
+
+		assertInstanceOf(signal, Enum, "each Signal should be an Enum");
 	}
-	assertEquals(kinds, ["Next", "Done", "Failed", "Closed"]);
+
+	assertEquals(
+		kinds,
+		["Next", "Done", "Failed", "Closed"],
+		"each constructor should build its own variant",
+	);
 });
 
 Deno.test("matching a Signal is exhaustive over its four variants", () => {
@@ -45,7 +51,11 @@ Deno.test("matching a Signal is exhaustive over its four variants", () => {
 	].map(describe);
 
 	// Then: each arm ran, and leaving out the Closed arm does not compile
-	assertEquals(described, ["next 1", "done", "failed x", "closed by receiver"]);
+	assertEquals(
+		described,
+		["next 1", "done", "failed x", "closed by receiver"],
+		"the match should cover every variant",
+	);
 	const misuse = (signal: Signal<number, string>): string => {
 		// @ts-expect-error: the Closed arm is missing
 		return match(signal)({
@@ -54,7 +64,8 @@ Deno.test("matching a Signal is exhaustive over its four variants", () => {
 			Failed: () => "",
 		});
 	};
-	assertEquals(typeof misuse, "function");
+
+	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
 });
 
 Deno.test("a Signal is covariant in its value type", () => {
@@ -69,8 +80,9 @@ Deno.test("a Signal is covariant in its value type", () => {
 	};
 
 	// Then: widening kept the value, and narrowing never compiled
-	assertEquals(wide, Next("a"));
-	assertEquals(typeof misuse, "function");
+	assertEquals(wide, Next("a"), "a signal should widen to a wider value type");
+
+	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
 });
 
 Deno.test("a terminal fits a signal of any type, but a Next is not a terminal", () => {
@@ -78,16 +90,21 @@ Deno.test("a terminal fits a signal of any type, but a Next is not a terminal", 
 	const signal: Signal<number, string> = Done();
 
 	// When: it is narrowed and widened again
-	assert(isTerminal(signal));
+	assert(isTerminal(signal), "every variant but Next should be a terminal");
 	const terminal: Terminal<string> = signal;
 	const asStrings: Signal<string, string> = terminal;
 
 	// Then: it keeps its kind, and a Next can't be called a terminal
-	assertEquals(unionKinds(asStrings), "Done");
+	assertEquals(
+		unionKinds(asStrings),
+		"Done",
+		"a terminal should fit a signal of any type",
+	);
 	assertType<IsExact<ReturnType<typeof Next<number>>, Signal<number>>>(true);
 	const misuse = (): void => {
 		// @ts-expect-error: a Signal that may be Next is not a Terminal
 		const _terminal: Terminal = Next(1);
 	};
-	assertEquals(typeof misuse, "function");
+
+	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
 });

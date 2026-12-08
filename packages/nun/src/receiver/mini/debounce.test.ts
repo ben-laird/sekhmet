@@ -1,5 +1,5 @@
 import { match, unionKinds } from "@sekhmet/enum/core/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import type { Sender } from "@/src/sender/sender.ts";
@@ -54,7 +54,11 @@ Deno.test("debounce passes the last value of each burst once the source is quiet
 	scheduler.run();
 
 	// Then: each burst's last value passed, delay after it
-	assertEquals(heard, ["rea@70", "react@240"]);
+	assertEquals(
+		heard,
+		["rea@70", "react@240"],
+		"only each burst's last value should pass, its delay after it",
+	);
 });
 
 Deno.test("Done and Closed flush a waiting value before the terminal", () => {
@@ -67,7 +71,11 @@ Deno.test("Done and Closed flush a waiting value before the terminal", () => {
 	scheduler.run();
 
 	// Then: the value passed at once, then the terminal
-	assertEquals(heard, ["waiting@10", "closed by sender@10"]);
+	assertEquals(
+		heard,
+		["waiting@10", "closed by sender@10"],
+		"the waiting value should pass before Closed, at once",
+	);
 });
 
 Deno.test("Failed drops a waiting value", () => {
@@ -80,7 +88,11 @@ Deno.test("Failed drops a waiting value", () => {
 	scheduler.run();
 
 	// Then: only the failure passed
-	assertEquals(heard, ["failed offline@10"]);
+	assertEquals(
+		heard,
+		["failed offline@10"],
+		"a failure should pass through at once",
+	);
 });
 
 Deno.test("closing the debounced receiver cancels its wait", () => {
@@ -93,8 +105,13 @@ Deno.test("closing the debounced receiver cancels its wait", () => {
 	scheduler.run();
 
 	// Then: the subscriber heard only the close, and nothing fired later
-	assertEquals(heard, ["closed by receiver@10"]);
-	assertEquals(scheduler.now(), 10);
+	assertEquals(
+		heard,
+		["closed by receiver@10"],
+		"closing should pass through and cancel the pending value",
+	);
+
+	assertEquals(scheduler.now(), 10, "the clock should stop at the close");
 });
 
 Deno.test("Panicked drops a waiting value, like a failure", () => {
@@ -118,5 +135,5 @@ Deno.test("Panicked drops a waiting value, like a failure", () => {
 	scheduler.run();
 
 	// Then: only the panic passed, at once
-	assertEquals(heard, ["Panicked@10"]);
+	assertEquals(heard, ["Panicked@10"], "a panic should pass through at once");
 });

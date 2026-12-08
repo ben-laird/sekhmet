@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { LifetimePanics } from "@sekhmet/lifetime";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Receiver } from "@/src/receiver/main/mod.ts";
 import { channel as miniChannel } from "@/src/receiver/mini/channel.ts";
 import type { Sender } from "@/src/sender/sender.ts";
@@ -55,7 +55,7 @@ export interface Channel<T, E = never> {
  * ```
  */
 export function channel<T, E = never>(options: {
-	readonly panics: LifetimePanics;
+	readonly panics: PanicBoundary;
 }): Channel<T, E> {
 	const { sender, receiver } = miniChannel<T, E>(options);
 	return { sender, receiver: Receiver.fromMini(receiver) };

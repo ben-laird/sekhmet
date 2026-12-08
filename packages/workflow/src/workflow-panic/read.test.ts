@@ -1,4 +1,11 @@
-import { Panic } from "@sekhmet/panic/mini/core";
+/**
+ * How the helpers read an untyped caller's options without ever throwing:
+ * `readField` and its typed readers fall back field by field,
+ * `guardedMessage` falls back to the header, and so every helper panics
+ * with its own `Panic`, never something a hostile option threw.
+ */
+
+import { Panic } from "@sekhmet/panic";
 import { assertEquals, assertThrows } from "@std/assert";
 import { invariant } from "@/src/invariant/invariant.ts";
 import { todo, unimplemented } from "@/src/todo/todo.ts";
@@ -12,6 +19,7 @@ import {
 	urlField,
 } from "@/src/workflow-panic/read.ts";
 
+/** A getter or trap that throws, as caller code might. */
 const boom = (): never => {
 	throw new Error("caller code ran");
 };
@@ -54,13 +62,17 @@ Deno.test("readField tells present, absent and unreadable fields apart", () => {
 	});
 
 	// Then: each read says which it was
-	assertEquals(reads, [
-		{ kind: "present", value: 1 },
-		{ kind: "absent" },
-		{ kind: "absent" },
-		{ kind: "absent" },
-		{ kind: "unreadable" },
-	]);
+	assertEquals(
+		reads,
+		[
+			{ kind: "present", value: 1 },
+			{ kind: "absent" },
+			{ kind: "absent" },
+			{ kind: "absent" },
+			{ kind: "unreadable" },
+		],
+		"each read should say whether the field was present, absent or unreadable",
+	);
 });
 
 Deno.test("the typed readers never throw and fall back by type", () => {
@@ -94,24 +106,39 @@ Deno.test("the typed readers never throw and fall back by type", () => {
 	};
 
 	// Then: each falls back to undefined, the unrenderable marker, false or []
-	assertEquals(read, {
-		text: ["t", "3", undefined, "[unrenderable value]"],
-		url: [url, undefined, undefined],
-		flag: [true, false],
-		list: [[1, 2], [], [], []],
-	});
+	assertEquals(
+		read,
+		{
+			text: ["t", "3", undefined, "[unrenderable value]"],
+			url: [url, undefined, undefined],
+			flag: [true, false],
+			list: [[1, 2], [], [], []],
+		},
+		"each reader should return a well-formed field and fall back on any other",
+	);
 });
 
 Deno.test("guardedMessage falls back to the header when building throws", () => {
+	/** The message's first line. */
+	const HEADER = "h";
+
+	/** The message a working builder builds. */
+	const BUILT = `${HEADER}\nbody`;
+
 	// Given: a builder that works and one that throws
+
 	// When: building each
 	const messages = [
-		guardedMessage({ header: "h", build: () => "h\nbody" }),
-		guardedMessage({ header: "h", build: boom }),
+		guardedMessage({ header: HEADER, build: () => BUILT }),
+		guardedMessage({ header: HEADER, build: boom }),
 	];
 
 	// Then: the throwing one yields the header alone
-	assertEquals(messages, ["h\nbody", "h"]);
+	assertEquals(
+		messages,
+		[BUILT, HEADER],
+		"a working builder's message should be kept, and a throwing one's replaced by the header",
+	);
 });
 
 Deno.test("every helper panics, never throws something else, on hostile options", () => {
@@ -180,41 +207,58 @@ Deno.test("every helper panics, never throws something else, on hostile options"
 
 	// When: calling each
 	const names = calls.map(([label, call]) => {
-		return [label, assertThrows(call, Panic).name];
+		return [
+			label,
+			assertThrows(call, Panic, undefined, `${label} should panic`).name,
+		];
 	});
 
 	// Then: each threw its own Panic
 	assertEquals(
 		names.map(([, name]) => name),
 		[
-			...Array(7).fill("Panic (Todo)"),
-			"Panic (Unimplemented)",
-			...Array(3).fill("Panic (Unreachable)"),
-			...Array(3).fill("Panic (Invariant)"),
+			...Array(7).fill("Panic (workflow/Todo)"),
+			"Panic (workflow/Unimplemented)",
+			...Array(3).fill("Panic (workflow/Unreachable)"),
+			...Array(3).fill("Panic (workflow/Invariant)"),
 		],
+		"each helper should throw its own Panic, never what an option threw",
 	);
 });
 
 Deno.test("hostile options render as markers, not as thrown errors", () => {
 	// Given: getters that throw on every field
+
 	// When: each helper panics with them
 	const messages = [
-		assertThrows(() => Reflect.apply(todo, undefined, [throwingGetters]), Panic)
-			.message,
+		assertThrows(
+			() => Reflect.apply(todo, undefined, [throwingGetters]),
+			Panic,
+			undefined,
+			"todo should panic",
+		).message,
 		assertThrows(
 			() => Reflect.apply(unreachable, undefined, [throwingGetters]),
 			Panic,
+			undefined,
+			"unreachable should panic",
 		).message,
 		assertThrows(
 			() => Reflect.apply(invariant, undefined, [false, undefined]),
 			Panic,
+			undefined,
+			"invariant should panic",
 		).message,
 	];
 
 	// Then: unreadable parts show the marker, and missing ones say so
-	assertEquals(messages, [
-		"a code path that is not implemented yet was executed\nTodo: [unrenderable value]",
-		"an unreachable code path was executed\nImpossible value: [unrenderable value]",
-		"an invariant was violated\nExpected behavior: (not given)",
-	]);
+	assertEquals(
+		messages,
+		[
+			"a code path that is not implemented yet was executed\nTodo: [unrenderable value]",
+			"an unreachable code path was executed\nImpossible value: [unrenderable value]",
+			"an invariant was violated\nExpected behavior: (not given)",
+		],
+		"an unreadable part should show the marker, and a missing one say it was not given",
+	);
 });

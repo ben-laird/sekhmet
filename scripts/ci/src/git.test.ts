@@ -1,9 +1,11 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { join } from "@std/path";
 import {
+	checkoutIndex,
 	git,
 	greenMarkerPath,
 	hooksPath,
+	indexedPaths,
 	readGreenMarker,
 	stagedPaths,
 	stagedSnapshot,
@@ -22,7 +24,11 @@ async function run(cwd: string, ...args: string[]): Promise<string> {
 	return unwrap(await git({ args, cwd }));
 }
 
-/** A fresh repository with one commit of `a.ts`, and `ignored/` ignored. */
+/**
+ * A fresh repository with one commit of `a.ts`, and `ignored/` ignored.
+ * Automatic maintenance is off, so no detached `git maintenance` writes into
+ * it while the cleanup removes it (#132).
+ */
 async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 	const dir = await Deno.realPath(
 		await Deno.makeTempDir({ prefix: "ci-git-test-" }),
@@ -32,6 +38,7 @@ async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 		await run(dir, "config", "user.name", "Test");
 		await run(dir, "config", "user.email", "test@example.com");
 		await run(dir, "config", "commit.gpgsign", "false");
+		await run(dir, "config", "maintenance.auto", "false");
 		await Deno.writeTextFile(join(dir, "a.ts"), "export const a = 1;\n");
 		await Deno.writeTextFile(join(dir, ".gitignore"), "ignored/\n");
 		await run(dir, "add", ".");
@@ -41,6 +48,66 @@ async function withRepo(test: (dir: string) => Promise<void>): Promise<void> {
 		await Deno.remove(dir, { recursive: true });
 	}
 }
+
+Deno.test("checkoutIndex writes the staged copy of every indexed file, and changes neither the index nor the working tree", async () => {
+	await withRepo(async (dir) => {
+		/** What is staged. */
+		const STAGED = "staged\n";
+
+		/** What the working copy holds instead. */
+		const EDITED = "edited after staging\n";
+
+		// Given: a file staged and then edited, a file staged for deletion, and
+		// an untracked one
+		await Deno.writeTextFile(join(dir, "note.md"), STAGED);
+		await run(dir, "add", "note.md");
+		await Deno.writeTextFile(join(dir, "note.md"), EDITED);
+		await run(dir, "rm", "--quiet", "a.ts");
+		await Deno.writeTextFile(join(dir, "scratch.md"), "scratch\n");
+		const before = unwrap(await stagedSnapshot({ cwd: dir }));
+		const target = await Deno.makeTempDir({ prefix: "ci-checkout-index-" });
+
+		try {
+			// When: listing the index and checking it out elsewhere
+			const indexed = unwrap(await indexedPaths({ cwd: dir }));
+			unwrap(await checkoutIndex({ dir: target, cwd: dir }));
+			const written = [...Deno.readDirSync(target)].map(({ name }) => name);
+
+			// Then: the checkout holds exactly the index, in its staged form
+			assertEquals(
+				indexed,
+				[".gitignore", "note.md"],
+				"the index should list neither the deleted nor the untracked file",
+			);
+
+			assertEquals(
+				written.sort(),
+				indexed,
+				"the checkout should hold exactly the indexed files",
+			);
+
+			assertEquals(
+				await Deno.readTextFile(join(target, "note.md")),
+				STAGED,
+				"the checkout should hold the staged copy, not the working one",
+			);
+
+			assertEquals(
+				await Deno.readTextFile(join(dir, "note.md")),
+				EDITED,
+				"the working copy should be left as it was",
+			);
+
+			assertEquals(
+				unwrap(await stagedSnapshot({ cwd: dir })),
+				before,
+				"the index and its drift should be left as they were",
+			);
+		} finally {
+			await Deno.remove(target, { recursive: true });
+		}
+	});
+});
 
 Deno.test("stagedSnapshot of a clean checkout is HEAD's tree with no drift", async () => {
 	await withRepo(async (dir) => {
@@ -79,8 +146,11 @@ Deno.test("stagedSnapshot sees staged, unstaged, untracked and ignored files as 
 		// Then: staging changes the tree without drift; the later edit and the
 		// untracked file are drift; the ignored file is not
 		assertNotEquals(stagedOnly.tree, headTree);
+
 		assertEquals(stagedOnly.unstaged, []);
+
 		assertEquals(stagedOnly.untracked, []);
+
 		assertEquals(drifted, {
 			tree: stagedOnly.tree,
 			unstaged: ["a.ts"],
@@ -102,10 +172,12 @@ Deno.test("greenMarkerPath gives each linked worktree its own marker", async () 
 			// Then: the main checkout's is in .git, the linked one's in its own
 			// git dir
 			assertEquals(main, join(dir, ".git", "ci-green"));
+
 			assert(
 				side.startsWith(join(dir, ".git", "worktrees")),
 				`unexpected marker path ${side}`,
 			);
+
 			assertNotEquals(side, main);
 		} finally {
 			await run(dir, "worktree", "remove", "--force", linked);
@@ -128,8 +200,11 @@ Deno.test("the green marker round-trips a tree id, and reads as none when absent
 
 		// Then: only a written id reads back
 		assertEquals(absent, undefined);
+
 		assertEquals(written, { ok: true, value: undefined });
+
 		assertEquals(read, tree);
+
 		assertEquals(malformed, undefined);
 	});
 });
@@ -188,6 +263,7 @@ Deno.test("hooksPath reads core.hooksPath, and is undefined when it is unset", a
 
 		// Then: it is undefined, then the configured path
 		assertEquals(unset, undefined);
+
 		assertEquals(set, ".githooks");
 	});
 });
@@ -201,6 +277,7 @@ Deno.test("git returns an error value naming the command when git fails", async 
 
 		// Then: the failure is a value naming the command
 		assertEquals(tree.ok, false);
+
 		assert(!tree.ok && tree.error.startsWith("git write-tree: "));
 	} finally {
 		await Deno.remove(dir, { recursive: true });

@@ -15,12 +15,11 @@ Deno.test("map maps a Next's value and passes every terminal through", () => {
 	const mapped = signals.map((signal) => map(signal, (n) => `${n * 2}`));
 
 	// Then: only the value changed
-	assertEquals(mapped, [
-		Next("42"),
-		Done(),
-		Failed("x"),
-		Closed({ by: "receiver" }),
-	]);
+	assertEquals(
+		mapped,
+		[Next("42"), Done(), Failed("x"), Closed({ by: "receiver" })],
+		"map should map only the Next value",
+	);
 });
 
 Deno.test("map obeys the functor laws", () => {
@@ -30,13 +29,17 @@ Deno.test("map obeys the functor laws", () => {
 	const g = (n: number): number => n * 10;
 
 	// When: it is mapped by identity, and by a composition
+
 	// Then: identity changes nothing, and composing maps is mapping the composition
 	assertEquals(
 		map(signal, (n) => n),
 		signal,
+		"mapping by identity should change nothing",
 	);
+
 	assertEquals(
 		map(map(signal, f), g),
 		map(signal, (n) => g(f(n))),
+		"mapping twice should be mapping the composition",
 	);
 });

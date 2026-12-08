@@ -9,9 +9,7 @@
  * @module
  */
 
-import { type SchemaIssue, UnknownKey } from "@/src/core/mini/issue.ts";
 import { type Flatten, type Issues, issues } from "@/src/core/mini/issues.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import {
 	type AnySchema,
 	type ErrorOf,
@@ -21,6 +19,8 @@ import {
 	Schema,
 } from "@/src/core/mini/schema.ts";
 import { viewed } from "@/src/core/mini/view.ts";
+import { type SchemaIssue, UnknownKey } from "@/src/issue/mini/core.ts";
+import { ObjectNode } from "@/src/node/mini/core.ts";
 import {
 	type Child,
 	compose,
@@ -215,7 +215,8 @@ export type ObjectOutput<
  * ```ts
  * import { assertType, type IsExact } from "@std/testing/types";
  * import type { ObjectError } from "@sekhmet/schema/composites/mini";
- * import type { Issues, Schema, SchemaIssue } from "@sekhmet/schema/core/mini";
+ * import type { Issues, Schema } from "@sekhmet/schema/core/mini";
+ * import { type SchemaIssue } from "@sekhmet/schema/issue/mini";
  *
  * type Errors = ObjectError<{ name: Schema<unknown, string, "empty"> }>;
  * assertType<IsExact<Errors, Issues<"empty" | SchemaIssue>>>(true);
@@ -253,13 +254,16 @@ export type UnknownKeys = "strip" | "strict" | "passthrough";
  * import { object, type ObjectOptions } from "@sekhmet/schema/composites/mini";
  * import { parseSync } from "@sekhmet/schema/core/mini";
  * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const options = { shape: { name: string() }, unknownKeys: "passthrough" } satisfies ObjectOptions<
  * 	{ name: ReturnType<typeof string> },
  * 	"passthrough"
  * >;
  *
- * assertEquals(unwrap(parseSync(object(options), { name: "Ada", admin: true })), {
+ * assertEquals(unwrap(parseSync(object(options), { input: { name: "Ada", admin: true }, panics })), {
  * 	name: "Ada",
  * 	admin: true,
  * });
@@ -389,7 +393,7 @@ function planOf([key, entry]: [string, Entry]): Plan {
  * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
  * import { object } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, Schema } from "@sekhmet/schema/core/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
  *
  * const text = new Schema({
  * 	parse: (input: unknown) => {
@@ -416,6 +420,9 @@ function planOf([key, entry]: [string, Entry]): Plan {
  * import { object, optional } from "@sekhmet/schema/composites/mini";
  * import { parseSync } from "@sekhmet/schema/core/mini";
  * import { string } from "@sekhmet/schema/primitives/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ *
+ * const panics = definePanicRuntime();
  *
  * const user = object({
  * 	shape: {
@@ -425,12 +432,12 @@ function planOf([key, entry]: [string, Entry]): Plan {
  * 	},
  * });
  *
- * assertEquals(unwrap(parseSync(user, { name: "Ada", middle: undefined })), {
+ * assertEquals(unwrap(parseSync(user, { input: { name: "Ada", middle: undefined }, panics })), {
  * 	name: "Ada",
  * 	middle: undefined,
  * });
- * assertEquals(isErr(parseSync(user, { name: "Ada" })), true);
- * assertEquals(isErr(parseSync(user, { name: "Ada", middle: "A", nickname: undefined })), true);
+ * assertEquals(isErr(parseSync(user, { input: { name: "Ada" }, panics })), true);
+ * assertEquals(isErr(parseSync(user, { input: { name: "Ada", middle: "A", nickname: undefined }, panics })), true);
  * ```
  *
  * @example
@@ -442,16 +449,17 @@ function planOf([key, entry]: [string, Entry]): Plan {
  * import { object } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, parseSync } from "@sekhmet/schema/core/mini";
  * import { string } from "@sekhmet/schema/primitives/mini";
- * import { wait } from "@sekhmet/vow";
+ * import { wait } from "@sekhmet/vow/mini";
+ *
+ * const panics = definePanicRuntime();
  *
  * const shape = { name: string() };
  * const strict = object({ shape, unknownKeys: "strict" });
  * const loose = object({ shape, unknownKeys: "passthrough" });
  * const input = { name: "Ada", admin: true };
  *
- * assertEquals(unwrap(parseSync(object({ shape }), input)), { name: "Ada" });
- * assertEquals(unwrap(parseSync(loose, input)), input);
- * const panics = definePanicRuntime();
+ * assertEquals(unwrap(parseSync(object({ shape }), { input: input, panics })), { name: "Ada" });
+ * assertEquals(unwrap(parseSync(loose, { input: input, panics })), input);
  * const [issue] = entries(unwrapErr(await wait(parse(strict, { input, panics }))));
  * assertEquals(issue.path, ["admin"]);
  * ```
@@ -501,7 +509,7 @@ export function object(options: {
 	return viewed({
 		init: {
 			run: parse,
-			node: new SchemaNode("Object", {
+			node: ObjectNode({
 				shape,
 				unknownKeys: options.unknownKeys,
 			}),

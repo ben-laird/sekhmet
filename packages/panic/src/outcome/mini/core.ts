@@ -60,7 +60,7 @@ export function Err<T = never, E = unknown, P = never>(
  * @template T The type of the success value (defaults to never since Panicked never holds one)
  * @template E The type of the error (defaults to never since Panicked never holds one)
  * @template P The type of the panic payload
- * @param payload The thrown value, unchanged
+ * @param payload What the work panicked with; from a boundary, a `Panic`
  * @returns An Outcome in the Panicked variant holding the payload
  *
  * @example
@@ -111,11 +111,12 @@ export type { Variants as OutcomeVariants };
  * handling an expected error can never swallow a bug. Where a combinator has
  * no `Outcome` to pass it through in (`unwrapOr` returns a `T`), it resumes
  * the panic: it throws the payload again. Only the panic-channel functions see
- * a panic: `isPanicked`, `isPanicAnd`, `mapPanic`, `inspectPanic`,
+ * a panic: `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`,
  * `panicked`, `recover` and `resume`.
  *
- * `P` is the raw thrown payload, `unknown` by default: JavaScript can throw
- * anything, not only a `Panic`. Narrow it with `isPanicAnd`.
+ * `P` is the payload, `unknown` by default. A boundary's is always a `Panic`
+ * (a foreign throw's wrapper holds the value as its `cause`), but one you
+ * build can hold anything. Narrow it with `isPanickedAnd`.
  *
  * Prior art: Effect's `Exit` (`Fail` versus `Die`), ZIO's `Exit`, and Rust's
  * `JoinHandle::join`, which returns `thread::Result<Result<T, E>>`.

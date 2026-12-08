@@ -6,9 +6,11 @@
  * @module
  */
 
+import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
-import type { PanicRuntime } from "@sekhmet/panic";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { isOk } from "@sekhmet/panic/outcome/mini";
+import { poll } from "@sekhmet/vow/mini";
 import type { Signal, Terminal } from "@/src/signal/mini/core.ts";
 import { isTerminal } from "@/src/signal/mini/predicates.ts";
 
@@ -22,9 +24,6 @@ export type Observer<T, E = never> = (signal: Signal<T, E>) => void;
 
 /** Stops an observer hearing a node. Calling it again does nothing. */
 export type Detach = () => void;
-
-/** The boundary every observer runs inside, so one that throws is a reported panic. */
-export type CatchUnwind = PanicRuntime["catchUnwind"];
 
 /** One observer's place in a node; two observes of the same function are two entries. */
 interface Entry<T, E> {
@@ -51,7 +50,7 @@ interface Entry<T, E> {
  * @template E The type of the error a failure holds
  */
 export class Nun<T, E> {
-	readonly #catchUnwind: CatchUnwind;
+	readonly #panics: PanicBoundary;
 	readonly #entries: Set<Entry<T, E>> = new Set();
 	readonly #mailbox: Signal<T, E>[] = [];
 	#terminal: Terminal<E> | undefined;
@@ -59,10 +58,11 @@ export class Nun<T, E> {
 	#delivering = false;
 
 	/**
-	 * @param catchUnwind The boundary each observer runs inside
+	 * @param options The boundary each observer runs inside, so one that
+	 *   throws is a reported panic
 	 */
-	constructor(catchUnwind: CatchUnwind) {
-		this.#catchUnwind = catchUnwind;
+	constructor({ panics }: { readonly panics: PanicBoundary }) {
+		this.#panics = panics;
 	}
 
 	/**
@@ -153,10 +153,10 @@ export class Nun<T, E> {
 		readonly observer: Observer<T, E>;
 		readonly signal: Signal<T, E>;
 	}): boolean {
-		return isOk(
-			this.#catchUnwind(() => {
-				observer(signal);
-			}),
-		);
+		const heard = this.#panics.catchUnwind(() => {
+			observer(signal);
+		});
+		// An observer returns nothing, so its boundary settles before it returns
+		return isOk(expectReady(poll(heard), "an observer runs synchronously"));
 	}
 }

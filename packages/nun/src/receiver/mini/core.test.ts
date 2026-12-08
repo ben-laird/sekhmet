@@ -1,5 +1,5 @@
 import { unionKinds } from "@sekhmet/enum/core/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { closed } from "@/src/signal/mini/accessors.ts";
@@ -26,8 +26,17 @@ Deno.test("anyone may subscribe to a receiver, and every subscriber hears every 
 	sender.done();
 
 	// Then: both heard both
-	assertEquals(first, ["Next", "Done"]);
-	assertEquals(second, ["Next", "Done"]);
+	assertEquals(
+		first,
+		["Next", "Done"],
+		"the first subscriber should hear every signal",
+	);
+
+	assertEquals(
+		second,
+		["Next", "Done"],
+		"the second subscriber should hear every signal",
+	);
 });
 
 Deno.test("closing a receiver delivers Closed by receiver once, and refuses its sender", () => {
@@ -45,10 +54,29 @@ Deno.test("closing a receiver delivers Closed by receiver once, and refuses its 
 
 	// Then: one Closed by receiver was heard, the send was refused, and the
 	// sender's own lifetime is untouched
-	assertEquals(closings.length, 1);
-	assertEquals(unionKinds(lifetime(receiver).phase()), "Ended");
-	assertEquals(unionKinds(sent), "Err");
-	assertEquals(unionKinds(sender.lifetime().phase()), "Alive");
+	assertEquals(
+		closings.length,
+		1,
+		"the receiver's subscribers should hear Closed once",
+	);
+
+	assertEquals(
+		unionKinds(lifetime(receiver).phase()),
+		"Ended",
+		"closing should end the receiver's lifetime",
+	);
+
+	assertEquals(
+		unionKinds(sent),
+		"Err",
+		"a send after the receiver closed should be refused",
+	);
+
+	assertEquals(
+		unionKinds(sender.lifetime().phase()),
+		"Alive",
+		"closing the receiver should leave the sender alive",
+	);
 });
 
 Deno.test("a stream ending leaves the receiver itself alive, and a late subscriber hears the end", () => {
@@ -62,8 +90,17 @@ Deno.test("a stream ending leaves the receiver itself alive, and a late subscrib
 	const late = kindsOf(receiver);
 
 	// Then: they heard the terminal at once, and the receiver is still alive
-	assertEquals(late, ["Closed"]);
-	assertEquals(unionKinds(lifetime(receiver).phase()), "Alive");
+	assertEquals(
+		late,
+		["Closed"],
+		"a late subscriber should hear Closed at once",
+	);
+
+	assertEquals(
+		unionKinds(lifetime(receiver).phase()),
+		"Alive",
+		"the source receiver should stay alive",
+	);
 });
 
 Deno.test("using closes a receiver at the end of its scope", () => {
@@ -77,7 +114,11 @@ Deno.test("using closes a receiver at the end of its scope", () => {
 	}
 
 	// Then: the subscriber heard Closed
-	assertEquals(heard, ["Closed"]);
+	assertEquals(
+		heard,
+		["Closed"],
+		"the subscriber should hear Closed by receiver",
+	);
 });
 
 Deno.test("a Receiver is covariant in its value type", () => {
@@ -92,8 +133,13 @@ Deno.test("a Receiver is covariant in its value type", () => {
 	};
 
 	// Then: the widened receiver still is one
-	assertEquals(wide instanceof Receiver, true);
-	assertEquals(typeof misuse, "function");
+	assertEquals(
+		wide instanceof Receiver,
+		true,
+		"the widened receiver should still be a Receiver",
+	);
+
+	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
 });
 
 Deno.test("a receiver can't send: it has no send, done, fail or deliver", () => {
@@ -101,9 +147,14 @@ Deno.test("a receiver can't send: it has no send, done, fail or deliver", () => 
 	const { receiver } = channel<number>({ panics: definePanicRuntime() });
 
 	// When: its members are read
+
 	// Then: none of them sends
 	for (const name of ["send", "done", "fail", "deliver"]) {
-		assertEquals(name in receiver, false);
+		assertEquals(
+			name in receiver,
+			false,
+			"the receiver should hold no sending method",
+		);
 	}
 });
 
@@ -124,7 +175,11 @@ Deno.test("for await iterates the signals, the terminal included, then stops", a
 	}
 
 	// Then: it read each, the terminal last
-	assertEquals(heard, ["Next", "Next", "Closed"]);
+	assertEquals(
+		heard,
+		["Next", "Next", "Closed"],
+		"the subscriber should hear every signal in order",
+	);
 	assertType<
 		IsExact<typeof signals, AsyncIterableIterator<Signal<number>, undefined>>
 	>(true);
@@ -150,7 +205,11 @@ Deno.test("for await waits for signals sent later", async () => {
 	sender.done();
 
 	// Then: the loop read them and ended
-	assertEquals(await reading, ["Next", "Done"]);
+	assertEquals(
+		await reading,
+		["Next", "Done"],
+		"the loop should read each signal, the terminal last",
+	);
 });
 
 Deno.test("breaking out of for await closes its subscription", async () => {
@@ -169,7 +228,11 @@ Deno.test("breaking out of for await closes its subscription", async () => {
 	const after = await signals.next();
 
 	// Then: the iterator is finished and buffered nothing more
-	assertEquals(after.done, true);
+	assertEquals(
+		after.done,
+		true,
+		"the iterator should be done after it is returned",
+	);
 });
 
 Deno.test("a Receiver is covariant in its error type, and E = never can't fail", () => {
@@ -192,6 +255,8 @@ Deno.test("a Receiver is covariant in its error type, and E = never can't fail",
 	assertEquals(
 		[widened, anyError].every((r) => r instanceof Receiver),
 		true,
+		"widened receivers should still be Receivers",
 	);
-	assertEquals(typeof misuse, "function");
+
+	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
 });

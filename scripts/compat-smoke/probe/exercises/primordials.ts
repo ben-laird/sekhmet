@@ -1,10 +1,11 @@
 /**
  * Exercises `@sekhmet/primordials`: a `Struct` subclass, a `Subtle` creator,
- * and the scoping helpers.
+ * the scoping helpers, and a panic with its id.
  *
  * @module
  */
 
+import { Panic, panic } from "@sekhmet/primordials/panic";
 import { block, define } from "@sekhmet/primordials/scoping";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import { Subtle, useSubtle } from "@sekhmet/primordials/subtle";
@@ -45,5 +46,21 @@ export function exercise(): void {
 		label: "scoping",
 		actual: [label, config.port],
 		expected: ["afternoon", 8080],
+	});
+
+	const thrown = block((): unknown => {
+		try {
+			return panic({ name: "Smoke", message: "it broke", cause: 1 });
+		} catch (caught: unknown) {
+			return caught;
+		}
+	});
+	const isPanic = thrown instanceof Panic;
+	expectEqual({
+		label: "panic throws a Panic with its name, message, cause and UUID",
+		actual: isPanic
+			? [thrown.name, thrown.message, thrown.cause, thrown.id.length]
+			: [],
+		expected: ["Panic (Smoke)", "it broke", 1, 36],
 	});
 }

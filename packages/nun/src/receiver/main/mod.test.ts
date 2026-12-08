@@ -1,6 +1,5 @@
-/** The main Receiver. */
+/** The main Receiver: a mini one with methods, handing out main values. */
 
-import { isolate, union } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import {
 	assertEquals,
@@ -14,10 +13,11 @@ import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { type Envelope, Receiver, stamp } from "./mod.ts";
 
-function valuesOf<T>(receiver: mini.Receiver<T>): T[] {
+/** Subscribes to a receiver, recording the values it hears. */
+function valuesOf<T>(receiver: Receiver<T>): T[] {
 	const values: T[] = [];
-	mini.subscribe(receiver, (signal) => {
-		if (isolate(signal, "Next")) values.push(union(signal));
+	receiver.subscribe((signal) => {
+		if (signal.isNext()) values.push(signal.unwrapNext());
 	});
 	return values;
 }
@@ -35,10 +35,17 @@ Deno.test("main Receiver is a mini one, and fromMini views a mini one over the s
 
 	// Then: the view is main and mini, hears the same node, and a main
 	// receiver views as itself
-	assertInstanceOf(view, Receiver);
-	assertInstanceOf(view, mini.Receiver);
-	assertEquals(values, [1]);
-	assertStrictEquals(Receiver.fromMini(view), view);
+	assertInstanceOf(view, Receiver, "a view should be main");
+
+	assertInstanceOf(view, mini.Receiver, "a view should be mini");
+
+	assertEquals(values, [1], "the view should hear the mini receiver's node");
+
+	assertStrictEquals(
+		Receiver.fromMini(view),
+		view,
+		"fromMini should return a main receiver as itself",
+	);
 });
 
 Deno.test("every combinator method returns a main Receiver, so chains go on", () => {
@@ -63,9 +70,15 @@ Deno.test("every combinator method returns a main Receiver, so chains go on", ()
 	scheduler.run();
 
 	// Then: each step returned a main Receiver, and the value came through
-	assertInstanceOf(chained, Receiver);
+	assertInstanceOf(
+		chained,
+		Receiver,
+		"the chain should end in a main Receiver",
+	);
+
 	assertType<IsExact<typeof chained, Receiver<number>>>(true);
-	assertEquals(values, [500]);
+
+	assertEquals(values, [500], "the value should come through every step");
 });
 
 Deno.test("let(stamp(...)) chains a userland combinator and stays main", () => {
@@ -81,9 +94,15 @@ Deno.test("let(stamp(...)) chains a userland combinator and stays main", () => {
 	sender.send("a");
 
 	// Then: the result is a main Receiver of envelopes
-	assertInstanceOf(stamped, Receiver);
+	assertInstanceOf(stamped, Receiver, "let should hand out a main Receiver");
+
 	assertType<IsExact<typeof stamped, Receiver<Envelope<string>>>>(true);
-	assertEquals(values, [{ seq: 0, time: 0, payload: "a" }]);
+
+	assertEquals(
+		values,
+		[{ seq: 0, time: 0, payload: "a" }],
+		"the value should arrive in an envelope",
+	);
 });
 
 Deno.test("observers of a main Receiver hear main Signals; mini observers hear mini ones", () => {
@@ -109,9 +128,19 @@ Deno.test("observers of a main Receiver hear main Signals; mini observers hear m
 	sender.done();
 
 	// Then: the main observer got main Signals, with their methods; mini got mini
-	assertEquals(heardMain, [true, true]);
-	assertEquals(heardMini, [false, false]);
-	assertEquals(values, [42]);
+	assertEquals(
+		heardMain,
+		[true, true],
+		"a main observer should hear main Signals",
+	);
+
+	assertEquals(
+		heardMini,
+		[false, false],
+		"a mini observer should hear mini Signals",
+	);
+
+	assertEquals(values, [42], "the main observer should read the mapped value");
 });
 
 Deno.test("for await over a main Receiver yields main Signals", async () => {
@@ -137,8 +166,9 @@ Deno.test("for await over a main Receiver yields main Signals", async () => {
 	}
 
 	// Then: both yielded main Signals, the terminal last
-	assertEquals(method, ["main", "main"]);
-	assertEquals(loop, [true, true]);
+	assertEquals(method, ["main", "main"], "iterate should yield main Signals");
+
+	assertEquals(loop, [true, true], "for await should yield main Signals");
 });
 
 Deno.test("unwrap is a method only for a receiver of envelopes", () => {
@@ -152,5 +182,5 @@ Deno.test("unwrap is a method only for a receiver of envelopes", () => {
 	};
 
 	// Then: it doesn't compile
-	assertEquals(typeof misuse, "function");
+	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
 });

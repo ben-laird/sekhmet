@@ -5,6 +5,7 @@
  * @module
  */
 
+import type { Erased } from "@/src/core/mini/core.ts";
 import { match, union } from "@/src/core/mini/exit.ts";
 import { isolate } from "@/src/core/mini/isolate.ts";
 import { Err, Ok, type Result } from "@/src/result/mini/core.ts";
@@ -58,7 +59,10 @@ export function* iter<T>(self: Option<T>): Generator<T, void, undefined> {
  * assertEquals(and(None(), None()), None());
  * ```
  */
-export function and<T, U>(self: Option<T>, optionB: Option<U>): Option<U> {
+export function and<T, U>(
+	self: Option<Erased<T>>,
+	optionB: Option<U>,
+): Option<U> {
 	return match(self)({
 		Some: () => optionB,
 		None,
@@ -152,7 +156,7 @@ export function filter<T, U extends T>(
  * import { None, Some, or } from "@sekhmet/enum/option/mini";
  *
  * assertEquals(or(Some(2), Some(100)), Some(2));
- * assertEquals(or(None<number>(), Some(100)), Some(100));
+ * assertEquals(or(None(), Some(100)), Some(100));
  * assertEquals(or(Some(2), None()), Some(2));
  * assertEquals(or(None(), None()), None());
  * ```
@@ -185,7 +189,7 @@ export function or<T>(self: Option<T>, optionB: Option<T>): Option<T> {
  * };
  *
  * assertEquals(orElse(Some(2), fallback), Some(2)); // fallback not called
- * assertEquals(orElse(None<number>(), fallback), Some(100)); // fallback called
+ * assertEquals(orElse(None(), fallback), Some(100)); // fallback called
  * assertEquals(calls, 1);
  * ```
  */

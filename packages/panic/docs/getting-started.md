@@ -12,8 +12,7 @@ is a complete program you can run.
 ## Install
 
 Add the package, `@sekhmet/enum`, whose `Result` we will use to recover from
-a panic, and `@std/assert`, which each step uses to check its
-output:
+a panic, and `@std/assert`, which each step uses to check its output:
 
 ```sh
 deno add jsr:@sekhmet/panic jsr:@sekhmet/enum jsr:@std/assert
@@ -26,21 +25,25 @@ boundary:
 
 ```ts
 import { definePanicRuntime } from "@sekhmet/panic";
-import { Ok } from "@sekhmet/panic/outcome/mini";
+import { Ok } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
 
 const port = (): number => 8080;
-const result = runtime.catchUnwind(port);
+const caught = runtime.catchUnwind(port);
+const result = caught.poll().expectReady("port is sync");
 
-assertEquals(result, Ok(8080));
+assertEquals(result, Ok(8080), "work that returns should settle Ok");
 ```
 
-The function returned normally, so `catchUnwind` hands its value back wrapped
-in `Ok`. What a boundary returns is an `Outcome`: `Ok` when the work
-returned, or `Panicked` when it threw. A boundary catches only throws, so it
-never returns the `Outcome`'s third variant, an expected `Err`.
+A boundary hands back a `Vow`, a value that may settle now or later, since
+the work may be sync or async. `port` is sync, so the vow settled before
+`catchUnwind` returned: `poll` reads it as `Ready`, and `expectReady`
+unwraps that. The vow and the `Outcome` in it are the main,
+method-chaining forms, so the examples below call their methods. What settled is an `Outcome`: `Ok` when the work returned, or
+`Panicked` when it threw. A boundary catches only throws, so it never
+settles the `Outcome`'s third variant, an expected `Err`.
 
 ## Panic
 
@@ -48,7 +51,6 @@ Now let's make the function panic, as it would if its config had no port:
 
 ```ts
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
-import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { assert, assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -56,16 +58,22 @@ const runtime = definePanicRuntime();
 function port(): number {
 	panic({ message: "config is missing a port", cause: null });
 }
-const result = runtime.catchUnwind(port);
+const result = runtime.catchUnwind(port).poll().expectReady("port is sync");
 
-assert(isPanicked(result));
-const payload = unwrapPanicked(result);
-assert(payload instanceof Panic);
-assertEquals(payload.message, "config is missing a port");
+assert(result.isPanicked(), "work that panics should settle Panicked");
+const payload = result.unwrapPanicked();
+
+assert(payload instanceof Panic, "the Panicked should hold the thrown Panic");
+
+assertEquals(
+	payload.message,
+	"config is missing a port",
+	"the Panic should carry its message",
+);
 ```
 
 `panic` threw a `Panic`, and the boundary caught it: the result is
-`Panicked`, holding the thrown value. Notice that the program kept running after the
+`Panicked`, holding that `Panic`. Notice that the program kept running after the
 panic.
 
 Run it, and you will also see a report on standard error that starts with
@@ -93,14 +101,20 @@ function port(): number {
 }
 runtime.catchUnwind(port);
 
-assertEquals(reports.length, 1);
+assertEquals(reports.length, 1, "the hook should report the panic once");
 const [report] = reports;
-assert(report instanceof Panic);
-assertEquals(report.message, "config is missing a port");
+
+assert(report instanceof Panic, "the hook should be given the thrown Panic");
+
+assertEquals(
+	report.message,
+	"config is missing a port",
+	"the reported Panic should carry its message",
+);
 ```
 
 The boundary called our hook once, with the panic as its payload, before it
-returned the `Panicked`. Nothing was written to standard error this time.
+settled the `Panicked`. Nothing was written to standard error this time.
 
 ## Recover with a fallback
 
@@ -109,8 +123,7 @@ while reading the port falls back to a default, with `recover`:
 
 ```ts
 import { definePanicRuntime, panic } from "@sekhmet/panic";
-import { Ok } from "@sekhmet/enum/result/mini/core";
-import { recover, unwrap } from "@sekhmet/panic/outcome/mini";
+import { Ok } from "@sekhmet/enum/result";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -122,10 +135,12 @@ runtime.setHook(({ payload }) => {
 function port(): number {
 	panic({ message: "config is missing a port", cause: null });
 }
-const chosen = unwrap(recover(runtime.catchUnwind(port), () => Ok(3000)));
+const exit = runtime.catchUnwind(port).poll().expectReady("port is sync");
+const chosen = exit.recover(() => Ok(3000)).unwrap();
 
-assertEquals(chosen, 3000);
-assertEquals(reports.length, 1);
+assertEquals(chosen, 3000, "the panic should be recovered with the fallback");
+
+assertEquals(reports.length, 1, "the hook should still report the panic once");
 ```
 
 The program kept going with a usable port. `unwrapOr` would not have done:

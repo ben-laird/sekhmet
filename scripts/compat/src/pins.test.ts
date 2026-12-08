@@ -44,6 +44,7 @@ Deno.test("the compat workflow and README install the Playwright deno.json pins"
 	// Then: each names exactly the pinned version, since every Playwright
 	// release expects its own browser builds
 	assertEquals(inWorkflow, new Set([pin]));
+
 	assertEquals(inReadme, new Set([pin]));
 });
 
@@ -59,5 +60,6 @@ Deno.test("the suite and the smoke run workerd under one compatibility date", as
 
 	// Then: it is the suite's, a date the pinned Miniflare knows
 	assertEquals(smokeDate, WORKERD_COMPATIBILITY_DATE);
+
 	assertMatch(WORKERD_COMPATIBILITY_DATE, /^\d{4}-\d{2}-\d{2}$/);
 });

@@ -3,8 +3,10 @@
  * reads, and a decoder from the raw JSON into it.
  *
  * Only the signatures of functions and the headers of classes are decoded in
- * full. Type aliases and interfaces are recorded by name and kind alone, since
- * the generator only re-exports them.
+ * full. Type aliases are recorded by name and kind alone, since the
+ * generator only re-exports them. An interface made of plain properties
+ * also keeps its shape, which main re-declares when a field names a main
+ * class.
  *
  * @module
  */
@@ -175,6 +177,57 @@ export interface OtherDeclaration {
 	readonly typeOnly: boolean;
 	/** An interface's own property names (not inherited ones); absent otherwise. */
 	readonly properties?: readonly string[];
+	/**
+	 * An interface's shape, when it is made of plain properties only (no
+	 * `extends`, methods, call or index signatures) and every one decodes;
+	 * absent otherwise.
+	 */
+	readonly shape?: InterfaceShape;
+	/**
+	 * A type alias's definition, when its location and type parameters
+	 * decode; absent otherwise.
+	 */
+	readonly aliased?: TypeAliasShape;
+}
+
+/** A type alias's definition: what main needs to read a variants alias. */
+export interface TypeAliasShape {
+	/** Where it starts. */
+	readonly location: Location;
+	/** Its type parameters. */
+	readonly typeParams: readonly TypeParam[];
+	/**
+	 * Its variants, when it names enum's `Split<{ … }>`; absent otherwise.
+	 * Each decodes on its own, so a variant main can't read spoils only
+	 * itself.
+	 */
+	readonly split?: readonly SplitVariant[];
+}
+
+/** A variant of a `Split<{ … }>` alias. */
+export interface SplitVariant {
+	/** Its kind, the property's name. */
+	readonly kind: string;
+	/** Its tuple type, or why it doesn't decode. */
+	readonly type: Decoded<TypeNode>;
+}
+
+/** A property of an interface, with its docs. */
+export interface InterfaceField extends Property {
+	/** The property's JSDoc description (empty when it has none). */
+	readonly doc: string;
+}
+
+/** An interface made of plain properties: what main needs to re-declare it. */
+export interface InterfaceShape {
+	/** Where it starts. */
+	readonly location: Location;
+	/** Its JSDoc, if any. */
+	readonly jsDoc: JsDoc | undefined;
+	/** Its type parameters. */
+	readonly typeParams: readonly TypeParam[];
+	/** Its properties, in source order. */
+	readonly fields: readonly InterfaceField[];
 }
 
 /** One declaration of an exported symbol. */
@@ -694,7 +747,75 @@ function propertyName(value: unknown, path: string): Decoded<string> {
 	return string(field(property.value, "name"), `${path}.name`);
 }
 
-/** An interface, kept by its own property names (to check borrowed fields). */
+/** An interface property with its JSDoc description. */
+function decodeField(value: unknown, path: string): Decoded<InterfaceField> {
+	const property = decodeProperty(value, path);
+	if (!property.ok) return property;
+	const raw = object(value, path);
+	if (!raw.ok) return raw;
+	const jsDoc = decodeJsDoc(field(raw.value, "jsDoc"), `${path}.jsDoc`);
+	if (!jsDoc.ok) return jsDoc;
+
+	return ok({ ...property.value, doc: jsDoc.value?.doc ?? "" });
+}
+
+const NON_PROPERTY_MEMBERS = [
+	"extends",
+	"methods",
+	"callSignatures",
+	"indexSignatures",
+] as const;
+
+/**
+ * An interface's shape, or `undefined` when it isn't made of plain
+ * properties only.
+ */
+function decodeShape({
+	decl,
+	def,
+	path,
+}: {
+	decl: object;
+	def: object;
+	path: string;
+}): Decoded<InterfaceShape | undefined> {
+	const plain = NON_PROPERTY_MEMBERS.every((key) => {
+		const members = field(def, key);
+		return !Array.isArray(members) || members.length === 0;
+	});
+	if (!plain) return ok(undefined);
+
+	const location = decodeLocation(field(decl, "location"), `${path}.location`);
+	if (!location.ok) return location;
+	const jsDoc = decodeJsDoc(field(decl, "jsDoc"), `${path}.jsDoc`);
+	if (!jsDoc.ok) return jsDoc;
+	const typeParams = list(
+		field(def, "typeParams"),
+		`${path}.def.typeParams`,
+		decodeTypeParam,
+	);
+	if (!typeParams.ok) return typeParams;
+	const fields = list(
+		field(def, "properties"),
+		`${path}.def.properties`,
+		decodeField,
+	);
+	if (!fields.ok) return fields;
+
+	return ok({
+		location: location.value,
+		jsDoc: jsDoc.value,
+		typeParams: typeParams.value,
+		fields: fields.value,
+	});
+}
+
+/**
+ * An interface, kept by its own property names (to check borrowed fields)
+ * and, when it is made of plain properties, by its shape (to re-declare it
+ * in main). A shape that doesn't decode is left out rather than failing, so
+ * an interface main only re-exports may use any type.
+ */
 function decodeInterface(decl: object, path: string): Decoded<Declaration> {
 	const def = object(field(decl, "def"), `${path}.def`);
 	if (!def.ok) return def;
@@ -704,8 +825,126 @@ function decodeInterface(decl: object, path: string): Decoded<Declaration> {
 		propertyName,
 	);
 	if (!properties.ok) return properties;
+	const shape = decodeShape({ decl, def: def.value, path });
+	if (!shape.ok || shape.value === undefined) {
+		return ok({ kind: "other", typeOnly: true, properties: properties.value });
+	}
 
-	return ok({ kind: "other", typeOnly: true, properties: properties.value });
+	return ok({
+		kind: "other",
+		typeOnly: true,
+		properties: properties.value,
+		shape: shape.value,
+	});
+}
+
+/** A variant of a `Split<{ … }>` spec: its kind, and its type decoded alone. */
+function decodeSplitVariant(
+	value: unknown,
+	path: string,
+): SplitVariant | undefined {
+	const prop = object(value, path);
+	if (!prop.ok) return undefined;
+	const kind = string(field(prop.value, "name"), `${path}.name`);
+	if (!kind.ok || field(prop.value, "computed") === true) return undefined;
+
+	const tsType = field(prop.value, "tsType");
+	if (tsType === undefined) {
+		return { kind: kind.value, type: fail(path, "expected a variant tuple") };
+	}
+
+	return { kind: kind.value, type: decodeType(tsType, `${path}.tsType`) };
+}
+
+/**
+ * The variants of a `Split<{ … }>`, enum's spelling of a variants alias,
+ * or `undefined` for any other type. Only the reference and the spec's
+ * property names must decode; each variant's type decodes on its own.
+ */
+function decodeSplit(
+	value: unknown,
+	path: string,
+): readonly SplitVariant[] | undefined {
+	const type = object(value, path);
+	if (!type.ok || field(type.value, "kind") !== "typeRef") return undefined;
+	const at = `${path}.value`;
+	const ref = object(field(type.value, "value"), at);
+	if (!ref.ok) return undefined;
+
+	const name = string(field(ref.value, "typeName"), `${at}.typeName`);
+	const resolution = decodeResolution(
+		field(ref.value, "resolution"),
+		`${at}.resolution`,
+	);
+	if (!name.ok || !resolution.ok) return undefined;
+	const original =
+		resolution.value.kind === "import" ? resolution.value.name : name.value;
+	if (resolution.value.kind === "typeParam" || original !== "Split") {
+		return undefined;
+	}
+
+	const args = array(field(ref.value, "typeParams"), `${at}.typeParams`);
+	if (!args.ok) return undefined;
+	const specAt = `${at}.typeParams[0]`;
+	const spec = object(args.value[0], specAt);
+	if (!spec.ok || field(spec.value, "kind") !== "typeLiteral") {
+		return undefined;
+	}
+	const members = object(field(spec.value, "value"), `${specAt}.value`);
+	if (!members.ok) return undefined;
+	for (const key of ["methods", "callSignatures", "indexSignatures"]) {
+		const other = field(members.value, key);
+		if (Array.isArray(other) && other.length > 0) return undefined;
+	}
+
+	const propertiesAt = `${specAt}.value.properties`;
+	const properties = array(field(members.value, "properties"), propertiesAt);
+	if (!properties.ok) return undefined;
+	const variants: SplitVariant[] = [];
+	for (const [i, property] of properties.value.entries()) {
+		const variant = decodeSplitVariant(property, `${propertiesAt}[${i}]`);
+		if (variant === undefined) return undefined;
+
+		variants.push(variant);
+	}
+
+	return variants;
+}
+
+/**
+ * A type alias's definition, or `undefined` when its location or type
+ * parameters don't decode: an alias main only re-exports may use any type.
+ */
+function decodeAliasShape(
+	decl: object,
+	path: string,
+): TypeAliasShape | undefined {
+	const def = object(field(decl, "def"), `${path}.def`);
+	if (!def.ok || field(def.value, "tsType") === undefined) return undefined;
+
+	const location = decodeLocation(field(decl, "location"), `${path}.location`);
+	const typeParams = list(
+		field(def.value, "typeParams"),
+		`${path}.def.typeParams`,
+		decodeTypeParam,
+	);
+	if (!location.ok || !typeParams.ok) return undefined;
+
+	const split = decodeSplit(field(def.value, "tsType"), `${path}.def.tsType`);
+
+	return {
+		location: location.value,
+		typeParams: typeParams.value,
+		...(split === undefined ? {} : { split }),
+	};
+}
+
+/** A type alias, kept by its definition when that decodes. */
+function decodeTypeAlias(decl: object, path: string): Declaration {
+	const aliased = decodeAliasShape(decl, path);
+	if (aliased === undefined) return { kind: "other", typeOnly: true };
+
+	return { kind: "other", typeOnly: true, aliased };
 }
 
 function decodeDeclaration(value: unknown, path: string): Decoded<Declaration> {
@@ -714,6 +953,7 @@ function decodeDeclaration(value: unknown, path: string): Decoded<Declaration> {
 
 	const kind = field(decl.value, "kind");
 	if (kind === "interface") return decodeInterface(decl.value, path);
+	if (kind === "typeAlias") return ok(decodeTypeAlias(decl.value, path));
 	if (kind !== "function" && kind !== "class") {
 		return ok({ kind: "other", typeOnly: TYPE_ONLY_KINDS.has(kind) });
 	}

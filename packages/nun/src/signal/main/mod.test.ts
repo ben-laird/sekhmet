@@ -1,6 +1,5 @@
-/** The main Signal. */
+/** The main Signal: a mini one with methods, handing out main values. */
 
-import { unionKinds } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import {
 	assertEquals,
@@ -16,18 +15,30 @@ Deno.test("main Signal is a mini one, and fromMini views a mini one", () => {
 	const view = Signal.fromMini(miniSignal);
 	const main = Done<number>();
 
-	// When: each is checked against both classes
+	// When: the view is read
+	const viewIsNext = view.isNext();
+
 	// Then: both are main and mini, and a main signal views as itself
-	assertInstanceOf(view, Signal);
-	assertInstanceOf(main, mini.Signal);
-	assertEquals(unionKinds(view), "Next");
-	assertStrictEquals(Signal.fromMini(main), main);
+	assertInstanceOf(view, Signal, "a view should be main");
+
+	assertInstanceOf(main, mini.Signal, "a main signal should be mini");
+
+	assertEquals(viewIsNext, true, "the view should read the mini variant");
+
+	assertStrictEquals(
+		Signal.fromMini(main),
+		main,
+		"fromMini should return a main signal as itself",
+	);
 });
 
 Deno.test("main Signal methods read it and return main values", () => {
+	/** The value the Next signal holds; doubled by the mapping. */
+	const VALUE = 21;
+
 	// Given: one main signal of each kind
 	const signals: Signal<number, string>[] = [
-		Next(21),
+		Next(VALUE),
 		Done(),
 		Failed("x"),
 		Closed({ by: "sender" }),
@@ -38,14 +49,27 @@ Deno.test("main Signal methods read it and return main values", () => {
 	const closings = signals.map((signal) => signal.closed());
 
 	// Then: map returns main signals, and the accessors main Options
-	assertInstanceOf(mapped[0], Signal);
-	assertEquals(mapped[0]?.unwrapNext(), 42);
+	assertInstanceOf(mapped[0], Signal, "map should hand out a main Signal");
+
+	assertEquals(
+		mapped[0]?.unwrapNext(),
+		VALUE * 2,
+		"map should map the Next value",
+	);
+
 	assertEquals(
 		signals.map((signal) => signal.isTerminal()),
 		[false, true, true, true],
+		"every variant but Next should be a terminal",
 	);
+
 	for (const closing of closings) {
-		assertInstanceOf(closing, Option);
+		assertInstanceOf(closing, Option, "closed should hand out a main Option");
 	}
-	assertEquals(closings[3]?.unwrap(), { by: "sender" });
+
+	assertEquals(
+		closings[3]?.unwrap(),
+		{ by: "sender" },
+		"closed should read Closed's payload",
+	);
 });

@@ -4,7 +4,6 @@
  * and body reads `undefined`. Otherwise it stays required.
  */
 
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, planJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -14,20 +13,45 @@ interface Config {
 
 Deno.test("a factory that ignores its parameter needs no meta", async () => {
 	// Given: a kit whose factory ignores its parameter, so its metadata is unknown
+	/** What the build job returns. */
+	const OUT_DIR = "dist";
+
+	/** The build job's name. */
+	const BUILD = "build";
+
 	const { job } = defineJobs(() => ({}));
-	const build = job({ name: "build", run: () => "dist" });
+	const build = job({ name: BUILD, run: () => OUT_DIR });
 
 	// When: it runs and plans with meta omitted, and with meta: null as before
-	const omitted = unwrap(await runJobs({ jobs: { build } }));
-	const asBefore = unwrap(await runJobs({ jobs: { build }, meta: null }));
-	const planned = unwrap(planJobs({ jobs: { build } }));
-	const plannedAsBefore = unwrap(planJobs({ jobs: { build }, meta: null }));
+	const omitted = (await runJobs({ jobs: { build } })).unwrap();
+	const asBefore = (await runJobs({ jobs: { build }, meta: null })).unwrap();
+	const planned = planJobs({ jobs: { build } }).unwrap();
+	const plannedAsBefore = planJobs({ jobs: { build }, meta: null }).unwrap();
 
 	// Then: both forms compile and run the same graph
-	assertEquals(omitted.outcomes.build, Succeeded("dist"));
-	assertEquals(asBefore.outcomes.build, Succeeded("dist"));
-	assertEquals([...planned.jobs.keys()], ["build"]);
-	assertEquals([...plannedAsBefore.jobs.keys()], ["build"]);
+	assertEquals(
+		omitted.outcomes.build,
+		Succeeded(OUT_DIR),
+		"a run with meta omitted should run the job",
+	);
+
+	assertEquals(
+		asBefore.outcomes.build,
+		Succeeded(OUT_DIR),
+		"a run with meta: null should run the job",
+	);
+
+	assertEquals(
+		[...planned.jobs.keys()],
+		[BUILD],
+		"a dry run with meta omitted should plan the job",
+	);
+
+	assertEquals(
+		[...plannedAsBefore.jobs.keys()],
+		[BUILD],
+		"a dry run with meta: null should plan the job",
+	);
 });
 
 Deno.test("an omitted meta reaches plans, the factory and run as undefined", async () => {
@@ -49,14 +73,18 @@ Deno.test("an omitted meta reaches plans, the factory and run as undefined", asy
 	});
 
 	// When: it runs with meta omitted
-	unwrap(await runJobs({ jobs: { deploy } }));
+	(await runJobs({ jobs: { deploy } })).unwrap();
 
 	// Then: each saw undefined
-	assertEquals(seen, [
-		{ by: "plan", meta: undefined },
-		{ by: "factory", meta: undefined },
-		{ by: "run", meta: undefined },
-	]);
+	assertEquals(
+		seen,
+		[
+			{ by: "plan", meta: undefined },
+			{ by: "factory", meta: undefined },
+			{ by: "run", meta: undefined },
+		],
+		"the plan, the factory and run should each see an undefined meta",
+	);
 });
 
 Deno.test("an omitted meta reaches a dry run's plans as undefined", () => {
@@ -73,19 +101,26 @@ Deno.test("an omitted meta reaches a dry run's plans as undefined", () => {
 	});
 
 	// When: it plans with meta omitted
-	unwrap(planJobs({ jobs: { deploy } }));
+	planJobs({ jobs: { deploy } }).unwrap();
 
 	// Then: the plan saw undefined
-	assertEquals(seen, [undefined]);
+	assertEquals(
+		seen,
+		[undefined],
+		"a dry run's plan should see an undefined meta",
+	);
 });
 
 Deno.test("a metadata type that rejects undefined keeps meta required", async () => {
 	// Given: a kit whose metadata is a Config, and one whose metadata accepts undefined
+	/** The deploy target the given meta names. */
+	const TARGET = "prod";
+
 	const { job } = defineJobs((meta: Config) => meta);
 	const deploy = job({ name: "deploy", run: (r) => r.ctx.target });
 	const optional = defineJobs((_meta: Config | undefined) => ({}));
 	const lint = optional.job({ name: "lint", run: () => {} });
-	const meta: Config = { target: "prod" };
+	const meta: Config = { target: TARGET };
 
 	// When: meta is omitted for the Config roots, alone or mixed, and then given
 	const check = (): void => {
@@ -96,30 +131,54 @@ Deno.test("a metadata type that rejects undefined keeps meta required", async ()
 		// @ts-expect-error: one root that rejects undefined makes it required
 		runJobs({ jobs: { deploy, lint } });
 	};
-	const report = unwrap(await runJobs({ jobs: { deploy, lint }, meta }));
+	const report = (await runJobs({ jobs: { deploy, lint }, meta })).unwrap();
 
 	// Then: the omissions don't compile, and mixed roots run given meta
-	assertEquals(typeof check, "function");
-	assertEquals(report.outcomes.deploy, Succeeded("prod"));
+	assertEquals(
+		typeof check,
+		"function",
+		"the type checks should compile as a function that is never called",
+	);
+
+	assertEquals(
+		report.outcomes.deploy,
+		Succeeded(TARGET),
+		"mixed roots given meta should run, the Config root reading it",
+	);
 });
 
 Deno.test("mixed roots whose metadata all accept undefined need no meta", async () => {
 	// Given: roots from a kit with unknown metadata and one with Config | undefined
+	/** What deploy returns with no target. */
+	const NOWHERE = "nowhere";
+
+	/** The deploy target the given meta names. */
+	const TARGET = "prod";
+
 	const loose = defineJobs(() => ({}));
 	const optional = defineJobs((meta: Config | undefined) => meta);
 	const build = loose.job({ name: "build", run: () => "dist" });
 	const deploy = optional.job({
 		name: "deploy",
-		run: (r) => r.ctx?.target ?? "nowhere",
+		run: (r) => r.ctx?.target ?? NOWHERE,
 	});
 
 	// When: they run together with meta omitted, and with a Config
-	const omitted = unwrap(await runJobs({ jobs: { build, deploy } }));
-	const given = unwrap(
-		await runJobs({ jobs: { build, deploy }, meta: { target: "prod" } }),
-	);
+	const omitted = (await runJobs({ jobs: { build, deploy } })).unwrap();
+	const given = (
+		await runJobs({ jobs: { build, deploy }, meta: { target: TARGET } })
+	).unwrap();
 
 	// Then: both compile, and each run sees the meta it was given
-	assertEquals(omitted.outcomes.deploy, Succeeded("nowhere"));
-	assertEquals(given.outcomes.deploy, Succeeded("prod"));
+	assertEquals(
+		omitted.outcomes.deploy,
+		Succeeded(NOWHERE),
+		"a run with meta omitted should give deploy no target",
+	);
+
+	assertEquals(
+		given.outcomes.deploy,
+		Succeeded(TARGET),
+		"a run given a Config should give deploy its target",
+	);
 });

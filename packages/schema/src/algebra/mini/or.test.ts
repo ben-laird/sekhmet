@@ -1,17 +1,21 @@
-import { unionKinds, union as variant } from "@sekhmet/enum/core/mini/exit";
+/**
+ * How `or` combines two schemas: it tries the left side, then the right, and
+ * stands for the flat `union` of its sides, so chains and un-annotated unions
+ * spread into one union node and fail with one InvalidUnion issue.
+ */
+
+import * as exit from "@sekhmet/enum/core/mini/exit";
 import { Err, Ok, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { resume } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { wait } from "@sekhmet/vow";
+import { wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { union } from "@/src/composites/mini/union.ts";
-import { Schema as MainSchema } from "@/src/core/main/mod.ts";
+import * as main from "@/src/core/main/mod.ts";
 import { annotationKey } from "@/src/core/mini/annotation.ts";
-import type { SchemaIssue } from "@/src/core/mini/issue.ts";
 import type { Issues } from "@/src/core/mini/issues.ts";
-import { children, nodeOf, SchemaNode } from "@/src/core/mini/node.ts";
 import {
 	type ErrorOf,
 	type Input,
@@ -20,6 +24,9 @@ import {
 	parseSync,
 	Schema,
 } from "@/src/core/mini/schema.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
+import { UnionNode } from "@/src/node/mini/core.ts";
+import { children, nodeOf } from "@/src/node/mini/walk.ts";
 import { or } from "./or.ts";
 
 const panics = definePanicRuntime();
@@ -52,9 +59,19 @@ Deno.test("or tries left, then right", () => {
 	const either = or({ left: text, right: count });
 
 	// When: parsing what each side accepts
+
 	// Then: both are accepted
-	assertEquals(unwrap(parseSync(either, "a")), "a");
-	assertEquals(unwrap(parseSync(either, 1)), 1);
+	assertEquals(
+		unwrap(parseSync(either, { input: "a", panics })),
+		"a",
+		"or should accept a value its left side accepts",
+	);
+
+	assertEquals(
+		unwrap(parseSync(either, { input: 1, panics })),
+		1,
+		"or should accept a value only its right side accepts",
+	);
 });
 
 Deno.test("or doesn't run right when left succeeds", () => {
@@ -69,10 +86,14 @@ Deno.test("or doesn't run right when left succeeds", () => {
 	const either = or({ left: text, right: counted });
 
 	// When: parsing what left accepts
-	parseSync(either, "a");
+	parseSync(either, { input: "a", panics });
 
 	// Then: right never ran
-	assertEquals(calls, 0);
+	assertEquals(
+		calls,
+		0,
+		"or should not try its right side once its left side has succeeded",
+	);
 });
 
 Deno.test("or fails exactly like the union of its sides", async () => {
@@ -89,7 +110,11 @@ Deno.test("or fails exactly like the union of its sides", async () => {
 	);
 
 	// Then: the errors are equal: one InvalidUnion with each branch's issues
-	assertEquals(found, expected);
+	assertEquals(
+		found,
+		expected,
+		"or should fail with the same InvalidUnion issue as the union of its sides",
+	);
 });
 
 Deno.test("or chains flatten into one union", async () => {
@@ -105,15 +130,27 @@ Deno.test("or chains flatten into one union", async () => {
 	);
 
 	// When: each chain accepts a value of the last side, and rejects another
+
 	// Then: it accepts what any side accepts, fails with one InvalidUnion of
 	// three branches, and records the flat union's node
 	for (const chain of [leftChain, rightChain]) {
-		assertEquals(unwrap(parseSync(chain, true)), true);
+		assertEquals(
+			unwrap(parseSync(chain, { input: true, panics })),
+			true,
+			"a chain of ors should accept a value only its last side accepts",
+		);
+
 		assertEquals(
 			unwrapErr(resume(await wait(parse(chain, { input: null, panics })))),
 			expected,
+			"a chain of ors should fail with one InvalidUnion of all three branches",
 		);
-		assertEquals(nodeOf(chain), nodeOf(flat));
+
+		assertEquals(
+			nodeOf(chain),
+			nodeOf(flat),
+			"a chain of ors should record the flat union's node",
+		);
 	}
 });
 
@@ -124,9 +161,19 @@ Deno.test("or spreads an un-annotated union written with union", () => {
 	const nested = or({ left: union([inner]), right: flag });
 
 	// When: reading their nodes
+
 	// Then: each spreads its union's options one level deep only
-	assertEquals(nodeOf(extended), nodeOf(union([text, count, flag])));
-	assertEquals(nodeOf(nested), nodeOf(union([inner, flag])));
+	assertEquals(
+		nodeOf(extended),
+		nodeOf(union([text, count, flag])),
+		"or should spread an un-annotated union's options beside the other side",
+	);
+
+	assertEquals(
+		nodeOf(nested),
+		nodeOf(union([inner, flag])),
+		"or should spread a union of a union one level deep only",
+	);
 });
 
 Deno.test("or keeps an annotated union whole", async () => {
@@ -142,7 +189,12 @@ Deno.test("or keeps an annotated union whole", async () => {
 	const extended = or({ left: labelled, right: flag });
 
 	// Then: the annotated union is one branch, so the issue has two branches
-	assertEquals(variant(nodeOf(extended)), { options: [labelled, flag] });
+	assertEquals(
+		exit.union(nodeOf(extended)),
+		{ options: [labelled, flag] },
+		"or should keep an annotated union as one option, not spread it",
+	);
+
 	assertEquals(
 		unwrapErr(resume(await wait(parse(extended, { input: null, panics })))),
 		unwrapErr(
@@ -150,16 +202,20 @@ Deno.test("or keeps an annotated union whole", async () => {
 				await wait(parse(union([labelled, flag]), { input: null, panics })),
 			),
 		),
+		"or should fail like a two-branch union with the annotated union as one branch",
 	);
 });
 
 Deno.test("or of two non-unions is a union of the two", () => {
 	// Given: two schemas that are not unions
+
 	// When: combining them with or
+
 	// Then: the node is the union of both, in order
 	assertEquals(
 		nodeOf(or({ left: text, right: count })),
-		new SchemaNode("Union", { options: [text, count] }),
+		UnionNode({ options: [text, count] }),
+		"or of two non-unions should record a Union node of both, left first",
 	);
 });
 
@@ -169,9 +225,19 @@ Deno.test("or stays resolved when both sides are, and is pending otherwise", () 
 	const later = or({ left: text, right: laterCount });
 
 	// When: parsing a value only the right side accepts
+
 	// Then: the parse's timing follows the sides that ran
-	assertEquals(unionKinds(parse(now, { input: 1, panics })), "Resolved");
-	assertEquals(unionKinds(parse(later, { input: 1, panics })), "Pending");
+	assertEquals(
+		exit.unionKinds(parse(now, { input: 1, panics })),
+		"Resolved",
+		"or of two sync sides should resolve its parse at once",
+	);
+
+	assertEquals(
+		exit.unionKinds(parse(later, { input: 1, panics })),
+		"Pending",
+		"or should be pending when the async right side it ran is",
+	);
 });
 
 Deno.test("or's types: input intersects, output unions, error is Issues", () => {
@@ -196,14 +262,34 @@ Deno.test("or has no view, in its type or at runtime: how many options it flatte
 
 	// When: or-ing them with the function and with main's .with.or
 	const any = or({ left: either, right: flag });
-	const anyMain = MainSchema.fromMini(either).with.or(flag);
+	const anyMain = main.Schema.fromMini(either).with.or(flag);
 
 	// Then: neither has an own property, though each node has all three
 	// options
 	// @ts-expect-error or returns a plain Schema, with no options
-	assertEquals(any.options, undefined);
-	assertEquals(Object.keys(any), []);
-	assertEquals(Object.keys(anyMain), []);
-	assertEquals(children(nodeOf(any)), [text, count, flag]);
-	assertEquals(children(nodeOf(anyMain)), [text, count, flag]);
+	assertEquals(any.options, undefined, "or should expose no options view");
+
+	assertEquals(
+		Object.keys(any),
+		[],
+		"or's schema should have no own properties at runtime",
+	);
+
+	assertEquals(
+		Object.keys(anyMain),
+		[],
+		"main's .with.or should have no own properties at runtime either",
+	);
+
+	assertEquals(
+		children(nodeOf(any)),
+		[text, count, flag],
+		"or's node should still hold all three flattened options",
+	);
+
+	assertEquals(
+		children(nodeOf(anyMain)),
+		[text, count, flag],
+		"main's .with.or node should still hold all three flattened options",
+	);
 });

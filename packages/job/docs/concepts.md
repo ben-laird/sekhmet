@@ -229,11 +229,13 @@ the rule with `all(needs).isSucceeded()`.
 
 Outcomes have no `match` method. Matching is the one place outcome code
 uses enum's own `match(outcome)({ … })`, so there is one way to match any
-enum in the repo. The other methods mirror `Result`'s names: `value()`,
-`error()` and `blockedBy()` return `Option`s, and `map`, `toResult` and
-`catchFailure` transform the outcome. `@sekhmet/job/end` has them as
-methods, and `@sekhmet/job/end/mini` as tree-shakable functions of the
-same names.
+enum in the repo. Each accessor is named after the variant it reads, as
+`Result`'s `ok()` and `err()` are: `succeeded()`, `failed()` and `blocked()`
+return `Option`s; `expect`, `unwrap`, `unwrapOr` and `unwrapOrElse` take a
+success's value out, as `Result`'s do for `Ok`, and `expectFailed`,
+`unwrapBlocked` and their siblings take the other payloads; and `map`, `toResult` and
+`catchFailure` transform the outcome. `@sekhmet/job/end` has them as methods, and
+`@sekhmet/job/end/mini` as tree-shakable functions of the same names.
 
 ## Everything is planned before anything runs
 
@@ -258,6 +260,11 @@ panics:
   body sees its signal abort, and `runJobs` rejects with the error once
   every job has settled;
 - calling `r.step` after the body finished panics.
+
+Each of these misuse panics carries an issue as its cause, whose code names
+the misuse (`job/UndeclaredGuardRead`, `job/StepAfterFinish`, …; see the
+[glossary](glossary.md)), so a report says what went wrong and a test can
+check the code.
 
 Planning up front is also what makes `planJobs`, the dry run, possible: it
 is the same pass, without the bodies. An earlier design let a plan await

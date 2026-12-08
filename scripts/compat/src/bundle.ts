@@ -1,7 +1,7 @@
 /**
- * Builds the suite bundle: finds every package test file, renders the suite
- * entry, bundles it to plain ESM with `deno bundle` (which honours the
- * workspace import maps) and writes the launchers beside it.
+ * Builds the suite bundle: finds every package and integration test file,
+ * renders the suite entry, bundles it to plain ESM with `deno bundle` (which
+ * honours the workspace import maps) and writes the launchers beside it.
  *
  * @module
  */
@@ -13,6 +13,7 @@ import {
 	locateTestFile,
 	PROCESS_LAUNCHER,
 	PROCESS_LAUNCHER_SOURCE,
+	ROOT_TESTS,
 	renderSuiteEntry,
 	WORKER_LAUNCHER,
 	WORKER_LAUNCHER_SOURCE,
@@ -23,7 +24,18 @@ const SUITE_SOURCE = fromFileUrl(new URL("./suite.ts", import.meta.url));
 const UNCAUGHT_SOURCE = fromFileUrl(new URL("./uncaught.ts", import.meta.url));
 
 /**
- * Lists every `*.test.ts` file under `packages/`, sorted by path.
+ * Where the suite's test files live: every package's, its co-located unit
+ * tests and its `tests/` integration tests alike, and the root member's
+ * cross-package integration tests.
+ */
+const TEST_FILE_GLOBS: readonly string[] = [
+	"packages/*/**/*.test.ts",
+	`${ROOT_TESTS}/**/*.test.ts`,
+];
+
+/**
+ * Lists every `*.test.ts` file under `packages/` and the root `tests/`,
+ * sorted by path.
  *
  * @param root - The absolute repository root
  * @returns The test files' locations
@@ -32,13 +44,15 @@ export async function discoverTestFiles(
 	root: string,
 ): Promise<TestFileLocation[]> {
 	const files: TestFileLocation[] = [];
-	const matches = expandGlob("packages/*/**/*.test.ts", {
-		root,
-		includeDirs: false,
-		exclude: ["**/node_modules/**"],
-	});
-	for await (const { path } of matches) {
-		files.push(locateTestFile({ root, file: path }));
+	for (const glob of TEST_FILE_GLOBS) {
+		const matches = expandGlob(glob, {
+			root,
+			includeDirs: false,
+			exclude: ["**/node_modules/**"],
+		});
+		for await (const { path } of matches) {
+			files.push(locateTestFile({ root, file: path }));
+		}
 	}
 	return files.sort((a, b) => a.path.localeCompare(b.path));
 }

@@ -39,13 +39,15 @@ const greeting = findName(1)
 	.map((name) => `Hello, ${name}`)
 	.unwrapOr("Hello, stranger");
 
-assertEquals(greeting, "Hello, Ada");
-assertEquals(findName(2).isNone(), true);
+assertEquals(greeting, "Hello, Ada", "a known user should be greeted by name");
+
+assertEquals(findName(2).isNone(), true, "an unknown id should find no name");
 ```
 
-`unwrap()` returns the value or throws when there is none. Treat a throw as a
-bug (a panic), not as error handling: prefer `unwrapOr`, `unwrapOrElse` (on
-`Result`), `mapOr`, or a `match`.
+`unwrap()` returns the value or panics when there is none: it throws a `Panic`
+whose cause is an `enum/UnexpectedVariant` issue (see
+[Concepts](concepts.md#panics)). Treat a panic as a bug, not as error handling:
+prefer `unwrapOr`, `unwrapOrElse` (on `Result`), `mapOr`, or a `match`.
 
 ## An operation that can fail: `Result`
 
@@ -68,14 +70,22 @@ function checkAdult(age: number): Result<number, string> {
 }
 
 // andThen chains steps that can each fail; the first Err wins
-assertEquals(parseAge("42").andThen(checkAdult).unwrapOr(0), 42);
+assertEquals(
+	parseAge("42").andThen(checkAdult).unwrapOr(0),
+	42,
+	"an adult age should pass both steps",
+);
+
 assertEquals(
 	parseAge("12").andThen(checkAdult).unwrapErr(),
 	"must be an adult",
+	"a child's age should fail the adult check",
 );
+
 assertEquals(
 	parseAge("x").andThen(checkAdult).unwrapErr(),
 	"not a whole number: x",
+	"text that is no number should fail the first step",
 );
 ```
 
@@ -97,8 +107,13 @@ function describe(result: Result<number, string>): string {
 	});
 }
 
-assertEquals(describe(Ok(1)), "got 1");
-assertEquals(describe(Err("timeout")), "failed: timeout");
+assertEquals(describe(Ok(1)), "got 1", "an Ok should take the Ok arm");
+
+assertEquals(
+	describe(Err("timeout")),
+	"failed: timeout",
+	"an Err should take the Err arm",
+);
 ```
 
 ## Converting between them
@@ -117,11 +132,21 @@ assertEquals(
 		.map((n) => n + 1)
 		.unwrapOr(0),
 	4,
+	"a Some should become an Ok that chains on",
 );
-assertEquals(None<number>().okOr("missing").unwrapErr(), "missing");
+
+assertEquals(
+	None<number>().okOr("missing").unwrapErr(),
+	"missing",
+	"a None should become an Err of the given error",
+);
 
 // Result -> Option: keep the value, drop the error
-assertEquals(Some(3).okOr("missing").ok().isSome(), true);
+assertEquals(
+	Some(3).okOr("missing").ok().isSome(),
+	true,
+	"an Ok should come back as a Some",
+);
 ```
 
 ## Smaller bundles: the mini API
@@ -140,6 +165,7 @@ assertEquals(
 		0,
 	),
 	20,
+	"the mini functions should map the value inside",
 );
 ```
 

@@ -1,7 +1,7 @@
 /**
  * Exercises `@sekhmet/enum`: every feature through its main entrypoint, and
- * Option, Result, ControlFlow (0.4.0) and Either (0.5.0) again through mini
- * barrels and single-function paths, including the 0.2.0 additions `maybe`,
+ * Option, Result, ControlFlow (0.4.0), Either (0.5.0) and FailureMode (its
+ * first release) again through mini barrels and single-function paths, including the 0.2.0 additions `maybe`,
  * `fallible`, `fallibleAsync` and `promiseResult`. Every rejection they meet
  * is captured as an `Err`, so the exercise never leaves an unhandled
  * rejection behind.
@@ -23,12 +23,40 @@ import { type Either, Left, Right } from "@sekhmet/enum/either";
 import { either, Left as MiniLeft, mapLeft } from "@sekhmet/enum/either/mini";
 import { flip } from "@sekhmet/enum/either/mini/transform";
 import { unwrapRight } from "@sekhmet/enum/either/mini/unwrap";
-import { Active, type Latch } from "@sekhmet/enum/latch";
+import {
+	FailedClosed,
+	FailedOpen,
+	type FailureMode,
+} from "@sekhmet/enum/failure-mode";
+import {
+	failureMode,
+	FailedOpen as MiniFailedOpen,
+	mapFailedClosed,
+} from "@sekhmet/enum/failure-mode/mini";
+import { failedClosed } from "@sekhmet/enum/failure-mode/mini/accessors";
+import { FailedClosed as MiniFailedClosed } from "@sekhmet/enum/failure-mode/mini/core";
+import { isFailedOpen } from "@sekhmet/enum/failure-mode/mini/predicates";
+import { Active, Inactive, type Latch } from "@sekhmet/enum/latch";
+import { Active as MiniActive } from "@sekhmet/enum/latch/mini";
+import { latchSlot } from "@sekhmet/enum/latch-slot";
+import {
+	deactivate,
+	latchSlot as miniLatchSlot,
+} from "@sekhmet/enum/latch-slot/mini";
+import { state as latchState } from "@sekhmet/enum/latch-slot/mini/accessors";
+import { isInactive } from "@sekhmet/enum/latch-slot/mini/predicates";
 import { maybe, None, type Option, Some } from "@sekhmet/enum/option";
 import { filter, Some as MiniSome } from "@sekhmet/enum/option/mini";
 import { maybe as miniMaybe } from "@sekhmet/enum/option/mini/nullable";
 import { map } from "@sekhmet/enum/option/mini/transform";
 import { unwrapOr } from "@sekhmet/enum/option/mini/unwrap";
+import { optionSlot } from "@sekhmet/enum/option-slot";
+import {
+	insert,
+	optionSlot as miniOptionSlot,
+} from "@sekhmet/enum/option-slot/mini";
+import { state } from "@sekhmet/enum/option-slot/mini/accessors";
+import { isNone } from "@sekhmet/enum/option-slot/mini/predicates";
 import { compareNumbers, compareStrings } from "@sekhmet/enum/ordering";
 import { Pending, Ready } from "@sekhmet/enum/poll";
 import {
@@ -62,6 +90,43 @@ function lookup(key: string): Either<number, string> {
 
 function check(n: number): ControlFlow<string, number> {
 	return n < 0 ? Break(`negative: ${n}`) : Continue(n);
+}
+
+function onOutage(critical: boolean): FailureMode<string, number> {
+	return critical ? FailedClosed(503) : FailedOpen("stale cache");
+}
+
+function exerciseFailureMode(): void {
+	expectEqual({
+		label: "failure-mode main chain",
+		actual: [
+			onOutage(true)
+				.mapFailedClosed((status) => status + 1)
+				.failedClosed()
+				.unwrapOr(0),
+			onOutage(false).toEither().leftOr(""),
+			onOutage(true)
+				.mapFailedOpen((source) => source.length)
+				.map((n) => n * 2)
+				.failedClosedOr(0),
+		],
+		expected: [504, "stale cache", 1006],
+	});
+	expectEqual({
+		label: "failure-mode mini chain",
+		actual: [
+			failureMode(
+				mapFailedClosed(MiniFailedClosed<string, number>(503), String),
+				{
+					onOpen: (source) => `served from ${source}`,
+					onClosed: (status) => `refused with ${status}`,
+				},
+			),
+			unwrapOr(failedClosed(MiniFailedOpen<string, number>("cache")), 0),
+			isFailedOpen(MiniFailedOpen("cache")),
+		],
+		expected: ["refused with 503", 0, true],
+	});
 }
 
 function exerciseEitherAndControlFlow(): void {
@@ -265,12 +330,55 @@ export async function exercise(): Promise<void> {
 		expected: ["Cy", "Al", "Bea"],
 	});
 
-	const connection: Latch<string, string> = Active("socket");
+	const slot = optionSlot(Some(42));
+	const held = slot.state();
+	expectEqual({
+		label: "option-slot main",
+		actual: [slot.take().unwrap(), slot.isNone(), held.unwrap()],
+		expected: [42, true, 42],
+	});
+
+	const miniSlot = miniOptionSlot(MiniSome(1));
+	expectEqual({
+		label: "option-slot mini",
+		actual: [
+			insert(miniSlot, 2),
+			unwrapOr(state(miniSlot), 0),
+			isNone(miniSlot),
+		],
+		expected: [2, 2, false],
+	});
+
+	const closed: Latch<string, string> = Inactive("closed by peer");
+	expectEqual({
+		label: "latch",
+		actual: [closed.isActive(), closed.unwrapInactive()],
+		expected: [false, "closed by peer"],
+	});
+
+	const connection = latchSlot<string, string>(Active("socket"));
+	const open = connection.state();
 	connection.deactivate("closed by peer");
 	expectEqual({
-		label: "latch deactivate",
-		actual: connection.isActive(),
-		expected: false,
+		label: "latch-slot main",
+		actual: [
+			connection.isActive(),
+			connection.state().unwrapInactive(),
+			open.unwrap(),
+		],
+		expected: [false, "closed by peer", "socket"],
+	});
+
+	const miniConnection = miniLatchSlot<string, string>(MiniActive("socket"));
+	const miniOpen = latchState(miniConnection);
+	deactivate(miniConnection, "closed by peer");
+	expectEqual({
+		label: "latch-slot mini",
+		actual: [
+			isInactive(miniConnection),
+			miniOpen === latchState(miniConnection),
+		],
+		expected: [true, false],
 	});
 
 	expectEqual({
@@ -293,5 +401,6 @@ export async function exercise(): Promise<void> {
 	expectEqual({ label: "core match", actual: area(square), expected: 9 });
 
 	exerciseEitherAndControlFlow();
+	exerciseFailureMode();
 	await exerciseAdditions();
 }

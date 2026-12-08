@@ -34,20 +34,30 @@ function label(_status: Status): string {
 	return todo({ description: "label each parcel status" });
 }
 
-const thrown = assertThrows(() => label("packed"));
+const thrown = assertThrows(
+	() => label("packed"),
+	"an unwritten label should panic",
+);
 
-assert(isTodoPanic(thrown));
-assertEquals(thrown.name, "Panic (Todo)");
+assert(isTodoPanic(thrown), "the panic should be a todo panic");
+
+assertEquals(
+	thrown.name,
+	"Panic (workflow/Todo)",
+	"the panic should be named after its cause issue's code",
+);
+
 assertEquals(
 	thrown.message,
 	"a code path that is not implemented yet was executed\n" +
 		"Todo: label each parcel status",
+	"the message should say what is left to do",
 );
 ```
 
 The program compiles, because `todo` returns `never`, which fits any return
-type. Calling `label` panics as `Panic (Todo)`, and the message says what is
-missing.
+type. Calling `label` panics as `Panic (workflow/Todo)`, named after the code
+of the issue that is its cause, and the message says what is missing.
 
 ## Fill it in with an exhaustive `switch`
 
@@ -55,6 +65,7 @@ Now let's write the body. We handle each status, and pass what is left over
 to `unreachable`:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { isUnreachablePanic, unreachable } from "@sekhmet/workflow/unreachable";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
@@ -71,19 +82,28 @@ function label(status: Status): string {
 	}
 }
 
-assertEquals(label("shipped"), "Shipped");
+assertEquals(label("shipped"), "Shipped", "a known status should be labeled");
 
 const fromUntypedInput = JSON.parse('"lost"');
-const thrown = assertThrows(() => label(fromUntypedInput));
+const thrown = assertThrows(
+	() => label(fromUntypedInput),
+	"a status the types rule out should panic",
+);
 
-assert(isUnreachablePanic(thrown));
-assertEquals(thrown.cause.value, "lost");
+assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
+
+assertEquals(
+	Issue.fromMini(thrown.cause).value().value,
+	"lost",
+	"the info should keep the impossible status",
+);
 ```
 
 In the `default` branch, both statuses have been handled, so `status` is
 narrowed to `never` and the call compiles. A value the types did not cover, here
-from `JSON.parse`, panics as `Panic (Unreachable)` and keeps the value in its
-cause.
+from `JSON.parse`, panics as `Panic (workflow/Unreachable)`. Its cause is an
+issue with the code `workflow/Unreachable`, whose value keeps the impossible
+value.
 
 ## Look up a value that must be there
 
@@ -106,16 +126,21 @@ function rate(zone: string): number {
 	});
 }
 
-assertEquals(rate("local"), 0);
+assertEquals(rate("local"), 0, "a zone's rate of 0 should count as present");
 
-const thrown = assertThrows(() => rate("lunar"));
+const thrown = assertThrows(
+	() => rate("lunar"),
+	"a zone without a rate should panic",
+);
 
-assert(isInvariantPanic(thrown));
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
 assertEquals(
 	thrown.message,
 	"an invariant was violated\n" +
 		"Expected behavior: every zone we ship to should have a rate\n" +
 		"Absent value: undefined",
+	"the message should say what should have held, and what was absent",
 );
 ```
 
@@ -130,6 +155,7 @@ from our own scales, so it should always be positive. We say so with
 `invariant`:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import {
 	defined,
 	invariant,
@@ -155,16 +181,28 @@ function price({ zone, weight }: { zone: string; weight: number }): number {
 	return rate(zone) + weight * 2;
 }
 
-assertEquals(price({ zone: "national", weight: 1.5 }), 8);
+assertEquals(
+	price({ zone: "national", weight: 1.5 }),
+	8,
+	"a parcel should cost its zone's rate plus 2 per unit of weight",
+);
 
-const thrown = assertThrows(() => price({ zone: "local", weight: 0 }));
+const thrown = assertThrows(
+	() => price({ zone: "local", weight: 0 }),
+	"a weightless parcel should panic",
+);
 
-assert(isInvariantPanic(thrown));
-assertEquals(thrown.cause.check, { kind: "condition", condition: false });
+assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+
+assertEquals(
+	Issue.fromMini(thrown.cause).value().check,
+	{ kind: "condition", condition: false },
+	"the info should keep the condition that failed",
+);
 ```
 
-The cause records which check failed, here a `"condition"`, and the falsy
-value it was given.
+The cause issue's value records which check failed, here a `"condition"`,
+and the falsy value it was given.
 
 ## Run the calculator in a panic runtime
 
@@ -173,6 +211,7 @@ a panic runtime from `@sekhmet/panic`. A `catchUnwind` boundary reports each
 panic that reaches it to the runtime's hook, and the guards tell ours apart:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime } from "@sekhmet/panic";
 import {
 	defined,
@@ -221,13 +260,16 @@ function quote(parcel: Parcel): string {
 const runtime = definePanicRuntime();
 const bugs: string[] = [];
 runtime.setHook(({ payload }) => {
-	if (isInvariantPanic(payload)) bugs.push(payload.cause.expectedBehavior);
+	if (isInvariantPanic(payload)) {
+		bugs.push(Issue.fromMini(payload.cause).value().expectedBehavior);
+	}
 	if (isUnreachablePanic(payload)) bugs.push("an impossible status");
 });
 
 assertEquals(
 	quote({ status: "shipped", zone: "national", weight: 1.5 }),
 	"Shipped: 8",
+	"a valid parcel should be quoted",
 );
 
 runtime.catchUnwind(() =>
@@ -238,15 +280,19 @@ runtime.catchUnwind(() =>
 );
 runtime.catchUnwind(() => quote(JSON.parse('{ "status": "lost" }')));
 
-assertEquals(bugs, [
-	"every zone we ship to should have a rate",
-	"a weighed parcel should weigh more than nothing",
-	"an impossible status",
-]);
+assertEquals(
+	bugs,
+	[
+		"every zone we ship to should have a rate",
+		"a weighed parcel should weigh more than nothing",
+		"an impossible status",
+	],
+	"the hook should have reported each bug once, in order",
+);
 ```
 
 A good parcel gets its quote. Each bad one panics inside its `catchUnwind`,
-which reports the panic to the hook, then returns it as `Panicked` instead of
+which reports the panic to the hook, then settles it as `Panicked` instead of
 letting it propagate. The hook sees only panics that reach a boundary: one
 caught by a plain `try`/`catch` first is never reported.
 
@@ -259,6 +305,7 @@ their panics in a runtime. From here:
   `invariantEqual`, narrow with `satisfies`, attach tracking and issue URLs,
   and keep `todo` out of releases.
 - [Concepts](./concepts.md) explain why the helpers panic, how they build on
-  `@sekhmet/panic`, and why they never throw anything else.
+  `@sekhmet/panic` and `@sekhmet/issue`, and why they never throw anything
+  else.
 - The [API reference on JSR](https://jsr.io/@sekhmet/workflow/doc) documents
-  every helper, its options, its cause and the message it panics with.
+  every helper, its options, its cause issue and the message it panics with.

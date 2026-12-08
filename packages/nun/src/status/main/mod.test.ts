@@ -1,13 +1,13 @@
-/** The main SubscriptionStatus. */
+/** The main SubscriptionStatus: a mini one with methods, handing out main values. */
 
-import { unionKinds } from "@sekhmet/enum/core/mini";
 import { Option } from "@sekhmet/enum/option";
 import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
-import { Done } from "@/src/signal/mini/core.ts";
+import { Done } from "@/src/signal/main/mod.ts";
+import * as signalMini from "@/src/signal/mini/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Active, Ended, SubscriptionStatus, Unsubscribed } from "./mod.ts";
 
@@ -16,12 +16,25 @@ Deno.test("main SubscriptionStatus is a mini one, and fromMini views a mini one"
 	const view = SubscriptionStatus.fromMini(mini.Active());
 	const main = Unsubscribed();
 
-	// When: each is checked against both classes
+	// When: the view is read
+	const viewIsActive = view.isActive();
+
 	// Then: both are main and mini, and a main status views as itself
-	assertInstanceOf(view, SubscriptionStatus);
-	assertInstanceOf(main, mini.SubscriptionStatus);
-	assertEquals(view.isActive(), true);
-	assertStrictEquals(SubscriptionStatus.fromMini(main), main);
+	assertInstanceOf(view, SubscriptionStatus, "a view should be main");
+
+	assertInstanceOf(
+		main,
+		mini.SubscriptionStatus,
+		"a main status should be mini",
+	);
+
+	assertEquals(viewIsActive, true, "the view should read the mini variant");
+
+	assertStrictEquals(
+		SubscriptionStatus.fromMini(main),
+		main,
+		"fromMini should return a main status as itself",
+	);
 });
 
 Deno.test("main SubscriptionStatus methods read it and return main values", () => {
@@ -33,11 +46,18 @@ Deno.test("main SubscriptionStatus methods read it and return main values", () =
 
 	// Then: ended gives main Options, Some only for Ended
 	for (const option of ended) {
-		assertInstanceOf(option, Option);
+		assertInstanceOf(option, Option, "ended should hand out a main Option");
 	}
+
 	assertEquals(
 		ended.map((option) => option.isSome()),
 		[false, true, false],
+		"ended should be Some only for Ended",
 	);
-	assertEquals(unionKinds(statuses[1]?.unwrapEnded() ?? Done()), "Done");
+
+	assertEquals(
+		signalMini.isDone(statuses[1]?.unwrapEnded() ?? Done()),
+		true,
+		"unwrapEnded should take the terminal that ended the subscription",
+	);
 });

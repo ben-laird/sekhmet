@@ -33,7 +33,7 @@ interface PanicMetadataRegistryParams<M, P> {
  *   Panic,
  *   panic,
  *   PanicMetadataRegistry,
- * } from "@sekhmet/panic";
+ * } from "@sekhmet/panic/mini";
  * import { assertEquals } from "@std/assert";
  *
  * interface PanicMeta {

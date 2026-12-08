@@ -1,0 +1,43 @@
+{
+	"name": "@sekhmet/breaker",
+	"version": "0.1.0",
+	"license": "MIT",
+	"publish": false,
+
+	"exports": {
+		".": "./mod.ts",
+
+		"./event": "./src/event/main/mod.ts",
+		"./event/mini": "./src/event/mini/mod.ts",
+		"./event/mini/accessors": "./src/event/mini/accessors.ts",
+		"./event/mini/core": "./src/event/mini/core.ts",
+		"./event/mini/predicates": "./src/event/mini/predicates.ts",
+		"./event/mini/unwrap": "./src/event/mini/unwrap.ts",
+
+		"./guard-error": "./src/guard-error/main/mod.ts",
+		"./guard-error/mini": "./src/guard-error/mini/mod.ts",
+		"./guard-error/mini/accessors": "./src/guard-error/mini/accessors.ts",
+		"./guard-error/mini/core": "./src/guard-error/mini/core.ts",
+		"./guard-error/mini/predicates": "./src/guard-error/mini/predicates.ts",
+		"./guard-error/mini/transform": "./src/guard-error/mini/transform.ts",
+		"./guard-error/mini/unwrap": "./src/guard-error/mini/unwrap.ts",
+
+		"./recovery": "./src/recovery/main/mod.ts",
+		"./recovery/mini": "./src/recovery/mini/mod.ts",
+		"./recovery/mini/combinators": "./src/recovery/mini/combinators.ts",
+		"./recovery/mini/core": "./src/recovery/mini/core.ts",
+		"./recovery/mini/promise": "./src/recovery/mini/promise.ts",
+		"./recovery/mini/transform": "./src/recovery/mini/transform.ts",
+
+		"./state": "./src/state/main/mod.ts",
+		"./state/mini": "./src/state/mini/mod.ts",
+		"./state/mini/accessors": "./src/state/mini/accessors.ts",
+		"./state/mini/core": "./src/state/mini/core.ts",
+		"./state/mini/predicates": "./src/state/mini/predicates.ts",
+		"./state/mini/unwrap": "./src/state/mini/unwrap.ts"
+	},
+
+	"imports": {
+		"@/": "./"
+	}
+}

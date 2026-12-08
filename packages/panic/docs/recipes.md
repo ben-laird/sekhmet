@@ -14,27 +14,28 @@ There is no default runtime, so create one where your program starts and run
 everything inside its boundary.
 
 1. Call `definePanicRuntime()` once, at the entry point.
-2. Run the program's main function with `runtime.catchUnwind`, or with
-   `runtime.catchUnwindAsync` if it returns a promise.
+2. Run the program's main function with `runtime.catchUnwind`, sync or
+   async: it hands back a `Vow` of an `Outcome`.
 3. Read the `Outcome`: `Ok` holds what the program returned, `Panicked` what
-   it threw.
+   it threw. A sync program settles the vow before `catchUnwind` returns, so
+   read it with `poll` and `expectReady`; wait for an async one with `wait`.
 
 ```ts
 import { definePanicRuntime } from "@sekhmet/panic";
-import { Ok } from "@sekhmet/panic/outcome/mini";
+import { Ok } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 const main = (): number => 0;
 
 const runtime = definePanicRuntime();
-const exit = runtime.catchUnwind(main);
+const exit = runtime.catchUnwind(main).poll().expectReady("main is sync");
 
-assertEquals(exit, Ok(0));
+assertEquals(exit, Ok(0), "a program that returns should settle Ok");
 ```
 
-Passing a promise-returning function to `catchUnwind` is a type error naming
-`useCatchUnwindAsyncForPromises`, since that boundary would hand back the
-promise as an `Ok` and miss its rejection: use `catchUnwindAsync` instead.
+A function that returns a promise or another thenable is adopted, as
+`await` adopts it, so its rejection is `Panicked` too; see
+[how to recover from async work](#how-to-recover-from-async-work).
 
 ## How to report panics to a logger
 
@@ -43,8 +44,9 @@ A runtime starts with `defaultPanicHook`, which writes each report to
 `setHook`.
 
 1. Write a hook: a function that takes a `PanicHookInfo` and returns nothing.
-   Its `payload` is the thrown value, unchanged; its `stack` is the payload's
-   stack when the payload is an `Error`, otherwise `undefined`.
+   Its `payload` is the `Panic` that was caught. A throw of anything else is
+   wrapped in one: its `message` names the thrown value, its `cause` is that
+   value, and its `stack` is the value's own when it has one.
 2. Install it with `runtime.setHook(hook)`.
 
 ```ts
@@ -54,17 +56,18 @@ import { assertEquals } from "@std/assert";
 interface LogEntry {
 	level: "fatal";
 	message: string;
-	hasStack: boolean;
+	cause: unknown;
 }
 
 const log: LogEntry[] = []; // stands in for a real logger
 
 const runtime = definePanicRuntime();
-runtime.setHook(({ payload, stack }) => {
+runtime.setHook(({ payload }) => {
+	if (!(payload instanceof Panic)) return; // never: a boundary reports Panics
 	log.push({
 		level: "fatal",
-		message: payload instanceof Panic ? payload.message : String(payload),
-		hasStack: stack !== undefined,
+		message: payload.message,
+		cause: payload.cause,
 	});
 });
 
@@ -73,10 +76,14 @@ runtime.catchUnwind(() => {
 	throw "not an Error";
 });
 
-assertEquals(log, [
-	{ level: "fatal", message: "bad state", hasStack: true },
-	{ level: "fatal", message: "not an Error", hasStack: false },
-]);
+assertEquals(
+	log,
+	[
+		{ level: "fatal", message: "bad state", cause: null },
+		{ level: "fatal", message: "not an Error", cause: "not an Error" },
+	],
+	"the logger should get each report, a foreign throw's as its Panic",
+);
 ```
 
 Keep the hook to reporting. If it throws, the boundary stops recovering; see
@@ -107,18 +114,23 @@ runtime.setHook((info) => {
 
 runtime.catchUnwind(() => panic({ message: "bad state", cause: null }));
 
-assertEquals(order, ["telemetry", "reporter"]);
+assertEquals(
+	order,
+	["telemetry", "reporter"],
+	"the new hook should run first, then the one it took",
+);
 ```
 
 ## How to turn a panic into an app error
 
-A boundary hands back `Panicked` of whatever was thrown, typed `unknown`,
-since it catches every throw, not only `Panic`s. Convert it on the returned
+A boundary hands back `Panicked` of a `Panic`, typed `unknown`: the one that
+was thrown, or the wrapper of a foreign throw. Convert it on the returned
 `Outcome`:
 
 1. Run the work in `catchUnwind`.
 2. Recover with `recover`, narrowing the payload with `instanceof Panic` and
-   returning the app error as a `Result`. The panic becomes that `Err`, as
+   returning the app error as a `Result`. To tell foreign errors apart, read
+   the wrapper's `cause` (`payload.cause instanceof SyntaxError`). The panic becomes that `Err`, as
    the `Right` of an `Either` that keeps it apart from the outcome's own
    errors (`Left`), and the `Outcome` left has no panic in it.
 3. A boundary has no errors of its own, so `intoInner` reads the app error
@@ -127,9 +139,7 @@ since it catches every throw, not only `Panic`s. Convert it on the returned
 
 ```ts
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
-import { Err } from "@sekhmet/enum/result/mini/core";
-import { intoInner } from "@sekhmet/enum/either/mini";
-import { intoResult, mapErr, recover } from "@sekhmet/panic/outcome/mini";
+import { Err } from "@sekhmet/enum/result";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -139,24 +149,33 @@ function main(): number {
 	panic({ message: "config is missing a port", cause: null });
 }
 
-const recovered = recover(runtime.catchUnwind(main), (payload) => {
+const exit = runtime.catchUnwind(main).poll().expectReady("main is sync");
+const recovered = exit.recover((payload) => {
 	return Err(payload instanceof Panic ? payload.message : "unknown failure");
 });
 
-const result = intoResult(mapErr(recovered, intoInner));
+const result = recovered.mapErr((either) => either.intoInner()).intoResult();
 
-assertEquals(result, Err("config is missing a port"));
+assertEquals(
+	result,
+	Err("config is missing a port"),
+	"the panic should become the app error, as a Result",
+);
 ```
 
 ## How to recover from async work
 
-Use `catchUnwindAsync` for a function that returns a promise. It catches a
-rejection and a synchronous throw from the function alike, so it never leaves
-an unhandled rejection. It accepts any `PromiseLike`, so thenables work too.
+`catchUnwind` adopts a returned promise, or any other thenable, as `await`
+does, with one difference by design: it reads the thenable's `then` once and
+calls it at once, inside `catchUnwind`, not on a microtask, so a thenable
+that calls back synchronously settles the vow before `catchUnwind` returns. It catches a rejection, a `then` that throws and a synchronous throw
+from the function alike, so it never leaves an unhandled rejection, unless
+the hook itself throws while reporting one (see below). Wait for
+the vow with its `wait` method; until it settles, `poll` reads it as
+`Pending`.
 
 ```ts
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
-import { mapPanic, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -166,18 +185,61 @@ async function loadConfig(): Promise<string> {
 	panic({ name: "Config", message: "missing port", cause: null });
 }
 
-const result = mapPanic(
-	await runtime.catchUnwindAsync(() => loadConfig()),
-	(payload) => {
-		if (payload instanceof Panic) {
-			return { kind: "panic", name: payload.name };
-		}
-		return { kind: "unknown" };
-	},
-);
+const exit = await runtime.catchUnwind(() => loadConfig()).wait();
+const result = exit.mapPanicked((payload) => {
+	if (payload instanceof Panic) {
+		return { kind: "panic", name: payload.name };
+	}
+	return { kind: "unknown" };
+});
 
-assertEquals(unwrapPanicked(result), { kind: "panic", name: "Panic (Config)" });
+assertEquals(
+	result.unwrapPanicked(),
+	{ kind: "panic", name: "Panic (Config)" },
+	"an async panic should settle Panicked, once the vow is waited for",
+);
 ```
+
+Two things follow from adopting a thenable:
+
+- **A thenable returned as data is flattened.** A sync function whose value
+  happens to be a promise is waited for, not handed back. Box it to keep it:
+  `catchUnwind(() => ({ pending }))`.
+- **An expected failure is classified at the edge.** A rejection is always
+  `Panicked`, since throw means panic. When a rejection is an expected
+  failure, turn it into a `Result` first (`promise.then(Ok, Err)`), then
+  flatten what the boundary caught with `fromCaught`:
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import * as result from "@sekhmet/enum/result";
+import { Err } from "@sekhmet/panic/outcome";
+import { assertEquals } from "@std/assert";
+
+const runtime = definePanicRuntime();
+const fetchUser = (): Promise<string> => Promise.reject("offline");
+
+const caught = await runtime
+	.catchUnwind(() => {
+		return fetchUser().then(
+			result.Ok<string, string>,
+			result.Err<string, string>,
+		);
+	})
+	.wait();
+// {}
+
+assertEquals(
+	caught.fromCaught(),
+	Err("offline"),
+	"an expected rejection should become the Outcome's own Err",
+);
+```
+
+If the hook throws while reporting a rejection, there is no caller to throw
+the `Panic (panic/HookFailure)` to, and a vow cannot reject: the vow still settles as
+`Panicked`, and the `Panic (panic/HookFailure)` escapes as an unhandled rejection; see
+[when the hook throws](./concepts.md#when-the-hook-throws).
 
 ## How to pass a panic on to an outer boundary
 
@@ -192,7 +254,6 @@ again:
 
 ```ts
 import { definePanicRuntime, panic } from "@sekhmet/panic";
-import { isPanicked, unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -203,19 +264,24 @@ const recoverable = (_payload: unknown): boolean => false;
 const step = (): number => panic({ message: "bad state", cause: null });
 
 const outer = runtime.catchUnwind(() => {
-	const inner = runtime.catchUnwind(step);
-	if (isPanicked(inner) && !recoverable(unwrapPanicked(inner))) {
-		runtime.resumeUnwind(unwrapPanicked(inner));
+	const inner = runtime.catchUnwind(step).poll().expectReady("step is sync");
+	if (inner.isPanicked() && !recoverable(inner.unwrapPanicked())) {
+		runtime.resumeUnwind(inner.unwrapPanicked());
 	}
 	return inner;
 });
+const exit = outer.poll().expectReady("the outer work is sync");
 
-assertEquals([isPanicked(outer), reports], [true, 1]);
+assertEquals(
+	[exit.isPanicked(), reports],
+	[true, 1],
+	"the outer boundary should catch the panic, reported only once",
+);
 ```
 
-This holds for object payloads, such as a `Panic`. A thrown primitive is
-reported again by every boundary that catches it; see
-[why primitives are reported every time](./concepts.md#why-primitives-are-reported-every-time).
+The same holds for a foreign throw, whose payload is its wrapper: pass that
+on, not its `cause`: a primitive thrown raw again is a new panic. See
+[one failure, seen raw by several boundaries](./concepts.md#one-failure-seen-raw-by-several-boundaries).
 
 ## How to attach a cause
 
@@ -241,17 +307,35 @@ function writeBlock(): never {
 	});
 }
 
-const thrown = assertThrows(writeBlock, Panic<Cause>);
+const thrown = assertThrows(
+	writeBlock,
+	Panic<Cause>,
+	undefined,
+	"writeBlock should panic",
+);
 
-assertEquals(thrown.name, "Panic (Storage)");
-assert(thrown.check(isNetwork));
-assertEquals(thrown.cause.code, 503);
+assertEquals(
+	thrown.name,
+	"Panic (Storage)",
+	"the panic should be named for its category",
+);
+
+assert(thrown.check(isNetwork), "the cause should narrow to a network cause");
+
+assertEquals(thrown.cause.code, 503, "the narrowed cause should keep its code");
 
 const bare = assertThrows(
 	() => panicWithoutCause({ message: "unexpected state" }),
 	Panic,
+	undefined,
+	"panicWithoutCause should panic",
 );
-assertEquals(bare.cause, null);
+
+assertEquals(
+	bare.cause,
+	null,
+	"a panic without a cause should have a null cause",
+);
 ```
 
 ## How to keep your own metadata about panics
@@ -271,7 +355,6 @@ import {
 	panic,
 	PanicMetadataRegistry,
 } from "@sekhmet/panic";
-import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { assert, assertEquals } from "@std/assert";
 
 interface PanicMeta {
@@ -288,29 +371,34 @@ runtime.setHook(({ payload }) => {
 	if (payload instanceof Panic) registry.getOrInsert(payload);
 });
 
-const payload = unwrapPanicked(
-	runtime.catchUnwind(() => panic({ message: "bad state", cause: null })),
-);
-
-assert(payload instanceof Panic);
-assertEquals(registry.size, 1);
-assertEquals(registry.get(payload), {
-	handler: "main",
-	seenAt: payload.timestamp,
+const caught = runtime.catchUnwind(() => {
+	return panic({ message: "bad state", cause: null });
 });
+const payload = caught.poll().expectReady("sync work").unwrapPanicked();
+
+assert(payload instanceof Panic, "the boundary should catch the Panic");
+
+assertEquals(registry.size, 1, "the hook should register the panic once");
+
+assertEquals(
+	registry.get(payload),
+	{ handler: "main", seenAt: payload.timestamp },
+	"the registry should hold the metadata built for the panic",
+);
 ```
 
 ## How to recognize a hook that failed
 
-When a hook throws, the boundary stops recovering and throws a
-`Panic (PanicHook)` instead, which an outer boundary catches. Recognize it
-with `isPanicHookFailure`, which narrows the payload so its cause's `payload`
-(what the hook was reporting) and `thrown` (what the hook threw) need no
-cast:
+When a hook throws while a boundary reports sync work, the boundary stops
+recovering and throws a `Panic (panic/HookFailure)` instead, which an
+outer boundary catches. Its cause is an issue (from `@sekhmet/issue`) with
+the code `panic/HookFailure`, whose value holds `payload` (what the hook
+was reporting) and `thrown` (what the hook threw). Recognize it with
+`isPanicHookFailure`, which narrows the payload so neither needs a cast:
 
 ```ts
+import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, isPanicHookFailure, panic } from "@sekhmet/panic";
-import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { assert, assertEquals } from "@std/assert";
 
 const outer = definePanicRuntime();
@@ -320,17 +408,26 @@ inner.setHook(() => {
 	throw new Error("reporter offline");
 });
 
-const payload = unwrapPanicked(
-	outer.catchUnwind(() => {
-		return inner.catchUnwind(() => {
-			return panic({ message: "bad state", cause: null });
-		});
-	}),
+const caught = outer.catchUnwind(() => {
+	return inner.catchUnwind(() => {
+		return panic({ message: "bad state", cause: null });
+	});
+});
+const payload = caught.poll().expectReady("sync work").unwrapPanicked();
+
+assert(
+	isPanicHookFailure(payload),
+	"the outer boundary should catch the inner hook's failure",
 );
 
-assert(isPanicHookFailure(payload));
-assertEquals(String(payload.cause.thrown), "Error: reporter offline");
+assertEquals(
+	String(Issue.fromMini(payload.cause).value().thrown),
+	"Error: reporter offline",
+	"the failure's cause should hold what the hook threw",
+);
 ```
 
-`isPanicHookFailure` accepts only a panic a boundary threw, never a `Panic`
-built by hand with the same name.
+`isPanicHookFailure` recognizes the panic by its cause: any `Panic` whose
+cause is an issue with that code and a value holding `payload` and `thrown`.
+So it accepts a hook failure from another copy of this package, and also a
+`Panic` built by hand that way.

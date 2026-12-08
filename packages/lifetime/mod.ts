@@ -4,7 +4,7 @@
  * - **A {@linkcode Resource} is the rising edge.** `init` acquires a value
  *   and `deinit` releases it; `start` returns a vow of a
  *   {@linkcode Lifetime}, settled at once when `init` is sync. A panic in
- *   `init` comes back as `Err`, after whatever `init` acquired on its
+ *   `init` settles as `Panicked`, after whatever `init` acquired on its
  *   `setup` lifetime is released.
  * - **A {@linkcode Lifetime} is the falling edge.** It exists only once its
  *   value does: `Alive(value) → Ending(cause) → Ended(report)`, read from
@@ -19,6 +19,12 @@
  *   parent's with `fromParent`.
  * - **`using` and `await using`** end a lifetime with its dispose cause,
  *   and only that boundary turns a failed report into a throw.
+ * - **Its enums are structured like `Option`.** `Phase`, `Registration`,
+ *   `Adoption` and `SetupEnd` are main classes here, with their predicates,
+ *   accessors and unwraps as methods. Their variant constructors live on
+ *   their own paths (`@sekhmet/lifetime/phase`, `…/registration`,
+ *   `…/adoption`, `…/setup-end`, and each one's `/mini`), since `Phase` and
+ *   `SetupEnd` both have an `Ended`.
  *
  * @example
  * ```ts
@@ -48,23 +54,25 @@
  * @module
  */
 
-export { Adoption, type AdoptionVariants } from "./src/adoption.ts";
-export {
-	type Cleanup,
-	Lifetime,
-	type LifetimePanics,
-} from "./src/lifetime.ts";
+export { Adoption, type AdoptionVariants } from "./src/adoption/main/mod.ts";
+export { type Cleanup, Lifetime } from "./src/lifetime.ts";
 export {
 	type EndFailure,
 	type EndReport,
 	Phase,
 	type PhaseVariants,
-} from "./src/phase.ts";
-export { Registration, type RegistrationVariants } from "./src/registration.ts";
+} from "./src/phase/main/mod.ts";
+export {
+	Registration,
+	type RegistrationVariants,
+} from "./src/registration/main/mod.ts";
 export {
 	isSetupTeardownPanic,
 	Resource,
+	type SetupTeardownFailedInfo,
+} from "./src/resource.ts";
+export {
 	SetupEnd,
 	type SetupEndVariants,
-	type SetupTeardownFailure,
-} from "./src/resource.ts";
+} from "./src/setup-end/main/mod.ts";
+export type { CleanupsFailedInfo } from "./src/teardown.ts";

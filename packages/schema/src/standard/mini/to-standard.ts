@@ -7,14 +7,11 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini/exit";
-import type { PanicRuntime } from "@sekhmet/panic/mini/runtime";
+import { issue as panicCause } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
 import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
 import { wait } from "@sekhmet/vow/mini/impl";
-import {
-	formatIssue,
-	isSchemaIssue,
-	type SchemaIssue,
-} from "@/src/core/mini/issue.ts";
 import {
 	entries,
 	type Flatten,
@@ -22,6 +19,9 @@ import {
 	toIssues,
 } from "@/src/core/mini/issues.ts";
 import { parse, type Schema } from "@/src/core/mini/schema.ts";
+import type { SchemaIssue } from "@/src/issue/mini/core.ts";
+import { formatIssue } from "@/src/issue/mini/format.ts";
+import { isSchemaIssue } from "@/src/issue/mini/predicates.ts";
 import type {
 	StandardIssue,
 	StandardResult,
@@ -39,11 +39,11 @@ export interface ToStandardSchema<O> {
 	/** The schema to expose. */
 	readonly schema: Schema<unknown, O, SchemaIssue | Issues<SchemaIssue>>;
 	/**
-	 * The panic runtime each parse runs under. A panic is reported to its
-	 * hook, then resumed: `validate` throws (or its promise rejects with)
-	 * the payload.
+	 * The panic boundary each parse runs under: pass the program's panic
+	 * runtime. A panic is reported to its hook, then resumed: `validate`
+	 * throws (or its promise rejects with) the payload.
 	 */
-	readonly panics: PanicRuntime;
+	readonly panics: PanicBoundary;
 }
 
 /**
@@ -57,11 +57,11 @@ export interface ToStandardOptions<O, E> {
 	/** The schema to expose. */
 	readonly schema: Schema<unknown, O, E>;
 	/**
-	 * The panic runtime each parse runs under. A panic is reported to its
-	 * hook, then resumed: `validate` throws (or its promise rejects with)
-	 * the payload.
+	 * The panic boundary each parse runs under: pass the program's panic
+	 * runtime. A panic is reported to its hook, then resumed: `validate`
+	 * throws (or its promise rejects with) the payload.
 	 */
-	readonly panics: PanicRuntime;
+	readonly panics: PanicBoundary;
 	/**
 	 * Turns one error into a Standard issue: a message, or a message and a
 	 * path. An `Issues` error is converted entry by entry, and each entry's
@@ -76,11 +76,16 @@ export interface ToStandardOptions<O, E> {
  * The schema's input must be `unknown`, as Standard Schema's `validate` takes
  * any value. `validate` returns its result synchronously when the parse
  * settled synchronously, and a `Promise` (through `wait`) otherwise. A
- * panic in the parse, or in `toIssue`, is reported to `panics`' hook and
- * resumed: `validate` throws the payload, or its promise rejects with it. A `SchemaIssue` error becomes
+ * panic in the parse is reported to `panics`' hook and resumed: `validate`
+ * throws the payload, or its promise rejects with it. `toIssue` runs inside
+ * `validate`'s call, or its promise chain, where the caller waits, so a
+ * panic in it is not caught: it propagates out of `validate` the same way,
+ * unreported, for the caller's own boundary to report. A `SchemaIssue` error becomes
  * one Standard issue with `formatIssue`'s message, and an
  * `Issues<SchemaIssue>` one issue per entry, with the entry's path. Any other
- * error needs a `toIssue` option, and the types require it.
+ * error needs a `toIssue` option, and the types require it; if they are
+ * bypassed, `validate` panics with `Panic (schema/MissingToIssue)`, whose cause is an issue holding the
+ * error.
  *
  * @template O The schema's output type
  * @param options The schema to expose, and the panic runtime it parses
@@ -92,7 +97,8 @@ export interface ToStandardOptions<O, E> {
  * import { assertEquals } from "@std/assert";
  * import { Err, Ok } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { InvalidType, Schema } from "@sekhmet/schema/core/mini";
+ * import { Schema } from "@sekhmet/schema/core/mini";
+ * import { InvalidType } from "@sekhmet/schema/issue/mini";
  * import { toStandard } from "@sekhmet/schema/standard/mini";
  *
  * const text = new Schema({
@@ -150,7 +156,7 @@ export function toStandard<O, E>(
 ): StandardSchemaV1<unknown, O>;
 export function toStandard<O, E>(options: {
 	readonly schema: Schema<unknown, O, E>;
-	readonly panics: PanicRuntime;
+	readonly panics: PanicBoundary;
 	readonly toIssue?: (error: Flatten<E>) => string | StandardIssue;
 }): StandardSchemaV1<unknown, O> {
 	const { schema, panics } = options;
@@ -167,16 +173,8 @@ export function toStandard<O, E>(options: {
 	): StandardResult<O> => {
 		return match(outcome)<StandardResult<O>>({
 			Ok: (value) => ({ value }),
-			Err: (error) => {
-				// toIssue is user code: a throw is a panic, reported, then resumed
-				const caught = panics.catchUnwind(() => ({ result: issuesOf(error) }));
-
-				return match(caught)<StandardResult<O>>({
-					Ok: ({ result }) => result,
-					Err: (impossible) => impossible,
-					Panicked: (payload) => panics.resumeUnwind(payload),
-				});
-			},
+			// toIssue runs where validate's caller waits: a throw propagates to it
+			Err: issuesOf,
 			Panicked: (payload) => panics.resumeUnwind(payload),
 		});
 	};
@@ -198,15 +196,31 @@ export function toStandard<O, E>(options: {
 }
 
 /**
+ * The facts of a `schema/MissingToIssue` issue: the error no `toIssue`
+ * converts.
+ */
+interface MissingToIssueInfo {
+	readonly error: unknown;
+}
+
+/**
  * The default `toIssue`: the overloads only allow it for `SchemaIssue`
- * errors, so any other error means they were bypassed.
+ * errors, so any other error means they were bypassed, and panics with
+ * a `schema/MissingToIssue` issue.
  */
 function formatSchemaIssue(error: unknown): string {
 	if (isSchemaIssue(error)) return formatIssue(error);
 
-	throw new TypeError(
-		"toStandard: an error that is not a SchemaIssue needs a toIssue option",
-	);
+	const missingToIssue = panicCause<MissingToIssueInfo>({
+		value: { error },
+		code: "schema/MissingToIssue",
+		message: "An error that isn't a SchemaIssue needs a toIssue option.",
+	});
+
+	return raiseToPanic(missingToIssue, {
+		message:
+			"toStandard: an error that is not a SchemaIssue needs a toIssue option",
+	});
 }
 
 /** Prepends an `Issues` entry's path to a converted issue's own path. */

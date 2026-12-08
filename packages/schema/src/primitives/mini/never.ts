@@ -6,9 +6,9 @@
  */
 
 import { Err } from "@sekhmet/enum/result/mini";
-import { InvalidType, type SchemaIssue } from "@/src/core/mini/issue.ts";
-import { SchemaNode } from "@/src/core/mini/node.ts";
 import { Schema } from "@/src/core/mini/schema.ts";
+import { InvalidType, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import { LeafNode } from "@/src/node/mini/core.ts";
 
 /**
  * Creates a schema that rejects every value with an `InvalidType` issue
@@ -23,13 +23,16 @@ import { Schema } from "@/src/core/mini/schema.ts";
  * import { isErr } from "@sekhmet/enum/result/mini";
  * import { parseSync } from "@sekhmet/schema/core/mini";
  * import { never } from "@sekhmet/schema/primitives/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic";
  *
- * assertEquals(isErr(parseSync(never(), undefined)), true);
+ * const panics = definePanicRuntime();
+ *
+ * assertEquals(isErr(parseSync(never(), { input: undefined, panics })), true);
  * ```
  */
 export function never(): Schema<unknown, never, SchemaIssue> {
 	return new Schema({
 		parse: (input) => Err(InvalidType({ input, expected: "never" })),
-		node: new SchemaNode("Leaf", { type: "never" }),
+		node: LeafNode({ type: "never" }),
 	});
 }

@@ -1,164 +1,156 @@
+/**
+ * The `Panic` class is `@sekhmet/primordials/panic`'s: every entrypoint of
+ * this package re-exports that one class and the functions that throw it, and
+ * a boundary takes a panic thrown from primordials for what it is.
+ */
+import { expectReady } from "@sekhmet/enum/poll/mini";
+import * as main from "@sekhmet/panic";
+import * as mini from "@sekhmet/panic/mini";
+import * as core from "@sekhmet/panic/mini/core";
+import { definePanicRuntime } from "@sekhmet/panic/mini/runtime";
+import { unwrapPanicked } from "@sekhmet/panic/outcome/mini/panic";
+import { unwrap } from "@sekhmet/panic/outcome/mini/unwrap";
+import * as prelude from "@sekhmet/panic/prelude";
+import * as primordials from "@sekhmet/primordials/panic";
+import { poll } from "@sekhmet/vow/mini";
 import {
-	assert,
 	assertEquals,
-	assertFalse,
 	assertInstanceOf,
-	assertMatch,
-	assertNotEquals,
+	assertStrictEquals,
 	assertThrows,
 } from "@std/assert";
-import { FakeTime } from "@std/testing/time";
-import { Panic, panic, panicWithoutCause } from "@/src/mini/core.ts";
 
-const UUID =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-
-Deno.test("Panic is an Error carrying the source message", () => {
-	// Given: a panic source with a message
-	const source = { message: "invariant broken", cause: 1 };
-
-	// When: constructing a Panic
-	const subject = new Panic(source);
-
-	// Then: it is an Error whose message is the source message
-	assertInstanceOf(subject, Error);
-	assertEquals(subject.message, "invariant broken");
-});
-
-Deno.test("Panic exposes the typed cause", () => {
-	// Given: a structured cause
-	const cause = { host: "localhost", port: 5432 };
-
-	// When: constructing a Panic with that cause
-	const subject = new Panic({ message: "Connection lost", cause });
-
-	// Then: the cause is the same object
-	assertEquals(subject.cause, cause);
-});
-
-Deno.test("Panic name is bare 'Panic' when no name is given", async (t) => {
-	await t.step("name omitted", () => {
-		// Given: a source without a name
-		// When: constructing a Panic
-		const subject = new Panic({ message: "m", cause: null });
-
-		// Then: the name is just "Panic"
-		assertEquals(subject.name, "Panic");
-	});
-
-	await t.step("name empty string", () => {
-		// Given: a source with an empty name
-		// When: constructing a Panic
-		const subject = new Panic({ name: "", message: "m", cause: null });
-
-		// Then: an empty name is treated as absent
-		assertEquals(subject.name, "Panic");
-	});
-
-	await t.step("name explicitly undefined", () => {
-		// Given: a source with an undefined name
-		// When: constructing a Panic
-		const subject = new Panic({ name: undefined, message: "m", cause: null });
-
-		// Then: the name is just "Panic"
-		assertEquals(subject.name, "Panic");
-	});
-});
-
-Deno.test("Panic name includes a custom name in parentheses", () => {
-	// Given: a source with a category name
-	const source = { name: "DatabaseError", message: "m", cause: null };
-
-	// When: constructing a Panic
-	const subject = new Panic(source);
-
-	// Then: the name is "Panic (DatabaseError)"
-	assertEquals(subject.name, "Panic (DatabaseError)");
-});
-
-Deno.test("Panic id is a v4 UUID unique per instance", () => {
-	// Given: two panics built from the same source
-	const source = { message: "m", cause: null };
-
-	// When: constructing both
-	const first = new Panic(source);
-	const second = new Panic(source);
-
-	// Then: each id is a UUID, and the ids differ
-	assertMatch(first.id, UUID);
-	assertMatch(second.id, UUID);
-	assertNotEquals(first.id, second.id);
-});
-
-Deno.test("Panic timestamp records the construction time", () => {
-	// Given: a frozen clock
-	using time = new FakeTime(new Date("2026-01-02T03:04:05.000Z"));
-
-	// When: constructing a Panic
-	const subject = new Panic({ message: "m", cause: null });
-
-	// Then: the timestamp is the clock's current time
-	assertEquals(subject.timestamp.getTime(), time.now);
-});
-
-Deno.test("Panic.check() narrows by the cause predicate", async (t) => {
-	type Cause = { type: "network"; code: number } | { type: "disk" };
-	const isNetwork = (c: Cause): c is { type: "network"; code: number } =>
-		c.type === "network";
-
-	await t.step("predicate matches", () => {
-		// Given: a panic with a network cause
-		const cause: Cause = { type: "network", code: 500 };
-		const subject = new Panic<Cause>({ message: "m", cause });
-
-		// When: checking against the network guard
-		const matched = subject.check(isNetwork);
-
-		// Then: the check succeeds and the narrowed cause is usable
-		assert(matched);
-		assertEquals(subject.cause.code, 500);
-	});
-
-	await t.step("predicate does not match", () => {
-		// Given: a panic with a disk cause
-		const cause: Cause = { type: "disk" };
-		const subject = new Panic<Cause>({ message: "m", cause });
-
-		// When: checking against the network guard
-		const matched = subject.check(isNetwork);
-
-		// Then: the check fails
-		assertFalse(matched);
-	});
-});
-
-Deno.test("panic() throws a Panic with the given source", () => {
-	// Given: a named source with a cause
-	const source = {
-		name: "ValidationError",
-		message: "Invalid input",
-		cause: { field: "email" },
+Deno.test("every entrypoint's Panic, panic and panicWithoutCause are primordials'", async (t) => {
+	const entrypoints = {
+		"@sekhmet/panic": main,
+		"@sekhmet/panic/mini": mini,
+		"@sekhmet/panic/mini/core": core,
+		"@sekhmet/panic/prelude": prelude,
 	};
 
-	// When: calling panic()
-	const thrown = assertThrows(() => panic(source), Panic, "Invalid input");
+	for (const [specifier, entrypoint] of Object.entries(entrypoints)) {
+		await t.step(specifier, () => {
+			// Given: the entrypoint
 
-	// Then: the thrown Panic carries the name and cause
-	assertEquals(thrown.name, "Panic (ValidationError)");
-	assertEquals(thrown.cause, { field: "email" });
+			// When: reading what it re-exports
+			const { Panic, panic, panicWithoutCause } = entrypoint;
+
+			// Then: each is the very binding primordials exports
+			assertStrictEquals(
+				Panic,
+				primordials.Panic,
+				`${specifier}'s Panic should be primordials' class`,
+			);
+
+			assertStrictEquals(
+				panic,
+				primordials.panic,
+				`${specifier}'s panic should be primordials' function`,
+			);
+
+			assertStrictEquals(
+				panicWithoutCause,
+				primordials.panicWithoutCause,
+				`${specifier}'s panicWithoutCause should be primordials' function`,
+			);
+		});
+	}
 });
 
-Deno.test("panicWithoutCause() throws a Panic whose cause is null", () => {
-	// Given: a source without a cause
-	const source = { message: "Unexpected state reached" };
+Deno.test("instanceof Panic holds whichever entrypoint threw and whichever checks", async (t) => {
+	const entrypoints = {
+		"@sekhmet/panic": main,
+		"@sekhmet/panic/mini": mini,
+		"@sekhmet/panic/mini/core": core,
+		"@sekhmet/panic/prelude": prelude,
+		"@sekhmet/primordials/panic": primordials,
+	};
 
-	// When: calling panicWithoutCause()
-	const thrown = assertThrows(
-		() => panicWithoutCause(source),
-		Panic,
-		"Unexpected state reached",
+	for (const [thrower, { panic }] of Object.entries(entrypoints)) {
+		await t.step(`thrown by ${thrower}`, () => {
+			// Given: the source of a panic from one entrypoint
+			/** The panic's message. */
+			const MESSAGE = "invariant broken";
+
+			// When: catching what it throws
+			const thrown = assertThrows(
+				() => panic({ message: MESSAGE, cause: null }),
+				Error,
+				MESSAGE,
+				`${thrower}'s panic should throw an Error with its source's message`,
+			);
+
+			// Then: it is an instance of every entrypoint's class
+			for (const [checker, { Panic }] of Object.entries(entrypoints)) {
+				assertInstanceOf(
+					thrown,
+					Panic,
+					`${thrower}'s panic should be an instance of ${checker}'s Panic`,
+				);
+			}
+		});
+	}
+});
+
+Deno.test("a boundary hands on a panic thrown from primordials unwrapped, reported once", () => {
+	// Given: a runtime with a recording hook, and a panic built below it
+	const runtime = definePanicRuntime();
+	const reported: unknown[] = [];
+	runtime.setHook(({ payload }) => void reported.push(payload));
+	const thrown = new primordials.Panic({ message: "m", cause: null });
+
+	// When: a boundary catches it, and an outer one catches its rethrow
+	const caught = runtime.catchUnwind(() => {
+		const inner = runtime.catchUnwind(() => {
+			throw thrown;
+		});
+
+		return unwrap(expectReady(poll(inner), "sync work settles at once"));
+	});
+
+	// Then: it is the payload, not the cause of a wrapper, and was reported once
+	const payload = unwrapPanicked(
+		expectReady(poll(caught), "sync work settles at once"),
 	);
 
-	// Then: the cause is null
-	assertEquals(thrown.cause, null);
+	assertStrictEquals(
+		payload,
+		thrown,
+		"a Panic built from primordials should not be wrapped",
+	);
+
+	assertEquals(
+		reported,
+		[thrown],
+		"a Panic built from primordials should be reported once",
+	);
+});
+
+Deno.test("a look-alike of primordials' Panic is still foreign", () => {
+	// Given: an object with the class's prototype that its constructor never built
+	const runtime = definePanicRuntime();
+	runtime.setHook(() => {});
+	const lookAlike: unknown = Object.create(primordials.Panic.prototype);
+
+	// When: a boundary catches it
+	const caught = runtime.catchUnwind(() => {
+		throw lookAlike;
+	});
+
+	// Then: the private-field check, across the packages, wraps it
+	const payload = unwrapPanicked(
+		expectReady(poll(caught), "sync work settles at once"),
+	);
+
+	assertInstanceOf(
+		payload,
+		primordials.Panic,
+		"a look-alike should be wrapped in a real Panic",
+	);
+
+	assertStrictEquals(
+		payload.cause,
+		lookAlike,
+		"the wrapper's cause should be the look-alike",
+	);
 });

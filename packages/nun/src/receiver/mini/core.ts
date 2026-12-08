@@ -5,7 +5,8 @@
  * @module
  */
 
-import type { Lifetime, LifetimePanics } from "@sekhmet/lifetime";
+import type { Lifetime } from "@sekhmet/lifetime";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import { installDispose } from "@/src/kernel/dispose.ts";
 import type { Detach, Observer } from "@/src/kernel/nun.ts";
@@ -32,7 +33,7 @@ export interface ReceiverParams<T, E = never> {
 	 */
 	readonly lifetime: Lifetime<undefined, Closer>;
 	/** The panic runtime its subscriptions' lifetimes run under. */
-	readonly panics: LifetimePanics;
+	readonly panics: PanicBoundary;
 }
 
 /**

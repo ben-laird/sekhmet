@@ -22,9 +22,7 @@ connected first.
    everything, last connected first.
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { wait } from "@sekhmet/vow/mini";
 import { Lifetime, Resource } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
 
@@ -69,27 +67,31 @@ const database = new Resource<string, FakeClient, Cause>({
 		disposeCause: "shutdown",
 	});
 	for (const url of ["postgres://primary", "postgres://replica"]) {
-		const connection = unwrap(
-			await wait(database.start({ input: url, panics })),
-		);
+		const starting = database.start({ input: url, panics });
+		const connection = (await starting.wait()).unwrap();
 		app.adopt({ child: connection });
 	}
 	log.push("serving");
 }
 
-assertEquals(log, [
-	"connect postgres://primary",
-	"connect postgres://replica",
-	"serving",
-	"disconnect postgres://replica",
-	"disconnect postgres://primary",
-]);
+assertEquals(
+	log,
+	[
+		"connect postgres://primary",
+		"connect postgres://replica",
+		"serving",
+		"disconnect postgres://replica",
+		"disconnect postgres://primary",
+	],
+	"leaving the block should disconnect every connection, last connected first",
+);
 ```
 
-A connection whose `init` fails comes back as `Err` and never joins the app,
-so there is nothing of it to disconnect. To give up on the rest when one
-fails, check the `Result` before adopting and let the block exit: the
-connections already adopted are still released.
+A connection whose `init` panics comes back as `Panicked` and never joins the
+app, so there is nothing of it to disconnect. Here `unwrap` throws its payload
+again, so the block exits, and the connections already adopted are still
+released. To carry on without it instead, check the `Outcome` with
+`isPanicked` before adopting.
 
 ## How to cancel fetch when a lifetime ends
 
@@ -112,7 +114,12 @@ const signal = page.ending.toAbortSignal();
 // await fetch(url, { signal });
 
 page.end({ kind: "navigated" });
-assertEquals(signal.reason, { kind: "navigated" });
+
+assertEquals(
+	signal.reason,
+	{ kind: "navigated" },
+	"the AbortSignal should abort with the page's cause",
+);
 ```
 
 ## How to end a lifetime on a timeout or a cancel
@@ -123,7 +130,7 @@ for a platform `AbortSignal`, adapt it with `DispatchSignal.fromAbortSignal`.
 
 ```ts
 import { DispatchController, DispatchSignal } from "@sekhmet/dispatch";
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
@@ -132,14 +139,18 @@ type Cause = "timed out" | "cancelled";
 
 const panics = definePanicRuntime();
 const job = new Lifetime<undefined, Cause>({ value: undefined, panics });
-const timeout = new DispatchController<Cause>(panics.catchUnwind);
-const user = new DispatchController<Cause>(panics.catchUnwind);
+const timeout = new DispatchController<Cause>({ panics });
+const user = new DispatchController<Cause>({ panics });
 job.endWhen(DispatchSignal.any([timeout.signal, user.signal]));
 
 user.dispatch("cancelled");
 timeout.dispatch("timed out");
 
-assertEquals(job.ending.poll(), Ready("cancelled"));
+assertEquals(
+	job.ending.poll(),
+	Ready("cancelled"),
+	"the first signal to dispatch, the user's cancel, should decide the cause",
+);
 ```
 
 The link holds a listener on the outside signal until the lifetime ends, or
@@ -153,7 +164,7 @@ does. Give it its own cause type, and map the app's cause into it with
 not before, and not at all if the request has already ended.
 
 ```ts
-import { Ready } from "@sekhmet/enum/poll/mini";
+import { Ready } from "@sekhmet/enum/poll";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
@@ -180,10 +191,16 @@ const pending = app.child({
 served.end({ kind: "served" });
 app.end("crashed");
 
-assertEquals(served.ending.poll(), Ready({ kind: "served" }));
+assertEquals(
+	served.ending.poll(),
+	Ready({ kind: "served" }),
+	"a request that ended by itself should keep its own cause",
+);
+
 assertEquals(
 	pending.ending.poll(),
 	Ready({ kind: "app ended", because: "crashed" }),
+	"a request still pending should end with the app's cause, mapped",
 );
 ```
 
@@ -200,20 +217,11 @@ a `SetupEnd`: `Ended(cause)` after a normal end, or `InitPanicked(panic)` if
 `init` failed partway.
 
 ```ts
-import { isolate, union } from "@sekhmet/enum/core/mini";
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { value, type Vow } from "@sekhmet/vow/mini";
 import { Resource } from "@sekhmet/lifetime";
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 
 type Cause = "done";
-
-function now<T>(vow: Vow<T>): T {
-	const settled = value(vow);
-	assert(isolate(settled, "Some"));
-	return union(settled);
-}
 
 const panics = definePanicRuntime();
 const order: string[] = [];
@@ -223,31 +231,44 @@ const connection = new Resource<string, string, "closed" | "aborted">({
 });
 const repository = new Resource<string, { readonly table: string }, Cause>({
 	init: (table, setup) => {
-		const conn = unwrap(now(connection.start({ input: "db://main", panics })));
+		const conn = connection
+			.start({ input: "db://main", panics })
+			.poll()
+			.expectReady("a sync init settles at once")
+			.unwrap();
+		// {}
 		setup.adopt({
 			child: conn,
-			fromParent: (end) => (isolate(end, "Ended") ? "closed" : "aborted"),
+			fromParent: (end) => (end.isEnded() ? "closed" : "aborted"),
 		});
 		return { table };
 	},
 	deinit: (repo) => void order.push(`flush ${repo.table}`),
 });
 
-const users = unwrap(now(repository.start({ input: "users", panics })));
+const users = repository
+	.start({ input: "users", panics })
+	.poll()
+	.expectReady("a sync init settles at once")
+	.unwrap();
+// {}
 users.end("done");
 
-assertEquals(order, ["flush users", "disconnect db://main (closed)"]);
+assertEquals(
+	order,
+	["flush users", "disconnect db://main (closed)"],
+	"the outer deinit should run before the inner connection is released",
+);
 ```
 
 ## How to see why a teardown failed
 
 A cleanup that throws or rejects never stops the others: it becomes a
 `Panic` in the report `ended` dispatches, and the panic runtime's hook
-reports it. Read the report with `isErr` and `unwrapErr`; its `panics` are
-in the order the cleanups ran.
+reports it. The report is a main `Result`: read it with `isErr()` and
+`unwrapErr()`; its `panics` are in the order the cleanups ran.
 
 ```ts
-import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assert, assertEquals } from "@std/assert";
@@ -262,26 +283,31 @@ lifetime.defer(() => {
 
 const report = await lifetime.end("shutdown").wait();
 
-assert(isErr(report));
-const { cause, panics: failures } = unwrapErr(report);
-assertEquals(cause, "shutdown");
+assert(report.isErr(), "a failed cleanup should make the report Err");
+const { cause, panics: failures } = report.unwrapErr();
+
+assertEquals(cause, "shutdown", "the failure should carry the cause");
+
 assertEquals(
 	failures.map((failure) => failure.message),
-	["socket already closed", "disk full"],
+	["Error: socket already closed", "Error: disk full"],
+	"every failed cleanup should be a panic, in the order the cleanups ran",
 );
 ```
 
 Under `using` or `await using`, the same failures are thrown instead: one
-panic as it is, several chained as `SuppressedError`s, the latest outermost.
+panic as it is, several as one `Panic (lifetime/CleanupsFailed)`, whose
+cause is an issue holding them all in the order the cleanups ran.
 
 ## How to take a cleanup back
 
 `defer` returns a `Registration`. While the lifetime is alive, it is
 `Registered(unregister)`; call `unregister` to remove the cleanup, for
-instance once you have released the resource yourself.
+instance once you have released the resource yourself. `unwrapRegisteredOr`
+reads it, with a stand-in for the other variants, whose cleanup can't be
+taken back.
 
 ```ts
-import { match } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assert, assertEquals } from "@std/assert";
@@ -293,13 +319,10 @@ const lifetime = new Lifetime<undefined, string>({
 const ran: string[] = [];
 const registration = lifetime.defer(() => void ran.push("close temp file"));
 
-const removed = match(registration)({
-	Registered: (unregister) => unregister(),
-	DuringEnd: () => false,
-	AfterEnd: () => false,
-});
+const removed = registration.unwrapRegisteredOr(() => false)();
 lifetime.end("done");
 
-assert(removed);
-assertEquals(ran, []);
+assert(removed, "unregister should remove a cleanup while the lifetime lives");
+
+assertEquals(ran, [], "an unregistered cleanup should not run at the end");
 ```

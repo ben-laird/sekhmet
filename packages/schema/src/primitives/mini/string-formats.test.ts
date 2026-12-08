@@ -1,10 +1,22 @@
-import { Err, Ok } from "@sekhmet/enum/result/mini";
-import { matrix } from "@sekhmet/matrix";
+/**
+ * How the `string` schema's `format` option checks a string: tables of
+ * accepted and rejected strings for email, url, uuid, date, time and
+ * date-time, and the time formats' offset and precision options across every
+ * combination.
+ */
+
+import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+import { matrix } from "@sekhmet/matrix/mini";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { block } from "@sekhmet/primordials/scoping";
 import { assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { InvalidFormat, type SchemaIssue } from "@/src/core/mini/issue.ts";
-import { ParseError, parseSync, type Schema } from "@/src/core/mini/schema.ts";
+import { parseSync, type Schema } from "@/src/core/mini/schema.ts";
+import { InvalidFormat, type SchemaIssue } from "@/src/issue/mini/core.ts";
+import {
+	ParseError,
+	type ParseSyncError,
+} from "@/src/parse-sync-error/mini/core.ts";
 import { type StringSchemaOptions, string } from "./string.ts";
 import {
 	EMAIL_PATTERN,
@@ -15,6 +27,8 @@ import {
 	UUID_PATTERN,
 } from "./string-formats.ts";
 
+const panics = definePanicRuntime();
+
 /** One format's cases: the strings it accepts and those it rejects. */
 interface Table {
 	readonly format: string;
@@ -24,22 +38,32 @@ interface Table {
 	readonly invalid: readonly string[];
 }
 
+/**
+ * Registers two tests for `table`'s format: every valid string should pass
+ * unchanged, and every invalid one should fail with `InvalidFormat`.
+ */
 function runTable(table: Table): void {
 	Deno.test(`${table.format} accepts valid strings`, () => {
 		for (const input of table.valid) {
 			// Given: the format's schema
+
 			// When: parsing a valid string
-			const result = parseSync(table.schema, input);
+			const result = parseSync(table.schema, { input, panics });
 
 			// Then: it is accepted unchanged
-			assertEquals(result, Ok(input), input);
+			assertEquals(
+				result,
+				Ok(input),
+				`${JSON.stringify(input)} should pass the ${table.format} format unchanged`,
+			);
 		}
 	});
 	Deno.test(`${table.format} rejects invalid strings with InvalidFormat`, () => {
 		for (const input of table.invalid) {
 			// Given: the format's schema
+
 			// When: parsing an invalid string
-			const result = parseSync(table.schema, input);
+			const result = parseSync(table.schema, { input, panics });
 
 			// Then: it fails naming the format (and its pattern, if any)
 			const issue = block(() => {
@@ -53,7 +77,12 @@ function runTable(table: Table): void {
 					pattern: table.pattern,
 				});
 			});
-			assertEquals(result, Err(ParseError(issue)), input);
+
+			assertEquals(
+				result,
+				Err(ParseError(issue)),
+				`${JSON.stringify(input)} should fail the ${table.format} format with an InvalidFormat issue`,
+			);
 		}
 	});
 }
@@ -215,10 +244,16 @@ runTable({
 	],
 });
 
+/** The name of a format that takes time options. */
 type TimeName = TimeFormat["name"];
 
+/** Every time format name, shared by the matrices below. */
 const NAMES: TimeName[] = ["time", "date-time"];
+
+/** Every offset rule, shared by the matrices below. */
 const OFFSETS: OffsetRule[] = ["required", "allowed", "forbidden"];
+
+/** Every fractional-second precision, shared by the matrices below. */
 const PRECISIONS: FractionalDigits[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 /** A time of day, or a date and that time, for a time format name. */
@@ -244,7 +279,7 @@ function outcome({
 	accepted: boolean;
 	input: string;
 	name: TimeName;
-}) {
+}): Result<string, ParseSyncError<SchemaIssue>> {
 	if (accepted) return Ok(input);
 
 	return Err(ParseError(InvalidFormat({ input, format: name })));
@@ -265,7 +300,7 @@ for (const { name, offset, zone } of matrix<{
 		const input = stamp({ name, time: `09:30:00${zone}` });
 
 		// When: parsing a time with or without a UTC offset
-		const result = parseSync(schema, input);
+		const result = parseSync(schema, { input, panics });
 
 		// Then: an offset passes unless forbidden, and none unless required
 		const accepted = block(() => {
@@ -273,7 +308,12 @@ for (const { name, offset, zone } of matrix<{
 
 			return offset !== "forbidden";
 		});
-		assertEquals(result, outcome({ accepted, input, name }));
+
+		assertEquals(
+			result,
+			outcome({ accepted, input, name }),
+			`zone "${zone}" should pass offset "${offset}" exactly when the rule allows it`,
+		);
 	});
 }
 
@@ -306,10 +346,14 @@ for (const { name, offset, zone } of matrix<{
 		const input = stamp({ name, time: `09:30:00${zone}` });
 
 		// When: parsing a time with a malformed offset
-		const result = parseSync(schema, input);
+		const result = parseSync(schema, { input, panics });
 
 		// Then: it fails naming the format
-		assertEquals(result, outcome({ accepted: false, input, name }));
+		assertEquals(
+			result,
+			outcome({ accepted: false, input, name }),
+			`the malformed zone "${zone}" should fail ${name} under any offset rule`,
+		);
 	});
 }
 
@@ -328,12 +372,13 @@ for (const { name, precision, digits } of matrix<{
 		const input = stamp({ name, time: `23:59:59${fraction(digits)}Z` });
 
 		// When: parsing a time with some number of fraction digits
-		const result = parseSync(schema, input);
+		const result = parseSync(schema, { input, panics });
 
 		// Then: exactly `precision` digits pass, and any other count fails
 		assertEquals(
 			result,
 			outcome({ accepted: digits === precision, input, name }),
+			`${digits} fraction digits should pass precision ${precision} only when they match`,
 		);
 	});
 }
@@ -357,30 +402,57 @@ for (const { name, precision, zone } of matrix<{
 		const input = stamp({ name, time: `23:59:60${fraction(digits)}${zone}` });
 
 		// When: parsing second 60, which only a leap second has
-		const result = parseSync(schema, input);
+		const result = parseSync(schema, { input, panics });
 
 		// Then: it fails, since these formats have no leap second
-		assertEquals(result, outcome({ accepted: false, input, name }));
+		assertEquals(
+			result,
+			outcome({ accepted: false, input, name }),
+			`a leap second should fail ${name} at precision ${precision}`,
+		);
 	});
 }
 
 Deno.test("a precision makes the seconds required", () => {
+	/** A time of day without seconds. */
+	const NO_SECONDS = "09:30";
+
+	/** A time with whole seconds, what precision 0 wants. */
+	const WHOLE_SECONDS = "09:30:15";
+
+	/** A time with three fraction digits, what precision 3 wants. */
+	const MILLISECONDS = "09:30:15.250";
+
 	// Given: times of exactly 0 and 3 fraction digits
 	const whole = string({ format: { name: "time", precision: 0 } });
 	const millis = string({ format: { name: "time", precision: 3 } });
 
 	// When: parsing a time without seconds, and the times they want
+
 	// Then: the time without seconds fails both, and the wanted ones pass
 	assertEquals(
-		parseSync(whole, "09:30"),
-		outcome({ accepted: false, input: "09:30", name: "time" }),
+		parseSync(whole, { input: NO_SECONDS, panics }),
+		outcome({ accepted: false, input: NO_SECONDS, name: "time" }),
+		"a time without seconds should fail precision 0",
 	);
+
 	assertEquals(
-		parseSync(millis, "09:30"),
-		outcome({ accepted: false, input: "09:30", name: "time" }),
+		parseSync(millis, { input: NO_SECONDS, panics }),
+		outcome({ accepted: false, input: NO_SECONDS, name: "time" }),
+		"a time without seconds should fail precision 3",
 	);
-	assertEquals(parseSync(whole, "09:30:15"), Ok("09:30:15"));
-	assertEquals(parseSync(millis, "09:30:15.250"), Ok("09:30:15.250"));
+
+	assertEquals(
+		parseSync(whole, { input: WHOLE_SECONDS, panics }),
+		Ok(WHOLE_SECONDS),
+		"a time with whole seconds should pass precision 0",
+	);
+
+	assertEquals(
+		parseSync(millis, { input: MILLISECONDS, panics }),
+		Ok(MILLISECONDS),
+		"a time with three fraction digits should pass precision 3",
+	);
 });
 
 Deno.test("without a precision, the seconds and any fraction are optional", () => {
@@ -390,15 +462,20 @@ Deno.test("without a precision, the seconds and any fraction are optional", () =
 	const invalid = ["09:30:15.", "09:30:15,5", "09:30.5", "09:30:15.5.5"];
 
 	// When: parsing times at minute, second and long fraction precision
+
 	// Then: all pass, but a bare decimal mark or a comma fails
 	for (const input of valid) {
-		assertEquals(parseSync(schema, input), Ok(input), input);
+		assertEquals(
+			parseSync(schema, { input, panics }),
+			Ok(input),
+			`${JSON.stringify(input)} should pass with or without seconds and a fraction`,
+		);
 	}
 	for (const input of invalid) {
 		assertEquals(
-			parseSync(schema, input),
+			parseSync(schema, { input, panics }),
 			outcome({ accepted: false, input, name: "time" }),
-			input,
+			`${JSON.stringify(input)} should fail for its malformed fraction or seconds`,
 		);
 	}
 });
@@ -411,12 +488,13 @@ Deno.test("a time format with options still checks the time of day", () => {
 	const invalid = ["24:00:00", "9:30:00", "12:60:00", "12:00:5", "120000", ""];
 
 	// When: parsing times out of range or out of shape
+
 	// Then: each fails naming the format
 	for (const input of invalid) {
 		assertEquals(
-			parseSync(schema, input),
+			parseSync(schema, { input, panics }),
 			outcome({ accepted: false, input, name: "time" }),
-			input,
+			`${JSON.stringify(input)} should fail as a time of day out of range or shape`,
 		);
 	}
 });
@@ -439,15 +517,20 @@ Deno.test("a date-time format with options still checks the calendar", () => {
 	];
 
 	// When: parsing real and impossible dates, and malformed date-times
+
 	// Then: only the real, well-formed ones pass
 	for (const input of valid) {
-		assertEquals(parseSync(schema, input), Ok(input), input);
+		assertEquals(
+			parseSync(schema, { input, panics }),
+			Ok(input),
+			`${JSON.stringify(input)} should pass as a real, well-formed date-time`,
+		);
 	}
 	for (const input of invalid) {
 		assertEquals(
-			parseSync(schema, input),
+			parseSync(schema, { input, panics }),
 			outcome({ accepted: false, input, name: "date-time" }),
-			input,
+			`${JSON.stringify(input)} should fail as an impossible date or a malformed date-time`,
 		);
 	}
 });
@@ -466,20 +549,26 @@ Deno.test("a bare time name is its TimeFormat with every option left out", () =>
 	for (const name of NAMES) {
 		// When: parsing them with the bare name and the object without options
 		const bare = inputs.map((input) => {
-			return parseSync(string({ format: name }), input);
+			return parseSync(string({ format: name }), { input, panics });
 		});
 		const spelled = inputs.map((input) => {
-			return parseSync(string({ format: { name } }), input);
+			return parseSync(string({ format: { name } }), { input, panics });
 		});
 
 		// Then: the two agree on every input
-		assertEquals(spelled, bare, name);
+		assertEquals(
+			spelled,
+			bare,
+			`${name} as an object without options should parse every input as the bare name does`,
+		);
 	}
 });
 
 Deno.test("the time format option types", () => {
 	// Given: the option types
+
 	// When: reading them
+
 	// Then: precision is 0 to 9 digits, and the offset one of three rules
 	assertType<IsExact<FractionalDigits, 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9>>(
 		true,
@@ -499,5 +588,11 @@ Deno.test("the time format option types", () => {
 	const vague: TimeFormat = { name: "time", offset: "maybe" };
 	// @ts-expect-error: only the time formats take options
 	const dated: TimeFormat = { name: "date", precision: 3 };
-	assertEquals([tooPrecise, vague, dated].length, 3);
+
+	// Reading the rejected bindings keeps them from being unused.
+	assertEquals(
+		[tooPrecise, vague, dated].length,
+		3,
+		"the three rejected formats should still be values at runtime",
+	);
 });

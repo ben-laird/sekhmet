@@ -13,9 +13,8 @@ run.
 
 ## Install
 
-Add the package, `@sekhmet/enum`, whose `Result` helpers we will use to read
-what a run returns, and `@std/assert`, which each step uses to check its
-output:
+Add the package, `@sekhmet/enum`, whose `match` we will use to read the
+report, and `@std/assert`, which each step uses to check its output:
 
 ```sh
 deno add jsr:@sekhmet/job jsr:@sekhmet/enum jsr:@std/assert
@@ -28,7 +27,6 @@ hand every run a shell with a `sh` function. Here it only records each
 command, which keeps the tutorial runnable anywhere:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -46,10 +44,15 @@ const shell: Shell = {
 		ran.push(command);
 	},
 };
-const report = unwrap(await runJobs({ jobs: { lint }, meta: shell }));
+const report = (await runJobs({ jobs: { lint }, meta: shell })).unwrap();
 
-assertEquals(report.outcomes.lint, Succeeded(undefined));
-assertEquals(ran, ["deno lint"]);
+assertEquals(
+	report.outcomes.lint,
+	Succeeded(undefined),
+	"lint should succeed, returning nothing",
+);
+
+assertEquals(ran, ["deno lint"], "lint should run its command");
 ```
 
 `defineJobs` takes a context factory. The type we annotate its parameter
@@ -61,7 +64,7 @@ one's outcome under the same key. The lint job returned nothing, so it
 `Succeeded` with `undefined`.
 
 `runJobs` returns a `Result`, because a set of jobs might not form a valid
-graph. Ours does, so we `unwrap` it.
+graph. Ours does, so we call its `unwrap()` method.
 
 ## Connect jobs through what they need
 
@@ -69,7 +72,6 @@ Next, we add the tests, the build and the deploy. A job declares what it
 needs in its `plan`, and its `run` receives what those jobs returned:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -108,12 +110,27 @@ const shell: Shell = {
 		ran.push(command);
 	},
 };
-const report = unwrap(await runJobs({ jobs: { deploy }, meta: shell }));
+const report = (await runJobs({ jobs: { deploy }, meta: shell })).unwrap();
 
-assertEquals(report.outcomes.deploy, Succeeded(undefined));
-assertEquals(ran.length, 4);
-assertEquals(ran[0], "deno lint");
-assertEquals(ran[3], "deploy dist");
+assertEquals(
+	report.outcomes.deploy,
+	Succeeded(undefined),
+	"deploy should succeed once its needs did",
+);
+
+assertEquals(
+	ran.length,
+	4,
+	"lint should run once, though test and build both need it",
+);
+
+assertEquals(ran[0], "deno lint", "lint should run first");
+
+assertEquals(
+	ran[3],
+	"deploy dist",
+	"deploy should run last, with the site build returned",
+);
 ```
 
 We only asked for `deploy`, but everything it needs ran first. Lint ran once,
@@ -130,7 +147,6 @@ Now let's make the tests fail. Our shell throws for `deno test`, as a real
 one would on a non-zero exit:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { Blocked, defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assert, assertEquals } from "@std/assert";
 
@@ -170,13 +186,28 @@ const shell: Shell = {
 		if (command === "deno test") throw new Error("deno test exited 1");
 	},
 };
-const report = unwrap(await runJobs({ jobs: { deploy }, meta: shell }));
+const report = (await runJobs({ jobs: { deploy }, meta: shell })).unwrap();
 
-assert(report.all.get("test")?.isFailed());
-assertEquals(report.all.get("build"), Succeeded("dist"));
-assertEquals(report.outcomes.deploy, Blocked(["test"]));
-assertEquals(report.passed, false);
-assert(!ran.includes("deploy dist"));
+assert(
+	report.all.get("test")?.isFailed(),
+	"the failing tests should end Failed",
+);
+
+assertEquals(
+	report.all.get("build"),
+	Succeeded("dist"),
+	"build, which doesn't need the tests, should still run",
+);
+
+assertEquals(
+	report.outcomes.deploy,
+	Blocked(["test"]),
+	"deploy should be blocked by the failed tests",
+);
+
+assertEquals(report.passed, false, "a failure should fail the run");
+
+assert(!ran.includes("deploy dist"), "a blocked deploy should never run");
 ```
 
 The throw didn't escape `runJobs`: it became the test job's `Failed`
@@ -195,7 +226,6 @@ needs have settled. The default is `success()`, which runs only when every
 need succeeded. A cleanup wants `always()`:
 
 ```ts
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, defineJobs, runJobs } from "@sekhmet/job";
 import { assert, assertEquals } from "@std/assert";
 
@@ -233,7 +263,7 @@ const cleanup = job({
 	plan: (p) => ({ site: p.needs(build), deploy: p.needs(deploy) }),
 	runIf: always(),
 	run: async (r, { site, deploy }) => {
-		await r.ctx.sh(`rm -rf ${site.value().unwrapOr("dist")}`);
+		await r.ctx.sh(`rm -rf ${site.succeeded().unwrapOr("dist")}`);
 		return deploy.isSucceeded();
 	},
 });
@@ -245,17 +275,25 @@ const shell: Shell = {
 		if (command === "deno test") throw new Error("deno test exited 1");
 	},
 };
-const report = unwrap(
-	await runJobs({ jobs: { deploy, cleanup }, meta: shell }),
+const report = (
+	await runJobs({ jobs: { deploy, cleanup }, meta: shell })
+).unwrap();
+
+assertEquals(
+	report.outcomes.cleanup.succeeded().unwrap(),
+	false,
+	"the cleanup should run and see that deploy didn't succeed",
 );
 
-assertEquals(report.outcomes.cleanup.value().unwrap(), false);
-assert(ran.includes("rm -rf dist"));
+assert(
+	ran.includes("rm -rf dist"),
+	"the cleanup should remove the build's directory",
+);
 ```
 
 Because the cleanup may run when its needs didn't succeed, its `run` gets
 each need's outcome rather than its value. `site` is the build's outcome,
-and `site.value()` is the directory if the build succeeded. `deploy` is the
+and `site.succeeded()` is the directory if the build succeeded. `deploy` is the
 deploy's outcome, `Blocked` here, so the cleanup returns `false`.
 
 We now pass two roots, `deploy` and `cleanup`. The cleanup needs the deploy
@@ -268,7 +306,6 @@ typed by its job, and enum's `match` makes us handle every way a job can end:
 
 ```ts
 import { match } from "@sekhmet/enum/core/mini";
-import { unwrap } from "@sekhmet/enum/result/mini";
 import { always, defineJobs, type JobEnd, runJobs } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
@@ -306,7 +343,7 @@ const cleanup = job({
 	plan: (p) => ({ site: p.needs(build), deploy: p.needs(deploy) }),
 	runIf: always(),
 	run: async (r, { site, deploy }) => {
-		await r.ctx.sh(`rm -rf ${site.value().unwrapOr("dist")}`);
+		await r.ctx.sh(`rm -rf ${site.succeeded().unwrapOr("dist")}`);
 		return deploy.isSucceeded();
 	},
 });
@@ -316,9 +353,9 @@ const shell: Shell = {
 		if (command === "deno test") throw new Error("deno test exited 1");
 	},
 };
-const report = unwrap(
-	await runJobs({ jobs: { deploy, cleanup }, meta: shell }),
-);
+const report = (
+	await runJobs({ jobs: { deploy, cleanup }, meta: shell })
+).unwrap();
 
 const deployed: JobEnd<void> = report.outcomes.deploy;
 const cleanedUp: JobEnd<boolean> = report.outcomes.cleanup;
@@ -331,9 +368,19 @@ const summary = match(deployed)({
 	Cancelled: () => "deploy cancelled",
 });
 
-assertEquals(summary, "deploy blocked by test");
-assertEquals(cleanedUp.isSucceeded(), true);
-assertEquals(report.all.size, 5);
+assertEquals(
+	summary,
+	"deploy blocked by test",
+	"the summary should say what blocked the deploy",
+);
+
+assertEquals(cleanedUp.isSucceeded(), true, "the cleanup should still succeed");
+
+assertEquals(
+	report.all.size,
+	5,
+	"the report should hold all five jobs the run reached",
+);
 ```
 
 `report.outcomes.deploy` is a `JobEnd<void>` and

@@ -14,7 +14,7 @@
 import { match } from "@sekhmet/enum/core/mini";
 import { channel, type Signal } from "@sekhmet/nun";
 import { isPanicked } from "@sekhmet/nun/signal/mini";
-import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic";
+import { definePanicRuntime, Panic, type PanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
 /** One quote: a symbol and its price in cents. */
@@ -150,13 +150,14 @@ Deno.test("the parsed branch's end says it was a bug, and holds what was thrown"
 	// When: a truncated line arrives
 	raw.sender.send('{"symbol":');
 
-	// Then: the branch ended with Panicked, holding the parser's SyntaxError
+	// Then: the branch ended with Panicked, a Panic caused by the parser's
+	// SyntaxError (a foreign throw is wrapped at the boundary)
 	assertEquals(ends.length, 1, "the branch should end with one Panicked");
 
 	assertEquals(
-		ends[0] instanceof SyntaxError,
+		ends[0] instanceof Panic && ends[0].cause instanceof SyntaxError,
 		true,
-		"the Panicked payload should be what the parser threw",
+		"the Panicked payload should be a Panic caused by what the parser threw",
 	);
 });
 

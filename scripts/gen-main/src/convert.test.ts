@@ -27,6 +27,7 @@ const enumRef = (args: TypeNode[]): TypeNode => ({
 });
 
 const CONTEXT: ConvertContext = {
+	record: () => undefined,
 	render: (type) => (type.kind === "ref" ? `mini.${type.name}` : "?"),
 	wrapTarget: (type) =>
 		type.kind === "ref" && ["Option", "Result"].includes(type.name)
@@ -34,8 +35,86 @@ const CONTEXT: ConvertContext = {
 			: undefined,
 	mappers: (target) => (target === "Result" ? ["map", "mapErr"] : ["map"]),
 	views: (target) => target === "Option",
-	carrier: () => undefined,
 };
+
+/** `Pair<A>`, an interface main re-declares, with an `Option<A>` field. */
+const PAIR_CONTEXT: ConvertContext = {
+	...CONTEXT,
+	record: (type) => {
+		if (type.kind !== "ref" || type.name !== "Pair") return undefined;
+
+		return {
+			text: "Pair<A>",
+			fields: [
+				{
+					name: "option",
+					optional: false,
+					readonly: false,
+					type: ref("Option", [ref("A")]),
+				},
+				{ name: "label", optional: false, readonly: false, type: ref("Label") },
+			],
+		};
+	},
+};
+
+Deno.test("convertReturn converts a returned record's converting fields", () => {
+	// Given: a function returning Pair<A>, whose option field is an Option
+	const type = ref("Pair", [ref("A")]);
+
+	// When: planning it and rendering the body of its wrapper
+	const planned = convertReturn({ type, context: PAIR_CONTEXT });
+
+	assert(planned.ok);
+	const body = convertedBody({
+		call: "mini.pair(a)",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "\t",
+	});
+
+	// Then: it keeps main's name and replaces only option on a spread of the mini value
+	assertEquals(planned.value.text, "Pair<A>");
+
+	assertEquals(
+		body,
+		"const $converted = mini.pair(a);\n\treturn { ...$converted, option: Option.fromMini($converted.option) };",
+	);
+
+	assertEquals(
+		conversionKey(planned.value.conversion),
+		"record:option:Option.fromMini(x)",
+	);
+});
+
+Deno.test("convertReturn rejects a returned record's optional converting field", () => {
+	// Given: a record whose Option field is optional
+	const context: ConvertContext = {
+		...CONTEXT,
+		record: () => ({
+			text: "Pair<A>",
+			fields: [
+				{
+					name: "option",
+					optional: true,
+					readonly: false,
+					type: ref("Option", [ref("A")]),
+				},
+			],
+		}),
+	};
+
+	// When: planning a return of it
+	const planned = convertReturn({ type: ref("Pair"), context });
+
+	// Then: it fails, naming the field
+	assert(!planned.ok);
+
+	assertEquals(
+		planned.error,
+		"the returned interface's optional field `option` names a main class, which can't be converted; make it required",
+	);
+});
 
 Deno.test("convertReturn leaves types without wrap targets alone", () => {
 	// Given: a return type naming no wrap target
@@ -46,7 +125,9 @@ Deno.test("convertReturn leaves types without wrap targets alone", () => {
 
 	// Then: it keeps its mini spelling and needs no conversion
 	assert(planned.ok);
+
 	assertEquals(planned.value.text, "mini.Other");
+
 	assertEquals(planned.value.conversion.kind, "none");
 });
 
@@ -59,6 +140,7 @@ Deno.test("convertReturn maps wrap targets in each mapped type argument", () => 
 
 	// When: planning it and rendering its body
 	const planned = convertReturn({ type, context: CONTEXT });
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "f()",
@@ -69,9 +151,34 @@ Deno.test("convertReturn maps wrap targets in each mapped type argument", () => 
 
 	// Then: both arguments convert through their own mapper
 	assertEquals(planned.value.text, "Result<Option<mini.A>, Option<mini.B>>");
+
 	assertEquals(
 		body,
 		"return Result.fromMini(f()).map(($value0) => { return Option.fromMini($value0); }).mapErr(($value0) => { return Option.fromMini($value0); });",
+	);
+});
+
+Deno.test("convertReturn converts an Option's value through the option's map", () => {
+	// Given: Option<Result<A, E>>, Option's one mapper being map
+	const type = ref("Option", [ref("Result", [ref("A"), ref("E")])]);
+
+	// When: planning it and rendering its body
+	const planned = convertReturn({ type, context: CONTEXT });
+
+	assert(planned.ok);
+	const body = convertedBody({
+		call: "f()",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "",
+	});
+
+	// Then: the option becomes main, and its result converts through its map
+	assertEquals(planned.value.text, "Option<Result<mini.A, mini.E>>");
+
+	assertEquals(
+		body,
+		"return Option.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
 	);
 });
 
@@ -87,6 +194,7 @@ Deno.test("convertReturn leaves tuples with optional elements unconverted", () =
 
 	// Then: it isn't converted, since destructuring would change its length
 	assert(planned.ok);
+
 	assertEquals(planned.value.conversion.kind, "none");
 });
 
@@ -158,6 +266,7 @@ const FUNCTION_CONTEXT: ConvertContext = {
 
 const bodyOf = (type: TypeNode): { text: string; body: string } => {
 	const planned = convertReturn({ type, context: FUNCTION_CONTEXT });
+
 	assert(planned.ok);
 
 	return {
@@ -180,6 +289,7 @@ Deno.test("convertReturn converts a promise's fulfilled value", () => {
 
 	// Then: the result converts once the promise fulfills
 	assertEquals(text, "Promise<Result<mini.A, mini.E>>");
+
 	assertEquals(
 		body,
 		"return f().then(($value0) => { return Result.fromMini($value0); });",
@@ -198,23 +308,22 @@ const vow = (inner: TypeNode): TypeNode => ({
 	},
 });
 
-/** FUNCTION_CONTEXT, with `Vow` a carrier mapped by `mapVow`. */
-const CARRIER_CONTEXT: ConvertContext = {
+/** FUNCTION_CONTEXT, with `Vow` a wrap target mapped by its `map`. */
+const VOW_CONTEXT: ConvertContext = {
 	...FUNCTION_CONTEXT,
-	render: (type) => {
-		if (type.kind === "ref" && type.name === "Vow") {
-			return `Vow<${type.args.map(CARRIER_CONTEXT.render).join(", ")}>`;
-		}
+	wrapTarget: (type) => {
+		if (type.kind === "ref" && type.name === "Vow") return "Vow";
 
-		return FUNCTION_CONTEXT.render(type);
+		return FUNCTION_CONTEXT.wrapTarget(type);
 	},
-	carrier: (type) => {
-		return type.kind === "ref" && type.name === "Vow" ? "mapVow" : undefined;
+	mappers: (target) => {
+		return target === "Vow" ? ["map"] : FUNCTION_CONTEXT.mappers(target);
 	},
 };
 
-const carriedBodyOf = (type: TypeNode): { text: string; body: string } => {
-	const planned = convertReturn({ type, context: CARRIER_CONTEXT });
+const vowBodyOf = (type: TypeNode): { text: string; body: string } => {
+	const planned = convertReturn({ type, context: VOW_CONTEXT });
+
 	assert(planned.ok);
 
 	return {
@@ -228,45 +337,47 @@ const carriedBodyOf = (type: TypeNode): { text: string; body: string } => {
 	};
 };
 
-Deno.test("convertReturn converts a carrier's carried value through its map", () => {
-	// Given: Vow<Result<A, E>>, Vow a carrier
+Deno.test("convertReturn converts a Vow and its value through the vow's map", () => {
+	// Given: Vow<Result<A, E>>, Vow a wrap target
 	const type = vow(ref("Result", [ref("A"), ref("E")]));
 
 	// When: planning it and rendering its body
-	const { text, body } = carriedBodyOf(type);
+	const { text, body } = vowBodyOf(type);
 
-	// Then: the carried result converts through mapVow, keeping the Vow
+	// Then: the vow becomes main, and its result converts through its map
 	assertEquals(text, "Vow<Result<mini.A, mini.E>>");
+
 	assertEquals(
 		body,
-		"return mapVow(f(), ($value0) => { return Result.fromMini($value0); });",
+		"return Vow.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
 	);
 });
 
-Deno.test("convertReturn converts a carrier nested in a wrap target", () => {
+Deno.test("convertReturn converts a Vow nested in a wrap target", () => {
 	// Given: Result<Vow<Option<A>>, E>
 	const type = ref("Result", [vow(ref("Option", [ref("A")])), ref("E")]);
 
 	// When: planning it and rendering its body
-	const { body } = carriedBodyOf(type);
+	const { body } = vowBodyOf(type);
 
-	// Then: the result's value maps the vow, whose value converts in turn
+	// Then: the result's value maps to a main vow, whose value converts in turn
 	assertEquals(
 		body,
-		"return Result.fromMini(f()).map(($value0) => { return mapVow($value0, ($value1) => { return Option.fromMini($value1); }); });",
+		"return Result.fromMini(f()).map(($value0) => { return Vow.fromMini($value0).map(($value1) => { return Option.fromMini($value1); }); });",
 	);
 });
 
-Deno.test("convertReturn leaves a carrier of a plain value alone", () => {
+Deno.test("convertReturn converts a Vow of a plain value to the main Vow", () => {
 	// Given: Vow<A>, whose value names no wrap target
 	const type = vow(ref("A"));
 
-	// When: planning it
-	const planned = convertReturn({ type, context: CARRIER_CONTEXT });
+	// When: planning it and rendering its body
+	const { text, body } = vowBodyOf(type);
 
-	// Then: nothing converts
-	assert(planned.ok);
-	assertEquals(planned.value.conversion, { kind: "none" });
+	// Then: the vow itself still becomes main
+	assertEquals(text, "Vow<mini.A>");
+
+	assertEquals(body, "return Vow.fromMini(f());");
 });
 
 Deno.test("convertReturn converts what a returned function returns", () => {
@@ -278,6 +389,7 @@ Deno.test("convertReturn converts what a returned function returns", () => {
 
 	// Then: the mini call runs once, and each call of its function converts
 	assertEquals(text, "(...args: mini.A) => Result<mini.A, mini.E>");
+
 	assertEquals(
 		body,
 		"const $converted = f();\nreturn (...$args0) => { return Result.fromMini($converted(...$args0)); };",
@@ -293,6 +405,7 @@ Deno.test("convertReturn converts a returned function's promise", () => {
 
 	// Then: each call's promise converts its value when it fulfills
 	assertEquals(text, "(...args: mini.A) => Promise<Option<mini.A>>");
+
 	assertEquals(
 		body,
 		"const $converted = f();\nreturn (...$args0) => { return $converted(...$args0).then(($value1) => { return Option.fromMini($value1); }); };",
@@ -323,6 +436,7 @@ Deno.test("convertReturn leaves promises and functions of other types alone", ()
 	// When: planning each
 	const kinds = types.map((type) => {
 		const planned = convertReturn({ type, context: FUNCTION_CONTEXT });
+
 		assert(planned.ok);
 		return planned.value.conversion.kind;
 	});
@@ -367,6 +481,7 @@ Deno.test("convertReturn's curried wrapper runs each call once", () => {
 
 	// Then: the outer mini call ran once, and each inner call ran once
 	assertEquals(calls, { outer: 1, inner: 2 });
+
 	assertEquals(results, [1, 2]);
 });
 
@@ -379,6 +494,7 @@ Deno.test("convertReturn leaves generic function types alone", () => {
 
 	// Then: it keeps its mini type
 	assert(planned.ok);
+
 	assertEquals(planned.value.conversion.kind, "none");
 });
 
@@ -391,6 +507,7 @@ Deno.test("convertReturn converts an intersection's one wrap target through from
 
 	// When: planning it and rendering its body
 	const planned = convertReturn({ type, context: CONTEXT });
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "f()",
@@ -402,6 +519,7 @@ Deno.test("convertReturn converts an intersection's one wrap target through from
 	// Then: the target is spelled main, the view as it is, and the value
 	// keeps its view's own properties
 	assertEquals(planned.value.text, "Option<mini.A> & mini.View");
+
 	assertEquals(body, "return Option.fromMiniView(f());");
 });
 
@@ -417,6 +535,7 @@ Deno.test("convertReturn converts a narrowing of a target without views through 
 
 	// When: planning it and rendering its body
 	const planned = convertReturn({ type, context: CONTEXT });
+
 	assert(planned.ok);
 	const body = convertedBody({
 		call: "f()",
@@ -428,6 +547,7 @@ Deno.test("convertReturn converts a narrowing of a target without views through 
 	// Then: the target is spelled main with its arguments as they are, so
 	// the narrowing still names them, and the value keeps its own properties
 	assertEquals(planned.value.text, "mini.Enum & Result<mini.Option, mini.B>");
+
 	assertEquals(
 		body,
 		"const $converted = f();\nreturn Object.assign(Result.fromMini($converted), $converted);",
@@ -443,7 +563,9 @@ Deno.test("convertReturn leaves an intersection without a wrap target alone", ()
 
 	// Then: it needs no conversion
 	assert(planned.ok);
+
 	assertEquals(planned.value.text, "mini.A & mini.B");
+
 	assertEquals(planned.value.conversion.kind, "none");
 });
 
@@ -485,7 +607,290 @@ Deno.test("convertReturn rejects intersections it can't convert", async (t) => {
 
 			// Then: it fails, saying why
 			assert(!planned.ok);
+
 			assertEquals(planned.error, message);
 		});
 	}
+});
+
+/** Renders a type with its arguments, a global (verbatim) name unprefixed. */
+function renderDeep(type: TypeNode): string {
+	if (type.kind === "literal") return type.text;
+	if (type.kind !== "ref") return "?";
+
+	const global = type.resolution.kind === "global";
+	const name = global ? type.name : `mini.${type.name}`;
+	if (type.args.length === 0) return name;
+
+	return `${name}<${type.args.map(renderDeep).join(", ")}>`;
+}
+
+/** Box<A>, a primary mapped by `map`, beside the Option and Result targets. */
+const BOX_CONTEXT: ConvertContext = {
+	...CONTEXT,
+	render: renderDeep,
+	wrapTarget: (type) => {
+		if (type.kind !== "ref") return undefined;
+
+		if (!["Box", "Option", "Result"].includes(type.name)) return undefined;
+
+		return type.name;
+	},
+	mappers: (target) => {
+		if (target === "Box") return ["map"];
+
+		return CONTEXT.mappers(target);
+	},
+	views: () => false,
+};
+
+/** `Enum<Eliminate<BoxVariants<arg>, kind>> & Box<arg>`, catchFailure's shape. */
+const narrowedBox = ({
+	arg,
+	kind = '"Failed"',
+}: {
+	arg: TypeNode;
+	kind?: string;
+}): TypeNode => ({
+	kind: "intersection",
+	types: [
+		enumRef([
+			ref("Eliminate", [
+				ref("BoxVariants", [arg]),
+				{ kind: "literal", text: kind },
+			]),
+		]),
+		ref("Box", [arg]),
+	],
+});
+
+const CATCH_FAILURE = { name: "catchFailure", map: "map", target: "Result" };
+
+Deno.test("convertReturn maps a return mapper's target and re-applies the narrowing", () => {
+	// Given: a narrowed Box<Result<A, E>> and a return mapper for its Result
+	const type = narrowedBox({ arg: ref("Result", [ref("A"), ref("E")]) });
+
+	// When: planning it with the mapper and rendering its body
+	const planned = convertReturn({
+		type,
+		context: BOX_CONTEXT,
+		returnMapper: CATCH_FAILURE,
+	});
+
+	assert(planned.ok);
+	const body = convertedBody({
+		call: "f()",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "",
+	});
+
+	// Then: Result is main in both members, the Box maps it to main, and the
+	// narrowing is re-applied, an escaped Failed panicking as unreachable
+	assertEquals(
+		planned.value.text,
+		'mini.Enum<mini.Eliminate<mini.BoxVariants<Result<mini.A, mini.E>>, "Failed">> & Box<Result<mini.A, mini.E>>',
+	);
+
+	assertEquals(
+		body,
+		[
+			"const $mapped = Box.fromMini(f()).map(($value0) => { return Result.fromMini($value0); });",
+			'assertEliminated($mapped, "Failed", "catchFailure produced a Failed variant");',
+			"",
+			"return $mapped;",
+		].join("\n"),
+	);
+});
+
+Deno.test("convertReturn rejects a return mapper it can't apply", async (t) => {
+	const result = ref("Result", [ref("A"), ref("E")]);
+	const cases: {
+		name: string;
+		type: TypeNode;
+		mapper?: { name: string; map: string; target: string };
+		message: string;
+	}[] = [
+		{
+			name: "a return that isn't a narrowing",
+			type: ref("Box", [result]),
+			message:
+				'a return mapper needs a narrowing return, `Enum<Eliminate<V, "Kind">> & Primary<…>`',
+		},
+		{
+			name: "a narrowing eliminating a union of kinds",
+			type: narrowedBox({ arg: result, kind: '"A" | "B"' }),
+			message:
+				'a return mapper needs a narrowing return, `Enum<Eliminate<V, "Kind">> & Primary<…>`',
+		},
+		{
+			name: "a mapper the primary doesn't have",
+			type: narrowedBox({ arg: result }),
+			mapper: { ...CATCH_FAILURE, map: "mapErr" },
+			message:
+				"Box has no mapper `mapErr` for a type argument; add it to its `mappers`",
+		},
+		{
+			name: "a type argument that isn't the target",
+			type: narrowedBox({ arg: ref("Option", [ref("A")]) }),
+			message:
+				"Box's type argument 0 isn't `Result`, the return mapper's target",
+		},
+		{
+			name: "variants that take another type argument",
+			type: {
+				kind: "intersection",
+				types: [
+					enumRef([
+						ref("Eliminate", [
+							ref("BoxVariants", [ref("A")]),
+							{ kind: "literal", text: '"Failed"' },
+						]),
+					]),
+					ref("Box", [result]),
+				],
+			},
+			message:
+				"the narrowing's variants must take Box's type argument 0 at the same position",
+		},
+	];
+
+	for (const { name, type, mapper = CATCH_FAILURE, message } of cases) {
+		await t.step(name, () => {
+			// Given: the return type and the mapper above
+
+			// When: planning it
+			const planned = convertReturn({
+				type,
+				context: BOX_CONTEXT,
+				returnMapper: mapper,
+			});
+
+			// Then: it fails, saying why
+			assert(!planned.ok);
+
+			assertEquals(planned.error, message);
+		});
+	}
+});
+
+/** A keyword type, as `deno doc` reports `undefined`, `null` or `string`. */
+const keyword = (name: string): TypeNode => ({
+	kind: "keyword",
+	keyword: name,
+});
+
+/** {@linkcode CONTEXT}, rendering keywords by name too. */
+const KEYWORD_CONTEXT: ConvertContext = {
+	...CONTEXT,
+	render: (type) => {
+		if (type.kind === "keyword") return type.keyword;
+
+		return CONTEXT.render(type);
+	},
+};
+
+Deno.test("convertReturn converts a wrap target or undefined, returning undefined as is", () => {
+	// Given: a function returning Option<A> | undefined
+	const type: TypeNode = {
+		kind: "union",
+		types: [ref("Option", [ref("A")]), keyword("undefined")],
+	};
+
+	// When: planning it and rendering the body of its wrapper
+	const planned = convertReturn({ type, context: KEYWORD_CONTEXT });
+
+	assert(planned.ok, "an optional wrap target should be planned");
+
+	const body = convertedBody({
+		call: "mini.find(a)",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "\t",
+	});
+
+	// Then: main spells the member as its class, returns undefined before
+	// converting, in braced statements, and keys the conversion by its keywords
+	assertEquals(
+		planned.value.text,
+		"Option<mini.A> | undefined",
+		"the member should be spelled as main and the keyword kept",
+	);
+
+	assertEquals(
+		body,
+		"const $converted = mini.find(a);\n\tif ($converted === undefined) {\n\t\treturn $converted;\n\t}\n\n\treturn Option.fromMini($converted);",
+		"undefined should be returned as is, and anything else converted",
+	);
+
+	assertEquals(
+		conversionKey(planned.value.conversion),
+		"optional:undefined:Option.fromMini(x)",
+		"the key should name the keywords and the conversion",
+	);
+});
+
+Deno.test("convertReturn checks each nullish keyword an optional return admits", () => {
+	// Given: a function returning null | Result<A, E> | undefined
+	const type: TypeNode = {
+		kind: "union",
+		types: [
+			keyword("null"),
+			ref("Result", [ref("A"), ref("E")]),
+			keyword("undefined"),
+		],
+	};
+
+	// When: planning it and rendering the body of its wrapper
+	const planned = convertReturn({ type, context: KEYWORD_CONTEXT });
+
+	assert(planned.ok, "an optional wrap target should be planned");
+
+	const body = convertedBody({
+		call: "mini.find(a)",
+		conversion: planned.value.conversion,
+		isVoid: false,
+		indent: "",
+	});
+
+	// Then: the spelling keeps the union's order, and both keywords are checked
+	assertEquals(
+		planned.value.text,
+		"null | Result<mini.A, mini.E> | undefined",
+		"the union should keep its order with the member spelled as main",
+	);
+
+	assertEquals(
+		body.split("\n")[1],
+		"if ($converted === null || $converted === undefined) {",
+		"each admitted keyword should be checked",
+	);
+});
+
+Deno.test("convertReturn leaves other unions mini", () => {
+	// Given: unions of two wrap targets, of a wrap target and a keyword that
+	// isn't nullish, of a plain type and undefined, and of a wrap target and
+	// a literal
+	const types: TypeNode[] = [
+		{ kind: "union", types: [ref("Option", [ref("A")]), ref("Result")] },
+		{ kind: "union", types: [ref("Option", [ref("A")]), keyword("string")] },
+		{ kind: "union", types: [ref("Label"), keyword("undefined")] },
+		{
+			kind: "union",
+			types: [ref("Option", [ref("A")]), { kind: "literal", text: "0" }],
+		},
+	];
+
+	// When: planning each
+	const kinds = types.map((type) => {
+		const planned = convertReturn({ type, context: KEYWORD_CONTEXT });
+		return planned.ok ? planned.value.conversion.kind : "failed";
+	});
+
+	// Then: none converts
+	assertEquals(
+		kinds,
+		types.map(() => "none"),
+		"only one converting member beside nullish keywords should convert",
+	);
 });

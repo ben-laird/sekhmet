@@ -7,6 +7,7 @@
  * @module
  */
 
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { block } from "@sekhmet/primordials/scoping";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import type { Cleanup } from "@/src/cleanup.ts";
@@ -350,7 +351,6 @@ export type Roots<M> = { readonly [key: string]: Job<unknown, M> };
  * @example
  * ```ts
  * import { defineJobs, runJobs } from "@sekhmet/job";
- * import { unwrap } from "@sekhmet/enum/result/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { job } = defineJobs((meta: { readonly greeting: string }, { job }) => {
@@ -364,10 +364,10 @@ export type Roots<M> = { readonly [key: string]: Job<unknown, M> };
  * 	run: (r, { who }) => `${r.ctx.prefix}, ${who}`,
  * });
  *
- * const report = unwrap(
- * 	await runJobs({ jobs: { greet }, meta: { greeting: "hello" } }),
- * );
- * assertEquals(report.outcomes.greet.value().unwrap(), "[greet] hello, world");
+ * const report = (
+ * 	await runJobs({ jobs: { greet }, meta: { greeting: "hello" } })
+ * ).unwrap();
+ * assertEquals(report.outcomes.greet.succeeded().unwrap(), "[greet] hello, world");
  * ```
  */
 export function defineJobs<M, C>(factory: ContextFactory<M, C>): JobKit<M, C> {
@@ -393,7 +393,7 @@ export function defineJobs<M, C>(factory: ContextFactory<M, C>): JobKit<M, C> {
 		definition: SuccessJobDefinition<M, C, P, T> | AnyJobDefinition<M, C, P, T>,
 	): Job<T, M> {
 		const { name, plan, runIf, run, continueOnError = false } = definition;
-		const id: JobId = { family: Symbol(name), key: "" };
+		const id: JobId = { family: Symbol(describeThrown(name)), key: "" };
 		const condition = conditionOf(runIf);
 
 		return new Job<T, M>({

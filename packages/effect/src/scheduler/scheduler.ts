@@ -4,15 +4,56 @@
  * @module
  */
 
-import { Enum, type Split } from "@sekhmet/enum/core/mini/core";
 import { match } from "@sekhmet/enum/core/mini/exit";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import { Idle, type SchedulerState } from "../scheduler-state/main/mod.ts";
+import { requireStepBudget } from "../step-budget.ts";
+
+/** The facts of an `effect/TasksThrew` issue. */
+interface TasksThrewInfo {
+	/** Every throw, in the order the tasks ran */
+	readonly thrown: readonly unknown[];
+}
+
+/**
+ * Panics with every throw of one burst of turns, in the order the tasks ran,
+ * as the value of an `effect/TasksThrew` issue. Only the count goes in
+ * the panic's message, so building it never reads a thrown value.
+ */
+function raiseTasksThrew(thrown: readonly unknown[]): never {
+	const info: TasksThrewInfo = { thrown };
+
+	return raiseToPanic(
+		issue({
+			code: "effect/TasksThrew",
+			message: "Several scheduled tasks threw.",
+			value: info,
+		}),
+		{ message: `${thrown.length} scheduled tasks threw.` },
+	);
+}
 
 /**
  * The default maximum number of tasks to execute per scheduler turn
  * before yielding control back to the scheduling function.
  */
 const DEFAULT_STEP_BUDGET = 128;
+
+/**
+ * Why the scheduler is dispatching a turn, as {@linkcode ScheduleContext.reason}
+ * reports it:
+ *
+ * - `"Started"`: a task from {@linkcode Scheduler.run} reached an `Idle`
+ *   scheduler. It is new work, such as a fiber `fork` starts, so a schedule
+ *   that runs this turn at once runs the task inside the caller of `run`.
+ * - `"Resumed"`: a task from {@linkcode Scheduler.resume} reached an `Idle`
+ *   scheduler. It goes on with work the scheduler ran before, such as a fiber
+ *   whose `Async` step has resolved.
+ * - `"Continued"`: tasks were left in the queue when the last turn ended.
+ */
+export type TurnReason = "Started" | "Resumed" | "Continued";
 
 /**
  * Contextual information passed to a {@linkcode ScheduleFn} each time it is
@@ -35,6 +76,13 @@ export interface ScheduleContext {
 	 * Zero on the first scheduling call (no prior turn has run).
 	 */
 	readonly stepsLastTurn: number;
+
+	/**
+	 * Why this turn is dispatched: new work or resumed work reaching an `Idle`
+	 * scheduler, or tasks left over from the last turn. See
+	 * {@linkcode TurnReason}.
+	 */
+	readonly reason: TurnReason;
 }
 
 /**
@@ -81,37 +129,27 @@ export interface SchedulerOptions {
 	/**
 	 * The scheduling function that controls when each batch of tasks runs.
 	 */
-	schedule: ScheduleFn;
+	readonly schedule: ScheduleFn;
 
 	/**
-	 * Maximum number of tasks to execute per scheduler turn before yielding.
-	 * Must be a positive integer. Defaults to 128.
+	 * Maximum number of tasks to execute per scheduler turn before yielding:
+	 * a positive integer, or `Infinity` for no limit. Defaults to 128.
+	 *
+	 * The {@linkcode Scheduler} constructor panics on any other number.
 	 */
-	stepBudget?: number;
+	readonly stepBudget?: number;
 }
-
-/**
- * Variants representing the execution state of a scheduler.
- *
- * - `Idle`: No tasks queued, no drain pending.
- * - `Scheduled`: A drain turn is pending (tasks enqueued, waiting for scheduling function to dispatch).
- * - `Running`: Actively executing tasks inside a drain turn.
- */
-export type SchedulerStateVariants = Split<{
-	Idle: [];
-	Scheduled: [];
-	Running: [];
-}>;
-
-/**
- * Represents the execution state of a {@linkcode Scheduler}.
- */
-export class SchedulerState extends Enum<SchedulerStateVariants> {}
 
 /**
  * A cooperative task scheduler for `() => void` tasks.
  *
- * Tasks enqueued via {@linkcode Scheduler.run} are executed in FIFO order.
+ * Tasks enqueued via {@linkcode Scheduler.run} (new work) or
+ * {@linkcode Scheduler.resume} (work going on) are executed in FIFO order. A
+ * task that throws doesn't stop the others: its throw leaves the scheduler once
+ * the turns that run without a yield are over, unchanged if it is the only one,
+ * else with the others in one `Panic (effect/TasksThrew)`, whose cause
+ * is an `effect/TasksThrew` issue with the value `{ thrown }`, every
+ * throw in the order the tasks ran.
  * A {@linkcode SchedulerOptions.stepBudget} limits how many tasks run per turn,
  * yielding to the scheduling function between turns. For synchronous scheduling
  * functions, a trampoline prevents call stack overflow by detecting synchronous
@@ -152,13 +190,21 @@ export class Scheduler {
 	/**
 	 * Creates a new `Scheduler` with the given options.
 	 *
+	 * Panics unless `stepBudget` is a positive integer or `Infinity`.
+	 *
 	 * @param options - Configuration for scheduling behaviour and step budget
+	 * @throws {Panic} `Panic (effect/InvalidStepBudget)` for any other budget,
+	 *   whose cause is an `effect/InvalidStepBudget` issue with the value
+	 *   `{ owner: "scheduler", stepBudget }`
 	 */
 	constructor(options: SchedulerOptions) {
+		const stepBudget = options.stepBudget ?? DEFAULT_STEP_BUDGET;
+		requireStepBudget({ owner: "scheduler", stepBudget });
+
 		this.#schedule = options.schedule;
-		this.#stepBudget = options.stepBudget ?? DEFAULT_STEP_BUDGET;
+		this.#stepBudget = stepBudget;
 		this.#queue = [];
-		this.#state = new SchedulerState("Idle");
+		this.#state = Idle();
 		this.#turnIndex = 0;
 		this.#stepsLastTurn = 0;
 	}
@@ -171,21 +217,58 @@ export class Scheduler {
 	}
 
 	/**
-	 * Enqueues a task for execution by this scheduler.
+	 * Enqueues a task that starts new work, such as a fiber `fork` starts.
 	 *
 	 * If the scheduler is `Idle`, transitions to `Scheduled` and dispatches
-	 * a drain turn via the scheduling function. If `Running` or `Scheduled`,
-	 * the task is enqueued and the active drain will pick it up.
+	 * a drain turn via the scheduling function, with the reason `"Started"`. If
+	 * `Running` or `Scheduled`, the task is enqueued and the active drain will
+	 * pick it up.
+	 *
+	 * On a schedule that calls back synchronously, such as `sync()`, the turns
+	 * run before `run` returns, and it throws what their tasks threw once the
+	 * scheduler is `Idle` or `Scheduled`: one throw unchanged, several as one
+	 * `Panic (effect/TasksThrew)`.
+	 *
+	 * @param task - The task to run
+	 * @throws What its tasks threw, on a schedule that calls back
+	 *   synchronously: a single throw unchanged, or a
+	 *   `Panic (effect/TasksThrew)` for several
+	 */
+	run(task: () => void): void {
+		this.#enqueue({ task, reason: "Started" });
+	}
+
+	/**
+	 * Enqueues a task that goes on with work this scheduler ran before, such as
+	 * a fiber resuming once its `Async` step resolves.
+	 *
+	 * It is {@linkcode Scheduler.run}, except that the turn it dispatches from
+	 * `Idle` has the reason `"Resumed"`, so a schedule can let resumed work
+	 * carry on where it would make new work wait.
 	 *
 	 * @param task - The task to run
 	 */
-	run(task: () => void): void {
+	resume(task: () => void): void {
+		this.#enqueue({ task, reason: "Resumed" });
+	}
+
+	/**
+	 * Queues a task, and dispatches a drain turn for the given reason if the
+	 * scheduler is `Idle`.
+	 */
+	#enqueue({
+		task,
+		reason,
+	}: {
+		readonly task: () => void;
+		readonly reason: TurnReason;
+	}): void {
 		this.#queue.push(task);
 
 		match(this.#state)({
 			Idle: () => {
 				getStructParams(this.#state).variant = ["Scheduled"];
-				this.#dispatch(() => this.#drain());
+				this.#dispatch({ runStep: () => this.#drain(), reason });
 			},
 			Scheduled: () => {},
 			Running: () => {},
@@ -196,11 +279,18 @@ export class Scheduler {
 	 * Calls the scheduling function with a context snapshot and a drain callback.
 	 * Increments the turn index for each dispatch.
 	 */
-	#dispatch(runStep: () => void): void {
+	#dispatch({
+		runStep,
+		reason,
+	}: {
+		readonly runStep: () => void;
+		readonly reason: TurnReason;
+	}): void {
 		const context: ScheduleContext = {
 			queueDepth: this.#queue.length,
 			turnIndex: this.#turnIndex++,
 			stepsLastTurn: this.#stepsLastTurn,
+			reason,
 		};
 
 		// Called without a receiver: host functions such as workerd's
@@ -210,7 +300,8 @@ export class Scheduler {
 	}
 
 	/**
-	 * Entry point for execution. Sets state to `Running` and starts the turn loop.
+	 * Entry point for each dispatched turn: a burst's first, and every one that
+	 * continues after a yield. Sets state to `Running` and starts the turn loop.
 	 */
 	#drain(): void {
 		getStructParams(this.#state).variant = ["Running"];
@@ -225,11 +316,15 @@ export class Scheduler {
 	 * overflow. When the budget is exhausted, `#dispatch` is called with a
 	 * continuation. A `stillInDispatch` flag detects whether the scheduling
 	 * function called back synchronously (loop again) or asynchronously (start a
-	 * fresh `#runTurns` from the callback). Stack depth stays O(1).
+	 * fresh `#drain` from the callback). Stack depth stays O(1).
+	 *
+	 * What tasks threw is rethrown last, once the state is `Idle` or `Scheduled`
+	 * and the next turn dispatched, so a throw can't stop the scheduler.
 	 */
 	#runTurns(): void {
+		const thrown: unknown[] = [];
 		while (true) {
-			this.#runOneTurn();
+			this.#runOneTurn(thrown);
 
 			if (this.#queue.length === 0) {
 				getStructParams(this.#state).variant = ["Idle"];
@@ -240,12 +335,15 @@ export class Scheduler {
 			let stillInDispatch = true;
 			let syncReschedule = false;
 
-			this.#dispatch(() => {
-				if (stillInDispatch) {
-					syncReschedule = true; // sync: loop again without recursing
-				} else {
-					this.#runTurns(); // async: start a fresh turn loop from the callback
-				}
+			this.#dispatch({
+				runStep: () => {
+					if (stillInDispatch) {
+						syncReschedule = true; // sync: loop again without recursing
+					} else {
+						this.#drain(); // async: a fresh turn loop, Running again, from the callback
+					}
+				},
+				reason: "Continued",
 			});
 
 			stillInDispatch = false;
@@ -256,16 +354,23 @@ export class Scheduler {
 			}
 			// sync: loop continues without recursing
 		}
+		// One throw keeps its identity, so a boundary still recognizes it
+		if (thrown.length > 1) raiseTasksThrew(thrown);
+		if (thrown.length === 1) throw thrown[0];
 	}
 
 	/**
-	 * Executes one batch of tasks up to the step budget. Pure work — no control
-	 * flow decisions, just state mutation.
+	 * Executes one batch of tasks up to the step budget, adding what they throw
+	 * to `thrown`. Pure work — no control flow decisions, just state mutation.
 	 */
-	#runOneTurn(): void {
+	#runOneTurn(thrown: unknown[]): void {
 		const batch = this.#queue.splice(0, this.#stepBudget);
 		for (const task of batch) {
-			task();
+			try {
+				task();
+			} catch (error: unknown) {
+				thrown.push(error);
+			}
 		}
 		this.#stepsLastTurn = batch.length;
 	}

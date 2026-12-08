@@ -1,4 +1,4 @@
-import { AssertionError, assertInstanceOf } from "@std/assert";
+import { assertEquals, assertInstanceOf, assertNotEquals } from "@std/assert";
 import { Subtle, useSubtle } from "./subtle.ts";
 
 Deno.test("Subtle usage", async (t) => {
@@ -60,29 +60,39 @@ Deno.test("Subtle usage", async (t) => {
 
 		// Then
 
-		assertInstanceOf(transaction, CounterTransaction);
+		assertInstanceOf(
+			transaction,
+			CounterTransaction,
+			"useSubtle should return what the Subtle's creator builds",
+		);
 	});
 
 	await t.step(
 		"Subtle provides privileged access to modify private state",
 		() => {
 			// Given: Counter has private #count that's read-only from outside
+			/** The count the transaction commits. */
+			const COMMITTED = 42;
+
 			const initialCount = counter.count;
 
 			// When: Using subtle access to get a controller that can modify it
 			const transaction = useSubtle(counter);
-			transaction.transactionCount = 42;
+			transaction.transactionCount = COMMITTED;
 			transaction.commit();
 
 			// Then: The private state was modified despite no public setter
-			if (counter.count !== 42) {
-				throw new AssertionError(
-					"Subtle access should allow modifying private state",
-				);
-			}
-			if (initialCount === 42) {
-				throw new AssertionError("Initial count should have been different");
-			}
+			assertEquals(
+				counter.count,
+				COMMITTED,
+				"Subtle access should allow modifying private state",
+			);
+
+			assertNotEquals(
+				initialCount,
+				COMMITTED,
+				"the count before the commit should differ from the committed one",
+			);
 		},
 	);
 
@@ -96,11 +106,11 @@ Deno.test("Subtle usage", async (t) => {
 			const privateCount = transaction.counterCount;
 
 			// Then: We can read the private #count field indirectly
-			if (privateCount !== counter.count) {
-				throw new AssertionError(
-					"Subtle should provide access to read private state",
-				);
-			}
+			assertEquals(
+				privateCount,
+				counter.count,
+				"Subtle should provide access to read private state",
+			);
 		},
 	);
 
@@ -108,24 +118,31 @@ Deno.test("Subtle usage", async (t) => {
 		"Each subtle invocation creates independent privileged contexts",
 		() => {
 			// Given: Multiple subtle accesses to the same object
+			/** The pending count the first transaction holds. */
+			const FIRST_PENDING = 100;
+
+			/** The pending count the second transaction holds. */
+			const SECOND_PENDING = 200;
+
 			const tx1 = useSubtle(counter);
 			const tx2 = useSubtle(counter);
 
 			// When: Each transaction modifies its own state
-			tx1.transactionCount = 100;
-			tx2.transactionCount = 200;
+			tx1.transactionCount = FIRST_PENDING;
+			tx2.transactionCount = SECOND_PENDING;
 
 			// Then: Each has independent state despite accessing same object
-			if (tx1.transactionCount === tx2.transactionCount) {
-				throw new AssertionError(
-					"Each subtle invocation should create independent state",
-				);
-			}
-			if (tx1.counterCount !== tx2.counterCount) {
-				throw new AssertionError(
-					"But both should see the same underlying private state",
-				);
-			}
+			assertNotEquals(
+				tx1.transactionCount,
+				tx2.transactionCount,
+				"Each subtle invocation should create independent state",
+			);
+
+			assertEquals(
+				tx1.counterCount,
+				tx2.counterCount,
+				"both transactions should see the same underlying private count",
+			);
 		},
 	);
 
@@ -133,19 +150,20 @@ Deno.test("Subtle usage", async (t) => {
 		"Subtle controller can perform operations impossible through public API",
 		() => {
 			// Given: No public method to set counter directly
-			const targetValue = 999;
+			/** The count set through the subtle controller. */
+			const TARGET = 999;
 
 			// When: Using subtle to directly set the value
 			const transaction = useSubtle(counter);
-			transaction.transactionCount = targetValue;
+			transaction.transactionCount = TARGET;
 			transaction.commit();
 
 			// Then: Private state modified without any public setter method
-			if (counter.count !== targetValue) {
-				throw new AssertionError(
-					"Subtle should enable operations not in public API",
-				);
-			}
+			assertEquals(
+				counter.count,
+				TARGET,
+				"Subtle should enable operations not in public API",
+			);
 		},
 	);
 });
