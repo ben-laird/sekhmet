@@ -2,30 +2,21 @@
  * Writing your own combinators, applied with `let`. A combinator is a
  * function from a receiver to a receiver. One that only keeps state
  * between values is built from `map` or `filter` with a closure, and
- * inherits their handling of every end. One that must send at a different
+ * inherits their handling of every end; the commonest, dropping repeats,
+ * is built in as `distinct`. One that must send at a different
  * moment than it hears (here, the rest of a batch when the source ends) is
  * an `operator`: it hears the source's signals and sends through a sink,
  * which can end the output with any outcome, the source's own included.
  * It runs under the source's panic runtime, and closing the output closes
  * with the closer the view was built with.
  *
- * Exercises `@sekhmet/nun`'s `let`, `map`, `filter` and `operator`.
+ * Exercises `@sekhmet/nun`'s `let`, `map`, `filter`, `distinct` and
+ * `operator`.
  */
 
 import { channel, operator, type Receiver } from "@sekhmet/nun";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
-
-/** Drops each value equal to the one before it. */
-function distinct<T>(source: Receiver<T>): Receiver<T> {
-	let last: { readonly value: T } | undefined;
-	return source.filter((value) => {
-		const repeated = last !== undefined && Object.is(last.value, value);
-		last = { value };
-		return !repeated;
-	});
-	// {}
-}
 
 /** Emits the running total of the values so far. */
 function runningTotal(source: Receiver<number>): Receiver<number> {
@@ -104,21 +95,27 @@ function record<T>(receiver: Receiver<T>): string[] {
 	return heard;
 }
 
-Deno.test("a stateful filter drops repeated values", () => {
-	// Given: a stream of selected tabs, with repeated clicks on the same tab
-	const tabs = channel<string>({ panics: definePanicRuntime() });
-	const heard = record(tabs.receiver.let(distinct));
+Deno.test("distinct is built in: only changes pass, compared as you say", () => {
+	// Given: a stream of selected tabs, each click a fresh object, compared by id
+	const tabs = channel<{ readonly id: string }>({
+		panics: definePanicRuntime(),
+	});
+	const heard = record(
+		tabs.receiver
+			.distinct({ equals: (previous, next) => previous.id === next.id })
+			.map((tab) => tab.id),
+	);
 
 	// When: the user clicks home, home, settings, settings, home
-	for (const tab of ["home", "home", "settings", "settings", "home"]) {
-		tabs.sender.send(tab);
+	for (const id of ["home", "home", "settings", "settings", "home"]) {
+		tabs.sender.send({ id });
 	}
 
 	// Then: only the changes came through
 	assertEquals(
 		heard,
 		['"home"', '"settings"', '"home"'],
-		"each run of equal values should come through once",
+		"each run of equal tabs should come through once",
 	);
 });
 

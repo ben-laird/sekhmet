@@ -90,6 +90,7 @@ defined in its [glossary](./docs/glossary.md).
 | `receiver.subscribe(observer)`                        | a `Subscription`; the observer hears every signal from now on                                                                          |
 | `subscription.status()`, `.close()`                   | `Active`, `Ended(outcome)` or `Unsubscribed`; stop hearing                                                                             |
 | `.values(options)`, `for await (const v of receiver)` | the async edge: each value, then `ended`, a `Vow` of the end; a panic rejects (an `Err` too, with `rejectErr`); `break` unsubscribes   |
+| `.distinct({ equals? })`                              | drop each value equal to the one before it (`Object.is` by default); the end passes through                                            |
 | `.map(f)`, `.filter(p)`                               | map values, keep values; the end passes through                                                                                        |
 | `.failFast()`                                         | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`                                  |
 | `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (unless `onErr: "retire"`) or a panic |

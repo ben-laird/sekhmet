@@ -42,6 +42,7 @@ import * as edge from "./edge.ts";
 export type {
 	DebounceOptions,
 	Detach,
+	DistinctOptions,
 	Envelope,
 	MergeOnErr,
 	MergeOptions,
@@ -189,6 +190,37 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 */
 	debounce(options: mini.DebounceOptions): Receiver<T, R> {
 		return Receiver.fromMini(mini.debounce<T, R>(this, options));
+	}
+
+	/**
+	 * Drops each value equal to the one just before it, so only changes pass:
+	 * `1, 1, 2, 2, 1` becomes `1, 2, 1`. Values are compared with `equals`,
+	 * `Object.is` by default. The last value is the output's own state, so
+	 * each receiver `distinct` returns compares from its own first value; the
+	 * end passes through.
+	 *
+	 * @param options - How to compare a value with the one before it
+	 * @returns A receiver of the values that differ from the one before them
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
+	 * const heard: string[] = [];
+	 * receiver.distinct().subscribe((signal) => {
+	 * 	inspect(signal, (tab) => void heard.push(tab));
+	 * });
+	 *
+	 * for (const tab of ["home", "home", "settings", "home"]) sender.send(tab);
+	 * assertEquals(heard, ["home", "settings", "home"]);
+	 * ```
+	 * @see {@link mini.distinct}
+	 */
+	distinct(options?: mini.DistinctOptions<T>): Receiver<T, R> {
+		return Receiver.fromMini(mini.distinct<T, R>(this, options));
 	}
 
 	/**

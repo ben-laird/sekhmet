@@ -70,7 +70,7 @@ and [variant](../../../docs/glossary.md#variant), and
 
 ## Combinators and time
 
-- **Combinator** (`map`, `filter`, `merge`, `debounce`, `let`): a function
+- **Combinator** (`map`, `filter`, `distinct`, `merge`, `debounce`, `let`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
   desugars to it (a mini function).
 - **Operator** (`operator({ source, start })`): the one way to build a

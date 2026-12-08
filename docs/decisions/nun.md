@@ -112,6 +112,13 @@ throwing handler ends it with `Panicked`, as the built-ins do.
 - Main's `operator` is hand-written in `@sekhmet/nun/receiver/edge`: its
   observer hears main `Signal`s, and it returns a main `Receiver`.
 
+### F12. `distinct({ equals? })` is in v1
+
+It drops each value equal to the one just before it, compared with
+`equals`, `Object.is` by default. The last value lives in the output's
+`operator` state, so each receiver `distinct` returns compares from its own
+first value, and the end passes through.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel

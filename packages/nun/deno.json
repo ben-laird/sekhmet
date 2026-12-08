@@ -25,6 +25,7 @@
 		"./receiver/mini/channel": "./src/receiver/mini/channel.ts",
 		"./receiver/mini/core": "./src/receiver/mini/core.ts",
 		"./receiver/mini/debounce": "./src/receiver/mini/debounce.ts",
+		"./receiver/mini/distinct": "./src/receiver/mini/distinct.ts",
 		"./receiver/mini/envelope": "./src/receiver/mini/envelope.ts",
 		"./receiver/mini/let": "./src/receiver/mini/let.ts",
 		"./receiver/mini/fail-fast": "./src/receiver/mini/fail-fast.ts",
