@@ -1,13 +1,17 @@
 /** The main Receiver: a mini one with methods, handing out main values. */
 
 import { definePanicRuntime } from "@sekhmet/panic";
+import { Outcome } from "@sekhmet/panic/outcome";
+import { Vow } from "@sekhmet/vow";
 import {
+	assert,
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { channel } from "@/src/channel/channel.ts";
+import { Ending } from "@/src/ending/main/mod.ts";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
@@ -144,32 +148,32 @@ Deno.test("observers of a main Receiver hear main Signals; mini observers hear m
 	assertEquals(values, [42], "the main observer should read the mapped value");
 });
 
-Deno.test("for await over a main Receiver yields main Signals", async () => {
-	// Given: a main receiver iterated before anything is sent, both ways
+Deno.test("values on a main Receiver ends with a main Vow of a main Outcome of a main end", async () => {
+	// Given: a main receiver read with values() before anything is sent
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
-	const viaMethod = receiver.iterate();
-	const viaLoop = receiver[Symbol.asyncIterator]();
+	const numbers = receiver.values();
 	sender.send(1);
-	sender.close();
+	sender.done();
 
-	// When: both are drained
-	const method: string[] = [];
-	for await (const signal of viaMethod) {
-		method.push(signal instanceof Signal ? "main" : "mini");
+	// When: the loop drains it, and its end is read
+	const heard: number[] = [];
+	for await (const n of numbers) {
+		heard.push(n);
 	}
-	const loop: boolean[] = [];
-	for await (const signal of { [Symbol.asyncIterator]: () => viaLoop }) {
-		loop.push(
-			signal instanceof Signal && (signal.isNext() || signal.isEnded()),
-		);
-	}
+	const outcome = await numbers.ended.wait();
 
-	// Then: both yielded main Signals, the end last
-	assertEquals(method, ["main", "main"], "iterate should yield main Signals");
+	// Then: it yielded the value, and every layer of the end is main
+	assertEquals(heard, [1], "values should yield the plain values");
 
-	assertEquals(loop, [true, true], "for await should yield main Signals");
+	assertInstanceOf(numbers.ended, Vow, "ended should be a main Vow");
+
+	assertInstanceOf(outcome, Outcome, "the end should be a main Outcome");
+
+	assertInstanceOf(outcome.unwrap(), Ending, "the end should be a main Ending");
+
+	assert(outcome.unwrap().isDone(), "the end should be Done");
 });
 
 Deno.test("unwrap is a method only for a receiver of envelopes", () => {

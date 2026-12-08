@@ -5,8 +5,14 @@
  * @module
  */
 
-import { isErr, Result } from "@sekhmet/enum/result/mini";
-import { isOkAnd, type Outcome } from "@sekhmet/panic/outcome/mini";
+import { None, type Option, Some } from "@sekhmet/enum/option/mini";
+import { isErr, Result, unwrapErr } from "@sekhmet/enum/result/mini";
+import {
+	isOk,
+	isOkAnd,
+	type Outcome,
+	unwrap,
+} from "@sekhmet/panic/outcome/mini";
 
 /**
  * Whether an end is an expected failure: `Ok(Err(error))`, the end
@@ -18,4 +24,17 @@ import { isOkAnd, type Outcome } from "@sekhmet/panic/outcome/mini";
  */
 export function isErrEnd(outcome: Outcome<unknown>): boolean {
 	return isOkAnd(outcome, (end) => end instanceof Result && isErr(end));
+}
+
+/**
+ * The error an `Err` end holds, if it is one (see {@linkcode isErrEnd}).
+ *
+ * @param outcome The end's outcome
+ * @returns The error, or `None`
+ */
+export function errOf(outcome: Outcome<unknown>): Option<unknown> {
+	if (!isOk(outcome)) return None();
+	const end = unwrap(outcome);
+	if (end instanceof Result && isErr(end)) return Some(unwrapErr(end));
+	return None();
 }

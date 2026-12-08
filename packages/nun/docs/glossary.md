@@ -63,9 +63,10 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Lifetime** (`.lifetime()`, `.close()`, `using`): each sender, receiver
   and subscription is its own `@sekhmet/lifetime` lifetime, owned by
   nothing. `close()` is idempotent.
-- **Edge** (`subscribe`, `for await`): where the synchronous graph meets a
-  consumer: a synchronous listener, or async pull with `for await`. The only
-  place with a buffer.
+- **Edge** (`subscribe`, `values`, `for await`): where the synchronous
+  graph meets a consumer: a synchronous listener, or async pull with
+  `for await` over `values()`, which yields each value and holds the end in
+  `ended`. A panic rejects the loop. The only place with a buffer.
 
 ## Combinators and time
 

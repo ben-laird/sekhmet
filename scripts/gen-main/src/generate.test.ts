@@ -3477,6 +3477,37 @@ Deno.test("generateMain makes a borrowed self-first function a method", () => {
 	);
 });
 
+Deno.test("generateMain spells a name main omits from mini as the borrowed barrel's", () => {
+	// Given: a mini barrel that exports its own Label, as the shelf barrel does
+	const borrowed = SHELF_SYMBOLS;
+	const symbols = [LABEL];
+
+	// When: generating with mini's Label kept, and with it omitted
+	const kept = borrowing({ borrowed, symbols });
+	const omitted = borrowing({
+		borrowed,
+		symbols,
+		feature: { ...BORROWING, omit: ["Label"] },
+	});
+
+	// Then: a kept name is mini's, and an omitted one is the barrel's
+	assert(kept.ok, "a feature keeping mini's Label should generate");
+
+	assertStringIncludes(
+		kept.value,
+		"wrap(label: string): Box<mini.Label<T>> {",
+		"a name mini still exports should be spelled as mini's",
+	);
+
+	assert(omitted.ok, "a feature omitting mini's Label should generate");
+
+	assertStringIncludes(
+		omitted.value,
+		"wrap(label: string): Box<shelf.Label<T>> {",
+		"a name main omits from mini should be spelled as the barrel's",
+	);
+});
+
 Deno.test("generateMain names the entrypoint a borrow gives", () => {
 	/** An entrypoint that isn't the borrowed feature's mini one. */
 	const SPECIFIER = "@pkg/shelf/flat";

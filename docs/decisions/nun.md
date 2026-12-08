@@ -73,6 +73,25 @@ gitignored). Quotes are the owner's.
 The repo rules #109 (packages with no split hand out main values), #110
 (every enum is structured like `Option`) and #111 (`Vow` gets a main) apply.
 
+## Owner decisions (2026-12-08)
+
+### D5. The async edge is `values(options)` (supersedes P17)
+
+`values()` yields bare values, and the iterator carries `ended`, a `Vow` of
+the stream's end `Outcome`, so nothing is lost and nothing needs to throw.
+
+- A `Panicked` end rejects the loop with its payload, once the values before
+  it are read: a panic must not vanish when nobody reads `ended`.
+- The options follow `ReadableStream.values({ preventCancel })`:
+  `rejectErr` also rejects on an `Err` end (`failFast`'s `Ok(Err(error))`),
+  with the error itself; `preventCancel` keeps the subscription after a
+  `break`, so `ended` still settles. Without it, a break leaves `ended`
+  pending.
+- `Receiver[Symbol.asyncIterator]` is `values()` with the defaults.
+- Main's `values` is hand-written in `@sekhmet/nun/receiver/edge` and
+  borrowed as the method: its `ended` is a main `Vow` of a main `Outcome` of
+  a main end. It subscribes when called, not when the loop starts.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel
@@ -283,6 +302,9 @@ and exported as `let`; a mini import renames it
 
 ### P17. The async edge
 
+_Superseded in part by D5 (2026-12-08): the iterator yields values, not
+signals, holds the end in `ended`, and a panic rejects the loop._
+
 `Receiver` is async-iterable (`for await`). Each iterator subscribes when it
 is made, buffers without bound (against a synchronous producer, the edge can
 only drop or expand, and v1 has no buffer config), yields the terminal as a
@@ -304,6 +326,8 @@ delivers mini.
 - This took two `gen-main` features (see P20): converting a callback
   parameter's arguments, and converting a returned async iterator, with an
   `asyncIterator` option for the main class's `[Symbol.asyncIterator]`.
+  _Superseded by D5 (2026-12-08): `iterate` is gone, and main's hand-written
+  `values` returns a main `ended`._
 - `let` hands its function a main `Receiver` too, from the same callback
   conversion.
 

@@ -89,7 +89,7 @@ defined in its [glossary](./docs/glossary.md).
 | `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Ended(Ok(Closed({ by })))` with the view's own closer; idempotent                                |
 | `receiver.subscribe(observer)`                        | a `Subscription`; the observer hears every signal from now on                                                                          |
 | `subscription.status()`, `.close()`                   | `Active`, `Ended(outcome)` or `Unsubscribed`; stop hearing                                                                             |
-| `for await (const signal of receiver)`                | the async edge: every signal, the end last; `break` unsubscribes                                                                       |
+| `.values(options)`, `for await (const v of receiver)` | the async edge: each value, then `ended`, a `Vow` of the end; a panic rejects (an `Err` too, with `rejectErr`); `break` unsubscribes   |
 | `.map(f)`, `.filter(p)`                               | map values, keep values; the end passes through                                                                                        |
 | `.failFast()`                                         | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`                                  |
 | `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (unless `onErr: "retire"`) or a panic |

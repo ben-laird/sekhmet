@@ -1,20 +1,24 @@
 /**
  * The `Receiver` class and what every receiver does: `subscribe`, `close`,
- * `lifetime`, and `iterate` for `for await`.
+ * `lifetime`, and `values` for `for await`.
  *
  * @module
  */
 
+import { match } from "@sekhmet/enum/core/mini";
+import { isSome, unwrap } from "@sekhmet/enum/option/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { type Outcome, resume } from "@sekhmet/panic/outcome/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
+import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
 import type { Detach, Observer } from "@/src/kernel/nun.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
-import { isActive } from "@/src/status/mini/predicates.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 import { attach } from "./attach.ts";
+import { errOf } from "./failure.ts";
 
 export type { Detach, Observer } from "@/src/kernel/nun.ts";
 
@@ -81,13 +85,14 @@ export class Receiver<out T, out R = Ending> extends Struct<
 	ReceiverParams<T, R>
 > {
 	/**
-	 * Iterates the receiver's signals: `for await (const signal of
-	 * receiver)`. See {@linkcode iterate}.
+	 * Iterates the receiver's values: `for await (const value of
+	 * receiver)`. It is {@linkcode values} with the defaults: a panic
+	 * rejects the loop, and a break closes its subscription.
 	 *
-	 * @returns An async iterator over its signals
+	 * @returns An async iterator over its values, with `ended`
 	 */
-	[Symbol.asyncIterator](): AsyncIterableIterator<Signal<T, R>, undefined> {
-		return iterate(this);
+	[Symbol.asyncIterator](): Values<T, R> {
+		return values(this);
 	}
 
 	/** Closes the receiver at the end of a `using` scope. */
@@ -240,71 +245,152 @@ export function lifetime<T, R>(
 }
 
 /**
- * The async edge: iterates the receiver's signals with `for await`, a
- * terminal included, then stops. It subscribes when called and buffers
- * signals until they are read, without bound; breaking out of the loop
- * closes its subscription. It never rejects.
+ * How the async edge reads a receiver: {@linkcode values}'s options.
+ */
+export interface ValuesOptions {
+	/**
+	 * Also reject the loop when the stream ends with an `Err`
+	 * (`failFast`'s `Ok(Err(error))`), with the error. By default the loop
+	 * just finishes, and `ended` holds the `Err`.
+	 */
+	readonly rejectErr?: boolean;
+	/**
+	 * Keep the subscription when the loop breaks (`return`), so `ended`
+	 * still settles when the stream ends. By default a break closes it.
+	 */
+	readonly preventCancel?: boolean;
+}
+
+/**
+ * The async edge's iterator: it yields each value, and carries the stream's
+ * end as `ended`, so nothing is lost and nothing needs to throw.
+ *
+ * @template T The type of the values
+ * @template R The type of the end
+ */
+export interface Values<T, R> extends AsyncIterableIterator<T, undefined> {
+	/**
+	 * The stream's end: resolves with its outcome when the stream ends. It
+	 * stays pending if the loop breaks first and its subscription closes.
+	 */
+	readonly ended: Vow<Outcome<R>>;
+	/**
+	 * Ends the loop early (`break`): closes the subscription, unless
+	 * `preventCancel` was set.
+	 *
+	 * @returns The finished result
+	 */
+	return(): Promise<IteratorResult<T, undefined>>;
+}
+
+/**
+ * The async edge: iterates the receiver's values with `for await`, then
+ * finishes when the stream ends. It subscribes when called, not when the
+ * loop starts, and buffers values until they are read, without bound. The
+ * end is `ended`, a `Vow` of its outcome.
+ *
+ * - **A panic rejects the loop** with its payload, once the values before
+ *   it are read, so a panic doesn't vanish when nobody reads `ended`.
+ * - **An `Err` end** (`failFast`'s) finishes the loop, unless `rejectErr`
+ *   is set: then it rejects with the error.
+ * - **Breaking out of the loop** closes its subscription, unless
+ *   `preventCancel` is set.
+ *
+ * `for await (const value of receiver)` is `values(receiver)` with the
+ * defaults.
  *
  * @template T The type of the values
  * @template R The type of the end
  * @param self The receiver
- * @returns An async iterator over its signals
+ * @param options Whether an `Err` rejects, and whether a break cancels
+ * @returns An async iterator over its values, with `ended`
  *
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unionKinds } from "@sekhmet/enum/core/mini";
- * import { channel } from "@sekhmet/nun/channel";
- * import { iterate } from "@sekhmet/nun/receiver/mini";
+ * import { channel, values } from "@sekhmet/nun/receiver/mini";
+ * import { isOk } from "@sekhmet/panic/outcome/mini";
+ * import { wait } from "@sekhmet/vow/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
- * const signals = iterate(receiver);
+ * const numbers = values(receiver);
  * sender.send(1);
- * sender.close();
+ * sender.send(2);
+ * sender.done();
  *
- * const kinds: string[] = [];
- * for await (const signal of signals) kinds.push(unionKinds(signal));
- * assertEquals(kinds, ["Next", "Ended"]);
+ * const heard: number[] = [];
+ * for await (const n of numbers) heard.push(n);
+ * assertEquals(heard, [1, 2]);
+ * assertEquals(isOk(await wait(numbers.ended)), true);
  * ```
  */
-export function iterate<T, R>(
+export function values<T, R>(
 	self: Receiver<T, R>,
-): AsyncIterableIterator<Signal<T, R>, undefined> {
-	const queue: Signal<T, R>[] = [];
+	options?: ValuesOptions,
+): Values<T, R> {
+	const { rejectErr = false, preventCancel = false } = options ?? {};
+	const queue: { readonly value: T }[] = [];
 	const waiting: (() => void)[] = [];
-	const subscription = subscribe(self, (signal) => {
-		queue.push(signal);
-		for (const wake of waiting.splice(0)) {
-			wake();
+	const { vow: ended, resolve } = vowWithResolver<Outcome<R>>();
+	let end: { readonly outcome: Outcome<R> } | undefined;
+	let finished = false;
+	const wake = (): void => {
+		for (const waiter of waiting.splice(0)) {
+			waiter();
 		}
+	};
+	const subscription = subscribe(self, (signal) => {
+		match(signal)({
+			Next: (value) => {
+				if (!finished) queue.push({ value });
+				wake();
+			},
+			Ended: (outcome) => {
+				end = { outcome };
+				resolve(outcome);
+				wake();
+			},
+		});
 	});
-	const finished: IteratorReturnResult<undefined> = {
+	const done: IteratorReturnResult<undefined> = {
 		done: true,
 		value: undefined,
 	};
-	const iterator: AsyncIterableIterator<Signal<T, R>, undefined> = {
+	const iterator: Values<T, R> = {
+		ended,
 		next: async () => {
 			for (;;) {
-				const signal = queue.shift();
-				if (signal !== undefined) {
-					return { done: false, value: signal };
+				const item = queue.shift();
+				if (item !== undefined) {
+					return { done: false, value: item.value };
 				}
-				if (!isActive(subscription.status())) {
-					return finished;
+				if (finished) {
+					return done;
 				}
-				await new Promise<void>((resolve) => {
-					waiting.push(resolve);
+				if (end !== undefined) {
+					finished = true;
+					// A panic is rethrown, so the loop rejects with its payload
+					resume(end.outcome);
+					const error = errOf(end.outcome);
+					if (rejectErr && isSome(error)) {
+						throw unwrap(error);
+					}
+					return done;
+				}
+				await new Promise<void>((settle) => {
+					waiting.push(settle);
 				});
 			}
 		},
 		return: () => {
-			subscription.close();
+			finished = true;
 			queue.length = 0;
-			for (const wake of waiting.splice(0)) {
-				wake();
+			if (!preventCancel) {
+				subscription.close();
 			}
-			return Promise.resolve(finished);
+			wake();
+			return Promise.resolve(done);
 		},
 		[Symbol.asyncIterator]: () => iterator,
 	};

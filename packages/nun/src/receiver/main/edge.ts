@@ -6,16 +6,24 @@
  *
  * Hand-written: an end's type `R` is a type parameter, which a generated
  * main can't convert, and `stamp` returns a generic function, which a
- * generated main can't wrap. The main `Receiver` borrows `subscribe` as
- * its method; the root exports the main `stamp`.
+ * generated main can't wrap. The main `Receiver` borrows `subscribe` and
+ * `values` as its methods; the root exports the main `stamp` and `Values`.
  *
  * @module
  */
 
+import type { Outcome } from "@sekhmet/panic/outcome";
+import { Vow } from "@sekhmet/vow";
+import { map as mapVow } from "@sekhmet/vow/mini";
 import { type MainEnd, toMainOutcome } from "@/src/ending/main/convert.ts";
 import { Receiver as MainReceiver } from "@/src/receiver/main/mod.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
-import { subscribe as subscribeMini } from "@/src/receiver/mini/core.ts";
+import {
+	type Values as MiniValues,
+	subscribe as subscribeMini,
+	type ValuesOptions,
+	values as valuesMini,
+} from "@/src/receiver/mini/core.ts";
 import {
 	type Envelope,
 	stamp as stampMini,
@@ -137,4 +145,72 @@ export function stamp(options: {
 	return <P, R>(source: Receiver<P, R>): MainReceiver<Envelope<P>, R> => {
 		return MainReceiver.fromMini(stampAll(source));
 	};
+}
+
+/**
+ * The main async edge's iterator: mini's {@linkcode MiniValues}, whose
+ * `ended` is a main `Vow` of a main `Outcome`.
+ *
+ * @template T The type of the values
+ * @template R The type of the end
+ */
+export interface Values<T, R> extends MiniValues<T, R> {
+	/**
+	 * The stream's end: resolves with its outcome when the stream ends. It
+	 * stays pending if the loop breaks first and its subscription closes.
+	 */
+	readonly ended: Vow<Outcome<R>>;
+}
+
+/**
+ * The async edge: iterates the receiver's values with `for await`, then
+ * finishes when the stream ends. It subscribes when called, not when the
+ * loop starts, and buffers values until they are read, without bound. The
+ * end is `ended`, a main `Vow` of a main `Outcome` of a main end.
+ *
+ * - **A panic rejects the loop** with its payload, once the values before
+ *   it are read, so a panic doesn't vanish when nobody reads `ended`.
+ * - **An `Err` end** (`failFast`'s) finishes the loop, unless `rejectErr`
+ *   is set: then it rejects with the error.
+ * - **Breaking out of the loop** closes its subscription, unless
+ *   `preventCancel` is set.
+ *
+ * `for await (const value of receiver)` is `receiver.values()` with the
+ * defaults.
+ *
+ * @template T The type of the values
+ * @template R The type of the end
+ * @param self The receiver
+ * @param options Whether an `Err` rejects, and whether a break cancels
+ * @returns An async iterator over its values, with `ended`
+ *
+ * @example
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { channel } from "@sekhmet/nun";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+ * const numbers = receiver.values();
+ * sender.send(1);
+ * sender.done();
+ *
+ * const heard: number[] = [];
+ * for await (const n of numbers) heard.push(n);
+ * assertEquals(heard, [1]);
+ * assertEquals((await numbers.ended.wait()).unwrap().isDone(), true);
+ * ```
+ */
+export function values<T, R>(
+	self: Receiver<T, R>,
+	options?: ValuesOptions,
+): Values<T, MainEnd<R>> {
+	const iterator = valuesMini(self, options);
+	const main: Values<T, MainEnd<R>> = {
+		ended: Vow.fromMini(mapVow(iterator.ended, toMainOutcome)),
+		next: () => iterator.next(),
+		return: () => iterator.return(),
+		[Symbol.asyncIterator]: () => main,
+	};
+	return main;
 }

@@ -18,7 +18,6 @@ import {
 	VirtualScheduler,
 } from "@sekhmet/nun";
 
-import { toMainSignal } from "@sekhmet/nun/receiver/edge";
 import { definePanicRuntime } from "@sekhmet/panic";
 import type { Outcome } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
@@ -77,18 +76,18 @@ function renderEnd(outcome: Outcome<Ending>): string {
 	});
 }
 
+/** How a reader renders each stamped query. */
+function renderQuery({ seq, time, payload }: Envelope<Query>): string {
+	const what =
+		payload.kind === "text"
+			? `search "${payload.text}"`
+			: `filter #${payload.filter.tag}`;
+	return `#${seq} (+${time}ms) ${what}`;
+}
+
 /** How a subscriber renders each signal of the stamped graph. */
 function render(signal: Signal<Envelope<Query>>): string {
-	return signal.match({
-		Next: ({ seq, time, payload }) => {
-			const what =
-				payload.kind === "text"
-					? `search "${payload.text}"`
-					: `filter #${payload.filter.tag}`;
-			return `#${seq} (+${time}ms) ${what}`;
-		},
-		Ended: renderEnd,
-	});
+	return signal.match({ Next: renderQuery, Ended: renderEnd });
 }
 
 /** Builds the graph, mounts both islands, and records what the edge hears. */
@@ -195,18 +194,19 @@ Deno.test("the async edge reads the same timeline with for await", async () => {
 		.debounce({ delay: 40, scheduler })
 		.let(stamp({ scheduler }));
 	// {}
-	const signals = enveloped.iterate();
+	const queries = enveloped.values();
 
 	// When: the islands play synchronously, then the loop drains what they sent
 	mountSearchIsland({ emit: search.sender, scheduler });
 	mountFilterIsland({ emit: filters.sender, scheduler });
 	scheduler.run();
 	const heard: string[] = [];
-	for await (const signal of signals) {
-		heard.push(render(toMainSignal(signal)));
+	for await (const query of queries) {
+		heard.push(renderQuery(query));
 	}
+	heard.push(renderEnd(await queries.ended.wait()));
 
-	// Then: the loop read the same signals the listener did, the end last
+	// Then: the loop read the same queries the listener did, and ended the end
 	assertEquals(
 		heard,
 		[

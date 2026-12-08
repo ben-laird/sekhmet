@@ -1744,8 +1744,9 @@ export const FEATURES: readonly Feature[] = [
 		construct: "params",
 		mappers: ["map", undefined],
 		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver,
-		// and `subscribe` and `stamp` are the hand-written main edge's: its
-		// observer hears main Signals holding main ends, and its `stamp`'s
+		// and `subscribe`, `values` and `stamp` are the hand-written main
+		// edge's: its observer hears main Signals holding main ends, its
+		// `values` ends with a main Vow of a main Outcome, and its `stamp`'s
 		// generic combinator returns a main Receiver.
 		bindTypeArgs: true,
 		mainImports: [
@@ -1753,7 +1754,7 @@ export const FEATURES: readonly Feature[] = [
 			PANIC_OUTCOME_IMPORTS,
 			ENUM_RESULT_IMPORTS,
 		],
-		omit: ["channel", "Channel", "stamp", "subscribe"],
+		omit: ["channel", "Channel", "stamp", "subscribe", "values", "Values"],
 		relocate: {
 			channel: "@sekhmet/nun/channel",
 			Channel: "@sekhmet/nun/channel",
@@ -1765,18 +1766,9 @@ export const FEATURES: readonly Feature[] = [
 				mini: "packages/nun/src/receiver/main/edge.ts",
 				specifier: "@sekhmet/nun/receiver/edge",
 				namespace: "edge",
-				methods: [{ name: "subscribe" }],
+				methods: [{ name: "subscribe" }, { name: "values" }],
 			},
 		],
-		// `for await` over a main Receiver gets main Signals.
-		wraps: [
-			{
-				type: "Signal",
-				from: "../../signal/main/mod.ts",
-				mappers: ["map", undefined],
-			},
-		],
-		asyncIterator: "iterate",
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { definePanicRuntime } from "@sekhmet/panic";',

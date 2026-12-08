@@ -276,8 +276,13 @@ function contextFor({
 			const name = originalName(ref);
 			if (module.records.has(name)) return name;
 			if (module.payloads?.config.variants === name) return name;
+			// An omitted name the borrowed barrel exports is main's own there.
+			const inBarrel = barrel !== undefined && barrel.names.has(name);
+			if (inBarrel && module.omitted.has(name)) {
+				return `${barrel.namespace}.${name}`;
+			}
 			if (module.miniNames.has(name)) return `mini.${name}`;
-			if (barrel?.names.has(name)) return `${barrel.namespace}.${name}`;
+			if (inBarrel) return `${barrel.namespace}.${name}`;
 
 			if (ref.resolution.kind === "local") {
 				const specifier = specifierFor({ from: module.outputUrl, to: fileUrl });

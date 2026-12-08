@@ -3,7 +3,7 @@
 /**
  * Main entrypoint for `@sekhmet/nun/receiver`: the method-chaining API.
  *
- * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe` from `@sekhmet/nun/receiver/edge` as methods.
+ * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values` from `@sekhmet/nun/receiver/edge` as methods.
  *
  * Generated from `../mini/mod.ts` by `deno task gen:main`; edit the mini source, then regenerate.
  *
@@ -34,8 +34,8 @@ import type { Lifetime } from "@sekhmet/lifetime";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { MainEnd } from "@/src/ending/main/convert.ts";
 import type { Ending } from "@/src/ending/mini/core.ts";
+import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
-import { Signal } from "../../signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import * as edge from "./edge.ts";
 
@@ -49,6 +49,7 @@ export type {
 	ReceiverEnd,
 	ReceiverParams,
 	ReceiverValue,
+	ValuesOptions,
 } from "../mini/mod.ts";
 
 /**
@@ -149,52 +150,6 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 */
 	lifetime(): Lifetime<undefined, undefined> {
 		return mini.lifetime<T, R>(this);
-	}
-
-	/**
-	 * The async edge: iterates the receiver's signals with `for await`, a
-	 * terminal included, then stops. It subscribes when called and buffers
-	 * signals until they are read, without bound; breaking out of the loop
-	 * closes its subscription. It never rejects.
-	 *
-	 * @returns An async iterator over its signals
-	 * @example
-	 * ```ts
-	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { unionKinds } from "@sekhmet/enum/core/mini";
-	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { assertEquals } from "@std/assert";
-	 *
-	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
-	 * const signals = receiver.iterate();
-	 * sender.send(1);
-	 * sender.close();
-	 *
-	 * const kinds: string[] = [];
-	 * for await (const signal of signals) kinds.push(unionKinds(signal));
-	 * assertEquals(kinds, ["Next", "Ended"]);
-	 * ```
-	 * @see {@link mini.iterate}
-	 */
-	iterate(): AsyncIterableIterator<Signal<T, R>, undefined> {
-		const $iterator = mini.iterate<T, R>(this);
-		const $mapped = {
-			next: async () => {
-				const $step = await $iterator.next();
-				if ($step.done === true) {
-					return $step;
-				}
-				return { done: false as const, value: Signal.fromMini($step.value) };
-			},
-			return: async () => {
-				await $iterator.return?.();
-				return { done: true as const, value: undefined };
-			},
-			[Symbol.asyncIterator]() {
-				return this;
-			},
-		};
-		return $mapped;
 	}
 
 	/**
@@ -553,20 +508,46 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	subscribe(
 		observer: (signal: Signal<T, MainEnd<R>>) => void,
 	): Subscription<R> {
-		return edge.subscribe<T, R>(this, ($arg0) => {
-			return observer(Signal.fromMini($arg0));
-		});
+		return edge.subscribe<T, R>(this, observer);
 	}
 
 	/**
-	 * Iterates with `for await`: the same iterator as {@linkcode Receiver.iterate}.
+	 * The async edge: iterates the receiver's values with `for await`, then
+	 * finishes when the stream ends. It subscribes when called, not when the
+	 * loop starts, and buffers values until they are read, without bound. The
+	 * end is `ended`, a main `Vow` of a main `Outcome` of a main end.
 	 *
-	 * @returns The iterator
+	 * - **A panic rejects the loop** with its payload, once the values before
+	 *   it are read, so a panic doesn't vanish when nobody reads `ended`.
+	 * - **An `Err` end** (`failFast`'s) finishes the loop, unless `rejectErr`
+	 *   is set: then it rejects with the error.
+	 * - **Breaking out of the loop** closes its subscription, unless
+	 *   `preventCancel` is set.
+	 *
+	 * `for await (const value of receiver)` is `receiver.values()` with the
+	 * defaults.
+	 *
+	 * @param options - Whether an `Err` rejects, and whether a break cancels
+	 * @returns An async iterator over its values, with `ended`
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const numbers = receiver.values();
+	 * sender.send(1);
+	 * sender.done();
+	 *
+	 * const heard: number[] = [];
+	 * for await (const n of numbers) heard.push(n);
+	 * assertEquals(heard, [1]);
+	 * assertEquals((await numbers.ended.wait()).unwrap().isDone(), true);
+	 * ```
+	 * @see {@link edge.values}
 	 */
-	override [Symbol.asyncIterator](): AsyncIterableIterator<
-		Signal<T, R>,
-		undefined
-	> {
-		return this.iterate();
+	values(options?: mini.ValuesOptions): edge.Values<T, MainEnd<R>> {
+		return edge.values<T, R>(this, options);
 	}
 }

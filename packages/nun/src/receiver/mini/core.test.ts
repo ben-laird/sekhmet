@@ -1,12 +1,24 @@
 import { unionKinds } from "@sekhmet/enum/core/mini";
-import { definePanicRuntime } from "@sekhmet/panic/mini";
-import { assertEquals } from "@std/assert";
+import { Err, isErr, type Result } from "@sekhmet/enum/result/mini";
+import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
+import { isOkAnd, isPanicked } from "@sekhmet/panic/outcome/mini";
+import { isPending, wait } from "@sekhmet/vow/mini";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type { Ending } from "@/src/ending/mini/core.ts";
-import type { Signal } from "@/src/signal/mini/core.ts";
+import { isDone } from "@/src/ending/mini/predicates.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { channel } from "./channel.ts";
-import { close, iterate, lifetime, Receiver, subscribe } from "./core.ts";
+import {
+	close,
+	lifetime,
+	Receiver,
+	subscribe,
+	type Values,
+	values,
+} from "./core.ts";
+import { failFast } from "./fail-fast.ts";
+import { map } from "./transform.ts";
 
 function kindsOf<T>(receiver: Receiver<T>): string[] {
 	const heard: string[] = [];
@@ -157,81 +169,185 @@ Deno.test("a receiver can't send: it has no send, done or deliver", () => {
 	}
 });
 
-Deno.test("for await iterates the signals, the end included, then stops", async () => {
-	// Given: a channel whose signals were sent before the loop starts reading
+Deno.test("values yields each value, then finishes, with the end in ended", async () => {
+	// Given: values sent before the loop starts reading, so after values() subscribed
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
-	const signals = iterate(receiver);
+	const numbers = values(receiver);
 	sender.send(1);
 	sender.send(2);
-	sender.close();
+	sender.done();
 
 	// When: the loop reads them
-	const heard: string[] = [];
-	for await (const signal of signals) {
-		heard.push(unionKinds(signal));
+	const heard: number[] = [];
+	for await (const n of numbers) {
+		heard.push(n);
 	}
+	const ended = await wait(numbers.ended);
 
-	// Then: it read each, the end last
-	assertEquals(
-		heard,
-		["Next", "Next", "Ended"],
-		"the subscriber should hear every signal in order",
+	// Then: it read each value, and ended holds the stream's Done
+	assertEquals(heard, [1, 2], "the loop should read every value in order");
+
+	assert(
+		isOkAnd(ended, (end) => isDone(end)),
+		"ended should hold the stream's Done",
 	);
-	assertType<
-		IsExact<typeof signals, AsyncIterableIterator<Signal<number>, undefined>>
-	>(true);
+	assertType<IsExact<typeof numbers, Values<number, Ending>>>(true);
 });
 
-Deno.test("for await waits for signals sent later", async () => {
+Deno.test("for await over a receiver waits for values sent later", async () => {
 	// Given: a loop already waiting on a receiver
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
 	const reading = (async () => {
-		const heard: string[] = [];
-		for await (const signal of receiver) {
-			heard.push(unionKinds(signal));
+		const heard: number[] = [];
+		for await (const n of receiver) {
+			heard.push(n);
 		}
 		return heard;
 	})();
 
-	// When: signals arrive after a turn of the event loop
+	// When: a value and the end arrive after a turn of the event loop
 	await Promise.resolve();
 	sender.send(1);
 	await Promise.resolve();
 	sender.done();
 
-	// Then: the loop read them and ended
+	// Then: the loop read the value and finished
 	assertEquals(
 		await reading,
-		["Next", "Ended"],
-		"the loop should read each signal, the end last",
+		[1],
+		"the loop should read each value, then finish",
 	);
 });
 
-Deno.test("breaking out of for await closes its subscription", async () => {
+Deno.test("breaking out of the loop closes its subscription", async () => {
 	// Given: a loop that breaks on the first value
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
-	const signals = iterate(receiver);
+	const numbers = values(receiver);
 	sender.send(1);
 
-	// When: it breaks, then another value arrives
-	for await (const _signal of signals) {
+	// When: it breaks, then the stream goes on and ends
+	for await (const _n of numbers) {
 		break;
 	}
 	sender.send(2);
-	const after = await signals.next();
+	sender.done();
+	const after = await numbers.next();
 
-	// Then: the iterator is finished and buffered nothing more
-	assertEquals(
-		after.done,
-		true,
-		"the iterator should be done after it is returned",
+	// Then: the iterator is finished, and ended never heard the end
+	assertEquals(after.done, true, "the iterator should be done after a break");
+
+	assert(
+		isPending(numbers.ended),
+		"ended should stay pending once the subscription closed",
 	);
+});
+
+Deno.test("with preventCancel, a break keeps the subscription, so ended settles", async () => {
+	// Given: a loop that breaks on the first value, keeping its subscription
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const numbers = values(receiver, { preventCancel: true });
+	sender.send(1);
+
+	// When: it breaks, then the stream ends
+	for await (const _n of numbers) {
+		break;
+	}
+	sender.done();
+
+	// Then: ended holds the stream's Done
+	assert(
+		isOkAnd(await wait(numbers.ended), (end) => isDone(end)),
+		"ended should settle with the end heard after the break",
+	);
+});
+
+Deno.test("a panic rejects the loop with its payload, after the values before it", async () => {
+	// Given: a quiet runtime, and a mapping that throws on 2
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	const { sender, receiver } = channel<number>({ panics });
+	const numbers = values(
+		map(receiver, (n) => {
+			if (n === 2) throw "bad mapping";
+			return n;
+		}),
+	);
+	sender.send(1);
+	sender.send(2);
+
+	// When: the loop reads
+	const heard: number[] = [];
+	const reading = (async () => {
+		for await (const n of numbers) {
+			heard.push(n);
+		}
+	})();
+
+	// Then: it read 1, then rejected with the panic, which ended holds too
+	const rejection = await assertRejects(
+		() => reading,
+		Panic,
+		undefined,
+		"the loop should reject with the panic",
+	);
+
+	assertEquals(
+		rejection.cause,
+		"bad mapping",
+		"the panic should be caused by the mapping's throw",
+	);
+
+	assertEquals(heard, [1], "the loop should read the value before the panic");
+
+	assert(
+		isPanicked(await wait(numbers.ended)),
+		"ended should hold the Panicked",
+	);
+});
+
+Deno.test("an Err end finishes the loop, or rejects it with rejectErr", async () => {
+	/** The error each source sends. */
+	const LOST = "connection lost";
+
+	// Given: two loops over failFast streams that send an Err
+	const panics = definePanicRuntime();
+	const quiet = channel<Result<number, string>>({ panics });
+	const strict = channel<Result<number, string>>({ panics });
+	const lenient = values(failFast(quiet.receiver));
+	const rejecting = values(failFast(strict.receiver), { rejectErr: true });
+
+	// When: each source sends an Err
+	quiet.sender.send(Err(LOST));
+	strict.sender.send(Err(LOST));
+
+	// Then: the default loop finishes with the Err in ended; rejectErr rejects
+	const heard: number[] = [];
+	for await (const n of lenient) {
+		heard.push(n);
+	}
+
+	assertEquals(heard, [], "the default loop should finish quietly");
+
+	assert(
+		isOkAnd(await wait(lenient.ended), (end) => isErr(end)),
+		"ended should hold the Err",
+	);
+
+	const rejection = await assertRejects(async () => {
+		for await (const _n of rejecting) {
+			// The source sent no Ok value.
+		}
+	}, "a rejectErr loop should reject");
+
+	assertEquals(rejection, LOST, "it should reject with the error itself");
 });
 
 Deno.test("a Receiver is covariant in its end type", () => {
