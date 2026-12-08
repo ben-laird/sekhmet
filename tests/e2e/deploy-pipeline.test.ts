@@ -260,7 +260,7 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 	// When: the app parses its raw JSON config
 	const parsing = deployConfigSchema().parse({ input: RAW_CONFIG, panics });
 	const parsed = await parsing.wait();
-	const config = parsed.unwrap();
+	const config = parsed.unwrap().unwrap();
 	const image = `${config.app}:${config.version}`;
 
 	// When: the missing registry URL becomes an issue, recovered from with the
@@ -270,7 +270,7 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 		.run(noRegistry.value())
 		.wait();
 	// {}
-	const registryUrl = config.registryUrl ?? recovered.unwrap();
+	const registryUrl = config.registryUrl ?? recovered.unwrap().unwrap();
 
 	// Given: the flaky registry, pushed to behind the breaker and retried, with
 	// the mirror's cached image as the stand-in while the breaker is open
@@ -328,7 +328,7 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 					// A failed push throws here, ending the job Failed; #189 makes a
 					// body's throw a panic, so a body will return its failure instead.
 					const pushed = await push.run({ target, image }).wait();
-					const ref = pushed.unwrap();
+					const ref = pushed.unwrap().unwrap();
 
 					// The bake stands in for real waiting: the fake clock moves instead.
 					advance(BAKE_MS);
@@ -383,7 +383,7 @@ Deno.test("a config-driven pipeline rolls out to every target through a flaky re
 	// Then: the missing registry URL was recovered from with the default
 	assertEquals(
 		recovered,
-		outcome.Ok(DEFAULT_REGISTRY),
+		outcome.Ok(Ok(DEFAULT_REGISTRY)),
 		"the missing registry URL should be recovered from with the default registry",
 	);
 

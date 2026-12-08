@@ -190,9 +190,9 @@ export interface DiscriminatedUnionView<K extends string, M> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
+ * import { Ok, Err, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
  * import { discriminatedUnion, object } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
  * import { formatIssue } from "@sekhmet/schema/issue/mini";
@@ -219,7 +219,7 @@ export interface DiscriminatedUnionView<K extends string, M> {
  * });
  *
  * const star = { kind: "star" };
- * const [issue] = entries(unwrapErr(await wait(parse(shape, { input: star, panics }))));
+ * const [issue] = entries(unwrapErr(unwrapOutcome(await wait(parse(shape, { input: star, panics })))));
  * assertEquals(issue.path, ["kind"]);
  * ```
  */

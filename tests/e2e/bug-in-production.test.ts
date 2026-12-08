@@ -177,7 +177,7 @@ function quoteService({
 
 	const priceOf = async (sku: string): Promise<Quote> => {
 		// A panic unwraps to a rethrow here, in the job body (#189).
-		return (await guardedPricing.run(sku).wait()).unwrap();
+		return (await guardedPricing.run(sku).wait()).unwrap().unwrap();
 	};
 
 	return {

@@ -105,9 +105,7 @@ export interface PanicRuntime extends Omit<mini.PanicRuntime, "catchUnwind"> {
 	 * assertEquals(await runtime.catchUnwind(async () => 42).wait(), Ok(42));
 	 * ```
 	 */
-	readonly catchUnwind: <T>(
-		fn: () => T | PromiseLike<T>,
-	) => Vow<Outcome<T, never, unknown>>;
+	readonly catchUnwind: <T>(fn: () => T | PromiseLike<T>) => Vow<Outcome<T>>;
 }
 
 /**
@@ -154,24 +152,23 @@ export type PanicBoundary = Pick<PanicRuntime, "catchUnwind" | "resumeUnwind">;
  * @example
  * ```ts
  * import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
- * import { Err as ResultErr } from "@sekhmet/enum/result/mini/core";
- * import { Err } from "@sekhmet/panic/outcome";
+ * import { Err, type Result } from "@sekhmet/enum/result";
  * import { assertEquals } from "@std/assert";
  *
  * const runtime = definePanicRuntime();
  * let panics = 0;
  * runtime.setHook(() => panics++); // stands in for a real reporter
  *
- * const main = (): number => panic({ message: "no port", cause: null });
+ * const main = (): Result<number, string> => panic({ message: "no port", cause: null });
+ * // The handler turns the panic into the app's own error
  * const result = runtime
  *   .catchUnwind(main)
  *   .poll()
  *   .expectReady("main is sync")
  *   .recover((payload) => {
- *     return ResultErr(payload instanceof Panic ? payload.message : "unknown");
- *   })
- *   // A boundary has no error of its own, so the Either holds only the app error
- *   .mapErr((either) => either.intoInner());
+ *     return Err(payload instanceof Panic ? payload.message : "unknown");
+ *   });
+ * // {}
  *
  * assertEquals(result, Err("no port"));
  * assertEquals(panics, 1);
@@ -182,9 +179,7 @@ export function definePanicRuntime(): PanicRuntime {
 
 	return {
 		...runtime,
-		catchUnwind: <T>(
-			fn: () => T | PromiseLike<T>,
-		): Vow<Outcome<T, never, unknown>> => {
+		catchUnwind: <T>(fn: () => T | PromiseLike<T>): Vow<Outcome<T>> => {
 			return Vow.fromMini(runtime.catchUnwind(fn)).map((outcome) => {
 				return Outcome.fromMini(outcome);
 			});

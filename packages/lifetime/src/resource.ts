@@ -189,7 +189,7 @@ export class Resource<I, T, C> {
 		readonly input: I;
 		readonly panics: PanicBoundary;
 		readonly disposeCause?: C;
-	}): Vow<Outcome<Lifetime<T, C>, never, unknown>> {
+	}): Vow<Outcome<Lifetime<T, C>>> {
 		const started = this.#start({
 			input,
 			panics,
@@ -207,8 +207,8 @@ export class Resource<I, T, C> {
 		readonly input: I;
 		readonly panics: PanicBoundary;
 		readonly disposeCause?: C;
-	}): MiniVow<MiniOutcome<Lifetime<T, C>, never, unknown>> {
-		type Started = MiniOutcome<Lifetime<T, C>, never, unknown>;
+	}): MiniVow<MiniOutcome<Lifetime<T, C>>> {
+		type Started = MiniOutcome<Lifetime<T, C>>;
 		const setup = new Lifetime<undefined, SetupEnd<C>>({
 			value: undefined,
 			panics,
@@ -246,7 +246,7 @@ export class Resource<I, T, C> {
 			return afterSetup(failure);
 		};
 
-		let caught: MiniVow<MiniOutcome<T, never, unknown>>;
+		let caught: MiniVow<MiniOutcome<T>>;
 		try {
 			// init's panic is thrown as its wrapper, so the wrapper is what's reported
 			caught = panics.catchUnwind(

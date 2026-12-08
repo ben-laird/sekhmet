@@ -7,7 +7,7 @@ A circuit breaker: it stops calling a dependency that keeps failing, waits,
 then lets one trial through to probe it again. It is a machine
 (`@sekhmet/machine`) with three states, its rules and clock are parameters,
 and `breaker.guard(…)` wraps a `Recovery`: a typed repair, sync or async,
-`(value: T) => Vow<Outcome<R, E, unknown>>`, with combinators (`or`,
+`(value: T) => Vow<Outcome<Result<R, E>>>`, with combinators (`or`,
 `orElse`, `firstOf`, `retry`, `when`, `fromPromise`). `Recovery` lives
 here, at `@sekhmet/breaker/recovery` and `…/recovery/mini`, until
 `@sekhmet/effect`'s `Effect` covers it; the
@@ -17,19 +17,21 @@ here, at `@sekhmet/breaker/recovery` and `…/recovery/mini`, until
 
 A guard wraps the call to a dependency, here a price service. Every call
 the breaker lets through runs it, and the guard reports how it went: an
-`Ok` counts as a success, an `Err` or a panic as a failure. Once the trip
+`Ok(Ok(residue))` counts as a success, an `Ok(Err(error))` or a panic as a
+failure. Once the trip
 rule says the failures in a row are too many, the breaker opens and turns
 calls away without running them. The guard's open-state policy,
-`whenOpen`, answers each one: `FailedOpen(standIn)` settles it `Ok` with the
-stand-in, so the caller goes on, and `failClosed` blocks it, settling it
-`Err(Blocked(turnaway))`. After the cooldown, the probe rule lets one call
+`whenOpen`, answers each one: `FailedOpen(standIn)` settles it
+`Ok(Ok(standIn))`, so the caller goes on, and `failClosed` blocks it,
+settling it `Ok(Err(Blocked(turnaway)))`. After the cooldown, the probe rule lets one call
 through as the trial, and its result closes the breaker or opens it again.
 
 ```ts
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
 import { Recovery } from "@sekhmet/breaker/recovery";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { Err, Ok } from "@sekhmet/panic/outcome";
+import { Err, Ok } from "@sekhmet/enum/result";
+import { Ok as Returned } from "@sekhmet/panic/outcome";
 import { resolved } from "@sekhmet/vow";
 import { Breaker, consecutiveFailures, cooldown } from "@sekhmet/breaker";
 import { assert, assertEquals } from "@std/assert";
@@ -57,7 +59,9 @@ const breaker = new Breaker({
 
 // The call the guard wraps: it fails while the service is down.
 const fetchPrice = new Recovery((sku: string) => {
-	return resolved(healthy ? Ok(LIVE_PRICE) : Err(`price service down: ${sku}`));
+	return resolved(
+		Returned(healthy ? Ok(LIVE_PRICE) : Err(`price service down: ${sku}`)),
+	);
 });
 const price = breaker.guard({
 	recovery: fetchPrice,
@@ -76,7 +80,7 @@ assertEquals(
 
 // While open, the service is not called: the stand-in answers.
 assertEquals(
-	(await price.run("apple").wait()).unwrapOr(0),
+	(await price.run("apple").wait()).unwrap().unwrapOr(0),
 	CACHED_PRICE,
 	"a call turned away should be answered with the cached price",
 );
@@ -86,7 +90,7 @@ healthy = true;
 now = COOLDOWN_MS;
 
 assertEquals(
-	(await price.run("apple").wait()).unwrapOr(0),
+	(await price.run("apple").wait()).unwrap().unwrapOr(0),
 	LIVE_PRICE,
 	"the trial should reach the service and get its price",
 );

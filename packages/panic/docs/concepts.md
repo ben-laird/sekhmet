@@ -94,40 +94,48 @@ is an `AggregateError` of yours, whatever is inside it.
 ## Two kinds of failure, kept apart: `Outcome`
 
 Work that runs inside a panic boundary can fail two ways: with an expected
-error it returned (`E`), or with a bug it threw (`P`). Nesting them,
-`Result<Result<T, E>, unknown>`, lets an ordinary `mapErr` or `unwrapOr` on
-the outer `Result` treat a bug as an expected failure. `Outcome<T, E, P>`
-(`@sekhmet/panic/outcome`) gives each its own variant: `Ok(T)`, `Err(E)` and
-`Panicked(P)`.
+error it returned (`E`), or with a bug it threw (`P`). Nesting them as
+`Result<Result<T, E>, unknown>` lets an ordinary `mapErr` or `unwrapOr` on
+the outer `Result` treat a bug as an expected failure. `Outcome<T, P>`
+(`@sekhmet/panic/outcome`) is a separate enum with two variants, `Ok(T)` and
+`Panicked(P)`, whose own rules keep a panic a panic. `Ok` means "returned
+without panicking", as in Rust's `catch_unwind`, not "succeeded".
 
 The rule: user code returns a `Result`, and a panic boundary returns an
 `Outcome`. Holding an `Outcome` tells you a boundary was crossed. A runtime's
-boundaries return `Outcome<T, never, unknown>`: they catch only throws, so
-their `Err` channel is `never`, and `panicResult` turns one into a
-`Result<T, unknown>` where that is what other code expects.
+boundaries return `Outcome<T>`: they catch only throws. Work that can fail
+returns a `Result`, so a boundary around it returns an
+`Outcome<Result<T, E>>`, the shape of Rust's `JoinHandle::join` on a fallible
+thread, and work that can't fail carries no dead error arm.
 
-The ordinary combinators (`map`, `mapErr`, `andThen`, `orElse`, …) pass a
-`Panicked` through untouched. Where there is no `Outcome` to pass it through
-in, as with `unwrapOr`, which returns a `T`, the panic is resumed: the payload
-is thrown again, so a fallback for an expected error never stands in for a
-bug. Only the panic channel sees a panic: `isPanicked`, `isPanickedAnd` (which
-narrows `P` with a type guard), `mapPanicked`, `inspectPanicked`, `panicked`,
-`recover` (a `Panicked` becomes the `Ok` or `Err` a handler returns, its
-error kept apart from the outcome's own in an `Either`) and
-`resume` (Rust's `resume_unwind`).
+The outcome's combinators (`map`, `andThen`, `andThenOk`, …) pass a
+`Panicked` through untouched, and `unwrap` resumes it: the payload is thrown
+again. So no `Result` combinator can reach the panic. A fallback for an
+expected error goes on the inner `Result` (`outcome.unwrap().unwrapOr(x)`),
+after the panic is resumed, and never stands in for a bug. An error transform
+reaches through (`outcome.map((r) => r.mapErr(f))`), and `andThenOk` chains a
+second fallible step that crosses a boundary. Only the panic channel sees a
+panic: `isPanicked`, `isPanickedAnd` (which narrows `P` with a type guard),
+`mapPanicked`, `inspectPanicked`, `panicked`, `recover` (the Ok value, or what
+a handler returns for the payload; the one fallback for a panic) and `resume`
+(Rust's `resume_unwind`).
+
+One hazard is left, the inverse of the nesting one: generic code over `Outcome<T>` reads
+`Ok(Err(e))` as a return like any other. That is right for code that only
+cares whether the work panicked; code that cares about the error names
+`Outcome<Result<T, E>>`, and its type shows it.
 
 `P` is the payload, `unknown` by default. A boundary's payload is always a
-`Panic`, but an `Outcome` you build yourself can hold anything. Prior art: Effect's `Exit` (`Fail` versus
-`Die`), ZIO's `Exit`, and Rust's `JoinHandle::join`.
+`Panic`, but an `Outcome` you build yourself can hold anything. Prior art:
+Rust's `std::thread::Result` and `JoinHandle::join`.
 
-Flattening keeps sources apart too. `flattenResult` turns an
-`Outcome<Result<T, E>, F, P>` into an `Outcome<T, Either<E, F>, P>`, so the
-returned error and the outcome's own error stay distinct at runtime and in
-the type, and `flattenEither` does the same for both channels of a nested
-`Outcome`. `flatten` joins layers that share their types. The bridges back
-to `Result` are typed by what they rule out: `intoResult` needs an `Outcome`
-with no panic channel (`P` is `never`), `panicResult` one with no error
-channel (`E` is `never`), and `intoNested` gives the nested form for interop.
+`flatten` joins nested Outcomes that share their payload type, and
+`flattenEither` keeps the two layers' payloads apart in an `Either`. The
+bridges back to `Result`: `intoInner` needs an `Outcome` with no panic
+channel (`P` is `never`) and returns its value without throwing, and
+`panicResult` gives Rust's `thread::Result` shape, `Result<T, P>`, for
+interop; keep it at the edge, since the outer `Result`'s combinators read a
+panic as an expected error.
 
 ## One runtime per program, and no global state
 

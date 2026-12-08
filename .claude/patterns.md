@@ -953,7 +953,7 @@ Its runtime doesn't fit the generator, for two reasons:
 
 - `definePanicRuntime` returns a record of functions, not a class, and the
   member to convert, `catchUnwind`, is a _generic_ function type
-  (`<T>(fn) => Vow<Outcome<T, never, unknown>>`). A converting wrapper
+  (`<T>(fn) => Vow<Outcome<T>>`). A converting wrapper
   couldn't stay generic, so the generator leaves such positions mini (see
   "Where conversion applies"), and main would re-export the mini runtime.
 - The barrel's `defaultPanicHook` takes a destructured parameter, which the
@@ -1221,7 +1221,7 @@ that combinators pass through untouched.
    silently if dropped. The only two legal moves are to propagate the panic,
    or to catch it at a boundary that reports it.
 4. **The boundary that catches a panic reports it once, by identity,** and
-   hands back a `Vow<Outcome<T, never, unknown>>`. Once is per runtime:
+   hands back a `Vow<Outcome<T>>`. Once is per runtime:
    another runtime the same payload passes through reports it again, once.
    **A foreign throw** (of anything but a `Panic`) is wrapped at the first
    boundary in a `Panic (Foreign)` whose `cause` is the thrown value; the
@@ -1242,7 +1242,9 @@ that combinators pass through untouched.
    `Panicked(payload)`, always a `Panic`, typed `unknown`. An enum with its own terminal for it uses a variant
    named `Panicked` with an `unknown` payload and the same meaning.
 6. **Combinators pass `Panicked` through untouched.** They never convert it
-   to `Err`/`Failed`, swallow it, or report it again.
+   to `Err`/`Failed`, swallow it, or report it again. An expected failure
+   lives inside: fallible work under a boundary is `Outcome<Result<T, E>>`
+   (`docs/decisions/panic.md`, decision 8).
 7. **Unwrapping a `Panicked` rethrows the same payload** (`resumeUnwind`),
    so it isn't reported twice.
 8. **No ambient or global runtime.**
@@ -1323,10 +1325,10 @@ function deposit(amount: number): void {
 
 ```ts
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import { Err, Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import { fromCaught, unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini";
+import { Err, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
+import { unwrap } from "@sekhmet/panic/outcome/mini";
 import { poll, wait } from "@sekhmet/vow/mini";
 import { assertEquals } from "@std/assert";
 
@@ -1335,7 +1337,7 @@ import { assertEquals } from "@std/assert";
 function later({ panics }: { readonly panics: PanicBoundary }) {
 	// Sync work settles at once; read it with poll and expectReady
 	const now = expectReady(poll(panics.catchUnwind(() => 1)), "sync");
-	// Async work is adopted; an expected failure is a Result, flattened
+	// Async work is adopted; an expected failure is a Result inside Ok
 	const fetched = panics.catchUnwind(() => {
 		return Promise.reject("offline").then(
 			Ok<number, string>,
@@ -1350,9 +1352,9 @@ const { now, fetched } = later({ panics: definePanicRuntime() });
 assertEquals(unwrap(now), 1, "sync work should settle with its value");
 
 assertEquals(
-	unwrapErr(fromCaught(await wait(fetched))),
+	unwrapErr(unwrap(await wait(fetched))),
 	"offline",
-	"an expected async failure should flatten to Err",
+	"an expected async failure should settle Ok with an Err",
 );
 ```
 

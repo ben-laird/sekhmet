@@ -240,11 +240,13 @@ it into a `Promise` (see [vow's glossary](../packages/vow/docs/glossary.md)).
 
 ### Outcome
 
-`Outcome<T, E, P>`, from `@sekhmet/panic/outcome`: what a panic boundary
-settles, `Ok(value)`, an expected `Err(error)`, or `Panicked(payload)`. User
-code returns a `Result`; holding an `Outcome` says a boundary was crossed, and
-its ordinary combinators (`map`, `andThen`, …) pass a `Panicked` through
-untouched (see [panic's glossary](../packages/panic/docs/glossary.md#outcome)).
+`Outcome<T, P = unknown>`, from `@sekhmet/panic/outcome`: what a panic
+boundary settles, `Ok(value)` when the work returned without panicking, or
+`Panicked(payload)`. User code returns a `Result`, so fallible work under a
+boundary is `Outcome<Result<T, E>>`: an expected failure is `Ok(Err(error))`.
+Holding an `Outcome` says a boundary was crossed, and its ordinary
+combinators (`map`, `andThen`, …) pass a `Panicked` through untouched (see
+[panic's glossary](../packages/panic/docs/glossary.md#outcome)).
 
 ### Panicked
 
@@ -274,7 +276,7 @@ each coded `<package>/<Name>`:
 | Package    | Codes                                                                                                                                                                                             |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `enum`     | `enum/UnexpectedVariant`, `enum/ForbiddenVariant` (its unwraps and assert guards)                                                                                                                 |
-| `panic`    | `panic/HookFailure`, `panic/RuledOutErr`                                                                                                                                                          |
+| `panic`    | `panic/HookFailure`                                                                                                                                                                               |
 | `workflow` | `workflow/Todo`, `workflow/Unimplemented`, `workflow/Unreachable`, `workflow/Invariant`                                                                                                           |
 | `vow`      | `vow/DependentsThrew`                                                                                                                                                                             |
 | `lifetime` | `lifetime/NoDisposeCause`, `lifetime/AsyncCleanupUnderUsing`, `lifetime/SetupTeardownFailed`, `lifetime/CleanupsFailed`                                                                           |
@@ -288,7 +290,7 @@ each coded `<package>/<Name>`:
 
 `Recovery<T, R, E>`, from `@sekhmet/breaker/recovery`: a typed repair, sync
 or async, that turns a value `T` into a residue `R`, a `Struct` wrapping
-`(value: T) => Vow<Outcome<R, E, unknown>>`; a breaker's guard is one (see
+`(value: T) => Vow<Outcome<Result<R, E>>>`; a breaker's guard is one (see
 [breaker's glossary](../packages/breaker/docs/glossary.md#recoveries)). It
 knows nothing about `Issue`, and lives in breaker until effect's `Effect`
 covers it ([#164](https://github.com/ben-laird/sekhmet/issues/164)).

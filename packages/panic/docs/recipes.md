@@ -127,34 +127,33 @@ A boundary hands back `Panicked` of a `Panic`, typed `unknown`: the one that
 was thrown, or the wrapper of a foreign throw. Convert it on the returned
 `Outcome`:
 
-1. Run the work in `catchUnwind`.
+1. Run the work in `catchUnwind`. Work that can fail returns a `Result`, so
+   the boundary settles an `Outcome<Result<T, E>>`.
 2. Recover with `recover`, narrowing the payload with `instanceof Panic` and
-   returning the app error as a `Result`. To tell foreign errors apart, read
-   the wrapper's `cause` (`payload.cause instanceof SyntaxError`). The panic becomes that `Err`, as
-   the `Right` of an `Either` that keeps it apart from the outcome's own
-   errors (`Left`), and the `Outcome` left has no panic in it.
-3. A boundary has no errors of its own, so `intoInner` reads the app error
-   out of the `Either`, and `intoResult` turns the `Outcome` into a
-   `Result`.
+   returning the app error as that same `Result`. To tell foreign errors
+   apart, read the wrapper's `cause` (`payload.cause instanceof SyntaxError`).
+   `recover` returns the work's `Result`, or the handler's for a panic, with
+   no `Outcome` left.
+3. To keep a returned error apart from a recovered panic, map the work's
+   error to `Left` first (`exit.map((r) => r.mapErr(Left))`) and return a
+   `Right` from the handler.
 
 ```ts
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
-import { Err } from "@sekhmet/enum/result";
+import { Err, type Result } from "@sekhmet/enum/result";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
 runtime.setHook(() => {}); // keep the example quiet
 
-function main(): number {
+function main(): Result<number, string> {
 	panic({ message: "config is missing a port", cause: null });
 }
 
 const exit = runtime.catchUnwind(main).poll().expectReady("main is sync");
-const recovered = exit.recover((payload) => {
+const result = exit.recover((payload) => {
 	return Err(payload instanceof Panic ? payload.message : "unknown failure");
 });
-
-const result = recovered.mapErr((either) => either.intoInner()).intoResult();
 
 assertEquals(
 	result,
@@ -207,13 +206,12 @@ Two things follow from adopting a thenable:
   `catchUnwind(() => ({ pending }))`.
 - **An expected failure is classified at the edge.** A rejection is always
   `Panicked`, since throw means panic. When a rejection is an expected
-  failure, turn it into a `Result` first (`promise.then(Ok, Err)`), then
-  flatten what the boundary caught with `fromCaught`:
+  failure, turn it into a `Result` first (`promise.then(Ok, Err)`): the
+  boundary settles `Ok` of that `Result`, and a bug stays `Panicked`:
 
 ```ts
 import { definePanicRuntime } from "@sekhmet/panic";
 import * as result from "@sekhmet/enum/result";
-import { Err } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -230,9 +228,9 @@ const caught = await runtime
 // {}
 
 assertEquals(
-	caught.fromCaught(),
-	Err("offline"),
-	"an expected rejection should become the Outcome's own Err",
+	caught.unwrap(),
+	result.Err("offline"),
+	"an expected rejection should be the Err of the Result the boundary returned",
 );
 ```
 

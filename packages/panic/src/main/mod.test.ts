@@ -116,8 +116,8 @@ Deno.test("main catchUnwind() is typed with main values", () => {
 	const async = runtime.catchUnwind(() => Promise.resolve("a"));
 
 	// Then: each is a main Vow of a main Outcome of the value
-	assertType<IsExact<typeof sync, Vow<Outcome<number, never, unknown>>>>(true);
-	assertType<IsExact<typeof async, Vow<Outcome<string, never, unknown>>>>(true);
+	assertType<IsExact<typeof sync, Vow<Outcome<number>>>>(true);
+	assertType<IsExact<typeof async, Vow<Outcome<string>>>>(true);
 });
 
 Deno.test("A main vow's dependents run inside the boundary", async (t) => {

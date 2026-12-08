@@ -16,6 +16,7 @@
 
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { FailedOpen, FailureMode } from "@sekhmet/enum/failure-mode";
+import * as result from "@sekhmet/enum/result";
 import { Issue } from "@sekhmet/issue/issue";
 import {
 	definePanicRuntime,
@@ -23,7 +24,7 @@ import {
 	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic";
-import { Err, Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
+import { Ok, Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { resolved, Vow, vowWithResolver } from "@sekhmet/vow";
 import {
 	assert,
@@ -47,7 +48,7 @@ import {
 import { fail, Recovery, succeed } from "@/src/recovery/main/mod.ts";
 
 /** What a guarded call settles with, as the tests read it. */
-type Guarded<R, E, C> = Outcome<R, GuardError<E, C>, unknown>;
+type Guarded<R, E, C> = Outcome<result.Result<R, GuardError<E, C>>>;
 
 /** A call to the dependency that always fails with a timeout. */
 const timingOut = fail<string, string>("timeout");
@@ -107,11 +108,11 @@ async function failCalls({
  */
 function callHeldInFlight<R, E>(): {
 	readonly recovery: Recovery<string, R, E>;
-	readonly settle: (outcome: Outcome<R, E, unknown>) => void;
+	readonly settle: (outcome: Outcome<result.Result<R, E>>) => void;
 } {
-	let settle = (_: Outcome<R, E, unknown>): void => {};
+	let settle = (_: Outcome<result.Result<R, E>>): void => {};
 	const recovery = new Recovery<string, R, E>(() => {
-		const { vow, resolve } = vowWithResolver<Outcome<R, E, unknown>>();
+		const { vow, resolve } = vowWithResolver<Outcome<result.Result<R, E>>>();
 		settle = resolve;
 		return vow;
 	});
@@ -120,8 +121,8 @@ function callHeldInFlight<R, E>(): {
 
 /** The turnaway a guard blocked a call with, once it is sure it did. */
 function turnawayOf<R, E>(outcome: Guarded<R, E, Turnaway>): Turnaway {
-	assert(outcome.isErr(), "a blocked call should settle Err");
-	const error = outcome.unwrapErr();
+	assert(outcome.unwrap().isErr(), "a blocked call should settle Err");
+	const error = outcome.unwrap().unwrapErr();
 
 	assert(error.isBlocked(), "the guard error should be Blocked");
 	return error.unwrapBlocked();
@@ -346,7 +347,7 @@ Deno.test("an open breaker turns calls away without running them", async (t) => 
 	let runs = 0;
 	const counted = new Recovery<string, string, never>(() => {
 		runs += 1;
-		return resolved(Ok("pong"));
+		return resolved(Ok(result.Ok("pong")));
 	});
 
 	// When: the call is guarded with a policy that fails closed
@@ -384,7 +385,7 @@ Deno.test("an open breaker turns calls away without running them", async (t) => 
 	await t.step("failing open answers with the stand-in", () => {
 		assertEquals(
 			openOutcome,
-			Ok(STAND_IN),
+			Ok(result.Ok(STAND_IN)),
 			"failing open should settle the call Ok with the stand-in",
 		);
 
@@ -449,13 +450,13 @@ Deno.test("after the cooldown, one call runs as the trial and its result decides
 	});
 
 	// When: the trial succeeds
-	settle(Ok(REPLY));
+	settle(Ok(result.Ok(REPLY)));
 
 	// Then: the breaker closes, in a new era
 	await t.step("a successful trial closes it", async () => {
 		assertEquals(
 			await first.wait(),
-			Ok(REPLY),
+			Ok(result.Ok(REPLY)),
 			"the trial should settle with its own answer",
 		);
 
@@ -494,8 +495,8 @@ Deno.test("a failed trial opens the breaker again, from the trial's time", async
 	// {}
 
 	// Then: the call's own error comes back, and the breaker reopened now
-	assert(outcome.isErr(), "a failed trial should settle Err");
-	const error = outcome.unwrapErr();
+	assert(outcome.unwrap().isErr(), "a failed trial should settle Err");
+	const error = outcome.unwrap().unwrapErr();
 
 	assert(error.isFailed(), "a failed trial's guard error should be Failed");
 
@@ -548,13 +549,13 @@ Deno.test("a call let through while closed is never taken for the trial", async 
 	// {}
 
 	// When: the slow call succeeds before the trial settles
-	slow.settle(Ok("late pong"));
+	slow.settle(Ok(result.Ok("late pong")));
 
 	// Then: its caller gets the answer, but the breaker is still half open
 	// Its admission says it got through closed, so it can't be the trial.
 	assertEquals(
 		await straggler.wait(),
-		Ok("late pong"),
+		Ok(result.Ok("late pong")),
 		"the straggler's caller should still get its answer",
 	);
 
@@ -565,7 +566,7 @@ Deno.test("a call let through while closed is never taken for the trial", async 
 	);
 
 	// When: the trial itself fails
-	trialCall.settle(Err("timeout"));
+	trialCall.settle(Ok(result.Err("timeout")));
 	await trialRun.wait();
 
 	// Then: the trial's failure alone decided, reopening at the trial's time
@@ -618,13 +619,16 @@ Deno.test("a call let through in an earlier closed era doesn't count in a later 
 	);
 
 	// When: the slow call from the first era fails
-	slow.settle(Err("timeout"));
+	slow.settle(Ok(result.Err("timeout")));
 
 	// Then: its own error comes back, and the new era did not count it
 	await t.step("the straggler's failure is not counted", async () => {
 		const outcome = await straggler.wait();
 
-		assert(outcome.isErr(), "the straggler should settle with its error");
+		assert(
+			outcome.unwrap().isErr(),
+			"the straggler should settle with its error",
+		);
 
 		assertStrictEquals(
 			breaker.state(),
@@ -642,9 +646,9 @@ Deno.test("a call let through in an earlier closed era doesn't count in a later 
 	const secondRun = breaker
 		.guard({ recovery: second.recovery, whenOpen: failClosed })
 		.run("ping");
-	first.settle(Err("timeout"));
+	first.settle(Ok(result.Err("timeout")));
 	await firstRun.wait();
-	second.settle(Err("timeout"));
+	second.settle(Ok(result.Err("timeout")));
 	await secondRun.wait();
 
 	// Then: both count, though the first moved the generation past the second's
@@ -707,7 +711,7 @@ Deno.test("a guard over a synchronous recovery settles synchronously", () => {
 	// Then: it has already settled
 	assertEquals(
 		settledAtOnce(running),
-		Ok("pong"),
+		Ok(result.Ok("pong")),
 		"the guarded call should settle with the recovery's answer",
 	);
 });
@@ -899,7 +903,7 @@ Deno.test("generation() counts every transition, and a turnaway leaves it", asyn
 	});
 
 	// When: the trial succeeds
-	settle(Ok("pong"));
+	settle(Ok(result.Ok("pong")));
 	await trialRun.wait();
 
 	// Then: its settling was one more
@@ -1057,7 +1061,7 @@ Deno.test("a breaker hands out main values", async (t) => {
 			"a guarded call should settle with a main Outcome",
 		);
 
-		assert(outcome.isErr(), "the failed call should settle Err");
+		assert(outcome.unwrap().isErr(), "the failed call should settle Err");
 	});
 	await t.step("failClosed answers with a main FailureMode", () => {
 		assertInstanceOf(
@@ -1144,10 +1148,13 @@ Deno.test("a trial whose report panics settles Panicked and releases its slot", 
 
 	// Then: it runs as the trial, and its failure reopens the breaker
 	await t.step("the next call runs as the trial", () => {
-		assert(later.isErr(), "the next trial should settle with its error");
+		assert(
+			later.unwrap().isErr(),
+			"the next trial should settle with its error",
+		);
 
 		assert(
-			later.unwrapErr().isFailed(),
+			later.unwrap().unwrapErr().isFailed(),
 			"the next trial should have run and failed on its own",
 		);
 
@@ -1613,7 +1620,7 @@ Deno.test("an async trial that failed settles with its report's panic", async ()
 	const tried = breaker.guard({ recovery, whenOpen: failClosed }).run("trial");
 
 	// When: the trial fails later, and its report panics on the clock
-	settle(Err("timeout"));
+	settle(Ok(result.Err("timeout")));
 	const outcome = await tried.wait();
 
 	// Then: the call settles with the report's panic, reported once, and the

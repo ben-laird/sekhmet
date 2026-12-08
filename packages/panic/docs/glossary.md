@@ -57,8 +57,8 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   piece of text, for a panic's message, never throwing: an error-like object
   as `name: message`, any other object as its tag, a primitive as its
   string. A Proxy, a revoked Proxy, a throwing getter or `toString`, or a
-  Symbol where a string was typed still gives text. A wrapper's message, the
-  hook failure's and `panic/RuledOutErr`'s are built with it.
+  Symbol where a string was typed still gives text. A wrapper's message and
+  the hook failure's are built with it.
 - **Wrapper** (`Panic (Foreign)`): the `Panic` a boundary makes of a foreign
   throw, whose `cause` is the thrown value and whose stack is that value's
   own. It is what is reported and what travels. A runtime reuses an object's
@@ -97,45 +97,42 @@ it does. Terms Sekhmet's packages share, such as [`Vow`](../../../docs/glossary.
   and what the hook threw. On async work it escapes after the vow settles.
   `isPanicHookFailure` recognizes one by that code, from any copy.
 - **Issue cause**: Sekhmet's own panics carry an issue (`@sekhmet/issue`) as
-  their cause, coded `panic/<Name>` for this package's: `panic/HookFailure`,
-  and `panic/RuledOutErr` when `panicResult` or `fromCaught` is handed the
-  `Err` its type rules out.
+  their cause, coded `panic/<Name>` for this package's: `panic/HookFailure`.
 - **Metadata registry** (`PanicMetadataRegistry<M>`): a store of your own
   metadata about panics, keyed by each panic's id and built by a factory you
   give it.
 
 ## Outcome
 
-- **Outcome** (`Outcome<T, E, P>`, `@sekhmet/panic/outcome`): what a panic
-  boundary settles: `Ok(T)`, an expected `Err(E)`, or `Panicked(P)`. User
-  code returns a `Result`; holding an `Outcome` says a boundary was crossed.
-  A runtime's boundaries settle `Outcome<T, never, unknown>`, since they
-  catch only throws.
-- **Ok** (`Ok(value)`): the work returned a value.
-- **Err** (`Err(error)`): the work returned an expected error.
+- **Outcome** (`Outcome<T, P = unknown>`, `@sekhmet/panic/outcome`): what a
+  panic boundary settles: `Ok(T)` or `Panicked(P)`. User code returns a
+  `Result`; holding an `Outcome` says a boundary was crossed. A runtime's
+  boundaries settle `Outcome<T>`, since they catch only throws.
+- **Ok** (`Ok(value)`): the work returned without panicking, as in Rust's
+  `catch_unwind`; not "succeeded". For fallible work the value is a
+  `Result`.
+- **Fallible outcome** (`Outcome<Result<T, E>, P>`): what a boundary settles
+  around work that can fail: `Ok(Ok(value))`, `Ok(Err(error))` (an expected
+  error the work returned) or `Panicked(payload)`. Rust's
+  `JoinHandle::join` on a fallible thread has the same shape.
 - **Panicked** (`Panicked(payload)`): the work threw; it holds the payload,
   a `Panic` when a boundary settled it.
 - **Panic channel**: the `Panicked` side of an `Outcome`, seen only by
   `isPanicked`, `isPanickedAnd`, `mapPanicked`, `inspectPanicked`, `panicked`,
   `unwrapPanicked`, `expectPanicked`, `recover` and `resume`. The ordinary
-  combinators (`map`, `mapErr`, `andThen`, `orElse`, …) pass a `Panicked`
-  through untouched.
-- **Resume** (`resume`, and every extractor on a `Panicked`): throws the
-  payload again, unchanged. Where there is no `Outcome` to pass a panic
-  through in, as with `unwrapOr`, the panic is resumed, so a fallback never
-  stands in for a bug.
-- **Recover** (`recover(handler)`): turns a `Panicked` into the `Ok` or `Err`
-  the handler returns as a `Result`, keeping the handler's error apart from
-  the outcome's own in an `Either` (`Right` and `Left`). The `Outcome` left
-  has no panic in it.
-- **Flattening** (`flatten`, `flattenResult`, `flattenEither`): joining nested
-  layers. `flatten` joins layers that share their types; `flattenResult` and
-  `flattenEither` keep each layer's failures apart in an `Either`.
-- **Caught Result** (`fromCaught`): what a boundary catches around work that
-  returns a `Result`; `fromCaught` flattens it, so the `Result`'s channels
-  become the `Outcome`'s and a panic stays one.
-- **Bridges to `Result`** (`fromResult`, `intoResult`, `panicResult`,
-  `intoNested`): `fromResult` makes an `Outcome` with no panic in it;
-  `intoResult` needs one with no panic channel, `panicResult` one with no
-  error channel, and `intoNested` gives `Result<Result<T, E>, P>`, as Rust's
-  `JoinHandle::join` does.
+  combinators (`map`, `andThen`, `andThenOk`, …) pass a `Panicked` through
+  untouched.
+- **Fallible bind** (`andThenOk(next)`): chains a step that returns an
+  `Outcome<Result<U, E>, P>` onto the value of an `Outcome<Result<T, E>, P>`;
+  a returned `Err` and a `Panicked` pass through.
+- **Resume** (`resume`, `unwrap`, `iter`): throws the payload again,
+  unchanged. A fallback for an expected error goes on the inner `Result`
+  after it, so it never stands in for a bug.
+- **Recover** (`recover(handler)`): the Ok value, or what the handler
+  returns for a panic's payload; the one fallback for a panic.
+- **Flattening** (`flatten`, `flattenEither`): joining nested Outcomes.
+  `flatten` joins layers that share their payload type; `flattenEither`
+  keeps each layer's payload apart in an `Either`.
+- **Bridges to `Result`** (`intoInner`, `panicResult`): `intoInner` returns
+  the value of an `Outcome<T, never>`, which can't throw; `panicResult` gives
+  `Result<T, P>`, Rust's `thread::Result`, for interop.

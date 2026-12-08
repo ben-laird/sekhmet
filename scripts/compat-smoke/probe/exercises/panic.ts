@@ -9,9 +9,7 @@
  * @module
  */
 
-import { intoInner } from "@sekhmet/enum/either/mini/transform";
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import { Err as ResultErr } from "@sekhmet/enum/result/mini/core";
 import { definePanicRuntime, Panic as RootPanic } from "@sekhmet/panic";
 import { Panic as MiniPanic } from "@sekhmet/panic/mini";
 import { Panic as CorePanic } from "@sekhmet/panic/mini/core";
@@ -21,7 +19,7 @@ import { type Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { Ok } from "@sekhmet/panic/outcome/mini/core";
 import { recover, unwrapPanicked } from "@sekhmet/panic/outcome/mini/panic";
 import { isOk } from "@sekhmet/panic/outcome/mini/predicates";
-import { unwrap, unwrapErr } from "@sekhmet/panic/outcome/mini/unwrap";
+import { unwrap } from "@sekhmet/panic/outcome/mini/unwrap";
 import { Panic, panic } from "@sekhmet/panic/prelude";
 import { Panic as PrimordialsPanic } from "@sekhmet/primordials/panic";
 import { poll, wait } from "@sekhmet/vow/mini";
@@ -106,15 +104,15 @@ export async function exercise(): Promise<void> {
 	});
 
 	expectEqual({
-		label: "recover turns a caught panic into an app error",
-		actual: intoInner(unwrapErr(recover(caught, () => ResultErr("no port")))),
-		expected: "no port",
+		label: "recover turns a caught panic into a fallback value",
+		actual: recover(caught, () => 3000),
+		expected: 3000,
 	});
 
 	const bug: Outcome<number, string> = Panicked("boom");
 	expectEqual({
-		label: "main Outcome passes a panic through mapErr",
-		actual: [bug.mapErr((e) => e.length).unwrapPanicked(), unwrap(Ok(20)) + 1],
+		label: "main Outcome passes a panic through map",
+		actual: [bug.map((n) => n + 1).unwrapPanicked(), unwrap(Ok(20)) + 1],
 		expected: ["boom", 21],
 	});
 

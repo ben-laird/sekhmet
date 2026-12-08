@@ -24,7 +24,7 @@ import {
 	type Writer,
 } from "@/mod.ts";
 
-type Sent = Outcome<Transition<Breaker>, Rejection<Breaker>, unknown>;
+type Sent = Outcome<Result<Transition<Breaker>, Rejection<Breaker>>>;
 
 type BreakerStateVariants = Split<{
 	Closed: [failures: number];
@@ -216,12 +216,12 @@ async function admit({
 	if (enumMini.isolate(state, "Closed")) return Ok(undefined);
 	if (enumMini.isolate(state, "Open")) {
 		const probed = await writer.sendFrom({ state, event: probe() }).wait();
-		if (probed.isErr()) return Err("open");
+		if (probed.unwrap().isErr()) return Err("open");
 	}
 	const now = machine.state();
 	if (!enumMini.isolate(now, "HalfOpen")) return Err("open");
 	const admitted = await writer.sendFrom({ state: now, event: trial() }).wait();
-	if (admitted.isErr()) return Err("trial in flight");
+	if (admitted.unwrap().isErr()) return Err("trial in flight");
 	return Ok(undefined);
 }
 
@@ -240,8 +240,11 @@ function sendNow({
 }
 
 function rejection(outcome: Sent): Rejection<Breaker> {
-	assert(outcome.isErr(), "the breaker should have rejected the event");
-	return outcome.unwrapErr();
+	assert(
+		outcome.unwrap().isErr(),
+		"the breaker should have rejected the event",
+	);
+	return outcome.unwrap().unwrapErr();
 }
 
 Deno.test("Closed trips to Open after three consecutive failures", () => {

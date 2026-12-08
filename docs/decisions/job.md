@@ -396,7 +396,8 @@ Owner, 2026-11-20 ([#87](https://github.com/ben-laird/sekhmet/issues/87)).
 Earlier decisions keep the old name as history.
 
 - **"Outcome" now names `@sekhmet/panic`'s three-channel `Outcome<T, E, P>`**
-  (#86), what a panic boundary such as `catchUnwind` returns. Job's
+  (#86), what a panic boundary such as `catchUnwind` returns. (Since #311,
+  2026-12-08, it has two variants, `Outcome<T, P>`; the rename stands.) Job's
   five-variant enum says how a job finished, so it takes the `-End` names
   lifetime already uses (`SetupEnd`).
 - **The rename, as a clean break** (job is pre-1.0, so no aliases):

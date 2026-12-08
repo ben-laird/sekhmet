@@ -1,5 +1,6 @@
 import { Some } from "@sekhmet/enum/option/mini";
-import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome/mini";
+import * as result from "@sekhmet/enum/result/mini";
+import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome/mini";
 import {
 	resolved,
 	type Vow,
@@ -42,7 +43,7 @@ Deno.test("map() maps the residue and passes a failure through", () => {
 	// Then: only the residue changed
 	assertEquals(
 		mapped,
-		[Some(Ok({ port: PORT })), Some(Err(OFFLINE))],
+		[Some(Ok(result.Ok({ port: PORT }))), Some(Ok(result.Err(OFFLINE)))],
 		"map should map the residue and pass the failure through",
 	);
 });
@@ -71,7 +72,7 @@ Deno.test("mapErr() maps the error and passes a success through", () => {
 	// Then: only the error changed
 	assertEquals(
 		mapped,
-		[Some(Ok(PORT)), Some(Err(OFFLINE.length))],
+		[Some(Ok(result.Ok(PORT))), Some(Ok(result.Err(OFFLINE.length)))],
 		"mapErr should map the error and pass the success through",
 	);
 });
@@ -97,8 +98,10 @@ Deno.test("andThen() runs the next step on the residue, and skips it on failure"
 	const checked = (recovery: Recovery<string, number, string>) => {
 		return andThen(recovery, (port) => {
 			seen.push(port);
-			return resolved<Outcome<string, string>>(
-				port > PRIVILEGED_PORT_LIMIT ? Ok(`:${port}`) : Err(PRIVILEGED),
+			return resolved<Outcome<result.Result<string, string>>>(
+				port > PRIVILEGED_PORT_LIMIT
+					? Ok(result.Ok(`:${port}`))
+					: Ok(result.Err(PRIVILEGED)),
 			);
 		});
 	};
@@ -111,19 +114,19 @@ Deno.test("andThen() runs the next step on the residue, and skips it on failure"
 	// Then: the step decided the first two, and never ran for the failure
 	assertEquals(
 		low,
-		Some(Err(PRIVILEGED)),
+		Some(Ok(result.Err(PRIVILEGED))),
 		"the step should reject a privileged port",
 	);
 
 	assertEquals(
 		high,
-		Some(Ok(`:${HIGH_PORT}`)),
+		Some(Ok(result.Ok(`:${HIGH_PORT}`))),
 		"the step should accept a high port",
 	);
 
 	assertEquals(
 		failed,
-		Some(Err(OFFLINE)),
+		Some(Ok(result.Err(OFFLINE))),
 		"a failure should pass through without the step",
 	);
 
@@ -139,17 +142,18 @@ Deno.test("andThen() waits for an async next step", async () => {
 	/** The residue the async step settles with. */
 	const STEP_RESIDUE = 1;
 
-	const { vow, resolve } = vowWithResolver<Outcome<number, string>>();
+	const { vow, resolve } =
+		vowWithResolver<Outcome<result.Result<number, string>>>();
 	const chained = andThen(succeed<string, number>(80), () => vow);
 
 	// When: it is run, then the step settles
 	const ran = run(chained, "app.json");
-	resolve(Ok(STEP_RESIDUE));
+	resolve(Ok(result.Ok(STEP_RESIDUE)));
 
 	// Then: the step's result is the composite's
 	assertEquals(
 		await wait(ran),
-		Ok(STEP_RESIDUE),
+		Ok(result.Ok(STEP_RESIDUE)),
 		"the composite should settle with the async step's result",
 	);
 });
@@ -162,7 +166,7 @@ Deno.test("mapInput() adapts the recovery to another value type", () => {
 	const seen: string[] = [];
 	const byPath = new Recovery((path: string) => {
 		seen.push(path);
-		return resolved(Ok<number, never>(path.length));
+		return resolved(Ok(result.Ok<number, never>(path.length)));
 	});
 	const byFile = mapInput(
 		byPath,
@@ -175,7 +179,7 @@ Deno.test("mapInput() adapts the recovery to another value type", () => {
 	// Then: the original saw the adapted value
 	assertEquals(
 		ran,
-		Some(Ok(PATH.length)),
+		Some(Ok(result.Ok(PATH.length))),
 		"the adapted recovery should yield the original's residue",
 	);
 
@@ -213,7 +217,7 @@ Deno.test("inspect() sees each residue and passes the result on", () => {
 
 	assertEquals(
 		results,
-		[Some(Ok(PORT)), Some(Err(OFFLINE))],
+		[Some(Ok(result.Ok(PORT))), Some(Ok(result.Err(OFFLINE)))],
 		"inspect should leave both results unchanged",
 	);
 });
@@ -245,7 +249,7 @@ Deno.test("inspectErr() sees each error and passes the result on", () => {
 
 	assertEquals(
 		results,
-		[Some(Ok(PORT)), Some(Err(OFFLINE))],
+		[Some(Ok(result.Ok(PORT))), Some(Ok(result.Err(OFFLINE)))],
 		"inspectErr should leave both results unchanged",
 	);
 });
@@ -257,7 +261,7 @@ Deno.test("map(), mapErr(), andThen() and the inspectors pass a Panicked outcome
 
 	const bug = new Error("bad cache");
 	const broken = new Recovery((_: string) => {
-		return resolved(Panicked<number, string, unknown>(bug));
+		return resolved(Panicked<result.Result<number, string>>(bug));
 	});
 	let calls = 0;
 	const count = (): void => {
@@ -265,7 +269,7 @@ Deno.test("map(), mapErr(), andThen() and the inspectors pass a Panicked outcome
 	};
 
 	// When: each transform is run on it
-	const vows: Vow<Outcome<number, unknown, unknown>>[] = [
+	const vows: Vow<Outcome<result.Result<number, unknown>>>[] = [
 		run(
 			map(broken, (port) => port + 1),
 			PATH,
@@ -277,7 +281,7 @@ Deno.test("map(), mapErr(), andThen() and the inspectors pass a Panicked outcome
 		run(
 			andThen(broken, (port) => {
 				count();
-				return resolved(Ok<number, string, unknown>(port));
+				return resolved(Ok(result.Ok<number, string>(port)));
 			}),
 			PATH,
 		),

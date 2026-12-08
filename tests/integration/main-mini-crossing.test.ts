@@ -18,10 +18,11 @@ import { Blocked, Failed, GuardError } from "@sekhmet/breaker/guard-error";
 import { Recovery } from "@sekhmet/breaker/recovery";
 import * as miniRecovery from "@sekhmet/breaker/recovery/mini";
 import { Open } from "@sekhmet/breaker/state";
+import * as result from "@sekhmet/enum/result";
 import * as miniResult from "@sekhmet/enum/result/mini";
 import { Issue, issue } from "@sekhmet/issue/issue";
 import * as miniIssue from "@sekhmet/issue/issue/mini";
-import { Err, Ok, Outcome } from "@sekhmet/panic/outcome";
+import { Ok, Outcome } from "@sekhmet/panic/outcome";
 import * as miniOutcome from "@sekhmet/panic/outcome/mini";
 import { Schema } from "@sekhmet/schema/core";
 import { all, Vow } from "@sekhmet/vow";
@@ -149,19 +150,20 @@ Deno.test("a mini recovery goes into a breaker's guard and comes out a main reco
 	// holding main state
 	assertEquals(
 		priced.poll().expectReady("a sync guarded run should settle at once"),
-		Ok(PRICE),
+		Ok(result.Ok(PRICE)),
 		"a call let through should settle Ok with the recovery's residue",
 	);
 
 	assertEquals(
 		failed.poll().expectReady("a sync guarded run should settle at once"),
-		Err(Failed(PRICE_NOT_FOUND)),
+		Ok(result.Err(Failed(PRICE_NOT_FOUND))),
 		"a failed call should settle Err with its own error, as a main Failed",
 	);
 
 	const turnedAway = blocked
 		.poll()
 		.expectReady("a sync guarded run should settle at once")
+		.unwrap()
 		.expectErr("a call to an open breaker should fail");
 	// {}
 
@@ -243,7 +245,7 @@ Deno.test("main vows from schema parses go into mini all, which hands back a min
 
 	assertEquals(
 		joinedMain.poll().expectReady("all of sync parses should settle at once"),
-		[Ok(Number(GOOD_PORT)), Err(NOT_A_PORT)],
+		[Ok(result.Ok(Number(GOOD_PORT))), Ok(result.Err(NOT_A_PORT))],
 		"main all should hold each parse's main outcome, in order",
 	);
 
@@ -281,7 +283,7 @@ Deno.test("a breaker's main guard goes into mini run, which hands back a mini vo
 
 	assertEquals(
 		settled,
-		miniOutcome.Ok(PRICE),
+		miniOutcome.Ok(miniResult.Ok(PRICE)),
 		"the guarded run should settle Ok with the price",
 	);
 

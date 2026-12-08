@@ -42,8 +42,9 @@ the work may be sync or async. `port` is sync, so the vow settled before
 `catchUnwind` returned: `poll` reads it as `Ready`, and `expectReady`
 unwraps that. The vow and the `Outcome` in it are the main,
 method-chaining forms, so the examples below call their methods. What settled is an `Outcome`: `Ok` when the work returned, or
-`Panicked` when it threw. A boundary catches only throws, so it never
-settles the `Outcome`'s third variant, an expected `Err`.
+`Panicked` when it threw. `Ok` means "returned without panicking": work
+that can fail returns a `Result`, and the boundary hands it back inside the
+`Ok`, so an expected error stays the work's own value.
 
 ## Panic
 
@@ -123,7 +124,6 @@ while reading the port falls back to a default, with `recover`:
 
 ```ts
 import { definePanicRuntime, panic } from "@sekhmet/panic";
-import { Ok } from "@sekhmet/enum/result";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -136,16 +136,15 @@ function port(): number {
 	panic({ message: "config is missing a port", cause: null });
 }
 const exit = runtime.catchUnwind(port).poll().expectReady("port is sync");
-const chosen = exit.recover(() => Ok(3000)).unwrap();
+const chosen = exit.recover(() => 3000);
 
 assertEquals(chosen, 3000, "the panic should be recovered with the fallback");
 
 assertEquals(reports.length, 1, "the hook should still report the panic once");
 ```
 
-The program kept going with a usable port. `unwrapOr` would not have done:
-its fallback stands in for an expected error, never for a panic, so it
-throws the payload again.
+The program kept going with a usable port. `unwrap` would not have done: it
+throws the payload again. `recover` is the one way to fall back from a panic.
 
 ## What we built
 

@@ -6,8 +6,9 @@ kind: how-to
 
 How-to guides for building the recoveries a breaker guards. A
 `Recovery<T, R, E>` is a typed repair, sync or async: a `Struct` wrapping
-`(value: T) => Vow<Outcome<R, E, unknown>>`, which settles `Ok` with a
-residue, `Err` with an error, or `Panicked` with the payload of a bug. It
+`(value: T) => Vow<Outcome<Result<R, E>>>`, which settles `Ok` with a
+`Result` (`Ok` with a residue, or `Err` with an error) when the repair
+returns, or `Panicked` with the payload of a bug. It
 lives in breaker, its only package user, until `@sekhmet/effect`'s `Effect`
 covers it (see the
 [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/breaker.md)).
@@ -16,8 +17,9 @@ Import it from `@sekhmet/breaker/recovery` for method chaining, or
 
 A recovery built with `sync`, `succeed` or `fail` settles before `run`
 returns; `fromPromise` builds an async one under a panic boundary, carries a
-rejection as an `Err`, and settles a `Panic` rejection as `Panicked`, which
-every combinator passes through without trying anything else.
+rejection as an `Err` inside `Ok`, and settles a `Panic` rejection as
+`Panicked`, which every combinator passes through without trying anything
+else.
 
 ## How to try several recoveries in order
 
@@ -37,7 +39,7 @@ const PORT = 8080;
 const recovery = firstOf([fail("no backup"), fail("no remote"), succeed(PORT)]);
 
 assertEquals(
-	(await recovery.run("app.json").wait()).unwrap(),
+	(await recovery.run("app.json").wait()).unwrap().unwrap(),
 	PORT,
 	"the first success should be the outcome",
 );
@@ -65,7 +67,7 @@ const flaky = sync((_path: string) => {
 
 const ended = await flaky.retry({ times: 4 }).run("app.json").wait();
 
-assertEquals(ended.isOk(), true, "a retry should succeed");
+assertEquals(ended.unwrap().isOk(), true, "a retry should succeed");
 
 assertEquals(tries, SUCCEEDS_ON, "retry should stop at the first success");
 ```
@@ -91,7 +93,7 @@ const devOnly = useDevPort.when({
 const ended = await devOnly.run("app.json").wait();
 
 assertEquals(
-	ended.unwrapErr(),
+	ended.unwrap().unwrapErr(),
 	NOT_DEV,
 	"a value that isn't a dev config should fail with otherwise",
 );
@@ -119,5 +121,9 @@ const useDefault = fail("`app.bak` can't be read.").or(succeed(DEFAULT_PORT));
 
 const ended = await useDefault.run(notFound.value()).wait();
 
-assertEquals(ended.unwrap(), DEFAULT_PORT, "the default should recover");
+assertEquals(
+	ended.unwrap().unwrap(),
+	DEFAULT_PORT,
+	"the default should recover",
+);
 ```

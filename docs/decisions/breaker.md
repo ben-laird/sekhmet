@@ -343,7 +343,9 @@ whichever send drove the drain, against the panic rules ("catch where no
 caller is waiting").
 
 - **The guard runs `whenOpen` under the breaker's `panics`**
-  (`catchUnwind`, flattened with `fromCaught`): a throw is reported once
+  (`catchUnwind`, flattened with `fromCaught`; since #311 the boundary's
+  `Outcome<Result<R, …>>` is the guard's, with no flattening): a throw is
+  reported once
   and the guarded call settles `Panicked` with it, whether the turnaway
   came at once or later. A policy that answers is unchanged: `FailedOpen`
   settles `Ok(residue)`, `FailedClosed` settles `Err(Blocked(details))`
@@ -432,7 +434,8 @@ with the breaker. This replaces the [Given](#given-owner-2026-11-21)'s
 `fromPromise`. ([#164](https://github.com/ben-laird/sekhmet/issues/164).)
 
 - **Why here:** once an issue has no state, `Recovery` is a fallible,
-  maybe-async function `(value: T) => Vow<Outcome<R, E, unknown>>` with
+  maybe-async function `(value: T) => Vow<Outcome<R, E, unknown>>` (since
+  #311, `Vow<Outcome<Result<R, E>>>`: [panic decision 8](panic.md#8-outcome-has-two-variants-okt-and-panickedp-311)) with
   combinators, which overlaps `@sekhmet/effect`'s `Effect`, and the breaker
   is its only package user. Moving it here creates no JSR package only to
   retire it.

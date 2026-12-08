@@ -48,7 +48,7 @@ function causeCode(payload: unknown): string | undefined {
 function exerciseChecks(): void {
 	const runtime = definePanicRuntime();
 	// Sync work settles the boundary's vow before catchUnwind returns
-	const catchNow = <T>(work: () => T): Outcome<T, never, unknown> => {
+	const catchNow = <T>(work: () => T): Outcome<T> => {
 		return expectReady(poll(runtime.catchUnwind(work)), "sync work");
 	};
 	runtime.setHook(() => {});
@@ -117,7 +117,7 @@ function exerciseChecks(): void {
 export function exercise(): void {
 	const runtime = definePanicRuntime();
 	// Sync work settles the boundary's vow before catchUnwind returns
-	const catchNow = <T>(work: () => T): Outcome<T, never, unknown> => {
+	const catchNow = <T>(work: () => T): Outcome<T> => {
 		return expectReady(poll(runtime.catchUnwind(work)), "sync work");
 	};
 	const reported: string[] = [];

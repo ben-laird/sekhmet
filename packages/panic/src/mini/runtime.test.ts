@@ -1,6 +1,5 @@
-import { intoInner } from "@sekhmet/enum/either/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import { Err } from "@sekhmet/enum/result/mini/core";
+import { Err, type Result, unwrapErr } from "@sekhmet/enum/result/mini";
 import { code, value } from "@sekhmet/issue/issue/mini/accessors";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
@@ -39,7 +38,7 @@ import {
 import { Ok, type Outcome } from "@/src/outcome/mini/core.ts";
 import { recover, unwrapPanicked } from "@/src/outcome/mini/panic.ts";
 import { isPanicked } from "@/src/outcome/mini/predicates.ts";
-import { unwrap, unwrapErr } from "@/src/outcome/mini/unwrap.ts";
+import { unwrap } from "@/src/outcome/mini/unwrap.ts";
 
 /**
  * An object shaped like an issue built by another copy of `@sekhmet/issue`:
@@ -162,12 +161,10 @@ Deno.test("catchUnwind() infers the value type from sync and async work", () => 
 	});
 
 	// Then: each is a vow of an Outcome of the settled value
-	assertType<IsExact<typeof sync, Vow<Outcome<number, never, unknown>>>>(true);
+	assertType<IsExact<typeof sync, Vow<Outcome<number>>>>(true);
 	assertType<IsExact<typeof promised, typeof sync>>(true);
 	assertType<IsExact<typeof then, typeof sync>>(true);
-	assertType<IsExact<typeof diverged, Vow<Outcome<never, never, unknown>>>>(
-		true,
-	);
+	assertType<IsExact<typeof diverged, Vow<Outcome<never>>>>(true);
 
 	assertEquals(
 		settledNow(parsed),
@@ -1668,23 +1665,21 @@ Deno.test("A user's own AggregateError is reported as one payload", async (t) =>
 Deno.test("recover() converts a caught payload into an app error", () => {
 	// Given: a runtime and an app-level conversion
 	const { runtime } = recordingRuntime();
-	const toAppError = (payload: unknown) => {
+	const toAppError = (payload: unknown): Result<number, string> => {
 		return Err(
 			payload instanceof Panic ? `panic: ${payload.message}` : "unknown",
 		);
 	};
+	const work = (): Result<number, string> => {
+		return panic({ message: "bad state", cause: null });
+	};
 
-	// When: catching a panic and recovering from it
-	const result = recover(
-		settledNow(
-			runtime.catchUnwind(() => panic({ message: "bad state", cause: null })),
-		),
-		toAppError,
-	);
+	// When: catching a panic around fallible work and recovering from it
+	const result = recover(settledNow(runtime.catchUnwind(work)), toAppError);
 
-	// Then: the Err holds the converted value, on the handler's side
+	// Then: the handler's Err is the work's Result
 	assertEquals(
-		intoInner(unwrapErr(result)),
+		unwrapErr(result),
 		"panic: bad state",
 		"recover() should turn the caught panic into the app's error",
 	);

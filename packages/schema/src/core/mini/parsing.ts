@@ -1,9 +1,10 @@
 /**
  * How a parse runs: user code under a panic boundary (`panics.catchUnwind`,
- * its caught `Result` flattened with `fromCaught`), as a {@linkcode Parsing}
- * (a `Vow` of an `Outcome`) that settles synchronously when the code was
- * synchronous, and continued with {@linkcode proceed}, which passes a panic
- * through. Internal: not exported from the mini barrel.
+ * which settles `Ok` of the `Result` the code returned), as a
+ * {@linkcode Parsing} (a `Vow` of an `Outcome` of a `Result`) that settles
+ * synchronously when the code was synchronous, and continued with
+ * {@linkcode proceed}, which passes a panic through. Internal: not exported
+ * from the mini barrel.
  *
  * Every callback a parse hands to a vow continuation runs under the
  * boundary ({@linkcode step}, through `proceed`, or `catchUnwind` itself),
@@ -23,26 +24,26 @@
 import { match } from "@sekhmet/enum/core/mini/exit";
 import type { Result } from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini/runtime";
-import { fromResult } from "@sekhmet/panic/outcome/mini/convert";
-import { type Outcome, Panicked } from "@sekhmet/panic/outcome/mini/core";
+import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome/mini/core";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import { andThen, resolved } from "@sekhmet/vow/mini/impl";
 import type { MaybePromise } from "./schema.ts";
 
 /**
- * A parse, settled or in flight: `Ok(output)`, the expected `Err(error)`,
- * or `Panicked` with what user code threw or rejected with.
+ * A parse, settled or in flight: `Ok` of the parse's `Result` (its output,
+ * or the expected error), or `Panicked` with what user code threw or
+ * rejected with.
  */
-export type Parsing<O, E> = Vow<Outcome<O, E, unknown>>;
+export type Parsing<O, E> = Vow<Outcome<Result<O, E>>>;
 
 /** A parse already settled with `result`. */
 export function settled<O, E>(result: Result<O, E>): Parsing<O, E> {
-	return resolved(fromResult(result));
+	return resolved(Ok<Result<O, E>, unknown>(result));
 }
 
 /** A parse already settled as a panic with `payload`. */
 export function panicked<O, E>(payload: unknown): Parsing<O, E> {
-	return resolved(Panicked<O, E, unknown>(payload));
+	return resolved(Panicked<Result<O, E>>(payload));
 }
 
 /**
@@ -76,7 +77,6 @@ export function step<O, E>({
 	return andThen(panics.catchUnwind(work), (built) => {
 		return match(built)<Parsing<O, E>>({
 			Ok: (parsing) => parsing,
-			Err: (impossible) => impossible,
 			Panicked: (payload) => panicked(payload),
 		});
 	});
@@ -92,13 +92,22 @@ export interface Continuation<O, E, P, F> {
 	readonly Err: (error: E) => Parsing<P, F>;
 }
 
+/** What {@linkcode proceedCaught} does with what a boundary caught. */
+export interface CaughtContinuation<T, P, F> {
+	/** The boundary the continuation runs under. */
+	readonly panics: PanicBoundary;
+	/** Continues from the value the work returned. */
+	readonly Ok: (value: T) => Parsing<P, F>;
+}
+
 /**
- * Continues a parse once it settles: its output or its error goes to `next`,
- * under `next.panics`, and a panic passes through untouched.
+ * Continues once work a boundary ran settles: what it returned goes to
+ * `next`, under `next.panics`, and a panic passes through untouched.
+ * {@linkcode proceed} is this over a parse, whose value is a `Result`.
  */
-export function proceed<O, E, P, F>(
-	self: Parsing<O, E>,
-	next: Continuation<O, E, P, F>,
+export function proceedCaught<T, P, F>(
+	self: Vow<Outcome<T>>,
+	next: CaughtContinuation<T, P, F>,
 ): Parsing<P, F> {
 	const { panics } = next;
 
@@ -107,11 +116,29 @@ export function proceed<O, E, P, F>(
 			panics,
 			work: () => {
 				return match(outcome)<Parsing<P, F>>({
-					Ok: (output) => next.Ok(output),
-					Err: (error) => next.Err(error),
+					Ok: (value) => next.Ok(value),
 					Panicked: (payload) => panicked(payload),
 				});
 			},
 		});
+	});
+}
+
+/**
+ * Continues a parse once it settles: its output or its error goes to `next`,
+ * under `next.panics`, and a panic passes through untouched.
+ */
+export function proceed<O, E, P, F>(
+	self: Parsing<O, E>,
+	next: Continuation<O, E, P, F>,
+): Parsing<P, F> {
+	return proceedCaught(self, {
+		panics: next.panics,
+		Ok: (result) => {
+			return match(result)<Parsing<P, F>>({
+				Ok: (output) => next.Ok(output),
+				Err: (error) => next.Err(error),
+			});
+		},
 	});
 }

@@ -29,7 +29,7 @@ Deno.test("a thrown string crossing three boundaries is reported once, as one Pa
 		init: (input) => {
 			const parsed = region.parse({ input, panics });
 
-			return parsed.poll().expectReady("the schema is sync").unwrap();
+			return parsed.poll().expectReady("the schema is sync").unwrap().unwrap();
 		},
 		deinit: () => {},
 	});

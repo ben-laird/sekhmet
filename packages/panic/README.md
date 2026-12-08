@@ -24,10 +24,13 @@ Rust's layering: `panic!` is in `core`, and `catch_unwind` and the hook are in
    many of its boundaries it passes through. A foreign throw (an `Error`, a
    string, anything that is no `Panic`) is wrapped in a `Panic` at the first
    boundary, with the thrown value as its `cause`, so it is reported once too.
-4. **Bugs stay apart from expected errors.** `Outcome<T, E, P>`
-   (`@sekhmet/panic/outcome`) holds `Ok(T)`, an expected `Err(E)` or
-   `Panicked(P)`. Its ordinary combinators pass a panic through untouched, so
-   handling an expected error never swallows a bug.
+4. **Bugs stay apart from expected errors.** `Outcome<T, P>`
+   (`@sekhmet/panic/outcome`) holds `Ok(T)` or `Panicked(P)`. `Ok` means
+   "returned without panicking", as in Rust's `catch_unwind`: work that can
+   fail returns a `Result`, so its boundary settles an
+   `Outcome<Result<T, E>, P>`, and an expected error lives in that `Result`.
+   The outcome's combinators pass a panic through untouched, so handling an
+   expected error never swallows a bug.
 
 ## Install
 
@@ -58,19 +61,18 @@ bunx jsr add @sekhmet/panic     # bun
 ```ts
 import { definePanicRuntime, Panic, panic } from "@sekhmet/panic";
 import * as result from "@sekhmet/enum/result";
-import { Err } from "@sekhmet/panic/outcome";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
 
-function main(): number {
+function main(): result.Result<number, string> {
 	panic({ message: "config is missing a port", cause: null });
 }
 
 // Every throw inside main is reported once (to console.error by default),
 // then settled as Panicked; main is sync, so the vow is settled at once.
-// recover turns the panic into an app error, kept in an Either apart from
-// the outcome's own errors; a boundary has none.
+// main can fail, so it returns a Result, and recover turns the panic into
+// one of the app's own errors.
 const exit = runtime
 	.catchUnwind(main)
 	.poll()
@@ -79,13 +81,12 @@ const exit = runtime
 		return result.Err(
 			payload instanceof Panic ? payload.message : "unknown failure",
 		);
-	})
-	.mapErr((either) => either.intoInner());
+	});
 // {}
 
 assertEquals(
 	exit,
-	Err("config is missing a port"),
+	result.Err("config is missing a port"),
 	"the panic should be recovered as the app's error",
 );
 ```
@@ -99,22 +100,26 @@ types it with the mini one and accepts both.
 ### Outcome
 
 ```ts
-import { Err, Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
+import { Err, type Result } from "@sekhmet/enum/result";
+import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
 import { assertEquals, assertThrows } from "@std/assert";
 
-const failed: Outcome<number, string> = Err("not found");
-const bug: Outcome<number, string> = Panicked(new RangeError("too big"));
+// Fallible work under a boundary: an Outcome of the Result it returned
+const failed: Outcome<Result<number, string>> = Ok(Err("not found"));
+const bug: Outcome<Result<number, string>> = Panicked(
+	new RangeError("too big"),
+);
 
 const next = Ok(20).map((n) => n + 1);
 
-assertEquals(next.unwrapOr(0), 21, "an Ok should give its mapped value");
+assertEquals(next.unwrap(), 21, "an Ok should give its mapped value");
 
-// A fallback stands in for an expected error...
-assertEquals(failed.unwrapOr(0), 0, "an Err should give the fallback");
+// A fallback stands in for an expected error, on the Result...
+assertEquals(failed.unwrap().unwrapOr(0), 0, "an Err should give the fallback");
 
-// ...but never for a bug: the panic is thrown again
+// ...but never for a bug: unwrap throws the panic again
 assertThrows(
-	() => bug.unwrapOr(0),
+	() => bug.unwrap().unwrapOr(0),
 	RangeError,
 	"too big",
 	"a Panicked should throw its payload, not give the fallback",

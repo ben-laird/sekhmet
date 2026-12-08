@@ -7,6 +7,7 @@
  */
 
 import { fail, succeed } from "@sekhmet/breaker/recovery";
+import * as result from "@sekhmet/enum/result";
 import { issue } from "@sekhmet/issue/issue";
 import { Ok } from "@sekhmet/panic/outcome";
 import { object } from "@sekhmet/schema/composites";
@@ -76,7 +77,7 @@ Deno.test("a schema's parse failure becomes an issue, recovered by a default aft
 	// {}
 
 	// When: its failures become an issue
-	const issues = parsed.unwrapErr();
+	const issues = parsed.unwrap().unwrapErr();
 	const invalid = issue({
 		value: issues,
 		code: CONFIG_INVALID,
@@ -93,7 +94,7 @@ Deno.test("a schema's parse failure becomes an issue, recovered by a default aft
 	// Then: the backup repair failed, and the default recovered
 	assertEquals(
 		ended,
-		Ok(DEFAULT_CONFIG),
+		Ok(result.Ok(DEFAULT_CONFIG)),
 		"the default should recover once the backup repair fails",
 	);
 

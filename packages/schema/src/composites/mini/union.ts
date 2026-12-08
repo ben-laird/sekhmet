@@ -84,9 +84,9 @@ export interface UnionView<T extends readonly AnySchema[]> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Err, Ok, unwrap } from "@sekhmet/enum/result/mini";
+ * import { Ok, Err, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { unwrapErr } from "@sekhmet/panic/outcome/mini";
+ * import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini";
  * import { union } from "@sekhmet/schema/composites/mini";
  * import { entries, parse, parseSync, Schema } from "@sekhmet/schema/core/mini";
  * import { formatIssue } from "@sekhmet/schema/issue/mini";
@@ -109,7 +109,7 @@ export interface UnionView<T extends readonly AnySchema[]> {
  * assertEquals(unwrap(parseSync(textOrCount, { input: 3, panics })), 3);
  *
  * const [{ error }] = entries(
- * 	unwrapErr(await wait(parse(textOrCount, { input: null, panics }))),
+ * 	unwrapErr(unwrapOutcome(await wait(parse(textOrCount, { input: null, panics })))),
  * );
  * assertEquals(formatIssue(error), "Invalid input: no union branch matched");
  * ```

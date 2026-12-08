@@ -106,10 +106,11 @@ Packages (`packages/`):
   `HalfOpen(trials)`, with the trip rule, probe rule and clock as
   parameters, and `breaker.guard({ recovery, whenOpen })` over a
   `Recovery`, whose open-state policy answers with a `FailureMode`; a
-  guard is a main `Recovery`, settling a main `Vow` of a main `Outcome`.
+  guard is a main `Recovery`, settling a main `Vow` of a main `Outcome` of
+  a main `Result`.
   `Recovery<T, R, E>` (`./recovery`, a main/mini feature, moved from
   `@sekhmet/issue` until effect's `Effect` covers it): a `Struct` wrapping
-  `(value: T) => Vow<Outcome<R, E, unknown>>`; `or`, `orElse`, `firstOf`,
+  `(value: T) => Vow<Outcome<Result<R, E>>>`; `or`, `orElse`, `firstOf`,
   `retry`, `when`, `fromPromise`. A `Breaker` class at the root, and its
   enums `BreakerState`, `BreakerEvent` and `GuardError` as main/mini
   features (`./state`, `./event`, `./guard-error`); its decision record is
@@ -189,8 +190,8 @@ Packages (`packages/`):
   `isTerminal()`); a `Table` keyed by state kind × event kind replaces its
   immutable snapshot. Its invariant `Writer` (`send`/`sendFrom`), handed
   out once by `machineWithWriter` or the constructor's `withWriter`,
-  returns a main `Vow` of a main `Outcome` (`Transition`, `Rejection` or
-  a panic); handlers run under a `PanicBoundary`. `Rejection`
+  returns a main `Vow` of a main `Outcome` of a main `Result`
+  (`Ok(Ok(transition))`, `Ok(Err(rejection))` or `Panicked`); handlers run under a `PanicBoundary`. `Rejection`
   (`@sekhmet/machine/rejection`) is a main/mini feature structured like
   `Option`; the rest is classes only. Its decision record is
   `docs/decisions/machine.md`
@@ -202,9 +203,11 @@ Packages (`packages/`):
   panic runtime (`definePanicRuntime()`: a reporting hook plus one
   `catchUnwind` boundary returning a `Vow<Outcome>`, no global state; code
   that runs user callbacks takes the narrowed `PanicBoundary`), a metadata
-  registry, and `Outcome<T, E, P>`
-  (`@sekhmet/panic/outcome`, a main/mini feature): `Ok | Err | Panicked`,
-  whose ordinary combinators pass a panic through untouched. The root is
+  registry, and `Outcome<T, P = unknown>`
+  (`@sekhmet/panic/outcome`, a main/mini feature): `Ok | Panicked`, Rust's
+  `thread::Result`, whose ordinary combinators pass a panic through
+  untouched; fallible work under a boundary is `Outcome<Result<T, E>>`,
+  chained with `andThenOk`. The root is
   the main core (hand-written, not generated): its runtime's `catchUnwind`
   settles a main `Vow` of a main `Outcome`; `./mini` is the mini core.
   APIs take the mini `PanicBoundary`, which both runtimes satisfy.
@@ -214,15 +217,15 @@ Packages (`packages/`):
   holds a `Panic` (typed `unknown`) and even a primitive is reported once.
   The default hook prints an issue cause, rendered, under the report's
   header. Its own panics carry issues: `panic/HookFailure` (a hook that
-  throws; `isPanicHookFailure` narrows to its `HookFailureInfo`) and
-  `panic/RuledOutErr`. `describeThrown` describes any value as text
+  throws; `isPanicHookFailure` narrows to its `HookFailureInfo`).
+  `describeThrown` describes any value as text
   without throwing, for panic messages built from runtime values.
   Its decision record is `docs/decisions/panic.md`
 - `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
   `define`, and the `Panic` class with `panic()`/`panicWithoutCause()` at
   `@sekhmet/primordials/panic`); it depends on no other package
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
-  parses under a panic runtime to a `Vow<Outcome<O, E, unknown>>`, both
+  parses under a panic runtime to a `Vow<Outcome<Result<O, E>>>`, all
   main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
   (`or`, `brand`, `readonly`, shape reshapers), a Standard Schema bridge, and
   its structure and annotations carried as data (main's `annotation` and
