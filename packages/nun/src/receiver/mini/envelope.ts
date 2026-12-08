@@ -41,14 +41,17 @@ export interface Envelope<P> {
  * import { channel } from "@sekhmet/nun/channel";
  * import { type Envelope, stamp, subscribe } from "@sekhmet/nun/receiver/mini";
  * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const scheduler = new VirtualScheduler();
  * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
  * const heard: Envelope<string>[] = [];
  * subscribe(stamp({ scheduler })(receiver), (signal) => {
- * 	inspect(signal, (value) => void heard.push(value));
+ * 	match(signal)({
+ * 		Next: (value) => void heard.push(value),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * scheduler.schedule({ work: () => void sender.send("a"), delay: 5 });
@@ -83,13 +86,16 @@ export function stamp(options: {
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel } from "@sekhmet/nun/channel";
  * import { type Envelope, subscribe, unwrap } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<Envelope<string>>({ panics: definePanicRuntime() });
  * const heard: string[] = [];
  * subscribe(unwrap(receiver), (signal) => {
- * 	inspect(signal, (value) => void heard.push(value));
+ * 	match(signal)({
+ * 		Next: (value) => void heard.push(value),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * sender.send({ seq: 0, time: 0, payload: "a" });

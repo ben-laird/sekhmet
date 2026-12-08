@@ -31,7 +31,7 @@ import { liftFailures } from "./failure.ts";
  * import { unionKinds } from "@sekhmet/enum/core/mini";
  * import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
  * import { channel, failFast, subscribe } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<Result<number, string>>({
@@ -40,7 +40,10 @@ import { liftFailures } from "./failure.ts";
  * const heard: string[] = [];
  * subscribe(failFast(receiver), (signal) => {
  * 	heard.push(unionKinds(signal));
- * 	inspect(signal, (n) => void heard.push(String(n)));
+ * 	match(signal)({
+ * 		Next: (n) => void heard.push(String(n)),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * sender.send(Ok(1));

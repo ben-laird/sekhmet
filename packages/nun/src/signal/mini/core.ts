@@ -61,14 +61,7 @@ export type { Variants as SignalVariants };
  * assertEquals(describe(Ended(Ok(Closed({ by: "sender" })))), "ended otherwise");
  * ```
  */
-export class Signal<out T, out R = Ending> extends Enum<Variants<T, R>> {
-	/**
-	 * Type-only, never set: the signal's value and end types, so inferring
-	 * them from a subclass (main's `Signal`) reads them here first, not from
-	 * the variants, where `Next` and `Ended` both hold one payload.
-	 */
-	declare readonly "~types"?: { readonly value: T; readonly end: R };
-}
+export class Signal<out T, out R = Ending> extends Enum<Variants<T, R>> {}
 
 /**
  * Constructs a signal carrying a value (the `Next` variant).

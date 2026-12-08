@@ -154,7 +154,6 @@ export interface NewEndOperator<A, Q, T, R> {
  * 	type Receiver,
  * 	subscribe,
  * } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
@@ -176,7 +175,12 @@ export interface NewEndOperator<A, Q, T, R> {
  * 	},
  * });
  * const heard: number[] = [];
- * subscribe(twice, (signal) => inspect(signal, (n) => void heard.push(n)));
+ * subscribe(twice, (signal) => {
+ * 	match(signal)({
+ * 		Next: (n) => void heard.push(n),
+ * 		Ended: () => undefined,
+ * 	});
+ * });
  *
  * sender.send(1);
  * assertEquals(heard, [1, 1]);

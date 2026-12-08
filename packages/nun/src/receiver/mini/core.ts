@@ -76,13 +76,16 @@ interface ReceiverParams<T, R = Ending> {
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel } from "@sekhmet/nun/channel";
  * import { map, subscribe } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
  * subscribe(map(receiver, (n) => n * 2), (signal) => {
- * 	inspect(signal, (n) => void heard.push(n));
+ * 	match(signal)({
+ * 		Next: (n) => void heard.push(n),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * sender.send(21);

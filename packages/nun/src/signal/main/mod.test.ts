@@ -9,7 +9,7 @@ import {
 	assertInstanceOf,
 	assertStrictEquals,
 } from "@std/assert";
-import { Done } from "@/src/ending/main/mod.ts";
+import { Done, type Ending } from "@/src/ending/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Ended, Next, Signal } from "./mod.ts";
 
@@ -29,7 +29,7 @@ Deno.test("main Signal is a mini one, and fromMini views a mini one", () => {
 	assertInstanceOf(main, mini.Signal, "a main signal should be mini");
 
 	assertStrictEquals(
-		Signal.fromMini(main),
+		Signal.fromMini<number, Ending>(main),
 		main,
 		"fromMini should return a main signal as itself",
 	);

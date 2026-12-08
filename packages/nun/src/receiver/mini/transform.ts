@@ -25,13 +25,16 @@ import { operator } from "./operator.ts";
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel, map, subscribe } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
  * subscribe(map(receiver, (n) => n * 2), (signal) => {
- * 	inspect(signal, (n) => void heard.push(n));
+ * 	match(signal)({
+ * 		Next: (n) => void heard.push(n),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * sender.send(21);
@@ -73,13 +76,16 @@ export function map<T, R, U>(
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel, filter, subscribe } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number | string>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
  * subscribe(filter(receiver, (v): v is number => typeof v === "number"), (signal) => {
- * 	inspect(signal, (n) => void heard.push(n));
+ * 	match(signal)({
+ * 		Next: (n) => void heard.push(n),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * sender.send("a");
@@ -106,13 +112,16 @@ export function filter<T, R, U extends T>(
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel, filter, subscribe } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
  * subscribe(filter(receiver, (n) => n > 1), (signal) => {
- * 	inspect(signal, (n) => void heard.push(n));
+ * 	match(signal)({
+ * 		Next: (n) => void heard.push(n),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * for (const n of [1, 2, 3]) sender.send(n);

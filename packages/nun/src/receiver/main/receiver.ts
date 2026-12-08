@@ -73,13 +73,16 @@ export type {
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel } from "@sekhmet/nun/channel";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
  * receiver.map((n) => n * 2).subscribe((signal) => {
- * 	inspect(signal, (n) => void heard.push(n));
+ * 	match(signal)({
+ * 		Next: (n) => void heard.push(n),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * sender.send(21);
@@ -168,14 +171,17 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
 	 * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
-	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { match } from "@sekhmet/enum/core/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const scheduler = new VirtualScheduler();
 	 * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
 	 * const heard: string[] = [];
 	 * receiver.debounce({ delay: 40, scheduler }).subscribe((signal) => {
-	 * 	inspect(signal, (text) => void heard.push(`${text}@${scheduler.now()}`));
+	 * 	match(signal)({
+	 * 		Next: (text) => void heard.push(`${text}@${scheduler.now()}`),
+	 * 		Ended: () => undefined,
+	 * 	});
 	 * });
 	 *
 	 * scheduler.schedule({ work: () => void sender.send("r"), delay: 0 });
@@ -203,13 +209,16 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { match } from "@sekhmet/enum/core/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
 	 * const heard: string[] = [];
 	 * receiver.distinct().subscribe((signal) => {
-	 * 	inspect(signal, (tab) => void heard.push(tab));
+	 * 	match(signal)({
+	 * 		Next: (tab) => void heard.push(tab),
+	 * 		Ended: () => undefined,
+	 * 	});
 	 * });
 	 *
 	 * for (const tab of ["home", "home", "settings", "home"]) sender.send(tab);
@@ -232,13 +241,16 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
 	 * import { type Envelope } from "@sekhmet/nun/receiver";
-	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { match } from "@sekhmet/enum/core/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const { sender, receiver } = channel<Envelope<string>>({ panics: definePanicRuntime() });
 	 * const heard: string[] = [];
 	 * receiver.unwrap().subscribe((signal) => {
-	 * 	inspect(signal, (value) => void heard.push(value));
+	 * 	match(signal)({
+	 * 		Next: (value) => void heard.push(value),
+	 * 		Ended: () => undefined,
+	 * 	});
 	 * });
 	 *
 	 * sender.send({ seq: 0, time: 0, payload: "a" });
@@ -380,13 +392,16 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { match } from "@sekhmet/enum/core/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
 	 * const heard: number[] = [];
 	 * receiver.map((n) => n * 2).subscribe((signal) => {
-	 * 	inspect(signal, (n) => void heard.push(n));
+	 * 	match(signal)({
+	 * 		Next: (n) => void heard.push(n),
+	 * 		Ended: () => undefined,
+	 * 	});
 	 * });
 	 *
 	 * sender.send(21);
@@ -410,13 +425,16 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { match } from "@sekhmet/enum/core/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const { sender, receiver } = channel<number | string>({ panics: definePanicRuntime() });
 	 * const heard: number[] = [];
 	 * receiver.filter((v): v is number => typeof v === "number").subscribe((signal) => {
-	 * 	inspect(signal, (n) => void heard.push(n));
+	 * 	match(signal)({
+	 * 		Next: (n) => void heard.push(n),
+	 * 		Ended: () => undefined,
+	 * 	});
 	 * });
 	 *
 	 * sender.send("a");
@@ -437,13 +455,16 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
-	 * import { inspect } from "@sekhmet/nun/signal/mini";
+	 * import { match } from "@sekhmet/enum/core/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
 	 * const heard: number[] = [];
 	 * receiver.filter((n) => n > 1).subscribe((signal) => {
-	 * 	inspect(signal, (n) => void heard.push(n));
+	 * 	match(signal)({
+	 * 		Next: (n) => void heard.push(n),
+	 * 		Ended: () => undefined,
+	 * 	});
 	 * });
 	 *
 	 * for (const n of [1, 2, 3]) sender.send(n);

@@ -10,13 +10,16 @@
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel, filter, map, subscribe } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
  * subscribe(filter(map(receiver, (n) => n * 10), (n) => n > 10), (signal) => {
- * 	inspect(signal, (value) => void heard.push(value));
+ * 	match(signal)({
+ * 		Next: (value) => void heard.push(value),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * for (const n of [1, 2, 3]) sender.send(n);

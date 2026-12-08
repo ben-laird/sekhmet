@@ -40,14 +40,17 @@ export interface DebounceOptions {
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel, debounce, subscribe } from "@sekhmet/nun/receiver/mini";
  * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const scheduler = new VirtualScheduler();
  * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
  * const heard: string[] = [];
  * subscribe(debounce(receiver, { delay: 40, scheduler }), (signal) => {
- * 	inspect(signal, (text) => void heard.push(`${text}@${scheduler.now()}`));
+ * 	match(signal)({
+ * 		Next: (text) => void heard.push(`${text}@${scheduler.now()}`),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * scheduler.schedule({ work: () => void sender.send("r"), delay: 0 });

@@ -38,13 +38,16 @@ export interface DistinctOptions<in T> {
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { channel, distinct, subscribe } from "@sekhmet/nun/receiver/mini";
- * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
  * const heard: string[] = [];
  * subscribe(distinct(receiver), (signal) => {
- * 	inspect(signal, (tab) => void heard.push(tab));
+ * 	match(signal)({
+ * 		Next: (tab) => void heard.push(tab),
+ * 		Ended: () => undefined,
+ * 	});
  * });
  *
  * for (const tab of ["home", "home", "settings", "home"]) sender.send(tab);

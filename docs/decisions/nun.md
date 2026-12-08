@@ -290,7 +290,7 @@ stayed exported, naming symbols nobody outside could import. Now:
   `operator`, a subscription from `subscribe`. The `Sender` constructor
   stays public by design: a sender over your own `deliver` is a write view
   of your own sink.
-- `Receiver`'s `"~types"` phantom is gone (R6); `Signal`'s is open.
+- The `"~types"` phantoms of `Receiver` and `Signal` are gone (R6).
 
 ### R5. Bugs the reviews found (fixed)
 
@@ -316,12 +316,15 @@ describes the values a program holds at runtime.
   `merge`'s signature names) read the types from a real member, the
   receiver's async iterator (`Values<T, R>`, whose `next` yields `T` and
   whose `ended` holds `R`).
-- **`Signal`'s stays until the owner decides (open).** Without it, a mini
+- **`Signal`'s is gone too (owner, 2026-12-08).** Without it, a mini
   function applied to a main `Signal` (`inspect(signal, …)` on what a main
   `subscribe` hands out) can't infer `T` and `R`: main's struct holds main
   payloads (gen-main's `payloads`), so TypeScript infers through the union
-  of variants and mixes `Next`'s value with `Ended`'s outcome. No real
-  member of a mini enum carries `T` and `R` apart.
+  of variants and mixes `Next`'s value with `Ended`'s outcome. The owner
+  chose that cost over the phantom: such a call passes its type arguments
+  (`inspect<number, Ending>(signal, …)`), and the examples a main is
+  generated from read a signal with enum's free `match`, or the main
+  signal's own methods.
 
 ## Prototype choices (yours to confirm)
 
