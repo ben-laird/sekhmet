@@ -225,12 +225,6 @@ export interface ClassFeature extends FeatureBase {
 	readonly borrows?: readonly Borrow[];
 	/** How the primary carries views (only with `construct: "params"`). */
 	readonly views?: Views;
-	/**
-	 * A method of the primary (taking no parameters) whose main iterator
-	 * the main class's `[Symbol.asyncIterator]` returns, overriding mini's,
-	 * so `for await` over a main value yields main values.
-	 */
-	readonly asyncIterator?: string;
 	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
 	readonly payloads?: Payloads;
 	/**
@@ -392,8 +386,6 @@ export interface FunctionFeature extends FeatureBase {
 	readonly borrows?: never;
 	/** Absent: there is no primary class to carry views. */
 	readonly views?: never;
-	/** Absent: there is no primary class to iterate. */
-	readonly asyncIterator?: never;
 	/** Absent: there is no primary class whose variants carry payloads. */
 	readonly payloads?: never;
 	/** Absent: there is no primary class to constrain a receiver of. */

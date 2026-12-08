@@ -827,21 +827,11 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     function whose every call converts; a curried function is bound the same
     way at every level. It forwards arguments but not `this`.
 
-  - the yielded values of a returned `AsyncIterableIterator` whose return
-    type is `void` or `undefined` (nun's `iterate` returns
-    `AsyncIterableIterator<Signal<T, E>, undefined>`). The method makes the
-    mini iterator at once (so whatever it starts, a subscription, starts when
-    the method is called) and wraps it so `next` converts each value; like a
-    `Promise`'s, each step settles a microtask later than mini's, the
-    retired conversion legacy.md tracks under #281. A feature can set
-    `asyncIterator: "<method>"` so the main class's `[Symbol.asyncIterator]`
-    returns that method's main iterator, and `for await` over a main value
-    yields main values.
-
   Parameters keep their mini types (they accept main and mini values alike),
   except a method callback's arguments (above), as do positions the generator can't convert without changing behaviour:
   other unions, tuples with optional elements, generators with a non-`void` return
-  value, generic function types (their wrapper couldn't stay generic),
+  value, async iterators (converting each step would settle it a microtask
+  later than mini's; nun's `values` is a hand-written main instead), generic function types (their wrapper couldn't stay generic),
   `PromiseLike`s other than `Promise`, and other generic containers.
 - **Import cycles.** Because of that rule, main modules that convert to each
   other import each other (`option/main` ↔ `result/main`; `latch/main` imports

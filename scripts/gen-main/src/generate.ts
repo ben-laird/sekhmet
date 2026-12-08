@@ -2185,42 +2185,6 @@ function typeParamRefs(type: TypeNode): readonly string[] {
 	}
 }
 
-/**
- * The `[Symbol.asyncIterator]` a feature configures (`asyncIterator`): it
- * returns the named method's main iterator, so `for await` over a main
- * value yields what that method yields. The method must take no
- * parameters.
- */
-function asyncIteratorMember({
-	feature,
-	methods,
-}: {
-	feature: Feature;
-	methods: readonly Member[];
-}): Generated<Member | undefined> {
-	const name = isClassFeature(feature) ? feature.asyncIterator : undefined;
-	if (name === undefined) return ok(undefined);
-
-	const method = methods.find((member) => member.name === name);
-	const returned = method?.source.match(
-		new RegExp(`\\n\\t${name}\\(\\): ([^{]+) \\{`),
-	)?.[1];
-	if (returned === undefined) {
-		return failure({
-			feature,
-			symbol: name,
-			message:
-				"`asyncIterator` must name a method of the primary that takes no parameters",
-		});
-	}
-	const doc = `\t/**\n\t * Iterates with \`for await\`: the same iterator as {@linkcode ${feature.primary}.${name}}.\n\t *\n\t * @returns The iterator\n\t */\n`;
-
-	return ok({
-		name: "[Symbol.asyncIterator]",
-		source: `${doc}\toverride [Symbol.asyncIterator](): ${returned.trim()} {\n\t\treturn this.${name}();\n\t}\n`,
-	});
-}
-
 /** Renders a non-`self` function whose return needs converting as a main wrapper. */
 function renderWrapper({
 	module,
@@ -4166,10 +4130,6 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		members.push(method.value);
 		namespaced.set(namespace.name, members);
 	}
-
-	const asyncIterator = asyncIteratorMember({ feature, methods });
-	if (!asyncIterator.ok) return asyncIterator;
-	if (asyncIterator.value !== undefined) methods.push(asyncIterator.value);
 
 	const wrappers: Member[] = [];
 	for (const symbol of wrapperSymbols) {
