@@ -22,7 +22,7 @@ Deno.test("stamp numbers each value from 0 and stamps the scheduler's time", () 
 	const { sender, receiver } = channel<string>({
 		panics: definePanicRuntime(),
 	});
-	const stamped = valuesOf(stamp<string>({ scheduler })(receiver));
+	const stamped = valuesOf(stamp({ scheduler })(receiver));
 
 	// When: values arrive at 5 and 20
 	scheduler.schedule({ work: () => void sender.send("a"), delay: 5 });
@@ -44,7 +44,7 @@ Deno.test("each receiver a stamp is applied to counts on its own", () => {
 	// Given: one stamp applied to two channels
 	const scheduler = new VirtualScheduler();
 	const panics = definePanicRuntime();
-	const stampAll = stamp<string>({ scheduler });
+	const stampAll = stamp({ scheduler });
 	const first = channel<string>({ panics });
 	const second = channel<string>({ panics });
 	const one = valuesOf(stampAll(first.receiver));
@@ -70,7 +70,7 @@ Deno.test("unwrap after stamp gives back the bare payloads", () => {
 	});
 	const stamped: Receiver<Envelope<number>> = letModule.let(
 		receiver,
-		stamp<number>({ scheduler }),
+		stamp({ scheduler }),
 	);
 	const bare = valuesOf(unwrap(stamped));
 

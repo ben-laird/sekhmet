@@ -40,7 +40,7 @@ const queries = search.receiver
 	.filter((query) => query.kind !== "text" || query.text.length >= 2)
 	.debounce({ delay: 40, scheduler })
 	.merge(filters.receiver.map((tag): Query => ({ kind: "filter", tag })))
-	.let(stamp<Query>({ scheduler }));
+	.let(stamp({ scheduler }));
 // {}
 
 const heard: string[] = [];

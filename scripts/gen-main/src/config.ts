@@ -1744,18 +1744,20 @@ export const FEATURES: readonly Feature[] = [
 		construct: "params",
 		mappers: ["map", undefined],
 		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver,
-		// and `subscribe` is the hand-written main edge's, whose observer hears
-		// main Signals holding main ends.
+		// and `subscribe` and `stamp` are the hand-written main edge's: its
+		// observer hears main Signals holding main ends, and its `stamp`'s
+		// generic combinator returns a main Receiver.
 		bindTypeArgs: true,
 		mainImports: [
 			NUN_ENDING_IMPORTS,
 			PANIC_OUTCOME_IMPORTS,
 			ENUM_RESULT_IMPORTS,
 		],
-		omit: ["channel", "Channel", "subscribe"],
+		omit: ["channel", "Channel", "stamp", "subscribe"],
 		relocate: {
 			channel: "@sekhmet/nun/channel",
 			Channel: "@sekhmet/nun/channel",
+			stamp: "@sekhmet/nun",
 		},
 		borrows: [
 			{

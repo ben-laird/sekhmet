@@ -34,7 +34,6 @@ import type { Lifetime } from "@sekhmet/lifetime";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { MainEnd } from "@/src/ending/main/convert.ts";
 import type { Ending } from "@/src/ending/mini/core.ts";
-import type { Scheduler } from "@/src/scheduler/scheduler.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 import { Signal } from "../../signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
@@ -524,44 +523,4 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	> {
 		return this.iterate();
 	}
-}
-
-/**
- * Makes a combinator that stamps each value with its position and the
- * scheduler's time. Each receiver it is applied to counts from 0 on its
- * own. Chain it with `let`: `receiver.let(stamp({ scheduler }))`.
- *
- * @template P - The type of the payloads
- * @template R - The type of the end; pass it for a
- * stream that can fail (`stamp<Query, HttpError>`)
- * @param options - The scheduler whose clock stamps the time
- * @returns The combinator
- * @example
- * ```ts
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import { channel } from "@sekhmet/nun/channel";
- * import { type Envelope, stamp } from "@sekhmet/nun/receiver";
- * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
- * import { inspect } from "@sekhmet/nun/signal/mini";
- * import { assertEquals } from "@std/assert";
- *
- * const scheduler = new VirtualScheduler();
- * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
- * const heard: Envelope<string>[] = [];
- * (stamp<string>({ scheduler })(receiver)).subscribe((signal) => {
- * 	inspect(signal, (value) => void heard.push(value));
- * });
- *
- * scheduler.schedule({ work: () => void sender.send("a"), delay: 5 });
- * scheduler.run();
- * assertEquals(heard, [{ seq: 0, time: 5, payload: "a" }]);
- * ```
- */
-export function stamp<P, R = Ending>(options: {
-	readonly scheduler: Scheduler;
-}): (source: mini.Receiver<P, R>) => Receiver<mini.Envelope<P>, R> {
-	const $converted = mini.stamp<P, R>(options);
-	return (...$args0) => {
-		return Receiver.fromMini($converted(...$args0));
-	};
 }

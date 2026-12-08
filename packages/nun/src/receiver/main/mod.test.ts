@@ -11,7 +11,8 @@ import { channel } from "@/src/channel/channel.ts";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
-import { type Envelope, Receiver, stamp } from "./mod.ts";
+import { stamp } from "./edge.ts";
+import { type Envelope, Receiver } from "./mod.ts";
 
 /** Subscribes to a receiver, recording the values it hears. */
 function valuesOf<T>(receiver: Receiver<T>): T[] {
@@ -61,7 +62,7 @@ Deno.test("every combinator method returns a main Receiver, so chains go on", ()
 		.merge(numbers.receiver)
 		.filter((n) => n > 1)
 		.debounce({ delay: 10, scheduler })
-		.let(stamp<number>({ scheduler }))
+		.let(stamp({ scheduler }))
 		.unwrap()
 		.map((n) => n * 100);
 	// {}
@@ -89,7 +90,7 @@ Deno.test("let(stamp(...)) chains a userland combinator and stays main", () => {
 	});
 
 	// When: it is stamped through let
-	const stamped = receiver.let(stamp<string>({ scheduler }));
+	const stamped = receiver.let(stamp({ scheduler }));
 	const values = valuesOf(stamped);
 	sender.send("a");
 

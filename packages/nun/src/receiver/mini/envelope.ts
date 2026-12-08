@@ -6,7 +6,6 @@
  * @module
  */
 
-import type { Ending } from "@/src/ending/mini/core.ts";
 import type { Scheduler } from "@/src/scheduler/scheduler.ts";
 import type { Receiver } from "./core.ts";
 import { map } from "./transform.ts";
@@ -30,9 +29,9 @@ export interface Envelope<P> {
  * scheduler's time. Each receiver it is applied to counts from 0 on its
  * own. Chain it with `let`: `receiver.let(stamp({ scheduler }))`.
  *
- * @template P The type of the payloads
- * @template R The type of the end; pass it for a
- *   stream that can fail (`stamp<Query, HttpError>`)
+ * The combinator is generic: it infers the payload and end types from the
+ * receiver it is applied to, so `stamp` takes no type arguments.
+ *
  * @param options The scheduler whose clock stamps the time
  * @returns The combinator
  *
@@ -48,7 +47,7 @@ export interface Envelope<P> {
  * const scheduler = new VirtualScheduler();
  * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
  * const heard: Envelope<string>[] = [];
- * subscribe(stamp<string>({ scheduler })(receiver), (signal) => {
+ * subscribe(stamp({ scheduler })(receiver), (signal) => {
  * 	inspect(signal, (value) => void heard.push(value));
  * });
  *
@@ -57,11 +56,11 @@ export interface Envelope<P> {
  * assertEquals(heard, [{ seq: 0, time: 5, payload: "a" }]);
  * ```
  */
-export function stamp<P, R = Ending>(options: {
+export function stamp(options: {
 	readonly scheduler: Scheduler;
-}): (source: Receiver<P, R>) => Receiver<Envelope<P>, R> {
+}): <P, R>(source: Receiver<P, R>) => Receiver<Envelope<P>, R> {
 	const { scheduler } = options;
-	return (source) => {
+	return <P, R>(source: Receiver<P, R>): Receiver<Envelope<P>, R> => {
 		let seq = 0;
 		return map(source, (payload): Envelope<P> => {
 			const stamped = { seq, time: scheduler.now(), payload };

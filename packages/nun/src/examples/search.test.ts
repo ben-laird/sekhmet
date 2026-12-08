@@ -126,7 +126,7 @@ Deno.test("the sketch's graph: one debounce over the merge swallows a filter tha
 			.merge(filters.map((filter): Query => ({ kind: "filter", filter })))
 			.filter((query) => query.kind !== "text" || query.text.length >= 2)
 			.debounce({ delay: 40, scheduler })
-			.let(stamp<Query>({ scheduler }));
+			.let(stamp({ scheduler }));
 	});
 
 	// Then: each burst's last query passed, 40ms after it; both filters were
@@ -160,7 +160,7 @@ Deno.test("debouncing only the search arm lets every filter through", () => {
 			.filter((query) => query.kind !== "text" || query.text.length >= 2)
 			.debounce({ delay: 40, scheduler })
 			.merge(filters.map((filter): Query => ({ kind: "filter", filter })))
-			.let(stamp<Query>({ scheduler }));
+			.let(stamp({ scheduler }));
 	});
 
 	// Then: both filters passed the moment they were picked, between the
@@ -193,7 +193,7 @@ Deno.test("the async edge reads the same timeline with for await", async () => {
 		)
 		.filter((query) => query.kind !== "text" || query.text.length >= 2)
 		.debounce({ delay: 40, scheduler })
-		.let(stamp<Query>({ scheduler }));
+		.let(stamp({ scheduler }));
 	// {}
 	const signals = enveloped.iterate();
 
