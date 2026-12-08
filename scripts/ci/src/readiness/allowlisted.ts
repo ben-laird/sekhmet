@@ -40,6 +40,7 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["receiver/mini/core.ts", 'ReceiverParams["lifetime"]', "Lifetime"],
 	["receiver/mini/core.ts", 'ReceiverParams["panics"]', "PanicBoundary"],
 	["receiver/mini/core.ts", 'ReceiverParams["CLOSED"]', "CLOSED"],
+	["receiver/mini/core.ts", 'ReceiverParams["CLOSED"]', "Option"],
 	["receiver/mini/core.ts", "Receiver", "Struct"],
 	["receiver/mini/core.ts", "lifetime", "Lifetime"],
 	["receiver/mini/core.ts", 'Values["ended"]', "Vow"],

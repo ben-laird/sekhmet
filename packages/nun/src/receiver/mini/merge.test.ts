@@ -95,6 +95,42 @@ Deno.test("an arm's Done or Closed retires it; the last arm's end ends the merge
 	);
 });
 
+Deno.test("a merge hears self before its other arms, so the last arm's replayed end wins", () => {
+	// Given: two arms that already ended, the first closed and the second done
+	const { left, right } = arms();
+	left.sender.close();
+	right.sender.done();
+
+	// When: they are merged and subscribed
+	const heard = heardOf(merge(left.receiver, [right.receiver]));
+
+	// Then: the merge heard self's end first and the other arm's last, and
+	// ended with the other arm's Done
+	assertEquals(
+		heard,
+		["done"],
+		"the merge should end with the last arm's replayed end",
+	);
+});
+
+Deno.test("a merge over a shared upstream passes each arm's value on as the upstream delivers it", () => {
+	// Given: a merge of a receiver with a view mapped from it
+	const { left } = arms();
+	const tenfold = map(left.receiver, (n) => n * 10);
+	const heard = heardOf(merge(left.receiver, [tenfold]));
+
+	// When: one value is sent upstream
+	left.sender.send(1);
+
+	// Then: the mapped view, attached to the upstream before the merge,
+	// heard the value first
+	assertEquals(
+		heard,
+		["next 10", "next 1"],
+		"the merge should pass each arm's value on as it arrives",
+	);
+});
+
 Deno.test("the merge ends with Done when its last arm is done", () => {
 	// Given: a merge of two arms
 	const { left, right } = arms();
@@ -176,32 +212,79 @@ Deno.test("an arm that already failed fails the merge as it is built", () => {
 	);
 });
 
-Deno.test("with onErr retire, an arm's Err end retires only that arm", () => {
-	// Given: a merge of two fail-fast arms that keeps going past an Err
-	const { left, right } = failingArms();
+/** Subscribes to a merge of fail-fast arms, recording `next …`, `ok` or `err …`. */
+function heardOfFailing(
+	merged: Receiver<string | number, Result<Ending, string>>,
+): string[] {
 	const heard: string[] = [];
-	const merged = merge(failFast(left.receiver), {
-		inputs: [failFast(right.receiver)],
-		onErr: "retire",
+	subscribe(merged, (signal) => {
+		match(signal)({
+			Next: (value) => void heard.push(`next ${String(value)}`),
+			Ended: (outcome) => {
+				const end = core.match(outcome)({
+					Ok: (result) => {
+						return core.match(result)({
+							Ok: () => "ok",
+							Err: (error) => `err ${error}`,
+						});
+					},
+					Panicked: () => "panicked",
+				});
+				heard.push(end);
+			},
+		});
 	});
-	subscribe(merged, (signal) => void heard.push(core.unionKinds(signal)));
+	return heard;
+}
+
+Deno.test("with onErr drain, an Err arm ending first retires, and the merge ends with its Err", () => {
+	// Given: a draining merge of two fail-fast arms
+	const { left, right } = failingArms();
+	const heard = heardOfFailing(
+		merge(failFast(left.receiver), {
+			inputs: [failFast(right.receiver)],
+			onErr: "drain",
+		}),
+	);
 
 	// When: the left arm fails, the right arm sends, then finishes
 	left.sender.send(Err("offline"));
 	right.sender.send(Ok("after"));
 	right.sender.done();
 
-	// Then: the failure retired the left arm only; the merge heard the right
-	// arm's value, and ended with its end
+	// Then: the right arm's value came through, and the merge ended with the
+	// left arm's Err, not the right arm's clean end
 	assertEquals(
 		heard,
-		["Next", "Ended"],
-		"an Err should retire only its own arm",
+		["next after", "err offline"],
+		"a drained merge should end with the Err it retired first",
 	);
 });
 
-Deno.test("with onErr retire, an arm's panic still ends the merge at once", () => {
-	// Given: a quiet runtime, and a retiring merge whose left arm throws on 2
+Deno.test("with onErr drain, an Err arm ending last ends the merge with its Err", () => {
+	// Given: a draining merge of two fail-fast arms
+	const { left, right } = failingArms();
+	const heard = heardOfFailing(
+		merge(failFast(left.receiver), {
+			inputs: [failFast(right.receiver)],
+			onErr: "drain",
+		}),
+	);
+
+	// When: the right arm finishes, then the left arm fails
+	right.sender.done();
+	left.sender.send(Err("offline"));
+
+	// Then: the merge ended with the Err, whatever order the arms ended in
+	assertEquals(
+		heard,
+		["err offline"],
+		"a drained merge should end with the Err even when it comes last",
+	);
+});
+
+Deno.test("with onErr drain, an arm's panic still ends the merge at once", () => {
+	// Given: a quiet runtime, and a draining merge whose left arm throws on 2
 	const panics = definePanicRuntime();
 	panics.setHook(() => {});
 	const left = channel<number>({ panics });
@@ -211,7 +294,7 @@ Deno.test("with onErr retire, an arm's panic still ends the merge at once", () =
 		return n;
 	});
 	const heard = heardOf(
-		merge(buggy, { inputs: [right.receiver], onErr: "retire" }),
+		merge(buggy, { inputs: [right.receiver], onErr: "drain" }),
 	);
 
 	// When: the bug fires, then the right arm sends
@@ -222,7 +305,7 @@ Deno.test("with onErr retire, an arm's panic still ends the merge at once", () =
 	assertEquals(
 		heard,
 		["panicked bad mapping"],
-		"a panic should end even a retiring merge",
+		"a panic should end even a draining merge",
 	);
 });
 

@@ -10,7 +10,7 @@
  * runtime's hook.
  *
  * A merged ticker ends at the first exchange's failure, unless it asks to
- * keep the others (`onErr: "retire"`).
+ * keep the others (`onErr: "drain"`).
  *
  * Exercises `@sekhmet/nun`'s `failFast`, `Panicked` ends, `merge`'s failure
  * rule and its `onErr` option, and the subscription status, with
@@ -279,18 +279,18 @@ Deno.test("one exchange failing ends the merged feed at once", () => {
 	);
 });
 
-Deno.test("with onErr retire, a failed exchange drops out and the ticker runs on", () => {
+Deno.test("with onErr drain, a failed exchange drops out, the ticker runs on, and the feed ends with the failure", () => {
 	/** A second quote, from the exchange that stays up. */
 	const GLOBEX: Quote = { symbol: "GLBX", cents: 990 };
 
-	// Given: two exchanges' fail-fast feeds merged, retiring a failed arm
+	// Given: two exchanges' fail-fast feeds merged, draining past a failed arm
 	const panics = definePanicRuntime();
 	const nyse = channel<Result<Quote, FeedError>>({ panics });
 	const lse = channel<Result<Quote, FeedError>>({ panics });
 	const shown: string[] = [];
 	nyse.receiver
 		.failFast()
-		.merge({ inputs: [lse.receiver.failFast()], onErr: "retire" })
+		.merge({ inputs: [lse.receiver.failFast()], onErr: "drain" })
 		.subscribe((signal) => void shown.push(ticker(signal)));
 	// {}
 
@@ -300,11 +300,11 @@ Deno.test("with onErr retire, a failed exchange drops out and the ticker runs on
 	lse.sender.send(Ok(GLOBEX));
 	lse.sender.done();
 
-	// Then: the timeout retired only the NYSE arm; the LSE's quote and its
-	// close still came through
+	// Then: the timeout retired only the NYSE arm; the LSE's quote came
+	// through, and once the LSE closed, the feed ended with the timeout
 	assertEquals(
 		shown,
-		["GLBX 9.9", "market closed"],
-		"a retiring merge should keep the other exchange's feed",
+		["GLBX 9.9", `feed timed out after ${TIMEOUT_MS}ms`],
+		"a draining merge should keep the other exchange's feed, then end with the failure",
 	);
 });

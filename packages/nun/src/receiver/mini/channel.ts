@@ -5,6 +5,7 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini";
+import { Some } from "@sekhmet/enum/option/mini";
 import { Err, isErr, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
@@ -76,7 +77,7 @@ export function channel<T>(options: {
 		receiver: receiverOf({
 			node,
 			panics,
-			closed: Closed({ by: "receiver" }),
+			closed: Some(Closed({ by: "receiver" })),
 			release: () => {},
 		}),
 	};

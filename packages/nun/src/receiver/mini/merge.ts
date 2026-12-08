@@ -5,7 +5,7 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini";
-import { isPanicked } from "@sekhmet/panic/outcome/mini";
+import { isPanicked, type Outcome } from "@sekhmet/panic/outcome/mini";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/subscription.ts";
 import {
@@ -18,11 +18,11 @@ import { isErrEnd } from "./failure.ts";
 import { operator } from "./operator.ts";
 
 /**
- * What an arm's `Err` end does to a merge: `"end"` (the default) ends the
- * merge at once with it; `"retire"` retires only that arm, the way a clean
- * end does.
+ * What an arm's `Err` end does to a merge: `"stop"` (the default) ends the
+ * merge at once with it; `"drain"` retires only that arm, and once every
+ * arm has ended, the merge ends with the first `Err` it retired.
  */
-export type MergeOnErr = "end" | "retire";
+export type MergeOnErr = "stop" | "drain";
 
 /**
  * A merge's inputs and its policy for an arm's `Err` end.
@@ -34,7 +34,7 @@ export interface MergeOptions<
 > {
 	/** The other arms. */
 	readonly inputs: Inputs;
-	/** What an arm's `Err` end does (default `"end"`). */
+	/** What an arm's `Err` end does (default `"stop"`). */
 	readonly onErr?: MergeOnErr;
 }
 
@@ -48,9 +48,9 @@ function armsOf<T, R>(
 		  },
 ): { readonly others: readonly Receiver<T, R>[]; readonly onErr: MergeOnErr } {
 	if ("inputs" in inputs) {
-		return { others: inputs.inputs, onErr: inputs.onErr ?? "end" };
+		return { others: inputs.inputs, onErr: inputs.onErr ?? "stop" };
 	}
-	return { others: inputs, onErr: "end" };
+	return { others: inputs, onErr: "stop" };
 }
 
 /**
@@ -63,12 +63,14 @@ function armsOf<T, R>(
  *   that arm's end as is, so `Closed`'s `by` is never lost.
  * - **An arm's `Err` end** (`failFast`'s `Ok(Err(error))`) ends the merge
  *   at once, and the merge stops hearing its other arms. To keep the other
- *   arms going, pass `{ inputs, onErr: "retire" }`; or merge before
- *   `failFast`.
+ *   arms going, pass `{ inputs, onErr: "drain" }`; or merge before
+ *   `failFast`, so the arms' ends are all alike.
  * - **An arm's panic** (`Panicked`) always ends the merge at once.
  *
- * Closing the merged receiver stops it hearing every arm; the arms
- * themselves are untouched. It runs under `self`'s panic runtime.
+ * It hears `self` first, then the other arms in order, so of arms that had
+ * already ended, the last one's end is the merge's. Closing the merged
+ * receiver stops it hearing every arm; the arms themselves are untouched.
+ * It runs under `self`'s panic runtime.
  *
  * @template T The type of `self`'s values
  * @template R The type of `self`'s end
@@ -109,9 +111,11 @@ export function merge<
 ): Receiver<T | ReceiverValue<Inputs[number]>, R | ReceiverEnd<Inputs[number]>>;
 /**
  * Merges receivers into one, as the array form does, with a policy for an
- * arm's `Err` end: with `onErr: "retire"`, an arm that ends with
- * `Ok(Err(error))` retires only itself, while a `Panicked` still ends the
- * merge at once.
+ * arm's `Err` end. With `onErr: "drain"`, an arm that ends with
+ * `Ok(Err(error))` retires only itself; once every arm has ended, the
+ * merge ends with the first `Err` it retired, so the order the arms end
+ * in doesn't change the end, and the error isn't lost. A `Panicked` still
+ * ends the merge at once. `onErr: "stop"` is the default.
  *
  * @template T The type of `self`'s values
  * @template R The type of `self`'s end
@@ -134,13 +138,14 @@ export function merge<
  * const heard: string[] = [];
  * const merged = merge(failFast(left.receiver), {
  * 	inputs: [failFast(right.receiver)],
- * 	onErr: "retire",
+ * 	onErr: "drain",
  * });
  * subscribe(merged, (signal) => void heard.push(unionKinds(signal)));
  *
  * left.sender.send(Err("offline"));
  * right.sender.send(Ok(2));
- * assertEquals(heard, ["Next"]);
+ * right.sender.done();
+ * assertEquals(heard, ["Next", "Ended"]);
  * ```
  */
 export function merge<
@@ -165,40 +170,40 @@ export function merge<T, R>(
 		source: self,
 		start: (sink) => {
 			const subscriptions: Subscription<R>[] = [];
-			let live = others.length + 1;
-			let failed = false;
-			const closeOthers = (): void => {
-				for (const subscription of subscriptions) {
-					subscription.close();
-				}
-			};
+			const arms: readonly Receiver<T, R>[] = [self, ...others];
+			let live = arms.length;
+			let retired: Outcome<R> | undefined;
 			const hear = (signal: Signal<T, R>): void => {
 				match(signal)({
 					Next: sink.send,
 					Ended: (outcome) => {
-						const fails =
-							isPanicked(outcome) || (onErr === "end" && isErrEnd(outcome));
-						if (fails) {
-							failed = true;
+						const fails = isPanicked(outcome) || isErrEnd(outcome);
+						if (fails && (onErr === "stop" || isPanicked(outcome))) {
 							sink.end(outcome);
-							closeOthers();
 							return;
+						}
+						if (fails && retired === undefined) {
+							retired = outcome;
 						}
 						live -= 1;
 						if (live === 0) {
-							sink.end(outcome);
+							sink.end(retired ?? outcome);
 						}
 					},
 				});
 			};
-			for (const arm of others) {
+			// Ending the merge releases the arms subscribed so far, then the rest
+			const release = (): void => {
+				for (const subscription of subscriptions) {
+					subscription.close();
+				}
+			};
+			for (const arm of arms) {
 				subscriptions.push(subscribe(arm, hear));
 			}
-			// An arm that had already failed ended the merge while subscribing
-			if (failed) {
-				closeOthers();
-			}
-			return { observer: hear, release: closeOthers };
+			// Every arm, `self` too, is heard through its own subscription, in
+			// order, so the last arm to replay an end is the one the merge ends with
+			return { observer: () => {}, release };
 		},
 	});
 }

@@ -78,15 +78,22 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Combinator** (`map`, `filter`, `distinct`, `merge`, `debounce`, `let`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
   desugars to it (a mini function).
-- **Operator** (`operator({ source, start })`): the one way to build a
-  combinator. `start` gets the output's **sink** (`send`, and `end` with any
-  outcome, which also stops it hearing the source) and returns how it hears
-  the source, and what closing the output releases. It runs under the
-  source's panic runtime. Every built-in combinator is one.
+- **Operator** (`operator({ source, start, carry? })`): the one way to build
+  a combinator. `start` gets the output's **sink** (`send`, and `end` with
+  any outcome, which also stops it hearing the source) and returns how it
+  hears the source, and what the output's end or close, the first of them,
+  **releases**. An operator decides what its output's ends mean: through
+  `sink.end`, and through `carry`, which turns the source's ends into the
+  output's end type (what closing the output delivers). The output hears the
+  source before `start` runs, so `start` should subscribe last. It runs
+  under the source's panic runtime: a throwing `start`, `carry` or handler
+  ends the output with `Panicked`. Every built-in combinator is one.
 - **Sum**, **merge** (`merge`): fan-in: many receivers into one, interleaved
   in arrival order. It needs no policy for values, so it can't glitch. Its
-  first failed end ends it, unless `onErr: "retire"` lets an `Err` retire
-  only its own arm.
+  first failed end ends it (`onErr: "stop"`, the default). With
+  `onErr: "drain"`, an `Err` retires only its own arm, and once every arm
+  has ended the merge ends with the first `Err` it retired. A panic always
+  ends it at once.
 - **Scheduler** (`Scheduler`, `realScheduler()`): a clock and a cancelable
   deferral, always passed in, never a module-level default. A delay that is
   negative or not finite panics with a `nun/InvalidDelay` issue.

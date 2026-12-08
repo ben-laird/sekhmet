@@ -140,27 +140,30 @@ and end types are inferred where it is applied. Main's is hand-written in
 Both stand as they were, read through D1: the first failed end (`Panicked`,
 or an `Err` end) ends a merge at once, and the last clean end ends it. `merge`
 takes an array, `a.merge([b, c])`, or options,
-`a.merge({ inputs: [b, c], onErr: "retire" })`; both infer the inputs as a
-tuple (F1). With `onErr: "retire"`, an arm's `Err` end retires only that
-arm, while a `Panicked` still ends the merge at once.
+`a.merge({ inputs: [b, c], onErr })`; both infer the inputs as a tuple
+(F1). The policy was first `"end" | "retire"`; after the review it is
+`"stop" | "drain"` (R3).
 
 ### F6. `operator({ source, start })` builds every combinator
 
 `start` receives the output's sink: `send(value)`, and `end(outcome)`, any
 `Outcome`, a panic included, which also stops the output hearing the
 source. It returns the observer of the source's signals and an optional
-`release`, run when the output closes. The output runs under the source's
-panic runtime, so a userland combinator needs no runtime of its own, and a
-throwing handler ends it with `Panicked`, as the built-ins do.
+`release`, run once, on the first of the output's end and its close (R5).
+The output runs under the source's panic runtime, so a userland combinator
+needs no runtime of its own, and a throwing handler, `start` or `carry`
+ends it with `Panicked`, as the built-ins do (R1).
 
-- `map`, `filter`, `failFast`, `debounce` and `merge` are operators (merge
-  subscribes to its other arms in `start` and closes them in `release`),
-  and `stamp` and `unwrap` are `map`s. The internal `lift` is gone.
+- `map`, `filter`, `distinct`, `failFast`, `debounce` and `merge` are
+  operators (merge subscribes to every arm, itself first, in `start`, and
+  closes them in `release`), and `stamp` and `unwrap` are `map`s. The
+  internal `lift` is gone.
 - An operator that keeps its source's end type closes with the source's
   close value. One that changes it gives `carry`, which maps the source's
   ends into the new type (`failFast`'s is `Ok`); closing the output
   delivers the source's close carried through it, so its closer is still
-  the one the view was built with (F7).
+  the one the view was built with (F7). An operator author decides what
+  the output's ends mean, through `sink.end` and `carry` (R2).
 - Main's `operator` is hand-written in `@sekhmet/nun/receiver/edge`: its
   observer hears main `Signal`s, and it returns a main `Receiver`.
 
@@ -192,6 +195,50 @@ mini's under `receiver/mini`, and `let` exported as `let`.
   `fromParent: () => undefined`, with no annotation.
 - **F10:** `values()` subscribes when it is called, not when the loop
   starts (D5); the README and glossary say so.
+
+## After the redesign review (owner, 2026-12-08)
+
+Two independent reviews of the redesign came in, and the owner settled
+their open points. The redesign lands as a prototype (`"publish": false`);
+a follow-up PR publishes it.
+
+### R1. A throwing `start` or `carry` ends the output (amends F6)
+
+`operator` runs `start` and `carry` under the source's panic boundary. A
+throw is reported once, and `operator()` returns a receiver that has
+already ended with `Ended(Panicked(payload))`, having stopped hearing the
+source. What `start` set up before the throw isn't released, so the docs
+say `start` should subscribe last. A receiver ended this way has no close
+value (`ReceiverParams[CLOSED]` is an `Option`), and an operator over it
+carries the `None` on.
+
+### R2. `carry` stays (amends F7)
+
+F7's guarantee covers the views: a sender or receiver closing, lifetimes
+and adoption deliver the closer the view was built with. An operator
+author decides what its output's ends mean, through `sink.end` and
+`carry`; `carry` is how the source's close reaches a new end type.
+
+### R3. `merge`'s error policy is `onErr: "stop" | "drain"` (amends D8)
+
+- `"stop"`, the default: an arm's `Err` ends the merge at once.
+- `"drain"`: an arm that errs retires; once every arm has ended, the merge
+  ends with the first `Err` it retired, so the order the arms end in
+  doesn't change the end, and the error isn't lost.
+- A `Panicked` always ends the merge at once.
+
+### R5. Bugs the reviews found (fixed)
+
+- **S1, merge order.** The operator rewrite subscribed `merge`'s other arms
+  before `self`, so of arms that had already ended, a different one's end
+  won. An operator now hears its source before `start` runs and holds what
+  it hears until `start` returns; `merge` subscribes every arm, `self`
+  first, in `start`, as it did before the rewrite. Over a shared upstream,
+  each arm's value passes on as the upstream delivers it: a view mapped
+  from it before the merge was built hears it first, in either order.
+- **S5, release.** An operator's `release` ran only on close, so a timer
+  outlived the output's end. It now runs once, on the first of the end and
+  the close.
 
 ## Prototype choices (yours to confirm)
 

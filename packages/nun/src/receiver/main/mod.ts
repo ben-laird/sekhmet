@@ -326,12 +326,14 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 *   that arm's end as is, so `Closed`'s `by` is never lost.
 	 * - **An arm's `Err` end** (`failFast`'s `Ok(Err(error))`) ends the merge
 	 *   at once, and the merge stops hearing its other arms. To keep the other
-	 *   arms going, pass `{ inputs, onErr: "retire" }`; or merge before
-	 *   `failFast`.
+	 *   arms going, pass `{ inputs, onErr: "drain" }`; or merge before
+	 *   `failFast`, so the arms' ends are all alike.
 	 * - **An arm's panic** (`Panicked`) always ends the merge at once.
 	 *
-	 * Closing the merged receiver stops it hearing every arm; the arms
-	 * themselves are untouched. It runs under `self`'s panic runtime.
+	 * It hears `self` first, then the other arms in order, so of arms that had
+	 * already ended, the last one's end is the merge's. Closing the merged
+	 * receiver stops it hearing every arm; the arms themselves are untouched.
+	 * It runs under `self`'s panic runtime.
 	 *
 	 * @template Inputs - The other arms, inferred as a tuple
 	 * @param inputs - The other arms
@@ -367,9 +369,11 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	>;
 	/**
 	 * Merges receivers into one, as the array form does, with a policy for an
-	 * arm's `Err` end: with `onErr: "retire"`, an arm that ends with
-	 * `Ok(Err(error))` retires only itself, while a `Panicked` still ends the
-	 * merge at once.
+	 * arm's `Err` end. With `onErr: "drain"`, an arm that ends with
+	 * `Ok(Err(error))` retires only itself; once every arm has ended, the
+	 * merge ends with the first `Err` it retired, so the order the arms end
+	 * in doesn't change the end, and the error isn't lost. A `Panicked` still
+	 * ends the merge at once. `onErr: "stop"` is the default.
 	 *
 	 * @template Inputs - The other arms, inferred as a tuple
 	 * @param options - The other arms, and what an arm's `Err` end does
@@ -388,13 +392,14 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * const heard: string[] = [];
 	 * const merged = left.receiver.failFast().merge({
 	 * 	inputs: [right.receiver.failFast()],
-	 * 	onErr: "retire",
+	 * 	onErr: "drain",
 	 * });
 	 * merged.subscribe((signal) => void heard.push(unionKinds(signal)));
 	 *
 	 * left.sender.send(Err("offline"));
 	 * right.sender.send(Ok(2));
-	 * assertEquals(heard, ["Next"]);
+	 * right.sender.done();
+	 * assertEquals(heard, ["Next", "Ended"]);
 	 * ```
 	 * @see {@link mini.merge}
 	 */

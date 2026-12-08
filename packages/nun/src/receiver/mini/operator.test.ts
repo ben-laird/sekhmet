@@ -2,7 +2,11 @@
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
-import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
+import {
+	definePanicRuntime,
+	Panic,
+	type PanicRuntime,
+} from "@sekhmet/panic/mini";
 import * as outcomes from "@sekhmet/panic/outcome/mini";
 import { assert, assertEquals } from "@std/assert";
 import { Done, type Ending } from "@/src/ending/mini/core.ts";
@@ -39,7 +43,6 @@ function twice<T>(source: Receiver<T>): Receiver<T> {
 			};
 		},
 	});
-	// {}
 }
 
 Deno.test("an operator sends through its sink, and passes the end on", () => {
@@ -201,4 +204,107 @@ Deno.test("a throwing handler ends the output with Panicked", () => {
 		"bad handler",
 		"the panic should be caused by the handler's throw",
 	);
+});
+
+/** A quiet runtime that counts the panics it reports. */
+function countingRuntime(): {
+	readonly panics: PanicRuntime;
+	readonly reported: unknown[];
+} {
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook((report) => void reported.push(report));
+	return { panics, reported };
+}
+
+/** The cause of a recorded end's panic, if it ended with one. */
+function panicCause(heard: readonly Signal<unknown, unknown>[]): unknown {
+	const [end] = heard;
+	if (end === undefined || !isEnded(end)) return undefined;
+	const outcome = unwrapEnded(end);
+	if (!outcomes.isPanicked(outcome)) return undefined;
+	const payload = outcomes.unwrapPanicked(outcome);
+	return payload instanceof Panic ? payload.cause : payload;
+}
+
+Deno.test("a throwing start is reported once, and the output has already ended with Panicked", () => {
+	// Given: a runtime that counts its reports, and an operator whose start throws
+	const { panics, reported } = countingRuntime();
+	const { receiver } = channel<number>({ panics });
+
+	// When: the operator is applied, and subscribed to afterwards
+	const buggy = operator<number, Ending, number>({
+		source: receiver,
+		start: () => {
+			throw "bad start";
+		},
+	});
+	const heard = signalsOf(buggy);
+
+	// Then: the panic was reported once, and a late subscriber hears it as the end
+	assertEquals(reported.length, 1, "the throw should be reported once");
+
+	assertEquals(
+		panicCause(heard),
+		"bad start",
+		"the output should have ended with the start's panic",
+	);
+});
+
+Deno.test("a throwing carry is reported once, and the output has already ended with Panicked", () => {
+	// Given: a runtime that counts its reports, and an operator whose carry throws
+	const { panics, reported } = countingRuntime();
+	const { receiver } = channel<number>({ panics });
+
+	// When: the operator is applied, and subscribed to afterwards
+	const buggy = operator({
+		source: receiver,
+		carry: (): Ending => {
+			throw "bad carry";
+		},
+		start: (sink) => {
+			return { observer: () => sink.send(0) };
+		},
+	});
+	const heard = signalsOf(buggy);
+
+	// Then: the panic was reported once, and a late subscriber hears it as the end
+	assertEquals(reported.length, 1, "the throw should be reported once");
+
+	assertEquals(
+		panicCause(heard),
+		"bad carry",
+		"the output should have ended with the carry's panic",
+	);
+});
+
+Deno.test("an operator's release runs once, on the first of its end and its close", () => {
+	// Given: an operator that passes its source's end on, and counts its releases
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	let releases = 0;
+	const output = operator<number, Ending, number>({
+		source: receiver,
+		start: (sink) => {
+			return {
+				observer: (signal) => {
+					match(signal)({ Next: sink.send, Ended: sink.end });
+				},
+				release: () => {
+					releases += 1;
+				},
+			};
+		},
+	});
+
+	// When: the source ends, then the output is closed
+	sender.done();
+	const onEnd = releases;
+	close(output);
+
+	// Then: the end released it, and the close didn't release it again
+	assertEquals(onEnd, 1, "the output's end should run the release");
+
+	assertEquals(releases, 1, "the release should run only once");
 });

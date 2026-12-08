@@ -6,7 +6,7 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini";
-import { isSome, unwrap } from "@sekhmet/enum/option/mini";
+import { isSome, type Option, unwrap } from "@sekhmet/enum/option/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { type Outcome, resume } from "@sekhmet/panic/outcome/mini";
@@ -50,9 +50,10 @@ export interface ReceiverParams<T, R = Ending> {
 	/**
 	 * Internal: the end closing the receiver delivers, in its end type:
 	 * `Closed({ by: "receiver" })` for an `Ending`,
-	 * `Ok(Closed({ by: "receiver" }))` for `failFast`'s `Result`.
+	 * `Ok(Closed({ by: "receiver" }))` for `failFast`'s `Result`. `None`
+	 * when the receiver ended as it was built, its operator having panicked.
 	 */
-	readonly [CLOSED]: R;
+	readonly [CLOSED]: Option<R>;
 }
 
 /**

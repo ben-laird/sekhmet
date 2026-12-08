@@ -13,7 +13,13 @@
  * Exercises `@sekhmet/nun`'s `let`, `map`, `distinct` and `operator`.
  */
 
-import { channel, operator, type Receiver } from "@sekhmet/nun";
+import {
+	channel,
+	operator,
+	type Receiver,
+	type Scheduler,
+	VirtualScheduler,
+} from "@sekhmet/nun";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
@@ -24,7 +30,6 @@ function runningTotal(source: Receiver<number>): Receiver<number> {
 		total += value;
 		return total;
 	});
-	// {}
 }
 
 /**
@@ -68,7 +73,53 @@ function batches<T>({
 				};
 			},
 		});
-		// {}
+	};
+}
+
+/**
+ * Sends each value `delay` later, on the scheduler's clock, and passes the
+ * source's end on at once. Its `release` cancels the timers still pending,
+ * and runs on the output's end as well as its close, so a value still
+ * waiting when the source ends is dropped, its timer cancelled.
+ */
+function delayEach<T>({
+	delay,
+	scheduler,
+	fired,
+}: {
+	readonly delay: number;
+	readonly scheduler: Scheduler;
+	readonly fired: T[];
+}): (source: Receiver<T>) => Receiver<T> {
+	return (source) => {
+		return operator({
+			source,
+			start: (sink) => {
+				const pending = new Set<() => boolean>();
+				return {
+					observer: (signal) => {
+						signal.match({
+							Next: (value) => {
+								const cancel = scheduler.schedule({
+									work: () => {
+										pending.delete(cancel);
+										fired.push(value);
+										sink.send(value);
+									},
+									delay,
+								});
+								pending.add(cancel);
+							},
+							Ended: sink.end,
+						});
+					},
+					release: () => {
+						for (const cancel of pending) cancel();
+						pending.clear();
+					},
+				};
+			},
+		});
 	};
 }
 
@@ -231,4 +282,32 @@ Deno.test("closing an operator's output stops it hearing its source", () => {
 		['"a"', '"b"'],
 		"the source's other listener should hear both",
 	);
+});
+
+Deno.test("an operator's release runs when its output ends, cancelling its timers", () => {
+	/** How long each value waits before it is sent on. */
+	const DELAY_MS = 50;
+
+	// Given: a delayed view of a stream, with its timers on a virtual clock
+	const scheduler = new VirtualScheduler();
+	const fired: number[] = [];
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const delayed = receiver.let(
+		delayEach({ delay: DELAY_MS, scheduler, fired }),
+	);
+	const heard = record(delayed);
+
+	// When: a value is sent, the stream ends before its delay is up, and
+	// the clock runs on
+	sender.send(1);
+	sender.done();
+	scheduler.run();
+
+	// Then: the end came through at once, and the waiting value's timer was
+	// cancelled by the release, never firing
+	assertEquals(heard, ["done"], "the end should pass on at once");
+
+	assertEquals(fired, [], "the release should cancel the pending timer");
 });
