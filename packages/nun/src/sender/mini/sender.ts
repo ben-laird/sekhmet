@@ -1,12 +1,11 @@
 /**
- * The {@linkcode Sender}: the write-only view of a node.
+ * The mini {@linkcode Sender}: the write-only view of a node, handing back
+ * mini `Result`s.
  *
  * @module
  */
 
-import { Err, Ok, type Result } from "@sekhmet/enum/result";
-import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
-import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
+import type { Result } from "@sekhmet/enum/result/mini";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok as Returned } from "@sekhmet/panic/outcome/mini";
@@ -26,7 +25,7 @@ import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
  *
  * @template T The type of the values
  */
-export type Deliver<T> = (signal: Signal<T>) => MiniResult<void, Closing>;
+export type Deliver<T> = (signal: Signal<T>) => Result<void, Closing>;
 
 /**
  * The write-only view of a node: it sends values, ends the stream, and
@@ -47,28 +46,30 @@ export type Deliver<T> = (signal: Signal<T>) => MiniResult<void, Closing>;
  * values (`channel<Result<T, E>>`), and `failFast` lifts the first `Err`
  * into the stream's end.
  *
- * `send` and `done` return `Ok`, or `Err` of who already ended the
- * stream: `{ by: "sender" }` (you did, with `done` or `close`) or
- * `{ by: "receiver" }` (stop producing).
+ * `send` and `done` return what its `deliver` returns: `Ok`, or `Err` of
+ * who already ended the stream: `{ by: "sender" }` (you did, with `done` or
+ * `close`) or `{ by: "receiver" }` (stop producing).
  *
- * Get one from `channel`.
+ * Get one from mini's `channel`; main's `channel` hands out the main
+ * `Sender`, whose `send` and `done` return main `Result`s.
  *
  * @template T The type of the values it sends
  *
  * @example
  * ```ts
- * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unionKinds } from "@sekhmet/enum/core/mini";
- * import { channel } from "@sekhmet/nun";
+ * import { isOk, unwrapErr } from "@sekhmet/enum/result/mini";
+ * import { channel, close, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
  * const heard: string[] = [];
- * receiver.subscribe((signal) => void heard.push(unionKinds(signal)));
+ * subscribe(receiver, (signal) => void heard.push(unionKinds(signal)));
  *
- * assertEquals(sender.send("hi").isOk(), true);
- * receiver.close();
- * assertEquals(sender.send("late").unwrapErr(), { by: "receiver" });
+ * assertEquals(isOk(sender.send("hi")), true);
+ * close(receiver);
+ * assertEquals(unwrapErr(sender.send("late")), { by: "receiver" });
  * assertEquals(heard, ["Next", "Ended"]);
  * ```
  */
@@ -110,7 +111,7 @@ export class Sender<in T> {
 	 * @returns `Ok`, or `Err` of who already ended the stream
 	 */
 	send(value: T): Result<void, Closing> {
-		return this.#send(Next(value));
+		return this.#deliver(Next(value));
 	}
 
 	/**
@@ -120,7 +121,7 @@ export class Sender<in T> {
 	 * @returns `Ok`, or `Err` of who already ended the stream
 	 */
 	done(): Result<void, Closing> {
-		return this.#send(Ended(Returned(Done())));
+		return this.#deliver(Ended(Returned(Done())));
 	}
 
 	/**
@@ -154,13 +155,5 @@ export class Sender<in T> {
 				this.close();
 			},
 		});
-	}
-
-	#send(signal: Signal<T>): Result<void, Closing> {
-		const delivered = this.#deliver(signal);
-		if (isErr(delivered)) {
-			return Err(unwrapErr(delivered));
-		}
-		return Ok(undefined);
 	}
 }

@@ -3,7 +3,7 @@ import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
-import type { Sender } from "@/src/sender/sender.ts";
+import type { Sender } from "@/src/sender/mini/sender.ts";
 import { isNext } from "@/src/signal/mini/predicates.ts";
 import { unwrap } from "@/src/signal/mini/unwrap.ts";
 import { channel } from "./channel.ts";

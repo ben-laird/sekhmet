@@ -246,9 +246,10 @@ owner. Main tests reach the free `match` through a namespace import
 A main `Receiver<T, R = Ending>` defaults to the main `Ending`, and its
 ends are main at runtime, so a user names them with main imports
 (`Receiver<number, Result<Ending, string>>` is what main `failFast`
-returns). A main channel's node holds main `Ending`s: its sender builds
-mini ones, and the channel converts each before the node holds it (the
-internal `open({ panics, endOf })` that both `channel`s share). Main
+returns). A main channel's node holds main `Ending`s, in mini signals: the
+internal `open({ panics, closed })` that both `channel`s share hands out a
+way to deliver into a new node, and each `channel` builds its own form of
+`Sender` over it, with its own form of the receiver's close. Main
 `failFast` is hand-written and borrowed, ending with main `Result`s
 (mini's and main's share the internal `liftFailures`). Every other
 operator passes its source's ends through, so a chain of main operators
@@ -259,10 +260,26 @@ end, shallowly: `MainEnd`, `toMainEnd` and `toMainOutcome`
 `values()` with no arguments (gen-main's `asyncIterator` option, back for
 this), so `for await` hands out a main `ended` too.
 
-Open, for the owner: the mini path still hands out main values in two
-places, the flat `Sender`'s `send` and `done` (a main `Result`) and the
-flat `Subscription`'s `status()` (a main `SubscriptionStatus`), and the
-`Sender`'s `Deliver` is mini. Fixing it needs mini and main forms of both.
+_Owner, 2026-12-08:_ mini never hands out main values, so `Sender` and
+`Subscription` are main/mini features too, each hand-written (gen-main
+generates mains of enums and structs, not of classes with private
+fields):
+
+- **Mini** (`@sekhmet/nun/sender/mini`, `…/subscription/mini`): mini's
+  `channel` hands out the mini `Sender`, whose `send` and `done` return
+  what its mini `Deliver` returns, a mini `Result`; mini's `subscribe`
+  hands out the mini `Subscription`, whose `status()` is a mini
+  `SubscriptionStatus`, on a main receiver too.
+- **Main** (`@sekhmet/nun/sender`, `…/subscription`, and the root) extends
+  mini. The main `Sender` overrides `send` and `done` to return main
+  `Result`s, and its `Deliver` takes a main `Signal`, ending with a main
+  `Ending`, and returns a main `Result`. The main `Subscription` overrides
+  `status()`; main's `subscribe` wraps mini's subscription's lifetime and
+  status in one.
+- A main channel's sender converts each signal to main for its `Deliver`,
+  and the channel converts it back before the node holds it, so a mini
+  observer of a main receiver still hears mini signals. Converting takes
+  time, which patterns.md allows.
 
 ### R8. Main's own receiver modules are named for their concepts
 
@@ -339,7 +356,9 @@ describes the values a program holds at runtime.
   `channel`). Each is one cohesive file with no free functions to shake
   out: `Sender` and `Subscription` are classes with methods, as
   `@sekhmet/lifetime`'s are, and `scheduler` is an interface, a factory and a
-  class.
+  class. _Superseded for `sender` and `subscription` (owner, 2026-12-08):
+  each is a hand-written main/mini feature, so mini never hands out main
+  values (R7)._
 - **Internal, never exported:** `kernel/nun.ts` (the node) and
   `receiver/mini/node.ts` (how a combinator builds a receiver over a node it
   holds). Combinator code holds nodes; application code holds only views.

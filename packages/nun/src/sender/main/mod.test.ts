@@ -9,9 +9,10 @@ import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
-import type { Ending } from "@/src/ending/main/mod.ts";
-import type { Signal } from "@/src/signal/main/mod.ts";
-import { Sender } from "./sender.ts";
+import { Ending } from "@/src/ending/main/mod.ts";
+import { Signal } from "@/src/signal/main/mod.ts";
+import * as mini from "../mini/mod.ts";
+import { Sender } from "./mod.ts";
 
 /** Describes a signal: its value, or how the stream ended. */
 function describe(signal: Signal<number, Ending>): string {
@@ -167,12 +168,12 @@ Deno.test("using closes a sender at the end of its scope", () => {
 	);
 });
 
-Deno.test("a sender over your own sink delivers to it", () => {
+Deno.test("a sender over your own sink delivers main signals to it, ending with a main Ending", () => {
 	// Given: a sender over a sink that records what it is given
-	const sunk: string[] = [];
+	const sunk: Signal<string>[] = [];
 	const sender = new Sender<string>({
 		deliver: (signal) => {
-			sunk.push(core.unionKinds(signal));
+			sunk.push(signal);
 			return Ok(undefined);
 		},
 		panics: definePanicRuntime(),
@@ -182,8 +183,41 @@ Deno.test("a sender over your own sink delivers to it", () => {
 	sender.send("a");
 	sender.close();
 
-	// Then: the sink got both signals
-	assertEquals(sunk, ["Next", "Ended"], "the sink should get both signals");
+	// Then: the sink got both signals, main throughout
+	assertEquals(
+		sunk.map((signal) => core.unionKinds(signal)),
+		["Next", "Ended"],
+		"the sink should get both signals",
+	);
+
+	assertEquals(
+		sunk.every((signal) => signal instanceof Signal),
+		true,
+		"the sink should hear main signals",
+	);
+
+	assertInstanceOf(
+		sunk[1]?.unwrapEnded().unwrap(),
+		Ending,
+		"the close should end with a main Ending",
+	);
+});
+
+Deno.test("a main sender is a mini one", () => {
+	// Given: a main channel's sender
+	const { sender } = channel<string>({ panics: definePanicRuntime() });
+
+	// When: it is read as a mini sender
+	const asMini: mini.Sender<string> = sender;
+
+	// Then: it is one, and its sends still return main Results
+	assertInstanceOf(asMini, mini.Sender, "a main sender should be mini");
+
+	assertInstanceOf(
+		asMini.send("a"),
+		Result,
+		"a main sender read as mini should still return main Results",
+	);
 });
 
 Deno.test("a Sender is contravariant in its value type", () => {

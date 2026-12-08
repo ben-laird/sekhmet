@@ -24,7 +24,7 @@ import {
 	type SubscriptionStatus,
 	Unsubscribed,
 } from "@/src/status/mini/core.ts";
-import { Subscription } from "@/src/subscription/subscription.ts";
+import { Subscription } from "@/src/subscription/mini/subscription.ts";
 
 /**
  * Subscribes `observer` through `observe`. The subscription ends, before

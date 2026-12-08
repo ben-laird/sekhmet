@@ -12,20 +12,15 @@ import {
 	Ok as Accepted,
 	Err,
 	isErr,
+	type Result,
 	unwrapErr,
 } from "@sekhmet/enum/result/mini";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import {
-	map as mapOutcome,
-	Ok,
-	type Outcome,
-} from "@sekhmet/panic/outcome/mini";
-import { Closed, type Closing, type Ending } from "@/src/ending/mini/core.ts";
+import { Ok, type Outcome } from "@sekhmet/panic/outcome/mini";
+import type { Closing, Ending } from "@/src/ending/mini/core.ts";
 import { CLOSED, Nun, OBSERVE } from "@/src/kernel/nun.ts";
-import { Sender } from "@/src/sender/sender.ts";
-import { Ended } from "@/src/signal/mini/core.ts";
-import { mapEnded } from "@/src/signal/mini/transform.ts";
+import { Ended, type Signal } from "@/src/signal/mini/core.ts";
 import { Receiver } from "./core.ts";
 
 /**
@@ -68,39 +63,38 @@ export function receiverOf<T, R>({
 }
 
 /**
- * Internal: a new node and its two views, the node's ends spelled by
- * `endOf`: the mini `Ending` for mini's `channel`, the main one for main's.
- * The sender builds mini endings; `endOf` converts each before the node
- * holds it, and the receiver's close is `endOf` of `Closed({ by: "receiver" })`.
+ * Internal: a new node, handed out as a way to deliver into it and its
+ * read view. Each `channel` builds its own form of `Sender` over `deliver`,
+ * and its ends in its own form: `closed`, the receiver's close, is mini's
+ * `Closed({ by: "receiver" })` for mini's `channel`, main's for main's.
  *
- * @param options The panic runtime, and how a mini ending is spelled
- * @returns The sender and the receiver
+ * @param options The panic runtime, and the end the receiver's close
+ *   delivers
+ * @returns How to deliver into the node, and its receiver
  */
 export function open<T, R extends Ending>({
 	panics,
-	endOf,
+	closed,
 }: {
 	readonly panics: PanicBoundary;
-	readonly endOf: (ending: Ending) => R;
-}): { readonly sender: Sender<T>; readonly receiver: Receiver<T, R> } {
+	readonly closed: R;
+}): {
+	readonly deliver: (signal: Signal<T, R>) => Result<void, Closing>;
+	readonly receiver: Receiver<T, R>;
+} {
 	const node = new Nun<T, R>({ panics });
 	return {
-		sender: new Sender<T>({
-			deliver: (signal) => {
-				const delivered = node.deliver(
-					mapEnded(signal, (outcome) => mapOutcome(outcome, endOf)),
-				);
-				if (isErr(delivered)) {
-					return Err(refusal(unwrapErr(delivered)));
-				}
-				return Accepted(undefined);
-			},
-			panics,
-		}),
+		deliver: (signal) => {
+			const delivered = node.deliver(signal);
+			if (isErr(delivered)) {
+				return Err(refusal(unwrapErr(delivered)));
+			}
+			return Accepted(undefined);
+		},
 		receiver: receiverOf({
 			node,
 			panics,
-			closed: Some(endOf(Closed({ by: "receiver" }))),
+			closed: Some(closed),
 			release: () => {},
 		}),
 	};

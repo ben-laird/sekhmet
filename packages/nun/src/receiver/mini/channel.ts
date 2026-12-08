@@ -5,8 +5,8 @@
  */
 
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import type { Ending } from "@/src/ending/mini/core.ts";
-import type { Sender } from "@/src/sender/sender.ts";
+import { Closed, type Ending } from "@/src/ending/mini/core.ts";
+import { Sender } from "@/src/sender/mini/sender.ts";
 import type { Receiver } from "./core.ts";
 import { open } from "./node.ts";
 
@@ -56,5 +56,12 @@ export interface Channel<T> {
 export function channel<T>(options: {
 	readonly panics: PanicBoundary;
 }): Channel<T> {
-	return open<T, Ending>({ panics: options.panics, endOf: (ending) => ending });
+	const { deliver, receiver } = open<T, Ending>({
+		panics: options.panics,
+		closed: Closed({ by: "receiver" }),
+	});
+	return {
+		sender: new Sender<T>({ deliver, panics: options.panics }),
+		receiver,
+	};
 }

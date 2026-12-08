@@ -21,7 +21,7 @@ import {
 } from "@/src/receiver/mini/core.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import type { Signal as MiniSignal } from "@/src/signal/mini/core.ts";
-import type { Subscription } from "@/src/subscription/subscription.ts";
+import { Subscription } from "@/src/subscription/main/mod.ts";
 
 /**
  * Internal: a signal as main, the main `Signal`, its end's outcome the main
@@ -54,7 +54,7 @@ export function toMainSignal<T, R>(signal: MiniSignal<T, R>): Signal<T, R> {
  * @template R The type of the end
  * @param self The receiver
  * @param observer What hears each signal
- * @returns The subscription
+ * @returns The subscription, a main one whose status is main
  *
  * @example
  * ```ts
@@ -82,8 +82,12 @@ export function subscribe<T, R>(
 	self: Receiver<T, R>,
 	observer: (signal: Signal<T, R>) => void,
 ): Subscription<R> {
-	return subscribeMini(self, (signal) => {
+	const subscription = subscribeMini(self, (signal) => {
 		observer(toMainSignal(signal));
+	});
+	return new Subscription<R>({
+		lifetime: subscription.lifetime(),
+		status: () => subscription.status(),
 	});
 }
 

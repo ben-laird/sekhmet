@@ -1,0 +1,104 @@
+/**
+ * The mini Sender: mini's channel hands it out, and it hands back mini
+ * Results, and delivers mini signals to a sink of your own.
+ */
+
+import { match, unionKinds } from "@sekhmet/enum/core/mini";
+import * as main from "@sekhmet/enum/result";
+import { isOk, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
+import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { assertEquals } from "@std/assert";
+import { channel } from "@/src/receiver/mini/channel.ts";
+import { close, subscribe } from "@/src/receiver/mini/core.ts";
+import * as nun from "@/src/sender/main/mod.ts";
+import * as signals from "@/src/signal/main/mod.ts";
+import type { Signal } from "@/src/signal/mini/core.ts";
+import { Sender } from "./sender.ts";
+
+/** Describes a signal: its value, or how the stream ended. */
+function describe(signal: Signal<number>): string {
+	return match(signal)({
+		Next: (value) => `next ${value}`,
+		Ended: () => "ended",
+	});
+}
+
+Deno.test("mini's channel hands out a mini sender, whose sends return mini Results", () => {
+	// Given: a mini channel with a subscriber
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const heard: string[] = [];
+	subscribe(receiver, (signal) => void heard.push(describe(signal)));
+
+	// When: it sends, finishes, then sends again
+	const sent = sender.send(1);
+	const done = sender.done();
+	const late = sender.send(2);
+
+	// Then: every result is mini, and the late send is refused by the sender
+	assertEquals(
+		[sent, done, late].some((result) => result instanceof main.Result),
+		false,
+		"a mini sender should hand back mini Results",
+	);
+
+	assertEquals(sender instanceof nun.Sender, false, "it should be mini");
+
+	assertEquals(isOk(sent), true, "a send before the end should be Ok");
+
+	assertEquals(
+		unwrapErr(late),
+		{ by: "sender" },
+		"a send after done should be refused by the sender",
+	);
+
+	assertEquals(heard, ["next 1", "ended"], "the subscriber should hear both");
+});
+
+Deno.test("once a mini receiver closes, a send is refused by the receiver", () => {
+	// Given: a mini channel
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+
+	// When: the receiver closes, then the producer sends
+	close(receiver);
+	const refused = sender.send(1);
+
+	// Then: the refusal says the receiver closed
+	assertEquals(
+		unwrapErr(refused),
+		{ by: "receiver" },
+		"a send after the receiver closed should be refused by the receiver",
+	);
+});
+
+Deno.test("a mini sender over your own sink delivers mini signals to it", () => {
+	// Given: a mini sender over a sink that records what it is given
+	const sunk: Signal<string>[] = [];
+	const sender = new Sender<string>({
+		deliver: (signal) => {
+			sunk.push(signal);
+			return Ok(undefined);
+		},
+		panics: definePanicRuntime(),
+	});
+
+	// When: it sends and closes
+	sender.send("a");
+	sender.close();
+
+	// Then: the sink got both signals, mini throughout
+	assertEquals(
+		sunk.map((signal) => unionKinds(signal)),
+		["Next", "Ended"],
+		"the sink should get both signals",
+	);
+
+	assertEquals(
+		sunk.some((signal) => signal instanceof signals.Signal),
+		false,
+		"the sink should hear mini signals",
+	);
+});

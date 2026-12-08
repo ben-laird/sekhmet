@@ -34,7 +34,7 @@ import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@sekhmet/nun/ending";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import type { Signal } from "@/src/signal/main/mod.ts";
-import type { Subscription } from "@/src/subscription/subscription.ts";
+import type { Subscription } from "@/src/subscription/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import * as core from "./core.ts";
 import * as failure from "./fail-fast.ts";
@@ -239,8 +239,8 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * @example
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { channel } from "@sekhmet/nun/channel";
 	 * import { type Envelope } from "@sekhmet/nun/receiver";
+	 * import { channel } from "@sekhmet/nun/channel";
 	 * import { match } from "@sekhmet/enum/core/mini";
 	 * import { assertEquals } from "@std/assert";
 	 *
@@ -494,7 +494,7 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * it hears nothing more. The other observers still hear the signal.
 	 *
 	 * @param observer - What hears each signal
-	 * @returns The subscription
+	 * @returns The subscription, a main one whose status is main
 	 * @example
 	 * ```ts
 	 * import { match } from "@sekhmet/enum/core/mini";

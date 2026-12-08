@@ -5,11 +5,20 @@
  * @module
  */
 
+import { match } from "@sekhmet/enum/core/mini";
+import { Result } from "@sekhmet/enum/result";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import { Ending } from "@/src/ending/main/mod.ts";
+import { Ok, Panicked } from "@sekhmet/panic/outcome/mini";
+import { Closed, type Ending } from "@/src/ending/main/mod.ts";
 import { Receiver } from "@/src/receiver/main/mod.ts";
 import { open } from "@/src/receiver/mini/node.ts";
-import type { Sender } from "@/src/sender/sender.ts";
+import { Sender } from "@/src/sender/main/mod.ts";
+import type { Signal } from "@/src/signal/main/mod.ts";
+import {
+	Ended,
+	type Signal as MiniSignal,
+	Next,
+} from "@/src/signal/mini/core.ts";
 
 /**
  * What `channel` hands out: the node's two views, never the node.
@@ -60,9 +69,33 @@ export interface Channel<T> {
 export function channel<T>(options: {
 	readonly panics: PanicBoundary;
 }): Channel<T> {
-	const { sender, receiver } = open<T, Ending>({
+	const { deliver, receiver } = open<T, Ending>({
 		panics: options.panics,
-		endOf: (ending) => Ending.fromMini(ending),
+		closed: Closed({ by: "receiver" }),
 	});
-	return { sender, receiver: Receiver.fromMini(receiver) };
+	return {
+		sender: new Sender<T>({
+			deliver: (signal) => Result.fromMini(deliver(toMini(signal))),
+			panics: options.panics,
+		}),
+		receiver: Receiver.fromMini(receiver),
+	};
+}
+
+/**
+ * The node holds mini signals, so a mini observer of a main receiver hears
+ * mini ones; main's `subscribe` converts each as it hands it out.
+ */
+function toMini<T>(signal: Signal<T>): MiniSignal<T, Ending> {
+	return match(signal)({
+		Next: (value) => Next<T, Ending>(value),
+		Ended: (outcome) => {
+			return Ended<T, Ending>(
+				match(outcome)({
+					Ok: (ending) => Ok(ending),
+					Panicked: (payload) => Panicked(payload),
+				}),
+			);
+		},
+	});
 }

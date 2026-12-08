@@ -208,7 +208,8 @@ Packages (`packages/`):
   Unsubscribed`). A source that can fail sends `Result`s, and `failFast`
   ends at the first `Err` with `Ended(Ok(Err(error)))`. A main receiver's
   ends are main values (main `channel`'s `Ending`s, main `failFast`'s
-  `Result`s), and main `for await` is main `values()`. Combinators on the
+  `Result`s), and main `for await` is main `values()`; `Sender` and
+  `Subscription` are main/mini, so mini hands out no main value. Combinators on the
   receiver (main/mini): `map`, `filter`, `distinct`, `failFast`, `merge`
   (array or `{ inputs, onErr }`), `debounce`, `let`, `stamp`/`unwrap`, and
   `operator({ source, start })` for your own; only `subscribe` reaches a

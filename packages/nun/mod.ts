@@ -72,7 +72,7 @@ export {
 } from "./src/ending/main/mod.ts";
 export * from "./src/receiver/main/mod.ts";
 export * from "./src/scheduler/mod.ts";
-export * from "./src/sender/mod.ts";
+export * from "./src/sender/main/mod.ts";
 export {
 	Next,
 	Signal,
@@ -84,4 +84,4 @@ export {
 	type SubscriptionStatusVariants,
 	Unsubscribed,
 } from "./src/status/main/mod.ts";
-export * from "./src/subscription/mod.ts";
+export * from "./src/subscription/main/mod.ts";

@@ -38,8 +38,7 @@ export interface Envelope<P> {
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { channel } from "@sekhmet/nun/channel";
- * import { type Envelope, stamp, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { channel, type Envelope, stamp, subscribe } from "@sekhmet/nun/receiver/mini";
  * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
  * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
@@ -84,8 +83,7 @@ export function stamp(options: {
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { channel } from "@sekhmet/nun/channel";
- * import { type Envelope, subscribe, unwrap } from "@sekhmet/nun/receiver/mini";
+ * import { channel, type Envelope, subscribe, unwrap } from "@sekhmet/nun/receiver/mini";
  * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *

@@ -21,7 +21,7 @@ import {
 	type Observer,
 } from "@/src/kernel/nun.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
-import type { Subscription } from "@/src/subscription/subscription.ts";
+import type { Subscription } from "@/src/subscription/mini/subscription.ts";
 import { attach } from "./attach.ts";
 import { errOf } from "./failure.ts";
 
@@ -74,8 +74,7 @@ interface ReceiverParams<T, R = Ending> {
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { channel } from "@sekhmet/nun/channel";
- * import { map, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { channel, map, subscribe } from "@sekhmet/nun/receiver/mini";
  * import { match } from "@sekhmet/enum/core/mini";
  * import { assertEquals } from "@std/assert";
  *
@@ -164,8 +163,7 @@ export type ReceiverEnd<A> = A extends {
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unionKinds } from "@sekhmet/enum/core/mini";
- * import { channel } from "@sekhmet/nun/channel";
- * import { subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { channel, subscribe } from "@sekhmet/nun/receiver/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
@@ -201,8 +199,7 @@ export function subscribe<T, R>(
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unionKinds } from "@sekhmet/enum/core/mini";
- * import { channel } from "@sekhmet/nun/channel";
- * import { close, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { channel, close, subscribe } from "@sekhmet/nun/receiver/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
@@ -234,8 +231,7 @@ export function close<T, R>(self: Receiver<T, R>): void {
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import { unionKinds } from "@sekhmet/enum/core/mini";
- * import { channel } from "@sekhmet/nun/channel";
- * import { close, lifetime } from "@sekhmet/nun/receiver/mini";
+ * import { channel, close, lifetime } from "@sekhmet/nun/receiver/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { receiver } = channel<number>({ panics: definePanicRuntime() });

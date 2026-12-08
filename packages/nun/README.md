@@ -104,7 +104,11 @@ defined in its [glossary](./docs/glossary.md).
 Every combinator also has a tree-shakable form: `@sekhmet/nun/receiver/mini`
 exports `map(receiver, f)` and the rest as free functions, and
 `@sekhmet/nun/signal/mini`, `@sekhmet/nun/ending/mini` and
-`@sekhmet/nun/status/mini` do the same for the enums.
+`@sekhmet/nun/status/mini` do the same for the enums. The mini path hands
+out only mini values: mini's `channel` gives a mini `Sender`
+(`@sekhmet/nun/sender/mini`), whose `send` and `done` return mini
+`Result`s, and mini's `subscribe` a mini `Subscription`
+(`@sekhmet/nun/subscription/mini`), whose status is mini.
 
 ## Closing order and the async edge
 

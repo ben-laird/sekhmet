@@ -1,6 +1,7 @@
 /**
- * The {@linkcode Subscription}: one subscriber's lightweight handle on a
- * receiver, with its own lifetime and a status it can query at any time.
+ * The mini {@linkcode Subscription}: one subscriber's lightweight handle on
+ * a receiver, with its own lifetime and a mini status it can query at any
+ * time.
  *
  * @module
  */
@@ -8,8 +9,7 @@
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import { SubscriptionStatus } from "@/src/status/main/mod.ts";
-import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/mini/core.ts";
+import type { SubscriptionStatus } from "@/src/status/mini/core.ts";
 
 /**
  * One subscriber's handle on a receiver. It is its own `Lifetime`, owned by
@@ -17,25 +17,28 @@ import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/
  * {@linkcode Subscription.close} ends it with `Unsubscribed()`, whichever
  * comes first. Either way its observer is detached and hears nothing more.
  *
- * Get one from a receiver's `subscribe`; its constructor is internal. It is
- * covariant in `R`.
+ * Get one from mini's `subscribe`; its constructor is internal. Main's
+ * `subscribe` hands out the main `Subscription`, whose status is main. It
+ * is covariant in `R`.
  *
  * @template R The type of the end
  *
  * @example
  * ```ts
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import { channel } from "@sekhmet/nun";
+ * import { channel, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { inspect } from "@sekhmet/nun/signal/mini";
+ * import { isActive } from "@sekhmet/nun/status/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
  * const heard: number[] = [];
  * {
- * 	using subscription = receiver.subscribe((signal) => {
- * 		signal.inspect((value) => void heard.push(value));
+ * 	using subscription = subscribe(receiver, (signal) => {
+ * 		inspect(signal, (value) => void heard.push(value));
  * 	});
  * 	sender.send(1);
- * 	assertEquals(subscription.status().isActive(), true);
+ * 	assertEquals(isActive(subscription.status()), true);
  * }
  * sender.send(2);
  * assertEquals(heard, [1]);
@@ -43,7 +46,7 @@ import type { SubscriptionStatus as MiniSubscriptionStatus } from "@/src/status/
  */
 export class Subscription<out R = Ending> {
 	readonly #lifetime: Lifetime<undefined, undefined>;
-	readonly #status: () => MiniSubscriptionStatus<R>;
+	readonly #status: () => SubscriptionStatus<R>;
 
 	/**
 	 * Internal: wraps a subscription's lifetime and the status it reads. A
@@ -56,7 +59,7 @@ export class Subscription<out R = Ending> {
 		status,
 	}: {
 		readonly lifetime: Lifetime<undefined, undefined>;
-		readonly status: () => MiniSubscriptionStatus<R>;
+		readonly status: () => SubscriptionStatus<R>;
 	}) {
 		this.#lifetime = lifetime;
 		this.#status = status;
@@ -65,13 +68,12 @@ export class Subscription<out R = Ending> {
 	/**
 	 * Reads where the subscription is: `Active()` while it hears its
 	 * receiver, then `Ended(outcome)` or `Unsubscribed()` for good. It
-	 * changes before the observer hears the `Ended` signal, never after. A
-	 * main status, holding a main `Outcome` of the stream's end.
+	 * changes before the observer hears the `Ended` signal, never after.
 	 *
 	 * @returns The status
 	 */
 	status(): SubscriptionStatus<R> {
-		return SubscriptionStatus.fromMini(this.#status());
+		return this.#status();
 	}
 
 	/**

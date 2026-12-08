@@ -19,7 +19,7 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import { poll } from "@sekhmet/vow/mini";
 import { CLOSED, Nun, OBSERVE } from "@/src/kernel/nun.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
-import type { Subscription } from "@/src/subscription/subscription.ts";
+import type { Subscription } from "@/src/subscription/mini/subscription.ts";
 import { attach } from "./attach.ts";
 import type { Receiver } from "./core.ts";
 import { receiverOf } from "./node.ts";

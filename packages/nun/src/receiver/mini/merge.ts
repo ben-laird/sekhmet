@@ -7,7 +7,7 @@
 import { match } from "@sekhmet/enum/core/mini";
 import { isPanicked, type Outcome } from "@sekhmet/panic/outcome/mini";
 import type { Signal } from "@/src/signal/mini/core.ts";
-import type { Subscription } from "@/src/subscription/subscription.ts";
+import type { Subscription } from "@/src/subscription/mini/subscription.ts";
 import {
 	type Receiver,
 	type ReceiverEnd,

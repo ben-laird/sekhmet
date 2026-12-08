@@ -33,8 +33,9 @@
 		"./scheduler": "./src/scheduler/mod.ts",
 		"./scheduler/scheduler": "./src/scheduler/scheduler.ts",
 
-		"./sender": "./src/sender/mod.ts",
-		"./sender/sender": "./src/sender/sender.ts",
+		"./sender": "./src/sender/main/mod.ts",
+		"./sender/mini": "./src/sender/mini/mod.ts",
+		"./sender/mini/sender": "./src/sender/mini/sender.ts",
 
 		"./signal": "./src/signal/main/mod.ts",
 		"./signal/mini": "./src/signal/mini/mod.ts",
@@ -51,8 +52,9 @@
 		"./status/mini/predicates": "./src/status/mini/predicates.ts",
 		"./status/mini/unwrap": "./src/status/mini/unwrap.ts",
 
-		"./subscription": "./src/subscription/mod.ts",
-		"./subscription/subscription": "./src/subscription/subscription.ts"
+		"./subscription": "./src/subscription/main/mod.ts",
+		"./subscription/mini": "./src/subscription/mini/mod.ts",
+		"./subscription/mini/subscription": "./src/subscription/mini/subscription.ts"
 	},
 
 	"imports": {

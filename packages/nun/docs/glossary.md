@@ -29,7 +29,9 @@ and [variant](../../../docs/glossary.md#variant), and
   a receiver can't lead back to the node's write side.
 - **Sender** (`Sender<in T>`): the write-only view: `send`, `done` (end the
   stream) and `close` (sever it). Contravariant in its values. A source that
-  can fail sends `Result`s.
+  can fail sends `Result`s. Main and mini: mini's `send` and `done` return
+  mini `Result`s, main's main ones, and a main sender over your own
+  `Deliver` hands it main signals.
 - **Receiver** (`Receiver<out T, out R>`): the read-only view, and the
   grouping: anyone may subscribe. It carries every combinator. Covariant in
   its values and its end.
@@ -59,7 +61,8 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Observer**: the function a `subscribe` call passes, a synchronous sink
   that hears each signal as it is delivered.
 - **Subscription** (`Subscription`): one observer's lightweight handle on a
-  receiver: its own lifetime, with a status.
+  receiver: its own lifetime, with a status. Mini's `subscribe` hands out
+  the mini one, whose status is mini; main's the main one.
 - **Status** (`SubscriptionStatus`): where a subscription is, queryable at
   any time: `Active`, `Ended(outcome)` or `Unsubscribed`. It leads the
   stream, never trails it. A throwing observer is unsubscribed,
