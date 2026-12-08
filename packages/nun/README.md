@@ -117,6 +117,12 @@ variant constructors, since `Ended` names both a `Signal` and a
 `@sekhmet/nun/ending`, and `Active`, `Ended` and `Unsubscribed` from
 `@sekhmet/nun/status`.
 
+A mini free function called on a main `Signal` may need explicit type
+arguments (`inspect<number, Ending>(signal, …)`): a main signal holds main
+payloads, so TypeScript can mix up `Next`'s value and `Ended`'s outcome.
+Enum's free `match` infers without them, and so do the main signal's own
+methods (`signal.inspect(…)`).
+
 ## Closing order and the async edge
 
 - **Bind the receiver first and the sender second.** `using` disposes in
