@@ -318,6 +318,10 @@ stayed exported, naming symbols nobody outside could import. Now:
   first, in `start`, as it did before the rewrite. Over a shared upstream,
   each arm's value passes on as the upstream delivers it: a view mapped
   from it before the merge was built hears it first, in either order.
+  _Owner, 2026-12-08:_ operators stay eager, attaching when they're built,
+  so on a shared upstream construction order decides who hears first
+  (`[10, 1]`), as before the redesign; a test pins it and the README says
+  so.
 - **S5, release.** An operator's `release` ran only on close, so a timer
   outlived the output's end. It now runs once, on the first of the end and
   the close.
@@ -622,7 +626,10 @@ The sketch's `channel({ buffer })` was accepted and ignored. v1 takes only
   produces"). Only nun's output changed. _The async-iterator conversion was
   dropped with D5 (2026-12-08)._
 - Nun's cross-package type references (`Enum`, `Option`, `Lifetime`, …) are
-  allowlisted under #11, as every other package's are.
+  allowlisted under #11, as every other package's are. _Owner, 2026-12-08:_
+  nun doesn't re-export the foreign types users name (`PanicBoundary`,
+  `Outcome`, `Result`, `Option`, `Vow`); re-exporting one only moves the
+  error to the types it names, and #11 settles it for every package.
 
 ### P21. A combinator's panic goes downstream as `Panicked` (owner, 2026-11-24)
 

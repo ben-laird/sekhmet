@@ -120,8 +120,8 @@ Deno.test("a merge over a shared upstream passes each arm's value on as the upst
 	// When: one value is sent upstream
 	left.sender.send(1);
 
-	// Then: the mapped view, attached to the upstream before the merge,
-	// heard the value first
+	// Then: the mapped view heard it first: operators attach when built, so
+	// on a shared upstream construction order decides who hears first
 	assertEquals(
 		heard,
 		["next 10", "next 1"],

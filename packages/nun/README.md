@@ -123,6 +123,12 @@ out only mini values: mini's `channel` gives a mini `Sender`
   using sender = room.sender;
   ```
 
+- **On a shared upstream, construction order decides who hears first.** An
+  operator attaches to its source when it is built, so in
+  `receiver.merge([receiver.map((n) => n * 10)])` the mapped view, built
+  first, hears a send before the merge's own arm does: `send(1)` gives
+  `10`, then `1`.
+
 - **Merge before `failFast` when arms carry `Result`s:**
   `a.merge([b]).failFast()` ends at the first `Err` from either arm, where
   `a.failFast().merge([b])` fails fast on `a` alone and passes `b`'s `Err`s
