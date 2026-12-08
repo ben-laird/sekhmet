@@ -110,6 +110,13 @@ out only mini values: mini's `channel` gives a mini `Sender`
 `Result`s, and mini's `subscribe` a mini `Subscription`
 (`@sekhmet/nun/subscription/mini`), whose status is mini.
 
+The root, `@sekhmet/nun`, exports classes, functions and types, but no
+variant constructors, since `Ended` names both a `Signal` and a
+`SubscriptionStatus`. Import them from their feature paths: `Next` and
+`Ended` from `@sekhmet/nun/signal`, `Done` and `Closed` from
+`@sekhmet/nun/ending`, and `Active`, `Ended` and `Unsubscribed` from
+`@sekhmet/nun/status`.
+
 ## Closing order and the async edge
 
 - **Bind the receiver first and the sender second.** `using` disposes in

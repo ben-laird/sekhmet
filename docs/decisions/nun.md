@@ -347,6 +347,18 @@ describes the values a program holds at runtime.
   generated from read a signal with enum's free `match`, or the main
   signal's own methods.
 
+### R10. The root exports classes, not variant constructors (owner, 2026-12-08)
+
+`@sekhmet/nun` exports `channel`, the classes (`Ending`, `Signal`,
+`SubscriptionStatus`, `Receiver`, `Sender`, `Subscription`, the
+schedulers), the functions and the types, but no variant constructors, as
+`@sekhmet/lifetime`'s root does for the same clash: `Ended` is both a
+`Signal`'s and a `SubscriptionStatus`'s. Exporting the constructors whose
+names didn't clash (`Next`, `Done`, `Closed`, `Active`, `Unsubscribed`)
+left one out for no reason a reader could see. Constructors come from
+their feature paths: `@sekhmet/nun/signal`, `@sekhmet/nun/ending` and
+`@sekhmet/nun/status`.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel

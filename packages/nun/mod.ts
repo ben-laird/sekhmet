@@ -20,9 +20,11 @@
  * - **Time passed in.** A `Scheduler` is always an argument: the real one,
  *   or a `VirtualScheduler` whose `run()` plays a timeline synchronously.
  *
- * The root exports each enum's class and the constructors whose names
- * don't clash; `Ended` is both a `Signal`'s and a `SubscriptionStatus`'s,
- * so import it from `@sekhmet/nun/signal` or `@sekhmet/nun/status`.
+ * The root exports classes, functions and types, but no variant
+ * constructors, as `@sekhmet/lifetime`'s does: `Ended` is both a
+ * `Signal`'s and a `SubscriptionStatus`'s. Import `Next` and `Ended` from
+ * `@sekhmet/nun/signal`, `Done` and `Closed` from `@sekhmet/nun/ending`,
+ * and `Active`, `Ended` and `Unsubscribed` from `@sekhmet/nun/status`.
  *
  * @example
  * ```ts
@@ -63,25 +65,17 @@
 
 export * from "./src/channel/mod.ts";
 export {
-	Closed,
 	type Closer,
 	type Closing,
-	Done,
 	Ending,
 	type EndingVariants,
 } from "./src/ending/main/mod.ts";
 export * from "./src/receiver/main/mod.ts";
 export * from "./src/scheduler/mod.ts";
 export * from "./src/sender/main/mod.ts";
+export { Signal, type SignalVariants } from "./src/signal/main/mod.ts";
 export {
-	Next,
-	Signal,
-	type SignalVariants,
-} from "./src/signal/main/mod.ts";
-export {
-	Active,
 	SubscriptionStatus,
 	type SubscriptionStatusVariants,
-	Unsubscribed,
 } from "./src/status/main/mod.ts";
 export * from "./src/subscription/main/mod.ts";
