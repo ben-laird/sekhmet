@@ -1688,6 +1688,21 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/nun/presence",
+		mini: "packages/nun/src/presence/mini/mod.ts",
+		output: "packages/nun/src/presence/main/mod.ts",
+		primary: "Presence",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Joined, Left } from "@sekhmet/nun/presence";',
+			"",
+			"assertEquals(Joined({ count: 2 }).count(), 2);",
+			"assertEquals(Left({ count: 0 }).isLeftAnd(({ count }) => count === 0), true);",
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/nun/signal",
 		mini: "packages/nun/src/signal/mini/mod.ts",
 		output: "packages/nun/src/signal/main/mod.ts",

@@ -24,7 +24,8 @@
  * constructors, as `@sekhmet/lifetime`'s does: `Ended` is both a
  * `Signal`'s and a `SubscriptionStatus`'s. Import `Next` and `Ended` from
  * `@sekhmet/nun/signal`, `Done` and `Closed` from `@sekhmet/nun/ending`,
- * and `Active`, `Ended` and `Unsubscribed` from `@sekhmet/nun/status`.
+ * `Active`, `Ended` and `Unsubscribed` from `@sekhmet/nun/status`, and
+ * `Joined` and `Left` from `@sekhmet/nun/presence`.
  *
  * @example
  * ```ts
@@ -70,6 +71,11 @@ export {
 	Ending,
 	type EndingVariants,
 } from "./src/ending/main/mod.ts";
+export {
+	type Headcount,
+	Presence,
+	type PresenceVariants,
+} from "./src/presence/main/mod.ts";
 export * from "./src/receiver/main/mod.ts";
 export * from "./src/scheduler/mod.ts";
 export * from "./src/sender/main/mod.ts";

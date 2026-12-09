@@ -81,6 +81,13 @@ and [variant](../../../docs/glossary.md#variant), and
   `ended`. A panic rejects the loop. `values()` subscribes when it is
   called, not when the loop starts. The only place with a buffer.
 
+## Who's listening
+
+- **Presence** (`Presence`, `Joined({ count })`, `Left({ count })`): one
+  observer attaching to a node or detaching from it, with the **headcount**
+  (`Headcount`, `{ count }`) it leaves. "No one is listening any more" is
+  `Left({ count: 0 })`.
+
 ## Combinators and time
 
 - **Combinator** (`map`, `filter`, `distinct`, `merge`, `debounce`, `let`): a function

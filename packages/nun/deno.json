@@ -17,6 +17,13 @@
 		"./ending/mini/predicates": "./src/ending/mini/predicates.ts",
 		"./ending/mini/unwrap": "./src/ending/mini/unwrap.ts",
 
+		"./presence": "./src/presence/main/mod.ts",
+		"./presence/mini": "./src/presence/mini/mod.ts",
+		"./presence/mini/accessors": "./src/presence/mini/accessors.ts",
+		"./presence/mini/core": "./src/presence/mini/core.ts",
+		"./presence/mini/predicates": "./src/presence/mini/predicates.ts",
+		"./presence/mini/unwrap": "./src/presence/mini/unwrap.ts",
+
 		"./receiver": "./src/receiver/main/mod.ts",
 		"./receiver/mini": "./src/receiver/mini/mod.ts",
 		"./receiver/mini/channel": "./src/receiver/mini/channel.ts",
