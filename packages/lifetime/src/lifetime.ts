@@ -140,11 +140,16 @@ interface OwnerLink<out C> {
  * `Lifetime` is invariant in `C`, since `end` takes a `C`: a lifetime of a
  * narrow cause can't stand in for one of a wider cause.
  *
+ * Both type parameters default to `void`. A plain `Lifetime` holds no value
+ * and ends with no cause, so `end()` takes no argument; a `Lifetime<Db>`
+ * holds a `Db` and ends the same way.
+ *
  * Its two transitions are {@linkcode DispatchSignal}s, so listeners never
  * miss them, and its phase is read from them, never kept by hand.
  *
- * @template T The type of the value it holds
- * @template C The type of the cause it ends with
+ * @template T The type of the value it holds; `void` (the default) for none
+ * @template C The type of the cause it ends with; `void` (the default) for
+ *   none, so `end()` takes no argument
  *
  * @example
  * ```ts
@@ -174,7 +179,7 @@ interface OwnerLink<out C> {
  * assertEquals(order, ["close db: cancelled", "close logs"]);
  * ```
  */
-export class Lifetime<T, C> {
+export class Lifetime<T = void, C = void> {
 	/**
 	 * Dispatches the cause when the lifetime starts ending, before its
 	 * teardown runs. Use `ending.toAbortSignal()` to hand it to `fetch`.
@@ -834,6 +839,21 @@ export class Lifetime<T, C> {
 	 *
 	 * assert(first === second && first === lifetime.ended);
 	 * assertEquals(first.poll(), Ready(Ok("cancelled")));
+	 * ```
+	 *
+	 * @example A plain lifetime ends with no cause
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { Lifetime } from "@sekhmet/lifetime";
+	 * import { assert } from "@std/assert";
+	 *
+	 * const scope: Lifetime = new Lifetime({
+	 * 	value: undefined,
+	 * 	panics: definePanicRuntime(),
+	 * });
+	 *
+	 * scope.end();
+	 * assert(scope.phase().isEnded());
 	 * ```
 	 */
 	end(cause: C): DispatchSignal<EndReport<C>> {

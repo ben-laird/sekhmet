@@ -53,7 +53,9 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   `Panic` built by hand with such a cause passes too.
 - **Lifetime** (`Lifetime<T, C>`): the falling edge. It owns an acquired
   value of type `T` and guarantees its release, ending with a cause of
-  type `C`. It is invariant in `C`.
+  type `C`. It is invariant in `C`. Both default to `void`: a plain
+  **`Lifetime`** holds no value and ends with no cause, so `end()` takes
+  no argument, and a `Lifetime<Db>` holds a `Db` and ends the same way.
 
 ## Phases and transitions
 
