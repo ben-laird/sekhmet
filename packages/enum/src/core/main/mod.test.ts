@@ -203,3 +203,67 @@ Deno.test("Enum's iterator methods yield main Enums lazily", () => {
 		"the iterator should yield the receiver itself",
 	);
 });
+
+/** A shape whose measure is of type `N`. */
+type Sized<N> = mini.Split<{ Circle: [radius: N]; Square: [side: N] }>;
+
+Deno.test("a union of main Enums of one family matches with the method and with mini's match alike", () => {
+	// Given: a main Enum of one Sized type or of another
+	/** The square's side. */
+	const SIDE = 3;
+
+	const pick = (exact: boolean): Enum<Sized<number>> | Enum<Sized<string>> => {
+		return exact
+			? new Enum<Sized<number>>("Square", SIDE)
+			: new Enum<Sized<string>>("Square", "large");
+	};
+	const shape = pick(true);
+
+	// When: matching it with the method and with mini's match
+	const viaMethod = shape.match({
+		Circle: (radius) => {
+			assertType<IsExact<typeof radius, number | string>>(true);
+			return String(radius);
+		},
+		Square: (side) => {
+			assertType<IsExact<typeof side, number | string>>(true);
+			return String(side);
+		},
+	});
+	const viaMini = mini.match(shape)({
+		Circle: (radius) => {
+			assertType<IsExact<typeof radius, number | string>>(true);
+			return String(radius);
+		},
+		Square: String,
+	});
+
+	// Then: both read the union as one enum and ran the Square arm
+	assertEquals(
+		[viaMethod, viaMini],
+		[String(SIDE), String(SIDE)],
+		"the method and mini's match should both run the Square arm",
+	);
+});
+
+Deno.test("the match method still checks a union's arms for exhaustiveness", () => {
+	// Given: a main Enum of one Sized type or of another
+	const pick = (exact: boolean): Enum<Sized<number>> | Enum<Sized<string>> => {
+		return exact
+			? new Enum<Sized<number>>("Circle", 1)
+			: new Enum<Sized<string>>("Circle", "small");
+	};
+
+	// When: a match misses the Square arm
+	const missing = (): string => {
+		// @ts-expect-error: the Square arm is missing
+		return pick(true).match({ Circle: String });
+	};
+
+	// Then: it is a type error, so it is only type-checked, never run
+	assertEquals(
+		typeof missing,
+		"function",
+		"the rejected match should only be type-checked",
+	);
+});
