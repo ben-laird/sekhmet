@@ -25,6 +25,7 @@ export {
 	GLOSSARY_LINK,
 	glossaryLinks,
 	LEADING_SLUG,
+	MINI_EXAMPLES_HEADING,
 	planSite,
 	prototypeBanner,
 	REPOSITORY_BLOB,

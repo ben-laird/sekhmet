@@ -8,7 +8,8 @@
  * literate Examples pages (see `example.ts` and `example-page.ts`): the root
  * `tests/e2e/` as Scenarios and `tests/integration/` as Compositions, under
  * a top-level Examples section, and each package's `tests/` in its own
- * section.
+ * section, with its mini scenarios from `tests/mini/` in an Examples (mini)
+ * group of their own.
  *
  * Pure: the caller reads the sources and writes the pages.
  *
@@ -70,6 +71,11 @@ export interface PackageSource {
 	readonly docs: readonly DocFile[];
 	/** The `*.test.ts` files directly in the package's `tests/` directory. */
 	readonly tests: readonly TestFile[];
+	/**
+	 * The `*.test.ts` files directly in the package's `tests/mini/` directory:
+	 * its mini scenarios, shown in an Examples (mini) group of their own.
+	 */
+	readonly miniTests: readonly TestFile[];
 	/**
 	 * Whether the package is released to JSR: `false` when its `deno.json`
 	 * sets `"publish": false` (a prototype), as dv and compat-smoke read it.
@@ -465,18 +471,21 @@ function byReadingOrder(a: DocPage, b: DocPage): number {
  * an unpublished one has no JSR page, so its Reference lists only its own.
  * Last comes an Examples group, when the package has examples or is
  * imported by one: its own `tests/` pages first, then the Scenarios and
- * Compositions that import it.
+ * Compositions that import it. After it comes an Examples (mini) group,
+ * when the package has mini scenarios in `tests/mini/`.
  */
 function packageSidebar({
 	dir,
 	pages,
 	published,
 	examples,
+	miniExamples,
 }: {
 	dir: string;
 	pages: readonly DocPage[];
 	published: boolean;
 	examples: readonly SidebarLink[];
+	miniExamples: readonly SidebarLink[];
 }): SidebarGroup {
 	const base = `/${dir}/`;
 	const linksTo = (kind: DocKind | undefined): SidebarLink[] => {
@@ -494,6 +503,9 @@ function packageSidebar({
 		if (items.length > 0) groups.push({ text: DOC_KIND_HEADINGS[kind], items });
 	}
 	if (examples.length > 0) groups.push({ text: "Examples", items: examples });
+	if (miniExamples.length > 0) {
+		groups.push({ text: MINI_EXAMPLES_HEADING, items: miniExamples });
+	}
 
 	return {
 		text: `@sekhmet/${dir}`,
@@ -539,6 +551,9 @@ function withBanner({
 		/^---[ \t]*\r?\n(?:.*\r?\n)*?---[ \t]*(?:\r?\n|$)/.exec(text)?.[0] ?? "";
 	return `${frontmatter}${banner}\n${text.slice(frontmatter.length)}`;
 }
+
+/** The heading of a package's sidebar group for its mini scenarios, from `tests/mini/`. */
+export const MINI_EXAMPLES_HEADING: string = "Examples (mini)";
 
 /** The site path of the Examples section's index page. */
 export const EXAMPLES_LINK: string = "/examples/";
@@ -645,7 +660,7 @@ function examplesIndex(
 	// {}
 	return [
 		"# Examples",
-		"Every example here is a test that `deno task ci` runs. Its prose is the test file's doc comment and its Given/When/Then comments, and its code is the test's own source. Scenarios are realistic uses across many packages; Compositions show two or three packages working together. Each package's own examples, from its `tests/` directory, are in its sidebar.",
+		"Every example here is a test that `deno task ci` runs. Its prose is the test file's doc comment and its Given/When/Then comments, and its code is the test's own source. Scenarios are realistic uses across many packages; Compositions show two or three packages working together. Each package's own examples, from its `tests/` directory, are in its sidebar, and its mini scenarios, from `tests/mini/`, follow them in an Examples (mini) group.",
 		...sections,
 	]
 		.join("\n\n")
@@ -792,7 +807,15 @@ export function planSite({
 			base: `${base}examples/`,
 			errors,
 		});
-		for (const example of ownExamples) pages.push(page(examplePage(example)));
+		const miniExamples = readExamples({
+			files: pkg.miniTests,
+			dir: `packages/${pkg.dir}/tests/mini`,
+			base: `${base}examples/mini/`,
+			errors,
+		});
+		for (const example of [...ownExamples, ...miniExamples]) {
+			pages.push(page(examplePage(example)));
+		}
 		const exercising = rootExamples.filter((example) => {
 			return example.example.packages.includes(pkg.dir);
 		});
@@ -806,6 +829,9 @@ export function planSite({
 				pages: docPages,
 				published: pkg.published,
 				examples,
+				miniExamples: miniExamples.map((example) => {
+					return { text: example.label, link: example.link };
+				}),
 			}),
 		];
 		nav.push({ text: pkg.dir, link: base });

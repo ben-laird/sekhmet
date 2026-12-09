@@ -1,8 +1,8 @@
 // deno-coverage-ignore-file
 /**
  * CLI that assembles the docs site's content: it reads the root README, the
- * root glossary, every package's `README.md`, `docs/*.md` and
- * `tests/*.test.ts`, and the root `tests/e2e/*.test.ts` and
+ * root glossary, every package's `README.md`, `docs/*.md`, `tests/*.test.ts`
+ * and `tests/mini/*.test.ts`, and the root `tests/e2e/*.test.ts` and
  * `tests/integration/*.test.ts` (the test files become literate Examples
  * pages; see `src/example.ts`), and writes the pages and the
  * navigation (`site.json`) into `scripts/docs-site/content/`, which
@@ -109,6 +109,7 @@ async function readPackages(): Promise<PackageSource[]> {
 			readme: await readIfExists(join(dir, "README.md")),
 			docs: await readDocs(join(dir, "docs")),
 			tests: await readTests(join(dir, "tests")),
+			miniTests: await readTests(join(dir, "tests", "mini")),
 			published: isPublished(
 				JSON.parse(await Deno.readTextFile(join(dir, "deno.json"))),
 			),
