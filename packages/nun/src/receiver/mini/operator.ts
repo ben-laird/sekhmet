@@ -5,13 +5,11 @@
  * @module
  */
 
-import type { PanicBoundary } from "@sekhmet/panic/mini";
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import type { Ending } from "@/src/ending/mini/core.ts";
-import type { Census } from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/mini/core.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
-import { MINI_PRESENCE, presenceOf } from "./census.ts";
+import { presentMini } from "./census.ts";
 import type { Receiver } from "./core.ts";
 import { operate } from "./operate.ts";
 
@@ -139,8 +137,9 @@ export interface NewEndOperator<A, Q, T, R> {
  * operator is applied returns an output that has already ended.
  *
  * Every built-in combinator is one: `map`, `filter`, `distinct`,
- * `failFast`, `debounce` and `merge` (which subscribes to every arm in
- * `start`), and `stamp` and `unwrap` through `map`.
+ * `failFast`, `debounce` and `merge` (which hears its first arm as its
+ * source and subscribes to the others), and `stamp` and `unwrap` through
+ * `map`.
  *
  * @template A The type of the source's values
  * @template Q The type of the source's end
@@ -222,15 +221,4 @@ export function operator<A, Q, T, R>(
 		carry: (end: Q) => end,
 		present: presentMini,
 	});
-}
-
-/** Mini's presence stream over the output's census. */
-function presentMini({
-	census,
-	panics,
-}: {
-	readonly census: Census;
-	readonly panics: PanicBoundary;
-}): Receiver<Presence, Ending> {
-	return presenceOf({ census, panics, forms: MINI_PRESENCE });
 }

@@ -6,8 +6,11 @@
 
 import { match } from "@sekhmet/enum/core/mini";
 import { isPanicked, type Outcome } from "@sekhmet/panic/outcome/mini";
+import type { Ending } from "@/src/ending/mini/core.ts";
+import type { Presence } from "@/src/presence/mini/core.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
+import { presentMini } from "./census.ts";
 import {
 	type Receiver,
 	type ReceiverEnd,
@@ -15,7 +18,7 @@ import {
 	subscribe,
 } from "./core.ts";
 import { isErrEnd } from "./failure.ts";
-import { operator } from "./operator.ts";
+import { operate, STARTED } from "./operate.ts";
 
 /**
  * What an arm's `Err` end does to a merge: `"stop"` (the default) ends the
@@ -70,7 +73,8 @@ function armsOf<T, R>(
  * It hears `self` first, then the other arms in order, so of arms that had
  * already ended, the last one's end is the merge's. Closing the merged
  * receiver stops it hearing every arm; the arms themselves are untouched.
- * It runs under `self`'s panic runtime.
+ * It is one observer of each arm, `self` included. It runs under `self`'s
+ * panic runtime.
  *
  * @template T The type of `self`'s values
  * @template R The type of `self`'s end
@@ -166,13 +170,15 @@ export function merge<T, R>(
 		  },
 ): Receiver<T, R> {
 	const { others, onErr } = armsOf(inputs);
-	return operator<T, R, T>({
+	return operate<T, R, T, R, Receiver<Presence, Ending>>({
 		source: self,
+		carry: (end) => end,
+		present: presentMini,
 		start: (sink) => {
 			const subscriptions: Subscription<R>[] = [];
-			const arms: readonly Receiver<T, R>[] = [self, ...others];
-			let live = arms.length;
+			let live = 1 + others.length;
 			let retired: Outcome<R> | undefined;
+			let released = false;
 			const hear = (signal: Signal<T, R>): void => {
 				match(signal)({
 					Next: sink.send,
@@ -192,18 +198,27 @@ export function merge<T, R>(
 					},
 				});
 			};
-			// Ending the merge releases the arms subscribed so far, then the rest
-			const release = (): void => {
-				for (const subscription of subscriptions) {
-					subscription.close();
-				}
+			return {
+				// `self` is the source, so the operator's own observer hears it
+				observer: hear,
+				release: () => {
+					released = true;
+					for (const subscription of subscriptions) {
+						subscription.close();
+					}
+				},
+				// After `self`'s replay, so the last arm to replay an end wins
+				[STARTED]: () => {
+					for (const arm of others) {
+						const subscription = subscribe(arm, hear);
+						if (released) {
+							subscription.close();
+							return;
+						}
+						subscriptions.push(subscription);
+					}
+				},
 			};
-			for (const arm of arms) {
-				subscriptions.push(subscribe(arm, hear));
-			}
-			// Every arm, `self` too, is heard through its own subscription, in
-			// order, so the last arm to replay an end is the one the merge ends with
-			return { observer: () => {}, release };
 		},
 	});
 }

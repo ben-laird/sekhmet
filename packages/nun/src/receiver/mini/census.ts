@@ -84,3 +84,20 @@ export function presenceOf<P, E>({
 		release: unwatch,
 	});
 }
+
+/**
+ * Mini's presence stream over an operator's output: what mini's
+ * `operator` hands its sink.
+ *
+ * @param options The output's census, and the panic runtime
+ * @returns The presence receiver
+ */
+export function presentMini({
+	census,
+	panics,
+}: {
+	readonly census: Census;
+	readonly panics: PanicBoundary;
+}): Receiver<Presence, Ending> {
+	return presenceOf({ census, panics, forms: MINI_PRESENCE });
+}

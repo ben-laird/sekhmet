@@ -46,6 +46,28 @@ export interface FormSink<in T, in R, out S> {
 }
 
 /**
+ * The key of an internal operator's hook that runs once its output has
+ * heard what `source` replayed while `start` ran. No public module exports
+ * it, so only nun's own combinators (`merge`) reach it.
+ */
+export const STARTED: unique symbol = Symbol("nun.started");
+
+/**
+ * An operator's handlers as `operate` takes them: the public ones, and,
+ * for nun's own combinators, a hook keyed by {@linkcode STARTED}.
+ *
+ * @template A The type of the source's values
+ * @template Q The type of the source's end
+ */
+export interface OperateHandlers<in A, in Q> extends OperatorHandlers<A, Q> {
+	/**
+	 * Runs once the output has heard what `source` replayed while `start`
+	 * ran, unless the output has stopped by then.
+	 */
+	readonly [STARTED]?: () => void;
+}
+
+/**
  * Applies an operator: the output hears `source` through the handlers
  * `start` returns, and closing it delivers `source`'s close carried
  * through `carry`. Its sink's `presence` is `present` over the output's
@@ -62,7 +84,7 @@ export function operate<A, Q, T, R, S>({
 	present,
 }: {
 	readonly source: Receiver<A, Q>;
-	readonly start: (sink: FormSink<T, R, S>) => OperatorHandlers<A, Q>;
+	readonly start: (sink: FormSink<T, R, S>) => OperateHandlers<A, Q>;
 	readonly carry: (end: Q) => R;
 	readonly present: (options: {
 		readonly census: Census;
@@ -124,7 +146,7 @@ function build<A, Q, T, R, S>({
 	present,
 }: {
 	readonly source: Receiver<A, Q>;
-	readonly start: (sink: FormSink<T, R, S>) => OperatorHandlers<A, Q>;
+	readonly start: (sink: FormSink<T, R, S>) => OperateHandlers<A, Q>;
 	readonly closed: Option<R>;
 	readonly present: (options: {
 		readonly census: Census;
@@ -134,7 +156,7 @@ function build<A, Q, T, R, S>({
 	const params = getStructParams(source);
 	const { panics } = params;
 	const node = new Nun<T, R>({ panics });
-	let handlers: OperatorHandlers<A, Q> | undefined;
+	let handlers: OperateHandlers<A, Q> | undefined;
 	let early: Signal<A, Q>[] | undefined = [];
 	let stopped = false;
 	let released = false;
@@ -201,7 +223,15 @@ function build<A, Q, T, R, S>({
 		hear(signal);
 	}
 	early = undefined;
-	if (stopped) upstream.close();
+	if (stopped) {
+		upstream.close();
+	} else {
+		const started = handlers?.[STARTED];
+		if (started !== undefined) {
+			const heard = guard({ panics, run: started });
+			if (threw(heard)) fail(thrown(heard));
+		}
+	}
 	return receiverOf({
 		node,
 		panics,

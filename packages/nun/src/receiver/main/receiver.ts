@@ -323,7 +323,8 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * It hears `self` first, then the other arms in order, so of arms that had
 	 * already ended, the last one's end is the merge's. Closing the merged
 	 * receiver stops it hearing every arm; the arms themselves are untouched.
-	 * It runs under `self`'s panic runtime.
+	 * It is one observer of each arm, `self` included. It runs under `self`'s
+	 * panic runtime.
 	 *
 	 * @template Inputs - The other arms, inferred as a tuple
 	 * @param inputs - The other arms

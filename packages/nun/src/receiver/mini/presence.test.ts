@@ -16,7 +16,8 @@ import { Sender } from "@/src/sender/mini/sender.ts";
 import { isNext } from "@/src/signal/mini/predicates.ts";
 import { unwrap } from "@/src/signal/mini/unwrap.ts";
 import { channel } from "./channel.ts";
-import { close, lifetime, type Receiver, subscribe } from "./core.ts";
+import { close, lifetime, type Receiver, subscribe, values } from "./core.ts";
+import { merge } from "./merge.ts";
 import { operator } from "./operator.ts";
 import { closeWhenUnobserved, observers, presence } from "./presence.ts";
 import { map } from "./transform.ts";
@@ -103,6 +104,45 @@ Deno.test("a presence subscriber hears the current count first", () => {
 		["+2"],
 		"a late presence subscriber should hear the current count as Joined",
 	);
+});
+
+Deno.test("a merge is one reader of each arm, its first included", () => {
+	// Given: two channels
+	const panics = definePanicRuntime();
+	const first = channel<number>({ panics });
+	const second = channel<number>({ panics });
+
+	// When: they are merged
+	const merged = merge(first.receiver, [second.receiver]);
+	const counts = [observers(first.receiver), observers(second.receiver)];
+	close(merged);
+
+	// Then: each arm counted the merge once, and none once it closed
+	assertEquals(counts, [1, 1], "a merge should count once on each arm");
+
+	assertEquals(
+		[observers(first.receiver), observers(second.receiver)],
+		[0, 0],
+		"a closed merge should leave every arm",
+	);
+});
+
+Deno.test("values is one reader of its receiver", async () => {
+	// Given: a channel
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+
+	// When: its values are read
+	const reading = values(receiver);
+	const readers = observers(receiver);
+	sender.done();
+	await reading.next();
+
+	// Then: the loop counted once, and left when the stream ended
+	assertEquals(readers, 1, "values should count as one reader");
+
+	assertEquals(observers(receiver), 0, "values should leave at the end");
 });
 
 Deno.test("observers counts the subscriptions and operators attached now", () => {
