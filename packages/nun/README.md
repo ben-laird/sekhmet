@@ -208,6 +208,14 @@ assertEquals([listening, sender.observers()], [false, 0]);
   sink inert: flush what it holds in the observer's `Ended` arm, not in
   `release`.
 
+- **A send with no observers is taken and lost.** nun is hot: `send`
+  returns `Ok` whether anyone heard or not, and a view built before its
+  first subscriber misses what is sent in between. A producer that cares
+  asks `sender.observers()` first, or waits on `sender.presence()` for a
+  sink; the answer can't go stale between the check and the send. A buffer
+  that keeps startup records until a sink arrives is a construct of its own
+  ([#330](https://github.com/ben-laird/sekhmet/issues/330)).
+
 - **On a shared upstream, construction order decides who hears first.** An
   operator attaches to its source when it is built, so in
   `receiver.merge([receiver.map((n) => n * 10)])` the mapped view, built

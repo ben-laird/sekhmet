@@ -152,7 +152,9 @@ export class Sender<in T> {
 	}
 
 	/**
-	 * Sends a value: delivers `Next(value)`.
+	 * Sends a value: delivers `Next(value)`. With no observers attached,
+	 * the value is taken and lost, and the result is still `Ok`: ask
+	 * {@linkcode Sender.observers} first if that matters.
 	 *
 	 * @param value The value
 	 * @returns `Ok`, or `Err` of who already ended the stream
