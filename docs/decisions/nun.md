@@ -360,6 +360,12 @@ while on an end the same `send` was dropped (#314).
   `send` from `release` is dropped on both paths, so no value arrives
   after `close()`. `OperatorSink.send` stays `void`; `release` is cleanup
   only, and a flush belongs in the observer's `Ended` arm.
+- **A throw while delivering the close goes to the panic hook (owner,
+  2026-12-09).** Delivered on `ending`, the close runs under the dispatch
+  signal's panic boundary, so a throw from a view's `deliver` is reported
+  through the runtime's hook, not as a panic in the lifetime's end report.
+  nun's own delivery never throws, so such a throw is an unexpected bug, and
+  the hook is where unexpected bugs are reported.
 - **F8** stays as documented: `using` (and `adopt`) order still picks the
   closer, since each view's close is delivered when its own lifetime ends.
 - **L1** moved to #331. Meanwhile the README says to defer a consumer's
