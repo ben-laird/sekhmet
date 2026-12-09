@@ -103,7 +103,10 @@ export function presence<T, R>(
 /**
  * A view of the receiver that closes itself once nobody is listening: when
  * its count drops to 0 after having been above 0, as its last subscription
- * or operator leaves. Opt-in refcounting, built on its `presence`: closing
+ * or operator leaves. A subscriber that leaves and another that joins in
+ * the same delivery keep it open: it closes only when its `observers` is 0
+ * as it hears the `Left({ count: 0 })`. Opt-in refcounting, built on its
+ * `presence`: closing
  * it delivers its close, `Closed({ by: "receiver" })` (or what the source's
  * close carries into), and stops it hearing `self`, so `self`'s count drops
  * too, and the signal travels up a chain one view at a time. A view nobody
@@ -151,18 +154,20 @@ export function closeWhenUnobserved<T, R>(
 		},
 	});
 	let observed = false;
-	const audience = presence(view);
-	subscribe(audience, (signal) => {
+	const listening = presence(view);
+	subscribe(listening, (signal) => {
 		if (!isNext(signal)) return;
 		const event = unwrap(signal);
 		if (isJoined(event)) {
 			observed = true;
-		} else if (observed && count(event) === 0) {
+		} else if (observed && count(event) === 0 && observers(view) === 0) {
+			// The event's count is from when it was queued; a join since then
+			// makes it stale, and the next leave to 0 closes the view instead
 			close(view);
 		}
 	});
 	lifetime(view).defer(() => {
-		close(audience);
+		close(listening);
 	});
 	return view;
 }

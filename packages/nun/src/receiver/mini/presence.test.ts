@@ -12,6 +12,8 @@ import { assertEquals } from "@std/assert";
 import { isDone } from "@/src/ending/mini/predicates.ts";
 import { count, isJoined } from "@/src/presence/mini/mod.ts";
 import { Sender } from "@/src/sender/mini/sender.ts";
+import { isNext } from "@/src/signal/mini/predicates.ts";
+import { unwrap } from "@/src/signal/mini/unwrap.ts";
 import { channel } from "./channel.ts";
 import { close, lifetime, type Receiver, subscribe } from "./core.ts";
 import { operator } from "./operator.ts";
@@ -398,5 +400,51 @@ Deno.test("closeWhenUnobserved passes values and the end through, and counts ope
 		unionKinds(lifetime(shared).phase()),
 		"Ended",
 		"the view should close when its only operator leaves",
+	);
+});
+
+Deno.test("closeWhenUnobserved stays open when its last subscriber is swapped in one delivery", () => {
+	/** The value on which the first subscriber hands over to the second. */
+	const SWAP_ON = 1;
+
+	/** The value sent once the swap is done. */
+	const AFTER_SWAP = 2;
+
+	// Given: a view whose only subscriber, on SWAP_ON, closes itself and
+	// subscribes another, whose values are recorded
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const shared = closeWhenUnobserved(receiver);
+	const heard: string[] = [];
+	subscribe(shared, (signal, subscription) => {
+		if (!isNext(signal) || unwrap(signal) !== SWAP_ON) return;
+		subscription.close();
+		subscribe(shared, (next) => {
+			heard.push(match(next)({ Next: (n) => `${n}`, Ended: () => "ended" }));
+		});
+	});
+
+	// When: the swap happens, then another value is sent
+	sender.send(SWAP_ON);
+	sender.send(AFTER_SWAP);
+
+	// Then: the view stayed open, and the new subscriber heard the next value
+	assertEquals(
+		unionKinds(lifetime(shared).phase()),
+		"Alive",
+		"a Left({ count: 0 }) made stale by a join should not close the view",
+	);
+
+	assertEquals(
+		observers(shared),
+		1,
+		"the new subscriber should still be attached",
+	);
+
+	assertEquals(
+		heard,
+		[`${AFTER_SWAP}`],
+		"the new subscriber should hear the value sent after the swap",
 	);
 });
