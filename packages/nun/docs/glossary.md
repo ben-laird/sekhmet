@@ -48,6 +48,12 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Signal** (`Signal<T, R = Ending>`): what a node delivers: `Next(value)`s,
   then at most one `Ended(outcome)`, matched exhaustively. `Next` is the
   primary variant: the bare `map`, `unwrap` and `inspect` act on it.
+- **Signal value**, **signal end** (`SignalValue<S>`, `SignalEnd<S>`): the
+  value type and the end type of a signal type `S`, mini or main, read from
+  its variants: `SignalValue` from `Next`'s payload, `SignalEnd` from the
+  `Ok` of `Ended`'s outcome. A mini function's second overload takes the
+  signal as a whole and reads its types with them, so it infers from a main
+  `Signal` whose value is an object.
 - **End** (`Ended(outcome)`): the signal that ends the stream, holding an
   [`Outcome`](../../../docs/glossary.md#outcome) of the stream's end type
   `R`. Nothing is delivered after it.
