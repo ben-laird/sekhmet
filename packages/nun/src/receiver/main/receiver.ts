@@ -197,15 +197,19 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	}
 
 	/**
-	 * Drops each value equal to the one just before it, so only changes pass:
-	 * `1, 1, 2, 2, 1` becomes `1, 2, 1`. Values are compared with `equals`,
-	 * `Object.is` by default. The last value is the output's own state, so
-	 * each receiver `distinct` returns compares from its own first value; the
-	 * end passes through.
+	 * Drops each value equal to the last value it passed, so only changes pass:
+	 * `1, 1, 2, 2, 1` becomes `1, 2, 1`, as RxJS's `distinctUntilChanged`
+	 * does. Values are compared with `equals`, `Object.is` by default. A
+	 * dropped value is never compared with, so a tolerance `equals` works as a
+	 * jitter filter: with `|a - b| < 5`, `0, 3, 6, 9, 12` becomes `0, 6, 12`,
+	 * and a slow drift still passes once it has moved far enough. The last
+	 * value passed is the output's own state, so each receiver `distinct`
+	 * returns compares from its own first value; the end passes through.
 	 *
-	 * @param options - How to compare a value with the one before it
-	 * @returns A receiver of the values that differ from the one before them
+	 * @param options - How to compare a value with the last one passed
+	 * @returns A receiver of the values that differ from the last one passed
 	 * @example
+	 * Only changes pass
 	 * ```ts
 	 * import { definePanicRuntime } from "@sekhmet/panic";
 	 * import { channel } from "@sekhmet/nun/channel";
@@ -223,6 +227,27 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 *
 	 * for (const tab of ["home", "home", "settings", "home"]) sender.send(tab);
 	 * assertEquals(heard, ["home", "settings", "home"]);
+	 * ```
+	 * @example
+	 * A tolerance filters jitter
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[] = [];
+	 * const moved = receiver.distinct({ equals: (a, b) => Math.abs(a - b) < 5 });
+	 * moved.subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (metres) => void heard.push(metres),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * for (const metres of [0, 3, 6, 9, 12]) sender.send(metres);
+	 * assertEquals(heard, [0, 6, 12]);
 	 * ```
 	 * @see {@link mini.distinct}
 	 */

@@ -17,7 +17,7 @@ function valuesOf<T, R>(receiver: Receiver<T, R>): T[] {
 	return heard;
 }
 
-Deno.test("distinct drops each value equal to the one just before it", () => {
+Deno.test("distinct drops each value equal to the last value it passed", () => {
 	// Given: a distinct view of a channel
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
@@ -72,6 +72,58 @@ Deno.test("distinct takes an equals for values that are equal but not identical"
 		heard.map((tab) => tab.id),
 		["home", "settings"],
 		"equals should decide what repeats",
+	);
+});
+
+/** How far apart two readings must be to count as a move. */
+const TOLERANCE = 5;
+
+/** Two readings closer than {@linkcode TOLERANCE} are the same. */
+function withinTolerance(previous: number, next: number): boolean {
+	return Math.abs(previous - next) < TOLERANCE;
+}
+
+Deno.test("distinct compares with the last value passed, so a tolerance filters jitter", () => {
+	// Given: a distinct view that treats readings within the tolerance as the same
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const heard = valuesOf(distinct(receiver, { equals: withinTolerance }));
+
+	// When: a slow drift, each step smaller than the tolerance
+	for (const n of [0, 3, 6, 9, 12]) {
+		sender.send(n);
+	}
+
+	// Then: a reading passes once it is far enough from the last one passed
+	assertEquals(
+		heard,
+		[0, 6, 12],
+		"a drift should pass each time it moves the tolerance from the last value passed",
+	);
+});
+
+Deno.test("with an equivalence, comparing with the last value passed drops each run to its first", () => {
+	// Given: a distinct view comparing words without regard to case
+	const { sender, receiver } = channel<string>({
+		panics: definePanicRuntime(),
+	});
+	const heard = valuesOf(
+		distinct(receiver, {
+			equals: (previous, next) => previous.toLowerCase() === next.toLowerCase(),
+		}),
+	);
+
+	// When: runs of one word in different cases
+	for (const word of ["Home", "HOME", "home", "Settings", "settings", "home"]) {
+		sender.send(word);
+	}
+
+	// Then: each run came through once, as its first value
+	assertEquals(
+		heard,
+		["Home", "Settings", "home"],
+		"an equivalence should pass the first value of each run",
 	);
 });
 
