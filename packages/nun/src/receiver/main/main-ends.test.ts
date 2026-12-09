@@ -17,6 +17,7 @@ import {
 import { assertType, type IsExact } from "@std/testing/types";
 import { channel } from "@/src/channel/channel.ts";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
+import type * as miniEnding from "@/src/ending/mini/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Receiver } from "./mod.ts";
 
@@ -349,4 +350,26 @@ Deno.test("main merge of a mini receiver viewed as main is typed with a main End
 
 	// Then: the merge's end type is the main Ending alone
 	assertType<IsExact<typeof merged, Receiver<number, Ending>>>(true);
+});
+
+Deno.test("main switchLatest of mini inner receivers ends with a main Ending, typed with a mini one too", () => {
+	// Given: a main stream of mini receivers, from a widget built with mini
+	const panics = definePanicRuntime();
+	const connections = channel<mini.Receiver<number>>({ panics });
+	const widget = mini.channel<number>({ panics });
+	const latest = connections.receiver.switchLatest();
+	const ends = endsOf(latest);
+
+	// When: the outer is done, then the mini inner it follows
+	connections.sender.send(widget.receiver);
+	connections.sender.done();
+	widget.sender.done();
+
+	// Then: the end is main at runtime, while the type keeps the inner's
+	// mini Ending, as merge's does (#337)
+	assertInstanceOf(ends[0], Ending, "the flatten's end should be main");
+
+	assertType<
+		IsExact<typeof latest, Receiver<number, Ending | miniEnding.Ending>>
+	>(true);
 });

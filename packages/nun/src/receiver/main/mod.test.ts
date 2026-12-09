@@ -462,3 +462,32 @@ Deno.test("main operator's carry gets the source's main end", () => {
 
 	assertInstanceOf(output, Receiver, "the output should be a main Receiver");
 });
+
+Deno.test("switchLatest and mergeAll are methods of a receiver of receivers, and return main Receivers", () => {
+	// Given: a main stream of main receivers, and one inner
+	const panics = definePanicRuntime();
+	const connections = channel<Receiver<string>>({ panics });
+	const connection = channel<string>({ panics });
+
+	// When: it is flattened both ways, and the inner sends
+	const latest = connections.receiver.switchLatest();
+	const all = connections.receiver.mergeAll();
+	const heardLatest = valuesOf(latest);
+	const heardAll = valuesOf(all);
+	connections.sender.send(connection.receiver);
+	connection.sender.send("line");
+
+	// Then: both are main Receivers that heard the inner's value
+	assertInstanceOf(latest, Receiver, "switchLatest should return main");
+
+	assertInstanceOf(all, Receiver, "mergeAll should return main");
+
+	assertType<IsExact<typeof latest, Receiver<string>>>(true);
+	assertType<IsExact<typeof all, Receiver<string>>>(true);
+
+	assertEquals(
+		[...heardLatest, ...heardAll],
+		["line", "line"],
+		"each flatten should pass the inner's value on",
+	);
+});

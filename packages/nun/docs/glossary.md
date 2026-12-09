@@ -150,7 +150,8 @@ and [variant](../../../docs/glossary.md#variant), and
 
 ## Combinators and time
 
-- **Combinator** (`map`, `filter`, `distinct`, `merge`, `debounce`, `let`): a function
+- **Combinator** (`map`, `filter`, `distinct`, `merge`, `switchLatest`,
+  `mergeAll`, `debounce`, `let`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
   desugars to it (a mini function). `distinct` is RxJS's
   `distinctUntilChanged`: it drops a value equal to the last value it
@@ -175,6 +176,24 @@ and [variant](../../../docs/glossary.md#variant), and
   `onErr: "drain"`, an `Err` retires only its own arm, and once every arm
   has ended the merge ends with the first `Err` it retired. A panic always
   ends it at once.
+- **Stream of streams** (`Receiver<Receiver<T>>`): a receiver whose values
+  are receivers, such as a socket announcing each connection. It does
+  nothing until it is flattened.
+- **Flatten** (`switchLatest`, `mergeAll`): turns a stream of streams into
+  a `Receiver<T>`, by a policy for which inner receivers are heard now.
+  Each ends as a merge does: an inner's clean end retires it, the flatten
+  ends once the outer and the inners it follows have ended, with the last
+  end as is, and an `Err` end or a panic, from the outer or an inner, ends
+  it at once. It unsubscribes from an inner it stops hearing and never
+  closes it: nothing owns a receiver it is handed.
+- **Switch** (`switchLatest`): the flatten that follows only the newest
+  inner receiver and drops the one before it, as a reconnecting feed or
+  an autocomplete does. Dropping an inner unsubscribes from it, so an
+  inner viewed through `closeWhenUnobserved` closes once the switch was
+  its last observer.
+- **Merge-all** (`mergeAll`): the flatten that follows every inner
+  receiver, interleaved in arrival order: a merge whose set of arms grows,
+  as a log collector's clients do.
 - **Scheduler** (`Scheduler`, `realScheduler()`): a clock and a cancelable
   deferral, always passed in, never a module-level default. A delay that is
   negative or not finite panics with a `nun/InvalidDelay` issue.

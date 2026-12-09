@@ -33,6 +33,7 @@
 		"./receiver/mini/envelope": "./src/receiver/mini/envelope.ts",
 		"./receiver/mini/let": "./src/receiver/mini/let.ts",
 		"./receiver/mini/fail-fast": "./src/receiver/mini/fail-fast.ts",
+		"./receiver/mini/flatten": "./src/receiver/mini/flatten.ts",
 		"./receiver/mini/merge": "./src/receiver/mini/merge.ts",
 		"./receiver/mini/operator": "./src/receiver/mini/operator.ts",
 		"./receiver/mini/transform": "./src/receiver/mini/transform.ts",

@@ -2,7 +2,8 @@
  * Tree-shakable `Receiver`: the read-only view of a node, and every
  * combinator as a free function taking the receiver first (`channel`,
  * `subscribe`, `close`, `values`, `map`, `filter`, `distinct`, `failFast`,
- * `merge`, `debounce`, `let`, `stamp`, `unwrap`), `audience` (who's
+ * `merge`, `switchLatest`, `mergeAll`, `debounce`, `let`, `stamp`,
+ * `unwrap`), `audience` (who's
  * listening to a receiver, a sender or an operator's sink) and
  * `closeWhenUnobserved`, and `operator` for
  * writing your own; for method chaining, import `@sekhmet/nun/receiver`
@@ -38,6 +39,7 @@ export * from "./debounce.ts";
 export * from "./distinct.ts";
 export * from "./envelope.ts";
 export * from "./fail-fast.ts";
+export * from "./flatten.ts";
 export * from "./let.ts";
 export * from "./merge.ts";
 export * from "./operator.ts";

@@ -141,9 +141,10 @@ export interface NewEndOperator<A, Q, T, R> {
  * operator is applied returns an output that has already ended.
  *
  * Every built-in combinator is one: `map`, `filter`, `distinct`,
- * `failFast`, `debounce` and `merge` (which hears its first arm as its
- * source and subscribes to the others), and `stamp` and `unwrap` through
- * `map`.
+ * `failFast`, `debounce`, `merge` (which hears its first arm as its
+ * source and subscribes to the others), `switchLatest` and `mergeAll`
+ * (which hear the outer receiver and subscribe to its inner ones), and
+ * `stamp` and `unwrap` through `map`.
  *
  * A combinator you build on it composes after one that changes the end
  * (such as `failFast`, whose end is a `Result`) only when it is generic in

@@ -97,6 +97,7 @@ defined in its [glossary](./docs/glossary.md).
 | `.failFast()`                                         | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`                                                                                                                                                                                                                                                             |
 | `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (`onErr: "stop"`) or a panic; `onErr: "drain"` retires an erring arm and ends with its `Err` once every arm has ended                                                                                                                                            |
 | `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                                                                                                                                                                                                                                                                            |
+| `.switchLatest()`, `.mergeAll()`                      | flatten a receiver of receivers: `switchLatest` follows the newest inner receiver and unsubscribes from the one it drops (without closing it); `mergeAll` follows every one. Each ends as `merge` does: once the outer and the inners it follows have ended, with the last end; at once on an `Err` or a panic, passed on unchanged                               |
 | `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends through the sink; `sink.end(r)` ends it on its own terms with `Ok(r)`, `sink.forward(outcome)` passes a source's end through, a panic included; `carry` maps ends into a new end type; to compose after one that changes the end (`failFast`), be generic in it: `throttle<T, R>`, not `throttle<T>` |
 | `.meta.audience()`                                    | who is listening to a view's node, read from its `meta` (on a receiver, a sender and an operator's sink): `observers()`, the count now; `presence()`, a new receiver of `Joined({ count })` and `Left({ count })`, the current count first; mini's is `audience(view)`                                                                                            |
 | `.closeWhenUnobserved()`                              | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                                                                                                                                                                   |
@@ -171,6 +172,46 @@ assertEquals(seen, ["a"]);
 Explicit type arguments (`mini.inspect<Hit, Ending>(signal, …)`) still pick the
 first overload. Enum's free `match` infers too, and so do the main signal's
 own methods (`signal.inspect(…)`).
+
+## Streams of streams
+
+A `Receiver<Receiver<T>>` emits whole streams, and does nothing until it is
+**flattened** into a `Receiver<T>`. Each flatten is a policy for which inner
+receivers are heard now: `switchLatest()` follows only the newest, as a
+reconnecting feed or an autocomplete does, and `mergeAll()` follows every
+one, as a log collector does. A changing set of sources is then a channel
+of receivers, with no hand-wired sender, and an inner receiver's panic
+comes out a panic, not a close.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel, type Receiver } from "@sekhmet/nun";
+
+const panics = definePanicRuntime();
+const connections = channel<Receiver<string>>({ panics });
+const heard: string[] = [];
+connections.receiver.switchLatest().subscribe((signal) => {
+	signal.inspect((message) => void heard.push(message));
+});
+
+const first = channel<string>({ panics });
+connections.sender.send(first.receiver);
+first.sender.send("hello");
+const second = channel<string>({ panics });
+connections.sender.send(second.receiver); // drops `first`
+first.sender.send("stale");
+second.sender.send("welcome back");
+assertEquals(heard, ["hello", "welcome back"]);
+```
+
+Both end as `merge` does: an inner's clean end retires it; the flatten ends
+once the outer has ended and so have the inners it follows, with the last
+end as is; an `Err` end or a panic, from the outer or an inner, ends it at
+once. A flatten unsubscribes from an inner receiver it stops hearing, and
+never closes it, since nothing owns a receiver it is handed: hand it an
+inner viewed through `.closeWhenUnobserved()` to close it when the switch
+drops it.
 
 ## Who's listening
 

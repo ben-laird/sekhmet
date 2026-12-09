@@ -216,8 +216,12 @@ Packages (`packages/`):
   main/mini, so mini hands out no main value.
   Combinators on the receiver (main/mini): `map`, `filter`, `distinct`,
   `failFast`, `merge` (array or `{ inputs, onErr }`), `debounce`, `let`,
-  `stamp`/`unwrap`, and `operator({ source, start })` for your own; only
-  `subscribe` reaches a node. Who's listening is opt-in: a view's
+  `stamp`/`unwrap`, the flattens of a `Receiver<Receiver<T>>`,
+  `switchLatest` (the newest inner; it unsubscribes from the one it drops,
+  never closing it) and `mergeAll` (every inner), which end as `merge`
+  does and pass an inner's panic on as a panic, and
+  `operator({ source, start })` for your own; only `subscribe` reaches a
+  node. Who's listening is opt-in: a view's
   `Audience`, `observers()` and `presence()` (a receiver of the `Presence`
   enum, `Joined({ count })` / `Left({ count })`, the current count first),
   built once per receiver, sender and operator's sink, read with main's

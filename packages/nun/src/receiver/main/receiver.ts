@@ -397,6 +397,124 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	}
 
 	/**
+	 * Flattens a stream of receivers by following only the newest: each inner
+	 * receiver `self` sends replaces the one before it, whose values stop
+	 * passing at once. A reconnecting feed is a channel of connections plus
+	 * `switchLatest`; so is autocomplete, where a new query drops the old
+	 * one's results. Its value type is the inner receivers', and its end type
+	 * the union of `self`'s and theirs.
+	 *
+	 * - **Its end.** An inner's clean end (`Ok(Done())`, `Ok(Closed({ by }))`)
+	 *   retires it, and the switch waits for the next one. `self`'s clean end
+	 *   ends the switch once the inner it follows has ended too, with that
+	 *   inner's end as is; with no inner left, with `self`'s own.
+	 * - **Failures**, as an arm's do a merge: an `Err` end (`failFast`'s
+	 *   `Ok(Err(error))`) or a `Panicked`, from `self` or the inner it
+	 *   follows, ends the switch at once, passed on unchanged, so a panic
+	 *   comes out a panic and never a close.
+	 * - **The inner it drops is unsubscribed from, not closed:** nothing owns
+	 *   a receiver it is handed. It stops counting as one of the dropped
+	 *   inner's observers, so an inner viewed through `closeWhenUnobserved`
+	 *   closes once the switch was its last observer. Its end, if it comes
+	 *   later, isn't heard.
+	 *
+	 * It is one observer of `self` and of the inner it follows. Closing the
+	 * switch, or its end, stops it hearing both; neither is closed. It runs
+	 * under `self`'s panic runtime.
+	 *
+	 * @template T - The type of the inner receivers' values
+	 * @template Q - The type of the inner receivers' end
+	 * @template R - The type of `self`'s end
+	 * @returns A receiver of the newest inner receiver's values
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { type Receiver } from "@sekhmet/nun/receiver";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const panics = definePanicRuntime();
+	 * const connections = channel<Receiver<string>>({ panics });
+	 * const first = channel<string>({ panics });
+	 * const second = channel<string>({ panics });
+	 * const heard: string[] = [];
+	 * connections.receiver.switchLatest().subscribe((signal) => {
+	 * 	match(signal)({ Next: (line) => void heard.push(line), Ended: () => {} });
+	 * });
+	 *
+	 * connections.sender.send(first.receiver);
+	 * first.sender.send("hello");
+	 * connections.sender.send(second.receiver);
+	 * first.sender.send("stale");
+	 * second.sender.send("again");
+	 * assertEquals(heard, ["hello", "again"]);
+	 * ```
+	 * @see {@link mini.switchLatest}
+	 */
+	switchLatest<T, Q, R>(
+		this: Receiver<mini.Receiver<T, Q>, R>,
+	): Receiver<T, R | Q> {
+		return Receiver.fromMini(mini.switchLatest<T, Q, R>(this));
+	}
+
+	/**
+	 * Flattens a stream of receivers by following every one: each inner
+	 * receiver `self` sends is merged in as it arrives, and their values
+	 * interleave in arrival order. Per-connection logs into one feed is a
+	 * channel of connections plus `mergeAll`. It is `merge` over a set of
+	 * arms that grows, and ends as a merge does. Its value type is the inner
+	 * receivers', and its end type the union of `self`'s and theirs.
+	 *
+	 * - **Its end.** An inner's clean end (`Ok(Done())`, `Ok(Closed({ by }))`)
+	 *   retires it. `self`'s clean end stops new arms; the flatten ends once
+	 *   every inner it follows has ended too, with the last one's end as is;
+	 *   with none left, with `self`'s own.
+	 * - **Failures**, as merge's default `onErr: "stop"`: an `Err` end
+	 *   (`failFast`'s `Ok(Err(error))`) or a `Panicked`, from `self` or any
+	 *   inner, ends it at once, passed on unchanged, so a panic comes out a
+	 *   panic and never a close, and it stops hearing the rest.
+	 *
+	 * It is one observer of `self` and of each inner it follows. Closing it,
+	 * or its end, stops it hearing all of them; none is closed: nothing owns
+	 * a receiver it is handed. It runs under `self`'s panic runtime.
+	 *
+	 * @template T - The type of the inner receivers' values
+	 * @template Q - The type of the inner receivers' end
+	 * @template R - The type of `self`'s end
+	 * @returns A receiver of every inner receiver's values
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { type Receiver } from "@sekhmet/nun/receiver";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const panics = definePanicRuntime();
+	 * const connections = channel<Receiver<string>>({ panics });
+	 * const alice = channel<string>({ panics });
+	 * const bob = channel<string>({ panics });
+	 * const heard: string[] = [];
+	 * connections.receiver.mergeAll().subscribe((signal) => {
+	 * 	match(signal)({ Next: (line) => void heard.push(line), Ended: () => {} });
+	 * });
+	 *
+	 * connections.sender.send(alice.receiver);
+	 * connections.sender.send(bob.receiver);
+	 * alice.sender.send("alice: hi");
+	 * bob.sender.send("bob: hey");
+	 * assertEquals(heard, ["alice: hi", "bob: hey"]);
+	 * ```
+	 * @see {@link mini.mergeAll}
+	 */
+	mergeAll<T, Q, R>(
+		this: Receiver<mini.Receiver<T, Q>, R>,
+	): Receiver<T, R | Q> {
+		return Receiver.fromMini(mini.mergeAll<T, Q, R>(this));
+	}
+
+	/**
 	 * Hands the receiver to `fn` and returns what it returns, so a combinator
 	 * written in user code joins a method chain:
 	 * `receiver.map(f).let(stamp({ scheduler }))`. It is exported as `let`,
