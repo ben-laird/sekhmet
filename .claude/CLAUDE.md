@@ -209,15 +209,17 @@ Packages (`packages/`):
   ends at the first `Err` with `Ended(Ok(Err(error)))`. A main receiver's
   ends are main values (main `channel`'s `Ending`s, main `failFast`'s
   `Result`s), and main `for await` is main `values()`; `Sender` and
-  `Subscription` are main/mini, so mini hands out no main value. Combinators on the
-  receiver (main/mini): `map`, `filter`, `distinct`, `failFast`, `merge`
-  (array or `{ inputs, onErr }`), `debounce`, `let`, `stamp`/`unwrap`, and
-  `operator({ source, start })` for your own; only `subscribe` reaches a
-  node. Who's listening is opt-in: `observers()` and `presence()` (a
-  receiver of the `Presence` enum, `Joined({ count })` / `Left({ count })`,
-  the current count first) on a receiver, a sender and an operator's sink,
-  and `closeWhenUnobserved()` for refcounting. The async edge is `values({ rejectErr, preventCancel })`, which
-  yields values and holds the end in `ended`; a panic rejects the loop. A
+  `Subscription` are main/mini, so mini hands out no main value.
+  Combinators on the receiver (main/mini): `map`, `filter`, `distinct`,
+  `failFast`, `merge` (array or `{ inputs, onErr }`), `debounce`, `let`,
+  `stamp`/`unwrap`, and `operator({ source, start })` for your own; only
+  `subscribe` reaches a node. Who's listening is opt-in: `observers()` and
+  `presence()` (a receiver of the `Presence` enum, `Joined({ count })` /
+  `Left({ count })`, the current count first) on a receiver, a sender and
+  an operator's sink (a self-built `Sender` takes its `audience`), and
+  `closeWhenUnobserved()` for refcounting. The async edge is
+  `values({ rejectErr, preventCancel })`, which yields values and holds the
+  end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
   Its enum unwraps panic through enum's `assertIsolated`, and its own panic
   carries an issue: `nun/InvalidDelay`. Its decision record is

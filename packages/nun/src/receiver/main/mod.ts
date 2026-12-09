@@ -5,8 +5,9 @@
  * The `Receiver` class is generated from mini (`./receiver.ts`, by
  * `deno task gen:main`); it borrows `subscribe`, `values`, `failFast` and
  * `presence` from the hand-written `./core.ts`, `./fail-fast.ts` and
- * `./presence.ts`, which hand out main values. `operator` and `stamp` are hand-written too, so the main
- * layout matches mini's `@sekhmet/nun/receiver/mini`.
+ * `./presence.ts`, which hand out main values. `operator` and `stamp` are
+ * hand-written too, so the main layout matches mini's
+ * `@sekhmet/nun/receiver/mini`.
  *
  * @example
  * ```ts
