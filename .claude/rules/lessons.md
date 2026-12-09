@@ -72,9 +72,14 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   decision 7 banned compiler-only members such as `"~types"` (2026-12-02), but
   it lived only in enum's record, and the nun redesign reintroduced one that
   two reviews missed (2026-12-08)._
-- **Dogfood in the main checkout, not an agent worktree.** Example scenarios
-  that exercise a new API go on their own branch, checked out in the main
-  checkout, so the owner can open them in the editor; the prototype itself
-  still gets its own worktree. Ask first if the main checkout is dirty or
-  another session is writing there. _Why: the owner couldn't see nun's
-  round-two scenarios under `.claude/worktrees/` (2026-12-08)._
+- **Agents write in their own worktrees; the owner dogfoods in the main
+  checkout.** The owner prefers that no agent writes in the main checkout,
+  dogfood scenarios included; override it only for a reason you can state.
+  To put an agent's work in front of the owner, free its branch once the agent
+  has finished (`git worktree remove <tree>`, or
+  `git -C <tree> switch --detach`; git won't check out one branch in two
+  trees), then `git switch <branch>` in the main checkout, which must be clean.
+  Ask first if it's dirty or another session is writing there. _Why: the owner
+  couldn't see nun's round-two scenarios under `.claude/worktrees/`
+  (2026-12-08), and wants to dogfood in the IDE without agents writing there
+  (2026-12-09)._
