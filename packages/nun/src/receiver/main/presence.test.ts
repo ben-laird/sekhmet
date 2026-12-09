@@ -1,7 +1,8 @@
 /**
  * Main's who's listening: a main view's `presence` is a main receiver of
  * main `Presence`s, ending with a main `Ending`, on a receiver, a sender
- * and an operator's sink; `observers` is a method.
+ * and an operator's sink; `observers` and `closeWhenUnobserved` are
+ * methods.
  */
 
 import { definePanicRuntime } from "@sekhmet/panic";
@@ -116,5 +117,24 @@ Deno.test("a main operator's sink hands out a main presence stream", () => {
 		kinds,
 		[true, true, true],
 		"a main sink's presence should be main throughout",
+	);
+});
+
+Deno.test("main closeWhenUnobserved returns a main view that closes at 1 to 0", () => {
+	// Given: a main view that closes when unobserved, with one subscriber
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	const shared = receiver.closeWhenUnobserved();
+	const subscription = shared.subscribe(() => {});
+
+	// When: its only subscriber closes
+	subscription.close();
+
+	// Then: it was a main Receiver, and it closed
+	assertInstanceOf(shared, Receiver, "the view should be a main Receiver");
+
+	assertEquals(
+		shared.lifetime().phase().isEnded(),
+		true,
+		"the view should close when its last subscriber leaves",
 	);
 });

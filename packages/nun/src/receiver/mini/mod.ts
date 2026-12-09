@@ -2,8 +2,8 @@
  * Tree-shakable `Receiver`: the read-only view of a node, and every
  * combinator as a free function taking the receiver first (`channel`,
  * `subscribe`, `close`, `values`, `map`, `filter`, `distinct`, `failFast`,
- * `merge`, `debounce`, `let`, `stamp`, `unwrap`), `observers` and `presence`
- * for who's listening, and `operator` for writing your own; for method chaining, import
+ * `merge`, `debounce`, `let`, `stamp`, `unwrap`), `observers`, `presence` and
+ * `closeWhenUnobserved` for who's listening, and `operator` for writing your own; for method chaining, import
  * `@sekhmet/nun/receiver` instead.
  *
  * @example

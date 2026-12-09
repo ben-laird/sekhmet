@@ -1,10 +1,11 @@
 /**
  * Who's listening: `observers`, the count now, and `presence`, a stream of
  * `Joined({ count })` and `Left({ count })`, the current count first, on a
- * receiver, a sender and an operator's sink.
+ * receiver, a sender and an operator's sink; and `closeWhenUnobserved`,
+ * opt-in refcounting built on it.
  */
 
-import { match } from "@sekhmet/enum/core/mini";
+import { match, unionKinds } from "@sekhmet/enum/core/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
@@ -12,9 +13,9 @@ import { isDone } from "@/src/ending/mini/predicates.ts";
 import { count, isJoined } from "@/src/presence/mini/mod.ts";
 import { Sender } from "@/src/sender/mini/sender.ts";
 import { channel } from "./channel.ts";
-import { close, type Receiver, subscribe } from "./core.ts";
+import { close, lifetime, type Receiver, subscribe } from "./core.ts";
 import { operator } from "./operator.ts";
-import { observers, presence } from "./presence.ts";
+import { closeWhenUnobserved, observers, presence } from "./presence.ts";
 import { map } from "./transform.ts";
 
 /**
@@ -335,5 +336,67 @@ Deno.test("an operator's sink counts and hears who's listening to its output", (
 		log,
 		["count 0", "count 1", "observers 1", "count 0", "ended"],
 		"the sink should hear and count who's listening to the output",
+	);
+});
+
+Deno.test("closeWhenUnobserved stays open with nobody yet, and closes at 1 to 0", () => {
+	// Given: a view that closes when unobserved, and its subscribers' ends
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const shared = closeWhenUnobserved(receiver);
+	const openAtCreation = unionKinds(lifetime(shared).phase());
+
+	// When: two subscribe, then both close
+	const first = subscribe(shared, () => {});
+	const second = subscribe(shared, () => {});
+	first.close();
+	const openWithOne = unionKinds(lifetime(shared).phase());
+	second.close();
+
+	// Then: it was open with nobody yet and with one left, closed at 0, and
+	// let go of its source, which still takes values
+	assertEquals(
+		[openAtCreation, openWithOne, unionKinds(lifetime(shared).phase())],
+		["Alive", "Alive", "Ended"],
+		"the view should close only when its count drops from 1 to 0",
+	);
+
+	assertEquals(
+		observers(receiver),
+		0,
+		"the closed view should leave its source",
+	);
+
+	assertEquals(
+		sender.send(1),
+		Ok(undefined),
+		"closing the view should leave the source taking values",
+	);
+});
+
+Deno.test("closeWhenUnobserved passes values and the end through, and counts operators", () => {
+	// Given: a view that closes when unobserved, read through an operator
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const shared = closeWhenUnobserved(receiver);
+	const doubled = map(shared, (n) => n * 2);
+	const heard: string[] = [];
+	subscribe(doubled, (signal) => {
+		heard.push(match(signal)({ Next: (n) => `${n}`, Ended: () => "ended" }));
+	});
+
+	// When: a value is sent, then the operator's output closes
+	sender.send(1);
+	close(doubled);
+
+	// Then: the value came through, and the view closed when the operator left
+	assertEquals(heard, ["2", "ended"], "values should pass through the view");
+
+	assertEquals(
+		unionKinds(lifetime(shared).phase()),
+		"Ended",
+		"the view should close when its only operator leaves",
 	);
 });

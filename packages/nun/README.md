@@ -98,6 +98,7 @@ defined in its [glossary](./docs/glossary.md).
 | `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                                                                                                                                     |
 | `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type                                                                                               |
 | `.observers()`, `.presence()`                         | who is listening to a view's node: the count now; a new receiver of `Joined({ count })` and `Left({ count })`, the current count first (on a receiver, a sender and an operator's sink)                                    |
+| `.closeWhenUnobserved()`                              | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                            |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                   |
 | `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                                                                                                                                        |
 | `Signal`, `Ending`, `SubscriptionStatus`, `Presence`  | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini; match one with `match` from `@sekhmet/enum/core/mini`                                                                             |
@@ -145,6 +146,11 @@ each node and lets anyone ask:
 Both are on a receiver, a sender and an operator's sink, so a producer can
 pause when nobody is listening and an operator can stop its timers. Nothing
 changes for anyone who doesn't ask: the data stream gains no signals.
+
+Refcounting is opt-in too: `receiver.closeWhenUnobserved()` returns a view
+that closes itself once its last subscription or operator leaves (its count
+drops to 0 after having been above 0). Its close stops it hearing its
+source, so the source's count drops in turn.
 
 ```ts
 import { definePanicRuntime } from "@sekhmet/panic";

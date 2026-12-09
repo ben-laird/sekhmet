@@ -99,6 +99,9 @@ and [variant](../../../docs/glossary.md#variant), and
   after the delivery it happened in. When the node's stream ends it hears
   the leaves down to 0, then ends with `Done()`. Each call makes a new one;
   only who calls it pays, and the data stream gains nothing.
+- **Refcounting** (`closeWhenUnobserved()`): opt-in, built on presence: a
+  view that closes itself when its count drops to 0 after having been
+  above 0. A view nobody has joined yet stays open.
 
 ## Combinators and time
 

@@ -213,7 +213,10 @@ Packages (`packages/`):
   receiver (main/mini): `map`, `filter`, `distinct`, `failFast`, `merge`
   (array or `{ inputs, onErr }`), `debounce`, `let`, `stamp`/`unwrap`, and
   `operator({ source, start })` for your own; only `subscribe` reaches a
-  node. The async edge is `values({ rejectErr, preventCancel })`, which
+  node. Who's listening is opt-in: `observers()` and `presence()` (a
+  receiver of the `Presence` enum, `Joined({ count })` / `Left({ count })`,
+  the current count first) on a receiver, a sender and an operator's sink,
+  and `closeWhenUnobserved()` for refcounting. The async edge is `values({ rejectErr, preventCancel })`, which
   yields values and holds the end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
   Its enum unwraps panic through enum's `assertIsolated`, and its own panic

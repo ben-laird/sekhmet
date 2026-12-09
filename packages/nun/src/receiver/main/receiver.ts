@@ -429,6 +429,38 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	}
 
 	/**
+	 * A view of the receiver that closes itself once nobody is listening: when
+	 * its count drops to 0 after having been above 0, as its last subscription
+	 * or operator leaves. Opt-in refcounting, built on its `presence`: closing
+	 * it delivers its close, `Closed({ by: "receiver" })` (or what the source's
+	 * close carries into), and stops it hearing `self`, so `self`'s count drops
+	 * too, and the signal travels up a chain one view at a time. A view nobody
+	 * has joined yet stays open. `self` itself is untouched.
+	 *
+	 * @returns A view that closes when its last observer leaves
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { unionKinds } from "@sekhmet/enum/core/mini";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const shared = receiver.closeWhenUnobserved();
+	 * const subscription = shared.subscribe(() => {});
+	 * assertEquals(receiver.observers(), 1);
+	 *
+	 * subscription.close();
+	 * assertEquals(unionKinds(shared.lifetime().phase()), "Ended");
+	 * assertEquals(receiver.observers(), 0);
+	 * ```
+	 * @see {@link mini.closeWhenUnobserved}
+	 */
+	closeWhenUnobserved(): Receiver<T, R> {
+		return Receiver.fromMini(mini.closeWhenUnobserved<T, R>(this));
+	}
+
+	/**
 	 * Maps each value, and passes the end through. A mapping that throws is a
 	 * bug: the panic is reported once, the output stops hearing `self`, and
 	 * its subscribers hear `Ended(Panicked(payload))`. `self` and its other
