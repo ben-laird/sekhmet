@@ -12,7 +12,6 @@ import { Ok as Returned } from "@sekhmet/panic/outcome/mini";
 import {
 	Closed,
 	type Closer,
-	type Closing,
 	Done,
 	type Ending,
 } from "@/src/ending/mini/core.ts";
@@ -22,13 +21,14 @@ import type { Receiver } from "@/src/receiver/mini/core.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 
 /**
- * Where a sender's signals go: it takes a signal, or refuses it with who
- * already ended the stream (`{ by: "sender" }` after `done` or `close`,
- * `{ by: "receiver" }` once the receiver closed).
+ * Where a sender's signals go: it takes a signal, or refuses it with how
+ * the stream already ended, the same `Ending` the receiver's subscribers
+ * heard: `Done()` after `done`, `Closed({ by: "sender" })` after `close`,
+ * `Closed({ by: "receiver" })` once the receiver closed.
  *
  * @template T The type of the values
  */
-export type Deliver<T> = (signal: Signal<T>) => Result<void, Closing>;
+export type Deliver<T> = (signal: Signal<T>) => Result<void, Ending>;
 
 /**
  * Who's listening to what a sender delivers into: the count now, and a new
@@ -63,8 +63,9 @@ export interface Audience {
  * into the stream's end.
  *
  * `send` and `done` return what its `deliver` returns: `Ok`, or `Err` of
- * who already ended the stream: `{ by: "sender" }` (you did, with `done` or
- * `close`) or `{ by: "receiver" }` (stop producing).
+ * how the stream already ended, the same `Ending` its subscribers heard:
+ * `Done()` (you finished it), `Closed({ by: "sender" })` (you closed it) or
+ * `Closed({ by: "receiver" })` (stop producing).
  *
  * Get one from mini's `channel`; main's `channel` hands out the main
  * `Sender`, whose `send` and `done` return main `Result`s.
@@ -75,6 +76,7 @@ export interface Audience {
  * ```ts
  * import { unionKinds } from "@sekhmet/enum/core/mini";
  * import { isOk, unwrapErr } from "@sekhmet/enum/result/mini";
+ * import { Closed } from "@sekhmet/nun/ending/mini";
  * import { channel, close, subscribe } from "@sekhmet/nun/receiver/mini";
  * import { definePanicRuntime } from "@sekhmet/panic/mini";
  * import { assertEquals } from "@std/assert";
@@ -85,7 +87,7 @@ export interface Audience {
  *
  * assertEquals(isOk(sender.send("hi")), true);
  * close(receiver);
- * assertEquals(unwrapErr(sender.send("late")), { by: "receiver" });
+ * assertEquals(unwrapErr(sender.send("late")), Closed({ by: "receiver" }));
  * assertEquals(heard, ["Next", "Ended"]);
  * ```
  */
@@ -157,19 +159,22 @@ export class Sender<in T> {
 	 * {@linkcode Sender.observers} first if that matters.
 	 *
 	 * @param value The value
-	 * @returns `Ok`, or `Err` of who already ended the stream
+	 * @returns `Ok`, or `Err` of how the stream already ended: `Done()` or
+	 *   `Closed({ by })`
 	 */
-	send(value: T): Result<void, Closing> {
+	send(value: T): Result<void, Ending> {
 		return this.#deliver(Next(value));
 	}
 
 	/**
 	 * Ends the stream: the producer finished. Delivers `Ended(Ok(Done()))`.
-	 * The sender's lifetime goes on; `close` ends it.
+	 * The sender's lifetime goes on; `close` ends it. A stream that already
+	 * ended refuses it: a second `done()` returns `Err(Done())`.
 	 *
-	 * @returns `Ok`, or `Err` of who already ended the stream
+	 * @returns `Ok`, or `Err` of how the stream already ended: `Done()` or
+	 *   `Closed({ by })`
 	 */
-	done(): Result<void, Closing> {
+	done(): Result<void, Ending> {
 		return this.#deliver(Ended(Returned(Done())));
 	}
 

@@ -1,6 +1,7 @@
 /**
  * The mini Sender: mini's channel hands it out, and it hands back mini
- * Results, and delivers mini signals to a sink of your own.
+ * Results whose refusal is how the stream already ended, a mini `Ending`,
+ * and delivers mini signals to a sink of your own.
  */
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini";
@@ -10,8 +11,9 @@ import { isOk, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import * as outcomes from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
+import * as endings from "@/src/ending/main/mod.ts";
 import { closed } from "@/src/ending/mini/accessors.ts";
-import type { Closing } from "@/src/ending/mini/core.ts";
+import { Closed, type Closing, Done } from "@/src/ending/mini/core.ts";
 import { channel } from "@/src/receiver/mini/channel.ts";
 import { close, subscribe } from "@/src/receiver/mini/core.ts";
 import * as nun from "@/src/sender/main/mod.ts";
@@ -37,14 +39,16 @@ Deno.test("mini's channel hands out a mini sender, whose sends return mini Resul
 	const heard: string[] = [];
 	subscribe(receiver, (signal) => void heard.push(describe(signal)));
 
-	// When: it sends, finishes, then sends again
+	// When: it sends, finishes, then sends and finishes again
 	const sent = sender.send(1);
 	const done = sender.done();
 	const late = sender.send(2);
+	const again = sender.done();
 
-	// Then: every result is mini, and the late send is refused by the sender
+	// Then: every result is mini, and both late deliveries are refused with
+	// how the stream ended: a mini Done
 	assertEquals(
-		[sent, done, late].some((result) => result instanceof main.Result),
+		[sent, done, late, again].some((result) => result instanceof main.Result),
 		false,
 		"a mini sender should hand back mini Results",
 	);
@@ -55,8 +59,16 @@ Deno.test("mini's channel hands out a mini sender, whose sends return mini Resul
 
 	assertEquals(
 		unwrapErr(late),
-		{ by: "sender" },
-		"a send after done should be refused by the sender",
+		Done(),
+		"a send after done should be Err(Done)",
+	);
+
+	assertEquals(unwrapErr(again), Done(), "done after done should be Err(Done)");
+
+	assertEquals(
+		unwrapErr(late) instanceof endings.Ending,
+		false,
+		"the refusal should be a mini Ending",
 	);
 
 	assertEquals(heard, ["next 1", "ended"], "the subscriber should hear both");
@@ -91,7 +103,23 @@ Deno.test("a sender delivers its close before a cleanup deferred on its lifetime
 	);
 });
 
-Deno.test("once a mini receiver closes, a send is refused by the receiver", () => {
+Deno.test("once a mini sender closes, a send is refused as closed by the sender", () => {
+	// Given: a mini channel
+	const { sender } = channel<number>({ panics: definePanicRuntime() });
+
+	// When: the sender closes, then sends
+	sender.close();
+	const refused = sender.send(1);
+
+	// Then: the refusal says the sender closed
+	assertEquals(
+		unwrapErr(refused),
+		Closed({ by: "sender" }),
+		"a send after the sender closed should be Err(Closed({ by: sender }))",
+	);
+});
+
+Deno.test("once a mini receiver closes, a send is refused as closed by the receiver", () => {
 	// Given: a mini channel
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
@@ -104,8 +132,8 @@ Deno.test("once a mini receiver closes, a send is refused by the receiver", () =
 	// Then: the refusal says the receiver closed
 	assertEquals(
 		unwrapErr(refused),
-		{ by: "receiver" },
-		"a send after the receiver closed should be refused by the receiver",
+		Closed({ by: "receiver" }),
+		"a send after the receiver closed should be Err(Closed({ by: receiver }))",
 	);
 });
 

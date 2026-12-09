@@ -6,7 +6,6 @@
  * @module
  */
 
-import { match } from "@sekhmet/enum/core/mini";
 import { isSome, type Option, Some, unwrap } from "@sekhmet/enum/option/mini";
 import {
 	Ok as Accepted,
@@ -17,8 +16,8 @@ import {
 } from "@sekhmet/enum/result/mini";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import { Ok, type Outcome } from "@sekhmet/panic/outcome/mini";
-import type { Closing, Ending } from "@/src/ending/mini/core.ts";
+import { Ok, resume } from "@sekhmet/panic/outcome/mini";
+import type { Ending } from "@/src/ending/mini/core.ts";
 import { CENSUS, CLOSED, Nun, OBSERVE } from "@/src/kernel/nun.ts";
 import { Ended, type Signal } from "@/src/signal/mini/core.ts";
 import { Receiver } from "./core.ts";
@@ -72,7 +71,9 @@ export function receiverOf<T, R>({
 
 /**
  * Internal: a new node, handed out as a way to deliver into it and its
- * read view. Each `channel` builds its own form of `Sender` over `deliver`,
+ * read view. Its `deliver` refuses a signal after the end with how the
+ * stream ended: `Done`, or `Closed({ by })`, the same `Ending` a
+ * subscriber heard. Each `channel` builds its own form of `Sender` over `deliver`,
  * and its ends in its own form: `closed`, the receiver's close, is mini's
  * `Closed({ by: "receiver" })` for mini's `channel`, main's for main's.
  *
@@ -87,7 +88,7 @@ export function open<T, R extends Ending>({
 	readonly panics: PanicBoundary;
 	readonly closed: R;
 }): {
-	readonly deliver: (signal: Signal<T, R>) => Result<void, Closing>;
+	readonly deliver: (signal: Signal<T, R>) => Result<void, R>;
 	readonly receiver: Receiver<T, R>;
 } {
 	const node = new Nun<T, R>({ panics });
@@ -95,7 +96,8 @@ export function open<T, R extends Ending>({
 		deliver: (signal) => {
 			const delivered = node.deliver(signal);
 			if (isErr(delivered)) {
-				return Err(refusal(unwrapErr(delivered)));
+				// A channel's views end it only `Ok`; a `Panicked` end is a bug, resumed
+				return Err(resume(unwrapErr(delivered)));
 			}
 			return Accepted(undefined);
 		},
@@ -106,18 +108,4 @@ export function open<T, R extends Ending>({
 			release: () => {},
 		}),
 	};
-}
-
-/** Who already ended the stream, read from its end. */
-function refusal(end: Outcome<Ending>): Closing {
-	const sender: Closing = { by: "sender" };
-	return match(end)({
-		Ok: (ending) => {
-			return match(ending)({
-				Done: () => sender,
-				Closed: (closing) => closing,
-			});
-		},
-		Panicked: () => sender,
-	});
 }

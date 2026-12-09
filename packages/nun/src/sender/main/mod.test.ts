@@ -1,6 +1,6 @@
 /**
  * The Sender: a view that sends, finishes and closes, and hands back main
- * Results whose refusal says who already ended the stream.
+ * Results whose refusal is how the stream already ended, a main `Ending`.
  */
 
 import * as core from "@sekhmet/enum/core/mini";
@@ -9,7 +9,7 @@ import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
-import { Ending } from "@/src/ending/main/mod.ts";
+import { Closed, Done, Ending } from "@/src/ending/main/mod.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Sender } from "./mod.ts";
@@ -42,16 +42,17 @@ function heardChannel(): {
 	return { sender, receiver, heard };
 }
 
-Deno.test("send and done return main Results; after done a send is refused by the sender", () => {
+Deno.test("send and done return main Results; after done a send is refused with Done", () => {
 	// Given: a channel with a subscriber
 	const { sender, heard } = heardChannel();
 
-	// When: it sends, finishes, then sends again
+	// When: it sends, finishes, then sends and finishes again
 	const sent = sender.send(1);
 	const done = sender.done();
 	const late = sender.send(2);
+	const again = sender.done();
 
-	// Then: the late send is refused with who ended it: the sender itself
+	// Then: both late deliveries are refused with how the stream ended: Done
 	assertInstanceOf(sent, Result, "a delivery should hand back a main Result");
 
 	assertEquals(sent.isOk(), true, "a send before the end should be Ok");
@@ -60,14 +61,50 @@ Deno.test("send and done return main Results; after done a send is refused by th
 
 	assertEquals(
 		late.unwrapErr(),
-		{ by: "sender" },
-		"a send after done should be refused by the sender",
+		Done(),
+		"a send after done should be Err(Done)",
+	);
+
+	assertEquals(
+		again.unwrapErr(),
+		Done(),
+		"done after done should be Err(Done)",
+	);
+
+	assertInstanceOf(
+		late.unwrapErr(),
+		Ending,
+		"the refusal should be a main Ending",
 	);
 
 	assertEquals(heard, ["next 1", "done"], "the subscriber should hear both");
 });
 
-Deno.test("once the receiver closes, a send is refused by the receiver", () => {
+Deno.test("once the sender closes, a send is refused as closed by the sender", () => {
+	// Given: a channel with a subscriber
+	const { sender, heard } = heardChannel();
+
+	// When: the sender closes, then sends
+	sender.close();
+	const refused = sender.send(1);
+
+	// Then: the refusal is the same Ending the subscriber heard
+	assertEquals(
+		refused.unwrapErr(),
+		Closed({ by: "sender" }),
+		"a send after the sender closed should be Err(Closed({ by: sender }))",
+	);
+
+	assertInstanceOf(
+		refused.unwrapErr(),
+		Ending,
+		"the refusal should be a main Ending",
+	);
+
+	assertEquals(heard, ["closed by sender"], "the subscriber hears the close");
+});
+
+Deno.test("once the receiver closes, a send is refused as closed by the receiver", () => {
 	// Given: a channel with a subscriber
 	const { sender, receiver, heard } = heardChannel();
 
@@ -78,8 +115,14 @@ Deno.test("once the receiver closes, a send is refused by the receiver", () => {
 	// Then: the refusal says the receiver closed, so the producer can stop
 	assertEquals(
 		refused.unwrapErr(),
-		{ by: "receiver" },
-		"a send after the receiver closed should be refused by the receiver",
+		Closed({ by: "receiver" }),
+		"a send after the receiver closed should be Err(Closed({ by: receiver }))",
+	);
+
+	assertInstanceOf(
+		refused.unwrapErr(),
+		Ending,
+		"the refusal should be a main Ending",
 	);
 
 	assertEquals(heard, ["closed by receiver"], "the subscriber hears the close");

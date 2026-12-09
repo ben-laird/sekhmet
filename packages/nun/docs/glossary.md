@@ -33,6 +33,10 @@ and [variant](../../../docs/glossary.md#variant), and
   mini `Result`s, main's main ones, and a main sender over your own
   `Deliver` hands it main signals. A sender you build yourself takes an
   **audience**, the source of its count.
+- **Refusal** (`Err(ending)` from `send` or `done`): a delivery after the
+  stream ended is refused with how it ended, the same **ending** its
+  subscribers heard: `Err(Done())` after `done()`, `Err(Closed({ by }))`
+  after a close. Main's is a main `Ending`, mini's a mini one.
 - **Receiver** (`Receiver<out T, out R>`): the read-only view, and the
   grouping: anyone may subscribe. It carries every combinator. Covariant in
   its values and its end.
@@ -50,7 +54,8 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Ending** (`Ending`, `Done()`, `Closed({ by })`): a clean end: the
   producer finished, or a connection was severed and `by` (the **closer**,
   `"sender"` or `"receiver"`) says by whom. The receiver decides whether a
-  close is an error.
+  close is an error. A sender's refusal is an ending too.
+- **Closing** (`Closing`, `{ by }`): `Closed`'s payload, naming the closer.
 - **Panicked** (`Ended(Panicked(payload))`): a bug upstream threw. The
   payload is the `Panic` the boundary caught, reported once.
 - **Fail fast** (`failFast`): lifts a stream of `Result`s into one of `Ok`

@@ -4,7 +4,7 @@
  * independent lifetimes. Closing the sender ends the stream for everyone
  * with `Closed({ by: "sender" })`; closing the receiver ends it with
  * `Closed({ by: "receiver" })` and refuses the sender from then on, with
- * that same `Closing`; closing a subscription only stops that one member
+ * that same `Ending`; closing a subscription only stops that one member
  * hearing. Each subscription's status can be read at any time and matched,
  * and every view closes at the end of a `using` scope: bind the receiver
  * first and the sender second, so the sender closes first.
@@ -15,6 +15,7 @@
 
 import * as core from "@sekhmet/enum/core/mini";
 import { channel, type Receiver, type Subscription } from "@sekhmet/nun";
+import { Closed } from "@sekhmet/nun/ending";
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
@@ -80,7 +81,7 @@ Deno.test("the host closing the room ends every member's subscription", () => {
 	);
 
 	assertEquals(
-		late.isErrAnd(({ by }) => by === "sender"),
+		late.isErrAnd((ending) => ending.isClosedAnd(({ by }) => by === "sender")),
 		true,
 		"a post after the close should be refused as closed by the sender",
 	);
@@ -95,8 +96,8 @@ Deno.test("the room's reader closing it refuses the host's next post", () => {
 	room.receiver.close();
 	const refused = room.sender.send(HELLO);
 
-	// Then: the member ended with the receiver's close, and the host learns
-	// who closed the room from the refusal
+	// Then: the member ended with the receiver's close, and the host's
+	// refusal is that same end
 	assertEquals(
 		presence(ada.subscription),
 		"room closed by receiver",
@@ -104,8 +105,8 @@ Deno.test("the room's reader closing it refuses the host's next post", () => {
 	);
 
 	assertEquals(
-		refused.unwrapErr().by,
-		"receiver",
+		refused.unwrapErr(),
+		Closed({ by: "receiver" }),
 		"the refusal should say the receiver closed the room",
 	);
 });
