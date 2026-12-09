@@ -5,8 +5,8 @@
  * @module
  */
 
-import type { Ending } from "@sekhmet/nun/ending";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import type { Ending } from "@/src/ending/main/mod.ts";
 import { CENSUS } from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import { presenceOf } from "@/src/receiver/mini/census.ts";

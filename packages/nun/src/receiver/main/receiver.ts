@@ -31,8 +31,8 @@
 
 import type { Result } from "@sekhmet/enum/result";
 import type { Lifetime } from "@sekhmet/lifetime";
-import type { Ending } from "@sekhmet/nun/ending";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import type { Ending } from "@/src/ending/main/mod.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Subscription } from "@/src/subscription/main/mod.ts";
