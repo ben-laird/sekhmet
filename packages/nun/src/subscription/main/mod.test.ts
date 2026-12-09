@@ -12,10 +12,10 @@ import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
 import { SubscriptionStatus } from "@/src/status/main/mod.ts";
-import type { Subscription } from "./mod.ts";
+import type { FinalStatus, Subscription } from "./mod.ts";
 
 /** The final status a subscription's `ended` has dispatched; panics if it hasn't. */
-function finalStatus(subscription: Subscription): SubscriptionStatus {
+function finalStatus(subscription: Subscription): FinalStatus {
 	return subscription.ended.poll().expectReady("ended should have dispatched");
 }
 

@@ -65,18 +65,19 @@ and [variant](../../../docs/glossary.md#variant), and
   say), even on a stream that ended before it subscribed. An operator's
   observer hears the signal alone.
 - **Subscription** (`Subscription`): one observer's lightweight handle on a
-  receiver: its own lifetime, with a status and a final status. Mini's `subscribe` hands out
-  the mini one, whose status is mini; main's the main one.
+  receiver: its own lifetime, with a status and a final status. Mini's
+  `subscribe` hands out the mini one, whose status is mini; main's the main
+  one.
 - **Status** (`SubscriptionStatus`): where a subscription is, queryable at
   any time: `Active`, `Ended(outcome)` or `Unsubscribed`. It leads the
   stream, never trails it. A throwing observer is unsubscribed,
   `Ended(Panicked)`.
-- **Final status** (`subscription.ended`): a one-shot `DispatchSignal` of
-  how a subscription finished, the status narrowed to `Ended(outcome)` or
-  `Unsubscribed` (never `Active`). It dispatches once, as the
-  subscription's lifetime starts ending, so before its cleanups, its
-  observer's `Ended` and its presence `Left`; a listener added later hears
-  it at once. Main's is a main status.
+- **Final status** (`FinalStatus`, dispatched by `subscription.ended`, a
+  one-shot `DispatchSignal`): how a subscription finished, the status
+  narrowed to `Ended(outcome)` or `Unsubscribed` (never `Active`). It
+  dispatches once, as the subscription's lifetime starts ending, so before
+  its cleanups, its observer's `Ended` and its presence `Left`; a listener
+  added later hears it at once. Main's is a main status.
 - **Lifetime** (`.lifetime()`, `.close()`, `using`): each sender, receiver
   and subscription is its own `@sekhmet/lifetime` lifetime, owned by
   nothing. `close()` is idempotent. A view delivers its close as its

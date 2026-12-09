@@ -17,6 +17,38 @@ import type {
 } from "@/src/status/mini/core.ts";
 
 /**
+ * How a subscription finished: its {@linkcode SubscriptionStatus} narrowed
+ * past `Active`, so `Ended(outcome)` or `Unsubscribed()`. It is what
+ * {@linkcode Subscription.ended} dispatches, the type
+ * `eliminate(status, "Active")` narrows to, so the status's predicates and
+ * unwraps work on it, and enum's `match` takes it with the `Ended` and
+ * `Unsubscribed` arms alone. It is covariant in `R`.
+ *
+ * @template R The type of the end
+ *
+ * @example
+ * ```ts
+ * import { channel, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { isUnsubscribed } from "@sekhmet/nun/status/mini";
+ * import type { FinalStatus } from "@sekhmet/nun/subscription/mini";
+ * import { definePanicRuntime } from "@sekhmet/panic/mini";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { receiver } = channel<number>({ panics: definePanicRuntime() });
+ * const subscription = subscribe(receiver, () => {});
+ * subscription.close();
+ *
+ * const finals: FinalStatus[] = [];
+ * subscription.ended.whenDispatched((end) => void finals.push(end));
+ * assertEquals(finals.map(isUnsubscribed), [true]);
+ * ```
+ */
+export type FinalStatus<R = Ending> = Enum<
+	Eliminate<SubscriptionStatusVariants<R>, "Active">
+> &
+	SubscriptionStatus<R>;
+
+/**
  * One subscriber's handle on a receiver. It is its own `Lifetime`, owned by
  * nothing: the stream's end reaching it ends it with `Ended(outcome)`, and
  * {@linkcode Subscription.close} ends it with `Unsubscribed()`, whichever
@@ -51,8 +83,8 @@ import type {
  */
 export class Subscription<out R = Ending> {
 	/**
-	 * Dispatches once, with how the subscription finished: its final
-	 * status, `Ended(outcome)` (`Ended(Panicked(payload))` when its own
+	 * Dispatches once, with how the subscription finished: its
+	 * {@linkcode FinalStatus}, `Ended(outcome)` (`Ended(Panicked(payload))` when its own
 	 * observer threw, which the panic hook still reports) or
 	 * `Unsubscribed()`, never `Active()`. A listener added later hears it at
 	 * once, so a supervisor can tie a failure to the sink it came from.
@@ -87,10 +119,7 @@ export class Subscription<out R = Ending> {
 	 * assertEquals(failed, true);
 	 * ```
 	 */
-	readonly ended: DispatchSignal<
-		Enum<Eliminate<SubscriptionStatusVariants<R>, "Active">> &
-			SubscriptionStatus<R>
-	>;
+	readonly ended: DispatchSignal<FinalStatus<R>>;
 	readonly #lifetime: Lifetime<undefined, undefined>;
 	readonly #status: () => SubscriptionStatus<R>;
 
@@ -109,10 +138,7 @@ export class Subscription<out R = Ending> {
 	}: {
 		readonly lifetime: Lifetime<undefined, undefined>;
 		readonly status: () => SubscriptionStatus<R>;
-		readonly ended: DispatchSignal<
-			Enum<Eliminate<SubscriptionStatusVariants<R>, "Active">> &
-				SubscriptionStatus<R>
-		>;
+		readonly ended: DispatchSignal<FinalStatus<R>>;
 	}) {
 		this.#lifetime = lifetime;
 		this.#status = status;

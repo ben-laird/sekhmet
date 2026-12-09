@@ -484,16 +484,16 @@ panic on the runtime with no link to the sink that failed.
 
 - **`Subscription.ended`**, a one-shot `DispatchSignal` (like `values()`'s
   `ended`, D5, and the lifetime's own `ended`), dispatches once with the
-  final status: `Ended(outcome)`, `Ended(Panicked(payload))` included, or
+  `FinalStatus`: `Ended(outcome)`, `Ended(Panicked(payload))` included, or
   `Unsubscribed()`. A supervisor writes
   `subscription.ended.whenDispatched((end) => …)`, and the failure is tied
   to its own sink. A listener added later hears it at once. It is a
   `DispatchSignal`, not a `Vow` as `values()`'s is, since the decision's
   `whenDispatched` is a dispatch signal's method.
-- **Its payload is the status, narrowed:**
-  `Enum<Eliminate<SubscriptionStatusVariants<R>, "Active">> &
+- **Its payload, `FinalStatus<R>`, is the status, narrowed:** a named
+  alias of `Enum<Eliminate<SubscriptionStatusVariants<R>, "Active">> &
   SubscriptionStatus<R>`, the type `eliminate(status, "Active")` narrows
-  to, so no new enum: the status's predicates, unwraps and (in main)
+  to, so no new enum (main's alias narrows main's status): the status's predicates, unwraps and (in main)
   methods work on it, and enum's `match` takes it with the `Ended` and
   `Unsubscribed` arms alone. Main's `Subscription` hands out main
   statuses, holding a main `Outcome`.

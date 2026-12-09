@@ -5,17 +5,11 @@
  * observer's `Ended` and the presence's `Left`.
  */
 
-import {
-	type Eliminate,
-	type Enum,
-	match,
-	unionKinds,
-} from "@sekhmet/enum/core/mini";
+import { match, unionKinds } from "@sekhmet/enum/core/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { isPanicked } from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
 import * as nun from "@/src/channel/channel.ts";
-import type { Ending } from "@/src/ending/mini/core.ts";
 import { count, isLeft } from "@/src/presence/mini/mod.ts";
 import { channel } from "@/src/receiver/mini/channel.ts";
 import { close, type Receiver, subscribe } from "@/src/receiver/mini/core.ts";
@@ -23,27 +17,19 @@ import { presence } from "@/src/receiver/mini/presence.ts";
 import type { Sender } from "@/src/sender/mini/sender.ts";
 import * as signals from "@/src/signal/mini/mod.ts";
 import * as statuses from "@/src/status/main/mod.ts";
-import type {
-	SubscriptionStatus,
-	SubscriptionStatusVariants,
-} from "@/src/status/mini/core.ts";
 import {
 	isEnded,
 	isEndedAnd,
 	isUnsubscribed,
 } from "@/src/status/mini/predicates.ts";
 import * as subscriptions from "@/src/subscription/main/mod.ts";
-import type { Subscription } from "./subscription.ts";
-
-/** A subscription's final status: what its `ended` dispatches. */
-type Finished = Enum<Eliminate<SubscriptionStatusVariants<Ending>, "Active">> &
-	SubscriptionStatus<Ending>;
+import type { FinalStatus, Subscription } from "./subscription.ts";
 
 /**
  * How a finished subscription reads, as a short label: `done`,
  * `closed by <closer>`, `panicked` or `unsubscribed`.
  */
-function label(end: Finished): string {
+function label(end: FinalStatus): string {
 	return match(end)({
 		Ended: (outcome) => {
 			return match(outcome)({
@@ -61,8 +47,8 @@ function label(end: Finished): string {
 }
 
 /** Records each final status a subscription's `ended` dispatches. */
-function endedLog(subscription: Subscription): Finished[] {
-	const log: Finished[] = [];
+function endedLog(subscription: Subscription): FinalStatus[] {
+	const log: FinalStatus[] = [];
 	subscription.ended.whenDispatched((end) => void log.push(end));
 	return log;
 }
