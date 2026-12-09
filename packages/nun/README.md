@@ -187,16 +187,19 @@ assertEquals([listening, sender.observers()], [false, 0]);
   using sender = room.sender;
   ```
 
-- **Defer a consumer's wait before adopting its sender.** An app's
-  teardown runs last in, first out, so a cleanup that awaits a consumer
-  (a `for await` loop over `values()`) registered after the sender is
-  adopted runs first, and waits for an end that only the sender's close,
-  still to come, would send: shutdown hangs, with no report
+- **Hang a consumer's wait on its producer's lifetime.** A cleanup that
+  awaits a consumer (a `for await` loop over `values()`) belongs on the
+  sender's lifetime, not the app's. The sender delivers its close as its
+  lifetime starts ending, before its cleanups run, so by the time the wait
+  runs the loop has heard the end, whatever order the app adopted and
+  deferred things in. On the app's lifetime, after the sender is adopted,
+  the wait runs first (teardown is last in, first out) and awaits a close
+  that only the next cleanup would send: shutdown hangs, with no report
   ([#331](https://github.com/ben-laird/sekhmet/issues/331)).
 
   ```ts ignore
-  app.defer(async () => void (await shipper)); // runs last
   app.adopt({ child: sender.lifetime(), fromParent: () => undefined });
+  sender.lifetime().defer(async () => void (await shipper)); // either order
   ```
 
 - **A view's close comes before its cleanups.** Closing a view (by
