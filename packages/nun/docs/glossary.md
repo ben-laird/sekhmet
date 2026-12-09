@@ -59,7 +59,10 @@ and [variant](../../../docs/glossary.md#variant), and
 ## Subscribing
 
 - **Observer**: the function a `subscribe` call passes, a synchronous sink
-  that hears each signal as it is delivered.
+  that hears each signal as it is delivered: `(signal, subscription)`,
+  handed its own subscription, so it can close it (to hear one message,
+  say), even on a stream that ended before it subscribed. An operator's
+  observer hears the signal alone.
 - **Subscription** (`Subscription`): one observer's lightweight handle on a
   receiver: its own lifetime, with a status. Mini's `subscribe` hands out
   the mini one, whose status is mini; main's the main one.

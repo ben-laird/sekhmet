@@ -16,6 +16,7 @@ import { channel } from "@/src/channel/channel.ts";
 import { Ending } from "@/src/ending/main/mod.ts";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
+import { Subscription } from "@/src/subscription/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { type Envelope, operator, Receiver, stamp } from "./mod.ts";
 
@@ -147,6 +148,103 @@ Deno.test("observers of a main Receiver hear main Signals; mini observers hear m
 	);
 
 	assertEquals(values, [42], "the main observer should read the mapped value");
+});
+
+Deno.test("a main observer is handed its own main Subscription, and can close it to hear one message", () => {
+	/** The one message the closing observer hears. */
+	const FIRST = 1;
+
+	/** A message sent after it closed. */
+	const SECOND = 2;
+
+	// Given: one main observer that closes its own subscription at its first
+	// value, and another that hears every value
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const heardOnce: number[] = [];
+	const handed: Subscription<Ending>[] = [];
+	const once = receiver.subscribe((signal, subscription) => {
+		handed.push(subscription);
+		if (signal.isNext()) {
+			heardOnce.push(signal.unwrap());
+			subscription.close();
+		}
+	});
+	const other = valuesOf(receiver);
+
+	// When: two values and an end are sent
+	sender.send(FIRST);
+	sender.send(SECOND);
+	sender.done();
+
+	// Then: it was handed the main subscription subscribe returns, heard one
+	// value and is Unsubscribed; the other heard every value
+	assertInstanceOf(
+		handed[0],
+		Subscription,
+		"a main observer should be handed a main Subscription",
+	);
+
+	assertStrictEquals(
+		handed[0],
+		once,
+		"the observer should be handed the subscription subscribe returns",
+	);
+
+	assertEquals(
+		heardOnce,
+		[FIRST],
+		"an observer that closed its subscription should hear nothing more",
+	);
+
+	assertEquals(
+		once.status().isUnsubscribed(),
+		true,
+		"a subscription its observer closed should be Unsubscribed",
+	);
+
+	assertEquals(
+		other,
+		[FIRST, SECOND],
+		"the other observers should still hear every value",
+	);
+});
+
+Deno.test("a main observer on an already-ended receiver reads its main Subscription without a throw", () => {
+	// Given: a main channel whose stream already ended
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	sender.done();
+
+	// When: an observer that reads its own subscription subscribes
+	const ended: boolean[] = [];
+	const handed: Subscription<Ending>[] = [];
+	const late = receiver.subscribe((_signal, subscription) => {
+		handed.push(subscription);
+		ended.push(subscription.status().isEnded());
+	});
+
+	// Then: during subscribe it read Ended through main's methods, from the
+	// main subscription subscribe returns
+	assertEquals(
+		ended,
+		[true],
+		"the observer should read its subscription's Ended status, not throw",
+	);
+
+	assertInstanceOf(
+		handed[0],
+		Subscription,
+		"the observer should be handed a main Subscription",
+	);
+
+	assertStrictEquals(
+		handed[0],
+		late,
+		"the observer should be handed the subscription subscribe returns",
+	);
 });
 
 Deno.test("values on a main Receiver ends with a main Vow of a main Outcome of a main end", async () => {

@@ -4,13 +4,20 @@ import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { isOkAnd, isPanicked, unwrap } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { isPending, wait } from "@sekhmet/vow/mini";
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertRejects,
+	assertStrictEquals,
+} from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import type { Closer, Ending } from "@/src/ending/mini/core.ts";
 import { isClosed, isDone } from "@/src/ending/mini/predicates.ts";
 import { unwrapClosed } from "@/src/ending/mini/unwrap.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
+import { inspect } from "@/src/signal/mini/transform.ts";
 import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
+import type { Subscription } from "@/src/subscription/mini/subscription.ts";
 import { channel } from "./channel.ts";
 import {
 	close,
@@ -182,6 +189,97 @@ Deno.test("a stream ending leaves the receiver itself alive, and a late subscrib
 		unionKinds(lifetime(receiver).phase()),
 		"Alive",
 		"the source receiver should stay alive",
+	);
+});
+
+Deno.test("an observer handed its own subscription can close it, hearing one message", () => {
+	/** The one message the closing observer hears. */
+	const FIRST = 1;
+
+	/** A message sent after it closed. */
+	const SECOND = 2;
+
+	// Given: one observer that closes its own subscription at its first
+	// value, and another that hears everything
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const heardOnce: number[] = [];
+	const handed: Subscription[] = [];
+	const once = subscribe(receiver, (signal, subscription) => {
+		handed.push(subscription);
+		inspect(signal, (value) => {
+			heardOnce.push(value);
+			subscription.close();
+		});
+	});
+	const other = kindsOf(receiver);
+
+	// When: two values and an end are sent
+	sender.send(FIRST);
+	sender.send(SECOND);
+	sender.done();
+
+	// Then: the closing observer heard one value and is Unsubscribed; the
+	// other heard every signal
+	assertEquals(
+		heardOnce,
+		[FIRST],
+		"an observer that closed its subscription should hear nothing more",
+	);
+
+	assertStrictEquals(
+		handed[0],
+		once,
+		"the observer should be handed the subscription subscribe returns",
+	);
+
+	assertEquals(
+		unionKinds(once.status()),
+		"Unsubscribed",
+		"a subscription its observer closed should be Unsubscribed",
+	);
+
+	assertEquals(
+		other,
+		["Next", "Next", "Ended"],
+		"the other observers should still hear every signal",
+	);
+});
+
+Deno.test("an observer on an already-ended receiver reads its subscription without a throw", () => {
+	// Given: a channel whose stream already ended
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	sender.done();
+
+	// When: an observer that reads its own subscription subscribes
+	const statuses: string[] = [];
+	const handed: Subscription[] = [];
+	const late = subscribe(receiver, (_signal, subscription) => {
+		handed.push(subscription);
+		statuses.push(unionKinds(subscription.status()));
+	});
+
+	// Then: it read Ended during subscribe, from the subscription subscribe
+	// returns, which has ended and detached
+	assertEquals(
+		statuses,
+		["Ended"],
+		"the observer should read its subscription's Ended status, not throw",
+	);
+
+	assertStrictEquals(
+		handed[0],
+		late,
+		"the observer should be handed the subscription subscribe returns",
+	);
+
+	assertEquals(
+		unionKinds(late.lifetime().phase()),
+		"Ended",
+		"the end heard during subscribe should end the subscription's lifetime",
 	);
 });
 

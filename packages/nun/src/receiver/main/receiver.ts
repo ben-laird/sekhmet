@@ -508,9 +508,16 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * Subscribes an observer: it hears every signal from now on, in order,
 	 * synchronously, until the stream's end reaches it or the subscription
 	 * closes. On a receiver whose stream already ended, it hears that end at
-	 * once. Each signal is a main `Signal`, whose end is a main `Outcome` of
-	 * the stream's end: a main `Ending` from a main channel, or the main
-	 * `Result` main `failFast` ends with.
+	 * once, during `subscribe`. Each signal is a main `Signal`, whose end is a
+	 * main `Outcome` of the stream's end: a main `Ending` from a main channel,
+	 * or the main `Result` main `failFast` ends with.
+	 *
+	 * The observer is handed its own subscription, the main one `subscribe`
+	 * returns, as its second argument, so it can close it: to hear one
+	 * message, say. It exists before the observer hears anything, even the end
+	 * of an already-ended stream. An observer that closes it hears nothing
+	 * more; the other observers still hear every signal. An observer that
+	 * takes only the signal, `(signal) => …`, is one too.
 	 *
 	 * The subscription's status leads the stream: the end ends the
 	 * subscription (`Ended(outcome)`) before the observer hears it. An
@@ -518,7 +525,7 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * and is unsubscribed: its status becomes `Ended(Panicked(payload))` and
 	 * it hears nothing more. The other observers still hear the signal.
 	 *
-	 * @param observer - What hears each signal
+	 * @param observer - What hears each signal, handed its own main subscription
 	 * @returns The subscription, a main one whose status is main
 	 * @example
 	 * ```ts
@@ -541,9 +548,32 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * assertEquals(heard, ["next 1", "done"]);
 	 * assertEquals(subscription.status().isEnded(), true);
 	 * ```
+	 * @example
+	 * Hear one message, then close
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[] = [];
+	 * const once = receiver.subscribe((signal, subscription) => {
+	 * 	if (signal.isNext()) {
+	 * 		heard.push(signal.unwrap());
+	 * 		subscription.close();
+	 * 	}
+	 * });
+	 *
+	 * sender.send(1);
+	 * sender.send(2);
+	 * assertEquals(heard, [1]);
+	 * assertEquals(once.status().isUnsubscribed(), true);
+	 * ```
 	 * @see {@link core.subscribe}
 	 */
-	subscribe(observer: (signal: Signal<T, R>) => void): Subscription<R> {
+	subscribe(
+		observer: (signal: Signal<T, R>, subscription: Subscription<R>) => void,
+	): Subscription<R> {
 		return core.subscribe<T, R>(this, observer);
 	}
 

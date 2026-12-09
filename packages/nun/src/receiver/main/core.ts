@@ -2,7 +2,8 @@
  * Main's own `subscribe` and `values`, which the main `Receiver` borrows as
  * methods: where a main receiver's signals leave nun. The kernel builds
  * mini signals and outcomes, so `subscribe` hands each observer a main
- * `Signal` holding a main `Outcome`, and `values` ends with a main `Vow` of
+ * `Signal` holding a main `Outcome`, and its main `Subscription`, and
+ * `values` ends with a main `Vow` of
  * a main `Outcome`. The end inside is as the stream built it: a main
  * channel's ends are main `Ending`s, and main `failFast`'s a main `Result`.
  *
@@ -22,6 +23,7 @@ import {
 import { Signal } from "@/src/signal/main/mod.ts";
 import type { Signal as MiniSignal } from "@/src/signal/mini/core.ts";
 import { Subscription } from "@/src/subscription/main/mod.ts";
+import type { Subscription as MiniSubscription } from "@/src/subscription/mini/subscription.ts";
 
 /**
  * Internal: a signal as main, the main `Signal`, its end's outcome the main
@@ -40,9 +42,16 @@ export function toMainSignal<T, R>(signal: MiniSignal<T, R>): Signal<T, R> {
  * Subscribes an observer: it hears every signal from now on, in order,
  * synchronously, until the stream's end reaches it or the subscription
  * closes. On a receiver whose stream already ended, it hears that end at
- * once. Each signal is a main `Signal`, whose end is a main `Outcome` of
- * the stream's end: a main `Ending` from a main channel, or the main
- * `Result` main `failFast` ends with.
+ * once, during `subscribe`. Each signal is a main `Signal`, whose end is a
+ * main `Outcome` of the stream's end: a main `Ending` from a main channel,
+ * or the main `Result` main `failFast` ends with.
+ *
+ * The observer is handed its own subscription, the main one `subscribe`
+ * returns, as its second argument, so it can close it: to hear one
+ * message, say. It exists before the observer hears anything, even the end
+ * of an already-ended stream. An observer that closes it hears nothing
+ * more; the other observers still hear every signal. An observer that
+ * takes only the signal, `(signal) => …`, is one too.
  *
  * The subscription's status leads the stream: the end ends the
  * subscription (`Ended(outcome)`) before the observer hears it. An
@@ -53,7 +62,7 @@ export function toMainSignal<T, R>(signal: MiniSignal<T, R>): Signal<T, R> {
  * @template T The type of the values
  * @template R The type of the end
  * @param self The receiver
- * @param observer What hears each signal
+ * @param observer What hears each signal, handed its own main subscription
  * @returns The subscription, a main one whose status is main
  *
  * @example
@@ -77,18 +86,47 @@ export function toMainSignal<T, R>(signal: MiniSignal<T, R>): Signal<T, R> {
  * assertEquals(heard, ["next 1", "done"]);
  * assertEquals(subscription.status().isEnded(), true);
  * ```
+ *
+ * @example Hear one message, then close
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { channel } from "@sekhmet/nun";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+ * const heard: number[] = [];
+ * const once = receiver.subscribe((signal, subscription) => {
+ * 	if (signal.isNext()) {
+ * 		heard.push(signal.unwrap());
+ * 		subscription.close();
+ * 	}
+ * });
+ *
+ * sender.send(1);
+ * sender.send(2);
+ * assertEquals(heard, [1]);
+ * assertEquals(once.status().isUnsubscribed(), true);
+ * ```
  */
 export function subscribe<T, R>(
 	self: Receiver<T, R>,
-	observer: (signal: Signal<T, R>) => void,
+	observer: (signal: Signal<T, R>, subscription: Subscription<R>) => void,
 ): Subscription<R> {
-	const subscription = subscribeMini(self, (signal) => {
-		observer(toMainSignal(signal));
-	});
-	return new Subscription<R>({
-		lifetime: subscription.lifetime(),
-		status: () => subscription.status(),
-	});
+	// Built at the first signal or on return, whichever comes first: an
+	// already-ended stream's end arrives during mini's `subscribe`
+	let main: Subscription<R> | undefined;
+	const toMain = (subscription: MiniSubscription<R>): Subscription<R> => {
+		main ??= new Subscription<R>({
+			lifetime: subscription.lifetime(),
+			status: () => subscription.status(),
+		});
+		return main;
+	};
+	return toMain(
+		subscribeMini(self, (signal, subscription) => {
+			observer(toMainSignal(signal), toMain(subscription));
+		}),
+	);
 }
 
 /**

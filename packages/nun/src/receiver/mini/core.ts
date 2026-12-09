@@ -145,7 +145,15 @@ export type ReceiverEnd<A> = A extends {
 /**
  * Subscribes an observer: it hears every signal from now on, in order,
  * synchronously, until a terminal reaches it or the subscription closes.
- * On a receiver whose stream already ended, it hears that terminal at once.
+ * On a receiver whose stream already ended, it hears that terminal at once,
+ * during `subscribe`.
+ *
+ * The observer is handed its own subscription, the one `subscribe`
+ * returns, as its second argument, so it can close it: to hear one
+ * message, say. It exists before the observer hears anything, even the
+ * terminal of an already-ended stream. An observer that closes it hears
+ * nothing more; the other observers still hear every signal. An observer
+ * that takes only the signal, `(signal) => …`, is one too.
  *
  * The subscription's status leads the stream: a terminal ends the
  * subscription (`Ended(terminal)`) before the observer hears it. An
@@ -156,7 +164,7 @@ export type ReceiverEnd<A> = A extends {
  * @template T The type of the values
  * @template R The type of the end
  * @param self The receiver
- * @param observer What hears each signal
+ * @param observer What hears each signal, handed its own subscription
  * @returns The subscription
  *
  * @example
@@ -175,10 +183,33 @@ export type ReceiverEnd<A> = A extends {
  * assertEquals(heard, ["Next", "Ended"]);
  * assertEquals(unionKinds(subscription.status()), "Ended");
  * ```
+ *
+ * @example Hear one message, then close
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { unionKinds } from "@sekhmet/enum/core/mini";
+ * import { channel, subscribe } from "@sekhmet/nun/receiver/mini";
+ * import { isNext, unwrap } from "@sekhmet/nun/signal/mini";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+ * const heard: number[] = [];
+ * const once = subscribe(receiver, (signal, subscription) => {
+ * 	if (isNext(signal)) {
+ * 		heard.push(unwrap(signal));
+ * 		subscription.close();
+ * 	}
+ * });
+ *
+ * sender.send(1);
+ * sender.send(2);
+ * assertEquals(heard, [1]);
+ * assertEquals(unionKinds(once.status()), "Unsubscribed");
+ * ```
  */
 export function subscribe<T, R>(
 	self: Receiver<T, R>,
-	observer: (signal: Signal<T, R>) => void,
+	observer: (signal: Signal<T, R>, subscription: Subscription<R>) => void,
 ): Subscription<R> {
 	const params = getStructParams(self);
 	return attach({ observe: params[OBSERVE], observer, panics: params.panics });

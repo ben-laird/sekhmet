@@ -88,7 +88,7 @@ defined in its [glossary](./docs/glossary.md).
 | `channel<T>({ panics })`                              | a new node as `{ sender, receiver }`; a stream that can fail is a `channel<Result<T, E>>`                                                                                                                                  |
 | `sender.send(value)`, `.done()`                       | deliver `Next(value)` or `Ended(Ok(Done()))`; `Ok`, or `Err(closing)` once the node has ended                                                                                                                              |
 | `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Ended(Ok(Closed({ by })))` with the view's own closer; idempotent                                                                                                                    |
-| `receiver.subscribe(observer)`                        | a `Subscription`; the observer hears every signal from now on                                                                                                                                                              |
+| `receiver.subscribe(observer)`                        | a `Subscription`; the observer, `(signal, subscription)`, hears every signal from now on and can close its own subscription                                                                                                |
 | `subscription.status()`, `.close()`                   | `Active`, `Ended(outcome)` or `Unsubscribed`; stop hearing                                                                                                                                                                 |
 | `.values(options)`, `for await (const v of receiver)` | the async edge: each value, then `ended`, a `Vow` of the end; a panic rejects (an `Err` too, with `rejectErr`); `break` unsubscribes, and `ended` then stays pending forever unless `preventCancel` keeps the subscription |
 | `.distinct({ equals? })`                              | drop each value equal to the last value passed (`Object.is` by default), so a tolerance `equals` filters jitter; the end passes through                                                                                    |
@@ -167,6 +167,20 @@ methods (`signal.inspect(…)`).
   `a.merge([b]).failFast()` ends at the first `Err` from either arm, where
   `a.failFast().merge([b])` fails fast on `a` alone and passes `b`'s `Err`s
   on as values.
+
+- **An observer closes its own subscription through its second
+  parameter,** not the `const` `subscribe` returns: on a stream that has
+  already ended, the observer hears the end during `subscribe`, before that
+  `const` is assigned.
+
+  ```ts ignore
+  receiver.subscribe((signal, subscription) => {
+  	if (signal.isNext()) {
+  		handle(signal.unwrap());
+  		subscription.close(); // hear one message
+  	}
+  });
+  ```
 
 - **`values()` subscribes when it is called,** not when the loop starts, so
   it buffers what is sent between the two. A loop started later hears only

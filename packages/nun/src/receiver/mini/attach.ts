@@ -1,6 +1,6 @@
 /**
- * Internal: how an observer becomes a subscription. `subscribe` and the
- * combinators share it; the package never exports this module.
+ * Internal: how an observer becomes a subscription, for `subscribe`; the
+ * package never exports this module.
  *
  * @module
  */
@@ -16,6 +16,7 @@ import {
 } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
 import type { Detach, Observer } from "@/src/kernel/nun.ts";
+import type { Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
 import {
@@ -33,8 +34,12 @@ import { Subscription } from "@/src/subscription/mini/subscription.ts";
  * `catchUnwind` reports; and it ends with `Unsubscribed()` when closed.
  * Once ended, it hears nothing more.
  *
+ * The subscription exists before `observe` runs, so the observer can be
+ * handed it even for the end an already-ended node delivers during
+ * `observe`.
+ *
  * @param options Where to attach, the observer, and the panic runtime
- * @returns The subscription
+ * @returns The subscription, the one its observer is handed
  */
 export function attach<T, R>({
 	observe,
@@ -42,7 +47,10 @@ export function attach<T, R>({
 	panics,
 }: {
 	readonly observe: (observer: Observer<T, R>) => Detach;
-	readonly observer: Observer<T, R>;
+	readonly observer: (
+		signal: Signal<T, R>,
+		subscription: Subscription<R>,
+	) => void;
 	readonly panics: PanicBoundary;
 }): Subscription<R> {
 	const lifetime = new Lifetime<undefined, undefined>({
@@ -58,6 +66,15 @@ export function attach<T, R>({
 			lifetime.end(undefined);
 		}
 	};
+	const subscription = new Subscription<R>({
+		lifetime,
+		status: () => {
+			if (alive()) {
+				return Active();
+			}
+			return ending ?? Unsubscribed();
+		},
+	});
 	const detach = observe((signal) => {
 		if (!alive()) {
 			return;
@@ -69,7 +86,7 @@ export function attach<T, R>({
 		const heard = expectReady(
 			poll(
 				panics.catchUnwind(() => {
-					observer(signal);
+					observer(signal, subscription);
 				}),
 			),
 			"an observer runs synchronously",
@@ -78,16 +95,10 @@ export function attach<T, R>({
 			end(Ended(Panicked<R>(thrown(heard))));
 		}
 	});
+	// An end heard during `observe` ended the lifetime already: a cleanup
+	// deferred on an ended lifetime runs at once, so it detaches then
 	lifetime.defer(() => {
 		detach();
 	});
-	return new Subscription<R>({
-		lifetime,
-		status: () => {
-			if (alive()) {
-				return Active();
-			}
-			return ending ?? Unsubscribed();
-		},
-	});
+	return subscription;
 }
