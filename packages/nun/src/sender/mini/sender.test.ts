@@ -110,14 +110,18 @@ Deno.test("once a mini receiver closes, a send is refused by the receiver", () =
 });
 
 Deno.test("a mini sender over your own sink delivers mini signals to it", () => {
-	// Given: a mini sender over a sink that records what it is given
+	// Given: a mini sender over a sink that records what it is given,
+	// counting a channel's audience
+	const panics = definePanicRuntime();
+	const counted = channel<string>({ panics });
 	const sunk: Signal<string>[] = [];
 	const sender = new Sender<string>({
 		deliver: (signal) => {
 			sunk.push(signal);
 			return Ok(undefined);
 		},
-		panics: definePanicRuntime(),
+		audience: counted.sender,
+		panics,
 	});
 
 	// When: it sends and closes

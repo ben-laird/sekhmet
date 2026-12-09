@@ -1,7 +1,8 @@
 /**
  * Internal: how a node's census becomes a presence stream, in either form.
- * The package never exports this module; `presence` on a receiver, a
- * sender and an operator's sink are built on it.
+ * The package never exports this module; `presence` on a receiver and
+ * an operator's sink is built on it, and a channel's sender forwards its
+ * receiver's.
  *
  * @module
  */
@@ -45,15 +46,6 @@ export const MINI_PRESENCE: PresenceForms<Presence, Ending> = {
 	left: Left,
 	done: Done,
 	closed: () => Closed({ by: "receiver" }),
-};
-
-/**
- * The census of a sender over your own `deliver`: nun holds no node behind
- * it, so it counts nobody and never changes.
- */
-export const UNCOUNTED: Census = {
-	observers: () => 0,
-	watch: () => () => {},
 };
 
 /**

@@ -9,8 +9,9 @@ import { match, unionKinds } from "@sekhmet/enum/core/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic/mini";
 import { assertEquals } from "@std/assert";
+import type { Ending } from "@/src/ending/mini/core.ts";
 import { isDone } from "@/src/ending/mini/predicates.ts";
-import { count, isJoined } from "@/src/presence/mini/mod.ts";
+import { count, isJoined, type Presence } from "@/src/presence/mini/mod.ts";
 import { Sender } from "@/src/sender/mini/sender.ts";
 import { isNext } from "@/src/signal/mini/predicates.ts";
 import { unwrap } from "@/src/signal/mini/unwrap.ts";
@@ -25,8 +26,13 @@ import { map } from "./transform.ts";
  * (joined) or `-count` (left), and its end as `done` or `closed`.
  */
 function presenceLog<T, R>(receiver: Receiver<T, R>): string[] {
+	return eventLog(presence(receiver));
+}
+
+/** Records a presence stream's events as `presenceLog` does. */
+function eventLog(stream: Receiver<Presence, Ending>): string[] {
 	const log: string[] = [];
-	subscribe(presence(receiver), (signal) => {
+	subscribe(stream, (signal) => {
 		log.push(
 			match(signal)({
 				Next: (event) => `${isJoined(event) ? "+" : "-"}${count(event)}`,
@@ -276,30 +282,73 @@ Deno.test("a sender's presence is its node's", () => {
 	assertEquals(sender.observers(), 1, "the sender should count the subscriber");
 });
 
-Deno.test("a sender over your own deliver counts nobody", () => {
-	// Given: a sender over a sink of your own
-	const sender = new Sender<number>({
-		deliver: () => Ok(undefined),
-		panics: definePanicRuntime(),
+Deno.test("a sender over your own deliver forwards its audience, and its presence ends with it", () => {
+	// Given: a channel with one subscriber, and a sender of words over your
+	// own deliver, which sends their lengths into it and counts its audience
+	const panics = definePanicRuntime();
+	const inner = channel<number>({ panics });
+	subscribe(inner.receiver, () => {});
+	const words = new Sender<string>({
+		deliver: (signal) => {
+			if (isNext(signal)) return inner.sender.send(unwrap(signal).length);
+			return inner.sender.done();
+		},
+		audience: inner.sender,
+		panics,
 	});
-	const log: number[] = [];
+	const log = eventLog(words.presence());
 
-	// When: its presence is heard
-	subscribe(sender.presence(), (signal) => {
-		match(signal)({
-			Next: (event) => void log.push(count(event)),
-			Ended: () => undefined,
-		});
-	});
+	// When: the channel's stream ends
+	inner.sender.close();
 
-	// Then: it heard nobody, and counts nobody
+	// Then: the sender heard its audience's count down to 0, then the end
 	assertEquals(
 		log,
-		[0],
-		"a sender with no node should hear Left({ count: 0 })",
+		["+1", "-0", "done"],
+		"a self-built sender should hear its audience's presence, end included",
 	);
 
-	assertEquals(sender.observers(), 0, "a sender with no node should count 0");
+	assertEquals(words.observers(), 0, "it should count what its audience does");
+});
+
+Deno.test("a sender built in an operator forwards its sink's audience", () => {
+	// Given: an operator that hands its values to a sender over its sink,
+	// counting the sink's audience
+	const panics = definePanicRuntime();
+	const { sender, receiver } = channel<number>({ panics });
+	const counts: number[] = [];
+	const output = operator({
+		source: receiver,
+		start: (sink) => {
+			const forward = new Sender<number>({
+				deliver: (signal) => {
+					match(signal)({ Next: sink.send, Ended: sink.end });
+					return Ok(undefined);
+				},
+				audience: sink,
+				panics,
+			});
+			return {
+				observer: (signal) => {
+					match(signal)({
+						Next: (n) => {
+							counts.push(forward.observers());
+							forward.send(n);
+						},
+						Ended: sink.end,
+					});
+				},
+			};
+		},
+	});
+
+	// When: two subscribe to the output, then a value is sent
+	subscribe(output, () => {});
+	subscribe(output, () => {});
+	sender.send(1);
+
+	// Then: the sender counted the output's subscribers
+	assertEquals(counts, [2], "the sender should count its sink's audience");
 });
 
 Deno.test("an operator's sink counts and hears who's listening to its output", () => {

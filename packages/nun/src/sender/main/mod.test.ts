@@ -169,14 +169,18 @@ Deno.test("using closes a sender at the end of its scope", () => {
 });
 
 Deno.test("a sender over your own sink delivers main signals to it, ending with a main Ending", () => {
-	// Given: a sender over a sink that records what it is given
+	// Given: a sender over a sink that records what it is given, counting a
+	// channel's audience
+	const panics = definePanicRuntime();
+	const counted = channel<string>({ panics });
 	const sunk: Signal<string>[] = [];
 	const sender = new Sender<string>({
 		deliver: (signal) => {
 			sunk.push(signal);
 			return Ok(undefined);
 		},
-		panics: definePanicRuntime(),
+		audience: counted.receiver,
+		panics,
 	});
 
 	// When: it sends and closes

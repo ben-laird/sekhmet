@@ -5,14 +5,11 @@
  */
 
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
 import { Closed, type Ending } from "@/src/ending/mini/core.ts";
-import { CENSUS, type Census } from "@/src/kernel/nun.ts";
-import type { Presence } from "@/src/presence/mini/core.ts";
-import { type Deliver, Sender } from "@/src/sender/mini/sender.ts";
-import { MINI_PRESENCE, presenceOf } from "./census.ts";
+import { Sender } from "@/src/sender/mini/sender.ts";
 import type { Receiver } from "./core.ts";
 import { open } from "./node.ts";
+import { observers, presence } from "./presence.ts";
 
 /**
  * What `channel` hands out: the node's two views, never the node.
@@ -65,43 +62,14 @@ export function channel<T>(options: {
 		closed: Closed({ by: "receiver" }),
 	});
 	return {
-		sender: new CountedSender<T>({
+		sender: new Sender<T>({
 			deliver,
+			audience: {
+				observers: () => observers(receiver),
+				presence: () => presence(receiver),
+			},
 			panics: options.panics,
-			census: getStructParams(receiver)[CENSUS],
 		}),
 		receiver,
 	};
-}
-
-/** A channel's sender: it counts who's listening to the node it sends into. */
-class CountedSender<in T> extends Sender<T> {
-	readonly #census: Census;
-	readonly #panics: PanicBoundary;
-
-	constructor({
-		deliver,
-		panics,
-		census,
-	}: {
-		readonly deliver: Deliver<T>;
-		readonly panics: PanicBoundary;
-		readonly census: Census;
-	}) {
-		super({ deliver, panics });
-		this.#census = census;
-		this.#panics = panics;
-	}
-
-	override observers(): number {
-		return this.#census.observers();
-	}
-
-	override presence(): Receiver<Presence, Ending> {
-		return presenceOf({
-			census: this.#census,
-			panics: this.#panics,
-			forms: MINI_PRESENCE,
-		});
-	}
 }

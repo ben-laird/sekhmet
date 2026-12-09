@@ -31,7 +31,8 @@ and [variant](../../../docs/glossary.md#variant), and
   stream) and `close` (sever it). Contravariant in its values. A source that
   can fail sends `Result`s. Main and mini: mini's `send` and `done` return
   mini `Result`s, main's main ones, and a main sender over your own
-  `Deliver` hands it main signals.
+  `Deliver` hands it main signals. A sender you build yourself takes an
+  **audience**, the source of its count.
 - **Receiver** (`Receiver<out T, out R>`): the read-only view, and the
   grouping: anyone may subscribe. It carries every combinator. Covariant in
   its values and its end.
@@ -101,6 +102,10 @@ and [variant](../../../docs/glossary.md#variant), and
   delivery; act on `observers()`. When the node's stream ends it hears
   the leaves down to 0, then ends with `Done()`. Each call makes a new one;
   only who calls it pays, and the data stream gains nothing.
+- **Audience** (`Audience`, `{ observers, presence }`): who's listening to
+  what a self-built sender delivers into, which its `observers()` and
+  `presence()` forward. A channel's sender, a main receiver and an
+  operator's sink each are one.
 - **Refcounting** (`closeWhenUnobserved()`): opt-in, built on presence: a
   view that closes itself when its count drops to 0 after having been
   above 0. A view nobody has joined yet stays open.

@@ -316,7 +316,8 @@ stayed exported, naming symbols nobody outside could import. Now:
   as internal: a receiver comes from `channel`, a combinator or
   `operator`, a subscription from `subscribe`. The `Sender` constructor
   stays public by design: a sender over your own `deliver` is a write view
-  of your own sink.
+  of your own sink, and takes its `audience` from what it delivers into
+  (R13).
 - The `"~types"` phantoms of `Receiver` and `Signal` are gone (R6).
 
 ### R5. Bugs the reviews found (fixed)
@@ -455,9 +456,16 @@ observable.
   so `sink.observers()` and `sink.presence()` count the output. Main's
   operator hands out a main sink whose `presence` is a main receiver of
   main `Presence`s.
-- **A sender over your own `deliver`** (R9) has no node nun can count:
-  `observers()` is `0`, and its presence stream hears `Left({ count: 0 })`
-  and nothing more. A channel's senders count their node.
+- **A self-built sender takes a census (owner, 2026-12-09).** `Sender`'s
+  public constructor (R9) requires `audience`, the source of its count:
+  an `Audience`, `{ observers, presence }`, which a channel's sender, a
+  main receiver and an operator's sink each already are (a mini receiver
+  is forwarded as `{ observers: () => observers(r), presence: () =>
+  presence(r) }`). Its `observers()` and `presence()` are its audience's,
+  so its presence ends when its audience's does. A default of 0 was ruled
+  out: a self-built sender delivers to something, so "nobody is listening"
+  could be false. A channel's sender is built the same way, over its
+  receiver, so nun has no sender subclass that counts.
 - **Refcounting is opt-in:** `closeWhenUnobserved()` (a mini function and
   a main method) returns a view that closes itself when its count drops to
   0 after having been above 0, built on its presence. A view nobody has

@@ -23,9 +23,7 @@ import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ending } from "@/src/ending/main/mod.ts";
 import type { Closing } from "@/src/ending/mini/core.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
-import { MAIN_PRESENCE } from "@/src/receiver/main/forms.ts";
-import { Receiver } from "@/src/receiver/main/receiver.ts";
-import { presenceOf, UNCOUNTED } from "@/src/receiver/mini/census.ts";
+import type { Receiver } from "@/src/receiver/main/receiver.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -37,6 +35,17 @@ import * as mini from "../mini/mod.ts";
  * @template T The type of the values
  */
 export type Deliver<T> = (signal: Signal<T>) => Result<void, Closing>;
+
+/**
+ * Who's listening to what a main sender delivers into, as mini's
+ * {@linkcode mini.Audience}, whose presence stream is a main receiver of
+ * main `Presence`s. A main channel's sender, a main receiver and a main
+ * operator's sink each are one.
+ */
+export interface Audience extends mini.Audience {
+	/** A new main presence stream: the current count first, then every change. */
+	readonly presence: () => Receiver<Presence, Ending>;
+}
 
 /**
  * The write-only view of a node, as mini's {@linkcode mini.Sender}, whose
@@ -71,21 +80,49 @@ export type Deliver<T> = (signal: Signal<T>) => Result<void, Closing>;
  * ```
  */
 export class Sender<in T> extends mini.Sender<T> {
-	readonly #panics: PanicBoundary;
+	readonly #audience: Audience;
 
 	/**
-	 * Builds a sender over a way to deliver. `channel` builds the senders
-	 * nun hands out; a sender over your own `deliver` is a write view of
-	 * your own sink, and hears main signals.
+	 * Builds a sender over a way to deliver, and who's listening to it.
+	 * `channel` builds the senders nun hands out; a sender over your own
+	 * `deliver` is a write view of your own sink, hears main signals, and
+	 * forwards its count from what it delivers into: a main channel's
+	 * sender, a main receiver, or a main operator's sink. Its `observers()`
+	 * and `presence()` are its audience's, so its presence ends when its
+	 * audience's does.
 	 *
-	 * @param options How it delivers, and the panic runtime its lifetime
-	 *   runs its cleanups under
+	 * @param options How it delivers, who's listening to it, and the panic
+	 *   runtime its lifetime runs its cleanups under
+	 *
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { Sender } from "@sekhmet/nun/sender";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const panics = definePanicRuntime();
+	 * const inner = channel<number>({ panics });
+	 * // A sender of words that delivers their lengths, counting inner's audience
+	 * const words = new Sender<string>({
+	 * 	deliver: (signal) => {
+	 * 		if (signal.isNext()) return inner.sender.send(signal.unwrap().length);
+	 * 		return inner.sender.done();
+	 * 	},
+	 * 	audience: inner.receiver,
+	 * 	panics,
+	 * });
+	 * inner.receiver.subscribe(() => {});
+	 * assertEquals(words.observers(), 1);
+	 * ```
 	 */
 	constructor({
 		deliver,
+		audience,
 		panics,
 	}: {
 		readonly deliver: Deliver<T>;
+		readonly audience: Audience;
 		readonly panics: PanicBoundary;
 	}) {
 		super({
@@ -96,9 +133,10 @@ export class Sender<in T> extends mini.Sender<T> {
 					}),
 				);
 			},
+			audience,
 			panics,
 		});
-		this.#panics = panics;
+		this.#audience = audience;
 	}
 
 	/**
@@ -126,8 +164,7 @@ export class Sender<in T> extends mini.Sender<T> {
 	 * main `Presence`s: `Joined({ count })` and `Left({ count })`, the
 	 * current count first, as the receiver's `presence` hands out.
 	 * `Left({ count: 0 })` says no one is listening any more, so a producer
-	 * can pause. A sender over your own `deliver` has no node nun can
-	 * count: its stream hears `Left({ count: 0 })` and nothing more.
+	 * can pause. It is its audience's presence, and ends when that does.
 	 *
 	 * @returns A main receiver of who's listening
 	 *
@@ -152,12 +189,6 @@ export class Sender<in T> extends mini.Sender<T> {
 	 * ```
 	 */
 	override presence(): Receiver<Presence, Ending> {
-		return Receiver.fromMini(
-			presenceOf({
-				census: UNCOUNTED,
-				panics: this.#panics,
-				forms: MAIN_PRESENCE,
-			}),
-		);
+		return this.#audience.presence();
 	}
 }

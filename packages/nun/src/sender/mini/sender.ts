@@ -18,11 +18,6 @@ import {
 } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
 import type { Presence } from "@/src/presence/mini/core.ts";
-import {
-	MINI_PRESENCE,
-	presenceOf,
-	UNCOUNTED,
-} from "@/src/receiver/mini/census.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 
@@ -34,6 +29,19 @@ import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
  * @template T The type of the values
  */
 export type Deliver<T> = (signal: Signal<T>) => Result<void, Closing>;
+
+/**
+ * Who's listening to what a sender delivers into: the count now, and a new
+ * presence stream of it. A channel's sender, a main receiver and an
+ * operator's sink each are one; forward a mini receiver's with
+ * `{ observers: () => observers(r), presence: () => presence(r) }`.
+ */
+export interface Audience {
+	/** How many observers are attached now. */
+	readonly observers: () => number;
+	/** A new presence stream: the current count first, then every change. */
+	readonly presence: () => Receiver<Presence, Ending>;
+}
 
 /**
  * The write-only view of a node: it sends values, ends the stream, and
@@ -83,26 +91,54 @@ export type Deliver<T> = (signal: Signal<T>) => Result<void, Closing>;
  */
 export class Sender<in T> {
 	readonly #deliver: Deliver<T>;
-	readonly #panics: PanicBoundary;
+	readonly #audience: Audience;
 	readonly #lifetime: Lifetime<undefined, undefined>;
 
 	/**
-	 * Builds a sender over a way to deliver. `channel` builds the senders
-	 * nun hands out; a sender over your own `deliver` is a write view of
-	 * your own sink.
+	 * Builds a sender over a way to deliver, and who's listening to it.
+	 * `channel` builds the senders nun hands out; a sender over your own
+	 * `deliver` is a write view of your own sink, and forwards its count
+	 * from what it delivers into: a channel's sender, a receiver, or an
+	 * operator's sink. Its `observers()` and `presence()` are its
+	 * audience's, so its presence ends when its audience's does.
 	 *
-	 * @param options How it delivers, and the panic runtime its lifetime
-	 *   runs its cleanups under
+	 * @param options How it delivers, who's listening to it, and the panic
+	 *   runtime its lifetime runs its cleanups under
+	 *
+	 * @example
+	 * ```ts
+	 * import { isNext, unwrap } from "@sekhmet/nun/signal/mini";
+	 * import { channel, subscribe } from "@sekhmet/nun/receiver/mini";
+	 * import { Sender } from "@sekhmet/nun/sender/mini";
+	 * import { definePanicRuntime } from "@sekhmet/panic/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const panics = definePanicRuntime();
+	 * const inner = channel<number>({ panics });
+	 * // A sender of words that delivers their lengths, counting inner's audience
+	 * const words = new Sender<string>({
+	 * 	deliver: (signal) => {
+	 * 		if (isNext(signal)) return inner.sender.send(unwrap(signal).length);
+	 * 		return inner.sender.done();
+	 * 	},
+	 * 	audience: inner.sender,
+	 * 	panics,
+	 * });
+	 * subscribe(inner.receiver, () => {});
+	 * assertEquals(words.observers(), 1);
+	 * ```
 	 */
 	constructor({
 		deliver,
+		audience,
 		panics,
 	}: {
 		readonly deliver: Deliver<T>;
+		readonly audience: Audience;
 		readonly panics: PanicBoundary;
 	}) {
 		this.#deliver = deliver;
-		this.#panics = panics;
+		this.#audience = audience;
 		this.#lifetime = new Lifetime<undefined, undefined>({
 			value: undefined,
 			panics,
@@ -158,22 +194,21 @@ export class Sender<in T> {
 
 	/**
 	 * How many observers are attached to the node it sends into now: the
-	 * receiver's subscriptions, and the operators reading it. A sender
-	 * over your own `deliver` has no node nun can count, so it is `0`.
+	 * receiver's subscriptions, and the operators reading it: its
+	 * audience's count.
 	 *
 	 * @returns The count
 	 */
 	observers(): number {
-		return UNCOUNTED.observers();
+		return this.#audience.observers();
 	}
 
 	/**
 	 * Who's listening to the node it sends into, as a new stream:
 	 * `Joined({ count })` and `Left({ count })`, the current count first,
 	 * as the receiver's `presence` hands out. `Left({ count: 0 })` says no
-	 * one is listening any more, so a producer can pause. A sender over
-	 * your own `deliver` has no node nun can count: its stream hears
-	 * `Left({ count: 0 })` and nothing more.
+	 * one is listening any more, so a producer can pause. It is its
+	 * audience's presence, and ends when that does.
 	 *
 	 * @returns A receiver of who's listening
 	 *
@@ -200,11 +235,7 @@ export class Sender<in T> {
 	 * ```
 	 */
 	presence(): Receiver<Presence, Ending> {
-		return presenceOf({
-			census: UNCOUNTED,
-			panics: this.#panics,
-			forms: MINI_PRESENCE,
-		});
+		return this.#audience.presence();
 	}
 
 	/** Closes the sender at the end of a `using` scope. */
