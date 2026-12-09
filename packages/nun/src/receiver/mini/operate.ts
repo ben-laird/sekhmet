@@ -1,7 +1,7 @@
 /**
  * Internal: how an operator is applied, in either form. The package never
  * exports this module; mini's `operator` and main's are built on it, each
- * handing its sink a presence stream in its own form.
+ * building its sink in its own form.
  *
  * @module
  */
@@ -18,31 +18,52 @@ import {
 } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { poll } from "@sekhmet/vow/mini";
-import { type Census, CLOSED, Nun, OBSERVE } from "@/src/kernel/nun.ts";
+import {
+	AUDIENCE,
+	type Census,
+	CLOSED,
+	Nun,
+	OBSERVE,
+} from "@/src/kernel/nun.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
 import { attach } from "./attach.ts";
 import type { Receiver } from "./core.ts";
-import { receiverOf } from "./node.ts";
-import type { OperatorHandlers } from "./operator.ts";
+import { miniAudience, receiverOf } from "./node.ts";
+import type { OperatorHandlers, OperatorSink } from "./operator.ts";
 
 /**
- * An operator's sink, with its presence stream in either form: `S` is
- * mini's `Receiver<Presence, Ending>` or main's.
+ * What an operator's sink is built from, in either form: how it sends and
+ * ends, and the output's census, which its audience counts.
  *
  * @template T The type of the output's values
  * @template R The type of the output's end
- * @template S What `presence` hands out
  */
-export interface FormSink<in T, in R, out S> {
+export interface SinkParts<in T, in R> {
 	/** Delivers `Next(value)` to the output's subscribers. */
 	readonly send: (value: T) => void;
 	/** Ends the output with `Ended(outcome)`. */
 	readonly end: (outcome: Outcome<R>) => void;
-	/** How many observers the output has. */
-	readonly observers: () => number;
-	/** A new presence stream of the output. */
-	readonly presence: () => S;
+	/** The output's headcount. */
+	readonly census: Census;
+	/** The panic runtime the output's presence streams run under. */
+	readonly panics: PanicBoundary;
+}
+
+/**
+ * Mini's sink over its parts: `send`, `end`, and its mini audience, built
+ * once, under the key mini's `audience` reads.
+ *
+ * @param parts What the sink is built from
+ * @returns The mini sink
+ */
+export function miniSink<T, R>({
+	send,
+	end,
+	census,
+	panics,
+}: SinkParts<T, R>): OperatorSink<T, R> {
+	return { send, end, [AUDIENCE]: miniAudience({ census, panics }) };
 }
 
 /**
@@ -70,26 +91,22 @@ export interface OperateHandlers<in A, in Q> extends OperatorHandlers<A, Q> {
 /**
  * Applies an operator: the output hears `source` through the handlers
  * `start` returns, and closing it delivers `source`'s close carried
- * through `carry`. Its sink's `presence` is `present` over the output's
- * census.
+ * through `carry`. Its sink is `sinkOf` over the output's parts.
  *
  * @param options The source, how it starts, how its ends carry, and how
- *   the sink's presence stream is built
+ *   the sink is built
  * @returns The output receiver
  */
 export function operate<A, Q, T, R, S>({
 	source,
 	start,
 	carry,
-	present,
+	sinkOf,
 }: {
 	readonly source: Receiver<A, Q>;
-	readonly start: (sink: FormSink<T, R, S>) => OperateHandlers<A, Q>;
+	readonly start: (sink: S) => OperateHandlers<A, Q>;
 	readonly carry: (end: Q) => R;
-	readonly present: (options: {
-		readonly census: Census;
-		readonly panics: PanicBoundary;
-	}) => S;
+	readonly sinkOf: (parts: SinkParts<T, R>) => S;
 }): Receiver<T, R> {
 	const params = getStructParams(source);
 	const carried = guard({
@@ -99,7 +116,7 @@ export function operate<A, Q, T, R, S>({
 	if (threw(carried)) {
 		return ended<T, R>({ panics: params.panics, payload: thrown(carried) });
 	}
-	return build({ source, start, closed: unwrapOutcome(carried), present });
+	return build({ source, start, closed: unwrapOutcome(carried), sinkOf });
 }
 
 /** Runs `run` under the boundary, which reports a throw once. */
@@ -143,15 +160,12 @@ function build<A, Q, T, R, S>({
 	source,
 	start,
 	closed,
-	present,
+	sinkOf,
 }: {
 	readonly source: Receiver<A, Q>;
-	readonly start: (sink: FormSink<T, R, S>) => OperateHandlers<A, Q>;
+	readonly start: (sink: S) => OperateHandlers<A, Q>;
 	readonly closed: Option<R>;
-	readonly present: (options: {
-		readonly census: Census;
-		readonly panics: PanicBoundary;
-	}) => S;
+	readonly sinkOf: (parts: SinkParts<T, R>) => S;
 }): Receiver<T, R> {
 	const params = getStructParams(source);
 	const { panics } = params;
@@ -196,7 +210,7 @@ function build<A, Q, T, R, S>({
 	const started = guard({
 		panics,
 		run: () => {
-			return start({
+			const sink = sinkOf({
 				send: (value) => {
 					node.deliver(Next(value));
 				},
@@ -204,9 +218,10 @@ function build<A, Q, T, R, S>({
 					node.deliver(Ended(outcome));
 					stop();
 				},
-				observers: () => node.observers(),
-				presence: () => present({ census: node, panics }),
+				census: node,
+				panics,
 			});
+			return start(sink);
 		},
 	});
 	if (threw(started)) {

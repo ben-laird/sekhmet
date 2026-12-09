@@ -1,25 +1,26 @@
 /**
- * Who's listening: `observers`, the count now, and `presence`, a stream of
- * `Joined({ count })` and `Left({ count })`, the current count first, on a
- * receiver, a sender and an operator's sink; and `closeWhenUnobserved`,
+ * Who's listening: `audience(view)`, on a receiver, a sender and an
+ * operator's sink, built once per view: its `observers()`, the count now,
+ * and its `presence()`, a stream of `Joined({ count })` and
+ * `Left({ count })`, the current count first; and `closeWhenUnobserved`,
  * opt-in refcounting built on it.
  */
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini";
 import { Ok } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic/mini";
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertStrictEquals } from "@std/assert";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { isDone } from "@/src/ending/mini/predicates.ts";
 import { count, isJoined, type Presence } from "@/src/presence/mini/mod.ts";
-import { Sender } from "@/src/sender/mini/sender.ts";
+import { type Audience, Sender } from "@/src/sender/mini/sender.ts";
 import { isNext } from "@/src/signal/mini/predicates.ts";
 import { unwrap } from "@/src/signal/mini/unwrap.ts";
+import { audience, closeWhenUnobserved } from "./audience.ts";
 import { channel } from "./channel.ts";
 import { close, lifetime, type Receiver, subscribe, values } from "./core.ts";
 import { merge } from "./merge.ts";
 import { operator } from "./operator.ts";
-import { closeWhenUnobserved, observers, presence } from "./presence.ts";
 import { map } from "./transform.ts";
 
 /**
@@ -27,7 +28,7 @@ import { map } from "./transform.ts";
  * (joined) or `-count` (left), and its end as `done` or `closed`.
  */
 function presenceLog<T, R>(receiver: Receiver<T, R>): string[] {
-	return eventLog(presence(receiver));
+	return eventLog(audience(receiver).presence());
 }
 
 /** Records a presence stream's events as `presenceLog` does. */
@@ -114,14 +115,20 @@ Deno.test("a merge is one reader of each arm, its first included", () => {
 
 	// When: they are merged
 	const merged = merge(first.receiver, [second.receiver]);
-	const counts = [observers(first.receiver), observers(second.receiver)];
+	const counts = [
+		audience(first.receiver).observers(),
+		audience(second.receiver).observers(),
+	];
 	close(merged);
 
 	// Then: each arm counted the merge once, and none once it closed
 	assertEquals(counts, [1, 1], "a merge should count once on each arm");
 
 	assertEquals(
-		[observers(first.receiver), observers(second.receiver)],
+		[
+			audience(first.receiver).observers(),
+			audience(second.receiver).observers(),
+		],
 		[0, 0],
 		"a closed merge should leave every arm",
 	);
@@ -135,32 +142,36 @@ Deno.test("values is one reader of its receiver", async () => {
 
 	// When: its values are read
 	const reading = values(receiver);
-	const readers = observers(receiver);
+	const readers = audience(receiver).observers();
 	sender.done();
 	await reading.next();
 
 	// Then: the loop counted once, and left when the stream ended
 	assertEquals(readers, 1, "values should count as one reader");
 
-	assertEquals(observers(receiver), 0, "values should leave at the end");
+	assertEquals(
+		audience(receiver).observers(),
+		0,
+		"values should leave at the end",
+	);
 });
 
-Deno.test("observers counts the subscriptions and operators attached now", () => {
+Deno.test("an audience's observers counts the subscriptions and operators attached now", () => {
 	// Given: a receiver
 	const { receiver } = channel<number>({ panics: definePanicRuntime() });
-	const before = observers(receiver);
+	const before = audience(receiver).observers();
 
 	// When: a subscription and an operator attach, then the operator's output closes
 	subscribe(receiver, () => {});
 	const doubled = map(receiver, (n) => n * 2);
-	const attached = observers(receiver);
+	const attached = audience(receiver).observers();
 	close(doubled);
 
 	// Then: it counted both, and the operator left with its output
 	assertEquals(
-		[before, attached, observers(receiver)],
+		[before, attached, audience(receiver).observers()],
 		[0, 2, 1],
-		"observers should count each attached observer, and drop a closed operator",
+		"the audience should count each attached observer, and drop a closed operator",
 	);
 });
 
@@ -244,7 +255,7 @@ Deno.test("on a node that already ended, presence has ended too", () => {
 	assertEquals(log, ["done"], "an ended node's presence should only end");
 
 	assertEquals(
-		observers(receiver),
+		audience(receiver).observers(),
 		0,
 		"a late subscriber should hold no place",
 	);
@@ -256,7 +267,7 @@ Deno.test("closing a presence receiver stops only that one, and leaves the node 
 		panics: definePanicRuntime(),
 	});
 	const kept = presenceLog(receiver);
-	const closed = presence(receiver);
+	const closed = audience(receiver).presence();
 	const closedLog: string[] = [];
 	subscribe(closed, (signal) => {
 		closedLog.push(match(signal)({ Next: () => "event", Ended: () => "end" }));
@@ -286,7 +297,7 @@ Deno.test("closing a presence receiver stops only that one, and leaves the node 
 Deno.test("a presence receiver has a presence of its own", () => {
 	// Given: a receiver's presence stream
 	const { receiver } = channel<number>({ panics: definePanicRuntime() });
-	const watched = presence(receiver);
+	const watched = audience(receiver).presence();
 
 	// When: its own presence is heard, and someone subscribes to it
 	const log = presenceLog(watched);
@@ -306,7 +317,7 @@ Deno.test("a sender's presence is its node's", () => {
 		panics: definePanicRuntime(),
 	});
 	const log: number[] = [];
-	subscribe(sender.presence(), (signal) => {
+	subscribe(audience(sender).presence(), (signal) => {
 		match(signal)({
 			Next: (event) => void log.push(count(event)),
 			Ended: () => undefined,
@@ -319,7 +330,11 @@ Deno.test("a sender's presence is its node's", () => {
 	// Then: the sender heard it, and counts it
 	assertEquals(log, [0, 1], "the sender should hear the receiver's joins");
 
-	assertEquals(sender.observers(), 1, "the sender should count the subscriber");
+	assertEquals(
+		audience(sender).observers(),
+		1,
+		"the sender should count the subscriber",
+	);
 });
 
 Deno.test("a sender over your own deliver forwards its audience, and its presence ends with it", () => {
@@ -333,10 +348,10 @@ Deno.test("a sender over your own deliver forwards its audience, and its presenc
 			if (isNext(signal)) return inner.sender.send(unwrap(signal).length);
 			return inner.sender.done();
 		},
-		audience: inner.sender,
+		audience: audience(inner.sender),
 		panics,
 	});
-	const log = eventLog(words.presence());
+	const log = eventLog(audience(words).presence());
 
 	// When: the channel's stream ends
 	inner.sender.close();
@@ -348,7 +363,11 @@ Deno.test("a sender over your own deliver forwards its audience, and its presenc
 		"a self-built sender should hear its audience's presence, end included",
 	);
 
-	assertEquals(words.observers(), 0, "it should count what its audience does");
+	assertEquals(
+		audience(words).observers(),
+		0,
+		"it should count what its audience does",
+	);
 });
 
 Deno.test("a sender built in an operator forwards its sink's audience", () => {
@@ -365,14 +384,14 @@ Deno.test("a sender built in an operator forwards its sink's audience", () => {
 					match(signal)({ Next: sink.send, Ended: sink.end });
 					return Ok(undefined);
 				},
-				audience: sink,
+				audience: audience(sink),
 				panics,
 			});
 			return {
 				observer: (signal) => {
 					match(signal)({
 						Next: (n) => {
-							counts.push(forward.observers());
+							counts.push(audience(forward).observers());
 							forward.send(n);
 						},
 						Ended: sink.end,
@@ -400,7 +419,7 @@ Deno.test("an operator's sink counts and hears who's listening to its output", (
 	const output = operator({
 		source: receiver,
 		start: (sink) => {
-			subscribe(sink.presence(), (signal) => {
+			subscribe(audience(sink).presence(), (signal) => {
 				match(signal)({
 					Next: (event) => void log.push(`count ${count(event)}`),
 					Ended: () => void log.push("ended"),
@@ -409,7 +428,8 @@ Deno.test("an operator's sink counts and hears who's listening to its output", (
 			return {
 				observer: (signal) => {
 					match(signal)({
-						Next: () => void log.push(`observers ${sink.observers()}`),
+						Next: () =>
+							void log.push(`observers ${audience(sink).observers()}`),
 						Ended: sink.end,
 					});
 				},
@@ -454,7 +474,7 @@ Deno.test("closeWhenUnobserved stays open with nobody yet, and closes at 1 to 0"
 	);
 
 	assertEquals(
-		observers(receiver),
+		audience(receiver).observers(),
 		0,
 		"the closed view should leave its source",
 	);
@@ -526,7 +546,7 @@ Deno.test("closeWhenUnobserved stays open when its last subscriber is swapped in
 	);
 
 	assertEquals(
-		observers(shared),
+		audience(shared).observers(),
 		1,
 		"the new subscriber should still be attached",
 	);
@@ -535,5 +555,58 @@ Deno.test("closeWhenUnobserved stays open when its last subscriber is swapped in
 		heard,
 		[`${AFTER_SWAP}`],
 		"the new subscriber should hear the value sent after the swap",
+	);
+});
+
+Deno.test("audience reads a receiver, a sender and a sink, each built once", () => {
+	// Given: a channel, and an operator recording its sink's audience twice
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const sinkAudiences: Audience[] = [];
+	const output = operator({
+		source: receiver,
+		start: (sink) => {
+			sinkAudiences.push(audience(sink), audience(sink));
+			return {
+				observer: (signal) => {
+					match(signal)({ Next: sink.send, Ended: sink.end });
+				},
+			};
+		},
+	});
+
+	// When: someone subscribes to the output, and each view's audience is read
+	subscribe(output, () => {});
+	const counts = [
+		audience(receiver).observers(),
+		audience(sender).observers(),
+		sinkAudiences[0]?.observers(),
+	];
+
+	// Then: the receiver and sender count the operator, the sink its
+	// subscriber, and each view hands out one audience
+	assertEquals(
+		counts,
+		[1, 1, 1],
+		"each view's audience should count its own node",
+	);
+
+	assertStrictEquals(
+		audience(receiver),
+		audience(receiver),
+		"a receiver should hand out the same audience on every call",
+	);
+
+	assertStrictEquals(
+		audience(sender),
+		audience(sender),
+		"a sender should hand out the same audience on every call",
+	);
+
+	assertStrictEquals(
+		sinkAudiences[0],
+		sinkAudiences[1],
+		"a sink should hand out the same audience on every call",
 	);
 });

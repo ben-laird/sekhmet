@@ -7,9 +7,9 @@
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Closed, type Ending } from "@/src/ending/mini/core.ts";
 import { Sender } from "@/src/sender/mini/sender.ts";
+import { audience } from "./audience.ts";
 import type { Receiver } from "./core.ts";
 import { open } from "./node.ts";
-import { observers, presence } from "./presence.ts";
 
 /**
  * What `channel` hands out: the node's two views, never the node.
@@ -64,10 +64,7 @@ export function channel<T>(options: {
 	return {
 		sender: new Sender<T>({
 			deliver,
-			audience: {
-				observers: () => observers(receiver),
-				presence: () => presence(receiver),
-			},
+			audience: audience(receiver),
 			panics: options.panics,
 		}),
 		receiver,

@@ -6,8 +6,8 @@
  * and resuming on `Joined` stops that, with the batcher's lifetime and the
  * data stream untouched.
  *
- * Exercises `@sekhmet/nun`'s `operator`, its sink's `presence` and
- * `observers`, and `VirtualScheduler`.
+ * Exercises `@sekhmet/nun`'s `operator`, its sink's `meta.audience()` (its
+ * `presence()` and `observers()`), and `VirtualScheduler`.
  */
 
 import * as core from "@sekhmet/enum/core/mini";
@@ -54,14 +54,15 @@ function batcher({
 			let batch: string[] = [];
 			let cancel: (() => void) | undefined;
 			let paused = true;
+			const { observers, presence } = sink.meta.audience();
 			const flush = (): void => {
 				cancel = undefined;
-				if (sink.observers() === 0) stats.flushesForNobody += 1;
+				if (observers() === 0) stats.flushesForNobody += 1;
 				sink.send(batch);
 				batch = [];
 			};
-			const audience = sink.presence();
-			audience.subscribe((signal) => {
+			const listening = presence();
+			listening.subscribe((signal) => {
 				signal.inspect((presence) => {
 					paused = presence.isLeftAnd(({ count }) => count === 0);
 					if (paused) {
@@ -91,7 +92,7 @@ function batcher({
 				release: () => {
 					stats.released += 1;
 					cancel?.();
-					audience.close();
+					listening.close();
 				},
 			};
 		},

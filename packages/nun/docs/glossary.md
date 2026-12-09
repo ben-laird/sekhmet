@@ -107,13 +107,19 @@ and [variant](../../../docs/glossary.md#variant), and
   observer attaching to a node or detaching from it, with the **headcount**
   (`Headcount`, `{ count }`) it leaves. "No one is listening any more" is
   `Left({ count: 0 })`.
+- **Meta** (`meta`): what you read about a main view, never what you do
+  to it: a main sender's, receiver's and operator sink's readonly `meta`,
+  set once as the view is built, so reading it allocates nothing. It holds
+  `audience()` for now; what acts on the stream (`send`, `subscribe`,
+  `close`, `values`, `lifetime()`) stays on the view. Mini has no `meta`:
+  its reads are free functions, such as `audience(view)`.
 - **Observers** (`observers()`): how many observers are attached to a
   node now, counted directly: its subscriptions, and the operators reading
   it. An operator stays attached until its output ends or closes, so a
   count travels up a chain only through operators that react to it. Read
-  from a receiver, a sender or an operator's sink.
+  from a view's audience.
 - **Presence stream** (`presence()`): a separate, opt-in receiver of a
-  node's presence, on a receiver, a sender and an operator's sink. Each
+  node's presence, from a view's audience. Each
   subscriber hears the current count first (`Left({ count: 0 })` for
   nobody, otherwise `Joined({ count })`), then every change, trampolined
   behind the mail queued before it. An event's count is the one it left
@@ -122,9 +128,10 @@ and [variant](../../../docs/glossary.md#variant), and
   the leaves down to 0, then ends with `Done()`. Each call makes a new one;
   only who calls it pays, and the data stream gains nothing.
 - **Audience** (`Audience`, `{ observers, presence }`): who's listening to
-  what a self-built sender delivers into, which its `observers()` and
-  `presence()` forward. A channel's sender, a main receiver and an
-  operator's sink each are one.
+  a view's node, built once per view: a receiver's, a sender's or an
+  operator sink's, read with `meta.audience()` (main) or `audience(view)`
+  (mini). A self-built sender takes one, the audience of what it delivers
+  into (`audience: inner.meta.audience()`), and hands it out as its own.
 - **Refcounting** (`closeWhenUnobserved()`): opt-in, built on presence: a
   view that closes itself when its count drops to 0 after having been
   above 0. A view nobody has joined yet stays open.

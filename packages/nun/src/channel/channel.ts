@@ -77,7 +77,7 @@ export function channel<T>(options: {
 	return {
 		sender: new Sender<T>({
 			deliver: (signal) => Result.fromMini(deliver(toMini(signal))),
-			audience: main,
+			audience: main.meta.audience(),
 			panics: options.panics,
 		}),
 		receiver: main,

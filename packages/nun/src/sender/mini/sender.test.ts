@@ -14,6 +14,7 @@ import { assertEquals } from "@std/assert";
 import * as endings from "@/src/ending/main/mod.ts";
 import { closed } from "@/src/ending/mini/accessors.ts";
 import { Closed, type Closing, Done } from "@/src/ending/mini/core.ts";
+import { audience } from "@/src/receiver/mini/audience.ts";
 import { channel } from "@/src/receiver/mini/channel.ts";
 import { close, subscribe } from "@/src/receiver/mini/core.ts";
 import * as nun from "@/src/sender/main/mod.ts";
@@ -148,7 +149,7 @@ Deno.test("a mini sender over your own sink delivers mini signals to it", () => 
 			sunk.push(signal);
 			return Ok(undefined);
 		},
-		audience: counted.sender,
+		audience: audience(counted.sender),
 		panics,
 	});
 

@@ -1793,9 +1793,9 @@ export const FEATURES: readonly Feature[] = [
 		// `values` ends with a main Vow of a main Outcome, its `failFast` ends
 		// with a main Result, and its `stamp`'s generic combinator returns a
 		// main Receiver. Its `operator` hands its observer main Signals and
-		// returns a main Receiver, and its sink's `presence`, like the borrowed
-		// `presence`, a main Receiver of main Presences. A main receiver's ends
-		// are main values.
+		// returns a main Receiver, and its sink's `meta`, like the receiver's
+		// own `meta` field, a main audience. A main receiver's ends are main
+		// values. Mini's `audience` reads any view, so main leaves it out.
 		bindTypeArgs: true,
 		asyncIterator: "values",
 		mainDefaults: [NUN_ENDING],
@@ -1818,7 +1818,7 @@ export const FEATURES: readonly Feature[] = [
 			"OperatorStart",
 			"SameEndOperator",
 			"NewEndOperator",
-			"presence",
+			"audience",
 		],
 		relocate: {
 			channel: "@sekhmet/nun/channel",
@@ -1840,12 +1840,14 @@ export const FEATURES: readonly Feature[] = [
 				namespace: "failure",
 				methods: [{ name: "failFast" }],
 			},
+		],
+		fields: [
 			{
-				entrypoint: "@sekhmet/nun/receiver",
-				mini: "packages/nun/src/receiver/main/presence.ts",
-				specifier: "@sekhmet/nun/receiver",
-				namespace: "census",
-				methods: [{ name: "presence" }],
+				name: "meta",
+				type: "Meta",
+				init: "receiverMeta",
+				from: "./meta.ts",
+				doc: "What you read about the receiver, never what you do to it: `audience()`, who's listening to its node, a main audience built once, whose presence stream is a main receiver of main `Presence`s. Set once as the receiver is built, so reading it allocates nothing.",
 			},
 		],
 		example: [

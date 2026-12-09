@@ -11,9 +11,9 @@ import { isPanicked } from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
 import * as nun from "@/src/channel/channel.ts";
 import { count, isLeft } from "@/src/presence/mini/mod.ts";
+import { audience } from "@/src/receiver/mini/audience.ts";
 import { channel } from "@/src/receiver/mini/channel.ts";
 import { close, type Receiver, subscribe } from "@/src/receiver/mini/core.ts";
-import { presence } from "@/src/receiver/mini/presence.ts";
 import type { Sender } from "@/src/sender/mini/sender.ts";
 import * as signals from "@/src/signal/mini/mod.ts";
 import * as statuses from "@/src/status/main/mod.ts";
@@ -65,7 +65,7 @@ function logLeaves({
 	readonly receiver: Receiver<number>;
 	readonly steps: string[];
 }): void {
-	subscribe(presence(receiver), (signal) => {
+	subscribe(audience(receiver).presence(), (signal) => {
 		signals.inspect(signal, (event) => {
 			if (isLeft(event)) steps.push(`left, ${count(event)} remain`);
 		});

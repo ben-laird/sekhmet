@@ -216,11 +216,13 @@ Packages (`packages/`):
   Combinators on the receiver (main/mini): `map`, `filter`, `distinct`,
   `failFast`, `merge` (array or `{ inputs, onErr }`), `debounce`, `let`,
   `stamp`/`unwrap`, and `operator({ source, start })` for your own; only
-  `subscribe` reaches a node. Who's listening is opt-in: `observers()` and
-  `presence()` (a receiver of the `Presence` enum, `Joined({ count })` /
-  `Left({ count })`, the current count first) on a receiver, a sender and
-  an operator's sink (a self-built `Sender` takes its `audience`), and
-  `closeWhenUnobserved()` for refcounting. The async edge is
+  `subscribe` reaches a node. Who's listening is opt-in: a view's
+  `Audience`, `observers()` and `presence()` (a receiver of the `Presence`
+  enum, `Joined({ count })` / `Left({ count })`, the current count first),
+  built once per receiver, sender and operator's sink, read with main's
+  `meta.audience()` (a main view's `meta` holds what you read about it,
+  never what you do to it) or mini's `audience(view)`; a self-built
+  `Sender` takes its `audience`, and `closeWhenUnobserved()` refcounts. The async edge is
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).

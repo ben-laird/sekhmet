@@ -39,14 +39,29 @@ import * as mini from "../mini/mod.ts";
 export type Deliver<T> = (signal: Signal<T>) => Result<void, Ending>;
 
 /**
- * Who's listening to what a main sender delivers into, as mini's
+ * Who's listening to a main view's node, as mini's
  * {@linkcode mini.Audience}, whose presence stream is a main receiver of
- * main `Presence`s. A main channel's sender, a main receiver and a main
- * operator's sink each are one.
+ * main `Presence`s. Read a main view's with `meta.audience()`; a
+ * self-built main sender takes one, so forward what it delivers into:
+ * `audience: inner.meta.audience()`.
  */
 export interface Audience extends mini.Audience {
 	/** A new main presence stream: the current count first, then every change. */
 	readonly presence: () => Receiver<Presence, Ending>;
+}
+
+/**
+ * What you read about a main view, never what you do to it: a main
+ * `Sender`'s, `Receiver`'s and operator sink's `meta`, set once as the view
+ * is built, so reading it allocates nothing. What acts on the stream
+ * (`send`, `subscribe`, `close`, `values`, `lifetime()`) stays on the view.
+ */
+export interface Meta {
+	/**
+	 * Who's listening to the view's node: its main audience, built once per
+	 * view, so every call hands out the same one.
+	 */
+	readonly audience: () => Audience;
 }
 
 /**
@@ -86,15 +101,40 @@ export interface Audience extends mini.Audience {
  */
 export class Sender<in T> extends mini.Sender<T> {
 	readonly #deliver: Deliver<T>;
-	readonly #audience: Audience;
+
+	/**
+	 * What you read about the sender: `audience()`, the audience it was
+	 * built with.
+	 *
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * let paused = true;
+	 * sender.meta.audience().presence().subscribe((signal) => {
+	 * 	signal.inspect((presence) => {
+	 * 		paused = presence.isLeftAnd(({ count }) => count === 0);
+	 * 	});
+	 * });
+	 *
+	 * const subscription = receiver.subscribe(() => {});
+	 * assertEquals(paused, false);
+	 * subscription.close();
+	 * assertEquals(paused, true);
+	 * ```
+	 */
+	readonly meta: Meta;
 
 	/**
 	 * Builds a sender over a way to deliver, and who's listening to it.
 	 * `channel` builds the senders nun hands out; a sender over your own
 	 * `deliver` is a write view of your own sink, hears main signals, and
 	 * forwards its count from what it delivers into: a main channel's
-	 * sender, a main receiver, or a main operator's sink. Its `observers()`
-	 * and `presence()` are its audience's, so its presence ends when its
+	 * sender, a main receiver, or a main operator's sink. Its
+	 * `meta.audience()` is that audience, so its presence ends when the
 	 * audience's does.
 	 *
 	 * @param options How it delivers, who's listening to it, and the panic
@@ -115,11 +155,11 @@ export class Sender<in T> extends mini.Sender<T> {
 	 * 		if (signal.isNext()) return inner.sender.send(signal.unwrap().length);
 	 * 		return inner.sender.done();
 	 * 	},
-	 * 	audience: inner.receiver,
+	 * 	audience: inner.receiver.meta.audience(),
 	 * 	panics,
 	 * });
 	 * inner.receiver.subscribe(() => {});
-	 * assertEquals(words.observers(), 1);
+	 * assertEquals(words.meta.audience().observers(), 1);
 	 * ```
 	 */
 	constructor({
@@ -143,13 +183,13 @@ export class Sender<in T> extends mini.Sender<T> {
 			panics,
 		});
 		this.#deliver = deliver;
-		this.#audience = audience;
+		this.meta = { audience: () => audience };
 	}
 
 	/**
 	 * Sends a value: delivers `Next(value)`. With no observers attached,
-	 * the value is taken and lost, and the result is still `Ok`: ask
-	 * {@linkcode Sender.observers} first if that matters.
+	 * the value is taken and lost, and the result is still `Ok`: ask its
+	 * `meta.audience()` first if that matters.
 	 *
 	 * @param value The value
 	 * @returns `Ok`, or `Err` of how the stream already ended: a main
@@ -169,38 +209,5 @@ export class Sender<in T> extends mini.Sender<T> {
 	 */
 	override done(): Result<void, Ending> {
 		return this.#deliver(Ended(Ok(Done())));
-	}
-
-	/**
-	 * Who's listening to the node it sends into, as a new main stream of
-	 * main `Presence`s: `Joined({ count })` and `Left({ count })`, the
-	 * current count first, as the receiver's `presence` hands out.
-	 * `Left({ count: 0 })` says no one is listening any more, so a producer
-	 * can pause. It is its audience's presence, and ends when that does.
-	 *
-	 * @returns A main receiver of who's listening
-	 *
-	 * @example
-	 * ```ts
-	 * import { definePanicRuntime } from "@sekhmet/panic";
-	 * import { channel } from "@sekhmet/nun";
-	 * import { assertEquals } from "@std/assert";
-	 *
-	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
-	 * let paused = true;
-	 * sender.presence().subscribe((signal) => {
-	 * 	signal.inspect((presence) => {
-	 * 		paused = presence.isLeftAnd(({ count }) => count === 0);
-	 * 	});
-	 * });
-	 *
-	 * const subscription = receiver.subscribe(() => {});
-	 * assertEquals(paused, false);
-	 * subscription.close();
-	 * assertEquals(paused, true);
-	 * ```
-	 */
-	override presence(): Receiver<Presence, Ending> {
-		return this.#audience.presence();
 	}
 }

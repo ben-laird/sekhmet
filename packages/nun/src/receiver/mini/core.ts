@@ -15,6 +15,7 @@ import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
 import {
+	type AUDIENCE,
 	type CENSUS,
 	type Census,
 	type CLOSED,
@@ -22,6 +23,7 @@ import {
 	OBSERVE,
 	type Observer,
 } from "@/src/kernel/nun.ts";
+import type { Audience } from "@/src/sender/mini/sender.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
 import { attach } from "./attach.ts";
@@ -40,8 +42,10 @@ import { errOf } from "./failure.ts";
 interface ReceiverParams<T, R = Ending> {
 	/** Internal: attaches an observer to the node, with no lifetime of its own. */
 	readonly [OBSERVE]: (observer: Observer<T, R>) => Detach;
-	/** Internal: the node's headcount, read-only, for `observers` and `presence`. */
+	/** Internal: the node's headcount, read-only, which its audiences count. */
 	readonly [CENSUS]: Census;
+	/** Internal: its mini audience, built once, which mini's `audience` hands out. */
+	readonly [AUDIENCE]: Audience;
 	/**
 	 * The receiver's own lifetime; ending it, with any cause, closes the
 	 * receiver with `by: "receiver"`.

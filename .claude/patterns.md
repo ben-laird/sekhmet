@@ -308,6 +308,17 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   from the main entrypoint in a mini test) (CONTRIBUTING.md, "Tests use the
   forms their package hands out"; checked by readiness `test-forms`).
 
+### A view's `meta`: what you read, not what you do
+
+A value's methods act on it; what you only read about it (who's listening,
+a debug label, stats) goes on a readonly `meta` property, set once as the
+value is built, so reading it allocates nothing. Example: nun's main
+`Sender`, `Receiver` and operator sink each have `meta.audience()`, while
+`send`, `subscribe`, `close`, `values` and `lifetime()` stay on the view
+(`docs/decisions/nun.md`, R18). Mini has no `meta`: it is free functions,
+so the same read is a flat function (nun's `audience(view)`). A generated
+main class gets its `meta` through gen-main's `fields` option.
+
 ### Every enum is structured like `Option` and `Result`
 
 **Every enum has the shape of `Option` and `Result` in `@sekhmet/enum`, whether
@@ -756,7 +767,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `readonly <name>: <type> = <init>(this);`, so it is built once per
   instance (a `fromMini` view included) and reading it allocates nothing.
   The type and its builder come from a hand-written module next to the
-  generated one.
+  generated one (nun's `meta`, from `receiver/main/meta.ts`).
 - **Rule: conversions to another feature's type return that feature's main
   class.** In main, chaining never drops back to mini, even across types:
   `Some(1).okOr("e")` is a main `Result`, `Ok(1).ok()` a main `Option`,

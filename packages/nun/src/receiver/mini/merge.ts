@@ -6,11 +6,8 @@
 
 import { match } from "@sekhmet/enum/core/mini";
 import { isPanicked, type Outcome } from "@sekhmet/panic/outcome/mini";
-import type { Ending } from "@/src/ending/mini/core.ts";
-import type { Presence } from "@/src/presence/mini/core.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
-import { presentMini } from "./census.ts";
 import {
 	type Receiver,
 	type ReceiverEnd,
@@ -18,7 +15,8 @@ import {
 	subscribe,
 } from "./core.ts";
 import { isErrEnd } from "./failure.ts";
-import { operate, STARTED } from "./operate.ts";
+import { miniSink, operate, STARTED } from "./operate.ts";
+import type { OperatorSink } from "./operator.ts";
 
 /**
  * What an arm's `Err` end does to a merge: `"stop"` (the default) ends the
@@ -170,10 +168,10 @@ export function merge<T, R>(
 		  },
 ): Receiver<T, R> {
 	const { others, onErr } = armsOf(inputs);
-	return operate<T, R, T, R, Receiver<Presence, Ending>>({
+	return operate<T, R, T, R, OperatorSink<T, R>>({
 		source: self,
 		carry: (end) => end,
-		present: presentMini,
+		sinkOf: miniSink,
 		start: (sink) => {
 			const subscriptions: Subscription<R>[] = [];
 			let live = 1 + others.length;

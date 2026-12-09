@@ -294,7 +294,7 @@ Deno.test("main values with preventCancel pauses at a break, and the next loop r
 		break;
 	}
 	sender.send(WHILE_PAUSED);
-	const pausedObservers = receiver.observers();
+	const pausedObservers = receiver.meta.audience().observers();
 	sender.done();
 	const rest: number[] = [];
 	for await (const n of numbers) {

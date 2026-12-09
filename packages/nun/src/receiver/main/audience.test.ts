@@ -1,16 +1,22 @@
 /**
- * Main's who's listening: a main view's `presence` is a main receiver of
- * main `Presence`s, ending with a main `Ending`, on a receiver, a sender
- * and an operator's sink; `observers` and `closeWhenUnobserved` are
- * methods.
+ * Main's who's listening: a main receiver, sender and operator's sink each
+ * have a `meta`, set once, whose `audience()` is built once per view; its
+ * presence stream is a main receiver of main `Presence`s, ending with a
+ * main `Ending`. `closeWhenUnobserved` is a method.
  */
 
 import { definePanicRuntime } from "@sekhmet/panic";
 import { Outcome } from "@sekhmet/panic/outcome";
-import { assert, assertEquals, assertInstanceOf } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertStrictEquals,
+} from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
 import { Ending } from "@/src/ending/main/mod.ts";
 import { Presence } from "@/src/presence/main/mod.ts";
+import { Sender } from "@/src/sender/main/mod.ts";
 import { operator, Receiver } from "./mod.ts";
 
 /** Records every presence event a main presence stream hands out. */
@@ -29,7 +35,7 @@ Deno.test("a main receiver's presence hands out main Presences and ends with a m
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
-	const stream = receiver.presence();
+	const stream = receiver.meta.audience().presence();
 	const events = eventsOf(stream);
 
 	// When: a subscriber joins, then the stream ends
@@ -57,7 +63,7 @@ Deno.test("a main receiver's presence hands out main Presences and ends with a m
 	);
 });
 
-Deno.test("main observers counts what is attached", () => {
+Deno.test("a main receiver's and sender's audiences count what is attached", () => {
 	// Given: a main receiver with a subscriber and an operator
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
@@ -66,7 +72,10 @@ Deno.test("main observers counts what is attached", () => {
 	receiver.map((n) => n);
 
 	// When: it is counted from both views
-	const counts = [receiver.observers(), sender.observers()];
+	const counts = [
+		receiver.meta.audience().observers(),
+		sender.meta.audience().observers(),
+	];
 
 	// Then: both count the same node
 	assertEquals(counts, [2, 2], "both views should count the node's observers");
@@ -79,7 +88,7 @@ Deno.test("a main sender's presence hands out main Presences", () => {
 	});
 
 	// When: the sender's presence is recorded, and a subscriber joins
-	const stream = sender.presence();
+	const stream = sender.meta.audience().presence();
 	const events = eventsOf(stream);
 	receiver.subscribe(() => {});
 
@@ -100,7 +109,7 @@ Deno.test("a main operator's sink hands out a main presence stream", () => {
 	const output = operator({
 		source: receiver,
 		start: (sink) => {
-			const stream = sink.presence();
+			const stream = sink.meta.audience().presence();
 			kinds.push(stream instanceof Receiver);
 			stream.subscribe((signal) => {
 				signal.inspect((event) => void kinds.push(event instanceof Presence));
@@ -136,5 +145,101 @@ Deno.test("main closeWhenUnobserved returns a main view that closes at 1 to 0", 
 		shared.lifetime().phase().isEnded(),
 		true,
 		"the view should close when its last subscriber leaves",
+	);
+});
+
+Deno.test("meta is the same object on every read, and its audience is built once", () => {
+	// Given: a main channel, and a main operator recording its sink's meta
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const sinkReads: unknown[] = [];
+	operator({
+		source: receiver,
+		start: (sink) => {
+			sinkReads.push(sink.meta, sink.meta, sink.meta.audience());
+			sinkReads.push(sink.meta.audience());
+			return { observer: () => {} };
+		},
+	});
+
+	// When: each view's meta and audience are read twice
+	const receiverReads = [receiver.meta, receiver.meta];
+	const senderReads = [sender.meta, sender.meta];
+
+	// Then: each view hands out one meta, and one audience from it
+	assertStrictEquals(
+		receiverReads[0],
+		receiverReads[1],
+		"a receiver should hand out the same meta on every read",
+	);
+
+	assertStrictEquals(
+		receiver.meta.audience(),
+		receiver.meta.audience(),
+		"a receiver should hand out the same audience on every call",
+	);
+
+	assertStrictEquals(
+		senderReads[0],
+		senderReads[1],
+		"a sender should hand out the same meta on every read",
+	);
+
+	assertStrictEquals(
+		sender.meta.audience(),
+		sender.meta.audience(),
+		"a sender should hand out the same audience on every call",
+	);
+
+	assertStrictEquals(
+		sinkReads[0],
+		sinkReads[1],
+		"a sink should hand out the same meta on every read",
+	);
+
+	assertStrictEquals(
+		sinkReads[2],
+		sinkReads[3],
+		"a sink should hand out the same audience on every call",
+	);
+});
+
+Deno.test("a self-built main sender forwards a main receiver's meta.audience()", () => {
+	// Given: a main channel, and a main sender of words over your own
+	// deliver, which sends their lengths into it, forwarding its receiver's audience
+	const panics = definePanicRuntime();
+	const inner = channel<number>({ panics });
+	const words = new Sender<string>({
+		deliver: (signal) => {
+			if (signal.isNext()) return inner.sender.send(signal.unwrap().length);
+			return inner.sender.done();
+		},
+		audience: inner.receiver.meta.audience(),
+		panics,
+	});
+	const events = eventsOf(words.meta.audience().presence());
+
+	// When: a subscriber joins the inner receiver
+	inner.receiver.subscribe(() => {});
+
+	// Then: the sender's audience is the receiver's, counting the join in
+	// main Presences
+	assertStrictEquals(
+		words.meta.audience(),
+		inner.receiver.meta.audience(),
+		"the sender's audience should be the one it was built with",
+	);
+
+	assertEquals(
+		words.meta.audience().observers(),
+		1,
+		"the sender should count the receiver's subscriber",
+	);
+
+	assertEquals(
+		events.map((event) => event instanceof Presence && event.count()),
+		[0, 1],
+		"the sender should hear main Presences of the receiver's joins",
 	);
 });

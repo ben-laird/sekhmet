@@ -63,9 +63,16 @@ export const OBSERVE: unique symbol = Symbol("nun.observe");
 
 /**
  * The key of a receiver's census: its node's headcount. No public module
- * exports it; `observers` and `presence` read it.
+ * exports it; a view's audience is built over it.
  */
 export const CENSUS: unique symbol = Symbol("nun.census");
+
+/**
+ * The key of a view's mini audience, built once per view: a receiver's
+ * params, a sender and an operator's sink each hold one under it. No public
+ * module exports it, so mini's `audience` is the one way in.
+ */
+export const AUDIENCE: unique symbol = Symbol("nun.audience");
 
 /**
  * The key of the end a receiver's close delivers, which the views built

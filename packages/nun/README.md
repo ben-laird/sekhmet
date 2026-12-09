@@ -98,7 +98,7 @@ defined in its [glossary](./docs/glossary.md).
 | `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (`onErr: "stop"`) or a panic; `onErr: "drain"` retires an erring arm and ends with its `Err` once every arm has ended                                                                 |
 | `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                                                                                                                                                                                                 |
 | `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type                                                                                                                                                           |
-| `.observers()`, `.presence()`                         | who is listening to a view's node: the count now; a new receiver of `Joined({ count })` and `Left({ count })`, the current count first (on a receiver, a sender and an operator's sink)                                                                                                |
+| `.meta.audience()`                                    | who is listening to a view's node, read from its `meta` (on a receiver, a sender and an operator's sink): `observers()`, the count now; `presence()`, a new receiver of `Joined({ count })` and `Left({ count })`, the current count first; mini's is `audience(view)`                 |
 | `.closeWhenUnobserved()`                              | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                                                                                        |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                                                                               |
 | `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously, and lists its pending due times with `.pending()`                                                                                                                                                 |
@@ -134,6 +134,10 @@ lifetime, owned by nothing. To tell a producer, or an operator in the middle
 of a chain, that nobody reads it any more, nun counts who is attached to
 each node and lets anyone ask:
 
+- **`meta.audience()`** is who's listening, read from the view's `meta`,
+  which holds what you read about a view, never what you do to it. Each
+  view builds its audience once. Mini's is the free `audience(view)`
+  (`@sekhmet/nun/receiver/mini`).
 - **`observers()`** is the count now: the node's subscriptions, and the
   operators reading it. An operator stays attached until its output ends or
   closes.
@@ -146,7 +150,7 @@ each node and lets anyone ask:
   leaves down to `Left({ count: 0 })`, then ends with `Done()`. Each call
   makes a new one, so closing it stops only yours.
 
-Both are on a receiver, a sender and an operator's sink, so a producer can
+An audience is on a receiver, a sender and an operator's sink, so a producer can
 pause when nobody is listening and an operator can stop its timers. Nothing
 changes for anyone who doesn't ask: the data stream gains no signals.
 
@@ -161,17 +165,18 @@ import { channel } from "@sekhmet/nun";
 import { assertEquals } from "@std/assert";
 
 const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+const { observers, presence } = sender.meta.audience();
 let listening = false;
-sender.presence().subscribe((signal) => {
-	signal.inspect((presence) => {
-		listening = presence.isJoined();
+presence().subscribe((signal) => {
+	signal.inspect((event) => {
+		listening = event.isJoined();
 	});
 });
 
 const subscription = receiver.subscribe(() => {});
-assertEquals([listening, sender.observers()], [true, 1]);
+assertEquals([listening, observers()], [true, 1]);
 subscription.close();
-assertEquals([listening, sender.observers()], [false, 0]);
+assertEquals([listening, observers()], [false, 0]);
 ```
 
 ## Closing order and the async edge
@@ -214,8 +219,8 @@ assertEquals([listening, sender.observers()], [false, 0]);
 - **A send with no observers is taken and lost.** nun is hot: `send`
   returns `Ok` whether anyone heard or not, and a view built before its
   first subscriber misses what is sent in between. A producer that cares
-  asks `sender.observers()` first, or waits on `sender.presence()` for a
-  sink; the answer can't go stale between the check and the send. A buffer
+  asks `sender.meta.audience().observers()` first, or waits on its
+  `presence()` for a sink; the answer can't go stale between the check and the send. A buffer
   that keeps startup records until a sink arrives is a construct of its own
   ([#330](https://github.com/ben-laird/sekhmet/issues/330)).
 

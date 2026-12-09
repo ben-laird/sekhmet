@@ -18,6 +18,7 @@ import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { inspect } from "@/src/signal/mini/transform.ts";
 import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
+import { audience } from "./audience.ts";
 import { channel } from "./channel.ts";
 import {
 	close,
@@ -28,7 +29,6 @@ import {
 	values,
 } from "./core.ts";
 import { failFast } from "./fail-fast.ts";
-import { observers } from "./presence.ts";
 import { map } from "./transform.ts";
 
 function kindsOf<T>(receiver: Receiver<T>): string[] {
@@ -493,7 +493,7 @@ Deno.test("with preventCancel, a break pauses the iterator, and the next loop re
 	// paused, then the stream ends and another loop reads on
 	const first = await readFirst(numbers);
 	sender.send(WHILE_PAUSED);
-	const pausedObservers = observers(receiver);
+	const pausedObservers = audience(receiver).observers();
 	sender.done();
 	const rest = await readAll(numbers);
 
@@ -513,7 +513,11 @@ Deno.test("with preventCancel, a break pauses the iterator, and the next loop re
 		"a paused iterator should stay one observer",
 	);
 
-	assertEquals(observers(receiver), 0, "the end should leave no observer");
+	assertEquals(
+		audience(receiver).observers(),
+		0,
+		"the end should leave no observer",
+	);
 
 	assert(
 		isOkAnd(await wait(numbers.ended), (end) => isDone(end)),
@@ -631,10 +635,14 @@ Deno.test("closing the receiver gives up a paused iterator: its subscription end
 
 	// Then: nothing observes the view or the channel any more, the end says
 	// the receiver closed, and the channel itself is still open
-	assertEquals(observers(view), 0, "the view should have no observer left");
+	assertEquals(
+		audience(view).observers(),
+		0,
+		"the view should have no observer left",
+	);
 
 	assertEquals(
-		observers(receiver),
+		audience(receiver).observers(),
 		0,
 		"the closed view should stop observing the channel",
 	);

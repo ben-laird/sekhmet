@@ -6,16 +6,17 @@
  */
 
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
-import type { Ending } from "@/src/ending/mini/core.ts";
-import type { Presence } from "@/src/presence/mini/core.ts";
+import type { AUDIENCE } from "@/src/kernel/nun.ts";
+import type { Audience } from "@/src/sender/mini/sender.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
-import { presentMini } from "./census.ts";
 import type { Receiver } from "./core.ts";
-import { operate } from "./operate.ts";
+import { miniSink, operate } from "./operate.ts";
 
 /**
  * Where an operator sends: the downstream end of its output. It reaches
- * only the output, never the source.
+ * only the output, never the source. Who's listening to the output is
+ * `audience(sink)`: an operator that holds a timer or a buffer can pause
+ * on `Left({ count: 0 })` and resume on `Joined`.
  *
  * @template T The type of the output's values
  * @template R The type of the output's end
@@ -32,17 +33,10 @@ export interface OperatorSink<in T, in R> {
 	 */
 	readonly end: (outcome: Outcome<R>) => void;
 	/**
-	 * How many observers the output has now: its subscriptions, and the
-	 * operators reading it.
+	 * Internal: who's listening to the output, built once, which mini's
+	 * `audience` hands out.
 	 */
-	readonly observers: () => number;
-	/**
-	 * Who's listening to the output, as a new presence stream (see
-	 * `presence`): `Joined({ count })` and `Left({ count })`, the current
-	 * count first. An operator that holds a timer or a buffer can pause on
-	 * `Left({ count: 0 })` and resume on `Joined`. Close it in `release`.
-	 */
-	readonly presence: () => Receiver<Presence, Ending>;
+	readonly [AUDIENCE]: Audience;
 }
 
 /**
@@ -212,13 +206,13 @@ export function operator<A, Q, T, R>(
 ): Receiver<T, R> | Receiver<T, Q> {
 	if ("carry" in options) {
 		const { source, start, carry } = options;
-		return operate({ source, start, carry, present: presentMini });
+		return operate({ source, start, carry, sinkOf: miniSink });
 	}
 	const { source, start } = options;
 	return operate({
 		source,
 		start,
 		carry: (end: Q) => end,
-		present: presentMini,
+		sinkOf: miniSink,
 	});
 }

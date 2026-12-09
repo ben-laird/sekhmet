@@ -222,7 +222,7 @@ Deno.test("a sender over your own sink delivers main signals to it, ending with 
 			sunk.push(signal);
 			return Ok(undefined);
 		},
-		audience: counted.receiver,
+		audience: counted.receiver.meta.audience(),
 		panics,
 	});
 

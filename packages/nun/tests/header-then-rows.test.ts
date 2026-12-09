@@ -13,7 +13,7 @@
  *   so nothing keeps buffering, and `ended` says the reader closed.
  *
  * Exercises `@sekhmet/nun`'s `values({ preventCancel })`, its `ended`, and
- * `observers()`.
+ * `meta.audience().observers()`.
  */
 
 import { channel, type Sender } from "@sekhmet/nun";
@@ -89,7 +89,7 @@ Deno.test("the importer reads the header, then the parser resumes the same itera
 	file.sender.send(HEADER);
 	file.sender.send(firstRow);
 	const columns = await readHeader(lines);
-	const listening = file.receiver.observers();
+	const listening = file.receiver.meta.audience().observers();
 	await upload({ file: file.sender, lines: laterRows });
 	const rows = await readRows({ lines, columns });
 
@@ -139,7 +139,7 @@ Deno.test("an importer that rejects the header gives the paused iterator up by c
 	assertEquals(resumed, [], "a given-up iterator should have buffered nothing");
 
 	assertEquals(
-		file.receiver.observers(),
+		file.receiver.meta.audience().observers(),
 		0,
 		"the closed view should stop listening to the upload",
 	);

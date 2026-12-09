@@ -6,38 +6,38 @@
  * @module
  */
 
-import type { PanicBoundary } from "@sekhmet/panic/mini";
-import type { Ending } from "@/src/ending/main/mod.ts";
-import type { Census } from "@/src/kernel/nun.ts";
-import type { Presence } from "@/src/presence/main/mod.ts";
-import { presenceOf } from "@/src/receiver/mini/census.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
-import { type FormSink, operate } from "@/src/receiver/mini/operate.ts";
+import {
+	miniSink,
+	operate,
+	type SinkParts,
+} from "@/src/receiver/mini/operate.ts";
 import type {
 	OperatorHandlers as MiniOperatorHandlers,
 	OperatorSink as MiniOperatorSink,
 } from "@/src/receiver/mini/operator.ts";
+import type { Meta } from "@/src/sender/main/mod.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Signal as MiniSignal } from "@/src/signal/mini/core.ts";
 import { toMainSignal } from "./core.ts";
-import { MAIN_PRESENCE } from "./forms.ts";
+import { mainAudience } from "./forms.ts";
 import { Receiver as MainReceiver } from "./receiver.ts";
 
 /**
- * Where a main operator sends: mini's `OperatorSink`, whose `presence`
- * hands out a main receiver of main `Presence`s.
+ * Where a main operator sends: mini's `OperatorSink`, with a `meta`.
  *
  * @template T The type of the output's values
  * @template R The type of the output's end
  */
 export interface OperatorSink<in T, in R> extends MiniOperatorSink<T, R> {
 	/**
-	 * Who's listening to the output, as a new main presence stream:
-	 * `Joined({ count })` and `Left({ count })`, the current count first.
-	 * An operator that holds a timer or a buffer can pause on
-	 * `Left({ count: 0 })` and resume on `Joined`. Close it in `release`.
+	 * What you read about the output: `audience()`, who's listening to it,
+	 * whose presence stream is a main receiver of main `Presence`s. An
+	 * operator that holds a timer or a buffer can pause on
+	 * `Left({ count: 0 })` and resume on `Joined`; close the stream in
+	 * `release`.
 	 */
-	readonly presence: () => MainReceiver<Presence, Ending>;
+	readonly meta: Meta;
 }
 
 /**
@@ -115,9 +115,7 @@ export interface NewEndOperator<A, Q, T, R> {
 /** Main's handlers, adapted to the mini operator's. */
 function toMiniStart<A, Q, T, R>(
 	start: OperatorStart<A, Q, T, R>,
-): (
-	sink: FormSink<T, R, MainReceiver<Presence, Ending>>,
-) => MiniOperatorHandlers<A, Q> {
+): (sink: OperatorSink<T, R>) => MiniOperatorHandlers<A, Q> {
 	return (sink) => {
 		const { observer, release } = start(sink);
 		const heard = (signal: MiniSignal<A, Q>): void => {
@@ -205,7 +203,7 @@ export function operator<A, Q, T, R>(
 				source,
 				start: toMiniStart(start),
 				carry,
-				present: presentMain,
+				sinkOf: mainSink,
 			}),
 		);
 	}
@@ -215,20 +213,19 @@ export function operator<A, Q, T, R>(
 			source,
 			start: toMiniStart(start),
 			carry: (end: Q) => end,
-			present: presentMain,
+			sinkOf: mainSink,
 		}),
 	);
 }
 
-/** Main's presence stream over the output's census. */
-function presentMain({
-	census,
-	panics,
-}: {
-	readonly census: Census;
-	readonly panics: PanicBoundary;
-}): MainReceiver<Presence, Ending> {
-	return MainReceiver.fromMini(
-		presenceOf({ census, panics, forms: MAIN_PRESENCE }),
-	);
+/**
+ * Main's sink over its parts: mini's, and a `meta` whose main audience is
+ * built once.
+ */
+function mainSink<T, R>(parts: SinkParts<T, R>): OperatorSink<T, R> {
+	const audience = mainAudience({
+		census: parts.census,
+		panics: parts.panics,
+	});
+	return { ...miniSink(parts), meta: { audience: () => audience } };
 }

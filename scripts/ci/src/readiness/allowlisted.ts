@@ -6,6 +6,10 @@ import { RATCHETED } from "./ratcheted.ts";
  * (#11; nun is #113). Re-exporting one moves the error to the types it names
  * (`PanicBoundary` to `PanicRuntime`, then `Vow` and `Outcome`), so they stay.
  * `Receiver`'s `ReceiverParams` stays: its internal constructor names it.
+ * So does `AUDIENCE`, the internal key a `Sender` and an `OperatorSink`
+ * hold their audience under, which only mini's `audience` reads (nun R18).
+ * The `Sender` interface merged for that key names its members
+ * `Sender["…"]`.
  */
 const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["channel/channel.ts", "channel", "PanicBoundary"],
@@ -39,6 +43,7 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["receiver/main/core.ts", 'Values["ended"]', "Vow"],
 	["receiver/main/core.ts", 'Values["ended"]', "Outcome"],
 	["receiver/mini/operator.ts", 'OperatorSink["end"]', "Outcome"],
+	["receiver/mini/operator.ts", 'OperatorSink["AUDIENCE"]', "AUDIENCE"],
 	["receiver/main/receiver.ts", "Receiver.prototype.lifetime", "Lifetime"],
 	["receiver/main/receiver.ts", "Receiver.prototype.failFast", "Result"],
 	["receiver/mini/channel.ts", "channel", "PanicBoundary"],
@@ -51,8 +56,9 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["sender/main/mod.ts", "Deliver", "Result"],
 	["sender/main/mod.ts", "Sender.prototype.send", "Result"],
 	["sender/mini/sender.ts", "Deliver", "Result"],
-	["sender/mini/sender.ts", "Sender.prototype.send", "Result"],
-	["sender/mini/sender.ts", "Sender.prototype.lifetime", "Lifetime"],
+	["sender/mini/sender.ts", 'Sender["send"]', "Result"],
+	["sender/mini/sender.ts", 'Sender["lifetime"]', "Lifetime"],
+	["sender/mini/sender.ts", 'Sender["AUDIENCE"]', "AUDIENCE"],
 	["signal/main/mod.ts", "Signal.prototype.ended", "Option"],
 	["signal/main/mod.ts", "Signal.prototype.ended", "Outcome"],
 	["signal/main/mod.ts", "Signal.prototype.isNext", "Enum"],
