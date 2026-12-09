@@ -82,14 +82,12 @@ interface Entry<T, R> {
 }
 
 /**
- * What the trampoline holds: a signal for every observer, a greeting that
- * attaches one observer, or a step of the node's own (telling its watchers
- * a count changed).
+ * What the trampoline holds: a signal for every observer, as is, so the
+ * hot path allocates no wrapper; a greeting that attaches one observer; or
+ * a step of the node's own, a function (telling its watchers a count
+ * changed).
  */
-type Mail<T, R> =
-	| { readonly signal: Signal<T, R> }
-	| { readonly greet: Entry<T, R> }
-	| { readonly step: () => void };
+type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
 // {}
 
 /**
@@ -189,7 +187,7 @@ export class Nun<T, R> implements Census {
 		if (isEnded(signal)) {
 			this.#end = signal;
 		}
-		this.#post({ signal });
+		this.#post(signal);
 		return Ok(undefined);
 	}
 
@@ -249,12 +247,10 @@ export class Nun<T, R> implements Census {
 		}
 		const count = this.#entries.size;
 		const told = [...watchers];
-		this.#post({
-			step: () => {
-				for (const watcher of told) {
-					if (watchers.has(watcher)) watcher[change](count);
-				}
-			},
+		this.#post(() => {
+			for (const watcher of told) {
+				if (watchers.has(watcher)) watcher[change](count);
+			}
 		});
 	}
 
@@ -265,14 +261,12 @@ export class Nun<T, R> implements Census {
 		if (watchers === undefined) {
 			return;
 		}
-		this.#post({
-			step: () => {
-				const told = [...watchers];
-				watchers.clear();
-				for (const watcher of told) {
-					watcher.finished();
-				}
-			},
+		this.#post(() => {
+			const told = [...watchers];
+			watchers.clear();
+			for (const watcher of told) {
+				watcher.finished();
+			}
 		});
 	}
 
@@ -284,12 +278,12 @@ export class Nun<T, R> implements Census {
 				mail !== undefined;
 				mail = this.#mailbox.shift()
 			) {
-				if ("signal" in mail) {
-					this.#broadcast(mail.signal);
+				if (typeof mail === "function") {
+					mail();
 				} else if ("greet" in mail) {
 					this.#greet(mail.greet);
 				} else {
-					mail.step();
+					this.#broadcast(mail);
 				}
 			}
 		} finally {
