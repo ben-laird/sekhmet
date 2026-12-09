@@ -737,7 +737,7 @@ test-forms forbids renaming an import to dodge it.
   to end normally); `done(r)` (it clashes with `Sender.done()`, which
   means a `Done` ending); and documenting the namespace import.
 
-### R21. A changing set of sources is a stream of streams, flattened (owner, 2026-12-09, #319; open forks marked)
+### R21. A changing set of sources is a stream of streams, flattened (owner, 2026-12-09, #319)
 
 Dogfooding a reconnecting feed found `operator` takes one source, so a feed
 that hears a new source per connection had to be a `channel` fed by hand:
@@ -753,15 +753,16 @@ close, since a `Sender` can't relay a panic.
   the outer's runtime and relay an inner's end with `sink.forward` (R20):
   a panic comes out a panic, never a close. A reconnecting feed is a
   channel of connections plus `.switchLatest()`.
-- **Their ends match `merge`'s** (open fork: chosen for consistency with
-  `merge`, not decided). An inner's clean end retires it. The flatten ends
+- **Their ends match `merge`'s** (owner). An inner's clean end retires it. The flatten ends
   once the outer has ended and so have the inners it follows, with the
   last end as is (an inner's `Closed`'s `by` survives); with none live,
   with the outer's own. An `Err` end (`failFast`'s) or a `Panicked`, from
   the outer or an inner, ends it at once, as merge's default
-  `onErr: "stop"` does. There is no `onErr: "drain"` option yet.
+  `onErr: "stop"` does. There is no `onErr: "drain"` option; add one when a use shows up
+  (owner).
 - **Switch unsubscribes from the inner it drops, and never closes it**
-  (open fork: #330's design notes suggest switch closes it). Under
+  (owner; closing it, as #330's design notes sketched, was ruled out: it
+  would close an inner others still hear). Under
   decision 13 nothing owns anything, and `merge` leaves its arms
   untouched too. Closing is opt-in: hand the switch an inner viewed
   through `closeWhenUnobserved()`, which closes once the switch was its
