@@ -96,7 +96,9 @@ and [variant](../../../docs/glossary.md#variant), and
   node's presence, on a receiver, a sender and an operator's sink. Each
   subscriber hears the current count first (`Left({ count: 0 })` for
   nobody, otherwise `Joined({ count })`), then every change, trampolined
-  after the delivery it happened in. When the node's stream ends it hears
+  behind the mail queued before it. An event's count is the one it left
+  when it happened, so it can be stale against `observers()` during a
+  delivery; act on `observers()`. When the node's stream ends it hears
   the leaves down to 0, then ends with `Done()`. Each call makes a new one;
   only who calls it pays, and the data stream gains nothing.
 - **Refcounting** (`closeWhenUnobserved()`): opt-in, built on presence: a

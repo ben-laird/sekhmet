@@ -433,9 +433,17 @@ observable.
   ends or closes, so the signal travels up a chain only through operators
   that react to it, and a stateful operator never misses a value.
 - **Trampolined, never recursive.** A count change is a step in the
-  counted node's own mailbox: it is heard after the delivery it happened
-  in (a throwing observer's `Left` comes after the other observers heard
-  the value), never in the middle of it.
+  counted node's own mailbox: it waits behind all mail queued before it
+  (a throwing observer's `Left` comes after the other observers heard the
+  value), and is never heard in the middle of a delivery.
+- **An event's count can be stale.** Each event carries the count it left
+  when it happened. Observers that join or leave before it is heard change
+  `observers()` but not the event, so during a delivery the two can
+  differ: a subscriber that closes itself and subscribes another in one
+  delivery queues `Left({ count: 0 })` then `Joined({ count: 1 })`, and
+  the `Left` is heard while `observers()` is 1. Anyone acting on a count
+  checks `observers()` when it hears the event; `closeWhenUnobserved` does
+  (a review found it closing on the stale `Left`, 2026-12-09).
 - **Its end.** When the counted node's stream ends, its subscriptions end
   and its operators stop, so the presence stream hears the leaves down to
   `Left({ count: 0 })` and then ends with `Ended(Ok(Done()))`. On a node

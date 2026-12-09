@@ -138,8 +138,10 @@ each node and lets anyone ask:
   closes.
 - **`presence()`** is a separate receiver of `Presence` events,
   `Joined({ count })` and `Left({ count })`. A subscriber hears the current
-  count first (`Left({ count: 0 })` for nobody), then each change, once the
-  delivery it happened in has finished. When the stream ends it hears the
+  count first (`Left({ count: 0 })` for nobody), then each change, behind
+  the mail queued before it, never in the middle of a delivery. An event's
+  count is the one it left when it happened, so it can be stale against
+  `observers()`: act on `observers()`. When the stream ends it hears the
   leaves down to `Left({ count: 0 })`, then ends with `Done()`. Each call
   makes a new one, so closing it stops only yours.
 

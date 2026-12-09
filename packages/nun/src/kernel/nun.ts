@@ -98,8 +98,10 @@ type Mail<T, R> =
  *
  * - **Trampolined.** A signal delivered while the node is delivering is
  *   queued, not recursed into, so order holds and the stack stays bounded.
- *   So is every headcount change: watchers hear it once the delivery in
- *   progress has finished.
+ *   So is every headcount change: watchers hear it in mailbox order,
+ *   behind all mail queued before it, never in the middle of a delivery.
+ *   Its count is the one it left when it happened, so by the time it is
+ *   heard it can be stale against `observers()`; act on `observers()`.
  * - **Nothing after the end.** The first `Ended` it takes closes it: later
  *   signals are refused with that end's outcome. Once the end is
  *   delivered, its observers are released, and a late observer hears the

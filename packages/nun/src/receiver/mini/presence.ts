@@ -56,8 +56,15 @@ export function observers<T, R>(self: Receiver<T, R>): number {
  * - **The current count first.** Each subscriber first hears where the
  *   count stands, as the event that would have left it there:
  *   `Left({ count: 0 })` for nobody, otherwise `Joined({ count })`.
- * - **Trampolined.** A change made while the node is delivering is heard
- *   once that delivery has finished, never in the middle of it.
+ * - **Trampolined.** A change made while the node is delivering waits in
+ *   the node's mailbox behind all mail queued before it, so it is never
+ *   heard in the middle of a delivery.
+ * - **Its count can be stale.** Each event carries the count it left when
+ *   it happened. Observers that join or leave before it is heard change
+ *   `observers(self)` but not the event, so during a delivery the two can
+ *   differ: code that acts on a count (closing, pausing) checks
+ *   `observers(self)` when it hears the event, as `closeWhenUnobserved`
+ *   does.
  * - **Its end.** When the node's stream ends, its subscriptions end and its
  *   operators stop, so the presence stream hears `Left` down to
  *   `Left({ count: 0 })`, then ends with `Ended(Ok(Done()))`. On a node
