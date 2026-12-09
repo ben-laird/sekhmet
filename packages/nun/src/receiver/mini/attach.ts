@@ -5,7 +5,7 @@
  * @module
  */
 
-import { isolate } from "@sekhmet/enum/core/mini";
+import { assertEliminated, isolate } from "@sekhmet/enum/core/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
@@ -32,7 +32,10 @@ import { Subscription } from "@/src/subscription/mini/subscription.ts";
  * the observer hears it, on the stream's end (`Ended(outcome)`); it ends
  * with `Ended(Panicked(payload))` when the observer throws, which
  * `catchUnwind` reports; and it ends with `Unsubscribed()` when closed.
- * Once ended, it hears nothing more.
+ * Once ended, it hears nothing more. Its `ended` dispatches the final
+ * status as its lifetime starts ending, before the lifetime's cleanups
+ * (the detach among them), so before the observer hears an `Ended` signal
+ * and before the node's watchers hear it leave.
  *
  * The subscription exists before `observe` runs, so the observer can be
  * handed it even for the end an already-ended node delivers during
@@ -66,14 +69,24 @@ export function attach<T, R>({
 			lifetime.end(undefined);
 		}
 	};
+	const status = (): SubscriptionStatus<R> => {
+		if (alive()) {
+			return Active();
+		}
+		return ending ?? Unsubscribed();
+	};
 	const subscription = new Subscription<R>({
 		lifetime,
-		status: () => {
-			if (alive()) {
-				return Active();
-			}
-			return ending ?? Unsubscribed();
-		},
+		status,
+		ended: lifetime.ending.map(() => {
+			const final = status();
+			assertEliminated(
+				final,
+				"Active",
+				"an ending subscription should not be Active",
+			);
+			return final;
+		}),
 	});
 	const detach = observe((signal) => {
 		if (!alive()) {

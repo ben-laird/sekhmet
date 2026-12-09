@@ -6,10 +6,15 @@
  * @module
  */
 
+import type { DispatchSignal } from "@sekhmet/dispatch";
+import type { Eliminate, Enum } from "@sekhmet/enum/core/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import type { SubscriptionStatus } from "@/src/status/mini/core.ts";
+import type {
+	SubscriptionStatus,
+	SubscriptionStatusVariants,
+} from "@/src/status/mini/core.ts";
 
 /**
  * One subscriber's handle on a receiver. It is its own `Lifetime`, owned by
@@ -45,24 +50,73 @@ import type { SubscriptionStatus } from "@/src/status/mini/core.ts";
  * ```
  */
 export class Subscription<out R = Ending> {
+	/**
+	 * Dispatches once, with how the subscription finished: its final
+	 * status, `Ended(outcome)` (`Ended(Panicked(payload))` when its own
+	 * observer threw, which the panic hook still reports) or
+	 * `Unsubscribed()`, never `Active()`. A listener added later hears it at
+	 * once, so a supervisor can tie a failure to the sink it came from.
+	 *
+	 * It dispatches as the subscription's lifetime starts ending (its
+	 * `ending`), so it leads the stream as the status does: the status
+	 * already reads the same end, and `ended` comes before the lifetime's
+	 * cleanups, before the observer hears an `Ended` signal, and before the
+	 * receiver's presence hears this subscription leave. On a stream that
+	 * already ended, it has dispatched by the time `subscribe` returns.
+	 *
+	 * @example
+	 * ```ts
+	 * import { channel, subscribe } from "@sekhmet/nun/receiver/mini";
+	 * import { isEndedAnd } from "@sekhmet/nun/status/mini";
+	 * import { definePanicRuntime } from "@sekhmet/panic/mini";
+	 * import { isPanicked } from "@sekhmet/panic/outcome/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const panics = definePanicRuntime();
+	 * panics.setHook(() => {}); // keep the example quiet
+	 * const { sender, receiver } = channel<number>({ panics });
+	 * const sink = subscribe(receiver, () => {
+	 * 	throw new Error("the sink broke");
+	 * });
+	 * let failed = false;
+	 * sink.ended.whenDispatched((end) => {
+	 * 	failed = isEndedAnd(end, isPanicked);
+	 * });
+	 *
+	 * sender.send(1);
+	 * assertEquals(failed, true);
+	 * ```
+	 */
+	readonly ended: DispatchSignal<
+		Enum<Eliminate<SubscriptionStatusVariants<R>, "Active">> &
+			SubscriptionStatus<R>
+	>;
 	readonly #lifetime: Lifetime<undefined, undefined>;
 	readonly #status: () => SubscriptionStatus<R>;
 
 	/**
-	 * Internal: wraps a subscription's lifetime and the status it reads. A
-	 * receiver's `subscribe` builds it; nothing else should.
+	 * Internal: wraps a subscription's lifetime, the status it reads, and
+	 * the signal of its final status. A receiver's `subscribe` builds it;
+	 * nothing else should.
 	 *
-	 * @param options The subscription's lifetime, and what reads its status
+	 * @param options The subscription's lifetime, what reads its status, and
+	 *   what dispatches its final status
 	 */
 	constructor({
 		lifetime,
 		status,
+		ended,
 	}: {
 		readonly lifetime: Lifetime<undefined, undefined>;
 		readonly status: () => SubscriptionStatus<R>;
+		readonly ended: DispatchSignal<
+			Enum<Eliminate<SubscriptionStatusVariants<R>, "Active">> &
+				SubscriptionStatus<R>
+		>;
 	}) {
 		this.#lifetime = lifetime;
 		this.#status = status;
+		this.ended = ended;
 	}
 
 	/**
@@ -88,8 +142,9 @@ export class Subscription<out R = Ending> {
 
 	/**
 	 * The subscription's own lifetime, to adopt into a tree of your own or
-	 * to defer cleanups on. Its cause carries nothing: read how it ended
-	 * from {@linkcode Subscription.status}. Ending it from outside
+	 * to defer cleanups on. Its cause carries nothing: hear how it ended
+	 * from {@linkcode Subscription.ended}, or read
+	 * {@linkcode Subscription.status}. Ending it from outside
 	 * unsubscribes it: the status reads `Unsubscribed()`.
 	 *
 	 * @returns The lifetime

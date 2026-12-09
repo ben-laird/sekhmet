@@ -1,6 +1,7 @@
 /**
  * The Subscription: an observer's place on a receiver, with a status that
- * leads the stream and a lifetime of its own. Variants are named through
+ * leads the stream, a lifetime of its own, and `ended`, which dispatches
+ * its final status, a main one, once. Variants are named through
  * enum core's mini `unionKinds`, reached through a namespace import, since
  * the main values have no method for it.
  */
@@ -11,6 +12,12 @@ import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
 import { SubscriptionStatus } from "@/src/status/main/mod.ts";
+import type { Subscription } from "./mod.ts";
+
+/** The final status a subscription's `ended` has dispatched; panics if it hasn't. */
+function finalStatus(subscription: Subscription): SubscriptionStatus {
+	return subscription.ended.poll().expectReady("ended should have dispatched");
+}
 
 Deno.test("a subscription is Active until an end ends it, and its status leads the stream", () => {
 	// Given: a subscriber that reads its own status as it hears each signal
@@ -202,5 +209,129 @@ Deno.test("an observer that throws on the end keeps the end as its status", () =
 		subscription.status().isEndedAnd((end) => end.isOk()),
 		true,
 		"the end should stay the status",
+	);
+});
+
+Deno.test("ended dispatches a main final status, holding a main Outcome", () => {
+	// Given: a subscription and a listener on its ended
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const subscription = receiver.subscribe(() => {});
+	const ends: string[] = [];
+	subscription.ended.whenDispatched((end) => {
+		ends.push(
+			core.match(end)({
+				Ended: (outcome) => {
+					if (outcome.isOkAnd((ending) => ending.isDone())) {
+						return "done";
+					}
+					return "other";
+				},
+				Unsubscribed: () => "unsubscribed",
+			}),
+		);
+	});
+
+	// When: the stream ends
+	sender.done();
+
+	// Then: ended dispatched a main Ended(Ok(Done())), read with main methods
+	assertEquals(ends, ["done"], "ended should dispatch the stream's end");
+
+	assertInstanceOf(
+		finalStatus(subscription),
+		SubscriptionStatus,
+		"the final status should be a main SubscriptionStatus",
+	);
+});
+
+Deno.test("ended dispatches Ended(Panicked) when the observer throws, and the hook still reports it", () => {
+	// Given: a runtime whose hook records, and an observer that throws
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => void reported.push(payload));
+	const { sender, receiver } = channel<number>({ panics });
+	const subscription = receiver.subscribe(() => {
+		throw new TypeError("sink bug");
+	});
+	const payloads: unknown[] = [];
+	subscription.ended.whenDispatched((end) => {
+		payloads.push(end.unwrapEnded().unwrapPanicked());
+	});
+
+	// When: a value arrives
+	sender.send(1);
+
+	// Then: ended dispatched the panic the hook reported, once
+	assertEquals(reported.length, 1, "the hook should report the panic once");
+
+	assertEquals(
+		payloads,
+		reported,
+		"ended should dispatch the panic the hook reported",
+	);
+});
+
+Deno.test("ended dispatches Unsubscribed when the observer closes its own subscription", () => {
+	// Given: an observer that closes its own subscription on the first value
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const subscription = receiver.subscribe((_signal, self) => self.close());
+
+	// When: a value arrives
+	sender.send(1);
+
+	// Then: ended has dispatched Unsubscribed
+	assertEquals(
+		finalStatus(subscription).isUnsubscribed(),
+		true,
+		"ended should dispatch Unsubscribed",
+	);
+});
+
+Deno.test("ended dispatches Unsubscribed when an adopting lifetime ends the subscription", () => {
+	// Given: a subscription adopted into an app's lifetime
+	const panics = definePanicRuntime();
+	const { receiver } = channel<number>({ panics });
+	const subscription = receiver.subscribe(() => {});
+	const app = new Lifetime<undefined, "shutdown">({ value: undefined, panics });
+	app.adopt({ child: subscription.lifetime(), fromParent: () => undefined });
+
+	// When: the app shuts down
+	app.end("shutdown");
+
+	// Then: ended dispatched Unsubscribed
+	assertEquals(
+		finalStatus(subscription).isUnsubscribed(),
+		true,
+		"ended should dispatch Unsubscribed",
+	);
+});
+
+Deno.test("on a stream that already ended, ended has dispatched when subscribe returns", () => {
+	// Given: a stream the sender already closed
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	sender.close();
+
+	// When: a subscriber arrives, and listens to ended after subscribe returns
+	const subscription = receiver.subscribe(() => {});
+	const closers: string[] = [];
+	subscription.ended.whenDispatched((end) => {
+		end.ended().inspect((outcome) => {
+			outcome.inspect((ending) => {
+				ending.closed().inspect(({ by }) => void closers.push(by));
+			});
+		});
+	});
+
+	// Then: the late listener heard the sender's close at once
+	assertEquals(
+		closers,
+		["sender"],
+		"a late listener should hear the end at once",
 	);
 });

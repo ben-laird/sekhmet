@@ -19,14 +19,26 @@
  * @module
  */
 
+import type { DispatchSignal } from "@sekhmet/dispatch";
+import {
+	assertEliminated,
+	type Eliminate,
+	type Enum,
+} from "@sekhmet/enum/core/mini";
+import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@/src/ending/main/mod.ts";
-import { SubscriptionStatus } from "@/src/status/main/mod.ts";
+import {
+	SubscriptionStatus,
+	type SubscriptionStatusVariants,
+} from "@/src/status/main/mod.ts";
+import type * as statuses from "@/src/status/mini/core.ts";
 import * as mini from "../mini/mod.ts";
 
 /**
  * One subscriber's handle on a receiver, as mini's
- * {@linkcode mini.Subscription}, whose status is a main
- * `SubscriptionStatus`, holding a main `Outcome` of the stream's end.
+ * {@linkcode mini.Subscription}, whose status, and the final status its
+ * `ended` dispatches, are main `SubscriptionStatus`es, holding a main
+ * `Outcome` of the stream's end.
  *
  * Get one from a main receiver's `subscribe`; its constructor is internal.
  * It is covariant in `R`.
@@ -53,6 +65,64 @@ import * as mini from "../mini/mod.ts";
  * ```
  */
 export class Subscription<out R = Ending> extends mini.Subscription<R> {
+	/**
+	 * Dispatches once, with how the subscription finished, as mini's
+	 * {@linkcode mini.Subscription.ended}: a main `Ended(outcome)` or
+	 * `Unsubscribed()`, never `Active()`. A listener added later hears it at
+	 * once. It dispatches as the lifetime starts ending, so before its
+	 * cleanups, before the observer hears an `Ended` signal, and before the
+	 * receiver's presence hears this subscription leave.
+	 *
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const subscription = receiver.subscribe(() => {});
+	 * subscription.close();
+	 *
+	 * let unsubscribed = false;
+	 * subscription.ended.whenDispatched((end) => {
+	 * 	unsubscribed = end.isUnsubscribed();
+	 * });
+	 * assertEquals(unsubscribed, true);
+	 * ```
+	 */
+	override readonly ended: DispatchSignal<
+		Enum<Eliminate<SubscriptionStatusVariants<R>, "Active">> &
+			SubscriptionStatus<R>
+	>;
+
+	/**
+	 * Internal: wraps a subscription's lifetime, the status it reads, and
+	 * the signal of its final status, each read as main. A main receiver's
+	 * `subscribe` builds it; nothing else should.
+	 *
+	 * @param options The subscription's lifetime, what reads its mini
+	 *   status, and what dispatches its mini final status
+	 */
+	constructor(options: {
+		readonly lifetime: Lifetime<undefined, undefined>;
+		readonly status: () => statuses.SubscriptionStatus<R>;
+		readonly ended: DispatchSignal<
+			Enum<Eliminate<statuses.SubscriptionStatusVariants<R>, "Active">> &
+				statuses.SubscriptionStatus<R>
+		>;
+	}) {
+		super(options);
+		this.ended = options.ended.map((end) => {
+			const final = SubscriptionStatus.fromMini(end);
+			assertEliminated(
+				final,
+				"Active",
+				"an ended subscription should not be Active",
+			);
+			return final;
+		});
+	}
+
 	/**
 	 * Reads where the subscription is: `Active()` while it hears its
 	 * receiver, then `Ended(outcome)` or `Unsubscribed()` for good. It

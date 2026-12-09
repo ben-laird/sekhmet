@@ -119,6 +119,7 @@ export function subscribe<T, R>(
 		main ??= new Subscription<R>({
 			lifetime: subscription.lifetime(),
 			status: () => subscription.status(),
+			ended: subscription.ended,
 		});
 		return main;
 	};

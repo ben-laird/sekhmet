@@ -90,6 +90,7 @@ defined in its [glossary](./docs/glossary.md).
 | `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Ended(Ok(Closed({ by })))` with the view's own closer; idempotent                                                                                                                    |
 | `receiver.subscribe(observer)`                        | a `Subscription`; the observer, `(signal, subscription)`, hears every signal from now on and can close its own subscription                                                                                                |
 | `subscription.status()`, `.close()`                   | `Active`, `Ended(outcome)` or `Unsubscribed`; stop hearing                                                                                                                                                                 |
+| `subscription.ended`                                  | dispatches the final status once, `Ended(outcome)` or `Unsubscribed`, as the subscription starts ending; a late `whenDispatched` still hears it                                                                            |
 | `.values(options)`, `for await (const v of receiver)` | the async edge: each value, then `ended`, a `Vow` of the end; a panic rejects (an `Err` too, with `rejectErr`); `break` unsubscribes, and `ended` then stays pending forever unless `preventCancel` keeps the subscription |
 | `.distinct({ equals? })`                              | drop each value equal to the last value passed (`Object.is` by default), so a tolerance `equals` filters jitter; the end passes through                                                                                    |
 | `.map(f)`, `.filter(p)`                               | map values, keep values; the end passes through                                                                                                                                                                            |
@@ -229,6 +230,20 @@ assertEquals([listening, sender.observers()], [false, 0]);
   		handle(signal.unwrap());
   		subscription.close(); // hear one message
   	}
+  });
+  ```
+
+- **Supervise a sink through its own `ended`,** not a lifetime cleanup or
+  the panic hook: `ended` dispatches how that subscription finished,
+  `Ended(Panicked(payload))` when its observer threw (the hook still
+  reports the panic). It leads the stream, as the status does: it
+  dispatches before the subscription's cleanups, before its observer hears
+  an `Ended` signal, and before the receiver's presence hears it leave.
+
+  ```ts ignore
+  const sink = receiver.subscribe(write);
+  sink.ended.whenDispatched((end) => {
+  	if (end.isEndedAnd((outcome) => outcome.isPanicked())) restart();
   });
   ```
 

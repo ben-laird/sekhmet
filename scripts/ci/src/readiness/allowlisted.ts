@@ -116,6 +116,14 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 		"Subscription.prototype.lifetime",
 		"Lifetime",
 	],
+	// `ended` is a dispatch signal of the status narrowed past `Active` (#324)
+	...["subscription/mini/subscription.ts", "subscription/main/mod.ts"].flatMap(
+		(file) => {
+			return ["DispatchSignal", "Eliminate", "Enum"].map((privateType) => {
+				return [file, "Subscription.prototype.ended", privateType] as const;
+			});
+		},
+	),
 ];
 
 /**
