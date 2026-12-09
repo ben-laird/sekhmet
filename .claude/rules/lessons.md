@@ -73,8 +73,9 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   it lived only in enum's record, and the nun redesign reintroduced one that
   two reviews missed (2026-12-08)._
 - **Agents write in their own worktrees; the owner dogfoods in the main
-  checkout.** The owner prefers that no agent writes in the main checkout,
+  checkout.** The owner prefers that no subagent writes in the main checkout,
   dogfood scenarios included; override it only for a reason you can state.
+  The main session may work there, though delegating usually makes that moot.
   To put an agent's work in front of the owner, free its branch once the agent
   has finished (`git worktree remove <tree>`, or
   `git -C <tree> switch --detach`; git won't check out one branch in two
