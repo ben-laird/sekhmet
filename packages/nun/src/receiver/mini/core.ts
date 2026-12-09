@@ -292,9 +292,17 @@ export interface ValuesOptions {
 	 */
 	readonly rejectErr?: boolean;
 	/**
-	 * Keep the subscription when the loop breaks (`return`), so `ended`
-	 * still settles when the stream ends. By default a break closes it, and
-	 * `ended` stays pending forever.
+	 * Pause the iterator when the loop breaks (`return`), instead of
+	 * finishing it, as `ReadableStream.values({ preventCancel })` leaves its
+	 * stream for another reader. The subscription stays, values keep
+	 * buffering, and the next `for await` over the same iterator resumes
+	 * where the last one stopped, with nothing dropped; `ended` settles when
+	 * the stream ends. A paused iterator nobody resumes buffers until the
+	 * stream ends: to give it up, close the receiver it reads (a view of its
+	 * own, such as a `map`, when others read that receiver too).
+	 *
+	 * By default a break closes the subscription and finishes the iterator,
+	 * and `ended` stays pending unless the stream's end had already arrived.
 	 */
 	readonly preventCancel?: boolean;
 }
@@ -309,14 +317,16 @@ export interface ValuesOptions {
 export interface Values<T, R> extends AsyncIterableIterator<T, undefined> {
 	/**
 	 * The stream's end: resolves with its outcome when the stream ends. It
-	 * stays pending if the loop breaks first and its subscription closes.
+	 * stays pending if a break closed the subscription before the end
+	 * arrived.
 	 */
 	readonly ended: Vow<Outcome<R>>;
 	/**
-	 * Ends the loop early (`break`): closes the subscription, unless
-	 * `preventCancel` was set.
+	 * Ends the loop early (`break`): closes the subscription and finishes
+	 * the iterator, unless `preventCancel` was set; then it only pauses, and
+	 * the next loop resumes.
 	 *
-	 * @returns The finished result
+	 * @returns The finished result, for this loop
 	 */
 	return(): Promise<IteratorResult<T, undefined>>;
 }
@@ -328,11 +338,14 @@ export interface Values<T, R> extends AsyncIterableIterator<T, undefined> {
  * end is `ended`, a `Vow` of its outcome.
  *
  * - **A panic rejects the loop** with its payload, once the values before
- *   it are read, so a panic doesn't vanish when nobody reads `ended`.
+ *   it are read, so a panic doesn't vanish when nobody reads `ended`. It
+ *   rejects once, in the loop that reaches it.
  * - **An `Err` end** (`failFast`'s) finishes the loop, unless `rejectErr`
  *   is set: then it rejects with the error.
- * - **Breaking out of the loop** closes its subscription, unless
- *   `preventCancel` is set.
+ * - **Breaking out of the loop** closes its subscription and finishes the
+ *   iterator. With `preventCancel`, a break pauses it instead: values keep
+ *   buffering, and the next loop over the same iterator resumes, reading
+ *   them, then the end. Close the receiver to give a paused iterator up.
  *
  * `for await (const value of receiver)` is `values(receiver)` with the
  * defaults.
@@ -361,6 +374,31 @@ export interface Values<T, R> extends AsyncIterableIterator<T, undefined> {
  * for await (const n of numbers) heard.push(n);
  * assertEquals(heard, [1, 2]);
  * assertEquals(isOk(await wait(numbers.ended)), true);
+ * ```
+ *
+ * @example Read a header, then resume for the rest
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { channel, values } from "@sekhmet/nun/receiver/mini";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
+ * const lines = values(receiver, { preventCancel: true });
+ * sender.send("header");
+ * sender.send("row 1");
+ *
+ * let header: string | undefined;
+ * for await (const line of lines) {
+ * 	header = line;
+ * 	break; // pauses: the subscription stays
+ * }
+ * sender.send("row 2");
+ * sender.done();
+ *
+ * const rows: string[] = [];
+ * for await (const line of lines) rows.push(line);
+ * assertEquals(header, "header");
+ * assertEquals(rows, ["row 1", "row 2"]);
  * ```
  */
 export function values<T, R>(
@@ -422,12 +460,13 @@ export function values<T, R>(
 			}
 		},
 		return: () => {
-			finished = true;
-			queue.length = 0;
+			// With preventCancel a break only pauses: the next loop resumes
 			if (!preventCancel) {
+				finished = true;
+				queue.length = 0;
 				subscription.close();
+				wake();
 			}
-			wake();
 			return Promise.resolve(done);
 		},
 		[Symbol.asyncIterator]: () => iterator,

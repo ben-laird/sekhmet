@@ -88,6 +88,13 @@ and [variant](../../../docs/glossary.md#variant), and
   `for await` over `values()`, which yields each value and holds the end in
   `ended`. A panic rejects the loop. `values()` subscribes when it is
   called, not when the loop starts. The only place with a buffer.
+- **Paused iterator** (`values({ preventCancel: true })`): an iterator
+  whose loop broke (`return()`) without finishing it. It keeps its
+  subscription, so it stays one observer and keeps buffering, and `ended`
+  still settles; the next `for await` over it **resumes** where the last
+  one stopped, with nothing dropped. It finishes when a loop reads the end,
+  and is **given up** by closing the receiver it reads. Without
+  `preventCancel`, a break unsubscribes and finishes the iterator.
 
 ## Who's listening
 

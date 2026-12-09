@@ -28,6 +28,7 @@ import {
 	values,
 } from "./core.ts";
 import { failFast } from "./fail-fast.ts";
+import { observers } from "./presence.ts";
 import { map } from "./transform.ts";
 
 function kindsOf<T>(receiver: Receiver<T>): string[] {
@@ -454,6 +455,256 @@ Deno.test("with preventCancel, a break keeps the subscription, so ended settles"
 	assert(
 		isOkAnd(await wait(numbers.ended), (end) => isDone(end)),
 		"ended should settle with the end heard after the break",
+	);
+});
+
+/** Reads an iterator with `for await` until it finishes. */
+async function readAll<T>(iterator: AsyncIterable<T>): Promise<T[]> {
+	const heard: T[] = [];
+	for await (const value of iterator) {
+		heard.push(value);
+	}
+	return heard;
+}
+
+/** Reads an iterator's first value with `for await`, then breaks. */
+async function readFirst<T>(
+	iterator: AsyncIterable<T>,
+): Promise<T | undefined> {
+	for await (const value of iterator) {
+		return value;
+	}
+	return undefined;
+}
+
+Deno.test("with preventCancel, a break pauses the iterator, and the next loop resumes with nothing dropped", async () => {
+	/** The value sent while the iterator is paused. */
+	const WHILE_PAUSED = 3;
+
+	// Given: a preventCancel iterator holding two values
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const numbers = values(receiver, { preventCancel: true });
+	sender.send(1);
+	sender.send(2);
+
+	// When: a loop reads the first and breaks, a value arrives while it is
+	// paused, then the stream ends and another loop reads on
+	const first = await readFirst(numbers);
+	sender.send(WHILE_PAUSED);
+	const pausedObservers = observers(receiver);
+	sender.done();
+	const rest = await readAll(numbers);
+
+	// Then: the second loop read on where the first stopped, the paused
+	// iterator stayed one observer, and ended holds the Done
+	assertEquals(first, 1, "the first loop should read the first value");
+
+	assertEquals(
+		rest,
+		[2, WHILE_PAUSED],
+		"the next loop should read the buffered value and the one sent while paused",
+	);
+
+	assertEquals(
+		pausedObservers,
+		1,
+		"a paused iterator should stay one observer",
+	);
+
+	assertEquals(observers(receiver), 0, "the end should leave no observer");
+
+	assert(
+		isOkAnd(await wait(numbers.ended), (end) => isDone(end)),
+		"ended should hold the stream's Done",
+	);
+});
+
+Deno.test("with preventCancel, an end that arrives while paused settles ended, and the next loop reads the buffer, then finishes", async () => {
+	/** The value left buffered when the loop breaks. */
+	const BUFFERED = 2;
+
+	// Given: a preventCancel iterator paused after its first value
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const numbers = values(receiver, { preventCancel: true });
+	sender.send(1);
+	sender.send(BUFFERED);
+	await readFirst(numbers);
+
+	// When: the stream ends while it is paused, then a loop resumes, and a
+	// third loop starts after that
+	sender.done();
+	const settledWhilePaused = !isPending(numbers.ended);
+	const resumed = await readAll(numbers);
+	const afterwards = await readAll(numbers);
+
+	// Then: ended settled at once; the resumed loop read the buffer and
+	// finished, and the iterator is done for good
+	assert(settledWhilePaused, "the end should settle ended while paused");
+
+	assertEquals(resumed, [BUFFERED], "the resumed loop should read the buffer");
+
+	assertEquals(afterwards, [], "a finished iterator should read nothing more");
+});
+
+Deno.test("with preventCancel, a panic while paused rejects the next loop once, after the buffered values", async () => {
+	/** The value the mapping throws on. */
+	const BAD = 3;
+
+	/** The value sent while paused, before the panic. */
+	const WHILE_PAUSED = 2;
+
+	// Given: a quiet runtime, a mapping that throws on BAD, and a
+	// preventCancel iterator paused after its first value
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	const { sender, receiver } = channel<number>({ panics });
+	const numbers = values(
+		map(receiver, (n) => {
+			if (n === BAD) throw "bad mapping";
+			return n;
+		}),
+		{ preventCancel: true },
+	);
+	sender.send(1);
+	await readFirst(numbers);
+
+	// When: a value, then the panic, arrive while it is paused, and a loop
+	// resumes
+	sender.send(WHILE_PAUSED);
+	sender.send(BAD);
+	const heard: number[] = [];
+	const resuming = (async () => {
+		for await (const n of numbers) {
+			heard.push(n);
+		}
+	})();
+
+	// Then: the resumed loop read the value before the panic, then rejected
+	// with it; a later loop finishes quietly, and ended holds the Panicked
+	const rejection = await assertRejects(
+		() => resuming,
+		Panic,
+		undefined,
+		"the resumed loop should reject with the panic",
+	);
+
+	assertEquals(
+		rejection.cause,
+		"bad mapping",
+		"the panic should be caused by the mapping's throw",
+	);
+
+	assertEquals(
+		heard,
+		[WHILE_PAUSED],
+		"the resumed loop should read the value before the panic",
+	);
+
+	assertEquals(
+		await readAll(numbers),
+		[],
+		"a later loop should finish without rejecting again",
+	);
+
+	assert(
+		isPanicked(await wait(numbers.ended)),
+		"ended should hold the Panicked",
+	);
+});
+
+Deno.test("closing the receiver gives up a paused iterator: its subscription ends, and ended says the receiver closed", async () => {
+	// Given: a preventCancel iterator over a view of its own, paused
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const view = map(receiver, (n) => n);
+	const numbers = values(view, { preventCancel: true });
+	sender.send(1);
+	await readFirst(numbers);
+
+	// When: the reader gives it up by closing the view
+	close(view);
+
+	// Then: nothing observes the view or the channel any more, the end says
+	// the receiver closed, and the channel itself is still open
+	assertEquals(observers(view), 0, "the view should have no observer left");
+
+	assertEquals(
+		observers(receiver),
+		0,
+		"the closed view should stop observing the channel",
+	);
+
+	assert(
+		isOkAnd(
+			await wait(numbers.ended),
+			(end) => isClosed(end) && unwrapClosed(end).by === "receiver",
+		),
+		"ended should say the receiver closed",
+	);
+
+	assert(
+		!isErr(sender.send(1)),
+		"the channel should still take sends: only the view closed",
+	);
+});
+
+Deno.test("without preventCancel, an end that arrived before the break has already settled ended", async () => {
+	// Given: an iterator whose stream sent a value and ended before any read
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const numbers = values(receiver);
+	sender.send(1);
+	sender.done();
+
+	// When: a loop breaks at the first value
+	await readFirst(numbers);
+
+	// Then: ended had heard the end before the break, and the iterator is done
+	assert(
+		isOkAnd(await wait(numbers.ended), (end) => isDone(end)),
+		"ended should hold the Done that came before the break",
+	);
+
+	assertEquals(
+		(await numbers.next()).done,
+		true,
+		"the break should still finish the iterator",
+	);
+});
+
+Deno.test("two loops at once over one preventCancel iterator share its values, and one's break leaves the other reading", async () => {
+	/** The value sent after the first loop broke. */
+	const LATER = 2;
+
+	// Given: two loops reading one preventCancel iterator, both waiting
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const numbers = values(receiver, { preventCancel: true });
+	const breaking = readFirst(numbers);
+	const reading = readAll(numbers);
+
+	// When: a value arrives, the first loop takes it and breaks, then another
+	// value and the end arrive
+	sender.send(1);
+	const taken = await breaking;
+	sender.send(LATER);
+	sender.done();
+
+	// Then: each value went to one loop, the first waiter first, and the
+	// other loop read on to the end
+	assertEquals(taken, 1, "the first waiting loop should take the first value");
+
+	assertEquals(
+		await reading,
+		[LATER],
+		"the other loop should read on after the break",
 	);
 });
 

@@ -275,6 +275,55 @@ Deno.test("values on a main Receiver ends with a main Vow of a main Outcome of a
 	assert(outcome.unwrap().isDone(), "the end should be Done");
 });
 
+Deno.test("main values with preventCancel pauses at a break, and the next loop resumes with a main end", async () => {
+	/** The value sent while the iterator is paused. */
+	const WHILE_PAUSED = 2;
+
+	// Given: a main receiver read with values({ preventCancel: true })
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const numbers = receiver.values({ preventCancel: true });
+	sender.send(1);
+
+	// When: a loop breaks at the first value, a value and the end arrive
+	// while it is paused, and another loop reads on
+	let first: number | undefined;
+	for await (const n of numbers) {
+		first = n;
+		break;
+	}
+	sender.send(WHILE_PAUSED);
+	const pausedObservers = receiver.observers();
+	sender.done();
+	const rest: number[] = [];
+	for await (const n of numbers) {
+		rest.push(n);
+	}
+
+	// Then: the second loop read what arrived while paused, the paused
+	// iterator stayed one observer, and ended is a main Outcome of Done
+	assertEquals(first, 1, "the first loop should read the first value");
+
+	assertEquals(
+		rest,
+		[WHILE_PAUSED],
+		"the next loop should read what arrived while paused",
+	);
+
+	assertEquals(
+		pausedObservers,
+		1,
+		"a paused iterator should stay one observer",
+	);
+
+	const outcome = await numbers.ended.wait();
+
+	assertInstanceOf(outcome, Outcome, "the end should be a main Outcome");
+
+	assert(outcome.unwrap().isDone(), "the end should be Done");
+});
+
 Deno.test("main operator hands its observer main Signals, and returns a main Receiver", () => {
 	// Given: a main operator recording whether each signal it hears is main
 	const { sender, receiver } = channel<number>({

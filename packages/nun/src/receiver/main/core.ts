@@ -140,7 +140,8 @@ export function subscribe<T, R>(
 export interface Values<T, R> extends MiniValues<T, R> {
 	/**
 	 * The stream's end: resolves with its outcome when the stream ends. It
-	 * stays pending if the loop breaks first and its subscription closes.
+	 * stays pending if a break closed the subscription before the end
+	 * arrived.
 	 */
 	readonly ended: Vow<Outcome<R>>;
 }
@@ -152,11 +153,14 @@ export interface Values<T, R> extends MiniValues<T, R> {
  * end is `ended`, a main `Vow` of a main `Outcome`.
  *
  * - **A panic rejects the loop** with its payload, once the values before
- *   it are read, so a panic doesn't vanish when nobody reads `ended`.
+ *   it are read, so a panic doesn't vanish when nobody reads `ended`. It
+ *   rejects once, in the loop that reaches it.
  * - **An `Err` end** (`failFast`'s) finishes the loop, unless `rejectErr`
  *   is set: then it rejects with the error.
- * - **Breaking out of the loop** closes its subscription, unless
- *   `preventCancel` is set.
+ * - **Breaking out of the loop** closes its subscription and finishes the
+ *   iterator. With `preventCancel`, a break pauses it instead: values keep
+ *   buffering, and the next loop over the same iterator resumes, reading
+ *   them, then the end. Close the receiver to give a paused iterator up.
  *
  * `for await (const value of receiver)` is `receiver.values()` with the
  * defaults.
@@ -182,6 +186,31 @@ export interface Values<T, R> extends MiniValues<T, R> {
  * for await (const n of numbers) heard.push(n);
  * assertEquals(heard, [1]);
  * assertEquals((await numbers.ended.wait()).unwrap().isDone(), true);
+ * ```
+ *
+ * @example Read a header, then resume for the rest
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { channel } from "@sekhmet/nun";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const { sender, receiver } = channel<string>({ panics: definePanicRuntime() });
+ * const lines = receiver.values({ preventCancel: true });
+ * sender.send("header");
+ * sender.send("row 1");
+ *
+ * let header: string | undefined;
+ * for await (const line of lines) {
+ * 	header = line;
+ * 	break; // pauses: the subscription stays
+ * }
+ * sender.send("row 2");
+ * sender.done();
+ *
+ * const rows: string[] = [];
+ * for await (const line of lines) rows.push(line);
+ * assertEquals(header, "header");
+ * assertEquals(rows, ["row 1", "row 2"]);
  * ```
  */
 export function values<T, R>(

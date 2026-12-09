@@ -83,26 +83,26 @@ defined in its [glossary](./docs/glossary.md).
 
 ## API
 
-| Export                                                | Does                                                                                                                                                                                                                       |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `channel<T>({ panics })`                              | a new node as `{ sender, receiver }`; a stream that can fail is a `channel<Result<T, E>>`                                                                                                                                  |
-| `sender.send(value)`, `.done()`                       | deliver `Next(value)` or `Ended(Ok(Done()))`; `Ok`, or `Err(closing)` once the node has ended                                                                                                                              |
-| `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Ended(Ok(Closed({ by })))` with the view's own closer; idempotent                                                                                                                    |
-| `receiver.subscribe(observer)`                        | a `Subscription`; the observer, `(signal, subscription)`, hears every signal from now on and can close its own subscription                                                                                                |
-| `subscription.status()`, `.close()`                   | `Active`, `Ended(outcome)` or `Unsubscribed`; stop hearing                                                                                                                                                                 |
-| `subscription.ended`                                  | dispatches its `FinalStatus` once, `Ended(outcome)` or `Unsubscribed`, as the subscription starts ending; a late `whenDispatched` still hears it                                                                           |
-| `.values(options)`, `for await (const v of receiver)` | the async edge: each value, then `ended`, a `Vow` of the end; a panic rejects (an `Err` too, with `rejectErr`); `break` unsubscribes, and `ended` then stays pending forever unless `preventCancel` keeps the subscription |
-| `.distinct({ equals? })`                              | drop each value equal to the last value passed (`Object.is` by default), so a tolerance `equals` filters jitter; the end passes through                                                                                    |
-| `.map(f)`, `.filter(p)`                               | map values, keep values; the end passes through                                                                                                                                                                            |
-| `.failFast()`                                         | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`                                                                                                                      |
-| `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (`onErr: "stop"`) or a panic; `onErr: "drain"` retires an erring arm and ends with its `Err` once every arm has ended     |
-| `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                                                                                                                                     |
-| `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type                                                                                               |
-| `.observers()`, `.presence()`                         | who is listening to a view's node: the count now; a new receiver of `Joined({ count })` and `Left({ count })`, the current count first (on a receiver, a sender and an operator's sink)                                    |
-| `.closeWhenUnobserved()`                              | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                            |
-| `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                   |
-| `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                                                                                                                                        |
-| `Signal`, `Ending`, `SubscriptionStatus`, `Presence`  | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini; match one with `match` from `@sekhmet/enum/core/mini`                                                                             |
+| Export                                                | Does                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `channel<T>({ panics })`                              | a new node as `{ sender, receiver }`; a stream that can fail is a `channel<Result<T, E>>`                                                                                                                                                                                              |
+| `sender.send(value)`, `.done()`                       | deliver `Next(value)` or `Ended(Ok(Done()))`; `Ok`, or `Err(closing)` once the node has ended                                                                                                                                                                                          |
+| `sender.close()`, `receiver.close()`                  | end that view's lifetime, delivering `Ended(Ok(Closed({ by })))` with the view's own closer; idempotent                                                                                                                                                                                |
+| `receiver.subscribe(observer)`                        | a `Subscription`; the observer, `(signal, subscription)`, hears every signal from now on and can close its own subscription                                                                                                                                                            |
+| `subscription.status()`, `.close()`                   | `Active`, `Ended(outcome)` or `Unsubscribed`; stop hearing                                                                                                                                                                                                                             |
+| `subscription.ended`                                  | dispatches its `FinalStatus` once, `Ended(outcome)` or `Unsubscribed`, as the subscription starts ending; a late `whenDispatched` still hears it                                                                                                                                       |
+| `.values(options)`, `for await (const v of receiver)` | the async edge: each value, then `ended`, a `Vow` of the end; a panic rejects (an `Err` too, with `rejectErr`); `break` unsubscribes, so `ended` stays pending unless the end had already arrived; with `preventCancel`, `break` pauses the iterator and the next loop over it resumes |
+| `.distinct({ equals? })`                              | drop each value equal to the last value passed (`Object.is` by default), so a tolerance `equals` filters jitter; the end passes through                                                                                                                                                |
+| `.map(f)`, `.filter(p)`                               | map values, keep values; the end passes through                                                                                                                                                                                                                                        |
+| `.failFast()`                                         | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`                                                                                                                                                                                  |
+| `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (`onErr: "stop"`) or a panic; `onErr: "drain"` retires an erring arm and ends with its `Err` once every arm has ended                                                                 |
+| `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                                                                                                                                                                                                 |
+| `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type                                                                                                                                                           |
+| `.observers()`, `.presence()`                         | who is listening to a view's node: the count now; a new receiver of `Joined({ count })` and `Left({ count })`, the current count first (on a receiver, a sender and an operator's sink)                                                                                                |
+| `.closeWhenUnobserved()`                              | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                                                                                        |
+| `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                                                                               |
+| `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                                                                                                                                                                                                    |
+| `Signal`, `Ending`, `SubscriptionStatus`, `Presence`  | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini; match one with `match` from `@sekhmet/enum/core/mini`                                                                                                                                         |
 
 Every combinator also has a tree-shakable form: `@sekhmet/nun/receiver/mini`
 exports `map(receiver, f)` and the rest as free functions, and
@@ -258,6 +258,32 @@ assertEquals([listening, sender.observers()], [false, 0]);
 - **`values()` subscribes when it is called,** not when the loop starts, so
   it buffers what is sent between the two. A loop started later hears only
   what is sent from then on, and the end.
+
+- **Read a header, then hand the rest on, with `preventCancel`.** A `break`
+  then pauses the iterator instead of finishing it, as
+  `ReadableStream.values({ preventCancel: true })` leaves its stream to
+  another reader: the subscription stays, values keep buffering, and the
+  next `for await` over the same iterator resumes where the last one
+  stopped. An end that arrives while it is paused settles `ended` at once;
+  the next loop reads what was buffered, then finishes, or rejects once on
+  a panic. A paused iterator nobody resumes buffers until the stream ends,
+  so give it up by closing the receiver it reads (a view of its own, such
+  as a `map`, when others read that receiver too).
+
+  ```ts ignore
+  const lines = upload.values({ preventCancel: true });
+  for await (const line of lines) {
+  	columns = line.split(",");
+  	break; // pauses
+  }
+  const rows = await readRows({ lines, columns }); // resumes
+  ```
+
+- **Without `preventCancel`, whether `ended` settles after a `break`
+  depends on timing.** The break closes the subscription, so an end that
+  comes later never reaches `ended`; an end that arrived before the break
+  (a `for await` takes several microtasks per value) has already settled
+  it.
 
 ## Design record
 
