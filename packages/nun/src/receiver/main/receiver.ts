@@ -3,7 +3,7 @@
 /**
  * Main entrypoint for `@sekhmet/nun/receiver`: the method-chaining API.
  *
- * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values` from `@sekhmet/nun/receiver` as methods. It also takes `failFast` from `@sekhmet/nun/receiver` as methods.
+ * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values` from `@sekhmet/nun/receiver` as methods. It also takes `failFast` from `@sekhmet/nun/receiver` as methods. It also takes `presence` from `@sekhmet/nun/receiver` as methods.
  *
  * Generated from `../mini/mod.ts` by `deno task gen:main`; edit the mini source, then regenerate.
  *
@@ -33,11 +33,13 @@ import type { Result } from "@sekhmet/enum/result";
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@sekhmet/nun/ending";
 import { getStructParams } from "@sekhmet/primordials/struct";
+import type { Presence } from "@/src/presence/main/mod.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Subscription } from "@/src/subscription/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import * as core from "./core.ts";
 import * as failure from "./fail-fast.ts";
+import * as census from "./presence.ts";
 
 export type {
 	DebounceOptions,
@@ -45,7 +47,6 @@ export type {
 	Envelope,
 	MergeOnErr,
 	MergeOptions,
-	OperatorSink,
 	ReceiverEnd,
 	ReceiverValue,
 	ValuesOptions,
@@ -405,6 +406,29 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	}
 
 	/**
+	 * How many observers are attached to the receiver's node now: its
+	 * subscriptions, and the operators reading it. An operator stays attached
+	 * until its output ends or closes.
+	 *
+	 * @returns The count
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * receiver.subscribe(() => {});
+	 * receiver.map((n) => n * 2);
+	 * assertEquals(receiver.observers(), 2);
+	 * ```
+	 * @see {@link mini.observers}
+	 */
+	observers(): number {
+		return mini.observers<T, R>(this);
+	}
+
+	/**
 	 * Maps each value, and passes the end through. A mapping that throws is a
 	 * bug: the panic is reported once, the output stops hearing `self`, and
 	 * its subscribers hear `Ended(Panicked(payload))`. `self` and its other
@@ -659,6 +683,48 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 		this: Receiver<Result<T, E>, R>,
 	): Receiver<T, Result<R, E>> {
 		return Receiver.fromMini(failure.failFast<T, E, R>(this));
+	}
+
+	/**
+	 * Who's listening, as a stream: a new main receiver of the node's main
+	 * `Presence`, `Joined({ count })` as an observer attaches and
+	 * `Left({ count })` as one detaches, with the count each leaves. Only who
+	 * calls it pays: a node nobody asked keeps only its count, and the data
+	 * stream is untouched.
+	 *
+	 * - **The current count first.** Each subscriber first hears where the
+	 *   count stands, as the event that would have left it there:
+	 *   `Left({ count: 0 })` for nobody, otherwise `Joined({ count })`.
+	 * - **Trampolined.** A change made while the node is delivering is heard
+	 *   once that delivery has finished, never in the middle of it.
+	 * - **Its end.** When the node's stream ends, its subscriptions end and its
+	 *   operators stop, so the presence stream hears `Left` down to
+	 *   `Left({ count: 0 })`, then ends with `Ended(Ok(Done()))`. On a node
+	 *   that already ended, it has ended too.
+	 * - **Its own lifetime.** Each call returns a new receiver; closing it
+	 *   stops only that one hearing the count. It has a `presence` of its own.
+	 *
+	 * @returns A main receiver of who's listening to it
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const counts: number[] = [];
+	 * receiver.presence().subscribe((signal) => {
+	 * 	signal.inspect((presence) => void counts.push(presence.count()));
+	 * });
+	 *
+	 * const subscription = receiver.subscribe(() => {});
+	 * subscription.close();
+	 * assertEquals(counts, [0, 1, 0]);
+	 * ```
+	 * @see {@link census.presence}
+	 */
+	presence(): Receiver<Presence, Ending> {
+		return Receiver.fromMini(census.presence<T, R>(this));
 	}
 
 	/**

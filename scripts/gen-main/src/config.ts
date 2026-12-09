@@ -1763,7 +1763,9 @@ export const FEATURES: readonly Feature[] = [
 		// `values` ends with a main Vow of a main Outcome, its `failFast` ends
 		// with a main Result, and its `stamp`'s generic combinator returns a
 		// main Receiver. Its `operator` hands its observer main Signals and
-		// returns a main Receiver. A main receiver's ends are main values.
+		// returns a main Receiver, and its sink's `presence`, like the borrowed
+		// `presence`, a main Receiver of main Presences. A main receiver's ends
+		// are main values.
 		bindTypeArgs: true,
 		asyncIterator: "values",
 		mainDefaults: [NUN_ENDING],
@@ -1782,9 +1784,11 @@ export const FEATURES: readonly Feature[] = [
 			"Values",
 			"operator",
 			"OperatorHandlers",
+			"OperatorSink",
 			"OperatorStart",
 			"SameEndOperator",
 			"NewEndOperator",
+			"presence",
 		],
 		relocate: {
 			channel: "@sekhmet/nun/channel",
@@ -1805,6 +1809,13 @@ export const FEATURES: readonly Feature[] = [
 				specifier: "@sekhmet/nun/receiver",
 				namespace: "failure",
 				methods: [{ name: "failFast" }],
+			},
+			{
+				entrypoint: "@sekhmet/nun/receiver",
+				mini: "packages/nun/src/receiver/main/presence.ts",
+				specifier: "@sekhmet/nun/receiver",
+				namespace: "census",
+				methods: [{ name: "presence" }],
 			},
 		],
 		example: [

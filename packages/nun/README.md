@@ -97,9 +97,10 @@ defined in its [glossary](./docs/glossary.md).
 | `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (`onErr: "stop"`) or a panic; `onErr: "drain"` retires an erring arm and ends with its `Err` once every arm has ended     |
 | `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                                                                                                                                     |
 | `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type                                                                                               |
+| `.observers()`, `.presence()`                         | who is listening to a view's node: the count now; a new receiver of `Joined({ count })` and `Left({ count })`, the current count first (on a receiver, a sender and an operator's sink)                                    |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                   |
 | `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously                                                                                                                                        |
-| `Signal`, `Ending`, `SubscriptionStatus`              | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini; match one with `match` from `@sekhmet/enum/core/mini`                                                                             |
+| `Signal`, `Ending`, `SubscriptionStatus`, `Presence`  | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini; match one with `match` from `@sekhmet/enum/core/mini`                                                                             |
 
 Every combinator also has a tree-shakable form: `@sekhmet/nun/receiver/mini`
 exports `map(receiver, f)` and the rest as free functions, and
@@ -114,14 +115,55 @@ The root, `@sekhmet/nun`, exports classes, functions and types, but no
 variant constructors, since `Ended` names both a `Signal` and a
 `SubscriptionStatus`. Import them from their feature paths: `Next` and
 `Ended` from `@sekhmet/nun/signal`, `Done` and `Closed` from
-`@sekhmet/nun/ending`, and `Active`, `Ended` and `Unsubscribed` from
-`@sekhmet/nun/status`.
+`@sekhmet/nun/ending`, `Active`, `Ended` and `Unsubscribed` from
+`@sekhmet/nun/status`, and `Joined` and `Left` from
+`@sekhmet/nun/presence`.
 
 A mini free function called on a main `Signal` may need explicit type
 arguments (`inspect<number, Ending>(signal, …)`): a main signal holds main
 payloads, so TypeScript can mix up `Next`'s value and `Ended`'s outcome.
 Enum's free `match` infers without them, and so do the main signal's own
 methods (`signal.inspect(…)`).
+
+## Who's listening
+
+Closing a view never reaches upstream: each view and subscription is its own
+lifetime, owned by nothing. To tell a producer, or an operator in the middle
+of a chain, that nobody reads it any more, nun counts who is attached to
+each node and lets anyone ask:
+
+- **`observers()`** is the count now: the node's subscriptions, and the
+  operators reading it. An operator stays attached until its output ends or
+  closes.
+- **`presence()`** is a separate receiver of `Presence` events,
+  `Joined({ count })` and `Left({ count })`. A subscriber hears the current
+  count first (`Left({ count: 0 })` for nobody), then each change, once the
+  delivery it happened in has finished. When the stream ends it hears the
+  leaves down to `Left({ count: 0 })`, then ends with `Done()`. Each call
+  makes a new one, so closing it stops only yours.
+
+Both are on a receiver, a sender and an operator's sink, so a producer can
+pause when nobody is listening and an operator can stop its timers. Nothing
+changes for anyone who doesn't ask: the data stream gains no signals.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { assertEquals } from "@std/assert";
+
+const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+let listening = false;
+sender.presence().subscribe((signal) => {
+	signal.inspect((presence) => {
+		listening = presence.isJoined();
+	});
+});
+
+const subscription = receiver.subscribe(() => {});
+assertEquals([listening, sender.observers()], [true, 1]);
+subscription.close();
+assertEquals([listening, sender.observers()], [false, 0]);
+```
 
 ## Closing order and the async edge
 

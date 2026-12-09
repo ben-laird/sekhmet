@@ -3,9 +3,9 @@
  * `Receiver`, and main's own `operator`, `stamp` and `Values`.
  *
  * The `Receiver` class is generated from mini (`./receiver.ts`, by
- * `deno task gen:main`); it borrows `subscribe`, `values` and `failFast`
- * from the hand-written `./core.ts` and `./fail-fast.ts`, which hand out
- * main values. `operator` and `stamp` are hand-written too, so the main
+ * `deno task gen:main`); it borrows `subscribe`, `values`, `failFast` and
+ * `presence` from the hand-written `./core.ts`, `./fail-fast.ts` and
+ * `./presence.ts`, which hand out main values. `operator` and `stamp` are hand-written too, so the main
  * layout matches mini's `@sekhmet/nun/receiver/mini`.
  *
  * @example
@@ -36,6 +36,7 @@ export { stamp } from "./envelope.ts";
 export {
 	type NewEndOperator,
 	type OperatorHandlers,
+	type OperatorSink,
 	type OperatorStart,
 	operator,
 	type SameEndOperator,

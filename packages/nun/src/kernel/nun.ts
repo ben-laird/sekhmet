@@ -11,9 +11,9 @@ import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { isOk, type Outcome } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
-import type { Signal } from "@/src/signal/mini/core.ts";
+import { Next, type Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
-import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
+import { unwrapEnded, unwrap as unwrapNext } from "@/src/signal/mini/unwrap.ts";
 
 /**
  * A synchronous sink: it hears each signal as it is delivered.
@@ -27,11 +27,45 @@ export type Observer<T, R> = (signal: Signal<T, R>) => void;
 export type Detach = () => void;
 
 /**
+ * Hears a node's headcount change: each observer attaching (`joined`) or
+ * detaching (`left`), with the count it leaves, then `finished` once the
+ * node has ended and its last observer is gone.
+ */
+export interface Watcher {
+	/** An observer attached, leaving `count`. */
+	readonly joined: (count: number) => void;
+	/** An observer detached, leaving `count`. */
+	readonly left: (count: number) => void;
+	/** The node ended, and nothing can attach any more. */
+	readonly finished: () => void;
+}
+
+/** Stops a watcher hearing a node's headcount. Calling it again does nothing. */
+export type Unwatch = () => void;
+
+/**
+ * A node's headcount, read-only: how many observers are attached, and a
+ * way to hear it change. A view holds this, never the node.
+ */
+export interface Census {
+	/** The observers attached now. */
+	readonly observers: () => number;
+	/** Hears each change from now on. */
+	readonly watch: (watcher: Watcher) => Unwatch;
+}
+
+/**
  * The key of a receiver's way to observe its node. No public module exports
  * it, so only nun's own code reaches a receiver's node: `subscribe` is the
  * one public way in.
  */
 export const OBSERVE: unique symbol = Symbol("nun.observe");
+
+/**
+ * The key of a receiver's census: its node's headcount. No public module
+ * exports it; `observers` and `presence` read it.
+ */
+export const CENSUS: unique symbol = Symbol("nun.census");
 
 /**
  * The key of the end a receiver's close delivers, which the views built
@@ -43,7 +77,20 @@ export const CLOSED: unique symbol = Symbol("nun.closed");
 /** One observer's place in a node; two observes of the same function are two entries. */
 interface Entry<T, R> {
 	readonly observer: Observer<T, R>;
+	/** Set by its detach, so a greeting still in the mailbox attaches nothing. */
+	detached: boolean;
 }
+
+/**
+ * What the trampoline holds: a signal for every observer, a greeting that
+ * attaches one observer, or a step of the node's own (telling its watchers
+ * a count changed).
+ */
+type Mail<T, R> =
+	| { readonly signal: Signal<T, R> }
+	| { readonly greet: Entry<T, R> }
+	| { readonly step: () => void };
+// {}
 
 /**
  * The node. It knows nothing of sending or receiving: it holds observers
@@ -51,6 +98,8 @@ interface Entry<T, R> {
  *
  * - **Trampolined.** A signal delivered while the node is delivering is
  *   queued, not recursed into, so order holds and the stack stays bounded.
+ *   So is every headcount change: watchers hear it once the delivery in
+ *   progress has finished.
  * - **Nothing after the end.** The first `Ended` it takes closes it: later
  *   signals are refused with that end's outcome. Once the end is
  *   delivered, its observers are released, and a late observer hears the
@@ -60,29 +109,46 @@ interface Entry<T, R> {
  *   hear the signal.
  * - **Detached means deaf.** An observer detached during a delivery hears
  *   nothing more, not even the rest of that delivery.
+ * - **Counted.** It counts its observers, and tells its watchers each
+ *   change. A node nobody watches keeps only the count.
+ * - **Replaying, if asked.** A node built with `latest` greets each new
+ *   observer with the latest value it delivered, in mailbox order, so the
+ *   greeting never overtakes a value queued before it.
  *
  * @template T The type of the values
  * @template R The type of the end
  */
-export class Nun<T, R> {
+export class Nun<T, R> implements Census {
 	readonly #panics: PanicBoundary;
 	readonly #entries: Set<Entry<T, R>> = new Set();
-	readonly #mailbox: Signal<T, R>[] = [];
+	readonly #mailbox: Mail<T, R>[] = [];
 	#end: Signal<T, R> | undefined;
 	#ended = false;
 	#delivering = false;
+	#latest: { readonly value: T } | undefined;
+	#watchers: Set<Watcher> | undefined;
+	#finished = false;
 
 	/**
 	 * @param options The boundary each observer runs inside, so one that
-	 *   throws is a reported panic
+	 *   throws is a reported panic; and, for a replaying node, the value it
+	 *   greets observers with until it delivers another
 	 */
-	constructor({ panics }: { readonly panics: PanicBoundary }) {
+	constructor({
+		panics,
+		latest,
+	}: {
+		readonly panics: PanicBoundary;
+		readonly latest?: { readonly value: T };
+	}) {
 		this.#panics = panics;
+		this.#latest = latest;
 	}
 
 	/**
 	 * Adds an observer. On a node whose end was delivered, the observer
-	 * hears that end at once and holds no place.
+	 * hears that end at once and holds no place. On a replaying node, it is
+	 * attached and greeted with the latest value in its turn.
 	 *
 	 * @param observer The observer
 	 * @returns Detaches it
@@ -93,10 +159,15 @@ export class Nun<T, R> {
 			this.#call({ observer, signal: end });
 			return () => {};
 		}
-		const entry: Entry<T, R> = { observer };
-		this.#entries.add(entry);
+		const entry: Entry<T, R> = { observer, detached: false };
+		if (this.#latest === undefined) {
+			this.#attach(entry);
+		} else {
+			this.#post({ greet: entry });
+		}
 		return () => {
-			this.#entries.delete(entry);
+			entry.detached = true;
+			this.#detach(entry);
 		};
 	}
 
@@ -116,39 +187,154 @@ export class Nun<T, R> {
 		if (isEnded(signal)) {
 			this.#end = signal;
 		}
-		this.#mailbox.push(signal);
+		this.#post({ signal });
+		return Ok(undefined);
+	}
+
+	/**
+	 * How many observers are attached now.
+	 *
+	 * @returns The count
+	 */
+	observers(): number {
+		return this.#entries.size;
+	}
+
+	/**
+	 * Tells `watcher` each headcount change from now on, then `finished`
+	 * once the node has ended. On a node that already finished, it hears
+	 * `finished` at once.
+	 *
+	 * @param watcher What hears the changes
+	 * @returns Stops it hearing them
+	 */
+	watch(watcher: Watcher): Unwatch {
+		if (this.#finished) {
+			watcher.finished();
+			return () => {};
+		}
+		this.#watchers ??= new Set();
+		const watchers = this.#watchers;
+		watchers.add(watcher);
+		return () => {
+			watchers.delete(watcher);
+		};
+	}
+
+	#post(mail: Mail<T, R>): void {
+		this.#mailbox.push(mail);
 		if (!this.#delivering) {
 			this.#drain();
 		}
-		return Ok(undefined);
+	}
+
+	#attach(entry: Entry<T, R>): void {
+		this.#entries.add(entry);
+		this.#changed("joined");
+	}
+
+	#detach(entry: Entry<T, R>): void {
+		if (this.#entries.delete(entry)) {
+			this.#changed("left");
+		}
+	}
+
+	/** Queues the change for the watchers there are now, if any. */
+	#changed(change: "joined" | "left"): void {
+		const watchers = this.#watchers;
+		if (watchers === undefined || watchers.size === 0) {
+			return;
+		}
+		const count = this.#entries.size;
+		const told = [...watchers];
+		this.#post({
+			step: () => {
+				for (const watcher of told) {
+					if (watchers.has(watcher)) watcher[change](count);
+				}
+			},
+		});
+	}
+
+	/** Queues `finished` for every watcher, after the changes before it. */
+	#finish(): void {
+		this.#finished = true;
+		const watchers = this.#watchers;
+		if (watchers === undefined) {
+			return;
+		}
+		this.#post({
+			step: () => {
+				const told = [...watchers];
+				watchers.clear();
+				for (const watcher of told) {
+					watcher.finished();
+				}
+			},
+		});
 	}
 
 	#drain(): void {
 		this.#delivering = true;
 		try {
 			for (
-				let signal = this.#mailbox.shift();
-				signal !== undefined;
-				signal = this.#mailbox.shift()
+				let mail = this.#mailbox.shift();
+				mail !== undefined;
+				mail = this.#mailbox.shift()
 			) {
-				const ends = isEnded(signal);
-				if (ends) {
-					this.#ended = true;
-				}
-				for (const entry of [...this.#entries]) {
-					if (
-						this.#entries.has(entry) &&
-						!this.#call({ observer: entry.observer, signal })
-					) {
-						this.#entries.delete(entry);
-					}
-				}
-				if (ends) {
-					this.#entries.clear();
+				if ("signal" in mail) {
+					this.#broadcast(mail.signal);
+				} else if ("greet" in mail) {
+					this.#greet(mail.greet);
+				} else {
+					mail.step();
 				}
 			}
 		} finally {
 			this.#delivering = false;
+		}
+	}
+
+	#broadcast(signal: Signal<T, R>): void {
+		const ends = isEnded(signal);
+		if (ends) {
+			this.#ended = true;
+		} else if (this.#latest !== undefined) {
+			this.#latest = { value: unwrapNext(signal) };
+		}
+		for (const entry of [...this.#entries]) {
+			if (
+				this.#entries.has(entry) &&
+				!this.#call({ observer: entry.observer, signal })
+			) {
+				this.#detach(entry);
+			}
+		}
+		if (ends) {
+			for (const entry of [...this.#entries]) {
+				this.#detach(entry);
+			}
+			this.#finish();
+		}
+	}
+
+	/** Attaches an observer in its turn, and greets it with the latest value. */
+	#greet(entry: Entry<T, R>): void {
+		const end = this.#end;
+		if (entry.detached) {
+			return;
+		}
+		if (this.#ended && end !== undefined) {
+			this.#call({ observer: entry.observer, signal: end });
+			return;
+		}
+		this.#attach(entry);
+		const latest = this.#latest;
+		if (
+			latest !== undefined &&
+			!this.#call({ observer: entry.observer, signal: Next(latest.value) })
+		) {
+			this.#detach(entry);
 		}
 	}
 

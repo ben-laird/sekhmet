@@ -1,0 +1,339 @@
+/**
+ * Who's listening: `observers`, the count now, and `presence`, a stream of
+ * `Joined({ count })` and `Left({ count })`, the current count first, on a
+ * receiver, a sender and an operator's sink.
+ */
+
+import { match } from "@sekhmet/enum/core/mini";
+import { Ok } from "@sekhmet/enum/result/mini";
+import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic/mini";
+import { assertEquals } from "@std/assert";
+import { isDone } from "@/src/ending/mini/predicates.ts";
+import { count, isJoined } from "@/src/presence/mini/mod.ts";
+import { Sender } from "@/src/sender/mini/sender.ts";
+import { channel } from "./channel.ts";
+import { close, type Receiver, subscribe } from "./core.ts";
+import { operator } from "./operator.ts";
+import { observers, presence } from "./presence.ts";
+import { map } from "./transform.ts";
+
+/**
+ * Subscribes to a receiver's presence, recording each event as `+count`
+ * (joined) or `-count` (left), and its end as `done` or `closed`.
+ */
+function presenceLog<T, R>(receiver: Receiver<T, R>): string[] {
+	const log: string[] = [];
+	subscribe(presence(receiver), (signal) => {
+		log.push(
+			match(signal)({
+				Next: (event) => `${isJoined(event) ? "+" : "-"}${count(event)}`,
+				Ended: (outcome) => {
+					return match(outcome)({
+						Ok: (end) => (isDone(end) ? "done" : "closed"),
+						Panicked: () => "panicked",
+					});
+				},
+			}),
+		);
+	});
+	return log;
+}
+
+/** A runtime whose hook stays quiet, for observers that throw on purpose. */
+function quietRuntime(): PanicRuntime {
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	return panics;
+}
+
+/** An operator that passes every signal through. */
+function passThrough<T>(source: Receiver<T>): Receiver<T> {
+	return operator({
+		source,
+		start: (sink) => {
+			return {
+				observer: (signal) => {
+					match(signal)({ Next: sink.send, Ended: sink.end });
+				},
+			};
+		},
+	});
+}
+
+Deno.test("presence hears each subscription join and leave, with the count it leaves", () => {
+	// Given: a receiver whose presence is heard
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	const log = presenceLog(receiver);
+
+	// When: two subscribe, then both close
+	const first = subscribe(receiver, () => {});
+	const second = subscribe(receiver, () => {});
+	first.close();
+	second.close();
+
+	// Then: it heard the current count, then each join and leave
+	assertEquals(
+		log,
+		["-0", "+1", "+2", "-1", "-0"],
+		"presence should hear nobody, two joins, then two leaves down to 0",
+	);
+});
+
+Deno.test("a presence subscriber hears the current count first", () => {
+	// Given: a receiver with two subscribers already
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	subscribe(receiver, () => {});
+	subscribe(receiver, () => {});
+
+	// When: its presence is subscribed to
+	const log = presenceLog(receiver);
+
+	// Then: the first thing it hears is where the count stands
+	assertEquals(
+		log,
+		["+2"],
+		"a late presence subscriber should hear the current count as Joined",
+	);
+});
+
+Deno.test("observers counts the subscriptions and operators attached now", () => {
+	// Given: a receiver
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	const before = observers(receiver);
+
+	// When: a subscription and an operator attach, then the operator's output closes
+	subscribe(receiver, () => {});
+	const doubled = map(receiver, (n) => n * 2);
+	const attached = observers(receiver);
+	close(doubled);
+
+	// Then: it counted both, and the operator left with its output
+	assertEquals(
+		[before, attached, observers(receiver)],
+		[0, 2, 1],
+		"observers should count each attached observer, and drop a closed operator",
+	);
+});
+
+Deno.test("an operator attaches as it is applied and leaves when its output closes", () => {
+	// Given: a receiver whose presence is heard
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	const log = presenceLog(receiver);
+
+	// When: an operator is applied, its output subscribed and unsubscribed, then closed
+	const output = passThrough(receiver);
+	subscribe(output, () => {}).close();
+	close(output);
+
+	// Then: the source heard the operator join and leave, and nothing of
+	// the output's own subscriber
+	assertEquals(
+		log,
+		["-0", "+1", "-0"],
+		"only the operator, not its subscriber, should count on the source",
+	);
+});
+
+Deno.test("an observer that throws leaves, once the delivery has finished", () => {
+	// Given: a quiet runtime, a receiver with an observer that throws and
+	// one that logs, and its presence heard into the same log
+	const { sender, receiver } = channel<number>({ panics: quietRuntime() });
+	const log = presenceLog(receiver);
+	subscribe(receiver, () => {
+		throw new Error("observer down");
+	});
+	subscribe(receiver, (signal) => {
+		match(signal)({
+			Next: (value) => void log.push(`value ${value}`),
+			Ended: () => undefined,
+		});
+	});
+
+	// When: a value is sent
+	sender.send(1);
+
+	// Then: the other observer heard the value before presence heard the leave
+	assertEquals(
+		log,
+		["-0", "+1", "+2", "value 1", "-1"],
+		"a throwing observer should leave after the delivery it threw in",
+	);
+});
+
+Deno.test("when the stream ends, presence hears every leave down to 0, then ends with Done", () => {
+	// Given: a receiver with a subscriber and an operator, its presence heard
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	subscribe(receiver, () => {});
+	passThrough(receiver);
+	const log = presenceLog(receiver);
+
+	// When: the stream ends
+	sender.done();
+
+	// Then: each observer left, then the presence stream ended
+	assertEquals(
+		log,
+		["+2", "-1", "-0", "done"],
+		"presence should hear the leaves down to 0, then Done",
+	);
+});
+
+Deno.test("on a node that already ended, presence has ended too", () => {
+	// Given: a stream that already ended
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	sender.done();
+
+	// When: its presence is subscribed to, and a late subscriber hears the end
+	const log = presenceLog(receiver);
+	subscribe(receiver, () => {});
+
+	// Then: presence heard only its end; the late subscriber held no place
+	assertEquals(log, ["done"], "an ended node's presence should only end");
+
+	assertEquals(
+		observers(receiver),
+		0,
+		"a late subscriber should hold no place",
+	);
+});
+
+Deno.test("closing a presence receiver stops only that one, and leaves the node alone", () => {
+	// Given: two presence streams of one receiver
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const kept = presenceLog(receiver);
+	const closed = presence(receiver);
+	const closedLog: string[] = [];
+	subscribe(closed, (signal) => {
+		closedLog.push(match(signal)({ Next: () => "event", Ended: () => "end" }));
+	});
+
+	// When: one is closed, and a subscriber joins
+	close(closed);
+	subscribe(receiver, () => {});
+
+	// Then: the closed one heard its close and nothing after; the other
+	// heard the join, and the node still takes values
+	assertEquals(
+		closedLog,
+		["event", "end"],
+		"a closed presence stream should hear nothing after its close",
+	);
+
+	assertEquals(kept, ["-0", "+1"], "the other presence stream should go on");
+
+	assertEquals(
+		sender.send(1),
+		Ok(undefined),
+		"closing a presence stream should leave the node taking values",
+	);
+});
+
+Deno.test("a presence receiver has a presence of its own", () => {
+	// Given: a receiver's presence stream
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	const watched = presence(receiver);
+
+	// When: its own presence is heard, and someone subscribes to it
+	const log = presenceLog(watched);
+	subscribe(watched, () => {});
+
+	// Then: it counted its own subscribers
+	assertEquals(
+		log,
+		["-0", "+1"],
+		"a presence stream's presence should count its own subscribers",
+	);
+});
+
+Deno.test("a sender's presence is its node's", () => {
+	// Given: a channel, and its sender's presence heard
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const log: number[] = [];
+	subscribe(sender.presence(), (signal) => {
+		match(signal)({
+			Next: (event) => void log.push(count(event)),
+			Ended: () => undefined,
+		});
+	});
+
+	// When: a subscriber joins
+	subscribe(receiver, () => {});
+
+	// Then: the sender heard it, and counts it
+	assertEquals(log, [0, 1], "the sender should hear the receiver's joins");
+
+	assertEquals(sender.observers(), 1, "the sender should count the subscriber");
+});
+
+Deno.test("a sender over your own deliver counts nobody", () => {
+	// Given: a sender over a sink of your own
+	const sender = new Sender<number>({
+		deliver: () => Ok(undefined),
+		panics: definePanicRuntime(),
+	});
+	const log: number[] = [];
+
+	// When: its presence is heard
+	subscribe(sender.presence(), (signal) => {
+		match(signal)({
+			Next: (event) => void log.push(count(event)),
+			Ended: () => undefined,
+		});
+	});
+
+	// Then: it heard nobody, and counts nobody
+	assertEquals(
+		log,
+		[0],
+		"a sender with no node should hear Left({ count: 0 })",
+	);
+
+	assertEquals(sender.observers(), 0, "a sender with no node should count 0");
+});
+
+Deno.test("an operator's sink counts and hears who's listening to its output", () => {
+	// Given: an operator recording its sink's presence, and its count on each value
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const log: string[] = [];
+	const output = operator({
+		source: receiver,
+		start: (sink) => {
+			subscribe(sink.presence(), (signal) => {
+				match(signal)({
+					Next: (event) => void log.push(`count ${count(event)}`),
+					Ended: () => void log.push("ended"),
+				});
+			});
+			return {
+				observer: (signal) => {
+					match(signal)({
+						Next: () => void log.push(`observers ${sink.observers()}`),
+						Ended: sink.end,
+					});
+				},
+			};
+		},
+	});
+
+	// When: a subscriber joins, a value is sent, and the output closes
+	subscribe(output, () => {});
+	sender.send(1);
+	close(output);
+
+	// Then: the sink heard its output's count, and counted it
+	assertEquals(
+		log,
+		["count 0", "count 1", "observers 1", "count 0", "ended"],
+		"the sink should hear and count who's listening to the output",
+	);
+});

@@ -15,6 +15,8 @@ import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
 import {
+	type CENSUS,
+	type Census,
 	type CLOSED,
 	type Detach,
 	OBSERVE,
@@ -38,6 +40,8 @@ import { errOf } from "./failure.ts";
 interface ReceiverParams<T, R = Ending> {
 	/** Internal: attaches an observer to the node, with no lifetime of its own. */
 	readonly [OBSERVE]: (observer: Observer<T, R>) => Detach;
+	/** Internal: the node's headcount, read-only, for `observers` and `presence`. */
+	readonly [CENSUS]: Census;
 	/**
 	 * The receiver's own lifetime; ending it, with any cause, closes the
 	 * receiver with `by: "receiver"`.

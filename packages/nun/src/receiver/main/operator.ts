@@ -6,16 +6,39 @@
  * @module
  */
 
+import type { PanicBoundary } from "@sekhmet/panic/mini";
+import type { Ending } from "@/src/ending/main/mod.ts";
+import type { Census } from "@/src/kernel/nun.ts";
+import type { Presence } from "@/src/presence/main/mod.ts";
+import { presenceOf } from "@/src/receiver/mini/census.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
-import {
-	type OperatorStart as MiniOperatorStart,
-	type OperatorSink,
-	operator as operatorMini,
+import { type FormSink, operate } from "@/src/receiver/mini/operate.ts";
+import type {
+	OperatorHandlers as MiniOperatorHandlers,
+	OperatorSink as MiniOperatorSink,
 } from "@/src/receiver/mini/operator.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Signal as MiniSignal } from "@/src/signal/mini/core.ts";
 import { toMainSignal } from "./core.ts";
+import { MAIN_PRESENCE } from "./forms.ts";
 import { Receiver as MainReceiver } from "./receiver.ts";
+
+/**
+ * Where a main operator sends: mini's `OperatorSink`, whose `presence`
+ * hands out a main receiver of main `Presence`s.
+ *
+ * @template T The type of the output's values
+ * @template R The type of the output's end
+ */
+export interface OperatorSink<in T, in R> extends MiniOperatorSink<T, R> {
+	/**
+	 * Who's listening to the output, as a new main presence stream:
+	 * `Joined({ count })` and `Left({ count })`, the current count first.
+	 * An operator that holds a timer or a buffer can pause on
+	 * `Left({ count: 0 })` and resume on `Joined`. Close it in `release`.
+	 */
+	readonly presence: () => MainReceiver<Presence, Ending>;
+}
 
 /**
  * How a main operator hears its source: mini's `OperatorHandlers`,
@@ -92,7 +115,9 @@ export interface NewEndOperator<A, Q, T, R> {
 /** Main's handlers, adapted to the mini operator's. */
 function toMiniStart<A, Q, T, R>(
 	start: OperatorStart<A, Q, T, R>,
-): MiniOperatorStart<A, Q, T, R> {
+): (
+	sink: FormSink<T, R, MainReceiver<Presence, Ending>>,
+) => MiniOperatorHandlers<A, Q> {
 	return (sink) => {
 		const { observer, release } = start(sink);
 		const heard = (signal: MiniSignal<A, Q>): void => {
@@ -106,7 +131,7 @@ function toMiniStart<A, Q, T, R>(
 }
 
 /**
- * Builds a combinator over a sink, as mini's {@linkcode operatorMini} does,
+ * Builds a combinator over a sink, as mini's `operator` does,
  * handing out main values: its observer hears main `Signal`s, and it
  * returns a main `Receiver`. An operator decides what its output's ends
  * mean, through `sink.end` and `carry`. The output hears the source before
@@ -176,11 +201,34 @@ export function operator<A, Q, T, R>(
 	if ("carry" in options) {
 		const { source, start, carry } = options;
 		return MainReceiver.fromMini(
-			operatorMini({ source, start: toMiniStart(start), carry }),
+			operate({
+				source,
+				start: toMiniStart(start),
+				carry,
+				present: presentMain,
+			}),
 		);
 	}
 	const { source, start } = options;
 	return MainReceiver.fromMini(
-		operatorMini({ source, start: toMiniStart(start) }),
+		operate({
+			source,
+			start: toMiniStart(start),
+			carry: (end: Q) => end,
+			present: presentMain,
+		}),
+	);
+}
+
+/** Main's presence stream over the output's census. */
+function presentMain({
+	census,
+	panics,
+}: {
+	readonly census: Census;
+	readonly panics: PanicBoundary;
+}): MainReceiver<Presence, Ending> {
+	return MainReceiver.fromMini(
+		presenceOf({ census, panics, forms: MAIN_PRESENCE }),
 	);
 }

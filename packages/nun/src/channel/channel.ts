@@ -9,10 +9,15 @@ import { match } from "@sekhmet/enum/core/mini";
 import { Result } from "@sekhmet/enum/result";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok, Panicked } from "@sekhmet/panic/outcome/mini";
+import { getStructParams } from "@sekhmet/primordials/struct";
 import { Closed, type Ending } from "@/src/ending/main/mod.ts";
+import { CENSUS, type Census } from "@/src/kernel/nun.ts";
+import type { Presence } from "@/src/presence/main/mod.ts";
+import { MAIN_PRESENCE } from "@/src/receiver/main/forms.ts";
 import { Receiver } from "@/src/receiver/main/mod.ts";
+import { presenceOf } from "@/src/receiver/mini/census.ts";
 import { open } from "@/src/receiver/mini/node.ts";
-import { Sender } from "@/src/sender/main/mod.ts";
+import { type Deliver, Sender } from "@/src/sender/main/mod.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import {
 	Ended,
@@ -74,9 +79,10 @@ export function channel<T>(options: {
 		closed: Closed({ by: "receiver" }),
 	});
 	return {
-		sender: new Sender<T>({
+		sender: new CountedSender<T>({
 			deliver: (signal) => Result.fromMini(deliver(toMini(signal))),
 			panics: options.panics,
+			census: getStructParams(receiver)[CENSUS],
 		}),
 		receiver: Receiver.fromMini(receiver),
 	};
@@ -98,4 +104,38 @@ function toMini<T>(signal: Signal<T>): MiniSignal<T, Ending> {
 			);
 		},
 	});
+}
+
+/** A main channel's sender: it counts who's listening to the node it sends into. */
+class CountedSender<in T> extends Sender<T> {
+	readonly #census: Census;
+	readonly #panics: PanicBoundary;
+
+	constructor({
+		deliver,
+		panics,
+		census,
+	}: {
+		readonly deliver: Deliver<T>;
+		readonly panics: PanicBoundary;
+		readonly census: Census;
+	}) {
+		super({ deliver, panics });
+		this.#census = census;
+		this.#panics = panics;
+	}
+
+	override observers(): number {
+		return this.#census.observers();
+	}
+
+	override presence(): Receiver<Presence, Ending> {
+		return Receiver.fromMini(
+			presenceOf({
+				census: this.#census,
+				panics: this.#panics,
+				forms: MAIN_PRESENCE,
+			}),
+		);
+	}
 }

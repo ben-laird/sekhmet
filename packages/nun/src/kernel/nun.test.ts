@@ -11,7 +11,7 @@ import * as outcome from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
 import * as ending from "@/src/ending/mini/mod.ts";
 import * as signals from "@/src/signal/mini/mod.ts";
-import { Nun } from "./nun.ts";
+import { Nun, type Watcher } from "./nun.ts";
 
 /** A panic runtime whose hook records each panic's payload instead of logging it. */
 function quietRuntime(): { panics: PanicRuntime; reported: unknown[] } {
@@ -183,4 +183,94 @@ Deno.test("observing the same function twice is two observers", () => {
 
 	// Then: it ran twice, then once
 	assertEquals(count, 3, "the function should run twice, then once");
+});
+
+/** Records a watcher's changes as `+count`, `-count` and `finished`. */
+function watcherLog(): { log: string[]; watcher: Watcher } {
+	const log: string[] = [];
+	return {
+		log,
+		watcher: {
+			joined: (count) => void log.push(`+${count}`),
+			left: (count) => void log.push(`-${count}`),
+			finished: () => void log.push("finished"),
+		},
+	};
+}
+
+Deno.test("a watcher hears each change once the delivery in progress has finished", () => {
+	// Given: a watched node whose first observer detaches the second while
+	// hearing a value
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
+	const { log, watcher } = watcherLog();
+	node.watch(watcher);
+	let detachSecond = (): void => {};
+	node.observe((signal) => {
+		log.push(`first:${describe(signal)}`);
+		detachSecond();
+	});
+	detachSecond = node.observe(() => void log.push("second"));
+
+	// When: a value is delivered, then the stream ends
+	node.deliver(signals.Next(1));
+	node.deliver(signals.Ended(outcome.Ok(ending.Done())));
+
+	// Then: the leave came after the delivery it happened in, and the end's
+	// leaves came before finished
+	assertEquals(
+		log,
+		["+1", "+2", "first:Next", "-1", "first:Ended", "-0", "finished"],
+		"changes should follow the delivery they happened in",
+	);
+});
+
+Deno.test("a replaying node greets each observer with its latest value, in mailbox order", () => {
+	/** The value whose delivery adds the late observer. */
+	const TRIGGER = 2;
+
+	// Given: a replaying node, and an observer that, hearing 2, adds another
+	// and delivers 3
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+		latest: { value: 1 },
+	});
+	const heard: string[] = [];
+	const numberIn = (signal: signals.Signal<number, ending.Ending>): number => {
+		return signals.unwrapOr(signal, 0);
+	};
+	node.observe((signal) => {
+		heard.push(`first:${numberIn(signal)}`);
+		if (numberIn(signal) === TRIGGER) {
+			node.observe((late) => void heard.push(`late:${numberIn(late)}`));
+			node.deliver(signals.Next(3));
+		}
+	});
+
+	// When: 2 is delivered
+	node.deliver(signals.Next(TRIGGER));
+
+	// Then: the late observer was greeted with 2, the latest when its turn
+	// came, then heard 3
+	assertEquals(
+		heard,
+		["first:1", "first:2", "late:2", "first:3", "late:3"],
+		"a greeting should carry the latest value in its turn, never overtake",
+	);
+});
+
+Deno.test("watching a node that finished hears finished at once", () => {
+	// Given: a node whose stream ended
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
+	node.deliver(signals.Ended(outcome.Ok(ending.Done())));
+	const { log, watcher } = watcherLog();
+
+	// When: it is watched
+	node.watch(watcher);
+
+	// Then: the watcher heard it finished, and nothing else
+	assertEquals(log, ["finished"], "a finished node should say so at once");
 });

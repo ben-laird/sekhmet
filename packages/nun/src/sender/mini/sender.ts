@@ -14,8 +14,16 @@ import {
 	type Closer,
 	type Closing,
 	Done,
+	type Ending,
 } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
+import type { Presence } from "@/src/presence/mini/core.ts";
+import {
+	MINI_PRESENCE,
+	presenceOf,
+	UNCOUNTED,
+} from "@/src/receiver/mini/census.ts";
+import type { Receiver } from "@/src/receiver/mini/core.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 
 /**
@@ -75,6 +83,7 @@ export type Deliver<T> = (signal: Signal<T>) => Result<void, Closing>;
  */
 export class Sender<in T> {
 	readonly #deliver: Deliver<T>;
+	readonly #panics: PanicBoundary;
 	readonly #lifetime: Lifetime<undefined, undefined>;
 
 	/**
@@ -93,6 +102,7 @@ export class Sender<in T> {
 		readonly panics: PanicBoundary;
 	}) {
 		this.#deliver = deliver;
+		this.#panics = panics;
 		this.#lifetime = new Lifetime<undefined, undefined>({
 			value: undefined,
 			panics,
@@ -144,6 +154,57 @@ export class Sender<in T> {
 	 */
 	lifetime(): Lifetime<undefined, undefined> {
 		return this.#lifetime;
+	}
+
+	/**
+	 * How many observers are attached to the node it sends into now: the
+	 * receiver's subscriptions, and the operators reading it. A sender
+	 * over your own `deliver` has no node nun can count, so it is `0`.
+	 *
+	 * @returns The count
+	 */
+	observers(): number {
+		return UNCOUNTED.observers();
+	}
+
+	/**
+	 * Who's listening to the node it sends into, as a new stream:
+	 * `Joined({ count })` and `Left({ count })`, the current count first,
+	 * as the receiver's `presence` hands out. `Left({ count: 0 })` says no
+	 * one is listening any more, so a producer can pause. A sender over
+	 * your own `deliver` has no node nun can count: its stream hears
+	 * `Left({ count: 0 })` and nothing more.
+	 *
+	 * @returns A receiver of who's listening
+	 *
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic/mini";
+	 * import { channel, subscribe } from "@sekhmet/nun/receiver/mini";
+	 * import { isLeftAnd } from "@sekhmet/nun/presence/mini";
+	 * import { isNext, unwrap } from "@sekhmet/nun/signal/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * let paused = true;
+	 * subscribe(sender.presence(), (signal) => {
+	 * 	if (isNext(signal)) {
+	 * 		paused = isLeftAnd(unwrap(signal), ({ count }) => count === 0);
+	 * 	}
+	 * });
+	 *
+	 * const subscription = subscribe(receiver, () => {});
+	 * assertEquals(paused, false);
+	 * subscription.close();
+	 * assertEquals(paused, true);
+	 * ```
+	 */
+	presence(): Receiver<Presence, Ending> {
+		return presenceOf({
+			census: UNCOUNTED,
+			panics: this.#panics,
+			forms: MINI_PRESENCE,
+		});
 	}
 
 	/** Closes the sender at the end of a `using` scope. */

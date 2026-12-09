@@ -22,6 +22,10 @@ import { Result } from "@sekhmet/enum/result";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ending } from "@/src/ending/main/mod.ts";
 import type { Closing } from "@/src/ending/mini/core.ts";
+import type { Presence } from "@/src/presence/main/mod.ts";
+import { MAIN_PRESENCE } from "@/src/receiver/main/forms.ts";
+import { Receiver } from "@/src/receiver/main/receiver.ts";
+import { presenceOf, UNCOUNTED } from "@/src/receiver/mini/census.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 
@@ -67,6 +71,8 @@ export type Deliver<T> = (signal: Signal<T>) => Result<void, Closing>;
  * ```
  */
 export class Sender<in T> extends mini.Sender<T> {
+	readonly #panics: PanicBoundary;
+
 	/**
 	 * Builds a sender over a way to deliver. `channel` builds the senders
 	 * nun hands out; a sender over your own `deliver` is a write view of
@@ -92,6 +98,7 @@ export class Sender<in T> extends mini.Sender<T> {
 			},
 			panics,
 		});
+		this.#panics = panics;
 	}
 
 	/**
@@ -112,5 +119,45 @@ export class Sender<in T> extends mini.Sender<T> {
 	 */
 	override done(): Result<void, Closing> {
 		return Result.fromMini(super.done());
+	}
+
+	/**
+	 * Who's listening to the node it sends into, as a new main stream of
+	 * main `Presence`s: `Joined({ count })` and `Left({ count })`, the
+	 * current count first, as the receiver's `presence` hands out.
+	 * `Left({ count: 0 })` says no one is listening any more, so a producer
+	 * can pause. A sender over your own `deliver` has no node nun can
+	 * count: its stream hears `Left({ count: 0 })` and nothing more.
+	 *
+	 * @returns A main receiver of who's listening
+	 *
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * let paused = true;
+	 * sender.presence().subscribe((signal) => {
+	 * 	signal.inspect((presence) => {
+	 * 		paused = presence.isLeftAnd(({ count }) => count === 0);
+	 * 	});
+	 * });
+	 *
+	 * const subscription = receiver.subscribe(() => {});
+	 * assertEquals(paused, false);
+	 * subscription.close();
+	 * assertEquals(paused, true);
+	 * ```
+	 */
+	override presence(): Receiver<Presence, Ending> {
+		return Receiver.fromMini(
+			presenceOf({
+				census: UNCOUNTED,
+				panics: this.#panics,
+				forms: MAIN_PRESENCE,
+			}),
+		);
 	}
 }

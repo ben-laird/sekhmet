@@ -87,6 +87,18 @@ and [variant](../../../docs/glossary.md#variant), and
   observer attaching to a node or detaching from it, with the **headcount**
   (`Headcount`, `{ count }`) it leaves. "No one is listening any more" is
   `Left({ count: 0 })`.
+- **Observers** (`observers()`): how many observers are attached to a
+  node now, counted directly: its subscriptions, and the operators reading
+  it. An operator stays attached until its output ends or closes, so a
+  count travels up a chain only through operators that react to it. Read
+  from a receiver, a sender or an operator's sink.
+- **Presence stream** (`presence()`): a separate, opt-in receiver of a
+  node's presence, on a receiver, a sender and an operator's sink. Each
+  subscriber hears the current count first (`Left({ count: 0 })` for
+  nobody, otherwise `Joined({ count })`), then every change, trampolined
+  after the delivery it happened in. When the node's stream ends it hears
+  the leaves down to 0, then ends with `Done()`. Each call makes a new one;
+  only who calls it pays, and the data stream gains nothing.
 
 ## Combinators and time
 

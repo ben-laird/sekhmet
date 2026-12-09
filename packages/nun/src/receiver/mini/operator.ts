@@ -5,24 +5,15 @@
  * @module
  */
 
-import { map as mapOption, None, type Option } from "@sekhmet/enum/option/mini";
-import { expectReady } from "@sekhmet/enum/poll/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
-import {
-	type Outcome,
-	Panicked,
-	isPanicked as threw,
-	unwrapPanicked as thrown,
-	unwrap as unwrapOutcome,
-} from "@sekhmet/panic/outcome/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
-import { poll } from "@sekhmet/vow/mini";
-import { CLOSED, Nun, OBSERVE } from "@/src/kernel/nun.ts";
-import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
-import type { Subscription } from "@/src/subscription/mini/subscription.ts";
-import { attach } from "./attach.ts";
+import type { Outcome } from "@sekhmet/panic/outcome/mini";
+import type { Ending } from "@/src/ending/mini/core.ts";
+import type { Census } from "@/src/kernel/nun.ts";
+import type { Presence } from "@/src/presence/mini/core.ts";
+import type { Signal } from "@/src/signal/mini/core.ts";
+import { MINI_PRESENCE, presenceOf } from "./census.ts";
 import type { Receiver } from "./core.ts";
-import { receiverOf } from "./node.ts";
+import { operate } from "./operate.ts";
 
 /**
  * Where an operator sends: the downstream end of its output. It reaches
@@ -42,6 +33,18 @@ export interface OperatorSink<in T, in R> {
 	 * stops it hearing the source, and runs the handlers' `release`.
 	 */
 	readonly end: (outcome: Outcome<R>) => void;
+	/**
+	 * How many observers the output has now: its subscriptions, and the
+	 * operators reading it.
+	 */
+	readonly observers: () => number;
+	/**
+	 * Who's listening to the output, as a new presence stream (see
+	 * `presence`): `Joined({ count })` and `Left({ count })`, the current
+	 * count first. An operator that holds a timer or a buffer can pause on
+	 * `Left({ count: 0 })` and resume on `Joined`. Close it in `release`.
+	 */
+	readonly presence: () => Receiver<Presence, Ending>;
 }
 
 /**
@@ -208,144 +211,26 @@ export function operator<A, Q, T>(
 export function operator<A, Q, T, R>(
 	options: NewEndOperator<A, Q, T, R> | SameEndOperator<A, Q, T>,
 ): Receiver<T, R> | Receiver<T, Q> {
-	const params = getStructParams(options.source);
 	if ("carry" in options) {
 		const { source, start, carry } = options;
-		const carried = guard({
-			panics: params.panics,
-			run: () => mapOption(params[CLOSED], carry),
-		});
-		if (threw(carried)) {
-			return ended<T, R>({ panics: params.panics, payload: thrown(carried) });
-		}
-		return build({ source, start, closed: unwrapOutcome(carried) });
+		return operate({ source, start, carry, present: presentMini });
 	}
 	const { source, start } = options;
-	return build({ source, start, closed: params[CLOSED] });
+	return operate({
+		source,
+		start,
+		carry: (end: Q) => end,
+		present: presentMini,
+	});
 }
 
-/** Runs `run` under the boundary, which reports a throw once. */
-function guard<V>({
+/** Mini's presence stream over the output's census. */
+function presentMini({
+	census,
 	panics,
-	run,
 }: {
+	readonly census: Census;
 	readonly panics: PanicBoundary;
-	readonly run: () => V;
-}): Outcome<V> {
-	// `run` is synchronous, so its boundary settles before it returns
-	return expectReady(
-		poll(panics.catchUnwind(run)),
-		"an operator's code runs synchronously",
-	);
-}
-
-/** A receiver that ended as it was built, with `Ended(Panicked(payload))`. */
-function ended<T, R>({
-	panics,
-	payload,
-}: {
-	readonly panics: PanicBoundary;
-	readonly payload: unknown;
-}): Receiver<T, R> {
-	const node = new Nun<T, R>({ panics });
-	node.deliver(Ended(Panicked<R>(payload)));
-	return receiverOf({ node, panics, closed: None(), release: () => {} });
-}
-
-/**
- * The output node of an operator, fed by an observer on `source`, and the
- * view over it, whose close delivers `closed`.
- *
- * It hears `source` before `start` runs, so whatever `start` subscribes
- * to comes after it, and holds what it hears (an end `attach` replays)
- * until `start` returns. The handlers' `release` runs once, on the first
- * of the output's end and its close.
- */
-function build<A, Q, T, R>({
-	source,
-	start,
-	closed,
-}: {
-	readonly source: Receiver<A, Q>;
-	readonly start: OperatorStart<A, Q, T, R>;
-	readonly closed: Option<R>;
-}): Receiver<T, R> {
-	const params = getStructParams(source);
-	const { panics } = params;
-	const node = new Nun<T, R>({ panics });
-	let handlers: OperatorHandlers<A, Q> | undefined;
-	let early: Signal<A, Q>[] | undefined = [];
-	let stopped = false;
-	let released = false;
-	const release = (): void => {
-		if (released || handlers === undefined) return;
-		released = true;
-		handlers.release?.();
-	};
-	const stop = (): void => {
-		stopped = true;
-		upstream.close();
-		release();
-	};
-	const fail = (payload: unknown): void => {
-		node.deliver(Ended(Panicked<R>(payload)));
-		stop();
-	};
-	const hear = (signal: Signal<A, Q>): void => {
-		if (stopped || handlers === undefined) return;
-		const { observer } = handlers;
-		const heard = guard({ panics, run: () => observer(signal) });
-		// A throwing handler is a bug: the operator stops, and says so downstream.
-		if (threw(heard)) fail(thrown(heard));
-	};
-	// Nothing stops the output while `attach` runs: what it hears waits in `early`
-	const upstream: Subscription<Q> = attach<A, Q>({
-		observe: params[OBSERVE],
-		panics,
-		observer: (signal) => {
-			if (early !== undefined) {
-				early.push(signal);
-				return;
-			}
-			hear(signal);
-		},
-	});
-	const started = guard({
-		panics,
-		run: () => {
-			return start({
-				send: (value) => {
-					node.deliver(Next(value));
-				},
-				end: (outcome) => {
-					node.deliver(Ended(outcome));
-					stop();
-				},
-			});
-		},
-	});
-	if (threw(started)) {
-		fail(thrown(started));
-	} else {
-		handlers = unwrapOutcome(started);
-		if (stopped) release();
-	}
-	for (
-		let signal = early.shift();
-		signal !== undefined;
-		signal = early.shift()
-	) {
-		hear(signal);
-	}
-	early = undefined;
-	if (stopped) upstream.close();
-	return receiverOf({
-		node,
-		panics,
-		closed,
-		release: () => {
-			release();
-			upstream.close();
-		},
-	});
+}): Receiver<Presence, Ending> {
+	return presenceOf({ census, panics, forms: MINI_PRESENCE });
 }
