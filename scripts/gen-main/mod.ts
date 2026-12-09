@@ -12,6 +12,7 @@ export type {
 	Feature,
 	FeatureBase,
 	Field,
+	FromMiniConverter,
 	FunctionFeature,
 	JointMethod,
 	MainDefault,

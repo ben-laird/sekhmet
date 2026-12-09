@@ -11,6 +11,7 @@
 
 import { parseArgs } from "@std/cli";
 import {
+	type ConverterModule,
 	type DocModules,
 	decodeDocJson,
 	decodeModuleGraph,
@@ -78,7 +79,7 @@ async function run({
 	return { ok: true, value: decoder.decode(stdout) };
 }
 
-/** Every mini barrel and borrowed file the features document. */
+/** Every mini barrel, borrowed file and converter the features document. */
 function documentedFiles(features: readonly Feature[]): Set<string> {
 	return new Set(
 		features.flatMap((feature) => [
@@ -86,8 +87,23 @@ function documentedFiles(features: readonly Feature[]): Set<string> {
 			...(isClassFeature(feature) ? (feature.borrows ?? []) : []).map(
 				(borrow) => borrow.mini,
 			),
+			...(feature.fromMini === undefined ? [] : [feature.fromMini.module]),
 		]),
 	);
+}
+
+/** The module of a feature's `fromMini` converter, with its symbols. */
+function converterOf({
+	feature,
+	modules,
+}: {
+	feature: Feature;
+	modules: DocModules;
+}): ConverterModule | undefined {
+	if (feature.fromMini === undefined) return undefined;
+
+	const url = new URL(feature.fromMini.module, ROOT).href;
+	return { url, symbols: modules.get(url) ?? [] };
 }
 
 async function documentMinis(
@@ -208,6 +224,8 @@ async function generateFeature({
 		},
 	);
 
+	const converter = converterOf({ feature, modules });
+
 	const generated = generateMain({
 		feature,
 		symbols: modules.get(miniUrl) ?? [],
@@ -215,6 +233,7 @@ async function generateFeature({
 		miniUrl,
 		outputUrl,
 		borrowed,
+		...(converter === undefined ? {} : { converter }),
 		resolveModule,
 		functionFeatures: FEATURES.flatMap((other) => {
 			return isClassFeature(other) ? [] : [other];

@@ -196,6 +196,25 @@ export interface Field {
 }
 
 /**
+ * A hand-written function that main's `fromMini` hands a mini instance to,
+ * in place of rebuilding it from its params, and whose overloads and docs
+ * it takes, the way a borrow reads a method's signature from its function
+ * (nun's `Receiver`, whose view makes its ends main). `fromMini` keeps
+ * returning a main instance as it is, and declares one static overload per
+ * overload of the function, which takes the instance alone and returns the
+ * main class. In the function's types, a name imported from the generated
+ * module is the main class's own, one imported from the feature's mini
+ * barrel is spelled `mini.X`, and the rest are imported by type, under the
+ * function's own local names.
+ */
+export interface FromMiniConverter {
+	/** The function's name, which the generated module imports. */
+	readonly function: string;
+	/** The module exporting it, relative to the repository root. */
+	readonly module: string;
+}
+
+/**
  * Methods the primary class takes from another feature's mini barrel: a
  * function that belongs to that feature but reads best chained (a schema's
  * `.optional()`). The generated module imports the barrel as `namespace`.
@@ -245,6 +264,11 @@ export interface ClassFeature extends FeatureBase {
 	readonly mappers?: readonly (string | undefined)[];
 	/** Methods taken from other features' mini barrels. */
 	readonly borrows?: readonly Borrow[];
+	/**
+	 * The function `fromMini` converts a mini instance with, and takes its
+	 * overloads from (not with `payloads`); see {@linkcode FromMiniConverter}.
+	 */
+	readonly fromMini?: FromMiniConverter;
 	/** How the primary carries views (only with `construct: "params"`). */
 	readonly views?: Views;
 	/**
@@ -419,6 +443,8 @@ export interface FunctionFeature extends FeatureBase {
 	readonly mappers?: never;
 	/** Absent: there is no primary class to take methods. */
 	readonly borrows?: never;
+	/** Absent: there is no primary class to convert. */
+	readonly fromMini?: never;
 	/** Absent: there is no primary class to carry views. */
 	readonly views?: never;
 	/** Absent: there is no primary class to iterate. */

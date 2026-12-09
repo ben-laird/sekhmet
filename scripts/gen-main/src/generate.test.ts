@@ -5165,3 +5165,273 @@ Deno.test("generateMain converts a listed function's error parameter deeply, and
 
 	assertStringIncludes(output, "kept(): Box<T> {");
 });
+
+/** The module of the Box's `fromMini` converter, beside the generated one. */
+const VIEW_URL = "file:///repo/pkg/src/box/main/view.ts";
+
+/** A Struct-based Box whose `fromMini` converts through `viewBox`. */
+const CONVERTED: Feature = {
+	...FEATURE,
+	construct: "params",
+	fromMini: { function: "viewBox", module: "pkg/src/box/main/view.ts" },
+};
+
+/** A type `specifier` exports as `name`, which the converter calls `local`. */
+function imported({
+	name,
+	local = name,
+	specifier,
+	args = [],
+}: {
+	name: string;
+	local?: string;
+	specifier: string;
+	args?: TypeNode[];
+}): TypeNode {
+	return {
+		kind: "ref",
+		name: local,
+		args,
+		resolution: { kind: "import", specifier, name },
+	};
+}
+
+/** The mini Box, as the converter imports it from the mini barrel. */
+const miniBox = (arg: TypeNode): TypeNode => {
+	return imported({
+		name: "Box",
+		local: "MiniBox",
+		specifier: "../mini/mod.ts",
+		args: [arg],
+	});
+};
+
+/** The main Box, as the converter imports it from the generated module. */
+const mainBox = (arg: TypeNode): TypeNode => {
+	return imported({ name: "Box", specifier: "./mod.ts", args: [arg] });
+};
+
+/** A converter declaration, overload or implementation. */
+function converterSignature({
+	typeParams,
+	params,
+	returnType,
+	hasBody = false,
+	jsDoc,
+}: {
+	typeParams: string[];
+	params: Param[];
+	returnType: TypeNode | undefined;
+	hasBody?: boolean;
+	jsDoc?: JsDoc;
+}): FunctionDeclaration {
+	return {
+		...signature({ typeParams, params, returnType }),
+		location: { filename: VIEW_URL, byteIndex: 0 },
+		jsDoc,
+		hasBody,
+	};
+}
+
+/**
+ * `viewBox`: a Box of a mini `Tag` comes out a Box of a main one, any
+ * other Box as it is.
+ */
+const VIEW_BOX: DocSymbol = fn(
+	"viewBox",
+	converterSignature({
+		typeParams: [],
+		params: [
+			param(
+				"self",
+				miniBox(
+					imported({
+						name: "Tag",
+						local: "MiniTag",
+						specifier: "../../tag/mini/mod.ts",
+					}),
+				),
+			),
+		],
+		returnType: mainBox(
+			imported({ name: "Tag", specifier: "../../tag/main/mod.ts" }),
+		),
+		jsDoc: {
+			doc: "Views a mini Box as main, its tag made main.",
+			tags: [{ kind: "param", name: "self", doc: "The box" }],
+		},
+	}),
+	converterSignature({
+		typeParams: ["T"],
+		params: [param("self", miniBox(typeParam("T")))],
+		returnType: mainBox(typeParam("T")),
+	}),
+	converterSignature({
+		typeParams: ["T"],
+		params: [param("self", miniBox(typeParam("T")))],
+		returnType: mainBox(typeParam("T")),
+		hasBody: true,
+	}),
+);
+
+/** Generates the Box with a converter module exporting `symbols`. */
+function generateConverted({
+	symbols,
+	feature = CONVERTED,
+}: {
+	symbols: DocSymbol[];
+	feature?: Feature;
+}): ReturnType<typeof generateMain> {
+	return generateMain({
+		feature,
+		symbols: [BOX_CLASS],
+		sources: SOURCES,
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+		converter: { url: VIEW_URL, symbols },
+	});
+}
+
+Deno.test("generateMain takes fromMini's overloads and docs from its converter", () => {
+	// Given: a Box whose fromMini converts through viewBox, overloaded
+	const symbols = [VIEW_BOX];
+
+	// When: generating its main module
+	const result = generateConverted({ symbols });
+
+	// Then: fromMini declares each overload, the first with the converter's
+	// docs, then keeps a main Box and hands any other to the converter
+	assert(result.ok, "generation should succeed");
+
+	const output = result.value;
+
+	assertStringIncludes(
+		output,
+		"\t/**\n\t * Views a mini Box as main, its tag made main.\n\t *\n\t * @param self - The box\n\t */\n\tstatic fromMini(self: mini.Box<MiniTag>): Box<Tag>;\n\tstatic fromMini<T>(self: mini.Box<T>): Box<T>;\n",
+		"each overload should be a static overload, the first documented",
+	);
+
+	assertStringIncludes(
+		output,
+		"\tstatic fromMini<T>(self: mini.Box<T>): Box<T> {\n\t\tif (self instanceof Box) return self;\n\n\t\treturn viewBox(self);\n\t}\n",
+		"the implementation should keep a main Box and convert any other",
+	);
+
+	assertStringIncludes(
+		output,
+		'import { viewBox } from "./view.ts";',
+		"the converter should be imported by value",
+	);
+
+	assertStringIncludes(
+		output,
+		'import type { Tag as MiniTag } from "../../tag/mini/mod.ts";',
+		"a name the converter aliases should keep its alias",
+	);
+
+	assertStringIncludes(
+		output,
+		'import type { Tag } from "../../tag/main/mod.ts";',
+		"another module's name should be imported by type",
+	);
+
+	assertEquals(
+		output.includes("getStructParams"),
+		false,
+		"a converted fromMini rebuilds nothing from params",
+	);
+});
+
+Deno.test("generateMain refuses a fromMini converter it can't use", async (t) => {
+	const twoParams = fn(
+		"viewBox",
+		converterSignature({
+			typeParams: ["T"],
+			params: [
+				param("self", miniBox(typeParam("T"))),
+				param("extra", keyword("number")),
+			],
+			returnType: mainBox(typeParam("T")),
+		}),
+	);
+	const cases: {
+		name: string;
+		symbols: DocSymbol[];
+		feature?: Feature;
+		message: string;
+	}[] = [
+		{
+			name: "that its module doesn't export",
+			symbols: [],
+			message: "pkg/src/box/main/view.ts must export the function viewBox",
+		},
+		{
+			name: "whose overload takes more than the instance",
+			symbols: [twoParams],
+			message: "must take the instance alone",
+		},
+		{
+			name: "beside payloads",
+			symbols: [VIEW_BOX],
+			feature: {
+				...CONVERTED,
+				construct: "variant",
+				payloads: { variants: "BoxVariants", kinds: [] },
+			},
+			message: "can't be combined with `payloads`",
+		},
+	];
+	for (const { name, symbols, feature, message } of cases) {
+		await t.step(name, () => {
+			// Given: the misconfigured converter
+			const options =
+				feature === undefined ? { symbols } : { symbols, feature };
+
+			// When: generating
+			const result = generateConverted(options);
+
+			// Then: generation fails, saying what is wrong with it
+			assert(!result.ok, "a converter it can't use should fail generation");
+
+			assertStringIncludes(
+				result.error.message,
+				message,
+				"the failure should say what is wrong with the converter",
+			);
+		});
+	}
+
+	await t.step("whose name the mini barrel exports", () => {
+		// Given: a mini barrel exporting viewBox too
+		const symbols: DocSymbol[] = [
+			BOX_CLASS,
+			fn(
+				"viewBox",
+				signature({
+					typeParams: ["T"],
+					params: [selfBox("T")],
+					returnType: typeParam("T"),
+				}),
+			),
+		];
+
+		// When: generating
+		const result = generateMain({
+			feature: CONVERTED,
+			symbols,
+			sources: SOURCES,
+			miniUrl: MINI_URL,
+			outputUrl: OUTPUT_URL,
+			converter: { url: VIEW_URL, symbols: [VIEW_BOX] },
+		});
+
+		// Then: generation fails, naming the clash
+		assert(!result.ok, "a clashing converter should fail generation");
+
+		assertStringIncludes(
+			result.error.message,
+			"takes a name the mini barrel already exports",
+			"the failure should name the clash",
+		);
+	});
+});

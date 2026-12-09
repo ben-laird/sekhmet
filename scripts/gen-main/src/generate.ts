@@ -30,6 +30,7 @@ import {
 	type ClassFeature,
 	type Feature,
 	type Field,
+	type FromMiniConverter,
 	type FunctionFeature,
 	isClassFeature,
 	type JointMethod,
@@ -114,6 +115,8 @@ export interface GenerateInput {
 	readonly outputUrl: string;
 	/** The symbols of each barrel the feature borrows methods from. */
 	readonly borrowed?: readonly BorrowedBarrel[];
+	/** The module of the feature's `fromMini` converter, with its symbols. */
+	readonly converter?: ConverterModule;
 	/**
 	 * Every generated feature with no primary class. Its main exports every
 	 * name its mini does (bar `omit`), so an example's imports from its mini
@@ -138,6 +141,14 @@ export interface BorrowedBarrel {
 	/** The barrel's file URL. */
 	readonly url: string;
 	/** The barrel's exported symbols. */
+	readonly symbols: readonly DocSymbol[];
+}
+
+/** The module exporting a feature's `fromMini` converter, with its symbols. */
+export interface ConverterModule {
+	/** The module's file URL. */
+	readonly url: string;
+	/** The module's exported symbols. */
 	readonly symbols: readonly DocSymbol[];
 }
 
@@ -180,6 +191,10 @@ interface Module {
 	readonly payloads: PayloadPlan | undefined;
 	readonly localNames: ReadonlySet<string>;
 	readonly sources: ReadonlyMap<string, string>;
+	/** The mini barrel's file URL. */
+	readonly miniUrl: string;
+	/** The module of the `fromMini` converter, with its symbols. */
+	readonly converter: ConverterModule | undefined;
 	readonly outputUrl: string;
 	/** Resolves a bare specifier to its module (see {@linkcode GenerateInput.resolveModule}). */
 	readonly resolveModule: ModuleResolver;
@@ -277,11 +292,14 @@ function importType({
 	specifier,
 	referrer,
 	name,
+	alias,
 }: {
 	module: Module;
 	specifier: string;
 	referrer: string;
 	name: string;
+	/** The local name to bind it to, in place of the one chosen here. */
+	alias?: string | undefined;
 }): string {
 	const target = moduleOf({ module, specifier, referrer });
 	const entry = module.typeImports.get(target.url) ?? {
@@ -293,7 +311,7 @@ function importType({
 	const existing = entry.names.get(name);
 	if (existing !== undefined) return existing;
 
-	const local = module.localNames.has(name) ? `Mini${name}` : name;
+	const local = alias ?? (module.localNames.has(name) ? `Mini${name}` : name);
 	for (const [url, other] of module.typeImports) {
 		if (url === target.url || ![...other.names.values()].includes(local)) {
 			continue;
@@ -399,6 +417,133 @@ function contextFor({
 			},
 		},
 	};
+}
+
+/**
+ * The render context for the `fromMini` converter's signatures, declared in
+ * `fileUrl`: a name imported from the generated module is the main class's
+ * own, one imported from the mini barrel is `mini.X`, and any other is
+ * imported by type under the converter's own local name.
+ */
+function converterContext({
+	module,
+	fileUrl,
+}: {
+	module: Module;
+	fileUrl: string;
+}): RenderContext {
+	return {
+		rename: EMPTY_RENAME,
+		reference(ref) {
+			const { resolution } = ref;
+			if (resolution.kind === "global") return ref.name;
+			if (resolution.kind === "local") {
+				return importType({
+					module,
+					specifier: specifierFor({ from: module.outputUrl, to: fileUrl }),
+					referrer: module.outputUrl,
+					name: ref.name,
+				});
+			}
+
+			const { url } = moduleOf({
+				module,
+				specifier: resolution.specifier,
+				referrer: fileUrl,
+			});
+			if (url === module.outputUrl) return resolution.name;
+			if (url === module.miniUrl) return `mini.${resolution.name}`;
+
+			return importType({
+				module,
+				specifier: resolution.specifier,
+				referrer: fileUrl,
+				name: resolution.name,
+				alias: ref.name === resolution.name ? undefined : ref.name,
+			});
+		},
+	};
+}
+
+/** The `fromMini` a feature's converter gives its primary, if it names one. */
+function convertedFromMini({
+	module,
+	feature,
+	header,
+}: {
+	module: Module;
+	feature: ClassFeature;
+	header: ClassHeader;
+}): Generated<string | undefined> {
+	const converter = feature.fromMini;
+	if (converter === undefined) return ok(undefined);
+
+	return renderConverterFromMini({ module, feature, converter, header });
+}
+
+/**
+ * The `fromMini` static of a primary whose feature names a converter: one
+ * overload per overload of the converter, the first carrying its docs, and
+ * an implementation that keeps a main instance and hands any other to the
+ * converter.
+ */
+function renderConverterFromMini({
+	module,
+	feature,
+	converter,
+	header,
+}: {
+	module: Module;
+	feature: ClassFeature;
+	converter: FromMiniConverter;
+	header: ClassHeader;
+}): Generated<string> {
+	const { primary } = feature;
+	const fail = (message: string): Generated<never> => {
+		return failure({ feature, symbol: converter.function, message });
+	};
+	const found = module.converter;
+	const symbol = found?.symbols.find((candidate) => {
+		return candidate.name === converter.function;
+	});
+	const signatures = symbol === undefined ? [] : signaturesOf(symbol);
+	if (found === undefined || signatures.length === 0) {
+		return fail(
+			`${converter.module} must export the function ${converter.function}`,
+		);
+	}
+	const malformed = signatures.some((signature) => {
+		return signature.params.length !== 1 || signature.returnType === undefined;
+	});
+	if (malformed) {
+		return fail(
+			"each overload of the `fromMini` converter must take the instance alone and declare its return type",
+		);
+	}
+
+	const context = converterContext({ module, fileUrl: found.url });
+	const documented = signatures.find((signature) => {
+		return signature.jsDoc !== undefined;
+	});
+	const jsDoc = documented?.jsDoc;
+	const doc = jsDoc && renderJsDoc({ jsDoc, context, indent: "\t" });
+	const overloads = signatures.map((signature) => {
+		const typeParams = renderTypeParams({
+			typeParams: signature.typeParams,
+			context,
+		});
+		const params = signature.params
+			.map((param) => renderParam({ param, context }))
+			.join(", ");
+		const { returnType } = signature;
+		const returned = returnType && renderType({ type: returnType, context });
+
+		return `\tstatic fromMini${typeParams}(${params}): ${returned};\n`;
+	});
+	const { staticTypeParams, applied } = header;
+	const implementation = `\tstatic fromMini${staticTypeParams}(self: mini.${primary}${applied}): ${primary}${applied} {\n\t\tif (self instanceof ${primary}) return self;\n\n\t\treturn ${converter.function}(self);\n\t}\n`;
+
+	return ok(`${doc ?? ""}${overloads.join("")}${implementation}`);
 }
 
 /** The wrap target a top-level type names, if it names one. */
@@ -2439,6 +2584,11 @@ interface ClassHeader {
 	readonly typeParams: string;
 	/** The type arguments that pass them on (`<T>`), or `""`. */
 	readonly applied: string;
+	/**
+	 * The type parameter list of a static member (`fromMini`), which keeps
+	 * only the `const` modifier: a static can't take variance annotations.
+	 */
+	readonly staticTypeParams: string;
 }
 
 function classHeader({
@@ -2459,8 +2609,23 @@ function classHeader({
 		modifiers: modifiersOf({ module, declaration }),
 	});
 	const args = declaration.typeParams.map((tp) => tp.name).join(", ");
+	const constOnly = new Map(
+		[...modifiersOf({ module, declaration })].flatMap(([name, found]) =>
+			found.includes("const") ? [[name, ["const"]]] : [],
+		),
+	);
+	const staticTypeParams = renderTypeParams({
+		typeParams: declaration.typeParams,
+		context,
+		modifiers: constOnly,
+	});
 
-	return { context, typeParams, applied: args === "" ? "" : `<${args}>` };
+	return {
+		context,
+		typeParams,
+		applied: args === "" ? "" : `<${args}>`,
+		staticTypeParams,
+	};
 }
 
 /** The getter on the primary class that returns a namespace's class. */
@@ -2587,6 +2752,7 @@ function renderClass({
 	methods,
 	getters,
 	payloads,
+	converted,
 }: {
 	module: Module;
 	feature: ClassFeature;
@@ -2594,24 +2760,16 @@ function renderClass({
 	methods: readonly Member[];
 	getters: readonly Member[];
 	payloads?: ClassPayloads | undefined;
+	/** The `fromMini` a converter gives it, in place of the generated one. */
+	converted?: string | undefined;
 }): string {
 	const { primary, construct } = feature;
-	const modifiers = modifiersOf({ module, declaration });
 	const {
 		context,
 		typeParams: classTypeParams,
 		applied,
+		staticTypeParams,
 	} = classHeader({ module, declaration });
-	const constOnly = new Map(
-		[...modifiers].flatMap(([name, found]) =>
-			found.includes("const") ? [[name, ["const"]]] : [],
-		),
-	);
-	const staticTypeParams = renderTypeParams({
-		typeParams: declaration.typeParams,
-		context,
-		modifiers: constOnly,
-	});
 
 	const classDoc = renderJsDoc({
 		jsDoc: {
@@ -2644,7 +2802,9 @@ function renderClass({
 	});
 	const rebuilt =
 		payloads?.rebuilt ?? rebuiltFromMini({ construct, primary, applied });
-	const fromMini = `${fromMiniDoc}\tstatic fromMini${staticTypeParams}(self: mini.${primary}${applied}): ${primary}${applied} {\n\t\tif (self instanceof ${primary}) return self;\n\n\t\t${rebuilt}\n\t}\n`;
+	const fromMini =
+		converted ??
+		`${fromMiniDoc}\tstatic fromMini${staticTypeParams}(self: mini.${primary}${applied}): ${primary}${applied} {\n\t\tif (self instanceof ${primary}) return self;\n\n\t\t${rebuilt}\n\t}\n`;
 
 	const body = [
 		...(feature.fields ?? []).map((field) => renderField({ field, context })),
@@ -2687,6 +2847,16 @@ function renderField({
 	});
 
 	return `${jsDoc}\treadonly ${name}: ${type} = ${init}(this);\n`;
+}
+
+/** The value import of the `fromMini` converter, if the feature names one. */
+function converterImports(module: Module): string[] {
+	const converter = module.feature.fromMini;
+	const found = module.converter;
+	if (converter === undefined || found === undefined) return [];
+
+	const specifier = specifierFor({ from: module.outputUrl, to: found.url });
+	return [`import { ${converter.function} } from "${specifier}";`];
 }
 
 /** The imports of the fields' types and builders, one line per module. */
@@ -2933,6 +3103,25 @@ function viewImports(feature: Feature): string[] {
 	];
 }
 
+/**
+ * The struct helpers the class's rebuilds use: `getStructParams` to read a
+ * mini instance's params, and `struct` to rebind a view to them. A
+ * converter's `fromMini` rebuilds nothing; only `fromMiniView` still reads
+ * params.
+ */
+function structImports(feature: Feature): string[] {
+	const { construct } = feature;
+	if (construct === undefined) return [];
+	if (feature.fromMini !== undefined && feature.views === undefined) return [];
+	if (construct === "params" || feature.fromMini !== undefined) {
+		return ['import { getStructParams } from "@sekhmet/primordials/struct";'];
+	}
+
+	return [
+		'import { getStructParams, struct } from "@sekhmet/primordials/struct";',
+	];
+}
+
 function renderImports({
 	module,
 	miniSpecifier,
@@ -2940,16 +3129,9 @@ function renderImports({
 	module: Module;
 	miniSpecifier: string;
 }): string {
-	const { construct } = module.feature;
 	const lines = [
 		...viewImports(module.feature),
-		...(construct === undefined
-			? []
-			: [
-					construct === "params"
-						? 'import { getStructParams } from "@sekhmet/primordials/struct";'
-						: 'import { getStructParams, struct } from "@sekhmet/primordials/struct";',
-				]),
+		...structImports(module.feature),
 		`import * as mini from "${miniSpecifier}";`,
 		...module.barrelImports.map(
 			({ namespace, specifier }) =>
@@ -2961,6 +3143,7 @@ function renderImports({
 		...errorImports(module.feature),
 		...narrowingImports(module.feature),
 		...fieldImports(module.feature),
+		...converterImports(module),
 		...[...module.typeImports.values()].map(({ specifier, names }) => {
 			const list = [...names]
 				.map(([name, local]) => (name === local ? name : `${name} as ${local}`))
@@ -3955,6 +4138,8 @@ function renderClasses({
 
 	const payloads = classPayloads({ module, declaration, header });
 	if (!payloads.ok) return payloads;
+	const converted = convertedFromMini({ module, feature, header });
+	if (!converted.ok) return converted;
 
 	return ok([
 		renderClass({
@@ -3963,6 +4148,7 @@ function renderClasses({
 			methods,
 			getters,
 			payloads: payloads.value,
+			converted: converted.value,
 		}),
 		...(payloads.value === undefined
 			? []
@@ -4048,6 +4234,16 @@ export function generateMain(input: GenerateInput): Generated<string> {
 				symbol: feature.primary,
 				message:
 					'`fields` needs `construct: "params"`: a field is built from an instance whose params are already set',
+			});
+		}
+	}
+	if (isClassFeature(feature) && feature.fromMini !== undefined) {
+		if (feature.payloads !== undefined) {
+			return failure({
+				feature,
+				symbol: feature.fromMini.function,
+				message:
+					"`fromMini` can't be combined with `payloads`, whose fromMini converts the variant",
 			});
 		}
 	}
@@ -4205,10 +4401,20 @@ export function generateMain(input: GenerateInput): Generated<string> {
 	}
 
 	const borrows = isClassFeature(feature) ? (feature.borrows ?? []) : [];
+	const converterName = feature.fromMini?.function;
+	if (converterName !== undefined && miniNames.has(converterName)) {
+		return failure({
+			feature,
+			symbol: converterName,
+			message:
+				"the `fromMini` converter takes a name the mini barrel already exports",
+		});
+	}
 	const localNames = new Set([
 		"mini",
 		"getStructParams",
 		"struct",
+		...(converterName === undefined ? [] : [converterName]),
 		...borrows.map((borrow) => borrow.namespace),
 		...wrapNames,
 		...records.keys(),
@@ -4259,6 +4465,8 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		records,
 		payloads: payloads.value,
 		sources,
+		miniUrl,
+		converter: input.converter,
 		outputUrl,
 		resolveModule: input.resolveModule ?? (() => undefined),
 		typeImports: new Map(),
