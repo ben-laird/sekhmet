@@ -65,6 +65,7 @@ import type {
 	TypeParam,
 } from "./doc.ts";
 import { toFieldMethodForm, toMainImports, toMethodForm } from "./example.ts";
+import type { ModuleResolver } from "./graph.ts";
 import {
 	forwardParam,
 	type NamedRef,
@@ -119,6 +120,14 @@ export interface GenerateInput {
 	 * receiver (`string().annotate(…)` with main primitives' `string`).
 	 */
 	readonly functionFeatures?: readonly FunctionFeature[];
+	/**
+	 * Resolves the bare specifiers the generated module imports types by, so
+	 * two specifiers of one module (`@sekhmet/nun/ending` in the config,
+	 * `@/src/ending/main/mod.ts` in a borrowed file) import its names once.
+	 * Without it, or for a specifier it doesn't know, a bare specifier is
+	 * its own module. Relative specifiers are joined to their file.
+	 */
+	readonly resolveModule?: ModuleResolver;
 }
 
 /** A barrel a feature borrows methods from, with its exported symbols. */
@@ -171,8 +180,20 @@ interface Module {
 	readonly localNames: ReadonlySet<string>;
 	readonly sources: ReadonlyMap<string, string>;
 	readonly outputUrl: string;
-	/** Type-only imports: specifier → (imported name → local name). */
-	readonly typeImports: Map<string, Map<string, string>>;
+	/** Resolves a bare specifier to its module (see {@linkcode GenerateInput.resolveModule}). */
+	readonly resolveModule: ModuleResolver;
+	/** Type-only imports, keyed by the module's URL (or a bare specifier no resolver knew). */
+	readonly typeImports: Map<string, TypeImport>;
+	/** Names two different modules' type imports would both bind. */
+	readonly importClashes: string[];
+}
+
+/** The type-only import of one module. */
+interface TypeImport {
+	/** The specifier the generated module imports it by: the first one seen. */
+	readonly specifier: string;
+	/** Imported name → local name. */
+	readonly names: Map<string, string>;
 }
 
 const EMPTY_RENAME: ReadonlyMap<string, string> = new Map();
@@ -223,23 +244,64 @@ function originalName(ref: NamedRef): string {
 	return ref.resolution.kind === "import" ? ref.resolution.name : ref.name;
 }
 
+/** The module a specifier names, and the specifier the generated module uses for it. */
+function moduleOf({
+	module,
+	specifier,
+	referrer,
+}: {
+	module: Module;
+	specifier: string;
+	referrer: string;
+}): { url: string; specifier: string } {
+	if (specifier.startsWith(".")) {
+		const url = new URL(specifier, referrer).href;
+		return {
+			url,
+			specifier: specifierFor({ from: module.outputUrl, to: url }),
+		};
+	}
+
+	const url = module.resolveModule({ specifier, referrer }) ?? specifier;
+	return { url, specifier };
+}
+
+/**
+ * Imports `name` by type from the module `specifier` names in `referrer`,
+ * once per module whichever specifier names it, and returns its local name.
+ * A name another module's import already binds is recorded as a clash.
+ */
 function importType({
 	module,
 	specifier,
+	referrer,
 	name,
 }: {
 	module: Module;
 	specifier: string;
+	referrer: string;
 	name: string;
 }): string {
-	const names = module.typeImports.get(specifier) ?? new Map<string, string>();
-	module.typeImports.set(specifier, names);
+	const target = moduleOf({ module, specifier, referrer });
+	const entry = module.typeImports.get(target.url) ?? {
+		specifier: target.specifier,
+		names: new Map<string, string>(),
+	};
+	module.typeImports.set(target.url, entry);
 
-	const existing = names.get(name);
+	const existing = entry.names.get(name);
 	if (existing !== undefined) return existing;
 
 	const local = module.localNames.has(name) ? `Mini${name}` : name;
-	names.set(name, local);
+	for (const [url, other] of module.typeImports) {
+		if (url === target.url || ![...other.names.values()].includes(local)) {
+			continue;
+		}
+		module.importClashes.push(
+			`\`${local}\` from both "${other.specifier}" and "${entry.specifier}"`,
+		);
+	}
+	entry.names.set(name, local);
 
 	return local;
 }
@@ -286,18 +348,20 @@ function contextFor({
 
 			if (ref.resolution.kind === "local") {
 				const specifier = specifierFor({ from: module.outputUrl, to: fileUrl });
-				return importType({ module, specifier, name });
+				return importType({
+					module,
+					specifier,
+					referrer: module.outputUrl,
+					name,
+				});
 			}
 
-			const { specifier } = ref.resolution;
-			const resolved = specifier.startsWith(".")
-				? specifierFor({
-						from: module.outputUrl,
-						to: new URL(specifier, fileUrl).href,
-					})
-				: specifier;
-
-			return importType({ module, specifier: resolved, name });
+			return importType({
+				module,
+				specifier: ref.resolution.specifier,
+				referrer: fileUrl,
+				name,
+			});
 		},
 	};
 	const mainDefaults = module.feature.mainDefaults ?? [];
@@ -312,7 +376,12 @@ function contextFor({
 				const target = mainDefaults.find(({ type }) => type === name);
 				if (target === undefined) return context.reference(ref);
 
-				return importType({ module, specifier: target.from, name });
+				return importType({
+					module,
+					specifier: target.from,
+					referrer: module.outputUrl,
+					name,
+				});
 			},
 		},
 	};
@@ -2784,7 +2853,7 @@ function renderImports({
 		),
 		...errorImports(module.feature),
 		...narrowingImports(module.feature),
-		...[...module.typeImports].map(([specifier, names]) => {
+		...[...module.typeImports.values()].map(({ specifier, names }) => {
 			const list = [...names]
 				.map(([name, local]) => (name === local ? name : `${name} as ${local}`))
 				.sort()
@@ -3580,11 +3649,13 @@ function renderPayloadVariants({
 	const split = importType({
 		module,
 		specifier: "@sekhmet/enum/core/mini",
+		referrer: module.outputUrl,
 		name: "Split",
 	});
 	const eliminate = importType({
 		module,
 		specifier: "@sekhmet/enum/core/mini",
+		referrer: module.outputUrl,
 		name: "Eliminate",
 	});
 	const variants: string[] = [];
@@ -3818,6 +3889,7 @@ function classPayloads({
 	const rawEnum = importType({
 		module,
 		specifier: "@sekhmet/enum/core/mini",
+		referrer: module.outputUrl,
 		name: "RawEnum",
 	});
 	const primary = module.feature.primary ?? "";
@@ -4073,7 +4145,9 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		payloads: payloads.value,
 		sources,
 		outputUrl,
+		resolveModule: input.resolveModule ?? (() => undefined),
 		typeImports: new Map(),
+		importClashes: [],
 		localNames: new Set([
 			...localNames,
 			...borrows.flatMap(({ property }) => {
@@ -4134,6 +4208,13 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		namespaced,
 	});
 	if (!classSources.ok) return classSources;
+	if (module.importClashes.length > 0) {
+		return failure({
+			feature,
+			symbol: undefined,
+			message: `two modules' type imports bind one name: ${module.importClashes.join("; ")}`,
+		});
+	}
 	const miniSpecifier = specifierFor({ from: outputUrl, to: miniUrl });
 
 	const parts = [

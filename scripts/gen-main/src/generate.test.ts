@@ -10,7 +10,11 @@ import type {
 	TypeNode,
 	TypeParam,
 } from "./doc.ts";
-import { GENERATED_HEADER, generateMain } from "./generate.ts";
+import {
+	GENERATED_HEADER,
+	type GenerateInput,
+	generateMain,
+} from "./generate.ts";
 import { err, ok } from "./result.ts";
 
 const MINI_DIR = "file:///repo/pkg/src/box/mini/";
@@ -2304,6 +2308,125 @@ Deno.test("generateMain spells a type parameter's default as main's with mainDef
 		"export class Box<out T, R = Inner> extends mini.Box<T, R> {",
 		"the main class should default R to main's Inner",
 	);
+});
+
+/** The specifier the config names main's `Inner` by. */
+const INNER_ENTRYPOINT = "@pkg/inner";
+
+/** The package-local specifier a mini file names main's `Inner` by. */
+const INNER_LOCAL = "@/src/inner/main/mod.ts";
+
+/** `peek(self: Box<T, R>, inner: Inner): void`, naming Inner by `specifier`. */
+const peekNaming = (specifier: string): DocSymbol =>
+	fn(
+		"peek",
+		signature({
+			typeParams: ["T", "R"],
+			params: [
+				param("self", named("Box", [typeParam("T"), typeParam("R")])),
+				param("inner", {
+					kind: "ref",
+					name: "Inner",
+					args: [],
+					resolution: { kind: "import", specifier, name: "Inner" },
+				}),
+			],
+			returnType: keyword("void"),
+		}),
+	);
+
+/** Generates the defaulted box, with peek naming Inner by `INNER_LOCAL`. */
+function generateWithInner(
+	resolveModule: GenerateInput["resolveModule"],
+): ReturnType<typeof generateMain> {
+	return generateMain({
+		feature: {
+			...FEATURE,
+			mainDefaults: [{ type: "Inner", from: INNER_ENTRYPOINT }],
+		},
+		symbols: [DEFAULTED_BOX, peekNaming(INNER_LOCAL)],
+		sources: SOURCES,
+		miniUrl: MINI_URL,
+		outputUrl: OUTPUT_URL,
+		...(resolveModule === undefined ? {} : { resolveModule }),
+	});
+}
+
+Deno.test("generateMain imports a name once when two specifiers resolve to one module", () => {
+	/** The module both specifiers name. */
+	const INNER_URL = "file:///repo/pkg/src/inner/main/mod.ts";
+
+	// Given: the config and a mini file naming Inner by two specifiers that
+	// resolve to one module
+	const resolveModule: GenerateInput["resolveModule"] = ({ specifier }) => {
+		if (![INNER_ENTRYPOINT, INNER_LOCAL].includes(specifier)) return undefined;
+
+		return INNER_URL;
+	};
+
+	// When: generating
+	const result = generateWithInner(resolveModule);
+
+	// Then: Inner is imported once, and both uses spell it Inner
+	assert(result.ok, "generation should succeed");
+
+	assertEquals(
+		result.value.match(/import type \{ Inner \} from "[^"]+";/g)?.length,
+		1,
+		"Inner should be imported exactly once",
+	);
+
+	assertStringIncludes(
+		result.value,
+		"peek(inner: Inner): void {",
+		"the mini file's use should spell the one import's name",
+	);
+
+	assertStringIncludes(
+		result.value,
+		"export class Box<out T, R = Inner> extends mini.Box<T, R> {",
+		"the config's default should spell the one import's name",
+	);
+});
+
+Deno.test("generateMain rejects one name from two modules", async (t) => {
+	await t.step("when a resolver tells the modules apart", () => {
+		// Given: two specifiers for Inner that resolve to different modules
+		const resolveModule: GenerateInput["resolveModule"] = ({ specifier }) => {
+			return `file:///repo/${specifier}`;
+		};
+
+		// When: generating
+		const result = generateWithInner(resolveModule);
+
+		// Then: generation fails, naming the name and both specifiers
+		assert(!result.ok, "generation should fail");
+
+		for (const expected of ["`Inner`", INNER_ENTRYPOINT, INNER_LOCAL]) {
+			assertStringIncludes(
+				result.error.message,
+				expected,
+				`the error should name ${expected}`,
+			);
+		}
+	});
+
+	await t.step("when no resolver knows the specifiers", () => {
+		// Given: no resolver, so each bare specifier is its own module
+		const resolveModule = undefined;
+
+		// When: generating
+		const result = generateWithInner(resolveModule);
+
+		// Then: generation fails rather than importing Inner twice
+		assert(!result.ok, "generation should fail");
+
+		assertStringIncludes(
+			result.error.message,
+			"two modules' type imports bind one name",
+			"the error should say one name would be bound twice",
+		);
+	});
 });
 
 Deno.test("generateMain imports the listed names from main in examples with mainImports", () => {

@@ -13,11 +13,15 @@ import { parseArgs } from "@std/cli";
 import {
 	type DocModules,
 	decodeDocJson,
+	decodeModuleGraph,
 	FEATURES,
 	type Feature,
 	generateMain,
 	isClassFeature,
 	isStale,
+	type ModuleGraph,
+	type ModuleResolver,
+	moduleResolver,
 } from "@/mod.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -74,10 +78,9 @@ async function run({
 	return { ok: true, value: decoder.decode(stdout) };
 }
 
-async function documentMinis(
-	features: readonly Feature[],
-): Promise<Outcome<DocModules>> {
-	const minis = new Set(
+/** Every mini barrel and borrowed file the features document. */
+function documentedFiles(features: readonly Feature[]): Set<string> {
+	return new Set(
 		features.flatMap((feature) => [
 			feature.mini,
 			...(isClassFeature(feature) ? (feature.borrows ?? []) : []).map(
@@ -85,6 +88,12 @@ async function documentMinis(
 			),
 		]),
 	);
+}
+
+async function documentMinis(
+	features: readonly Feature[],
+): Promise<Outcome<DocModules>> {
+	const minis = documentedFiles(features);
 	const output = await run({
 		command: "deno",
 		args: ["doc", "--json", ...minis],
@@ -95,6 +104,55 @@ async function documentMinis(
 	if (!decoded.ok) return decoded;
 
 	return decoded;
+}
+
+async function moduleGraph(root: string): Promise<Outcome<ModuleGraph>> {
+	const output = await run({ command: "deno", args: ["info", "--json", root] });
+	if (!output.ok) return output;
+
+	return decodeModuleGraph(JSON.parse(output.value));
+}
+
+/**
+ * Resolves specifiers as Deno does: through the module graph of every
+ * documented file, and through the workspace root for the bare specifiers
+ * the config names (`mainDefaults`), which a generated main imports before
+ * any documented file might.
+ */
+async function resolveModules(
+	features: readonly Feature[],
+): Promise<Outcome<ModuleResolver>> {
+	const configured = new Set(
+		features.flatMap((feature) => {
+			return (feature.mainDefaults ?? []).flatMap(({ from }) => {
+				return from.startsWith(".") ? [] : [from];
+			});
+		}),
+	);
+	const roots = [
+		...[...documentedFiles(features)].map((file) => ({
+			file,
+			bare: undefined,
+		})),
+		...[...configured].map((bare) => ({ file: bare, bare })),
+	];
+	const graphs = await Promise.all(
+		roots.map(async ({ file, bare }) => {
+			const graph = await moduleGraph(file);
+			return { graph, bare };
+		}),
+	);
+
+	const decoded: ModuleGraph[] = [];
+	const workspace = new Map<string, string>();
+	for (const { graph, bare } of graphs) {
+		if (!graph.ok) return graph;
+		decoded.push(graph.value);
+		const [root] = graph.value.roots;
+		if (bare !== undefined && root !== undefined) workspace.set(bare, root);
+	}
+
+	return { ok: true, value: moduleResolver({ graphs: decoded, workspace }) };
 }
 
 async function readSources(
@@ -133,10 +191,12 @@ async function generateFeature({
 	feature,
 	modules,
 	sources,
+	resolveModule,
 }: {
 	feature: Feature;
 	modules: DocModules;
 	sources: ReadonlyMap<string, string>;
+	resolveModule: ModuleResolver;
 }): Promise<Outcome<string>> {
 	const miniUrl = new URL(feature.mini, ROOT).href;
 	const outputUrl = new URL(feature.output, ROOT).href;
@@ -155,6 +215,7 @@ async function generateFeature({
 		miniUrl,
 		outputUrl,
 		borrowed,
+		resolveModule,
 		functionFeatures: FEATURES.flatMap((other) => {
 			return isClassFeature(other) ? [] : [other];
 		}),
@@ -183,7 +244,7 @@ function describe(error: CliError): string {
 		case "command":
 			return `\`${error.command}\` failed:\n${error.stderr}`;
 		case "decode":
-			return `could not read deno doc output at ${error.path}: ${error.message}`;
+			return `could not read deno's JSON output at ${error.path}: ${error.message}`;
 		case "generate":
 			return `${error.entrypoint}${error.symbol === undefined ? "" : ` (${error.symbol})`}: ${error.message}`;
 	}
@@ -205,6 +266,11 @@ export async function main(args: string[]): Promise<number> {
 		return 2;
 	}
 	const sources = await readSources(modules.value);
+	const resolveModule = await resolveModules(FEATURES);
+	if (!resolveModule.ok) {
+		console.error(describe(resolveModule.error));
+		return 2;
+	}
 
 	const stale: string[] = [];
 	for (const feature of FEATURES) {
@@ -212,6 +278,7 @@ export async function main(args: string[]): Promise<number> {
 			feature,
 			modules: modules.value,
 			sources,
+			resolveModule: resolveModule.value,
 		});
 		if (!generated.ok) {
 			console.error(describe(generated.error));
