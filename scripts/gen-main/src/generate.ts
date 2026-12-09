@@ -314,6 +314,19 @@ interface Barrel {
 	readonly names: ReadonlySet<string>;
 }
 
+/** `name` as the borrowed `barrel` exports it (`namespace.name`), if it does. */
+function barrelSpelling({
+	barrel,
+	name,
+}: {
+	barrel: Barrel | undefined;
+	name: string;
+}): string | undefined {
+	if (!barrel?.names.has(name)) return undefined;
+
+	return `${barrel.namespace}.${name}`;
+}
+
 /**
  * The render context for a declaration in `fileUrl`: names exported by the
  * mini barrel are spelled `mini.X`, names exported by a borrowed `barrel`
@@ -339,12 +352,12 @@ function contextFor({
 			if (module.records.has(name)) return name;
 			if (module.payloads?.config.variants === name) return name;
 			// An omitted name the borrowed barrel exports is main's own there.
-			const inBarrel = barrel !== undefined && barrel.names.has(name);
-			if (inBarrel && module.omitted.has(name)) {
-				return `${barrel.namespace}.${name}`;
+			const barrelName = barrelSpelling({ barrel, name });
+			if (barrelName !== undefined && module.omitted.has(name)) {
+				return barrelName;
 			}
 			if (module.miniNames.has(name)) return `mini.${name}`;
-			if (inBarrel) return `${barrel.namespace}.${name}`;
+			if (barrelName !== undefined) return barrelName;
 
 			if (ref.resolution.kind === "local") {
 				const specifier = specifierFor({ from: module.outputUrl, to: fileUrl });
