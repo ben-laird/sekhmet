@@ -158,6 +158,7 @@ and [variant](../../../docs/glossary.md#variant), and
   negative or not finite panics with a `nun/InvalidDelay` issue.
 - **Virtual time** (`VirtualScheduler`): a scheduler whose clock moves only
   as `run()` drains its queue, synchronously, which nun's synchronous
-  internals make deterministic.
+  internals make deterministic. `pending()` lists the due times of the
+  tasks still queued, in run order, so a test can see a cancelled timer.
 - **Envelope** (`Envelope`, `stamp`, `unwrap`): user-level metadata around a
   bare payload: its position (`seq`) and time. The kernel never sees one.

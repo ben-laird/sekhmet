@@ -180,6 +180,37 @@ export class VirtualScheduler implements Scheduler {
 	}
 
 	/**
+	 * Lists when each pending task is due, in the order {@linkcode run} will
+	 * run them: by due time, then by scheduling order. A cancelled task isn't
+	 * pending, nor is one that has run; one scheduled while running is. The
+	 * count of pending tasks is its `length`, so a test can show that a
+	 * release cancelled its timer.
+	 *
+	 * @returns A fresh, read-only snapshot of the due times, in milliseconds
+	 *
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
+	 *
+	 * const scheduler = new VirtualScheduler();
+	 * scheduler.schedule({ work: () => {}, delay: 30 });
+	 * const cancel = scheduler.schedule({ work: () => {}, delay: 10 });
+	 * scheduler.schedule({ work: () => {}, delay: 20 });
+	 * assertEquals(scheduler.pending(), [10, 20, 30]);
+	 *
+	 * cancel();
+	 * assertEquals(scheduler.pending(), [20, 30]);
+	 *
+	 * scheduler.run();
+	 * assertEquals(scheduler.pending(), []);
+	 * ```
+	 */
+	pending(): readonly number[] {
+		return Object.freeze(this.#queue.map((entry) => entry.at));
+	}
+
+	/**
 	 * Runs every queued task, and every task they queue, in order, moving
 	 * the clock to each one's time. A task that throws is a panic: it
 	 * propagates, and the tasks after it stay queued.

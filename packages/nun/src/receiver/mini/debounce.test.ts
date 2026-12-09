@@ -143,3 +143,30 @@ Deno.test("Panicked drops a waiting value", () => {
 	// Then: only the panic passed, at once
 	assertEquals(heard, ["Ended@10"], "a panic should pass through at once");
 });
+
+Deno.test("closing the debounced receiver cancels its timer, leaving nothing pending", () => {
+	/** How long the debounce waits for quiet, so when its flush is due. */
+	const DELAY = 40;
+
+	// Given: a value waiting on a debounced receiver, its flush due DELAY from now
+	const scheduler = new VirtualScheduler();
+	const { sender, receiver } = channel<string>({
+		panics: definePanicRuntime(),
+	});
+	const output = debounce(receiver, { delay: DELAY, scheduler });
+	subscribe(output, () => {});
+	sender.send("waiting");
+	const before = scheduler.pending();
+
+	// When: the debounced receiver closes
+	close(output);
+
+	// Then: its timer was pending, and now nothing is
+	assertEquals(before, [DELAY], "the flush should be pending until the close");
+
+	assertEquals(
+		scheduler.pending(),
+		[],
+		"closing should cancel the debounce's timer",
+	);
+});

@@ -846,6 +846,11 @@ and exported as `let`; a mini import renames it
   source is now under the readiness check for module-level mutable state,
   beside schema's.
 
+_Amended (owner, 2026-12-09, #325):_ `VirtualScheduler` gains
+`pending(): readonly number[]`, the due times of its pending tasks in run
+order, as a fresh frozen snapshot, so a test can see that a release cancelled
+its timer. The `Scheduler` interface and `realScheduler()` are unchanged.
+
 ### P17. The async edge
 
 _Superseded in part by D5 (2026-12-08): the iterator yields values, not
