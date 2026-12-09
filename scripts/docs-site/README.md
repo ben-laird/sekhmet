@@ -43,6 +43,12 @@ commit instead.
   section. Unit tests, `tests/support/` and files with no `Deno.test` (helpers
   kept in a `*.test.ts` file) get no page. A package's sidebar links its own
   examples and every root example that imports `@sekhmet/<package>`.
+- **A package's `tests/mini/*.test.ts` are its mini scenarios,** rendered
+  the same way in an "Examples (mini)" group right after its Examples, at
+  `/<package>/examples/mini/<slug>` (its main examples are at
+  `/<package>/examples/<slug>`, so a main and a mini scenario may share a
+  name). A main test that shows both forms side by side still reaches mini
+  through a namespace import (`import * as mini`) and stays under Examples.
 
 Unpublished packages (`"publish": false`) are left out unless the run is
 passed `--include-unpublished`, as `docs:dev` does; then each of their pages

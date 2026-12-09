@@ -266,6 +266,7 @@ package-name/
 │   │   └── feature.ts   # Implementation
 │   └── ...
 ├── tests/               # Integration tests between the package's modules
+│   └── mini/            # Mini scenarios (optional; mini tests, "Examples (mini)")
 ├── deno.json            # Package configuration
 └── README.md
 ```
@@ -1038,7 +1039,12 @@ several modules work together lives in a `tests/` directory instead:
 - **Within a package:** each package's `tests/` directory holds the
   integration tests between its own modules (`packages/<name>/tests/*.test.ts`).
   They import the package the way its users do, through its public
-  `@sekhmet/<name>/…` specifiers, never `@/`.
+  `@sekhmet/<name>/…` specifiers, never `@/`. Its `tests/mini/` directory,
+  when it has one, holds mini scenarios (`packages/<name>/tests/mini/*.test.ts`):
+  being inside a `mini/` directory, they are mini tests, and the docs site
+  shows them in an "Examples (mini)" group of their own. A main test that
+  shows both forms side by side still reaches mini through a namespace
+  import (`import * as mini`).
 - **Across packages:** the root `tests/` directory holds the integration
   tests that exercise more than one package. It is an unnamed workspace
   member (`tests/deno.json` is unpublished, since a name would require
@@ -1311,8 +1317,10 @@ No approval is required. Repository admins can bypass the ruleset.
   Fence a block as `ts ignore` only when it cannot run.
 - **Tests are published as Examples pages.** The docs site renders each
   root `tests/e2e/*.test.ts` (Scenarios), `tests/integration/*.test.ts`
-  (Compositions) and `packages/<name>/tests/*.test.ts` (in that package's
-  section) as a literate page, generated at build time: the file's
+  (Compositions), `packages/<name>/tests/*.test.ts` (in that package's
+  section, under Examples) and `packages/<name>/tests/mini/*.test.ts` (its
+  mini scenarios, under "Examples (mini)", right after Examples) as a
+  literate page, generated at build time: the file's
   `/** … */` doc comment is the page's title (its first clause) and
   introduction, each `Deno.test` and `t.step` name a heading, and each
   `// Given:`, `// When:` or `// Then:` comment a line of prose over the code

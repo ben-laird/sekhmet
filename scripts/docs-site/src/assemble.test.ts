@@ -7,6 +7,7 @@ import {
 	examplePrototypeBanner,
 	GLOSSARY_LINK,
 	glossaryLinks,
+	MINI_EXAMPLES_HEADING,
 	type PackageSource,
 	type Page,
 	planSite,
@@ -155,8 +156,16 @@ Deno.test("planSite groups a package's pages by Diátaxis kind", () => {
 			],
 			published: true,
 			tests: [],
+			miniTests: [],
 		},
-		{ dir: "empty", readme: undefined, docs: [], tests: [], published: true },
+		{
+			dir: "empty",
+			readme: undefined,
+			docs: [],
+			tests: [],
+			miniTests: [],
+			published: true,
+		},
 	];
 
 	// When: planning the site
@@ -237,6 +246,7 @@ Deno.test("planSite leads each group with getting-started, then sorts by title",
 			],
 			published: true,
 			tests: [],
+			miniTests: [],
 		},
 	];
 
@@ -280,6 +290,7 @@ Deno.test("planSite lists untagged pages after the overview, before the kind gro
 			],
 			published: true,
 			tests: [],
+			miniTests: [],
 		},
 	];
 
@@ -326,6 +337,7 @@ Deno.test("planSite rejects every page with an invalid kind, naming its file", (
 			],
 			published: true,
 			tests: [],
+			miniTests: [],
 		},
 	];
 
@@ -359,6 +371,7 @@ Deno.test("planSite rejects a link to a page the site doesn't have, naming the p
 			docs: concepts("# Concepts"),
 			published: true,
 			tests: [],
+			miniTests: [],
 		},
 		{
 			dir: "primordials",
@@ -366,6 +379,7 @@ Deno.test("planSite rejects a link to a page the site doesn't have, naming the p
 			docs: concepts("[panic](../../panic/docs/concepts.md)"),
 			published: true,
 			tests: [],
+			miniTests: [],
 		},
 	];
 
@@ -400,6 +414,7 @@ Deno.test("planSite gives a docs-only package a placeholder overview", () => {
 			docs: [{ name: "concepts.md", text: "# Concepts" }],
 			published: true,
 			tests: [],
+			miniTests: [],
 		},
 	];
 
@@ -426,13 +441,21 @@ Deno.test("planSite gives a docs-only package a placeholder overview", () => {
 Deno.test("planSite leaves out unpublished packages unless previewing them", () => {
 	// Given: a published package and a prototype marked "publish": false
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
+		{
+			dir: "enum",
+			readme: "# Enum",
+			docs: [],
+			tests: [],
+			miniTests: [],
+			published: true,
+		},
 		{
 			dir: "job",
 			readme: "# Job",
 			docs: [{ name: "guide.md", text: "---\nkind: how-to\n---\n# Guide" }],
 			published: false,
 			tests: [],
+			miniTests: [],
 		},
 	];
 
@@ -480,8 +503,22 @@ Deno.test("rootLinks points links into unpublished packages at the repository", 
 Deno.test("planSite's home page links an unpublished package to the repository", () => {
 	// Given: a root README that links the unpublished job package
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
-		{ dir: "job", readme: "# Job", docs: [], tests: [], published: false },
+		{
+			dir: "enum",
+			readme: "# Enum",
+			docs: [],
+			tests: [],
+			miniTests: [],
+			published: true,
+		},
+		{
+			dir: "job",
+			readme: "# Job",
+			docs: [],
+			tests: [],
+			miniTests: [],
+			published: false,
+		},
 	];
 	const rootReadme =
 		"See [job](packages/job/README.md) and [enum](packages/enum/README.md).";
@@ -510,7 +547,14 @@ Deno.test("planSite's home page links an unpublished package to the repository",
 Deno.test("planSite previews unpublished packages under a prototype banner", () => {
 	// Given: a published package and a prototype with a README and tagged guides
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
+		{
+			dir: "enum",
+			readme: "# Enum",
+			docs: [],
+			tests: [],
+			miniTests: [],
+			published: true,
+		},
 		{
 			dir: "job",
 			readme: "# Job\n\nStart at [`mod.ts`](./mod.ts).",
@@ -523,6 +567,7 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 			],
 			published: false,
 			tests: [],
+			miniTests: [],
 		},
 	];
 
@@ -602,13 +647,21 @@ Deno.test("planSite previews unpublished packages under a prototype banner", () 
 Deno.test("planSite's preview links the home page into an unpublished package's pages", () => {
 	// Given: a root README that links the unpublished job package and one of its guides
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
+		{
+			dir: "enum",
+			readme: "# Enum",
+			docs: [],
+			tests: [],
+			miniTests: [],
+			published: true,
+		},
 		{
 			dir: "job",
 			readme: "# Job",
 			docs: [{ name: "recipes.md", text: "---\nkind: how-to\n---\n# Recipes" }],
 			published: false,
 			tests: [],
+			miniTests: [],
 		},
 	];
 	const rootReadme =
@@ -663,7 +716,14 @@ Deno.test("planSite publishes the root glossary as a top-level page", () => {
 	const GLOSSARY = `---\nkind: reference\n---\n\n# ${TITLE}\n\nShared terms.\n`;
 
 	const packages = [
-		{ dir: "enum", readme: "# Enum", docs: [], tests: [], published: true },
+		{
+			dir: "enum",
+			readme: "# Enum",
+			docs: [],
+			tests: [],
+			miniTests: [],
+			published: true,
+		},
 	];
 
 	// When: planning the site
@@ -810,15 +870,24 @@ function testFile({
 	};
 }
 
-/** A published package with a README and the tests given. */
+/** A published package with a README, the tests given, and the mini tests given (none by default). */
 function publishedPackage({
 	dir,
 	tests,
+	miniTests = [],
 }: {
 	dir: string;
 	tests: readonly TestFile[];
+	miniTests?: readonly TestFile[];
 }): PackageSource {
-	return { dir, readme: `# ${dir}`, docs: [], tests, published: true };
+	return {
+		dir,
+		readme: `# ${dir}`,
+		docs: [],
+		tests,
+		miniTests,
+		published: true,
+	};
 }
 
 Deno.test("planSite publishes e2e tests as Scenarios and integration tests as Compositions under Examples", () => {
@@ -943,6 +1012,102 @@ Deno.test("planSite links a package's own examples and the root examples that im
 			return page.path === "lifetime/examples/resource-in-tree.md";
 		}),
 		"the package's own test should have a page in its section",
+	);
+});
+
+/** The file name a package's main and mini scenario share, so their pages must not collide. */
+const SHARED_NAME = "like-button.test.ts";
+
+Deno.test("planSite renders a package's tests/mini/ as an Examples (mini) group after its Examples", () => {
+	// Given: a package with a main scenario, and a mini one of the same name beside a helper with no tests
+	const main = testFile({ name: SHARED_NAME, packages: ["nun"] });
+	const mini = testFile({ name: SHARED_NAME, packages: ["nun"] });
+	const helper = { name: "support.test.ts", text: "export const X = 1;\n" };
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
+		packages: [
+			publishedPackage({
+				dir: "nun",
+				tests: [main],
+				miniTests: [mini, helper],
+			}),
+		],
+		scenarios: [],
+		compositions: [],
+		includeUnpublished: false,
+	});
+
+	assert(planned.ok, "a package's mini scenarios should plan");
+
+	// Then: the sidebar ends with Examples, then Examples (mini), each at its own path
+	const [group] = planned.value.sidebar["/nun/"] ?? [];
+
+	assertEquals(
+		group?.items.slice(-2),
+		[
+			{
+				text: "Examples",
+				items: [{ text: "Like button", link: "/nun/examples/like-button" }],
+			},
+			{
+				text: MINI_EXAMPLES_HEADING,
+				items: [
+					{ text: "Like button", link: "/nun/examples/mini/like-button" },
+				],
+			},
+		],
+		"the package's sidebar should end with Examples, then Examples (mini)",
+	);
+
+	// Then: each has its own page, and the helper has none
+	const examplePaths = planned.value.pages
+		.map((page) => page.path)
+		.filter((path) => path.startsWith("nun/examples/"));
+	// {}
+
+	assertEquals(
+		examplePaths,
+		["nun/examples/like-button.md", "nun/examples/mini/like-button.md"],
+		"the main and mini scenarios should have a page each, and the helper none",
+	);
+});
+
+Deno.test("planSite gives a package without tests/mini/ no Examples (mini) group", () => {
+	// Given: a package with a scenario of its own and no mini scenarios
+	const own = testFile({ name: SHARED_NAME, packages: ["nun"] });
+
+	// When: planning the site
+	const planned = planSite({
+		rootReadme: "# Sekhmet",
+		rootGlossary: "# Glossary",
+		packages: [publishedPackage({ dir: "nun", tests: [own] })],
+		scenarios: [],
+		compositions: [],
+		includeUnpublished: false,
+	});
+
+	assert(planned.ok, "a package without mini scenarios should plan");
+
+	// Then: its sidebar ends with Examples, as before, and no page sits under examples/mini/
+	const [group] = planned.value.sidebar["/nun/"] ?? [];
+
+	assertEquals(
+		group?.items.at(-1),
+		{
+			text: "Examples",
+			items: [{ text: "Like button", link: "/nun/examples/like-button" }],
+		},
+		"the package's sidebar should end with its Examples group",
+	);
+
+	assert(
+		!planned.value.pages.some((page) => {
+			return page.path.startsWith("nun/examples/mini/");
+		}),
+		"a package without mini scenarios should have no mini pages",
 	);
 });
 

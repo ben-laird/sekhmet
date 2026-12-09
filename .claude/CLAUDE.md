@@ -269,7 +269,10 @@ Scripts (`scripts/`, unpublished):
   grouped by each page's Diátaxis `kind` frontmatter (see CONTRIBUTING.md,
   "Documenting your change"), and renders test files as literate Examples
   pages (root `tests/e2e/` as Scenarios, `tests/integration/` as
-  Compositions, each `packages/<pkg>/tests/` in its package's sidebar; their
+  Compositions, each `packages/<pkg>/tests/` in its package's sidebar, and
+  its `tests/mini/`, which holds mini scenarios, as an "Examples (mini)"
+  group right after; a main test still shows both forms side by side with a
+  namespace import, `import * as mini`; their
   doc comment and Given/When/Then comments are published prose; see
   `scripts/docs-site/README.md`) (`deno task docs:dev`, `deno task docs:build`; deployed to GitHub Pages by
   `.github/workflows/docs.yml` with each release run, from the commit it
