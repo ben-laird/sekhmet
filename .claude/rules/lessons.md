@@ -72,3 +72,9 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   decision 7 banned compiler-only members such as `"~types"` (2026-12-02), but
   it lived only in enum's record, and the nun redesign reintroduced one that
   two reviews missed (2026-12-08)._
+- **Dogfood in the main checkout, not an agent worktree.** Example scenarios
+  that exercise a new API go on their own branch, checked out in the main
+  checkout, so the owner can open them in the editor; the prototype itself
+  still gets its own worktree. Ask first if the main checkout is dirty or
+  another session is writing there. _Why: the owner couldn't see nun's
+  round-two scenarios under `.claude/worktrees/` (2026-12-08)._
