@@ -5265,6 +5265,7 @@ const VIEW_BOX: DocSymbol = fn(
 		typeParams: ["T"],
 		params: [param("self", miniBox(typeParam("T")))],
 		returnType: mainBox(typeParam("T")),
+		jsDoc: { doc: "Views any other mini Box as main.", tags: [] },
 	}),
 	converterSignature({
 		typeParams: ["T"],
@@ -5299,16 +5300,16 @@ Deno.test("generateMain takes fromMini's overloads and docs from its converter",
 	// When: generating its main module
 	const result = generateConverted({ symbols });
 
-	// Then: fromMini declares each overload, the first with the converter's
-	// docs, then keeps a main Box and hands any other to the converter
+	// Then: fromMini declares each overload with its docs, then keeps a
+	// main Box and hands any other to the converter
 	assert(result.ok, "generation should succeed");
 
 	const output = result.value;
 
 	assertStringIncludes(
 		output,
-		"\t/**\n\t * Views a mini Box as main, its tag made main.\n\t *\n\t * @param self - The box\n\t */\n\tstatic fromMini(self: mini.Box<MiniTag>): Box<Tag>;\n\tstatic fromMini<T>(self: mini.Box<T>): Box<T>;\n",
-		"each overload should be a static overload, the first documented",
+		"\t/**\n\t * Views a mini Box as main, its tag made main.\n\t *\n\t * @param self - The box\n\t */\n\tstatic fromMini(self: mini.Box<MiniTag>): Box<Tag>;\n\t/**\n\t * Views any other mini Box as main.\n\t */\n\tstatic fromMini<T>(self: mini.Box<T>): Box<T>;\n",
+		"each overload should be a static overload with its own docs",
 	);
 
 	assertStringIncludes(

@@ -483,7 +483,7 @@ function convertedFromMini({
 
 /**
  * The `fromMini` static of a primary whose feature names a converter: one
- * overload per overload of the converter, the first carrying its docs, and
+ * overload per overload of the converter, each with its docs, and
  * an implementation that keeps a main instance and hands any other to the
  * converter.
  */
@@ -522,12 +522,9 @@ function renderConverterFromMini({
 	}
 
 	const context = converterContext({ module, fileUrl: found.url });
-	const documented = signatures.find((signature) => {
-		return signature.jsDoc !== undefined;
-	});
-	const jsDoc = documented?.jsDoc;
-	const doc = jsDoc && renderJsDoc({ jsDoc, context, indent: "\t" });
 	const overloads = signatures.map((signature) => {
+		const { jsDoc } = signature;
+		const doc = jsDoc && renderJsDoc({ jsDoc, context, indent: "\t" });
 		const typeParams = renderTypeParams({
 			typeParams: signature.typeParams,
 			context,
@@ -538,12 +535,12 @@ function renderConverterFromMini({
 		const { returnType } = signature;
 		const returned = returnType && renderType({ type: returnType, context });
 
-		return `\tstatic fromMini${typeParams}(${params}): ${returned};\n`;
+		return `${doc ?? ""}\tstatic fromMini${typeParams}(${params}): ${returned};\n`;
 	});
 	const { staticTypeParams, applied } = header;
 	const implementation = `\tstatic fromMini${staticTypeParams}(self: mini.${primary}${applied}): ${primary}${applied} {\n\t\tif (self instanceof ${primary}) return self;\n\n\t\treturn ${converter.function}(self);\n\t}\n`;
 
-	return ok(`${doc ?? ""}${overloads.join("")}${implementation}`);
+	return ok(`${overloads.join("")}${implementation}`);
 }
 
 /** The wrap target a top-level type names, if it names one. */
