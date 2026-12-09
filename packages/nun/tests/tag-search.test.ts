@@ -7,9 +7,10 @@
  * `debounce` it compares what the typist settled on; before it, it only
  * drops repeated keystrokes, and the pause still lets a repeat through.
  *
- * `equals` is asked about each value and the one just before it, passed or
- * not, so with a relation that isn't transitive (a GPS fix "close to" the
- * last) a slow drift never passes.
+ * `equals` is asked about each value and the last value passed, so a
+ * relation that isn't transitive (a GPS fix "close to" the last one
+ * reported) works as a jitter filter: a slow drift passes once it has moved
+ * far enough.
  *
  * Exercises `@sekhmet/nun`'s `distinct` with `equals`, `debounce`, `stamp`
  * and `let`, on a `VirtualScheduler`.
@@ -159,7 +160,7 @@ Deno.test("distinct before debounce lets a repeat through once something came be
 	);
 });
 
-Deno.test("a jitter filter compares each fix with the one just before it, so a slow drift never passes", () => {
+Deno.test("a jitter filter compares each fix with the last one reported, so a slow drift passes", () => {
 	// Given: GPS fixes along one axis, in metres, made distinct by distance
 	const fixes = channel<number>({ panics: definePanicRuntime() });
 	const reported: number[] = [];
@@ -177,11 +178,11 @@ Deno.test("a jitter filter compares each fix with the one just before it, so a s
 		fixes.sender.send(metres);
 	}
 
-	// Then: only the first fix passed: each later one was close to the fix
-	// just before it, though not to the last one reported
+	// Then: a fix passed each time the walker had moved far enough from the
+	// last one reported, though each was close to the fix just before it
 	assertEquals(
 		reported,
-		[0],
-		"distinct should compare with the previous value heard, not the last passed",
+		[0, 6, 12],
+		"distinct should compare with the last value passed, not the previous one heard",
 	);
 });
