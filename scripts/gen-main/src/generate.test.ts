@@ -2101,25 +2101,118 @@ Deno.test("generateMain rejects a method type parameter that shadows the class's
 	assertStringIncludes(result.error.message, "shadows");
 });
 
-Deno.test("generateMain rejects overloads that disagree on self", () => {
-	// Given: one overload with self and one without
+Deno.test("generateMain builds a method from the overloads that take self first", () => {
+	// Given: one overload with self, one whose receiver no method can take
+	// (a bare type parameter), and the implementation
 	const mixed = fn(
 		"mixed",
 		signature({
 			typeParams: ["T"],
-			params: [selfBox("T")],
+			params: [selfBox("T"), param("n", keyword("number"))],
+			returnType: keyword("void"),
+		}),
+		signature({
+			typeParams: ["S"],
+			params: [param("self", typeParam("S")), param("n", keyword("number"))],
+			returnType: keyword("void"),
+		}),
+		{
+			...signature({ params: [], returnType: keyword("unknown") }),
+			hasBody: true,
+		},
+	);
+
+	// When: generating
+	const output = source([mixed]);
+
+	// Then: the method has the self-first overload alone, forwarding to mini,
+	// which keeps both
+	assertStringIncludes(
+		output,
+		"mixed(n: number): void {",
+		"the method should be the self-first overload alone",
+	);
+
+	assertStringIncludes(
+		output,
+		"mini.mixed(this, n);",
+		"the method should forward to the mini function",
+	);
+
+	assert(
+		!output.includes("mixed<S>"),
+		"the overload with no method receiver should stay off main",
+	);
+
+	assert(
+		!output.includes("export { mixed }"),
+		"a function with a method should not also be re-exported",
+	);
+});
+
+Deno.test("generateMain builds a method from every self-first overload of a mixed set", () => {
+	// Given: two overloads with self and one without
+	const mixed = fn(
+		"mixed",
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T"), param("n", keyword("number"))],
+			returnType: keyword("void"),
+		}),
+		signature({
+			typeParams: ["T"],
+			params: [selfBox("T"), param("s", keyword("string"))],
 			returnType: keyword("void"),
 		}),
 		signature({ params: [], returnType: keyword("void") }),
 	);
 
 	// When: generating
-	const result = generate([mixed]);
+	const output = source([mixed]);
 
-	// Then: generation fails
-	assert(!result.ok);
+	// Then: both self-first overloads are method signatures over one implementation
+	assertStringIncludes(
+		output,
+		"mixed(n: number): void;",
+		"the first self-first overload should be a method signature",
+	);
 
-	assertEquals(result.error.symbol, "mixed");
+	assertStringIncludes(
+		output,
+		"mixed(s: string): void;",
+		"the second self-first overload should be a method signature",
+	);
+
+	assertStringIncludes(
+		output,
+		"return Reflect.apply(mini.mixed, undefined, [this, ...args]);",
+		"one implementation should forward every overload",
+	);
+});
+
+Deno.test("generateMain re-exports a function none of whose overloads take self", () => {
+	// Given: two overloads, neither taking self
+	const plain = fn(
+		"plain",
+		signature({
+			params: [param("n", keyword("number"))],
+			returnType: keyword("void"),
+		}),
+		signature({
+			params: [param("s", keyword("string"))],
+			returnType: keyword("void"),
+		}),
+	);
+
+	// When: generating
+	const output = source([plain]);
+
+	// Then: it stays a mini function, re-exported as is
+	assertStringIncludes(
+		output,
+		'export { plain } from "../mini/mod.ts";',
+		"a function with no self-first overload should be re-exported",
+	);
 });
 
 Deno.test("generateMain requires the primary class", () => {

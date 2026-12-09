@@ -511,6 +511,28 @@ function signaturesOf(symbol: DocSymbol): FunctionDeclaration[] {
 }
 
 /**
+ * `symbol` with only the overloads that take `self` first (and the
+ * implementation): the method a function becomes when some of its overloads
+ * take a receiver no method can (enum's `match`, whose union overload infers
+ * from the whole union). The mini function keeps every overload.
+ */
+function selfFirstOverloads({
+	feature,
+	symbol,
+}: {
+	feature: Feature;
+	symbol: DocSymbol;
+}): DocSymbol {
+	const declarations = symbol.declarations.filter((declaration) => {
+		if (declaration.kind !== "function" || declaration.hasBody) return true;
+
+		return receiverFormOf({ feature, signature: declaration }) !== undefined;
+	});
+
+	return { ...symbol, declarations };
+}
+
+/**
  * Why `params` can't be generated, if one takes the prefix reserved for
  * generated locals and so could collide with one.
  */
@@ -4008,11 +4030,8 @@ export function generateMain(input: GenerateInput): Generated<string> {
 				continue;
 			}
 			if (selfFirst.some(Boolean)) {
-				return failure({
-					feature,
-					symbol: symbol.name,
-					message: "overloads must all or none take `self` first",
-				});
+				methodSymbols.push(selfFirstOverloads({ feature, symbol }));
+				continue;
 			}
 			const returnsWrapped = signatures.map((sig) =>
 				needsConversion({

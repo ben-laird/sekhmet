@@ -609,7 +609,10 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
 - **Methods.** Every exported mini function whose first parameter is
   `self: <Primary>` becomes a method. `self` becomes `this`, `self is X`
   becomes `this is X`, `asserts self is X` becomes `asserts this is X`, and
-  overloads are kept. Type parameters that `self`'s type fixes become the
+  overloads are kept. When only some overloads take a receiver a method can
+  (enum's `match`, whose union overload takes `self: OneFamily<S>`), the
+  method is built from those alone and the mini function keeps them all
+  (#316). Type parameters that `self`'s type fixes become the
   class's; the rest stay on the method (`filter<T, U extends T>` becomes
   `filter<U extends T>`). JSDoc is copied without `@param self`, and
   `@see {@link mini.fn}` is added.
