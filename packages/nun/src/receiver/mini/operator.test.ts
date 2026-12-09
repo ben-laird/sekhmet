@@ -1,7 +1,7 @@
 /** `operator`: a combinator over a sink, which sends when it likes. */
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini";
-import { Ok } from "@sekhmet/enum/result/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import {
 	definePanicRuntime,
 	Panic,
@@ -37,7 +37,7 @@ function twice<T>(source: Receiver<T>): Receiver<T> {
 							sink.send(value);
 							sink.send(value);
 						},
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 			};
@@ -65,7 +65,7 @@ function flushingInRelease({
 				observer: (signal) => {
 					match(signal)({
 						Next: (value) => void pending.push(value),
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 				release: () => {
@@ -125,9 +125,9 @@ Deno.test("ending through the sink stops the output hearing the source", () => {
 					match(signal)({
 						Next: (value) => {
 							sink.send(value);
-							sink.end(outcomes.Ok(Done()));
+							sink.end(Done());
 						},
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 			};
@@ -145,6 +145,102 @@ Deno.test("ending through the sink stops the output hearing the source", () => {
 		["Next", "Ended"],
 		"the operator should stop hearing the source once it ended",
 	);
+});
+
+Deno.test("sink.end(r) ends the output with Ok(r), on the operator's own terms", () => {
+	/** The error the operator ends with, as a timeout would. */
+	const TIMED_OUT = "timed out";
+
+	// Given: an operator whose end is a Result, which gives up at its first value
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const givingUp = operator<number, Ending, number, Result<Ending, string>>({
+		source: receiver,
+		carry: (end) => Ok(end),
+		start: (sink) => {
+			return {
+				observer: (signal) => {
+					match(signal)({
+						Next: () => sink.end(Err(TIMED_OUT)),
+						Ended: (outcome) => {
+							sink.forward(outcomes.map(outcome, (end) => Ok(end)));
+						},
+					});
+				},
+			};
+		},
+	});
+	const heard = signalsOf(givingUp);
+
+	// When: a value is sent
+	sender.send(1);
+
+	// Then: the output ended with Ok(Err(TIMED_OUT)), the bare end wrapped in Ok
+	const [end] = heard;
+
+	assert(
+		end !== undefined &&
+			isEnded(end) &&
+			outcomes.isOkAnd(unwrapEnded(end), (result) => {
+				return match(result)({
+					Ok: () => false,
+					Err: (error) => error === TIMED_OUT,
+				});
+			}),
+		"the output should end with Ok(Err(TIMED_OUT))",
+	);
+});
+
+Deno.test("sink.forward passes a source's Panicked end through unchanged", () => {
+	// Given: a quiet runtime that counts its reports, an operator whose
+	// handler throws, and a forwarding operator over it
+	const { panics, reported } = countingRuntime();
+	const { sender, receiver } = channel<number>({ panics });
+	const buggy = operator<number, Ending, number>({
+		source: receiver,
+		start: () => {
+			return {
+				observer: () => {
+					throw "bad handler";
+				},
+			};
+		},
+	});
+	const upstream = signalsOf(buggy);
+	const heard = signalsOf(twice(buggy));
+
+	// When: a value is sent, which panics the upstream operator
+	sender.send(1);
+
+	// Then: the forwarding operator ended with the same Panicked payload,
+	// and the panic was reported only once, upstream
+	const [upstreamEnd] = upstream;
+	const [end] = heard;
+
+	assert(
+		upstreamEnd !== undefined &&
+			end !== undefined &&
+			isEnded(upstreamEnd) &&
+			isEnded(end),
+		"both outputs should end",
+	);
+
+	const upstreamOutcome = unwrapEnded(upstreamEnd);
+	const outcome = unwrapEnded(end);
+
+	assert(
+		outcomes.isPanicked(upstreamOutcome) && outcomes.isPanicked(outcome),
+		"both ends should be Panicked",
+	);
+
+	assertEquals(
+		outcomes.unwrapPanicked(outcome),
+		outcomes.unwrapPanicked(upstreamOutcome),
+		"the forwarded payload should be the source's own",
+	);
+
+	assertEquals(reported.length, 1, "the panic should be reported once");
 });
 
 Deno.test("closing the output delivers the source's close, then releases what start set up", () => {
@@ -343,7 +439,7 @@ Deno.test("an operator's release runs once, on the first of its end and its clos
 		start: (sink) => {
 			return {
 				observer: (signal) => {
-					match(signal)({ Next: sink.send, Ended: sink.end });
+					match(signal)({ Next: sink.send, Ended: sink.forward });
 				},
 				release: () => {
 					releases += 1;

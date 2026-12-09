@@ -42,7 +42,7 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["presence/mini/predicates.ts", "isLeftAnd", "Isolate"],
 	["receiver/main/core.ts", 'Values["ended"]', "Vow"],
 	["receiver/main/core.ts", 'Values["ended"]', "Outcome"],
-	["receiver/mini/operator.ts", 'OperatorSink["end"]', "Outcome"],
+	["receiver/mini/operator.ts", 'OperatorSink["forward"]', "Outcome"],
 	["receiver/mini/operator.ts", 'OperatorSink["AUDIENCE"]', "AUDIENCE"],
 	["receiver/main/receiver.ts", "Receiver.prototype.lifetime", "Lifetime"],
 	["receiver/main/receiver.ts", "Receiver.prototype.failFast", "Result"],

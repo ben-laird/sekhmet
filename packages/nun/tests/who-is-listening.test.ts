@@ -86,7 +86,7 @@ function batcher({
 								});
 							}
 						},
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 				release: () => {

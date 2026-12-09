@@ -10,6 +10,7 @@ import { map as mapOption, None, type Option } from "@sekhmet/enum/option/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import {
+	Ok,
 	type Outcome,
 	Panicked,
 	isPanicked as threw,
@@ -42,8 +43,10 @@ import type { OperatorHandlers, OperatorSink } from "./operator.ts";
 export interface SinkParts<in T, in R> {
 	/** Delivers `Next(value)` to the output's subscribers. */
 	readonly send: (value: T) => void;
-	/** Ends the output with `Ended(outcome)`. */
-	readonly end: (outcome: Outcome<R>) => void;
+	/** Ends the output with `Ended(Ok(end))`. */
+	readonly end: (end: R) => void;
+	/** Ends the output with `Ended(outcome)`, the outcome unchanged. */
+	readonly forward: (outcome: Outcome<R>) => void;
 	/** The output's headcount. */
 	readonly census: Census;
 	/** The panic runtime the output's presence streams run under. */
@@ -51,8 +54,8 @@ export interface SinkParts<in T, in R> {
 }
 
 /**
- * Mini's sink over its parts: `send`, `end`, and its mini audience, built
- * once, under the key mini's `audience` reads.
+ * Mini's sink over its parts: `send`, `end`, `forward`, and its mini
+ * audience, built once, under the key mini's `audience` reads.
  *
  * @param parts What the sink is built from
  * @returns The mini sink
@@ -60,10 +63,16 @@ export interface SinkParts<in T, in R> {
 export function miniSink<T, R>({
 	send,
 	end,
+	forward,
 	census,
 	panics,
 }: SinkParts<T, R>): OperatorSink<T, R> {
-	return { send, end, [AUDIENCE]: miniAudience({ census, panics }) };
+	return {
+		send,
+		end,
+		forward,
+		[AUDIENCE]: miniAudience({ census, panics }),
+	};
 }
 
 /**
@@ -207,6 +216,10 @@ function build<A, Q, T, R, S>({
 			hear(signal);
 		},
 	});
+	const forward = (outcome: Outcome<R>): void => {
+		node.deliver(Ended(outcome));
+		stop();
+	};
 	const started = guard({
 		panics,
 		run: () => {
@@ -214,10 +227,10 @@ function build<A, Q, T, R, S>({
 				send: (value) => {
 					node.deliver(Next(value));
 				},
-				end: (outcome) => {
-					node.deliver(Ended(outcome));
-					stop();
+				end: (end) => {
+					forward(Ok(end));
 				},
+				forward,
 				census: node,
 				panics,
 			});

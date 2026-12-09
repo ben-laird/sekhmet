@@ -144,12 +144,15 @@ and [variant](../../../docs/glossary.md#variant), and
   `distinctUntilChanged`: it drops a value equal to the last value it
   passed, so a tolerance `equals` (`|a - b| < 5`) works as a jitter filter.
 - **Operator** (`operator({ source, start, carry? })`): the one way to build
-  a combinator. `start` gets the output's **sink** (`send`, and `end` with
-  any outcome, which also stops it hearing the source) and returns how it
+  a combinator. `start` gets the output's **sink** (`send`; `end(r)`, which
+  ends the output on the operator's own terms with `Ok(r)`; and
+  `forward(outcome)`, which passes a source's end through unchanged, a
+  `Panicked` included; either end also stops it hearing the source) and
+  returns how it
   hears the source, and what the output's end or close, the first of them,
   **releases**, after subscribers have heard it, with the sink inert (a
   `send` from `release` is dropped; flush in the observer's `Ended` arm). An operator decides what its output's ends mean: through
-  `sink.end`, and through `carry`, which turns the source's ends into the
+  `sink.end` and `sink.forward`, and through `carry`, which turns the source's ends into the
   output's end type (what closing the output delivers). The output hears the
   source before `start` runs, so `start` should subscribe last. It runs
   under the source's panic runtime: a throwing `start`, `carry` or handler

@@ -64,7 +64,7 @@ function passThrough<T>(source: Receiver<T>): Receiver<T> {
 		start: (sink) => {
 			return {
 				observer: (signal) => {
-					match(signal)({ Next: sink.send, Ended: sink.end });
+					match(signal)({ Next: sink.send, Ended: sink.forward });
 				},
 			};
 		},
@@ -381,7 +381,7 @@ Deno.test("a sender built in an operator forwards its sink's audience", () => {
 		start: (sink) => {
 			const forward = new Sender<number>({
 				deliver: (signal) => {
-					match(signal)({ Next: sink.send, Ended: sink.end });
+					match(signal)({ Next: sink.send, Ended: sink.forward });
 					return Ok(undefined);
 				},
 				audience: audience(sink),
@@ -394,7 +394,7 @@ Deno.test("a sender built in an operator forwards its sink's audience", () => {
 							counts.push(audience(forward).observers());
 							forward.send(n);
 						},
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 			};
@@ -430,7 +430,7 @@ Deno.test("an operator's sink counts and hears who's listening to its output", (
 					match(signal)({
 						Next: () =>
 							void log.push(`observers ${audience(sink).observers()}`),
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 			};
@@ -570,7 +570,7 @@ Deno.test("audience reads a receiver, a sender and a sink, each built once", () 
 			sinkAudiences.push(audience(sink), audience(sink));
 			return {
 				observer: (signal) => {
-					match(signal)({ Next: sink.send, Ended: sink.end });
+					match(signal)({ Next: sink.send, Ended: sink.forward });
 				},
 			};
 		},

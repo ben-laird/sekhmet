@@ -28,10 +28,18 @@ export interface OperatorSink<in T, in R> {
 	 */
 	readonly send: (value: T) => void;
 	/**
-	 * Ends the output with `Ended(outcome)`, any outcome, a panic included,
-	 * stops it hearing the source, and runs the handlers' `release`.
+	 * Ends the output on the operator's own terms, with `Ended(Ok(end))`,
+	 * stops it hearing the source, and runs the handlers' `release`. An
+	 * operator never ends itself `Panicked`: a throw in its code does that.
 	 */
-	readonly end: (outcome: Outcome<R>) => void;
+	readonly end: (end: R) => void;
+	/**
+	 * Ends the output with a source's end passed through unchanged,
+	 * `Ended(outcome)`: `Ok` ends it with that value, and `Panicked` ends it
+	 * panicked. Then, as `end` does, it stops the output hearing the source
+	 * and runs the handlers' `release`.
+	 */
+	readonly forward: (outcome: Outcome<R>) => void;
 	/**
 	 * Internal: who's listening to the output, built once, which mini's
 	 * `audience` hands out.
@@ -118,8 +126,10 @@ export interface NewEndOperator<A, Q, T, R> {
  * Builds a combinator over a sink: the output hears `source` through the
  * handlers `start` returns, and sends only through the sink, when it likes
  * (a timer, another source, the source's end). An operator decides what
- * its output's ends mean: it ends the output through `sink.end`, and its
- * `carry` says what closing the output delivers.
+ * its output's ends mean: it ends the output on its own terms with
+ * `sink.end(end)`, relays a source's end (a panic included) with
+ * `sink.forward(outcome)`, and its `carry` says what closing the output
+ * delivers.
  *
  * The output hears `source` before `start` runs, and holds what it hears
  * meanwhile (an end, if `source` already ended) until `start` returns.
@@ -176,7 +186,7 @@ export interface NewEndOperator<A, Q, T, R> {
  * 						sink.send(n);
  * 						sink.send(n);
  * 					},
- * 					Ended: sink.end,
+ * 					Ended: sink.forward,
  * 				});
  * 			},
  * 		};

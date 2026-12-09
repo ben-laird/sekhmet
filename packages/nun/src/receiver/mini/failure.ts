@@ -14,7 +14,6 @@ import {
 	isOkAnd,
 	map as mapOutcome,
 	type Outcome,
-	Ok as Returned,
 	unwrap,
 } from "@sekhmet/panic/outcome/mini";
 import type { Receiver } from "./core.ts";
@@ -73,11 +72,11 @@ export function liftFailures<T, E, R, F>({
 						Next: (result) => {
 							match(result)({
 								Ok: sink.send,
-								Err: (error) => sink.end(Returned(err(error))),
+								Err: (error) => sink.end(err(error)),
 							});
 						},
 						Ended: (outcome) => {
-							sink.end(mapOutcome(outcome, ok));
+							sink.forward(mapOutcome(outcome, ok));
 						},
 					});
 				},

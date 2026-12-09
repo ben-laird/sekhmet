@@ -152,7 +152,7 @@ takes an array, `a.merge([b, c])`, or options,
 
 `start` receives the output's sink: `send(value)`, and `end(outcome)`, any
 `Outcome`, a panic included, which also stops the output hearing the
-source. It returns the observer of the source's signals and an optional
+source. (R20 splits `end` in two: `end(r)` and `forward(outcome)`.) It returns the observer of the source's signals and an optional
 `release`, run once, on the first of the output's end and its close (R5).
 The output runs under the source's panic runtime, so a userland combinator
 needs no runtime of its own, and a throwing handler, `start` or `carry`
@@ -167,7 +167,8 @@ ends it with `Panicked`, as the built-ins do (R1).
   ends into the new type (`failFast`'s is `Ok`); closing the output
   delivers the source's close carried through it, so its closer is still
   the one the view was built with (F7). An operator author decides what
-  the output's ends mean, through `sink.end` and `carry` (R2).
+  the output's ends mean, through `sink.end`, `sink.forward` (R20) and
+  `carry` (R2).
 - Main's `operator` is hand-written: its observer hears main `Signal`s, and
   it returns a main `Receiver`. It is exported at `@sekhmet/nun/receiver`,
   as mini's is at `@sekhmet/nun/receiver/mini` (R8).
@@ -232,7 +233,7 @@ carries the `None` on.
 F7's guarantee covers the views: a sender or receiver closing, lifetimes
 and adoption deliver the closer the view was built with. An operator
 author decides what its output's ends mean, through `sink.end` and
-`carry`; `carry` is how the source's close reaches a new end type.
+`sink.forward` (R20), and `carry`; `carry` is how the source's close reaches a new end type.
 
 ### R3. `merge`'s error policy is `onErr: "stop" | "drain"` (amends D8)
 
@@ -653,6 +654,34 @@ stats), so:
   operator's sink set theirs by hand.
 - The rule is in `.claude/patterns.md` ("A view's `meta`: what you read,
   not what you do"), so it reaches agents.
+
+### R20. The sink ends on its own terms with `end`, and relays with `forward` (owner, 2026-12-09, #318; amends F6)
+
+F6's sink had one `end(outcome)`, taking any `Outcome`. Dogfooding a
+userland `timeout` found the two uses it serves pulling against each
+other. An operator ending on its own terms had to wrap its end in
+Outcome's `Ok`, and when that end is a `Result` (`Ok(Err(TimedOut))`) the
+two `Ok`s clash: one has to come through a namespace import, since
+test-forms forbids renaming an import to dodge it.
+
+- **`sink.end(r)` takes the bare end value** and ends the output with
+  `Ok(r)`. An operator ending on its own terms never ends `Panicked`; a
+  throw in its code already does that (R1). So a timeout writes
+  `sink.end(Err(timedOut))`, with no `Outcome` import.
+- **`sink.forward(outcome)` passes a source's outcome through unchanged:**
+  `Ok` ends the output with that value, and `Panicked` ends it panicked,
+  the payload untouched and not reported again. An operator that relays
+  a source's end shouldn't unwrap it: `Ended: sink.forward`, or
+  `sink.forward(outcome.map(f))` for a new end type.
+- **Every built-in moved to the pair, with no alias** (pre-1.0). `map`,
+  `filter`, `distinct`, `debounce`, `merge` and the presence stream
+  forward their source's ends; `failFast` forwards the source's end
+  carried into `Ok`, and ends with `end(err(error))` at the first `Err`.
+- **Main's sink takes mini parameters:** it is mini's with a `meta`, so
+  `forward` takes a mini `Outcome`, which a main one satisfies.
+- **Ruled out:** keeping `end(outcome)` and adding `finish(r)` (two ways
+  to end normally); `done(r)` (it clashes with `Sender.done()`, which
+  means a `Done` ending); and documenting the namespace import.
 
 ### R6. No member exists only for the compiler (enum decision 7)
 

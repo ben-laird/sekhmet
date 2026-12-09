@@ -52,7 +52,7 @@ export function map<T, R, U>(
 				observer: (signal) => {
 					match(signal)({
 						Next: (value) => sink.send(mapping(value)),
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 			};
@@ -145,7 +145,7 @@ export function filter<T, R>(
 						Next: (value) => {
 							if (predicate(value)) sink.send(value);
 						},
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 			};

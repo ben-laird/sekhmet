@@ -6,7 +6,8 @@
  * is built in as `distinct`. One that must send at a different
  * moment than it hears (here, the rest of a batch when the source ends) is
  * an `operator`: it hears the source's signals and sends through a sink,
- * which can end the output with any outcome, the source's own included.
+ * which ends the output on the operator's own terms (`end`) or passes the
+ * source's end on unchanged, a panic included (`forward`).
  * It runs under the source's panic runtime, and closing the output closes
  * with the closer the view was built with.
  *
@@ -67,7 +68,7 @@ function batches<T>({
 								if (outcome.isOk()) {
 									flush();
 								}
-								sink.end(outcome);
+								sink.forward(outcome);
 							},
 						});
 					},
@@ -111,7 +112,7 @@ function delayEach<T>({
 								});
 								pending.add(cancel);
 							},
-							Ended: sink.end,
+							Ended: sink.forward,
 						});
 					},
 					release: () => {

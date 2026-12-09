@@ -114,7 +114,7 @@ export function closeWhenUnobserved<T, R>(
 		start: (sink: OperatorSink<T, R>) => {
 			return {
 				observer: (signal: Signal<T, R>) => {
-					match(signal)({ Next: sink.send, Ended: sink.end });
+					match(signal)({ Next: sink.send, Ended: sink.forward });
 				},
 			};
 		},

@@ -92,7 +92,7 @@ export function debounce<T, R>(
 							} else {
 								flush();
 							}
-							sink.end(outcome);
+							sink.forward(outcome);
 						},
 					});
 				},

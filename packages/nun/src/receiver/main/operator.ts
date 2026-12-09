@@ -132,7 +132,9 @@ function toMiniStart<A, Q, T, R>(
  * Builds a combinator over a sink, as mini's `operator` does,
  * handing out main values: its observer hears main `Signal`s, and it
  * returns a main `Receiver`. An operator decides what its output's ends
- * mean, through `sink.end` and `carry`. The output hears the source before
+ * mean: `sink.end(end)` ends it on the operator's own terms,
+ * `sink.forward(outcome)` relays a source's end, a panic included, and
+ * `carry` says what closing it delivers. The output hears the source before
  * `start` runs, so `start` should subscribe last: a throwing `start` or
  * `carry` is reported once, and the output has already ended with
  * `Panicked`.
@@ -173,7 +175,7 @@ function toMiniStart<A, Q, T, R>(
  * 						sink.send(n);
  * 						sink.send(n);
  * 					},
- * 					Ended: sink.end,
+ * 					Ended: sink.forward,
  * 				});
  * 			},
  * 		};

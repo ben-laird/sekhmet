@@ -95,7 +95,7 @@ export function distinct<T, R>(
 							last = { value };
 							sink.send(value);
 						},
-						Ended: sink.end,
+						Ended: sink.forward,
 					});
 				},
 			};

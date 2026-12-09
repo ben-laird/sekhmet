@@ -336,7 +336,7 @@ Deno.test("main operator hands its observer main Signals, and returns a main Rec
 			return {
 				observer: (signal) => {
 					kinds.push(signal instanceof Signal);
-					core.match(signal)({ Next: sink.send, Ended: sink.end });
+					core.match(signal)({ Next: sink.send, Ended: sink.forward });
 				},
 			};
 		},

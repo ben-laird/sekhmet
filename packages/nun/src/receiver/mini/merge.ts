@@ -183,7 +183,7 @@ export function merge<T, R>(
 					Ended: (outcome) => {
 						const fails = isPanicked(outcome) || isErrEnd(outcome);
 						if (fails && (onErr === "stop" || isPanicked(outcome))) {
-							sink.end(outcome);
+							sink.forward(outcome);
 							return;
 						}
 						if (fails && retired === undefined) {
@@ -191,7 +191,7 @@ export function merge<T, R>(
 						}
 						live -= 1;
 						if (live === 0) {
-							sink.end(retired ?? outcome);
+							sink.forward(retired ?? outcome);
 						}
 					},
 				});
