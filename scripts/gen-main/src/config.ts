@@ -174,6 +174,28 @@ export interface NamespaceProperty {
 }
 
 /**
+ * A readonly field of the main class, set once as an instance is built:
+ * the class declares `readonly <name>: <type> = <init>(this);`, so reading
+ * it allocates nothing (nun's `meta`). The type and the function come from
+ * a hand-written module, which may import the generated class back.
+ */
+export interface Field {
+	/** The field's name (e.g. `meta`). */
+	readonly name: string;
+	/** The field's type, a name `from` exports, applied to no type arguments. */
+	readonly type: string;
+	/**
+	 * The function `from` exports that builds the field's value, called once
+	 * with the new instance, its params already set.
+	 */
+	readonly init: string;
+	/** The module exporting `type` and `init`, relative to the generated file. */
+	readonly from: string;
+	/** The field's description, its doc comment. */
+	readonly doc: string;
+}
+
+/**
  * Methods the primary class takes from another feature's mini barrel: a
  * function that belongs to that feature but reads best chained (a schema's
  * `.optional()`). The generated module imports the barrel as `namespace`.
@@ -232,6 +254,12 @@ export interface ClassFeature extends FeatureBase {
 	 * `values`). Each of the method's parameters must be optional.
 	 */
 	readonly asyncIterator?: string;
+	/**
+	 * Readonly fields of the main class, each set once as an instance is
+	 * built (only with `construct: "params"`, whose instance holds its params
+	 * from the start).
+	 */
+	readonly fields?: readonly Field[];
 	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
 	readonly payloads?: Payloads;
 	/**
@@ -395,6 +423,8 @@ export interface FunctionFeature extends FeatureBase {
 	readonly views?: never;
 	/** Absent: there is no primary class to iterate. */
 	readonly asyncIterator?: never;
+	/** Absent: there is no primary class to hold fields. */
+	readonly fields?: never;
 	/** Absent: there is no primary class whose variants carry payloads. */
 	readonly payloads?: never;
 	/** Absent: there is no primary class to constrain a receiver of. */

@@ -11,6 +11,7 @@ export type {
 	ErrorConversion,
 	Feature,
 	FeatureBase,
+	Field,
 	FunctionFeature,
 	JointMethod,
 	MainDefault,

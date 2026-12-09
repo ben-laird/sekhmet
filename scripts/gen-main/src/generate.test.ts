@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import type { Borrow, Feature, JointMethod } from "./config.ts";
+import type { Borrow, Feature, Field, JointMethod } from "./config.ts";
 import { moduleScopeValueUses } from "./cycle.ts";
 import type {
 	DocSymbol,
@@ -1113,6 +1113,105 @@ Deno.test("generateMain rebuilds Struct-based classes from their params", () => 
 
 	// Then: fromMini passes the struct params through unchanged
 	assertStringIncludes(output, "return new Box(getStructParams(self));");
+});
+
+/** A field holding what a reader learns about a Box, built by `boxMeta`. */
+const META_FIELD: Field = {
+	name: "meta",
+	type: "BoxMeta",
+	init: "boxMeta",
+	from: "./meta.ts",
+	doc: "What you read about the box.",
+};
+
+Deno.test("generateMain declares a field set once from the new instance", () => {
+	// Given: a Struct-based feature with a meta field
+	const feature: Feature = {
+		...FEATURE,
+		construct: "params",
+		fields: [META_FIELD],
+	};
+
+	// When: generating its main module
+	const output = source([], feature);
+
+	// Then: the class declares the field, built once by its init from the
+	// instance, and imports both from the field's module
+	assertStringIncludes(
+		output,
+		"\treadonly meta: BoxMeta = boxMeta(this);",
+		"the field should be readonly and built from the instance",
+	);
+
+	assertStringIncludes(
+		output,
+		"/**\n\t * What you read about the box.\n\t */",
+		"the field should carry its doc",
+	);
+
+	assertStringIncludes(
+		output,
+		'import { boxMeta, type BoxMeta } from "./meta.ts";',
+		"the field's builder and type should be imported from its module",
+	);
+});
+
+Deno.test("generateMain refuses a field it can't declare", async (t) => {
+	const cases: { name: string; feature: Feature; message: string }[] = [
+		{
+			name: "on a class rebuilt from its variant",
+			feature: { ...FEATURE, fields: [META_FIELD] },
+			message: '`fields` needs `construct: "params"`',
+		},
+		{
+			name: "whose name a method takes",
+			feature: {
+				...FEATURE,
+				construct: "params",
+				fields: [{ ...META_FIELD, name: "get" }],
+			},
+			message: "the field get takes a name a method",
+		},
+		{
+			name: "whose builder clashes with a mini name",
+			feature: {
+				...FEATURE,
+				construct: "params",
+				fields: [{ ...META_FIELD, init: "get" }],
+			},
+			message: "the field meta imports get",
+		},
+	];
+	for (const { name, feature, message } of cases) {
+		await t.step(name, () => {
+			// Given: a Box with a get method, and the misconfigured field
+			const symbols = [
+				fn(
+					"get",
+					signature({
+						typeParams: ["A"],
+						params: [selfBox()],
+						returnType: typeParam("A"),
+					}),
+				),
+			];
+
+			// When: generating
+			const result = generate(symbols, feature);
+
+			// Then: generation fails, naming the field
+			assert(
+				!result.ok,
+				"a field that can't be declared should fail generation",
+			);
+
+			assertStringIncludes(
+				result.error.message,
+				message,
+				"the failure should say what is wrong with the field",
+			);
+		});
+	}
 });
 
 Deno.test("generateMain wraps a class-less feature's functions in the wrap target", () => {

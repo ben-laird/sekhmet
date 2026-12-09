@@ -29,6 +29,7 @@ import {
 	type BorrowedMethod,
 	type ClassFeature,
 	type Feature,
+	type Field,
 	type FunctionFeature,
 	isClassFeature,
 	type JointMethod,
@@ -2646,6 +2647,7 @@ function renderClass({
 	const fromMini = `${fromMiniDoc}\tstatic fromMini${staticTypeParams}(self: mini.${primary}${applied}): ${primary}${applied} {\n\t\tif (self instanceof ${primary}) return self;\n\n\t\t${rebuilt}\n\t}\n`;
 
 	const body = [
+		...(feature.fields ?? []).map((field) => renderField({ field, context })),
 		fromMini,
 		...(feature.views === undefined
 			? []
@@ -2667,6 +2669,76 @@ function renderClass({
 			: "// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface types the struct params, as Struct's does, since isolatedDeclarations forbids a computed class key\n";
 
 	return `${classDoc}${merged}export class ${primary}${classTypeParams} extends mini.${primary}${applied} {\n${body}}\n`;
+}
+
+/** A field's declaration, its value built once from the new instance. */
+function renderField({
+	field,
+	context,
+}: {
+	field: Field;
+	context: RenderContext;
+}): string {
+	const { name, type, init, doc } = field;
+	const jsDoc = renderJsDoc({
+		jsDoc: { doc, tags: [] },
+		context,
+		indent: "\t",
+	});
+
+	return `${jsDoc}\treadonly ${name}: ${type} = ${init}(this);\n`;
+}
+
+/** The imports of the fields' types and builders, one line per module. */
+function fieldImports(feature: Feature): string[] {
+	const fields = isClassFeature(feature) ? (feature.fields ?? []) : [];
+	const byModule = new Map<string, string[]>();
+	for (const { type, init, from } of fields) {
+		const names = byModule.get(from) ?? [];
+		names.push(init, `type ${type}`);
+		byModule.set(from, names);
+	}
+
+	return [...byModule].map(([from, names]) => {
+		return `import { ${names.join(", ")} } from "${from}";`;
+	});
+}
+
+/**
+ * Why the fields can't be declared: a name a method or another field
+ * already takes, or a type or builder whose name the module already binds.
+ */
+function fieldsError({
+	module,
+	methods,
+}: {
+	module: Module;
+	methods: readonly Member[];
+}): Generated<undefined> {
+	const { feature } = module;
+	const fields = isClassFeature(feature) ? (feature.fields ?? []) : [];
+	const members = new Set(methods.map((method) => method.name));
+	const bound = new Set([...module.miniNames, ...module.localNames]);
+	for (const { name, type, init } of fields) {
+		if (members.has(name)) {
+			return failure({
+				feature,
+				symbol: name,
+				message: `the field ${name} takes a name a method or another field already has`,
+			});
+		}
+		members.add(name);
+		const clash = [type, init].find((local) => bound.has(local));
+		if (clash !== undefined) {
+			return failure({
+				feature,
+				symbol: name,
+				message: `the field ${name} imports ${clash}, a name the generated module already binds`,
+			});
+		}
+	}
+
+	return ok(undefined);
 }
 
 /** What a primary whose payloads convert adds to its class. */
@@ -2888,6 +2960,7 @@ function renderImports({
 		),
 		...errorImports(module.feature),
 		...narrowingImports(module.feature),
+		...fieldImports(module.feature),
 		...[...module.typeImports.values()].map(({ specifier, names }) => {
 			const list = [...names]
 				.map(([name, local]) => (name === local ? name : `${name} as ${local}`))
@@ -3968,6 +4041,16 @@ export function generateMain(input: GenerateInput): Generated<string> {
 
 	const primary = primaryOf({ feature, symbols });
 	if (!primary.ok) return primary;
+	if (isClassFeature(feature) && (feature.fields ?? []).length > 0) {
+		if (feature.construct !== "params") {
+			return failure({
+				feature,
+				symbol: feature.primary,
+				message:
+					'`fields` needs `construct: "params"`: a field is built from an instance whose params are already set',
+			});
+		}
+	}
 	if (isClassFeature(feature) && feature.views !== undefined) {
 		if (feature.construct !== "params") {
 			return failure({
@@ -4211,6 +4294,9 @@ export function generateMain(input: GenerateInput): Generated<string> {
 		members.push(method.value);
 		namespaced.set(namespace.name, members);
 	}
+
+	const fields = fieldsError({ module, methods });
+	if (!fields.ok) return fields;
 
 	const asyncIterator = asyncIteratorMember({ feature, methods });
 	if (!asyncIterator.ok) return asyncIterator;
