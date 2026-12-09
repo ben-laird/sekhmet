@@ -60,11 +60,7 @@ export function receiverOf<T, R>({
 	readonly release: () => void;
 	readonly closed: Option<R>;
 }): Receiver<T, R> {
-	const lifetime = new Lifetime<undefined, undefined>({
-		value: undefined,
-		panics,
-		disposeCause: undefined,
-	});
+	const lifetime = new Lifetime({ value: undefined, panics });
 	lifetime.ending.whenDispatched(() => {
 		if (isSome(closed)) node.deliver(Ended(Ok(unwrap(closed))));
 	});

@@ -137,7 +137,7 @@ export interface Sender<in T> {
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface types the audience's key, as Struct's does, since isolatedDeclarations forbids a computed class key
 export class Sender<in T> {
 	readonly #deliver: Deliver<T>;
-	readonly #lifetime: Lifetime<undefined, undefined>;
+	readonly #lifetime: Lifetime;
 
 	/**
 	 * Builds a sender over a way to deliver, and who's listening to it.
@@ -185,11 +185,7 @@ export class Sender<in T> {
 		this.#deliver = deliver;
 		// Not enumerable, as a Struct's params aren't: it is read, never compared
 		Object.defineProperty(this, AUDIENCE, { value: audience });
-		this.#lifetime = new Lifetime<undefined, undefined>({
-			value: undefined,
-			panics,
-			disposeCause: undefined,
-		});
+		this.#lifetime = new Lifetime({ value: undefined, panics });
 		const by: Closer = "sender";
 		// On `ending`, not `defer`: the close is delivered before every cleanup
 		this.#lifetime.ending.whenDispatched(() => {
@@ -228,7 +224,7 @@ export class Sender<in T> {
 	 * already ended it delivers nothing.
 	 */
 	close(): void {
-		this.#lifetime.end(undefined);
+		this.#lifetime.end();
 	}
 
 	/**
@@ -239,7 +235,7 @@ export class Sender<in T> {
 	 *
 	 * @returns The lifetime
 	 */
-	lifetime(): Lifetime<undefined, undefined> {
+	lifetime(): Lifetime {
 		return this.#lifetime;
 	}
 

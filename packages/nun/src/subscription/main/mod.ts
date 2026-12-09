@@ -132,7 +132,7 @@ export class Subscription<out R = Ending> extends mini.Subscription<R> {
 	 *   status, and what dispatches its mini final status
 	 */
 	constructor(options: {
-		readonly lifetime: Lifetime<undefined, undefined>;
+		readonly lifetime: Lifetime;
 		readonly status: () => statuses.SubscriptionStatus<R>;
 		readonly ended: DispatchSignal<mini.FinalStatus<R>>;
 	}) {

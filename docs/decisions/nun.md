@@ -208,7 +208,9 @@ mini's under `receiver/mini`, and `let` exported as `let`.
   scenario pins it, and the README says so.
 - **F9:** every view's and subscription's lifetime is
   `Lifetime<undefined, undefined>`, so adopting one takes
-  `fromParent: () => undefined`, with no annotation.
+  `fromParent: () => undefined`, with no annotation. Since #327 it is a
+  plain `Lifetime` (lifetime's `void` defaults), ended with `end()`, and
+  adopting one still takes `fromParent: () => undefined`.
 - **F10:** `values()` subscribes when it is called, not when the loop
   starts (D5); the README and glossary say so.
 
@@ -504,7 +506,8 @@ panic on the runtime with no link to the sink that failed.
   `Unsubscribed` arms alone. Main's `Subscription` hands out main
   statuses, holding a main `Outcome`.
 - **Why a signal, not a typed lifetime cause (F9).** The subscription's
-  lifetime stays `Lifetime<undefined, undefined>`, so adopting it is
+  lifetime stays bare (`Lifetime<undefined, undefined>` then, a plain
+  `Lifetime` since #327), so adopting it is
   unchanged. A cause carrying the status would make every adoption supply
   a `fromParent` mapping the parent's cause into it.
 - **The panic hook still reports the panic.** `ended` adds a

@@ -96,7 +96,8 @@ and [variant](../../../docs/glossary.md#variant), and
   added later hears it at once. Main's is a main status.
 - **Lifetime** (`.lifetime()`, `.close()`, `using`): each sender, receiver
   and subscription is its own `@sekhmet/lifetime` lifetime, owned by
-  nothing. `close()` is idempotent. A view delivers its close as its
+  nothing: a plain `Lifetime`, with no value and no cause, so
+  `view.lifetime().end()` ends it. `close()` is idempotent. A view delivers its close as its
   lifetime starts ending (its `ending` signal), before any cleanup deferred
   on it runs, so subscribers hear the closer who closed.
 - **Edge** (`subscribe`, `values`, `for await`): where the synchronous

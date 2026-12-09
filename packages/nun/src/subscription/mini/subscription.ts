@@ -120,7 +120,7 @@ export class Subscription<out R = Ending> {
 	 * ```
 	 */
 	readonly ended: DispatchSignal<FinalStatus<R>>;
-	readonly #lifetime: Lifetime<undefined, undefined>;
+	readonly #lifetime: Lifetime;
 	readonly #status: () => SubscriptionStatus<R>;
 
 	/**
@@ -136,7 +136,7 @@ export class Subscription<out R = Ending> {
 		status,
 		ended,
 	}: {
-		readonly lifetime: Lifetime<undefined, undefined>;
+		readonly lifetime: Lifetime;
 		readonly status: () => SubscriptionStatus<R>;
 		readonly ended: DispatchSignal<FinalStatus<R>>;
 	}) {
@@ -163,7 +163,7 @@ export class Subscription<out R = Ending> {
 	 * subscribers are untouched.
 	 */
 	close(): void {
-		this.#lifetime.end(undefined);
+		this.#lifetime.end();
 	}
 
 	/**
@@ -175,7 +175,7 @@ export class Subscription<out R = Ending> {
 	 *
 	 * @returns The lifetime
 	 */
-	lifetime(): Lifetime<undefined, undefined> {
+	lifetime(): Lifetime {
 		return this.#lifetime;
 	}
 

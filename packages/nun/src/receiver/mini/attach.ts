@@ -56,17 +56,13 @@ export function attach<T, R>({
 	) => void;
 	readonly panics: PanicBoundary;
 }): Subscription<R> {
-	const lifetime = new Lifetime<undefined, undefined>({
-		value: undefined,
-		panics,
-		disposeCause: undefined,
-	});
+	const lifetime = new Lifetime({ value: undefined, panics });
 	let ending: SubscriptionStatus<R> | undefined;
 	const alive = (): boolean => isolate(lifetime.phase(), "Alive");
 	const end = (status: SubscriptionStatus<R>): void => {
 		if (alive()) {
 			ending = status;
-			lifetime.end(undefined);
+			lifetime.end();
 		}
 	};
 	const status = (): SubscriptionStatus<R> => {

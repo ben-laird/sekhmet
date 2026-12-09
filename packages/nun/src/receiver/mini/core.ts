@@ -50,7 +50,7 @@ interface ReceiverParams<T, R = Ending> {
 	 * The receiver's own lifetime; ending it, with any cause, closes the
 	 * receiver with `by: "receiver"`.
 	 */
-	readonly lifetime: Lifetime<undefined, undefined>;
+	readonly lifetime: Lifetime;
 	/** The panic runtime its subscriptions' lifetimes run under. */
 	readonly panics: PanicBoundary;
 	/**
@@ -252,7 +252,7 @@ export function subscribe<T, R>(
  * ```
  */
 export function close<T, R>(self: Receiver<T, R>): void {
-	getStructParams(self).lifetime.end(undefined);
+	getStructParams(self).lifetime.end();
 }
 
 /**
@@ -278,9 +278,7 @@ export function close<T, R>(self: Receiver<T, R>): void {
  * assertEquals(unionKinds(lifetime(receiver).phase()), "Ended");
  * ```
  */
-export function lifetime<T, R>(
-	self: Receiver<T, R>,
-): Lifetime<undefined, undefined> {
+export function lifetime<T, R>(self: Receiver<T, R>): Lifetime {
 	return getStructParams(self).lifetime;
 }
 

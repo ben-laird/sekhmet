@@ -260,7 +260,7 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * ```
 	 * @see {@link mini.lifetime}
 	 */
-	lifetime(): Lifetime<undefined, undefined> {
+	lifetime(): Lifetime {
 		return mini.lifetime<T, R>(this);
 	}
 
