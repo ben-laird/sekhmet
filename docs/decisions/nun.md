@@ -336,6 +336,35 @@ stayed exported, naming symbols nobody outside could import. Now:
   outlived the output's end. It now runs once, on the first of the end and
   the close.
 
+### R11. A view's close comes before its cleanups (owner, 2026-12-09, #313, #314)
+
+A view registered its close delivery as a lifetime cleanup when nun built
+it (the sender's constructor `defer`red it, and `receiverOf` too, with an
+operator's `release` deferred after it). Cleanups run last in, first out,
+so anything a user deferred on a view's lifetime ran **before** its close:
+`receiver.lifetime().defer(() => sender.close()); receiver.close()` made
+subscribers hear `Closed({ by: "sender" })`, directly and through `map`
+(#313's G3). And an operator's `release` ran before the close was
+delivered, so a `sink.send` in it reached subscribers after `close()`,
+while on an end the same `send` was dropped (#314).
+
+- **G3:** a view delivers its close on its lifetime's `ending` signal,
+  which dispatches as the lifetime starts ending, before the teardown
+  stack runs. No cleanup on the view's lifetime, nor a child adopted into
+  it, can pre-empt the close, whatever the registration order, so
+  subscribers hear the closer who actually closed. No change to
+  `@sekhmet/lifetime` was needed.
+- **#314:** a view ending by a close behaves like one ending by an end: the
+  close is delivered first, then `release` runs, registered as the view's
+  first cleanup so it runs last, with the node ended and the sink inert. A
+  `send` from `release` is dropped on both paths, so no value arrives
+  after `close()`. `OperatorSink.send` stays `void`; `release` is cleanup
+  only, and a flush belongs in the observer's `Ended` arm.
+- **F8** stays as documented: `using` (and `adopt`) order still picks the
+  closer, since each view's close is delivered when its own lifetime ends.
+- **L1** moved to #331. Meanwhile the README says to defer a consumer's
+  wait before adopting its sender.
+
 ### R6. No member exists only for the compiler (enum decision 7)
 
 `Receiver` and `Signal` had declared a type-only `"~types"` member, so their
@@ -503,7 +532,9 @@ synchronous, and `Resource.start` returns a `Vow` of an `Outcome` of a
 
 - A sender's and a receiver's cause is a `Closer`: closing ends the lifetime
   with `"sender"` or `"receiver"`, and the cleanup delivers
-  `Closed({ by: cause })`. Ending a view's lifetime with another closer
+  `Closed({ by: cause })`. (Superseded by F9: a view's cause is `undefined`
+  and its closer fixed; since R11 the close is delivered on `ending`, not
+  by a cleanup.) Ending a view's lifetime with another closer
   (through `lifetime().end(...)`, or a parent's `fromParent`) closes it with
   that `by`.
 - A subscription's cause is its `SubscriptionStatus`: `Ended(terminal)` when a

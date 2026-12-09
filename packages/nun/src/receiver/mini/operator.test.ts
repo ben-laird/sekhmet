@@ -45,6 +45,54 @@ function twice<T>(source: Receiver<T>): Receiver<T> {
 	});
 }
 
+/**
+ * An operator that holds the values it hears, and sends how many it holds
+ * from its `release`: a flush in the wrong place, since the sink is inert
+ * by the time `release` runs. It records each step in `log`.
+ */
+function flushingInRelease({
+	source,
+	log,
+}: {
+	readonly source: Receiver<number>;
+	readonly log: string[];
+}): Receiver<number> {
+	return operator({
+		source,
+		start: (sink) => {
+			const pending: number[] = [];
+			return {
+				observer: (signal) => {
+					match(signal)({
+						Next: (value) => void pending.push(value),
+						Ended: sink.end,
+					});
+				},
+				release: () => {
+					log.push("released");
+					sink.send(pending.length);
+				},
+			};
+		},
+	});
+}
+
+/** Subscribes to a receiver, recording what it hears in `log`. */
+function logHeard({
+	receiver,
+	log,
+}: {
+	readonly receiver: Receiver<number>;
+	readonly log: string[];
+}): void {
+	subscribe(receiver, (signal) => {
+		match(signal)({
+			Next: (value) => void log.push(`heard ${value}`),
+			Ended: () => void log.push("heard end"),
+		});
+	});
+}
+
 Deno.test("an operator sends through its sink, and passes the end on", () => {
 	// Given: an operator sending each value twice
 	const { sender, receiver } = channel<number>({
@@ -99,26 +147,32 @@ Deno.test("ending through the sink stops the output hearing the source", () => {
 	);
 });
 
-Deno.test("closing the output releases what start set up, then delivers the source's close", () => {
-	// Given: an operator whose start records its release
+Deno.test("closing the output delivers the source's close, then releases what start set up", () => {
+	// Given: an operator whose start records its release, with a subscriber
+	// recording what it hears in the same log
 	const { receiver } = channel<number>({ panics: definePanicRuntime() });
-	const released: string[] = [];
+	const log: string[] = [];
 	const output = operator<number, Ending, number>({
 		source: receiver,
 		start: () => {
 			return {
 				observer: () => undefined,
-				release: () => void released.push("released"),
+				release: () => void log.push("released"),
 			};
 		},
 	});
 	const heard = signalsOf(output);
+	subscribe(output, (signal) => void log.push(`heard ${unionKinds(signal)}`));
 
 	// When: the output is closed
 	close(output);
 
-	// Then: it released, and its subscribers heard Closed by receiver
-	assertEquals(released, ["released"], "closing should run the release");
+	// Then: its subscribers heard the close first, then it released
+	assertEquals(
+		log,
+		["heard Ended", "released"],
+		"the close should reach subscribers before the release runs",
+	);
 
 	const [end] = heard;
 
@@ -307,4 +361,78 @@ Deno.test("an operator's release runs once, on the first of its end and its clos
 	assertEquals(onEnd, 1, "the output's end should run the release");
 
 	assertEquals(releases, 1, "the release should run only once");
+});
+
+Deno.test("a send from release after close() reaches no subscriber", () => {
+	/** The value the source sends, which the operator holds. */
+	const HELD = 7;
+
+	// Given: an operator that flushes in its release, holding one value
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const log: string[] = [];
+	const output = flushingInRelease({ source: receiver, log });
+	logHeard({ receiver: output, log });
+	sender.send(HELD);
+
+	// When: the output is closed
+	close(output);
+
+	// Then: subscribers heard the close, then release ran, and its send was
+	// dropped: no value arrives after close()
+	assertEquals(
+		log,
+		["heard end", "released"],
+		"release should run after the close, with its sink inert",
+	);
+});
+
+Deno.test("a send from release after the output's end reaches no subscriber", () => {
+	/** The value the source sends, which the operator holds. */
+	const HELD = 7;
+
+	// Given: an operator that flushes in its release, holding one value
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const log: string[] = [];
+	const output = flushingInRelease({ source: receiver, log });
+	logHeard({ receiver: output, log });
+	sender.send(HELD);
+
+	// When: the source finishes, which ends the output
+	sender.done();
+
+	// Then: subscribers heard the end, then release ran, and its send was
+	// dropped, as on a close
+	assertEquals(
+		log,
+		["heard end", "released"],
+		"release should run after the end, with its sink inert",
+	);
+});
+
+Deno.test("a send from release after the source closes reaches no subscriber", () => {
+	/** The value the source sends, which the operator holds. */
+	const HELD = 7;
+
+	// Given: an operator that flushes in its release, holding one value
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const log: string[] = [];
+	const output = flushingInRelease({ source: receiver, log });
+	logHeard({ receiver: output, log });
+	sender.send(HELD);
+
+	// When: the source's sender closes, which ends the output
+	sender.close();
+
+	// Then: subscribers heard the end, then release ran, its send dropped
+	assertEquals(
+		log,
+		["heard end", "released"],
+		"release should run after the end, with its sink inert",
+	);
 });

@@ -30,7 +30,10 @@ export interface OperatorHandlers<in A, in Q> {
 	/**
 	 * Runs once, on the first of the output's end and its close: when the
 	 * output ends (through the sink, or a handler's panic), or when it
-	 * closes, before its subscribers hear the close.
+	 * closes. Either way it runs after the output's subscribers have heard
+	 * the end or the close, so the sink is inert by then: a `send` from
+	 * `release` is dropped. It is cleanup only (cancel timers, close other
+	 * subscriptions); flush what you hold in the observer's `Ended` arm.
 	 */
 	readonly release?: () => void;
 }

@@ -136,6 +136,27 @@ methods (`signal.inspect(…)`).
   using sender = room.sender;
   ```
 
+- **Defer a consumer's wait before adopting its sender.** An app's
+  teardown runs last in, first out, so a cleanup that awaits a consumer
+  (a `for await` loop over `values()`) registered after the sender is
+  adopted runs first, and waits for an end that only the sender's close,
+  still to come, would send: shutdown hangs, with no report
+  ([#331](https://github.com/ben-laird/sekhmet/issues/331)).
+
+  ```ts ignore
+  app.defer(async () => void (await shipper)); // runs last
+  app.adopt({ child: sender.lifetime(), fromParent: () => undefined });
+  ```
+
+- **A view's close comes before its cleanups.** Closing a view (by
+  `close()`, `using`, or its lifetime ending) delivers the close to its
+  subscribers as its lifetime starts ending, before any cleanup deferred
+  on (or child adopted into) that lifetime runs. So a cleanup that closes
+  the other view can't change the closer subscribers hear. An operator's
+  `release` runs last, after the close or the end has been heard, with its
+  sink inert: flush what it holds in the observer's `Ended` arm, not in
+  `release`.
+
 - **On a shared upstream, construction order decides who hears first.** An
   operator attaches to its source when it is built, so in
   `receiver.merge([receiver.map((n) => n * 10)])` the mapped view, built

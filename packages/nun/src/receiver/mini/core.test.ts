@@ -1,14 +1,16 @@
 import { unionKinds } from "@sekhmet/enum/core/mini";
 import { Err, isErr, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
-import { isOkAnd, isPanicked } from "@sekhmet/panic/outcome/mini";
+import { isOkAnd, isPanicked, unwrap } from "@sekhmet/panic/outcome/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { isPending, wait } from "@sekhmet/vow/mini";
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import type { Ending } from "@/src/ending/mini/core.ts";
-import { isDone } from "@/src/ending/mini/predicates.ts";
+import type { Closer, Ending } from "@/src/ending/mini/core.ts";
+import { isClosed, isDone } from "@/src/ending/mini/predicates.ts";
+import { unwrapClosed } from "@/src/ending/mini/unwrap.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
+import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
 import { channel } from "./channel.ts";
 import {
 	close,
@@ -25,6 +27,19 @@ function kindsOf<T>(receiver: Receiver<T>): string[] {
 	const heard: string[] = [];
 	subscribe(receiver, (signal) => void heard.push(unionKinds(signal)));
 	return heard;
+}
+
+/** Subscribes to a receiver, recording the closer of each `Closed` end it hears. */
+function closersOf<T>(receiver: Receiver<T>): Closer[] {
+	const closers: Closer[] = [];
+	subscribe(receiver, (signal) => {
+		if (!isEnded(signal)) return;
+		const end = unwrapEnded(signal);
+		if (isOkAnd(end, isClosed)) {
+			closers.push(unwrapClosed(unwrap(end)).by);
+		}
+	});
+	return closers;
 }
 
 Deno.test("anyone may subscribe to a receiver, and every subscriber hears every signal", () => {
@@ -92,6 +107,57 @@ Deno.test("closing a receiver delivers Closed by receiver once, and refuses its 
 		unionKinds(sender.lifetime().phase()),
 		"Alive",
 		"closing the receiver should leave the sender alive",
+	);
+});
+
+Deno.test("a receiver delivers its close before a cleanup deferred on its lifetime runs", () => {
+	/** Who closed: the receiver, though its cleanup closes the sender. */
+	const CLOSER: Closer = "receiver";
+
+	// Given: a receiver whose lifetime defers closing its sender
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const closers = closersOf(receiver);
+	lifetime(receiver).defer(() => void sender.close());
+
+	// When: the receiver is closed
+	close(receiver);
+
+	// Then: its subscribers heard the receiver close, and the cleanup ran
+	assertEquals(
+		closers,
+		[CLOSER],
+		"subscribers should hear the closer who closed, not the cleanup's",
+	);
+
+	assertEquals(
+		unionKinds(sender.lifetime().phase()),
+		"Ended",
+		"the deferred cleanup should still run, after the close",
+	);
+});
+
+Deno.test("a view built by map delivers its close before a cleanup deferred on its lifetime runs", () => {
+	/** Who closed: the mapped view, though its cleanup closes the sender. */
+	const CLOSER: Closer = "receiver";
+
+	// Given: a mapped view whose lifetime defers closing the channel's sender
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const doubled = map(receiver, (n) => n * 2);
+	const closers = closersOf(doubled);
+	lifetime(doubled).defer(() => void sender.close());
+
+	// When: the mapped view is closed
+	close(doubled);
+
+	// Then: its subscribers heard the view close, not the sender
+	assertEquals(
+		closers,
+		[CLOSER],
+		"the view's subscribers should hear the view's own close",
 	);
 });
 

@@ -25,8 +25,11 @@ import { Receiver } from "./core.ts";
 
 /**
  * Builds the read view of a node. Closing the receiver, however its
- * lifetime ends, runs `release` first (stop hearing sources, cancel
- * timers), then delivers `Ended(Ok(closed))` to the node, if it has a `closed`.
+ * lifetime ends, delivers `Ended(Ok(closed))` to the node first, if it has
+ * a `closed`, as the lifetime starts ending (its `ending` signal), so no
+ * cleanup on its lifetime runs before the close. Then the teardown runs:
+ * the cleanups deferred on it, and last `release` (stop hearing sources,
+ * cancel timers), which finds the node ended and its sink inert.
  *
  * @param options The node, the panic runtime, what closing releases, and
  *   the end it delivers
@@ -48,9 +51,10 @@ export function receiverOf<T, R>({
 		panics,
 		disposeCause: undefined,
 	});
-	lifetime.defer(() => {
+	lifetime.ending.whenDispatched(() => {
 		if (isSome(closed)) node.deliver(Ended(Ok(unwrap(closed))));
 	});
+	// Registered first, so it runs last, after every cleanup deferred later
 	lifetime.defer(() => {
 		release();
 	});

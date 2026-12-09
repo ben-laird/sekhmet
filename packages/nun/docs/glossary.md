@@ -69,7 +69,9 @@ and [variant](../../../docs/glossary.md#variant), and
   `Ended(Panicked)`.
 - **Lifetime** (`.lifetime()`, `.close()`, `using`): each sender, receiver
   and subscription is its own `@sekhmet/lifetime` lifetime, owned by
-  nothing. `close()` is idempotent.
+  nothing. `close()` is idempotent. A view delivers its close as its
+  lifetime starts ending (its `ending` signal), before any cleanup deferred
+  on it runs, so subscribers hear the closer who closed.
 - **Edge** (`subscribe`, `values`, `for await`): where the synchronous
   graph meets a consumer: a synchronous listener, or async pull with
   `for await` over `values()`, which yields each value and holds the end in
@@ -87,7 +89,8 @@ and [variant](../../../docs/glossary.md#variant), and
   a combinator. `start` gets the output's **sink** (`send`, and `end` with
   any outcome, which also stops it hearing the source) and returns how it
   hears the source, and what the output's end or close, the first of them,
-  **releases**. An operator decides what its output's ends mean: through
+  **releases**, after subscribers have heard it, with the sink inert (a
+  `send` from `release` is dropped; flush in the observer's `Ended` arm). An operator decides what its output's ends mean: through
   `sink.end`, and through `carry`, which turns the source's ends into the
   output's end type (what closing the output delivers). The output hears the
   source before `start` runs, so `start` should subscribe last. It runs

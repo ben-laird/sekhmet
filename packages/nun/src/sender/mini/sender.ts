@@ -99,7 +99,8 @@ export class Sender<in T> {
 			disposeCause: undefined,
 		});
 		const by: Closer = "sender";
-		this.#lifetime.defer(() => {
+		// On `ending`, not `defer`: the close is delivered before every cleanup
+		this.#lifetime.ending.whenDispatched(() => {
 			deliver(Ended(Returned(Closed({ by }))));
 		});
 	}

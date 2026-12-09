@@ -34,7 +34,7 @@ import { receiverOf } from "./node.ts";
 export interface OperatorSink<in T, in R> {
 	/**
 	 * Delivers `Next(value)` to the output's subscribers; nothing once the
-	 * output has ended.
+	 * output has ended or closed, as in `release`.
 	 */
 	readonly send: (value: T) => void;
 	/**
@@ -57,7 +57,10 @@ export interface OperatorHandlers<in A, in Q> {
 	/**
 	 * Runs once, on the first of the output's end and its close: when the
 	 * output ends (through the sink, or a handler's panic), or when it
-	 * closes, before its subscribers hear the close.
+	 * closes. Either way it runs after the output's subscribers have heard
+	 * the end or the close, so the sink is inert by then: a `send` from
+	 * `release` is dropped. It is cleanup only (cancel timers, close other
+	 * subscriptions); flush what you hold in the observer's `Ended` arm.
 	 */
 	readonly release?: () => void;
 }
@@ -126,8 +129,8 @@ export interface NewEndOperator<A, Q, T, R> {
  * The output hears `source` before `start` runs, and holds what it hears
  * meanwhile (an end, if `source` already ended) until `start` returns.
  * It runs under the source's panic runtime. Its end or its close, the
- * first of them, runs the handlers' `release` and stops it hearing
- * `source`; `source` itself is untouched. If `start`, `carry` or a handler
+ * first of them, once its subscribers have heard it, runs the handlers'
+ * `release` and stops it hearing `source`; `source` itself is untouched. If `start`, `carry` or a handler
  * throws, the panic is reported once, the output stops hearing `source`,
  * and its subscribers get `Ended(Panicked(payload))`; a throw while the
  * operator is applied returns an output that has already ended.

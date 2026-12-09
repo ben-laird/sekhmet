@@ -4,15 +4,21 @@
  */
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini";
+import * as options from "@sekhmet/enum/option/mini";
 import * as main from "@sekhmet/enum/result";
 import { isOk, Ok, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
+import * as outcomes from "@sekhmet/panic/outcome/mini";
 import { assertEquals } from "@std/assert";
+import { closed } from "@/src/ending/mini/accessors.ts";
+import type { Closing } from "@/src/ending/mini/core.ts";
 import { channel } from "@/src/receiver/mini/channel.ts";
 import { close, subscribe } from "@/src/receiver/mini/core.ts";
 import * as nun from "@/src/sender/main/mod.ts";
 import * as signals from "@/src/signal/main/mod.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
+import { isEnded } from "@/src/signal/mini/predicates.ts";
+import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
 import { Sender } from "./sender.ts";
 
 /** Describes a signal: its value, or how the stream ended. */
@@ -54,6 +60,35 @@ Deno.test("mini's channel hands out a mini sender, whose sends return mini Resul
 	);
 
 	assertEquals(heard, ["next 1", "ended"], "the subscriber should hear both");
+});
+
+Deno.test("a sender delivers its close before a cleanup deferred on its lifetime runs", () => {
+	/** Who closed: the sender, though its cleanup closes the receiver. */
+	const CLOSING: Closing = { by: "sender" };
+
+	// Given: a sender whose lifetime defers closing its receiver
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const closings: Closing[] = [];
+	subscribe(receiver, (signal) => {
+		if (!isEnded(signal)) return;
+		const end = unwrapEnded(signal);
+		if (!outcomes.isOk(end)) return;
+		const closing = closed(outcomes.unwrap(end));
+		if (options.isSome(closing)) closings.push(options.unwrap(closing));
+	});
+	sender.lifetime().defer(() => void close(receiver));
+
+	// When: the sender is closed
+	sender.close();
+
+	// Then: the subscriber heard the sender close
+	assertEquals(
+		closings,
+		[CLOSING],
+		"subscribers should hear the closer who closed, not the cleanup's",
+	);
 });
 
 Deno.test("once a mini receiver closes, a send is refused by the receiver", () => {
