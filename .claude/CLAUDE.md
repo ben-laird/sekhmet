@@ -210,7 +210,8 @@ Packages (`packages/`):
   supervisor ties a failure to its own sink). A source that can fail sends
   `Result`s, and `failFast` ends at the first `Err` with
   `Ended(Ok(Err(error)))`. A main receiver's ends are main values (main
-  `channel`'s `Ending`s, main `failFast`'s `Result`s), and main
+  `channel`'s `Ending`s, main `failFast`'s `Result`s, and a mini
+  receiver's `Ending` and `Result` ends through `Receiver.fromMini`), and main
   `for await` is main `values()`; `Sender` and `Subscription` are
   main/mini, so mini hands out no main value.
   Combinators on the receiver (main/mini): `map`, `filter`, `distinct`,

@@ -30,14 +30,16 @@
  */
 
 import type { Result } from "@sekhmet/enum/result";
+import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@sekhmet/nun/ending";
-import { getStructParams } from "@sekhmet/primordials/struct";
+import type { Ending as MiniEnding } from "@/src/ending/mini/core.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Subscription } from "@/src/subscription/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import * as core from "./core.ts";
 import * as failure from "./fail-fast.ts";
+import { withMainEnds } from "./main-ends.ts";
 import { type Meta, receiverMeta } from "./meta.ts";
 
 export type {
@@ -96,15 +98,82 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	readonly meta: Meta = receiverMeta(this);
 
 	/**
-	 * Views a mini {@linkcode mini.Receiver} as a main `Receiver`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
+	 * Views a mini `Receiver` as a main `Receiver` whose ends are main
+	 * values, so a receiver built with mini meets main code with no operator
+	 * in between; a main receiver comes back as it is. The view shares the
+	 * receiver's state: its lifetime, its audience and its subscriptions'
+	 * presence are the mini receiver's own.
 	 *
-	 * @param self - The Receiver to convert
-	 * @returns A main `Receiver` built from `self`'s params
+	 * Its ends convert per value, as they pass: every mini `Ending` comes out a
+	 * main `Ending`, and every mini `Result` a main `Result`, whose `Ok`'s mini
+	 * `Ending` comes out main too. That includes a `Result` end of your own,
+	 * not only `failFast`'s; a main value is a mini one too, so its type still
+	 * holds. Any other end passes through unchanged, and so does an end that
+	 * is already main. Values are untouched.
+	 *
+	 * Its first overload takes a main receiver, which comes back with its type
+	 * as it is: a main receiver's ends are main already.
+	 *
+	 * @template T - The type of the values
+	 * @template R - The type of the end
+	 * @param self - The receiver to view
+	 * @returns A main `Receiver` over `self`'s node, handing out main ends
+	 * @example
+	 * ```ts
+	 * import { Ending } from "@sekhmet/nun/ending";
+	 * import { Receiver } from "@sekhmet/nun/receiver";
+	 * import { channel } from "@sekhmet/nun/receiver/mini";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { assert } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const ends: Ending[] = [];
+	 * Receiver.fromMini(receiver).subscribe((signal) => {
+	 * 	signal.ended().inspect((outcome) => void ends.push(outcome.unwrap()));
+	 * });
+	 *
+	 * sender.done();
+	 * assert(ends[0] instanceof Ending, "the end should be a main Ending");
+	 * assert(ends[0].isDone(), "the end should be Done");
+	 * ```
 	 */
+	static fromMini<T, R = Ending>(self: Receiver<T, R>): Receiver<T, R>;
+	/**
+	 * Views a mini receiver of `Ending`s as main: its ends come out main
+	 * `Ending`s.
+	 *
+	 * @template T - The type of the values
+	 * @param self - The receiver to view
+	 * @returns A main `Receiver` ending with main `Ending`s
+	 */
+	static fromMini<T>(self: mini.Receiver<T, MiniEnding>): Receiver<T, Ending>;
+	/**
+	 * Views a mini receiver of `Result` ends as main (`failFast`'s): its ends
+	 * come out main `Result`s, whose `Ok`'s `Ending` is main.
+	 *
+	 * @template T - The type of the values
+	 * @template E - The type of the error
+	 * @param self - The receiver to view
+	 * @returns A main `Receiver` ending with main `Result`s of main `Ending`s
+	 */
+	static fromMini<T, E>(
+		self: mini.Receiver<T, MiniResult<MiniEnding, E>>,
+	): Receiver<T, Result<Ending, E>>;
+	/**
+	 * Views any other mini receiver as main, its end type as it is; a mini
+	 * `Ending` or `Result` end still comes out main at runtime, a main value
+	 * being a mini one too.
+	 *
+	 * @template T - The type of the values
+	 * @template R - The type of the end
+	 * @param self - The receiver to view
+	 * @returns A main `Receiver` over `self`'s node
+	 */
+	static fromMini<T, R = Ending>(self: mini.Receiver<T, R>): Receiver<T, R>;
 	static fromMini<T, R = Ending>(self: mini.Receiver<T, R>): Receiver<T, R> {
 		if (self instanceof Receiver) return self;
 
-		return new Receiver(getStructParams(self));
+		return withMainEnds(self);
 	}
 
 	/**

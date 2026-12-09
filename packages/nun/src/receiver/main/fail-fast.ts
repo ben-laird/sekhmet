@@ -52,7 +52,8 @@ import { Receiver as MainReceiver } from "./receiver.ts";
 export function failFast<T, E, R>(
 	self: Receiver<Result<T, E>, R>,
 ): MainReceiver<T, Result<R, E>> {
-	return MainReceiver.fromMini(
+	// Explicit: TypeScript can match a generic R against the Result overload
+	return MainReceiver.fromMini<T, Result<R, E>>(
 		liftFailures({
 			source: self,
 			ok: (end: R) => Ok<R, E>(end),

@@ -1851,6 +1851,12 @@ export const FEATURES: readonly Feature[] = [
 			Channel: "@sekhmet/nun/channel",
 			stamp: "@sekhmet/nun/receiver",
 		},
+		// A mini receiver's view hands out main ends: `fromMini` makes each end
+		// main as it passes (a mini Ending, a mini Result and its Ok's Ending).
+		fromMini: {
+			function: "withMainEnds",
+			module: "packages/nun/src/receiver/main/main-ends.ts",
+		},
 		borrows: [
 			{
 				entrypoint: "@sekhmet/nun/receiver",

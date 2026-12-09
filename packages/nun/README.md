@@ -102,6 +102,7 @@ defined in its [glossary](./docs/glossary.md).
 | `.closeWhenUnobserved()`                              | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                                                                                                                                                                   |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                                                                                                                                                          |
 | `realScheduler()`, `new VirtualScheduler()`, `.run()` | the runtime's clock and timers; a virtual clock that plays a timeline synchronously, and lists its pending due times with `.pending()`                                                                                                                                                                                                                            |
+| `Receiver.fromMini(miniReceiver)`                     | view a mini receiver as main, sharing its node and lifetime, with its ends made main: a mini `Ending` comes out a main `Ending`, a mini `Result` (`failFast`'s, or your own) a main `Result` whose `Ok`'s `Ending` is main; any other end as it is                                                                                                                |
 | `SignalValue<S>`, `SignalEnd<S>`                      | a signal type's value and end types, mini or main, read from its variants; what a mini function's whole-signal overload infers with                                                                                                                                                                                                                               |
 | `Signal`, `Ending`, `SubscriptionStatus`, `Presence`  | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini; match one with `match` from `@sekhmet/enum/core/mini`                                                                                                                                                                                                                    |
 
@@ -113,6 +114,35 @@ out only mini values: mini's `channel` gives a mini `Sender`
 (`@sekhmet/nun/sender/mini`), whose `send` and `done` return mini
 `Result`s, and mini's `subscribe` a mini `Subscription`
 (`@sekhmet/nun/subscription/mini`), whose status is mini.
+
+A receiver built with mini meets main code through `Receiver.fromMini`,
+which every main method calls on a mini argument's result too: its ends
+come out main, so an app built with main hears main `Ending`s from a
+widget built with mini. It converts per value: a mini `Result` end of your
+own comes out a main `Result` too. To type a merged mini arm's end as
+main, view it first:
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel, Ending, Receiver } from "@sekhmet/nun";
+import * as mini from "@sekhmet/nun/receiver/mini";
+
+const panics = definePanicRuntime();
+const app = channel<number>({ panics });
+const widget = mini.channel<number>({ panics });
+const merged: Receiver<number, Ending> = app.receiver.merge([
+	Receiver.fromMini(widget.receiver),
+]);
+const ends: Ending[] = [];
+merged.subscribe((signal) => {
+	signal.ended().inspect((outcome) => void ends.push(outcome.unwrap()));
+});
+
+app.sender.done();
+widget.sender.done();
+assertEquals(ends[0] instanceof Ending && ends[0].isDone(), true);
+```
 
 The root, `@sekhmet/nun`, exports classes, functions and types, but no
 variant constructors, since `Ended` names both a `Signal` and a

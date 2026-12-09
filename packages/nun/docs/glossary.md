@@ -40,6 +40,11 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Receiver** (`Receiver<out T, out R>`): the read-only view, and the
   grouping: anyone may subscribe. It carries every combinator. Covariant in
   its values and its end.
+- **Main view** (`Receiver.fromMini(receiver)`): a mini receiver seen as
+  main, over the same node and lifetime. Its ends come out main, per
+  value: a mini `Ending` as a main one, a mini `Result` (`failFast`'s or
+  your own) as a main one whose `Ok`'s `Ending` is main; any other end as
+  it is. Every main method returns one.
 - **Channel** (`channel({ panics })`): making a node and handing out its two
   views, never the node.
 
