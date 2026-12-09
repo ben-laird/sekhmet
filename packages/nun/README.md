@@ -97,7 +97,7 @@ defined in its [glossary](./docs/glossary.md).
 | `.failFast()`                                         | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`                                                                                                                                                                                  |
 | `.merge([b, c])`, `.merge({ inputs, onErr })`         | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (`onErr: "stop"`) or a panic; `onErr: "drain"` retires an erring arm and ends with its `Err` once every arm has ended                                                                 |
 | `.debounce({ delay, scheduler })`                     | the last value of each burst, once the source is quiet                                                                                                                                                                                                                                 |
-| `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type                                                                                                                                                           |
+| `operator({ source, start, carry? })`                 | write a combinator: `start(sink)` hears the source and sends or ends through the sink; `carry` maps ends into a new end type; to compose after one that changes the end (`failFast`), be generic in it: `throttle<T, R>`, not `throttle<T>`                                            |
 | `.meta.audience()`                                    | who is listening to a view's node, read from its `meta` (on a receiver, a sender and an operator's sink): `observers()`, the count now; `presence()`, a new receiver of `Joined({ count })` and `Left({ count })`, the current count first; mini's is `audience(view)`                 |
 | `.closeWhenUnobserved()`                              | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                                                                                        |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`       | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                                                                               |
@@ -121,11 +121,25 @@ variant constructors, since `Ended` names both a `Signal` and a
 `@sekhmet/nun/status`, and `Joined` and `Left` from
 `@sekhmet/nun/presence`.
 
-A mini free function called on a main `Signal` may need explicit type
-arguments (`inspect<number, Ending>(signal, …)`): a main signal holds main
-payloads, so TypeScript can mix up `Next`'s value and `Ended`'s outcome.
-Enum's free `match` infers without them, and so do the main signal's own
-methods (`signal.inspect(…)`).
+A mini free function infers its types from a main `Signal` too, an object
+payload included: its second overload reads the signal as a whole
+(`SignalValue` and `SignalEnd`), so it needs no type arguments.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { Next, type Signal } from "@sekhmet/nun/signal";
+import * as mini from "@sekhmet/nun/signal/mini";
+
+type Hit = { id: string };
+const signal: Signal<Hit> = Next({ id: "a" });
+const seen: string[] = [];
+mini.inspect(signal, (hit) => void seen.push(hit.id));
+assertEquals(seen, ["a"]);
+```
+
+Explicit type arguments (`mini.inspect<Hit, Ending>(signal, …)`) still pick the
+first overload. Enum's free `match` infers too, and so do the main signal's
+own methods (`signal.inspect(…)`).
 
 ## Who's listening
 

@@ -137,6 +137,15 @@ function toMiniStart<A, Q, T, R>(
  * `carry` is reported once, and the output has already ended with
  * `Panicked`.
  *
+ * A combinator you build on it composes after one that changes the end
+ * (such as `failFast`, whose end is a `Result`) only when it is generic in
+ * its end type too. `<T>` alone fixes the end to `Ending`:
+ *
+ * ```ts ignore
+ * function throttle<T, R>(source: Receiver<T, R>): Receiver<T, R>; // after failFast too
+ * function throttle<T>(source: Receiver<T>): Receiver<T>; // an `Ending` end only
+ * ```
+ *
  * @template A The type of the source's values
  * @template Q The type of the source's end
  * @template T The type of the output's values
