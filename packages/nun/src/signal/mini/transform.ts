@@ -7,7 +7,13 @@
 
 import { match } from "@sekhmet/enum/core/mini";
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
-import { Ended, Next, type Signal } from "./core.ts";
+import {
+	Ended,
+	Next,
+	type Signal,
+	type SignalEnd,
+	type SignalValue,
+} from "./core.ts";
 
 /**
  * Maps a `Next` signal's value, and passes an end through unchanged.
@@ -30,6 +36,26 @@ import { Ended, Next, type Signal } from "./core.ts";
  * assertEquals(map(Ended(Ok(Done())), (n: number) => n * 2), Ended(Ok(Done())));
  * ```
  */
+export function map<T, R, U>(
+	self: Signal<T, R>,
+	mapping: (value: T) => U,
+): Signal<U, R>;
+/**
+ * `map` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @template U The type of the mapped values
+ * @param self The signal
+ * @param mapping Maps the value
+ * @returns `Next(mapping(value))`, or the same end
+ */
+export function map<S extends Signal<unknown, unknown>, U>(
+	self: S,
+	mapping: (value: SignalValue<S>) => U,
+): Signal<U, SignalEnd<S>>;
 export function map<T, R, U>(
 	self: Signal<T, R>,
 	mapping: (value: T) => U,
@@ -65,6 +91,26 @@ export function map<T, R, U>(
 export function mapEnded<T, R, S>(
 	self: Signal<T, R>,
 	mapping: (outcome: Outcome<R>) => Outcome<S>,
+): Signal<T, S>;
+/**
+ * `mapEnded` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @template Q The type of the mapped end
+ * @param self The signal
+ * @param mapping Maps the outcome
+ * @returns `Ended(mapping(outcome))`, or the same value
+ */
+export function mapEnded<S extends Signal<unknown, unknown>, Q>(
+	self: S,
+	mapping: (outcome: Outcome<SignalEnd<S>>) => Outcome<Q>,
+): Signal<SignalValue<S>, Q>;
+export function mapEnded<T, R, S>(
+	self: Signal<T, R>,
+	mapping: (outcome: Outcome<R>) => Outcome<S>,
 ): Signal<T, S> {
 	return match(self)({
 		Next: (value) => Next<T, S>(value),
@@ -91,6 +137,25 @@ export function mapEnded<T, R, S>(
  * assertEquals(seen, [1]);
  * ```
  */
+export function inspect<T, R>(
+	self: Signal<T, R>,
+	f: (value: T) => void,
+): Signal<T, R>;
+/**
+ * `inspect` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @param self The signal
+ * @param f Sees the value
+ * @returns The same signal
+ */
+export function inspect<S extends Signal<unknown, unknown>>(
+	self: S,
+	f: (value: SignalValue<S>) => void,
+): Signal<SignalValue<S>, SignalEnd<S>>;
 export function inspect<T, R>(
 	self: Signal<T, R>,
 	f: (value: T) => void,
@@ -124,6 +189,25 @@ export function inspect<T, R>(
  * assertEquals(seen, [true]);
  * ```
  */
+export function inspectEnded<T, R>(
+	self: Signal<T, R>,
+	f: (outcome: Outcome<R>) => void,
+): Signal<T, R>;
+/**
+ * `inspectEnded` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @param self The signal
+ * @param f Sees the outcome
+ * @returns The same signal
+ */
+export function inspectEnded<S extends Signal<unknown, unknown>>(
+	self: S,
+	f: (outcome: Outcome<SignalEnd<S>>) => void,
+): Signal<SignalValue<S>, SignalEnd<S>>;
 export function inspectEnded<T, R>(
 	self: Signal<T, R>,
 	f: (outcome: Outcome<R>) => void,

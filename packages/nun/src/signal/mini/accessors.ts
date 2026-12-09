@@ -9,7 +9,7 @@
 import { match } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
-import type { Signal } from "./core.ts";
+import type { Signal, SignalEnd } from "./core.ts";
 
 /**
  * Reads how the stream ended.
@@ -31,6 +31,20 @@ import type { Signal } from "./core.ts";
  * assertEquals(isNone(ended(Next(1))), true);
  * ```
  */
+export function ended<T, R>(self: Signal<T, R>): Option<Outcome<R>>;
+/**
+ * `ended` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @param self The signal to read
+ * @returns `Some(outcome)` for `Ended`, otherwise `None`
+ */
+export function ended<S extends Signal<unknown, unknown>>(
+	self: S,
+): Option<Outcome<SignalEnd<S>>>;
 export function ended<T, R>(self: Signal<T, R>): Option<Outcome<R>> {
 	return match(self)({
 		Next: () => None<Outcome<R>>(),

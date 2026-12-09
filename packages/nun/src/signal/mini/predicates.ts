@@ -11,7 +11,7 @@ import {
 	isolateAnd,
 } from "@sekhmet/enum/core/mini";
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
-import type { Signal, SignalVariants } from "./core.ts";
+import type { Signal, SignalEnd, SignalValue, SignalVariants } from "./core.ts";
 
 /**
  * Checks whether the signal carries a value.
@@ -34,6 +34,23 @@ import type { Signal, SignalVariants } from "./core.ts";
  * assertEquals(isNext(Ended(Ok(Done()))), false);
  * ```
  */
+export function isNext<T, R>(
+	self: Signal<T, R>,
+): self is Enum<Isolate<SignalVariants<T, R>, "Next">> & Signal<T, R>;
+/**
+ * `isNext` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @param self The signal to check
+ * @returns Whether it is `Next`
+ */
+export function isNext<S extends Signal<unknown, unknown>>(
+	self: S,
+): self is S &
+	Enum<Isolate<SignalVariants<SignalValue<S>, SignalEnd<S>>, "Next">>;
 export function isNext<T, R>(
 	self: Signal<T, R>,
 ): self is Enum<Isolate<SignalVariants<T, R>, "Next">> & Signal<T, R> {
@@ -61,6 +78,26 @@ export function isNext<T, R>(
  * assertEquals(isNextAnd(Next(3), (n) => n % 2 === 0), false);
  * ```
  */
+export function isNextAnd<T, R, U extends T>(
+	self: Signal<T, R>,
+	predicate: ((value: T) => value is U) | ((value: T) => boolean),
+): self is Enum<Isolate<SignalVariants<U, R>, "Next">> & Signal<U, R>;
+/**
+ * `isNextAnd` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @param self The signal to check
+ * @param predicate Tests the value
+ * @returns Whether it is `Next` and the predicate holds
+ */
+export function isNextAnd<S extends Signal<unknown, unknown>>(
+	self: S,
+	predicate: (value: SignalValue<S>) => boolean,
+): self is S &
+	Enum<Isolate<SignalVariants<SignalValue<S>, SignalEnd<S>>, "Next">>;
 export function isNextAnd<T, R, U extends T>(
 	self: Signal<T, R>,
 	predicate: ((value: T) => value is U) | ((value: T) => boolean),
@@ -92,6 +129,23 @@ export function isNextAnd<T, R, U extends T>(
  */
 export function isEnded<T, R>(
 	self: Signal<T, R>,
+): self is Enum<Isolate<SignalVariants<T, R>, "Ended">> & Signal<never, R>;
+/**
+ * `isEnded` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @param self The signal to check
+ * @returns Whether it is `Ended`
+ */
+export function isEnded<S extends Signal<unknown, unknown>>(
+	self: S,
+): self is S &
+	Enum<Isolate<SignalVariants<SignalValue<S>, SignalEnd<S>>, "Ended">>;
+export function isEnded<T, R>(
+	self: Signal<T, R>,
 ): self is Enum<Isolate<SignalVariants<T, R>, "Ended">> & Signal<never, R> {
 	return isolate(self, "Ended");
 }
@@ -117,6 +171,26 @@ export function isEnded<T, R>(
  * assertEquals(isEndedAnd(Ended(Ok(Done())), isPanicked), false);
  * ```
  */
+export function isEndedAnd<T, R>(
+	self: Signal<T, R>,
+	predicate: (outcome: Outcome<R>) => boolean,
+): self is Enum<Isolate<SignalVariants<T, R>, "Ended">> & Signal<never, R>;
+/**
+ * `isEndedAnd` on a signal read as a whole, main or mini: its value and end
+ * types come from `S` ({@linkcode SignalValue}, {@linkcode SignalEnd}), so a
+ * main `Signal` with an object payload infers them. The first overload,
+ * generic in `T` and `R`, takes explicit type arguments and generic signals.
+ *
+ * @template S The signal type
+ * @param self The signal to check
+ * @param predicate Tests the outcome
+ * @returns Whether it is `Ended` and the predicate holds
+ */
+export function isEndedAnd<S extends Signal<unknown, unknown>>(
+	self: S,
+	predicate: (outcome: Outcome<SignalEnd<S>>) => boolean,
+): self is S &
+	Enum<Isolate<SignalVariants<SignalValue<S>, SignalEnd<S>>, "Ended">>;
 export function isEndedAnd<T, R>(
 	self: Signal<T, R>,
 	predicate: (outcome: Outcome<R>) => boolean,

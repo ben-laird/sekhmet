@@ -6,6 +6,7 @@
 
 import { Enum, type Split } from "@sekhmet/enum/core/mini";
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
+import type { struct } from "@sekhmet/primordials/struct";
 import type { Ending } from "@/src/ending/mini/core.ts";
 
 /**
@@ -62,6 +63,65 @@ export type { Variants as SignalVariants };
  * ```
  */
 export class Signal<out T, out R = Ending> extends Enum<Variants<T, R>> {}
+
+/**
+ * The type of a signal's values, read from the `Next` variant its struct
+ * params hold, a real member, so it reads a main `Signal` too, whose own
+ * `Ended` holds a main `Outcome`. A mini function's second overload takes
+ * the signal as a whole and reads its value type with this, so it infers
+ * from a main `Signal` whose value is an object, which inferring `T` and
+ * `R` from `Signal<T, R>` doesn't (R6).
+ *
+ * @example
+ * ```ts
+ * import { assertType, type IsExact } from "@std/testing/types";
+ * import type { Signal, SignalValue } from "@sekhmet/nun/signal/mini";
+ *
+ * type Hit = { id: string };
+ * assertType<IsExact<SignalValue<Signal<Hit>>, Hit>>(true);
+ * ```
+ *
+ * @template S The signal type
+ */
+export type SignalValue<S extends Signal<unknown, unknown>> =
+	S[typeof struct]["variant"] extends infer V
+		? V extends [kind: "Next", value: infer T]
+			? T
+			: never
+		: never;
+
+/**
+ * The type of a signal's end, read from the `Ok` of the `Outcome` its
+ * `Ended` variant holds, mini or main, as {@linkcode SignalValue} reads
+ * its value.
+ *
+ * @example
+ * ```ts
+ * import { assertType, type IsExact } from "@std/testing/types";
+ * import type { Ending } from "@sekhmet/nun/ending/mini";
+ * import type { Signal, SignalEnd } from "@sekhmet/nun/signal/mini";
+ *
+ * assertType<IsExact<SignalEnd<Signal<number>>, Ending>>(true);
+ * ```
+ *
+ * @template S The signal type
+ */
+export type SignalEnd<S extends Signal<unknown, unknown>> =
+	S[typeof struct]["variant"] extends infer V
+		? V extends [
+				kind: "Ended",
+				value: Record<
+					typeof struct,
+					{
+						variant:
+							| [kind: "Ok", value: infer R]
+							| [kind: "Panicked", payload: unknown];
+					}
+				>,
+			]
+			? R
+			: never
+		: never;
 
 /**
  * Constructs a signal carrying a value (the `Next` variant).

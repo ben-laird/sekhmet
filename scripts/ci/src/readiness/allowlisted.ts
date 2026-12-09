@@ -76,6 +76,8 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["signal/mini/core.ts", "Variants", "Outcome"],
 	["signal/mini/core.ts", "Signal", "Enum"],
 	["signal/mini/core.ts", "Ended", "Outcome"],
+	["signal/mini/core.ts", "SignalValue", "struct"],
+	["signal/mini/core.ts", "SignalEnd", "struct"],
 	["signal/mini/predicates.ts", "isNext", "Enum"],
 	["signal/mini/predicates.ts", "isNext", "Isolate"],
 	["signal/mini/predicates.ts", "isNextAnd", "Enum"],

@@ -35,6 +35,8 @@ import type { Outcome as MiniOutcome } from "@sekhmet/panic/outcome/mini";
 import { getStructParams, struct } from "@sekhmet/primordials/struct";
 import * as mini from "../mini/mod.ts";
 
+export type { SignalEnd, SignalValue } from "../mini/mod.ts";
+
 /**
  * What a node delivers to its observers, in order: values, then at most
  * one end. `Next` is the primary variant, as `Ok` is `Result`'s: the bare
