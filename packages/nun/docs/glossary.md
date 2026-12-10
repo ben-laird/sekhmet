@@ -46,7 +46,10 @@ and [variant](../../../docs/glossary.md#variant), and
   it keeps that ending and refuses with it. Its callbacks run under the
   inner sender's panic runtime: a throw is reported once and closes the
   view, whose later sends are refused with `Closed({ by: "sender" })`. Its
-  audience is the inner sender's (a fan-out's sums its targets').
+  audience describes where its sends would go: while it is live, the inner
+  sender's count (a fan-out's sums its live targets', so a dropped target
+  leaves the sum); once it has ended, nobody, and its presence stream
+  falls to `Left({ count: 0 })` and ends.
 - **Preprocess** (`preprocess(f)`): the sender-side contramap: a `Sender<U>`
   over a `Sender<T>`, given `f: U → T`, which runs before each send. Not
   `map`, which reads backwards on a sender.

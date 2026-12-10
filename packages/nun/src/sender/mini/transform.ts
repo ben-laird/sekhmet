@@ -8,7 +8,9 @@
 
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { AUDIENCE, PANICS } from "@/src/kernel/nun.ts";
+import { miniAudience } from "@/src/receiver/mini/node.ts";
 import { derivedDeliver, filtering, preprocessing } from "./derive.ts";
+import { reachOf } from "./reach.ts";
 import { Sender } from "./sender.ts";
 
 /**
@@ -27,7 +29,11 @@ import { Sender } from "./sender.ts";
  * - **A throwing `f`** runs under `self`'s panic runtime: the throw is
  *   reported once, the view closes itself, and that send and every later
  *   one are refused with `Closed({ by: "sender" })`. `self` is untouched.
- * - **Its audience** is `self`'s.
+ * - **Its audience** counts `self`'s while the view is live, since it
+ *   describes where the view's sends would go. Once the view has ended
+ *   (closed, done, panicked, or keeping a refusal of `self`'s), it counts
+ *   nobody, and its presence stream hears a last `Left({ count: 0 })` if
+ *   its count was above 0, then ends, as a closed receiver's does.
  *
  * @template T The type of the values `self` sends
  * @template U The type of the values the derived sender takes
@@ -62,12 +68,14 @@ export function preprocess<T, U>(
 	f: (value: U) => T,
 ): Sender<U> {
 	const panics = self[PANICS];
+	const reach = reachOf({ audiences: [self[AUDIENCE]] });
 	const view: Sender<U> = new Sender<U>({
 		deliver: derivedDeliver<U, Ending>({
 			pass: preprocessing({ panics, f, send: (value) => self.send(value) }),
 			close: () => view.close(),
+			reach,
 		}),
-		audience: self[AUDIENCE],
+		audience: miniAudience({ census: reach.census, panics }),
 		panics,
 	});
 	return view;
@@ -83,7 +91,8 @@ export function preprocess<T, U>(
  * Once `self` refuses, the view keeps that `Ending` and refuses with it. A
  * throwing predicate runs under `self`'s panic runtime, as `preprocess`'s
  * `f` does: the throw is reported once, and the view closes itself. Its
- * audience is `self`'s.
+ * audience counts `self`'s while the view is live, and nobody once it has
+ * ended, as `preprocess`'s does.
  *
  * @template T The type of the values
  * @param self The sender to write to
@@ -116,6 +125,7 @@ export function filter<T>(
 	predicate: (value: T) => boolean,
 ): Sender<T> {
 	const panics = self[PANICS];
+	const reach = reachOf({ audiences: [self[AUDIENCE]] });
 	const view: Sender<T> = new Sender<T>({
 		deliver: derivedDeliver<T, Ending>({
 			pass: filtering({
@@ -124,8 +134,9 @@ export function filter<T>(
 				send: (value) => self.send(value),
 			}),
 			close: () => view.close(),
+			reach,
 		}),
-		audience: self[AUDIENCE],
+		audience: miniAudience({ census: reach.census, panics }),
 		panics,
 	});
 	return view;

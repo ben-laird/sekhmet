@@ -33,9 +33,9 @@ import {
 	filtering,
 	type Pass,
 	preprocessing,
-	summedCensus,
 } from "../mini/derive.ts";
 import * as mini from "../mini/mod.ts";
+import { type Reach, reachOf } from "../mini/reach.ts";
 
 /**
  * Where a main sender's signals go: it takes a main signal, whose end is a
@@ -237,7 +237,12 @@ export class Sender<in T> extends mini.Sender<T> {
 	 *   is reported once, the view closes itself, and that send and every
 	 *   later one are refused with `Closed({ by: "sender" })`. This sender is
 	 *   untouched.
-	 * - **Its `meta.audience()`** is this sender's.
+	 * - **Its `meta.audience()`** counts this sender's while the view is
+	 *   live, since it describes where the view's sends would go. Once the
+	 *   view has ended (closed, done, panicked, or keeping a refusal), it
+	 *   counts nobody, and its presence stream hears a last
+	 *   `Left({ count: 0 })` if its count was above 0, then ends, as a
+	 *   closed receiver's does. Its presence holds main `Presence`s.
 	 *
 	 * @template U The type of the values the derived sender takes
 	 * @param f Turns each value into one this sender sends
@@ -263,13 +268,14 @@ export class Sender<in T> extends mini.Sender<T> {
 	 * ```
 	 */
 	preprocess<U>(f: (value: U) => T): Sender<U> {
+		const reach = reachOf({ audiences: [this.meta.audience()] });
 		return this.#derive<U>({
 			pass: preprocessing({
 				panics: this[PANICS],
 				f,
 				send: (value) => this.send(value),
 			}),
-			audience: this.meta.audience(),
+			reach,
 		});
 	}
 
@@ -283,7 +289,9 @@ export class Sender<in T> extends mini.Sender<T> {
 	 * goes on. Once this sender refuses, the view keeps that `Ending` and
 	 * refuses with it. A throwing predicate runs under this sender's panic
 	 * runtime, as `preprocess`'s `f` does: the throw is reported once, and
-	 * the view closes itself. Its `meta.audience()` is this sender's.
+	 * the view closes itself. Its `meta.audience()` counts this sender's
+	 * while the view is live, and nobody once it has ended, as
+	 * `preprocess`'s does.
 	 *
 	 * @template SelfT The type of the values, this sender's (mini's
 	 *   signature, with `self` as `this`)
@@ -312,13 +320,14 @@ export class Sender<in T> extends mini.Sender<T> {
 		this: Sender<SelfT>,
 		predicate: (value: SelfT) => boolean,
 	): Sender<SelfT> {
+		const reach = reachOf({ audiences: [this.meta.audience()] });
 		return this.#derive<SelfT>({
 			pass: filtering({
 				panics: this[PANICS],
 				predicate,
 				send: (value) => this.send(value),
 			}),
-			audience: this.meta.audience(),
+			reach,
 		});
 	}
 
@@ -334,11 +343,14 @@ export class Sender<in T> extends mini.Sender<T> {
 	 * - **Its own `Lifetime`.** Its `done()` and `close()` end only the
 	 *   fan-out, and refuse its later sends with that `Ending`; its targets
 	 *   go on. It writes to them and owns none.
-	 * - **Its `meta.audience()`** sums its targets': `observers()` is the
-	 *   sum of theirs, and its presence stream hears each change with the
-	 *   sum it leaves, and ends once every target's has. A target the
-	 *   fan-out dropped is still counted: its stream has ended, so a
-	 *   channel's sender counts nobody.
+	 * - **Its `meta.audience()`** sums its live targets', since it describes
+	 *   where the fan-out's sends would go: `observers()` is the sum of
+	 *   theirs, and its presence stream hears each change with the sum it
+	 *   leaves, as main `Presence`s. A dropped target leaves the sum, and the
+	 *   stream hears `Left` with the sum left. Once the fan-out ends (its
+	 *   last target dropped, or it was closed or done), it counts nobody,
+	 *   and its presence stream hears a last `Left({ count: 0 })` if its
+	 *   count was above 0, then ends. It also ends once every target's has.
 	 *
 	 * Its lifetime runs under this sender's panic runtime.
 	 *
@@ -370,34 +382,37 @@ export class Sender<in T> extends mini.Sender<T> {
 		targets: readonly Sender<SelfT>[],
 	): Sender<SelfT> {
 		const all = [this, ...targets];
+		const reach = reachOf({
+			audiences: all.map((target) => target.meta.audience()),
+		});
 		return this.#derive<SelfT>({
 			pass: fanningOut({
 				sends: all.map((target) => (value: SelfT) => target.send(value)),
+				reach,
 			}),
-			audience: mainAudience({
-				census: summedCensus({
-					audiences: all.map((target) => target.meta.audience()),
-				}),
-				panics: this[PANICS],
-			}),
+			reach,
 		});
 	}
 
-	/** A derived main sender: its own view, delivering through `pass`. */
+	/**
+	 * A derived main sender: its own view, delivering through `pass`, with
+	 * a main audience over its reach.
+	 */
 	#derive<U>({
 		pass,
-		audience,
+		reach,
 	}: {
 		readonly pass: Pass<U, Ending>;
-		readonly audience: Audience;
+		readonly reach: Reach;
 	}): Sender<U> {
 		const deliver = derivedDeliver<U, Ending>({
 			pass,
 			close: () => view.close(),
+			reach,
 		});
 		const view: Sender<U> = new Sender<U>({
 			deliver: (signal) => Result.fromMini(deliver(signal)),
-			audience,
+			audience: mainAudience({ census: reach.census, panics: this[PANICS] }),
 			panics: this[PANICS],
 		});
 		return view;

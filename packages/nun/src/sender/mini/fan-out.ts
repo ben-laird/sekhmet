@@ -7,7 +7,8 @@
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { AUDIENCE, PANICS } from "@/src/kernel/nun.ts";
 import { miniAudience } from "@/src/receiver/mini/node.ts";
-import { derivedDeliver, fanningOut, summedCensus } from "./derive.ts";
+import { derivedDeliver, fanningOut } from "./derive.ts";
+import { reachOf } from "./reach.ts";
 import { Sender } from "./sender.ts";
 
 /**
@@ -22,11 +23,14 @@ import { Sender } from "./sender.ts";
  * - **Its own `Lifetime`.** Its `done()` and `close()` end only the
  *   fan-out, and refuse its later sends with that `Ending`; its targets go
  *   on. It writes to them and owns none.
- * - **Its audience** sums its targets': `observers()` is the sum of
- *   theirs, and its presence stream hears each change with the sum it
- *   leaves, and ends once every target's has. A target the fan-out dropped
- *   is still counted: its stream has ended, so a channel's sender counts
- *   nobody.
+ * - **Its audience** sums its live targets', since it describes where the
+ *   fan-out's sends would go: `observers()` is the sum of theirs, and its
+ *   presence stream hears each change with the sum it leaves. A dropped
+ *   target leaves the sum, and the stream hears `Left` with the sum left.
+ *   Once the fan-out ends (its last target dropped, or it was closed or
+ *   done), it counts nobody, and its presence stream hears a last
+ *   `Left({ count: 0 })` if its count was above 0, then ends, as a closed
+ *   receiver's does. It also ends once every target's has.
  *
  * Its lifetime runs under `self`'s panic runtime.
  *
@@ -61,19 +65,17 @@ export function fanOut<T>(
 ): Sender<T> {
 	const panics = self[PANICS];
 	const all = [self, ...targets];
+	const reach = reachOf({ audiences: all.map((target) => target[AUDIENCE]) });
 	const view: Sender<T> = new Sender<T>({
 		deliver: derivedDeliver<T, Ending>({
 			pass: fanningOut({
 				sends: all.map((target) => (value: T) => target.send(value)),
+				reach,
 			}),
 			close: () => view.close(),
+			reach,
 		}),
-		audience: miniAudience({
-			census: summedCensus({
-				audiences: all.map((target) => target[AUDIENCE]),
-			}),
-			panics,
-		}),
+		audience: miniAudience({ census: reach.census, panics }),
 		panics,
 	});
 	return view;

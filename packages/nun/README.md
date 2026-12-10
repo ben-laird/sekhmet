@@ -214,7 +214,11 @@ pass it on, so `Err` still means only that the sender has ended. A
 refuses with that target's ending. A throw from `f` or `p` is reported once
 through the sender's panic runtime and closes the view, whose later sends
 are refused with `Closed({ by: "sender" })`. A derived sender's
-`meta.audience()` is the inner sender's; a fan-out's sums its targets'.
+`meta.audience()` describes where its sends would go: while the view is
+live it counts the inner sender's audience, and a fan-out's sums its live
+targets', so a dropped target leaves the sum. Once the view has ended it
+counts nobody, and its presence stream falls to `Left({ count: 0 })` and
+ends, as a closed receiver's does.
 Mini's forms are `preprocess(sender, f)`, `filter(sender, p)` and
 `fanOut(sender, targets)` from `@sekhmet/nun/sender/mini`.
 

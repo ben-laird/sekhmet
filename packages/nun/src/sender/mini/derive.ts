@@ -1,8 +1,8 @@
 /**
- * Internal: how a derived sender delivers, in either form, and the census a
- * fan-out's audience sums. Mini's `preprocess`, `filter` and `fanOut` and
- * main's methods are built on it, each building its sender in its own form.
- * The package never exports this module.
+ * Internal: how a derived sender delivers, in either form. Mini's
+ * `preprocess`, `filter` and `fanOut` and main's methods are built on it,
+ * each building its sender in its own form, with an audience over its
+ * reach (`reach.ts`). The package never exports this module.
  *
  * @module
  */
@@ -33,14 +33,8 @@ import {
 	unwrap as unwrapOutcome,
 } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
-import type { Census, Watcher } from "@/src/kernel/nun.ts";
-import { count } from "@/src/presence/mini/accessors.ts";
-import { isJoined } from "@/src/presence/mini/predicates.ts";
-import { close, type Receiver, subscribe } from "@/src/receiver/mini/core.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
-import { isNext } from "@/src/signal/mini/predicates.ts";
-import { unwrap as unwrapSignal } from "@/src/signal/mini/unwrap.ts";
-import type { Audience } from "./sender.ts";
+import type { Reach } from "./reach.ts";
 
 /**
  * What a derived sender does with a value it is sent: what its inner
@@ -58,19 +52,27 @@ export type Pass<U, E> = (value: U) => Outcome<Result<void, E>>;
  * refusal from what it writes to means that has ended for good (R16), so
  * the view keeps it and refuses every later send and `done()` with it. A
  * `Panicked` pass closes the view, whose refusal is then its close,
- * `Closed({ by: "sender" })`.
+ * `Closed({ by: "sender" })`. However the view ends, its reach ends with
+ * it, so its audience counts nobody.
  *
- * @param options What it does with a value, and how it closes itself
+ * @param options What it does with a value, how it closes itself, and its
+ *   reach
  * @returns Its `deliver`, in mini types; main converts what it returns
  */
 export function derivedDeliver<U, E>({
 	pass,
 	close,
+	reach,
 }: {
 	readonly pass: Pass<U, E>;
 	readonly close: () => void;
+	readonly reach: Reach;
 }): (signal: Signal<U, E>) => Result<void, E> {
 	let ended: Option<E> = None();
+	const end = (ending: E): void => {
+		ended = Some(ending);
+		reach.end();
+	};
 	return (signal) => {
 		if (isSome(ended)) return Err(unwrapOption(ended));
 		return match(signal)({
@@ -82,11 +84,11 @@ export function derivedDeliver<U, E>({
 					return Err(expect(ended, "a closed view has recorded its close"));
 				}
 				const result = unwrapOutcome(passed);
-				if (isErr(result)) ended = Some(unwrapErr(result));
+				if (isErr(result)) end(unwrapErr(result));
 				return result;
 			},
 			Ended: (outcome): Result<void, E> => {
-				ended = Some(unwrapOutcome(outcome));
+				end(unwrapOutcome(outcome));
 				return Ok(undefined);
 			},
 		});
@@ -157,95 +159,45 @@ export function filtering<T, E>({
 	};
 }
 
+/** A fan-out's target: its `send`, and its index in the reach. */
+interface Target<T, E> {
+	readonly send: (value: T) => Result<void, E>;
+	readonly index: number;
+}
+
 /**
  * `fanOut`'s pass: each value goes to every target still live, in order. A
- * target that refuses has ended for good and is dropped. The send is `Ok`
- * while at least one target took it; once the last one goes, it is that
- * target's refusal.
+ * target that refuses has ended for good, so it is dropped, and leaves the
+ * reach as it goes. The send is `Ok` while at least one target took it;
+ * once the last one goes, it is that target's refusal.
  *
- * @param options Each target's `send`
+ * @param options Each target's `send`, in the reach's order, and the reach
  * @returns The pass
  */
 export function fanningOut<T, E>({
 	sends,
+	reach,
 }: {
 	readonly sends: readonly ((value: T) => Result<void, E>)[];
+	readonly reach: Reach;
 }): Pass<T, E> {
-	let live = sends;
+	let live: readonly Target<T, E>[] = sends.map((send, index) => {
+		return { send, index };
+	});
 	return (value) => {
-		const kept: ((value: T) => Result<void, E>)[] = [];
+		const kept: Target<T, E>[] = [];
 		let refusal: Option<E> = None();
-		for (const send of live) {
-			const sent = send(value);
-			if (isErr(sent)) refusal = Some(unwrapErr(sent));
-			else kept.push(send);
+		for (const target of live) {
+			const sent = target.send(value);
+			if (isErr(sent)) {
+				refusal = Some(unwrapErr(sent));
+				reach.drop(target.index);
+			} else {
+				kept.push(target);
+			}
 		}
 		live = kept;
 		if (kept.length > 0) return Returned(Ok(undefined));
 		return Returned(Err(expect(refusal, "a fan-out ends only by a refusal")));
-	};
-}
-
-/**
- * The census a fan-out's audience counts: the sum of its targets'. It hears
- * each target's presence stream, past its greeting, and reports every
- * change with the sum it leaves; it has finished once every target's has.
- *
- * @param options The targets' audiences
- * @returns The summed census
- */
-export function summedCensus({
-	audiences,
-}: {
-	readonly audiences: readonly Audience[];
-}): Census {
-	return {
-		observers: () => {
-			return audiences.reduce((sum, audience) => sum + audience.observers(), 0);
-		},
-		watch: (watcher) => watchAll({ audiences, watcher }),
-	};
-}
-
-/** Watches every audience's presence, summing their counts for `watcher`. */
-function watchAll({
-	audiences,
-	watcher,
-}: {
-	readonly audiences: readonly Audience[];
-	readonly watcher: Watcher;
-}): () => void {
-	const counts = audiences.map((audience) => audience.observers());
-	let open = audiences.length;
-	let watching = true;
-	const streams: Receiver<unknown, unknown>[] = audiences.map(
-		(audience, index) => {
-			const stream = audience.presence();
-			let greeted = false;
-			subscribe(stream, (signal) => {
-				if (!watching) return;
-				if (!isNext(signal)) {
-					open -= 1;
-					if (open === 0) watcher.finished();
-					return;
-				}
-				const presence = unwrapSignal(signal);
-				counts[index] = count(presence);
-				// Each stream greets with where it stands, which the sum already holds
-				if (!greeted) {
-					greeted = true;
-					return;
-				}
-				const sum = counts.reduce((total, each) => total + each, 0);
-				if (isJoined(presence)) watcher.joined(sum);
-				else watcher.left(sum);
-			});
-			return stream;
-		},
-	);
-	return () => {
-		if (!watching) return;
-		watching = false;
-		for (const stream of streams) close(stream);
 	};
 }

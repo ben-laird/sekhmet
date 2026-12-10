@@ -7,12 +7,16 @@
 import { match } from "@sekhmet/enum/core/mini";
 import { isOk, unwrapErr } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic/mini";
-import { assertEquals, assertStrictEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { Closed, Done, type Ending } from "@/src/ending/mini/core.ts";
 import { isDone } from "@/src/ending/mini/predicates.ts";
+import { count, isJoined } from "@/src/presence/mini/mod.ts";
 import { audience } from "@/src/receiver/mini/audience.ts";
 import { channel } from "@/src/receiver/mini/channel.ts";
 import { close, type Receiver, subscribe } from "@/src/receiver/mini/core.ts";
+import { isNext } from "@/src/signal/mini/predicates.ts";
+import { unwrap } from "@/src/signal/mini/unwrap.ts";
+import type { Sender } from "./sender.ts";
 import { filter, preprocess } from "./transform.ts";
 
 /** Records what a receiver hears: each value, and how it ended. */
@@ -32,6 +36,28 @@ function heardOn<T>(receiver: Receiver<T, Ending>): string[] {
 		);
 	});
 	return heard;
+}
+
+/**
+ * Subscribes to a sender's presence, recording each event as `+count`
+ * (joined) or `-count` (left), and its end as `done` or `closed`.
+ */
+function presenceLog(sender: Sender<never>): string[] {
+	const events: string[] = [];
+	subscribe(audience(sender).presence(), (signal) => {
+		events.push(
+			match(signal)({
+				Next: (event) => `${isJoined(event) ? "+" : "-"}${count(event)}`,
+				Ended: (outcome) => {
+					return match(outcome)({
+						Ok: (end) => (isDone(end) ? "done" : "closed"),
+						Panicked: () => "panicked",
+					});
+				},
+			}),
+		);
+	});
+	return events;
 }
 
 /** A quiet runtime that counts the panics it reports. */
@@ -225,27 +251,92 @@ Deno.test("preprocess keeps a promise f returns as a value", async () => {
 	);
 });
 
-Deno.test("a derived sender's audience is the inner sender's", () => {
-	// Given: a channel and a derived sender over it
+Deno.test("a live derived sender's audience counts the inner sender's", () => {
+	// Given: a channel, a derived sender over it, and the view's presence
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
 	const view = preprocess(sender, (n: number) => n);
+	const events = presenceLog(view);
 
-	// When: the receiver gains a subscriber
+	// When: the receiver gains two subscribers, and one leaves
 	subscribe(receiver, () => {});
+	subscribe(receiver, () => {}).close();
 
-	// Then: the view counts it, through the same audience
-	assertStrictEquals(
-		audience(view),
-		audience(sender),
-		"the view should forward the inner sender's audience",
+	// Then: the view counts what the inner sender counts, and hears each change
+	assertEquals(
+		audience(view).observers(),
+		audience(sender).observers(),
+		"the view should count what the inner sender counts",
 	);
 
 	assertEquals(
-		audience(view).observers(),
+		events,
+		["-0", "+1", "+2", "-1"],
+		"the view's presence should hear the inner sender's changes",
+	);
+});
+
+Deno.test("a closed derived sender counts nobody, and its presence ends", () => {
+	// Given: a channel with a subscriber, a derived sender over it, and the
+	// view's presence
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	subscribe(receiver, () => {});
+	const view = preprocess(sender, (n: number) => n);
+	const before = audience(view).observers();
+	const events = presenceLog(view);
+
+	// When: the view closes, and its presence is asked for again
+	view.close();
+	const late = presenceLog(view);
+
+	// Then: it counted the subscriber while live and nobody since; its
+	// presence fell to 0 and ended, as a closed receiver's does
+	assertEquals(before, 1, "a live view should count the subscriber");
+
+	assertEquals(audience(view).observers(), 0, "a closed view counts nobody");
+
+	assertEquals(
+		events,
+		["+1", "-0", "done"],
+		"presence should hear a last Left down to 0, then Done",
+	);
+
+	assertEquals(late, ["done"], "a later presence stream should only end");
+
+	assertEquals(
+		audience(sender).observers(),
 		1,
-		"the view should count the stream's subscriber",
+		"the inner sender should go on counting its subscriber",
+	);
+});
+
+Deno.test("a producer pacing on a derived sender's presence stops once the view is done", () => {
+	// Given: a channel with a subscriber, a filtered view over it, and a
+	// producer that sends only while the view's presence says someone listens
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+	});
+	subscribe(receiver, () => {});
+	const evens = filter(sender, (n) => n % 2 === 0);
+	let listened = false;
+	subscribe(audience(evens).presence(), (signal) => {
+		listened = isNext(signal) && isJoined(unwrap(signal));
+	});
+	const listenedWhileLive = listened;
+
+	// When: the view finishes
+	evens.done();
+
+	// Then: the producer heard someone while live, and nobody since
+	assertEquals(listenedWhileLive, true, "a live view should have a listener");
+
+	assertEquals(
+		listened,
+		false,
+		"a finished view should not look listened to, though the stream is",
 	);
 });
 

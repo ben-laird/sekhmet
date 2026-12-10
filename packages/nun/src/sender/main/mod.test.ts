@@ -7,15 +7,11 @@ import * as core from "@sekhmet/enum/core/mini";
 import { Err, Ok, Result } from "@sekhmet/enum/result";
 import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
-import {
-	assertEquals,
-	assertInstanceOf,
-	assertStrictEquals,
-} from "@std/assert";
+import { assertEquals, assertInstanceOf } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { channel } from "@/src/channel/channel.ts";
 import { Closed, Done, Ending } from "@/src/ending/main/mod.ts";
-import { Joined, type Presence } from "@/src/presence/main/mod.ts";
+import { Joined, Left, Presence } from "@/src/presence/main/mod.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Sender } from "./mod.ts";
@@ -396,7 +392,7 @@ Deno.test("a throwing f in a main preprocess is reported once and closes only th
 	assertEquals(heard, [], "the stream should hear nothing");
 });
 
-Deno.test("a main filter takes the values it drops, and its audience is the inner one's", () => {
+Deno.test("a main filter takes the values it drops, and its audience counts the inner one's", () => {
 	// Given: a channel and a main sender of its even values
 	const { sender, heard } = heardChannel();
 	const evens = sender.filter((n) => n % 2 === 0);
@@ -405,18 +401,55 @@ Deno.test("a main filter takes the values it drops, and its audience is the inne
 	const dropped = evens.send(1);
 	const kept = evens.send(2);
 
-	// Then: both are Ok, only 2 was heard, and it reads the same audience
+	// Then: both are Ok, only 2 was heard, and it counts what the inner counts
 	assertEquals(dropped.isOk(), true, "a dropped value should still be Ok");
 
 	assertEquals(kept.isOk(), true, "a kept value should be Ok");
 
 	assertEquals(heard, ["next 2"], "the stream should hear only kept values");
 
-	assertStrictEquals(
-		evens.meta.audience(),
-		sender.meta.audience(),
-		"the view should forward the inner sender's audience",
+	assertEquals(
+		evens.meta.audience().observers(),
+		sender.meta.audience().observers(),
+		"the live view should count what the inner sender counts",
 	);
+});
+
+Deno.test("a closed main view counts nobody, and its presence ends with main Presences", () => {
+	// Given: a channel with a subscriber, a main view over it, and the
+	// view's presence
+	const { sender } = heardChannel();
+	const view = sender.preprocess((word: string) => word.length);
+	const events: Presence[] = [];
+	const ends: string[] = [];
+	view.meta
+		.audience()
+		.presence()
+		.subscribe((signal) => {
+			if (signal.isNext()) events.push(signal.unwrap());
+			else ends.push("ended");
+		});
+	// {}
+
+	// When: the view closes
+	view.close();
+
+	// Then: it counts nobody, and its presence fell to 0 and ended
+	assertEquals(
+		view.meta.audience().observers(),
+		0,
+		"a closed view should count nobody",
+	);
+
+	assertEquals(
+		events,
+		[Joined({ count: 1 }), Left({ count: 0 })],
+		"presence should hear a last main Left down to 0",
+	);
+
+	assertInstanceOf(events[1], Presence, "it should be a main Presence");
+
+	assertEquals(ends, ["ended"], "presence should end after the last Left");
 });
 
 Deno.test("a main fan-out drops refusing targets and ends with the last one's main Ending", () => {
@@ -469,6 +502,39 @@ Deno.test("a main fan-out's audience sums its targets', with main Presences", ()
 		events,
 		[Joined({ count: 1 }), Joined({ count: 2 })],
 		"presence should hear the summed count as main Presences",
+	);
+});
+
+Deno.test("a main fan-out's dropped target leaves its audience", () => {
+	// Given: a fan-out to two channels with one subscriber each, its presence
+	// heard
+	const log = heardChannel();
+	const metrics = heardChannel();
+	const both = log.sender.fanOut([metrics.sender]);
+	const events: Presence[] = [];
+	both.meta
+		.audience()
+		.presence()
+		.subscribe((signal) => {
+			signal.inspect((presence) => void events.push(presence));
+		});
+	// {}
+
+	// When: the metrics sender closes, and a send drops it
+	metrics.sender.close();
+	both.send(1);
+
+	// Then: only the log's subscriber counts, and presence heard it leave
+	assertEquals(
+		both.meta.audience().observers(),
+		1,
+		"only the live target's subscriber should count",
+	);
+
+	assertEquals(
+		events,
+		[Joined({ count: 2 }), Left({ count: 1 })],
+		"presence should hear the metrics subscriber leave the sum",
 	);
 });
 

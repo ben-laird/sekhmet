@@ -186,12 +186,13 @@ Deno.test("done on a fan-out ends only the fan-out", () => {
 	assertEquals(metrics.heard, [], "the metrics should hear nothing");
 });
 
-Deno.test("a fan-out's audience sums its targets'", () => {
-	// Given: a fan-out to two sinks, and its presence heard
-	const { log, metrics } = twoSinks();
-	const both = fanOut(log.sender, [metrics.sender]);
+/**
+ * Subscribes to a sender's presence, recording each event as `+count`
+ * (joined) or `-count` (left), and its end as `ended`.
+ */
+function presenceLog(sender: Sender<never>): string[] {
 	const events: string[] = [];
-	subscribe(audience(both).presence(), (signal) => {
+	subscribe(audience(sender).presence(), (signal) => {
 		events.push(
 			match(signal)({
 				Next: (event) => `${isJoined(event) ? "+" : "-"}${count(event)}`,
@@ -199,6 +200,29 @@ Deno.test("a fan-out's audience sums its targets'", () => {
 			}),
 		);
 	});
+	return events;
+}
+
+/**
+ * A target that refuses every send with `Done()`, counting the audience of
+ * a stream with one subscriber: a target dropped while someone listens.
+ */
+function refusingTarget(): Sender<string> {
+	const panics = definePanicRuntime();
+	const listened = channel<string>({ panics });
+	subscribe(listened.receiver, () => {});
+	return new Sender<string>({
+		deliver: () => Err(Done()),
+		audience: audience(listened.receiver),
+		panics,
+	});
+}
+
+Deno.test("a fan-out's audience sums its targets'", () => {
+	// Given: a fan-out to two sinks, and its presence heard
+	const { log, metrics } = twoSinks();
+	const both = fanOut(log.sender, [metrics.sender]);
+	const events = presenceLog(both);
 
 	// When: the metrics sink gains a subscriber, then both streams end
 	const subscription = subscribe(metrics.receiver, () => {});
@@ -214,5 +238,79 @@ Deno.test("a fan-out's audience sums its targets'", () => {
 		events,
 		["+2", "+3", "-2", "-1", "-0", "ended"],
 		"presence should hear the summed count, then end with every target's",
+	);
+});
+
+Deno.test("a dropped target leaves the fan-out's audience, and its presence hears the new sum", () => {
+	// Given: a fan-out to a log with one subscriber and to a target that
+	// refuses while one subscriber still listens to it, its presence heard
+	const { log } = twoSinks();
+	const both = fanOut(log.sender, [refusingTarget()]);
+	const counted = audience(both).observers();
+	const events = presenceLog(both);
+
+	// When: a send drops the refusing target
+	both.send("a");
+
+	// Then: its listener left the sum, which the presence stream heard
+	assertEquals(counted, 2, "both targets' listeners should count at first");
+
+	assertEquals(
+		audience(both).observers(),
+		1,
+		"only the live target's listener should count once one is dropped",
+	);
+
+	assertEquals(
+		events,
+		["+2", "-1"],
+		"presence should hear a Left with the sum the dropped target left",
+	);
+});
+
+Deno.test("a fan-out that ended counts nobody, and its presence ends", () => {
+	// Given: a fan-out to two sinks with one subscriber each, its presence heard
+	const { log, metrics } = twoSinks();
+	const both = fanOut(log.sender, [metrics.sender]);
+	const events = presenceLog(both);
+
+	// When: the fan-out closes, and its presence is asked for again
+	both.close();
+	const late = presenceLog(both);
+
+	// Then: it counts nobody, its presence fell to 0 and ended, a late one
+	// has only ended, and the targets still count their subscribers
+	assertEquals(audience(both).observers(), 0, "a closed fan-out counts nobody");
+
+	assertEquals(
+		events,
+		["+2", "-0", "ended"],
+		"presence should hear a last Left down to 0, then end",
+	);
+
+	assertEquals(late, ["ended"], "a later presence stream should only end");
+
+	assertEquals(
+		audience(metrics.sender).observers(),
+		1,
+		"a target's own audience should go on counting",
+	);
+});
+
+Deno.test("a fan-out whose last target is dropped counts nobody, and its presence ends", () => {
+	// Given: a fan-out to a target that refuses while one subscriber listens
+	const both = fanOut(refusingTarget(), []);
+	const events = presenceLog(both);
+
+	// When: a send drops its only target
+	both.send("a");
+
+	// Then: the fan-out has ended, and its presence fell to 0 and ended
+	assertEquals(audience(both).observers(), 0, "an ended fan-out counts nobody");
+
+	assertEquals(
+		events,
+		["+1", "-0", "ended"],
+		"presence should hear a last Left down to 0, then end",
 	);
 });
