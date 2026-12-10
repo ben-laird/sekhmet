@@ -7,9 +7,15 @@ import * as core from "@sekhmet/enum/core/mini";
 import { Err, Ok, Result } from "@sekhmet/enum/result";
 import { Lifetime } from "@sekhmet/lifetime";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { assertEquals, assertInstanceOf } from "@std/assert";
+import {
+	assertEquals,
+	assertInstanceOf,
+	assertStrictEquals,
+} from "@std/assert";
+import { assertType, type IsExact } from "@std/testing/types";
 import { channel } from "@/src/channel/channel.ts";
 import { Closed, Done, Ending } from "@/src/ending/main/mod.ts";
+import { Joined, type Presence } from "@/src/presence/main/mod.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Sender } from "./mod.ts";
@@ -284,6 +290,207 @@ Deno.test("a Sender is contravariant in its value type", () => {
 		true,
 		"the narrowed sender should send",
 	);
+
+	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
+});
+
+/** A quiet main runtime that counts the panics it reports. */
+function countingRuntime(): {
+	readonly panics: ReturnType<typeof definePanicRuntime>;
+	readonly reported: unknown[];
+} {
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook((report) => void reported.push(report));
+	return { panics, reported };
+}
+
+Deno.test("preprocess hands out a main sender of the new type, which ends only itself", () => {
+	/** The word sent through the derived sender. */
+	const WORD = "hello";
+
+	// Given: a channel of numbers, and a main sender of words over it
+	const { sender, heard } = heardChannel();
+	const words = sender.preprocess((word: string) => word.length);
+
+	// When: it sends a word, closes, then sends again
+	const sent = words.send(WORD);
+	words.close();
+	const refused = words.send(WORD);
+
+	// Then: the length was sent, the close ended only the view, and the
+	// refusal is a main Ending
+	assertInstanceOf(words, Sender, "preprocess should hand out a main Sender");
+
+	assertInstanceOf(sent, Result, "its send should return a main Result");
+
+	assertEquals(
+		refused.unwrapErr(),
+		Closed({ by: "sender" }),
+		"a send after the view closed should be Err(Closed({ by: sender }))",
+	);
+
+	assertInstanceOf(
+		refused.unwrapErr(),
+		Ending,
+		"the refusal should be a main Ending",
+	);
+
+	assertEquals(sender.send(1).isOk(), true, "the inner sender should go on");
+
+	assertEquals(
+		heard,
+		[`next ${WORD.length}`, "next 1"],
+		"the stream should not hear the view close",
+	);
+});
+
+Deno.test("a preprocessed main sender passes the inner main refusal on", () => {
+	// Given: a derived sender over a channel that finished
+	const { sender } = heardChannel();
+	const view = sender.preprocess((n: number) => n);
+	sender.done();
+
+	// When: the view sends
+	const refused = view.send(1);
+
+	// Then: it is refused with the inner main Done
+	assertEquals(refused.unwrapErr(), Done(), "the send should be Err(Done)");
+
+	assertInstanceOf(
+		refused.unwrapErr(),
+		Ending,
+		"the refusal should be a main Ending",
+	);
+});
+
+Deno.test("a throwing f in a main preprocess is reported once and closes only the view", () => {
+	// Given: a derived sender whose f throws
+	const { panics, reported } = countingRuntime();
+	const { sender, receiver } = channel<number>({ panics });
+	const heard: string[] = [];
+	receiver.subscribe((signal) => void heard.push(describe(signal)));
+	const view = sender.preprocess((_: number): number => {
+		throw new Error("boom");
+	});
+
+	// When: it sends twice
+	const threw = view.send(1);
+	const late = view.send(1);
+
+	// Then: one report, both refused as closed by the sender, stream untouched
+	assertEquals(reported.length, 1, "the throw should be reported once");
+
+	assertEquals(
+		threw.unwrapErr(),
+		Closed({ by: "sender" }),
+		"the throwing send should be refused as closed by the sender",
+	);
+
+	assertEquals(
+		late.unwrapErr(),
+		Closed({ by: "sender" }),
+		"a later send should be refused as closed by the sender",
+	);
+
+	assertEquals(heard, [], "the stream should hear nothing");
+});
+
+Deno.test("a main filter takes the values it drops, and its audience is the inner one's", () => {
+	// Given: a channel and a main sender of its even values
+	const { sender, heard } = heardChannel();
+	const evens = sender.filter((n) => n % 2 === 0);
+
+	// When: it sends 1 and 2
+	const dropped = evens.send(1);
+	const kept = evens.send(2);
+
+	// Then: both are Ok, only 2 was heard, and it reads the same audience
+	assertEquals(dropped.isOk(), true, "a dropped value should still be Ok");
+
+	assertEquals(kept.isOk(), true, "a kept value should be Ok");
+
+	assertEquals(heard, ["next 2"], "the stream should hear only kept values");
+
+	assertStrictEquals(
+		evens.meta.audience(),
+		sender.meta.audience(),
+		"the view should forward the inner sender's audience",
+	);
+});
+
+Deno.test("a main fan-out drops refusing targets and ends with the last one's main Ending", () => {
+	// Given: a fan-out to two channels
+	const log = heardChannel();
+	const metrics = heardChannel();
+	const both = log.sender.fanOut([metrics.sender]);
+
+	// When: the metrics receiver closes, then the log finishes, around sends
+	metrics.receiver.close();
+	const first = both.send(1);
+	log.sender.done();
+	const last = both.send(2);
+
+	// Then: the first send was Ok, the last refused with the log's main Done
+	assertEquals(first.isOk(), true, "a send one target took should be Ok");
+
+	assertEquals(last.unwrapErr(), Done(), "the last refusal should be Done");
+
+	assertInstanceOf(last.unwrapErr(), Ending, "it should be a main Ending");
+
+	assertEquals(log.heard, ["next 1", "done"], "the log should hear its own");
+});
+
+Deno.test("a main fan-out's audience sums its targets', with main Presences", () => {
+	// Given: a fan-out to two channels, one with a subscriber
+	const log = heardChannel();
+	const metrics = channel<number>({ panics: definePanicRuntime() });
+	const both = log.sender.fanOut([metrics.sender]);
+	const events: Presence[] = [];
+	both.meta
+		.audience()
+		.presence()
+		.subscribe((signal) => {
+			signal.inspect((presence) => void events.push(presence));
+		});
+	// {}
+
+	// When: the metrics channel gains a subscriber
+	metrics.receiver.subscribe(() => {});
+
+	// Then: it heard the summed count, as main Presences
+	assertEquals(
+		both.meta.audience().observers(),
+		2,
+		"observers should sum the targets' counts",
+	);
+
+	assertEquals(
+		events,
+		[Joined({ count: 1 }), Joined({ count: 2 })],
+		"presence should hear the summed count as main Presences",
+	);
+});
+
+Deno.test("filter and fanOut infer as mini's do, and stay contravariant", () => {
+	// Given: a sender of strings and one of "a"
+	const { sender } = channel<string>({ panics: definePanicRuntime() });
+	const narrow: Sender<"a"> = sender;
+
+	// When: they are fanned out and filtered, and a widening is tried (never run)
+	const both = narrow.fanOut([sender]);
+	const kept = sender.filter((value) => value.length > 0);
+	const misuse = (): void => {
+		// @ts-expect-error: a filtered sender of strings can't send numbers
+		const _wide: Sender<string | number> = kept;
+	};
+
+	// Then: the fan-out takes "a", and the filter strings
+	assertType<IsExact<typeof both, Sender<"a">>>(true);
+
+	assertType<IsExact<typeof kept, Sender<string>>>(true);
+
+	assertEquals(both.send("a").isOk(), true, "the fan-out should send");
 
 	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
 });

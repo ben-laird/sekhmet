@@ -783,6 +783,63 @@ close, since a `Sender` can't relay a panic.
   can't be forged), and an operator with no source (it brings `panics`
   back). `concat` and `exhaust` wait for a use (#330).
 
+### R22. Senders over senders: `preprocess`, `filter` and `fanOut` (owner, 2026-12-09, #329)
+
+Every combinator was on the receiver side; a sender had only `send`,
+`done`, `close` and `lifetime()`. An island writing its own events onto an
+app's bus got a narrower sender only by variance, with no change of shape.
+
+- **Names** (owner): `preprocess(f)`, the contramap (`f` runs before the
+  send), `filter(p)` and `fanOut(targets)`; each is a method on the main
+  `Sender` and a free function in mini (`@sekhmet/nun/sender/mini`).
+  `contramap` and `map` (backwards on a sender) were ruled out.
+- **A derived sender is its own `Lifetime`** (owner), a narrower capability
+  than what it writes to. Its `done()` and `close()` end only the view,
+  refusing its later sends with that `Ending`, and the stream goes on for
+  every other writer: only a holder of the inner sender ends it, the dual
+  of closing a `map`'d receiver. Write-through and send-only senders were
+  ruled out.
+- **Refusals stay `Result<void, Ending>`** (R16). `filter`'s dropped value
+  is `Ok` (owner), as #322's unobserved send is. A refusal from what a view
+  writes to means that has ended for good, so the view keeps the `Ending`
+  and refuses every later send and `done()` with it (implementer's
+  choice: a `done()` on a view that has heard its inner end would
+  otherwise be `Ok`).
+- **`fanOut`** (owner) drops a target that refuses and is `Ok` while one
+  target took the value; when the last goes, that send and every later
+  one are refused with that target's `Ending`. Closing it ends only the
+  fan-out; it writes to its targets and owns none. Mini's is
+  `fanOut(self, targets)`, main's `self.fanOut(targets)`, as `merge` takes
+  its other arms; `self` is the first target, so a fan-out never starts
+  empty.
+- **A throwing callback** (owner, for `f`): it runs under the inner
+  sender's panic runtime, is reported once, and closes the view, so that
+  send and every later one are refused with `Closed({ by: "sender" })`;
+  the inner stream is untouched, and `Closer` stays `"sender" |
+  "receiver"`. `filter`'s predicate does the same (implementer's choice,
+  by symmetry). The callback's result is boxed before the boundary, so a
+  `T` that is a promise is sent as a value, not adopted.
+- **Built on the public `Sender` constructor** (implementer's choice), not
+  a sender-side operator: a derived sender is a `Deliver` with a little
+  state (its own ending), and the constructor already gives it its own
+  lifetime and delivers its close on `ending` (R11). One internal
+  `derivedDeliver` serves both forms, each building its own `Sender`.
+  The sender now holds its panic runtime under an internal `PANICS` key,
+  beside `AUDIENCE`, so a derived sender runs under it.
+- **Audience** (implementer's choice): `preprocess` and `filter` forward
+  the inner sender's (the same object), as a self-built sender forwards
+  what it delivers into. A fan-out's sums its targets': `observers()` is
+  the sum, and its presence stream hears each target's change with the
+  sum it leaves (the current sum first), ending once every target's has.
+  A target the fan-out dropped is still counted; a channel's sender that
+  ended counts nobody, but a derived target's audience is its inner one's
+  and may still count. Main's are main audiences, so its presence stream
+  holds main `Presence`s.
+- **Main types:** `filter` and `fanOut` take mini's signature with `self`
+  as `this` (`filter<SelfT = T>(this: Sender<SelfT>, …)`), since `T` in a
+  predicate's parameter would break the class's `in T` (patterns.md,
+  "Joint type parameters").
+
 ### R6. No member exists only for the compiler (enum decision 7)
 
 `Receiver` and `Signal` had declared a type-only `"~types"` member, so their

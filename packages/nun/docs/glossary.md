@@ -37,6 +37,27 @@ and [variant](../../../docs/glossary.md#variant), and
   stream ended is refused with how it ended, the same **ending** its
   subscribers heard: `Err(Done())` after `done()`, `Err(Closed({ by }))`
   after a close. Main's is a main `Ending`, mini's a mini one.
+- **Derived sender** (`preprocess(f)`, `filter(p)`, `fanOut(targets)`): a
+  sender built over another sender (or several), a narrower capability than
+  what it writes to. It is its own `Lifetime`: its `done()` and `close()`
+  end only the view and refuse its later sends with that ending, while the
+  stream it writes to goes on for every other writer, so an island can
+  write onto an app's bus but can't end it. Once what it writes to refuses,
+  it keeps that ending and refuses with it. Its callbacks run under the
+  inner sender's panic runtime: a throw is reported once and closes the
+  view, whose later sends are refused with `Closed({ by: "sender" })`. Its
+  audience is the inner sender's (a fan-out's sums its targets').
+- **Preprocess** (`preprocess(f)`): the sender-side contramap: a `Sender<U>`
+  over a `Sender<T>`, given `f: U → T`, which runs before each send. Not
+  `map`, which reads backwards on a sender.
+- **Sender filter** (`sender.filter(p)`): a derived sender that sends on
+  only the values `p` keeps. A dropped value is still `Ok`: taken, and not
+  passed on.
+- **Fan-out** (`fanOut(targets)`): one sender to several, in order. A
+  target that refuses has ended for good and is dropped; a send is `Ok`
+  while one target took it, and once the last one goes the fan-out has
+  ended, refusing with that target's ending. It writes to its targets and
+  owns none.
 - **Receiver** (`Receiver<out T, out R>`): the read-only view, and the
   grouping: anyone may subscribe. It carries every combinator. Covariant in
   its values and its end.

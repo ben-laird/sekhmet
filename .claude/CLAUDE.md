@@ -221,7 +221,11 @@ Packages (`packages/`):
   never closing it) and `mergeAll` (every inner), which end as `merge`
   does and pass an inner's panic on as a panic, and
   `operator({ source, start })` for your own; only `subscribe` reaches a
-  node. Who's listening is opt-in: a view's
+  node. Combinators on the sender (main/mini): `preprocess(f)` (a
+  contramap), `filter(p)` and `fanOut(targets)`, each a derived sender, its
+  own `Lifetime`, whose `done()` and `close()` end only that view; a
+  `fanOut` drops a target that refuses and ends with the last one's
+  `Ending`. Who's listening is opt-in: a view's
   `Audience`, `observers()` and `presence()` (a receiver of the `Presence`
   enum, `Joined({ count })` / `Left({ count })`, the current count first),
   built once per receiver, sender and operator's sink, read with main's

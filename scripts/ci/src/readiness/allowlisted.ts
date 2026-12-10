@@ -7,7 +7,9 @@ import { RATCHETED } from "./ratcheted.ts";
  * (`PanicBoundary` to `PanicRuntime`, then `Vow` and `Outcome`), so they stay.
  * `Receiver`'s `ReceiverParams` stays: its internal constructor names it.
  * So does `AUDIENCE`, the internal key a `Sender` and an `OperatorSink`
- * hold their audience under, which only mini's `audience` reads (nun R18).
+ * hold their audience under, which only mini's `audience` reads (nun R18),
+ * and `PANICS`, the internal key a `Sender` holds its panic runtime under,
+ * which only nun's sender combinators read (nun R22).
  * The `Sender` interface merged for that key names its members
  * `Sender["…"]`.
  */
@@ -59,6 +61,8 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["sender/mini/sender.ts", 'Sender["send"]', "Result"],
 	["sender/mini/sender.ts", 'Sender["lifetime"]', "Lifetime"],
 	["sender/mini/sender.ts", 'Sender["AUDIENCE"]', "AUDIENCE"],
+	["sender/mini/sender.ts", 'Sender["PANICS"]', "PANICS"],
+	["sender/mini/sender.ts", 'Sender["PANICS"]', "PanicBoundary"],
 	["signal/main/mod.ts", "Signal.prototype.ended", "Option"],
 	["signal/main/mod.ts", "Signal.prototype.ended", "Outcome"],
 	["signal/main/mod.ts", "Signal.prototype.isNext", "Enum"],

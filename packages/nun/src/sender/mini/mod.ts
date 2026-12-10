@@ -19,4 +19,6 @@
  * @module
  */
 
+export * from "./fan-out.ts";
 export * from "./sender.ts";
+export * from "./transform.ts";

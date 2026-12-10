@@ -75,6 +75,13 @@ export const CENSUS: unique symbol = Symbol("nun.census");
 export const AUDIENCE: unique symbol = Symbol("nun.audience");
 
 /**
+ * The key of the panic runtime a sender was built with, which the senders
+ * derived from it (`preprocess`, `filter`, `fanOut`) run their callbacks and
+ * lifetimes under. No public module exports it.
+ */
+export const PANICS: unique symbol = Symbol("nun.panics");
+
+/**
  * The key of the end a receiver's close delivers, which the views built
  * over it inherit. No public module exports it, so userland can't hand a
  * view another closer.

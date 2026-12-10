@@ -18,13 +18,23 @@
  * @module
  */
 
-import type { Result } from "@sekhmet/enum/result";
+import { Result } from "@sekhmet/enum/result";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok } from "@sekhmet/panic/outcome";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
+import { PANICS } from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
+import { mainAudience } from "@/src/receiver/main/forms.ts";
 import type { Receiver } from "@/src/receiver/main/receiver.ts";
 import { Ended, Next, Signal } from "@/src/signal/main/mod.ts";
+import {
+	derivedDeliver,
+	fanningOut,
+	filtering,
+	type Pass,
+	preprocessing,
+	summedCensus,
+} from "../mini/derive.ts";
 import * as mini from "../mini/mod.ts";
 
 /**
@@ -209,5 +219,187 @@ export class Sender<in T> extends mini.Sender<T> {
 	 */
 	override done(): Result<void, Ending> {
 		return this.#deliver(Ended(Ok(Done())));
+	}
+	/**
+	 * A sender of `U` that runs `f` on each value before sending it to this
+	 * sender: a contramap, turning a `Sender<T>` into a `Sender<U>` given
+	 * `U → T`. An island writes its own events onto a wider bus with it.
+	 *
+	 * The derived sender is its own `Lifetime`, a narrower capability than
+	 * this one: its `done()` and `close()` end only the view, and refuse its
+	 * later sends with that `Ending`, while this sender's stream goes on for
+	 * every other writer. Only a holder of this sender can end the stream.
+	 *
+	 * - **Refusals.** A send returns what this sender returns. Once it
+	 *   refuses (its stream has ended for good), the view keeps that main
+	 *   `Ending` and refuses every later send and `done()` with it.
+	 * - **A throwing `f`** runs under this sender's panic runtime: the throw
+	 *   is reported once, the view closes itself, and that send and every
+	 *   later one are refused with `Closed({ by: "sender" })`. This sender is
+	 *   untouched.
+	 * - **Its `meta.audience()`** is this sender's.
+	 *
+	 * @template U The type of the values the derived sender takes
+	 * @param f Turns each value into one this sender sends
+	 * @returns A main sender of `U`
+	 *
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[] = [];
+	 * receiver.subscribe((signal) => {
+	 * 	signal.inspect((value) => void heard.push(value));
+	 * });
+	 *
+	 * const words = sender.preprocess((word: string) => word.length);
+	 * words.send("hello");
+	 * words.close();
+	 * assertEquals(sender.send(1).isOk(), true);
+	 * assertEquals(heard, [5, 1]);
+	 * ```
+	 */
+	preprocess<U>(f: (value: U) => T): Sender<U> {
+		return this.#derive<U>({
+			pass: preprocessing({
+				panics: this[PANICS],
+				f,
+				send: (value) => this.send(value),
+			}),
+			audience: this.meta.audience(),
+		});
+	}
+
+	/**
+	 * A sender that sends to this sender only the values a predicate keeps.
+	 * A value it drops is still `Ok`: the sender took it and chose not to
+	 * pass it on, so `Err` still means only that the sender has ended.
+	 *
+	 * The derived sender is its own `Lifetime`, as `preprocess`'s is: its
+	 * `done()` and `close()` end only the view, and this sender's stream
+	 * goes on. Once this sender refuses, the view keeps that `Ending` and
+	 * refuses with it. A throwing predicate runs under this sender's panic
+	 * runtime, as `preprocess`'s `f` does: the throw is reported once, and
+	 * the view closes itself. Its `meta.audience()` is this sender's.
+	 *
+	 * @template SelfT The type of the values, this sender's (mini's
+	 *   signature, with `self` as `this`)
+	 * @param predicate Keeps a value by returning `true`
+	 * @returns A main sender of the same values
+	 *
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[] = [];
+	 * receiver.subscribe((signal) => {
+	 * 	signal.inspect((value) => void heard.push(value));
+	 * });
+	 *
+	 * const evens = sender.filter((n) => n % 2 === 0);
+	 * assertEquals(evens.send(1).isOk(), true);
+	 * evens.send(2);
+	 * assertEquals(heard, [2]);
+	 * ```
+	 */
+	filter<SelfT = T>(
+		this: Sender<SelfT>,
+		predicate: (value: SelfT) => boolean,
+	): Sender<SelfT> {
+		return this.#derive<SelfT>({
+			pass: filtering({
+				panics: this[PANICS],
+				predicate,
+				send: (value) => this.send(value),
+			}),
+			audience: this.meta.audience(),
+		});
+	}
+
+	/**
+	 * A sender that sends each value to this sender and every target, in
+	 * that order: a log and a metrics sink fed by one producer.
+	 *
+	 * - **A target that refuses has ended for good** (its stream ended), so
+	 *   the fan-out drops it. A send is `Ok` while at least one target took
+	 *   the value.
+	 * - **When the last target goes, the fan-out has ended:** that send and
+	 *   every later one are refused with that last target's main `Ending`.
+	 * - **Its own `Lifetime`.** Its `done()` and `close()` end only the
+	 *   fan-out, and refuse its later sends with that `Ending`; its targets
+	 *   go on. It writes to them and owns none.
+	 * - **Its `meta.audience()`** sums its targets': `observers()` is the
+	 *   sum of theirs, and its presence stream hears each change with the
+	 *   sum it leaves, and ends once every target's has. A target the
+	 *   fan-out dropped is still counted: its stream has ended, so a
+	 *   channel's sender counts nobody.
+	 *
+	 * Its lifetime runs under this sender's panic runtime.
+	 *
+	 * @template SelfT The type of the values, this sender's and its
+	 *   targets' (mini's signature, with `self` as `this`)
+	 * @param targets The other targets, main senders
+	 * @returns A main sender to every target
+	 *
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { Done } from "@sekhmet/nun/ending";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const panics = definePanicRuntime();
+	 * const log = channel<string>({ panics });
+	 * const metrics = channel<string>({ panics });
+	 * const both = log.sender.fanOut([metrics.sender]);
+	 *
+	 * metrics.sender.done();
+	 * assertEquals(both.send("still logged").isOk(), true);
+	 * log.sender.done();
+	 * assertEquals(both.send("lost").unwrapErr(), Done());
+	 * ```
+	 */
+	fanOut<SelfT = T>(
+		this: Sender<SelfT>,
+		targets: readonly Sender<SelfT>[],
+	): Sender<SelfT> {
+		const all = [this, ...targets];
+		return this.#derive<SelfT>({
+			pass: fanningOut({
+				sends: all.map((target) => (value: SelfT) => target.send(value)),
+			}),
+			audience: mainAudience({
+				census: summedCensus({
+					audiences: all.map((target) => target.meta.audience()),
+				}),
+				panics: this[PANICS],
+			}),
+		});
+	}
+
+	/** A derived main sender: its own view, delivering through `pass`. */
+	#derive<U>({
+		pass,
+		audience,
+	}: {
+		readonly pass: Pass<U, Ending>;
+		readonly audience: Audience;
+	}): Sender<U> {
+		const deliver = derivedDeliver<U, Ending>({
+			pass,
+			close: () => view.close(),
+		});
+		const view: Sender<U> = new Sender<U>({
+			deliver: (signal) => Result.fromMini(deliver(signal)),
+			audience,
+			panics: this[PANICS],
+		});
+		return view;
 	}
 }

@@ -43,7 +43,9 @@
 
 		"./sender": "./src/sender/main/mod.ts",
 		"./sender/mini": "./src/sender/mini/mod.ts",
+		"./sender/mini/fan-out": "./src/sender/mini/fan-out.ts",
 		"./sender/mini/sender": "./src/sender/mini/sender.ts",
+		"./sender/mini/transform": "./src/sender/mini/transform.ts",
 
 		"./signal": "./src/signal/main/mod.ts",
 		"./signal/mini": "./src/signal/mini/mod.ts",

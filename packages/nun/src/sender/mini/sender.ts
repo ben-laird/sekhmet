@@ -16,7 +16,7 @@ import {
 	type Ending,
 } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import { AUDIENCE } from "@/src/kernel/nun.ts";
+import { AUDIENCE, PANICS } from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/mini/core.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
@@ -75,8 +75,9 @@ export interface Audience {
 }
 
 /**
- * Internal: the audience a sender was built with, under a key no public
- * module exports, so mini's `audience` is the one way in.
+ * Internal: the audience and the panic runtime a sender was built with,
+ * under keys no public module exports, so mini's `audience` is the one way
+ * to its audience, and only nun's own sender combinators reach its runtime.
  *
  * @template T The type of the values it sends
  */
@@ -84,6 +85,8 @@ export interface Audience {
 export interface Sender<in T> {
 	/** Internal: its audience, which mini's `audience` hands out. */
 	readonly [AUDIENCE]: Audience;
+	/** Internal: its panic runtime, which the senders derived from it share. */
+	readonly [PANICS]: PanicBoundary;
 }
 
 /**
@@ -185,6 +188,7 @@ export class Sender<in T> {
 		this.#deliver = deliver;
 		// Not enumerable, as a Struct's params aren't: it is read, never compared
 		Object.defineProperty(this, AUDIENCE, { value: audience });
+		Object.defineProperty(this, PANICS, { value: panics });
 		this.#lifetime = new Lifetime({ value: undefined, panics });
 		const by: Closer = "sender";
 		// On `ending`, not `defer`: the close is delivered before every cleanup
