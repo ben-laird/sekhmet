@@ -235,8 +235,10 @@ Packages (`packages/`):
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
-  Its enum unwraps panic through enum's `assertIsolated`, and its own panic
-  carries an issue: `nun/InvalidDelay`. Its decision record is
+  Its enum unwraps panic through enum's `assertIsolated`, and its own panics
+  carry issues: `nun/InvalidDelay`, and `VirtualScheduler`'s
+  `nun/InvalidAdvance` and `nun/RunawayTimeline` (a drive past its task
+  limit; drives are `run`, `advanceBy` and their `…Async` forms). Its decision record is
   `docs/decisions/nun.md`
 - `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()` (all three
   re-exported from `@sekhmet/primordials/panic`, as Rust's `panic!` is in

@@ -222,8 +222,24 @@ and [variant](../../../docs/glossary.md#variant), and
   deferral, always passed in, never a module-level default. A delay that is
   negative or not finite panics with a `nun/InvalidDelay` issue.
 - **Virtual time** (`VirtualScheduler`): a scheduler whose clock moves only
-  as `run()` drains its queue, synchronously, which nun's synchronous
-  internals make deterministic. `pending()` lists the due times of the
-  tasks still queued, in run order, so a test can see a cancelled timer.
+  when a test drives it, which nun's synchronous internals make
+  deterministic. `pending()` lists the due times of the tasks still queued,
+  in run order, so a test can see a cancelled timer. The guide
+  [Testing with virtual time](./testing-with-virtual-time.md) shows which
+  drive to use when.
+- **Drive** (`run`, `advanceBy`, `runAsync`, `advanceByAsync`): one call
+  that moves a virtual scheduler's clock, running the due tasks in order,
+  each at its own time. `run` drains the queue; `advanceBy(ms)` **steps**
+  to `now() + ms`, running only what is due by then and setting the clock
+  there even if nothing was, so a timer that re-arms itself stops at the
+  end. Each runs synchronously; its `…Async` form waits a **macrotask
+  turn** before the first task and after each one, so every promise
+  continuation a task woke runs at the time it woke, and a timer scheduled
+  after an `await` is queued before the drive looks again.
+- **Task limit** (`VIRTUAL_TASK_LIMIT`): the most tasks one drive runs,
+  10,000. A drive with tasks still due past it panics with a
+  `nun/RunawayTimeline` issue instead of spinning forever, leaving the
+  next task queued; a span that is negative or not finite panics with a
+  `nun/InvalidAdvance` issue.
 - **Envelope** (`Envelope`, `stamp`, `unwrap`): user-level metadata around a
   bare payload: its position (`seq`) and time. The kernel never sees one.

@@ -1,9 +1,10 @@
 import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import {
 	realScheduler,
 	type Scheduler,
+	VIRTUAL_TASK_LIMIT,
 	VirtualScheduler,
 } from "./scheduler.ts";
 
@@ -294,5 +295,471 @@ Deno.test("pending is a snapshot, not a live view of the queue", () => {
 		scheduler.pending(),
 		[BEFORE, AFTER],
 		"a fresh read should see every pending task",
+	);
+});
+
+/** Sleeps on a scheduler: a promise that resolves once `delay` has passed on it. */
+function sleeper(scheduler: Scheduler): (delay: number) => Promise<void> {
+	return (delay) => {
+		return new Promise((resolve) => {
+			scheduler.schedule({ work: () => resolve(), delay });
+		});
+	};
+}
+
+/** Runs `tick` every `period` ms on a scheduler, forever, as a periodic collector does. */
+function every({
+	scheduler,
+	period,
+	tick,
+}: {
+	readonly scheduler: Scheduler;
+	readonly period: number;
+	readonly tick: () => void;
+}): void {
+	scheduler.schedule({
+		work: () => {
+			tick();
+			every({ scheduler, period, tick });
+		},
+		delay: period,
+	});
+}
+
+Deno.test("advanceBy runs what is due within the span, each at its own time, and leaves the rest", () => {
+	/** How far the clock moves. */
+	const SPAN = 50;
+
+	// Given: tasks due after, before and at the end of the span
+	const scheduler = new VirtualScheduler();
+	const heard: string[] = [];
+	for (const delay of [70, 20, SPAN]) {
+		scheduler.schedule({
+			work: () => void heard.push(`${delay}@${scheduler.now()}`),
+			delay,
+		});
+	}
+
+	// When: the clock moves by the span
+	scheduler.advanceBy(SPAN);
+
+	// Then: the tasks due by its end ran in order at their own times, and the later one waits
+	assertEquals(
+		heard,
+		["20@20", "50@50"],
+		"advanceBy should run the tasks due at or before its end, in order",
+	);
+
+	assertEquals(
+		scheduler.pending(),
+		[70],
+		"a task due after the span should stay pending",
+	);
+});
+
+Deno.test("advanceBy moves the clock to the end of the span even when nothing is due", () => {
+	/** How far the clock moves each time. */
+	const SPAN = 30;
+
+	// Given: an idle scheduler
+	const scheduler = new VirtualScheduler();
+
+	// When: the clock moves twice, then a task is scheduled
+	scheduler.advanceBy(SPAN);
+	scheduler.advanceBy(SPAN);
+	scheduler.schedule({ work: () => {}, delay: SPAN });
+
+	// Then: the clock rests at the sum, and the task is due from there
+	assertEquals(scheduler.now(), 2 * SPAN, "the clock should move by each span");
+
+	assertEquals(
+		scheduler.pending(),
+		[3 * SPAN],
+		"a task should be due from the moved clock",
+	);
+});
+
+Deno.test("advanceBy stops a timer that re-arms itself at the end of the span", () => {
+	/** The collector's period. */
+	const PERIOD = 30;
+
+	/** How far the clock moves. */
+	const SPAN = 100;
+
+	// Given: a collector that ticks every period, forever
+	const scheduler = new VirtualScheduler();
+	const ticks: number[] = [];
+	every({
+		scheduler,
+		period: PERIOD,
+		tick: () => void ticks.push(scheduler.now()),
+	});
+
+	// When: the clock moves by the span
+	scheduler.advanceBy(SPAN);
+
+	// Then: it ticked once per period in the span, and its next tick waits
+	assertEquals(
+		ticks,
+		[30, 60, 90],
+		"the timer should tick within the span only",
+	);
+
+	assertEquals(
+		scheduler.now(),
+		SPAN,
+		"the clock should rest at the span's end",
+	);
+
+	assertEquals(scheduler.pending(), [120], "the next tick should stay pending");
+});
+
+Deno.test("advanceBy(0) runs what is due now", () => {
+	// Given: a task due now and one due later
+	const scheduler = new VirtualScheduler();
+	const heard: string[] = [];
+	scheduler.schedule({ work: () => void heard.push("now"), delay: 0 });
+	scheduler.schedule({ work: () => void heard.push("later"), delay: 1 });
+
+	// When: the clock moves by nothing
+	scheduler.advanceBy(0);
+
+	// Then: only the task due now ran
+	assertEquals(
+		heard,
+		["now"],
+		"advanceBy(0) should run only the tasks due now",
+	);
+});
+
+Deno.test("a task that throws during advanceBy propagates, with the clock at its time", () => {
+	/** When the throwing task is due. */
+	const THROWS_AT = 10;
+
+	/** When the task after it is due. */
+	const AFTER = 20;
+
+	// Given: a throwing task, and one after it within the span
+	const scheduler = new VirtualScheduler();
+	scheduler.schedule({
+		work: () => {
+			throw new Error("boom");
+		},
+		delay: THROWS_AT,
+	});
+	scheduler.schedule({ work: () => {}, delay: AFTER });
+
+	// When: the clock moves past both
+
+	// Then: the throw propagates, the clock stops at the thrower, and the next task waits
+	assertThrows(
+		() => scheduler.advanceBy(50),
+		Error,
+		"boom",
+		"a throwing task should propagate out of advanceBy",
+	);
+
+	assertEquals(
+		scheduler.now(),
+		THROWS_AT,
+		"the clock should stop at the throwing task",
+	);
+
+	assertEquals(
+		scheduler.pending(),
+		[AFTER],
+		"the tasks after it should stay queued",
+	);
+});
+
+Deno.test("an advance that is negative or not finite is a panic", () => {
+	// Given: a virtual scheduler
+	const scheduler = new VirtualScheduler();
+
+	// When: it is advanced by bad spans
+
+	// Then: each panics with a nun/InvalidAdvance issue, and the clock stays put
+	for (const ms of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+		const panic = assertThrows(
+			() => scheduler.advanceBy(ms),
+			Panic,
+			"advanceBy",
+			"a bad span should panic",
+		);
+
+		assertEquals(
+			readIssue(panic.cause)?.code(),
+			"nun/InvalidAdvance",
+			"the panic should be caused by a nun/InvalidAdvance issue",
+		);
+	}
+
+	assertEquals(scheduler.now(), 0, "a bad span should not move the clock");
+});
+
+Deno.test("run panics on a timeline that never empties, leaving the next task queued", () => {
+	/** The collector's period. */
+	const PERIOD = 25;
+
+	// Given: a collector that ticks forever
+	const scheduler = new VirtualScheduler();
+	let ticks = 0;
+	every({ scheduler, period: PERIOD, tick: () => void ticks++ });
+
+	// When: the whole timeline is run
+
+	// Then: it panics with a nun/RunawayTimeline issue at the limit, with the next tick queued
+	const panic = assertThrows(
+		() => scheduler.run(),
+		Panic,
+		"run ran",
+		"a timeline that never empties should panic",
+	);
+
+	assertEquals(
+		readIssue(panic.cause)?.code(),
+		"nun/RunawayTimeline",
+		"the panic should be caused by a nun/RunawayTimeline issue",
+	);
+
+	assertEquals(ticks, VIRTUAL_TASK_LIMIT, "run should stop at the task limit");
+
+	assertEquals(
+		scheduler.pending(),
+		[(VIRTUAL_TASK_LIMIT + 1) * PERIOD],
+		"the next tick should stay queued",
+	);
+});
+
+Deno.test("each advanceBy has a budget of its own", () => {
+	// Given: a timer that ticks every millisecond, forever
+	const scheduler = new VirtualScheduler();
+	let ticks = 0;
+	every({ scheduler, period: 1, tick: () => void ticks++ });
+
+	// When: the clock moves by the limit, twice
+	scheduler.advanceBy(VIRTUAL_TASK_LIMIT);
+	scheduler.advanceBy(VIRTUAL_TASK_LIMIT);
+
+	// Then: every tick ran, twice the limit in all
+	assertEquals(
+		ticks,
+		2 * VIRTUAL_TASK_LIMIT,
+		"a long timeline driven in steps should run in full",
+	);
+});
+
+Deno.test("runAsync lets an await read the time it woke at", async () => {
+	/** How long the async work sleeps. */
+	const NAP = 30;
+
+	/** When an unrelated timer is due, after the nap. */
+	const UNRELATED = 100;
+
+	// Given: async work that sleeps, then reads the clock, and a later unrelated timer
+	const scheduler = new VirtualScheduler();
+	const sleep = sleeper(scheduler);
+	const woke = (async () => {
+		await sleep(NAP);
+		return scheduler.now();
+	})();
+	scheduler.schedule({ work: () => {}, delay: UNRELATED });
+
+	// When: the timeline runs, letting continuations settle between tasks
+	await scheduler.runAsync();
+
+	// Then: the work read the end of its nap, and the clock went on to the last timer
+	assertEquals(
+		await woke,
+		NAP,
+		"the continuation should run at the time it woke",
+	);
+
+	assertEquals(
+		scheduler.now(),
+		UNRELATED,
+		"the clock should rest at the last task",
+	);
+});
+
+Deno.test("run, by contrast, drains every timer before an await's continuation runs", async () => {
+	/** How long the async work sleeps. */
+	const NAP = 30;
+
+	/** When an unrelated timer is due, after the nap. */
+	const UNRELATED = 100;
+
+	// Given: the same async work and unrelated timer
+	const scheduler = new VirtualScheduler();
+	const sleep = sleeper(scheduler);
+	const woke = (async () => {
+		await sleep(NAP);
+		return scheduler.now();
+	})();
+	scheduler.schedule({ work: () => {}, delay: UNRELATED });
+
+	// When: the timeline runs synchronously
+	scheduler.run();
+
+	// Then: the continuation ran only after run returned, and read the last time
+	assertEquals(
+		await woke,
+		UNRELATED,
+		"a synchronous run should finish before any continuation runs",
+	);
+});
+
+Deno.test("runAsync runs a timer scheduled after an await", async () => {
+	/** The delay of the timer the async code schedules. */
+	const DELAY = 10;
+
+	// Given: async code that schedules a timer after an await
+	const scheduler = new VirtualScheduler();
+	const fired: number[] = [];
+	void (async () => {
+		await Promise.resolve();
+		scheduler.schedule({
+			work: () => void fired.push(scheduler.now()),
+			delay: DELAY,
+		});
+	})();
+
+	// When: the timeline runs, settling continuations first
+	await scheduler.runAsync();
+
+	// Then: the timer ran
+	assertEquals(fired, [DELAY], "a timer scheduled after an await should run");
+});
+
+Deno.test("advanceByAsync stops async code on a periodic timer at the end of the span", async () => {
+	/** How long the exporter sleeps between shipments. */
+	const PERIOD = 40;
+
+	/** How far the clock moves. */
+	const SPAN = 100;
+
+	// Given: an exporter that sleeps, then ships, forever
+	const scheduler = new VirtualScheduler();
+	const sleep = sleeper(scheduler);
+	const shipped: number[] = [];
+	void (async () => {
+		while (true) {
+			await sleep(PERIOD);
+			shipped.push(scheduler.now());
+		}
+	})();
+
+	// When: the clock moves by the span
+	await scheduler.advanceByAsync(SPAN);
+
+	// Then: it shipped at each period in the span, and its next nap waits
+	assertEquals(
+		shipped,
+		[40, 80],
+		"the exporter should ship within the span only",
+	);
+
+	assertEquals(
+		scheduler.now(),
+		SPAN,
+		"the clock should rest at the span's end",
+	);
+
+	assertEquals(scheduler.pending(), [120], "the next nap should stay pending");
+});
+
+Deno.test("advanceByAsync moves the clock even when nothing is due", async () => {
+	/** How far the clock moves. */
+	const SPAN = 75;
+
+	// Given: an idle scheduler
+	const scheduler = new VirtualScheduler();
+
+	// When: the clock moves asynchronously
+	await scheduler.advanceByAsync(SPAN);
+
+	// Then: it rests at the end of the span
+	assertEquals(scheduler.now(), SPAN, "the clock should move by the span");
+});
+
+Deno.test("runAsync rejects on a timeline that never empties", async () => {
+	// Given: async code that sleeps for nothing, forever
+	const scheduler = new VirtualScheduler();
+	const sleep = sleeper(scheduler);
+	let naps = 0;
+	void (async () => {
+		while (true) {
+			await sleep(0);
+			naps++;
+		}
+	})();
+
+	// When: the whole timeline runs asynchronously
+	const panic = await assertRejects(
+		() => scheduler.runAsync(),
+		Panic,
+		"runAsync ran",
+		"a timeline that never empties should reject",
+	);
+
+	// Then: it rejected with a nun/RunawayTimeline panic at the limit, with the next nap queued
+	assertEquals(
+		readIssue(panic.cause)?.code(),
+		"nun/RunawayTimeline",
+		"the rejection should be caused by a nun/RunawayTimeline issue",
+	);
+
+	assertEquals(
+		naps,
+		VIRTUAL_TASK_LIMIT,
+		"runAsync should stop at the task limit",
+	);
+
+	assertEquals(scheduler.pending(), [0], "the next nap should stay queued");
+});
+
+Deno.test("an async drive rejects with a bad span, or with a throwing task", async () => {
+	/** When the task after the throwing one is due. */
+	const AFTER = 20;
+
+	// Given: a throwing task, and another after it
+	const scheduler = new VirtualScheduler();
+	scheduler.schedule({
+		work: () => {
+			throw new Error("boom");
+		},
+		delay: 10,
+	});
+	scheduler.schedule({ work: () => {}, delay: AFTER });
+
+	// When: an async drive is given a bad span
+	const panic = await assertRejects(
+		() => scheduler.advanceByAsync(-1),
+		Panic,
+		"advanceByAsync",
+		"a bad span should reject",
+	);
+
+	// Then: it rejected with a nun/InvalidAdvance panic
+	assertEquals(
+		readIssue(panic.cause)?.code(),
+		"nun/InvalidAdvance",
+		"the rejection should be caused by a nun/InvalidAdvance issue",
+	);
+
+	// When: the timeline runs
+
+	// Then: the throw rejects it, and the task after it stays queued
+	await assertRejects(
+		() => scheduler.runAsync(),
+		Error,
+		"boom",
+		"a throwing task should reject the drive",
+	);
+
+	assertEquals(
+		scheduler.pending(),
+		[AFTER],
+		"the tasks after it should stay queued",
 	);
 });
