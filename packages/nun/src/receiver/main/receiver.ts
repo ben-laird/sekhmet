@@ -50,6 +50,7 @@ export type {
 	MergeOptions,
 	ReceiverEnd,
 	ReceiverValue,
+	ScanOptions,
 	ValuesOptions,
 } from "../mini/mod.ts";
 
@@ -630,6 +631,87 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 		return Receiver.fromMini(
 			Reflect.apply(mini.merge, undefined, [this, ...args]),
 		);
+	}
+
+	/**
+	 * A running fold: sends the accumulated value after each value, starting
+	 * from `initial` and moving on by `step`, as RxJS's `scan` and an array's
+	 * `reduce` that shows its work. `1, 2, 3` summed from `0` becomes
+	 * `1, 3, 6`. Reach for it when what you want is the state so far (a
+	 * running total, a count, the latest view of a set of updates) rather than
+	 * each value on its own.
+	 *
+	 * `initial` itself is never sent: the output starts quiet, and its first
+	 * value is `step(initial, first)`. The accumulated value is the output's
+	 * own state, so each receiver `scan` returns folds from `initial` on its
+	 * own; keep `initial` immutable, or each output shares it. The end passes
+	 * through. A `step` that throws ends the output with
+	 * `Ended(Panicked(payload))`, as `map` does.
+	 *
+	 * @template A - The type of the accumulated value
+	 * @param options - Where the fold starts, and how each value moves it on
+	 * @returns A receiver of the accumulated value after each value
+	 * @example
+	 * A running total
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[] = [];
+	 * const totals = receiver.scan({ initial: 0, step: (sum, n) => sum + n });
+	 * totals.subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (total) => void heard.push(total),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * for (const n of [1, 2, 3]) sender.send(n);
+	 * assertEquals(heard, [1, 3, 6]);
+	 * ```
+	 * @example
+	 * The latest view of a set of updates
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * type Update = { readonly user: string; readonly online: boolean };
+	 *
+	 * const { sender, receiver } = channel<Update>({ panics: definePanicRuntime() });
+	 * const online = receiver.scan({
+	 * 	initial: new Set<string>(),
+	 * 	step: (users, { user, online }) => {
+	 * 		const next = new Set(users);
+	 * 		if (online) {
+	 * 			next.add(user);
+	 * 		} else {
+	 * 			next.delete(user);
+	 * 		}
+	 * 		return next;
+	 * 	},
+	 * });
+	 * const counts: number[] = [];
+	 * online.subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (users) => void counts.push(users.size),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * sender.send({ user: "ada", online: true });
+	 * sender.send({ user: "lin", online: true });
+	 * sender.send({ user: "ada", online: false });
+	 * assertEquals(counts, [1, 2, 1]);
+	 * ```
+	 * @see {@link mini.scan}
+	 */
+	scan<A>(options: mini.ScanOptions<T, A>): Receiver<A, R> {
+		return Receiver.fromMini(mini.scan<T, R, A>(this, options));
 	}
 
 	/**

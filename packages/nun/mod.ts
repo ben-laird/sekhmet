@@ -14,7 +14,7 @@
  * - **Lifetimes.** Each sender, receiver and subscription is its own
  *   `@sekhmet/lifetime` `Lifetime`, owned by nothing; `close()` is
  *   idempotent, and a subscription's status is queryable at any time.
- * - **Combinators on the receiver**: `map`, `filter`, `distinct`,
+ * - **Combinators on the receiver**: `map`, `filter`, `distinct`, `scan`,
  *   `failFast`, `merge`, `debounce`, `let`, and the userland envelope
  *   helpers `stamp` and `unwrap`; write your own with `operator`.
  * - **Time passed in.** A `Scheduler` is always an argument: the real one,

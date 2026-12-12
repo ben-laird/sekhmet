@@ -174,12 +174,16 @@ and [variant](../../../docs/glossary.md#variant), and
 
 ## Combinators and time
 
-- **Combinator** (`map`, `filter`, `distinct`, `merge`, `switchLatest`,
-  `mergeAll`, `debounce`, `let`): a function
+- **Combinator** (`map`, `filter`, `distinct`, `scan`, `merge`,
+  `switchLatest`, `mergeAll`, `debounce`, `let`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
   desugars to it (a mini function). `distinct` is RxJS's
   `distinctUntilChanged`: it drops a value equal to the last value it
   passed, so a tolerance `equals` (`|a - b| < 5`) works as a jitter filter.
+- **Running fold** (`scan({ initial, step })`): a combinator whose output
+  is the state so far: after each value it sends `step(accumulated,
+  value)`, starting from `initial`, which it never sends. Each output folds
+  on its own.
 - **Operator** (`operator({ source, start, carry? })`): the one way to build
   a combinator. `start` gets the output's **sink** (`send`; `end(r)`, which
   ends the output on the operator's own terms with `Ok(r)`; and

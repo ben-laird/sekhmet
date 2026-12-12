@@ -215,7 +215,7 @@ Packages (`packages/`):
   `for await` is main `values()`; `Sender` and `Subscription` are
   main/mini, so mini hands out no main value.
   Combinators on the receiver (main/mini): `map`, `filter`, `distinct`,
-  `failFast`, `merge` (array or `{ inputs, onErr }`), `debounce`, `let`,
+  `scan`, `failFast`, `merge` (array or `{ inputs, onErr }`), `debounce`, `let`,
   `stamp`/`unwrap`, the flattens of a `Receiver<Receiver<T>>`,
   `switchLatest` (the newest inner; it unsubscribes from the one it drops,
   never closing it) and `mergeAll` (every inner), which end as `merge`

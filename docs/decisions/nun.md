@@ -855,6 +855,24 @@ app's bus got a narrower sender only by variance, with no change of shape.
   predicate's parameter would break the class's `in T` (patterns.md,
   "Joint type parameters").
 
+### R25. `scan`, `firstWhere` and `batch` (implementer, 2026-12-12, #341; yours to confirm)
+
+Three combinators the dogfood rounds kept writing by hand: a running fold
+(F12, round 1), a wait for a condition (E4, round 4's `caughtUp()` and
+`forceFlush()`), and a batcher (logging sinks, logging shutdown, telemetry
+export). Each is a mini function in `src/receiver/mini/` with a generated
+main method, built on `operator`.
+
+- **`scan(self, { initial, step })`** sends `step(accumulated, value)` after
+  each value and never sends `initial`, as RxJS's `scan` does: a
+  subscriber hears nothing until a value arrives, so a fold over an empty
+  stream sends only its end. The accumulated value is the output's own
+  state (as `distinct`'s last value is), so each receiver `scan` returns
+  folds from `initial` on its own. The end passes through; a throwing
+  `step` ends the output `Panicked`, as `map` does. Named options, since it
+  takes two things; `seed` and `reducer` were passed over for the words an
+  array's `reduce` and the glossary use.
+
 ### R6. No member exists only for the compiler (enum decision 7)
 
 `Receiver` and `Signal` had declared a type-only `"~types"` member, so their
