@@ -1,7 +1,9 @@
 /**
  * Time, always passed in: the `Scheduler` interface (`now` and a cancelable
  * `schedule`), `realScheduler()` on the runtime's timers, and the
- * `VirtualScheduler`, whose `run()` drains a whole timeline synchronously.
+ * `VirtualScheduler`, whose clock a test drives: `run()` and `advanceBy(ms)`
+ * synchronously, `runAsync()` and `advanceByAsync(ms)` letting `await`
+ * continuations run between timers.
  *
  * @example
  * ```ts

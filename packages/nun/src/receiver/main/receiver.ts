@@ -3,7 +3,7 @@
 /**
  * Main entrypoint for `@sekhmet/nun/receiver`: the method-chaining API.
  *
- * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values` from `@sekhmet/nun/receiver` as methods. It also takes `failFast` from `@sekhmet/nun/receiver` as methods.
+ * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values` from `@sekhmet/nun/receiver` as methods. It also takes `failFast` from `@sekhmet/nun/receiver` as methods. It also takes `firstWhere` from `@sekhmet/nun/receiver` as methods.
  *
  * Generated from `../mini/mod.ts` by `deno task gen:main`; edit the mini source, then regenerate.
  *
@@ -33,23 +33,31 @@ import type { Result } from "@sekhmet/enum/result";
 import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@sekhmet/nun/ending";
+import type { Outcome } from "@sekhmet/panic/outcome";
+import type { Vow } from "@sekhmet/vow";
 import type { Ending as MiniEnding } from "@/src/ending/mini/core.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Subscription } from "@/src/subscription/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import * as core from "./core.ts";
 import * as failure from "./fail-fast.ts";
+import * as waiting from "./first-where.ts";
 import { withMainEnds } from "./main-ends.ts";
 import { type Meta, receiverMeta } from "./meta.ts";
 
 export type {
+	BatchBounds,
+	BatchOptions,
+	BatchTimer,
 	DebounceOptions,
 	DistinctOptions,
 	Envelope,
 	MergeOnErr,
 	MergeOptions,
+	NoBatchTimer,
 	ReceiverEnd,
 	ReceiverValue,
+	ScanOptions,
 	ValuesOptions,
 } from "../mini/mod.ts";
 
@@ -209,6 +217,100 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 */
 	closeWhenUnobserved(): Receiver<T, R> {
 		return Receiver.fromMini(mini.closeWhenUnobserved<T, R>(this));
+	}
+
+	/**
+	 * Groups values into batches, sending each as an array: a batch flushes
+	 * once it holds `size` values, once its first value has waited `wait` on
+	 * `scheduler`'s clock, whenever `flushes` sends (a force-flush request),
+	 * and at the end, just before the end passes. Reach for it where each send
+	 * costs more than each value: shipping logs or telemetry to a collector,
+	 * writing rows to a database, rendering a burst of updates once.
+	 *
+	 * - **Every bound is optional.** With `size` alone, batches are full or
+	 *   last; with `wait` alone, a batch is what arrived within `wait` of its
+	 *   first value; with neither, a batch is what arrived between flush
+	 *   requests. With no bound at all, the one batch is everything, sent at
+	 *   the end.
+	 * - **The timer starts at a batch's first value**, not at the last flush,
+	 *   so a quiet stream schedules nothing; any flush cancels it.
+	 * - **A batch is never empty:** a flush with nothing held sends nothing.
+	 * - **The end flushes first.** Whatever is held passes as a last batch,
+	 *   then the end, whatever it is: `Done`, `Closed({ by })`, `failFast`'s
+	 *   `Err`, or `Panicked`. The values held arrived before the end, so none
+	 *   is dropped. Closing the output itself drops what it holds, since
+	 *   nobody is listening.
+	 *
+	 * Closing the output, or its end, cancels the timer and stops it hearing
+	 * `self` and `flushes`; neither is closed. A `size` that is not a whole
+	 * number of at least 1 panics with `nun/InvalidBatchSize`, and a `wait`
+	 * that is negative or not finite with `nun/InvalidBatchWait`, both when
+	 * `batch` is called.
+	 *
+	 * @param options - When a batch flushes: on `size`, after `wait` on
+	 * `scheduler`'s clock, and when `flushes` sends
+	 * @returns A receiver of the batches, each a non-empty array in arrival
+	 * order, with `self`'s end
+	 * @example
+	 * Full batches, and the rest at the end
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[][] = [];
+	 * receiver.batch({ size: 2 }).subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (rows) => void heard.push([...rows]),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * for (const n of [1, 2, 3, 4, 5]) sender.send(n);
+	 * sender.done();
+	 * assertEquals(heard, [[1, 2], [3, 4], [5]]);
+	 * ```
+	 * @example
+	 * A size, a wait and a force-flush, as a log shipper uses them
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const scheduler = new VirtualScheduler();
+	 * const panics = definePanicRuntime();
+	 * const logs = channel<string>({ panics });
+	 * const flushNow = channel<"flush">({ panics });
+	 * const shipped: string[] = [];
+	 * const batches = logs.receiver.batch({
+	 * 	size: 3,
+	 * 	wait: 100,
+	 * 	scheduler,
+	 * 	flushes: flushNow.receiver,
+	 * });
+	 * batches.subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (lines) => void shipped.push(`${lines.join("+")}@${scheduler.now()}`),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * for (const [delay, line] of [[0, "a"], [10, "b"], [20, "c"], [30, "d"], [200, "e"]] as const) {
+	 * 	scheduler.schedule({ work: () => void logs.sender.send(line), delay });
+	 * }
+	 * scheduler.schedule({ work: () => void flushNow.sender.send("flush"), delay: 210 });
+	 * scheduler.run();
+	 * // a+b+c filled up; d waited 100 from 30; e was asked for at 210
+	 * assertEquals(shipped, ["a+b+c@20", "d@130", "e@210"]);
+	 * ```
+	 * @see {@link mini.batch}
+	 */
+	batch(options: mini.BatchOptions): Receiver<readonly T[], R> {
+		return Receiver.fromMini(mini.batch<T, R>(this, options));
 	}
 
 	/**
@@ -633,6 +735,87 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	}
 
 	/**
+	 * A running fold: sends the accumulated value after each value, starting
+	 * from `initial` and moving on by `step`, as RxJS's `scan` and an array's
+	 * `reduce` that shows its work. `1, 2, 3` summed from `0` becomes
+	 * `1, 3, 6`. Reach for it when what you want is the state so far (a
+	 * running total, a count, the latest view of a set of updates) rather than
+	 * each value on its own.
+	 *
+	 * `initial` itself is never sent: the output starts quiet, and its first
+	 * value is `step(initial, first)`. The accumulated value is the output's
+	 * own state, so each receiver `scan` returns folds from `initial` on its
+	 * own; keep `initial` immutable, or each output shares it. The end passes
+	 * through. A `step` that throws ends the output with
+	 * `Ended(Panicked(payload))`, as `map` does.
+	 *
+	 * @template A - The type of the accumulated value
+	 * @param options - Where the fold starts, and how each value moves it on
+	 * @returns A receiver of the accumulated value after each value
+	 * @example
+	 * A running total
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[] = [];
+	 * const totals = receiver.scan({ initial: 0, step: (sum, n) => sum + n });
+	 * totals.subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (total) => void heard.push(total),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * for (const n of [1, 2, 3]) sender.send(n);
+	 * assertEquals(heard, [1, 3, 6]);
+	 * ```
+	 * @example
+	 * The latest view of a set of updates
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * type Update = { readonly user: string; readonly online: boolean };
+	 *
+	 * const { sender, receiver } = channel<Update>({ panics: definePanicRuntime() });
+	 * const online = receiver.scan({
+	 * 	initial: new Set<string>(),
+	 * 	step: (users, { user, online }) => {
+	 * 		const next = new Set(users);
+	 * 		if (online) {
+	 * 			next.add(user);
+	 * 		} else {
+	 * 			next.delete(user);
+	 * 		}
+	 * 		return next;
+	 * 	},
+	 * });
+	 * const counts: number[] = [];
+	 * online.subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (users) => void counts.push(users.size),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * sender.send({ user: "ada", online: true });
+	 * sender.send({ user: "lin", online: true });
+	 * sender.send({ user: "ada", online: false });
+	 * assertEquals(counts, [1, 2, 1]);
+	 * ```
+	 * @see {@link mini.scan}
+	 */
+	scan<A>(options: mini.ScanOptions<T, A>): Receiver<A, R> {
+		return Receiver.fromMini(mini.scan<T, R, A>(this, options));
+	}
+
+	/**
 	 * Maps each value, and passes the end through. A mapping that throws is a
 	 * bug: the panic is reported once, the output stops hearing `self`, and
 	 * its subscribers hear `Ended(Panicked(payload))`. `self` and its other
@@ -915,6 +1098,108 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 		this: Receiver<Result<T, E>, R>,
 	): Receiver<T, Result<R, E>> {
 		return Receiver.fromMini(failure.failFast<T, E, R>(this));
+	}
+
+	/**
+	 * Waits for the first value that satisfies a type-guard predicate, narrowed
+	 * to the type it guards. It settles as the other form does: `Ok(Ok(value))`,
+	 * `Ok(Err(end))`, or `Panicked(payload)`, all main.
+	 *
+	 * @template U - The type the predicate guards
+	 * @param predicate - Tests each value
+	 * @returns A main `Vow` of `Ok(Ok(value))` for the first value that
+	 * passes, `Ok(Err(end))` if the stream ends first, or `Panicked(payload)`
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * type Job =
+	 * 	| { readonly kind: "running"; readonly percent: number }
+	 * 	| { readonly kind: "finished"; readonly url: string };
+	 * // {}
+	 *
+	 * const { sender, receiver } = channel<Job>({ panics: definePanicRuntime() });
+	 * const finished = receiver.firstWhere(
+	 * 	(job): job is Extract<Job, { kind: "finished" }> => job.kind === "finished",
+	 * );
+	 * sender.send({ kind: "running", percent: 50 });
+	 * sender.send({ kind: "finished", url: "/report.pdf" });
+	 *
+	 * const job = (await finished.wait()).unwrap().unwrap();
+	 * assertEquals(job.url, "/report.pdf");
+	 * ```
+	 * @see {@link waiting.firstWhere}
+	 */
+	firstWhere<U extends T>(
+		predicate: (value: T) => value is U,
+	): Vow<Outcome<Result<U, R>>>;
+	/**
+	 * Waits for the first value that satisfies a predicate, as mini's
+	 * `firstWhere` does, settling a main `Vow` of a main `Outcome` of a main
+	 * `Result`. Reach for it to turn a stream into a moment: the first `ready`
+	 * event, the first reading over a threshold, the moment a cursor catches
+	 * up.
+	 *
+	 * It says how the wait ended in its type, as fallible work under a
+	 * boundary does:
+	 *
+	 * - **`Ok(Ok(value))`**: the first value that passed. Then it closes its
+	 *   subscription and lets go of `self`; `self` and its other subscribers
+	 *   flow on.
+	 * - **`Ok(Err(end))`**: the stream ended before a value passed, with `end`
+	 *   as is: `Done()`, `Closed({ by })`, or `failFast`'s `Err(error)`.
+	 *   Closing `self` gives up the wait this way, with
+	 *   `Closed({ by: "receiver" })`.
+	 * - **`Panicked(payload)`**: a panic upstream, or a predicate that throws
+	 *   (reported once, as `filter`'s is).
+	 *
+	 * It subscribes when called and hears only what comes after: a stream
+	 * that already ended settles during the call, with its end, but a value
+	 * sent before the call is never seen. When the condition may already
+	 * hold, check the current state first and wait only if it doesn't. A
+	 * stream that never ends and never passes a value leaves the `Vow`
+	 * pending, and holds one observer of `self` until then.
+	 *
+	 * @param predicate - Tests each value
+	 * @returns A main `Vow` of `Ok(Ok(value))` for the first value that
+	 * passes, `Ok(Err(end))` if the stream ends first, or `Panicked(payload)`
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const caughtUp = receiver.firstWhere((offset) => offset >= 100);
+	 *
+	 * sender.send(40);
+	 * assertEquals(caughtUp.isPending(), true);
+	 *
+	 * sender.send(100);
+	 * assertEquals((await caughtUp.wait()).unwrap().unwrap(), 100);
+	 * ```
+	 * @example
+	 * The stream ends first
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const negative = receiver.firstWhere((n) => n < 0);
+	 *
+	 * sender.send(1);
+	 * sender.done();
+	 * const end = (await negative.wait()).unwrap().unwrapErr();
+	 * assertEquals(end.isDone(), true);
+	 * ```
+	 * @see {@link waiting.firstWhere}
+	 */
+	firstWhere(predicate: (value: T) => boolean): Vow<Outcome<Result<T, R>>>;
+	firstWhere(...args: unknown[]): unknown {
+		return Reflect.apply(waiting.firstWhere, undefined, [this, ...args]);
 	}
 
 	/**

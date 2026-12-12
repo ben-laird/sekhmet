@@ -26,6 +26,7 @@
 
 		"./receiver": "./src/receiver/main/mod.ts",
 		"./receiver/mini": "./src/receiver/mini/mod.ts",
+		"./receiver/mini/batch": "./src/receiver/mini/batch.ts",
 		"./receiver/mini/channel": "./src/receiver/mini/channel.ts",
 		"./receiver/mini/core": "./src/receiver/mini/core.ts",
 		"./receiver/mini/debounce": "./src/receiver/mini/debounce.ts",
@@ -33,9 +34,11 @@
 		"./receiver/mini/envelope": "./src/receiver/mini/envelope.ts",
 		"./receiver/mini/let": "./src/receiver/mini/let.ts",
 		"./receiver/mini/fail-fast": "./src/receiver/mini/fail-fast.ts",
+		"./receiver/mini/first-where": "./src/receiver/mini/first-where.ts",
 		"./receiver/mini/flatten": "./src/receiver/mini/flatten.ts",
 		"./receiver/mini/merge": "./src/receiver/mini/merge.ts",
 		"./receiver/mini/operator": "./src/receiver/mini/operator.ts",
+		"./receiver/mini/scan": "./src/receiver/mini/scan.ts",
 		"./receiver/mini/transform": "./src/receiver/mini/transform.ts",
 
 		"./scheduler": "./src/scheduler/mod.ts",

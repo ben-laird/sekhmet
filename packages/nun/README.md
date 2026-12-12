@@ -76,6 +76,39 @@ scheduler.run();
 assertEquals(heard, ["#0 @60 text", "#1 @100 filter", "closed by sender"]);
 ```
 
+## Testing with virtual time
+
+A `VirtualScheduler` moves its clock only when a test drives it. `run()`
+plays a whole timeline synchronously; `advanceBy(ms)` plays it up to a time,
+so a timer that re-arms itself stops there. Code that `await`s needs its
+continuations to run between timers: `await runAsync()` and
+`await advanceByAsync(ms)` do the same with a macrotask turn between tasks,
+so an `await sleep(30)` wakes reading 30:
+
+```ts
+import { assertEquals } from "@std/assert";
+import { VirtualScheduler } from "@sekhmet/nun";
+
+const scheduler = new VirtualScheduler();
+const sleep = (delay: number): Promise<void> => {
+	return new Promise((resolve) => {
+		scheduler.schedule({ work: () => resolve(), delay });
+	});
+};
+const woke = (async () => {
+	await sleep(30);
+	return scheduler.now();
+})();
+scheduler.schedule({ work: () => {}, delay: 100 });
+
+await scheduler.advanceByAsync(50);
+assertEquals(await woke, 30);
+assertEquals(scheduler.pending(), [100]);
+```
+
+The guide [Testing with virtual time](./docs/testing-with-virtual-time.md)
+shows which drive to use when.
+
 ## Ubiquitous language
 
 The package's terms, from _realm_ and _Nun_ to _envelope_ and _edge_, are
@@ -93,17 +126,20 @@ defined in its [glossary](./docs/glossary.md).
 | `subscription.status()`, `.close()`                      | `Active`, `Ended(outcome)` or `Unsubscribed`; stop hearing                                                                                                                                                                                                                                                                                                        |
 | `subscription.ended`                                     | dispatches its `FinalStatus` once, `Ended(outcome)` or `Unsubscribed`, as the subscription starts ending; a late `whenDispatched` still hears it                                                                                                                                                                                                                  |
 | `.values(options)`, `for await (const v of receiver)`    | the async edge: each value, then `ended`, a `Vow` of the end; a panic rejects (an `Err` too, with `rejectErr`); `break` unsubscribes, so `ended` stays pending unless the end had already arrived; with `preventCancel`, `break` pauses the iterator and the next loop over it resumes                                                                            |
+| `.firstWhere(predicate)`                                 | a `Vow` of the first value that passes: `Ok(Ok(value))`; `Ok(Err(end))` if the stream ends first; `Panicked` on a panic upstream or in the predicate; it lets go of the source once settled, and never sees a value sent before the call                                                                                                                          |
 | `.distinct({ equals? })`                                 | drop each value equal to the last value passed (`Object.is` by default), so a tolerance `equals` filters jitter; the end passes through                                                                                                                                                                                                                           |
 | `.map(f)`, `.filter(p)`                                  | map values, keep values; the end passes through                                                                                                                                                                                                                                                                                                                   |
 | `.failFast()`                                            | a receiver of `Result`s as one of `Ok` values, ending with `Ended(Ok(Err(error)))` at the first `Err`                                                                                                                                                                                                                                                             |
 | `.merge([b, c])`, `.merge({ inputs, onErr })`            | fan-in, unioning the arms' values and ends; ends with the last arm's end, or at once on an `Err` (`onErr: "stop"`) or a panic; `onErr: "drain"` retires an erring arm and ends with its `Err` once every arm has ended                                                                                                                                            |
 | `.debounce({ delay, scheduler })`                        | the last value of each burst, once the source is quiet                                                                                                                                                                                                                                                                                                            |
+| `.batch({ size, wait, scheduler, flushes })`             | groups values into non-empty arrays, flushed once a batch holds `size`, once its first value has waited `wait`, whenever `flushes` sends, and at the end, just before it; every bound is optional                                                                                                                                                                 |
+| `.scan({ initial, step })`                               | a running fold: the accumulated value after each value (`initial` is never sent); the end passes through                                                                                                                                                                                                                                                          |
 | `.switchLatest()`, `.mergeAll()`                         | flatten a receiver of receivers: `switchLatest` follows the newest inner receiver and unsubscribes from the one it drops (without closing it); `mergeAll` follows every one. Each ends as `merge` does: once the outer and the inners it follows have ended, with the last end; at once on an `Err` or a panic, passed on unchanged                               |
 | `operator({ source, start, carry? })`                    | write a combinator: `start(sink)` hears the source and sends through the sink; `sink.end(r)` ends it on its own terms with `Ok(r)`, `sink.forward(outcome)` passes a source's end through, a panic included; `carry` maps ends into a new end type; to compose after one that changes the end (`failFast`), be generic in it: `throttle<T, R>`, not `throttle<T>` |
 | `.meta.audience()`                                       | who is listening to a view's node, read from its `meta` (on a receiver, a sender and an operator's sink): `observers()`, the count now; `presence()`, a new receiver of `Joined({ count })` and `Left({ count })`, the current count first; mini's is `audience(view)`                                                                                            |
 | `.closeWhenUnobserved()`                                 | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                                                                                                                                                                   |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`          | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                                                                                                                                                          |
-| `realScheduler()`, `new VirtualScheduler()`, `.run()`    | the runtime's clock and timers; a virtual clock that plays a timeline synchronously, and lists its pending due times with `.pending()`                                                                                                                                                                                                                            |
+| `realScheduler()`, `new VirtualScheduler()`              | the runtime's clock and timers; a virtual clock a test drives: `.run()` and `.advanceBy(ms)` play the whole timeline or up to a time, synchronously; `.runAsync()` and `.advanceByAsync(ms)` do the same, letting `await` continuations run between timers; `.pending()` lists the due times still queued                                                         |
 | `Receiver.fromMini(miniReceiver)`                        | view a mini receiver as main, sharing its node and lifetime, with its ends made main: a mini `Ending` comes out a main `Ending`, a mini `Result` (`failFast`'s, or your own) a main `Result` whose `Ok`'s `Ending` is main; any other end as it is                                                                                                                |
 | `SignalValue<S>`, `SignalEnd<S>`                         | a signal type's value and end types, mini or main, read from its variants; what a mini function's whole-signal overload infers with                                                                                                                                                                                                                               |
 | `Signal`, `Ending`, `SubscriptionStatus`, `Presence`     | enums structured like `Option`: constructors, predicates, accessors, unwraps, main/mini; match one with `match` from `@sekhmet/enum/core/mini`                                                                                                                                                                                                                    |

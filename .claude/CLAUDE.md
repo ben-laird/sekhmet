@@ -215,7 +215,10 @@ Packages (`packages/`):
   `for await` is main `values()`; `Sender` and `Subscription` are
   main/mini, so mini hands out no main value.
   Combinators on the receiver (main/mini): `map`, `filter`, `distinct`,
-  `failFast`, `merge` (array or `{ inputs, onErr }`), `debounce`, `let`,
+  `scan`, `firstWhere` (a `Vow` of the first value that passes,
+  `Ok(Ok(value))`, `Ok(Err(end))` or `Panicked`), `batch({ size, wait,
+  scheduler, flushes })` (non-empty arrays, flushed on each bound and at
+  the end), `failFast`, `merge` (array or `{ inputs, onErr }`), `debounce`, `let`,
   `stamp`/`unwrap`, the flattens of a `Receiver<Receiver<T>>`,
   `switchLatest` (the newest inner; it unsubscribes from the one it drops,
   never closing it) and `mergeAll` (every inner), which end as `merge`
@@ -235,8 +238,11 @@ Packages (`packages/`):
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
-  Its enum unwraps panic through enum's `assertIsolated`, and its own panic
-  carries an issue: `nun/InvalidDelay`. Its decision record is
+  Its enum unwraps panic through enum's `assertIsolated`, and its own panics
+  carry issues: `nun/InvalidDelay`, `nun/InvalidBatchSize` and
+  `nun/InvalidBatchWait`, and `VirtualScheduler`'s `nun/InvalidAdvance`
+  and `nun/RunawayTimeline` (a drive past its task limit; drives are
+  `run`, `advanceBy` and their `…Async` forms). Its decision record is
   `docs/decisions/nun.md`
 - `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()` (all three
   re-exported from `@sekhmet/primordials/panic`, as Rust's `panic!` is in

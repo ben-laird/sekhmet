@@ -174,12 +174,21 @@ and [variant](../../../docs/glossary.md#variant), and
 
 ## Combinators and time
 
-- **Combinator** (`map`, `filter`, `distinct`, `merge`, `switchLatest`,
-  `mergeAll`, `debounce`, `let`): a function
+- **Combinator** (`map`, `filter`, `distinct`, `scan`, `merge`,
+  `switchLatest`, `mergeAll`, `debounce`, `batch`, `let`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
   desugars to it (a mini function). `distinct` is RxJS's
   `distinctUntilChanged`: it drops a value equal to the last value it
   passed, so a tolerance `equals` (`|a - b| < 5`) works as a jitter filter.
+- **Wait** (`firstWhere(predicate)`): a stream turned into a moment, the
+  `Vow` of the first value that passes. It is not a combinator: it hands
+  out a `Vow`, not a receiver. It settles with `Ok(Ok(value))`, with
+  `Ok(Err(end))` when the stream ends first, or `Panicked`, and lets go
+  of its source once settled. It hears only what comes after the call.
+- **Running fold** (`scan({ initial, step })`): a combinator whose output
+  is the state so far: after each value it sends `step(accumulated,
+  value)`, starting from `initial`, which it never sends. Each output folds
+  on its own.
 - **Operator** (`operator({ source, start, carry? })`): the one way to build
   a combinator. `start` gets the output's **sink** (`send`; `end(r)`, which
   ends the output on the operator's own terms with `Ok(r)`; and
@@ -221,9 +230,32 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Scheduler** (`Scheduler`, `realScheduler()`): a clock and a cancelable
   deferral, always passed in, never a module-level default. A delay that is
   negative or not finite panics with a `nun/InvalidDelay` issue.
+- **Batch** (`batch({ size, wait, scheduler, flushes })`): a non-empty
+  array of values sent as one. A batch **flushes** once it holds `size`
+  values, once its first value has waited `wait` on the scheduler's clock,
+  whenever the `flushes` receiver sends (a **flush request**), and at the
+  end, just before it, whatever the end; every bound is optional. A `size`
+  that is not a whole number of at least 1 panics with a
+  `nun/InvalidBatchSize` issue, and a bad `wait` with `nun/InvalidBatchWait`.
 - **Virtual time** (`VirtualScheduler`): a scheduler whose clock moves only
-  as `run()` drains its queue, synchronously, which nun's synchronous
-  internals make deterministic. `pending()` lists the due times of the
-  tasks still queued, in run order, so a test can see a cancelled timer.
+  when a test drives it, which nun's synchronous internals make
+  deterministic. `pending()` lists the due times of the tasks still queued,
+  in run order, so a test can see a cancelled timer. The guide
+  [Testing with virtual time](./testing-with-virtual-time.md) shows which
+  drive to use when.
+- **Drive** (`run`, `advanceBy`, `runAsync`, `advanceByAsync`): one call
+  that moves a virtual scheduler's clock, running the due tasks in order,
+  each at its own time. `run` drains the queue; `advanceBy(ms)` **steps**
+  to `now() + ms`, running only what is due by then and setting the clock
+  there even if nothing was, so a timer that re-arms itself stops at the
+  end. Each runs synchronously; its `…Async` form waits a **macrotask
+  turn** before the first task and after each one, so every promise
+  continuation a task woke runs at the time it woke, and a timer scheduled
+  after an `await` is queued before the drive looks again.
+- **Task limit** (`VIRTUAL_TASK_LIMIT`): the most tasks one drive runs,
+  10,000. A drive with tasks still due past it panics with a
+  `nun/RunawayTimeline` issue instead of spinning forever, leaving the
+  next task queued; a span that is negative or not finite panics with a
+  `nun/InvalidAdvance` issue.
 - **Envelope** (`Envelope`, `stamp`, `unwrap`): user-level metadata around a
   bare payload: its position (`seq`) and time. The kernel never sees one.

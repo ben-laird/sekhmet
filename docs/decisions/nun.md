@@ -855,6 +855,140 @@ app's bus got a narrower sender only by variance, with no change of shape.
   predicate's parameter would break the class's `in T` (patterns.md,
   "Joint type parameters").
 
+### R23. A virtual scheduler steps by time, and settles async work (implementer, 2026-12-12, #339; amends P16; _yours to confirm_)
+
+Round 4 of the dogfood (a telemetry framework) found one gap with three
+faces. `run()` drains every queued timer before any continuation after an
+`await` runs, so async code read the wrong time (S1: a `sleep(30)` read
+100 with an unrelated 100 ms timer queued); a timer async code scheduled
+after an `await` was missed (E3); and a timer that re-arms itself, as every
+periodic collector does, made `run()` never return (M2). `pending()` (#325)
+was the other half of P16's testing story.
+
+- **Four drives, on two axes.** How far: until the queue is empty (`run`)
+  or up to a time (`advanceBy(ms)`). How: synchronously, or with promise
+  continuations running between tasks (`runAsync()`,
+  `advanceByAsync(ms)`). Each async drive returns a `Promise<void>`, a
+  different return type, so it is its own method, not an option on the
+  sync one (a choice that changes what a function returns is two
+  functions). The `…Async` suffix follows the fake-timer libraries test
+  authors know (`tick`/`tickAsync`, `runAllTimers`/`runAllTimersAsync`).
+  `settle()` and `run({ until })` were considered: `settle` names the
+  mechanism, not what the call does to the clock, and `until` would make
+  one method two (it moves an idle clock, `run` doesn't).
+- **`advanceBy(ms)` is relative and moves an idle clock.** It runs every
+  task due at or before `now() + ms` in `(at, order)` order, each at its
+  own time, including tasks scheduled within the span, then sets the
+  clock to `now() + ms` even if nothing was due, so "50 ms later" means
+  the same thing whatever is queued. A span is one number whose meaning
+  the name gives, so it's positional. It must be finite and not negative,
+  or it panics with a `nun/InvalidAdvance` issue (a separate code from
+  `nun/InvalidDelay`, whose wording is about a task's delay). There is no
+  absolute `advanceTo(time)`: `advanceBy(time - now())` covers it.
+- **An async drive waits a macrotask turn before the first task and after
+  each one.** The runtime drains the whole microtask queue before any
+  macrotask runs, so every continuation a task woke has run, however deep
+  its chain of `await`s; a fixed count of `await Promise.resolve()` would
+  cover only chains up to that depth. The turn before the first task picks
+  up timers that async code schedules after an `await` before the drive
+  starts (E3). The turn is a message on a fresh `MessageChannel`, both
+  ports closed once it arrives, not `setTimeout(0)`: runtimes clamp a
+  timer to a millisecond or more (measured on Deno 2: 1,000 turns took
+  2,360 ms with `setTimeout(0)` and 10 ms with messages; browsers clamp
+  nested timers to 4 ms). `MessageChannel` is on every runtime nun
+  targets; the compat suites passed on Node, Bun and workerd. Only the
+  virtual clock moves: a continuation that waits on real I/O isn't
+  covered, and its dependency needs a fake on the virtual scheduler.
+- **Every drive is bounded** by `VIRTUAL_TASK_LIMIT` (10,000) tasks per
+  call. Past it, a drive panics (an async one rejects) with a
+  `nun/RunawayTimeline` issue, before running the next task, which stays
+  queued for `pending()` to show. A stepping drive is bounded by time too,
+  but a timer that re-arms with a delay of 0 never lets time move, so the
+  count bounds them all. A timeline meant to be long is driven in steps,
+  each call with a budget of its own; the limit is a constant, not an
+  option, until a test needs more in one call.
+- **`run()` is unchanged for a timeline that ends,** and still synchronous.
+  The one change: a timeline that never ends now panics with
+  `nun/RunawayTimeline` instead of hanging (M2). A hang is never what a
+  test wants, and the package is pre-1.0. Its contract for S1 and E3 is
+  documented instead: a synchronous drive finishes before any
+  continuation runs.
+- **The `Scheduler` interface and `realScheduler()` are unchanged.** The
+  drives are the `VirtualScheduler`'s own; nothing in nun calls them, and
+  no module holds state (the limit is a constant).
+
+### R25. `scan`, `firstWhere` and `batch` (implementer, 2026-12-12, #341; yours to confirm)
+
+Three combinators the dogfood rounds kept writing by hand: a running fold
+(F12, round 1), a wait for a condition (E4, round 4's `caughtUp()` and
+`forceFlush()`), and a batcher (logging sinks, logging shutdown, telemetry
+export). Each is a mini function in `src/receiver/mini/` with a main method;
+`scan` and `batch` are `operator`s, and `firstWhere` is `filter` plus one
+subscription.
+
+- **`scan(self, { initial, step })`** sends `step(accumulated, value)` after
+  each value and never sends `initial`, as RxJS's `scan` does: a
+  subscriber hears nothing until a value arrives, so a fold over an empty
+  stream sends only its end. The accumulated value is the output's own
+  state (as `distinct`'s last value is), so each receiver `scan` returns
+  folds from `initial` on its own. The end passes through; a throwing
+  `step` ends the output `Panicked`, as `map` does. Named options, since it
+  takes two things; `seed` and `reducer` were passed over for the words an
+  array's `reduce` and the glossary use.
+- **`firstWhere(self, predicate)` settles a `Vow<Outcome<Result<T, R>>>`**:
+  `Ok(Ok(value))` for the first value that passes, `Ok(Err(end))` when the
+  stream ends first (its end as is: `Done`, `Closed({ by })`, or
+  `failFast`'s `Err`), and `Panicked(payload)` for a panic upstream or a
+  throwing predicate. That is the shape fallible work under a boundary
+  has (`catchUnwind`'s, machine's `send`): the panic outermost, so it is
+  never mistaken for an end, and the end kept, not flattened into `None`.
+  `Vow<Option<T>>` was ruled out (it loses the end and has nowhere to put
+  a panic), and so was `Vow<Result<T, Outcome<R>>>` (a panic nested inside
+  an `Err`). A type-guard overload narrows, as `filter`'s does.
+- **It is `filter` plus one subscription**, not an operator: it subscribes
+  to `filter(self, predicate)` (so a throwing predicate is `filter`'s
+  panic, reported once, and arrives as the view's `Panicked` end), and on
+  the first value closes its subscription and the view before settling,
+  so what the `Vow` wakes finds the source free. It hears only what comes
+  after the call: the dogfood pattern's "already holds" check stays the
+  caller's, since a receiver keeps no current value.
+- **Main hands out main values** (R7): main's `firstWhere` is hand-written
+  beside `failFast` and borrowed as a method, settling a main `Vow` of a
+  main `Outcome` of a main `Result`. Listing `Result` among the receiver's
+  gen-main `wraps` instead was tried and refused: `failFast`'s
+  `Receiver<T, Result<…>>` would then need a mapper for the end.
+- **`batch(self, { size, wait, scheduler, flushes })`** sends non-empty
+  `readonly T[]`s, flushing once a batch holds `size`, once its first value
+  has waited `wait` on the passed-in `Scheduler`, whenever `flushes` sends
+  (any value; its end is ignored), and at the end. It is round 2's three
+  hand-written batchers as one operator.
+  - **Every bound is optional**, typed so that `wait` and `scheduler` come
+    together (`BatchBounds & (BatchTimer | NoBatchTimer)`). Round 2 used
+    `size` alone (logging shutdown) and all three (logging sinks, telemetry
+    export), so none is required; with no bound at all the one batch is
+    everything, sent at the end, which falls out rather than being refused.
+  - **The timer starts at a batch's first value**, as all three hand-written
+    ones did, so a value waits at most `wait` and a quiet stream schedules
+    nothing; any flush cancels it.
+  - **The end flushes first, whatever it is** (after R11: in the observer's
+    `Ended` arm, never in `release`): `Done`, `Closed`, `failFast`'s `Err`,
+    and `Panicked` too. Unlike `debounce`, whose waiting value was meant to
+    be superseded, a batch holds values the source already sent, and a log
+    shipper needs them most when things go wrong. Closing the output drops
+    what it holds, since nobody is listening. `release` cancels the timer
+    and closes the subscription to `flushes`.
+  - **Bad bounds panic when `batch` is called**, not at the first value:
+    `nun/InvalidBatchSize` (not a whole number of at least 1) and
+    `nun/InvalidBatchWait` (negative or not finite, which the scheduler's
+    `nun/InvalidDelay` would only report later, as the output's panic).
+  - `flushes` is subscribed in `start`, last, as `operator` asks; it is any
+    `Receiver<unknown, unknown>`, so any stream (a page-hide event, a
+    shutdown signal) can ask.
+- **Open forks for the owner:** whether a `Panicked` end should drop a held
+  batch (as `debounce` does) rather than flush it; whether a bound-less
+  `batch` should be refused by its type; whether `firstWhere` should also
+  take a cancel of its own rather than closing a view.
+
 ### R6. No member exists only for the compiler (enum decision 7)
 
 `Receiver` and `Signal` had declared a type-only `"~types"` member, so their
@@ -1140,6 +1274,11 @@ _Amended (owner, 2026-12-09, #325):_ `VirtualScheduler` gains
 `pending(): readonly number[]`, the due times of its pending tasks in run
 order, as a fresh frozen snapshot, so a test can see that a release cancelled
 its timer. The `Scheduler` interface and `realScheduler()` are unchanged.
+
+_Amended (2026-12-12, #339, R23):_ `VirtualScheduler` gains
+`advanceBy(ms)`, `runAsync()` and `advanceByAsync(ms)`, and every drive,
+`run()` included, panics with `nun/RunawayTimeline` past
+`VIRTUAL_TASK_LIMIT` tasks.
 
 ### P17. The async edge
 
