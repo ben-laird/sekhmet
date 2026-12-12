@@ -104,6 +104,67 @@ interface Entry {
 }
 
 /**
+ * Waits for the promise continuations a virtual scheduler's task woke to
+ * run: what its async drives, `runAsync` and `advanceByAsync`, await before
+ * the first task and after each one. It resolves once the runtime is ready
+ * for the drive to look at the queue again.
+ *
+ * @returns A promise that resolves after the turn
+ */
+export type Turn = () => Promise<void>;
+
+/**
+ * Waits one macrotask turn: a message posted to a fresh `MessageChannel`,
+ * both ports closed once it arrives. It is the {@linkcode Turn} a
+ * {@linkcode VirtualScheduler} takes unless it is given one. The microtask
+ * queue drains before any macrotask runs, so every continuation a task woke
+ * has run by then, however long its chain of `await`s; a fixed count of
+ * `await Promise.resolve()` covers only chains up to that depth. A message,
+ * not `setTimeout(0)`, which runtimes clamp to a millisecond or more a turn
+ * (nun decision R23).
+ *
+ * @returns A promise that resolves after the message arrives
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { macrotaskTurn } from "@sekhmet/nun/scheduler";
+ *
+ * let woke = false;
+ * void (async () => {
+ * 	for (let depth = 0; depth < 100; depth++) {
+ * 		await Promise.resolve();
+ * 	}
+ * 	woke = true;
+ * })();
+ *
+ * await macrotaskTurn();
+ * assertEquals(woke, true);
+ * ```
+ */
+export function macrotaskTurn(): Promise<void> {
+	return new Promise((resolve) => {
+		const { port1, port2 } = new MessageChannel();
+		port1.onmessage = () => {
+			port1.close();
+			port2.close();
+			resolve();
+		};
+		port2.postMessage(undefined);
+	});
+}
+
+/** What a {@linkcode VirtualScheduler} is built with; every field is optional. */
+export interface VirtualSchedulerOptions {
+	/**
+	 * What its async drives await between tasks: {@linkcode macrotaskTurn}
+	 * unless given. Pass your own to wrap the default (to count turns, say)
+	 * or for a runtime without `MessageChannel`.
+	 */
+	readonly turn?: Turn;
+}
+
+/**
  * The most tasks one drive of a {@linkcode VirtualScheduler} runs: one call
  * of `run`, `advanceBy`, `runAsync` or `advanceByAsync`. A drive with more
  * due than this panics with a `nun/RunawayTimeline` issue instead of
@@ -137,7 +198,9 @@ export const VIRTUAL_TASK_LIMIT: number = 10_000;
  *   reads the time it woke at, and a timer it schedules after an `await`
  *   isn't missed.
  *
- * Each drive runs at most {@linkcode VIRTUAL_TASK_LIMIT} tasks.
+ * Each drive runs at most {@linkcode VIRTUAL_TASK_LIMIT} tasks. The async
+ * drives' turn is passed in, as the clock is: {@linkcode macrotaskTurn}
+ * unless the constructor is given a {@linkcode Turn}.
  *
  * @example
  * ```ts
@@ -163,6 +226,35 @@ export class VirtualScheduler implements Scheduler {
 	#clock = 0;
 	#order = 0;
 	readonly #queue: Entry[] = [];
+	readonly #turn: Turn;
+
+	/**
+	 * Makes a virtual scheduler with its clock at 0 and nothing queued.
+	 *
+	 * @param options What it is built with: `turn`, what its async drives
+	 *   await between tasks, {@linkcode macrotaskTurn} unless given
+	 *
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { macrotaskTurn, VirtualScheduler } from "@sekhmet/nun/scheduler";
+	 *
+	 * let turns = 0;
+	 * const scheduler = new VirtualScheduler({
+	 * 	turn: () => {
+	 * 		turns++;
+	 * 		return macrotaskTurn();
+	 * 	},
+	 * });
+	 * scheduler.schedule({ work: () => {}, delay: 10 });
+	 *
+	 * await scheduler.runAsync();
+	 * assertEquals(turns, 2, "one before the task, one after it");
+	 * ```
+	 */
+	constructor({ turn = macrotaskTurn }: VirtualSchedulerOptions = {}) {
+		this.#turn = turn;
+	}
 
 	/**
 	 * Reads the virtual clock, which starts at 0.
@@ -299,14 +391,15 @@ export class VirtualScheduler implements Scheduler {
 	/**
 	 * Runs every queued task, and every task they queue, as {@linkcode run}
 	 * does, but lets the promise continuations they wake run first: it
-	 * waits one macrotask turn before the first task and after each one.
-	 * Code that `await`s a timer then reads the time it woke at, and a timer
-	 * scheduled after an `await` joins the queue before the drive looks at
-	 * it again. Only the virtual clock moves; each turn is one real message
-	 * on a `MessageChannel`. A task that throws rejects it, and the tasks after it
-	 * stay queued; a timeline that never empties rejects with a
-	 * `nun/RunawayTimeline` panic once {@linkcode VIRTUAL_TASK_LIMIT} tasks
-	 * have run.
+	 * waits one turn before the first task and after each one. Code that
+	 * `await`s a timer then reads the time it woke at, and a timer scheduled
+	 * after an `await` joins the queue before the drive looks at it again.
+	 * Only the virtual clock moves; each turn is the scheduler's
+	 * {@linkcode Turn}, by default one real message on a `MessageChannel`
+	 * ({@linkcode macrotaskTurn}). A task that throws rejects it, and the
+	 * tasks after it stay queued; a timeline that never empties rejects with
+	 * a `nun/RunawayTimeline` panic once {@linkcode VIRTUAL_TASK_LIMIT}
+	 * tasks have run.
 	 *
 	 * @returns A promise that resolves once nothing is queued and every
 	 *   continuation the tasks woke has run
@@ -343,7 +436,7 @@ export class VirtualScheduler implements Scheduler {
 	/**
 	 * Moves the clock forward by `ms` as {@linkcode advanceBy} does, but
 	 * lets promise continuations run between tasks, as {@linkcode runAsync}
-	 * does: one macrotask turn before the first task and after each one.
+	 * does: one turn before the first task and after each one.
 	 * Once nothing is due within the span, it sets the clock to
 	 * `now() + ms`, even if nothing was due. A timer that re-arms itself
 	 * stops at the end of the span, so this is the drive for async code on
@@ -440,10 +533,10 @@ export class VirtualScheduler implements Scheduler {
 		}
 	}
 
-	/** Runs the tasks due by `until`, with a macrotask turn before each and after the last. */
+	/** Runs the tasks due by `until`, with a turn before each and after the last. */
 	async #drainAsync({ until, drive }: DriveParams): Promise<void> {
 		const budget = taskBudget({ drive, now: () => this.#clock });
-		await macrotaskTurn();
+		await this.#turn();
 		for (
 			let entry = this.#takeDue({ until, budget });
 			entry !== undefined;
@@ -451,7 +544,7 @@ export class VirtualScheduler implements Scheduler {
 		) {
 			this.#clock = entry.at;
 			entry.work();
-			await macrotaskTurn();
+			await this.#turn();
 		}
 	}
 }
@@ -511,26 +604,6 @@ function taskBudget({
 			);
 		},
 	};
-}
-
-/**
- * Waits one macrotask turn: a message posted to a fresh `MessageChannel`.
- * The microtask queue drains before any macrotask runs, so every
- * continuation a task woke has run by then, however long its chain of
- * `await`s; a fixed count of `await Promise.resolve()` covers only chains up
- * to that depth. A message, not `setTimeout(0)`, which runtimes clamp to a
- * millisecond or more a turn (nun decision R23).
- */
-function macrotaskTurn(): Promise<void> {
-	return new Promise((resolve) => {
-		const { port1, port2 } = new MessageChannel();
-		port1.onmessage = () => {
-			port1.close();
-			port2.close();
-			resolve();
-		};
-		port2.postMessage(undefined);
-	});
 }
 
 /** The facts of a `nun/InvalidDelay` issue: the delay given. */

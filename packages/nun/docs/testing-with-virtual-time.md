@@ -254,6 +254,33 @@ that waits on something outside the scheduler (a real `fetch`, a file, a
 real timer) isn't covered: give that dependency a fake that resolves on the
 virtual scheduler.
 
+### Supplying your own turn
+
+The turn is passed in, as the clock is: `new VirtualScheduler({ turn })`
+takes any `() => Promise<void>`, and `macrotaskTurn` is the default. Wrap
+the default to watch the drive work, or replace it on a runtime without
+`MessageChannel`. A turn has to let every continuation run before it
+resolves, so a replacement should still be a macrotask, not a fixed count
+of `await Promise.resolve()`:
+
+```ts
+import { assertEquals } from "@std/assert";
+import { macrotaskTurn, VirtualScheduler } from "@sekhmet/nun";
+
+let turns = 0;
+const scheduler = new VirtualScheduler({
+	turn: () => {
+		turns++;
+		return macrotaskTurn();
+	},
+});
+scheduler.schedule({ work: () => {}, delay: 10 });
+scheduler.schedule({ work: () => {}, delay: 20 });
+
+await scheduler.runAsync();
+assertEquals(turns, 3, "one before the first task, one after each");
+```
+
 ## Async code on a periodic timer
 
 `advanceByAsync(ms)` is `advanceBy` with `runAsync`'s turns between tasks:

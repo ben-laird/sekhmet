@@ -1,7 +1,8 @@
 import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
-import { assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import {
+	macrotaskTurn,
 	realScheduler,
 	type Scheduler,
 	VIRTUAL_TASK_LIMIT,
@@ -761,5 +762,133 @@ Deno.test("an async drive rejects with a bad span, or with a throwing task", asy
 		scheduler.pending(),
 		[AFTER],
 		"the tasks after it should stay queued",
+	);
+});
+
+/** A turn that counts how often it is taken, then takes the default one. */
+function countingTurn(): {
+	readonly turn: () => Promise<void>;
+	readonly taken: () => number;
+} {
+	let taken = 0;
+	return {
+		turn: () => {
+			taken++;
+			return macrotaskTurn();
+		},
+		taken: () => taken,
+	};
+}
+
+Deno.test("macrotaskTurn waits out every continuation, however deep its chain of awaits", async () => {
+	/** Deeper than any fixed count of `await Promise.resolve()` would cover. */
+	const DEPTH = 100;
+
+	// Given: async work that wakes only after a long chain of awaits
+	let woke = false;
+	void (async () => {
+		for (let depth = 0; depth < DEPTH; depth++) {
+			await Promise.resolve();
+		}
+		woke = true;
+	})();
+
+	// When: one macrotask turn passes
+	await macrotaskTurn();
+
+	// Then: the work has run to its end
+	assert(woke, "every continuation should run before a macrotask turn ends");
+});
+
+Deno.test("runAsync takes the turn it was built with, before the first task and after each one", async () => {
+	/** How many tasks are queued. */
+	const TASKS = 2;
+
+	// Given: a scheduler built with a turn that counts, and two tasks
+	const { turn, taken } = countingTurn();
+	const scheduler = new VirtualScheduler({ turn });
+	for (let task = 1; task <= TASKS; task++) {
+		scheduler.schedule({ work: () => {}, delay: task });
+	}
+
+	// When: the timeline runs asynchronously
+	await scheduler.runAsync();
+
+	// Then: it took the given turn once before the tasks and once after each
+	assertEquals(
+		taken(),
+		TASKS + 1,
+		"runAsync should take its turn before the first task and after each one",
+	);
+});
+
+Deno.test("advanceByAsync takes the turn it was built with, for the tasks due in the span", async () => {
+	/** How far the clock moves. */
+	const SPAN = 50;
+
+	/** The turns around the one task due in the span: one before it, one after. */
+	const TURNS = 2;
+
+	// Given: a scheduler built with a turn that counts, a task in the span and one past it
+	const { turn, taken } = countingTurn();
+	const scheduler = new VirtualScheduler({ turn });
+	scheduler.schedule({ work: () => {}, delay: SPAN });
+	scheduler.schedule({ work: () => {}, delay: SPAN + 1 });
+
+	// When: the clock steps through the span asynchronously
+	await scheduler.advanceByAsync(SPAN);
+
+	// Then: it took the given turn once before the task and once after it, not for the later one
+	assertEquals(
+		taken(),
+		TURNS,
+		"advanceByAsync should take its turn before the due task and after it",
+	);
+
+	assertEquals(
+		scheduler.pending(),
+		[SPAN + 1],
+		"the task past the span should stay queued",
+	);
+});
+
+Deno.test("a scheduler built with no turn settles async work on the default macrotask turn", async () => {
+	/** How long the async work sleeps. */
+	const NAP = 30;
+
+	/** The delay of the timer the async work schedules after its nap. */
+	const RETRY = 5;
+
+	/** When an unrelated timer is due, after the nap and the retry. */
+	const UNRELATED = 100;
+
+	// Given: options with no turn, async work that reads the clock after a nap, and a timer scheduled after it
+	const scheduler = new VirtualScheduler({});
+	const sleep = sleeper(scheduler);
+	const retried: number[] = [];
+	const woke = (async () => {
+		await sleep(NAP);
+		scheduler.schedule({
+			work: () => void retried.push(scheduler.now()),
+			delay: RETRY,
+		});
+		return scheduler.now();
+	})();
+	scheduler.schedule({ work: () => {}, delay: UNRELATED });
+
+	// When: the timeline runs asynchronously
+	await scheduler.runAsync();
+
+	// Then: the work read the time it woke at, and its later timer ran
+	assertEquals(
+		await woke,
+		NAP,
+		"the continuation should run at the time it woke",
+	);
+
+	assertEquals(
+		retried,
+		[NAP + RETRY],
+		"a timer scheduled after an await should run at its own time",
 	);
 });
