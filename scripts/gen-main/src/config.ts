@@ -1814,8 +1814,9 @@ export const FEATURES: readonly Feature[] = [
 		mappers: ["map", undefined],
 		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver,
 		// and `subscribe`, `values`, `failFast` and `stamp` are hand-written
-		// beside it (./receiver.ts is generated; ./mod.ts is the barrel): the
-		// observer hears main Signals holding main ends, its
+		// beside it (./receiver.ts is generated; ./mod.ts is the barrel), as is
+		// `firstWhere`, which settles a main Vow of a main Outcome of a main
+		// Result: the observer hears main Signals holding main ends, its
 		// `values` ends with a main Vow of a main Outcome, its `failFast` ends
 		// with a main Result, and its `stamp`'s generic combinator returns a
 		// main Receiver. Its `operator` hands its observer main Signals and
@@ -1834,6 +1835,7 @@ export const FEATURES: readonly Feature[] = [
 			"channel",
 			"Channel",
 			"failFast",
+			"firstWhere",
 			"stamp",
 			"subscribe",
 			"values",
@@ -1871,6 +1873,13 @@ export const FEATURES: readonly Feature[] = [
 				specifier: "@sekhmet/nun/receiver",
 				namespace: "failure",
 				methods: [{ name: "failFast" }],
+			},
+			{
+				entrypoint: "@sekhmet/nun/receiver",
+				mini: "packages/nun/src/receiver/main/first-where.ts",
+				specifier: "@sekhmet/nun/receiver",
+				namespace: "waiting",
+				methods: [{ name: "firstWhere" }],
 			},
 		],
 		fields: [

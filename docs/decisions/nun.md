@@ -872,6 +872,28 @@ main method, built on `operator`.
   `step` ends the output `Panicked`, as `map` does. Named options, since it
   takes two things; `seed` and `reducer` were passed over for the words an
   array's `reduce` and the glossary use.
+- **`firstWhere(self, predicate)` settles a `Vow<Outcome<Result<T, R>>>`**:
+  `Ok(Ok(value))` for the first value that passes, `Ok(Err(end))` when the
+  stream ends first (its end as is: `Done`, `Closed({ by })`, or
+  `failFast`'s `Err`), and `Panicked(payload)` for a panic upstream or a
+  throwing predicate. That is the shape fallible work under a boundary
+  has (`catchUnwind`'s, machine's `send`): the panic outermost, so it is
+  never mistaken for an end, and the end kept, not flattened into `None`.
+  `Vow<Option<T>>` was ruled out (it loses the end and has nowhere to put
+  a panic), and so was `Vow<Result<T, Outcome<R>>>` (a panic nested inside
+  an `Err`). A type-guard overload narrows, as `filter`'s does.
+- **It is `filter` plus one subscription**, not an operator: it subscribes
+  to `filter(self, predicate)` (so a throwing predicate is `filter`'s
+  panic, reported once, and arrives as the view's `Panicked` end), and on
+  the first value closes its subscription and the view before settling,
+  so what the `Vow` wakes finds the source free. It hears only what comes
+  after the call: the dogfood pattern's "already holds" check stays the
+  caller's, since a receiver keeps no current value.
+- **Main hands out main values** (R7): main's `firstWhere` is hand-written
+  beside `failFast` and borrowed as a method, settling a main `Vow` of a
+  main `Outcome` of a main `Result`. Listing `Result` among the receiver's
+  gen-main `wraps` instead was tried and refused: `failFast`'s
+  `Receiver<T, Result<…>>` would then need a mapper for the end.
 
 ### R6. No member exists only for the compiler (enum decision 7)
 

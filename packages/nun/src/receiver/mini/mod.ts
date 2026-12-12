@@ -1,7 +1,8 @@
 /**
  * Tree-shakable `Receiver`: the read-only view of a node, and every
  * combinator as a free function taking the receiver first (`channel`,
- * `subscribe`, `close`, `values`, `map`, `filter`, `distinct`, `failFast`,
+ * `subscribe`, `close`, `values`, `firstWhere`, `map`, `filter`,
+ * `distinct`, `failFast`,
  * `merge`, `switchLatest`, `mergeAll`, `debounce`, `scan`, `let`,
  * `stamp`, `unwrap`), `audience` (who's
  * listening to a receiver, a sender or an operator's sink) and
@@ -39,6 +40,7 @@ export * from "./debounce.ts";
 export * from "./distinct.ts";
 export * from "./envelope.ts";
 export * from "./fail-fast.ts";
+export * from "./first-where.ts";
 export * from "./flatten.ts";
 export * from "./let.ts";
 export * from "./merge.ts";

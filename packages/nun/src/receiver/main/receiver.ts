@@ -3,7 +3,7 @@
 /**
  * Main entrypoint for `@sekhmet/nun/receiver`: the method-chaining API.
  *
- * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values` from `@sekhmet/nun/receiver` as methods. It also takes `failFast` from `@sekhmet/nun/receiver` as methods.
+ * `Receiver` here extends the mini `Receiver` from `@sekhmet/nun/receiver/mini`, so its instances work with every mini function too. Each `self`-first mini function is a method, and functions whose mini form returns `Receiver` return this main class, so calls chain. It also takes `subscribe`, `values` from `@sekhmet/nun/receiver` as methods. It also takes `failFast` from `@sekhmet/nun/receiver` as methods. It also takes `firstWhere` from `@sekhmet/nun/receiver` as methods.
  *
  * Generated from `../mini/mod.ts` by `deno task gen:main`; edit the mini source, then regenerate.
  *
@@ -33,12 +33,15 @@ import type { Result } from "@sekhmet/enum/result";
 import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@sekhmet/nun/ending";
+import type { Outcome } from "@sekhmet/panic/outcome";
+import type { Vow } from "@sekhmet/vow";
 import type { Ending as MiniEnding } from "@/src/ending/mini/core.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Subscription } from "@/src/subscription/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import * as core from "./core.ts";
 import * as failure from "./fail-fast.ts";
+import * as waiting from "./first-where.ts";
 import { withMainEnds } from "./main-ends.ts";
 import { type Meta, receiverMeta } from "./meta.ts";
 
@@ -997,6 +1000,108 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 		this: Receiver<Result<T, E>, R>,
 	): Receiver<T, Result<R, E>> {
 		return Receiver.fromMini(failure.failFast<T, E, R>(this));
+	}
+
+	/**
+	 * Waits for the first value that satisfies a type-guard predicate, narrowed
+	 * to the type it guards. It settles as the other form does: `Ok(Ok(value))`,
+	 * `Ok(Err(end))`, or `Panicked(payload)`, all main.
+	 *
+	 * @template U - The type the predicate guards
+	 * @param predicate - Tests each value
+	 * @returns A main `Vow` of `Ok(Ok(value))` for the first value that
+	 * passes, `Ok(Err(end))` if the stream ends first, or `Panicked(payload)`
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * type Job =
+	 * 	| { readonly kind: "running"; readonly percent: number }
+	 * 	| { readonly kind: "finished"; readonly url: string };
+	 * // {}
+	 *
+	 * const { sender, receiver } = channel<Job>({ panics: definePanicRuntime() });
+	 * const finished = receiver.firstWhere(
+	 * 	(job): job is Extract<Job, { kind: "finished" }> => job.kind === "finished",
+	 * );
+	 * sender.send({ kind: "running", percent: 50 });
+	 * sender.send({ kind: "finished", url: "/report.pdf" });
+	 *
+	 * const job = (await finished.wait()).unwrap().unwrap();
+	 * assertEquals(job.url, "/report.pdf");
+	 * ```
+	 * @see {@link waiting.firstWhere}
+	 */
+	firstWhere<U extends T>(
+		predicate: (value: T) => value is U,
+	): Vow<Outcome<Result<U, R>>>;
+	/**
+	 * Waits for the first value that satisfies a predicate, as mini's
+	 * `firstWhere` does, settling a main `Vow` of a main `Outcome` of a main
+	 * `Result`. Reach for it to turn a stream into a moment: the first `ready`
+	 * event, the first reading over a threshold, the moment a cursor catches
+	 * up.
+	 *
+	 * It says how the wait ended in its type, as fallible work under a
+	 * boundary does:
+	 *
+	 * - **`Ok(Ok(value))`**: the first value that passed. Then it closes its
+	 *   subscription and lets go of `self`; `self` and its other subscribers
+	 *   flow on.
+	 * - **`Ok(Err(end))`**: the stream ended before a value passed, with `end`
+	 *   as is: `Done()`, `Closed({ by })`, or `failFast`'s `Err(error)`.
+	 *   Closing `self` gives up the wait this way, with
+	 *   `Closed({ by: "receiver" })`.
+	 * - **`Panicked(payload)`**: a panic upstream, or a predicate that throws
+	 *   (reported once, as `filter`'s is).
+	 *
+	 * It subscribes when called and hears only what comes after: a stream
+	 * that already ended settles during the call, with its end, but a value
+	 * sent before the call is never seen. When the condition may already
+	 * hold, check the current state first and wait only if it doesn't. A
+	 * stream that never ends and never passes a value leaves the `Vow`
+	 * pending, and holds one observer of `self` until then.
+	 *
+	 * @param predicate - Tests each value
+	 * @returns A main `Vow` of `Ok(Ok(value))` for the first value that
+	 * passes, `Ok(Err(end))` if the stream ends first, or `Panicked(payload)`
+	 * @example
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const caughtUp = receiver.firstWhere((offset) => offset >= 100);
+	 *
+	 * sender.send(40);
+	 * assertEquals(caughtUp.isPending(), true);
+	 *
+	 * sender.send(100);
+	 * assertEquals((await caughtUp.wait()).unwrap().unwrap(), 100);
+	 * ```
+	 * @example
+	 * The stream ends first
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const negative = receiver.firstWhere((n) => n < 0);
+	 *
+	 * sender.send(1);
+	 * sender.done();
+	 * const end = (await negative.wait()).unwrap().unwrapErr();
+	 * assertEquals(end.isDone(), true);
+	 * ```
+	 * @see {@link waiting.firstWhere}
+	 */
+	firstWhere(predicate: (value: T) => boolean): Vow<Outcome<Result<T, R>>>;
+	firstWhere(...args: unknown[]): unknown {
+		return Reflect.apply(waiting.firstWhere, undefined, [this, ...args]);
 	}
 
 	/**

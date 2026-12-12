@@ -180,6 +180,11 @@ and [variant](../../../docs/glossary.md#variant), and
   desugars to it (a mini function). `distinct` is RxJS's
   `distinctUntilChanged`: it drops a value equal to the last value it
   passed, so a tolerance `equals` (`|a - b| < 5`) works as a jitter filter.
+- **Wait** (`firstWhere(predicate)`): a stream turned into a moment, the
+  `Vow` of the first value that passes. It is not a combinator: it hands
+  out a `Vow`, not a receiver. It settles with `Ok(Ok(value))`, with
+  `Ok(Err(end))` when the stream ends first, or `Panicked`, and lets go
+  of its source once settled. It hears only what comes after the call.
 - **Running fold** (`scan({ initial, step })`): a combinator whose output
   is the state so far: after each value it sends `step(accumulated,
   value)`, starting from `initial`, which it never sends. Each output folds
