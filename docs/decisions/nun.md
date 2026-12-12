@@ -964,20 +964,20 @@ consumer itself.
   and `const` inference keeps each `mode` a literal. It is sound because a
   secondary's ends never become the merge's (below), and a panic's payload
   is `unknown`.
-- _Yours to confirm:_ **the arms sit beside the existing forms, not in
+- **the arms sit beside the existing forms, not in
   place of them.** A bare receiver stays a valid input, so
   `a.merge([b, c])` and `{ inputs, onErr }` are unchanged and every
   existing call compiles; the arm object is only needed to say
   `"secondary"`. The alternative, a clean break to arm objects only, makes
   the common case `a.merge([{ input: b, mode: "primary" }])` for no gain.
-- _Yours to confirm:_ **`mode` is required on an arm object.** An object
+- **`mode` is required on an arm object.** An object
   with only `input` says nothing a bare receiver doesn't; `"primary"` is
   allowed, so a list of arms built from data can spell each mode out.
-- _Yours to confirm:_ **`onErr` stays merge-wide, on `{ inputs, onErr }`,
+- **`onErr` stays merge-wide, on `{ inputs, onErr }`,
   and is about primary arms only.** `"drain"` waits for every primary
   arm, then ends with the first `Err` it retired. A per-arm `onErr` was
   ruled out: what `"drain"` waits for is the whole merge's.
-- _Yours to confirm:_ **a secondary arm's clean or `Err` end retires only
+- **a secondary arm's clean or `Err` end retires only
   that arm,** under either `onErr`; its error is not the merge's (its type
   isn't in the end type). A feedback stream whose failures matter sends
   `Result`s as values. **Its panic ends the merge at once** (`forward`, the
@@ -998,6 +998,11 @@ consumer itself.
   last in, first out, so a wait on any producer but the last torn down
   runs while the merge is still live. The README and the guide say so,
   and that "either order" holds for a single producer; no fix is built.
+  Tracked as #343.
+- **Confirmed by the owner (2026-12-12, #340):** the arm objects sit
+  beside the existing forms, `mode` is required on an arm object, `onErr`
+  is merge-wide and about primary arms only, and a secondary's clean or
+  `Err` end retires only that arm while its panic ends the merge.
 
 ### R25. `scan`, `firstWhere` and `batch` (implementer, confirmed by the owner 2026-12-12, #341)
 
