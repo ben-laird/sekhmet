@@ -196,10 +196,24 @@ and [variant](../../../docs/glossary.md#variant), and
   ends the output with `Panicked`. Every built-in combinator is one.
 - **Sum**, **merge** (`merge`): fan-in: many receivers into one, interleaved
   in arrival order. It needs no policy for values, so it can't glitch. Its
-  first failed end ends it (`onErr: "stop"`, the default). With
-  `onErr: "drain"`, an `Err` retires only its own arm, and once every arm
-  has ended the merge ends with the first `Err` it retired. A panic always
-  ends it at once.
+  end type is its primary arms' ends. A primary's first failed end ends it
+  (`onErr: "stop"`, the default). With `onErr: "drain"`, an `Err` retires
+  only its own arm, and once every primary arm has ended the merge ends
+  with the first `Err` it retired. Any arm's panic always ends it at once.
+- **Arm** (`MergeInput`, `MergeArm`): one of a merge's inputs, a receiver
+  or `{ input, mode }`. Its **mode** (`MergeMode`) is `"primary"` or
+  `"secondary"`; a bare receiver, and `self`, are primary.
+- **Primary arm**: an arm that keeps a merge going. The merge ends when
+  its last primary arm does, with that arm's end.
+- **Secondary arm**: an arm heard while a primary is live, then let go
+  (unsubscribed, never closed) when the primaries end. Its clean or `Err`
+  end retires only itself and is never the merge's end. A feedback loop is
+  one.
+- **Feedback loop**: a stream that a merge's own consumer writes to, such
+  as an exporter's self-metrics merged back into what it exports. Merged
+  as a secondary arm, so it can't hold the merge open; what it carries
+  after the primaries end is dropped, so an async consumer's drain-time
+  feedback is lost (see [Feedback loops and shutdown](feedback-loops.md)).
 - **Stream of streams** (`Receiver<Receiver<T>>`): a receiver whose values
   are receivers, such as a socket announcing each connection. It does
   nothing until it is flattened.

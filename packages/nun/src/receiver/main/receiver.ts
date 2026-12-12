@@ -46,8 +46,13 @@ export type {
 	DebounceOptions,
 	DistinctOptions,
 	Envelope,
+	MergeArm,
+	MergeEnd,
+	MergeInput,
+	MergeMode,
 	MergeOnErr,
 	MergeOptions,
+	MergeValue,
 	ReceiverEnd,
 	ReceiverValue,
 	ValuesOptions,
@@ -534,23 +539,32 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 
 	/**
 	 * Merges receivers into one, interleaving their values in the order they
-	 * arrive. Its value and end types are the unions of its arms'. A sum, so
-	 * it never glitches and needs no policy for values. Its ends:
+	 * arrive. Its value type is the union of its arms'; its end type is the
+	 * union of its primary arms'. A sum, so it never glitches and needs no
+	 * policy for values. Each input is a receiver, a primary arm, or a
+	 * {@linkcode MergeArm} that says its mode; `self` is always primary. Its
+	 * ends:
 	 *
-	 * - **An arm's clean end retires that arm** (`Ok(Done())`,
-	 *   `Ok(Closed({ by }))`). The merge ends when its last arm does, with
-	 *   that arm's end as is, so `Closed`'s `by` is never lost.
-	 * - **An arm's `Err` end** (`failFast`'s `Ok(Err(error))`) ends the merge
-	 *   at once, and the merge stops hearing its other arms. To keep the other
-	 *   arms going, pass `{ inputs, onErr: "drain" }`; or merge before
+	 * - **A primary arm's clean end retires that arm** (`Ok(Done())`,
+	 *   `Ok(Closed({ by }))`). The merge ends when its last primary arm does,
+	 *   with that arm's end as is, so `Closed`'s `by` is never lost.
+	 * - **A primary arm's `Err` end** (`failFast`'s `Ok(Err(error))`) ends the
+	 *   merge at once, and the merge stops hearing its other arms. To keep the
+	 *   other arms going, pass `{ inputs, onErr: "drain" }`; or merge before
 	 *   `failFast`, so the arms' ends are all alike.
-	 * - **An arm's panic** (`Panicked`) always ends the merge at once.
+	 * - **A secondary arm is let go when the primaries end:** the merge
+	 *   unsubscribes from it and never closes it, so a value sent to it after
+	 *   that reaches nobody (and, with no other observer, the send is `Ok`).
+	 *   Its clean or `Err` end retires only that arm. A feedback loop, a
+	 *   stream the merge's own consumer writes to, is a secondary arm, so it
+	 *   can't keep the merge from ending.
+	 * - **Any arm's panic** (`Panicked`) always ends the merge at once.
 	 *
-	 * It hears `self` first, then the other arms in order, so of arms that had
-	 * already ended, the last one's end is the merge's. Closing the merged
-	 * receiver stops it hearing every arm; the arms themselves are untouched.
-	 * It is one observer of each arm, `self` included. It runs under `self`'s
-	 * panic runtime.
+	 * It hears `self` first, then the other arms in order, primaries before
+	 * secondaries, so of primary arms that had already ended, the last one's
+	 * end is the merge's. Closing the merged receiver stops it hearing every
+	 * arm; the arms themselves are untouched. It is one observer of each arm,
+	 * `self` included. It runs under `self`'s panic runtime.
 	 *
 	 * @template Inputs - The other arms, inferred as a tuple
 	 * @param inputs - The other arms
@@ -576,24 +590,46 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * words.sender.close();
 	 * assertEquals(heard, ["Next", "Next", "Ended"]);
 	 * ```
+	 * @example
+	 * A feedback arm: the merge ends when its primary does
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { unionKinds } from "@sekhmet/enum/core/mini";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const panics = definePanicRuntime();
+	 * const spans = channel<string>({ panics });
+	 * const selfMetrics = channel<string>({ panics });
+	 * const merged = spans.receiver.merge([
+	 * 	{ input: selfMetrics.receiver, mode: "secondary" },
+	 * ]);
+	 * const heard: string[] = [];
+	 * merged.subscribe((signal) => void heard.push(unionKinds(signal)));
+	 *
+	 * spans.sender.send("span");
+	 * selfMetrics.sender.send("exported 1");
+	 * spans.sender.done();
+	 * assertEquals(heard, ["Next", "Next", "Ended"]);
+	 * ```
 	 * @see {@link mini.merge}
 	 */
-	merge<const Inputs extends readonly mini.Receiver<unknown, unknown>[]>(
+	merge<const Inputs extends readonly mini.MergeInput[]>(
 		inputs: Inputs,
 	): Receiver<
-		T | mini.ReceiverValue<Inputs[number]>,
-		R | mini.ReceiverEnd<Inputs[number]>
+		T | mini.MergeValue<Inputs[number]>,
+		R | mini.MergeEnd<Inputs[number]>
 	>;
 	/**
-	 * Merges receivers into one, as the array form does, with a policy for an
-	 * arm's `Err` end. With `onErr: "drain"`, an arm that ends with
-	 * `Ok(Err(error))` retires only itself; once every arm has ended, the
-	 * merge ends with the first `Err` it retired, so the order the arms end
-	 * in doesn't change the end, and the error isn't lost. A `Panicked` still
-	 * ends the merge at once. `onErr: "stop"` is the default.
+	 * Merges receivers into one, as the array form does, with a policy for a
+	 * primary arm's `Err` end. With `onErr: "drain"`, a primary arm that ends
+	 * with `Ok(Err(error))` retires only itself; once every primary arm has
+	 * ended, the merge ends with the first `Err` it retired, so the order the
+	 * arms end in doesn't change the end, and the error isn't lost. A
+	 * `Panicked` still ends the merge at once. `onErr: "stop"` is the default.
 	 *
 	 * @template Inputs - The other arms, inferred as a tuple
-	 * @param options - The other arms, and what an arm's `Err` end does
+	 * @param options - The other arms, and what a primary arm's `Err` end does
 	 * @returns A receiver of every arm's values
 	 * @example
 	 * ```ts
@@ -620,11 +656,11 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 * ```
 	 * @see {@link mini.merge}
 	 */
-	merge<const Inputs extends readonly mini.Receiver<unknown, unknown>[]>(
+	merge<const Inputs extends readonly mini.MergeInput[]>(
 		options: mini.MergeOptions<Inputs>,
 	): Receiver<
-		T | mini.ReceiverValue<Inputs[number]>,
-		R | mini.ReceiverEnd<Inputs[number]>
+		T | mini.MergeValue<Inputs[number]>,
+		R | mini.MergeEnd<Inputs[number]>
 	>;
 	merge(...args: unknown[]): unknown {
 		return Receiver.fromMini(
