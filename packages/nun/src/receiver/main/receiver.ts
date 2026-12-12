@@ -46,11 +46,15 @@ import { withMainEnds } from "./main-ends.ts";
 import { type Meta, receiverMeta } from "./meta.ts";
 
 export type {
+	BatchBounds,
+	BatchOptions,
+	BatchTimer,
 	DebounceOptions,
 	DistinctOptions,
 	Envelope,
 	MergeOnErr,
 	MergeOptions,
+	NoBatchTimer,
 	ReceiverEnd,
 	ReceiverValue,
 	ScanOptions,
@@ -213,6 +217,100 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 */
 	closeWhenUnobserved(): Receiver<T, R> {
 		return Receiver.fromMini(mini.closeWhenUnobserved<T, R>(this));
+	}
+
+	/**
+	 * Groups values into batches, sending each as an array: a batch flushes
+	 * once it holds `size` values, once its first value has waited `wait` on
+	 * `scheduler`'s clock, whenever `flushes` sends (a force-flush request),
+	 * and at the end, just before the end passes. Reach for it where each send
+	 * costs more than each value: shipping logs or telemetry to a collector,
+	 * writing rows to a database, rendering a burst of updates once.
+	 *
+	 * - **Every bound is optional.** With `size` alone, batches are full or
+	 *   last; with `wait` alone, a batch is what arrived within `wait` of its
+	 *   first value; with neither, a batch is what arrived between flush
+	 *   requests. With no bound at all, the one batch is everything, sent at
+	 *   the end.
+	 * - **The timer starts at a batch's first value**, not at the last flush,
+	 *   so a quiet stream schedules nothing; any flush cancels it.
+	 * - **A batch is never empty:** a flush with nothing held sends nothing.
+	 * - **The end flushes first.** Whatever is held passes as a last batch,
+	 *   then the end, whatever it is: `Done`, `Closed({ by })`, `failFast`'s
+	 *   `Err`, or `Panicked`. The values held arrived before the end, so none
+	 *   is dropped. Closing the output itself drops what it holds, since
+	 *   nobody is listening.
+	 *
+	 * Closing the output, or its end, cancels the timer and stops it hearing
+	 * `self` and `flushes`; neither is closed. A `size` that is not a whole
+	 * number of at least 1 panics with `nun/InvalidBatchSize`, and a `wait`
+	 * that is negative or not finite with `nun/InvalidBatchWait`, both when
+	 * `batch` is called.
+	 *
+	 * @param options - When a batch flushes: on `size`, after `wait` on
+	 * `scheduler`'s clock, and when `flushes` sends
+	 * @returns A receiver of the batches, each a non-empty array in arrival
+	 * order, with `self`'s end
+	 * @example
+	 * Full batches, and the rest at the end
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+	 * const heard: number[][] = [];
+	 * receiver.batch({ size: 2 }).subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (rows) => void heard.push([...rows]),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * for (const n of [1, 2, 3, 4, 5]) sender.send(n);
+	 * sender.done();
+	 * assertEquals(heard, [[1, 2], [3, 4], [5]]);
+	 * ```
+	 * @example
+	 * A size, a wait and a force-flush, as a log shipper uses them
+	 * ```ts
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { channel } from "@sekhmet/nun/channel";
+	 * import { VirtualScheduler } from "@sekhmet/nun/scheduler";
+	 * import { match } from "@sekhmet/enum/core/mini";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const scheduler = new VirtualScheduler();
+	 * const panics = definePanicRuntime();
+	 * const logs = channel<string>({ panics });
+	 * const flushNow = channel<"flush">({ panics });
+	 * const shipped: string[] = [];
+	 * const batches = logs.receiver.batch({
+	 * 	size: 3,
+	 * 	wait: 100,
+	 * 	scheduler,
+	 * 	flushes: flushNow.receiver,
+	 * });
+	 * batches.subscribe((signal) => {
+	 * 	match(signal)({
+	 * 		Next: (lines) => void shipped.push(`${lines.join("+")}@${scheduler.now()}`),
+	 * 		Ended: () => undefined,
+	 * 	});
+	 * });
+	 *
+	 * for (const [delay, line] of [[0, "a"], [10, "b"], [20, "c"], [30, "d"], [200, "e"]] as const) {
+	 * 	scheduler.schedule({ work: () => void logs.sender.send(line), delay });
+	 * }
+	 * scheduler.schedule({ work: () => void flushNow.sender.send("flush"), delay: 210 });
+	 * scheduler.run();
+	 * // a+b+c filled up; d waited 100 from 30; e was asked for at 210
+	 * assertEquals(shipped, ["a+b+c@20", "d@130", "e@210"]);
+	 * ```
+	 * @see {@link mini.batch}
+	 */
+	batch(options: mini.BatchOptions): Receiver<readonly T[], R> {
+		return Receiver.fromMini(mini.batch<T, R>(this, options));
 	}
 
 	/**

@@ -860,8 +860,9 @@ app's bus got a narrower sender only by variance, with no change of shape.
 Three combinators the dogfood rounds kept writing by hand: a running fold
 (F12, round 1), a wait for a condition (E4, round 4's `caughtUp()` and
 `forceFlush()`), and a batcher (logging sinks, logging shutdown, telemetry
-export). Each is a mini function in `src/receiver/mini/` with a generated
-main method, built on `operator`.
+export). Each is a mini function in `src/receiver/mini/` with a main method;
+`scan` and `batch` are `operator`s, and `firstWhere` is `filter` plus one
+subscription.
 
 - **`scan(self, { initial, step })`** sends `step(accumulated, value)` after
   each value and never sends `initial`, as RxJS's `scan` does: a
@@ -894,6 +895,37 @@ main method, built on `operator`.
   main `Outcome` of a main `Result`. Listing `Result` among the receiver's
   gen-main `wraps` instead was tried and refused: `failFast`'s
   `Receiver<T, Result<…>>` would then need a mapper for the end.
+- **`batch(self, { size, wait, scheduler, flushes })`** sends non-empty
+  `readonly T[]`s, flushing once a batch holds `size`, once its first value
+  has waited `wait` on the passed-in `Scheduler`, whenever `flushes` sends
+  (any value; its end is ignored), and at the end. It is round 2's three
+  hand-written batchers as one operator.
+  - **Every bound is optional**, typed so that `wait` and `scheduler` come
+    together (`BatchBounds & (BatchTimer | NoBatchTimer)`). Round 2 used
+    `size` alone (logging shutdown) and all three (logging sinks, telemetry
+    export), so none is required; with no bound at all the one batch is
+    everything, sent at the end, which falls out rather than being refused.
+  - **The timer starts at a batch's first value**, as all three hand-written
+    ones did, so a value waits at most `wait` and a quiet stream schedules
+    nothing; any flush cancels it.
+  - **The end flushes first, whatever it is** (after R11: in the observer's
+    `Ended` arm, never in `release`): `Done`, `Closed`, `failFast`'s `Err`,
+    and `Panicked` too. Unlike `debounce`, whose waiting value was meant to
+    be superseded, a batch holds values the source already sent, and a log
+    shipper needs them most when things go wrong. Closing the output drops
+    what it holds, since nobody is listening. `release` cancels the timer
+    and closes the subscription to `flushes`.
+  - **Bad bounds panic when `batch` is called**, not at the first value:
+    `nun/InvalidBatchSize` (not a whole number of at least 1) and
+    `nun/InvalidBatchWait` (negative or not finite, which the scheduler's
+    `nun/InvalidDelay` would only report later, as the output's panic).
+  - `flushes` is subscribed in `start`, last, as `operator` asks; it is any
+    `Receiver<unknown, unknown>`, so any stream (a page-hide event, a
+    shutdown signal) can ask.
+- **Open forks for the owner:** whether a `Panicked` end should drop a held
+  batch (as `debounce` does) rather than flush it; whether a bound-less
+  `batch` should be refused by its type; whether `firstWhere` should also
+  take a cancel of its own rather than closing a view.
 
 ### R6. No member exists only for the compiler (enum decision 7)
 

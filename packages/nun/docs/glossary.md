@@ -175,7 +175,7 @@ and [variant](../../../docs/glossary.md#variant), and
 ## Combinators and time
 
 - **Combinator** (`map`, `filter`, `distinct`, `scan`, `merge`,
-  `switchLatest`, `mergeAll`, `debounce`, `let`): a function
+  `switchLatest`, `mergeAll`, `debounce`, `batch`, `let`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
   desugars to it (a mini function). `distinct` is RxJS's
   `distinctUntilChanged`: it drops a value equal to the last value it
@@ -230,6 +230,13 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Scheduler** (`Scheduler`, `realScheduler()`): a clock and a cancelable
   deferral, always passed in, never a module-level default. A delay that is
   negative or not finite panics with a `nun/InvalidDelay` issue.
+- **Batch** (`batch({ size, wait, scheduler, flushes })`): a non-empty
+  array of values sent as one. A batch **flushes** once it holds `size`
+  values, once its first value has waited `wait` on the scheduler's clock,
+  whenever the `flushes` receiver sends (a **flush request**), and at the
+  end, just before it, whatever the end; every bound is optional. A `size`
+  that is not a whole number of at least 1 panics with a
+  `nun/InvalidBatchSize` issue, and a bad `wait` with `nun/InvalidBatchWait`.
 - **Virtual time** (`VirtualScheduler`): a scheduler whose clock moves only
   as `run()` drains its queue, synchronously, which nun's synchronous
   internals make deterministic. `pending()` lists the due times of the

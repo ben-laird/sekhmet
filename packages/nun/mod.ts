@@ -15,7 +15,7 @@
  *   `@sekhmet/lifetime` `Lifetime`, owned by nothing; `close()` is
  *   idempotent, and a subscription's status is queryable at any time.
  * - **Combinators on the receiver**: `map`, `filter`, `distinct`, `scan`,
- *   `failFast`, `merge`, `debounce`, `let`, and the userland envelope
+ *   `firstWhere`, `failFast`, `merge`, `debounce`, `batch`, `let`, and the userland envelope
  *   helpers `stamp` and `unwrap`; write your own with `operator`.
  * - **Time passed in.** A `Scheduler` is always an argument: the real one,
  *   or a `VirtualScheduler` whose `run()` plays a timeline synchronously.

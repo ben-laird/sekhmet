@@ -26,6 +26,7 @@
 
 		"./receiver": "./src/receiver/main/mod.ts",
 		"./receiver/mini": "./src/receiver/mini/mod.ts",
+		"./receiver/mini/batch": "./src/receiver/mini/batch.ts",
 		"./receiver/mini/channel": "./src/receiver/mini/channel.ts",
 		"./receiver/mini/core": "./src/receiver/mini/core.ts",
 		"./receiver/mini/debounce": "./src/receiver/mini/debounce.ts",

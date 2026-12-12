@@ -3,7 +3,7 @@
  * combinator as a free function taking the receiver first (`channel`,
  * `subscribe`, `close`, `values`, `firstWhere`, `map`, `filter`,
  * `distinct`, `failFast`,
- * `merge`, `switchLatest`, `mergeAll`, `debounce`, `scan`, `let`,
+ * `merge`, `switchLatest`, `mergeAll`, `debounce`, `batch`, `scan`, `let`,
  * `stamp`, `unwrap`), `audience` (who's
  * listening to a receiver, a sender or an operator's sink) and
  * `closeWhenUnobserved`, and `operator` for
@@ -34,6 +34,7 @@
  */
 
 export * from "./audience.ts";
+export * from "./batch.ts";
 export * from "./channel.ts";
 export * from "./core.ts";
 export * from "./debounce.ts";

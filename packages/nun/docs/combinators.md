@@ -11,10 +11,11 @@ or a batch. Each is a method on the main `Receiver` and a free function in
 [glossary](./glossary.md); for why they behave as they do, see the design
 record's R25.
 
-| You want                            | Reach for                 |
-| ----------------------------------- | ------------------------- |
-| the state so far, after every value | `scan({ initial, step })` |
-| the moment a condition first holds  | `firstWhere(predicate)`   |
+| You want                            | Reach for                                   |
+| ----------------------------------- | ------------------------------------------- |
+| the state so far, after every value | `scan({ initial, step })`                   |
+| the moment a condition first holds  | `firstWhere(predicate)`                     |
+| fewer, bigger sends                 | `batch({ size, wait, scheduler, flushes })` |
 
 ## How to keep a running state
 
@@ -131,3 +132,66 @@ ends and never passes a value stays pending; to give it up, close the
 receiver it waits on (a view of its own, such as a `map`, when others read
 that receiver too), which settles it with `Ok(Err(Closed({ by:
 "receiver" })))`.
+
+## How to batch values
+
+Use `batch` where each send costs more than each value: shipping logs or
+telemetry to a collector, writing rows to a database, rendering a burst of
+updates once. It sends non-empty arrays, so the consumer does its costly
+work once per batch.
+
+1. Pick the bounds you need; each is optional.
+   - `size`: send a batch once it holds this many values.
+   - `wait` with its `scheduler`: send a batch once its first value has
+     waited this long, so a value never sits for more than `wait`. The
+     timer starts at a batch's first value, so a quiet stream schedules
+     nothing.
+   - `flushes`: a receiver whose every value means "send what you hold
+     now", for a force-flush before a shutdown or a page hide.
+2. Read the batches as you would any receiver. The end flushes what is
+   held first, so a consumer that ships until the end loses nothing,
+   whatever the end is.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel, VirtualScheduler } from "@sekhmet/nun";
+import { assertEquals } from "@std/assert";
+
+const scheduler = new VirtualScheduler();
+const panics = definePanicRuntime();
+const logs = channel<string>({ panics });
+const forceFlush = channel<"flush">({ panics });
+const shipped: string[] = [];
+
+logs.receiver
+	.batch({ size: 3, wait: 100, scheduler, flushes: forceFlush.receiver })
+	.subscribe((signal) => {
+		signal.inspect((lines) => {
+			shipped.push(`${lines.join("+")} @${scheduler.now()}`);
+		});
+	});
+// {}
+
+scheduler.schedule({ work: () => void logs.sender.send("boot"), delay: 0 });
+scheduler.schedule({ work: () => void logs.sender.send("ready"), delay: 40 });
+scheduler.schedule({ work: () => void logs.sender.send("GET /"), delay: 300 });
+scheduler.schedule({
+	work: () => void forceFlush.sender.send("flush"),
+	delay: 310,
+});
+scheduler.schedule({ work: () => void logs.sender.send("bye"), delay: 320 });
+scheduler.schedule({ work: () => void logs.sender.done(), delay: 330 });
+scheduler.run();
+
+assertEquals(
+	shipped,
+	["boot+ready @100", "GET / @310", "bye @330"],
+	"batches should flush on the wait, on request, and at the end",
+);
+```
+
+`boot` started a batch's timer, so it and `ready` went out at 100; the
+request at 310 sent `GET /` early; and `done()` flushed `bye` just before
+the end. With `size` alone a batch is full or last; with no bounds at all,
+the one batch is everything, sent at the end. Closing the batched receiver
+drops what it holds, since nobody is listening, and cancels its timer.
