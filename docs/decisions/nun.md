@@ -855,7 +855,7 @@ app's bus got a narrower sender only by variance, with no change of shape.
   predicate's parameter would break the class's `in T` (patterns.md,
   "Joint type parameters").
 
-### R23. A virtual scheduler steps by time, and settles async work (implementer, 2026-12-12, #339; amends P16; _yours to confirm_)
+### R23. A virtual scheduler steps by time, and settles async work (implementer, confirmed by the owner 2026-12-12, #339; amends P16)
 
 Round 4 of the dogfood (a telemetry framework) found one gap with three
 faces. `run()` drains every queued timer before any continuation after an
@@ -891,7 +891,9 @@ was the other half of P16's testing story.
   its chain of `await`s; a fixed count of `await Promise.resolve()` would
   cover only chains up to that depth. The turn before the first task picks
   up timers that async code schedules after an `await` before the drive
-  starts (E3). The turn is a message on a fresh `MessageChannel`, both
+  starts (E3). The turn is passed in, `new VirtualScheduler({ turn })`,
+  as the clock is; the default, `macrotaskTurn` (exported, so a custom
+  turn can wrap it), is a message on a fresh `MessageChannel`, both
   ports closed once it arrives, not `setTimeout(0)`: runtimes clamp a
   timer to a millisecond or more (measured on Deno 2: 1,000 turns took
   2,360 ms with `setTimeout(0)` and 10 ms with messages; browsers clamp
@@ -916,8 +918,14 @@ was the other half of P16's testing story.
 - **The `Scheduler` interface and `realScheduler()` are unchanged.** The
   drives are the `VirtualScheduler`'s own; nothing in nun calls them, and
   no module holds state (the limit is a constant).
+- **Confirmed by the owner (2026-12-12, #339):** `run()` panics with
+  `nun/RunawayTimeline` on a timeline that never ends; the names are
+  `runAsync` and `advanceByAsync`, with no `advanceTo`; the task limit is
+  a fixed constant; and the async drives' turn is injected through the
+  constructor's `turn` option, with the `MessageChannel` turn
+  (`macrotaskTurn`) as the default, rather than hard-coded.
 
-### R25. `scan`, `firstWhere` and `batch` (implementer, 2026-12-12, #341; yours to confirm)
+### R25. `scan`, `firstWhere` and `batch` (implementer, confirmed by the owner 2026-12-12, #341)
 
 Three combinators the dogfood rounds kept writing by hand: a running fold
 (F12, round 1), a wait for a condition (E4, round 4's `caughtUp()` and
@@ -984,10 +992,11 @@ subscription.
   - `flushes` is subscribed in `start`, last, as `operator` asks; it is any
     `Receiver<unknown, unknown>`, so any stream (a page-hide event, a
     shutdown signal) can ask.
-- **Open forks for the owner:** whether a `Panicked` end should drop a held
-  batch (as `debounce` does) rather than flush it; whether a bound-less
-  `batch` should be refused by its type; whether `firstWhere` should also
-  take a cancel of its own rather than closing a view.
+- **Confirmed by the owner (2026-12-12, #341):** a `Panicked` end flushes a
+  held batch, unlike `debounce`; a bound-less `batch` is allowed, and sends
+  one batch at the end; `firstWhere` has no cancel of its own: close the
+  receiver, which settles `Ok(Err(Closed({ by: "receiver" })))`; and the
+  names `{ initial, step }` and `flushes` stand.
 
 ### R6. No member exists only for the compiler (enum decision 7)
 
@@ -1278,7 +1287,8 @@ its timer. The `Scheduler` interface and `realScheduler()` are unchanged.
 _Amended (2026-12-12, #339, R23):_ `VirtualScheduler` gains
 `advanceBy(ms)`, `runAsync()` and `advanceByAsync(ms)`, and every drive,
 `run()` included, panics with `nun/RunawayTimeline` past
-`VIRTUAL_TASK_LIMIT` tasks.
+`VIRTUAL_TASK_LIMIT` tasks. Its constructor takes `{ turn }`, what the
+async drives await between tasks (`macrotaskTurn` by default).
 
 ### P17. The async edge
 
