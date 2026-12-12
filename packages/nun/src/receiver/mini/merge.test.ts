@@ -378,3 +378,138 @@ Deno.test("an arm's Panicked ends the merge at once", () => {
 		"the merge should end with the panic and hear nothing more",
 	);
 });
+
+/** What a feedback arm sends while the merge still hears it. */
+const FEEDBACK = "feedback";
+
+Deno.test("a secondary arm is heard until the primaries end, then let go", () => {
+	// Given: a merge of a primary arm and a secondary one, and a direct
+	// subscriber on the secondary
+	const { left, right } = arms();
+	const heard = heardOf(
+		merge(left.receiver, [{ input: right.receiver, mode: "secondary" }]),
+	);
+	const rightDirect = heardOf(right.receiver);
+
+	// When: both send, the primary finishes, then the secondary sends again
+	left.sender.send(1);
+	right.sender.send(FEEDBACK);
+	left.sender.done();
+	right.sender.send("late");
+
+	// Then: the merge ended with the primary's end, and heard nothing after;
+	// the secondary was let go, not closed, so it flows on
+	assertEquals(
+		heard,
+		["next 1", `next ${FEEDBACK}`, "done"],
+		"the merge should end when its primary does",
+	);
+
+	assertEquals(
+		rightDirect,
+		[`next ${FEEDBACK}`, "next late"],
+		"the secondary arm should flow on after the merge lets it go",
+	);
+});
+
+Deno.test("a secondary arm's clean or Err end retires only that arm", () => {
+	// Given: a merge of a primary arm, a secondary arm that will finish,
+	// and a fail-fast secondary arm that will fail
+	const panics = definePanicRuntime();
+	const primary = channel<number>({ panics });
+	const finishing = channel<string>({ panics });
+	const failing = channel<Result<string, string>>({ panics });
+	const heard = heardOf(
+		merge(primary.receiver, [
+			{ input: finishing.receiver, mode: "secondary" },
+			{ input: failFast(failing.receiver), mode: "secondary" },
+		]),
+	);
+
+	// When: one secondary finishes, the other fails, then the primary sends
+	finishing.sender.done();
+	failing.sender.send(Err("offline"));
+	primary.sender.send(1);
+
+	// Then: the merge went on hearing its primary, under the default
+	// onErr "stop" too
+	assertEquals(
+		heard,
+		["next 1"],
+		"a secondary arm's ends should not end the merge",
+	);
+});
+
+/** The value a buggy mapping throws on. */
+const BAD_INPUT = 2;
+
+Deno.test("a secondary arm's panic ends the merge at once", () => {
+	// Given: a quiet runtime, and a merge whose secondary arm throws on one value
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	const primary = channel<string>({ panics });
+	const feedback = channel<number>({ panics });
+	const buggy = map(feedback.receiver, (n) => {
+		if (n === BAD_INPUT) throw "bad mapping";
+		return n;
+	});
+	const heard = heardOf(
+		merge(primary.receiver, [{ input: buggy, mode: "secondary" }]),
+	);
+
+	// When: the bug fires, then the primary sends
+	feedback.sender.send(BAD_INPUT);
+	primary.sender.send("after");
+
+	// Then: the merge ended with the panic, a bug, and heard nothing more
+	assertEquals(
+		heard,
+		["panicked bad mapping"],
+		"a secondary arm's panic should end the merge",
+	);
+});
+
+/** What the marked primary arm sends after self has finished. */
+const STILL_HERE = "still here";
+
+Deno.test("an arm marked primary is a bare receiver: the merge waits for it", () => {
+	// Given: a merge whose other arm is marked primary
+	const { left, right } = arms();
+	const heard = heardOf(
+		merge(left.receiver, [{ input: right.receiver, mode: "primary" }]),
+	);
+
+	// When: self finishes, then the marked arm sends and closes
+	left.sender.done();
+	right.sender.send(STILL_HERE);
+	right.sender.close();
+
+	// Then: the merge ended only with the marked arm
+	assertEquals(
+		heard,
+		[`next ${STILL_HERE}`, "closed by sender"],
+		"a primary arm should keep the merge going",
+	);
+});
+
+Deno.test("a merge's end type comes from its primary arms only", () => {
+	// Given: a primary arm that ends with an Ending, and a fail-fast
+	// secondary arm that ends with a Result
+	const panics = definePanicRuntime();
+	const spans = channel<string>({ panics });
+	const selfMetrics = channel<Result<number, string>>({ panics });
+
+	// When: they are merged in either form
+	const listed = merge(spans.receiver, [
+		{ input: failFast(selfMetrics.receiver), mode: "secondary" },
+	]);
+	const optioned = merge(spans.receiver, {
+		inputs: [{ input: failFast(selfMetrics.receiver), mode: "secondary" }],
+		onErr: "drain",
+	});
+
+	// Then: the values are every arm's, and the end is the primary's
+	assertType<IsExact<typeof listed, Receiver<string | number, Ending>>>(true);
+
+	assertType<IsExact<typeof optioned, Receiver<string | number, Ending>>>(true);
+});
