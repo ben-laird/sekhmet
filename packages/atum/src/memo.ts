@@ -1,0 +1,101 @@
+/**
+ * `memo`: a lazy derived value, computed from what it reads, recomputed
+ * only when one of those reads changed and someone reads it.
+ *
+ * @module
+ */
+
+import type { Option } from "@sekhmet/enum/option";
+import { channel } from "@sekhmet/nun";
+import type { MemoCell } from "./cell.ts";
+import { peek, read } from "./graph.ts";
+import { type Realm, stateOf } from "./realm.ts";
+import type { Equals, ReadonlySignal } from "./signal.ts";
+
+/** What a memo is made of. */
+export interface MemoOptions<T> {
+	/** The realm it belongs to. */
+	readonly realm: Realm;
+	/**
+	 * Computes the value from what it reads, given the previous value
+	 * (`None` the first time). It must not write a signal.
+	 */
+	readonly compute: (previous: Option<T>) => T;
+	/** When a recompute changes nothing; `Object.is` by default. */
+	readonly equals?: Equals<T>;
+}
+
+/**
+ * Makes a lazy memo: a derived value that computes nothing until it is
+ * read, and caches what it computed.
+ *
+ * - **Pull.** A read refreshes it: it asks the sources it last read, in
+ *   order, whether they changed, and recomputes only if one did.
+ * - **Cut-off.** A recompute to an equal value keeps the old version, so
+ *   what reads the memo doesn't run.
+ * - **Lazy both ways.** While something tracks it, it subscribes to its
+ *   sources and hears their marks; when the last reader lets go, it
+ *   unsubscribes but keeps its cache and the versions it saw, so the next
+ *   read only revalidates.
+ *
+ * @template T The type of the value
+ * @param options The realm, the compute, and the equality
+ * @returns The memo, read like a signal
+ * @throws {Panic} on a read, `atum/CircularMemo` if its compute reads it,
+ *   `atum/WriteInMemo` if its compute writes a signal, or whatever its
+ *   compute threw
+ *
+ * @example
+ * ```ts
+ * import { memo, realm, signal } from "@sekhmet/atum";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const world = realm({ panics: definePanicRuntime() });
+ * const width = signal({ realm: world, initial: 3 });
+ * const area = memo({ realm: world, compute: () => width.get() ** 2 });
+ *
+ * assertEquals(area.get(), 9);
+ * width.set(4);
+ * assertEquals(area.get(), 16);
+ * ```
+ */
+export function memo<T>({
+	realm,
+	compute,
+	equals = Object.is,
+}: MemoOptions<T>): ReadonlySignal<T> {
+	const state = stateOf(realm);
+	const marks = channel<void>({ panics: state.panics });
+	const cell: MemoCell<T> = {
+		kind: "memo",
+		realm: state,
+		cache: undefined,
+		version: 0,
+		computation: {
+			colour: "Dirty",
+			attached: false,
+			edges: [],
+			bySource: new Map(),
+			// A clean memo forwards one mark; a marked one forwards nothing
+			mark: (mark) => {
+				const { computation } = cell;
+				if (computation.colour === "Clean") {
+					computation.colour = mark;
+					marks.sender.send();
+				} else if (mark === "Dirty") {
+					computation.colour = "Dirty";
+				}
+			},
+		},
+		validatedAt: -1,
+		computing: false,
+		marks,
+		compute,
+		equals,
+	};
+	return {
+		get: () => read(cell),
+		peek: () => peek(cell),
+	};
+}

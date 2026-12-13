@@ -1,0 +1,160 @@
+/**
+ * Internal: push marks down, pull to validate. A write marks its readers
+ * through nun (a signal's readers `Dirty`, a memo's `Check`); a marked
+ * memo forwards one mark and an already-marked one forwards nothing. A
+ * read pulls: a `Check` computation refreshes its sources in the order it
+ * last read them, and recomputes only if one's version changed.
+ *
+ * @module
+ */
+
+import { None, Some } from "@sekhmet/enum/option";
+import type { Cell, Computation, MemoCell, SignalCell } from "./cell.ts";
+import { abandonRun, beginRun, endRun, track } from "./edges.ts";
+import { circularMemo, writeInMemo } from "./issues.ts";
+import { within } from "./realm.ts";
+import { recordWrite, transact } from "./transaction.ts";
+
+/**
+ * The one way a cell's value changes: in a transaction, ticking its version
+ * and recording the write, which marks its readers. An equal value changes
+ * nothing and marks no one.
+ *
+ * @template T The type of the value
+ * @param options The cell, and its next value
+ */
+export function write<T>({
+	cell,
+	value,
+}: {
+	readonly cell: SignalCell<T>;
+	readonly value: T;
+}): void {
+	const { realm } = cell;
+	if (realm.frame.inMemo) writeInMemo();
+	if (cell.equals(cell.value, value)) return;
+	transact({
+		transaction: realm.transaction,
+		run: () => {
+			cell.value = value;
+			cell.version++;
+			recordWrite({
+				transaction: realm.transaction,
+				notify: () => void cell.marks.sender.send(),
+			});
+		},
+	});
+}
+
+/**
+ * Reads a cell's value, up to date, and registers the read with the
+ * computation running now, if any.
+ *
+ * @template T The type of the value
+ * @param cell The cell
+ * @returns Its value
+ */
+export function read<T>(cell: SignalCell<T> | MemoCell<T>): T {
+	const value = peek(cell);
+	const { run } = cell.realm.frame;
+	if (run !== undefined) track({ run, source: cell });
+	return value;
+}
+
+/**
+ * Reads a cell's value, up to date, without registering the read.
+ *
+ * @template T The type of the value
+ * @param cell The cell
+ * @returns Its value
+ */
+export function peek<T>(cell: SignalCell<T> | MemoCell<T>): T {
+	if (cell.kind === "signal") return cell.value;
+	return refresh(cell).value;
+}
+
+/**
+ * Validates a computation by pulling: refreshes each source in the order it
+ * was last read, and stops at the first whose version moved on.
+ *
+ * @param computation The computation
+ * @returns Whether a source changed since the computation last read it
+ */
+export function sourcesChanged(computation: Computation): boolean {
+	for (const edge of computation.edges) {
+		refreshCell(edge.source);
+		if (edge.source.version !== edge.version) return true;
+	}
+	return false;
+}
+
+/** Brings any cell up to date: a signal always is. */
+function refreshCell(cell: Cell): void {
+	if (cell.kind === "memo") refresh(cell);
+}
+
+/**
+ * Brings a memo up to date and returns its cache. Attached, its colour says
+ * what to do; detached, it hears no marks, so it validates whenever a write
+ * happened since it last did.
+ */
+function refresh<T>(cell: MemoCell<T>): { readonly value: T } {
+	if (cell.computing) circularMemo();
+	const { computation, realm } = cell;
+	const { cache } = cell;
+	if (cache === undefined) {
+		const fresh = recompute(cell);
+		if (!computation.attached) cell.validatedAt = realm.transaction.writes;
+		return fresh;
+	}
+	if (computation.attached) {
+		if (computation.colour === "Clean") return cache;
+		if (computation.colour === "Check" && !sourcesChanged(computation)) {
+			computation.colour = "Clean";
+			return cache;
+		}
+		return recompute(cell);
+	}
+	if (cell.validatedAt === realm.transaction.writes) return cache;
+	const fresh = sourcesChanged(computation) ? recompute(cell) : cache;
+	cell.validatedAt = realm.transaction.writes;
+	return fresh;
+}
+
+/**
+ * Runs a memo's compute, tracking what it reads. A value equal to the
+ * cached one keeps the old version, so `Check` readers go back to `Clean`
+ * without running. A compute that throws leaves the memo `Dirty`.
+ */
+function recompute<T>(cell: MemoCell<T>): { readonly value: T } {
+	const { computation, realm } = cell;
+	const run = beginRun(computation);
+	const previous = cell.cache;
+	cell.computing = true;
+	let returned = false;
+	let settled = false;
+	try {
+		const next = within({
+			state: realm,
+			frame: { run, owner: undefined, inMemo: true },
+			run: () => {
+				return cell.compute(
+					previous === undefined ? None<T>() : Some(previous.value),
+				);
+			},
+		});
+		returned = true;
+		const kept = previous !== undefined && cell.equals(previous.value, next);
+		settled = true;
+		if (kept) return previous;
+		const fresh = { value: next };
+		cell.cache = fresh;
+		cell.version++;
+		return fresh;
+	} finally {
+		cell.computing = false;
+		if (returned) endRun(run);
+		else abandonRun(run);
+		computation.colour = settled ? "Clean" : "Dirty";
+	}
+}

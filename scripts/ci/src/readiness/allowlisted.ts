@@ -3,7 +3,8 @@ import { RATCHETED } from "./ratcheted.ts";
 
 /**
  * Each atum file, its public type, and the cross-package type it names
- * (#11; atum is #342).
+ * (#11; atum is #342). `Realm`'s `RealmState` stays: the realm is a
+ * `Struct` over its internal state, which no public path exports.
  */
 const ATUM_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["effect-end/main/mod.ts", "EffectEnd.prototype.panicked", "Option"],
@@ -18,6 +19,10 @@ const ATUM_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 			["effect-end/mini/predicates.ts", predicate, "Isolate"] as const,
 		];
 	}),
+	["memo.ts", 'MemoOptions["compute"]', "Option"],
+	["realm.ts", 'RealmOptions["panics"]', "PanicBoundary"],
+	["realm.ts", "Realm", "RealmState"],
+	["realm.ts", "Realm", "Struct"],
 ];
 
 /**
