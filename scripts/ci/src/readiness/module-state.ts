@@ -6,7 +6,8 @@ import { lineAt, type SourceViews } from "./source.ts";
  * state: a schema is described by its own params, never by a registry, and
  * a nun graph by the values it is built from, never by a realm default,
  * an atum graph by its realm, never by a module-global listener, and a
- * seshat transaction stack by the context value that holds it. Test files
+ * seshat transaction stack by the context value that holds it, and a
+ * thoth trace by the recorder `tracing()` returns. Test files
  * are exempt.
  */
 export const STATELESS_ROOTS: readonly string[] = [
@@ -14,6 +15,7 @@ export const STATELESS_ROOTS: readonly string[] = [
 	"packages/nun/src",
 	"packages/schema/src",
 	"packages/seshat/src",
+	"packages/thoth/src",
 ];
 
 /** The constructors whose instances are mutable registries or holders. */

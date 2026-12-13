@@ -237,6 +237,7 @@ sekhmet/
 │   ├── primordials/  # Core primitives (Struct, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── seshat/       # Synchronous transactions: an undo log, commit hooks, savepoints (prototype, unpublished)
+│   ├── thoth/        # A debug layer for nun: traces of what a graph did (prototype, unpublished)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)
 ├── tests/            # Cross-package integration tests (an unnamed workspace member)
@@ -1170,6 +1171,7 @@ Use package names as scopes:
 - `@sekhmet/primordials`
 - `@sekhmet/schema`
 - `@sekhmet/seshat`
+- `@sekhmet/thoth`
 - `@sekhmet/vow`
 - `@sekhmet/workflow`
 - `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/playground` (scripts)

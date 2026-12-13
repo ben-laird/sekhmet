@@ -367,6 +367,10 @@ Packages (`packages/`):
   entry: a rollback runs on the stack). Packages above it host their own
   adapters: atum's realm is a participant (atum depends on seshat, never
   the reverse). Its decision record is `docs/decisions/seshat.md`
+- `@sekhmet/thoth` (prototype, `"publish": false`): a debug layer for
+  `@sekhmet/nun` (atum later): a trace of what a graph did, as plain,
+  serializable events. Only the scaffold is built so far (#356). Its
+  decision record is `docs/decisions/thoth.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a
@@ -576,7 +580,7 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 **Scopes**: Use package names: `@sekhmet/atum`, `@sekhmet/breaker`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
 `@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/machine`, `@sekhmet/matrix`, `@sekhmet/nun`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
-`@sekhmet/seshat`, `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
+`@sekhmet/seshat`, `@sekhmet/thoth`, `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,
 `@sekhmet/release` for scripts
 
