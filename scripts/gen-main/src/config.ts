@@ -511,6 +511,11 @@ const ENUM_RESULT_IMPORTS: MainImport = {
 	entrypoint: "@sekhmet/enum/result",
 	names: ["Err", "Ok", "Result"],
 };
+/** Enum's main `Option` constructors, for main examples. */
+const ENUM_OPTION_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/enum/option",
+	names: ["None", "Some"],
+};
 /** Enum's main `Option`, imported from another package through its entrypoint. */
 const ENUM_OPTION: WrapTarget = {
 	type: "Option",
@@ -1776,6 +1781,22 @@ export const FEATURES: readonly Feature[] = [
 			"",
 			"assertEquals(Joined({ count: 2 }).count(), 2);",
 			"assertEquals(Left({ count: 0 }).isLeftAnd(({ count }) => count === 0), true);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/seshat/rollback-reason",
+		mini: "packages/seshat/src/rollback-reason/mini/mod.ts",
+		output: "packages/seshat/src/rollback-reason/main/mod.ts",
+		primary: "RollbackReason",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		mainImports: [ENUM_OPTION_IMPORTS],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Aborted, Panicked } from "@sekhmet/seshat/rollback-reason";',
+			"",
+			'assertEquals(Aborted("overdrawn").aborted().unwrap(), "overdrawn");',
+			'assertEquals(Panicked("boom").isPanickedAnd((payload) => payload === "boom"), true);',
 		].join("\n"),
 	},
 	{

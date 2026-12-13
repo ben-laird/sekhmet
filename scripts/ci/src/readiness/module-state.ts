@@ -5,13 +5,15 @@ import { lineAt, type SourceViews } from "./source.ts";
  * The source directories whose modules must hold no module-level mutable
  * state: a schema is described by its own params, never by a registry, and
  * a nun graph by the values it is built from, never by a realm default,
- * and an atum graph by its realm, never by a module-global listener.
- * Test files are exempt.
+ * an atum graph by its realm, never by a module-global listener, and a
+ * seshat transaction stack by the context value that holds it. Test files
+ * are exempt.
  */
 export const STATELESS_ROOTS: readonly string[] = [
 	"packages/atum/src",
 	"packages/nun/src",
 	"packages/schema/src",
+	"packages/seshat/src",
 ];
 
 /** The constructors whose instances are mutable registries or holders. */

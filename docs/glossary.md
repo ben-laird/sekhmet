@@ -290,6 +290,7 @@ each coded `<package>/<Name>`:
 | `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
 | `atum`     | `atum/RunawayFlush`, `atum/WriteInMemo`, `atum/CircularMemo`, `atum/Unowned`                                                                                                                      |
 | `nun`      | `nun/InvalidDelay`, `nun/InvalidAdvance`, `nun/RunawayTimeline`, `nun/InvalidBatchSize`, `nun/InvalidBatchWait`                                                                                   |
+| `seshat`   | `seshat/RollbackFailed`, `seshat/CommitHooksThrew`, `seshat/AsyncBody`, `seshat/NotAResult`, `seshat/TransactionSettled`, `seshat/NotInnermost`, `seshat/WriteDuringRollback`                     |
 
 ### Recovery
 

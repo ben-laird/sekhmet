@@ -236,6 +236,7 @@ sekhmet/
 │   ├── panic/        # The panic runtime and Outcome (hook, catchUnwind); re-exports Panic
 │   ├── primordials/  # Core primitives (Struct, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
+│   ├── seshat/       # Synchronous transactions: an undo log, commit hooks, savepoints (prototype, unpublished)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)
 ├── tests/            # Cross-package integration tests (an unnamed workspace member)
@@ -1133,6 +1134,7 @@ Use package names as scopes:
 - `@sekhmet/panic`
 - `@sekhmet/primordials`
 - `@sekhmet/schema`
+- `@sekhmet/seshat`
 - `@sekhmet/vow`
 - `@sekhmet/workflow`
 - `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/playground` (scripts)

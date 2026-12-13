@@ -299,6 +299,33 @@ Packages (`packages/`):
   `schema/…` (`schema/SubclassView` from main's `Schema.fromMiniView`,
   `schema/InvalidDivisor`, `schema/AsyncGuard` and others; the root
   glossary lists them all)
+- `@sekhmet/seshat` (prototype, `"publish": false`): synchronous,
+  in-memory transactions any resource takes part in. A
+  `TransactionContext` (a `Struct`, made by `transactionContext()`; no
+  module-level state) holds the stack of open transactions;
+  `current(context)` finds the innermost as a main `Option<Transaction>`,
+  and `transact({ context, run })` returns a main `Result<T, E>`: `Ok`
+  commits, `Err` rolls back and is returned, and a panic rolls back and is
+  rethrown untouched (no panic boundary: the propagate rule). Participants
+  register with the `Transaction` handle: `onRollback(undo)` (an undo-log
+  entry, run in reverse on rollback) and `onCommit(publish)` (a hook, run in
+  order once the outermost commits and the stack is empty), and
+  `enlist({ key, participant })`, a keyed `Participant` (`rollback`, an
+  optional `commit`) whose factory runs once per key per transaction, so
+  many writes take one snapshot. A nested `transact` is a savepoint whose
+  `Ok` hands its log and hooks to its parent; the parent's participant
+  wins a key they share, and unkeyed hooks append. Its panics carry issues:
+  `seshat/RollbackFailed` (undo entries threw; all still ran; its
+  `RollbackFailedInfo` holds a `RollbackReason`, `Aborted(err)` or
+  `Panicked(payload)`, a main/mini enum at `./rollback-reason`, and the
+  failures in run order; `isRollbackFailedPanic`),
+  `seshat/CommitHooksThrew` (several hooks threw; one is rethrown
+  unchanged), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
+  `seshat/TransactionSettled`, `seshat/NotInnermost` and
+  `seshat/WriteDuringRollback` (a registration or `transact` from an undo
+  entry: a rollback runs on the stack). Its decision
+  record is
+  `docs/decisions/seshat.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a
@@ -503,7 +530,7 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 **Scopes**: Use package names: `@sekhmet/atum`, `@sekhmet/breaker`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
 `@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/machine`, `@sekhmet/matrix`, `@sekhmet/nun`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
-`@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
+`@sekhmet/seshat`, `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,
 `@sekhmet/release` for scripts
 
