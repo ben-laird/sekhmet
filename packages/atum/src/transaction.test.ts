@@ -9,7 +9,7 @@
 
 import { Err, Ok } from "@sekhmet/enum/result";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { transact, transactionContext } from "@sekhmet/seshat";
+import { current, transact, transactionContext } from "@sekhmet/seshat";
 import { assert, assertEquals } from "@std/assert";
 import type { Cell } from "./cell.ts";
 import { effect } from "./effect.ts";
@@ -241,6 +241,45 @@ Deno.test("an effect disposed inside a savepoint that rolls back lets go of its 
 		doubled.computation.attached,
 		false,
 		"the unobserved memo should detach",
+	);
+});
+
+Deno.test("an effect's first run outside a transaction opens none, and its writes flush once when it returns", () => {
+	// Given: two signals, and an effect watching both
+	const { world: w, state, context } = world();
+	const a = signalCell({ state, initial: 0, equals: Object.is });
+	const b = signalCell({ state, initial: 0, equals: Object.is });
+	const sums: number[] = [];
+	root({
+		realm: w,
+		run: () => {
+			effect({ realm: w, run: () => void sums.push(read(a) + read(b)) });
+		},
+	});
+
+	// When: another effect's first run writes both
+	const open: boolean[] = [];
+	root({
+		realm: w,
+		run: () => {
+			effect({
+				realm: w,
+				run: () => {
+					open.push(current(context).isSome());
+					write({ cell: a, value: 1 });
+					write({ cell: b, value: 2 });
+				},
+			});
+		},
+	});
+
+	// Then: no transaction was open, and the watcher ran once for both writes
+	assertEquals(open, [false], "the first run should open no transaction");
+
+	assertEquals(
+		sums,
+		[0, 3],
+		"the watcher should run once, after the first run",
 	);
 });
 

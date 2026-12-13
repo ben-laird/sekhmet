@@ -164,7 +164,8 @@ records the count when it last validated while detached (or when it detached
 `effect(...)` runs the body before returning, even inside a `batch`. The
 first run is a transaction, so a write it makes flushes when `effect`
 returns (and a self-feeding first run converges or hits the cap there).
-Since P18 that transaction is a seshat `transact` on the realm's context.
+Since P18 that is a hold outside a transaction, and part of the open one
+inside it.
 
 ### P6. `ended` dispatches as the effect starts ending
 
@@ -309,14 +310,18 @@ the realm. Inside another transaction on the same context, a `batch` is a
 savepoint: its throw undoes only its writes, and the outer body may catch
 it and commit. atum's own batch depth is gone.
 
-### P18. An effect's first run is a transaction; later runs aren't
+### P18. Only an effect's first run joins a transaction; later runs don't
 
-P5's first run is a seshat `transact` on the realm's context, so its
-writes flush when `effect` returns, through the same commit as any
-transaction; made inside an open one, it is a savepoint. A body that panics
-is caught by the effect's boundary inside that transaction, so the
-transaction commits and the run's writes stay, as they do for a run at a
-flush. Runs at a flush are not transactions: each re-run of a parent
+Inside an open transaction, P5's first run is part of it: its writes are
+tentative and flush at the outermost commit. Outside any transaction, it
+is a **hold** (`hold` in `src/transaction.ts`, a counter the flush waits
+on), not a transaction of its own (revised 2026-12-13). As first built it
+was always a seshat `transact`, so every `effect(...)` at top level paid
+a level, an undo entry per subscription and a snapshot per memo it read,
+for nothing: outside a transaction nothing can roll back, and the run
+needs only its writes to flush once, when `effect` returns, which a hold
+gives. A body that panics is caught by the effect's boundary, so its
+writes stay, as they do for a run at a flush. Runs at a flush are not transactions: each re-run of a parent
 disposes the effects its last run made, and disposal can't be undone
 (P20), and every memo a run refreshed would pay a snapshot. Making every
 run a transaction, so a panicking run's writes roll back, is the

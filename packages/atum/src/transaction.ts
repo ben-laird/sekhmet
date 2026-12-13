@@ -103,6 +103,34 @@ export function whenSettled({
 }
 
 /**
+ * Runs `run` as part of the open transaction, if any; outside one, holds
+ * the flush until it returns, then settles. Cheaper than a transaction of
+ * its own: nothing is snapshotted, since nothing outside a transaction can
+ * roll back.
+ *
+ * @param options The realm's state, and the work, which must not throw
+ */
+export function hold({
+	state,
+	run,
+}: {
+	readonly state: RealmState;
+	readonly run: () => void;
+}): void {
+	if (current(state.transactions).isSome()) {
+		run();
+		return;
+	}
+	state.flush.holds++;
+	try {
+		run();
+	} finally {
+		state.flush.holds--;
+	}
+	settleRealm(state);
+}
+
+/**
  * Settles the realm outside any transaction: flushes, or schedules the
  * flush.
  *

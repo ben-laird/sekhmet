@@ -44,6 +44,11 @@ export interface Flush {
 	flushing: boolean;
 	/** Whether a deferred flush is already scheduled. */
 	scheduled: boolean;
+	/**
+	 * How many holds are open: work that defers the flush until it returns,
+	 * outside any transaction (an effect's first run).
+	 */
+	holds: number;
 	/** The effects marked since the last pass, in the order they were marked. */
 	queue: QueuedWork[];
 	/** Defers a flush; runs it at once when absent. */
@@ -59,7 +64,13 @@ export interface Flush {
 export function flushState(
 	scheduleFlush: ((flush: () => void) => void) | undefined,
 ): Flush {
-	return { flushing: false, scheduled: false, queue: [], scheduleFlush };
+	return {
+		flushing: false,
+		scheduled: false,
+		holds: 0,
+		queue: [],
+		scheduleFlush,
+	};
 }
 
 /**
@@ -79,9 +90,9 @@ export function enqueue({
 
 /**
  * Flushes now, or schedules a deferred flush, if work is queued and no
- * flush is running. A deferred flush that arrives while `postpone` says
- * so does nothing: a transaction is open, and settles the realm when it
- * commits.
+ * flush is running or held. A deferred flush that arrives while `postpone`
+ * says so does nothing: a transaction is open, and settles the realm when
+ * it commits.
  *
  * @param options The flush, and whether a deferred flush must wait
  */
@@ -92,7 +103,7 @@ export function settle({
 	readonly flush: Flush;
 	readonly postpone: () => boolean;
 }): void {
-	if (flush.flushing || flush.queue.length === 0) return;
+	if (flush.flushing || flush.holds > 0 || flush.queue.length === 0) return;
 	const { scheduleFlush } = flush;
 	if (scheduleFlush === undefined) {
 		runPasses(flush);
@@ -102,7 +113,7 @@ export function settle({
 	flush.scheduled = true;
 	scheduleFlush(() => {
 		flush.scheduled = false;
-		if (flush.flushing || postpone()) return;
+		if (flush.flushing || flush.holds > 0 || postpone()) return;
 		runPasses(flush);
 	});
 }

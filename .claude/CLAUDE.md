@@ -127,8 +127,8 @@ Packages (`packages/`):
   commit; the realm's own participant flushes on commit and trims the
   queue on rollback, so an `Err` or a throw leaves no trace and runs no
   effect. `batch` is a `transact` on the realm's context that returns its
-  body's value and rolls back on a throw; an effect's first run is one
-  too, and a rollback disposes an effect made inside it. Its panics
+  body's value and rolls back on a throw; an effect's first run joins an
+  open transaction (a rollback disposes the effect) or holds the flush. Its panics
   carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
   `atum/CircularMemo` and `atum/Unowned`. Its decision record is
   `docs/decisions/atum.md`

@@ -7,10 +7,8 @@
 
 import { DispatchController, type DispatchSignal } from "@sekhmet/dispatch";
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import { Ok } from "@sekhmet/enum/result";
 import type { Lifetime } from "@sekhmet/lifetime";
 import * as outcome from "@sekhmet/panic/outcome/mini";
-import { transact } from "@sekhmet/seshat";
 import { poll } from "@sekhmet/vow/mini";
 import type { Colour, Computation } from "./cell.ts";
 import { abandonRun, beginRun, detach, endRun } from "./edges.ts";
@@ -19,7 +17,7 @@ import { enqueue, type QueuedWork } from "./flush.ts";
 import { rearm, sourcesChanged } from "./graph.ts";
 import { unowned } from "./issues.ts";
 import { type Realm, stateOf, within } from "./realm.ts";
-import { joinGraph, whenSettled } from "./transaction.ts";
+import { hold, joinGraph, whenSettled } from "./transaction.ts";
 
 /** What an effect's body is handed on each run. */
 export interface EffectRun {
@@ -68,9 +66,9 @@ export interface Effect {
  *   memo it reads is consistent: it never sees half of a change. The
  *   exception is an effect made in another's run: queued in the same pass
  *   as its parent, it may run once before the parent's re-run disposes it.
- * - **Its first run is a transaction.** Writes it makes flush when
- *   `effect` returns. Made inside an open transaction, it runs at once,
- *   seeing that transaction's tentative values, and a rollback disposes it.
+ * - **Its first run holds the flush.** Writes it makes flush once, when
+ *   `effect` returns. Made inside an open transaction, it runs at once as
+ *   part of it, seeing its tentative values, and a rollback disposes it.
  * - **Panics are isolated.** A body that panics ends the effect
  *   `Panicked`, reported once by the realm's boundary; its siblings run.
  * - **Owned.** Each run gets a child lifetime that the next run ends
@@ -200,13 +198,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	lifetime.ending.whenDispatched(() => void finish(Disposed()));
 	// Made inside a transaction that rolls back, it was never made
 	joinGraph(state)?.onRollback(() => void lifetime.end());
-	// The first run is its own transaction: its writes flush when it returns
-	transact({
-		context: state.transactions,
-		run: () => {
-			step();
-			return Ok(undefined);
-		},
-	});
+	// The first run's writes flush when it returns, or join the open transaction
+	hold({ state, run: step });
 	return { lifetime: () => lifetime, ended: ended.signal };
 }
