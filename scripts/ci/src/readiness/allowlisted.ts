@@ -19,10 +19,14 @@ const ATUM_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 			["effect-end/mini/predicates.ts", predicate, "Isolate"] as const,
 		];
 	}),
+	["effect.ts", 'Effect["lifetime"]', "Lifetime"],
+	["effect.ts", 'Effect["ended"]', "DispatchSignal"],
 	["memo.ts", 'MemoOptions["compute"]', "Option"],
 	["realm.ts", 'RealmOptions["panics"]', "PanicBoundary"],
 	["realm.ts", "Realm", "RealmState"],
 	["realm.ts", "Realm", "Struct"],
+	["scope.ts", 'Root["lifetime"]', "Lifetime"],
+	["scope.ts", "root", "Lifetime"],
 ];
 
 /**

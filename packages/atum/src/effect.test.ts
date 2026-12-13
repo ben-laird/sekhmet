@@ -1,0 +1,330 @@
+/**
+ * `effect`: a side effect that runs once per change and never sees half of
+ * one. A diamond runs it once with a consistent pair, `batch` gives one run
+ * for two writes, an effect's own write converges, a runaway loop panics
+ * at the flush's pass limit, and a panicking effect ends `Panicked` while
+ * its siblings keep running.
+ */
+
+import { Ready } from "@sekhmet/enum/poll";
+import { readIssue } from "@sekhmet/issue/issue";
+import { definePanicRuntime, Panic } from "@sekhmet/panic";
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import { effect } from "./effect.ts";
+import { Disposed } from "./effect-end/main/mod.ts";
+import { memo } from "./memo.ts";
+import { type Realm, realm } from "./realm.ts";
+import { batch, root } from "./scope.ts";
+import { signal } from "./signal.ts";
+import { FLUSH_PASS_LIMIT } from "./transaction.ts";
+
+/** A fresh realm, and the panics its boundary reported. */
+function watchedRealm(): {
+	readonly world: Realm;
+	readonly reported: unknown[];
+} {
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => void reported.push(payload));
+	return { world: realm({ panics }), reported };
+}
+
+Deno.test("a diamond runs its effect once per change, with a consistent pair", () => {
+	// Given: s → a (×10) and b (×100) → an effect logging the pair
+	const { world } = watchedRealm();
+	const pairs: string[] = [];
+	const s = signal({ realm: world, initial: 1 });
+
+	root({
+		realm: world,
+		run: () => {
+			const a = memo({ realm: world, compute: () => s.get() * 10 });
+			const b = memo({ realm: world, compute: () => s.get() * 100 });
+			effect({
+				realm: world,
+				run: () => void pairs.push(`${a.get()},${b.get()}`),
+			});
+		},
+	});
+
+	// When: s is written
+	s.set(2);
+
+	// Then: one run per change, never the glitch "20,100"
+	assertEquals(
+		pairs,
+		["10,100", "20,200"],
+		"the effect should run once per change, with a consistent pair",
+	);
+});
+
+Deno.test("batch gives one run for two writes", () => {
+	// Given: an effect reading two signals
+	const { world } = watchedRealm();
+	const first = signal({ realm: world, initial: "Ada" });
+	const last = signal({ realm: world, initial: "Lovelace" });
+	const names: string[] = [];
+	root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: () => void names.push(`${first.get()} ${last.get()}`),
+			});
+		},
+	});
+
+	// When: both are written in one batch
+	batch({
+		realm: world,
+		run: () => {
+			first.set("Grace");
+			last.set("Hopper");
+		},
+	});
+
+	// Then: the effect ran once more, seeing both writes
+	assertEquals(
+		names,
+		["Ada Lovelace", "Grace Hopper"],
+		"one batch should give one run",
+	);
+});
+
+Deno.test("an effect that writes what it reads converges", () => {
+	// Given: an effect that raises a signal until it reaches a ceiling
+	/** Where the effect stops raising. */
+	const CEILING = 5;
+
+	const { world } = watchedRealm();
+	const level = signal({ realm: world, initial: 0 });
+	let runs = 0;
+
+	// When: the effect is made
+	root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: () => {
+					runs++;
+					if (level.get() < CEILING) level.set(level.get() + 1);
+				},
+			});
+		},
+	});
+
+	// Then: it ran until the write stopped changing anything
+	assertEquals(level.get(), CEILING, "the loop should reach the ceiling");
+
+	assertEquals(runs, CEILING + 1, "it should run once per raise, plus one");
+});
+
+Deno.test("a runaway loop panics at the flush's pass limit", () => {
+	// Given: an effect that always writes what it reads
+	const { world } = watchedRealm();
+	const count = signal({ realm: world, initial: 0 });
+	let runs = 0;
+
+	// When: the effect is made
+	const panic = assertThrows(
+		() => {
+			root({
+				realm: world,
+				run: () => {
+					effect({
+						realm: world,
+						run: () => {
+							runs++;
+							count.set(count.get() + 1);
+						},
+					});
+				},
+			});
+		},
+		Panic,
+		undefined,
+		"a runaway loop should panic",
+	);
+
+	// Then: it ran once, then once per pass, and the panic names the cap
+	assertEquals(
+		readIssue(panic.cause)?.code(),
+		"atum/RunawayFlush",
+		"the panic should carry atum/RunawayFlush",
+	);
+
+	assertEquals(runs, FLUSH_PASS_LIMIT + 1, "it should run at most 100 passes");
+});
+
+Deno.test("a panicking effect ends Panicked while its siblings run", () => {
+	// Given: two effects on one signal, the first throwing on 2
+	const { world, reported } = watchedRealm();
+	const s = signal({ realm: world, initial: 1 });
+	const seen: number[] = [];
+	const { value: fragile } = root({
+		realm: world,
+		run: () => {
+			const fragile = effect({
+				realm: world,
+				run: () => {
+					if (s.get() === 2) throw new Error("two");
+				},
+			});
+			effect({ realm: world, run: () => void seen.push(s.get()) });
+			return fragile;
+		},
+	});
+
+	// When: s is written twice
+	s.set(2);
+	s.set(3);
+
+	// Then: the first ended Panicked, reported once, and the sibling saw both
+	const end = fragile.ended.poll().expectReady("the effect should have ended");
+
+	assert(
+		end.isPanickedAnd((payload) => payload === reported[0]),
+		"the effect should end Panicked with the reported panic",
+	);
+
+	assertEquals(reported.length, 1, "the panic should be reported once");
+
+	assertEquals(seen, [1, 2, 3], "the sibling should keep running");
+});
+
+Deno.test("onCleanup runs before the next run, and when the effect ends", () => {
+	// Given: an effect that registers a cleanup on each run
+	const { world } = watchedRealm();
+	const s = signal({ realm: world, initial: "a" });
+	const log: string[] = [];
+	const { lifetime } = root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: ({ onCleanup }) => {
+					const value = s.get();
+					log.push(`run ${value}`);
+					onCleanup(() => void log.push(`clean ${value}`));
+				},
+			});
+		},
+	});
+
+	// When: s changes, then the root ends
+	s.set("b");
+	lifetime.end();
+
+	// Then: each run's cleanup ran before the next run, and the last at the end
+	assertEquals(
+		log,
+		["run a", "clean a", "run b", "clean b"],
+		"each run's cleanup should run before the next run or the end",
+	);
+});
+
+Deno.test("ending its owner disposes an effect", () => {
+	// Given: an effect owned by a root
+	const { world } = watchedRealm();
+	const s = signal({ realm: world, initial: 0 });
+	const seen: number[] = [];
+	const { lifetime, value: watcher } = root({
+		realm: world,
+		run: () => effect({ realm: world, run: () => void seen.push(s.get()) }),
+	});
+
+	// When: the root ends, then s changes
+	lifetime.end();
+	s.set(1);
+
+	// Then: the effect ended Disposed and never ran again
+	assertEquals(
+		watcher.ended.poll(),
+		Ready(Disposed()),
+		"the effect should end Disposed",
+	);
+
+	assertEquals(seen, [0], "a disposed effect should not run");
+});
+
+Deno.test("effects made in a run are disposed when the run is replaced", () => {
+	// Given: an outer effect that makes an inner one on each run
+	const { world } = watchedRealm();
+	const outer = signal({ realm: world, initial: 1 });
+	const inner = signal({ realm: world, initial: "x" });
+	const log: string[] = [];
+	root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: () => {
+					const round = outer.get();
+					effect({
+						realm: world,
+						run: () => void log.push(`${round}${inner.get()}`),
+					});
+				},
+			});
+		},
+	});
+
+	// When: the outer re-runs, then the inner signal changes
+	outer.set(2);
+	inner.set("y");
+
+	// Then: only the second round's inner effect is still alive
+	assertEquals(
+		log,
+		["1x", "2x", "2y"],
+		"the first round's inner effect should be disposed",
+	);
+});
+
+Deno.test("an effect made with no owner panics with atum/Unowned", () => {
+	// Given: a realm with no root running
+	const { world } = watchedRealm();
+
+	// When: an effect is made
+	const panic = assertThrows(
+		() => effect({ realm: world, run: () => {} }),
+		Panic,
+		undefined,
+		"an unowned effect should panic",
+	);
+
+	// Then: the panic carries atum/Unowned
+	assertEquals(
+		readIssue(panic.cause)?.code(),
+		"atum/Unowned",
+		"the panic should carry atum/Unowned",
+	);
+});
+
+Deno.test("scheduleFlush defers effects until it runs the flush", () => {
+	// Given: a realm whose flushes are held, and an effect
+	const held: (() => void)[] = [];
+	const panics = definePanicRuntime();
+	const world = realm({
+		panics,
+		scheduleFlush: (flush) => void held.push(flush),
+	});
+	const s = signal({ realm: world, initial: 1 });
+	const seen: number[] = [];
+	root({
+		realm: world,
+		run: () => effect({ realm: world, run: () => void seen.push(s.get()) }),
+	});
+
+	// When: s is written twice, then the held flush runs
+	s.set(2);
+	s.set(3);
+	const beforeFlush = [...seen];
+	for (const flush of held) flush();
+
+	// Then: the effect waited, then ran once with the last value
+	assertEquals(beforeFlush, [1], "the effect should wait for the flush");
+
+	assertEquals(seen, [1, 3], "the deferred flush should run the effect once");
+});
