@@ -1,0 +1,228 @@
+---
+kind: tutorial
+---
+
+# Your first reactive graph
+
+In this tutorial you build a small thermostat display: a temperature you
+set, a conversion derived from it, and a display that updates itself. On
+the way you meet every piece atum has today: a realm, signals, memos,
+effects, owners, `batch` and `untrack`. Each step is a complete program you
+can paste into a file and run with `deno run`.
+
+## 1. A realm and a signal
+
+Everything reactive lives in a **realm**. It needs a panic boundary, which
+is where a crashing effect will be caught and reported. A **signal** is a
+value in that realm that you can read and write.
+
+```ts
+import { realm, signal } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const celsius = signal({ realm: world, initial: 20 });
+
+assertEquals(celsius.get(), 20);
+celsius.set(25);
+assertEquals(celsius.get(), 25);
+celsius.update((c) => c + 1);
+assertEquals(celsius.get(), 26);
+```
+
+Nothing reacts yet: a signal on its own is just a box.
+
+## 2. A memo derives a value
+
+A **memo** computes a value from what it reads. Count how often it
+computes, and you see that it is lazy: it does nothing until you read it,
+and then it remembers the answer.
+
+```ts
+import { memo, realm, signal } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const celsius = signal({ realm: world, initial: 20 });
+let conversions = 0;
+const fahrenheit = memo({
+	realm: world,
+	compute: () => {
+		conversions++;
+		return (celsius.get() * 9) / 5 + 32;
+	},
+});
+
+assertEquals(conversions, 0); // nobody has asked yet
+assertEquals(fahrenheit.get(), 68);
+assertEquals(fahrenheit.get(), 68);
+assertEquals(conversions, 1); // the second read used the cache
+
+celsius.set(100);
+assertEquals(fahrenheit.get(), 212);
+assertEquals(conversions, 2); // a changed source: one recompute
+```
+
+The memo found out that `celsius` changed because reading `celsius.get()`
+inside `compute` made `celsius` one of its **sources**. You never listed
+them; the realm watched the reads.
+
+## 3. An effect reacts
+
+An **effect** runs a side effect, then runs it again whenever something it
+read changes. An effect must have an **owner**, which disposes it later:
+make it inside `root`.
+
+```ts
+import { effect, memo, realm, root, signal } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const celsius = signal({ realm: world, initial: 20 });
+const fahrenheit = memo({
+	realm: world,
+	compute: () => (celsius.get() * 9) / 5 + 32,
+});
+
+const screen: string[] = [];
+root({
+	realm: world,
+	run: () => {
+		effect({
+			realm: world,
+			run: () => void screen.push(`${celsius.get()}°C = ${fahrenheit.get()}°F`),
+		});
+	},
+});
+
+celsius.set(30);
+assertEquals(screen, ["20°C = 68°F", "30°C = 86°F"]);
+```
+
+The display read both `celsius` and `fahrenheit`, and `fahrenheit` reads
+`celsius` too: a diamond. One write still updated the screen once, and the
+screen never showed `30°C = 68°F`. That is **glitch-freedom**; the
+explanation [How atum stays glitch-free on nun](./glitch-freedom.md) shows
+how it works.
+
+## 4. Several writes, one update
+
+Each `set` is its own transaction, so two writes update the screen twice.
+Wrap them in `batch`, and the effect waits until the batch returns, then
+runs once.
+
+```ts
+import { batch, effect, realm, root, signal } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const celsius = signal({ realm: world, initial: 20 });
+const room = signal({ realm: world, initial: "kitchen" });
+
+const screen: string[] = [];
+root({
+	realm: world,
+	run: () => {
+		effect({
+			realm: world,
+			run: () => void screen.push(`${room.get()}: ${celsius.get()}°C`),
+		});
+	},
+});
+
+batch({
+	realm: world,
+	run: () => {
+		room.set("study");
+		celsius.set(18);
+	},
+});
+assertEquals(screen, ["kitchen: 20°C", "study: 18°C"]);
+```
+
+## 5. Reading without reacting
+
+Sometimes an effect needs a value without depending on it. `peek()` reads a
+cell without tracking it, and `untrack` does the same for a whole block.
+Here the display shows when it last refreshed, but a new clock reading
+doesn't refresh it on its own.
+
+```ts
+import { effect, realm, root, signal, untrack } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const celsius = signal({ realm: world, initial: 20 });
+const clock = signal({ realm: world, initial: "09:00" });
+
+const screen: string[] = [];
+root({
+	realm: world,
+	run: () => {
+		effect({
+			realm: world,
+			run: () => {
+				const at = untrack({ realm: world, read: () => clock.get() });
+				screen.push(`${celsius.get()}°C at ${at}`);
+			},
+		});
+	},
+});
+
+clock.set("09:01"); // untracked: no refresh
+celsius.set(21); // tracked: refreshes, and reads the clock as it is now
+assertEquals(screen, ["20°C at 09:00", "21°C at 09:01"]);
+```
+
+## 6. Cleaning up
+
+Each run of an effect can register `onCleanup`. A cleanup runs before the
+next run, and when the effect ends. Ending the root's lifetime ends every
+effect it owns; each effect's `ended` signal then says how it ended.
+
+```ts
+import { effect, realm, root, signal } from "@sekhmet/atum";
+import { Disposed } from "@sekhmet/atum/effect-end";
+import { Ready } from "@sekhmet/enum/poll";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const celsius = signal({ realm: world, initial: 20 });
+
+const log: string[] = [];
+const { value: display, lifetime } = root({
+	realm: world,
+	run: () => {
+		return effect({
+			realm: world,
+			run: ({ onCleanup }) => {
+				const shown = celsius.get();
+				log.push(`show ${shown}`);
+				onCleanup(() => void log.push(`clear ${shown}`));
+			},
+		});
+	},
+});
+
+celsius.set(22);
+lifetime.end();
+celsius.set(23); // the display is gone: nothing runs
+
+assertEquals(log, ["show 20", "clear 20", "show 22", "clear 22"]);
+assertEquals(display.ended.poll(), Ready(Disposed()));
+```
+
+## What you built
+
+A realm with two signals, a memo, and effects that update exactly once per
+change, owned by a root that cleans them all up. From here:
+
+- [How atum stays glitch-free on nun](./glitch-freedom.md) explains the
+  push-marks, pull-values design underneath.
+- The [glossary](./glossary.md) defines each term used here.

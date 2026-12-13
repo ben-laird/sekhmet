@@ -288,6 +288,7 @@ each coded `<package>/<Name>`:
 | `schema`   | `schema/UncopyableSubclass`, `schema/SubclassView`, `schema/AsyncGuard`, `schema/InvalidViewKey`, `schema/MissingToIssue`, `schema/InvalidDivisor`, `schema/AmbiguousWords`, `schema/InvalidWord` |
 | `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                              |
 | `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
+| `atum`     | `atum/RunawayFlush`, `atum/WriteInMemo`, `atum/CircularMemo`, `atum/Unowned`                                                                                                                      |
 | `nun`      | `nun/InvalidDelay`, `nun/InvalidAdvance`, `nun/RunawayTimeline`, `nun/InvalidBatchSize`, `nun/InvalidBatchWait`                                                                                   |
 
 ### Recovery

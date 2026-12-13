@@ -34,4 +34,13 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			until: "#113" as const,
 		};
 	}),
+	{
+		check: "doc-lint",
+		file: "packages/atum/src/realm.ts",
+		message:
+			"private-type-ref: public type 'Realm' references private type 'RealmState'",
+		// The realm is a `Struct` over its internal state, which no public path
+		// exports (atum P13, an unpublished prototype).
+		until: "#342",
+	},
 ];

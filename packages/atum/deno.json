@@ -1,0 +1,21 @@
+{
+	"name": "@sekhmet/atum",
+	"version": "0.1.0",
+	"license": "MIT",
+	"publish": false,
+
+	"exports": {
+		".": "./mod.ts",
+
+		"./effect-end": "./src/effect-end/main/mod.ts",
+		"./effect-end/mini": "./src/effect-end/mini/mod.ts",
+		"./effect-end/mini/accessors": "./src/effect-end/mini/accessors.ts",
+		"./effect-end/mini/core": "./src/effect-end/mini/core.ts",
+		"./effect-end/mini/predicates": "./src/effect-end/mini/predicates.ts",
+		"./effect-end/mini/unwrap": "./src/effect-end/mini/unwrap.ts"
+	},
+
+	"imports": {
+		"@/": "./"
+	}
+}
