@@ -234,7 +234,7 @@ sekhmet/
 │   ├── matrix/       # Cartesian-product test case generation
 │   ├── nun/          # Synchronous push streams: Sender, Receiver, combinators, schedulers (prototype, unpublished)
 │   ├── panic/        # The panic runtime and Outcome (hook, catchUnwind); re-exports Panic
-│   ├── primordials/  # Core primitives (Struct, Subtle, Panic, scoping helpers)
+│   ├── primordials/  # Core primitives (Struct, sealer, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── seshat/       # Synchronous transactions: an undo log, commit hooks, savepoints (prototype, unpublished)
 │   ├── thoth/        # A debug layer for nun: traces of what a graph did (prototype, unpublished)

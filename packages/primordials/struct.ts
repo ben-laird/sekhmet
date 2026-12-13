@@ -3,6 +3,11 @@
  * with {@linkcode getStructParams}. Sekhmet's enums, effects and fibers are
  * built on it.
  *
+ * A struct's params are subtle API (tier 2): public, documented and versioned
+ * like any other API, but lower-level, and any code can read and write them.
+ * Keep a package's intrinsics (tier 3) in `#private` fields, closures or a box
+ * from `@sekhmet/primordials/seal` instead.
+ *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
@@ -43,12 +48,12 @@ export const struct: unique symbol = Symbol.for(
 );
 
 /**
- * A construct that keeps a variable off its public surface, read with
- * {@linkcode getStructParams}. Useful for mimicking Rust's structs and for
- * facilitating common access patterns used throughout Sekhmet.
+ * A construct that keeps a variable, its params, off its public surface, read
+ * with {@linkcode getStructParams}. Useful for mimicking Rust's structs and
+ * for sharing params between the main and mini views of one value.
  *
- * This is a convention, not protection: the key is public, so any code can
- * reach the variable.
+ * A struct's params are subtle API (tier 2): the key is public, so any code
+ * can read and write them. This is storage, not protection.
  */
 export interface Struct<T> {
 	/**
@@ -58,12 +63,12 @@ export interface Struct<T> {
 	[struct]: T;
 }
 /**
- * A construct that keeps a variable off its public surface, read with
- * {@linkcode getStructParams}. Useful for mimicking Rust's structs and for
- * facilitating common access patterns used throughout Sekhmet.
+ * A construct that keeps a variable, its params, off its public surface, read
+ * with {@linkcode getStructParams}. Useful for mimicking Rust's structs and
+ * for sharing params between the main and mini views of one value.
  *
- * This is a convention, not protection: the key is public, so any code can
- * reach the variable.
+ * A struct's params are subtle API (tier 2): the key is public, so any code
+ * can read and write them. This is storage, not protection.
  */
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: hacky workaround for --isolatedDeclarations for now. See https://github.com/microsoft/TypeScript/issues/61892#issuecomment-2989433469
 export class Struct<T> {
@@ -77,8 +82,9 @@ export class Struct<T> {
 }
 
 /**
- * Provides access to the variable encapsulated by the given {@linkcode Struct},
- * which may come from another copy of this package with the same layout.
+ * Reads the params of the given {@linkcode Struct}, which may come from
+ * another copy of this package with the same layout. This is subtle API
+ * (tier 2): the params it returns can be read and written.
  * @param self The struct to extract from
  * @returns The extracted variable
  */

@@ -261,35 +261,45 @@ class MyWrapper extends Struct<MyData> {
 // Usage
 const wrapper = new MyWrapper("hello", 42);
 
-// Access internal data
+// Subtle API (tier 2): any code can read and write the params
 const data = getStructParams(wrapper);
 console.log(data.field1); // "hello"
 ```
 
-## Working with Subtle
+## Sealing intrinsics
 
-### Creating subtle functionality
+`Subtle`/`useSubtle` are slated for retirement (#357); don't use them. For
+state no caller may reach, keep a box from a private sealer (patterns.md,
+"Access tiers"):
 
 ```ts ignore
-import { Subtle, useSubtle, type Creator } from "@sekhmet/primordials/subtle";
+import {
+	sealed,
+	sealer,
+	sealInto,
+	type Sealed,
+} from "@sekhmet/primordials/seal";
 
-// Define what the subtle functionality creates
-interface Controller {
-	start(): void;
-	stop(): void;
+// At module load, in a module the package's export map doesn't list
+const controllers = sealer<{ readonly stop: () => void }>();
+
+class Session {
+	declare readonly [sealed]: Sealed;
+
+	constructor(stop: () => void) {
+		// Not `this[sealed] = …`: `readonly` doesn't stop a holder swapping it
+		sealInto({ target: this, box: controllers.seal({ stop }) });
+	}
 }
 
-// Create a subtle wrapper
-const createController: Creator<Controller, [name: string]> = (name) => ({
-	start: () => console.log(`${name} started`),
-	stop: () => console.log(`${name} stopped`),
-});
-
-const subtleController = new Subtle({ create: createController });
-
-// Use the subtle functionality
-const controller = useSubtle(subtleController, "MyController");
-controller.start(); // "MyController started"
+/** Ends a caller's session, refusing one this package didn't build. */
+function end(session: Session): void {
+	const controller = controllers.unseal(session[sealed]);
+	if (controller === undefined) {
+		return raiseToPanic(foreignSession(session)); // `<pkg>/ForeignSession`
+	}
+	controller.stop();
+}
 ```
 
 ## Enum Pattern Matching

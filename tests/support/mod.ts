@@ -11,6 +11,7 @@
 export * from "./effect-runtime.ts";
 export * from "./fake-clock.ts";
 export * from "./fiber-to-vow.ts";
+export * from "./reach.ts";
 export * from "./recording-panic-runtime.ts";
 export * from "./settle.ts";
 export * from "./until-aborted.ts";

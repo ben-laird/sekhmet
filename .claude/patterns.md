@@ -139,9 +139,141 @@ function manualMatch(status: Status): string {
 }
 ```
 
-## Struct Encapsulation Pattern
+## Access tiers: ordinary, subtle, intrinsic
 
-### Private data with public methods
+Every value a package hands out sits in one of three tiers (#357; primordials
+decision 3 in `docs/decisions/primordials.md` records why, and which parts
+are still for the owner to confirm):
+
+| Tier            | What it is                                                                                                    | Reached by                                  | Shared across copies and packages? |
+| --------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------- |
+| 1, ordinary API | every export path but `…/subtle`, and the values they hand out                                                | anyone                                      | as the values are                  |
+| 2, subtle API   | struct params (`getStructParams`), a package's optional `@sekhmet/<pkg>/subtle`; public API, only lower-level | anyone, on purpose                          | yes: it's the only tier that is    |
+| 3, intrinsics   | a package's kernel state, behind `#private` fields, closures or a sealed box                                  | that package's own code, in that copy, only | never                              |
+
+The promise each package makes: nothing it hands you, nor anything reachable
+from it by any route (properties, symbol keys, prototypes, `getStructParams`,
+Proxies, the functions you pass in), reaches its intrinsics, and nothing
+exported from a published path does. Importing a file a package doesn't
+export, by URL or file path, or patching JavaScript's built-ins before
+`@sekhmet/primordials/seal` evaluates, is outside every guarantee. Hardened
+JS (SES) is the only full enforcement.
+
+**Representations** (graph handles, snapshots, trace events and records,
+`meta`) are tier 1, with two rules: nothing reachable from one is a
+capability, and nothing in one can be changed (frozen all the way down).
+
+### The rules
+
+1. **Anything read across copies isn't tier 3.** Sharing needs a key both
+   copies can name, and then a user can name it too.
+2. **A symbol used as a property key is no secret.** `Reflect.ownKeys` and
+   spread reach it, registered or not: it hides, it doesn't seal.
+3. **Never pass a secret to a function read off a value the caller handed
+   you.** Verify the value first (unseal it), then call only functions your
+   package created.
+4. **A kernel object never passes itself, or anything with write methods, to
+   a callback it can't verify.** Pass a view made of closures.
+5. **No sekhmet-only intrinsics across packages without a loader.** A shared
+   "intrinsics" package is importable, so it's tier 2 in disguise.
+6. **Exporting a mechanism isn't exporting an instance.** `sealer()` is
+   public, because each package keeps its own sealer private.
+7. **Read a built-in once, at module load, before calling it with an
+   intrinsic in hand.** `const { freeze, defineProperty } = Object;` at the
+   top of the module, as `seal.ts` does: a patch made later can't then watch
+   the call or skip it. Make a package's sealers at module load too.
+8. **A slot that holds a box can't be written, redefined or deleted.**
+   `readonly` is TypeScript's alone: with a plain `this[sealed] = box`, anyone
+   holding a shared value can swap its box for one of their own and rebind it
+   for every other holder. Fill the slot with `sealInto({ target, box })`,
+   once, and declare it with `declare readonly [sealed]: Sealed`.
+
+### Sealing a package's intrinsics
+
+```ts ignore
+// src/internal/kernel.ts: not in the export map
+import { sealed, sealer, sealInto } from "@sekhmet/primordials/seal";
+import { raiseToPanic } from "@sekhmet/issue/issue";
+
+interface ViewKernel {
+	readonly observe: (sink: Sink) => Unsubscribe;
+}
+
+// At module load, so it exists before any caller's code runs
+const views = sealer<ViewKernel>();
+
+/** Puts a view's kernel in its slot, for good; call it in the view's constructor. */
+export function sealView({
+	view,
+	kernel,
+}: {
+	view: object;
+	kernel: ViewKernel;
+}): void {
+	sealInto({ target: view, box: views.seal(kernel) });
+}
+
+/** Opens a caller's view, or panics with this package's foreign issue. */
+export function openView(view: unknown): ViewKernel {
+	const kernel = block(() => {
+		if (typeof view !== "object" || view === null) {
+			return undefined;
+		}
+		return views.unseal(Reflect.get(view, sealed));
+	});
+	if (kernel === undefined) {
+		// Also for null and primitives: a foreign value, never a TypeError
+		return raiseToPanic(foreignView(view));
+	}
+	return kernel;
+}
+```
+
+1. One sealer per kind of value, in an internal module the export map
+   doesn't list.
+2. Each value holds **one** box in its slot, the registered `sealed` key,
+   put there by `sealInto` (rule 8); no hidden symbol keys.
+3. Every entry point that takes a caller's value unseals it first. On
+   failure it raises `<pkg>/Foreign<Thing>` (`nun/ForeignView`,
+   `atum/ForeignRealm`) and never calls a function read off the unverified
+   value.
+4. Kernel objects hand out views made of closures, never `this`.
+5. Representations are built frozen.
+6. `Struct` stays tier 2's storage: don't put state no other copy reads in
+   struct params; seal it.
+
+### Testing a tier
+
+- **Reach:** `reach({ roots: { sender: () => channel().sender } })` from
+  `tests/support/reach.ts` walks every own key (symbols, non-enumerable),
+  prototypes, struct params and enum payloads, calls each function with no
+  arguments and with recording probes, each call on a fresh instance from its
+  root's factory, and reports what it reached and what was handed to a
+  probe. Assert
+  `walk.exhausted` is false and that no intrinsic is in `walk.reached` or
+  `walk.handed`. It also takes the items of Maps, Sets and other iterables,
+  and `reachSettled` follows promises to what they settle with. Its blind
+  spots: a function that leaks only for particular arguments
+  (`get("kernel")`), anything more than `calls` deep, async iterables, and
+  weak collections; cover those with a forgery test. A package's own test
+  imports it as `@~/tests/support/reach.ts`, not through `mod.ts`.
+- **Forgery:** hand every public function a forged value (a reflected key
+  with a probe, spread params, a Proxy). It panics with the package's foreign
+  issue, and no probe is called.
+- **Integrity:** a representation is frozen all the way down, so a second
+  consumer sees the original.
+- **Cross-copy:** values meant to cross copies (enum, issue, panic) keep
+  crossing; values backed by tier 3 fail closed. Simulate a second copy with
+  a query-string import (`./mod.ts?copy=2`).
+
+## Struct Pattern (tier-2 storage)
+
+A struct's params are subtle API (tier 2): any code reads and writes them
+through `getStructParams` or the registered struct key. Use a struct for data
+meant to be shared across copies and main/mini views; keep intrinsics in
+`#private` fields, closures or a sealed box (see "Access tiers" above).
+
+### Params with methods over them
 
 ```ts ignore
 import { Struct, getStructParams } from "@sekhmet/primordials/struct";
@@ -155,14 +287,14 @@ class Counter extends Struct<CounterData> {
 		super({ value: initial });
 	}
 
-	// Public method accessing private data
+	// A method over the struct's params
 	increment(): number {
 		const data = getStructParams(this);
 		data.value += 1;
 		return data.value;
 	}
 
-	// Public method accessing private data
+	// A method over the struct's params
 	getValue(): number {
 		return getStructParams(this).value;
 	}
@@ -173,7 +305,7 @@ const counter = new Counter(10);
 counter.increment(); // 11
 counter.getValue(); // 11
 
-// Direct access to internal data (if needed)
+// Subtle API (tier 2): any code can read the params
 const data = getStructParams(counter);
 console.log(data.value); // 11
 ```
