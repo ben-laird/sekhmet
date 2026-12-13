@@ -225,9 +225,17 @@ Packages (`packages/`):
   `describeThrown` describes any value as text
   without throwing, for panic messages built from runtime values.
   Its decision record is `docs/decisions/panic.md`
-- `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
-  `define`, and the `Panic` class with `panic()`/`panicWithoutCause()` at
-  `@sekhmet/primordials/panic`); it depends on no other package
+- `@sekhmet/primordials`: foundation primitives (`Struct`, whose params are
+  subtle API; `sealer` at `@sekhmet/primordials/seal`, a `Sealer` whose
+  `seal` makes a frozen `Sealed` box with no own keys and whose `unseal`
+  opens only its own boxes, `undefined` for any other, so a package keeps its
+  intrinsics under the registered `sealed` key; `Subtle`, slated for
+  retirement (#357); `block`, `define`, and the `Panic` class with
+  `panic()`/`panicWithoutCause()` at `@sekhmet/primordials/panic`); it
+  depends on no other package. Its decision record is
+  `docs/decisions/primordials.md`, whose decision 3 sets the three access
+  tiers: ordinary API, subtle API and intrinsics (patterns.md, "Access
+  tiers")
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
   parses under a panic runtime to a `Vow<Outcome<Result<O, E>>>`, all
   main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
@@ -363,10 +371,15 @@ package-name/
 
 **`@sekhmet/primordials`**: Foundation primitives used throughout the monorepo
 
-- `Struct<T>`: Provides semi-private field access via symbol-based
-  encapsulation. Used extensively for creating type-safe wrappers (mimics Rust
-  structs).
-- `getStructParams<T>()`: Extracts the encapsulated value from a `Struct<T>`.
+- `Struct<T>`: tier-2 storage: one value, its params, under the registered
+  struct key. Used extensively for type-safe wrappers (mimics Rust structs).
+  Its params are subtle API, readable and writable by any code, so never the
+  home of a package's intrinsics.
+- `getStructParams<T>()`: reads a `Struct<T>`'s params (subtle API).
+- `sealer<T>()` (`@sekhmet/primordials/seal`): tier 3's mechanism. Each
+  package keeps its sealers private; a value holds one `Sealed` box under
+  `sealed`, and an entry point unseals a caller's value before trusting it
+  (patterns.md, "Access tiers").
 - `Panic<T>`, `panic()`, `panicWithoutCause()`: The throw for a broken
   invariant; import them from `@sekhmet/panic` unless the package sits below it.
 
@@ -625,7 +638,7 @@ This directory contains additional reference material for common patterns and
 templates:
 
 - **[patterns.md](.claude/patterns.md)**: Detailed implementation patterns
-  including enum narrowing, pattern matching, struct encapsulation, type
+  including enum narrowing, pattern matching, access tiers, struct storage, type
   utilities, error handling, composition patterns, and when to use main/mini
   split vs. flat feature structure
 - **[templates.md](.claude/templates.md)**: Quick-reference code templates for

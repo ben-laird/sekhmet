@@ -94,7 +94,8 @@ their state now as one, never waiting; sync work reads its result with
 `Struct<T>`, from `@sekhmet/primordials`: a base class that keeps one value,
 its params, under a symbol key instead of a named property, read with
 `getStructParams`. Copies of the package share the key, so each reads the
-other's structs. Enums, recoveries, effects and fibers are built on it (see
+other's structs. Its params are [subtle API](#subtle-api), readable and
+writable by any code. Enums, recoveries, effects and fibers are built on it (see
 [primordials' glossary](../packages/primordials/docs/glossary.md)).
 
 ### Snapshot
@@ -294,6 +295,61 @@ or async, that turns a value `T` into a residue `R`, a `Struct` wrapping
 [breaker's glossary](../packages/breaker/docs/glossary.md#recoveries)). It
 knows nothing about `Issue`, and lives in breaker until effect's `Effect`
 covers it ([#164](https://github.com/ben-laird/sekhmet/issues/164)).
+
+## Access
+
+### Ordinary API
+
+Tier 1 of three: every export path but a `…/subtle` one, and every value
+those paths hand out. Holding one never grants more than you were handed,
+and nothing reachable from one reaches its package's [intrinsics](#intrinsics)
+(see [primordials' concepts](../packages/primordials/docs/concepts.md#access-tiers)).
+
+### Subtle API
+
+Tier 2: a documented way into low-level structure that users reach on
+purpose, such as [struct](#struct) params through `getStructParams`, or a
+package's optional `@sekhmet/<pkg>/subtle` export. It is public API under the
+same compatibility rules as any other, only lower-level, and the one tier
+shared across copies of a package and across packages. A package says which
+of its guarantees survive a write through it; usually none do.
+
+### Intrinsics
+
+Tier 3: the state a package's guarantees rest on, behind `#private` fields,
+closures or a [sealed box](#sealed-box), reached only by that package's own
+code in that copy. A value from another copy, or a forged one, fails closed.
+Without Hardened JS (SES), no package's intrinsics are shared with another.
+
+### Representation
+
+A tier-1 value that describes something rather than acting on it: a graph
+handle, a [snapshot](#snapshot), a trace event or record, a view's `meta`.
+Nothing reachable from one is a [capability](#capability), and nothing in one
+can be changed.
+
+### Capability
+
+A value whose holder can act with it: a sender that sends, a writer that
+writes, a kernel that delivers. Holding a value grants exactly the
+capabilities reachable from it, so a package hands out only those it means
+to, and never one of its [intrinsics](#intrinsics).
+
+### Sealer
+
+`sealer<T>()`, from `@sekhmet/primordials/seal`: a pair of functions over a
+private brand of its own. `seal` puts a value in a [sealed box](#sealed-box);
+`unseal` opens only the boxes that sealer made, returning `undefined` for
+anything else. Each package keeps its sealers private, so the mechanism is
+public and no instance of it is (see
+[primordials' glossary](../packages/primordials/docs/glossary.md)).
+
+### Sealed box
+
+`Sealed`: what a [sealer](#sealer)'s `seal` returns, a frozen object with no
+own properties, held by a value under the registered `sealed` key. Only the
+sealer that made it opens it: not a Proxy of it, a forged look-alike, another
+copy's sealer, or a box built through its `constructor`.
 
 ## Words with several meanings
 
