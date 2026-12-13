@@ -64,6 +64,7 @@ export function liftFailures<T, E, R, F>({
 }): Receiver<T, F> {
 	return operator<Result<T, E>, R, T, F>({
 		source,
+		label: "failFast",
 		carry: ok,
 		start: (sink) => {
 			return {

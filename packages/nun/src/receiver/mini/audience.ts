@@ -111,6 +111,7 @@ export function closeWhenUnobserved<T, R>(
 ): Receiver<T, R> {
 	const view = operator({
 		source: self,
+		label: "closeWhenUnobserved",
 		start: (sink: OperatorSink<T, R>) => {
 			return {
 				observer: (signal: Signal<T, R>) => {

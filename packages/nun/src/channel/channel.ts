@@ -47,7 +47,8 @@ export interface Channel<T> {
  *
  * @template T The type of the values
  * @param options The panic runtime the node's observers and the views'
- *   lifetimes run under
+ *   lifetimes run under, and an optional `label`, what the node is called
+ *   in the event graph (`meta.node().label`)
  * @returns The sender and the receiver
  *
  * @example
@@ -68,10 +69,12 @@ export interface Channel<T> {
  */
 export function channel<T>(options: {
 	readonly panics: PanicBoundary;
+	readonly label?: string | undefined;
 }): Channel<T> {
 	const { deliver, receiver } = open<T, Ending>({
 		panics: options.panics,
 		closed: Closed({ by: "receiver" }),
+		label: options.label,
 	});
 	const main = Receiver.fromMini(receiver);
 	return {

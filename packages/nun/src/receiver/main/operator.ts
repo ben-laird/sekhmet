@@ -89,6 +89,11 @@ export interface SameEndOperator<A, Q, T> {
 	readonly source: Receiver<A, Q>;
 	/** Gets the sink, and says how the source's signals feed it. */
 	readonly start: OperatorStart<A, Q, T, Q>;
+	/**
+	 * What the output's node is called in the event graph, its handle's
+	 * `label`, for devtools and tests; none by default.
+	 */
+	readonly label?: string | undefined;
 }
 
 /**
@@ -105,6 +110,11 @@ export interface NewEndOperator<A, Q, T, R> {
 	readonly source: Receiver<A, Q>;
 	/** Gets the sink, and says how the source's signals feed it. */
 	readonly start: OperatorStart<A, Q, T, R>;
+	/**
+	 * What the output's node is called in the event graph, its handle's
+	 * `label`, for devtools and tests; none by default.
+	 */
+	readonly label?: string | undefined;
 	/**
 	 * Carries the source's own ends into the output's end type, as
 	 * `failFast`'s `Ok` does; closing the output delivers the source's
@@ -154,8 +164,9 @@ function toMiniStart<A, Q, T, R>(
  * @template Q The type of the source's end
  * @template T The type of the output's values
  * @template R The type of the output's end
- * @param options The source, how it starts, and (for a new end type) how
- *   the source's ends carry into it
+ * @param options The source, how it starts, (for a new end type) how
+ *   the source's ends carry into it, and an optional `label` for the
+ *   output's node in the event graph
  * @returns The output receiver
  *
  * @example
@@ -200,7 +211,7 @@ export function operator<A, Q, T, R>(
  * @template A The type of the source's values
  * @template Q The type of the source's end, and the output's
  * @template T The type of the output's values
- * @param options The source, and how it starts
+ * @param options The source, how it starts, and an optional `label`
  * @returns The output receiver
  */
 export function operator<A, Q, T>(
@@ -210,23 +221,25 @@ export function operator<A, Q, T, R>(
 	options: NewEndOperator<A, Q, T, R> | SameEndOperator<A, Q, T>,
 ): MainReceiver<T, R> | MainReceiver<T, Q> {
 	if ("carry" in options) {
-		const { source, start, carry } = options;
+		const { source, start, carry, label } = options;
 		return MainReceiver.fromMini(
 			operate({
 				source,
 				start: toMiniStart(start),
 				carry,
 				sinkOf: mainSink,
+				label,
 			}),
 		);
 	}
-	const { source, start } = options;
+	const { source, start, label } = options;
 	return MainReceiver.fromMini(
 		operate({
 			source,
 			start: toMiniStart(start),
 			carry: (end: Q) => end,
 			sinkOf: mainSink,
+			label,
 		}),
 	);
 }

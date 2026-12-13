@@ -217,6 +217,7 @@ export function batch<T, R>(
 	const timer = timerOf(options);
 	return operator<T, R, readonly T[]>({
 		source: self,
+		label: "batch",
 		start: (sink) => {
 			let held: T[] = [];
 			let cancelWait: Cancel | undefined;

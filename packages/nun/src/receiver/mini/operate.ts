@@ -105,8 +105,8 @@ export interface OperateHandlers<in A, in Q> extends OperatorHandlers<A, Q> {
  * `start` returns, and closing it delivers `source`'s close carried
  * through `carry`. Its sink is `sinkOf` over the output's parts.
  *
- * @param options The source, how it starts, how its ends carry, and how
- *   the sink is built
+ * @param options The source, how it starts, how its ends carry, how the
+ *   sink is built, and what the output's node is called
  * @returns The output receiver
  */
 export function operate<A, Q, T, R, S>({
@@ -114,11 +114,13 @@ export function operate<A, Q, T, R, S>({
 	start,
 	carry,
 	sinkOf,
+	label,
 }: {
 	readonly source: Receiver<A, Q>;
 	readonly start: (sink: S) => OperateHandlers<A, Q>;
 	readonly carry: (end: Q) => R;
 	readonly sinkOf: (parts: SinkParts<T, R>) => S;
+	readonly label?: string | undefined;
 }): Receiver<T, R> {
 	const params = getStructParams(source);
 	const carried = guard({
@@ -126,9 +128,19 @@ export function operate<A, Q, T, R, S>({
 		run: () => mapOption(params[CLOSED], carry),
 	});
 	if (threw(carried)) {
-		return ended<T, R>({ panics: params.panics, payload: thrown(carried) });
+		return ended<T, R>({
+			panics: params.panics,
+			payload: thrown(carried),
+			label,
+		});
 	}
-	return build({ source, start, closed: unwrapOutcome(carried), sinkOf });
+	return build({
+		source,
+		start,
+		closed: unwrapOutcome(carried),
+		sinkOf,
+		label,
+	});
 }
 
 /**
@@ -204,11 +216,13 @@ function guard<V>({
 function ended<T, R>({
 	panics,
 	payload,
+	label,
 }: {
 	readonly panics: PanicBoundary;
 	readonly payload: unknown;
+	readonly label: string | undefined;
 }): Receiver<T, R> {
-	const node = new Nun<T, R>({ panics });
+	const node = new Nun<T, R>({ panics, label });
 	node.deliver(Ended(Panicked<R>(payload)));
 	return receiverOf({ node, panics, closed: None(), release: () => {} });
 }
@@ -227,15 +241,17 @@ function build<A, Q, T, R, S>({
 	start,
 	closed,
 	sinkOf,
+	label,
 }: {
 	readonly source: Receiver<A, Q>;
 	readonly start: (sink: S) => OperateHandlers<A, Q>;
 	readonly closed: Option<R>;
 	readonly sinkOf: (parts: SinkParts<T, R>) => S;
+	readonly label: string | undefined;
 }): Receiver<T, R> {
 	const params = getStructParams(source);
 	const { panics } = params;
-	const node = new Nun<T, R>({ panics });
+	const node = new Nun<T, R>({ panics, label });
 	let handlers: OperateHandlers<A, Q> | undefined;
 	let early: Signal<A, Q>[] | undefined = [];
 	let stopped = false;

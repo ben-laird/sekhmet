@@ -130,6 +130,7 @@ export function switchLatest<T, Q, R>(
 ): Receiver<T, R | Q> {
 	return operate<Receiver<T, Q>, R, T, R | Q, Following<T, R | Q>>({
 		source: self,
+		label: "switchLatest",
 		carry: (end) => end,
 		sinkOf: following,
 		start: ({ sink, into }) => {
@@ -240,6 +241,7 @@ export function mergeAll<T, Q, R>(
 ): Receiver<T, R | Q> {
 	return operate<Receiver<T, Q>, R, T, R | Q, Following<T, R | Q>>({
 		source: self,
+		label: "mergeAll",
 		carry: (end) => end,
 		sinkOf: following,
 		start: ({ sink, into }) => {

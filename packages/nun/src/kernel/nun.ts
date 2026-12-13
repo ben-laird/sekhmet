@@ -34,6 +34,8 @@ export type Detach = () => void;
  * can deliver, observe or detach.
  */
 export interface Place {
+	/** What the node is called, if it was given a name. */
+	readonly label: string | undefined;
 	/** The nodes it reads, one per link, in the order they attached. */
 	readonly sources: () => readonly Place[];
 	/**
@@ -212,21 +214,26 @@ export class Nun<T, R> implements Census, Feed {
 	#moreSources: Feed[] | undefined;
 	#place: Place | undefined;
 	#handle: GraphNode | undefined;
+	readonly #label: string | undefined;
 
 	/**
 	 * @param options The boundary each observer runs inside, so one that
-	 *   throws is a reported panic; and, for a replaying node, the value it
-	 *   greets observers with until it delivers another
+	 *   throws is a reported panic; for a replaying node, the value it
+	 *   greets observers with until it delivers another; and what it is
+	 *   called in the event graph
 	 */
 	constructor({
 		panics,
 		latest,
+		label,
 	}: {
 		readonly panics: PanicBoundary;
 		readonly latest?: { readonly value: T };
+		readonly label?: string | undefined;
 	}) {
 		this.#panics = panics;
 		this.#latest = latest;
+		this.#label = label;
 	}
 
 	/**
@@ -327,6 +334,7 @@ export class Nun<T, R> implements Census, Feed {
 			return this.#place;
 		}
 		const place: Place = {
+			label: this.#label,
 			sources: () => this.#sources().map((source) => source.place()),
 			listeners: () => {
 				return [...this.#entries].map((entry) => entry.into?.place());

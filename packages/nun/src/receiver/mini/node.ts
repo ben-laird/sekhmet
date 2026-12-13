@@ -176,21 +176,23 @@ export function miniAudience({
  * and its ends in its own form: `closed`, the receiver's close, is mini's
  * `Closed({ by: "receiver" })` for mini's `channel`, main's for main's.
  *
- * @param options The panic runtime, and the end the receiver's close
- *   delivers
+ * @param options The panic runtime, the end the receiver's close
+ *   delivers, and what the node is called in the event graph
  * @returns How to deliver into the node, and its receiver
  */
 export function open<T, R extends Ending>({
 	panics,
 	closed,
+	label,
 }: {
 	readonly panics: PanicBoundary;
 	readonly closed: R;
+	readonly label?: string | undefined;
 }): {
 	readonly deliver: (signal: Signal<T, R>) => Result<void, R>;
 	readonly receiver: Receiver<T, R>;
 } {
-	const node = new Nun<T, R>({ panics });
+	const node = new Nun<T, R>({ panics, label });
 	return {
 		deliver: (signal) => {
 			const delivered = node.deliver(signal);

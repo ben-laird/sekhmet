@@ -23,6 +23,7 @@ export function nodeOf(place: Place): GraphNode {
 /** A frozen handle of closures over the place: plain data and handles out. */
 function build(place: Place): GraphNode {
 	return Object.freeze({
+		label: place.label,
 		sources: () => place.sources().map(nodeOf),
 		listeners: () => {
 			return place.listeners().map((into) => {

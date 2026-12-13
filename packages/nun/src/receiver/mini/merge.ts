@@ -265,6 +265,7 @@ export function merge<T, R>(
 	const { primaries, secondaries, onErr } = armsOf(inputs);
 	return operate<T, R, T, R, Following<T, R>>({
 		source: self,
+		label: "merge",
 		carry: (end) => end,
 		sinkOf: following,
 		start: ({ sink, into }) => {

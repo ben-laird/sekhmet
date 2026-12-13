@@ -390,6 +390,9 @@ for its node with `meta.node()` (mini's `graphNode(view)`) and you get a
   `Operator({ node })` for an operator feeding `node`, or `Subscriber()`
   for a subscription. There are as many as its audience's `observers()`.
 - **`ended()`**: whether its stream has ended.
+- **`label`**: what it is called: a built-in operator's name (`"map"`,
+  `"merge"`, …), or the `label` you gave `channel({ panics, label })` or
+  `operator({ source, start, label })`.
 
 A handle is a representation of its node, never a way in: nothing
 reachable from it can subscribe to the node, send to it or close it, so

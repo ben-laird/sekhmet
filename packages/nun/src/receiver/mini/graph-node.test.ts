@@ -6,7 +6,7 @@
  * never a way in.
  */
 
-import { isOk } from "@sekhmet/enum/result/mini";
+import { isOk, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { assert, assertEquals, assertStrictEquals, fail } from "@std/assert";
@@ -14,17 +14,29 @@ import type { GraphNode } from "@/src/graph/graph.ts";
 import { isOperator, isSubscriber } from "@/src/listener/mini/predicates.ts";
 import { unwrapOperator } from "@/src/listener/mini/unwrap.ts";
 import * as main from "@/src/receiver/main/mod.ts";
-import { audience } from "./audience.ts";
+import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
+import { audience, closeWhenUnobserved } from "./audience.ts";
+import { batch } from "./batch.ts";
 import { channel } from "./channel.ts";
 import { close, type Receiver, subscribe } from "./core.ts";
+import { debounce } from "./debounce.ts";
+import { distinct } from "./distinct.ts";
+import { failFast } from "./fail-fast.ts";
 import { mergeAll, switchLatest } from "./flatten.ts";
 import { graphNode } from "./graph-node.ts";
 import { merge } from "./merge.ts";
 import { type OperatorSink, operator } from "./operator.ts";
-import { map } from "./transform.ts";
+import { scan } from "./scan.ts";
+import { filter, map } from "./transform.ts";
 
 /** The members a handle has, and nothing more. */
-const HANDLE_MEMBERS = ["ended", "listeners", "sources"];
+const HANDLE_MEMBERS = ["ended", "label", "listeners", "sources"];
+
+/** The label the tests give a channel. */
+const NUMBERS = "numbers";
+
+/** The label the tests give an operator of their own. */
+const TWICE = "twice";
 
 /**
  * Walks everything reachable from a handle by its own properties and by
@@ -195,8 +207,11 @@ Deno.test("a subscription is a Subscriber, an operator an Operator", () => {
 });
 
 Deno.test("a handle is a representation: reflection reaches only functions, booleans and handles", () => {
-	// Given: a channel read through two maps, one with a subscriber
-	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	// Given: a named channel read through two maps, one with a subscriber
+	const { receiver } = channel<number>({
+		panics: definePanicRuntime(),
+		label: NUMBERS,
+	});
 	const doubled = map(receiver, (n) => n * 2);
 	subscribe(
 		map(doubled, (n) => n + 1),
@@ -208,17 +223,17 @@ Deno.test("a handle is a representation: reflection reaches only functions, bool
 		graphNode(doubled).sources()[0] ?? fail("there should be one");
 	const met = reachable(upstream);
 
-	// Then: it met only handles, their function members, booleans, and `node` payloads
+	// Then: it met only handles, their members and labels, booleans, and `node` payloads
 	assertEquals(
 		[...met].sort(),
-		["boolean", "function", "handle", "payload:node"],
+		["boolean", "function", "handle", "payload:node", "string"],
 		"nothing but handles and plain data should be reachable",
 	);
 
 	assertEquals(
 		Object.getOwnPropertyNames(upstream).sort(),
 		HANDLE_MEMBERS,
-		"a handle should have only its three members",
+		"a handle should have only its four members",
 	);
 
 	assert(Object.isFrozen(upstream), "a handle should be frozen");
@@ -355,5 +370,81 @@ Deno.test("mergeAll's node reads every live inner", () => {
 		graphNode(all).sources(),
 		[graphNode(outer.receiver), graphNode(second.receiver)],
 		"it should read the outer and the live inner",
+	);
+});
+
+Deno.test("built-in operators label their own nodes", () => {
+	// Given: a channel, and one of each built-in operator over it
+	const panics = definePanicRuntime();
+	const { receiver } = channel<number>({ panics });
+	const results = channel<Result<number, string>>({ panics });
+	const streams = channel<Receiver<number>>({ panics });
+	const scheduler = new VirtualScheduler();
+	const built = [
+		map(receiver, (n) => n),
+		filter(receiver, () => true),
+		distinct(receiver),
+		scan(receiver, { initial: 0, step: (sum, n) => sum + n }),
+		debounce(receiver, { delay: 1, scheduler }),
+		batch(receiver, { size: 2 }),
+		merge(receiver, []),
+		closeWhenUnobserved(receiver),
+		failFast(results.receiver),
+		switchLatest(streams.receiver),
+		mergeAll(streams.receiver),
+	];
+
+	// When: their nodes' labels are read
+	const labels = built.map((view) => graphNode(view).label);
+
+	// Then: each is named for its operator
+	assertEquals(
+		labels,
+		[
+			"map",
+			"filter",
+			"distinct",
+			"scan",
+			"debounce",
+			"batch",
+			"merge",
+			"closeWhenUnobserved",
+			"failFast",
+			"switchLatest",
+			"mergeAll",
+		],
+		"each built-in should label its node with its own name",
+	);
+});
+
+Deno.test("channel and operator take an optional label", () => {
+	// Given: a named channel, an unnamed one, and a named operator of one's own
+	const panics = definePanicRuntime();
+	const named = channel<number>({ panics, label: NUMBERS });
+	const unnamed = channel<number>({ panics });
+	const twice = operator({
+		source: named.receiver,
+		label: TWICE,
+		start: (sink: OperatorSink<number, unknown>) => {
+			return { observer: () => sink.send(0) };
+		},
+	});
+
+	// When: their labels are read
+	const labels = [named.receiver, unnamed.receiver, twice].map((view) => {
+		return graphNode(view).label;
+	});
+
+	// Then: each holds the name it was given, or none
+	assertEquals(
+		labels,
+		[NUMBERS, undefined, TWICE],
+		"a node should carry the label it was given, or none",
+	);
+
+	assertEquals(
+		graphNode(named.sender).label,
+		NUMBERS,
+		"the channel's sender should hand out the same named node",
 	);
 });

@@ -85,6 +85,7 @@ export function distinct<T, R>(
 	const equals = options?.equals ?? Object.is;
 	return operator<T, R, T>({
 		source: self,
+		label: "distinct",
 		start: (sink) => {
 			let last: { readonly value: T } | undefined;
 			return {

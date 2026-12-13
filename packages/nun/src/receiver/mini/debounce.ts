@@ -67,6 +67,7 @@ export function debounce<T, R>(
 	const { delay, scheduler } = options;
 	return operator<T, R, T>({
 		source: self,
+		label: "debounce",
 		start: (sink) => {
 			let pending: Option<T> = None();
 			let cancel: Cancel = () => false;

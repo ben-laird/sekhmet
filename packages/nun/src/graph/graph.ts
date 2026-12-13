@@ -42,6 +42,12 @@ import type { Listener } from "@/src/listener/main/mod.ts";
  */
 export interface GraphNode {
 	/**
+	 * What the node is called: a built-in operator's name (`"map"`,
+	 * `"merge"`, `"switchLatest"`, …), the `label` given to `channel` or
+	 * `operator`, or `undefined` for one nobody named.
+	 */
+	readonly label: string | undefined;
+	/**
 	 * The nodes it reads, one per link, in the order they attached: an
 	 * operator's source, and the arms and inners nun's own combinators
 	 * follow. Empty for a channel.

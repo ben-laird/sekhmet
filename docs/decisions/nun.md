@@ -1252,6 +1252,24 @@ inner, through the public `subscribe`, so those edges showed as anonymous
   `follow`. A public `sink.follow(…)` can come when a user operator needs
   one; it would only add links, so it breaks nothing.
 
+### R29. A node has a label (owner, 2026-12-13, #344)
+
+A graph of anonymous nodes is hard to read, in devtools and in a failing
+test. Each node now carries a `label`, its handle's `label`, fixed when the
+node is built.
+
+- **Built-ins label their own nodes** (owner, question 4): `"map"`,
+  `"filter"`, `"distinct"`, `"scan"`, `"debounce"`, `"batch"`,
+  `"failFast"`, `"merge"`, `"switchLatest"`, `"mergeAll"` and
+  `"closeWhenUnobserved"`. Combinators built from others take theirs:
+  `stamp` and `unwrap` are `"map"`s, `firstWhere` reads a `"filter"`.
+- **`channel` and `operator` take an optional `label`**, mini and main,
+  beside the options they already take; a node nobody named has the label
+  `undefined`. A presence stream's node has none (it is invisible, R27).
+- **A label is a name, not an identity.** Two nodes may share one (every
+  `map` is `"map"`); identity is the handle's (R27), and `snapshot` (R30)
+  numbers nodes for a serializable picture.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel

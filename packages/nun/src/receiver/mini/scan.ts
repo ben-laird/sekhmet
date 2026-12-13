@@ -108,6 +108,7 @@ export function scan<T, R, A>(
 	const { initial, step } = options;
 	return operator<T, R, A>({
 		source: self,
+		label: "scan",
 		start: (sink) => {
 			let accumulated = initial;
 			return {

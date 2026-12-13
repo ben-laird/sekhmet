@@ -272,7 +272,9 @@ Packages (`packages/`):
   `Sender` takes its `audience`, and `closeWhenUnobserved()` refcounts. The
   event graph is readable: main's `meta.node()` (mini's `graphNode(view)`)
   is a view's node's one `GraphNode` handle (`@sekhmet/nun/graph`):
-  `sources()`, `listeners()` (each a `Listener`, `Operator({ node })` or
+  `label` (built-ins name themselves, `"map"`, `"merge"`, …; `channel` and
+  `operator` take an optional `label`), `sources()` (an operator's source,
+  a merge's arms, a flatten's live inners), `listeners()` (each a `Listener`, `Operator({ node })` or
   `Subscriber()`, a main/mini enum at `@sekhmet/nun/listener`; as many as
   `observers()`) and `ended()`. A handle is a representation, never a way
   in: a frozen object of closures returning plain data or handles, so

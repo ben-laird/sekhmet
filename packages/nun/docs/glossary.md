@@ -181,11 +181,15 @@ and [variant](../../../docs/glossary.md#variant), and
   is attached, so a closed or ended operator leaves no link behind.
 - **Graph node**, **handle** (`GraphNode`): a node of the event graph,
   read-only, from main's `view.meta.node()` or mini's `graphNode(view)`:
-  `sources()`, `listeners()` and `ended()`, each read as it is now. A
+  `label`, `sources()`, `listeners()` and `ended()`, each read as it is now. A
   **representation** of the node, never a way in: a frozen plain object of
   closures returning plain data or other handles, so nothing reachable from
   it, by any route, can subscribe, send or close. One per node: every view
   of a node hands out the same handle, so handles compare by identity.
+- **Label** (`label`): what a node is called in the event graph, for
+  devtools and tests: a built-in operator's name (`"map"`, `"merge"`,
+  `"switchLatest"`, …), the optional `label` given to `channel` or
+  `operator`, or `undefined` for a node nobody named.
 - **Source** (`sources()`): a node a node reads, one per link: an
   operator's source, every arm of a `merge`, and the inners a
   `switchLatest` or `mergeAll` follows now. A channel has none. A receiver

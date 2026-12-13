@@ -11,6 +11,12 @@ import { Listener } from "@/src/listener/main/mod.ts";
 import { type OperatorSink, operator } from "@/src/receiver/main/operator.ts";
 import { Sender } from "@/src/sender/main/mod.ts";
 
+/** The label of a channel in these tests. */
+const PRICES = "prices";
+
+/** The label of an operator of one's own in these tests. */
+const PASSED = "passed";
+
 Deno.test("a main receiver's node lists main Listeners", () => {
 	// Given: a channel read by a map and a subscription
 	const { receiver } = channel<number>({ panics: definePanicRuntime() });
@@ -79,6 +85,33 @@ Deno.test("a sender's node is the one it delivers into", () => {
 		inner.sender.fanOut([other.sender]).meta.node(),
 		node,
 		"a fan-out should hand out its origin's node, not its targets'",
+	);
+});
+
+Deno.test("a main channel and operator carry the label they were given", () => {
+	// Given: a named main channel, mapped and passed through a named operator
+	const { receiver } = channel<number>({
+		panics: definePanicRuntime(),
+		label: PRICES,
+	});
+	const passed = operator({
+		source: receiver.map((n) => n * 2),
+		label: PASSED,
+		start: () => {
+			return { observer: () => {} };
+		},
+	});
+
+	// When: the chain is walked up from the operator
+	const node = passed.meta.node();
+	const mapped = node.sources()[0];
+	const labels = [node.label, mapped?.label, mapped?.sources()[0]?.label];
+
+	// Then: it reads each node's name, the map's built in
+	assertEquals(
+		labels,
+		[PASSED, "map", PRICES],
+		"each node should carry its label",
 	);
 });
 

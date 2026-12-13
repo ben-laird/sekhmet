@@ -70,6 +70,36 @@ assertEquals(source.listeners(), []);
 To have a chain let go of its source as its last reader leaves, build it
 with `closeWhenUnobserved()`.
 
+## How to name a node
+
+A built-in operator labels its own node with its name (`"map"`,
+`"filter"`, `"merge"`, `"switchLatest"`, …). Give a channel or an operator
+of your own a name with the optional `label` option; a node nobody named
+has the label `undefined`.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel, operator } from "@sekhmet/nun";
+import { assertEquals } from "@std/assert";
+
+const { receiver } = channel<number>({
+	panics: definePanicRuntime(),
+	label: "prices",
+});
+const quiet = operator({
+	source: receiver.map((n) => n * 2),
+	label: "quiet",
+	start: () => {
+		return { observer: () => {} };
+	},
+});
+
+const map = quiet.meta.node().sources()[0];
+assertEquals(quiet.meta.node().label, "quiet");
+assertEquals(map?.label, "map");
+assertEquals(map?.sources()[0]?.label, "prices");
+```
+
 ## How to see what a node reads
 
 `sources()` lists the nodes a node reads, one per link. A channel reads

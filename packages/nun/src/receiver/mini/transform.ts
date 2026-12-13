@@ -47,6 +47,7 @@ export function map<T, R, U>(
 ): Receiver<U, R> {
 	return operator<T, R, U>({
 		source: self,
+		label: "map",
 		start: (sink) => {
 			return {
 				observer: (signal) => {
@@ -138,6 +139,7 @@ export function filter<T, R>(
 ): Receiver<T, R> {
 	return operator<T, R, T>({
 		source: self,
+		label: "filter",
 		start: (sink) => {
 			return {
 				observer: (signal) => {
