@@ -78,6 +78,12 @@ Deno.test("a throwing undo entry lets the rest run, then panics with the body's 
 	);
 
 	assertEquals(failures, [broken], "it should hold the failure");
+
+	assertEquals(
+		thrown.message,
+		"1 undo-log entry threw while a transaction rolled back.",
+		"its message should count the failures",
+	);
 });
 
 Deno.test("a throwing undo entry under a panicking body names the panic as its reason", () => {

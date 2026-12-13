@@ -113,18 +113,20 @@ interface MisuseInfo {
 
 /**
  * Panics with every failure of one rollback, in the order the entries ran,
- * as the value of a `seshat/RollbackFailed` issue.
+ * as the value of a `seshat/RollbackFailed` issue. Only the count goes in
+ * the panic's message, so building it never reads a failure.
  */
 export function raiseRollbackFailed(info: RollbackFailedInfo): never {
+	const count = info.failures.length;
+	const entries =
+		count === 1 ? "1 undo-log entry" : `${count} undo-log entries`;
 	return raiseToPanic(
 		issue({
 			code: ROLLBACK_FAILED,
 			message: "A transaction's undo log threw while it rolled back.",
 			value: info,
 		}),
-		{
-			message: `${info.failures.length} undo-log entries threw while a transaction rolled back.`,
-		},
+		{ message: `${entries} threw while a transaction rolled back.` },
 	);
 }
 
