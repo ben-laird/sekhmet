@@ -123,7 +123,9 @@ it (a `forwarded` flag), rather than either acting only on its move from
 `Clean`. A dropped effect keeps the colour it was marked with, clears
 `queued`, and clears `forwarded` on every marked memo upstream of it, so no
 memo is left marked with no one to pull it, and the next write reaches the
-effect.
+effect. Keeping the colour, rather than going back to `Clean`, is
+owner-confirmed (2026-12-12): the effect's next run recomputes for the
+change it missed.
 
 ### P4. A detached memo validates against a write clock
 
@@ -167,7 +169,8 @@ A read that throws is still tracked, so an effect that catches a memo's
 throw keeps the memo as a source and hears it recover. A source that throws
 while a reader validates it counts as changed: the reader reruns and meets
 the throw in its own read. The cost until phase 5: that throwing compute
-runs twice, once in the validation and once in the reader's read.
+runs twice, once in the validation and once in the reader's read; accepted
+by the owner until phase 5 (2026-12-12).
 
 ### P9. The validation pull runs inside the effect's boundary
 
@@ -193,9 +196,10 @@ not an `Enum` class; it never leaves the package.
 ### P13. `Realm` is a `Struct` over internal state
 
 Like nun's `Receiver` over `ReceiverParams`, which no public path exports;
-the private-type-refs (`ATUM_PRIVATE_TYPE_REFS` in
-`scripts/ci/src/readiness/allowlisted.ts`, under #11) are owner-accepted
-(2026-12-12).
+the private-type-ref is owner-accepted (2026-12-12). Since #11's one-run doc
+lint, a type from a sibling package no longer counts as private, so the one
+entry left is `Realm`'s `RealmState`, allowlisted until #342 in
+`scripts/ci/src/readiness/allowlisted.ts`.
 
 ### P14. A transaction level that throws still flushes, then rethrows
 
@@ -225,7 +229,10 @@ still run if its body throws, and that this will become a rollback.
   correct, and `src/edges.test.ts` counts it through nun's observers: a
   switched branch closes the old edge, a shared lazy upstream stays attached
   while its readers swap, a memo detaches with its cache, and an effect that
-  ends its own owner mid-run closes the edges that run opened.
+  ends its own owner mid-run closes the edges that run opened. Those counts
+  stay in an internal test: the public scenarios (`tests/shopping-cart.test.ts`)
+  can't reach a cell's nun channel, and the owner chose not to widen the API
+  for it (2026-12-12); nun's public event graph (#344) would let them count.
 - Phase 4: `eagerMemo`, owner ordering (a nested effect queued in the same
   pass as its parent may run before the parent's re-run disposes it), and
   lazy detach and restart counted through nun's audience.
