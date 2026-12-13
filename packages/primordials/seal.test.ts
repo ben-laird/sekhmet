@@ -13,6 +13,8 @@ import {
 	assertStrictEquals,
 	assertThrows,
 } from "@std/assert";
+// The query makes this a module instance of its own: a second copy
+import * as otherCopy from "@/seal.ts?copy";
 import { Sealed, sealed, sealer, sealInto } from "./seal.ts";
 
 /** What a package keeps in a box: the state behind one of its values. */
@@ -313,5 +315,29 @@ Deno.test("nothing a walk reaches or builds from a box opens", () => {
 		opened,
 		[],
 		"nothing built from what a box reaches should open with its sealer",
+	);
+});
+
+Deno.test("a box from another copy of the package does not open", () => {
+	// Given: a sealer from this copy and one from another, sharing the key
+	const ours = sealer<KernelState>();
+	const theirs = otherCopy.sealer<KernelState>();
+
+	// When: each opens a box the other sealed
+	const fromTheirs = ours.unseal(theirs.seal({ count: 1 }));
+	const fromOurs = theirs.unseal(ours.seal({ count: 1 }));
+
+	// Then: neither opens, though both name the same registered key; a bundler
+	// that merges the copies leaves two sealers, which still refuse each other
+	assertEquals(
+		[fromTheirs, fromOurs],
+		[undefined, undefined],
+		"a sealer should not open another copy's box",
+	);
+
+	assertStrictEquals(
+		otherCopy.sealed,
+		sealed,
+		"every copy should name the same sealed key",
 	);
 });
