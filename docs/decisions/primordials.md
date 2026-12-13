@@ -135,8 +135,19 @@ from it by any route (properties, symbol keys, prototypes, `getStructParams`,
 Proxies, the functions you pass in), reaches that package's intrinsics, and
 nothing exported from a published path does. Importing a file a package
 doesn't export, by URL or file path, or patching JavaScript's built-ins before
-sekhmet loads, is outside every guarantee.
+`@sekhmet/primordials/seal` evaluates, is outside every guarantee.
 
+- **Patches made after the seal module evaluates (for the owner to confirm).**
+  The owner's wording put patching built-ins "before sekhmet loads" outside the
+  guarantee; a review found that a patch made later, after primordials loads
+  but before a package makes its sealer or seals a value, could watch
+  `Object.freeze` hand it the sealer and its class, or leave a box unfrozen.
+  `seal.ts` now reads `Object.freeze` and `Object.defineProperty` once, as it
+  evaluates, so the carve-out is sharpened to patches made before
+  `@sekhmet/primordials/seal` evaluates. That holds for the seal itself; a
+  package that calls a built-in with an intrinsic in hand captures that
+  built-in the same way (patterns.md, "Access tiers", rule 7), and makes its
+  sealers at module load.
 - **Hardened JS (SES) is the only full enforcement.** Without a module loader
   that confines each package, no mechanism tells another sekhmet package apart
   from a user, so "no one but sekhmet" becomes "no one but the package that
@@ -150,8 +161,8 @@ sekhmet loads, is outside every guarantee.
   gives integrity, not secrecy. Export maps keep users on the supported
   surface but seal nothing (the spike below).
 
-**The rules that follow** (the full list is in `.claude/patterns.md`,
-"Access tiers"):
+**The rules that follow** (the full list, with the rules the review added, is
+in `.claude/patterns.md`, "Access tiers"):
 
 1. Anything read across copies isn't tier 3: sharing needs a key both copies
    can name, and then a user can name it too.

@@ -155,14 +155,15 @@ The promise each package makes: nothing it hands you, nor anything reachable
 from it by any route (properties, symbol keys, prototypes, `getStructParams`,
 Proxies, the functions you pass in), reaches its intrinsics, and nothing
 exported from a published path does. Importing a file a package doesn't
-export, by URL or file path, or patching built-ins before sekhmet loads, is
-outside every guarantee. Hardened JS (SES) is the only full enforcement.
+export, by URL or file path, or patching JavaScript's built-ins before
+`@sekhmet/primordials/seal` evaluates, is outside every guarantee. Hardened
+JS (SES) is the only full enforcement.
 
 **Representations** (graph handles, snapshots, trace events and records,
 `meta`) are tier 1, with two rules: nothing reachable from one is a
 capability, and nothing in one can be changed (frozen all the way down).
 
-### The six rules
+### The rules
 
 1. **Anything read across copies isn't tier 3.** Sharing needs a key both
    copies can name, and then a user can name it too.
@@ -177,6 +178,10 @@ capability, and nothing in one can be changed (frozen all the way down).
    "intrinsics" package is importable, so it's tier 2 in disguise.
 6. **Exporting a mechanism isn't exporting an instance.** `sealer()` is
    public, because each package keeps its own sealer private.
+7. **Read a built-in once, at module load, before calling it with an
+   intrinsic in hand.** `const { freeze, defineProperty } = Object;` at the
+   top of the module, as `seal.ts` does: a patch made later can't then watch
+   the call or skip it. Make a package's sealers at module load too.
 
 ### Sealing a package's intrinsics
 
