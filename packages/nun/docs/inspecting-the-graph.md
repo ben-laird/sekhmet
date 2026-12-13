@@ -1,0 +1,92 @@
+---
+kind: how-to
+---
+
+# Inspecting the graph
+
+How-to guides for reading nun's event graph: which node reads which, and
+who is listening now. Each view hands out its node's `GraphNode` handle,
+from main's `view.meta.node()` or mini's `graphNode(view)`
+(`@sekhmet/nun/receiver/mini`). For every export, see the
+[API reference](https://jsr.io/@sekhmet/nun/doc); for the terms, see the
+[glossary](./glossary.md#the-event-graph); for why it works as it does, see
+the design record's R27.
+
+A handle is a representation of its node, never a way in. It is a frozen
+plain object whose members return plain data or other handles, so walking
+the graph can't subscribe to a node, send to it or close it, even a
+private channel upstream of yours. A node builds its handle the first time
+one is asked for, and every view of the node hands out that same one.
+
+## How to see what reads a node
+
+`listeners()` lists what reads a node now, in the order they attached: an
+`Operator({ node })` for each operator, carrying the handle of the node it
+feeds, and a `Subscriber()` for each subscription. There are as many as
+the node's audience counts.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { assertEquals } from "@std/assert";
+
+const { receiver } = channel<number>({ panics: definePanicRuntime() });
+const doubled = receiver.map((n) => n * 2);
+receiver.subscribe(() => {});
+
+const listeners = receiver.meta.node().listeners();
+assertEquals(
+	listeners.map((listener) => listener.isOperator()),
+	[true, false],
+);
+assertEquals(listeners[0]?.unwrapOperator().node, doubled.meta.node());
+assertEquals(listeners.length, receiver.meta.audience().observers());
+```
+
+## How to find a leak
+
+Closing a view stops only that view: an operator in the middle of a chain
+goes on reading its source until it closes or its stream ends. A test can
+walk from the source to show what still reads it.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { assertEquals } from "@std/assert";
+
+const { receiver } = channel<number>({ panics: definePanicRuntime() });
+const doubled = receiver.map((n) => n * 2);
+const evens = doubled.filter((n) => n % 4 === 0);
+const source = receiver.meta.node();
+
+evens.close();
+assertEquals(source.listeners().length, 1); // the map still reads it
+assertEquals(doubled.meta.node().listeners(), []); // and nobody reads the map
+
+doubled.close();
+assertEquals(source.listeners(), []);
+```
+
+To have a chain let go of its source as its last reader leaves, build it
+with `closeWhenUnobserved()`.
+
+## How to see what a node reads
+
+`sources()` lists the nodes a node reads, one per link. A channel reads
+nothing; an operator reads its source.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { assertEquals } from "@std/assert";
+
+const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+const doubled = receiver.map((n) => n * 2);
+
+assertEquals(doubled.meta.node().sources(), [receiver.meta.node()]);
+assertEquals(sender.meta.node(), receiver.meta.node());
+```
+
+A sender's node is the node it delivers into, so a channel's sender and
+receiver hand out the same handle. A derived sender (`preprocess`,
+`filter`, `fanOut`) is no node of its own: it hands out its origin's.

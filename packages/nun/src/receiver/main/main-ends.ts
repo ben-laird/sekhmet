@@ -115,8 +115,11 @@ export function withMainEnds<T, R>(self: MiniReceiver<T, R>): Receiver<T, R> {
 	const observe = params[OBSERVE];
 	return new Receiver<T, R>({
 		...params,
-		[OBSERVE]: (observer) => {
-			return observe((signal) => void observer(withMainEnd(signal)));
+		[OBSERVE]: ({ observer, into }) => {
+			return observe({
+				into,
+				observer: (signal) => void observer(withMainEnd(signal)),
+			});
 		},
 		[CLOSED]: mapOption(params[CLOSED], toMainEnd),
 	});

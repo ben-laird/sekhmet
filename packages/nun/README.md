@@ -137,6 +137,7 @@ defined in its [glossary](./docs/glossary.md).
 | `.switchLatest()`, `.mergeAll()`                         | flatten a receiver of receivers: `switchLatest` follows the newest inner receiver and unsubscribes from the one it drops (without closing it); `mergeAll` follows every one. Each ends as `merge` does: once the outer and the inners it follows have ended, with the last end; at once on an `Err` or a panic, passed on unchanged                                                                                               |
 | `operator({ source, start, carry? })`                    | write a combinator: `start(sink)` hears the source and sends through the sink; `sink.end(r)` ends it on its own terms with `Ok(r)`, `sink.forward(outcome)` passes a source's end through, a panic included; `carry` maps ends into a new end type; to compose after one that changes the end (`failFast`), be generic in it: `throttle<T, R>`, not `throttle<T>`                                                                 |
 | `.meta.audience()`                                       | who is listening to a view's node, read from its `meta` (on a receiver, a sender and an operator's sink): `observers()`, the count now; `presence()`, a new receiver of `Joined({ count })` and `Left({ count })`, the current count first; mini's is `audience(view)`                                                                                                                                                            |
+| `.meta.node()`                                           | the view's node in the event graph, a read-only `GraphNode` handle (on a receiver, a sender and an operator's sink): `sources()`, what it reads; `listeners()`, what reads it, each a `Listener`, `Operator({ node })` or `Subscriber()`; `ended()`. A representation of the node, never a way in; mini's is `graphNode(view)` (see [Inspecting the graph](#inspecting-the-graph))                                                |
 | `.closeWhenUnobserved()`                                 | opt-in refcounting: a view that closes itself when its count drops to 0 after having been above 0, and so lets go of its source                                                                                                                                                                                                                                                                                                   |
 | `.let(fn)`, `stamp({ scheduler })`, `.unwrap()`          | apply a userland combinator; wrap payloads in envelopes, and unwrap them                                                                                                                                                                                                                                                                                                                                                          |
 | `realScheduler()`, `new VirtualScheduler()`              | the runtime's clock and timers; a virtual clock a test drives: `.run()` and `.advanceBy(ms)` play the whole timeline or up to a time, synchronously; `.runAsync()` and `.advanceByAsync(ms)` do the same, letting `await` continuations run between timers; `.pending()` lists the due times still queued; `new VirtualScheduler({ turn })` takes the turn its async drives wait between tasks, `macrotaskTurn` unless given      |
@@ -376,6 +377,46 @@ assertEquals([listening, observers()], [true, 1]);
 subscription.close();
 assertEquals([listening, observers()], [false, 0]);
 ```
+
+## Inspecting the graph
+
+nun records the event graph as it runs: each operator's output reads its
+source, so every node knows what it reads and what reads it. Ask a view
+for its node with `meta.node()` (mini's `graphNode(view)`) and you get a
+`GraphNode` handle:
+
+- **`sources()`**: the nodes it reads, one per link.
+- **`listeners()`**: what reads it now, each a `Listener`:
+  `Operator({ node })` for an operator feeding `node`, or `Subscriber()`
+  for a subscription. There are as many as its audience's `observers()`.
+- **`ended()`**: whether its stream has ended.
+
+A handle is a representation of its node, never a way in: nothing
+reachable from it can subscribe to the node, send to it or close it, so
+seeing a private upstream channel grants nothing. Every view of a node
+hands out the same handle, and a node builds it only when asked, so a
+program that never looks pays nothing. A test can find a leak with it:
+closing the end of a chain stops only that view, so the middle of the
+chain still reads the source until it closes too:
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { assertEquals } from "@std/assert";
+
+const { receiver } = channel<number>({ panics: definePanicRuntime() });
+const doubled = receiver.map((n) => n * 2);
+const evens = doubled.filter((n) => n % 4 === 0);
+evens.subscribe(() => {});
+const source = receiver.meta.node();
+
+evens.close();
+assertEquals(source.listeners().length, 1); // the map still reads it
+doubled.close();
+assertEquals(source.listeners().length, 0);
+```
+
+See the [inspecting the graph](./docs/inspecting-the-graph.md) guide.
 
 ## Closing order and the async edge
 

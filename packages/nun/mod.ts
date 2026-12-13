@@ -17,6 +17,9 @@
  * - **Combinators on the receiver**: `map`, `filter`, `distinct`, `scan`,
  *   `firstWhere`, `failFast`, `merge`, `debounce`, `batch`, `let`, and the userland envelope
  *   helpers `stamp` and `unwrap`; write your own with `operator`.
+ * - **The event graph, read-only.** A view's `meta.node()` is its node's
+ *   `GraphNode` handle: what it reads (`sources()`) and what reads it
+ *   (`listeners()`), a representation of the node, never a way in.
  * - **Time passed in.** A `Scheduler` is always an argument: the real one,
  *   or a `VirtualScheduler` whose `run()` plays a timeline synchronously.
  *
@@ -24,8 +27,9 @@
  * constructors, as `@sekhmet/lifetime`'s does: `Ended` is both a
  * `Signal`'s and a `SubscriptionStatus`'s. Import `Next` and `Ended` from
  * `@sekhmet/nun/signal`, `Done` and `Closed` from `@sekhmet/nun/ending`,
- * `Active`, `Ended` and `Unsubscribed` from `@sekhmet/nun/status`, and
- * `Joined` and `Left` from `@sekhmet/nun/presence`.
+ * `Active`, `Ended` and `Unsubscribed` from `@sekhmet/nun/status`,
+ * `Joined` and `Left` from `@sekhmet/nun/presence`, and `Operator` and
+ * `Subscriber` from `@sekhmet/nun/listener`.
  *
  * @example
  * ```ts
@@ -71,6 +75,12 @@ export {
 	Ending,
 	type EndingVariants,
 } from "./src/ending/main/mod.ts";
+export {
+	type GraphNode,
+	Listener,
+	type ListenerVariants,
+	type OperatorListener,
+} from "./src/graph/mod.ts";
 export {
 	type Headcount,
 	Presence,

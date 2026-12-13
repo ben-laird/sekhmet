@@ -11,6 +11,7 @@ import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { isOk, type Outcome } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
+import type { GraphNode } from "@/src/graph/graph.ts";
 import { Next, type Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { unwrapEnded, unwrap as unwrapNext } from "@/src/signal/mini/unwrap.ts";
@@ -25,6 +26,53 @@ export type Observer<T, R> = (signal: Signal<T, R>) => void;
 
 /** Stops an observer hearing a node. Calling it again does nothing. */
 export type Detach = () => void;
+
+/**
+ * A node's place in the event graph, read-only: what it reads and what
+ * reads it, built once per node the first time it is asked for. It holds
+ * closures over the node, never the node, so nothing reached through it
+ * can deliver, observe or detach.
+ */
+export interface Place {
+	/** The nodes it reads, one per link, in the order they attached. */
+	readonly sources: () => readonly Place[];
+	/**
+	 * One per observer attached, in the order they attached: the node an
+	 * operator's observer feeds, or `undefined` for a plain subscription.
+	 */
+	readonly listeners: () => readonly (Place | undefined)[];
+	/** Whether the node has taken its end, so it refuses every later signal. */
+	readonly ended: () => boolean;
+	/** The node's one handle, built by `build` the first time it is asked for. */
+	readonly handle: (build: (place: Place) => GraphNode) => GraphNode;
+}
+
+/**
+ * A node an observer feeds: an operator's output, which records the node
+ * it reads while its observer is attached there.
+ */
+export interface Feed {
+	/** The node's place, read-only. */
+	readonly place: () => Place;
+	/** Records a source, as an observer feeding this node attaches to it. */
+	readonly addSource: (source: Feed) => void;
+	/** Forgets one link to a source, as that observer detaches. */
+	readonly removeSource: (source: Feed) => void;
+}
+
+/**
+ * How an observer attaches: the observer, and the node it feeds, if it is
+ * an operator's; a plain subscription feeds none.
+ *
+ * @template T The type of the values
+ * @template R The type of the end
+ */
+export interface Link<T, R> {
+	/** What hears each signal. */
+	readonly observer: Observer<T, R>;
+	/** The node the observer feeds, so each node knows its sources. */
+	readonly into?: Feed | undefined;
+}
 
 /**
  * Hears a node's headcount change: each observer attaching (`joined`) or
@@ -52,6 +100,8 @@ export interface Census {
 	readonly observers: () => number;
 	/** Hears each change from now on. */
 	readonly watch: (watcher: Watcher) => Unwatch;
+	/** The node's place in the event graph, read-only. */
+	readonly place: () => Place;
 }
 
 /**
@@ -75,6 +125,15 @@ export const CENSUS: unique symbol = Symbol("nun.census");
 export const AUDIENCE: unique symbol = Symbol("nun.audience");
 
 /**
+ * The key of an audience's way to its node's place in the event graph: the
+ * node a receiver or an operator's sink counts, or the one a sender
+ * delivers into. No public module exports it, so mini's `graphNode` and
+ * main's `meta.node()` are the ways in, and they hand out a handle, never
+ * the place.
+ */
+export const PLACE: unique symbol = Symbol("nun.place");
+
+/**
  * The key of the panic runtime a sender was built with, which the senders
  * derived from it (`preprocess`, `filter`, `fanOut`) run their callbacks and
  * lifetimes under. No public module exports it.
@@ -91,6 +150,8 @@ export const CLOSED: unique symbol = Symbol("nun.closed");
 /** One observer's place in a node; two observes of the same function are two entries. */
 interface Entry<T, R> {
 	readonly observer: Observer<T, R>;
+	/** The node the observer feeds, or `undefined` for a plain subscription. */
+	readonly into: Feed | undefined;
 	/** Set by its detach, so a greeting still in the mailbox attaches nothing. */
 	detached: boolean;
 }
@@ -128,11 +189,16 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  * - **Replaying, if asked.** A node built with `latest` greets each new
  *   observer with the latest value it delivered, in mailbox order, so the
  *   greeting never overtakes a value queued before it.
+ * - **Linked.** An observer attached with the node it feeds (`into`)
+ *   records this node among that node's sources while it is attached, so
+ *   each node knows what it reads and what reads it. A node with one
+ *   source keeps it in a field; its place and handle are built only when
+ *   asked for.
  *
  * @template T The type of the values
  * @template R The type of the end
  */
-export class Nun<T, R> implements Census {
+export class Nun<T, R> implements Census, Feed {
 	readonly #panics: PanicBoundary;
 	readonly #entries: Set<Entry<T, R>> = new Set();
 	readonly #mailbox: Mail<T, R>[] = [];
@@ -142,6 +208,10 @@ export class Nun<T, R> implements Census {
 	#latest: { readonly value: T } | undefined;
 	#watchers: Set<Watcher> | undefined;
 	#finished = false;
+	#source: Feed | undefined;
+	#moreSources: Feed[] | undefined;
+	#place: Place | undefined;
+	#handle: GraphNode | undefined;
 
 	/**
 	 * @param options The boundary each observer runs inside, so one that
@@ -168,12 +238,23 @@ export class Nun<T, R> implements Census {
 	 * @returns Detaches it
 	 */
 	observe(observer: Observer<T, R>): Detach {
+		return this.observeLink({ observer });
+	}
+
+	/**
+	 * Adds an observer, as `observe` does, recording this node among the
+	 * sources of the node it feeds, if any, while it is attached.
+	 *
+	 * @param link The observer, and the node it feeds
+	 * @returns Detaches it
+	 */
+	observeLink({ observer, into }: Link<T, R>): Detach {
 		const end = this.#end;
 		if (this.#ended && end !== undefined) {
 			this.#call({ observer, signal: end });
 			return () => {};
 		}
-		const entry: Entry<T, R> = { observer, detached: false };
+		const entry: Entry<T, R> = { observer, into, detached: false };
 		if (this.#latest === undefined) {
 			this.#attach(entry);
 		} else {
@@ -235,6 +316,71 @@ export class Nun<T, R> implements Census {
 		};
 	}
 
+	/**
+	 * The node's place in the event graph, read-only, built the first time
+	 * it is asked for.
+	 *
+	 * @returns Its place
+	 */
+	place(): Place {
+		if (this.#place !== undefined) {
+			return this.#place;
+		}
+		const place: Place = {
+			sources: () => this.#sources().map((source) => source.place()),
+			listeners: () => {
+				return [...this.#entries].map((entry) => entry.into?.place());
+			},
+			ended: () => this.#end !== undefined,
+			handle: (build) => {
+				this.#handle ??= build(place);
+				return this.#handle;
+			},
+		};
+		this.#place = place;
+		return place;
+	}
+
+	/**
+	 * Records a source: an observer feeding this node attached to it.
+	 *
+	 * @param source The node it reads
+	 */
+	addSource(source: Feed): void {
+		if (this.#source === undefined) {
+			this.#source = source;
+			return;
+		}
+		this.#moreSources ??= [];
+		this.#moreSources.push(source);
+	}
+
+	/**
+	 * Forgets one link to a source: an observer feeding this node detached
+	 * from it.
+	 *
+	 * @param source The node it read
+	 */
+	removeSource(source: Feed): void {
+		const more = this.#moreSources;
+		if (this.#source === source) {
+			this.#source = more?.shift();
+			return;
+		}
+		const at = more?.indexOf(source) ?? -1;
+		if (more !== undefined && at >= 0) {
+			more.splice(at, 1);
+		}
+	}
+
+	#sources(): readonly Feed[] {
+		const source = this.#source;
+		if (source === undefined) {
+			return [];
+		}
+		return [source, ...(this.#moreSources ?? [])];
+	}
+
 	#post(mail: Mail<T, R>): void {
 		this.#mailbox.push(mail);
 		if (!this.#delivering) {
@@ -244,11 +390,13 @@ export class Nun<T, R> implements Census {
 
 	#attach(entry: Entry<T, R>): void {
 		this.#entries.add(entry);
+		entry.into?.addSource(this);
 		this.#changed("joined");
 	}
 
 	#detach(entry: Entry<T, R>): void {
 		if (this.#entries.delete(entry)) {
+			entry.into?.removeSource(this);
 			this.#changed("left");
 		}
 	}

@@ -1784,6 +1784,21 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/nun/listener",
+		mini: "packages/nun/src/listener/mini/mod.ts",
+		output: "packages/nun/src/listener/main/mod.ts",
+		primary: "Listener",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Subscriber } from "@sekhmet/nun/listener";',
+			"",
+			"assertEquals(Subscriber().isSubscriber(), true);",
+			"assertEquals(Subscriber().operator().isNone(), true);",
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/seshat/rollback-reason",
 		mini: "packages/seshat/src/rollback-reason/mini/mod.ts",
 		output: "packages/seshat/src/rollback-reason/main/mod.ts",
@@ -1888,6 +1903,7 @@ export const FEATURES: readonly Feature[] = [
 			"SameEndOperator",
 			"NewEndOperator",
 			"audience",
+			"graphNode",
 		],
 		relocate: {
 			channel: "@sekhmet/nun/channel",
@@ -1929,7 +1945,7 @@ export const FEATURES: readonly Feature[] = [
 				type: "Meta",
 				init: "receiverMeta",
 				from: "./meta.ts",
-				doc: "What you read about the receiver, never what you do to it: `audience()`, who's listening to its node, a main audience built once, whose presence stream is a main receiver of main `Presence`s. Set once as the receiver is built, so reading it allocates nothing.",
+				doc: "What you read about the receiver, never what you do to it: `audience()`, who's listening to its node, a main audience built once, whose presence stream is a main receiver of main `Presence`s; and `node()`, its node in the event graph, a read-only handle that is a representation of the node, never a way in. Set once as the receiver is built, so reading it allocates nothing.",
 			},
 		],
 		example: [

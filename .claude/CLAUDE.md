@@ -269,7 +269,15 @@ Packages (`packages/`):
   built once per receiver, sender and operator's sink, read with main's
   `meta.audience()` (a main view's `meta` holds what you read about it,
   never what you do to it) or mini's `audience(view)`; a self-built
-  `Sender` takes its `audience`, and `closeWhenUnobserved()` refcounts. The async edge is
+  `Sender` takes its `audience`, and `closeWhenUnobserved()` refcounts. The
+  event graph is readable: main's `meta.node()` (mini's `graphNode(view)`)
+  is a view's node's one `GraphNode` handle (`@sekhmet/nun/graph`):
+  `sources()`, `listeners()` (each a `Listener`, `Operator({ node })` or
+  `Subscriber()`, a main/mini enum at `@sekhmet/nun/listener`; as many as
+  `observers()`) and `ended()`. A handle is a representation, never a way
+  in: a frozen object of closures returning plain data or handles, so
+  nothing reachable from it subscribes, sends or closes. A sender's node is
+  the one it delivers into, a derived sender's its origin's. The async edge is
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).

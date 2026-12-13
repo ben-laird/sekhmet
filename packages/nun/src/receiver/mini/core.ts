@@ -20,8 +20,8 @@ import {
 	type Census,
 	type CLOSED,
 	type Detach,
+	type Link,
 	OBSERVE,
-	type Observer,
 } from "@/src/kernel/nun.ts";
 import type { Audience } from "@/src/sender/mini/sender.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
@@ -40,8 +40,11 @@ import { errOf } from "./failure.ts";
  * @template R The type of the end
  */
 interface ReceiverParams<T, R = Ending> {
-	/** Internal: attaches an observer to the node, with no lifetime of its own. */
-	readonly [OBSERVE]: (observer: Observer<T, R>) => Detach;
+	/**
+	 * Internal: attaches an observer to the node, with no lifetime of its
+	 * own, linked to the node it feeds, if any.
+	 */
+	readonly [OBSERVE]: (link: Link<T, R>) => Detach;
 	/** Internal: the node's headcount, read-only, which its audiences count. */
 	readonly [CENSUS]: Census;
 	/** Internal: its mini audience, built once, which mini's `audience` hands out. */

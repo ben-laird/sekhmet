@@ -7,7 +7,7 @@
  */
 
 import type { Ending } from "@/src/ending/mini/core.ts";
-import { AUDIENCE, PANICS } from "@/src/kernel/nun.ts";
+import { AUDIENCE, PANICS, PLACE } from "@/src/kernel/nun.ts";
 import { miniAudience } from "@/src/receiver/mini/node.ts";
 import { derivedDeliver, filtering, preprocessing } from "./derive.ts";
 import { reachOf } from "./reach.ts";
@@ -68,7 +68,10 @@ export function preprocess<T, U>(
 	f: (value: U) => T,
 ): Sender<U> {
 	const panics = self[PANICS];
-	const reach = reachOf({ audiences: [self[AUDIENCE]] });
+	const reach = reachOf({
+		audiences: [self[AUDIENCE]],
+		place: self[AUDIENCE][PLACE],
+	});
 	const view: Sender<U> = new Sender<U>({
 		deliver: derivedDeliver<U, Ending>({
 			pass: preprocessing({ panics, f, send: (value) => self.send(value) }),
@@ -125,7 +128,10 @@ export function filter<T>(
 	predicate: (value: T) => boolean,
 ): Sender<T> {
 	const panics = self[PANICS];
-	const reach = reachOf({ audiences: [self[AUDIENCE]] });
+	const reach = reachOf({
+		audiences: [self[AUDIENCE]],
+		place: self[AUDIENCE][PLACE],
+	});
 	const view: Sender<T> = new Sender<T>({
 		deliver: derivedDeliver<T, Ending>({
 			pass: filtering({

@@ -208,6 +208,7 @@ function build<A, Q, T, R, S>({
 	const upstream: Subscription<Q> = attach<A, Q>({
 		observe: params[OBSERVE],
 		panics,
+		into: node,
 		observer: (signal) => {
 			if (early !== undefined) {
 				early.push(signal);

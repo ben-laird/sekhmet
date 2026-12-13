@@ -8,7 +8,7 @@
 
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Closed, Done, type Ending } from "@/src/ending/main/mod.ts";
-import type { Census } from "@/src/kernel/nun.ts";
+import { type Census, PLACE } from "@/src/kernel/nun.ts";
 import { Joined, Left, type Presence } from "@/src/presence/main/mod.ts";
 import { type PresenceForms, presenceOf } from "@/src/receiver/mini/node.ts";
 import type { Audience } from "@/src/sender/main/mod.ts";
@@ -43,5 +43,6 @@ export function mainAudience({
 				presenceOf({ census, panics, forms: MAIN_PRESENCE }),
 			);
 		},
+		[PLACE]: () => census.place(),
 	};
 }

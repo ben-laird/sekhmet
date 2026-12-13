@@ -43,6 +43,7 @@ export * from "./envelope.ts";
 export * from "./fail-fast.ts";
 export * from "./first-where.ts";
 export * from "./flatten.ts";
+export * from "./graph-node.ts";
 export * from "./let.ts";
 export * from "./merge.ts";
 export * from "./operator.ts";

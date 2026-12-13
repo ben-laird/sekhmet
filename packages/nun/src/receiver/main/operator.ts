@@ -6,6 +6,8 @@
  * @module
  */
 
+import { nodeOf } from "@/src/graph/handle.ts";
+import { PLACE } from "@/src/kernel/nun.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import {
 	miniSink,
@@ -238,5 +240,11 @@ function mainSink<T, R>(parts: SinkParts<T, R>): OperatorSink<T, R> {
 		census: parts.census,
 		panics: parts.panics,
 	});
-	return { ...miniSink(parts), meta: { audience: () => audience } };
+	return {
+		...miniSink(parts),
+		meta: {
+			audience: () => audience,
+			node: () => nodeOf(audience[PLACE]()),
+		},
+	};
 }

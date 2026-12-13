@@ -146,9 +146,10 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Meta** (`meta`): what you read about a main view, never what you do
   to it: a main sender's, receiver's and operator sink's readonly `meta`,
   set once as the view is built, so reading it allocates nothing. It holds
-  `audience()` for now; what acts on the stream (`send`, `subscribe`,
+  `audience()` and `node()`; what acts on the stream (`send`, `subscribe`,
   `close`, `values`, `lifetime()`) stays on the view. Mini has no `meta`:
-  its reads are free functions, such as `audience(view)`.
+  its reads are free functions, such as `audience(view)` and
+  `graphNode(view)`.
 - **Observers** (`observers()`): how many observers are attached to a
   node now, counted directly: its subscriptions, and the operators reading
   it. An operator stays attached until its output ends or closes, so a
@@ -171,6 +172,30 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Refcounting** (`closeWhenUnobserved()`): opt-in, built on presence: a
   view that closes itself when its count drops to 0 after having been
   above 0. A view nobody has joined yet stays open.
+
+## The event graph
+
+- **Event graph**: the nodes of one realm and the links between them, as
+  nun records them: each operator's output reads its source, and each node
+  knows what it reads and what reads it. A link exists while its observer
+  is attached, so a closed or ended operator leaves no link behind.
+- **Graph node**, **handle** (`GraphNode`): a node of the event graph,
+  read-only, from main's `view.meta.node()` or mini's `graphNode(view)`:
+  `sources()`, `listeners()` and `ended()`, each read as it is now. A
+  **representation** of the node, never a way in: a frozen plain object of
+  closures returning plain data or other handles, so nothing reachable from
+  it, by any route, can subscribe, send or close. One per node: every view
+  of a node hands out the same handle, so handles compare by identity.
+- **Source** (`sources()`): a node a node reads, one per link: an
+  operator's source. A channel has none.
+- **Listener** (`Listener`, `Operator({ node })`, `Subscriber()`): one
+  observer attached to a node, as `listeners()` lists it: an operator,
+  carrying the handle of the node it feeds, or a plain subscription. A
+  node's listeners are as many as its audience's `observers()`.
+- **The node a sender delivers into**: a sender's graph node. A channel's
+  sender's is its receiver's node, a self-built sender's the node its
+  audience counts, and a derived sender's (`preprocess`, `filter`,
+  `fanOut`) its origin's: the write side isn't drawn in the graph.
 
 ## Combinators and time
 

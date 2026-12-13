@@ -22,7 +22,9 @@ import { Result } from "@sekhmet/enum/result";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok } from "@sekhmet/panic/outcome";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
-import { PANICS } from "@/src/kernel/nun.ts";
+import type { GraphNode } from "@/src/graph/graph.ts";
+import { nodeOf } from "@/src/graph/handle.ts";
+import { PANICS, PLACE } from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import { mainAudience } from "@/src/receiver/main/forms.ts";
 import type { Receiver } from "@/src/receiver/main/receiver.ts";
@@ -72,6 +74,15 @@ export interface Meta {
 	 * view, so every call hands out the same one.
 	 */
 	readonly audience: () => Audience;
+	/**
+	 * The view's node in nun's event graph: a read-only handle, a
+	 * representation of the node, never a way in. A receiver's and an
+	 * operator's sink's is the node they read from; a sender's is the node
+	 * it delivers into, and a derived sender's (`preprocess`, `filter`,
+	 * `fanOut`) is its origin's. Every view of a node hands out the same
+	 * handle.
+	 */
+	readonly node: () => GraphNode;
 }
 
 /**
@@ -193,7 +204,10 @@ export class Sender<in T> extends mini.Sender<T> {
 			panics,
 		});
 		this.#deliver = deliver;
-		this.meta = { audience: () => audience };
+		this.meta = {
+			audience: () => audience,
+			node: () => nodeOf(audience[PLACE]()),
+		};
 	}
 
 	/**
@@ -268,7 +282,10 @@ export class Sender<in T> extends mini.Sender<T> {
 	 * ```
 	 */
 	preprocess<U>(f: (value: U) => T): Sender<U> {
-		const reach = reachOf({ audiences: [this.meta.audience()] });
+		const reach = reachOf({
+			audiences: [this.meta.audience()],
+			place: this.meta.audience()[PLACE],
+		});
 		return this.#derive<U>({
 			pass: preprocessing({
 				panics: this[PANICS],
@@ -320,7 +337,10 @@ export class Sender<in T> extends mini.Sender<T> {
 		this: Sender<SelfT>,
 		predicate: (value: SelfT) => boolean,
 	): Sender<SelfT> {
-		const reach = reachOf({ audiences: [this.meta.audience()] });
+		const reach = reachOf({
+			audiences: [this.meta.audience()],
+			place: this.meta.audience()[PLACE],
+		});
 		return this.#derive<SelfT>({
 			pass: filtering({
 				panics: this[PANICS],
@@ -384,6 +404,7 @@ export class Sender<in T> extends mini.Sender<T> {
 		const all = [this, ...targets];
 		const reach = reachOf({
 			audiences: all.map((target) => target.meta.audience()),
+			place: this.meta.audience()[PLACE],
 		});
 		return this.#derive<SelfT>({
 			pass: fanningOut({

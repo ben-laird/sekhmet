@@ -9,7 +9,7 @@
  */
 
 import type { Ending } from "@/src/ending/mini/core.ts";
-import type { Census, Unwatch, Watcher } from "@/src/kernel/nun.ts";
+import type { Census, Place, Unwatch, Watcher } from "@/src/kernel/nun.ts";
 import { count } from "@/src/presence/mini/accessors.ts";
 import type { Presence } from "@/src/presence/mini/core.ts";
 import { isJoined } from "@/src/presence/mini/predicates.ts";
@@ -50,13 +50,17 @@ interface Watch {
 /**
  * The reach over the targets' audiences, each target named by its index.
  *
- * @param options The audiences of the targets the view writes to
+ * @param options The audiences of the targets the view writes to, and
+ *   the place its census reports: its origin's, since a derived sender is
+ *   no node of its own
  * @returns Its reach, every target live
  */
 export function reachOf({
 	audiences,
+	place,
 }: {
 	readonly audiences: readonly Audience[];
+	readonly place: () => Place;
 }): Reach {
 	const live = new Map(audiences.entries());
 	const watches = new Set<Watch>();
@@ -75,6 +79,7 @@ export function reachOf({
 				}
 				return watchLive({ live, watches, watcher });
 			},
+			place,
 		},
 		drop: (target) => {
 			if (!live.delete(target)) return;

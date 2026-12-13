@@ -26,6 +26,7 @@ import {
 	CLOSED,
 	Nun,
 	OBSERVE,
+	PLACE,
 } from "@/src/kernel/nun.ts";
 import {
 	type Headcount,
@@ -71,9 +72,10 @@ export function receiverOf<T, R>({
 	const census: Census = {
 		observers: () => node.observers(),
 		watch: (watcher) => node.watch(watcher),
+		place: () => node.place(),
 	};
 	return new Receiver<T, R>({
-		[OBSERVE]: (observer) => node.observe(observer),
+		[OBSERVE]: (link) => node.observeLink(link),
 		[CENSUS]: census,
 		[AUDIENCE]: miniAudience({ census, panics }),
 		lifetime,
@@ -162,6 +164,7 @@ export function miniAudience({
 	return {
 		observers: () => census.observers(),
 		presence: () => presenceOf({ census, panics, forms: MINI_PRESENCE }),
+		[PLACE]: () => census.place(),
 	};
 }
 

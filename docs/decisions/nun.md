@@ -1163,6 +1163,74 @@ O2), so nothing sees half of it.
   combinators guide's "How to combine the latest values of several streams"
   sends readers to atum.
 
+### R27. The event graph is readable: one handle per node, a representation, never a way in (owner, 2026-12-13, #344)
+
+A node was opaque: an `Entry` was `{ observer, detached }`, so a node
+couldn't tell an operator reading it from a subscription, and no node knew
+what it read. Devtools couldn't draw the graph, a test couldn't show that
+closing a chain left nothing listening, and atum kept a map of its own for
+everything (see its O9).
+
+- **The kernel records links.** An `Entry` gains `into`, the node its
+  observer feeds (an operator's output), or `undefined` for a plain
+  subscription; a node gains its sources, recorded as such an entry
+  attaches and dropped as it detaches. A node with one source keeps it in
+  a field, so a `map` allocates no array. Operators pass `into` when they
+  attach (`operate.ts`); `subscribe` passes none. One field per `Entry` and
+  four per node (two for sources, the place and the handle, built only when
+  asked), so a program that never looks pays nothing on the hot path.
+- **A read-only `GraphNode` handle per node** (owner, question 1):
+  `sources()`, `listeners()` and `ended()`, each read as it is now; labels
+  follow in R29. Mini's `graphNode(view)` (`@sekhmet/nun/receiver/mini`,
+  beside `audience`) and main's `view.meta.node()` hand it out, on a
+  receiver, a sender and an operator's sink. No live topology stream
+  (deferred until a devtools consumer needs one).
+- **`sources()` and `listeners()`** (owner, question 2). A listener is a
+  `Listener`, an enum structured like `Option`: `Operator({ node })`,
+  carrying the handle of the node the operator feeds, or `Subscriber()`.
+  It is its own main/mini feature, `@sekhmet/nun/listener`, with a
+  generated main, since an enum is never flat; the flat
+  `@sekhmet/nun/graph` holds `GraphNode` and re-exports main `Listener`.
+  `listeners().length` is always the audience's `observers()`: both count
+  the node's entries.
+- **A representation, never a way in** (owner, 2026-12-13): "You should not
+  be able to gain direct access to other nodes/channels through the graph,
+  but rather _representations_ of those nodes, like labels." Nothing
+  reachable from a handle, by any route, is a node, a receiver, a sender,
+  a subscription, an operator's sink, an observer, or one of nun's
+  internal keys. So the handle is a frozen plain object whose members are
+  closures returning plain data or other handles: not a `Struct` (whose
+  params `getStructParams` reads), and nothing on a symbol-keyed or
+  non-enumerable property. A `Listener`'s payload carries a handle, never
+  a node or an observer. Tests walk a handle's own properties and
+  everything its members return, and show that a handle from `sources()`
+  gives no way to subscribe to, send to or close its node.
+- **The kernel's side is a `Place`**, internal: closures over the node,
+  built once, through which the handle reads it. A view reaches it through
+  its audience, under an unexported key (`PLACE`), so no view gains a
+  field, and a self-built sender's node is the one its audience counts.
+  An `Audience` can now be built only by nun; none was built by hand.
+
+For the owner to confirm (built as recommended in the design):
+
+- **Identity is handle identity.** One handle per node, so two views of a
+  node (a receiver and its `Receiver.fromMini` view, a channel's sender and
+  its receiver, an operator's sink and its output) hand out the same
+  object; `snapshot` (R30) numbers nodes in walk order. No module-level
+  counter.
+- **One handle for both forms.** The handle is shared by mini and main, so
+  its `listeners()` are main `Listener`s even from mini's `graphNode`
+  (main values are mini values, so the mini functions read them). Two
+  handles per node, one per form, would have broken identity across
+  `Receiver.fromMini`. This is the one place mini hands out a main value.
+- **The write side is left out.** A sender's node is the node it delivers
+  into; a derived sender (`preprocess`, `filter`, `fanOut`) is no node of
+  its own, so it hands out its origin's, a fan-out included (its other
+  targets aren't drawn).
+- **Presence streams are invisible.** A presence stream is linked to the
+  node it counts by a watcher, not an entry, so no walk reaches it.
+- **No per-node change stream.**
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel

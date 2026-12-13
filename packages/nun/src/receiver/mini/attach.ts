@@ -15,7 +15,7 @@ import {
 	unwrapPanicked as thrown,
 } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
-import type { Detach, Observer } from "@/src/kernel/nun.ts";
+import type { Detach, Feed, Link } from "@/src/kernel/nun.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
@@ -41,20 +41,24 @@ import { Subscription } from "@/src/subscription/mini/subscription.ts";
  * handed it even for the end an already-ended node delivers during
  * `observe`.
  *
- * @param options Where to attach, the observer, and the panic runtime
+ * @param options Where to attach, the observer, the panic runtime, and
+ *   the node the observer feeds, for an operator's edge
  * @returns The subscription, the one its observer is handed
  */
 export function attach<T, R>({
 	observe,
 	observer,
 	panics,
+	into,
 }: {
-	readonly observe: (observer: Observer<T, R>) => Detach;
+	readonly observe: (link: Link<T, R>) => Detach;
 	readonly observer: (
 		signal: Signal<T, R>,
 		subscription: Subscription<R>,
 	) => void;
 	readonly panics: PanicBoundary;
+	/** The node the observer feeds, for an operator's edge; none for a subscription. */
+	readonly into?: Feed | undefined;
 }): Subscription<R> {
 	const lifetime = new Lifetime({ value: undefined, panics });
 	let ending: SubscriptionStatus<R> | undefined;
@@ -84,25 +88,28 @@ export function attach<T, R>({
 			return final;
 		}),
 	});
-	const detach = observe((signal) => {
-		if (!alive()) {
-			return;
-		}
-		if (isEnded(signal)) {
-			end(Ended(unwrapEnded(signal)));
-		}
-		// An observer returns nothing, so its boundary settles before it returns
-		const heard = expectReady(
-			poll(
-				panics.catchUnwind(() => {
-					observer(signal, subscription);
-				}),
-			),
-			"an observer runs synchronously",
-		);
-		if (threw(heard)) {
-			end(Ended(Panicked<R>(thrown(heard))));
-		}
+	const detach = observe({
+		into,
+		observer: (signal) => {
+			if (!alive()) {
+				return;
+			}
+			if (isEnded(signal)) {
+				end(Ended(unwrapEnded(signal)));
+			}
+			// An observer returns nothing, so its boundary settles before it returns
+			const heard = expectReady(
+				poll(
+					panics.catchUnwind(() => {
+						observer(signal, subscription);
+					}),
+				),
+				"an observer runs synchronously",
+			);
+			if (threw(heard)) {
+				end(Ended(Panicked<R>(thrown(heard))));
+			}
+		},
 	});
 	// An end heard during `observe` ended the lifetime already: a cleanup
 	// deferred on an ended lifetime runs at once, so it detaches then
