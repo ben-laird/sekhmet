@@ -33,6 +33,10 @@
  * @module
  */
 
+// The built-ins this module calls, read once as it evaluates, so a patch made
+// later can't watch a sealer being made or leave a box unfrozen.
+const { freeze, defineProperty } = Object;
+
 /**
  * The key a value holds its one sealed box under. It is registered
  * (`Symbol.for`), so public types can name it and every copy names the same
@@ -51,8 +55,8 @@ export class Sealed {
 	protected constructor() {}
 }
 
-Object.freeze(Sealed.prototype);
-Object.freeze(Sealed);
+freeze(Sealed.prototype);
+freeze(Sealed);
 
 /**
  * A pair of functions over one private brand: `seal` puts a value in a box,
@@ -87,7 +91,12 @@ export interface Sealer<T> {
  * theirs. A sealer holds no collection of the boxes it made, so a module-level
  * `const kernel = sealer()` holds no mutable state.
  *
- * @returns The sealer, frozen
+ * Make a package's sealers at module load, in a module its export map doesn't
+ * list. The built-ins this module calls are read once, as it evaluates, so a
+ * patch to `Object` made after that can't watch a sealer being made or leave a
+ * box unfrozen.
+ *
+ * @returns The sealer and its functions, frozen
  *
  * @example
  * ```ts
@@ -124,7 +133,7 @@ export interface Sealer<T> {
  */
 export function sealer<T>(): Sealer<T> {
 	/** The token only `seal` holds; a box built without it opens to nothing. */
-	const mint = Object.freeze({});
+	const mint = freeze({});
 
 	class Box extends Sealed {
 		readonly #value: T;
@@ -134,7 +143,7 @@ export function sealer<T>(): Sealer<T> {
 			super();
 			this.#value = value;
 			this.#minted = token === mint;
-			Object.freeze(this);
+			freeze(this);
 		}
 
 		static open(box: unknown): T | undefined {
@@ -147,16 +156,16 @@ export function sealer<T>(): Sealer<T> {
 
 	// A box's prototype names `Sealed` as its constructor, so no box leads back
 	// to `Box`; the token check stops a constructor reached any other way.
-	Object.defineProperty(Box.prototype, "constructor", { value: Sealed });
-	Object.freeze(Box.prototype);
-	Object.freeze(Box);
+	defineProperty(Box.prototype, "constructor", { value: Sealed });
+	freeze(Box.prototype);
+	freeze(Box);
 
-	return Object.freeze({
-		seal: (value: T): Sealed => {
+	return freeze({
+		seal: freeze((value: T): Sealed => {
 			return new Box(mint, value);
-		},
-		unseal: (box: unknown): T | undefined => {
+		}),
+		unseal: freeze((box: unknown): T | undefined => {
 			return Box.open(box);
-		},
+		}),
 	});
 }

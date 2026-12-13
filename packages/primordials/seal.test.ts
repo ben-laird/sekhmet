@@ -163,3 +163,59 @@ Deno.test("the sealed key is registered", () => {
 		"the sealed key should be the registered symbol of its name",
 	);
 });
+
+/**
+ * Runs `body` while `Object.freeze` and `Object.defineProperty` record what
+ * they're called with and freeze nothing, as code that patches built-ins after
+ * this module loads does, then puts them back.
+ */
+function withPatchedBuiltIns<T>(body: () => T): {
+	readonly result: T;
+	readonly seen: readonly unknown[];
+} {
+	const seen: unknown[] = [];
+	const { freeze, defineProperty } = Object;
+	Object.freeze = <U>(value: U): Readonly<U> => {
+		seen.push(value);
+		return value;
+	};
+	Object.defineProperty = <U>(
+		value: U,
+		key: PropertyKey,
+		descriptor: PropertyDescriptor & ThisType<unknown>,
+	): U => {
+		seen.push(value);
+		return Reflect.apply(defineProperty, Object, [value, key, descriptor]);
+	};
+	try {
+		return { result: body(), seen };
+	} finally {
+		Object.freeze = freeze;
+		Object.defineProperty = defineProperty;
+	}
+}
+
+Deno.test("a patch to built-ins after the module loads sees nothing", () => {
+	// Given: Object.freeze and Object.defineProperty patched to record their
+	// arguments and to freeze nothing
+
+	// When: a sealer is made and seals a value while the patch is in place
+	const { result, seen } = withPatchedBuiltIns(() => {
+		const kernel = sealer<KernelState>();
+		return { kernel, box: kernel.seal({ count: 1 }) };
+	});
+
+	// Then: the patch saw neither the sealer, its class nor the box, and the
+	// box is still frozen and still opens
+	assertEquals(seen, [], "a later patch should be handed nothing");
+
+	assert(Object.isFrozen(result.box), "the box should still be frozen");
+
+	assert(Object.isFrozen(result.kernel), "the sealer should still be frozen");
+
+	assertEquals(
+		result.kernel.unseal(result.box)?.count,
+		1,
+		"the box should open with its own sealer",
+	);
+});

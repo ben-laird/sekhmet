@@ -27,7 +27,9 @@ it by any route (properties, symbol keys, prototypes, `getStructParams`,
 Proxies, the functions you pass in), reaches that package's intrinsics, and
 nothing exported from a published path does. Importing a file a package
 doesn't export, by URL or file path, or patching JavaScript's built-ins before
-sekhmet loads, is outside every guarantee.
+`@sekhmet/primordials/seal` evaluates, is outside every guarantee. The seal
+reads the built-ins it calls as it evaluates, so a patch made later can't
+watch a sealer being made or leave a box unfrozen.
 
 JavaScript can't do better without help: a module loader such as Hardened JS
 (SES) is the only full enforcement. Without one, nothing tells another Sekhmet
