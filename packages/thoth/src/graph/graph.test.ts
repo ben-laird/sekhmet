@@ -16,6 +16,27 @@ import {
 } from "@/src/recorder/recorder.ts";
 import { graph } from "./graph.ts";
 
+/** The label the diamond's source channel is opened with. */
+const SOURCE_LABEL = "source";
+
+/** The label nun gives a `map`'s node. */
+const MAP_LABEL = "map";
+
+/** The label nun gives a `merge`'s node. */
+const MERGE_LABEL = "merge";
+
+/** The diamond's source's subject id: it opens first. */
+const SOURCE = 1;
+
+/** The left map's subject id: it opens second. */
+const LEFT = 2;
+
+/** The right map's subject id: it opens third. */
+const RIGHT = 3;
+
+/** The tail's (the merge's) subject id: it opens last. */
+const TAIL = 4;
+
 /** The kind of each event's record, in order. */
 function kinds(events: readonly TraceEvent[]): string[] {
 	return events.map((event) => event.record.toJSON().kind);
@@ -30,14 +51,17 @@ interface Diamond {
 	readonly trace: Trace;
 }
 
-/** A diamond, `source → left, right → tail`, traced, with a subscriber at its tail. */
+/**
+ * A diamond, `source → left, right → tail`, traced, with a subscriber at
+ * its tail; its nodes open in that order, `SOURCE` to `TAIL`.
+ */
 function tracedDiamond(): Diamond {
 	const panics = definePanicRuntime();
 	const { tracer, trace } = tracing({ panics });
 	const { receiver: source } = channel<number>({
 		panics,
 		tracer,
-		label: "source",
+		label: SOURCE_LABEL,
 	});
 	const left = source.map((n) => n + 1);
 	const right = source.map((n) => n * 2);
@@ -57,7 +81,7 @@ Deno.test("a traced diamond opens four nodes and makes four links", () => {
 
 	assertEquals(
 		kinds(events).filter((kind) => kind === "Opened").length,
-		4,
+		[SOURCE, LEFT, RIGHT, TAIL].length,
 		"the diamond should open four nodes",
 	);
 
@@ -65,16 +89,16 @@ Deno.test("a traced diamond opens four nodes and makes four links", () => {
 		graph(events),
 		{
 			nodes: [
-				{ id: 1, label: "source", finished: false },
-				{ id: 2, label: "map", finished: false },
-				{ id: 3, label: "map", finished: false },
-				{ id: 4, label: "merge", finished: false },
+				{ id: SOURCE, label: SOURCE_LABEL, finished: false },
+				{ id: LEFT, label: MAP_LABEL, finished: false },
+				{ id: RIGHT, label: MAP_LABEL, finished: false },
+				{ id: TAIL, label: MERGE_LABEL, finished: false },
 			],
 			links: [
-				{ from: 1, to: 2 },
-				{ from: 1, to: 3 },
-				{ from: 2, to: 4 },
-				{ from: 3, to: 4 },
+				{ from: SOURCE, to: LEFT },
+				{ from: SOURCE, to: RIGHT },
+				{ from: LEFT, to: TAIL },
+				{ from: RIGHT, to: TAIL },
 			],
 		},
 		"the graph should hold the diamond's four nodes and four links",
@@ -102,8 +126,8 @@ Deno.test("closing the diamond from its tail unlinks every link, and graph has n
 	assertEquals(
 		afterTail,
 		[
-			{ from: 1, to: 2 },
-			{ from: 1, to: 3 },
+			{ from: SOURCE, to: LEFT },
+			{ from: SOURCE, to: RIGHT },
 		],
 		"closing the tail should leave the maps reading the source",
 	);
@@ -111,10 +135,10 @@ Deno.test("closing the diamond from its tail unlinks every link, and graph has n
 	assertEquals(
 		unlinked,
 		[
-			{ kind: "Unlinked", from: 3, to: 4 },
-			{ kind: "Unlinked", from: 2, to: 4 },
-			{ kind: "Unlinked", from: 1, to: 2 },
-			{ kind: "Unlinked", from: 1, to: 3 },
+			{ kind: "Unlinked", from: RIGHT, to: TAIL },
+			{ kind: "Unlinked", from: LEFT, to: TAIL },
+			{ kind: "Unlinked", from: SOURCE, to: LEFT },
+			{ kind: "Unlinked", from: SOURCE, to: RIGHT },
 		],
 		"every link should be unlinked, the tail's first, each in reverse order of linking",
 	);
@@ -123,10 +147,10 @@ Deno.test("closing the diamond from its tail unlinks every link, and graph has n
 		graph(trace.events()),
 		{
 			nodes: [
-				{ id: 1, label: "source", finished: false },
-				{ id: 2, label: "map", finished: true },
-				{ id: 3, label: "map", finished: true },
-				{ id: 4, label: "merge", finished: true },
+				{ id: SOURCE, label: SOURCE_LABEL, finished: false },
+				{ id: LEFT, label: MAP_LABEL, finished: true },
+				{ id: RIGHT, label: MAP_LABEL, finished: true },
+				{ id: TAIL, label: MERGE_LABEL, finished: true },
 			],
 			links: [],
 		},
@@ -150,7 +174,7 @@ Deno.test("idOf names a handle of either form by its node's subject id", () => {
 
 	assertEquals(
 		[sourceId.unwrap(), tailId.unwrap(), miniTailId.unwrap()],
-		[1, 4, 4],
+		[SOURCE, TAIL, TAIL],
 		"each handle should be named by its node's subject id",
 	);
 
