@@ -357,7 +357,7 @@ Disposal isn't transactional: a lifetime that ended stays ended. Closing
 the effect's edges at once would let its sources' memos detach, and a
 rollback would then restore memos that think they are attached with
 closed subscriptions. So the effect stops hearing marks at once, and its
-edges close in a seshat settle hook (`tx.onSettle`, seshat decision 13),
+edges close in a seshat settle hook (`tx.onSettle`, seshat decision 14),
 once the outermost transaction commits or rolls back. A savepoint passes
 its settle hooks up even when it rolls back, so the edges never linger
 and observer counts never stay inflated (revised 2026-12-13: as first
@@ -377,7 +377,7 @@ rollback.
 Revised by owner decision (2026-12-13): seshat gained `isRollingBack`.
 
 While any transaction on the realm's context rolls back
-(`isRollingBack(context)`, seshat decision 13), closing an edge or
+(`isRollingBack(context)`, seshat decision 14), closing an edge or
 refreshing a memo is direct, never registered, as seshat decision 12
 requires; detaching an effect a rollback disposed waits for a settle hook,
 the one registration a rollback allows. Revised 2026-12-13: as first

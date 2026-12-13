@@ -335,7 +335,7 @@ Packages (`packages/`):
   `seshat/RollbackFailed` (undo entries threw; all still ran; its
   `RollbackFailedInfo` holds a `RollbackReason`, `Aborted(err)` or
   `Panicked(payload)`, a main/mini enum at `./rollback-reason`, and the
-  failures in run order; `isRollbackFailedPanic`),
+  failures in run order; `rollbackFailedInfo` reads it as a main `Option`),
   `seshat/CommitHooksThrew` (several hooks threw; one is rethrown
   unchanged), `seshat/SettleHooksThrew` (settle hooks threw; it keeps any
   throw it replaced), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
