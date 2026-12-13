@@ -328,6 +328,42 @@ All code must compile with these settings.
   - `camelCase` for variables and functions
   - `PascalCase` for types and interfaces
   - `SCREAMING_SNAKE_CASE` for constants
+- **Spelling**: American English is required everywhere (see
+  [American English](#american-english))
+
+### American English
+
+Sekhmet writes American English: docs, comments, identifiers, tests and
+commit messages. Write color, behavior, canceled, labeled, recognize and
+normalized, and "the other way around". Words that are American too stay
+as they are: cancellation, round trip, realistic, toward and towards.
+
+`deno task ci` checks spelling with the readiness check `american-english`
+(`scripts/ci/src/readiness/american-english.ts`). It reads every `.ts` and
+`.md` file the gate reads, and flags each British spelling from its word
+list, matched whole and case-insensitively, with the American form to write
+instead. It splits identifiers into words first, so a British word inside
+`camelCase` or `SCREAMING_SNAKE_CASE` is caught, while a longer word that
+only starts like a listed one (cancellation, realistic, precise) is not.
+The list covers the `-our` words, the `-ise`, `-isation` and `-yse` forms
+that are `-ize`, `-ization` and `-yze` in American English, a doubled `l`
+before an ending, and single words such as the British spellings of
+center, license, catalog, gray, while, among, learned and spelled, plus
+the British form of the idiom "the other way around".
+
+- **Not checked:** `CHANGELOG.md` files (release history), files in
+  dot-directories (`.scratch/`, agent worktrees), `playground/`, the
+  assembled docs site (`scripts/docs-site/content/`), and the check's own
+  word list and test, which name British forms on purpose.
+- **Pending:** `packages/nun`, `packages/atum` and `packages/seshat` are
+  skipped through the check's `PENDING_PASS` list, keyed to #351, until
+  their own pass on the integration branch deletes it.
+- **Quoting another tool:** a name another tool spells the British way
+  (GitHub Actions' `if: cancelled()`) goes in the check's
+  `EXTERNAL_NAMES`, which lets that exact text through and nothing else.
+- To fix a finding, write the American form it names. To flag a new word,
+  add it to the word list with its American form; the test that every
+  American form passes keeps the list honest.
 
 ### Format and Lint
 

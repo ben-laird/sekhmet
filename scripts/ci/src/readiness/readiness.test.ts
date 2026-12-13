@@ -225,6 +225,33 @@ Deno.test("staticFindings reports a todo import only in package source", () => {
 	);
 });
 
+Deno.test("staticFindings reports British spellings in docs and source, but not in release history", () => {
+	// Given: the same British word in a guide, in package source and in a
+	// changelog
+	// The word is split so that this file passes the check it tests
+	const prose = ["Its default behavi", "our."].join("");
+	const files = cleanRepo();
+	files.set("packages/a/docs/guide.md", prose);
+	files.set("packages/a/src/a.ts", `/** ${prose} */\nexport const a = 1;`);
+	files.set("packages/a/CHANGELOG.md", prose);
+
+	// When: running the static checks
+	const findings = staticFindings(files);
+
+	// Then: the guide and the source are reported, the changelog is not
+	assertEquals(
+		findings
+			.filter(({ check }) => check === "american-english")
+			.map(({ file, line }) => [file, line]),
+		// {}
+		[
+			["packages/a/docs/guide.md", 1],
+			["packages/a/src/a.ts", 1],
+		],
+		"British spellings should be reported everywhere but release history",
+	);
+});
+
 Deno.test("docLintMembers covers packages and scripts but not the add templates", () => {
 	// Given: the ready repo's workspace
 	const workspace = readWorkspace(cleanRepo());
