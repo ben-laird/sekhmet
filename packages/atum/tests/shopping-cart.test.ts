@@ -125,6 +125,7 @@ Deno.test("a memo whose reader goes away keeps its cache and revalidates", () =>
 	});
 
 	// When: the effect goes away, a code that takes nothing off is set, and total read
+	// (the detach itself, counted in nun observers, is in src/edges.test.ts)
 	lifetime.end();
 	code.set("NOPE");
 	const read = total.get();
