@@ -501,3 +501,57 @@ Deno.test("a holder can't plant a close that nun calls on a shared derived sende
 		"a closed view should refuse later sends",
 	);
 });
+
+Deno.test("a setter planted on Object.prototype for the struct key never hears a receiver's seeds", () => {
+	// Given: a setter on Object.prototype that keeps whatever Struct assigns under its key
+	const { panics } = quietRuntime();
+	const heard: unknown[] = [];
+	Object.defineProperty(Object.prototype, struct, {
+		configurable: true,
+		set(this: object, params: unknown) {
+			heard.push(params);
+			Object.defineProperty(this, struct, {
+				value: params,
+				writable: true,
+				enumerable: true,
+				configurable: true,
+			});
+		},
+	});
+	let built: unknown[] = [];
+	try {
+		// When: receivers of every kind are built: channels, operator outputs, presence streams, main views
+		const source = mini.channel<number>({ panics });
+		const outer = mini.channel<mini.Receiver<number, unknown>>({ panics });
+		built = [
+			source.receiver,
+			channel<number>({ panics }).receiver,
+			mini.map(source.receiver, String),
+			mini.operator({
+				source: source.receiver,
+				start: () => ({ observer: () => {} }),
+			}),
+			mini.audience(source.receiver).presence(),
+			mini.merge(source.receiver, [outer.receiver]),
+			mini.switchLatest(outer.receiver),
+			main.Receiver.fromMini(source.receiver),
+			channel<number>({ panics }).receiver.map(String).closeWhenUnobserved(),
+		];
+	} finally {
+		Reflect.deleteProperty(Object.prototype, struct);
+	}
+
+	// Then: the setter heard every receiver built, and nothing it heard builds a receiver
+	assert(
+		heard.length >= built.length,
+		"the setter should hear each receiver's construction",
+	);
+
+	assertEquals(
+		heard.map((params) =>
+			attempt(() => Reflect.construct(mini.Receiver, [params])),
+		),
+		heard.map(() => FOREIGN_VIEW),
+		"nothing the setter heard should construct a receiver",
+	);
+});

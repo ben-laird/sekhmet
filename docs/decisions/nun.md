@@ -1519,6 +1519,23 @@ is nun's phase 1 of it.
   `Receiver.fromMini` builds its main view from the mini receiver's
   kernel, with `observe` wrapped and `closed` converted, as R19 did with
   its params.
+- **A planted setter never hears a receiver's seeds** (2026-12-13).
+  `Struct`'s constructor assigns its params (`this[struct] = params`), so
+  a setter planted on `Object.prototype` for the struct key heard every
+  receiver's seeds, and `new Receiver(seeds)` built a second receiver
+  over the same node. Struct params are tier 2 by design, and giving
+  `Struct` a `defineProperty` cost every struct 32 times as much to build
+  (4.8 to 156 ns), which enums can't pay, so this is nun's own fix:
+  `Receiver`'s constructor hands `super` a frozen placeholder holding a
+  box of nothing that no code opens (`RECEIVER_PLACEHOLDER`, internal),
+  and `installReceiver` then defines the real slot, which no setter
+  hears. Every receiver goes through that constructor, both forms and
+  every kind nun builds (channels, operator outputs, presence streams,
+  main views). `packages/nun/tests/sealed-views.test.ts` pins it (it
+  failed before), and building receivers costs what it did: 500 channels
+  and 500 `map` outputs measured 236-244 iterations a second before and
+  232-247 after, interleaved runs on the same machine (`deno bench`, not
+  checked in).
 - **A sender seals at construction.** Its constructor stays public (R9): a
   sender over your own `deliver` grants nothing, and its kernel holds only
   what it was given, and the way to end its own lifetime. A derived
@@ -1565,7 +1582,7 @@ is nun's phase 1 of it.
   nothing. A boundary that settles `Ok` without the work returning (one
   that swallows a throw, say) leaves a **`nun/BoundarySkippedWork`**
   panic in place of a result, since nun can't go on as if the work ran
-  (for the owner to confirm, as a new issue code). The runtime's own
+  (a new issue code, confirmed by the owner, 2026-12-13). The runtime's own
   `Vow` and `Outcome` are still trusted as it hands them back; making
   `PanicBoundary` itself tier 3 in `@sekhmet/panic` is a follow-up
   (#357). The cost is two flags in the closure each site already
@@ -1624,6 +1641,9 @@ Confirmed by the owner (2026-12-13):
 - **`merge`'s `STARTED` became the internal `started` option** of
   `operate`'s handlers, which the public `operator` strips from a user's
   handlers.
+- **`nun/BoundarySkippedWork`**, the new issue a panic runtime leaves
+  when it settles `Ok` without running nun's work to its end (see "A
+  caller's panic runtime gets nothing it can reuse" above).
 
 Settled by the owner (2026-12-13), not yet done:
 
@@ -1642,9 +1662,6 @@ For the owner to confirm:
   (a slot that holds a box can't be written) extends to the struct key
   that holds them, so a holder can't swap a shared receiver's params for
   another receiver's.
-- **`nun/BoundarySkippedWork`**, the new issue a panic runtime leaves
-  when it settles `Ok` without running nun's work to its end (see "A
-  caller's panic runtime gets nothing it can reuse" above).
 
 ## Prototype choices (yours to confirm)
 

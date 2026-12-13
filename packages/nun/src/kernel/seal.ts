@@ -113,6 +113,20 @@ const receiverSeeds: Sealer<ReceiverKernel<unknown, unknown>> = sealer();
 /** Receivers' boxes, each in the receiver's struct params. */
 const receivers: Sealer<Held<ReceiverKernel<unknown, unknown>>> = sealer();
 
+/** The placeholder's sealer, which seals nothing and is never opened. */
+const placeholders: Sealer<undefined> = sealer();
+
+/**
+ * What a receiver hands `Struct`'s constructor before
+ * {@linkcode installReceiver} defines its real slot: frozen, holding a box
+ * of nothing that no code opens, so a setter planted on `Object.prototype`
+ * for the struct key (Struct assigns its params, so such a setter hears
+ * them) only ever hears this, never a receiver's seeds (nun R32).
+ */
+export const RECEIVER_PLACEHOLDER: ReceiverParams = freeze({
+	[sealed]: placeholders.seal(undefined),
+});
+
 /** Senders' boxes, each on the sender itself. */
 const senders: Sealer<Held<SenderKernel<never>>> = sealer();
 

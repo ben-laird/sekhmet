@@ -14,7 +14,11 @@ import { Struct } from "@sekhmet/primordials/struct";
 import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import { installReceiver, openReceiver } from "@/src/kernel/seal.ts";
+import {
+	installReceiver,
+	openReceiver,
+	RECEIVER_PLACEHOLDER,
+} from "@/src/kernel/seal.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
 import { attach } from "./attach.ts";
@@ -79,7 +83,8 @@ export class Receiver<out T, out R = Ending> extends Struct<ReceiverParams> {
 	 * @param params What nun built the receiver from
 	 */
 	constructor(params: ReceiverParams) {
-		super(params);
+		// Struct assigns what it is given, which a planted setter would hear
+		super(RECEIVER_PLACEHOLDER);
 		installReceiver({ view: this, params });
 	}
 
