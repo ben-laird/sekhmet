@@ -218,3 +218,33 @@ Deno.test("a SignalWriter is contravariant in what it accepts", () => {
 
 	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
 });
+
+Deno.test("a signal's pair, reader, writer and meta are frozen", () => {
+	// Given: a signal and a memo over it
+	const world = quietRealm();
+	const pair = signal({ realm: world, initial: 1 });
+	const doubled = memo({ realm: world, compute: () => pair.reader.get() * 2 });
+
+	// When: a holder tries to swap the reader's get for everyone
+	const swapped = Reflect.set(pair.reader, "get", () => 0);
+
+	// Then: every object handed out is frozen, and the swap is refused
+	for (const handed of [
+		pair,
+		pair.reader,
+		pair.writer,
+		pair.reader.meta,
+		doubled,
+		doubled.meta,
+	]) {
+		assertEquals(
+			Object.isFrozen(handed),
+			true,
+			"every object a signal or memo hands out should be frozen",
+		);
+	}
+
+	assertEquals(swapped, false, "the swap should be refused");
+
+	assertEquals(pair.reader.get(), 1, "a refused swap should change nothing");
+});

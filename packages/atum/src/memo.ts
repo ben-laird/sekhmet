@@ -13,6 +13,9 @@ import { peek, read } from "./graph.ts";
 import { type Realm, type RealmState, stateOf } from "./realm.ts";
 import { type Equals, metaOf, type SignalReader } from "./signal.ts";
 
+// Read once at load, so a later patch can't skip the freeze (access tiers, rule 7)
+const { freeze } = Object;
+
 /** What a memo is made of. */
 export interface MemoOptions<T> {
 	/** The realm it belongs to. */
@@ -47,7 +50,7 @@ export interface MemoOptions<T> {
  * @template T The type of the value
  * @param options The realm, the compute, the equality, and an optional
  *   label for its node in the event graph
- * @returns The memo's reader, read like a signal's
+ * @returns The memo's reader, read like a signal's, and frozen as one is
  * @throws {Panic} on a read, `atum/CircularMemo` if its compute reads it,
  *   `atum/WriteInMemo` if its compute writes a signal, or whatever its
  *   compute threw
@@ -74,11 +77,11 @@ export function memo<T>({
 	label,
 }: MemoOptions<T>): SignalReader<T> {
 	const cell = memoCell({ state: stateOf(realm), compute, equals, label });
-	return {
+	return freeze({
 		get: () => read(cell),
 		peek: () => peek(cell),
 		meta: metaOf(cell),
-	};
+	});
 }
 
 /**

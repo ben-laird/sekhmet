@@ -9,6 +9,9 @@ import type { Cell, SignalCell } from "./cell.ts";
 import { peek, read, write } from "./graph.ts";
 import { type Realm, type RealmState, stateOf } from "./realm.ts";
 
+// Read once at load, so a later patch can't skip the freeze (access tiers, rule 7)
+const { freeze } = Object;
+
 /**
  * Whether two values are the same for change detection: a write, or a
  * recompute, of an equal value changes nothing downstream.
@@ -121,7 +124,8 @@ export interface SignalOptions<T> {
 
 /**
  * Makes a signal: a writable cell holding `initial`, handed out as a
- * reader and a writer.
+ * reader and a writer. The pair, the reader, the writer and the reader's
+ * `meta` are frozen, so no holder can swap a method for everyone else.
  *
  * @template T The type of the value
  * @param options The realm, the first value, the equality, and an
@@ -148,27 +152,28 @@ export function signal<T>({
 	label,
 }: SignalOptions<T>): SignalPair<T> {
 	const cell = signalCell({ state: stateOf(realm), initial, equals, label });
-	return {
-		reader: {
-			get: () => read(cell),
-			peek: () => peek(cell),
-			meta: metaOf(cell),
+	const reader: SignalReader<T> = freeze({
+		get: () => read(cell),
+		peek: () => peek(cell),
+		meta: metaOf(cell),
+	});
+	const writer: SignalWriter<T> = freeze({
+		set: (value: T) => write({ cell, value }),
+		update: (step: (previous: T) => T) => {
+			write({ cell, value: step(cell.value) });
 		},
-		writer: {
-			set: (value) => write({ cell, value }),
-			update: (step) => write({ cell, value: step(cell.value) }),
-		},
-	};
+	});
+	return freeze({ reader, writer });
 }
 
 /**
- * Internal: a reader's `meta`, built once over its cell.
+ * Internal: a reader's `meta`, built once over its cell, frozen.
  *
  * @param cell The cell
  * @returns What the reader tells about it
  */
 export function metaOf(cell: Cell): SignalMeta {
-	return { node: () => cell.marks.receiver.meta.node() };
+	return freeze({ node: () => cell.marks.receiver.meta.node() });
 }
 
 /**
