@@ -1,6 +1,6 @@
 // deno-coverage-ignore-file
 import { parseArgs } from "@std/cli";
-import { join, resolve } from "@std/path";
+import { resolve } from "@std/path";
 import { triage } from "@/src/readiness/allowlist.ts";
 import { ALLOWLIST } from "@/src/readiness/allowlisted.ts";
 import { docLintArgs, parseDocLint } from "@/src/readiness/doc-lint.ts";
@@ -31,7 +31,7 @@ import { readWorkspaceFiles } from "@/src/workspace-files.ts";
  *   entrypoint module docs, README examples, imports, publish.exclude,
  *   Given/When/Then, assertion messages, test forms, glossaries,
  *   README/JSDoc specifiers, module state, `todo`)
- * - `doc-lint`: `deno doc --lint` per workspace member over its export set
+ * - `doc-lint`: one `deno doc --lint` over every package's export set
  *
  * `--no-allowlist` triages without this repo's allowlist, for a `--root`
  * that is another repo.
@@ -97,6 +97,10 @@ export async function main(args: string[]): Promise<number> {
 	return errors.length > 0 ? 1 : 0;
 }
 
+/**
+ * Runs one `deno doc --lint` from the repo root over every doc-lint
+ * member's export set, so a sibling package's type counts as exported.
+ */
 async function docLintFindings({
 	files,
 	root,
@@ -106,23 +110,22 @@ async function docLintFindings({
 }): Promise<Finding[]> {
 	const workspace = readWorkspace(files);
 	if (!workspace.ok) return [workspace.error];
-	const results = await Promise.all(
-		docLintMembers(workspace.value).map(async (member) => {
-			const output = await new Deno.Command("deno", {
-				args: docLintArgs(member),
-				cwd: join(root, member.dir),
-				env: { NO_COLOR: "1" },
-			}).output();
-			const decoder = new TextDecoder();
-			return parseDocLint({
-				member,
-				output: decoder.decode(output.stdout) + decoder.decode(output.stderr),
-				success: output.success,
-				repoRoot: root,
-			});
+	const members = docLintMembers(workspace.value);
+	const output = await new Deno.Command("deno", {
+		args: docLintArgs(members),
+		cwd: root,
+		env: { NO_COLOR: "1" },
+	}).output();
+	const decoder = new TextDecoder();
+	return [
+		...workspace.findings,
+		...parseDocLint({
+			members,
+			output: decoder.decode(output.stdout) + decoder.decode(output.stderr),
+			success: output.success,
+			repoRoot: root,
 		}),
-	);
-	return [...workspace.findings, ...results.flat()];
+	];
 }
 
 if (import.meta.main) {

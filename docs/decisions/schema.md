@@ -647,10 +647,13 @@ module-level state.
   enforces it on `packages/schema/src`.
 - **Doc lint.** `SchemaNode` (an `Enum`) and the `Option` that `customData`
   and `annotation` return are cross-package types the package doesn't
-  re-export; they are allowlisted under #11 with the existing ones. The
-  avoidable refs were designed away: `SchemaNodeVariants` is written out
-  rather than `Split`, `NodeKind` is a plain object, and `Annotation` and
-  `CustomNodeDetails` are classes of their own, not `Struct`s.
+  re-export; they are allowlisted under #11 with the existing ones
+  _(2026-12-12: no longer; #11 found that JSR doesn't flag them, and
+  readiness now lints the whole workspace in one run, so the rows are
+  gone)_. The avoidable refs were designed away: `SchemaNodeVariants` is
+  written out rather than `Split`, `NodeKind` is a plain object, and
+  `Annotation` and `CustomNodeDetails` are classes of their own, not
+  `Struct`s.
 - **Typed keys can't be forged (fixed after review, 2026-11-16).**
   `AnnotationKey<in out T>` and `NodeKind<in out D>` are invariant, so a key
   or kind can't be read back at a narrower or wider type than it was

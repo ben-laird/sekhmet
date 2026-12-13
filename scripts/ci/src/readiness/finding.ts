@@ -22,7 +22,7 @@
  *   `@module` doc, as JSR's score asks of every entrypoint
  * - `readme-examples`: a published package's README (or its `"."` module
  *   doc) has a code example, as JSR's score asks
- * - `doc-lint`: `deno doc --lint` over each package's export set
+ * - `doc-lint`: one `deno doc --lint` over every package's export set
  * - `allowlist`: an allowlist entry that no longer matches a finding
  */
 export type CheckId =

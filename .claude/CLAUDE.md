@@ -33,7 +33,8 @@ CI_AI=true deno task ci
 #   plugin, scripts/ci/src/lint/: a blank line before each @std/assert
 #   assertion and doc-commented constant in *.test.ts; deno lint --fix)
 # - Type checking
-# - Documentation lint per package, over its export set
+# - Documentation lint: one run over every package's export set, so a type
+#   from a sibling package counts as exported, as it does on JSR
 # - Publish readiness: README/LICENSE, exports, a @module doc on every
 #   published entrypoint, a code example in every published README, no
 #   external imports, tests excluded from publish, Given/When/Then

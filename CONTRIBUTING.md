@@ -1297,7 +1297,7 @@ No approval is required. Repository admins can bypass the ruleset.
   | Has a README or module doc           | readiness `package-files` (README.md)             |
   | Has examples in README or module doc | readiness `readme-examples` (a fenced code block) |
   | All entrypoints have module docs     | readiness `module-doc` (a leading `@module` doc)  |
-  | Has docs for most symbols            | `deno doc --lint` over each export set            |
+  | Has docs for most symbols            | one `deno doc --lint` over every export set       |
   | No slow types                        | the JSR publish dry run                           |
 
   The rest live outside the repo: provenance comes from publishing in the

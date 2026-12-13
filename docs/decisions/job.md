@@ -165,7 +165,9 @@ Owner, 2026-11-18.
 - **API-docs lint:** follow schema's precedent. Hand-written variant unions
   replace `Split`, and allowlist rows `until: "#11"` cover the unavoidable
   `Enum`/`Result`/`Struct` references. No re-exporting enum or primordials
-  internals.
+  internals. _(2026-12-12: the rows are gone. #11 found that JSR doesn't
+  flag a type from a sibling package, and readiness now lints every
+  package's export set in one run, so neither does the gate.)_
 - **Cleanup survives cancellation, and observers are declared.**
   _Superseded by
   [decision 12](#12-runif-replaces-observer-and-plans-become-pure)
