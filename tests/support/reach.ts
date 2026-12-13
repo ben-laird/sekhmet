@@ -10,6 +10,9 @@
  * @module
  */
 
+// Read once, so a walked value that patches it can't skip a promise's handler.
+const { then } = Promise.prototype;
+
 /** What a reach walk found, each value with the first route that got to it. */
 export interface Reach {
 	/**
@@ -75,9 +78,10 @@ const INERT_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
  *   and a recording Proxy whose every property is another probe. What it
  *   returns or throws is walked a call deeper.
  *
- * It never awaits: a promise is walked as an object, and what it settles
- * with is not reached. Calling functions has their side effects, so walk
- * values made for the test.
+ * It never awaits: a promise is walked as an object and given a handler, so
+ * no rejection it provokes goes unhandled, but what it settles with is
+ * reached only by {@linkcode reachSettled}. Calling functions has their side
+ * effects, so walk values made for the test.
  *
  * @param params The roots, and how far to walk
  * @returns What was reached and handed to probes
@@ -91,11 +95,47 @@ const INERT_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
  * assertFalse(walk.handed.has(kernel), "no probe should be handed the kernel");
  * ```
  */
-export function reach({
+export function reach(params: ReachParams): Reach {
+	const walk = walker(params);
+	walk.drain();
+	return walk.report();
+}
+
+/**
+ * {@linkcode reach}, then the values the promises it reached settle with: it
+ * waits a macrotask after each walk, walks what settled meanwhile, and stops
+ * when nothing more settles. A promise still pending then is not followed.
+ *
+ * @param params The roots, and how far to walk
+ * @returns What was reached and handed to probes, settled values included
+ */
+export async function reachSettled(params: ReachParams): Promise<Reach> {
+	const walk = walker(params);
+	walk.drain();
+	await nextMacrotask();
+	while (walk.absorbSettled()) {
+		walk.drain();
+		await nextMacrotask();
+	}
+	return walk.report();
+}
+
+/** One walk in progress: drain its queue, take in what settled, report. */
+interface Walker {
+	/** Walks the queue until it is empty or the budget is spent. */
+	readonly drain: () => void;
+	/** Queues what promises settled with since the last call; whether any did. */
+	readonly absorbSettled: () => boolean;
+	/** What the walk has found so far. */
+	readonly report: () => Reach;
+}
+
+/** Starts a walk from the roots, with nothing walked yet. */
+function walker({
 	roots,
 	calls = DEFAULT_CALLS,
 	budget = DEFAULT_BUDGET,
-}: ReachParams): Reach {
+}: ReachParams): Walker {
 	const reached = new Map<unknown, string>();
 	const handed = new Map<unknown, string>();
 	const queue: Visit[] = [];
@@ -110,6 +150,24 @@ export function reach({
 		}
 		reached.set(visit.value, visit.route);
 		queue.push(visit);
+		handleSettlement(visit);
+	};
+
+	const settled: Visit[] = [];
+
+	// Every promise reached gets a handler at once, so a rejection the walk
+	// provoked is never unhandled, even one past the budget.
+	const handleSettlement = ({ value, route, depth }: Visit): void => {
+		attempt(() => {
+			return Reflect.apply(then, value, [
+				(result: unknown) => {
+					settled.push({ value: result, route: `${route}<settled>`, depth });
+				},
+				(reason: unknown) => {
+					settled.push({ value: reason, route: `${route}<rejected>`, depth });
+				},
+			]);
+		});
 	};
 
 	const probes = (route: string, depth: number): readonly unknown[] => {
@@ -153,16 +211,35 @@ export function reach({
 	}
 
 	let visited = 0;
-	while (queue.length > 0 && visited < budget) {
-		const visit = queue.shift();
-		if (visit === undefined || typeof visit.value === "symbol") {
-			continue;
-		}
-		visited += 1;
-		walkOne({ visit, enqueue, probes, builtIns, calls });
-	}
+	return {
+		drain: () => {
+			while (queue.length > 0 && visited < budget) {
+				const visit = queue.shift();
+				if (visit === undefined || typeof visit.value === "symbol") {
+					continue;
+				}
+				visited += 1;
+				walkOne({ visit, enqueue, probes, builtIns, calls });
+			}
+		},
+		absorbSettled: () => {
+			const arrived = settled.splice(0);
+			for (const visit of arrived) {
+				enqueue(visit);
+			}
+			return arrived.length > 0;
+		},
+		report: () => {
+			return { reached, handed, exhausted: queue.length > 0 };
+		},
+	};
+}
 
-	return { reached, handed, exhausted: queue.length > 0 };
+/** Resolves after the next macrotask, once settled promises' handlers ran. */
+function nextMacrotask(): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, 0);
+	});
 }
 
 /** One value waiting to be walked, with its route and how many calls made it. */

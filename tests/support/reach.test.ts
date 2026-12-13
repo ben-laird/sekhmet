@@ -9,7 +9,7 @@ import { Some } from "@sekhmet/enum/option";
 import { sealed, sealer } from "@sekhmet/primordials/seal";
 import { Struct } from "@sekhmet/primordials/struct";
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import { reach } from "./reach.ts";
+import { reach, reachSettled } from "./reach.ts";
 
 /** A stand-in for a package's intrinsic: something no caller should hold. */
 function plantedCapability(): { readonly send: (value: unknown) => void } {
@@ -163,4 +163,59 @@ Deno.test("a reach walk says when it stops at its budget", () => {
 
 	// Then: it reports that it stopped early
 	assert(walk.exhausted, "a walk cut short by its budget should say so");
+});
+
+/** Resolves after the next macrotask, when a lost rejection is reported. */
+function nextMacrotask(): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, 0);
+	});
+}
+
+Deno.test("a reach walk leaves no rejection it provokes unhandled", async () => {
+	// Given: a value whose async method rejects when called
+	const reason = plantedCapability();
+
+	const value = {
+		fail: (): Promise<never> => Promise.reject(reason),
+	};
+
+	// When: the walk calls it, and a macrotask passes
+	const walk = reach({ roots: { value } });
+	await nextMacrotask();
+
+	// Then: no unhandled rejection failed the test, and the sync walk didn't
+	// follow the promise to its reason
+	assertFalse(
+		walk.reached.has(reason),
+		"a sync walk should not reach what a promise settles with",
+	);
+});
+
+Deno.test("reachSettled follows promises to what they settle with", async () => {
+	// Given: a value whose methods resolve with one capability and reject with
+	// another
+	const resolved = plantedCapability();
+	const rejected = plantedCapability();
+
+	const value = {
+		load: (): Promise<unknown> => Promise.resolve(resolved),
+		fail: (): Promise<never> => Promise.reject(rejected),
+	};
+
+	// When: the walk runs, waiting for the promises it reaches
+	const walk = await reachSettled({ roots: { value } });
+
+	// Then: both settled values are reached, each by its route
+	assertEquals(
+		walk.reached.get(resolved),
+		"value.load()<settled>",
+		"a resolved value should be reached through the promise",
+	);
+
+	assertEquals(
+		walk.reached.get(rejected),
+		"value.fail()<rejected>",
+		"a rejection reason should be reached through the promise",
+	);
 });
