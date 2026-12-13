@@ -21,6 +21,7 @@ import { NunRecord } from "@sekhmet/nun/trace-record";
 import type * as nunMini from "@sekhmet/nun/trace-record/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { describeThrown } from "@sekhmet/panic/mini/describe";
+import { getStructParams } from "@sekhmet/primordials/struct";
 import { End, Mark, type ThothRecord } from "@/src/record/main/mod.ts";
 
 /**
@@ -40,7 +41,8 @@ export type Recorded = nunMini.NunRecord;
  * happened in and what pushed it) around a record of what happened. It is
  * frozen plain data around an enum that serializes through `toJSON`, so a
  * trace survives `JSON.stringify` and a round trip, and nothing reachable
- * from it is a node, a view or a subscription.
+ * from it is a node, a view or a subscription. The record is frozen all
+ * the way down, so nothing reachable from an event can be changed.
  *
  * @example
  * ```ts
@@ -331,7 +333,13 @@ export function tracing(options: TracingOptions): Tracing {
 	return { tracer, trace };
 }
 
-/** A frozen event, its optional `parent` left out when there is none. */
+/**
+ * A frozen event, its optional `parent` left out when there is none. Its
+ * record is frozen all the way down too (the record, its params, its
+ * variant tuple and its payload), so nothing reachable from an event can
+ * be changed, `getStructParams` included: an inspection output has no
+ * break-glass (T3).
+ */
 function eventOf({
 	id,
 	phase,
@@ -345,9 +353,22 @@ function eventOf({
 	readonly causes: readonly EventId[];
 	readonly record: TraceRecord;
 }): TraceEvent {
+	freezeDeeply(getStructParams<unknown>(record));
+	Object.freeze(record);
 	const frozen = Object.freeze([...causes]);
 	if (parent === undefined) {
 		return Object.freeze({ id, phase, causes: frozen, record });
 	}
 	return Object.freeze({ id, phase, parent, causes: frozen, record });
+}
+
+/** Freezes plain data all the way down: the object, then each field. */
+function freezeDeeply(value: unknown): void {
+	if (typeof value !== "object" || value === null || Object.isFrozen(value)) {
+		return;
+	}
+	Object.freeze(value);
+	for (const field of Object.values(value)) {
+		freezeDeeply(field);
+	}
 }

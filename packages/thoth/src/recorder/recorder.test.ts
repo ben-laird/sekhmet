@@ -7,8 +7,9 @@
  */
 
 import { channel } from "@sekhmet/nun";
-import { Sent } from "@sekhmet/nun/trace-record";
+import { NunRecord, Sent } from "@sekhmet/nun/trace-record";
 import { definePanicRuntime, Panic, panicWithoutCause } from "@sekhmet/panic";
+import { getStructParams } from "@sekhmet/primordials/struct";
 import { assertEquals, assertThrows } from "@std/assert";
 import { End } from "@/src/record/main/mod.ts";
 import { type TraceEvent, tracing } from "./recorder.ts";
@@ -351,5 +352,41 @@ Deno.test("a throwing trace consumer is isolated: reported, detached, and nobody
 		counted,
 		EVENTS_PER_SEND * 2,
 		"the other consumer should hear every event of both sends",
+	);
+});
+
+Deno.test("a trace event's record is frozen all the way down, even through getStructParams", () => {
+	/** The label the channel is opened with. */
+	const LABEL = "numbers";
+
+	// Given: a traced channel opened with a label
+	const panics = definePanicRuntime();
+	const { tracer, trace } = tracing({ panics });
+	channel<number>({ panics, tracer, label: LABEL });
+	const [opened] = trace.events();
+
+	// When: the break-glass reaches the record's params, and a write to its payload is tried
+	const record = opened?.record;
+	const params =
+		record instanceof NunRecord ? getStructParams(record) : undefined;
+	const [, payload] = params?.variant ?? [];
+	const tamper = (): void => {
+		Reflect.set(Object(payload), "label", "TAMPERED");
+	};
+	tamper();
+
+	// Then: the record, its params, its variant and its payload are frozen, and the trace still reads the label
+	assertEquals(
+		[record, params, params?.variant, payload].map((part) => {
+			return Object.isFrozen(part);
+		}),
+		[true, true, true, true],
+		"every part of the record should be frozen",
+	);
+
+	assertEquals(
+		trace.events()[0]?.record.toJSON(),
+		{ kind: "Opened", subject: 1, label: LABEL },
+		"the trace should be unchanged",
 	);
 });

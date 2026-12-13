@@ -39,7 +39,8 @@ assertEquals(
 assertEquals(begun[1]?.causes[0], begun[0]?.id);
 ```
 
-- **Events are plain data.** Each is a frozen `TraceEvent`: its `id`
+- **Events are plain data.** Each is a `TraceEvent`, frozen all the way
+  down, record included: its `id`
   (dense from 1), its `phase` (`"instant"`, or a span's `"begin"` or
   `"end"`), its `parent` (the span it happened in), its `causes` (what
   pushed it, where that isn't its parent) and its `record`, an enum of

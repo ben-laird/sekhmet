@@ -59,7 +59,12 @@ _Decided by the owner on 2026-12-13 (#356, design question 10; #357)._
   symbol key, which a caller can reach that way, and the docs say so.
 - **Inspection outputs have no break-glass at all.** A trace event, and
   everything reachable from one, is plain data and enums of plain data; a
-  handle stays nun's frozen object of closures.
+  handle stays nun's frozen object of closures. _Amended after the phase
+  0-3 review (2026-12-13):_ an event was frozen but its record wasn't, so
+  `getStructParams` reached the record's params and rewrote a label in
+  both `events()` and `graph()`. The recorder now freezes each record all
+  the way down as it records it (the record, its params, its variant
+  tuple and its payload), so not even the break-glass changes a trace.
 - **The tracer goes into nun's nodes under an internal key,** passed
   through `channel({ tracer })` and inherited by operators.
 - **The protocol holds no work and no break-glass** (owner, #357, after
