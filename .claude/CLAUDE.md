@@ -106,7 +106,10 @@ Packages (`packages/`):
   SolidJS-style reactivity built from a graph of `@sekhmet/nun` nodes. A
   `realm({ panics, scheduleFlush? })` holds what Solid keeps in module
   globals (the reader now, the owner now, the transaction), so `a.get()`
-  tracks with no module state. `signal`, lazy `memo` (detached when
+  tracks with no module state. `signal` (returns `{ reader, writer }`, as
+  nun's `channel` does: a covariant `SignalReader` with `get`/`peek` and a
+  contravariant `SignalWriter` with `set`/`update`), lazy `memo` (a
+  `SignalReader`; detached when
   unobserved, keeping its cache and the versions it saw), `effect` (owned
   by a `root` or another effect's run; `onCleanup` per run; ends
   `Disposed` or `Panicked`, isolated, through `ended`, a `DispatchSignal`

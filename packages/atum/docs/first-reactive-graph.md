@@ -14,7 +14,9 @@ can paste into a file and run with `deno run`.
 
 Everything reactive lives in a **realm**. It needs a panic boundary, which
 is where a crashing effect will be caught and reported. A **signal** is a
-value in that realm that you can read and write.
+value in that realm, handed out in two halves: a **reader** (`get`, `peek`)
+and a **writer** (`set`, `update`). Give code the reader alone, and it can
+watch the value but never change it.
 
 ```ts
 import { realm, signal } from "@sekhmet/atum";
@@ -24,11 +26,11 @@ import { assertEquals } from "@std/assert";
 const world = realm({ panics: definePanicRuntime() });
 const celsius = signal({ realm: world, initial: 20 });
 
-assertEquals(celsius.get(), 20);
-celsius.set(25);
-assertEquals(celsius.get(), 25);
-celsius.update((c) => c + 1);
-assertEquals(celsius.get(), 26);
+assertEquals(celsius.reader.get(), 20);
+celsius.writer.set(25);
+assertEquals(celsius.reader.get(), 25);
+celsius.writer.update((c) => c + 1);
+assertEquals(celsius.reader.get(), 26);
 ```
 
 Nothing reacts yet: a signal on its own is just a box.
@@ -51,7 +53,7 @@ const fahrenheit = memo({
 	realm: world,
 	compute: () => {
 		conversions++;
-		return (celsius.get() * 9) / 5 + 32;
+		return (celsius.reader.get() * 9) / 5 + 32;
 	},
 });
 
@@ -60,13 +62,14 @@ assertEquals(fahrenheit.get(), 68);
 assertEquals(fahrenheit.get(), 68);
 assertEquals(conversions, 1); // the second read used the cache
 
-celsius.set(100);
+celsius.writer.set(100);
 assertEquals(fahrenheit.get(), 212);
 assertEquals(conversions, 2); // a changed source: one recompute
 ```
 
-The memo found out that `celsius` changed because reading `celsius.get()`
-inside `compute` made `celsius` one of its **sources**. You never listed
+The memo found out that `celsius` changed because calling
+`celsius.reader.get()` inside `compute` made `celsius` one of its
+**sources**. You never listed
 them; the realm watched the reads.
 
 ## 3. An effect reacts
@@ -84,7 +87,7 @@ const world = realm({ panics: definePanicRuntime() });
 const celsius = signal({ realm: world, initial: 20 });
 const fahrenheit = memo({
 	realm: world,
-	compute: () => (celsius.get() * 9) / 5 + 32,
+	compute: () => (celsius.reader.get() * 9) / 5 + 32,
 });
 
 const screen: string[] = [];
@@ -93,12 +96,14 @@ root({
 	run: () => {
 		effect({
 			realm: world,
-			run: () => void screen.push(`${celsius.get()}°C = ${fahrenheit.get()}°F`),
+			run: () => {
+				screen.push(`${celsius.reader.get()}°C = ${fahrenheit.get()}°F`);
+			},
 		});
 	},
 });
 
-celsius.set(30);
+celsius.writer.set(30);
 assertEquals(screen, ["20°C = 68°F", "30°C = 86°F"]);
 ```
 
@@ -129,7 +134,9 @@ root({
 	run: () => {
 		effect({
 			realm: world,
-			run: () => void screen.push(`${room.get()}: ${celsius.get()}°C`),
+			run: () => {
+				screen.push(`${room.reader.get()}: ${celsius.reader.get()}°C`);
+			},
 		});
 	},
 });
@@ -137,8 +144,8 @@ root({
 batch({
 	realm: world,
 	run: () => {
-		room.set("study");
-		celsius.set(18);
+		room.writer.set("study");
+		celsius.writer.set(18);
 	},
 });
 assertEquals(screen, ["kitchen: 20°C", "study: 18°C"]);
@@ -167,15 +174,15 @@ root({
 		effect({
 			realm: world,
 			run: () => {
-				const at = untrack({ realm: world, read: () => clock.get() });
-				screen.push(`${celsius.get()}°C at ${at}`);
+				const at = untrack({ realm: world, read: () => clock.reader.get() });
+				screen.push(`${celsius.reader.get()}°C at ${at}`);
 			},
 		});
 	},
 });
 
-clock.set("09:01"); // untracked: no refresh
-celsius.set(21); // tracked: refreshes, and reads the clock as it is now
+clock.writer.set("09:01"); // untracked: no refresh
+celsius.writer.set(21); // tracked: refreshes, and reads the clock as it is now
 assertEquals(screen, ["20°C at 09:00", "21°C at 09:01"]);
 ```
 
@@ -202,7 +209,7 @@ const { value: display, lifetime } = root({
 		return effect({
 			realm: world,
 			run: ({ onCleanup }) => {
-				const shown = celsius.get();
+				const shown = celsius.reader.get();
 				log.push(`show ${shown}`);
 				onCleanup(() => void log.push(`clear ${shown}`));
 			},
@@ -210,9 +217,9 @@ const { value: display, lifetime } = root({
 	},
 });
 
-celsius.set(22);
+celsius.writer.set(22);
 lifetime.end();
-celsius.set(23); // the display is gone: nothing runs
+celsius.writer.set(23); // the display is gone: nothing runs
 
 assertEquals(log, ["show 20", "clear 20", "show 22", "clear 22"]);
 assertEquals(display.ended.poll(), Ready(Disposed()));

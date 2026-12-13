@@ -18,11 +18,13 @@ import { type Realm, type RealmState, stateOf } from "./realm.ts";
 export type Equals<T> = (previous: T, next: T) => boolean;
 
 /**
- * A value you can read, and that tells whatever reads it when it changes.
+ * The read-only half of a signal, and what a memo hands out: a value you
+ * can read, and that tells whatever reads it when it changes. Covariant: a
+ * `SignalReader<Cat>` is a `SignalReader<Animal>`.
  *
  * @template T The type of the value
  */
-export interface ReadonlySignal<out T> {
+export interface SignalReader<out T> {
 	/**
 	 * Reads the value, up to date. Inside a memo's compute or an effect's
 	 * run, the read is tracked: a change re-runs that computation.
@@ -39,11 +41,15 @@ export interface ReadonlySignal<out T> {
 }
 
 /**
- * A value you can read and write: the source of a reactive graph.
+ * The write-only half of a signal: who holds it may change the value.
+ * Contravariant in what it accepts: a `SignalWriter<Animal>` writes cats,
+ * so it is a `SignalWriter<Cat, Animal>`.
  *
- * @template T The type of the value
+ * @template T The type of the values it accepts
+ * @template P The type `update`'s step sees as the current value; the
+ *   signal's own type, unless the writer was narrowed
  */
-export interface Signal<in out T> extends ReadonlySignal<T> {
+export interface SignalWriter<in T, out P = T> {
 	/**
 	 * Writes the value. An equal value (by the signal's `equals`) changes
 	 * nothing. Otherwise every computation that read it is marked, and once
@@ -55,12 +61,25 @@ export interface Signal<in out T> extends ReadonlySignal<T> {
 	 */
 	set(value: T): void;
 	/**
-	 * Writes the value computed from the current one, as `set` does.
+	 * Writes the value computed from the current one, as `set` does. It
+	 * reads the current value untracked.
 	 *
 	 * @param step Computes the new value from the current one
 	 * @throws {Panic} `atum/WriteInMemo` inside a memo's compute
 	 */
-	update(step: (previous: T) => T): void;
+	update(step: (previous: P) => T): void;
+}
+
+/**
+ * What `signal` hands out: its two halves, each given to whoever needs it.
+ *
+ * @template T The type of the value
+ */
+export interface SignalPair<T> {
+	/** The read-only half. */
+	readonly reader: SignalReader<T>;
+	/** The write-only half. */
+	readonly writer: SignalWriter<T>;
 }
 
 /** What a signal is made of. */
@@ -74,11 +93,12 @@ export interface SignalOptions<T> {
 }
 
 /**
- * Makes a signal: a writable cell holding `initial`.
+ * Makes a signal: a writable cell holding `initial`, handed out as a
+ * reader and a writer.
  *
  * @template T The type of the value
  * @param options The realm, the first value, and the equality
- * @returns The signal
+ * @returns The signal's reader and writer
  *
  * @example
  * ```ts
@@ -87,29 +107,33 @@ export interface SignalOptions<T> {
  * import { assertEquals } from "@std/assert";
  *
  * const world = realm({ panics: definePanicRuntime() });
- * const count = signal({ realm: world, initial: 1 });
+ * const { reader, writer } = signal({ realm: world, initial: 1 });
  *
- * count.update((n) => n + 1);
- * assertEquals(count.get(), 2);
+ * writer.update((n) => n + 1);
+ * assertEquals(reader.get(), 2);
  * ```
  */
 export function signal<T>({
 	realm,
 	initial,
 	equals = Object.is,
-}: SignalOptions<T>): Signal<T> {
+}: SignalOptions<T>): SignalPair<T> {
 	const cell = signalCell({ state: stateOf(realm), initial, equals });
 	return {
-		get: () => read(cell),
-		peek: () => peek(cell),
-		set: (value) => write({ cell, value }),
-		update: (step) => write({ cell, value: step(cell.value) }),
+		reader: {
+			get: () => read(cell),
+			peek: () => peek(cell),
+		},
+		writer: {
+			set: (value) => write({ cell, value }),
+			update: (step) => write({ cell, value: step(cell.value) }),
+		},
 	};
 }
 
 /**
- * Internal: builds a signal's cell, the plain record {@linkcode signal}
- * reads and writes through. Tests use it to count its observers.
+ * Internal: builds a signal's cell, the plain record {@linkcode signal}'s
+ * reader and writer go through. Tests use it to count its observers.
  *
  * @template T The type of the value
  * @param options The realm's state, the first value, and the equality

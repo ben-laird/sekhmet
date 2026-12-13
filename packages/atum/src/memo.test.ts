@@ -12,7 +12,7 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { memo } from "./memo.ts";
 import { type Realm, realm } from "./realm.ts";
 import { untrack } from "./scope.ts";
-import { type ReadonlySignal, signal } from "./signal.ts";
+import { type SignalReader, signal } from "./signal.ts";
 
 /** A fresh realm whose panics are reported to nobody. */
 function quietRealm(): Realm {
@@ -28,7 +28,7 @@ function countedMemo<T>({
 }: {
 	readonly realm: Realm;
 	readonly compute: () => T;
-}): { readonly memo: ReadonlySignal<T>; readonly calls: { count: number } } {
+}): { readonly memo: SignalReader<T>; readonly calls: { count: number } } {
 	const calls = { count: 0 };
 	const counted = memo({
 		realm,
@@ -44,7 +44,10 @@ Deno.test("a memo computes nothing until it is read, then caches", () => {
 	// Given: a memo over a signal
 	const world = quietRealm();
 	const width = signal({ realm: world, initial: 3 });
-	const area = countedMemo({ realm: world, compute: () => width.get() ** 2 });
+	const area = countedMemo({
+		realm: world,
+		compute: () => width.reader.get() ** 2,
+	});
 
 	// When: nothing reads it, then it is read twice
 	const before = area.calls.count;
@@ -62,7 +65,10 @@ Deno.test("a chain of memos reads through to the signal", () => {
 	// Given: s → doubled → plusOne
 	const world = quietRealm();
 	const s = signal({ realm: world, initial: 1 });
-	const doubled = countedMemo({ realm: world, compute: () => s.get() * 2 });
+	const doubled = countedMemo({
+		realm: world,
+		compute: () => s.reader.get() * 2,
+	});
 	const plusOne = countedMemo({
 		realm: world,
 		compute: () => doubled.memo.get() + 1,
@@ -70,7 +76,7 @@ Deno.test("a chain of memos reads through to the signal", () => {
 
 	// When: the end is read, the signal set, and the end read again
 	const first = plusOne.memo.get();
-	s.set(5);
+	s.writer.set(5);
 	const second = plusOne.memo.get();
 
 	// Then: each link recomputed once per change
@@ -96,8 +102,14 @@ Deno.test("a diamond reads a consistent pair, computing each side once", () => {
 	// Given: s → a and b → pair
 	const world = quietRealm();
 	const s = signal({ realm: world, initial: 1 });
-	const a = countedMemo({ realm: world, compute: () => s.get() * A_FACTOR });
-	const b = countedMemo({ realm: world, compute: () => s.get() * B_FACTOR });
+	const a = countedMemo({
+		realm: world,
+		compute: () => s.reader.get() * A_FACTOR,
+	});
+	const b = countedMemo({
+		realm: world,
+		compute: () => s.reader.get() * B_FACTOR,
+	});
 	const pair = countedMemo({
 		realm: world,
 		compute: () => `${a.memo.get()},${b.memo.get()}`,
@@ -105,7 +117,7 @@ Deno.test("a diamond reads a consistent pair, computing each side once", () => {
 
 	// When: the pair is read, the signal set, and the pair read again
 	const before = pair.memo.get();
-	s.set(NEXT);
+	s.writer.set(NEXT);
 	const after = pair.memo.get();
 
 	// Then: the pair is consistent each time, and nothing computed twice
@@ -126,7 +138,10 @@ Deno.test("an equal recompute cuts the change off", () => {
 	// Given: s → parity (s % 2) → label, read once
 	const world = quietRealm();
 	const s = signal({ realm: world, initial: 1 });
-	const parity = countedMemo({ realm: world, compute: () => s.get() % 2 });
+	const parity = countedMemo({
+		realm: world,
+		compute: () => s.reader.get() % 2,
+	});
 	const label = countedMemo({
 		realm: world,
 		compute: () => (parity.memo.get() === 0 ? "even" : "odd"),
@@ -134,7 +149,7 @@ Deno.test("an equal recompute cuts the change off", () => {
 	label.memo.get();
 
 	// When: s moves to another odd number, and the label is read
-	s.set(3);
+	s.writer.set(3);
 	const read = label.memo.get();
 
 	// Then: parity recomputed to the same value, so the label didn't run
@@ -158,13 +173,13 @@ Deno.test("a memo sees its previous value, None the first time", () => {
 		realm: world,
 		compute: (previous) => {
 			handed.push(previous);
-			return previous.unwrapOr(0) + s.get();
+			return previous.unwrapOr(0) + s.reader.get();
 		},
 	});
 
 	// When: it is read, the signal set, and read again
 	total.get();
-	s.set(2);
+	s.writer.set(2);
 	const read = total.get();
 
 	// Then: it was handed None, then its first value
@@ -186,15 +201,18 @@ Deno.test("peek and untrack read without making a source", () => {
 	const read = countedMemo({
 		realm: world,
 		compute: () => {
-			const flag = untrack({ realm: world, read: () => untracked.get() });
-			return `${tracked.get()}${peeked.peek()}${flag}`;
+			const flag = untrack({
+				realm: world,
+				read: () => untracked.reader.get(),
+			});
+			return `${tracked.reader.get()}${peeked.reader.peek()}${flag}`;
 		},
 	});
 	read.memo.get();
 
 	// When: only the peeked and untracked signals change
-	peeked.set(2);
-	untracked.set(false);
+	peeked.writer.set(2);
+	untracked.writer.set(false);
 	const stale = read.memo.get();
 
 	// Then: the memo didn't recompute, so it still reads the old values
@@ -208,13 +226,16 @@ Deno.test("an unread memo revalidates by pulling, recomputing only on change", (
 	const world = quietRealm();
 	const s = signal({ realm: world, initial: 1 });
 	const other = signal({ realm: world, initial: 0 });
-	const doubled = countedMemo({ realm: world, compute: () => s.get() * 2 });
+	const doubled = countedMemo({
+		realm: world,
+		compute: () => s.reader.get() * 2,
+	});
 	doubled.memo.get();
 
 	// When: the unrelated signal changes, then its own
-	other.set(1);
+	other.writer.set(1);
 	const afterOther = doubled.memo.get();
-	s.set(2);
+	s.writer.set(2);
 	const afterOwn = doubled.memo.get();
 
 	// Then: the unrelated write cost a check, not a recompute
@@ -230,7 +251,7 @@ Deno.test("an unread memo revalidates by pulling, recomputing only on change", (
 Deno.test("a memo that reads itself panics with atum/CircularMemo", () => {
 	// Given: a memo whose compute reads the memo
 	const world = quietRealm();
-	const holder: { self?: ReadonlySignal<number> } = {};
+	const holder: { self?: SignalReader<number> } = {};
 	const loop = memo({
 		realm: world,
 		compute: () => (holder.self?.get() ?? 0) + 1,
@@ -263,7 +284,7 @@ Deno.test("a compute that throws is retried on the next read", () => {
 	const root = memo({
 		realm: world,
 		compute: () => {
-			const value = s.get();
+			const value = s.reader.get();
 			if (value < 0) throw new RangeError("negative");
 			return Math.sqrt(value);
 		},
@@ -277,7 +298,7 @@ Deno.test("a compute that throws is retried on the next read", () => {
 		"the compute's throw should reach the reader",
 	);
 
-	s.set(ROOT ** 2);
+	s.writer.set(ROOT ** 2);
 	const read = root.get();
 
 	// Then: the second read recomputed
@@ -304,7 +325,7 @@ Deno.test("a detached memo whose compute threw never serves its old cache", () =
 	const tens = memo({
 		realm: world,
 		compute: () => {
-			const value = s.get();
+			const value = s.reader.get();
 			if (value === FAILING) throw new RangeError("failing");
 			return value * 10;
 		},
@@ -312,7 +333,7 @@ Deno.test("a detached memo whose compute threw never serves its old cache", () =
 	tens.get();
 
 	// When: `s` becomes 2 and the memo is read twice
-	s.set(FAILING);
+	s.writer.set(FAILING);
 	const reads = [readOrThrew(tens), readOrThrew(tens)];
 
 	// Then: both reads recomputed and threw

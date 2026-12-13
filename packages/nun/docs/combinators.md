@@ -210,8 +210,8 @@ never existed. A source that goes from 1 to 2 feeds `a = s × 10` and
 atum settles a change before anything reacts to it:
 
 1. Keep each stream's latest value in an atum signal: a nun observer that
-   `set`s it.
-2. Combine the signals in a `memo`.
+   calls the signal writer's `set`.
+2. Combine the signals' readers in a `memo`.
 3. React to the memo in an effect.
 
 atum's phase 6 adds `hold`, which does step 1 for you, and `changes`, which

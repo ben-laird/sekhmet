@@ -13,11 +13,11 @@ import {
 	batch,
 	effect,
 	memo,
-	type ReadonlySignal,
 	type Realm,
 	realm,
 	root,
-	type Signal,
+	type SignalPair,
+	type SignalReader,
 	signal,
 } from "@sekhmet/atum";
 import { definePanicRuntime } from "@sekhmet/panic";
@@ -40,9 +40,9 @@ const TEN_OFF = "TEN";
 
 /** A cart's signals and memos, with a count of how often `total` computed. */
 interface Cart {
-	readonly items: Signal<readonly Item[]>;
-	readonly code: Signal<string>;
-	readonly total: ReadonlySignal<number>;
+	readonly items: SignalPair<readonly Item[]>;
+	readonly code: SignalPair<string>;
+	readonly total: SignalReader<number>;
 	readonly totals: { computed: number };
 }
 
@@ -52,11 +52,13 @@ function cart(world: Realm): Cart {
 	const code = signal({ realm: world, initial: "" });
 	const subtotal = memo({
 		realm: world,
-		compute: () => items.get().reduce((sum, item) => sum + item.cents, 0),
+		compute: () => {
+			return items.reader.get().reduce((sum, item) => sum + item.cents, 0);
+		},
 	});
 	const discount = memo({
 		realm: world,
-		compute: () => (code.get() === TEN_OFF ? subtotal.get() / 10 : 0),
+		compute: () => (code.reader.get() === TEN_OFF ? subtotal.get() / 10 : 0),
 	});
 	const totals = { computed: 0 };
 	const total = memo({
@@ -80,7 +82,7 @@ Deno.test("one batch prints one receipt with both changes", () => {
 			effect({
 				realm: world,
 				run: () => {
-					receipts.push(`${items.get().length} items: ${total.get()}`);
+					receipts.push(`${items.reader.get().length} items: ${total.get()}`);
 				},
 			});
 		},
@@ -90,8 +92,8 @@ Deno.test("one batch prints one receipt with both changes", () => {
 	batch({
 		realm: world,
 		run: () => {
-			items.update((list) => [...list, PEN]);
-			code.set(TEN_OFF);
+			items.writer.update((list) => [...list, PEN]);
+			code.writer.set(TEN_OFF);
 		},
 	});
 
@@ -109,7 +111,7 @@ Deno.test("a memo nothing reads computes nothing", () => {
 	const { items, totals } = cart(world);
 
 	// When: items change
-	items.update((list) => [...list, PEN]);
+	items.writer.update((list) => [...list, PEN]);
 
 	// Then: the total never computed
 	assertEquals(totals.computed, 0, "an unread memo should compute nothing");
@@ -127,10 +129,10 @@ Deno.test("a memo whose reader goes away keeps its cache and revalidates", () =>
 	// When: the effect goes away, a code that takes nothing off is set, and total read
 	// (the detach itself, counted in nun observers, is in src/edges.test.ts)
 	lifetime.end();
-	code.set("NOPE");
+	code.writer.set("NOPE");
 	const read = total.get();
 	const afterCode = totals.computed;
-	items.update((list) => [...list, PEN]);
+	items.writer.update((list) => [...list, PEN]);
 	const afterPen = total.get();
 
 	// Then: the useless code was cut off at the discount; the pen recomputed once

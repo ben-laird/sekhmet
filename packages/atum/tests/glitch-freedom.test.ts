@@ -63,8 +63,8 @@ Deno.test("the same diamond in atum runs its effect once per change, consistent"
 	root({
 		realm: world,
 		run: () => {
-			const a = memo({ realm: world, compute: () => s.get() * 10 });
-			const b = memo({ realm: world, compute: () => s.get() * 100 });
+			const a = memo({ realm: world, compute: () => s.reader.get() * 10 });
+			const b = memo({ realm: world, compute: () => s.reader.get() * 100 });
 			effect({
 				realm: world,
 				run: () => void pairs.push(`${a.get()},${b.get()}`),
@@ -73,7 +73,7 @@ Deno.test("the same diamond in atum runs its effect once per change, consistent"
 	});
 
 	// When: s changes
-	s.set(SECOND);
+	s.writer.set(SECOND);
 
 	// Then: one run for the first value, one for the change, never 20,100
 	assertEquals(

@@ -87,10 +87,10 @@ export interface Effect {
  * root({
  * 	realm: world,
  * 	run: () => {
- * 		effect({ realm: world, run: () => void greetings.push(`Hi, ${name.get()}`) });
+ * 		effect({ realm: world, run: () => void greetings.push(`Hi, ${name.reader.get()}`) });
  * 	},
  * });
- * name.set("Grace");
+ * name.writer.set("Grace");
  * assertEquals(greetings, ["Hi, Ada", "Hi, Grace"]);
  * ```
  */

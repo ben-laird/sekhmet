@@ -11,7 +11,9 @@ layer, carrying "something changed" marks along its edges, and atum keeps the
 values, decides what to recompute, and runs exactly the side effects a change
 needs.
 
-- A **signal** holds a value you write.
+- A **signal** holds a value you write. It comes in two halves, a
+  **reader** and a **writer**, so who may read and who may write are
+  handed out separately.
 - A **memo** derives a value from what it reads. It is lazy: it computes
   nothing until read, caches the result, and recomputes only when a source
   changed.
@@ -33,8 +35,8 @@ import { assertEquals } from "@std/assert";
 
 const world = realm({ panics: definePanicRuntime() });
 const s = signal({ realm: world, initial: 1 });
-const a = memo({ realm: world, compute: () => s.get() * 10 });
-const b = memo({ realm: world, compute: () => s.get() * 100 });
+const a = memo({ realm: world, compute: () => s.reader.get() * 10 });
+const b = memo({ realm: world, compute: () => s.reader.get() * 100 });
 
 const pairs: string[] = [];
 const { lifetime } = root({
@@ -47,30 +49,30 @@ const { lifetime } = root({
 	},
 });
 
-s.set(2);
+s.writer.set(2);
 batch({
 	realm: world,
 	run: () => {
-		s.set(3);
-		s.set(4);
+		s.writer.set(3);
+		s.writer.set(4);
 	},
 });
 lifetime.end();
-s.set(5);
+s.writer.set(5);
 
 assertEquals(pairs, ["10,100", "20,200", "40,400"]);
 ```
 
-The effect ran at once, then once for `s.set(2)` (never `20,100`), once for
-the whole batch, and not at all after its root ended.
+The effect ran at once, then once for `s.writer.set(2)` (never `20,100`),
+once for the whole batch, and not at all after its root ended.
 
 ## How it works
 
 A write pushes a `void` **mark** down nun's edges, and reads **pull**
 values back up:
 
-1. `s.set(2)` stores the value, ticks `s`'s version, and sends one mark on
-   `s`'s nun channel. Its readers `a` and `b` become _Dirty_. Each forwards
+1. `s.writer.set(2)` stores the value, ticks `s`'s version, and sends one
+   mark on `s`'s nun channel. Its readers `a` and `b` become _Dirty_. Each forwards
    one mark, so the effect becomes _Check_ (once: a marked node forwards
    nothing) and is queued.
 2. When the outermost write returns, the realm **flushes**: the effect asks
@@ -92,16 +94,16 @@ defined in its [glossary](./docs/glossary.md).
 
 ## API
 
-| Export                                             | Does                                                                                                                                                                                                                                            |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `realm({ panics, scheduleFlush? })`                | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent)                                                                                                                      |
-| `signal({ realm, initial, equals? })`              | a `Signal<T>`: `get()` (tracked), `peek()` (untracked), `set(value)`, `update(step)`; an `equals` value (`Object.is` by default) changes nothing                                                                                                |
-| `memo({ realm, compute, equals? })`                | a lazy `ReadonlySignal<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache |
-| `effect({ realm, run })`                           | an `Effect` owned by the owner now; `run({ onCleanup })` runs at once, then once per change; `lifetime()` disposes it; `ended` dispatches `Disposed()` or `Panicked(payload)`                                                                   |
-| `root({ realm, run })`                             | runs `run(lifetime)` untracked, as the owner of the effects it makes; returns `{ value, lifetime }`                                                                                                                                             |
-| `batch({ realm, run })`                            | one transaction: writes mark at once, effects wait for the outermost `batch` or write to return                                                                                                                                                 |
-| `untrack({ realm, read })`                         | reads that make no source of the computation running now                                                                                                                                                                                        |
-| `EffectEnd` (`@sekhmet/atum/effect-end`, and mini) | how an effect ended: `Disposed()` or `Panicked(payload)`, structured like `Option`                                                                                                                                                              |
+| Export                                             | Does                                                                                                                                                                                                                                          |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `realm({ panics, scheduleFlush? })`                | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent)                                                                                                                    |
+| `signal({ realm, initial, equals? })`              | a `SignalPair<T>`, `{ reader, writer }`: a `SignalReader<T>` (`get()` tracked, `peek()` untracked) and a `SignalWriter<T>` (`set(value)`, `update(step)`); an `equals` value (`Object.is` by default) changes nothing                         |
+| `memo({ realm, compute, equals? })`                | a lazy `SignalReader<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache |
+| `effect({ realm, run })`                           | an `Effect` owned by the owner now; `run({ onCleanup })` runs at once, then once per change; `lifetime()` disposes it; `ended` dispatches `Disposed()` or `Panicked(payload)`                                                                 |
+| `root({ realm, run })`                             | runs `run(lifetime)` untracked, as the owner of the effects it makes; returns `{ value, lifetime }`                                                                                                                                           |
+| `batch({ realm, run })`                            | one transaction: writes mark at once, effects wait for the outermost `batch` or write to return                                                                                                                                               |
+| `untrack({ realm, read })`                         | reads that make no source of the computation running now                                                                                                                                                                                      |
+| `EffectEnd` (`@sekhmet/atum/effect-end`, and mini) | how an effect ended: `Disposed()` or `Panicked(payload)`, structured like `Option`                                                                                                                                                            |
 
 Misuse panics with an issue as the cause:
 

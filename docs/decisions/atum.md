@@ -87,6 +87,25 @@ An unowned `effect` (or `eagerMemo`) panics (`atum/Unowned`). The names are
   accepted (OQ-2).
 - The package is `@sekhmet/atum` (OQ-9).
 
+### O10. A signal splits into a reader and a writer
+
+`signal({ realm, initial, equals? })` returns `{ reader, writer }`, an
+object, as nun's `channel()` returns `{ sender, receiver }`. A
+`SignalReader<out T>` reads, with `get()` (tracked, through the realm) and
+`peek()` (untracked); a `SignalWriter` writes, with `set(value)` and
+`update(step)`, and `update` reads the current value untracked. `memo`
+returns a `SignalReader<T>`. The combined `Signal<in out T>` is removed and
+`ReadonlySignal` is renamed `SignalReader`, with no aliases (pre-1.0).
+
+Why: it is the shape of nun's channel and of machine's `Writer`, handed out
+apart from what it writes. Variance comes out right: the reader is
+covariant and the writer contravariant in what it accepts, where the
+combined type was invariant. Authority is visible: code given a reader
+can't write, and a signature says which half it takes. And it keeps
+methods, unlike Solid: there is no bare-function reader, and two writer
+methods replace Solid's setter overloaded on a value or a function, which
+is ambiguous when `T` is itself a function.
+
 ## Made while prototyping (phases 1 and 2, for the owner)
 
 ### P1. Edges are subscribed as a source is first read
@@ -209,6 +228,30 @@ when it is the outermost level, then the throw propagates. Once seshat
 drives atum's batch (#345, phase 6), a throwing body rolls its writes back
 instead, superseding this. The public docs say only that the batch's effects
 still run if its body throws, and that this will become a rollback.
+
+### P15. The writer's `update` sees a second type parameter
+
+O10 asks for a contravariant writer that also has `update`, and those
+conflict: `update(step: (previous: T) => T)` hands the step a `T`, so `T`
+sits in both positions and `SignalWriter<in T>` fails TypeScript's variance
+check (TS2636). It is unsound too: a writer of animals narrowed to a writer
+of cats would hand a cat-only step a dog. The writer is
+`SignalWriter<in T, out P = T>`, with `update(step: (previous: P) => T)`:
+`T` is what it accepts, `P` what `update`'s step sees. A signal hands out a
+`SignalWriter<T>` (`P = T`), so the second parameter shows only when a
+writer is narrowed: a `SignalWriter<Animal>` is a
+`SignalWriter<Cat, Animal>`, not a `SignalWriter<Cat>`. The alternatives
+were an invariant writer (losing O10's variance) or `update` off the writer
+(losing O10's method). For the owner to confirm.
+
+### P16. The pair is a `SignalPair<T>`, and examples keep it whole
+
+What `signal` returns is named `SignalPair<T>`, not `Signal<T>` (nun's is
+`Channel<T>`, after its function): reusing `Signal` for the pair would read
+like the combined type O10 removed. Examples and tests with one signal may
+destructure `{ reader, writer }`; with several, they keep each pair whole
+and write `celsius.reader.get()` and `celsius.writer.set(25)`, as nun's
+docs write `metrics.sender.send(…)`. For the owner to confirm.
 
 ## Seams for later
 

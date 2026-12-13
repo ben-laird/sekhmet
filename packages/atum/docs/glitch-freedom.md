@@ -93,8 +93,8 @@ import { assertEquals } from "@std/assert";
 
 const world = realm({ panics: definePanicRuntime() });
 const s = signal({ realm: world, initial: 1 });
-const a = memo({ realm: world, compute: () => s.get() * 10 });
-const b = memo({ realm: world, compute: () => s.get() * 100 });
+const a = memo({ realm: world, compute: () => s.reader.get() * 10 });
+const b = memo({ realm: world, compute: () => s.reader.get() * 100 });
 const pairs: string[] = [];
 root({
 	realm: world,
@@ -106,7 +106,7 @@ root({
 	},
 });
 
-s.set(2);
+s.writer.set(2);
 assertEquals(pairs, ["10,100", "20,200"]);
 ```
 
@@ -147,7 +147,7 @@ import { assertEquals } from "@std/assert";
 
 const world = realm({ panics: definePanicRuntime() });
 const n = signal({ realm: world, initial: 1 });
-const parity = memo({ realm: world, compute: () => n.get() % 2 });
+const parity = memo({ realm: world, compute: () => n.reader.get() % 2 });
 const shown: string[] = [];
 root({
 	realm: world,
@@ -159,8 +159,8 @@ root({
 	},
 });
 
-n.set(3); // parity recomputes to 1 again: the effect doesn't run
-n.set(4);
+n.writer.set(3); // parity recomputes to 1 again: the effect doesn't run
+n.writer.set(4);
 assertEquals(shown, ["odd", "even"]);
 ```
 

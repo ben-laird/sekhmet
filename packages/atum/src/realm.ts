@@ -77,7 +77,7 @@ export interface RealmState {
  *
  * const world = realm({ panics: definePanicRuntime() });
  * const count = signal({ realm: world, initial: 1 });
- * assertEquals(count.get(), 1);
+ * assertEquals(count.reader.get(), 1);
  * ```
  */
 export class Realm extends Struct<RealmState> {}

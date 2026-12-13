@@ -10,7 +10,7 @@ import { channel } from "@sekhmet/nun";
 import type { MemoCell } from "./cell.ts";
 import { peek, read } from "./graph.ts";
 import { type Realm, type RealmState, stateOf } from "./realm.ts";
-import type { Equals, ReadonlySignal } from "./signal.ts";
+import type { Equals, SignalReader } from "./signal.ts";
 
 /** What a memo is made of. */
 export interface MemoOptions<T> {
@@ -40,7 +40,7 @@ export interface MemoOptions<T> {
  *
  * @template T The type of the value
  * @param options The realm, the compute, and the equality
- * @returns The memo, read like a signal
+ * @returns The memo's reader, read like a signal's
  * @throws {Panic} on a read, `atum/CircularMemo` if its compute reads it,
  *   `atum/WriteInMemo` if its compute writes a signal, or whatever its
  *   compute threw
@@ -53,10 +53,10 @@ export interface MemoOptions<T> {
  *
  * const world = realm({ panics: definePanicRuntime() });
  * const width = signal({ realm: world, initial: 3 });
- * const area = memo({ realm: world, compute: () => width.get() ** 2 });
+ * const area = memo({ realm: world, compute: () => width.reader.get() ** 2 });
  *
  * assertEquals(area.get(), 9);
- * width.set(4);
+ * width.writer.set(4);
  * assertEquals(area.get(), 16);
  * ```
  */
@@ -64,7 +64,7 @@ export function memo<T>({
 	realm,
 	compute,
 	equals = Object.is,
-}: MemoOptions<T>): ReadonlySignal<T> {
+}: MemoOptions<T>): SignalReader<T> {
 	const cell = memoCell({ state: stateOf(realm), compute, equals });
 	return {
 		get: () => read(cell),

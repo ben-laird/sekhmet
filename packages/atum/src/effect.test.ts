@@ -38,8 +38,8 @@ Deno.test("a diamond runs its effect once per change, with a consistent pair", (
 	root({
 		realm: world,
 		run: () => {
-			const a = memo({ realm: world, compute: () => s.get() * 10 });
-			const b = memo({ realm: world, compute: () => s.get() * 100 });
+			const a = memo({ realm: world, compute: () => s.reader.get() * 10 });
+			const b = memo({ realm: world, compute: () => s.reader.get() * 100 });
 			effect({
 				realm: world,
 				run: () => void pairs.push(`${a.get()},${b.get()}`),
@@ -48,7 +48,7 @@ Deno.test("a diamond runs its effect once per change, with a consistent pair", (
 	});
 
 	// When: s is written
-	s.set(2);
+	s.writer.set(2);
 
 	// Then: one run per change, never the glitch "20,100"
 	assertEquals(
@@ -69,7 +69,9 @@ Deno.test("batch gives one run for two writes", () => {
 		run: () => {
 			effect({
 				realm: world,
-				run: () => void names.push(`${first.get()} ${last.get()}`),
+				run: () => {
+					names.push(`${first.reader.get()} ${last.reader.get()}`);
+				},
 			});
 		},
 	});
@@ -78,8 +80,8 @@ Deno.test("batch gives one run for two writes", () => {
 	batch({
 		realm: world,
 		run: () => {
-			first.set("Grace");
-			last.set("Hopper");
+			first.writer.set("Grace");
+			last.writer.set("Hopper");
 		},
 	});
 
@@ -108,14 +110,20 @@ Deno.test("an effect that writes what it reads converges", () => {
 				realm: world,
 				run: () => {
 					runs++;
-					if (level.get() < CEILING) level.set(level.get() + 1);
+					if (level.reader.get() < CEILING) {
+						level.writer.set(level.reader.get() + 1);
+					}
 				},
 			});
 		},
 	});
 
 	// Then: it ran until the write stopped changing anything
-	assertEquals(level.get(), CEILING, "the loop should reach the ceiling");
+	assertEquals(
+		level.reader.get(),
+		CEILING,
+		"the loop should reach the ceiling",
+	);
 
 	assertEquals(runs, CEILING + 1, "it should run once per raise, plus one");
 });
@@ -136,7 +144,7 @@ Deno.test("a runaway loop panics at the flush's pass limit", () => {
 						realm: world,
 						run: () => {
 							runs++;
-							count.set(count.get() + 1);
+							count.writer.set(count.reader.get() + 1);
 						},
 					});
 				},
@@ -174,17 +182,17 @@ Deno.test("a panicking effect ends Panicked while its siblings run", () => {
 			const fragile = effect({
 				realm: world,
 				run: () => {
-					if (s.get() === FAILING) throw new Error("failing");
+					if (s.reader.get() === FAILING) throw new Error("failing");
 				},
 			});
-			effect({ realm: world, run: () => void seen.push(s.get()) });
+			effect({ realm: world, run: () => void seen.push(s.reader.get()) });
 			return fragile;
 		},
 	});
 
 	// When: s is written twice
-	s.set(FAILING);
-	s.set(LATER);
+	s.writer.set(FAILING);
+	s.writer.set(LATER);
 
 	// Then: the first ended Panicked, reported once, and the sibling saw both
 	const end = fragile.ended.poll().expectReady("the effect should have ended");
@@ -210,7 +218,7 @@ Deno.test("onCleanup runs before the next run, and when the effect ends", () => 
 			effect({
 				realm: world,
 				run: ({ onCleanup }) => {
-					const value = s.get();
+					const value = s.reader.get();
 					log.push(`run ${value}`);
 					onCleanup(() => void log.push(`clean ${value}`));
 				},
@@ -219,7 +227,7 @@ Deno.test("onCleanup runs before the next run, and when the effect ends", () => 
 	});
 
 	// When: s changes, then the root ends
-	s.set("b");
+	s.writer.set("b");
 	lifetime.end();
 
 	// Then: each run's cleanup ran before the next run, and the last at the end
@@ -237,12 +245,17 @@ Deno.test("ending its owner disposes an effect", () => {
 	const seen: number[] = [];
 	const { lifetime, value: watcher } = root({
 		realm: world,
-		run: () => effect({ realm: world, run: () => void seen.push(s.get()) }),
+		run: () => {
+			return effect({
+				realm: world,
+				run: () => void seen.push(s.reader.get()),
+			});
+		},
 	});
 
 	// When: the root ends, then s changes
 	lifetime.end();
-	s.set(1);
+	s.writer.set(1);
 
 	// Then: the effect ended Disposed and never ran again
 	assertEquals(
@@ -266,10 +279,10 @@ Deno.test("effects made in a run are disposed when the run is replaced", () => {
 			effect({
 				realm: world,
 				run: () => {
-					const round = outer.get();
+					const round = outer.reader.get();
 					effect({
 						realm: world,
-						run: () => void log.push(`${round}${inner.get()}`),
+						run: () => void log.push(`${round}${inner.reader.get()}`),
 					});
 				},
 			});
@@ -277,8 +290,8 @@ Deno.test("effects made in a run are disposed when the run is replaced", () => {
 	});
 
 	// When: the outer re-runs, then the inner signal changes
-	outer.set(2);
-	inner.set("y");
+	outer.writer.set(2);
+	inner.writer.set("y");
 
 	// Then: only the second round's inner effect is still alive
 	assertEquals(
@@ -320,12 +333,17 @@ Deno.test("scheduleFlush defers effects until it runs the flush", () => {
 	const seen: number[] = [];
 	root({
 		realm: world,
-		run: () => effect({ realm: world, run: () => void seen.push(s.get()) }),
+		run: () => {
+			return effect({
+				realm: world,
+				run: () => void seen.push(s.reader.get()),
+			});
+		},
 	});
 
 	// When: s is written twice, then the held flush runs
-	s.set(2);
-	s.set(3);
+	s.writer.set(2);
+	s.writer.set(3);
 	const beforeFlush = [...seen];
 	for (const flush of held) flush();
 
@@ -344,7 +362,7 @@ Deno.test("a runaway flush leaves no memo marked, so a later write reaches its r
 	const go = signal({ realm: world, initial: false });
 	const counter = signal({ realm: world, initial: 0 });
 	const s = signal({ realm: world, initial: 0 });
-	const doubled = memo({ realm: world, compute: () => s.get() * 2 });
+	const doubled = memo({ realm: world, compute: () => s.reader.get() * 2 });
 	const seen: number[] = [];
 	const looper = root({
 		realm: world,
@@ -352,10 +370,10 @@ Deno.test("a runaway flush leaves no memo marked, so a later write reaches its r
 			effect({
 				realm: world,
 				run: () => {
-					if (!go.get()) return;
-					const next = counter.get() + 1;
-					s.set(next);
-					counter.set(next);
+					if (!go.reader.get()) return;
+					const next = counter.reader.get() + 1;
+					s.writer.set(next);
+					counter.writer.set(next);
 				},
 			});
 		},
@@ -368,7 +386,7 @@ Deno.test("a runaway flush leaves no memo marked, so a later write reaches its r
 	});
 
 	assertThrows(
-		() => go.set(true),
+		() => go.writer.set(true),
 		Panic,
 		undefined,
 		"the loop should run away",
@@ -378,7 +396,7 @@ Deno.test("a runaway flush leaves no memo marked, so a later write reaches its r
 	const before = seen.length;
 
 	// When: `s` is written after the runaway
-	s.set(AFTER_RUNAWAY);
+	s.writer.set(AFTER_RUNAWAY);
 
 	// Then: the dropped effect hears the memo again and runs once
 	assertEquals(
@@ -398,7 +416,7 @@ Deno.test("an effect that catches a memo's throw hears the memo recover", () => 
 	const constant = memo({
 		realm: world,
 		compute: () => {
-			if (s.get() < 0) throw new RangeError("negative");
+			if (s.reader.get() < 0) throw new RangeError("negative");
 			return RECOVERED;
 		},
 	});
@@ -420,8 +438,8 @@ Deno.test("an effect that catches a memo's throw hears the memo recover", () => 
 	});
 
 	// When: `s` turns negative, then back, so the memo recovers to its old value
-	s.set(-1);
-	s.set(1);
+	s.writer.set(-1);
+	s.writer.set(1);
 
 	// Then: the effect saw the throw, then the recovery
 	assertEquals(
@@ -438,7 +456,12 @@ Deno.test("a batch whose body throws still runs its effects, then rethrows", () 
 	const seen: number[] = [];
 	root({
 		realm: world,
-		run: () => effect({ realm: world, run: () => void seen.push(s.get()) }),
+		run: () => {
+			return effect({
+				realm: world,
+				run: () => void seen.push(s.reader.get()),
+			});
+		},
 	});
 
 	// When: a batch writes the signal, then throws
@@ -447,7 +470,7 @@ Deno.test("a batch whose body throws still runs its effects, then rethrows", () 
 			batch({
 				realm: world,
 				run: () => {
-					s.set(1);
+					s.writer.set(1);
 					throw new Error("bail");
 				},
 			});

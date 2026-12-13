@@ -32,9 +32,19 @@ says why each term is shaped the way it is.
 
 ## Cells
 
-- **Signal** (`Signal<T>`, `signal({ realm, initial, equals? })`): a cell
-  you write with `set` and `update`.
-- **Memo** (`ReadonlySignal<T>`, `memo({ realm, compute, equals? })`): a
+- **Signal** (`signal({ realm, initial, equals? })`, which returns a
+  `SignalPair<T>`, `{ reader, writer }`): a cell you write. It is handed
+  out as two halves, a _signal reader_ and a _signal writer_, as nun's
+  `channel` hands out a sender and a receiver.
+- **Signal reader** (`SignalReader<out T>`): the half that reads a cell,
+  with `get` (tracked) and `peek` (untracked). A signal hands one out, and
+  a memo is one. Covariant: a reader of cats is a reader of animals.
+- **Signal writer** (`SignalWriter<in T, out P = T>`): the half that
+  writes a signal, with `set(value)` and `update(step)`; `update` reads the
+  current value untracked. Contravariant in what it accepts: a writer of
+  animals writes cats. Its `P` is what `update`'s step sees, so a narrowed
+  writer is a `SignalWriter<Cat, Animal>`.
+- **Memo** (`SignalReader<T>`, `memo({ realm, compute, equals? })`): a
   cell derived from what its `compute` reads. It is _lazy_.
 - **Lazy**: computing nothing until read, and listening only while read. A
   memo that something tracks is _attached_; when the last reader lets go it

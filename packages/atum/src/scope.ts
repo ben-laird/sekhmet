@@ -36,11 +36,11 @@ export interface Root<T> {
  * const seen: number[] = [];
  * const { lifetime } = root({
  * 	realm: world,
- * 	run: () => effect({ realm: world, run: () => void seen.push(count.get()) }),
+ * 	run: () => effect({ realm: world, run: () => void seen.push(count.reader.get()) }),
  * });
  *
  * lifetime.end();
- * count.set(1);
+ * count.writer.set(1);
  * assertEquals(seen, [0], "a disposed effect should not run again");
  * ```
  */
@@ -88,15 +88,15 @@ export function root<T>({
  * root({
  * 	realm: world,
  * 	run: () => {
- * 		effect({ realm: world, run: () => void names.push(`${first.get()} ${last.get()}`) });
+ * 		effect({ realm: world, run: () => void names.push(`${first.reader.get()} ${last.reader.get()}`) });
  * 	},
  * });
  *
  * batch({
  * 	realm: world,
  * 	run: () => {
- * 		first.set("Grace");
- * 		last.set("Hopper");
+ * 		first.writer.set("Grace");
+ * 		last.writer.set("Hopper");
  * 	},
  * });
  * assertEquals(names, ["Ada Lovelace", "Grace Hopper"]);
@@ -136,14 +136,14 @@ export function batch<T>({
  * 		effect({
  * 			realm: world,
  * 			run: () => {
- * 				const at = untrack({ realm: world, read: () => page.get() });
- * 				fetched.push(`${query.get()}@${at}`);
+ * 				const at = untrack({ realm: world, read: () => page.reader.get() });
+ * 				fetched.push(`${query.reader.get()}@${at}`);
  * 			},
  * 		});
  * 	},
  * });
  *
- * page.set(2);
+ * page.writer.set(2);
  * assertEquals(fetched, ["a@1"], "an untracked read should not re-run the effect");
  * ```
  */

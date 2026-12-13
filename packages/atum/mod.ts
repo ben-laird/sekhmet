@@ -2,9 +2,11 @@
  * `@sekhmet/atum`: fine-grained reactivity, SolidJS-style, built from a
  * graph of `@sekhmet/nun` nodes.
  *
- * - **Cells.** A `signal` holds a value you write; a `memo` derives one
- *   from what it reads, lazily, and caches it. Both read with `get()`
- *   (tracked) or `peek()` (untracked).
+ * - **Cells.** A `signal` holds a value you write, and hands out a
+ *   `SignalReader` and a `SignalWriter` (`set`, `update`); a `memo` derives
+ *   one from what it reads, lazily, caches it, and hands out a
+ *   `SignalReader`. A reader reads with `get()` (tracked) or `peek()`
+ *   (untracked).
  * - **Effects.** An `effect` re-runs when something it read changed, once
  *   per change, never seeing half of one (an effect nested in another's
  *   run may run once before its parent's re-run disposes it), and ends
@@ -35,10 +37,10 @@
  * 	realm: world,
  * 	run: () => {
  * 		const s = signal({ realm: world, initial: 1 });
- * 		const a = memo({ realm: world, compute: () => s.get() * 10 });
- * 		const b = memo({ realm: world, compute: () => s.get() * 100 });
+ * 		const a = memo({ realm: world, compute: () => s.reader.get() * 10 });
+ * 		const b = memo({ realm: world, compute: () => s.reader.get() * 100 });
  * 		effect({ realm: world, run: () => void pairs.push(`${a.get()},${b.get()}`) });
- * 		s.set(2);
+ * 		s.writer.set(2);
  * 	},
  * });
  * assertEquals(pairs, ["10,100", "20,200"]); // never "20,100"
@@ -62,8 +64,9 @@ export { Realm, type RealmOptions, realm } from "./src/realm.ts";
 export { batch, type Root, root, untrack } from "./src/scope.ts";
 export {
 	type Equals,
-	type ReadonlySignal,
-	type Signal,
 	type SignalOptions,
+	type SignalPair,
+	type SignalReader,
+	type SignalWriter,
 	signal,
 } from "./src/signal.ts";
